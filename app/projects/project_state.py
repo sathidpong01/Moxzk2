@@ -22,7 +22,7 @@ from .project_state_v2 import (
 )
 
 if TYPE_CHECKING:
-    from controller import ComicTranslate
+    from controller import Moxzk
 
 def _to_archive_relpath(rel_path: str) -> str:
     """
@@ -40,9 +40,9 @@ def _join_from_archive_relpath(base_dir: str, rel_path: str) -> str:
     parts = [p for p in posix.split("/") if p]
     return os.path.join(base_dir, *parts)
 
-def save_state_to_proj_file(comic_translate: ComicTranslate, file_name: str):
+def save_state_to_proj_file(moxzk: Moxzk, file_name: str):
     # Default writer: v2 SQLite container (incremental-friendly, portable).
-    return save_state_to_proj_file_v2(comic_translate, file_name)
+    return save_state_to_proj_file_v2(moxzk, file_name)
 
 
 def close_state_store(file_name: str | None = None) -> None:
@@ -59,20 +59,20 @@ def ensure_project_path_materialized(path: str) -> bool:
     return ensure_project_blob_materialized(path)
 
 
-def load_state_from_proj_file(comic_translate: ComicTranslate, file_name: str):
+def load_state_from_proj_file(moxzk: Moxzk, file_name: str):
     if is_sqlite_project_file(file_name):
-        return load_state_from_proj_file_v2(comic_translate, file_name)
+        return load_state_from_proj_file_v2(moxzk, file_name)
 
     decoder = ProjectDecoder()
 
-    if not hasattr(comic_translate, 'temp_dir'):
-        comic_translate.temp_dir = tempfile.mkdtemp()
+    if not hasattr(moxzk, 'temp_dir'):
+        moxzk.temp_dir = tempfile.mkdtemp()
 
     # Use local references to attributes for faster access
-    image_data = comic_translate.image_data
-    temp_dir = comic_translate.temp_dir
-    in_memory_history = comic_translate.in_memory_history
-    image_history = comic_translate.image_history
+    image_data = moxzk.image_data
+    temp_dir = moxzk.temp_dir
+    in_memory_history = moxzk.in_memory_history
+    image_history = moxzk.image_history
     original_to_temp = {}
 
     image_states = {}
@@ -80,7 +80,7 @@ def load_state_from_proj_file(comic_translate: ComicTranslate, file_name: str):
     displayed_images = set()
     loaded_images = []
 
-    if file_name.lower().endswith( '.ctpr'):
+    if file_name.lower().endswith( '.mxpr'):
         with zipfile.ZipFile(file_name, 'r') as archive:
             for file in archive.namelist():
                 archive.extract(file, temp_dir)
@@ -177,47 +177,47 @@ def load_state_from_proj_file(comic_translate: ComicTranslate, file_name: str):
             except Exception as exc:
                 print(f'Image ID {img_id} generated an exception: {exc}')
 
-    # Finalize loading by updating comic_translate attributes
-    comic_translate.curr_img_idx = state.get('current_image_index', 0)
-    comic_translate.webtoon_mode = state.get('webtoon_mode', False)
-    comic_translate.image_viewer.webtoon_view_state = state.get('webtoon_view_state', {})
+    # Finalize loading by updating moxzk attributes
+    moxzk.curr_img_idx = state.get('current_image_index', 0)
+    moxzk.webtoon_mode = state.get('webtoon_mode', False)
+    moxzk.image_viewer.webtoon_view_state = state.get('webtoon_view_state', {})
 
     original_image_files = state.get('original_image_files', [])
-    comic_translate.image_files = [
+    moxzk.image_files = [
         original_to_temp.get(file, file) for file in original_image_files
     ]
 
     image_states = state.get('image_states', {})
-    comic_translate.image_states = {
+    moxzk.image_states = {
         original_to_temp.get(file, file): img_state for file, img_state in image_states.items()
     }
 
     current_history_index = state.get('current_history_index', {})
-    comic_translate.current_history_index = {
+    moxzk.current_history_index = {
         original_to_temp.get(file, file): index for file, index in current_history_index.items()
     }
 
     displayed_images = state.get('displayed_images', [])
-    comic_translate.displayed_images = set(
+    moxzk.displayed_images = set(
         original_to_temp.get(i, i) for i in displayed_images
     )
     
     loaded_images = state.get('loaded_images', [])
-    comic_translate.loaded_images = [
+    moxzk.loaded_images = [
         original_to_temp.get(file, file) for file in loaded_images
     ]
 
-    comic_translate.image_data = {
+    moxzk.image_data = {
         original_to_temp.get(file, file): img 
         for file, img in image_data.items()
     }
 
-    comic_translate.in_memory_history = {
+    moxzk.in_memory_history = {
         original_to_temp.get(file, file): imgs 
         for file, imgs in in_memory_history.items()
     }
 
-    comic_translate.image_history = {
+    moxzk.image_history = {
         original_to_temp.get(file_path, file_path): history_list
         for file_path, history_list in image_history.items()
     }
@@ -237,7 +237,7 @@ def load_state_from_proj_file(comic_translate: ComicTranslate, file_name: str):
             if new_list:
                 reconstructed[page_path] = new_list
 
-        comic_translate.image_patches = {
+        moxzk.image_patches = {
             original_to_temp.get(page, page): plist
             for page, plist in reconstructed.items()
         }

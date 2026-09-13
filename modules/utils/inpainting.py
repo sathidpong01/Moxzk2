@@ -66,12 +66,12 @@ def download_model(url, model_md5: str = None):
                 try:
                     os.remove(cached_file)
                     logger.error(
-                        f"Model md5: {_md5}, expected md5: {model_md5}, wrong model deleted. Please restart comic-translate."
+                        f"Model md5: {_md5}, expected md5: {model_md5}, wrong model deleted. Please restart moxzk."
                         f"If you still have errors, please try download model manually first.\n"
                     )
                 except:
                     logger.error(
-                        f"Model md5: {_md5}, expected md5: {model_md5}, please delete {cached_file} and restart comic-translate."
+                        f"Model md5: {_md5}, expected md5: {model_md5}, please delete {cached_file} and restart moxzk."
                     )
                     raise RuntimeError(
                         f"Downloaded model at {cached_file} has md5 {_md5} but expected {model_md5}. File was removed; please re-run or download manually."
@@ -91,11 +91,11 @@ def handle_error(model_path, model_md5, e):
     if _md5 != model_md5:
         try:
             os.remove(model_path)
-            msg = f"Model md5: {_md5}, expected md5: {model_md5}, wrong model deleted. Please restart comic-translate."
+            msg = f"Model md5: {_md5}, expected md5: {model_md5}, wrong model deleted. Please restart moxzk."
             logger.error(msg)
             raise RuntimeError(msg)
         except Exception:
-            msg = f"Model md5: {_md5}, expected md5: {model_md5}, please delete {model_path} and restart comic-translate."
+            msg = f"Model md5: {_md5}, expected md5: {model_md5}, please delete {model_path} and restart moxzk."
             logger.error(msg)
             raise RuntimeError(msg)
     else:

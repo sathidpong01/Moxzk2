@@ -6,7 +6,7 @@ from PySide6.QtCore import QTimer
 
 
 if TYPE_CHECKING:
-    from controller import ComicTranslate
+    from controller import Moxzk
 
 @dataclass
 class LazyLoadingConfig:
@@ -20,7 +20,7 @@ class LazyLoadingConfig:
 class WebtoonController:
     """Webtoon controller with lazy loading support."""
     
-    def __init__(self, main: ComicTranslate):
+    def __init__(self, main: Moxzk):
         self.main = main
         self._initialization_complete = False  # Track initialization state
         

@@ -1,3 +1,3 @@
-from .window import ComicTranslateUI
+from .window import MoxzkUI
 
-__all__ = ["ComicTranslateUI"]
+__all__ = ["MoxzkUI"]

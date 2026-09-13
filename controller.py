@@ -10,7 +10,7 @@ from PySide6.QtCore import QCoreApplication, QThreadPool
 from PySide6.QtGui import QUndoGroup, QUndoStack, QIcon
 
 from app.ui.dayu_widgets.qt import MPixmap
-from app.ui.main_window import ComicTranslateUI
+from app.ui.main_window import MoxzkUI
 from app.ui.messages import Messages
 from app.ui.dayu_widgets.message import MMessage
 
@@ -21,7 +21,7 @@ from modules.utils.textblock import TextBlock
 from modules.utils.file_handler import FileHandler
 from modules.utils.pipeline_config import validate_settings
 from modules.utils.download import mandatory_models, set_download_callback, ensure_mandatory_models
-from pipeline.main_pipeline import ComicTranslatePipeline
+from pipeline.main_pipeline import MoxzkPipeline
 
 from app.controllers.image import ImageStateController
 from app.controllers.rect_item import RectItemController
@@ -42,7 +42,7 @@ ensure_mandatory_models()
 # Toggle memory logging.
 ENABLE_MEMLOGGER = False
 
-class ComicTranslate(ComicTranslateUI):
+class Moxzk(MoxzkUI):
     image_processed = QtCore.Signal(int, object, str)
     patches_processed = QtCore.Signal(list, str)
     progress_update = QtCore.Signal(int, int, int, int, bool)
@@ -52,8 +52,8 @@ class ComicTranslate(ComicTranslateUI):
     download_event = QtCore.Signal(str, str)  # status, name
 
     def __init__(self, parent=None):
-        super(ComicTranslate, self).__init__(parent)
-        self.setWindowTitle("Project1.ctpr[*]")
+        super(Moxzk, self).__init__(parent)
+        self.setWindowTitle("Project1.mxpr[*]")
 
         # Memory logging toggle for local diagnostics.
         # Start as early as possible after QWidget init so we can attribute idle RSS.
@@ -99,7 +99,7 @@ class ComicTranslate(ComicTranslateUI):
         self._dirty_revision = 0
         self._skip_close_prompt = False
 
-        self.pipeline = ComicTranslatePipeline(self)
+        self.pipeline = MoxzkPipeline(self)
         try:
             if self._memlogger is not None:
                 self._memlogger.emit("after_pipeline_init")
@@ -147,7 +147,6 @@ class ComicTranslate(ComicTranslateUI):
         self.startup_home.populate(self.project_ctrl.get_recent_projects())
         
         # Check for updates in background
-        self.settings_page.check_for_updates(is_background=True)
 
         self._processing_page_change = False  # Flag to prevent recursive page change handling
 
@@ -291,10 +290,10 @@ class ComicTranslate(ComicTranslateUI):
     # Home screen helper methods
 
     def _open_project_from_home(self, path: str):
-        """Load a .ctpr project selected on the home screen."""
+        """Load a .mxpr project selected on the home screen."""
         if not self._confirm_start_new_project():
             return
-        if not path or not path.lower().endswith(".ctpr"):
+        if not path or not path.lower().endswith(".mxpr"):
             # Treat as generic files
             self._guarded_thread_load_images([path])
             return

@@ -24,10 +24,10 @@ from modules.utils.common_utils import is_close
 from modules.utils.translator_utils import format_translations, is_renderable_translation
 
 if TYPE_CHECKING:
-    from controller import ComicTranslate
+    from controller import Moxzk
 
 class TextController:
-    def __init__(self, main: ComicTranslate):
+    def __init__(self, main: Moxzk):
         self.main = main
 
         # List of widgets to block signals for during manual rendering

@@ -229,7 +229,7 @@ class RenderMixin:
             renderer.apply_patches(patches)
             path = os.path.join(
                 directory,
-                f"comic_translate_{timestamp}",
+                f"moxzk_{timestamp}",
                 "cleaned_images",
                 archive_bname,
             )
@@ -244,7 +244,7 @@ class RenderMixin:
 
         if export_settings["export_raw_text"] and blk_list:
             path = os.path.join(
-                directory, f"comic_translate_{timestamp}", "raw_texts", archive_bname
+                directory, f"moxzk_{timestamp}", "raw_texts", archive_bname
             )
             if not os.path.exists(path):
                 os.makedirs(path, exist_ok=True)
@@ -255,7 +255,7 @@ class RenderMixin:
         if export_settings["export_translated_text"] and blk_list:
             path = os.path.join(
                 directory,
-                f"comic_translate_{timestamp}",
+                f"moxzk_{timestamp}",
                 "translated_texts",
                 archive_bname,
             )

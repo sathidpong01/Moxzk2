@@ -1,4 +1,4 @@
-"""Custom frameless title bar for Comic Translate."""
+"""Custom frameless title bar for Moxzk."""
 
 from __future__ import annotations
 
@@ -306,7 +306,7 @@ class _ProjectChip(QtWidgets.QAbstractButton):
 
     def sizeHint(self) -> QtCore.QSize:
         fm = self.fontMetrics()
-        text_width = fm.horizontalAdvance(self._full_text or "Project1.ctpr")
+        text_width = fm.horizontalAdvance(self._full_text or "Project1.mxpr")
         return QtCore.QSize(text_width + 40, PROJECT_CHIP_HEIGHT)
 
     def paintEvent(self, event: QtGui.QPaintEvent) -> None:  # noqa: N802
@@ -379,7 +379,7 @@ class _ProjectDetailsPopup(QtWidgets.QFrame):
         self.name_edit.returnPressed.connect(self._emit_apply)
         file_row.addWidget(self.name_edit, 1)
 
-        self.extension_label = QtWidgets.QLabel(".ctpr", self)
+        self.extension_label = QtWidgets.QLabel(".mxpr", self)
         self.extension_label.setObjectName("projectPopupSuffix")
         self.extension_label.setAlignment(
             Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft
@@ -621,7 +621,7 @@ class _ProjectDetailsPopup(QtWidgets.QFrame):
     def _emit_apply(self) -> None:
         stem = self.name_edit.text().strip()
         directory = os.path.expanduser(self.location_edit.text().strip())
-        if stem.lower().endswith(".ctpr"):
+        if stem.lower().endswith(".mxpr"):
             stem = stem[:-5]
 
         if not stem:
@@ -642,7 +642,7 @@ class _ProjectDetailsPopup(QtWidgets.QFrame):
             self.location_edit.setFocus(Qt.FocusReason.PopupFocusReason)
             return
 
-        self.project_target_requested.emit(os.path.join(directory, f"{stem}.ctpr"))
+        self.project_target_requested.emit(os.path.join(directory, f"{stem}.mxpr"))
         self.hide()
 
 
@@ -1112,7 +1112,7 @@ def _parse_qcolor(value: str) -> QtGui.QColor:
 
 def _project_stem_from_title(title: str) -> str:
     clean = title.rstrip("*").strip()
-    if clean.lower().endswith(".ctpr"):
+    if clean.lower().endswith(".mxpr"):
         clean = clean[:-5]
     return clean.strip()
 

@@ -248,7 +248,7 @@ def materialize_archive_entry(file_path: str, entry: dict, output_path: str) -> 
 
     if file_lower.endswith(('.cb7', '.7z')):
         import py7zr
-        with tempfile.TemporaryDirectory(prefix="ct_7z_extract_") as temp_dir:
+        with tempfile.TemporaryDirectory(prefix="moxzk_7z_extract_") as temp_dir:
             with py7zr.SevenZipFile(file_path, 'r') as archive:
                 archive.extract(targets=[entry_name], path=temp_dir)
             extracted = os.path.join(temp_dir, *entry_name.replace("\\", "/").split("/"))
@@ -346,7 +346,7 @@ def materialize_archive_entries(file_path: str, items: list[tuple[dict, str]]) -
             name_to_output[entry_name] = output_path
         if not targets:
             return 0
-        with tempfile.TemporaryDirectory(prefix="ct_7z_extract_") as temp_dir:
+        with tempfile.TemporaryDirectory(prefix="moxzk_7z_extract_") as temp_dir:
             with py7zr.SevenZipFile(file_path, 'r') as archive:
                 archive.extract(targets=targets, path=temp_dir)
             for entry_name, output_path in name_to_output.items():

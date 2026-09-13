@@ -8,13 +8,13 @@ from PySide6.QtCore import QSettings
 from app.shortcuts import get_default_shortcuts, get_shortcut_definitions
 
 if TYPE_CHECKING:
-    from controller import ComicTranslate
+    from controller import Moxzk
 
 
 class ShortcutController:
     SETTINGS_GROUP = "shortcuts"
 
-    def __init__(self, main: "ComicTranslate"):
+    def __init__(self, main: "Moxzk"):
         self.main = main
         self._shortcuts: dict[str, QtGui.QShortcut] = {}
         self._register_shortcuts()
@@ -37,7 +37,7 @@ class ShortcutController:
 
     def get_current_shortcuts(self) -> dict[str, str]:
         shortcuts = get_default_shortcuts()
-        settings = QSettings("ComicLabs", "ComicTranslate")
+        settings = QSettings("Moxzk", "Moxzk")
         settings.beginGroup(self.SETTINGS_GROUP)
         for definition in get_shortcut_definitions():
             shortcuts[definition.id] = settings.value(

@@ -40,7 +40,7 @@ def import_psd_files(paths: list[str]) -> list[ImportedPsdPage]:
     if not paths:
         return []
 
-    out_dir = tempfile.mkdtemp(prefix="comic_translate_psd_import_")
+    out_dir = tempfile.mkdtemp(prefix="moxzk_psd_import_")
     used_names: set[str] = set()
     pages: list[ImportedPsdPage] = []
 

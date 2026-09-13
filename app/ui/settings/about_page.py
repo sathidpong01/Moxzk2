@@ -1,6 +1,5 @@
 from PySide6 import QtWidgets, QtCore
 from ..dayu_widgets.label import MLabel
-from ..dayu_widgets.push_button import MPushButton
 from app.version import __version__
 
 class AboutPage(QtWidgets.QWidget):
@@ -23,15 +22,6 @@ class AboutPage(QtWidgets.QWidget):
         version_layout.addStretch()
         
         layout.addLayout(version_layout)
-        
-        # Update Section
-        update_layout = QtWidgets.QHBoxLayout()
-        self.check_update_button = MPushButton(self.tr("Check for Updates"))
-        self.check_update_button.setFixedWidth(150)
-        update_layout.addWidget(self.check_update_button)
-        update_layout.addStretch()
-        
-        layout.addLayout(update_layout)
         
         layout.addStretch()
         

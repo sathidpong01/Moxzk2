@@ -38,6 +38,6 @@ def make_session(
     providers: list[Any],
     sess_options: Optional[Any] = None,
 ) -> Any:
-    """Create an ONNXRuntime InferenceSession honoring CT_ORT_* toggles."""
+    """Create an ONNXRuntime InferenceSession honoring MOXZK_ORT_* toggles."""
     so = sess_options if sess_options is not None else make_session_options()
     return ort.InferenceSession(model_path, sess_options=so, providers=providers)

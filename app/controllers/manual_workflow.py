@@ -4,7 +4,8 @@ from typing import TYPE_CHECKING, Any, Sequence
 
 from PySide6 import QtCore
 
-from modules.detection.processor import TextBlockDetector
+from modules.detection.processor import TextBlockDetector
+
 from modules.ocr.processor import OCRProcessor
 from modules.rendering.render import pyside_word_wrap, is_vertical_block, get_best_render_area
 from modules.translation.processor import Translator
@@ -19,12 +20,12 @@ from pipeline.webtoon_utils import get_visible_text_items, get_first_visible_blo
 
 if TYPE_CHECKING:
     from app.ui.canvas.text_item import TextBlockItem
-    from controller import ComicTranslate
+    from controller import Moxzk
     from modules.utils.textblock import TextBlock
 
 
 class ManualWorkflowController:
-    def __init__(self, main: ComicTranslate) -> None:
+    def __init__(self, main: Moxzk) -> None:
         self.main = main
 
     def _current_file_path(self) -> str | None:
@@ -440,7 +441,7 @@ class ManualWorkflowController:
         )
 
     def update_translated_text_items(self, single_blk: bool) -> None:
-        
+
         def set_new_text(
             text_item: TextBlockItem, 
             wrapped: str, 

@@ -11,11 +11,11 @@ from app.ui.dayu_widgets.message import MMessage
 from app.ui.dayu_widgets.push_button import MPushButton
 
 if TYPE_CHECKING:
-    from controller import ComicTranslate
+    from controller import Moxzk
 
 
 class BatchReportController:
-    def __init__(self, main: ComicTranslate):
+    def __init__(self, main: Moxzk):
         self.main = main
         self._current_batch_report = None
         self._latest_batch_report = None

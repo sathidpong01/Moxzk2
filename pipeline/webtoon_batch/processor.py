@@ -9,7 +9,7 @@ from .flow import FlowMixin
 from .render import RenderMixin
 
 if TYPE_CHECKING:
-    from controller import ComicTranslate
+    from controller import Moxzk
     from pipeline.cache_manager import CacheManager
     from pipeline.block_detection import BlockDetectionHandler
     from pipeline.inpainting import InpaintingHandler
@@ -29,7 +29,7 @@ class WebtoonBatchProcessor(FlowMixin, ChunkMixin, RenderMixin):
 
     def __init__(
         self: WebtoonBatchProcessor,
-        main_page: ComicTranslate,
+        main_page: Moxzk,
         cache_manager: CacheManager,
         block_detection_handler: BlockDetectionHandler,
         inpainting_handler: InpaintingHandler,

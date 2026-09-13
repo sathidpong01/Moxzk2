@@ -126,7 +126,7 @@ class WorkspaceMixin:
                 ".cbt",
                 ".pdf",
                 ".epub",
-                ".ctpr",
+                ".mxpr",
                 ".psd",
             ]
         )
@@ -193,7 +193,7 @@ class WorkspaceMixin:
 
         main_text_settings_layout = QtWidgets.QHBoxLayout()
 
-        settings = QSettings("ComicLabs", "ComicTranslate")
+        settings = QSettings("Moxzk", "Moxzk")
         settings.beginGroup("text_rendering")
         dflt_clr = settings.value("color", "#000000")
         dflt_outline_check = settings.value("outline", True, type=bool)

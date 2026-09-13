@@ -19,7 +19,7 @@ IMPORT_EXTS = {
     ".pdf", ".epub",
     ".zip", ".rar", ".7z", ".tar",
     ".cbz", ".cbr", ".cb7", ".cbt",
-    ".ctpr",
+    ".mxpr",
 }
 
 
@@ -138,7 +138,7 @@ class _RecentRow(QtWidgets.QFrame):
         txt_col = QtWidgets.QVBoxLayout()
         txt_col.setSpacing(2)
 
-        name   = os.path.splitext(os.path.basename(path))[0]   # strip .ctpr
+        name   = os.path.splitext(os.path.basename(path))[0]   # strip .mxpr
         folder = os.path.dirname(path)
         home   = os.path.expanduser("~")
         if folder.startswith(home):
@@ -645,8 +645,8 @@ class StartupHomeScreen(QtWidgets.QWidget):
         )
         if not paths:
             return
-        projects = [p for p in paths if p.lower().endswith(".ctpr")]
-        images   = [p for p in paths if not p.lower().endswith(".ctpr")]
+        projects = [p for p in paths if p.lower().endswith(".mxpr")]
+        images   = [p for p in paths if not p.lower().endswith(".mxpr")]
         if projects:
             self.sig_open_project.emit(projects[0])
         if images:
@@ -725,8 +725,8 @@ class StartupHomeScreen(QtWidgets.QWidget):
 
     def dropEvent(self, event: QtGui.QDropEvent):
         valid    = self._valid_urls(event.mimeData().urls())
-        projects = [p for p in valid if p.lower().endswith(".ctpr")]
-        images   = [p for p in valid if not p.lower().endswith(".ctpr")]
+        projects = [p for p in valid if p.lower().endswith(".mxpr")]
+        images   = [p for p in valid if not p.lower().endswith(".mxpr")]
         if projects:
             self.sig_open_project.emit(projects[0])
         if images:

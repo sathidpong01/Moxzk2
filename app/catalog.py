@@ -1,4 +1,4 @@
-"""Cached client-capability catalog fetched from the Comic Translate API."""
+"""Cached client-capability catalog fetched from the Moxzk API."""
 
 import json
 import logging
@@ -32,7 +32,7 @@ class ClientCatalog(QObject):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._settings = QSettings("ComicLabs", "ComicTranslate")
+        self._settings = QSettings("Moxzk", "Moxzk")
 
     @staticmethod
     def fallback() -> dict[str, Any]:
@@ -86,7 +86,7 @@ class ClientCatalog(QObject):
             if not self._is_valid(catalog):
                 raise ValueError("unsupported or malformed catalog")
             # QSettings instances must not be shared across threads.
-            QSettings("ComicLabs", "ComicTranslate").setValue(
+            QSettings("Moxzk", "Moxzk").setValue(
                 _SETTINGS_KEY, json.dumps(catalog, separators=(",", ":"))
             )
             self.updated.emit(catalog)

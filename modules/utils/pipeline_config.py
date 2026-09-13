@@ -10,7 +10,7 @@ from app.ui.messages import Messages
 from app.ui.settings.settings_page import SettingsPage
 
 if TYPE_CHECKING:
-    from controller import ComicTranslate
+    from controller import Moxzk
 
 inpaint_map = {
     "LaMa": LaMa,
@@ -35,7 +35,7 @@ def get_config(settings_page: SettingsPage):
 
     return config
 
-def validate_ocr(main: ComicTranslate):
+def validate_ocr(main: Moxzk):
     """Ensure either API credentials are set or the user is authenticated."""
     settings_page = main.settings_page
     tr = settings_page.ui.tr
@@ -54,7 +54,7 @@ def validate_ocr(main: ComicTranslate):
     return True
 
 
-def validate_translator(main: ComicTranslate, target_lang: str):
+def validate_translator(main: Moxzk, target_lang: str):
     """Ensure either API credentials are set or the user is authenticated, plus check compatibility."""
     settings_page = main.settings_page
     tr = settings_page.ui.tr
@@ -83,13 +83,13 @@ def validate_translator(main: ComicTranslate, target_lang: str):
         
     return True
 
-def font_selected(main: ComicTranslate):
+def font_selected(main: Moxzk):
     if not main.render_settings().font_family:
         Messages.select_font_error(main)
         return False
     return True
 
-def validate_settings(main: ComicTranslate, target_lang: str):
+def validate_settings(main: Moxzk, target_lang: str):
     if not validate_ocr(main):
         return False
     if not validate_translator(main, target_lang):

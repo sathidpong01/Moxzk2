@@ -9,8 +9,8 @@ from pipeline.webtoon_utils import filter_and_convert_visible_blocks, restore_or
 from .cache_manager import CacheManager
 
 if TYPE_CHECKING:
-    from controller import ComicTranslate
-    from .main_pipeline import ComicTranslatePipeline
+    from controller import Moxzk
+    from .main_pipeline import MoxzkPipeline
 
 logger = logging.getLogger(__name__)
 
@@ -20,9 +20,9 @@ class TranslationHandler:
     
     def __init__(
             self, 
-            main_page: ComicTranslate, 
+            main_page: Moxzk,
             cache_manager: CacheManager, 
-            pipeline: ComicTranslatePipeline,
+            pipeline: MoxzkPipeline,
         ):
         
         self.main_page = main_page

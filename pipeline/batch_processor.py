@@ -33,7 +33,7 @@ from .inpainting import InpaintingHandler, call_inpaint_image
 from .ocr_handler import OCRHandler
 
 if TYPE_CHECKING:
-    from controller import ComicTranslate
+    from controller import Moxzk
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +43,7 @@ class BatchProcessor:
     
     def __init__(
             self, 
-            main_page: ComicTranslate, 
+            main_page: Moxzk,
             cache_manager: CacheManager, 
             block_detection_handler: BlockDetectionHandler, 
             inpainting_handler: InpaintingHandler, 
@@ -280,7 +280,7 @@ class BatchProcessor:
             export_settings = settings_page.get_export_settings()
 
             if export_settings['export_raw_text']:
-                path = os.path.join(directory, f"comic_translate_{timestamp}", "raw_texts", archive_bname)
+                path = os.path.join(directory, f"moxzk_{timestamp}", "raw_texts", archive_bname)
                 if not os.path.exists(path):
                     os.makedirs(path, exist_ok=True)
                 with open(
@@ -291,7 +291,7 @@ class BatchProcessor:
                     file.write(entire_raw_text)
 
             if export_settings['export_translated_text']:
-                path = os.path.join(directory, f"comic_translate_{timestamp}", "translated_texts", archive_bname)
+                path = os.path.join(directory, f"moxzk_{timestamp}", "translated_texts", archive_bname)
                 if not os.path.exists(path):
                     os.makedirs(path, exist_ok=True)
                 with open(
@@ -335,7 +335,7 @@ class BatchProcessor:
             self.main_page.patches_processed.emit(patches, image_path)
 
             if export_settings['export_inpainted_image']:
-                path = os.path.join(directory, f"comic_translate_{timestamp}", "cleaned_images", archive_bname)
+                path = os.path.join(directory, f"moxzk_{timestamp}", "cleaned_images", archive_bname)
                 if not os.path.exists(path):
                     os.makedirs(path, exist_ok=True)
                 imk.write_image(os.path.join(path, f"{base_name}_cleaned{extension}"), inpaint_input_img)

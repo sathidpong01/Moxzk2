@@ -1,5 +1,6 @@
-# Comic Translate
-English | [한국어](docs/README_ko.md) | [Français](docs/README_fr.md) | [简体中文](docs/README_zh-CN.md)
+# Moxzk
+
+Moxzk is a private, Windows-focused derivative of Comic Translate. This branch targets English and Thai UI use and is not intended as a cross-platform public distribution.
 
 <img src="https://i.imgur.com/QUVK6mK.png">
 
@@ -13,7 +14,6 @@ Currently, it supports translating comics from the following languages: English,
 - [Preview](#comic-samples)
 - [Getting Started](#installation)
     - [Installation](#installation)
-        - [Download](#download)
         - [From Source](#from-source)
     - [Usage](#usage)
         - [Tips](#tips)
@@ -66,19 +66,8 @@ Note: Some of these also have Official English Translations
 <img src="https://i.imgur.com/h51XJx4.jpg" width="49%"> <img src="https://i.imgur.com/sLitjUY.jpg" width="49%">
 
 ## Installation
-### Download
-* **Desktop App**: Download and install Comic Translate for Windows and macOS from [here](https://www.comic-translate.com). 
-
-  >Ignore Smart Screen for Windows (Click More info > Run anyway). 
-
-  >For macOS, after trying to open, go to Settings > Privacy and Security > Scroll down and click Open Anyway. 
-
-  >Note: GPU acceleration is currently only available when running from source.
-
-* **Browser Extension**: Install the Comic Translate extension for Chromium-based browsers (Chrome, Edge, Brave, etc.) [here](https://www.comic-translate.com/download) to read directly on websites.
-
 ### From Source
-Alternatively, if you'd like to run the source code directly.
+Moxzk is run directly from source on Windows.
 
 Install Python 3.12. Tick "Add python.exe to PATH" during the setup.
 ```bash
@@ -95,8 +84,8 @@ https://docs.astral.sh/uv/getting-started/installation/
 
 Then, in the command line
 ```bash
-git clone https://github.com/ogkalu2/comic-translate
-cd comic-translate
+git clone https://github.com/sathidpong01/Moxzk2 Moxzk
+cd Moxzk
 uv init --python 3.12
 ```
 and install the requirements
@@ -104,11 +93,18 @@ and install the requirements
 uv add -r requirements.txt --compile-bytecode
 ```
 
-To Update, run this in the comic-translate folder
+To update this private branch:
 ```bash
 git pull
-uv init --python 3.12 (Note: only run this line if you did not use uv for the first time installation)
 uv add -r requirements.txt --compile-bytecode
+```
+
+The original Comic Translate repository is configured as the `upstream` remote. Review upstream fixes before applying them because Moxzk intentionally differs from the original project:
+
+```bash
+git fetch upstream
+git log --oneline HEAD..upstream/main
+git cherry-pick <commit-hash>
 ```
 
 If you have an NVIDIA GPU, then it is recommended to run
@@ -117,18 +113,18 @@ uv pip install onnxruntime-gpu
 ```
 
 ## Usage
-In the comic-translate directory, run
+In the moxzk directory, run
 ```bash
-uv run comic.py
+uv run moxzk.py
 ```
 This will launch the GUI
 
 ### Tips
-* CBR/RAR extraction requires a supported helper such as UnRAR, Unar, or 7-Zip. On Windows, install WinRAR or 7-Zip and add its folder (for example, `C:\Program Files\WinRAR`) to `PATH`. On macOS, the desktop app automatically checks standard Homebrew and MacPorts locations when launched from Finder. If no supported extraction tool is available, you may get the error:
+* CBR/RAR extraction requires WinRAR or 7-Zip. Add its installation folder (for example, `C:\Program Files\WinRAR`) to `PATH`. If no supported extraction tool is available, you may get the error:
 ```bash
 raise RarCannotExec("Cannot find working tool")
 ```
-In that case, Instructions for [Windows](https://www.windowsdigitals.com/add-folder-to-path-environment-variable-in-windows-11-10/), [Linux](https://linuxize.com/post/how-to-add-directory-to-path-in-linux/), [Mac](https://techpp.com/2021/09/08/set-path-variable-in-macos-guide/)
+In that case, follow the [Windows PATH instructions](https://www.windowsdigitals.com/add-folder-to-path-environment-variable-in-windows-11-10/).
 
 * Make sure the selected Font supports characters of the target language
 * v2.0 introduces a Manual Mode. When you run into issues with Automatic Mode (No text detected, Incorrect OCR, Insufficient Cleaning etc), you are now able to make corrections. Simply Undo the Image and toggle Manual Mode.

@@ -252,15 +252,15 @@ def _download_single_file(file_url: str, file_path: str, expected_checksum: Opti
             try:
                 os.remove(file_path)
                 logger.error(
-                    f"Model {algo}: {calculated_checksum}, expected {algo}: {expected_checksum}, wrong model deleted. Please restart comic-translate."
+                    f"Model {algo}: {calculated_checksum}, expected {algo}: {expected_checksum}, wrong model deleted. Please restart moxzk."
                 )
             except Exception:
                 logger.error(
-                    f"Model {algo}: {calculated_checksum}, expected {algo}: {expected_checksum}, please delete {file_path} and restart comic-translate."
+                    f"Model {algo}: {calculated_checksum}, expected {algo}: {expected_checksum}, please delete {file_path} and restart moxzk."
                 )
             raise RuntimeError(
                 f"Model {algo} mismatch for {file_path}: got {calculated_checksum}, expected {expected_checksum}. "
-                "Please delete the file and restart comic-translate or re-download the model."
+                "Please delete the file and restart moxzk or re-download the model."
             )
 
 

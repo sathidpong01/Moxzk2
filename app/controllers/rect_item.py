@@ -11,11 +11,11 @@ from modules.detection.utils.geometry import do_rectangles_overlap
 from modules.utils.textblock import TextBlock
 
 if TYPE_CHECKING:
-    from controller import ComicTranslate
+    from controller import Moxzk
 
 
 class RectItemController:
-    def __init__(self, main: ComicTranslate):
+    def __init__(self, main: Moxzk):
         self.main = main
 
     def connect_rect_item_signals(self, rect_item: MoveableRectItem, force_reconnect: bool = False):

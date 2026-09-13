@@ -12,7 +12,7 @@ from modules.utils.common_utils import is_close
 from app.ui.commands.search_replace import ReplaceBlocksCommand, ReplaceChange
 
 if TYPE_CHECKING:
-    from controller import ComicTranslate
+    from controller import Moxzk
 
 
 @dataclass(frozen=True)
@@ -310,7 +310,7 @@ def replace_all_matches(
 
 
 class SearchReplaceController(QtCore.QObject):
-    def __init__(self, main: ComicTranslate):
+    def __init__(self, main: Moxzk):
         super().__init__(main)
         self.main = main
         self._matches: list[SearchMatch] = []

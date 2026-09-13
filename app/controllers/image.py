@@ -20,11 +20,11 @@ from app.controllers.psd_support import require_photoshopapi
 from modules.utils.language_utils import to_canonical_language_name, to_ui_language_label
 
 if TYPE_CHECKING:
-    from controller import ComicTranslate
+    from controller import Moxzk
 
 
 class ImageStateController:
-    def __init__(self, main: ComicTranslate):
+    def __init__(self, main: Moxzk):
         self.main = main
         self._nav_request_id = 0
         self._nav_worker: GenericWorker | None = None
@@ -60,7 +60,7 @@ class ImageStateController:
             if bundle_name:
                 return bundle_name
 
-        return "comic_translate_export"
+        return "moxzk_export"
 
     def _build_image_state(
         self,
@@ -289,7 +289,7 @@ class ImageStateController:
 
     def clear_state(self):
         # Clear existing image data
-        self.main.setWindowTitle("Project1.ctpr[*]")
+        self.main.setWindowTitle("Project1.mxpr[*]")
         self._close_transient_skip_notice()
         self._hide_active_page_skip_error()
         self._page_skip_errors.clear()
@@ -323,7 +323,7 @@ class ImageStateController:
         self.main.set_project_clean()
 
     def thread_load_images(self, paths: List[str]):
-        if paths and paths[0].lower().endswith('.ctpr'):
+        if paths and paths[0].lower().endswith('.mxpr'):
             self.main.project_ctrl.thread_load_project(paths[0])
             return
 

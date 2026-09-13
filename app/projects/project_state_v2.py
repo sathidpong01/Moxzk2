@@ -13,7 +13,7 @@ from .parsers import ProjectDecoder, ProjectEncoder, ensure_string_keys
 from modules.utils.file_handler import ensure_prepared_path_materialized
 
 if TYPE_CHECKING:
-    from controller import ComicTranslate
+    from controller import Moxzk
 
 
 _SQLITE_HEADER = b"SQLite format 3\x00"
@@ -223,7 +223,7 @@ def ensure_lazy_blob_materialized(path: str) -> bool:
     return True
 
 
-def save_state_to_proj_file_v2(comic_translate: "ComicTranslate", file_name: str) -> None:
+def save_state_to_proj_file_v2(moxzk: "Moxzk", file_name: str) -> None:
     encoder = ProjectEncoder()
 
     target_dir = os.path.dirname(os.path.abspath(file_name))
@@ -233,7 +233,7 @@ def save_state_to_proj_file_v2(comic_translate: "ComicTranslate", file_name: str
     existing_is_sqlite = is_sqlite_project_file(file_name)
     use_temp_and_replace = os.path.exists(file_name) and not existing_is_sqlite
     if use_temp_and_replace:
-        fd, temp_db_path = tempfile.mkstemp(prefix=".ctprv2_tmp_", suffix=".ctpr", dir=target_dir or None)
+        fd, temp_db_path = tempfile.mkstemp(prefix=".mxprv2_tmp_", suffix=".mxpr", dir=target_dir or None)
         os.close(fd)
         db_path = temp_db_path
     else:
@@ -335,26 +335,26 @@ def save_state_to_proj_file_v2(comic_translate: "ComicTranslate", file_name: str
         unique_images[image_id] = {"hash": blob_hash, "name": os.path.basename(path)}
         return image_id
 
-    for file_path, history in comic_translate.in_memory_history.items():
+    for file_path, history in moxzk.in_memory_history.items():
         in_memory_history_references[file_path] = []
         for idx, _img in enumerate(history):
-            path = comic_translate.image_history[file_path][idx]
+            path = moxzk.image_history[file_path][idx]
             image_id = assign_image_id(path)
-            if idx == comic_translate.current_history_index.get(file_path, 0):
+            if idx == moxzk.current_history_index.get(file_path, 0):
                 image_data_references[file_path] = image_id
             in_memory_history_references[file_path].append(image_id)
 
-    for file_path in comic_translate.image_files:
+    for file_path in moxzk.image_files:
         image_id = assign_image_id(file_path)
         image_files_references[file_path] = image_id
 
-        if file_path in comic_translate.image_history:
+        if file_path in moxzk.image_history:
             image_history_references[file_path] = []
-            for history_path in comic_translate.image_history[file_path]:
+            for history_path in moxzk.image_history[file_path]:
                 hist_id = assign_image_id(history_path)
                 image_history_references[file_path].append(hist_id)
 
-    for page_path, patch_list in comic_translate.image_patches.items():
+    for page_path, patch_list in moxzk.image_patches.items():
         image_patches_references[page_path] = []
         for patch in patch_list:
             src_png = patch["png_path"]
@@ -365,8 +365,8 @@ def save_state_to_proj_file_v2(comic_translate: "ComicTranslate", file_name: str
 
     page_paths = list(
         dict.fromkeys(
-            list(comic_translate.image_files)
-            + list(comic_translate.image_states.keys())
+            list(moxzk.image_files)
+            + list(moxzk.image_states.keys())
             + list(image_history_references.keys())
             + list(in_memory_history_references.keys())
             + list(image_patches_references.keys())
@@ -376,7 +376,7 @@ def save_state_to_proj_file_v2(comic_translate: "ComicTranslate", file_name: str
     page_rows: dict[str, bytes] = {}
     for page_path in page_paths:
         row_payload = {
-            "image_state": comic_translate.image_states.get(page_path, {}),
+            "image_state": moxzk.image_states.get(page_path, {}),
             "image_file_ref": image_files_references.get(page_path),
             "image_data_ref": image_data_references.get(page_path),
             "image_history_refs": image_history_references.get(page_path, []),
@@ -386,23 +386,23 @@ def save_state_to_proj_file_v2(comic_translate: "ComicTranslate", file_name: str
         page_rows[page_path] = msgpack.packb(row_payload, default=encoder.encode, use_bin_type=True)
 
     manifest = {
-        "current_image_index": comic_translate.curr_img_idx,
-        "original_image_files": comic_translate.image_files,
-        "current_history_index": comic_translate.current_history_index,
-        "displayed_images": list(comic_translate.displayed_images),
-        "loaded_images": comic_translate.loaded_images,
-        "llm_extra_context": comic_translate.settings_page.get_llm_settings().get("extra_context", ""),
-        "webtoon_mode": comic_translate.webtoon_mode,
-        "webtoon_view_state": comic_translate.image_viewer.webtoon_view_state,
+        "current_image_index": moxzk.curr_img_idx,
+        "original_image_files": moxzk.image_files,
+        "current_history_index": moxzk.current_history_index,
+        "displayed_images": list(moxzk.displayed_images),
+        "loaded_images": moxzk.loaded_images,
+        "llm_extra_context": moxzk.settings_page.get_llm_settings().get("extra_context", ""),
+        "webtoon_mode": moxzk.webtoon_mode,
+        "webtoon_view_state": moxzk.image_viewer.webtoon_view_state,
         "unique_images": ensure_string_keys(unique_images),
     }
     manifest_blob = msgpack.packb(manifest, default=encoder.encode, use_bin_type=True)
 
     # Serialize batch report if available
     batch_report_blob = None
-    if hasattr(comic_translate, 'batch_report_ctrl') and comic_translate.batch_report_ctrl._latest_batch_report:
+    if hasattr(moxzk, 'batch_report_ctrl') and moxzk.batch_report_ctrl._latest_batch_report:
         batch_report_blob = msgpack.packb(
-            comic_translate.batch_report_ctrl._latest_batch_report,
+            moxzk.batch_report_ctrl._latest_batch_report,
             default=encoder.encode,
             use_bin_type=True
         )
@@ -470,18 +470,18 @@ def save_state_to_proj_file_v2(comic_translate: "ComicTranslate", file_name: str
 
 
 def _materialize_from_manifest_and_pages(
-    comic_translate: "ComicTranslate",
+    moxzk: "Moxzk",
     project_file: str,
     manifest: dict,
     page_rows: dict[str, dict],
 ):
-    if not hasattr(comic_translate, "temp_dir"):
-        comic_translate.temp_dir = tempfile.mkdtemp()
+    if not hasattr(moxzk, "temp_dir"):
+        moxzk.temp_dir = tempfile.mkdtemp()
 
-    image_data = comic_translate.image_data
-    temp_dir = comic_translate.temp_dir
-    in_memory_history = comic_translate.in_memory_history
-    image_history = comic_translate.image_history
+    image_data = moxzk.image_data
+    temp_dir = moxzk.temp_dir
+    in_memory_history = moxzk.in_memory_history
+    image_history = moxzk.image_history
     original_to_temp: dict[str, str] = {}
 
     os.makedirs(temp_dir, exist_ok=True)
@@ -555,38 +555,38 @@ def _materialize_from_manifest_and_pages(
                     history.append(None)
                 history[idx] = img_disk_path
 
-    comic_translate.curr_img_idx = manifest.get("current_image_index", 0)
-    comic_translate.webtoon_mode = manifest.get("webtoon_mode", False)
-    comic_translate.image_viewer.webtoon_view_state = manifest.get("webtoon_view_state", {})
+    moxzk.curr_img_idx = manifest.get("current_image_index", 0)
+    moxzk.webtoon_mode = manifest.get("webtoon_mode", False)
+    moxzk.image_viewer.webtoon_view_state = manifest.get("webtoon_view_state", {})
 
     original_image_files = manifest.get("original_image_files", [])
-    comic_translate.image_files = [original_to_temp.get(file, file) for file in original_image_files]
+    moxzk.image_files = [original_to_temp.get(file, file) for file in original_image_files]
 
-    comic_translate.image_states = {
+    moxzk.image_states = {
         original_to_temp.get(page, page): (row.get("image_state", {}) or {})
         for page, row in page_rows.items()
     }
 
     current_history_index = manifest.get("current_history_index", {})
-    comic_translate.current_history_index = {
+    moxzk.current_history_index = {
         original_to_temp.get(file, file): index for file, index in current_history_index.items()
     }
 
     displayed_images = manifest.get("displayed_images", [])
-    comic_translate.displayed_images = set(original_to_temp.get(i, i) for i in displayed_images)
+    moxzk.displayed_images = set(original_to_temp.get(i, i) for i in displayed_images)
 
     loaded_images = manifest.get("loaded_images", [])
-    comic_translate.loaded_images = [original_to_temp.get(file, file) for file in loaded_images]
+    moxzk.loaded_images = [original_to_temp.get(file, file) for file in loaded_images]
 
-    comic_translate.image_data = {
+    moxzk.image_data = {
         original_to_temp.get(file, file): img for file, img in image_data.items()
     }
 
-    comic_translate.in_memory_history = {
+    moxzk.in_memory_history = {
         original_to_temp.get(file, file): imgs for file, imgs in in_memory_history.items()
     }
 
-    comic_translate.image_history = {
+    moxzk.image_history = {
         original_to_temp.get(file_path, file_path): history_list
         for file_path, history_list in image_history.items()
     }
@@ -616,7 +616,7 @@ def _materialize_from_manifest_and_pages(
         if new_list:
             reconstructed[page_path] = new_list
 
-    comic_translate.image_patches = {
+    moxzk.image_patches = {
         original_to_temp.get(page, page): plist for page, plist in reconstructed.items()
     }
 
@@ -660,7 +660,7 @@ def _remap_batch_report_paths_for_loaded_project(
 
 
 def _load_from_legacy_state_blob(
-    comic_translate: "ComicTranslate",
+    moxzk: "Moxzk",
     file_name: str,
     conn: sqlite3.Connection,
     decoder: ProjectDecoder,
@@ -696,16 +696,16 @@ def _load_from_legacy_state_blob(
         "unique_images": state.get("unique_images", {}),
     }
 
-    return _materialize_from_manifest_and_pages(comic_translate, file_name, manifest, page_rows)
+    return _materialize_from_manifest_and_pages(moxzk, file_name, manifest, page_rows)
 
 
-def load_state_from_proj_file_v2(comic_translate: "ComicTranslate", file_name: str):
+def load_state_from_proj_file_v2(moxzk: "Moxzk", file_name: str):
     decoder = ProjectDecoder()
     conn, conn_lock = _get_cached_connection(file_name)
     with conn_lock:
         manifest_row = conn.execute("SELECT manifest_blob FROM project_manifest WHERE id = 1").fetchone()
         if manifest_row is None or manifest_row[0] is None:
-            return _load_from_legacy_state_blob(comic_translate, file_name, conn, decoder)
+            return _load_from_legacy_state_blob(moxzk, file_name, conn, decoder)
 
         manifest = msgpack.unpackb(manifest_row[0], object_hook=decoder.decode, strict_map_key=True)
         page_rows = {
@@ -719,17 +719,17 @@ def load_state_from_proj_file_v2(comic_translate: "ComicTranslate", file_name: s
         if batch_report_row and batch_report_row[0]:
             batch_report = msgpack.unpackb(batch_report_row[0], object_hook=decoder.decode, strict_map_key=True)
 
-        saved_ctx = _materialize_from_manifest_and_pages(comic_translate, file_name, manifest, page_rows)
+        saved_ctx = _materialize_from_manifest_and_pages(moxzk, file_name, manifest, page_rows)
 
-        if hasattr(comic_translate, 'batch_report_ctrl'):
-            comic_translate.batch_report_ctrl.restore_latest_batch_report(None)
+        if hasattr(moxzk, 'batch_report_ctrl'):
+            moxzk.batch_report_ctrl.restore_latest_batch_report(None)
         if batch_report is not None:
             batch_report = _remap_batch_report_paths_for_loaded_project(
                 batch_report,
                 manifest,
-                comic_translate.image_files,
+                moxzk.image_files,
             )
-            if hasattr(comic_translate, 'batch_report_ctrl'):
-                comic_translate.batch_report_ctrl.restore_latest_batch_report(batch_report)
+            if hasattr(moxzk, 'batch_report_ctrl'):
+                moxzk.batch_report_ctrl.restore_latest_batch_report(batch_report)
 
         return saved_ctx

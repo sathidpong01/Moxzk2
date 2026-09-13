@@ -12,7 +12,7 @@ from pipeline.webtoon_batch import WebtoonBatchProcessor
 logger = logging.getLogger(__name__)
 
 
-class ComicTranslatePipeline:
+class MoxzkPipeline:
     """Main pipeline orchestrator for comic translation."""
     
     def __init__(self, main_page):

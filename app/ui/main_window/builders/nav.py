@@ -50,7 +50,7 @@ class NavRailMixin:
         self.comic_browser_button.set_dayu_filters([".cbz", ".cbr", ".cb7", ".cbt"])
 
         self.project_browser_button = MClickBrowserFileToolButton(multiple=False)
-        self.project_browser_button.set_dayu_filters([".ctpr"])
+        self.project_browser_button.set_dayu_filters([".mxpr"])
 
         self.tool_menu = MMenu(parent=self)
 
@@ -68,7 +68,7 @@ class NavRailMixin:
         )
         comic_action.triggered.connect(self.comic_browser_button.clicked)
 
-        project_action = self.tool_menu.addAction(MIcon("ct-file-icon.svg"), self.tr("Project File"))
+        project_action = self.tool_menu.addAction(MIcon("mx-file-icon.svg"), self.tr("Project File"))
         project_action.triggered.connect(self.project_browser_button.clicked)
 
         psd_action = self.tool_menu.addAction(MIcon("psd-file.svg"), self.tr("PSD"))

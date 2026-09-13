@@ -15,7 +15,6 @@ from modules.utils.device import is_gpu_available
 from app.account.auth.auth_client import AuthClient, USER_INFO_GROUP, \
     EMAIL_KEY, TIER_KEY, CREDITS_KEY, MONTHLY_CREDITS_KEY
 from app.account.config import API_BASE_URL, FRONTEND_BASE_URL
-from app.update_checker import UpdateChecker
 from app.catalog import ClientCatalog
 from modules.utils.paths import get_user_data_dir, get_default_project_autosave_dir
 
@@ -35,7 +34,6 @@ class SettingsPage(QtWidgets.QWidget):
         self.ui = SettingsPageUI(self)
         self._setup_connections()
         self._loading_settings = False
-        self._is_background_check = False
         self._current_language = None  # Track current language for revert
 
         self._pricing_refresh_timer: Optional[QTimer] = None
@@ -51,14 +49,6 @@ class SettingsPage(QtWidgets.QWidget):
         self.auth_client.logout_success.connect(self.handle_logout_success)
         self.auth_client.session_check_finished.connect(self.handle_session_check_finished)
 
-        # Update Checker
-        self.update_checker = UpdateChecker()
-        self.update_checker.update_available.connect(self.on_update_available)
-        self.update_checker.up_to_date.connect(self.on_up_to_date)
-        self.update_checker.error_occurred.connect(self.on_update_error)
-        self.update_checker.download_progress.connect(self.on_download_progress)
-        self.update_checker.download_finished.connect(self.on_download_finished)
-        self.update_dialog = None
         self.login_dialog = None
 
 
@@ -105,7 +95,6 @@ class SettingsPage(QtWidgets.QWidget):
         self.ui.sign_in_button.clicked.connect(self.start_sign_in)
         self.ui.buy_credits_button.clicked.connect(self.open_pricing_page)
         self.ui.sign_out_button.clicked.connect(self.sign_out)
-        self.ui.check_update_button.clicked.connect(self.check_for_updates)
         self._sync_extra_context_limit(self.ui.translator_combo.currentText())
 
     def _sync_extra_context_limit(self, translator: str) -> None:
@@ -147,7 +136,7 @@ class SettingsPage(QtWidgets.QWidget):
     def get_export_settings(self):
         owner = self.window()
         title_bar = getattr(owner, "title_bar", None)
-        settings = QSettings("ComicLabs", "ComicTranslate")
+        settings = QSettings("Moxzk", "Moxzk")
         settings.beginGroup('export')
         persisted_autosave_enabled = settings.value('project_autosave_enabled', False, type=bool)
         settings.endGroup()
@@ -234,7 +223,7 @@ class SettingsPage(QtWidgets.QWidget):
         if self._loading_settings:
             return
 
-        settings = QSettings("ComicLabs", "ComicTranslate")
+        settings = QSettings("Moxzk", "Moxzk")
         settings.beginGroup("shortcuts")
         settings.setValue(shortcut_id, sequence)
         settings.endGroup()
@@ -284,7 +273,7 @@ class SettingsPage(QtWidgets.QWidget):
 
     # With the mappings, settings are saved with English values and loaded in the selected language
     def save_settings(self):
-        settings = QSettings("ComicLabs", "ComicTranslate")
+        settings = QSettings("Moxzk", "Moxzk")
         all_settings = self.get_all_settings()
 
         def process_group(group_key, group_value, settings_obj: QSettings):
@@ -329,7 +318,7 @@ class SettingsPage(QtWidgets.QWidget):
 
     def load_settings(self):
         self._loading_settings = True
-        settings = QSettings("ComicLabs", "ComicTranslate")
+        settings = QSettings("Moxzk", "Moxzk")
 
         # Load language
         language = settings.value('language', 'English')
@@ -472,7 +461,7 @@ class SettingsPage(QtWidgets.QWidget):
     def _load_user_info_from_settings(self):
         """Loads user information from QSettings."""
         logger.debug("Loading user info from settings...")
-        settings = QSettings("ComicLabs", "ComicTranslate")
+        settings = QSettings("Moxzk", "Moxzk")
         settings.beginGroup(USER_INFO_GROUP)
         self.user_email = settings.value(EMAIL_KEY, None)
         self.user_tier = settings.value(TIER_KEY, None)
@@ -490,7 +479,7 @@ class SettingsPage(QtWidgets.QWidget):
     def _save_user_info_to_settings(self):
         """Saves current user information to QSettings."""
         logger.debug(f"Saving user info to settings: Email={self.user_email}, Tier={self.user_tier}, Credits={self.user_credits}")
-        settings = QSettings("ComicLabs", "ComicTranslate")
+        settings = QSettings("Moxzk", "Moxzk")
         settings.beginGroup(USER_INFO_GROUP)
         if self.user_email:
             settings.setValue(EMAIL_KEY, self.user_email)
@@ -862,101 +851,6 @@ class SettingsPage(QtWidgets.QWidget):
         return self.auth_client.is_authenticated()
     
     
-    def check_for_updates(self, is_background=False):
-        self._is_background_check = is_background
-        if not is_background:
-            self.ui.check_update_button.setEnabled(False)
-            self.ui.check_update_button.setText(self.tr("Checking..."))
-        self.update_checker.check_for_updates()
-
-    def on_update_available(self, version, release_url, download_url):
-        if not self._is_background_check:
-            self.ui.check_update_button.setEnabled(True)
-            self.ui.check_update_button.setText(self.tr("Check for Updates"))
-        
-        # Check ignored version
-        settings = QSettings("ComicLabs", "ComicTranslate")
-        ignored_version = settings.value("updates/ignored_version", "")
-        
-        if self._is_background_check and version == ignored_version:
-            return
-
-        msg_box = QtWidgets.QMessageBox(self)
-        msg_box.setWindowTitle(self.tr("Update Available"))
-        msg_box.setTextFormat(Qt.RichText)
-        msg_box.setTextInteractionFlags(Qt.TextBrowserInteraction)
-        msg_box.setText(self.tr("A new version {version} is available.").format(version=version))
-        link_text = self.tr("Release Notes")
-        msg_box.setInformativeText(f'<a href="{release_url}" style="color: #4da6ff;">{link_text}</a>')
-        
-        download_btn = msg_box.addButton(self.tr("Yes"), QtWidgets.QMessageBox.ButtonRole.AcceptRole)
-        cancel_btn = msg_box.addButton(self.tr("No"), QtWidgets.QMessageBox.ButtonRole.RejectRole)
-        
-        dotted_ask_btn = None
-        if self._is_background_check:
-            dotted_ask_btn = msg_box.addButton(self.tr("Skip This Version"), QtWidgets.QMessageBox.ButtonRole.ApplyRole)
-        
-        msg_box.setDefaultButton(download_btn)
-        msg_box.exec()
-
-        if msg_box.clickedButton() == download_btn:
-            self.start_download(download_url)
-        elif dotted_ask_btn and msg_box.clickedButton() == dotted_ask_btn:
-            settings.setValue("updates/ignored_version", version)
-    
-    def on_up_to_date(self):
-        if self._is_background_check:
-            return
-
-        self.ui.check_update_button.setEnabled(True)
-        self.ui.check_update_button.setText(self.tr("Check for Updates"))
-        self._show_message_box(
-            QtWidgets.QMessageBox.Icon.Information,
-            self.tr("Up to Date"),
-            self.tr("You are using the latest version.")
-        )
-
-    def on_update_error(self, message):
-        if self._is_background_check:
-            logger.error(f"Background update check failed: {message}")
-            return
-
-        self.ui.check_update_button.setEnabled(True)
-        self.ui.check_update_button.setText(self.tr("Check for Updates"))
-        if self.update_dialog:
-             self.update_dialog.close()
-        
-        self._show_message_box(
-            QtWidgets.QMessageBox.Icon.Warning,
-            self.tr("Update Error"),
-            message
-        )
-
-    def start_download(self, url):
-        # Create a progress dialog
-        self.update_dialog = QtWidgets.QProgressDialog(self.tr("Downloading update..."), self.tr("Cancel"), 0, 100, self)
-        self.update_dialog.setWindowModality(Qt.WindowModality.WindowModal)
-        self.update_dialog.show()
-        
-        filename = url.split("/")[-1]
-        self.update_checker.download_installer(url, filename)
-
-    def on_download_progress(self, percent):
-        if self.update_dialog:
-             self.update_dialog.setValue(percent)
-
-    def on_download_finished(self, file_path):
-        if self.update_dialog:
-             self.update_dialog.close()
-        
-        # Ask to install
-        if self._ask_yes_no(
-            self.tr("Download Complete"),
-            self.tr("Installer downloaded to {path}. Run it now?").format(path=file_path),
-            default_yes=True
-        ):
-             self.update_checker.run_installer(file_path)
-
     def closeEvent(self, event):
         """Ensure login dialog is closed when the settings page itself closes."""
         logger.debug("SettingsPage closeEvent triggered.")
@@ -975,11 +869,6 @@ class SettingsPage(QtWidgets.QWidget):
         self._is_shutting_down = True
 
         self._stop_pricing_refresh_watch()
-
-        try:
-            self.update_checker.shutdown()
-        except Exception:
-            pass
 
         try:
             if self.auth_client:

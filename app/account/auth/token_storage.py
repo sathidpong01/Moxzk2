@@ -6,11 +6,11 @@ from PySide6.QtCore import QSettings
 logger = logging.getLogger(__name__)
 
 # Constants
-KEYRING_SERVICE = "comic-translate"
+KEYRING_SERVICE = "moxzk"
 SETTINGS_GROUP = "auth"
 
 def get_settings():
-    return QSettings("ComicLabs", "ComicTranslate")
+    return QSettings("Moxzk", "Moxzk")
 
 def set_token(name: str, value: str):
     """Securely store a token, chunking it if necessary. Fallback to QSettings if keyring fails."""

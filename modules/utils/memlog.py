@@ -143,7 +143,7 @@ class MemLogger:
 
     Notes:
     - This is intentionally best-effort: failures must never break the app.
-    - Interval can be overridden via env var `CT_MEMLOG_INTERVAL_SEC` (optional).
+    - Interval can be overridden via env var `MOXZK_MEMLOG_INTERVAL_SEC` (optional).
     """
 
     main: Any
@@ -299,7 +299,7 @@ class MemLogger:
         except Exception:
             return
 
-        interval = os.environ.get("CT_MEMLOG_INTERVAL_SEC")
+        interval = os.environ.get("MOXZK_MEMLOG_INTERVAL_SEC")
         if interval:
             try:
                 self.interval_sec = max(0.5, float(interval))

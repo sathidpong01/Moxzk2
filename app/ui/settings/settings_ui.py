@@ -80,15 +80,8 @@ class SettingsPageUI(QtWidgets.QWidget):
         ]
         
         self.languages = [
-            'English', 
-            '한국어', 
-            'Français', 
-            '简体中文', 
-            'русский', 
-            '日本語', 
-            'Deutsch', 
-            'Español', 
-            'Italiano', 
+            'English',
+            'ภาษาไทย',
         ]
         
         self.nav_cards = []  
@@ -97,14 +90,7 @@ class SettingsPageUI(QtWidgets.QWidget):
         self.value_mappings = {
             # Language mappings
             "English": "English",
-            "한국어": "한국어",
-            "Français": "Français",
-            "简体中文": "简体中文",
-            "русский": "русский",
-            "日本語": "日本語",
-            "Deutsch": "Deutsch",
-            "Español": "Español",
-            "Italiano": "Italiano",
+            "ภาษาไทย": "ภาษาไทย",
 
             # Theme mappings
             self.tr("Dark"): "Dark",
@@ -278,10 +264,6 @@ class SettingsPageUI(QtWidgets.QWidget):
         self.logged_out_widget = self.account_page.logged_out_widget
         self.logged_in_widget = self.account_page.logged_in_widget
         
-        # System
-        self.check_update_button = self.about_page.check_update_button
-
-
         # Add pages to stacked widget (order must match navbar order)
         self.stacked_widget.addWidget(self.personalization_page)
         self.stacked_widget.addWidget(self.account_page)

@@ -16,7 +16,7 @@ from modules.utils.runtime import configure_runtime
 def _extract_project_file(argv: list[str]) -> str | None:
     for arg in argv[1:]:
         candidate = arg.strip('"')
-        if candidate.lower().endswith(".ctpr") and os.path.exists(candidate):
+        if candidate.lower().endswith(".mxpr") and os.path.exists(candidate):
             return candidate
     return None
 
@@ -24,7 +24,7 @@ def _extract_project_file(argv: list[str]) -> str | None:
 def _single_instance_server_name() -> str:
     seed = os.path.abspath(__file__).lower().encode("utf-8", errors="ignore")
     digest = hashlib.sha1(seed).hexdigest()[:12]
-    return f"ComicTranslate-{digest}"
+    return f"Moxzk-{digest}"
 
 
 def _encode_ipc_message(payload: dict) -> bytes:
@@ -146,7 +146,7 @@ def main():
     if sys.platform == "win32":
         # Necessary Workaround to set Taskbar Icon on Windows
         import ctypes
-        myappid = u'ComicLabs.ComicTranslate' # arbitrary string
+        myappid = u'Moxzk.Moxzk' # arbitrary string
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(myappid)
 
     # Create QApplication directly instead of using the context manager
@@ -190,7 +190,7 @@ def main():
     splash = SplashScreen(splash_pix)
     
     # Get language settings
-    settings = QSettings("ComicLabs", "ComicTranslate")
+    settings = QSettings("Moxzk", "Moxzk")
     selected_language = settings.value('language', get_system_language())
     
     # Create worker and thread
@@ -214,7 +214,7 @@ def main():
         def request_open_project(self, path: str):
             if not path:
                 return
-            if not path.lower().endswith(".ctpr"):
+            if not path.lower().endswith(".mxpr"):
                 return
             if not os.path.exists(path):
                 return
@@ -261,8 +261,8 @@ def main():
                 if selected_language != 'English':
                     load_translation(app, selected_language)
 
-                from controller import ComicTranslate
-                self._ct = ComicTranslate()
+                from controller import Moxzk
+                self._ct = Moxzk()
                 self._ct.setWindowIcon(icon)
 
                 try:
@@ -354,37 +354,13 @@ def main():
 
 def get_system_language():
     locale = QLocale.system().name()  # Returns something like "en_US" or "zh_CN"
-    
-    if locale.startswith('zh_'):
-        return '简体中文'
-
     lang_code = locale.split('_')[0]
-    
-    lang_map = {
-        'ko': '한국어',
-        'fr': 'Français',
-        'ru': 'русский',
-        'ja': '日本語',
-        'de': 'Deutsch',
-        'es': 'Español',
-        'it': 'Italiano',
-        'tr': 'Türkçe',
-    }
-    
-    return lang_map.get(lang_code, 'English')  # Default to English if not found
+    return 'ภาษาไทย' if lang_code == 'th' else 'English'
 
 def load_translation(app, language: str):
     translator = QTranslator(app)
     lang_code = {
-        '한국어': 'ko',
-        'Français': 'fr',
-        '简体中文': 'zh-CN',
-        'русский': 'ru',
-        '日本語': 'ja',
-        'Deutsch': 'de',
-        'Español': 'es',
-        'Italiano': 'it',
-        'Türkçe': 'tr',
+        'ภาษาไทย': 'th',
     }.get(language)
 
     if not lang_code:
@@ -393,7 +369,7 @@ def load_translation(app, language: str):
     # Load the translation file
     current_file_dir = os.path.dirname(os.path.abspath(__file__))
     tr_dir = os.path.join(current_file_dir, 'resources', 'translations', 'compiled')
-    if translator.load(f"ct_{lang_code}", tr_dir):
+    if translator.load(f"mx_{lang_code}", tr_dir):
         app.installTranslator(translator)
     else:
         print(f"Failed to load translation for {language}")
@@ -414,7 +390,7 @@ def load_translation(app, language: str):
     else:
         app.installTranslator(qt_translator)
 
-    # if translator.load(f":/translations/ct_{lang_code}.qm"):
+    # if translator.load(f":/translations/mx_{lang_code}.qm"):
     #     app.installTranslator(translator)
     # else:
     #     print(f"Failed to load translation for {language}")

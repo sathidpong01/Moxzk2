@@ -9,11 +9,11 @@ from PySide6.QtCore import QCoreApplication
 from app.thread_worker import GenericWorker
 
 if TYPE_CHECKING:
-    from controller import ComicTranslate
+    from controller import Moxzk
 
 
 class TaskRunnerController:
-    def __init__(self, main: ComicTranslate):
+    def __init__(self, main: Moxzk):
         self.main = main
         self.operation_queue = deque()
         self.is_processing_queue = False

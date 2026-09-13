@@ -56,7 +56,7 @@ class AuthClient(QObject):
         self.frontend_url = frontend_url
         self.current_request_id: Optional[str] = None # Store the ID for the current auth attempt
         self.auth_server_thread: Optional[AuthServerThread] = None
-        self.settings = QSettings("ComicLabs", "ComicTranslate")
+        self.settings = QSettings("Moxzk", "Moxzk")
         self._request_lock = threading.Lock()
         self._session = requests.Session()
         # Separate session for background/non-critical calls so they don't contend
@@ -114,7 +114,7 @@ class AuthClient(QObject):
             # Use a fresh QSettings instance for thread-safety (QSettings is
             # re-entrant, but individual instances should not be shared across
             # threads).
-            settings = QSettings("ComicLabs", "ComicTranslate")
+            settings = QSettings("Moxzk", "Moxzk")
             settings.beginGroup(USER_INFO_GROUP)
             settings.remove("")
             settings.endGroup()

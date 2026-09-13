@@ -36,11 +36,11 @@ from modules.utils.language_utils import to_canonical_language_name
 logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
-    from controller import ComicTranslate
+    from controller import Moxzk
     
 
 class ProjectController:
-    def __init__(self, main: ComicTranslate):
+    def __init__(self, main: Moxzk):
         self.main = main
         self._autosave_timer = QtCore.QTimer(self.main)
         self._autosave_timer.setSingleShot(False)
@@ -60,14 +60,14 @@ class ProjectController:
     MAX_RECENT = 15
 
     def _read_autosave_enabled_setting(self) -> bool:
-        settings = QSettings("ComicLabs", "ComicTranslate")
+        settings = QSettings("Moxzk", "Moxzk")
         settings.beginGroup("export")
         value = settings.value("project_autosave_enabled", False, type=bool)
         settings.endGroup()
         return bool(value)
 
     def _write_autosave_enabled_setting(self, enabled: bool) -> None:
-        settings = QSettings("ComicLabs", "ComicTranslate")
+        settings = QSettings("Moxzk", "Moxzk")
         settings.beginGroup("export")
         settings.setValue("project_autosave_enabled", bool(enabled))
         settings.endGroup()
@@ -94,7 +94,7 @@ class ProjectController:
 
     def get_recent_projects(self) -> list:
         """Return list of ``{path, mtime, pinned}`` dicts sorted by mtime desc."""
-        settings = QSettings("ComicLabs", "ComicTranslate")
+        settings = QSettings("Moxzk", "Moxzk")
         settings.beginGroup("recent_projects")
         paths   = settings.value("paths",   []) or []
         mtimes  = settings.value("mtimes",  []) or []
@@ -146,7 +146,7 @@ class ProjectController:
 
     def clear_recent_projects(self) -> None:
         """Wipe the entire recent list."""
-        settings = QSettings("ComicLabs", "ComicTranslate")
+        settings = QSettings("Moxzk", "Moxzk")
         settings.beginGroup("recent_projects")
         settings.remove("")
         settings.endGroup()
@@ -154,7 +154,7 @@ class ProjectController:
     @staticmethod
     def _save_entries(entries: list) -> None:
         """Write the full entries list to QSettings."""
-        settings = QSettings("ComicLabs", "ComicTranslate")
+        settings = QSettings("Moxzk", "Moxzk")
         settings.beginGroup("recent_projects")
         settings.setValue("paths",  [e["path"]           for e in entries])
         settings.setValue("mtimes", [e["mtime"]          for e in entries])
@@ -249,7 +249,7 @@ class ProjectController:
         return os.path.join(get_user_data_dir(), "autosave")
 
     def _recovery_project_path(self) -> str:
-        return os.path.join(self._autosave_dir(), "project_recovery.ctpr")
+        return os.path.join(self._autosave_dir(), "project_recovery.mxpr")
 
     def _configured_project_autosave_dir(self) -> str:
         export_settings = self.main.settings_page.get_export_settings()
@@ -270,19 +270,19 @@ class ProjectController:
         base_name = "project"
 
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        candidate = os.path.join(autosave_dir, f"{base_name}_{timestamp}.ctpr")
+        candidate = os.path.join(autosave_dir, f"{base_name}_{timestamp}.mxpr")
         if not os.path.exists(candidate):
             return candidate
 
         for seq in range(1, 1000):
-            seq_candidate = os.path.join(autosave_dir, f"{base_name}_{timestamp}_{seq:03d}.ctpr")
+            seq_candidate = os.path.join(autosave_dir, f"{base_name}_{timestamp}_{seq:03d}.mxpr")
             if not os.path.exists(seq_candidate):
                 return seq_candidate
 
         # Extremely unlikely fallback; keeps behavior deterministic if all sequence
         # slots are exhausted for the same timestamp.
         fallback_timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-        return os.path.join(autosave_dir, f"{base_name}_{fallback_timestamp}.ctpr")
+        return os.path.join(autosave_dir, f"{base_name}_{fallback_timestamp}.mxpr")
 
     def clear_recovery_checkpoint(self):
         recovery_file = self._recovery_project_path()
@@ -468,7 +468,7 @@ class ProjectController:
             return
 
         self.main.image_ctrl.clear_state()
-        self.main.setWindowTitle(f"{self.main.tr('RecoveredProject.ctpr')}[*]")
+        self.main.setWindowTitle(f"{self.main.tr('RecoveredProject.mxpr')}[*]")
 
         load_failed = {"value": False}
 
@@ -482,7 +482,7 @@ class ProjectController:
             self.update_ui_from_project()
             # Keep recovered data as an unsaved project so users can choose a destination.
             self.main.project_file = None
-            self.main.setWindowTitle(f"{self.main.tr('RecoveredProject.ctpr')}[*]")
+            self.main.setWindowTitle(f"{self.main.tr('RecoveredProject.mxpr')}[*]")
             self.main.mark_project_dirty()
             self.clear_recovery_checkpoint()
 
@@ -899,7 +899,7 @@ class ProjectController:
                 logger.info("Export pre-materialized %d paths before save-and-make.", count)
         except Exception:
             logger.debug("Export pre-materialization failed; continuing lazily.", exc_info=True)
-        temp_dir = tempfile.mkdtemp(prefix="comic_translate_export_")
+        temp_dir = tempfile.mkdtemp(prefix="moxzk_export_")
         try:            
             temp_main_page_context = None
             if self.main.webtoon_mode:
@@ -1009,7 +1009,7 @@ class ProjectController:
             return os.path.splitext(os.path.basename(self.main.project_file))[0]
         if self.main.image_files:
             return os.path.splitext(os.path.basename(self.main.image_files[0]))[0]
-        return "comic_translate_export"
+        return "moxzk_export"
 
     def _get_default_export_dir(self) -> str:
         if self.main.project_file:
@@ -1067,12 +1067,12 @@ class ProjectController:
     def launch_save_proj_dialog(self):
         file_dialog = QtWidgets.QFileDialog()
         initial_dir = self._get_default_project_dialog_dir()
-        initial_path = os.path.join(initial_dir, "untitled.ctpr")
+        initial_path = os.path.join(initial_dir, "untitled.mxpr")
         file_name, _ = file_dialog.getSaveFileName(
             self.main,
             "Save Project As",
             initial_path,
-            "Project Files (*.ctpr);;All Files (*)"
+            "Project Files (*.mxpr);;All Files (*)"
         )
         if file_name:
             self._last_project_dialog_dir = os.path.dirname(file_name)
@@ -1125,8 +1125,8 @@ class ProjectController:
         target_path = os.path.normpath(os.path.abspath(os.path.expanduser(target_path or "")))
         if not target_path:
             return False
-        if not target_path.lower().endswith(".ctpr"):
-            target_path = f"{target_path}.ctpr"
+        if not target_path.lower().endswith(".mxpr"):
+            target_path = f"{target_path}.mxpr"
 
         current_path = (
             os.path.normpath(os.path.abspath(self.main.project_file))
@@ -1355,7 +1355,7 @@ class ProjectController:
         if not os.path.isfile(normalized_path):
             self.remove_recent_project(normalized_path)
             self._refresh_home_screen()
-            self.main.setWindowTitle("Project1.ctpr[*]")
+            self.main.setWindowTitle("Project1.mxpr[*]")
             self.main.project_file = None
             QtWidgets.QMessageBox.warning(
                 self.main,
@@ -1386,7 +1386,7 @@ class ProjectController:
             self.main.default_error_handler(error_tuple)
             exctype, value, _ = error_tuple
             self.main.project_file = None
-            self.main.setWindowTitle("Project1.ctpr[*]")
+            self.main.setWindowTitle("Project1.mxpr[*]")
             if exctype is FileNotFoundError or isinstance(value, FileNotFoundError):
                 self.remove_recent_project(normalized_path)
                 self._refresh_home_screen()
@@ -1409,7 +1409,7 @@ class ProjectController:
         self.main.settings_page.ui.extra_context.setPlainText(saved_ctx)
 
     def save_main_page_settings(self):
-        settings = QSettings("ComicLabs", "ComicTranslate")
+        settings = QSettings("Moxzk", "Moxzk")
 
         self.process_group('text_rendering', self.main.render_settings(), settings)
 
@@ -1433,7 +1433,7 @@ class ProjectController:
         settings.endGroup()
 
     def load_main_page_settings(self):
-        settings = QSettings("ComicLabs", "ComicTranslate")
+        settings = QSettings("Moxzk", "Moxzk")
         settings.beginGroup("main_page")
 
         # Load languages and convert back to current language
