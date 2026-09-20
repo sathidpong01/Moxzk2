@@ -392,6 +392,11 @@ def save_state_to_proj_file_v2(moxzk: "Moxzk", file_name: str) -> None:
         "displayed_images": list(moxzk.displayed_images),
         "loaded_images": moxzk.loaded_images,
         "llm_extra_context": moxzk.settings_page.get_llm_settings().get("extra_context", ""),
+        "project_glossary": moxzk.settings_page.get_llm_settings().get("project_glossary", ""),
+        "project_memory": moxzk.settings_page.get_llm_settings().get("project_memory", ""),
+        "auto_story_memory_enabled": moxzk.settings_page.get_llm_settings().get("auto_story_memory_enabled", False),
+        "auto_story_memory": moxzk.auto_story_memory,
+        "summarized_story_pages": sorted(moxzk.summarized_story_pages),
         "llm_story_continuity": {
             key: value
             for key, value in moxzk.settings_page.get_llm_settings().items()
@@ -632,6 +637,14 @@ def _materialize_from_manifest_and_pages(
     }
 
     moxzk._loaded_story_continuity = manifest.get("llm_story_continuity", {}) or {}
+    moxzk._loaded_project_glossary = manifest.get("project_glossary", "")
+    moxzk._loaded_project_memory = manifest.get("project_memory", "")
+    moxzk._loaded_auto_story_memory_enabled = bool(manifest.get("auto_story_memory_enabled", False))
+    moxzk.auto_story_memory = manifest.get("auto_story_memory", "")
+    moxzk.summarized_story_pages = {
+        original_to_temp.get(path, path)
+        for path in manifest.get("summarized_story_pages", [])
+    }
     return manifest.get("llm_extra_context", "")
 
 

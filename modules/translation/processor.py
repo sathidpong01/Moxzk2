@@ -83,7 +83,7 @@ class Translator:
         """
         return main_page.lang_mapping.get(translated_lang, translated_lang)
     
-    def translate(self, blk_list: list[TextBlock], image: np.ndarray = None, extra_context: str = "") -> list[TextBlock]:
+    def translate(self, blk_list: list[TextBlock], image: np.ndarray = None, extra_context: str = "", *, page_path: str = "") -> list[TextBlock]:
         """
         Translate text in text blocks using the configured translation engine.
         
@@ -108,6 +108,9 @@ class Translator:
         if self.is_llm_engine:
             # LLM translators need image and extra context
             self.engine.translate(translatable_blocks, image, extra_context)
+            if page_path:
+                from .story_memory import update_story_memory
+                update_story_memory(self.main_page, self, page_path, translatable_blocks)
         else:
             # Text-based translators only need the text blocks
             self.engine.translate(translatable_blocks)

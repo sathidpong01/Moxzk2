@@ -15,7 +15,7 @@ from PySide6.QtGui import QColor
 
 from modules.detection.processor import TextBlockDetector
 from modules.translation.processor import Translator
-from modules.translation.story_context import build_story_continuity_context, combine_context
+from modules.translation.project_context import build_request_context
 from modules.utils.textblock import sort_blk_list
 from modules.utils.pipeline_config import get_config
 from modules.utils.image_utils import generate_mask, get_smart_text_color
@@ -205,22 +205,11 @@ class BatchProcessor:
                 return
 
             # Get Translations/ Export if selected
-            extra_context = settings_page.get_llm_settings()['extra_context']
-            llm_settings = settings_page.get_llm_settings()
             translator_key = settings_page.get_tool_selection('translator')
             translator = Translator(self.main_page, source_lang, target_lang)
-            max_context_chars = max(
-                1000,
-                min(12000, int(llm_settings.get("ollama", {}).get("num_ctx", 8192)) * 3 // 4),
+            request_context = build_request_context(
+                self.main_page, image_path, blk_list, is_llm=translator.is_llm_engine
             )
-            story_context = build_story_continuity_context(
-                image_path,
-                image_list,
-                self.main_page.image_states,
-                llm_settings,
-                max_chars=max_context_chars,
-            )
-            request_context = combine_context(extra_context, story_context)
             
             # Get translation cache key for batch processing
             model_key = (
@@ -238,7 +227,7 @@ class BatchProcessor:
             )
             
             try:
-                translator.translate(blk_list, image, request_context)
+                translator.translate(blk_list, image, request_context, page_path=image_path)
                 # Cache the translation results for potential future use
                 self.cache_manager._cache_translation_results(translation_cache_key, blk_list)
             except Exception as e:
@@ -419,6 +408,11 @@ class BatchProcessor:
                     language_code=trg_lng_cd,
                     return_metrics=True
                 )
+                layout_overflow = (
+                    rendered_width + 2 * outline_width > block_width
+                    or rendered_height + 2 * outline_width > block_height
+                )
+                blk.layout_overflow = layout_overflow
                 
                 # Display text if on current page  
                 if image_path == file_on_display:
@@ -455,6 +449,7 @@ class BatchProcessor:
                     height=rendered_height,
                     direction=direction,
                     vertical=vertical,
+                    layout_overflow=layout_overflow,
                     selection_outlines=[
                         OutlineInfo(0, len(translation), 
                         outline_color, 

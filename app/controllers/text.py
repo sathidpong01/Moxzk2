@@ -215,6 +215,7 @@ class TextController:
             position=(blk.xyxy[0], blk.xyxy[1]),
             rotation=blk.angle,
             vertical=vertical,
+            layout_overflow=bool(getattr(blk, "layout_overflow", False)),
         )
         
         text_item = self.main.image_viewer.add_text_item(properties)
@@ -973,6 +974,10 @@ class TextController:
                             language_code=trg_lng_cd,
                             return_metrics=True,
                         )
+                        layout_overflow = (
+                            rendered_width + 2 * outline_width > block_width
+                            or rendered_height + 2 * outline_width > block_height
+                        )
 
                         font_color = get_smart_text_color(blk.font_color, setting_font_color)
                         text_props = TextItemProperties(
@@ -996,6 +1001,7 @@ class TextController:
                             width=rendered_width,
                             height=rendered_height,
                             vertical=vertical,
+                            layout_overflow=layout_overflow,
                         )
                         new_text_items_state.append(text_props.to_dict())
 

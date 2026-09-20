@@ -496,7 +496,8 @@ class LazyImageLoader:
             self._scene.setSceneRect(page_scene_rect)
             
             # Render the scene area for this page
-            self._scene.render(painter)
+            with self.viewer.hide_editor_overlays():
+                self._scene.render(painter)
             painter.end()
 
             # Scale down the image to the original size

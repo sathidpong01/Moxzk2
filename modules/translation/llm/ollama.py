@@ -112,6 +112,33 @@ class OllamaTranslation(BaseLLMTranslation):
         apply_response(blk_list, json.dumps(translated, ensure_ascii=False))
         return blk_list
 
+    def summarize_story(self, previous_memory: str, page_text: str) -> str:
+        prompt = (
+            "Existing story memory:\n" + (previous_memory or "(none)")
+            + "\n\nNew page dialogue (source => translation):\n" + page_text[:6000]
+            + "\n\nUpdate a concise factual memory for translating later comic pages. "
+            "Keep names, relationships, pronouns, recurring terms, tone, and unresolved "
+            "references. Remove repetition. Respond with plain text in the target "
+            f"language ({self.target_lang}), at most 1500 characters."
+        )
+        try:
+            response = self.client.chat(
+                model=self.model,
+                messages=[{"role": "user", "content": prompt}],
+                stream=False,
+                think=False,
+                options={
+                    "temperature": 0.2,
+                    "num_ctx": self.config.num_ctx,
+                    "num_predict": min(self.config.num_predict, 700),
+                },
+                keep_alive=self.config.keep_alive,
+            )
+        except Exception as exc:
+            raise map_error(exc) from exc
+        message = response.get("message", {}) if isinstance(response, dict) else response.message
+        return (message.get("content", "") if isinstance(message, dict) else message.content).strip()
+
     def _perform_translation(self, user_prompt: str, system_prompt: str, image: np.ndarray) -> str:
         # The prompt contains the source JSON produced by get_raw_text(). Building
         # the schema from those stable keys preserves the existing TextBlock contract.

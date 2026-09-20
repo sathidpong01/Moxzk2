@@ -1,4 +1,5 @@
 import numpy as np
+from contextlib import contextmanager
 from typing import List, Dict, Tuple
 
 from PySide6 import QtWidgets, QtCore, QtGui
@@ -231,6 +232,23 @@ class ImageViewer(QGraphicsView):
             )
         return point
 
+    @contextmanager
+    def hide_editor_overlays(self):
+        """Keep review markers out of images rendered from the live scene."""
+        badges = [
+            item._overflow_badge
+            for item in self._scene.items()
+            if isinstance(item, TextBlockItem) and item._overflow_badge is not None
+        ]
+        visible = [badge.isVisible() for badge in badges]
+        try:
+            for badge in badges:
+                badge.setVisible(False)
+            yield
+        finally:
+            for badge, was_visible in zip(badges, visible):
+                badge.setVisible(was_visible)
+
     def get_image_array(self, paint_all=False, include_patches=True):
         """
         Get image array data. In webtoon mode, returns the visible area image.
@@ -269,7 +287,8 @@ class ImageViewer(QGraphicsView):
             original_transform = self.transform()
             self._scene.views()[0].resetTransform()
             self._scene.setSceneRect(0, 0, original_size.width(), original_size.height())
-            self._scene.render(painter)
+            with self.hide_editor_overlays():
+                self._scene.render(painter)
             painter.end()
 
 
@@ -412,6 +431,7 @@ class ImageViewer(QGraphicsView):
         )
         item.emotion = properties.emotion
         item.font_manual = properties.font_manual
+        item.set_layout_overflow(properties.layout_overflow)
         
         # Apply width if specified
         if properties.width is not None:

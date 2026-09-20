@@ -1,4 +1,4 @@
-from PySide6.QtWidgets import QGraphicsTextItem, QGraphicsItem, \
+from PySide6.QtWidgets import QGraphicsTextItem, QGraphicsItem, QGraphicsSimpleTextItem, \
      QApplication, QWidget, QStyleOptionGraphicsItem, QMenu
 from PySide6.QtGui import QFont, QCursor, QColor, \
      QTextCharFormat, QTextBlockFormat, QTextCursor, QPainter
@@ -73,6 +73,8 @@ class TextBlockItem(QGraphicsTextItem):
         self.line_spacing = line_spacing
         self.emotion = "normal"
         self.font_manual = False
+        self.layout_overflow = False
+        self._overflow_badge = None
         self.direction = direction
 
         self.layout = None
@@ -632,9 +634,31 @@ class TextBlockItem(QGraphicsTextItem):
         self.clearFocus()
 
     def _on_text_changed(self):
+        if self.editing_mode and self.layout_overflow:
+            self.set_layout_overflow(False)
         new_text = self.toPlainText()
         self.text_changed.emit(new_text)
         self.update_outlines()
+
+    def set_layout_overflow(self, overflow: bool):
+        """Show an editor-only marker when automatic fitting could not fit text."""
+        self.layout_overflow = bool(overflow)
+        if self._overflow_badge is not None:
+            self._overflow_badge.setParentItem(None)
+            if self.scene() is not None:
+                self.scene().removeItem(self._overflow_badge)
+            self._overflow_badge = None
+        self.setToolTip(
+            self.tr("Text exceeds its detected area; resize the box or edit the text.")
+            if overflow else ""
+        )
+        if overflow:
+            badge = QGraphicsSimpleTextItem("!", self)
+            badge.setBrush(QColor("#ff9b21"))
+            badge.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations, True)
+            badge.setPos(-8, -18)
+            badge.setToolTip(self.toolTip())
+            self._overflow_badge = badge
 
     def mouseMoveEvent(self, event):
         # Resize/rotate/move logic is now handled by EventHandler and QGraphicsView

@@ -446,6 +446,7 @@ class MoxzkUI(
             is_dark = True
 
         dayu_theme.apply(self)
+        self._style_right_tabs()
         self._apply_title_bar_style(theme)
 
         if self.startup_home:

@@ -140,11 +140,16 @@ class RenderMixin:
                 language_code=target_lang_code,
                 return_metrics=True,
             )
+            layout_overflow = (
+                rendered_width + 2 * outline_width > width
+                or rendered_height + 2 * outline_width > height
+            )
 
             font_color = get_smart_text_color(block.font_color, base_font_color)
             if should_emit_live and (live_block_ids is None or id(block) in live_block_ids):
                 render_block = block.deep_copy()
                 render_block.translation = wrapped_translation
+                render_block.layout_overflow = layout_overflow
                 render_block.xyxy = list(render_block.xyxy)
                 render_block.xyxy[1] += page_scene_offset
                 render_block.xyxy[3] += page_scene_offset
@@ -183,6 +188,7 @@ class RenderMixin:
                 height=rendered_height,
                 direction=direction,
                 vertical=vertical,
+                layout_overflow=layout_overflow,
                 selection_outlines=[
                     OutlineInfo(
                         0,

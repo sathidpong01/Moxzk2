@@ -18,6 +18,7 @@ from app.ui.dayu_widgets.spin_box import MDoubleSpinBox
 from app.ui.dayu_widgets.text_edit import MTextEdit
 from app.ui.dayu_widgets.tool_button import MToolButton
 from app.ui.search_replace_panel import SearchReplacePanel
+from app.ui.translation_context_panel import TranslationContextPanel
 from app.ui.main_window.constants import supported_source_languages, supported_target_languages
 
 
@@ -434,10 +435,18 @@ class WorkspaceMixin:
         right_widget = QtWidgets.QWidget()
         right_widget.setLayout(right_layout)
 
+        self.context_panel = TranslationContextPanel(self.settings_page.ui.llms_page)
+        self.right_tabs = QtWidgets.QTabWidget()
+        self.right_tabs.addTab(right_widget, self.tr("Tools"))
+        self.right_tabs.addTab(self.context_panel, self.tr("Story context"))
+        self.right_tabs.setMinimumWidth(280)
+        self.right_tabs.tabBar().setExpanding(True)
+        self._style_right_tabs()
+
         splitter = QtWidgets.QSplitter()
         splitter.addWidget(left_widget)
         splitter.addWidget(central_widget)
-        splitter.addWidget(right_widget)
+        splitter.addWidget(self.right_tabs)
 
         right_widget.setMinimumWidth(240)
 
@@ -456,6 +465,32 @@ class WorkspaceMixin:
         content_widget.setLayout(content_layout)
 
         return content_widget
+
+    def _style_right_tabs(self):
+        """Keep the active right-side tab legible in both app themes."""
+        self.right_tabs.tabBar().setStyleSheet(
+            f"""
+            QTabBar::tab {{
+                color: {dayu_theme.primary_text_color};
+                background: {dayu_theme.background_in_color};
+                border: 1px solid {dayu_theme.border_color};
+                border-bottom: 2px solid {dayu_theme.border_color};
+                border-top-left-radius: 4px;
+                border-top-right-radius: 4px;
+                padding: 8px 12px;
+                margin-right: 4px;
+            }}
+            QTabBar::tab:selected {{
+                color: {dayu_theme.primary_color};
+                background: {dayu_theme.background_out_color};
+                border-bottom: 2px solid {dayu_theme.primary_color};
+                font-weight: 600;
+            }}
+            QTabBar::tab:hover:!selected {{
+                background: {dayu_theme.background_out_color};
+            }}
+            """
+        )
 
     def create_tool_button(self, text: str = "", svg: str = "", checkable: bool = False):
         if text:

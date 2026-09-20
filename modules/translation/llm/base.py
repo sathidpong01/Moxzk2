@@ -64,6 +64,35 @@ class BaseLLMTranslation(LLMTranslation):
         apply_response(blk_list, entire_translated_text)
             
         return blk_list
+
+    def summarize_story(self, previous_memory: str, page_text: str) -> str:
+        """Condense translated page facts into a bounded, text-only memory."""
+        old_image_input = self.img_as_llm_input
+        old_max_tokens = self.max_tokens
+        old_temperature = self.temperature
+        try:
+            self.img_as_llm_input = False
+            self.max_tokens = 700
+            self.temperature = 0.2
+            prompt = (
+                "Existing story memory:\n" + (previous_memory or "(none)")
+                + "\n\nNew page dialogue (source => translation):\n"
+                + page_text[:6000]
+                + "\n\nUpdate the memory for later comic translation. Preserve names, "
+                "relationships, pronouns, recurring terms, tone, and unresolved references. "
+                "Remove obsolete or repetitive details. Write plain text in the target "
+                f"language ({self.target_lang}), at most 1500 characters. "
+                "Do not translate the dialogue again."
+            )
+            return self._perform_translation(
+                prompt,
+                "You maintain concise, factual story memory for a comic translator.",
+                None,
+            ).strip()
+        finally:
+            self.img_as_llm_input = old_image_input
+            self.max_tokens = old_max_tokens
+            self.temperature = old_temperature
     
     @abstractmethod
     def _perform_translation(self, user_prompt: str, system_prompt: str, image: np.ndarray) -> str:

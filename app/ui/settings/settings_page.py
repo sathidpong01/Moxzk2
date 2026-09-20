@@ -216,6 +216,9 @@ class SettingsPage(QtWidgets.QWidget):
         ollama.pop("api_key", None)
         return {
             'extra_context': self.ui.extra_context.toPlainText(),
+            'project_glossary': self.ui.llms_page.project_glossary.toPlainText(),
+            'project_memory': self.ui.llms_page.project_memory.toPlainText(),
+            'auto_story_memory_enabled': self.ui.llms_page.auto_story_memory_enabled.isChecked(),
             'image_input_enabled': self.ui.image_checkbox.isChecked(),
             'continuity_enabled': self.ui.llms_page.continuity_enabled.isChecked(),
             'previous_context_pages': self.ui.llms_page.previous_context_pages.value(),
@@ -294,6 +297,9 @@ class SettingsPage(QtWidgets.QWidget):
         return settings
     
     def get_all_settings(self):
+        llm_settings = self.get_llm_settings()
+        for key in ('project_glossary', 'project_memory', 'auto_story_memory_enabled'):
+            llm_settings.pop(key, None)
         return {
             'language': self.get_language(),
             'theme': self.get_theme(),
@@ -305,7 +311,7 @@ class SettingsPage(QtWidgets.QWidget):
                 'use_gpu': self.is_gpu_enabled(),
                 'hd_strategy': self.get_hd_strategy_settings()
             },
-            'llm': self.get_llm_settings(),
+            'llm': llm_settings,
             'export': self.get_export_settings(),
             'shortcuts': self.ui.shortcuts_page.get_shortcuts(),
             'credentials': self.get_credentials(),

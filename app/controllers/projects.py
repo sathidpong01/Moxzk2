@@ -1438,8 +1438,14 @@ class ProjectController:
     
     def load_state_to_ui(self, saved_ctx: str):
         self.main.settings_page.ui.extra_context.setPlainText(saved_ctx)
-        continuity = getattr(self.main, "_loaded_story_continuity", {}) or {}
         page = self.main.settings_page.ui.llms_page
+        page.project_glossary.setPlainText(getattr(self.main, "_loaded_project_glossary", ""))
+        page.project_memory.setPlainText(getattr(self.main, "_loaded_project_memory", ""))
+        page.auto_story_memory_enabled.setChecked(
+            getattr(self.main, "_loaded_auto_story_memory_enabled", False)
+        )
+        page.auto_story_memory.setPlainText(self.main.auto_story_memory)
+        continuity = getattr(self.main, "_loaded_story_continuity", {}) or {}
         if continuity:
             page.continuity_enabled.setChecked(
                 bool(continuity.get("continuity_enabled", True))

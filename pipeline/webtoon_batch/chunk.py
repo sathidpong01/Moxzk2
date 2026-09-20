@@ -144,10 +144,13 @@ class ChunkMixin:
     ) -> None:
         if not blocks:
             return
-        extra_context = self.main_page.settings_page.get_llm_settings()["extra_context"]
+        from modules.translation.project_context import build_request_context
         translator = Translator(self.main_page, source_lang, target_lang)
+        request_context = build_request_context(
+            self.main_page, image_path, blocks, is_llm=translator.is_llm_engine
+        )
         try:
-            translator.translate(blocks, image, extra_context)
+            translator.translate(blocks, image, request_context)
         except Exception as error:
             err_msg = self._extract_error_message(error, context="translation")
             logger.exception("Translation failed for %s: %s", image_path, err_msg)

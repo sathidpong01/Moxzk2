@@ -49,6 +49,8 @@ class Moxzk(MoxzkUI):
     blk_rendered = QtCore.Signal(str, int, object, str)
     render_state_ready = QtCore.Signal(str)
     download_event = QtCore.Signal(str, str)  # status, name
+    story_memory_updated = QtCore.Signal(str)
+    story_memory_failed = QtCore.Signal(str)
 
     def __init__(self, parent=None):
         super(Moxzk, self).__init__(parent)
@@ -80,6 +82,8 @@ class Moxzk(MoxzkUI):
         self.selected_batch = []
         self.curr_img_idx = -1
         self.image_states = {}
+        self.auto_story_memory = ""
+        self.summarized_story_pages = set()
         self.image_data = {}  # Store the latest version of each image
         self.image_history = {}  # Store file path history for all images
         self.in_memory_history = {}  # Store image history for recent images
@@ -164,6 +168,17 @@ class Moxzk(MoxzkUI):
         set_download_callback(_dl_cb)
 
     def connect_ui_elements(self):
+        project_llms = self.settings_page.ui.llms_page
+        self.story_memory_updated.connect(
+            self._display_auto_story_memory
+        )
+        self.story_memory_failed.connect(project_llms.story_memory_status.setText)
+        self.story_memory_failed.connect(self.context_panel.story_memory_status.setText)
+        project_llms.project_glossary.textChanged.connect(self.mark_project_dirty)
+        project_llms.project_memory.textChanged.connect(self.mark_project_dirty)
+        project_llms.auto_story_memory.textChanged.connect(self._on_auto_story_memory_edited)
+        project_llms.auto_story_memory_enabled.toggled.connect(self.mark_project_dirty)
+        project_llms.clear_auto_story_memory.clicked.connect(self.clear_story_memory)
         # Browsers
         self.image_browser_button.sig_files_changed.connect(self.image_ctrl.thread_load_images)
         self.document_browser_button.sig_files_changed.connect(self.image_ctrl.thread_load_images)
@@ -437,6 +452,26 @@ class Moxzk(MoxzkUI):
         self._bump_dirty_revision()
         self._manual_dirty = True
         self._update_window_modified()
+
+    def _on_auto_story_memory_edited(self):
+        self.auto_story_memory = self.settings_page.ui.llms_page.auto_story_memory.toPlainText()
+        self.mark_project_dirty()
+
+    def _display_auto_story_memory(self, memory: str):
+        editor = self.settings_page.ui.llms_page.auto_story_memory
+        blocker = QtCore.QSignalBlocker(editor)
+        editor.setPlainText(memory)
+        del blocker
+        self.context_panel.set_auto_memory(memory)
+        self.mark_project_dirty()
+
+    def clear_story_memory(self):
+        self.auto_story_memory = ""
+        self.summarized_story_pages.clear()
+        self.settings_page.ui.llms_page.auto_story_memory.clear()
+        self.settings_page.ui.llms_page.story_memory_status.clear()
+        self.context_panel.story_memory_status.clear()
+        self.mark_project_dirty()
 
     def set_project_clean(self):
         self._manual_dirty = False

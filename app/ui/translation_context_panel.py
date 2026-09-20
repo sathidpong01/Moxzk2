@@ -1,0 +1,96 @@
+"""Quick access to the project's translation context from the page sidebar."""
+
+from PySide6 import QtCore, QtWidgets
+
+from modules.translation.project_context import parse_glossary
+
+
+class TranslationContextPanel(QtWidgets.QWidget):
+    def __init__(self, settings_controls, parent=None):
+        super().__init__(parent)
+        self.setMinimumWidth(260)
+
+        layout = QtWidgets.QVBoxLayout(self)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.addWidget(QtWidgets.QLabel(self.tr("Project translation context")))
+
+        self.glossary = QtWidgets.QPlainTextEdit()
+        self.glossary.setPlaceholderText(
+            self.tr("One term per line, e.g. Sakura -> ซากุระ # character name")
+        )
+        layout.addWidget(QtWidgets.QLabel(self.tr("Glossary")))
+        layout.addWidget(self.glossary, 1)
+        self.glossary_status = QtWidgets.QLabel()
+        self.glossary_status.setWordWrap(True)
+        layout.addWidget(self.glossary_status)
+
+        self.story_notes = QtWidgets.QPlainTextEdit()
+        self.story_notes.setPlaceholderText(
+            self.tr("Persistent story facts, relationships, and voice notes")
+        )
+        layout.addWidget(QtWidgets.QLabel(self.tr("Story notes")))
+        layout.addWidget(self.story_notes, 1)
+
+        self.auto_enabled = QtWidgets.QCheckBox(
+            self.tr("Auto summarize pages")
+        )
+        self.auto_enabled.setToolTip(self.tr("One extra AI request per translated page"))
+        layout.addWidget(self.auto_enabled)
+        layout.addWidget(QtWidgets.QLabel(self.tr("Automatic story memory")))
+        self.auto_memory = QtWidgets.QPlainTextEdit()
+        layout.addWidget(self.auto_memory, 1)
+        self.clear_memory = QtWidgets.QPushButton(self.tr("Clear automatic memory"))
+        layout.addWidget(self.clear_memory)
+        self.story_memory_status = QtWidgets.QLabel()
+        self.story_memory_status.setWordWrap(True)
+        layout.addWidget(self.story_memory_status)
+
+        self._bind_text(self.glossary, settings_controls.project_glossary)
+        self._bind_text(self.story_notes, settings_controls.project_memory)
+        self._bind_text(self.auto_memory, settings_controls.auto_story_memory)
+        self._bind_check(self.auto_enabled, settings_controls.auto_story_memory_enabled)
+        self.clear_memory.clicked.connect(settings_controls.clear_auto_story_memory.click)
+        self.glossary.textChanged.connect(self._validate_glossary)
+        settings_controls.project_glossary.textChanged.connect(self._validate_glossary)
+        self._validate_glossary()
+
+    @staticmethod
+    def _bind_text(sidebar: QtWidgets.QPlainTextEdit, settings: QtWidgets.QPlainTextEdit):
+        def update(target, source, *, block_signals):
+            value = source.toPlainText()
+            if target.toPlainText() != value:
+                if block_signals:
+                    with QtCore.QSignalBlocker(target):
+                        target.setPlainText(value)
+                else:
+                    target.setPlainText(value)
+
+        update(sidebar, settings, block_signals=True)
+        sidebar.textChanged.connect(lambda: update(settings, sidebar, block_signals=False))
+        settings.textChanged.connect(lambda: update(sidebar, settings, block_signals=True))
+
+    @staticmethod
+    def _bind_check(sidebar: QtWidgets.QCheckBox, settings: QtWidgets.QCheckBox):
+        sidebar.setChecked(settings.isChecked())
+
+        def update(target, checked):
+            if target.isChecked() != checked:
+                with QtCore.QSignalBlocker(target):
+                    target.setChecked(checked)
+
+        sidebar.toggled.connect(lambda checked: settings.setChecked(checked))
+        settings.toggled.connect(lambda checked: update(sidebar, checked))
+
+    def set_auto_memory(self, memory: str):
+        if self.auto_memory.toPlainText() != memory:
+            with QtCore.QSignalBlocker(self.auto_memory):
+                self.auto_memory.setPlainText(memory)
+
+    def _validate_glossary(self):
+        try:
+            parse_glossary(self.glossary.toPlainText())
+        except ValueError as exc:
+            self.glossary_status.setText(str(exc))
+            self.glossary_status.setStyleSheet("color: #e67575")
+        else:
+            self.glossary_status.clear()

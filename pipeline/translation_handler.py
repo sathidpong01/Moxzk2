@@ -3,7 +3,8 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 from modules.translation.processor import Translator
-from modules.translation.story_context import build_story_continuity_context, combine_context
+from modules.translation.project_context import build_request_context
+from modules.translation.story_memory import update_story_memory
 from modules.utils.translator_utils import set_upper_case
 from modules.utils.language_utils import to_canonical_language_name
 from pipeline.webtoon_utils import filter_and_convert_visible_blocks, restore_original_block_coordinates
@@ -42,8 +43,6 @@ class TranslationHandler:
         if self.main_page.image_viewer.hasPhoto() and self.main_page.blk_list:
             settings_page = self.main_page.settings_page
             image = self.main_page.image_viewer.get_image_array()
-            extra_context = settings_page.get_llm_settings()['extra_context']
-            llm_settings = settings_page.get_llm_settings()
             translator_key = settings_page.get_tool_selection('translator')
             model_key = (
                 settings_page.get_ollama_settings().get("model", "")
@@ -55,22 +54,14 @@ class TranslationHandler:
                 if 0 <= self.main_page.curr_img_idx < len(self.main_page.image_files)
                 else ""
             )
-            story_context = build_story_continuity_context(
-                current_path,
-                self.main_page.image_files,
-                self.main_page.image_states,
-                llm_settings,
-                max_chars=max(
-                    1000,
-                    min(12000, int(llm_settings.get("ollama", {}).get("num_ctx", 8192)) * 3 // 4),
-                ),
+            translator = Translator(self.main_page, source_lang, target_lang)
+            request_context = build_request_context(
+                self.main_page, current_path, self.main_page.blk_list,
+                is_llm=bool(getattr(translator, "is_llm_engine", False)),
             )
-            request_context = combine_context(extra_context, story_context)
 
             upper_case = settings_page.ui.uppercase_checkbox.isChecked()
 
-            translator = Translator(self.main_page, source_lang, target_lang)
-            
             # Get translation cache key
             translation_cache_key = self.cache_manager._get_translation_cache_key(
                 image, source_lang, target_lang, translator_key, request_context, model_key
@@ -155,9 +146,12 @@ class TranslationHandler:
                     logger.info(f"Using cached translation results for all {len(self.main_page.blk_list)} blocks")
                 else:
                     # Need to run translation and cache results
-                    translator.translate(self.main_page.blk_list, image, request_context)
+                    translator.translate(self.main_page.blk_list, image, request_context, page_path=current_path)
                     self.cache_manager._cache_translation_results(translation_cache_key, self.main_page.blk_list)
                     logger.info("Translation completed and cached for %d blocks", len(self.main_page.blk_list))
+                update_story_memory(
+                    self.main_page, translator, current_path, self.main_page.blk_list
+                )
                 
                 set_upper_case(self.main_page.blk_list, upper_case)
 
@@ -198,11 +192,15 @@ class TranslationHandler:
         # Perform translation on the visible image with filtered blocks
         try:
             settings_page = self.main_page.settings_page
-            extra_context = settings_page.get_llm_settings()['extra_context']
             upper_case = settings_page.ui.uppercase_checkbox.isChecked()
 
             translator = Translator(self.main_page, source_lang, target_lang)
-            translator.translate(visible_blocks, visible_image, extra_context)
+            request_context = build_request_context(
+                self.main_page, "", visible_blocks,
+                include_nearby_pages=False,
+                is_llm=bool(getattr(translator, "is_llm_engine", False)),
+            )
+            translator.translate(visible_blocks, visible_image, request_context)
         finally:
             restore_original_block_coordinates(visible_blocks)
         

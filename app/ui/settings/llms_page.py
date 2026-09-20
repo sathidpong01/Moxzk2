@@ -116,6 +116,36 @@ class LlmsPage(QtWidgets.QWidget):
             self.tr("Uses existing detector classes; text outside bubbles may include narration.")
         )
         continuity_form.addRow(self.skip_sfx_only_context_pages)
+
+        project_context_group = QtWidgets.QGroupBox(self.tr("Project translation context"))
+        project_context_form = QtWidgets.QFormLayout(project_context_group)
+        self.project_glossary = QtWidgets.QPlainTextEdit()
+        self.project_glossary.setPlaceholderText(
+            self.tr("One term per line, e.g. Sakura -> ซากุระ # character name")
+        )
+        self.project_glossary.setMinimumHeight(100)
+        project_context_form.addRow(self.tr("Glossary"), self.project_glossary)
+        self.glossary_status = QtWidgets.QLabel("")
+        self.glossary_status.setWordWrap(True)
+        project_context_form.addRow(self.glossary_status)
+        self.project_memory = QtWidgets.QPlainTextEdit()
+        self.project_memory.setPlaceholderText(
+            self.tr("Persistent story facts, character names, relationships, and voice notes")
+        )
+        self.project_memory.setMinimumHeight(100)
+        project_context_form.addRow(self.tr("Story notes"), self.project_memory)
+        self.auto_story_memory_enabled = MCheckBox(
+            self.tr("Summarize translated pages automatically (one extra AI request per page)")
+        )
+        project_context_form.addRow(self.auto_story_memory_enabled)
+        self.auto_story_memory = QtWidgets.QPlainTextEdit()
+        self.auto_story_memory.setMinimumHeight(90)
+        project_context_form.addRow(self.tr("Automatic story memory"), self.auto_story_memory)
+        self.clear_auto_story_memory = QtWidgets.QPushButton(self.tr("Clear automatic memory"))
+        project_context_form.addRow(self.clear_auto_story_memory)
+        self.story_memory_status = QtWidgets.QLabel("")
+        self.story_memory_status.setWordWrap(True)
+        project_context_form.addRow(self.story_memory_status)
         ollama_group = QtWidgets.QGroupBox(self.tr("Ollama"))
         ollama_form = QtWidgets.QFormLayout(ollama_group)
         ollama_form.setFieldGrowthPolicy(
@@ -191,11 +221,13 @@ class LlmsPage(QtWidgets.QWidget):
         v.addWidget(self.extra_context)
         v.addWidget(self.image_checkbox)
         v.addWidget(continuity_group)
+        v.addWidget(project_context_group)
         v.addSpacing(12)
         v.addWidget(ollama_group)
         v.addStretch(1)
 
         self.extra_context.textChanged.connect(self._limit_extra_context)
+        self.project_glossary.textChanged.connect(self._validate_glossary)
         self.continuity_enabled.toggled.connect(self._sync_continuity_controls)
         self.ollama_mode_combo.currentIndexChanged.connect(self._on_ollama_mode_changed)
         self.ollama_refresh_button.clicked.connect(self.refresh_ollama_models)
@@ -204,6 +236,16 @@ class LlmsPage(QtWidgets.QWidget):
         self._refresh_after_pull = False
         self._on_ollama_mode_changed()
         self._sync_continuity_controls(True)
+
+    def _validate_glossary(self) -> None:
+        from modules.translation.project_context import parse_glossary
+        try:
+            parse_glossary(self.project_glossary.toPlainText())
+        except ValueError as exc:
+            self.glossary_status.setText(str(exc))
+            self.glossary_status.setStyleSheet("color: #e67575")
+        else:
+            self.glossary_status.clear()
 
     def _sync_continuity_controls(self, enabled: bool) -> None:
         self.previous_context_pages.setEnabled(enabled)

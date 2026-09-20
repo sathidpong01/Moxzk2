@@ -68,7 +68,7 @@ Note: Some of these also have Official English Translations
 ## Installation
 ### Windows installer
 
-Run `release/Moxzk-Setup-2.0.0.exe` to install Moxzk for the current Windows user.
+Run `release/Moxzk-Setup-2.0.1.exe` to install Moxzk for the current Windows user.
 The installer includes Python, Qt, application assets, and ONNX Runtime. NVIDIA
 CUDA and cuDNN libraries are downloaded only when you enable GPU in Settings >
 Tools on a compatible NVIDIA system (about 1.1 GB). They are verified and stored
@@ -196,8 +196,26 @@ Gemini-2.5.
 All LLMs are fed the entire page text to aid translations. 
 There is also the Option to provide the Image itself for further context. 
 
+### Project terminology and story memory
+
+In Settings > LLMs, **Project translation context** keeps terminology and story notes
+inside the `.mxpr` project. Add one glossary entry per line, for example
+`Sakura -> ซากุระ # character name`. Only terms found in the current page's source
+text are sent to the LLM. Duplicate or incomplete entries are flagged before
+translation. The nearby-page context also applies to manual translation and
+webtoon processing.
+
+**Summarize translated pages automatically** is optional. It makes one additional
+text-only LLM request per translated page and maintains an editable story memory
+for later pages. It is off by default. Clear automatic memory to rebuild it when
+retranslating earlier pages. Non-LLM translators ignore story memory and glossary.
+
 ### Text Rendering
 Wrapped text in bounding boxes obtained from bubbles and text.
+
+When automatic text fitting reaches the minimum font size and still cannot fit
+the text inside the detected area, the editor shows an orange exclamation mark
+on that text item. This review marker is excluded from saved images.
 
 The line spacing control beside the font size has arrow buttons, accepts typed values
 below 1.0, and responds to the mouse wheel. A value of 1.0 is the standard spacing.

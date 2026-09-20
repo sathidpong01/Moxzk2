@@ -11,7 +11,8 @@ from modules.detection.processor import TextBlockDetector
 from modules.ocr.processor import OCRProcessor
 from modules.rendering.render import pyside_word_wrap, is_vertical_block, get_best_render_area
 from modules.translation.processor import Translator
-from modules.translation.story_context import build_story_continuity_context, combine_context
+from modules.translation.project_context import build_request_context
+from modules.translation.story_memory import update_story_memory
 from modules.utils.common_utils import is_close
 from modules.utils.device import resolve_device
 from modules.utils.language_utils import get_language_code, is_no_space_lang
@@ -379,7 +380,6 @@ class ManualWorkflowController:
                 self.main.lang_mapping,
             )
             settings_page = self.main.settings_page
-            extra_context = settings_page.get_llm_settings()["extra_context"]
             translator_key = settings_page.get_tool_selection("translator")
             upper_case = settings_page.ui.uppercase_checkbox.isChecked()
 
@@ -387,11 +387,6 @@ class ManualWorkflowController:
                 cache_manager = self.main.pipeline.cache_manager
                 results: dict[str, list[TextBlock]] = {}
                 ordered_paths = [path for path in self.main.image_files if path in selected_paths]
-                llm_settings = settings_page.get_llm_settings()
-                max_context_chars = max(
-                    1000,
-                    min(12000, int(llm_settings.get("ollama", {}).get("num_ctx", 8192)) * 3 // 4),
-                )
                 for file_path in ordered_paths:
                     state = self.main.image_states.get(file_path, {})
                     blk_list = state.get("blk_list", [])
@@ -403,14 +398,9 @@ class ManualWorkflowController:
                     source_lang = state.get("source_lang", source_lang_fallback)
                     target_lang = state.get("target_lang", target_lang_fallback)
                     translator = Translator(self.main, source_lang, target_lang)
-                    story_context = build_story_continuity_context(
-                        file_path,
-                        self.main.image_files,
-                        self.main.image_states,
-                        llm_settings,
-                        max_chars=max_context_chars,
+                    request_context = build_request_context(
+                        self.main, file_path, blk_list, is_llm=translator.is_llm_engine
                     )
-                    request_context = combine_context(extra_context, story_context)
                     model_key = (
                         settings_page.get_ollama_settings().get("model", "")
                         if translator_key == "Ollama"
@@ -432,8 +422,9 @@ class ManualWorkflowController:
                     ):
                         cache_manager._apply_cached_translations_to_blocks(cache_key, blk_list)
                     else:
-                        translator.translate(blk_list, image, request_context)
+                        translator.translate(blk_list, image, request_context, page_path=file_path)
                         cache_manager._cache_translation_results(cache_key, blk_list)
+                    update_story_memory(self.main, translator, file_path, blk_list)
                     set_upper_case(blk_list, upper_case)
                     results[file_path] = blk_list
                 return results

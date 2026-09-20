@@ -313,6 +313,12 @@ class ImageStateController:
         self.main.image_patches.clear()
         self.main.in_memory_patches.clear()
         self.main.project_file = None
+        self.main.settings_page.ui.llms_page.project_glossary.clear()
+        self.main.settings_page.ui.llms_page.project_memory.clear()
+        self.main.settings_page.ui.llms_page.auto_story_memory_enabled.setChecked(False)
+        self.main.auto_story_memory = ""
+        self.main.summarized_story_pages.clear()
+        self.main.story_memory_updated.emit("")
         self.main.page_list.blockSignals(True)
         self.main.page_list.clear()
         self.main.page_list.blockSignals(False)
