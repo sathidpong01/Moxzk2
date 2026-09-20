@@ -1,0 +1,251 @@
+"""Ollama translation engine using the official Ollama client."""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+from typing import Any
+
+import numpy as np
+
+from .base import BaseLLMTranslation
+from .ollama_provider import (
+    OllamaConfig,
+    OllamaProviderError,
+    create_client,
+    map_error,
+    show_model,
+)
+from ..emotion_response import apply_response, emotion_instruction
+from modules.rendering.emotion_fonts import EMOTIONS, automatic_fonts_enabled
+from ...utils.textblock import TextBlock
+
+
+logger = logging.getLogger(__name__)
+INVALID_RESPONSE_ATTEMPTS = 4
+
+
+class OllamaTranslation(BaseLLMTranslation):
+    """Translate TextBlocks through a local, cloud, or remote Ollama host."""
+
+    def __init__(self):
+        super().__init__()
+        self.config = OllamaConfig()
+        self.client = None
+        self.supports_images = False
+
+    def initialize(
+        self,
+        settings: Any,
+        source_lang: str,
+        target_lang: str,
+        model_name: str,
+        **kwargs,
+    ) -> None:
+        super().initialize(settings, source_lang, target_lang, **kwargs)
+        values = settings.get_ollama_settings()
+        if not values.get("model") and model_name != "Ollama":
+            values["model"] = model_name
+        self.config = OllamaConfig.from_mapping(values)
+        if not self.config.model:
+            raise OllamaProviderError("Select an Ollama model in Settings > LLMs.")
+        self.model = self.config.model
+        self.temperature = self.config.temperature
+        self.max_tokens = self.config.num_predict
+        self.client = create_client(self.config)
+        details = show_model(self.config)
+        self.supports_images = "vision" in details.get("capabilities", [])
+        if self.img_as_llm_input and not self.supports_images:
+            # Image context is optional. Falling back to text keeps translation
+            # available while avoiding an invalid multimodal request.
+            self.img_as_llm_input = False
+
+    def translate(
+        self,
+        blk_list: list[TextBlock],
+        image: np.ndarray,
+        extra_context: str,
+    ) -> list[TextBlock]:
+        """Translate in context-sized batches and update blocks atomically."""
+        system_prompt = self.get_system_prompt(self.source_lang, self.target_lang)
+        if automatic_fonts_enabled():
+            system_prompt += "\n" + emotion_instruction()
+        prompt_prefix = f"{extra_context}\nMake the translation sound as natural as possible.\nTranslate this:\n"
+
+        # Tokenization differs between Ollama models. Three UTF-8 characters per
+        # token is deliberately conservative for multilingual translation, while
+        # the fixed reserve leaves space for instructions and generated JSON.
+        char_budget = max(1024, self.config.num_ctx * 3 - len(system_prompt) - len(prompt_prefix) - 1024)
+        chunks: list[dict[str, str]] = []
+        current: dict[str, str] = {}
+        for index, block in enumerate(blk_list):
+            key = f"block_{index}"
+            candidate = {**current, key: block.text}
+            if current and len(json.dumps(candidate, ensure_ascii=False)) > char_budget:
+                chunks.append(current)
+                current = {key: block.text}
+            else:
+                current = candidate
+            if len(json.dumps(current, ensure_ascii=False)) > char_budget:
+                raise OllamaProviderError(
+                    f"Text block {index + 1} is too large for the selected Ollama context length."
+                )
+        if current:
+            chunks.append(current)
+
+        translated: dict[str, Any] = {}
+        for chunk in chunks:
+            response = self._perform_translation(
+                prompt_prefix + json.dumps(chunk, ensure_ascii=False, indent=4),
+                system_prompt,
+                image,
+            )
+            translated.update(json.loads(response))
+
+        expected = {f"block_{index}" for index in range(len(blk_list))}
+        if set(translated) != expected:
+            raise OllamaProviderError(
+                "Ollama returned an incomplete translation. Existing text was not changed."
+            )
+        # This is the only mutation point; all batches have already succeeded.
+        apply_response(blk_list, json.dumps(translated, ensure_ascii=False))
+        return blk_list
+
+    def _perform_translation(self, user_prompt: str, system_prompt: str, image: np.ndarray) -> str:
+        # The prompt contains the source JSON produced by get_raw_text(). Building
+        # the schema from those stable keys preserves the existing TextBlock contract.
+        marker = "Translate this:\n"
+        if marker not in user_prompt:
+            raise OllamaProviderError("Could not build the translation response schema.")
+        source = json.loads(user_prompt.rsplit(marker, 1)[1])
+        expected_keys = list(source.keys())
+        emotion_enabled = automatic_fonts_enabled()
+        value_schema = (
+            {"type": "object", "properties": {
+                "text": {"type": "string"},
+                "emotion": {"type": "string", "enum": list(EMOTIONS)},
+            }, "required": ["text", "emotion"], "additionalProperties": False}
+            if emotion_enabled else {"type": "string"}
+        )
+        schema = {
+            "type": "object",
+            "properties": {key: value_schema for key in expected_keys},
+            "required": expected_keys,
+            "additionalProperties": False,
+        }
+
+        user_message: dict[str, Any] = {"role": "user", "content": user_prompt}
+        if self.img_as_llm_input and image is not None:
+            encoded_image, _ = self.encode_image(image)
+            user_message["images"] = [encoded_image]
+
+        invalid_response_error: Exception | None = None
+        translated: dict[str, Any] | None = None
+        for attempt in range(INVALID_RESPONSE_ATTEMPTS):
+            request_message = dict(user_message)
+            if attempt:
+                request_message["content"] = (
+                    user_prompt
+                    + "\n\nYour previous response could not be accepted. Return exactly one JSON "
+                    "object matching the supplied schema, with no markdown or commentary. "
+                    f"Translate every value completely into {self.target_lang}; do not leave "
+                    "Japanese or Chinese source-script fragments in the result."
+                )
+            try:
+                response = self.client.chat(
+                    model=self.model,
+                    messages=[
+                        {"role": "system", "content": system_prompt},
+                        request_message,
+                    ],
+                    format=schema,
+                    stream=False,
+                    think=False,
+                    options={
+                        # A deterministic retry is more likely to obey the schema.
+                        "temperature": self.config.temperature if attempt == 0 else 0.0,
+                        "num_ctx": self.config.num_ctx,
+                        "num_predict": self.config.num_predict,
+                    },
+                    keep_alive=self.config.keep_alive,
+                )
+                message = response.get("message", {}) if isinstance(response, dict) else response.message
+                content = message.get("content", "") if isinstance(message, dict) else message.content
+                translated = self._extract_valid_translation(content, expected_keys, emotion_enabled)
+                self._validate_target_language(translated)
+                break
+            except (json.JSONDecodeError, AttributeError, TypeError, ValueError) as exc:
+                invalid_response_error = exc
+                if attempt + 1 < INVALID_RESPONSE_ATTEMPTS:
+                    logger.warning(
+                        "Ollama returned invalid structured output; retrying (%d/%d).",
+                        attempt + 1,
+                        INVALID_RESPONSE_ATTEMPTS - 1,
+                    )
+                    continue
+            except OllamaProviderError:
+                raise
+            except Exception as exc:
+                # Network, authentication, rate-limit and provider errors are
+                # mapped immediately; repeating them here would hide the cause.
+                raise map_error(exc) from exc
+
+        if translated is None:
+            raise OllamaProviderError("Ollama returned an invalid translation response.") from invalid_response_error
+
+        ordered = {key: translated[key] for key in expected_keys}
+        return json.dumps(ordered, ensure_ascii=False)
+
+    @staticmethod
+    def _extract_valid_translation(content: str, expected_keys: list[str], emotion_enabled: bool = False) -> dict[str, Any]:
+        """Extract the last complete JSON object from a possibly chatty model.
+
+        Some Ollama cloud models currently ignore a supplied JSON schema and
+        wrap or repeat the final object. We still require the exact block
+        contract; surrounding prose is ignored, but partial/extra-key objects
+        are never accepted.
+        """
+        if not isinstance(content, str) or not content.strip():
+            raise ValueError("empty response")
+        expected = set(expected_keys)
+        decoder = json.JSONDecoder()
+        valid: list[dict[str, Any]] = []
+        for index, character in enumerate(content):
+            if character != "{":
+                continue
+            try:
+                candidate, _ = decoder.raw_decode(content[index:])
+            except json.JSONDecodeError:
+                continue
+            if (
+                isinstance(candidate, dict)
+                and set(candidate) == expected
+                and all(
+                    isinstance(candidate.get(key), str)
+                    or (emotion_enabled and isinstance(candidate.get(key), dict)
+                        and isinstance(candidate[key].get("text"), str))
+                    for key in expected_keys
+                )
+            ):
+                valid.append(candidate)
+        if not valid:
+            raise ValueError("no complete translation object")
+        return valid[-1]
+
+    def _validate_target_language(self, translated: dict[str, Any]) -> None:
+        """Reject obvious untranslated CJK fragments in Thai output so retry can recover."""
+        target = (self.target_lang or "").strip().casefold()
+        if target not in {"thai", "ไทย", "ภาษาไทย"}:
+            return
+
+        cjk_source_script = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]")
+        contaminated = [
+            key for key, value in translated.items()
+            if cjk_source_script.search(value.get("text", "") if isinstance(value, dict) else value)
+        ]
+        if contaminated:
+            raise ValueError(
+                "Thai translation still contains Japanese or Chinese source characters: "
+                + ", ".join(contaminated)
+            )

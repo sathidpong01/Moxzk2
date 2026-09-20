@@ -1,61 +1,66 @@
 import os, shutil
-import socket
-from typing import Any, Optional
 import logging
 from dataclasses import asdict, is_dataclass
-import json
+import keyring
 
-from PySide6 import QtWidgets, QtGui
-from PySide6.QtCore import Signal, QSettings, QUrl, QTimer, Qt
-from PySide6.QtGui import QFont, QFontDatabase, QDesktopServices
+from PySide6 import QtWidgets, QtGui, QtCore
+from PySide6.QtCore import Signal, QSettings
+from PySide6.QtGui import QFont, QFontDatabase
 
 from app.shortcuts import get_default_shortcuts
 from .settings_ui import SettingsPageUI
-from modules.utils.device import is_gpu_available
-from app.account.auth.auth_client import AuthClient, USER_INFO_GROUP, \
-    EMAIL_KEY, TIER_KEY, CREDITS_KEY, MONTHLY_CREDITS_KEY
-from app.account.config import API_BASE_URL, FRONTEND_BASE_URL
+from modules.utils.device import is_gpu_available, can_install_nvidia_runtime
 from app.catalog import ClientCatalog
 from modules.utils.paths import get_user_data_dir, get_default_project_autosave_dir
+
+OLLAMA_KEYRING_SERVICE = "Moxzk.Ollama"
+OLLAMA_KEYRING_USERNAME = "api_key"
 
 
 logger = logging.getLogger(__name__)
 
 
+class _GpuRuntimeWorker(QtCore.QThread):
+    progress = Signal(int)
+    succeeded = Signal()
+    failed = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        from threading import Event
+        self._cancel = Event()
+
+    def cancel(self):
+        self._cancel.set()
+
+    def run(self):
+        from modules.utils.gpu_runtime import install_nvidia_runtime
+
+        try:
+            install_nvidia_runtime(
+                progress=lambda received, total: self.progress.emit(min(100, int(received * 100 / total))),
+                cancel=self._cancel,
+            )
+            self.succeeded.emit()
+        except Exception as exc:
+            self.failed.emit(str(exc))
+
+
 class SettingsPage(QtWidgets.QWidget):
     theme_changed = Signal(str)
     font_imported = Signal(str)
-    login_state_changed = Signal(bool)
-    catalog_updated = Signal(dict)
 
     def __init__(self, parent=None):
         super(SettingsPage, self).__init__(parent)
 
         self.ui = SettingsPageUI(self)
-        self._setup_connections()
         self._loading_settings = False
+        self._gpu_worker = None
+        self._gpu_progress = None
+        self._setup_connections()
         self._current_language = None  # Track current language for revert
 
-        self._pricing_refresh_timer: Optional[QTimer] = None
-        self._pricing_refresh_attempts: int = 0
-        self._pricing_refresh_baseline: Optional[Any] = None
-        self.auth_client = AuthClient(API_BASE_URL, FRONTEND_BASE_URL)
-        self.catalog = ClientCatalog(self)
-        self.catalog.updated.connect(self._apply_remote_catalog)
-        self.auth_client.auth_success.connect(self.handle_auth_success)
-        self.auth_client.auth_error.connect(self.handle_auth_error)
-        self.auth_client.auth_cancelled.connect(self.handle_auth_cancelled)
-        self.auth_client.request_login_view.connect(self.show_login_view)
-        self.auth_client.logout_success.connect(self.handle_logout_success)
-        self.auth_client.session_check_finished.connect(self.handle_session_check_finished)
-
-        self.login_dialog = None
-
-
-        self.user_email: Optional[str] = None
-        self.user_tier: Optional[str] = None
-        self.user_credits: Optional[Any] = None
-        self.user_monthly_credits: Optional[int] = None
+        self.catalog = ClientCatalog()
 
         # Use the Settings UI directly; inner content is scrollable on the
         # right side (see settings_ui.py). This keeps the left navbar fixed.
@@ -63,43 +68,122 @@ class SettingsPage(QtWidgets.QWidget):
         layout.addWidget(self.ui)
         layout.setContentsMargins(0, 0, 0, 0)
         self.setLayout(layout)
-        self._refresh_credits_on_startup()
-        self._apply_remote_catalog(self.catalog.load())
-        self.catalog.refresh_async()
+        self._apply_catalog(self.catalog.load())
 
-    def _apply_remote_catalog(self, catalog: dict) -> None:
-        self.ui.apply_remote_catalog(catalog)
-        self.catalog_updated.emit(catalog)
-
-    def _is_online(self) -> bool:
-        try:
-            socket.create_connection(("8.8.8.8", 53), 2)
-            return True
-        except OSError:
-            return False
-
-    def _refresh_credits_on_startup(self):
-        """If there’s a network and an existing login, fetch fresh credits."""
-        # Avoid blocking the UI thread with network calls and avoid duplicating
-        # `check_session_async()` (which already validates + refreshes user info).
-        if self._is_online() and self.auth_client.is_authenticated():
-            self.auth_client.check_session_async()
+    def _apply_catalog(self, catalog: dict) -> None:
+        self.ui.apply_catalog(catalog)
 
     def _setup_connections(self):
         # Connect signals to slots
         self.ui.theme_combo.currentTextChanged.connect(self.on_theme_changed)
         self.ui.lang_combo.currentTextChanged.connect(self.on_language_changed)
         self.ui.translator_combo.currentTextChanged.connect(self._sync_extra_context_limit)
+        self.ui.llms_page.ollama_vision_changed.connect(self._set_ollama_vision_support)
+        self.ui.tools_page.oneocr_install_button.clicked.connect(self.install_windows_oneocr)
+        self.ui.use_gpu_checkbox.toggled.connect(self._on_gpu_toggled)
         self.ui.font_browser.sig_files_changed.connect(self.import_font)
         self.ui.shortcuts_page.shortcut_changed.connect(self.on_shortcut_changed)
-        self.ui.sign_in_button.clicked.connect(self.start_sign_in)
-        self.ui.buy_credits_button.clicked.connect(self.open_pricing_page)
-        self.ui.sign_out_button.clicked.connect(self.sign_out)
         self._sync_extra_context_limit(self.ui.translator_combo.currentText())
+        self._update_oneocr_status()
+
+    def _set_gpu_checkbox(self, checked: bool) -> None:
+        with QtCore.QSignalBlocker(self.ui.use_gpu_checkbox):
+            self.ui.use_gpu_checkbox.setChecked(checked)
+        self.ui.use_gpu_checkbox.setEnabled(True)
+
+    def _on_gpu_toggled(self, checked: bool) -> None:
+        if not checked or self._loading_settings or is_gpu_available():
+            return
+        if not can_install_nvidia_runtime():
+            self._set_gpu_checkbox(False)
+            return
+        answer = QtWidgets.QMessageBox.question(
+            self,
+            self.tr("NVIDIA GPU runtime"),
+            self.tr("Download the NVIDIA runtime now? This requires about 1.1 GB of internet data and is needed only once."),
+        )
+        if answer != QtWidgets.QMessageBox.StandardButton.Yes:
+            self._set_gpu_checkbox(False)
+            return
+
+        self.ui.use_gpu_checkbox.setEnabled(False)
+        self._gpu_progress = QtWidgets.QProgressDialog(
+            self.tr("Downloading NVIDIA runtime..."), self.tr("Cancel"), 0, 100, self
+        )
+        self._gpu_progress.setWindowModality(QtCore.Qt.WindowModality.WindowModal)
+        self._gpu_progress.setMinimumDuration(0)
+        self._gpu_progress.setAutoClose(False)
+        self._gpu_worker = _GpuRuntimeWorker(self)
+        self._gpu_worker.progress.connect(self._gpu_progress.setValue)
+        self._gpu_progress.canceled.connect(self._gpu_worker.cancel)
+        self._gpu_worker.succeeded.connect(self._on_gpu_runtime_installed)
+        self._gpu_worker.failed.connect(self._on_gpu_runtime_failed)
+        self._gpu_worker.finished.connect(self._gpu_worker.deleteLater)
+        self._gpu_worker.start()
+
+    def _on_gpu_runtime_installed(self) -> None:
+        self._gpu_progress.close()
+        if is_gpu_available():
+            self._set_gpu_checkbox(True)
+        else:
+            self._set_gpu_checkbox(False)
+            QtWidgets.QMessageBox.warning(self, self.tr("NVIDIA GPU runtime"), self.tr("The GPU runtime was installed but this GPU is not available. CPU mode remains active."))
+
+    def _on_gpu_runtime_failed(self, message: str) -> None:
+        self._gpu_progress.close()
+        self._set_gpu_checkbox(False)
+        if message != "GPU runtime download cancelled.":
+            QtWidgets.QMessageBox.warning(self, self.tr("NVIDIA GPU runtime"), message)
+
+    def _update_oneocr_status(self) -> None:
+        from modules.ocr.oneocr_runtime import installed_version
+
+        version = installed_version()
+        if version:
+            self.ui.tools_page.oneocr_status_label.setText(
+                self.tr("Installed from Snipping Tool {0}").format(version)
+            )
+            self.ui.tools_page.oneocr_install_button.setText(
+                self.tr("Update from Snipping Tool")
+            )
+        else:
+            self.ui.tools_page.oneocr_status_label.setText(
+                self.tr("Not installed; Windows 11 Snipping Tool is required.")
+            )
+
+    def install_windows_oneocr(self) -> None:
+        from modules.ocr.oneocr_runtime import install_from_snipping_tool
+
+        button = self.ui.tools_page.oneocr_install_button
+        button.setEnabled(False)
+        try:
+            destination = install_from_snipping_tool()
+            from modules.ocr.factory import OCRFactory
+
+            OCRFactory._engines.clear()
+            self._update_oneocr_status()
+            QtWidgets.QMessageBox.information(
+                self,
+                self.tr("Windows OneOCR"),
+                self.tr("Windows OneOCR was installed from Snipping Tool.\n{0}").format(destination),
+            )
+        except Exception as exc:
+            QtWidgets.QMessageBox.warning(self, self.tr("Windows OneOCR"), str(exc))
+        finally:
+            button.setEnabled(True)
 
     def _sync_extra_context_limit(self, translator: str) -> None:
         normalized = self.ui.reverse_mappings.get(translator, translator)
-        self.ui.llms_page.set_extra_context_unlimited(normalized == "Custom")
+        self.ui.llms_page.set_extra_context_unlimited(normalized in {"Custom", "Ollama"})
+        if normalized != "Ollama":
+            self.ui.image_checkbox.setEnabled(True)
+
+    def _set_ollama_vision_support(self, supported: bool) -> None:
+        translator = self.get_tool_selection("translator")
+        if translator == "Ollama":
+            self.ui.image_checkbox.setEnabled(supported)
+            if not supported:
+                self.ui.image_checkbox.setChecked(False)
 
     def on_theme_changed(self, theme: str):
         self.theme_changed.emit(theme)
@@ -128,10 +212,29 @@ class SettingsPage(QtWidgets.QWidget):
         return self.ui.use_gpu_checkbox.isChecked()
 
     def get_llm_settings(self):
+        ollama = self.ui.llms_page.get_ollama_settings()
+        ollama.pop("api_key", None)
         return {
             'extra_context': self.ui.extra_context.toPlainText(),
             'image_input_enabled': self.ui.image_checkbox.isChecked(),
+            'continuity_enabled': self.ui.llms_page.continuity_enabled.isChecked(),
+            'previous_context_pages': self.ui.llms_page.previous_context_pages.value(),
+            'next_preview_pages': self.ui.llms_page.next_preview_pages.value(),
+            'skip_empty_context_pages': self.ui.llms_page.skip_empty_context_pages.isChecked(),
+            'skip_sfx_only_context_pages': self.ui.llms_page.skip_sfx_only_context_pages.isChecked(),
+            'ollama': ollama,
         }
+
+    def get_ollama_settings(self):
+        values = self.ui.llms_page.get_ollama_settings()
+        if not values.get("api_key"):
+            try:
+                values["api_key"] = keyring.get_password(
+                    OLLAMA_KEYRING_SERVICE, OLLAMA_KEYRING_USERNAME
+                ) or os.getenv("OLLAMA_API_KEY", "")
+            except keyring.errors.KeyringError:
+                values["api_key"] = os.getenv("OLLAMA_API_KEY", "")
+        return values
 
     def get_export_settings(self):
         owner = self.window()
@@ -190,15 +293,6 @@ class SettingsPage(QtWidgets.QWidget):
 
         return settings
     
-    def get_user_info(self):
-        """Returns the current user information."""
-        return {
-            'email': self.user_email,
-            'tier': self.user_tier,
-            'credits': self.user_credits,
-            'monthly_credits': self.user_monthly_credits
-        }
-
     def get_all_settings(self):
         return {
             'language': self.get_language(),
@@ -216,7 +310,6 @@ class SettingsPage(QtWidgets.QWidget):
             'shortcuts': self.ui.shortcuts_page.get_shortcuts(),
             'credentials': self.get_credentials(),
             'save_keys': self.ui.save_keys_checkbox.isChecked(),
-            'user_info': self.get_user_info()
         }
 
     def on_shortcut_changed(self, shortcut_id: str, sequence: str) -> None:
@@ -316,6 +409,20 @@ class SettingsPage(QtWidgets.QWidget):
             settings.remove('credentials')  # Clear all credentials if save_keys is unchecked
         settings.endGroup()
 
+        ollama_key = self.ui.llms_page.ollama_api_key_input.text().strip()
+        try:
+            if save_keys and ollama_key:
+                keyring.set_password(
+                    OLLAMA_KEYRING_SERVICE, OLLAMA_KEYRING_USERNAME, ollama_key
+                )
+            elif not save_keys:
+                try:
+                    keyring.delete_password(OLLAMA_KEYRING_SERVICE, OLLAMA_KEYRING_USERNAME)
+                except keyring.errors.PasswordDeleteError:
+                    pass
+        except keyring.errors.KeyringError as exc:
+            logger.warning("Could not update Ollama credentials in the OS keyring: %s", type(exc).__name__)
+
     def load_settings(self):
         self._loading_settings = True
         settings = QSettings("Moxzk", "Moxzk")
@@ -333,7 +440,7 @@ class SettingsPage(QtWidgets.QWidget):
 
         # Load tools settings
         settings.beginGroup('tools')
-        translator = settings.value('translator', 'Gemini-3.1-Flash-Lite')
+        translator = settings.value('translator', 'Ollama')
         translated_translator = self.ui.reverse_mappings.get(translator, translator)
         translator_index = self.ui.translator_combo.findData(translator)
         if translator_index < 0:
@@ -341,7 +448,10 @@ class SettingsPage(QtWidgets.QWidget):
         if translator_index >= 0:
             self.ui.translator_combo.setCurrentIndex(translator_index)
         else:
-            self.ui.translator_combo.setCurrentIndex(-1)
+            ollama_index = self.ui.translator_combo.findData('Ollama')
+            if ollama_index < 0:
+                ollama_index = self.ui.translator_combo.findText(self.ui.tr('Ollama'))
+            self.ui.translator_combo.setCurrentIndex(max(ollama_index, 0))
 
         ocr = settings.value('ocr', 'Default')
         translated_ocr = self.ui.reverse_mappings.get(ocr, ocr)
@@ -351,7 +461,7 @@ class SettingsPage(QtWidgets.QWidget):
         if ocr_index >= 0:
             self.ui.ocr_combo.setCurrentIndex(ocr_index)
         else:
-            self.ui.ocr_combo.setCurrentIndex(-1)
+            self.ui.ocr_combo.setCurrentIndex(0)
 
         inpainter = settings.value('inpainter', 'AOT')
         translated_inpainter = self.ui.reverse_mappings.get(inpainter, inpainter)
@@ -368,7 +478,7 @@ class SettingsPage(QtWidgets.QWidget):
             self.ui.detector_combo.setCurrentIndex(-1)
 
         if is_gpu_available():
-            self.ui.use_gpu_checkbox.setChecked(settings.value('use_gpu', False, type=bool))
+            self.ui.use_gpu_checkbox.setChecked(settings.value('use_gpu', True, type=bool))
         else:
             self.ui.use_gpu_checkbox.setChecked(False)
 
@@ -393,6 +503,39 @@ class SettingsPage(QtWidgets.QWidget):
         settings.beginGroup('llm')
         self.ui.extra_context.setPlainText(settings.value('extra_context', ''))
         self.ui.image_checkbox.setChecked(settings.value('image_input_enabled', False, type=bool))
+        self.ui.llms_page.continuity_enabled.setChecked(
+            settings.value('continuity_enabled', True, type=bool)
+        )
+        self.ui.llms_page.previous_context_pages.setValue(
+            settings.value('previous_context_pages', 3, type=int)
+        )
+        self.ui.llms_page.next_preview_pages.setValue(
+            settings.value('next_preview_pages', 1, type=int)
+        )
+        self.ui.llms_page.skip_empty_context_pages.setChecked(
+            settings.value('skip_empty_context_pages', True, type=bool)
+        )
+        self.ui.llms_page.skip_sfx_only_context_pages.setChecked(
+            settings.value('skip_sfx_only_context_pages', True, type=bool)
+        )
+        settings.beginGroup('ollama')
+        ollama_values = {
+            "mode": settings.value('mode', 'local', type=str),
+            "host": settings.value('host', 'http://localhost:11434', type=str),
+            "model": settings.value('model', '', type=str),
+            "temperature": settings.value('temperature', 0.2, type=float),
+            "num_ctx": settings.value('num_ctx', 8192, type=int),
+            "num_predict": settings.value('num_predict', 5000, type=int),
+            "timeout": settings.value('timeout', 300, type=int),
+        }
+        settings.endGroup()
+        try:
+            ollama_values["api_key"] = keyring.get_password(
+                OLLAMA_KEYRING_SERVICE, OLLAMA_KEYRING_USERNAME
+            ) or ""
+        except keyring.errors.KeyringError:
+            ollama_values["api_key"] = ""
+        self.ui.llms_page.load_ollama_settings(ollama_values)
         settings.endGroup()
 
         # Load export settings
@@ -440,93 +583,16 @@ class SettingsPage(QtWidgets.QWidget):
                     self.ui.credential_widgets[f"{translated_service}_model"].setText(settings.value(f"{translated_service}_model", ''))
         settings.endGroup()
 
-        # ADDED: Load user info and update account view 
-        self._load_user_info_from_settings()
-        self._update_account_view()
-        # Emit initial login state
-        self.login_state_changed.emit(self.is_logged_in())
-
-        # Check session validity if logged in
-        if self.is_logged_in():
-            self.auth_client.check_session_async()
-        # END Load user info 
-
         # Initialize current language tracker after loading
         self._current_language = self.ui.lang_combo.currentText()
 
         self._loading_settings = False
 
 
-    # ADDED: Methods to load/save user info specifically
-    def _load_user_info_from_settings(self):
-        """Loads user information from QSettings."""
-        logger.debug("Loading user info from settings...")
-        settings = QSettings("Moxzk", "Moxzk")
-        settings.beginGroup(USER_INFO_GROUP)
-        self.user_email = settings.value(EMAIL_KEY, None)
-        self.user_tier = settings.value(TIER_KEY, None)
-        self.user_credits = settings.value(CREDITS_KEY, None)
-        self.user_monthly_credits = settings.value(MONTHLY_CREDITS_KEY, None)
-        # If credits are stored as JSON string, parse into dict
-        if isinstance(self.user_credits, str):
-            try:
-                self.user_credits = json.loads(self.user_credits)
-            except Exception:
-                logger.debug("Credits not JSON-encoded; keeping original value.")
-        settings.endGroup()
-        logger.debug(f"Loaded user info: Email={self.user_email}, Tier={self.user_tier}, Credits={self.user_credits}")
-
-    def _save_user_info_to_settings(self):
-        """Saves current user information to QSettings."""
-        logger.debug(f"Saving user info to settings: Email={self.user_email}, Tier={self.user_tier}, Credits={self.user_credits}")
-        settings = QSettings("Moxzk", "Moxzk")
-        settings.beginGroup(USER_INFO_GROUP)
-        if self.user_email:
-            settings.setValue(EMAIL_KEY, self.user_email)
-        else:
-            settings.remove(EMAIL_KEY)
-
-        if self.user_tier is not None:
-             settings.setValue(TIER_KEY, self.user_tier)
-        else:
-             settings.remove(TIER_KEY)
-
-        if self.user_monthly_credits is not None:
-             settings.setValue(MONTHLY_CREDITS_KEY, self.user_monthly_credits)
-        else:
-             settings.remove(MONTHLY_CREDITS_KEY)
-
-        if self.user_credits is not None:
-             if isinstance(self.user_credits, dict):
-                 try:
-                     settings.setValue(CREDITS_KEY, json.dumps(self.user_credits))
-                 except Exception:
-                     logger.warning("Failed to serialize credits dict; storing raw.")
-                     settings.setValue(CREDITS_KEY, self.user_credits)
-             else:
-                 settings.setValue(CREDITS_KEY, self.user_credits)
-        else:
-             settings.remove(CREDITS_KEY)
-        settings.endGroup()
-        logger.debug("User info saved.")
-
     def on_language_changed(self, new_language):
         if not self._loading_settings:  
             # Pass the previous language so we can revert if needed
             self.show_restart_dialog(new_language)
-
-    def _show_message_box(self, icon: QtWidgets.QMessageBox.Icon, title: str, text: str):
-        msg_box = QtWidgets.QMessageBox(self)
-        msg_box.setIcon(icon)
-        msg_box.setWindowTitle(title)
-        msg_box.setText(text)
-        ok_btn = msg_box.addButton(self.tr("OK"), QtWidgets.QMessageBox.ButtonRole.AcceptRole)
-        msg_box.setDefaultButton(ok_btn)
-        msg_box.exec()
-
-    def start_buy_credits_flow(self):
-        """Trigger the existing credits purchase flow."""
-        self.open_pricing_page()
 
     def _ask_yes_no(self, title: str, text: str, default_yes: bool = False) -> bool:
         msg_box = QtWidgets.QMessageBox(self)
@@ -572,6 +638,8 @@ class SettingsPage(QtWidgets.QWidget):
         if os.path.splitext(font_input)[1].lower() in [".ttf", ".ttc", ".otf", ".woff", ".woff2"]:
             font_id = QFontDatabase.addApplicationFont(font_input)
             if font_id != -1:
+                from modules.rendering.emotion_fonts import refresh_available_fonts
+                refresh_available_fonts()
                 font_families = QFontDatabase.applicationFontFamilies(font_id)
                 if font_families:
                     return font_families[0]
@@ -579,310 +647,3 @@ class SettingsPage(QtWidgets.QWidget):
         # If not a file path or loading failed, treat as font family name
         return font_input
     
-    # Authentication Flow Methods 
-
-    # Authentication Flow Methods 
-
-    def start_sign_in(self):
-        """Initiates the authentication flow."""
-        logger.info("Sign In button clicked.")
-        # Change button to Cancel mode
-        self.ui.sign_in_button.setText(self.tr("Cancel"))
-        self.ui.sign_in_button.clicked.disconnect()
-        self.ui.sign_in_button.clicked.connect(self.cancel_sign_in)
-        
-        try:
-            self.auth_client.start_auth_flow()
-        except Exception as e:
-            logger.error(f"Error starting auth flow: {e}", exc_info=True)
-            self.handle_auth_error(self.tr("Failed to initiate sign-in process."))
-            # handle_auth_error will reset the button
-
-    def cancel_sign_in(self):
-        """Cancels the active authentication flow."""
-        logger.info("Cancel Sign In button clicked.")
-        self.auth_client.cancel_auth_flow()
-        # The auth_client will emit auth_cancelled(), which calls handle_auth_cancelled()
-        # handle_auth_cancelled will reset the button
-
-    def show_login_view(self, url: str):
-        """Opens the login URL in the system browser."""
-        logger.info(f"Opening login URL in system browser: {url}")
-        QDesktopServices.openUrl(QUrl(url))
-
-    def _reset_sign_in_button(self):
-        """Resets the Sign In button to its initial state."""
-        self.ui.sign_in_button.setText(self.tr("Sign In"))
-        self.ui.sign_in_button.setEnabled(True)
-        try:
-            self.ui.sign_in_button.clicked.disconnect()
-        except RuntimeError:
-            pass # No connections to disconnect
-        self.ui.sign_in_button.clicked.connect(self.start_sign_in)
-
-    def _on_auth_flow_ended(self):
-        """Common cleanup when auth flow ends (success, error, or cancel)."""
-        self._reset_sign_in_button()
-
-    def open_pricing_page(self):
-        """Open the pricing page in the system browser."""
-        if not self.is_logged_in():
-            self._show_message_box(
-                QtWidgets.QMessageBox.Information,
-                self.tr("Sign In Required"),
-                self.tr("Please sign in to purchase or manage credits.")
-            )
-            return
-        pricing_url = f"{FRONTEND_BASE_URL}/pricing/?source=desktop"
-        if QtGui.QDesktopServices.openUrl(QUrl(pricing_url)):
-            self._start_pricing_refresh_watch()
-        else:
-            self._show_message_box(
-                QtWidgets.QMessageBox.Warning,
-                self.tr("Unable to Open Browser"),
-                self.tr("Please open the pricing page in your browser: {url}").format(url=pricing_url)
-            )
-
-    def _start_pricing_refresh_watch(self):
-        """Poll for updated credits after launching external checkout."""
-        if self._pricing_refresh_timer is None:
-            self._pricing_refresh_timer = QTimer(self)
-            self._pricing_refresh_timer.setInterval(15000)
-            self._pricing_refresh_timer.timeout.connect(self._poll_pricing_refresh)
-
-        self._pricing_refresh_attempts = 0
-        self._pricing_refresh_baseline = self.user_credits
-        self._pricing_refresh_timer.start()
-
-    def _stop_pricing_refresh_watch(self):
-        if self._pricing_refresh_timer and self._pricing_refresh_timer.isActive():
-            self._pricing_refresh_timer.stop()
-
-    def _poll_pricing_refresh(self):
-        self._pricing_refresh_attempts += 1
-        self.auth_client.check_session_async()
-        if self._pricing_refresh_attempts >= 20:
-            self._stop_pricing_refresh_watch()
-
-    def handle_auth_success(self, user_info: dict):
-        """Handles successful authentication."""
-        # logger.info(f"Authentication successful. User info received: {user_info}")
-        
-        self._on_auth_flow_ended()
-        
-        logger.debug("Auth success: Flow completed.")
-
-        # Store user info
-        self.user_email = user_info.get('email')
-        self.user_tier = user_info.get('tier')
-        self.user_credits = user_info.get('credits')
-        self.user_monthly_credits = user_info.get('monthly_credits')
-        if self._pricing_refresh_baseline is not None and self.user_credits != self._pricing_refresh_baseline:
-            self._stop_pricing_refresh_watch()
-            self._pricing_refresh_baseline = None
-
-        # Save user info to QSettings
-        self._save_user_info_to_settings()
-
-        # Update the Account page UI
-        self._update_account_view()
-
-        # Emit state change signal
-        self.login_state_changed.emit(True)
-
-        # Optionally show a success message
-        # if self.user_email: 
-        #     self._show_message_box(
-        #         QtWidgets.QMessageBox.Information,
-        #         self.tr("Success"),
-        #         self.tr("Successfully signed in as {email}.").format(email=self.user_email)
-        #     )
-
-    def handle_auth_error(self, error_message: str):
-        """Handles authentication errors."""
-        # REMOVED: if "cancelled by user" not in error_message:
-        logger.error(f"Authentication error: {error_message}") # Now always logs as error
-
-        self._on_auth_flow_ended()
-
-        # Update account view should handle showing/hiding widgets and resetting buttons
-        self._update_account_view()
-
-        # Show error message to the user
-        if "cancelled" not in error_message.lower():
-            self._show_message_box(
-                QtWidgets.QMessageBox.Warning,
-                self.tr("Sign In Error"),
-                self.tr("Authentication failed: {error}").format(error=error_message)
-            )
-
-    def handle_auth_cancelled(self):
-        """Handles the signal emitted when the auth flow is cancelled by the user."""
-        logger.info("Authentication flow cancelled by user.")
-        self._on_auth_flow_ended()
-        self._update_account_view()
-
-    def sign_out(self):
-        """Initiates the sign-out process."""
-        logger.info("Sign Out button clicked.")
-        # Confirmation dialog
-        if self._ask_yes_no(
-            self.tr("Confirm Sign Out"),
-            self.tr("Are you sure you want to sign out?"),
-            default_yes=False
-        ):
-            self.ui.sign_out_button.setEnabled(False)
-            self.ui.sign_out_button.setText(self.tr("Signing Out..."))
-            # AuthClient handles token/setting clearing and emits logout_success
-            self.auth_client.logout()
-        else:
-            logger.debug("Sign out cancelled by user.")
-
-    def handle_logout_success(self):
-        """Handles successful logout completion from AuthClient."""
-        logger.info("Logout successful.")
-        self._stop_pricing_refresh_watch()
-        self._pricing_refresh_baseline = None
-        # Clear local state variables
-        self.user_email = None
-        self.user_tier = None
-        self.user_credits = None
-        self.user_monthly_credits = None
-
-        # Update the Account page UI
-        self._update_account_view()
-
-        # Re-enable sign out button (it will be hidden by _update_account_view,
-        # but good practice to reset state)
-        self.ui.sign_out_button.setEnabled(True)
-        self.ui.sign_out_button.setText(self.tr("Sign Out"))
-
-        # Emit state change signal
-        self.login_state_changed.emit(False)
-
-        # Optionally show message
-        # QtWidgets.QMessageBox.information(self, self.tr("Signed Out"), self.tr("You have been signed out."))
-
-    def handle_session_check_finished(self, is_valid: bool):
-        """Handles the result of the background session check."""
-        if not is_valid:
-            logger.warning("Session check failed (invalid token or refresh failed). Signing out.")
-            
-            # Alert the user about the expiration
-            self._show_message_box(
-                QtWidgets.QMessageBox.Icon.Warning,
-                self.tr("Session Expired"),
-                self.tr("Your session has expired. Please sign in again.")
-            )
-
-            # We can call logout directly. AuthClient.logout() emits logout_success,
-            # which updates the UI via handle_logout_success.
-            self.auth_client.logout()
-        else:
-            logger.info("Session check passed.")
-
-    def _update_account_view(self):
-        """Updates the UI elements on the Account page based on login state."""
-        logger.debug(f"Updating account view. Logged in: {self.is_logged_in()}")
-        if self.is_logged_in():
-            self.ui.account_page.show_logged_in()
-            self.ui.email_value_label.setText(self.user_email or self.tr("N/A"))
-            
-            # Format tier display to show credits/month if available
-            tier_display = str(self.user_tier) if self.user_tier is not None else self.tr("N/A")
-            
-            try:
-                monthly = int(self.user_monthly_credits or 0)
-                if monthly > 0:
-                    if monthly >= 1000 and monthly % 1000 == 0:
-                        tier_display = f"{monthly // 1000}k {self.tr('credits/month')}"
-                    else:
-                        tier_display = f"{monthly:,} {self.tr('credits/month')}"
-                else:
-                    # If 0 or None, default to "Free" to match site behavior
-                    tier_display = self.tr("Free")
-            except (ValueError, TypeError):
-                # Fallback to existing tier name if parsing fails
-                pass
-            
-            self.ui.tier_value_label.setText(tier_display)
-            
-            # Format credits display (supports dict or legacy int)
-            credits_text = self.tr("N/A")
-            if isinstance(self.user_credits, dict):
-                sub = self.user_credits.get('subscription')
-                one = self.user_credits.get('one_time')
-                total = self.user_credits.get('total')
-                parts = []
-                if sub is not None:
-                    label = self.tr('Subscription')
-                    parts.append(f"{label}: {sub}")
-                if one is not None:
-                    label = self.tr('One-time')
-                    parts.append(f"{label}: {one}")
-                if total is not None:
-                    label = self.tr('Total')
-                    parts.append(f"{label}: {total}")
-                if parts:
-                    credits_text = " | ".join(parts)
-            elif self.user_credits is not None:
-                label = self.tr('Total')
-                credits_text = f"{label}: {self.user_credits}"
-            self.ui.credits_value_label.setText(credits_text)
-            self.ui.buy_credits_button.setEnabled(True)
-            self.ui.buy_credits_button.show()
-            # Ensure sign out button is enabled when view is shown
-            self.ui.sign_out_button.setEnabled(True)
-            self.ui.sign_out_button.setText(self.tr("Sign Out"))
-        else:
-            self.ui.account_page.show_logged_out()
-            # Ensure sign in button is enabled when view is shown
-            self.ui.buy_credits_button.setEnabled(False)
-            self.ui.buy_credits_button.hide()
-            self.ui.sign_in_button.setEnabled(True)
-            self.ui.sign_in_button.setText(self.tr("Sign In"))
-
-        # Update geometry to recalculate scroll area size after state change
-        if hasattr(self.ui, 'content_scroll'):
-            self.ui.content_scroll.updateGeometry()
-
-    def is_logged_in(self) -> bool:
-        """Checks if user info indicates a logged-in state."""
-        return self.auth_client.is_authenticated()
-    
-    
-    def closeEvent(self, event):
-        """Ensure login dialog is closed when the settings page itself closes."""
-        logger.debug("SettingsPage closeEvent triggered.")
-        if self.login_dialog:
-            logger.info("Closing active login dialog because SettingsPage is closing.")
-            # Closing the dialog will trigger its finished signal,
-            # which calls on_login_dialog_closed, potentially cancelling the auth flow.
-            # self.login_dialog.close() 
-            pass
-        super().closeEvent(event)
-
-    def shutdown(self):
-        """Cleanup resources before app exit."""
-        if getattr(self, "_is_shutting_down", False):
-            return
-        self._is_shutting_down = True
-
-        self._stop_pricing_refresh_watch()
-
-        try:
-            if self.auth_client:
-                self.auth_client.shutdown()
-        except Exception:
-            pass
-
-        dialog = getattr(self, "login_dialog", None)
-        if dialog:
-            try:
-                dialog.close()
-            except Exception:
-                pass
-    
-
-
-

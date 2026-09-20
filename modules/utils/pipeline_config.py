@@ -36,26 +36,32 @@ def get_config(settings_page: SettingsPage):
     return config
 
 def validate_ocr(main: Moxzk):
-    """Ensure either API credentials are set or the user is authenticated."""
+    """Validate the selected OCR engine.
+
+    The standalone build exposes local OCR engines. Individual remote OCR
+    providers can add API-key validation if they are exposed in the future.
+    """
     settings_page = main.settings_page
     tr = settings_page.ui.tr
     settings = settings_page.get_all_settings()
-    credentials = settings.get('credentials', {})
     ocr_tool = settings['tools']['ocr']
 
     if not ocr_tool:
         Messages.show_missing_tool_error(main, QCoreApplication.translate("Messages", "Text Recognition model"))
         return False
+
+    if ocr_tool == "Windows OneOCR":
+        from modules.ocr.oneocr_runtime import active_runtime_dir
+
+        if active_runtime_dir() is None:
+            Messages.show_oneocr_not_installed_error(main)
+            return False
     
-    if not settings_page.is_logged_in():
-        Messages.show_not_logged_in_error(main)
-        return False
-        
     return True
 
 
 def validate_translator(main: Moxzk, target_lang: str):
-    """Ensure either API credentials are set or the user is authenticated, plus check compatibility."""
+    """Validate the selected standalone/BYOK translation provider."""
     settings_page = main.settings_page
     tr = settings_page.ui.tr
     settings = settings_page.get_all_settings()
@@ -66,18 +72,24 @@ def validate_translator(main: Moxzk, target_lang: str):
         Messages.show_missing_tool_error(main, QCoreApplication.translate("Messages", "Translator"))
         return False
 
-    if not settings_page.is_logged_in():
-        Messages.show_not_logged_in_error(main)
-        return False
-
     # Credential checks
     if "Custom" in translator_tool:
-        # Custom requires api_key, api_url, and model to be configured LOCALLY
+        # OpenAI-compatible local endpoints commonly do not require a key.
         service = tr('Custom')
         creds = credentials.get(service, {})
         # Check if all required fields are present and non-empty
-        if not all([creds.get('api_key'), creds.get('api_url'), creds.get('model')]):
+        if not all([creds.get('api_url'), creds.get('model')]):
             Messages.show_custom_not_configured_error(main)
+            return False
+        return True
+
+    if translator_tool == "Ollama":
+        config = settings_page.get_ollama_settings()
+        if not config.get("host") or not config.get("model"):
+            Messages.show_ollama_not_configured_error(main)
+            return False
+        if config.get("mode") == "cloud" and not config.get("api_key"):
+            Messages.show_ollama_not_configured_error(main)
             return False
         return True
         

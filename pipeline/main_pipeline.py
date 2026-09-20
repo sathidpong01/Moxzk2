@@ -134,13 +134,15 @@ class MoxzkPipeline:
         self.ocr_handler.OCR_webtoon_visible_area(single_block)
 
     # Translation methods (delegate to translation_handler)
-    def translate_image(self, single_block=False):
+    def translate_image(self, single_block=False, force_retranslate=False):
         """Translate image or single block."""
-        self.translation_handler.translate_image(single_block)
+        self.translation_handler.translate_image(single_block, force_retranslate)
 
-    def translate_webtoon_visible_area(self, single_block=False):
+    def translate_webtoon_visible_area(self, single_block=False, force_retranslate=False):
         """Translate visible area in webtoon mode."""
-        self.translation_handler.translate_webtoon_visible_area(single_block)
+        self.translation_handler.translate_webtoon_visible_area(
+            single_block, force_retranslate
+        )
     
     # Batch processing methods
     def batch_process(self, selected_paths=None):

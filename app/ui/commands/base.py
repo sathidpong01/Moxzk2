@@ -31,6 +31,7 @@ class PathProperties(TypedDict):
     brush: str  # HexArgb color string
     width: int
     pen_settings: PenSettings
+    kind: str
 
 class PathCommandBase:
     """Base class with shared functionality for path-related commands"""
@@ -43,6 +44,7 @@ class PathCommandBase:
             'pen': path_item.pen().color().name(QColor.HexArgb),
             'brush': path_item.brush().color().name(QColor.HexArgb),
             'width': path_item.pen().width(),
+            'kind': path_item.data(1) or 'mask',
             'pen_settings': {
                 'color': path_item.pen().color(),
                 'width': path_item.pen().width(),
@@ -66,10 +68,16 @@ class PathCommandBase:
         path_item = QGraphicsPathItem()
         path_item.setPath(properties['path'])
         path_item.setPen(pen)
+        path_item.setData(1, properties.get('kind', 'mask'))
         
         if properties['brush'] == "#80ff0000":
             brush_color = QColor(properties['brush'])
             path_item.setBrush(QBrush(brush_color))
+
+        if properties.get('kind') == 'repair':
+            path_item.setZValue(0.7)
+        else:
+            path_item.setZValue(0.8)
             
         return path_item
 

@@ -152,7 +152,8 @@ class CoordinateConverter:
                 # brush; QColor.name() drops that channel on lazy unload.
                 'pen': stroke_item.pen().color().name(QColor.HexArgb) if hasattr(stroke_item, 'pen') else '#80ff0000',
                 'brush': stroke_item.brush().color().name(QColor.HexArgb) if hasattr(stroke_item, 'brush') else '#00000000',
-                'width': stroke_item.pen().width() if hasattr(stroke_item, 'pen') else 25
+                'width': stroke_item.pen().width() if hasattr(stroke_item, 'pen') else 25,
+                'kind': stroke_item.data(1) or 'mask',
             }
         
         return None

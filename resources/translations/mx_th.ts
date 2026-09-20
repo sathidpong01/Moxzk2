@@ -2750,4 +2750,199 @@ It may have been moved, renamed, or deleted.
             <translation>แปล</translation>
         </message>
     </context>
+
+    <context><name>LlmsPage</name><message>
+            <source>Provide Image as Input to AI</source>
+            <translation>ส่งรูปภาพเป็นข้อมูลให้ AI</translation>
+        </message>
+        <message>
+            <source>Ollama</source>
+            <translation>Ollama</translation>
+        </message>
+        <message>
+            <source>This computer</source>
+            <translation>คอมพิวเตอร์เครื่องนี้</translation>
+        </message>
+        <message>
+            <source>Direct Ollama Cloud</source>
+            <translation>เชื่อมต่อ Ollama Cloud โดยตรง</translation>
+        </message>
+        <message>
+            <source>Remote Ollama</source>
+            <translation>Ollama ระยะไกล</translation>
+        </message>
+        <message>
+            <source>Connection</source>
+            <translation>การเชื่อมต่อ</translation>
+        </message>
+        <message>
+            <source>Host</source>
+            <translation>โฮสต์</translation>
+        </message>
+        <message>
+            <source>Optional; OLLAMA_API_KEY is also supported</source>
+            <translation>ไม่บังคับ; รองรับ OLLAMA_API_KEY ด้วย</translation>
+        </message>
+        <message>
+            <source>API Key</source>
+            <translation>API Key</translation>
+        </message>
+        <message>
+            <source>Refresh Models</source>
+            <translation>รีเฟรชโมเดล</translation>
+        </message>
+        <message>
+            <source>Pull Model</source>
+            <translation>ดาวน์โหลดโมเดล</translation>
+        </message>
+        <message>
+            <source>Model</source>
+            <translation>โมเดล</translation>
+        </message>
+        <message>
+            <source>Local Ollama uses your signed-in Ollama account for cloud models automatically.</source>
+            <translation>Ollama ในเครื่องจะใช้บัญชี Ollama ที่ลงชื่อเข้าไว้สำหรับโมเดลคลาวด์โดยอัตโนมัติ</translation>
+        </message>
+        <message>
+            <source>Temperature</source>
+            <translation>อุณหภูมิ</translation>
+        </message>
+        <message>
+            <source>Context Length</source>
+            <translation>ความยาวบริบท</translation>
+        </message>
+        <message>
+            <source>Maximum Output Tokens</source>
+            <translation>จำนวนโทเคนเอาต์พุตสูงสุด</translation>
+        </message>
+        <message>
+            <source>Timeout (seconds)</source>
+            <translation>หมดเวลา (วินาที)</translation>
+        </message>
+        <message>
+            <source>Connecting to Ollama…</source>
+            <translation>กำลังเชื่อมต่อ Ollama…</translation>
+        </message>
+        <message>
+            <source>unknown capabilities</source>
+            <translation>ไม่ทราบความสามารถ</translation>
+        </message>
+        <message>
+            <source>Connected. {0} model(s) available. Selected model: {1}.</source>
+            <translation>เชื่อมต่อแล้ว มี {0} โมเดล โมเดลที่เลือก: {1}</translation>
+        </message>
+        <message>
+            <source>Enter a model name to pull.</source>
+            <translation>กรอกชื่อโมเดลที่จะดาวน์โหลด</translation>
+        </message>
+        <message>
+            <source>Model pull completed.</source>
+            <translation>ดาวน์โหลดโมเดลเสร็จแล้ว</translation>
+        </message>
+    <message><source>Story Continuity</source><translation>ความต่อเนื่องของเนื้อเรื่อง</translation></message><message><source>Use context from nearby pages</source><translation>ใช้บริบทจากหน้าใกล้เคียง</translation></message><message><source>Previous meaningful pages</source><translation>หน้าก่อนหน้าที่มีบริบทสำคัญ</translation></message><message><source>Next-page previews</source><translation>ตัวอย่างหน้าถัดไป</translation></message><message><source>Skip pages with no text</source><translation>ข้ามหน้าที่ไม่มีข้อความ</translation></message><message><source>Skip likely sound-effect-only pages</source><translation>ข้ามหน้าที่น่าจะมีเฉพาะเสียงเอฟเฟกต์</translation></message><message><source>Uses existing detector classes; text outside bubbles may include narration.</source><translation>ใช้คลาสจากตัวตรวจจับเดิม; ข้อความนอกบอลลูนอาจรวมคำบรรยายด้วย</translation></message></context>
+    <context><name>Messages</name><message>
+            <source>Custom requires an API URL and model. Configure them in Settings &gt; Advanced.</source>
+            <translation>Custom ต้องระบุ API URL และโมเดล โปรดตั้งค่าใน การตั้งค่า &gt; ขั้นสูง</translation>
+        </message>
+        </context>
+    <context><name>SettingsPage</name>
+        <message><source>NVIDIA GPU runtime</source><translation>ชุดทำงาน NVIDIA GPU</translation></message>
+        <message><source>Download the NVIDIA runtime now? This requires about 1.1 GB of internet data and is needed only once.</source><translation>ดาวน์โหลดชุดทำงาน NVIDIA ตอนนี้หรือไม่? ใช้ข้อมูลอินเทอร์เน็ตประมาณ 1.1 GB และดาวน์โหลดเพียงครั้งเดียว</translation></message>
+        <message><source>Downloading NVIDIA runtime...</source><translation>กำลังดาวน์โหลดชุดทำงาน NVIDIA...</translation></message>
+        <message><source>The GPU runtime was installed but this GPU is not available. CPU mode remains active.</source><translation>ติดตั้งชุดทำงาน GPU แล้ว แต่ยังใช้งาน GPU นี้ไม่ได้ ระบบจะใช้ CPU ต่อไป</translation></message>
+        <message>
+            <source>Installed from Snipping Tool {0}</source>
+            <translation>ติดตั้งจาก Snipping Tool {0} แล้ว</translation>
+        </message>
+        <message>
+            <source>Update from Snipping Tool</source>
+            <translation>อัปเดตจาก Snipping Tool</translation>
+        </message>
+        <message>
+            <source>Not installed; Windows 11 Snipping Tool is required.</source>
+            <translation>ยังไม่ได้ติดตั้ง; ต้องมี Snipping Tool ของ Windows 11</translation>
+        </message>
+        <message>
+            <source>Windows OneOCR</source>
+            <translation>Windows OneOCR</translation>
+        </message>
+        <message>
+            <source>Windows OneOCR was installed from Snipping Tool.
+    {0}</source>
+            <translation>ติดตั้ง Windows OneOCR จาก Snipping Tool แล้ว
+    {0}</translation>
+        </message>
+        </context>
+    <context><name>ToolsPage</name>
+        <message><source>NVIDIA runtime downloads when GPU is enabled for the first time.</source><translation>จะดาวน์โหลดชุดทำงาน NVIDIA เมื่อเปิดใช้ GPU ครั้งแรก</translation></message>
+        <message>
+            <source>Install from Snipping Tool</source>
+            <translation>ติดตั้งจาก Snipping Tool</translation>
+        </message>
+    </context>
+    <context><name>WorkspaceMixin</name><message>
+            <source>Clean Masked Area</source>
+            <translation>ล้างพื้นที่ที่ระบาย</translation>
+        </message>
+        <message>
+            <source>Run image cleaning on the red mask</source>
+            <translation>ทำความสะอาดภาพในพื้นที่มาสก์สีแดง</translation>
+        </message>
+        <message>
+            <source>Repair Brush (Alt+click to sample color)</source>
+            <translation>แปรงซ่อมภาพ (Alt+คลิกเพื่อดูดสี)</translation>
+        </message>
+        </context>
+    <context>
+        <name>WorkspaceMixin</name>
+        <message>
+            <source>Retry Failed</source>
+            <translation>ลองหน้าที่ล้มเหลวอีกครั้ง</translation>
+        </message>
+        <message>
+            <source>Retry pages that failed in the latest batch</source>
+            <translation>ลองประมวลผลหน้าที่ล้มเหลวในชุดล่าสุดอีกครั้ง</translation>
+        </message>
+        <message>
+            <source>AI Model</source>
+            <translation>โมเดล AI</translation>
+        </message>
+        <message>
+            <source>Ollama model used for the next translation</source>
+            <translation>โมเดล Ollama ที่จะใช้ในการแปลครั้งถัดไป</translation>
+        </message>
+        <message>
+            <source>Retranslate Page</source>
+            <translation>แปลหน้านี้ใหม่</translation>
+        </message>
+        <message>
+            <source>Translate the current page again with the selected AI model</source>
+            <translation>แปลหน้าปัจจุบันอีกครั้งด้วยโมเดล AI ที่เลือก</translation>
+        </message>
+        <message>
+            <source>Retranslate</source>
+            <translation>แปลใหม่</translation>
+        </message>
+    </context>
+    <context>
+        <name>ImageViewer</name>
+        <message>
+            <source>Retranslate</source>
+            <translation>แปลใหม่</translation>
+        </message>
+    </context>
+    <context>
+        <name>TextBlockItem</name>
+        <message>
+            <source>Retranslate</source>
+            <translation>แปลใหม่</translation>
+        </message>
+    </context>
+    <context>
+        <name>Moxzk</name>
+        <message>
+            <source>Retranslate</source>
+            <translation>แปลใหม่</translation>
+        </message>
+    </context>
 </TS>

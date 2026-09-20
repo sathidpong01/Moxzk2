@@ -4,11 +4,14 @@ from typing import TYPE_CHECKING, Any, Sequence
 
 from PySide6 import QtCore
 
+from app.ui.commands.translation import RetranslateBlocksCommand
+
 from modules.detection.processor import TextBlockDetector
 
 from modules.ocr.processor import OCRProcessor
 from modules.rendering.render import pyside_word_wrap, is_vertical_block, get_best_render_area
 from modules.translation.processor import Translator
+from modules.translation.story_context import build_story_continuity_context, combine_context
 from modules.utils.common_utils import is_close
 from modules.utils.device import resolve_device
 from modules.utils.language_utils import get_language_code, is_no_space_lang
@@ -315,8 +318,35 @@ class ManualWorkflowController:
                 lambda: self.finish_ocr_translate(single_block),
             )
 
-    def translate_image(self, single_block: bool = False) -> None:
+    def translate_image(
+        self,
+        single_block: bool = False,
+        force_retranslate: bool = False,
+        current_page_only: bool = False,
+    ) -> None:
+        if self.main.loading.isVisible():
+            return
         selected_paths = self._selected_page_paths()
+        if current_page_only:
+            current_file = self._current_file_path()
+            selected_paths = [current_file] if current_file else []
+        translations_before = (
+            [(block, getattr(block, "translation", "")) for block in self.main.blk_list]
+            if force_retranslate
+            else []
+        )
+
+        def finish_translation() -> None:
+            if translations_before:
+                changes = [
+                    (block, old_translation, getattr(block, "translation", ""))
+                    for block, old_translation in translations_before
+                    if old_translation != getattr(block, "translation", "")
+                ]
+                stack = self.main.undo_group.activeStack()
+                if changes and stack is not None:
+                    stack.push(RetranslateBlocksCommand(self.main, changes))
+            self.update_translated_text_items(single_block)
         if len(selected_paths) > 1 and not single_block:
             has_any_text = False
             for file_path in selected_paths:
@@ -356,7 +386,13 @@ class ManualWorkflowController:
             def translate_selected_pages() -> dict[str, list[TextBlock]]:
                 cache_manager = self.main.pipeline.cache_manager
                 results: dict[str, list[TextBlock]] = {}
-                for file_path in selected_paths:
+                ordered_paths = [path for path in self.main.image_files if path in selected_paths]
+                llm_settings = settings_page.get_llm_settings()
+                max_context_chars = max(
+                    1000,
+                    min(12000, int(llm_settings.get("ollama", {}).get("num_ctx", 8192)) * 3 // 4),
+                )
+                for file_path in ordered_paths:
                     state = self.main.image_states.get(file_path, {})
                     blk_list = state.get("blk_list", [])
                     if not blk_list:
@@ -367,17 +403,36 @@ class ManualWorkflowController:
                     source_lang = state.get("source_lang", source_lang_fallback)
                     target_lang = state.get("target_lang", target_lang_fallback)
                     translator = Translator(self.main, source_lang, target_lang)
+                    story_context = build_story_continuity_context(
+                        file_path,
+                        self.main.image_files,
+                        self.main.image_states,
+                        llm_settings,
+                        max_chars=max_context_chars,
+                    )
+                    request_context = combine_context(extra_context, story_context)
+                    model_key = (
+                        settings_page.get_ollama_settings().get("model", "")
+                        if translator_key == "Ollama"
+                        else ""
+                    )
                     cache_key = cache_manager._get_translation_cache_key(
                         image,
                         source_lang,
                         target_lang,
                         translator_key,
-                        extra_context,
+                        request_context,
+                        model_key,
                     )
-                    if cache_manager._can_serve_all_blocks_from_translation_cache(cache_key, blk_list):
+                    if (
+                        not force_retranslate
+                        and cache_manager._can_serve_all_blocks_from_translation_cache(
+                            cache_key, blk_list
+                        )
+                    ):
                         cache_manager._apply_cached_translations_to_blocks(cache_key, blk_list)
                     else:
-                        translator.translate(blk_list, image, extra_context)
+                        translator.translate(blk_list, image, request_context)
                         cache_manager._cache_translation_results(cache_key, blk_list)
                     set_upper_case(blk_list, upper_case)
                     results[file_path] = blk_list
@@ -404,7 +459,7 @@ class ManualWorkflowController:
                 translate_selected_pages,
                 on_translation_ready,
                 self.main.default_error_handler,
-                lambda: self.update_translated_text_items(single_block),
+                finish_translation,
             )
             return
 
@@ -416,21 +471,26 @@ class ManualWorkflowController:
         ):
             return
         self.main.loading.setVisible(True)
+        self.main.retranslate_page_button.setEnabled(False)
         self.main.disable_hbutton_group()
 
         if self.main.webtoon_mode:
             self.main.run_threaded(
-                lambda: self.main.pipeline.translate_webtoon_visible_area(single_block),
+                lambda: self.main.pipeline.translate_webtoon_visible_area(
+                    single_block, force_retranslate
+                ),
                 None,
                 self.main.default_error_handler,
-                lambda: self.update_translated_text_items(single_block),
+                finish_translation,
             )
         else:
             self.main.run_threaded(
-                lambda: self.main.pipeline.translate_image(single_block),
+                lambda: self.main.pipeline.translate_image(
+                    single_block, force_retranslate
+                ),
                 None,
                 self.main.default_error_handler,
-                lambda: self.update_translated_text_items(single_block),
+                finish_translation,
             )
 
     def _get_visible_text_items(self) -> list[TextBlockItem]:
@@ -441,6 +501,7 @@ class ManualWorkflowController:
         )
 
     def update_translated_text_items(self, single_blk: bool) -> None:
+        from modules.rendering.emotion_fonts import font_for_block
 
         def set_new_text(
             text_item: TextBlockItem, 
@@ -464,21 +525,15 @@ class ManualWorkflowController:
             self._resolve_current_page_if_translated()
             for text_item in text_items_to_process:
                 text_item.handleDeselection()
-                x1, y1 = int(text_item.pos().x()), int(text_item.pos().y())
-                rot = text_item.rotation()
-
-                blk = next(
-                    (
-                        b
-                        for b in self.main.blk_list
-                        if is_close(b.xyxy[0], x1, 5)
-                        and is_close(b.xyxy[1], y1, 5)
-                        and is_close(b.angle, rot, 1)
-                    ),
-                    None,
-                )
+                blk = self.main.text_ctrl._find_text_block_for_item(text_item)
                 if not (blk and blk.translation):
                     continue
+
+                if not getattr(text_item, "font_manual", False):
+                    chosen_font = font_for_block(blk, rs.font_family)
+                    text_item.set_font(chosen_font, text_item.font_size)
+                    text_item.font_family = chosen_font
+                    text_item.emotion = getattr(blk, "emotion", "normal")
 
                 vertical = is_vertical_block(blk, trg_lng_cd)
                 wrap_args = (
@@ -497,6 +552,7 @@ class ManualWorkflowController:
                     rs.min_font_size,
                     vertical,
                     is_no_space_lang(trg_lng_cd),
+                    trg_lng_cd,
                 )
 
                 self.main.run_threaded(
@@ -537,6 +593,7 @@ class ManualWorkflowController:
             self.main.text_ctrl.clear_text_edits()
             self.main.loading.setVisible(True)
             self.main.disable_hbutton_group()
+            self.main.clean_mask_button.setEnabled(False)
             context = self._prepare_multi_page_context(selected_paths)
 
             def inpaint_selected_pages() -> dict[str, list[dict]]:
@@ -617,6 +674,7 @@ class ManualWorkflowController:
             self.main.text_ctrl.clear_text_edits()
             self.main.loading.setVisible(True)
             self.main.disable_hbutton_group()
+            self.main.clean_mask_button.setEnabled(False)
             self.main.undo_group.activeStack().beginMacro("inpaint")
             self.main.run_threaded(
                 self.main.pipeline.inpaint,

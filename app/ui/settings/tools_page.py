@@ -1,9 +1,11 @@
+import platform
+
 from PySide6 import QtWidgets
 from ..dayu_widgets.label import MLabel
 from ..dayu_widgets.check_box import MCheckBox
 from ..dayu_widgets.spin_box import MSpinBox
 from .utils import create_title_and_combo, set_combo_box_width
-from modules.utils.device import is_gpu_available
+from modules.utils.device import is_gpu_available, can_install_nvidia_runtime
 
 class ToolsPage(QtWidgets.QWidget):
     def __init__(
@@ -29,6 +31,15 @@ class ToolsPage(QtWidgets.QWidget):
 
         ocr_widget, self.ocr_combo = create_title_and_combo(self.tr("Text Recognition"), self.ocr_engines, h4=True)
         set_combo_box_width(self.ocr_combo, self.ocr_engines)
+        self.oneocr_widget = QtWidgets.QWidget()
+        oneocr_layout = QtWidgets.QHBoxLayout(self.oneocr_widget)
+        oneocr_layout.setContentsMargins(0, 0, 0, 0)
+        self.oneocr_status_label = MLabel().secondary()
+        self.oneocr_install_button = QtWidgets.QPushButton(self.tr("Install from Snipping Tool"))
+        oneocr_layout.addWidget(self.oneocr_status_label, 1)
+        oneocr_layout.addWidget(self.oneocr_install_button)
+        self.ocr_combo.currentIndexChanged.connect(self._update_oneocr_widget)
+        self._update_oneocr_widget()
 
         detector_widget, self.detector_combo = create_title_and_combo(self.tr("Text Detector"), self.detectors, h4=True)
         set_combo_box_width(self.detector_combo, self.detectors)
@@ -102,7 +113,8 @@ class ToolsPage(QtWidgets.QWidget):
 
 
         self.use_gpu_checkbox = MCheckBox(self.tr("Use GPU"))
-        if not is_gpu_available():
+        self.use_gpu_checkbox.setToolTip(self.tr("NVIDIA runtime downloads when GPU is enabled for the first time."))
+        if not (is_gpu_available() or can_install_nvidia_runtime()):
             self.use_gpu_checkbox.setVisible(False)
 
 
@@ -111,6 +123,7 @@ class ToolsPage(QtWidgets.QWidget):
         layout.addWidget(detector_widget)
         layout.addSpacing(10)
         layout.addWidget(ocr_widget)
+        layout.addWidget(self.oneocr_widget)
         layout.addSpacing(10)
         layout.addWidget(inpainting_label)
         layout.addWidget(inpainter_widget)
@@ -130,3 +143,9 @@ class ToolsPage(QtWidgets.QWidget):
             self.hd_strategy_widgets.setFixedHeight(0)
         else:
             self.hd_strategy_widgets.setFixedHeight(self.hd_strategy_widgets.sizeHint().height())
+
+    def _update_oneocr_widget(self, _index: int = -1):
+        selected = self.ocr_combo.currentData() or self.ocr_combo.currentText()
+        self.oneocr_widget.setVisible(
+            platform.system() == "Windows" and "Windows OneOCR" in selected
+        )

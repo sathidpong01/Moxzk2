@@ -134,13 +134,19 @@ def convert_block_to_visible_coordinates(blk: TextBlock, mapping: dict, page_idx
         blk.bubble_xyxy[3] = int(bubble_y2_combined)
 
 
-def filter_and_convert_visible_blocks(main_page, pipeline, mappings: list[dict], single_block: bool = False) -> list[TextBlock]:
+def filter_and_convert_visible_blocks(
+    main_page,
+    pipeline,
+    mappings: list[dict],
+    single_block: bool = False,
+    selected_block: TextBlock | None = None,
+) -> list[TextBlock]:
     """Filter blocks to visible area and convert their coordinates to visible image space."""
     visible_blocks = []
     
     # Get the blocks to process
     if single_block:
-        selected_block = pipeline.get_selected_block()
+        selected_block = selected_block or pipeline.get_selected_block()
         if not selected_block:
             return []
         blocks_to_check = [selected_block]

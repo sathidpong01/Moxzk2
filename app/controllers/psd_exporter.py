@@ -15,6 +15,7 @@ from app.controllers.psd_support import photoshopapi as psapi
 from PySide6 import QtCore, QtGui
 
 from app.ui.canvas.text.text_item_properties import TextItemProperties
+from app.ui.canvas.save_renderer import render_repair_overlay
 from app.path_materialization import ensure_path_materialized
 
 
@@ -88,7 +89,7 @@ def _write_page_psd(page: PsdPageData, out_path: str) -> None:
 	doc.dpi = 300.0
 
 	# PhotoshopAPI add_layer() puts first-added at top of the stack.
-	# Desired visual order (top→bottom): Editable Text → Inpaint Patches → Raw Image
+	# Desired visual order: Editable Text → Repairs → Inpaint Patches → Raw Image
 
 	# Editable Text group (topmost)
 	text_items = page.viewer_state.get("text_items_state", []) or []
@@ -104,6 +105,15 @@ def _write_page_psd(page: PsdPageData, out_path: str) -> None:
 			text_group.add_layer(doc, text_layer)
 		else:
 			logger.warning("Text layer %d returned None", idx)
+
+	strokes = page.viewer_state.get("brush_strokes", [])
+	if any(stroke.get("kind") == "repair" for stroke in strokes):
+		overlay = render_repair_overlay(strokes, width, height)
+		doc.add_layer(psapi.ImageLayer_8bit(
+			np.ascontiguousarray(overlay.transpose(2, 0, 1)),
+			"Repairs", width=width, height=height,
+			pos_x=width / 2, pos_y=height / 2,
+		))
 
 	# Inpaint Patches group (middle)
 	patch_group = psapi.GroupLayer_8bit("Inpaint Patches")

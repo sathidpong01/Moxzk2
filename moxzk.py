@@ -380,15 +380,21 @@ def load_translation(app, language: str):
     qt_lang_code = lang_code.replace('-', '_')
     qt_tr_path = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
     
-    # Try loading from the local directory first (if bundled)
-    if not qt_translator.load(f"qtbase_{qt_lang_code}", current_file_dir):
-        # Try loading from the standard Qt installation path
-        if not qt_translator.load(f"qtbase_{qt_lang_code}", qt_tr_path):
-            print(f"Failed to load Qt translation for {language}")
-        else:
+    # Qt does not ship qtbase translations for every language (including Thai
+    # in the current PySide6 distribution). This is optional: Moxzk's own
+    # mx_th.qm above still provides the application translation. Only attempt
+    # to load a Qt catalog when one actually exists, avoiding a misleading
+    # startup warning for supported application languages.
+    qt_catalog = f"qtbase_{qt_lang_code}.qm"
+    qt_candidates = (
+        os.path.join(tr_dir, qt_catalog),
+        os.path.join(current_file_dir, qt_catalog),
+        os.path.join(qt_tr_path, qt_catalog),
+    )
+    for candidate in qt_candidates:
+        if os.path.isfile(candidate) and qt_translator.load(candidate):
             app.installTranslator(qt_translator)
-    else:
-        app.installTranslator(qt_translator)
+            break
 
     # if translator.load(f":/translations/mx_{lang_code}.qm"):
     #     app.installTranslator(translator)
@@ -396,4 +402,8 @@ def load_translation(app, language: str):
     #     print(f"Failed to load translation for {language}")
 
 if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] == "--oneocr-worker":
+        from modules.ocr.oneocr_worker import main as oneocr_worker_main
+
+        raise SystemExit(oneocr_worker_main(sys.argv[2:]))
     main()

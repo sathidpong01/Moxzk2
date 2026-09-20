@@ -1,0 +1,45 @@
+"""Editor for the four automatically selected font roles."""
+
+from PySide6 import QtWidgets
+from PySide6.QtGui import QFont
+
+from modules.rendering.emotion_fonts import EMOTIONS, load_presets, save_presets
+
+
+class EmotionFontDialog(QtWidgets.QDialog):
+    def __init__(self, base_font: str, parent=None):
+        super().__init__(parent)
+        self.base_font = base_font
+        self.setWindowTitle(self.tr("ฟอนต์ตามรูปแบบคำพูด"))
+        self.resize(450, 320)
+        layout = QtWidgets.QVBoxLayout(self)
+        explanation = QtWidgets.QLabel(self.tr("กำหนดฟอนต์สำหรับบทพูดปกติ เสียงเบา ความคิด/คำบรรยาย และตะโกน ฟอนต์คำแปลภาษาไทยต้องรองรับอักษรไทย"))
+        explanation.setWordWrap(True)
+        layout.addWidget(explanation)
+
+        scroll = QtWidgets.QScrollArea()
+        scroll.setWidgetResizable(True)
+        body = QtWidgets.QWidget()
+        form = QtWidgets.QFormLayout(body)
+        presets = load_presets(base_font)
+        self.choices = {}
+        for key, label in EMOTIONS.items():
+            combo = QtWidgets.QFontComboBox()
+            combo.setCurrentFont(QFont(presets[key]))
+            combo.setToolTip(label)
+            form.addRow(label, combo)
+            self.choices[key] = combo
+        scroll.setWidget(body)
+        layout.addWidget(scroll)
+
+        buttons = QtWidgets.QDialogButtonBox(
+            QtWidgets.QDialogButtonBox.StandardButton.Save
+            | QtWidgets.QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def accept(self):
+        save_presets({key: combo.currentFont().family() for key, combo in self.choices.items()}, self.base_font)
+        super().accept()

@@ -26,6 +26,29 @@ class EventHandler:
         if self.viewer.webtoon_mode:
             self.viewer.webtoon_manager.update_page_on_click(scene_pos)
 
+        if event.button() == Qt.MiddleButton:
+            self._press_handle_pan(event)
+            return
+
+        # Drawing tools own the canvas while active. Text boxes and their resize
+        # handles must not steal either the click or the cursor from them.
+        if self.viewer.current_tool in {'brush', 'eraser', 'repair'}:
+            self.viewer.drawing_manager.update_cursor(
+                sampling_color=(
+                    self.viewer.current_tool == 'repair'
+                    and bool(event.modifiers() & Qt.KeyboardModifier.AltModifier)
+                )
+            )
+            if event.button() == Qt.LeftButton and self.viewer.hasPhoto():
+                if (
+                    self.viewer.current_tool == 'repair'
+                    and bool(event.modifiers() & Qt.KeyboardModifier.AltModifier)
+                ):
+                    self.viewer.drawing_manager.sample_repair_color(scene_pos)
+                elif self._is_on_image(scene_pos):
+                    self.viewer.drawing_manager.start_stroke(scene_pos)
+            return
+
         if isinstance(clicked_item, (TextBlockItem, MoveableRectItem)):
             if isinstance(clicked_item, TextBlockItem):
                 if ctrl_pressed and not clicked_item.editing_mode:
@@ -91,14 +114,6 @@ class EventHandler:
                 QtWidgets.QGraphicsView.mousePressEvent(self.viewer, event)
                 return
 
-        if event.button() == Qt.MiddleButton:
-            self._press_handle_pan(event)
-            return
-
-        if self.viewer.current_tool in ['brush', 'eraser'] and self.viewer.hasPhoto():
-            if self._is_on_image(scene_pos):
-                self.viewer.drawing_manager.start_stroke(scene_pos)
-
         # Only pass to QGraphicsView for panning or tool-specific interactions, not our items
         scroll = self.viewer.dragMode() == QtWidgets.QGraphicsView.DragMode.ScrollHandDrag
         if self.viewer.current_tool == 'pan' or scroll:
@@ -106,6 +121,18 @@ class EventHandler:
     
     def handle_mouse_move(self, event: QtGui.QMouseEvent):
         scene_pos = self.viewer.mapToScene(event.position().toPoint())
+        if self.viewer.current_tool in {'brush', 'eraser', 'repair'}:
+            sampling = (
+                self.viewer.current_tool == 'repair'
+                and bool(event.modifiers() & Qt.KeyboardModifier.AltModifier)
+            )
+            self.viewer.drawing_manager.update_cursor(sampling_color=sampling)
+            if self.viewer.panning:
+                self._move_handle_pan(event)
+            elif self.viewer.drawing_manager.current_path and self._is_on_image(scene_pos):
+                self.viewer.drawing_manager.continue_stroke(scene_pos)
+            self.last_scene_pos = scene_pos
+            return
 
         # Explicitly handle dragging our items first
         if self._move_handle_drag(event, scene_pos):
@@ -123,7 +150,7 @@ class EventHandler:
             self._move_handle_pan(event)
             return
         
-        if self.viewer.current_tool in ['brush', 'eraser'] and self.viewer.drawing_manager.current_path:
+        if self.viewer.current_tool in ['brush', 'eraser', 'repair'] and self.viewer.drawing_manager.current_path:
             if self._is_on_image(scene_pos):
                 self.viewer.drawing_manager.continue_stroke(scene_pos)
         
@@ -133,6 +160,19 @@ class EventHandler:
         self.last_scene_pos = scene_pos
 
     def handle_mouse_release(self, event: QtGui.QMouseEvent):
+        if self.viewer.current_tool in {'brush', 'eraser', 'repair'}:
+            if event.button() == Qt.MiddleButton:
+                self._release_handle_pan()
+            elif event.button() == Qt.LeftButton:
+                self.viewer.drawing_manager.end_stroke()
+            self.viewer.drawing_manager.update_cursor(
+                sampling_color=(
+                    self.viewer.current_tool == 'repair'
+                    and bool(event.modifiers() & Qt.KeyboardModifier.AltModifier)
+                )
+            )
+            return
+
         interaction_finished = False # Flag to track if we handled the event
 
         if event.button() == Qt.LeftButton:
@@ -162,7 +202,7 @@ class EventHandler:
             self._release_handle_pan()
             return
         
-        if self.viewer.current_tool in ['brush', 'eraser']:
+        if self.viewer.current_tool in ['brush', 'eraser', 'repair']:
             self.viewer.drawing_manager.end_stroke()
             
         if self.viewer.current_tool == 'box':

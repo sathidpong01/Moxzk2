@@ -1,6 +1,6 @@
 import os
 
-from PySide6 import QtGui, QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets
 from PySide6.QtGui import QFontDatabase
 
 from .constants import user_font_path
@@ -35,6 +35,14 @@ class ToolStateMixin:
         else:
             self.set_tool(None)
 
+    def toggle_repair_tool(self):
+        if self.repair_button.isChecked():
+            self.set_tool("repair")
+            size = self.image_viewer.brush_size
+            self.set_slider_size(size)
+        else:
+            self.set_tool(None)
+
     def set_slider_size(self, size: int):
         self.brush_eraser_slider.blockSignals(True)
         self.brush_eraser_slider.setValue(size)
@@ -42,6 +50,7 @@ class ToolStateMixin:
 
     def set_tool(self, tool_name: str):
         self.image_viewer.unsetCursor()
+        self.image_viewer.viewport().unsetCursor()
         self.image_viewer.set_tool(tool_name)
 
         for name, button in self.tool_buttons.items():
@@ -61,7 +70,7 @@ class ToolStateMixin:
         except Exception:
             current_tool = None
 
-        if current_tool == "brush":
+        if current_tool in {"brush", "repair"}:
             self.image_viewer.brush_size = size
         elif current_tool == "eraser":
             self.image_viewer.eraser_size = size
@@ -75,7 +84,7 @@ class ToolStateMixin:
                 h, w = image.shape[:2]
                 scaled_size = self.scale_size(size, w, h)
 
-                if current_tool in {"brush", "eraser"}:
+                if current_tool in {"brush", "eraser", "repair"}:
                     self.image_viewer.set_br_er_size(size, scaled_size)
                 else:
                     self.image_viewer.drawing_manager.set_brush_size(size, scaled_size)
@@ -175,3 +184,12 @@ class ToolStateMixin:
         self.font_dropdown.setCurrentFont(QtGui.QFont(resolved_family))
         if self.font_dropdown.currentText() != resolved_family:
             self.font_dropdown.setCurrentText(resolved_family)
+
+    def set_imported_default_font(self, font_family: str):
+        """Importing from Settings changes the default, not the selected box."""
+        resolved_family = self.ensure_custom_font_loaded(font_family)
+        self.default_font_family = resolved_family
+        QtCore.QSettings("Moxzk", "Moxzk").setValue("text_rendering/font_family", resolved_family)
+        if not getattr(self, "curr_tblock_item", None):
+            with QtCore.QSignalBlocker(self.font_dropdown):
+                self.set_font(resolved_family)

@@ -22,6 +22,7 @@ class TextBlock(object):
                  texts: List[str] = None,
                  skipped_small_texts: List[dict] = None,
                  translation: str = "",
+                 emotion: str = "normal",
                  line_spacing = 1,
                  alignment: str = '',
                  source_lang: str = "",
@@ -45,6 +46,7 @@ class TextBlock(object):
         self.skipped_small_texts = skipped_small_texts if skipped_small_texts is not None else []
         self.text = ' '.join(self.texts) if self.texts else text
         self.translation = translation
+        self.emotion = emotion
 
         self.line_spacing = line_spacing
         self.alignment = alignment
@@ -99,6 +101,7 @@ class TextBlock(object):
         new_block.skipped_small_texts = copy.deepcopy(self.skipped_small_texts)
         new_block.text = self.text
         new_block.translation = self.translation
+        new_block.emotion = self.emotion
         new_block.line_spacing = self.line_spacing
         new_block.alignment = self.alignment
         new_block.source_lang = self.source_lang

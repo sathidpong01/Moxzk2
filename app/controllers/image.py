@@ -320,6 +320,7 @@ class ImageStateController:
 
         # Reset current_image_index
         self.main.curr_img_idx = -1
+        self.main.refresh_retranslate_page_button()
         self.main.set_project_clean()
 
     def thread_load_images(self, paths: List[str]):
@@ -662,6 +663,7 @@ class ImageStateController:
         self.main.mark_project_dirty()
 
     def on_page_list_current_item_changed(self, current, previous):
+        self.main.retranslate_page_button.setEnabled(False)
         if not current:
             self._hide_active_page_skip_error()
             return
@@ -1151,6 +1153,7 @@ class ImageStateController:
         if needs_default_fit:
             viewer.resetTransform()
             viewer.fitInView()
+        self.main.refresh_retranslate_page_button()
 
     def display_image(self, index: int, switch_page: bool = True):
         if 0 <= index < len(self.main.image_files):
@@ -1258,6 +1261,7 @@ class ImageStateController:
                         stack.push(command)
                     stack.endMacro()
                 viewer_state['push_to_stack'] = False
+            self.main.refresh_retranslate_page_button()
         finally:
             viewer.setUpdatesEnabled(True)
             viewer.viewport().update()

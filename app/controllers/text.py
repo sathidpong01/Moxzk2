@@ -22,9 +22,61 @@ from modules.utils.language_utils import to_canonical_language_name
 from modules.utils.image_utils import get_smart_text_color
 from modules.utils.common_utils import is_close
 from modules.utils.translator_utils import format_translations, is_renderable_translation
+from modules.rendering.emotion_fonts import EMOTIONS, automatic_fonts_enabled, font_for_block, normalize_emotion
+from types import SimpleNamespace
 
 if TYPE_CHECKING:
     from controller import Moxzk
+
+
+def find_text_block_for_rendered_item(
+    blocks: list[TextBlock],
+    x: float,
+    y: float,
+    rotation: float,
+    rendered_text: str = "",
+) -> TextBlock | None:
+    """Match a rendered item to its OCR block after layout repositioning."""
+    rotated = [
+        block
+        for block in blocks
+        if getattr(block, "xyxy", None) is not None
+        and is_close(getattr(block, "angle", 0), rotation, 1)
+    ]
+
+    # Preserve the old fast path for items that still start at the OCR box origin.
+    for block in rotated:
+        if is_close(block.xyxy[0], x, 5) and is_close(block.xyxy[1], y, 5):
+            return block
+
+    def distance_to_box(block: TextBlock) -> float:
+        x1, y1, x2, y2 = [float(value) for value in block.xyxy]
+        dx = max(x1 - x, 0.0, x - x2)
+        dy = max(y1 - y, 0.0, y - y2)
+        return dx * dx + dy * dy
+
+    # Wrapped text differs only by whitespace, making it a strong association
+    # even when the item was vertically centred or manually repositioned.
+    normalized_rendered = "".join((rendered_text or "").split())
+    if normalized_rendered:
+        text_matches = [
+            block
+            for block in rotated
+            if "".join((getattr(block, "translation", "") or "").split())
+            == normalized_rendered
+        ]
+        if text_matches:
+            return min(text_matches, key=distance_to_box)
+
+    # Thai horizontal layout centres the item vertically inside its OCR block.
+    # Its x anchor is unchanged, so accept y anywhere inside that block.
+    anchored = [
+        block
+        for block in rotated
+        if is_close(block.xyxy[0], x, 5)
+        and float(block.xyxy[1]) - 5 <= y <= float(block.xyxy[3]) + 5
+    ]
+    return min(anchored, key=distance_to_box) if anchored else None
 
 class TextController:
     def __init__(self, main: Moxzk):
@@ -34,7 +86,7 @@ class TextController:
         self.widgets_to_block = [
             self.main.font_dropdown,
             self.main.font_size_dropdown,
-            self.main.line_spacing_dropdown,
+            self.main.line_spacing_spinbox,
             self.main.block_font_color_button,
             self.main.outline_font_color_button,
             self.main.outline_width_dropdown,
@@ -50,6 +102,9 @@ class TextController:
         self._suspend_text_command = False
         self._is_updating_from_edit = False
         self._render_macro_stack = None
+        self.main.settings_page.ui.text_rendering_page.emotion_fonts_checkbox.toggled.connect(
+            self._update_font_auto_button
+        )
 
     def connect_text_item_signals(self, text_item: TextBlockItem, force_reconnect: bool = False):
         if getattr(text_item, "_ct_signals_connected", False) and not force_reconnect:
@@ -77,6 +132,10 @@ class TextController:
                 text_item.change_undo.disconnect(self.main.rect_item_ctrl.rect_change_undo)
             except (TypeError, RuntimeError):
                 pass
+            try:
+                text_item.retranslate_requested.disconnect(self.retranslate_text_item)
+            except (TypeError, RuntimeError):
+                pass
 
         if not hasattr(text_item, "_ct_text_changed_slot"):
             text_item._ct_text_changed_slot = (
@@ -88,9 +147,15 @@ class TextController:
         text_item.text_changed.connect(text_item._ct_text_changed_slot)
         text_item.text_highlighted.connect(self.set_values_from_highlight)
         text_item.change_undo.connect(self.main.rect_item_ctrl.rect_change_undo)
+        text_item.retranslate_requested.connect(self.retranslate_text_item)
         self._last_item_text[text_item] = text_item.toPlainText()
         self._last_item_html[text_item] = text_item.document().toHtml()
         text_item._ct_signals_connected = True
+
+    def retranslate_text_item(self, text_item: TextBlockItem) -> None:
+        self.on_text_item_selected(text_item)
+        if self.main.curr_tblock is not None:
+            self.main.translate_image(True, True)
 
     def clear_text_edits(self):
         self.main.curr_tblock = None
@@ -114,7 +179,7 @@ class TextController:
         trg_lng_cd = get_language_code(target_lang)
 
         render_settings = self.render_settings()
-        font_family = render_settings.font_family
+        font_family = font_for_block(blk, render_settings.font_family)
         text_color_str = render_settings.color
         text_color = QColor(text_color_str)
 
@@ -140,6 +205,7 @@ class TextController:
             text_color=text_color,
             alignment=alignment,
             line_spacing=line_spacing,
+            emotion=getattr(blk, "emotion", "normal"),
             outline_color=outline_color,
             outline_width=outline_width,
             bold=bold,
@@ -180,13 +246,12 @@ class TextController:
         x1, y1 = int(text_item.pos().x()), int(text_item.pos().y())
         rotation = text_item.rotation()
 
-        self.main.curr_tblock = next(
-            (
-            blk for blk in self.main.blk_list
-            if is_close(blk.xyxy[0], x1, 5) and is_close(blk.xyxy[1], y1, 5)
-            and is_close(blk.angle, rotation, 1)
-            ),
-            None
+        self.main.curr_tblock = find_text_block_for_rendered_item(
+            self.main.blk_list,
+            x1,
+            y1,
+            rotation,
+            text_item.toPlainText(),
         )
 
         # Update both s_text_edit and t_text_edit
@@ -200,6 +265,7 @@ class TextController:
         self.main.t_text_edit.blockSignals(False)
 
         self.set_values_for_blk_item(text_item)
+        self._update_font_auto_button()
 
     def on_text_item_deselected(self):
         self._commit_pending_text_command()
@@ -209,6 +275,17 @@ class TextController:
                 self.on_text_item_selected(selected_items[-1])
             return
         self.clear_text_edits()
+        blocker = QtCore.QSignalBlocker(self.main.font_dropdown)
+        self.main.font_dropdown.setCurrentText(getattr(self.main, "default_font_family", ""))
+        del blocker
+        self.main.emotion_fonts_status.setText(self.main.tr("รูปแบบ: บทพูดปกติ"))
+        self._update_font_auto_button()
+
+    def _update_font_auto_button(self, _checked=None):
+        items = self._selected_text_items()
+        self.main.font_auto_button.setEnabled(
+            automatic_fonts_enabled() and any(getattr(item, "font_manual", False) for item in items)
+        )
 
     def _selected_text_items(self) -> list[TextBlockItem]:
         selected_items = self.main.image_viewer.get_selected_text_items()
@@ -248,6 +325,7 @@ class TextController:
         if self.main.curr_tblock:
             self.main.curr_tblock.text = self.main.s_text_edit.toPlainText()
             self.main.curr_tblock.translation = self.main.t_text_edit.toPlainText()
+            self.main.refresh_retranslate_page_button()
             self.main.mark_project_dirty()
 
     def update_text_block_from_edit(self):
@@ -273,6 +351,7 @@ class TextController:
                 old_item_text is None or old_item_text == new_text
             ):
                 return
+            self.main.refresh_retranslate_page_button()
         finally:
             self._is_updating_from_edit = False
 
@@ -282,6 +361,7 @@ class TextController:
         blk = self._find_text_block_for_item(text_item)
         if blk:
             blk.translation = new_text
+            self.main.refresh_retranslate_page_button()
 
         if self.main.curr_tblock_item == text_item and not self._is_updating_from_edit:
             self.main.curr_tblock = blk
@@ -380,14 +460,12 @@ class TextController:
         x1, y1 = int(text_item.pos().x()), int(text_item.pos().y())
         rotation = text_item.rotation()
 
-        return next(
-            (
-                blk for blk in self.main.blk_list
-                if is_close(blk.xyxy[0], x1, 5)
-                and is_close(blk.xyxy[1], y1, 5)
-                and is_close(blk.angle, rotation, 1)
-            ),
-            None
+        return find_text_block_for_rendered_item(
+            self.main.blk_list,
+            x1,
+            y1,
+            rotation,
+            text_item.toPlainText(),
         )
 
     def _schedule_text_change_command(self, text_item: TextBlockItem, new_text: str, blk: TextBlock | None):
@@ -482,10 +560,37 @@ class TextController:
     def on_font_dropdown_change(self, font_family: str):
         if self._selected_text_items() and font_family:
             font_size = int(self.main.font_size_dropdown.currentText())
+            def choose_font(item):
+                item.set_font(font_family, font_size)
+                item.font_manual = True
+                self.main.emotion_fonts_status.setText(
+                    self.main.tr("รูปแบบ: ") + EMOTIONS[normalize_emotion(getattr(item, "emotion", "normal"))]
+                    + self.main.tr(" (เลือกฟอนต์เอง)")
+                )
             self._apply_format_to_selected(
                 "change_text_font",
-                lambda item: item.set_font(font_family, font_size),
+                choose_font,
             )
+            self._update_font_auto_button()
+        elif font_family:
+            self.main.default_font_family = font_family
+
+    def reset_font_to_auto(self):
+        if not automatic_fonts_enabled():
+            return
+        base_font = self.render_settings().font_family
+
+        def reset(item):
+            cursor = item.textCursor()
+            cursor.clearSelection()
+            item.setTextCursor(cursor)
+            family = font_for_block(SimpleNamespace(emotion=getattr(item, "emotion", "normal")), base_font)
+            item.set_font(family, item.font_size)
+            item.font_family = family
+            item.font_manual = False
+
+        self._apply_format_to_selected("reset_text_font_to_auto", reset)
+        self._update_font_auto_button()
 
     def on_font_size_change(self, font_size: str):
         if self._selected_text_items() and font_size:
@@ -495,12 +600,11 @@ class TextController:
                 lambda item: item.set_font_size(font_size),
             )
 
-    def on_line_spacing_change(self, line_spacing: str):
-        if self.main.curr_tblock_item and line_spacing:
+    def on_line_spacing_change(self, line_spacing: float):
+        if self.main.curr_tblock_item:
             item = self.main.curr_tblock_item
             command = TextFormatCommand(self.main.image_viewer, item)
-            spacing = float(line_spacing)
-            item.set_line_spacing(spacing)
+            item.set_line_spacing(float(line_spacing))
             command.finalize_new_state()
             self.main.push_command(command)
 
@@ -645,9 +749,12 @@ class TextController:
         try:
             # Set values
             self.main.set_font(text_item.font_family)
+            emotion_name = EMOTIONS[normalize_emotion(getattr(text_item, "emotion", "normal"))]
+            manual_suffix = self.main.tr(" (เลือกฟอนต์เอง)") if getattr(text_item, "font_manual", False) else ""
+            self.main.emotion_fonts_status.setText(self.main.tr("รูปแบบ: ") + emotion_name + manual_suffix)
             self.main.font_size_dropdown.setCurrentText(str(int(text_item.font_size)))
 
-            self.main.line_spacing_dropdown.setCurrentText(str(text_item.line_spacing))
+            self.main.line_spacing_spinbox.setValue(float(text_item.line_spacing))
 
             self.main.block_font_color_button.setStyleSheet(
                 f"background-color: {text_item.text_color.name()}; border: none; border-radius: 5px;"
@@ -791,8 +898,8 @@ class TextController:
             context = self.main.manual_workflow_ctrl._prepare_multi_page_context(selected_paths)
             render_settings = self.render_settings()
             upper = render_settings.upper_case
-            line_spacing = float(self.main.line_spacing_dropdown.currentText())
-            font_family = self.main.font_dropdown.currentText()
+            line_spacing = self.main.line_spacing_spinbox.value()
+            font_family = render_settings.font_family
             outline_width = float(self.main.outline_width_dropdown.currentText())
             bold = self.main.bold_button.isChecked()
             italic = self.main.italic_button.isChecked()
@@ -836,6 +943,7 @@ class TextController:
 
                     new_text_items_state = []
                     for blk in blk_list:
+                        block_font = font_for_block(blk, font_family)
                         blk_key = (int(blk.xyxy[0]), int(blk.xyxy[1]), float(blk.angle))
                         if blk_key in existing_keys:
                             continue
@@ -848,7 +956,7 @@ class TextController:
                         vertical = is_vertical_block(blk, trg_lng_cd)
                         wrapped, font_size, rendered_width, rendered_height = pyside_word_wrap(
                             translation,
-                            font_family,
+                            block_font,
                             block_width,
                             block_height,
                             line_spacing,
@@ -862,17 +970,19 @@ class TextController:
                             min_font_size,
                             vertical,
                             is_no_space_lang(trg_lng_cd),
+                            language_code=trg_lng_cd,
                             return_metrics=True,
                         )
 
                         font_color = get_smart_text_color(blk.font_color, setting_font_color)
                         text_props = TextItemProperties(
                             text=wrapped,
-                            font_family=font_family,
+                            font_family=block_font,
                             font_size=font_size,
                             text_color=font_color,
                             alignment=alignment,
                             line_spacing=line_spacing,
+                            emotion=getattr(blk, "emotion", "normal"),
                             outline_color=outline_color,
                             outline_width=outline_width,
                             bold=bold,
@@ -951,8 +1061,8 @@ class TextController:
             render_settings = self.render_settings()
             upper = render_settings.upper_case
 
-            line_spacing = float(self.main.line_spacing_dropdown.currentText())
-            font_family = self.main.font_dropdown.currentText()
+            line_spacing = self.main.line_spacing_spinbox.value()
+            font_family = render_settings.font_family
             outline_width = float(self.main.outline_width_dropdown.currentText())
 
             bold = self.main.bold_button.isChecked()
@@ -1014,7 +1124,7 @@ class TextController:
 
         return TextRenderingSettings(
             alignment_id = self.main.alignment_tool_group.get_dayu_checked(),
-            font_family = self.main.font_dropdown.currentText(),
+            font_family = getattr(self.main, "default_font_family", self.main.font_dropdown.currentText()),
             min_font_size = int(self.main.settings_page.ui.min_font_spinbox.value()),
             max_font_size = int(self.main.settings_page.ui.max_font_spinbox.value()),
             color = self.main.block_font_color_button.property('selected_color'),
@@ -1025,6 +1135,6 @@ class TextController:
             bold = self.main.bold_button.isChecked(),
             italic = self.main.italic_button.isChecked(),
             underline = self.main.underline_button.isChecked(),
-            line_spacing = self.main.line_spacing_dropdown.currentText(),
+            line_spacing = str(self.main.line_spacing_spinbox.value()),
             direction = direction
         )

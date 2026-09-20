@@ -211,12 +211,29 @@ class CacheManager:
             logger.debug(f"Available block IDs in cache: {list(cached_results.keys())}")
             return None  # Indicate block needs processing
 
-    def _get_translation_cache_key(self, image, source_lang, target_lang, translator_key, extra_context):
+    def _get_translation_cache_key(
+        self,
+        image,
+        source_lang,
+        target_lang,
+        translator_key,
+        extra_context,
+        model_key="",
+    ):
         """Generate cache key for translation results"""
         image_hash = self._generate_image_hash(image)
         # Include extra_context in cache key since it affects translation results
         context_hash = hashlib.md5(extra_context.encode()).hexdigest() if extra_context else "no_context"
-        return (image_hash, translator_key, source_lang, target_lang, context_hash)
+        from modules.rendering.emotion_fonts import automatic_fonts_enabled
+        return (
+            image_hash,
+            translator_key,
+            model_key or "default_model",
+            source_lang,
+            target_lang,
+            context_hash,
+            automatic_fonts_enabled(),
+        )
 
     def _is_translation_cached(self, cache_key):
         """Check if translation results are cached for this image/translator/language combination"""
@@ -238,7 +255,8 @@ class CacheManager:
                         # Store both source text and translation to validate cache validity
                         block_results[block_id] = {
                             'source_text': source_text,
-                            'translation': translation
+                            'translation': translation,
+                            'emotion': getattr(processed_blk, 'emotion', 'normal'),
                         }
             else:
                 # Standard case: use the same blocks for both ID and translation
@@ -250,7 +268,8 @@ class CacheManager:
                     if translation:
                         block_results[block_id] = {
                             'source_text': source_text,
-                            'translation': translation
+                            'translation': translation,
+                            'emotion': getattr(blk, 'emotion', 'normal'),
                         }
             # Do not create a translation cache entry if no translations were present
             if block_results:
@@ -277,7 +296,8 @@ class CacheManager:
 
         self.translation_cache[cache_key][block_id] = {
             'source_text': source_text,
-            'translation': translation
+            'translation': translation,
+            'emotion': getattr(block, 'emotion', 'normal'),
         }
         logger.debug(f"Updated translation cache for block ID {block_id}")
 
@@ -353,4 +373,7 @@ class CacheManager:
                 continue
             cached_translation = self._get_cached_translation_for_block(cache_key, block)
             if cached_translation is not None: 
-                block.translation = cached_translation  
+                block.translation = cached_translation
+                matched_id, result = self._find_matching_translation_block_id(cache_key, block)
+                if matched_id is not None and isinstance(result, dict):
+                    block.emotion = result.get('emotion', 'normal')

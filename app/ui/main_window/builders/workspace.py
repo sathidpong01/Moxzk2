@@ -14,6 +14,7 @@ from app.ui.dayu_widgets.progress_bar import MProgressBar
 from app.ui.dayu_widgets.push_button import MPushButton
 from app.ui.dayu_widgets.radio_button import MRadioButton
 from app.ui.dayu_widgets.slider import MSlider
+from app.ui.dayu_widgets.spin_box import MDoubleSpinBox
 from app.ui.dayu_widgets.text_edit import MTextEdit
 from app.ui.dayu_widgets.tool_button import MToolButton
 from app.ui.search_replace_panel import SearchReplacePanel
@@ -75,21 +76,45 @@ class WorkspaceMixin:
         self.translate_button = MPushButton(self.tr("Translate All"))
         self.translate_button.setEnabled(True)
         self.translate_button.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
+        self.retranslate_page_button = MPushButton(self.tr("Retranslate Page"))
+        self.retranslate_page_button.setEnabled(False)
+        self.retranslate_page_button.setToolTip(
+            self.tr("Translate the current page again with the selected AI model")
+        )
+        self.retranslate_page_button.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
         self.cancel_button = MPushButton(self.tr("Cancel"))
         self.cancel_button.setEnabled(True)
         self.cancel_button.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
         self.batch_report_button = MPushButton(self.tr("Report"))
         self.batch_report_button.setEnabled(False)
         self.batch_report_button.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
+        self.retry_failed_button = MPushButton(self.tr("Retry Failed"))
+        self.retry_failed_button.setProperty("base_text", self.retry_failed_button.text())
+        self.retry_failed_button.setEnabled(False)
+        self.retry_failed_button.setToolTip(self.tr("Retry pages that failed in the latest batch"))
+        self.retry_failed_button.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
+
+        self.ollama_model_toolbar_label = QtWidgets.QLabel(self.tr("AI Model"))
+        self.ollama_model_toolbar_combo = QtWidgets.QComboBox()
+        self.ollama_model_toolbar_combo.setMinimumWidth(170)
+        self.ollama_model_toolbar_combo.setMaximumWidth(260)
+        self.ollama_model_toolbar_combo.setToolTip(
+            self.tr("Ollama model used for the next translation")
+        )
+        self.ollama_model_toolbar_combo.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
 
         header_layout.addWidget(self.hbutton_group)
         header_layout.addWidget(self.loading)
         header_layout.addStretch()
+        header_layout.addWidget(self.ollama_model_toolbar_label)
+        header_layout.addWidget(self.ollama_model_toolbar_combo)
         header_layout.addWidget(self.webtoon_toggle)
         header_layout.addWidget(self.manual_radio)
         header_layout.addWidget(self.automatic_radio)
         header_layout.addWidget(self.translate_button)
+        header_layout.addWidget(self.retranslate_page_button)
         header_layout.addWidget(self.cancel_button)
+        header_layout.addWidget(self.retry_failed_button)
         header_layout.addWidget(self.batch_report_button)
 
         self.search_panel = SearchReplacePanel(self)
@@ -171,6 +196,7 @@ class WorkspaceMixin:
 
         self.font_dropdown = MFontComboBox().small()
         self.font_dropdown.setToolTip(self.tr("Font"))
+        self.default_font_family = self.font_dropdown.currentText()
         self.font_size_dropdown = MComboBox().small()
         self.font_size_dropdown.setToolTip(self.tr("Font Size"))
         self.font_size_dropdown.addItems(
@@ -180,16 +206,33 @@ class WorkspaceMixin:
         self.font_size_dropdown.setFixedWidth(60)
         self.font_size_dropdown.set_editable(True)
 
-        self.line_spacing_dropdown = MComboBox().small()
-        self.line_spacing_dropdown.setToolTip(self.tr("Line Spacing"))
-        self.line_spacing_dropdown.addItems(["1.0", "1.1", "1.2", "1.3", "1.4", "1.5"])
-        self.line_spacing_dropdown.setFixedWidth(60)
-        self.line_spacing_dropdown.set_editable(True)
+        self.line_spacing_spinbox = MDoubleSpinBox().small()
+        self.line_spacing_spinbox.setToolTip(self.tr("Line spacing: use arrows, type a value, or scroll"))
+        self.line_spacing_spinbox.setRange(0.1, 5.0)
+        self.line_spacing_spinbox.setSingleStep(0.1)
+        self.line_spacing_spinbox.setDecimals(2)
+        self.line_spacing_spinbox.setValue(1.0)
+        self.line_spacing_spinbox.setFixedWidth(74)
+        line_spacing_label = QtWidgets.QLabel(self.tr("Line spacing / ระยะบรรทัด"))
+        line_spacing_label.setToolTip(self.line_spacing_spinbox.toolTip())
 
         font_settings_layout.addWidget(self.font_dropdown)
         font_settings_layout.addWidget(self.font_size_dropdown)
-        font_settings_layout.addWidget(self.line_spacing_dropdown)
         font_settings_layout.addStretch()
+
+        spacing_layout = QtWidgets.QHBoxLayout()
+        spacing_layout.addWidget(line_spacing_label)
+        spacing_layout.addWidget(self.line_spacing_spinbox)
+        spacing_layout.addStretch()
+
+        self.emotion_fonts_status = QtWidgets.QLabel(self.tr("รูปแบบ: บทพูดปกติ"))
+        self.font_auto_button = QtWidgets.QPushButton(self.tr("ใช้ฟอนต์อัตโนมัติ"))
+        self.font_auto_button.setToolTip(self.tr("ยกเลิกการเลือกฟอนต์เองสำหรับกล่องข้อความที่เลือก"))
+        self.font_auto_button.setEnabled(False)
+        emotion_status_layout = QtWidgets.QHBoxLayout()
+        emotion_status_layout.addWidget(self.emotion_fonts_status)
+        emotion_status_layout.addWidget(self.font_auto_button)
+        emotion_status_layout.addStretch()
 
         main_text_settings_layout = QtWidgets.QHBoxLayout()
 
@@ -254,6 +297,8 @@ class WorkspaceMixin:
         rendering_divider_bottom = MDivider()
         text_render_layout.addWidget(rendering_divider_top)
         text_render_layout.addLayout(font_settings_layout)
+        text_render_layout.addLayout(spacing_layout)
+        text_render_layout.addLayout(emotion_status_layout)
         text_render_layout.addLayout(main_text_settings_layout)
         text_render_layout.addLayout(outline_settings_layout)
         text_render_layout.addWidget(rendering_divider_bottom)
@@ -338,9 +383,22 @@ class WorkspaceMixin:
         self.clear_brush_strokes_button = self.create_tool_button(svg="clear-outlined.svg")
         self.clear_brush_strokes_button.setToolTip(self.tr("Remove all the brush strokes on the Image"))
 
+        self.clean_mask_button = self.create_tool_button(
+            text=self.tr("Clean Masked Area"),
+            svg="pipeline_clean.svg",
+        )
+        self.clean_mask_button.setToolTip(self.tr("Run image cleaning on the red mask"))
+
+        self.repair_button = self.create_tool_button(svg="edit_fill.svg", checkable=True)
+        self.repair_button.setToolTip(self.tr("Repair Brush (Alt+click to sample color)"))
+        self.repair_button.clicked.connect(self.toggle_repair_tool)
+        self.tool_buttons["repair"] = self.repair_button
+
         inp_tools_lay.addWidget(self.brush_button)
         inp_tools_lay.addWidget(self.eraser_button)
         inp_tools_lay.addWidget(self.clear_brush_strokes_button)
+        inp_tools_lay.addWidget(self.clean_mask_button)
+        inp_tools_lay.addWidget(self.repair_button)
         inp_tools_lay.addStretch()
 
         self.brush_eraser_slider = MSlider()

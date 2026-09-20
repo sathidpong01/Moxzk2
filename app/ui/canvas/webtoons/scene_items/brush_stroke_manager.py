@@ -45,9 +45,12 @@ class BrushStrokeManager:
                 
                 brush = QBrush(QColor(stroke_data['brush']))
                 if brush.color() == QColor("#80ff0000"):
-                    self._scene.addPath(scene_path, pen, brush)
+                    item = self._scene.addPath(scene_path, pen, brush)
                 else:
-                    self._scene.addPath(scene_path, pen)
+                    item = self._scene.addPath(scene_path, pen)
+                item.setData(1, stroke_data.get('kind', 'mask'))
+                is_repair = item.data(1) == 'repair'
+                item.setZValue(0.7 if is_repair else 0.8)
     
     def unload_brush_strokes(self, page_idx: int, page_y: float, page_bottom: float, file_path: str):
         """Unload brush strokes for a specific page."""
@@ -90,7 +93,8 @@ class BrushStrokeManager:
                     'path': item.path(),
                     'pen': item.pen().color().name(QColor.HexArgb) if hasattr(item, 'pen') else '#80ff0000',
                     'brush': item.brush().color().name(QColor.HexArgb) if hasattr(item, 'brush') else '#00000000',
-                    'width': item.pen().width() if hasattr(item, 'pen') else 25
+                    'width': item.pen().width() if hasattr(item, 'pen') else 25,
+                    'kind': item.data(1) or 'mask',
                 }
                 
                 # Find all pages this stroke intersects with and create clipped versions
@@ -102,6 +106,7 @@ class BrushStrokeManager:
         pen_color = stroke['pen']
         brush_color = stroke['brush']
         width = stroke['width']
+        kind = stroke.get('kind', 'mask')
         
         # Get all points in the path to determine which pages this stroke touches
         pages_touched = set()
@@ -129,7 +134,8 @@ class BrushStrokeManager:
                     'path': page_path,
                     'pen': pen_color,
                     'brush': brush_color,
-                    'width': width
+                    'width': width,
+                    'kind': kind,
                 }
                 scene_items_by_page[page_index]['brush_strokes'].append(page_stroke)
         

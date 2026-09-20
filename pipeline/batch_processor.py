@@ -15,14 +15,15 @@ from PySide6.QtGui import QColor
 
 from modules.detection.processor import TextBlockDetector
 from modules.translation.processor import Translator
+from modules.translation.story_context import build_story_continuity_context, combine_context
 from modules.utils.textblock import sort_blk_list
 from modules.utils.pipeline_config import get_config
 from modules.utils.image_utils import generate_mask, get_smart_text_color
 from modules.utils.language_utils import get_language_code, is_no_space_lang
 from modules.utils.translator_utils import get_raw_translation, get_raw_text, format_translations, is_renderable_translation
 from modules.rendering.render import get_best_render_area, pyside_word_wrap, is_vertical_block
+from modules.rendering.emotion_fonts import font_for_block
 from modules.utils.device import resolve_device
-from modules.utils.exceptions import InsufficientCreditsException
 from app.path_materialization import ensure_path_materialized
 from app.ui.canvas.text_item import OutlineInfo, OutlineType
 from app.ui.canvas.text.text_item_properties import TextItemProperties
@@ -161,12 +162,10 @@ class BatchProcessor:
                 try:
                     self.ocr_handler.ocr.process(image, blk_list)
                     # Cache the OCR results for potential future use
-                    self.cache_manager._cache_ocr_results(cache_key, self.main_page.blk_list)
+                    self.cache_manager._cache_ocr_results(cache_key, blk_list)
                     rtl = True if source_lang == 'Japanese' else False
                     blk_list = sort_blk_list(blk_list, rtl)
                     
-                except InsufficientCreditsException:
-                    raise
                 except Exception as e:
                     # if it's a connection/network error, give a short message
                     if isinstance(e, requests.exceptions.ConnectionError):
@@ -207,20 +206,41 @@ class BatchProcessor:
 
             # Get Translations/ Export if selected
             extra_context = settings_page.get_llm_settings()['extra_context']
+            llm_settings = settings_page.get_llm_settings()
             translator_key = settings_page.get_tool_selection('translator')
             translator = Translator(self.main_page, source_lang, target_lang)
+            max_context_chars = max(
+                1000,
+                min(12000, int(llm_settings.get("ollama", {}).get("num_ctx", 8192)) * 3 // 4),
+            )
+            story_context = build_story_continuity_context(
+                image_path,
+                image_list,
+                self.main_page.image_states,
+                llm_settings,
+                max_chars=max_context_chars,
+            )
+            request_context = combine_context(extra_context, story_context)
             
             # Get translation cache key for batch processing
+            model_key = (
+                settings_page.get_ollama_settings().get("model", "")
+                if translator_key == "Ollama"
+                else ""
+            )
             translation_cache_key = self.cache_manager._get_translation_cache_key(
-                image, source_lang, target_lang, translator_key, extra_context
+                image,
+                source_lang,
+                target_lang,
+                translator_key,
+                request_context,
+                model_key,
             )
             
             try:
-                translator.translate(blk_list, image, extra_context)
+                translator.translate(blk_list, image, request_context)
                 # Cache the translation results for potential future use
                 self.cache_manager._cache_translation_results(translation_cache_key, blk_list)
-            except InsufficientCreditsException:
-                raise
             except Exception as e:
                 # if it's a connection/network error, give a short message
                 if isinstance(e, requests.exceptions.ConnectionError):
@@ -349,7 +369,9 @@ class BatchProcessor:
             upper_case = render_settings.upper_case
             outline = render_settings.outline
             format_translations(blk_list, trg_lng_cd, upper_case=upper_case)
-            get_best_render_area(blk_list, image, inpaint_input_img)
+            get_best_render_area(
+                blk_list, image, inpaint_input_img, target_lang_code=trg_lng_cd
+            )
 
             font = render_settings.font_family
             setting_font_color = QColor(render_settings.color)
@@ -377,9 +399,10 @@ class BatchProcessor:
                 # Determine if this block should use vertical rendering
                 vertical = is_vertical_block(blk, trg_lng_cd)
 
+                block_font = font_for_block(blk, font)
                 translation, font_size, rendered_width, rendered_height = pyside_word_wrap(
                     translation, 
-                    font, 
+                    block_font,
                     block_width, 
                     block_height,
                     line_spacing, 
@@ -393,6 +416,7 @@ class BatchProcessor:
                     min_font_size,
                     vertical,
                     is_no_space_lang(trg_lng_cd),
+                    language_code=trg_lng_cd,
                     return_metrics=True
                 )
                 
@@ -403,24 +427,31 @@ class BatchProcessor:
                 # Smart Color Override
                 font_color = get_smart_text_color(blk.font_color, setting_font_color)
 
+                item_y = y1
+                item_width = rendered_width
+                if not vertical and blk.text_class == "text_bubble":
+                    item_y = y1 + max(0.0, (block_height - rendered_height) / 2.0)
+                    item_width = block_width
+
                 # Use TextItemProperties for consistent text item creation
                 text_props = TextItemProperties(
                     text=translation,
-                    font_family=font,
+                    font_family=block_font,
                     font_size=font_size,
                     text_color=font_color,
                     alignment=alignment,
                     line_spacing=line_spacing,
+                    emotion=getattr(blk, "emotion", "normal"),
                     outline_color=outline_color,
                     outline_width=outline_width,
                     bold=bold,
                     italic=italic,
                     underline=underline,
-                    position=(x1, y1),
+                    position=(x1, item_y),
                     rotation=blk.angle,
                     scale=1.0,
                     transform_origin=blk.tr_origin_point,
-                    width=rendered_width,
+                    width=item_width,
                     height=rendered_height,
                     direction=direction,
                     vertical=vertical,

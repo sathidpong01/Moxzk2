@@ -33,7 +33,6 @@ from app.controllers.shortcuts import ShortcutController
 from app.controllers.task_runner import TaskRunnerController
 from app.controllers.batch_report import BatchReportController
 from app.controllers.manual_workflow import ManualWorkflowController
-from modules.utils.exceptions import InsufficientCreditsException, ContentFlaggedException
 
 
 # Ensure any pre-declared mandatory models
@@ -141,6 +140,11 @@ class Moxzk(MoxzkUI):
 
         self.project_ctrl.load_main_page_settings()
         self.settings_page.load_settings()
+        # Populate the toolbar selector from the active Ollama connection without
+        # requiring the user to open Settings and press Refresh Models first.
+        QtCore.QTimer.singleShot(
+            0, self.settings_page.ui.llms_page.refresh_ollama_models
+        )
         self.project_ctrl.initialize_autosave()
 
         # Populate the home screen with any previously-saved recent projects
@@ -194,11 +198,27 @@ class Moxzk(MoxzkUI):
 
         # Connect other buttons and widgets
         self.translate_button.clicked.connect(self.start_batch_process)
+        self.retranslate_page_button.clicked.connect(self.retranslate_current_page)
         self.cancel_button.clicked.connect(self.cancel_current_task)
+        self.retry_failed_button.clicked.connect(
+            self.batch_report_ctrl.retry_latest_skipped_images
+        )
         self.batch_report_button.clicked.connect(self.show_latest_batch_report)
+        settings_model_combo = self.settings_page.ui.llms_page.ollama_model_combo
+        settings_model_combo.currentTextChanged.connect(
+            self._sync_ollama_model_toolbar
+        )
+        self.settings_page.ui.llms_page.ollama_models_changed.connect(
+            self._sync_ollama_model_toolbar
+        )
+        self.ollama_model_toolbar_combo.currentTextChanged.connect(
+            self._set_ollama_model_from_toolbar
+        )
+        self._sync_ollama_model_toolbar(settings_model_combo.currentText())
         self.set_all_button.clicked.connect(self.text_ctrl.set_src_trg_all)
         self.clear_rectangles_button.clicked.connect(self.image_viewer.clear_rectangles)
         self.clear_brush_strokes_button.clicked.connect(self.image_viewer.clear_brush_strokes)
+        self.clean_mask_button.clicked.connect(self.inpaint_and_set)
         self.draw_blklist_blks.clicked.connect(self.restore_text_blocks)
         self.change_all_blocks_size_dec.clicked.connect(lambda: self.text_ctrl.change_all_blocks_size(-int(self.change_all_blocks_size_diff.text())))
         self.change_all_blocks_size_inc.clicked.connect(lambda: self.text_ctrl.change_all_blocks_size(int(self.change_all_blocks_size_diff.text())))
@@ -229,8 +249,9 @@ class Moxzk(MoxzkUI):
 
         # Rendering
         self.font_dropdown.currentTextChanged.connect(self.text_ctrl.on_font_dropdown_change)
+        self.font_auto_button.clicked.connect(self.text_ctrl.reset_font_to_auto)
         self.font_size_dropdown.currentTextChanged.connect(self.text_ctrl.on_font_size_change)
-        self.line_spacing_dropdown.currentTextChanged.connect(self.text_ctrl.on_line_spacing_change)
+        self.line_spacing_spinbox.valueChanged.connect(self.text_ctrl.on_line_spacing_change)
         self.block_font_color_button.clicked.connect(self.text_ctrl.on_font_color_change)
         self.alignment_tool_group.get_button_group().buttons()[0].clicked.connect(self.text_ctrl.left_align)
         self.alignment_tool_group.get_button_group().buttons()[1].clicked.connect(self.text_ctrl.center_align)
@@ -261,6 +282,39 @@ class Moxzk(MoxzkUI):
         self.startup_home._sig_pin.connect(
             lambda path, pinned: self.project_ctrl.toggle_pin_project(path, pinned)
         )
+
+    def _sync_ollama_model_toolbar(self, selected_model: str = "") -> None:
+        """Mirror the Settings > LLMs model list into the main toolbar."""
+        source = self.settings_page.ui.llms_page.ollama_model_combo
+        target = self.ollama_model_toolbar_combo
+        models = [source.itemText(index) for index in range(source.count())]
+        selected_model = (selected_model or source.currentText()).strip()
+        if selected_model and selected_model not in models:
+            models.append(selected_model)
+
+        blocker = QtCore.QSignalBlocker(target)
+        target.clear()
+        target.addItems(models)
+        target.setCurrentText(selected_model)
+        target.setEnabled(bool(models))
+        del blocker
+
+    def _set_ollama_model_from_toolbar(self, model: str) -> None:
+        """Select and persist the Ollama model without opening Settings."""
+        model = (model or "").strip()
+        if not model:
+            return
+
+        settings_combo = self.settings_page.ui.llms_page.ollama_model_combo
+        if settings_combo.currentText() != model:
+            settings_combo.setCurrentText(model)
+
+        settings = QtCore.QSettings("Moxzk", "Moxzk")
+        settings.beginGroup("llm")
+        settings.beginGroup("ollama")
+        settings.setValue("model", model)
+        settings.endGroup()
+        settings.endGroup()
 
     def _guarded_thread_load_images(self, paths: list[str]):
         """Wrap thread_load_images with unsaved-project confirmation and clear state."""
@@ -481,7 +535,12 @@ class Moxzk(MoxzkUI):
 
     def on_manual_finished(self):
         self.loading.setVisible(False)
-        self.enable_hbutton_group()
+        self.refresh_retranslate_page_button()
+        if self.manual_radio.isChecked():
+            self.enable_hbutton_group()
+        else:
+            self.disable_hbutton_group()
+        self.clean_mask_button.setEnabled(True)
 
     def run_threaded(self, callback: Callable, result_callback: Callable=None,
                     error_callback: Callable=None, finished_callback: Callable=None,
@@ -509,18 +568,8 @@ class Moxzk(MoxzkUI):
     def default_error_handler(self, error_tuple: Tuple):
         exctype, value, traceback_str = error_tuple
         
-        # Handle specific exceptions
-        if exctype is InsufficientCreditsException:
-            Messages.show_insufficient_credits_error(self, details=str(value))
-            
-        elif exctype is ContentFlaggedException:
-            err_msg = str(value)
-            reason = err_msg.split(": ")[-1] if ": " in err_msg else err_msg
-            context = getattr(value, 'context', 'Operation')
-            Messages.show_content_flagged_error(self, details=reason, context=context)
-        
         # Handle HTTP Errors (Server-side)
-        elif issubclass(exctype, requests.exceptions.HTTPError):
+        if issubclass(exctype, requests.exceptions.HTTPError):
             response = value.response
             if response is not None:
                 status_code = response.status_code
@@ -650,8 +699,10 @@ class Moxzk(MoxzkUI):
             self.automatic_radio.setChecked(True)
             self.batch_mode_selected()
         self._batch_active = True
+        self.batch_report_ctrl.refresh_button_state()
         self._batch_cancel_requested = False
         self.translate_button.setEnabled(False)
+        self.retranslate_page_button.setEnabled(False)
         self.cancel_button.setEnabled(True)
         self.save_as_project_button.setEnabled(False)
         self.webtoon_toggle.setEnabled(False)
@@ -697,9 +748,11 @@ class Moxzk(MoxzkUI):
         was_cancelled = self._batch_cancel_requested
         report = self._finalize_batch_report(was_cancelled)
         self._batch_active = False
+        self.batch_report_ctrl.refresh_button_state()
         self._batch_cancel_requested = False
         self.progress_bar.setVisible(False)
         self.translate_button.setEnabled(True)
+        self.refresh_retranslate_page_button()
         self.cancel_button.setEnabled(True)
         self.save_as_project_button.setEnabled(True)
         self.webtoon_toggle.setEnabled(True)
@@ -739,8 +792,32 @@ class Moxzk(MoxzkUI):
     def ocr(self, single_block=False):
         self.manual_workflow_ctrl.ocr(single_block)
 
-    def translate_image(self, single_block=False):
-        self.manual_workflow_ctrl.translate_image(single_block)
+    def translate_image(self, single_block=False, force_retranslate=False):
+        self.manual_workflow_ctrl.translate_image(
+            single_block, force_retranslate=force_retranslate
+        )
+
+    def retranslate_current_page(self):
+        self.manual_workflow_ctrl.translate_image(
+            force_retranslate=True,
+            current_page_only=True,
+        )
+
+    def refresh_retranslate_page_button(self) -> None:
+        """Enable retranslation only when the current page has translated text."""
+        blocks = []
+        if 0 <= self.curr_img_idx < len(self.image_files):
+            current_path = self.image_files[self.curr_img_idx]
+            blocks = self.image_states.get(current_path, {}).get("blk_list", [])
+        else:
+            blocks = self.blk_list
+
+        has_translation = any(
+            bool((getattr(block, "translation", "") or "").strip())
+            for block in blocks
+        )
+        busy = bool(self.loading.isVisible() or self._batch_active)
+        self.retranslate_page_button.setEnabled(has_translation and not busy)
 
     def _get_visible_text_items(self):
         return self.manual_workflow_ctrl._get_visible_text_items()
@@ -912,10 +989,5 @@ class Moxzk(MoxzkUI):
         try:
             self.threadpool.clear()
             self.threadpool.waitForDone(2000)
-        except Exception:
-            pass
-
-        try:
-            self.settings_page.shutdown()
         except Exception:
             pass

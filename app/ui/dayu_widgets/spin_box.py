@@ -34,6 +34,7 @@ class MSpinBox(QtWidgets.QSpinBox):
 
     def __init__(self, parent=None):
         super(MSpinBox, self).__init__(parent=parent)
+        self.setLocale(QtCore.QLocale(QtCore.QLocale.Language.English))
         self._dayu_size = dayu_theme.default_size
 
     def get_dayu_size(self):
@@ -90,6 +91,7 @@ class MDoubleSpinBox(QtWidgets.QDoubleSpinBox):
 
     def __init__(self, parent=None):
         super(MDoubleSpinBox, self).__init__(parent=parent)
+        self.setLocale(QtCore.QLocale(QtCore.QLocale.Language.English))
         self._dayu_size = dayu_theme.default_size
 
     def get_dayu_size(self):

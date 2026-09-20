@@ -2,7 +2,6 @@ import json
 import hashlib
 
 from modules.utils.device import resolve_device, torch_available
-from app.account.auth.token_storage import get_token
 from .base import OCREngine
 from .microsoft_ocr import MicrosoftOCR
 from .google_ocr import GoogleOCR
@@ -11,7 +10,7 @@ from .ppocr import PPOCRv5Engine
 from .manga_ocr.mobile import MangaOCRMobileONNXEngine
 from .pororo.onnx_engine import PororoOCREngineONNX  
 from .gemini_ocr import GeminiOCR
-from .user_ocr import UserOCR
+from .oneocr_engine import WindowsOneOCREngine
 
 
 class OCRFactory:
@@ -59,18 +58,8 @@ class OCRFactory:
         if cache_key in cls._engines:
             return cls._engines[cache_key]
 
-        # 2) For account holders using a remote  model
-        token = get_token("access_token")
-        if token and (
-            ocr_model in UserOCR.LLM_OCR_KEYS
-            or ocr_model in UserOCR.FULL_PAGE_OCR_KEYS
-        ):
-            engine = UserOCR()
-            engine.initialize(settings, source_lang_english, ocr_model)
-            cls._engines[cache_key] = engine
-            return engine
-
-        # 3) otherwise fall back to the local factories
+        # Provider selection is explicit. A stale Moxzk access token must not
+        # silently route OCR through a metered backend.
         engine = cls._create_new_engine(settings, source_lang_english, ocr_model, effective_backend)
         cls._engines[cache_key] = engine
         return engine
@@ -153,6 +142,7 @@ class OCRFactory:
         
         # Model-specific factory functions
         general = {
+            'Windows OneOCR': lambda s: cls._create_windows_oneocr(),
             'Microsoft OCR': cls._create_microsoft_ocr,
             'Google Cloud Vision': cls._create_google_ocr,
             'GPT-4.1-mini': lambda s: cls._create_gpt_ocr(s, ocr_model),
@@ -204,6 +194,12 @@ class OCRFactory:
             return language_factories[source_lang_english](settings)
         
         return 
+
+    @staticmethod
+    def _create_windows_oneocr() -> OCREngine:
+        engine = WindowsOneOCREngine()
+        engine.initialize()
+        return engine
     
     @staticmethod
     def _create_microsoft_ocr(settings) -> OCREngine:

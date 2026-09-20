@@ -120,10 +120,10 @@ class OCRHandler:
             return
         
         # Perform OCR on the visible image with filtered blocks
-        self.ocr.initialize(self.main_page, source_lang)
-        self.ocr.process(visible_image, visible_blocks)
-        
-        # The OCR text is already set on the blocks, just restore coordinates
-        restore_original_block_coordinates(visible_blocks)
+        try:
+            self.ocr.initialize(self.main_page, source_lang)
+            self.ocr.process(visible_image, visible_blocks)
+        finally:
+            restore_original_block_coordinates(visible_blocks)
         
         logger.info(f"OCR completed for {len(visible_blocks)} blocks in visible area")

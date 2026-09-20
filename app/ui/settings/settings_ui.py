@@ -1,4 +1,6 @@
 ﻿import os
+import platform
+
 from PySide6 import QtWidgets
 from PySide6 import QtCore
 
@@ -15,7 +17,6 @@ from .text_rendering_page import TextRenderingPage
 from .project_page import ProjectPage
 from .export_page import ExportPage
 from .shortcuts_page import ShortcutsPage
-from .account_page import AccountPage
 from .about_page import AboutPage
 from .utils import set_combo_box_width
 
@@ -56,11 +57,9 @@ class SettingsPageUI(QtWidgets.QWidget):
 
         self.inpainters = ['LaMa', 'AOT']
         self.detectors = ['RT-DETR-v2']
-        self.ocr_engines = [
-            self.tr("Default"), 
-            self.tr('Microsoft OCR'), 
-            self.tr('Gemini-2.5-Flash-Lite'), 
-        ]
+        self.ocr_engines = [self.tr("Default")]
+        if platform.system() == "Windows":
+            self.ocr_engines.append(self.tr("Windows OneOCR (Experimental)"))
         self.inpaint_strategy = [self.tr('Resize'), self.tr('Original'), self.tr('Crop')]
         self.themes = [self.tr('Dark'), self.tr('Light')]
         self.alignment = [self.tr("Left"), self.tr("Center"), self.tr("Right")]
@@ -70,12 +69,7 @@ class SettingsPageUI(QtWidgets.QWidget):
         ]
         
         self.supported_translators = [
-            self.tr("Gemini-3.1-Flash-Lite"),
-            self.tr("GPT-4.1"),
-            self.tr("GPT-4.1-mini"),
-            self.tr("Claude-4.6-Sonnet"),
-            self.tr("Claude-4.5-Haiku"),
-            self.tr("Deepseek"),
+            self.tr("Ollama"),
             self.tr("Custom"),
         ]
         
@@ -98,6 +92,7 @@ class SettingsPageUI(QtWidgets.QWidget):
 
             # Translator mappings
             self.tr("Custom"): "Custom",
+            self.tr("Ollama"): "Ollama",
             self.tr("Deepseek"): "Deepseek",
             self.tr("GPT-4.1"): "GPT-4.1",
             self.tr("GPT-4.1-mini"): "GPT-4.1-mini",
@@ -113,6 +108,7 @@ class SettingsPageUI(QtWidgets.QWidget):
             self.tr("Default"): "Default",
             self.tr("Microsoft OCR"): "Microsoft OCR",
             self.tr("Google Cloud Vision"): "Google Cloud Vision",
+            self.tr("Windows OneOCR (Experimental)"): "Windows OneOCR",
 
             # Inpainter mappings
             "LaMa": "LaMa",
@@ -148,14 +144,13 @@ class SettingsPageUI(QtWidgets.QWidget):
 
         self._init_ui()
 
-    def apply_remote_catalog(self, catalog: dict) -> None:
-        """Update only server-backed choices; local tools remain bundled."""
+    def apply_catalog(self, catalog: dict) -> None:
+        """Apply the capabilities bundled with this application."""
         translators = [item for item in catalog["translators"] if isinstance(item, dict) and item.get("id")]
         ocr_models = [item for item in catalog["ocr_models"] if isinstance(item, dict) and item.get("id")]
-        self.llms_page.set_image_context_credits(int(catalog.get("image_context_credits", 1)))
         if translators:
-            self._replace_combo_items(self.translator_combo, translators, include_custom=True)
-            self.supported_translators = [self._catalog_label(item, is_ocr=False) for item in translators] + [self.tr("Custom")]
+            self._replace_combo_items(self.translator_combo, translators, include_local=True)
+            self.supported_translators = [self._catalog_label(item, is_ocr=False) for item in translators] + [self.tr("Ollama"), self.tr("Custom")]
             set_combo_box_width(self.translator_combo, self.supported_translators)
         if ocr_models:
             self._replace_combo_items(self.ocr_combo, ocr_models)
@@ -166,14 +161,12 @@ class SettingsPageUI(QtWidgets.QWidget):
         label = item.get("label", item["id"])
         if item.get("id") == "Custom":
             return label
-        credits = int(item.get("credits", 0))
-        if is_ocr:
-            return f"{label} (+{credits} Credit{'s' if credits != 1 else ''})" if credits else label
-        return f"{label} ({credits} Credit{'s' if credits != 1 else ''})"
-    def _replace_combo_items(self, combo, items: list[dict], include_custom: bool = False) -> None:
+        return label
+    def _replace_combo_items(self, combo, items: list[dict], include_local: bool = False) -> None:
         current_id = combo.currentData() or combo.currentText()
         by_id = {item["id"]: item for item in items}
-        if include_custom:
+        if include_local:
+            by_id["Ollama"] = {"id": "Ollama", "label": combo.tr("Ollama")}
             by_id["Custom"] = {"id": "Custom", "label": combo.tr("Custom")}
         combo.blockSignals(True)
         combo.clear()
@@ -214,7 +207,6 @@ class SettingsPageUI(QtWidgets.QWidget):
         self.project_page = ProjectPage(parent=self)
         self.export_page = ExportPage(parent=self)
         self.shortcuts_page = ShortcutsPage(parent=self)
-        self.account_page = AccountPage(parent=self)
         self.about_page = AboutPage(parent=self)
 
         # Backward-compatible attribute proxies for existing SettingsPage references
@@ -254,19 +246,8 @@ class SettingsPageUI(QtWidgets.QWidget):
         self.project_autosave_interval_spinbox = self.project_page.project_autosave_interval_spinbox
         self.project_autosave_folder_input = self.project_page.project_autosave_folder_input
 
-        # Account
-        self.sign_in_button = self.account_page.sign_in_button
-        self.sign_out_button = self.account_page.sign_out_button
-        self.buy_credits_button = self.account_page.buy_credits_button
-        self.email_value_label = self.account_page.email_value_label
-        self.tier_value_label = self.account_page.tier_value_label
-        self.credits_value_label = self.account_page.credits_value_label
-        self.logged_out_widget = self.account_page.logged_out_widget
-        self.logged_in_widget = self.account_page.logged_in_widget
-        
         # Add pages to stacked widget (order must match navbar order)
         self.stacked_widget.addWidget(self.personalization_page)
-        self.stacked_widget.addWidget(self.account_page)
         self.stacked_widget.addWidget(self.tools_page)
         self.stacked_widget.addWidget(self.llms_page)
         self.stacked_widget.addWidget(self.text_rendering_page)
@@ -319,21 +300,21 @@ class SettingsPageUI(QtWidgets.QWidget):
         navbar_layout = QtWidgets.QVBoxLayout(navbar_widget)
         navbar_layout.setContentsMargins(5, 5, 5, 5)
 
-        for index, setting in enumerate([
-            {"title": self.tr("Personalization"), "avatar": MPixmap(".svg")},
-            {"title": self.tr("Account"), "avatar": MPixmap(".svg")},
-            {"title": self.tr("Tools"), "avatar": MPixmap(".svg")},
-            {"title": self.tr("LLMs"), "avatar": MPixmap(".svg")},
-            {"title": self.tr("Text Rendering"), "avatar": MPixmap(".svg")},
-            {"title": self.tr("Project"), "avatar": MPixmap(".svg")},
-            {"title": self.tr("Export"), "avatar": MPixmap(".svg")},
-            {"title": self.tr("Shortcuts"), "avatar": MPixmap(".svg")},
-            {"title": self.tr("Advanced"), "avatar": MPixmap(".svg")},
-            {"title": self.tr("About"), "avatar": MPixmap(".svg")},
-        ]):
+        pages = [
+            (0, {"title": self.tr("Personalization"), "avatar": MPixmap(".svg")}),
+            (1, {"title": self.tr("Tools"), "avatar": MPixmap(".svg")}),
+            (2, {"title": self.tr("LLMs"), "avatar": MPixmap(".svg")}),
+            (3, {"title": self.tr("Text Rendering"), "avatar": MPixmap(".svg")}),
+            (4, {"title": self.tr("Project"), "avatar": MPixmap(".svg")}),
+            (5, {"title": self.tr("Export"), "avatar": MPixmap(".svg")}),
+            (6, {"title": self.tr("Shortcuts"), "avatar": MPixmap(".svg")}),
+            (7, {"title": self.tr("Advanced"), "avatar": MPixmap(".svg")}),
+            (8, {"title": self.tr("About"), "avatar": MPixmap(".svg")}),
+        ]
+        for page_index, setting in pages:
             nav_card = ClickMeta(extra=False)
             nav_card.setup_data(setting)
-            nav_card.clicked.connect(lambda i=index, c=nav_card: self.on_nav_clicked(i, c))
+            nav_card.clicked.connect(lambda i=page_index, c=nav_card: self.on_nav_clicked(i, c))
             navbar_layout.addWidget(nav_card)
             self.nav_cards.append(nav_card)
 

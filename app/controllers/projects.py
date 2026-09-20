@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 from dataclasses import asdict, is_dataclass
 from collections import OrderedDict
 
-from PySide6 import QtWidgets, QtCore
+from PySide6 import QtWidgets, QtCore, QtGui
 from PySide6.QtCore import QSettings
 from PySide6.QtGui import QUndoStack
 
@@ -959,7 +959,7 @@ class ProjectController:
         pages: list[PsdPageData] = []
         for page_idx, file_path in enumerate(self.main.image_files):
             rgb_img = self.main.load_image(file_path)
-            viewer_state = copy.deepcopy(all_pages_current_state[file_path].get('viewer_state', {}))
+            viewer_state = all_pages_current_state[file_path].get('viewer_state', {}).copy()
 
             if self.main.webtoon_mode and temp_main_page_context is not None:
                 renderer = ImageSaveRenderer(rgb_img)
@@ -994,12 +994,24 @@ class ProjectController:
                 if page_idx in loaded_pages:
                     viewer_state = self._create_text_items_state_from_scene(page_idx)
                 else:
-                    viewer_state = self.main.image_states.get(file_path, {}).get('viewer_state', {}).copy()
+                    state = self.main.image_states.get(file_path, {})
+                    viewer_state = state.get('viewer_state', {}).copy()
+                    viewer_state['brush_strokes'] = [
+                        dict(stroke, path=QtGui.QPainterPath(stroke['path']))
+                        for stroke in state.get('brush_strokes', [])
+                        if stroke.get('kind') == 'repair'
+                    ]
                 all_pages_current_state[file_path] = {'viewer_state': viewer_state}
             return all_pages_current_state
 
         for file_path in self.main.image_files:
-            viewer_state = self.main.image_states.get(file_path, {}).get('viewer_state', {}).copy()
+            state = self.main.image_states.get(file_path, {})
+            viewer_state = state.get('viewer_state', {}).copy()
+            viewer_state['brush_strokes'] = [
+                dict(stroke, path=QtGui.QPainterPath(stroke['path']))
+                for stroke in state.get('brush_strokes', [])
+                if stroke.get('kind') == 'repair'
+            ]
             all_pages_current_state[file_path] = {'viewer_state': viewer_state}
 
         return all_pages_current_state
@@ -1026,6 +1038,11 @@ class ProjectController:
         
         webtoon_manager = self.main.image_viewer.webtoon_manager
         page_y_start = webtoon_manager.image_positions[page_idx]
+        page_image = webtoon_manager.image_data.get(page_idx)
+        if page_image is None:
+            page_image = self.main.load_image(self.main.image_files[page_idx])
+        page_x_offset = (webtoon_manager.webtoon_width - page_image.shape[1]) / 2
+        page_rect = QtCore.QRectF(page_x_offset, page_y_start, page_image.shape[1], page_image.shape[0])
         
         # Calculate page bottom boundary
         if page_idx < len(webtoon_manager.image_positions) - 1:
@@ -1037,9 +1054,22 @@ class ProjectController:
             page_y_end = page_y_start + rgb_img.shape[0]
         
         text_items_data = []
+        repair_strokes = []
         
         # Find all text items that BELONG to this page
         for item in self.main.image_viewer._scene.items():
+            if (isinstance(item, QtWidgets.QGraphicsPathItem)
+                    and item.data(1) == 'repair'
+                    and item.sceneBoundingRect().intersects(page_rect)):
+                # Keep complete curves and clip only at render time. A stroke
+                # crossing a page boundary must appear on both exported pages.
+                path = item.mapToScene(item.path()).translated(-page_x_offset, -page_y_start)
+                repair_strokes.append({
+                    'path': path,
+                    'pen': item.pen().color().name(QtGui.QColor.HexArgb),
+                    'width': item.pen().widthF(),
+                    'kind': 'repair',
+                })
             if isinstance(item, TextBlockItem):
                 text_item = item
                 text_y = text_item.pos().y()
@@ -1048,7 +1078,7 @@ class ProjectController:
                 if text_y >= page_y_start and text_y < page_y_end:
                     # Convert to page-local coordinates
                     scene_pos = text_item.pos()
-                    page_local_x = scene_pos.x()
+                    page_local_x = scene_pos.x() - page_x_offset
                     page_local_y = scene_pos.y() - page_y_start
                     
                     # Use TextItemProperties for consistent serialization
@@ -1061,6 +1091,7 @@ class ProjectController:
         # Return viewer state with the collected text items
         return {
             'text_items_state': text_items_data,
+            'brush_strokes': repair_strokes,
             'push_to_stack': False  # Don't push to undo stack during save
         }
 
@@ -1407,6 +1438,24 @@ class ProjectController:
     
     def load_state_to_ui(self, saved_ctx: str):
         self.main.settings_page.ui.extra_context.setPlainText(saved_ctx)
+        continuity = getattr(self.main, "_loaded_story_continuity", {}) or {}
+        page = self.main.settings_page.ui.llms_page
+        if continuity:
+            page.continuity_enabled.setChecked(
+                bool(continuity.get("continuity_enabled", True))
+            )
+            page.previous_context_pages.setValue(
+                int(continuity.get("previous_context_pages", 3))
+            )
+            page.next_preview_pages.setValue(
+                int(continuity.get("next_preview_pages", 1))
+            )
+            page.skip_empty_context_pages.setChecked(
+                bool(continuity.get("skip_empty_context_pages", True))
+            )
+            page.skip_sfx_only_context_pages.setChecked(
+                bool(continuity.get("skip_sfx_only_context_pages", True))
+            )
 
     def save_main_page_settings(self):
         settings = QSettings("Moxzk", "Moxzk")
@@ -1476,6 +1525,7 @@ class ProjectController:
         self.main.alignment_tool_group.set_dayu_checked(alignment)
 
         saved_font_family = settings.value('font_family', '')
+        self.main.default_font_family = saved_font_family
         if saved_font_family:
             self.main.set_font(saved_font_family)
         else:
@@ -1491,7 +1541,7 @@ class ProjectController:
         self.main.settings_page.ui.uppercase_checkbox.setChecked(settings.value('upper_case', False, type=bool))
         self.main.outline_checkbox.setChecked(settings.value('outline', True, type=bool))
 
-        self.main.line_spacing_dropdown.setCurrentText(settings.value('line_spacing', '1.0'))
+        self.main.line_spacing_spinbox.setValue(float(settings.value('line_spacing', '1.0')))
         self.main.outline_width_dropdown.setCurrentText(settings.value('outline_width', '1.0'))
         outline_color = settings.value('outline_color', '#FFFFFF')
         self.main.outline_font_color_button.setStyleSheet(f"background-color: {outline_color}; border: none; border-radius: 5px;")
@@ -1515,4 +1565,3 @@ class ProjectController:
             # Convert value to English using mappings if available
             mapped_value = self.main.settings_page.ui.value_mappings.get(group_value, group_value)
             settings_obj.setValue(group_key, mapped_value)
-

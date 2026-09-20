@@ -3,6 +3,9 @@ from ..dayu_widgets.label import MLabel
 from ..dayu_widgets.spin_box import MSpinBox
 from ..dayu_widgets.browser import MClickBrowserFileToolButton
 from ..dayu_widgets.check_box import MCheckBox
+from app.ui.emotion_font_dialog import EmotionFontDialog
+from modules.rendering.emotion_fonts import automatic_fonts_enabled, set_automatic_fonts_enabled
+from PySide6.QtCore import QSettings
 
 class TextRenderingPage(QtWidgets.QWidget):
     def __init__(self, parent=None):
@@ -52,6 +55,16 @@ class TextRenderingPage(QtWidgets.QWidget):
         font_layout.addLayout(min_font_layout)
         font_layout.addLayout(max_font_layout)
 
+        self.emotion_fonts_checkbox = MCheckBox(self.tr("เลือกฟอนต์ตามรูปแบบคำพูดอัตโนมัติ"))
+        self.emotion_fonts_checkbox.setToolTip(self.tr("ให้ AI เลือกรูปแบบคำพูดขณะแปลและใช้ฟอนต์จากชุดที่กำหนด"))
+        self.emotion_fonts_checkbox.setChecked(automatic_fonts_enabled())
+        self.emotion_fonts_checkbox.toggled.connect(set_automatic_fonts_enabled)
+        self.emotion_fonts_button = QtWidgets.QPushButton(self.tr("ตั้งค่าฟอนต์ 4 รูปแบบ..."))
+        self.emotion_fonts_button.clicked.connect(self._edit_emotion_fonts)
+        font_layout.addSpacing(12)
+        font_layout.addWidget(self.emotion_fonts_checkbox)
+        font_layout.addWidget(self.emotion_fonts_button)
+
         # Uppercase
         self.uppercase_checkbox = MCheckBox(self.tr("Render Text in UpperCase"))
 
@@ -60,3 +73,8 @@ class TextRenderingPage(QtWidgets.QWidget):
         layout.addLayout(font_layout)
         layout.addSpacing(10)
         layout.addStretch(1)
+
+    def _edit_emotion_fonts(self):
+        saved_default = QSettings("Moxzk", "Moxzk").value("text_rendering/font_family", "")
+        base_font = getattr(self.window(), "default_font_family", saved_default)
+        EmotionFontDialog(base_font, self).exec()

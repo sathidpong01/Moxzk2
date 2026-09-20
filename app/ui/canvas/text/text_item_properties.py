@@ -12,7 +12,9 @@ class TextItemProperties:
     font_size: float = 20
     text_color: QColor = None
     alignment: Qt.AlignmentFlag = Qt.AlignmentFlag.AlignCenter
-    line_spacing: float = 1.2
+    line_spacing: float = 1.0
+    emotion: str = "normal"
+    font_manual: bool = False
     outline_color: Optional[QColor] = None
     outline_width: float = 1
     outline: bool = False
@@ -45,6 +47,8 @@ class TextItemProperties:
         props.font_family = data.get('font_family', '')
         props.font_size = data.get('font_size', 20)
         props.line_spacing = data.get('line_spacing', 1.2)
+        props.emotion = data.get('emotion', 'normal')
+        props.font_manual = bool(data.get('font_manual', False))
         props.bold = data.get('bold', False)
         props.italic = data.get('italic', False)
         props.underline = data.get('underline', False)
@@ -115,6 +119,8 @@ class TextItemProperties:
         props.text_color = item.text_color
         props.alignment = item.alignment
         props.line_spacing = item.line_spacing
+        props.emotion = getattr(item, 'emotion', 'normal')
+        props.font_manual = bool(getattr(item, 'font_manual', False))
         props.outline_color = item.outline_color
         props.outline_width = item.outline_width
         props.outline = bool(getattr(item, 'outline', False))
@@ -150,6 +156,8 @@ class TextItemProperties:
             'text_color': self.text_color,
             'alignment': self.alignment,
             'line_spacing': self.line_spacing,
+            'emotion': self.emotion,
+            'font_manual': self.font_manual,
             'outline_color': self.outline_color,
             'outline_width': self.outline_width,
             'outline': self.outline,

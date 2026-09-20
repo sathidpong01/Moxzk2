@@ -5,6 +5,31 @@ from app.path_materialization import ensure_path_materialized
 from .text_item import TextBlockItem
 from .text.text_item_properties import TextItemProperties
 
+
+def _repair_pen(stroke):
+    pen = QtGui.QPen(QtGui.QColor(stroke['pen']))
+    pen.setWidthF(stroke['width'])
+    pen.setCapStyle(QtCore.Qt.RoundCap)
+    pen.setJoinStyle(QtCore.Qt.RoundJoin)
+    return pen
+
+
+def render_repair_overlay(strokes, width, height):
+    """Return an RGBA repair layer for layered export, leaving masks transparent."""
+    image = QtGui.QImage(width, height, QtGui.QImage.Format_RGBA8888)
+    image.fill(QtCore.Qt.transparent)
+    painter = QtGui.QPainter(image)
+    painter.setRenderHint(QtGui.QPainter.Antialiasing, True)
+    try:
+        for stroke in reversed(strokes):
+            if stroke.get('kind') == 'repair':
+                painter.setPen(_repair_pen(stroke))
+                painter.drawPath(stroke['path'])
+    finally:
+        painter.end()
+    return np.array(image.bits()).reshape(height, width, 4)
+
+
 class ImageSaveRenderer:
     def __init__(self, image: np.ndarray):
         self.rgb_image = image
@@ -28,9 +53,12 @@ class ImageSaveRenderer:
         return QtGui.QImage(rgb_img.data, width, height, bytes_per_line, QtGui.QImage.Format.Format_RGB888)
 
     def add_state_to_image(self, state, page_idx=None, main_page=None):
+        state = state.copy()
         # Add spanning text items if we have the context to do so
         if page_idx is not None and main_page is not None:
             self.add_spanning_text_items(state, page_idx, main_page)
+
+        self.add_repair_strokes(state.get('brush_strokes', []))
 
         for text_block in state.get('text_items_state', []):
             # Use TextItemProperties for consistent text item construction
@@ -66,6 +94,14 @@ class ImageSaveRenderer:
 
             self.scene.addItem(text_item)
 
+    def add_repair_strokes(self, strokes):
+        # Saved scene items are ordered from newest/topmost to oldest.
+        for stroke in reversed(strokes):
+            if stroke.get('kind') != 'repair':
+                continue
+            item = self.scene.addPath(stroke['path'], _repair_pen(stroke))
+            item.setZValue(0.7)  # Above inpaint patches, below translated text.
+
     def add_spanning_text_items(self, viewer_state, page_idx, main_page):
         """
         Add text items from spanning blocks that should appear on this page.
@@ -74,7 +110,7 @@ class ImageSaveRenderer:
         the intended visible area are positioned off-canvas and are clipped by
         the renderer.
         """
-        existing_text_items = viewer_state.get('text_items_state', [])
+        existing_text_items = list(viewer_state.get('text_items_state', []))
 
         current_image_path = main_page.image_files[page_idx]
         ensure_path_materialized(current_image_path)

@@ -111,4 +111,6 @@ class Translator:
         else:
             # Text-based translators only need the text blocks
             self.engine.translate(translatable_blocks)
+            for block in translatable_blocks:
+                block.emotion = "normal"
         return blk_list

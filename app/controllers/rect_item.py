@@ -37,15 +37,27 @@ class RectItemController:
                     rect_item.signals.translate_block.disconnect(rect_item._ct_translate_slot)
                 except (TypeError, RuntimeError):
                     pass
+            if hasattr(rect_item, "_ct_retranslate_slot"):
+                try:
+                    rect_item.signals.retranslate_block.disconnect(
+                        rect_item._ct_retranslate_slot
+                    )
+                except (TypeError, RuntimeError):
+                    pass
 
         if not hasattr(rect_item, "_ct_ocr_slot"):
             rect_item._ct_ocr_slot = lambda: self.main.ocr(True)
         if not hasattr(rect_item, "_ct_translate_slot"):
             rect_item._ct_translate_slot = lambda: self.main.translate_image(True)
+        if not hasattr(rect_item, "_ct_retranslate_slot"):
+            rect_item._ct_retranslate_slot = lambda: self.main.translate_image(
+                True, True
+            )
 
         rect_item.signals.change_undo.connect(self.rect_change_undo)
         rect_item.signals.ocr_block.connect(rect_item._ct_ocr_slot)
         rect_item.signals.translate_block.connect(rect_item._ct_translate_slot)
+        rect_item.signals.retranslate_block.connect(rect_item._ct_retranslate_slot)
         rect_item._ct_signals_connected = True
 
     def handle_rectangle_selection(self, rect: QRectF):

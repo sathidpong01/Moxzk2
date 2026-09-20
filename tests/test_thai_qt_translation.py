@@ -1,0 +1,54 @@
+import unittest
+from pathlib import Path
+
+from PySide6.QtCore import QCoreApplication, QTranslator
+from PySide6.QtWidgets import QApplication, QDialogButtonBox
+from moxzk import load_translation
+
+
+class ThaiQtTranslationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+        catalog = (
+            Path(__file__).parents[1]
+            / "resources"
+            / "translations"
+            / "compiled"
+            / "qtbase_th.qm"
+        )
+        cls.translator = QTranslator(cls.app)
+        if not cls.translator.load(str(catalog)):
+            raise AssertionError(f"Could not load {catalog}")
+        cls.app.installTranslator(cls.translator)
+
+    def test_standard_qt_strings_are_translated(self):
+        self.assertEqual(QCoreApplication.translate("QPlatformTheme", "Cancel"), "ยกเลิก")
+        self.assertEqual(QCoreApplication.translate("QFileDialog", "File &name:"), "&ชื่อไฟล์:")
+
+    def test_standard_dialog_button_uses_thai(self):
+        buttons = QDialogButtonBox(QDialogButtonBox.Cancel)
+        self.assertEqual(buttons.button(QDialogButtonBox.Cancel).text(), "ยกเลิก")
+
+    def test_moxzk_ollama_strings_are_translated(self):
+        load_translation(self.app, "ภาษาไทย")
+        self.assertEqual(
+            QCoreApplication.translate("LlmsPage", "Refresh Models"),
+            "รีเฟรชโมเดล",
+        )
+        self.assertEqual(
+            QCoreApplication.translate("ToolsPage", "Install from Snipping Tool"),
+            "ติดตั้งจาก Snipping Tool",
+        )
+        self.assertEqual(
+            QCoreApplication.translate("WorkspaceMixin", "Clean Masked Area"),
+            "ล้างพื้นที่ที่ระบาย",
+        )
+        self.assertEqual(
+            QCoreApplication.translate("WorkspaceMixin", "Repair Brush (Alt+click to sample color)"),
+            "แปรงซ่อมภาพ (Alt+คลิกเพื่อดูดสี)",
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

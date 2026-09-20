@@ -10,8 +10,7 @@ from .llm.claude import ClaudeTranslation
 from .llm.gemini import GeminiTranslation
 from .llm.deepseek import DeepseekTranslation
 from .llm.custom import CustomTranslation
-from .user import UserTranslator
-from app.account.auth.token_storage import get_token
+from .llm.ollama import OllamaTranslation
 
 
 class TranslationFactory:
@@ -32,7 +31,8 @@ class TranslationFactory:
         "Claude": ClaudeTranslation,
         "Gemini": GeminiTranslation,
         "Deepseek": DeepseekTranslation,
-        "Custom": CustomTranslation
+        "Custom": CustomTranslation,
+        "Ollama": OllamaTranslation,
     }
     
     DEFAULT_LLM_ENGINE = GPTTranslation
@@ -63,7 +63,7 @@ class TranslationFactory:
         engine = engine_class()
         
         # Initialize with appropriate parameters
-        if translator_key not in cls.TRADITIONAL_ENGINES or isinstance(engine, UserTranslator):
+        if translator_key not in cls.TRADITIONAL_ENGINES:
             engine.initialize(settings, source_lang, target_lang, translator_key)
         else:
             engine.initialize(settings, source_lang, target_lang)
@@ -76,10 +76,6 @@ class TranslationFactory:
     @classmethod
     def _get_engine_class(cls, translator_key: str):
         """Get the appropriate engine class based on translator key."""
-
-        access_token = get_token("access_token")
-        if access_token and translator_key not in ['Custom']:
-            return UserTranslator
 
         # First check if it's a traditional translation engine (exact match)
         if translator_key in cls.TRADITIONAL_ENGINES:
@@ -125,6 +121,14 @@ class TranslationFactory:
                      for identifier in cls.LLM_ENGINE_IDENTIFIERS)
         if is_llm:
             extras["llm"] = settings.get_llm_settings()
+        if "Ollama" in translator_key:
+            ollama = dict(settings.get_ollama_settings())
+            secret = ollama.pop("api_key", "") or ""
+            if secret:
+                ollama["secret_fingerprint"] = hashlib.sha256(
+                    secret.encode("utf-8")
+                ).hexdigest()
+            extras["ollama"] = ollama
 
         if not extras:
             return base

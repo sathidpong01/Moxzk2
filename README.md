@@ -66,6 +66,28 @@ Note: Some of these also have Official English Translations
 <img src="https://i.imgur.com/h51XJx4.jpg" width="49%"> <img src="https://i.imgur.com/sLitjUY.jpg" width="49%">
 
 ## Installation
+### Windows installer
+
+Run `release/Moxzk-Setup-2.0.0.exe` to install Moxzk for the current Windows user.
+The installer includes Python, Qt, application assets, and ONNX Runtime. NVIDIA
+CUDA and cuDNN libraries are downloaded only when you enable GPU in Settings >
+Tools on a compatible NVIDIA system (about 1.1 GB). They are verified and stored
+in the current user's app data for later launches. Ollama remains a separate
+installation for local model translation. OCR and inpainting models may be
+downloaded on first use; Windows OneOCR can be installed from Settings > Tools
+when Snipping Tool provides it.
+
+To rebuild the installer from this checkout, install PyInstaller in `.venv` and
+Inno Setup 6, then run:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\packaging\build.ps1
+```
+
+The installer is created in `release/`. Build from the NVIDIA ONNX Runtime
+profile; the NVIDIA native libraries are excluded from the installer and fetched
+only when GPU use is enabled.
+
 ### From Source
 Moxzk is run directly from source on Windows.
 
@@ -83,21 +105,33 @@ https://docs.astral.sh/uv/getting-started/installation/
 ```
 
 Then, in the command line
-```bash
+```powershell
 git clone https://github.com/sathidpong01/Moxzk2 Moxzk
 cd Moxzk
-uv init --python 3.12
+uv venv --python 3.12
 ```
-and install the requirements
-```bash
-uv add -r requirements.txt --compile-bytecode
+Install one runtime profile. On an NVIDIA GPU with a driver that supports CUDA 13, use:
+```powershell
+uv pip uninstall onnxruntime onnxruntime-gpu onnxruntime-directml
+uv pip install -r requirements-gpu.txt
 ```
-
-To update this private branch:
-```bash
-git pull
-uv add -r requirements.txt --compile-bytecode
+For AMD graphics on Windows, use the DirectML profile:
+```powershell
+uv pip uninstall onnxruntime onnxruntime-gpu onnxruntime-directml
+uv pip install -r requirements-amd.txt
 ```
+On a CPU-only machine, use:
+```powershell
+uv pip uninstall onnxruntime onnxruntime-gpu onnxruntime-directml
+uv pip install -r requirements.txt
+```
+The NVIDIA profile installs ONNX Runtime with matching CUDA and cuDNN libraries;
+the AMD profile uses DirectML and requires a compatible DirectX 12 graphics card.
+The app chooses a usable GPU by default and retries ONNX model initialization on
+CPU if the selected GPU provider fails. You can disable GPU use in Settings.
+Run the commands for your chosen profile again after `git pull`. Copy the source
+to a new machine and create a new `.venv` there; Python environments and GPU
+drivers are machine-specific.
 
 The original Comic Translate repository is configured as the `upstream` remote. Review upstream fixes before applying them because Moxzk intentionally differs from the original project:
 
@@ -107,15 +141,10 @@ git log --oneline HEAD..upstream/main
 git cherry-pick <commit-hash>
 ```
 
-If you have an NVIDIA GPU, then it is recommended to run
-```bash
-uv pip install onnxruntime-gpu
-```
-
 ## Usage
 In the moxzk directory, run
-```bash
-uv run moxzk.py
+```powershell
+.venv\Scripts\python.exe moxzk.py
 ```
 This will launch the GUI
 
@@ -169,6 +198,25 @@ There is also the Option to provide the Image itself for further context.
 
 ### Text Rendering
 Wrapped text in bounding boxes obtained from bubbles and text.
+
+The line spacing control beside the font size has arrow buttons, accepts typed values
+below 1.0, and responds to the mouse wheel. A value of 1.0 is the standard spacing.
+
+In Settings > Text Rendering, enable **เลือกฟอนต์ตามรูปแบบคำพูดอัตโนมัติ** to let an LLM
+return a lettering role with each translation in the same request. The four presets
+are normal dialogue, soft voice, thought/narration, and shout. Shouting is selected
+only for clearly loud speech, regardless of whether the character is angry or excited.
+The adjacent button edits each role's font. A manually selected font on a text box takes
+priority and is saved with the project; **ใช้ฟอนต์อัตโนมัติ** restores the preset for
+that box. Non-LLM translators and uncertain delivery use the normal preset, which
+starts with the existing default font. A preset font without Thai glyphs falls back
+to the selected base font.
+
+Direct Ollama Cloud offers the six model names shown in the account's Free usage
+credits list as suggestions. The list is still refreshed from the connected account.
+When using Ollama on this computer, Moxzk starts the local Ollama service automatically
+if it is stopped, then retries the model request. Cloud and remote connections are
+never started as local processes.
 
 ## Acknowledgements
 

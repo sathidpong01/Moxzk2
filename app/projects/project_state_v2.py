@@ -392,6 +392,17 @@ def save_state_to_proj_file_v2(moxzk: "Moxzk", file_name: str) -> None:
         "displayed_images": list(moxzk.displayed_images),
         "loaded_images": moxzk.loaded_images,
         "llm_extra_context": moxzk.settings_page.get_llm_settings().get("extra_context", ""),
+        "llm_story_continuity": {
+            key: value
+            for key, value in moxzk.settings_page.get_llm_settings().items()
+            if key in {
+                "continuity_enabled",
+                "previous_context_pages",
+                "next_preview_pages",
+                "skip_empty_context_pages",
+                "skip_sfx_only_context_pages",
+            }
+        },
         "webtoon_mode": moxzk.webtoon_mode,
         "webtoon_view_state": moxzk.image_viewer.webtoon_view_state,
         "unique_images": ensure_string_keys(unique_images),
@@ -620,6 +631,7 @@ def _materialize_from_manifest_and_pages(
         original_to_temp.get(page, page): plist for page, plist in reconstructed.items()
     }
 
+    moxzk._loaded_story_continuity = manifest.get("llm_story_continuity", {}) or {}
     return manifest.get("llm_extra_context", "")
 
 
@@ -691,6 +703,7 @@ def _load_from_legacy_state_blob(
         "displayed_images": state.get("displayed_images", []),
         "loaded_images": state.get("loaded_images", []),
         "llm_extra_context": state.get("llm_extra_context", ""),
+        "llm_story_continuity": state.get("llm_story_continuity", {}),
         "webtoon_mode": state.get("webtoon_mode", False),
         "webtoon_view_state": state.get("webtoon_view_state", {}),
         "unique_images": state.get("unique_images", {}),

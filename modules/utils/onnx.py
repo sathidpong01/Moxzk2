@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import logging
 from typing import Any, Optional
 import onnxruntime as ort
+
+logger = logging.getLogger(__name__)
 
 
 def make_session_options(
@@ -40,4 +43,19 @@ def make_session(
 ) -> Any:
     """Create an ONNXRuntime InferenceSession honoring MOXZK_ORT_* toggles."""
     so = sess_options if sess_options is not None else make_session_options()
-    return ort.InferenceSession(model_path, sess_options=so, providers=providers)
+    names = [provider[0] if isinstance(provider, tuple) else provider for provider in providers]
+    if 'DmlExecutionProvider' in names:
+        so.enable_mem_pattern = False
+        so.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+
+    try:
+        return ort.InferenceSession(model_path, sess_options=so, providers=providers)
+    except Exception:
+        if not any(name != 'CPUExecutionProvider' for name in names):
+            raise
+        logger.warning('GPU session failed for %s; retrying on CPU', model_path, exc_info=True)
+        return ort.InferenceSession(
+            model_path,
+            sess_options=so,
+            providers=['CPUExecutionProvider'],
+        )

@@ -8,6 +8,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
 from .hyphen_textwrap import wrap as hyphen_wrap
+from .emotion_fonts import font_for_block
 from modules.utils.textblock import TextBlock
 from modules.utils.textblock import adjust_blks_size
 from modules.detection.utils.geometry import shrink_bbox
@@ -133,6 +134,34 @@ def _wrap_no_space_text_greedily(text: str, measure_side, max_side: float) -> st
 
     return "\n".join(wrapped_paragraphs)
 
+
+def _wrap_thai_text_greedily(text: str, measure_side, max_side: float) -> str:
+    """Wrap Thai at dictionary word boundaries while preserving typed spaces."""
+    try:
+        from pythainlp.tokenize import word_tokenize
+    except ImportError:
+        return _wrap_no_space_text_greedily(text, measure_side, max_side)
+
+    wrapped_paragraphs: List[str] = []
+    for paragraph in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        tokens = word_tokenize(paragraph, engine="newmm", keep_whitespace=True)
+        if not tokens:
+            wrapped_paragraphs.append("")
+            continue
+        lines: List[str] = []
+        line = ""
+        for token in tokens:
+            candidate = f"{line}{token}"
+            if not line or measure_side(candidate) <= max_side:
+                line = candidate
+                continue
+            lines.append(line.rstrip())
+            line = token.lstrip()
+        if line:
+            lines.append(line.rstrip())
+        wrapped_paragraphs.append("\n".join(lines))
+    return "\n".join(wrapped_paragraphs)
+
 def pil_word_wrap(image: Image, tbbox_top_left: Tuple, font_pth: str, text: str, 
                   roi_width, roi_height, align: str, spacing, init_font_size: int, min_font_size: int = 10):
     """Break long text to multiple lines, and reduce point size
@@ -225,7 +254,9 @@ def draw_text(image: np.ndarray, blk_list: List[TextBlock], font_pth: str, colou
     image = pil_to_array(image)  # Already in RGB format
     return image
 
-def get_best_render_area(blk_list: List[TextBlock], img, inpainted_img=None):
+def get_best_render_area(
+    blk_list: List[TextBlock], img, inpainted_img=None, target_lang_code: str | None = None
+):
     # Using Speech Bubble detection to find best Text Render Area
     
     # if inpainted_img is None or inpainted_img.size == 0:
@@ -234,8 +265,14 @@ def get_best_render_area(blk_list: List[TextBlock], img, inpainted_img=None):
     for blk in blk_list:
         if blk.text_class == 'text_bubble' and blk.bubble_xyxy is not None:
             
-            if blk.source_lang_direction == 'vertical':
-                text_draw_bounds = shrink_bbox(blk.bubble_xyxy, shrink_percent=0.3)
+            thai_target = (target_lang_code or "").lower().startswith("th")
+            if blk.source_lang_direction == 'vertical' or thai_target:
+                # Thai should reflow horizontally inside the speech bubble,
+                # regardless of the Japanese/Chinese/English source geometry.
+                text_draw_bounds = shrink_bbox(
+                    blk.bubble_xyxy,
+                    shrink_percent=0.16 if thai_target else 0.3,
+                )
                 bdx1, bdy1, bdx2, bdy2 = text_draw_bounds
                 blk.xyxy[:] = [bdx1, bdy1, bdx2, bdy2]
 
@@ -261,6 +298,7 @@ def pyside_word_wrap(
     min_font_size: int = 10, 
     vertical: bool = False,
     no_space_language: bool = False,
+    language_code: str | None = None,
     return_metrics: bool = False
 ) -> tuple:
     
@@ -328,7 +366,13 @@ def pyside_word_wrap(
             w, h = eval_metrics(candidate, font_size, vertical)
             return h if vertical else w
 
-        if no_space_language:
+        if (language_code or "").lower().startswith("th"):
+            wrapped = _wrap_thai_text_greedily(
+                text=text,
+                measure_side=measure_side,
+                max_side=roi_height if vertical else roi_width,
+            )
+        elif no_space_language:
             wrapped = _wrap_no_space_text_greedily(
                 text=text,
                 measure_side=measure_side,
@@ -436,6 +480,7 @@ def manual_wrap(
     trg_lng_cd = get_language_code(target_lang)
 
     for blk in blk_list:
+        block_font = font_for_block(blk, font_family)
         x1, y1, width, height = blk.xywh
 
         translation = blk.translation
@@ -446,7 +491,7 @@ def manual_wrap(
 
         translation, font_size = pyside_word_wrap(
             translation, 
-            font_family, 
+            block_font,
             width, 
             height,
             line_spacing, 
@@ -459,7 +504,8 @@ def manual_wrap(
             init_font_size, 
             min_font_size,
             vertical,
-            is_no_space_lang(trg_lng_cd)
+            is_no_space_lang(trg_lng_cd),
+            language_code=trg_lng_cd,
         )
         
         main_page.blk_rendered.emit(translation, font_size, blk, image_path)

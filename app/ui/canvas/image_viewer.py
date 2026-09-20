@@ -150,17 +150,15 @@ class ImageViewer(QGraphicsView):
 
     def set_tool(self, tool: str):
         self.current_tool = tool
+        self.setInteractive(tool not in {'brush', 'eraser', 'repair'})
         if tool == 'pan':
             self.setDragMode(QGraphicsView.ScrollHandDrag)
-        elif tool in ['brush', 'eraser']:
+        elif tool in ['brush', 'eraser', 'repair']:
             self.setDragMode(QGraphicsView.NoDrag)
-            if tool == 'brush':
-                cursor = self.drawing_manager.brush_cursor
-            else:
-                cursor =  self.drawing_manager.eraser_cursor
-            self.setCursor(cursor)
+            self.drawing_manager.update_cursor(sampling_color=False)
         else:
             self.setDragMode(QGraphicsView.NoDrag)
+            self.viewport().unsetCursor()
 
     @property
     def brush_size(self):
@@ -200,13 +198,24 @@ class ImageViewer(QGraphicsView):
     def viewportEvent(self, event):
         return self.event_handler.handle_viewport_event(event)
 
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_Alt and self.current_tool == 'repair':
+            self.drawing_manager.update_cursor(sampling_color=True)
+        super().keyPressEvent(event)
+
+    def keyReleaseEvent(self, event):
+        if event.key() == Qt.Key.Key_Alt and self.current_tool == 'repair':
+            self.drawing_manager.update_cursor(sampling_color=False)
+        super().keyReleaseEvent(event)
+
     def set_br_er_size(self, size, scaled_size):
         if self.current_tool == 'brush':
             self.drawing_manager.set_brush_size(size, scaled_size)
-            self.setCursor(self.drawing_manager.brush_cursor)
+        elif self.current_tool == 'repair':
+            self.drawing_manager.set_brush_size(size, scaled_size)
         elif self.current_tool == 'eraser':
             self.drawing_manager.set_eraser_size(size, scaled_size)
-            self.setCursor(self.drawing_manager.eraser_cursor)
+        self.drawing_manager.update_cursor()
 
     def constrain_point(self, point: QPointF) -> QPointF:
         if self.webtoon_mode:
@@ -401,6 +410,8 @@ class ImageViewer(QGraphicsView):
             underline=properties.underline,
             direction=properties.direction,
         )
+        item.emotion = properties.emotion
+        item.font_manual = properties.font_manual
         
         # Apply width if specified
         if properties.width is not None:

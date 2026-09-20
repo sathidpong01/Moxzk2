@@ -57,6 +57,8 @@ class ClearBrushStrokesCommand(QUndoCommand, PathCommandBase):
         self.properties_list = []
         for item in self.scene.items():
             if isinstance(item, QGraphicsPathItem) and item != self.viewer.photo:
+                if item.data(1) == 'repair':
+                    continue
                 if self.scene_rects:
                     item_rect = item.mapRectToScene(item.boundingRect())
                     if not any(item_rect.intersects(rect) for rect in self.scene_rects):

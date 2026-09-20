@@ -1,5 +1,5 @@
 from PySide6.QtWidgets import QGraphicsTextItem, QGraphicsItem, \
-     QApplication, QWidget, QStyleOptionGraphicsItem
+     QApplication, QWidget, QStyleOptionGraphicsItem, QMenu
 from PySide6.QtGui import QFont, QCursor, QColor, \
      QTextCharFormat, QTextBlockFormat, QTextCursor, QPainter
 from PySide6.QtCore import Qt, QRectF, Signal, QPointF
@@ -43,6 +43,7 @@ class TextBlockItem(QGraphicsTextItem):
     item_deselected = Signal()
     text_highlighted = Signal(dict)
     change_undo = Signal(TextBlockState, TextBlockState)
+    retranslate_requested = Signal(object)
     
     def __init__(self, 
              text = "", 
@@ -50,7 +51,7 @@ class TextBlockItem(QGraphicsTextItem):
              font_size = 20, 
              render_color = QColor(0, 0, 0), 
              alignment = Qt.AlignmentFlag.AlignCenter, 
-             line_spacing = 1.2, 
+             line_spacing = 1.0,
              outline_color = QColor(255, 255, 255), 
              outline_width = 1,
              bold=False, 
@@ -70,6 +71,8 @@ class TextBlockItem(QGraphicsTextItem):
         self.font_size = font_size
         self.alignment = alignment
         self.line_spacing = line_spacing
+        self.emotion = "normal"
+        self.font_manual = False
         self.direction = direction
 
         self.layout = None
@@ -303,6 +306,9 @@ class TextBlockItem(QGraphicsTextItem):
 
     def set_line_spacing(self, spacing):
         self.line_spacing = spacing
+        if self.vertical and self.layout:
+            self.layout.set_line_spacing(spacing)
+            return
         doc = self.document()
         cursor = QTextCursor(doc)
         cursor.select(QTextCursor.SelectionType.Document)
@@ -657,9 +663,20 @@ class TextBlockItem(QGraphicsTextItem):
         super().mouseReleaseEvent(event)
 
     def contextMenuEvent(self, event):
-        super().contextMenuEvent(event)
         if self.editing_mode:
+            super().contextMenuEvent(event)
             self.enter_editing_mode()
+            return
+
+        menu = QMenu()
+        retranslate = menu.addAction(self.tr("Retranslate"))
+        selected = menu.exec(event.screenPos())
+        if selected is retranslate:
+            self.setSelected(True)
+            self.selected = True
+            self.item_selected.emit(self)
+            self.retranslate_requested.emit(self)
+        event.accept()
     
     def handleDeselection(self):
         if self.selected:

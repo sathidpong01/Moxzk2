@@ -23,6 +23,16 @@ class BatchReportController:
 
     def refresh_button_state(self):
         self.main.batch_report_button.setEnabled(self._latest_batch_report is not None)
+        retryable = self._get_retryable_skipped_paths(self._latest_batch_report)
+        retry_button = getattr(self.main, "retry_failed_button", None)
+        if retry_button is not None:
+            retry_button.setEnabled(
+                bool(retryable) and not getattr(self.main, "_batch_active", False)
+            )
+            base_text = retry_button.property("base_text") or "Retry Failed"
+            retry_button.setText(
+                f"{base_text} ({len(retryable)})" if retryable else base_text
+            )
 
     def clear_latest_batch_report(self):
         self._latest_batch_report = None
@@ -102,8 +112,6 @@ class BatchReportController:
         lowered = summary.lower()
         if self._is_content_flagged_error_text(summary):
             return self.main.tr("The AI provider flagged this content")
-        if "insufficient credit" in lowered:
-            return self.main.tr("Insufficient credits")
         if "timed out" in lowered or "timeout" in lowered:
             return self.main.tr("Request timed out")
         if (
@@ -139,6 +147,7 @@ class BatchReportController:
             "jsondecodeerror" in lowered
             or "empty json" in lowered
             or "expecting value" in lowered
+            or "invalid translation response" in lowered
         ):
             return self.main.tr("Invalid translation response")
         return self.main.tr("Unexpected tool error")
@@ -155,8 +164,6 @@ class BatchReportController:
             ).lower():
                 return self.main.tr("Try another translator")
             return self.main.tr("Try another tool")
-        if "insufficient credit" in lowered:
-            return self.main.tr("Buy more credits")
         if "timed out" in lowered or "timeout" in lowered:
             return self.main.tr("Try again")
         if (
@@ -192,6 +199,7 @@ class BatchReportController:
             "jsondecodeerror" in lowered
             or "empty json" in lowered
             or "expecting value" in lowered
+            or "invalid translation response" in lowered
         ):
             return self.main.tr("Try again")
 

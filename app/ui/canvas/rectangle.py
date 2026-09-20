@@ -26,6 +26,7 @@ class RectSignals(QObject):
     change_undo = Signal(RectState, RectState)
     ocr_block = Signal()
     translate_block = Signal()
+    retranslate_block = Signal()
 
 class MoveableRectItem(QGraphicsRectItem):
     def __init__(self, rect=None, parent=None):
@@ -79,9 +80,11 @@ class MoveableRectItem(QGraphicsRectItem):
             menu = MMenu(parent=view)
             ocr = menu.addAction(view.tr('OCR'))
             translate = menu.addAction(view.tr('Translate'))
+            retranslate = menu.addAction(view.tr('Retranslate'))
 
             ocr.triggered.connect(self.signals.ocr_block.emit)
             translate.triggered.connect(self.signals.translate_block.emit)
+            retranslate.triggered.connect(self.signals.retranslate_block.emit)
 
             menu.exec_(global_pos)
 
