@@ -11,13 +11,46 @@ if TYPE_CHECKING:
     from controller import Moxzk
 
 
-class ShortcutController:
+class ShortcutController(QtCore.QObject):
     SETTINGS_GROUP = "shortcuts"
 
     def __init__(self, main: "Moxzk"):
+        super().__init__(main)
         self.main = main
         self._shortcuts: dict[str, QtGui.QShortcut] = {}
         self._register_shortcuts()
+        QtWidgets.QApplication.instance().installEventFilter(self)
+
+    def eventFilter(self, watched: QtCore.QObject, event: QtCore.QEvent) -> bool:
+        viewer = self.main.image_viewer
+        if event.type() == QtCore.QEvent.Type.WindowDeactivate and watched is self.main:
+            viewer.end_temporary_pan()
+            return False
+
+        if event.type() not in (QtCore.QEvent.Type.KeyPress, QtCore.QEvent.Type.KeyRelease):
+            return False
+        if event.key() != QtCore.Qt.Key.Key_Space:
+            return False
+        if event.type() == QtCore.QEvent.Type.KeyRelease:
+            if not viewer._space_pan_active:
+                return False
+            if not event.isAutoRepeat():
+                viewer.end_temporary_pan()
+            return True
+
+        focus_widget = QtWidgets.QApplication.focusWidget()
+        focus_item = viewer._scene.focusItem()
+        if (
+            not self._workspace_is_active()
+            or not viewer.hasPhoto()
+            or focus_widget is None
+            or focus_widget.window() is not self.main
+            or self._is_text_input_focused()
+            or (getattr(focus_item, "editing_mode", False))
+        ):
+            return False
+        viewer.begin_temporary_pan()
+        return True
 
     def _register_shortcuts(self) -> None:
         for definition in get_shortcut_definitions():

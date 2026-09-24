@@ -62,7 +62,6 @@ class ToolStateMixin:
         if not tool_name:
             for button in self.tool_buttons.values():
                 button.setChecked(False)
-            self.image_viewer.setDragMode(QtWidgets.QGraphicsView.DragMode.NoDrag)
 
     def set_brush_eraser_size(self, size: int):
         try:

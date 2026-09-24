@@ -63,6 +63,8 @@ class ImageViewer(QGraphicsView):
         self.empty = True
         self.zoom = 0
         self.current_tool = None
+        self._space_pan_active = False
+        self._space_pan_previous_tool = None
         self.panning = False
         self.pan_start_pos = None
         self.last_pan_pos = QtCore.QPoint()
@@ -158,6 +160,12 @@ class ImageViewer(QGraphicsView):
                 self.centerOn(rect.center())
 
     def set_tool(self, tool: str):
+        if self._space_pan_active:
+            # A toolbar change made while Space is down becomes the tool to
+            # return to when the temporary pan ends.
+            self._space_pan_previous_tool = tool
+            self.viewport().setCursor(Qt.CursorShape.OpenHandCursor)
+            return
         self.current_tool = tool
         self.setInteractive(tool not in {'brush', 'eraser', 'repair'})
         if tool == 'pan':
@@ -208,14 +216,46 @@ class ImageViewer(QGraphicsView):
         return self.event_handler.handle_viewport_event(event)
 
     def keyPressEvent(self, event):
+        focus_item = self._scene.focusItem()
+        if event.key() == Qt.Key.Key_Space and not (
+            isinstance(focus_item, TextBlockItem) and focus_item.editing_mode
+        ):
+            self.begin_temporary_pan()
+            event.accept()
+            return
         if event.key() == Qt.Key.Key_Alt and self.current_tool == 'repair':
             self.drawing_manager.update_cursor(sampling_color=True)
         super().keyPressEvent(event)
 
     def keyReleaseEvent(self, event):
+        if event.key() == Qt.Key.Key_Space and self._space_pan_active:
+            if not event.isAutoRepeat():
+                self.end_temporary_pan()
+            event.accept()
+            return
         if event.key() == Qt.Key.Key_Alt and self.current_tool == 'repair':
             self.drawing_manager.update_cursor(sampling_color=False)
         super().keyReleaseEvent(event)
+
+    def focusOutEvent(self, event):
+        self.end_temporary_pan()
+        super().focusOutEvent(event)
+
+    def begin_temporary_pan(self):
+        if self._space_pan_active:
+            return
+        self._space_pan_previous_tool = self.current_tool
+        self.set_tool('pan')
+        self._space_pan_active = True
+
+    def end_temporary_pan(self):
+        if not self._space_pan_active:
+            return
+        previous_tool = self._space_pan_previous_tool
+        self._space_pan_active = False
+        self._space_pan_previous_tool = None
+        self.panning = False
+        self.set_tool(previous_tool)
 
     def set_br_er_size(self, size, scaled_size):
         if self.current_tool == 'brush':
@@ -380,6 +420,11 @@ class ImageViewer(QGraphicsView):
         if pixmap and not pixmap.isNull():
             self.empty = False
             self.photo.setPixmap(pixmap)
+            # The regular-page drag handlers constrain items to the scene's
+            # rectangle. QGraphicsView.setSceneRect (used when restoring the
+            # saved view) does not set QGraphicsScene.sceneRect, so keep the
+            # scene bounds tied to the displayed image as well.
+            self._scene.setSceneRect(self.photo.boundingRect())
             if fit:
                 self.fitInView()
         else:

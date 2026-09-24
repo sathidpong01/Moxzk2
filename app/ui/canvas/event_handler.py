@@ -30,6 +30,10 @@ class EventHandler:
             self._press_handle_pan(event)
             return
 
+        if self.viewer.current_tool == 'pan' and event.button() == Qt.LeftButton:
+            self._press_handle_pan(event)
+            return
+
         # Drawing tools own the canvas while active. Text boxes and their resize
         # handles must not steal either the click or the cursor from them.
         if self.viewer.current_tool in {'brush', 'eraser', 'repair'}:
@@ -121,6 +125,10 @@ class EventHandler:
     
     def handle_mouse_move(self, event: QtGui.QMouseEvent):
         scene_pos = self.viewer.mapToScene(event.position().toPoint())
+        if self.viewer.current_tool == 'pan':
+            if self.viewer.panning:
+                self._move_handle_pan(event)
+            return
         if self.viewer.current_tool in {'brush', 'eraser', 'repair'}:
             sampling = (
                 self.viewer.current_tool == 'repair'
@@ -160,6 +168,9 @@ class EventHandler:
         self.last_scene_pos = scene_pos
 
     def handle_mouse_release(self, event: QtGui.QMouseEvent):
+        if self.viewer.current_tool == 'pan' and event.button() == Qt.LeftButton:
+            self._release_handle_pan()
+            return
         if self.viewer.current_tool in {'brush', 'eraser', 'repair'}:
             if event.button() == Qt.MiddleButton:
                 self._release_handle_pan()
@@ -494,7 +505,8 @@ class EventHandler:
 
     def _release_handle_pan(self):
         self.viewer.panning = False
-        self.viewer.viewport().setCursor(Qt.CursorShape.ArrowCursor)
+        cursor = Qt.CursorShape.OpenHandCursor if self.viewer.current_tool == 'pan' else Qt.CursorShape.ArrowCursor
+        self.viewer.viewport().setCursor(cursor)
 
     def _release_handle_box_creation(self):
         if self.viewer.current_rect and self.viewer.current_rect.rect().width() > 0 and self.viewer.current_rect.rect().height() > 0:
