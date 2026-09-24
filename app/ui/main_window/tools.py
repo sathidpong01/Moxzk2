@@ -47,6 +47,8 @@ class ToolStateMixin:
         self.brush_eraser_slider.blockSignals(True)
         self.brush_eraser_slider.setValue(size)
         self.brush_eraser_slider.blockSignals(False)
+        if hasattr(self, "brush_size_label"):
+            self.brush_size_label.setText(f"{size} px")
 
     def set_tool(self, tool_name: str):
         self.image_viewer.unsetCursor()

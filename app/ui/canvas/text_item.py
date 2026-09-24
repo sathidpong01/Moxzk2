@@ -113,6 +113,10 @@ class TextBlockItem(QGraphicsTextItem):
         # Set the initial text direction
         self._apply_text_direction()
 
+    def setSelected(self, selected: bool):
+        super().setSelected(selected)
+        self.selected = bool(selected)
+
     def set_vertical(self, vertical: bool):
         doc = self.document()
         is_already_vertical = isinstance(doc.documentLayout(), VerticalTextDocumentLayout)

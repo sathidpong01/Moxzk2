@@ -213,7 +213,11 @@ def ensure_lazy_blob_materialized(path: str) -> bool:
         try:
             with open(temp_path, "wb") as fh:
                 fh.write(row[0])
-            os.replace(temp_path, abs_path)
+            try:
+                os.replace(temp_path, abs_path)
+            except PermissionError:
+                if not (os.path.isfile(abs_path) and os.path.getsize(abs_path) > 0):
+                    raise
         finally:
             if os.path.exists(temp_path):
                 try:

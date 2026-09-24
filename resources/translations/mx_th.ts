@@ -2051,9 +2051,44 @@ back on the Image (for further editing)</source>
             <translation>ตัววาดกล่อง</translation>
         </message>
         <message>
-            <location filename="../../app/ui/main_window/builders/workspace.py" line="358" />
             <source>Inpainting</source>
             <translation>การเติมแต่งภาพ</translation>
+        </message>
+        <message>
+            <source>Text &amp; Translation</source>
+            <translation>ข้อความ &amp; แปลภาษา</translation>
+        </message>
+        <message>
+            <source>Typography</source>
+            <translation>รูปแบบตัวอักษร</translation>
+        </message>
+        <message>
+            <source>Resize boxes:</source>
+            <translation>ปรับขนาดกล่อง:</translation>
+        </message>
+        <message>
+            <source>Brush size:</source>
+            <translation>ขนาดหัวแปรง:</translation>
+        </message>
+        <message>
+            <source>Line spacing:</source>
+            <translation>ระยะบรรทัด:</translation>
+        </message>
+        <message>
+            <source>Clear</source>
+            <translation>ล้างมาร์ก</translation>
+        </message>
+        <message>
+            <source>Source text (OCR)</source>
+            <translation>ข้อความต้นฉบับ (OCR)</translation>
+        </message>
+        <message>
+            <source>Translation</source>
+            <translation>คำแปล</translation>
+        </message>
+        <message>
+            <source>Add new text box</source>
+            <translation>เพิ่มกล่องข้อความใหม่</translation>
         </message>
     </context>
     <context>

@@ -200,6 +200,39 @@ QTreeWidget#searchResults::item:selected {
     color: @title_color;
     background-color: @background_selected_color;
 }
+QFrame#toolsCard {
+    background-color: @background_in_color;
+    border: 1px solid @panel_border_color;
+    border-radius: @border_radius_base@unit;
+}
+QLabel#toolsCardTitle {
+    color: @title_color;
+    font-size: @font_size_base@font_unit;
+    font-weight: 600;
+    background: transparent;
+}
+QLabel#toolsSubLabel {
+    color: @secondary_text_color;
+    font-size: @font_size_small@font_unit;
+    background: transparent;
+}
+QLabel#brushSizeBadge {
+    color: @primary_text_color;
+    background-color: @background_out_color;
+    border: 1px solid @border_color;
+    border-radius: @border_radius_small@unit;
+    padding: 2px 4px;
+    font-size: @font_size_small@font_unit;
+    font-weight: 600;
+}
+QLabel#emotionStatusBadge {
+    color: @secondary_text_color;
+    background-color: @background_out_color;
+    border: 1px solid @border_color;
+    border-radius: @border_radius_small@unit;
+    padding: 2px 6px;
+    font-size: @font_size_small@font_unit;
+}
 QTabWidget#workspaceRightTabs::pane {
     border: 1px solid @panel_border_color;
     border-radius: @border_radius_large@unit;
@@ -1458,16 +1491,16 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
 }
 
 QSplitter::handle {
-    background-color: @border_color;
-    image: url(@icon_splitter)
+    background-color: transparent;
+    border: none;
 }
 
 QSplitter::handle:horizontal {
-    width: 2px;
+    width: 4px;
 }
 
 QSplitter::handle:vertical {
-    height: 2px;
+    height: 4px;
 }
 MMenuTabWidget QWidget#bar_widget{
     background: @background_out_color;

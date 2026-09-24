@@ -596,11 +596,9 @@ class ImageViewer(QGraphicsView):
                 })
             
         text_items_state = []
-        for item in self._scene.items():
-            if isinstance(item, TextBlockItem):
-                # Use TextItemProperties for consistent serialization
-                text_props = TextItemProperties.from_text_item(item)
-                text_items_state.append(text_props.to_dict())
+        for item in self.text_items:  # insertion order matches load order; avoids Z-inversion from _scene.items()
+            text_props = TextItemProperties.from_text_item(item)
+            text_items_state.append(text_props.to_dict())
 
         return {
             'rectangles': rectangles_state,

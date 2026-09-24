@@ -263,7 +263,7 @@ class MTheme(object):
     def _init_font(self):
         # font
         self.font_family = (
-            'BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",'
+            'BlinkMacSystemFont,"Segoe UI","Leelawadee UI",Tahoma,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",'
             '"Helvetica Neue",Helvetica,Arial,sans-serif'
         )
         self.font_size_base = 9
