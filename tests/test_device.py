@@ -35,6 +35,7 @@ class OnnxProviderTests(unittest.TestCase):
             patch.object(device.ctypes, "WinDLL", side_effect=load_provider),
             patch.object(device, "_cuda_device_available", return_value=True),
             patch.object(device, "_nvidia_dlls_preloaded", False),
+            patch.object(gpu_runtime, "installed_runtime_dir", return_value=None),
         ):
             self.assertEqual(device._usable_onnx_providers()[0], "CUDAExecutionProvider")
 
