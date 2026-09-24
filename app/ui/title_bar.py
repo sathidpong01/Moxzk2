@@ -425,19 +425,27 @@ class _ProjectDetailsPopup(QtWidgets.QFrame):
         self._fg = QtGui.QColor(fg)
         is_light_theme = self._fg.lightness() < 128
         if is_light_theme:
+            control_radius = 10
             panel_bg = "#ffffff"
             input_bg = "#ffffff"
             border = "rgba(0,0,0,28)"
             border_color = QtGui.QColor(0, 0, 0, 28)
             muted = "#5f6368"
             browse_bg = "#f5f6f7"
+            accent = "#1677ff"
+            accent_hover = "#2a85ff"
+            selection = "rgba(24, 144, 255, 90)"
         else:
-            panel_bg = "#313131"
-            input_bg = "#262626"
-            border = "rgba(255,255,255,34)"
-            border_color = QtGui.QColor(255, 255, 255, 34)
-            muted = "#b7b7b7"
-            browse_bg = "#3a3a3a"
+            control_radius = dayu_theme.border_radius_base
+            panel_bg = dayu_theme.background_out_color
+            input_bg = dayu_theme.background_in_color
+            border = dayu_theme.border_color
+            border_color = QtGui.QColor(border)
+            muted = dayu_theme.secondary_text_color
+            browse_bg = dayu_theme.hover_color
+            accent = dayu_theme.primary_color
+            accent_hover = dayu_theme.primary_5
+            selection = dayu_theme.primary_color
 
         self._bg = QtGui.QColor(panel_bg)
         self._border = border_color
@@ -464,38 +472,38 @@ class _ProjectDetailsPopup(QtWidgets.QFrame):
             QLineEdit#projectPopupLineEdit {{
                 min-height: 34px;
                 padding: 0 10px;
-                border-radius: 10px;
+                border-radius: {control_radius}px;
                 border: 1px solid {border};
                 background: {input_bg};
                 color: {fg};
-                selection-background-color: rgba(24, 144, 255, 90);
+                selection-background-color: {selection};
             }}
             QLineEdit#projectPopupLineEdit:focus {{
-                border: 1px solid #1677ff;
+                border: 1px solid {accent};
             }}
             QPushButton#projectPopupBrowseButton {{
                 min-height: 34px;
                 padding: 0 12px;
-                border-radius: 10px;
+                border-radius: {control_radius}px;
                 border: 1px solid {border};
                 background: {browse_bg};
                 color: {fg};
             }}
             QPushButton#projectPopupBrowseButton:hover {{
-                border: 1px solid #1677ff;
+                border: 1px solid {accent};
             }}
             QPushButton#projectPopupApplyButton {{
                 min-width: 88px;
                 min-height: 34px;
                 padding: 0 12px;
                 border: none;
-                border-radius: 10px;
-                background: #1677ff;
+                border-radius: {control_radius}px;
+                background: {accent};
                 color: white;
                 font-weight: 600;
             }}
             QPushButton#projectPopupApplyButton:hover {{
-                background: #2a85ff;
+                background: {accent_hover};
             }}
         """)
         self.update()
@@ -841,7 +849,7 @@ class CustomTitleBar(QtWidgets.QWidget):
         switch_height = int(getattr(dayu_theme, "switch_height_small", 14))
         # Keep the unchecked switch visible against both light and dark bars.
         if fg_color.lightness() >= 128:
-            switch_off_bg = "#6a6a6a"
+            switch_off_bg = dayu_theme.border_color
             switch_off_border = "rgba(255,255,255,45)"
         else:
             switch_off_bg = "#d0d0d0"
@@ -896,7 +904,7 @@ class CustomTitleBar(QtWidgets.QWidget):
                 border: 1px solid {switch_off_border};
             }}
             MSwitch#titleBarAutosaveSwitch::indicator:checked {{
-                background-color: #1890ff;
+                background-color: {dayu_theme.primary_color if fg_color.lightness() >= 128 else '#1890ff'};
             }}
             MToolButton,
             MToolButton:hover,

@@ -51,7 +51,7 @@ class FontSettingsIntegrationTests(unittest.TestCase):
         main.settings_page.ui.max_font_spinbox.value.return_value = 40
         main.block_font_color_button.property.return_value = "#000000"
         main.outline_font_color_button.property.return_value = "#ffffff"
-        main.outline_width_dropdown.currentText.return_value = "1.0"
+        main.outline_width_dropdown.value.return_value = 1.0
         main.line_spacing_spinbox.value.return_value = 1.0
         settings = TextController.render_settings(SimpleNamespace(main=main))
         self.assertEqual(settings.font_family, "Default font")

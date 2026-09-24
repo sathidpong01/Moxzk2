@@ -1,3 +1,5 @@
+from app.ui.canvas.stroke_data import StrokeData, StrokeKind
+from app.ui.canvas.stroke_rasterizer import StrokeRasterizer
 import numpy as np
 from typing import List, Dict
 
@@ -415,100 +417,34 @@ class DrawingManager:
 
         # Handle webtoon mode vs regular mode for getting dimensions
         is_webtoon_mode = self.viewer.webtoon_mode
+        offset = None
         if is_webtoon_mode:
-            # In webtoon mode, use visible area dimensions
             visible_image, mappings = self.viewer.get_visible_area_image()
-            if visible_image is None:
+            if visible_image is None or not mappings:
                 return None
             height, width = visible_image.shape[:2]
+            visible_scene_top = mappings[0].get('scene_y_start', 0)
+            offset = QPointF(0, -visible_scene_top)
         else:
-            # Regular mode - use photo dimensions
             image_rect = self.viewer.photo.boundingRect()
             width, height = int(image_rect.width()), int(image_rect.height())
-        
-        # Ensure we have valid dimensions
-        if width <= 0 or height <= 0:
-            return None
-        
-        human_qimg = QImage(width, height, QImage.Format_Grayscale8)
-        gen_qimg = QImage(width, height, QImage.Format_Grayscale8)
-        human_qimg.fill(0)
-        gen_qimg.fill(0)
 
-        human_painter, gen_painter = QPainter(human_qimg), QPainter(gen_qimg)
-        
-        # Get transformation values for debug logging
-        visible_scene_top = 0
-        visible_scene_left = 0
-        
-        # Set up coordinate transformation for webtoon mode
-        if is_webtoon_mode:
-            
-            # Don't use viewport bounds - use the actual visible area bounds from the mappings
-            visible_image, mappings = self.viewer.get_visible_area_image()
-            if mappings:
-                # Get the top-left corner of the visible area in scene coordinates
-                # Use scene_y_start which is the actual scene coordinate where the visible area starts
-                visible_scene_top = mappings[0]['scene_y_start']
-                visible_scene_left = 0  # Assuming webtoon width starts at 0
-                
-                # Transform from scene coordinates to visible area image coordinates
-                human_painter.translate(-visible_scene_left, -visible_scene_top)
-                gen_painter.translate(-visible_scene_left, -visible_scene_top)
-            else:
-                # Fallback: no transformation if no mappings
-                print(f"[DEBUG] No mappings available, using direct scene coordinates")
-        
-        human_pen = QPen(QColor(255, 255, 255), self.brush_size)
-        # Generated segmentation paths already encode the dilated automatic
-        # mask.  Rasterize their fill only: adding an outline and dilating it
-        # again makes manual Clean cover substantially more than Automatic.
-        gen_pen = QPen(Qt.PenStyle.NoPen)
-        human_painter.setPen(human_pen)
-        gen_painter.setPen(gen_pen)
-        brush = QBrush(QColor(255, 255, 255))
-        human_painter.setBrush(brush)
-        gen_painter.setBrush(brush)
+        strokes = StrokeRasterizer.extract_strokes_from_scene(
+            self._scene, exclude_item=getattr(self.viewer, 'photo', None)
+        )
+        return StrokeRasterizer.rasterize_mask(
+            strokes=strokes,
+            width=width,
+            height=height,
+            brush_size=self.brush_size,
+            offset=offset,
+        )
 
-        for item in self._scene.items():
-            if isinstance(item, QGraphicsPathItem) and item != self.viewer.photo:
-                if self.is_repair_item(item):
-                    continue
-                painter = gen_painter if QColor(item.brush().color().name(QColor.HexArgb)) == "#80ff0000" else human_painter
-                # Get the path bounding rect to see where the stroke is
-                item_pos = item.pos()
-                # Draw the path - the painter already has the transformation applied
-                # We need to draw at the item position + path coordinates
-                painter.save()
-                painter.translate(item_pos)
-                painter.drawPath(item.path())
-                painter.restore()
-        
-        human_painter.end()
-        gen_painter.end()
-        
-        def qimage_to_np(qimg):
-            # Check for valid dimensions
-            if qimg.width() <= 0 or qimg.height() <= 0:
-                return np.zeros((max(1, qimg.height()), max(1, qimg.width())), dtype=np.uint8)
-            
-            ptr = qimg.constBits()
-            arr = np.array(ptr).reshape(qimg.height(), qimg.bytesPerLine())
-            return arr[:, :qimg.width()]
-            
-        human_mask = qimage_to_np(human_qimg)
-        gen_mask = qimage_to_np(gen_qimg)
-
-        # Human brush strokes are intentionally expanded for forgiving manual
-        # cleanup.  Generated segmentation paths must retain their original
-        # automatic-mask geometry.
-        # A one-pixel halo catches antialiased edges without making the actual
-        # cleanup area noticeably wider than the brush the user painted.
-        human_mask = imk.dilate(human_mask, np.ones((3, 3), np.uint8), iterations=1)
-
-        # Combine masks (bitwise_or equivalent)
-        final_mask = np.where((human_mask > 0) | (gen_mask > 0), 255, 0).astype(np.uint8)
-        return final_mask
+    def rasterize_repair_layer(self, width: int, height: int) -> np.ndarray:
+        strokes = StrokeRasterizer.extract_strokes_from_scene(
+            self._scene, exclude_item=getattr(self.viewer, 'photo', None)
+        )
+        return StrokeRasterizer.rasterize_repair(strokes, width, height)
     
     def draw_segmentation_lines(self, text_bbox, image=None, stroke=None):
         if stroke is None:

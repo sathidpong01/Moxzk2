@@ -11,6 +11,7 @@ from app.ui.dayu_widgets.divider import MDivider
 from app.ui.dayu_widgets.theme import MTheme
 from app.ui.list_view import PageListView
 from app.ui.settings.settings_page import SettingsPage
+from app.ui.settings.settings_dialog import SettingsDialog
 from app.ui.startup_home import StartupHomeScreen
 from app.ui.title_bar import CustomTitleBar, RESIZE_MARGIN
 from modules.utils.language_utils import register_target_language
@@ -91,6 +92,8 @@ class MoxzkUI(
         self._workspace_initialized = False
         self.tool_buttons = {}
         self.page_list = PageListView()
+        self.page_list.setObjectName("workspacePageList")
+        self.page_list.viewport().setObjectName("workspacePageListViewport")
 
         self.webtoon_mode = False
 
@@ -136,19 +139,8 @@ class MoxzkUI(
         }
 
         self._init_ui()
+        self.settings_dialog = SettingsDialog(self.settings_page, self)
         self._apply_catalog(self.settings_page.catalog.load())
-        self._settings_resize_preview = QtWidgets.QLabel(self._center_stack)
-        self._settings_resize_preview.setAttribute(
-            QtCore.Qt.WidgetAttribute.WA_TransparentForMouseEvents, True
-        )
-        self._settings_resize_preview.setScaledContents(True)
-        self._settings_resize_preview.setStyleSheet("background-color: #323232;")
-        self._settings_resize_preview.hide()
-        self._settings_resize_active = False
-        self._settings_resize_settle_timer = QtCore.QTimer(self)
-        self._settings_resize_settle_timer.setSingleShot(True)
-        self._settings_resize_settle_timer.setInterval(120)
-        self._settings_resize_settle_timer.timeout.connect(self._finish_settings_resize_preview)
 
     def _init_ui(self):
         outer_widget = QtWidgets.QWidget(self)
@@ -170,7 +162,15 @@ class MoxzkUI(
         self.setCentralWidget(outer_widget)
 
         nav_rail_layout = self._create_nav_rail()
-        self.main_layout.addLayout(nav_rail_layout)
+        nav_rail = QtWidgets.QWidget()
+        nav_rail.setObjectName("navRail")
+        nav_rail.setAttribute(QtCore.Qt.WidgetAttribute.WA_StyledBackground, True)
+        nav_rail.setLayout(nav_rail_layout)
+        nav_rail.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Fixed,
+            QtWidgets.QSizePolicy.Policy.Expanding,
+        )
+        self.main_layout.addWidget(nav_rail)
         self.main_layout.addWidget(MDivider(orientation=QtCore.Qt.Vertical))
 
         self.main_content_widget = self._create_main_content()
@@ -180,12 +180,16 @@ class MoxzkUI(
         self.startup_home = StartupHomeScreen()
         self._center_stack.addWidget(self.startup_home)
         self._center_stack.addWidget(self.main_content_widget)
-        self._center_stack.addWidget(self.settings_page)
 
         self._center_stack.setCurrentWidget(self.startup_home)
         self._set_document_tools_visible(False)
 
         self.main_layout.addWidget(self._center_stack)
+
+        self._settings_scrim = QtWidgets.QWidget(outer_widget)
+        self._settings_scrim.setStyleSheet("background-color: rgba(0, 0, 0, 90);")
+        self._settings_scrim.setAttribute(QtCore.Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self._settings_scrim.hide()
 
     def _apply_catalog(self, catalog: dict) -> None:
         """Catalog labels are native names; values remain canonical English."""
@@ -241,7 +245,6 @@ class MoxzkUI(
                 button.setChecked(checked)
 
     def show_home_screen(self) -> None:
-        self._finish_settings_resize_preview()
         self._set_document_tools_visible(False)
         self._center_stack.setCurrentWidget(self.startup_home)
         self._set_active_nav_button("startup")
@@ -253,61 +256,35 @@ class MoxzkUI(
         self.show_home_screen()
 
     def show_settings_page(self):
-        if not self.settings_page:
-            self.settings_page = SettingsPage(self)
-        self._finish_settings_resize_preview()
-        self._center_stack.setCurrentWidget(self.settings_page)
+        dialog = self.settings_dialog
+        if dialog.isVisible():
+            dialog.raise_()
+            dialog.activateWindow()
+            return
+        screen = self.screen().availableGeometry()
+        dialog.resize(
+            min(1040, max(700, self.width() - 100), screen.width() - 40),
+            min(760, max(480, self.height() - 100), screen.height() - 40),
+        )
+        dialog.move(self.mapToGlobal(self.rect().center()) - QtCore.QPoint(dialog.width() // 2, dialog.height() // 2))
+        self._settings_scrim.setGeometry(self.centralWidget().rect())
+        self._settings_scrim.show()
+        self._settings_scrim.raise_()
         self._set_active_nav_button("settings")
+        try:
+            dialog.exec()
+        finally:
+            self._settings_scrim.hide()
+            active = "home" if self._center_stack.currentWidget() is self.main_content_widget else "startup"
+            self._set_active_nav_button(active)
+            self.settings_page.save_settings()
 
     def show_main_page(self):
-        self._finish_settings_resize_preview()
         if self.settings_page:
             self._workspace_initialized = True
             self._set_document_tools_visible(True)
             self._center_stack.setCurrentWidget(self.main_content_widget)
             self._set_active_nav_button("home")
-
-    def resizeEvent(self, event: QtGui.QResizeEvent) -> None:  # type: ignore[override]
-        super().resizeEvent(event)
-        if sys.platform != "win32":
-            return
-        if not hasattr(self, "_center_stack") or self._center_stack.currentWidget() is not self.settings_page:
-            self._finish_settings_resize_preview()
-            return
-        old = event.oldSize()
-        new = event.size()
-        is_contracting = (
-            old.isValid() and
-            (new.width() < old.width() or new.height() < old.height())
-        )
-        if is_contracting:
-            self._start_settings_resize_preview()
-        else:
-            self._finish_settings_resize_preview()
-
-    def _start_settings_resize_preview(self) -> None:
-        if not self._settings_resize_active:
-            self.settings_page.setVisible(False)
-            self._settings_resize_active = True
-        # Refresh snapshot on every contraction tick to reduce "pinch" artifacts
-        # from stretching a stale pixmap during live resize.
-        self._settings_resize_preview.setPixmap(self.settings_page.grab())
-        self._settings_resize_preview.setGeometry(self.settings_page.geometry())
-        self._settings_resize_preview.show()
-        self._settings_resize_preview.raise_()
-        self._settings_resize_settle_timer.start()
-
-    def _finish_settings_resize_preview(self) -> None:
-        if self._settings_resize_settle_timer.isActive():
-            self._settings_resize_settle_timer.stop()
-        if self._settings_resize_active:
-            self._settings_resize_preview.hide()
-            self._settings_resize_preview.clear()
-            self.settings_page.setVisible(True)
-            self._settings_resize_active = False
-            if hasattr(self, "settings_page") and self.settings_page is not None:
-                self.settings_page.update()
-
 
     def changeEvent(self, event: QtCore.QEvent) -> None:  # type: ignore[override]
         super().changeEvent(event)
@@ -433,7 +410,11 @@ class MoxzkUI(
         if light:
             self.title_bar.apply_style(bg="#f0f0f0", fg="#1a1a1a", hover="rgba(0,0,0,25)")
         else:
-            self.title_bar.apply_style(bg="#2b2b2b", fg="#e8e8e8", hover="rgba(255,255,255,30)")
+            self.title_bar.apply_style(
+                bg=dayu_theme.title_bar_color,
+                fg=dayu_theme.title_color,
+                hover=dayu_theme.hover_color,
+            )
 
     def apply_theme(self, theme: str):
         if theme == self.settings_page.ui.tr("Light"):
@@ -441,11 +422,13 @@ class MoxzkUI(
             dayu_theme.set_theme("light")
             is_dark = False
         else:
-            dayu_theme.set_primary_color(MTheme.yellow)
+            dayu_theme.set_primary_color(MTheme.dark_accent)
             dayu_theme.set_theme("dark")
             is_dark = True
 
         dayu_theme.apply(self)
+        dayu_theme.apply(self.settings_dialog)
+        self.image_viewer.apply_theme(is_dark)
         self._style_right_tabs()
         self._apply_title_bar_style(theme)
 

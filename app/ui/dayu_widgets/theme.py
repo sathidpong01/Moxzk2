@@ -25,6 +25,7 @@ def get_theme_size():
         "border_radius_large": int(6 * scale_factor_x),
         "border_radius_base": int(4 * scale_factor_x),
         "border_radius_small": int(2 * scale_factor_x),
+        "border_radius_dialog": int(16 * scale_factor_x),
         "huge": int(48 * scale_factor_x),
         "large": int(40 * scale_factor_x),
         "medium": int(32 * scale_factor_x),
@@ -106,6 +107,8 @@ class QssTemplate(string.Template):
 
 
 class MTheme(object):
+    # Dark palette follows D:/Project/Moxzk/src/index.css (:root).
+    dark_accent = "#2563eb"
     blue = "#1890ff"
     purple = "#722ed1"
     cyan = "#13c2c2"
@@ -278,29 +281,54 @@ class MTheme(object):
             return get_theme_size().get(item, 0)
 
     def _dark(self):
-        self.title_color = "#ffffff"
-        self.primary_text_color = "#d9d9d9"
-        self.secondary_text_color = "#a6a6a6"
+        # Shared shape tokens for the settings dialog and the rest of the UI.
+        self.border_radius_large = 12
+        self.border_radius_base = 8
+        self.border_radius_small = 5
+        self.drag_border_radius = 12
+        self.title_color = "#f5f5f5"
+        self.primary_text_color = "#f5f5f5"
+        self.secondary_text_color = "#a3a3a3"
         self.disable_color = "#737373"
-        self.border_color = "#1e1e1e"
-        self.divider_color = "#262626"
-        self.header_color = "#0a0a0a"
-        self.icon_color = "#a6a6a6"
+        # Equivalent to --moxzk-border (8% white) over --moxzk-surface-2.
+        self.border_color = "#313131"
+        self.divider_color = "#313131"
+        self.panel_border_color = self.border_color
+        self.header_color = "#171717"
+        self.icon_color = "#a3a3a3"
 
-        self.background_color = "#323232"
-        self.background_selected_color = "#292929"
-        self.background_in_color = "#3a3a3a"
-        self.background_out_color = "#494949"
+        self.app_background_color = "#101010"
+        self.canvas_color = "#121212"
+        self.background_color = "#171717"
+        self.background_selected_color = "#262626"
+        self.background_in_color = "#262626"
+        self.background_out_color = "#1f1f1f"
+        self.sidebar_color = "#1f1f1f"
+        self.rail_color = "#262626"
+        self.title_bar_color = "#171717"
+        self.hover_color = "#262626"
+        self.tool_checked_background_color = self.background_selected_color
+        self.button_padding = "4px 10px"
+        self.disabled_button_border = "1px solid #313131"
+        self.disabled_button_background = self.background_out_color
+        self.placeholder_color = "#737373"
+        self.selection_color = self.primary_color
         self.mask_color = utils.fade_color(self.background_color, "90%")
-        self.toast_color = "#555555"
+        self.toast_color = "#262626"
 
     def _light(self):
+        sizes = get_theme_size()
+        self.border_radius_large = sizes["border_radius_large"]
+        self.border_radius_base = sizes["border_radius_base"]
+        self.border_radius_small = sizes["border_radius_small"]
+        self.drag_border_radius = sizes["drag_border_radius"]
         self.title_color = "#262626"
         self.primary_text_color = "#595959"
         self.secondary_text_color = "#8c8c8c"
         self.disable_color = "#e5e5e5"
         self.border_color = "#d9d9d9"
         self.divider_color = "#e8e8e8"
+        self.panel_border_color = "transparent"
         self.header_color = "#fafafa"
         self.icon_color = "#8c8c8c"
 
@@ -308,8 +336,19 @@ class MTheme(object):
         self.background_selected_color = "#bfbfbf"
         self.background_in_color = "#ffffff"
         self.background_out_color = "#eeeeee"
+        self.sidebar_color = self.background_color
+        self.rail_color = self.background_color
+        self.hover_color = "#eeeeee"
+        self.tool_checked_background_color = "transparent"
+        self.button_padding = "1% 10%"
+        self.disabled_button_border = "2px dashed #e5e5e5"
+        self.disabled_button_background = self.background_color
+        self.placeholder_color = "#8c8c8c"
         self.mask_color = utils.fade_color(self.background_color, "90%")
         self.toast_color = "#333333"
+        self.selection_color = "#3b82f6"
+        self.app_background_color = self.background_color
+        self.canvas_color = self.background_color
 
     def apply(self, widget):
         size_dict = get_theme_size()

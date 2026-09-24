@@ -1,202 +1,71 @@
 # Moxzk
 
-Moxzk is a private, Windows-focused derivative of Comic Translate. This branch targets English and Thai UI use and is not intended as a cross-platform public distribution.
+Moxzk is a personal Windows application for translating and editing comics, manga, and webtoons. It is based on [Comic Translate](https://github.com/ogkalu2/comic-translate), but its features and interface follow the owner's own workflow. The interface targets English and Thai. This repository is not a cross-platform public distribution of the upstream project.
 
-<img src="https://i.imgur.com/QUVK6mK.png">
+## Direction
 
-## Intro
-Many Automatic Manga Translators exist. Very few properly support comics of other kinds in other languages. 
-This project was created to utilize the ability of State of the Art (SOTA) Large Language Models (LLMs) like GPT and translate comics from all over the world. 
+There is no fixed feature roadmap. Features can be added, changed, or removed when the owner's workflow calls for it. [AGENTS.md](AGENTS.md) records the principles for making those changes; [CONTEXT.md](CONTEXT.md) records the core domain terminology used in the code.
 
-Currently, it supports translating comics from the following languages: English, Korean, Japanese, French, Simplified Chinese, Traditional Chinese, Russian, German, Dutch, Spanish and Italian. It can translate to the above mentioned and more. 
+## What it does
 
-- [The State of Machine Translation](#the-state-of-machine-translation)
-- [Preview](#comic-samples)
-- [Getting Started](#installation)
-    - [Installation](#installation)
-        - [From Source](#from-source)
-    - [Usage](#usage)
-        - [Tips](#tips)
+- Import images, PDFs, EPUBs, and comic book archives.
+- Detect text, run OCR, remove original lettering, translate, and render translated text on the page.
+- Use automatic processing or make corrections manually in the editor.
+- Save editable projects as `.mxpr` files and export finished pages or chapters.
+- Use local translation with Ollama or configured online services. Some OCR and translation options require separate models, credentials, or downloads.
 
-- [How it works](#how-it-works)
-    - [Text Detection](#text-detection)
-    - [OCR](#OCR)
-    - [Inpainting](#inpainting)
-    - [Translation](#translation)
-    - [Text Rendering](#text-rendering)
+## Install on Windows
 
-- [Acknowledgements](#acknowledgements)
+### Installer
 
-## The State of Machine Translation
-For a couple dozen languages, the best Machine Translator is not Google Translate, Papago or even DeepL, but a SOTA LLM like GPT-4, and by far. 
-This is very apparent for distant language pairs (Korean<->English, Japanese<->English etc) where other translators still often devolve into gibberish.
-Excerpt from "The Walking Practice"(보행 연습) by Dolki Min(돌기민)
-![Model](https://i.imgur.com/72jvLBa.png)
+Run an appropriate `release/Moxzk-Setup-<version>.exe` from this checkout. The installer includes the application and its Python runtime. OCR and inpainting models may download on first use. Ollama is installed separately if you choose local model translation. NVIDIA CUDA and cuDNN libraries are downloaded when you enable GPU in Settings > Tools on a compatible system.
 
-## Comic Samples
-GPT-4 as Translator.
-Note: Some of these also have Official English Translations
-
-[The Wretched of the High Seas](https://www.drakoo.fr/bd/drakoo/les_damnes_du_grand_large/les_damnes_du_grand_large_-_histoire_complete/9782382330128)
-
-<img src="https://i.imgur.com/75HwK4r.jpg" width="49%"> <img src="https://i.imgur.com/3oRt5fX.jpg" width="49%">
-
-[Journey to the West](https://ac.qq.com/Comic/comicInfo/id/541812)
-
-<img src="https://i.imgur.com/zk7yiKe.jpg" width="49%"> <img src="https://i.imgur.com/4ycSi8j.jpg" width="49%">
-
-[The Wormworld Saga](https://wormworldsaga.com/index.php)
-
-<img src="https://i.imgur.com/cVVGVXp.jpg" width="49%"> <img src="https://i.imgur.com/SSl81sb.jpg" width="49%">
-
-[Frieren: Beyond Journey's End](https://renta.papy.co.jp/renta/sc/frm/item/220775/title/742932/)
-
-<img src="https://i.imgur.com/ANGHVhG.png" width="49%"> <img src="https://i.imgur.com/9zSh1DW.png" width="49%">
-
-[Days of Sand](https://9ekunst.nl/2021/05/20/nieuw-album-van-aimee-de-jongh-is-benauwend-als-een-zandstorm/)
-
-<img src="https://i.imgur.com/m7PDiXN.jpg" width="49%"> <img src="https://i.imgur.com/eUwTGnn.jpg" width="49%">
-
-[Player (OH Hyeon-Jun)](https://comic.naver.com/webtoon/list?titleId=745876&page=1&sort=ASC&tab=fri)
-
-<img src="https://i.imgur.com/KGwiHJh.jpg" width="49%"> <img src="https://i.imgur.com/B8RMbRQ.jpg" width="49%">
-
-[Carbon & Silicon](https://www.amazon.com/Carbone-Silicium-French-Mathieu-Bablet-ebook/dp/B0C1LTGZ85/)
-
-<img src="https://i.imgur.com/h51XJx4.jpg" width="49%"> <img src="https://i.imgur.com/sLitjUY.jpg" width="49%">
-
-## Installation
-### Windows installer
-
-Run `release/Moxzk-Setup-2.0.1.exe` to install Moxzk for the current Windows user.
-The installer includes Python, Qt, application assets, and ONNX Runtime. NVIDIA
-CUDA and cuDNN libraries are downloaded only when you enable GPU in Settings >
-Tools on a compatible NVIDIA system (about 1.1 GB). They are verified and stored
-in the current user's app data for later launches. Ollama remains a separate
-installation for local model translation. OCR and inpainting models may be
-downloaded on first use; Windows OneOCR can be installed from Settings > Tools
-when Snipping Tool provides it.
-
-To rebuild the installer from this checkout, install PyInstaller in `.venv` and
-Inno Setup 6, then run:
+To build an installer, install PyInstaller in `.venv` and Inno Setup 6, then run:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\packaging\build.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\packaging\build.ps1 -Version 2.8.9
 ```
 
-The installer is created in `release/`. Build from the NVIDIA ONNX Runtime
-profile; the NVIDIA native libraries are excluded from the installer and fetched
-only when GPU use is enabled.
+The build script runs a bundle smoke check and places the installer in `release/`. Set `-Version` to the version being packaged.
 
-### From Source
-Moxzk is run directly from source on Windows.
+### From source
 
-Install Python 3.12. Tick "Add python.exe to PATH" during the setup.
-```bash
-https://www.python.org/downloads/
-```
-Install git
-```bash
-https://git-scm.com/
-```
-Install uv
-```
-https://docs.astral.sh/uv/getting-started/installation/
-```
+Install Python 3.12, Git, and [uv](https://docs.astral.sh/uv/getting-started/installation/). Then:
 
-Then, in the command line
 ```powershell
 git clone https://github.com/sathidpong01/Moxzk2 Moxzk
 cd Moxzk
 uv venv --python 3.12
 ```
-Install one runtime profile. On an NVIDIA GPU with a driver that supports CUDA 13, use:
+
+Install one runtime profile:
+
 ```powershell
-uv pip uninstall onnxruntime onnxruntime-gpu onnxruntime-directml
+# NVIDIA GPU
 uv pip install -r requirements-gpu.txt
-```
-For AMD graphics on Windows, use the DirectML profile:
-```powershell
-uv pip uninstall onnxruntime onnxruntime-gpu onnxruntime-directml
+
+# AMD GPU / DirectML
 uv pip install -r requirements-amd.txt
-```
-On a CPU-only machine, use:
-```powershell
-uv pip uninstall onnxruntime onnxruntime-gpu onnxruntime-directml
+
+# CPU only
 uv pip install -r requirements.txt
 ```
-The NVIDIA profile installs ONNX Runtime with matching CUDA and cuDNN libraries;
-the AMD profile uses DirectML and requires a compatible DirectX 12 graphics card.
-The app chooses a usable GPU by default and retries ONNX model initialization on
-CPU if the selected GPU provider fails. You can disable GPU use in Settings.
-Run the commands for your chosen profile again after `git pull`. Copy the source
-to a new machine and create a new `.venv` there; Python environments and GPU
-drivers are machine-specific.
 
-The original Comic Translate repository is configured as the `upstream` remote. Review upstream fixes before applying them because Moxzk intentionally differs from the original project:
+Run only the command for your chosen profile. If you switch profiles later, remove the other `onnxruntime` packages first. Run the selected install command again after updating the checkout.
 
-```bash
-git fetch upstream
-git log --oneline HEAD..upstream/main
-git cherry-pick <commit-hash>
-```
+Launch the app with:
 
-## Usage
-In the moxzk directory, run
 ```powershell
 .venv\Scripts\python.exe moxzk.py
 ```
-This will launch the GUI
 
-### Tips
-* CBR/RAR extraction requires WinRAR or 7-Zip. Add its installation folder (for example, `C:\Program Files\WinRAR`) to `PATH`. If no supported extraction tool is available, you may get the error:
-```bash
-raise RarCannotExec("Cannot find working tool")
-```
-In that case, follow the [Windows PATH instructions](https://www.windowsdigitals.com/add-folder-to-path-environment-variable-in-windows-11-10/).
+## Everyday use
 
-* Make sure the selected Font supports characters of the target language
-* v2.0 introduces a Manual Mode. When you run into issues with Automatic Mode (No text detected, Incorrect OCR, Insufficient Cleaning etc), you are now able to make corrections. Simply Undo the Image and toggle Manual Mode.
-* In Automatic Mode, Once an Image has been processed, it is loaded in the Viewer or stored to be loaded on switch so you can keep reading in the app as the other Images are being translated.
-* Ctrl + Mouse Wheel to Zoom otherwise Vertical Scrolling
-* The Usual Trackpad Gestures work for viewing the Image
-* Right, Left Keys to Navigate Between Images
+Import pages or an existing `.mxpr` project, select the processing options, and use Automatic mode to process pages. Use Manual mode to correct detection, OCR, cleaning, translation, or lettering. Save the project to keep editable work; export images or chapters when ready.
 
-## How it works
-### Speech Bubble Detection and Text Segmentation
-[bubble-and-text-detector](https://huggingface.co/ogkalu/comic-text-and-bubble-detector). RT-DETR-v2 model trained on 11k images of comics (Manga, Webtoons, Western).
-Algorithmic segmentation based on the boxes provided from the detection model.
+CBR/RAR extraction may require WinRAR or 7-Zip on `PATH`. For translated text, choose a font that includes the target language's glyphs. Use Ctrl + mouse wheel to zoom and the left and right arrow keys to move between pages.
 
-<img src="https://i.imgur.com/TlzVH3j.jpg" width="49%"> <img src="https://i.imgur.com/h18XrYT.jpg" width="49%"> 
-
-### OCR
-By Default:
-* [manga-ocr](https://github.com/kha-white/manga-ocr) for Japanese
-* [Pororo](https://github.com/yunwoong7/korean_ocr_using_pororo) for Korean 
-* [PPOCRv5](https://www.paddleocr.ai/main/en/version3.x/algorithm/PP-OCRv5/PP-OCRv5.html) for Everything Else
-
-Optional:
-
-These can be used for any of the supported languages.
-
-* Gemini 2.0 Flash
-* Microsoft Azure Vision
-
-### Inpainting
-To remove the segmented text
-* A [Manga/Anime finetuned](https://huggingface.co/dreMaz/AnimeMangaInpainting) [lama](https://github.com/advimman/lama) checkpoint. Implementation courtsey of [lama-cleaner](https://github.com/Sanster/lama-cleaner)
-* [AOT-GAN](https://arxiv.org/abs/2104.01431) based model by [zyddnys](https://github.com/zyddnys)
-
-<img src="https://i.imgur.com/cVVGVXp.jpg" width="49%"> <img src="https://i.imgur.com/bLkPyqG.jpg" width="49%">
-
-### Translation
-Currently, this supports using GPT-4.1, Claude-4.5, 
-Gemini-2.5.
-
-All LLMs are fed the entire page text to aid translations. 
-There is also the Option to provide the Image itself for further context. 
-
-### Project terminology and story memory
+## Project terminology and story memory
 
 In Settings > LLMs, **Project translation context** keeps terminology and story notes
 inside the `.mxpr` project. Add one glossary entry per line, for example
@@ -207,11 +76,21 @@ webtoon processing.
 
 **Summarize translated pages automatically** is optional. It makes one additional
 text-only LLM request per translated page and maintains an editable story memory
-for later pages. It is off by default. Clear automatic memory to rebuild it when
-retranslating earlier pages. Non-LLM translators ignore story memory and glossary.
+for later pages. It is off by default. Non-LLM translators ignore story memory
+and glossary.
 
-### Text Rendering
-Wrapped text in bounding boxes obtained from bubbles and text.
+To correct a mistaken character fact, enter the correction in **Story notes**.
+In the workspace's **Story context** tab, use **Rebuild memory** to summarize the
+saved translations again in page order. This makes one AI request per translated
+page and leaves page text unchanged. Select affected pages in the left page list
+and click **Retranslate selected pages** to update their translations; then rebuild
+memory once more so it reflects those corrections. A failed rebuild keeps the
+previous memory. The rebuilt summary follows Story notes when a saved translation
+contradicts them.
+
+## Text rendering
+
+Translated text is rendered inside the detected text areas.
 
 When automatic text fitting reaches the minimum font size and still cannot fit
 the text inside the detected area, the editor shows an orange exclamation mark
@@ -230,19 +109,16 @@ that box. Non-LLM translators and uncertain delivery use the normal preset, whic
 starts with the existing default font. A preset font without Thai glyphs falls back
 to the selected base font.
 
+## Ollama connections
+
 Direct Ollama Cloud offers the six model names shown in the account's Free usage
 credits list as suggestions. The list is still refreshed from the connected account.
 When using Ollama on this computer, Moxzk starts the local Ollama service automatically
 if it is stopped, then retries the model request. Cloud and remote connections are
 never started as local processes.
 
-## Acknowledgements
+## Origin and credits
 
-* [https://github.com/Sanster/lama-cleaner](https://github.com/Sanster/lama-cleaner)
-* [https://huggingface.co/dreMaz](https://huggingface.co/dreMaz)
-* [https://github.com/yunwoong7/korean_ocr_using_pororo](https://github.com/yunwoong7/korean_ocr_using_pororo)
-* [https://github.com/kha-white/manga-ocr](https://github.com/kha-white/manga-ocr)
-* [https://github.com/JaidedAI/EasyOCR](https://github.com/JaidedAI/EasyOCR)
-* [https://github.com/PaddlePaddle/PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR)
-* [https://github.com/RapidAI/RapidOCR](https://github.com/RapidAI/RapidOCR)
-* [https://github.com/phenom-films/dayu_widgets](https://github.com/phenom-films/dayu_widgets)
+Moxzk is derived from [Comic Translate](https://github.com/ogkalu2/comic-translate). The `upstream` Git remote points to that project; review upstream changes before applying them because Moxzk's behavior and priorities differ.
+
+The application also uses work from [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR), [RapidOCR](https://github.com/RapidAI/RapidOCR), [manga-ocr](https://github.com/kha-white/manga-ocr), [Pororo OCR](https://github.com/yunwoong7/korean_ocr_using_pororo), [lama-cleaner](https://github.com/Sanster/lama-cleaner), and [dayu_widgets](https://github.com/phenom-films/dayu_widgets), among other dependencies. See [LICENSE](LICENSE) and dependency files for repository and package details.

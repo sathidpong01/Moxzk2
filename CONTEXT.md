@@ -1,0 +1,93 @@
+# Moxzk Core Domain
+
+The core domain model for Moxzk V2, governing comic and manga translation projects, page state, and document persistence.
+
+## Language
+
+**ProjectSession**:
+The headless in-memory document model for an active project, governing pages, text blocks, inpaint patches, image access, and disk persistence.
+_Avoid_: ProjectController, StateStore, DocumentService, MoxzkState
+
+**PageState**:
+The complete domain state of an individual page, containing its source path, detected/translated text blocks, inpainting patches, and language settings.
+_Avoid_: ImageState, PageData, ImageDict
+
+**PageId**:
+An immutable unique identifier (UUID) for a page within a project, persisting across file renames, temporary extraction paths, and page reordering.
+_Avoid_: PageIndex, FilePathKey
+
+**Dirty Revision**:
+A monotonic revision counter tracked by the project session, incremented upon any structural or content change to determine unsaved state.
+_Avoid_: ManualDirty, IsModifiedFlag
+
+**TextBlock**:
+A localized region of text on a page, tracking bounding polygon, detected source text, translation, rendering style, and reading direction.
+_Avoid_: Box, RectItem, TextItem
+
+**InpaintPatch**:
+A raster patch representing inpainting or clean artwork generated to cover original text bubbles.
+_Avoid_: PatchDict, InpaintResult
+
+**ProjectStorage**:
+An adapter for serializing and deserializing a project session to persistent media such as SQLite `.mxpr` containers or in-memory stores.
+_Avoid_: StateStore, DatabaseManager, ProjFileWriter
+
+**StoryMemory**:
+The cumulative narrative summary generated across translated pages to preserve context and character voice across a project.
+_Avoid_: AutoStoryMemory, LLMMemory
+
+**PipelineEngine**:
+The headless vision and translation engine coordinating text detection, OCR, inpainting, and language translation.
+_Avoid_: MoxzkPipeline, BatchHandler, PipelineController
+
+**PageTask**:
+An immutable specification of a processing unit, bundling a page image array, input text blocks, and pipeline configuration.
+_Avoid_: PageJob, ProcessRequest
+
+**PageResult**:
+The immutable outcome of executing pipeline stages on a page, containing detected blocks, OCR text, inpaint patches, or translations.
+_Avoid_: ProcessResponse, DetectionOutput
+
+**PipelineConfig**:
+The configuration parameters governing an execution of the pipeline, specifying model engines, languages, device, and options.
+_Avoid_: SettingsDict, ToolConfig
+
+**PipelineStage**:
+An enumeration of processing phases (Detection, OCR, Inpainting, Translation, or All) that can be executed independently or combined in a task.
+_Avoid_: PipelineStep, ProcessPhase
+
+**TranslationService**:
+The headless domain service coordinating comic dialogue translation, LLM prompt synthesis, glossary matching, story context aggregation, and cache management.
+_Avoid_: TranslationHandler, TranslatorProcessor, TranslationController
+
+**TranslationConfig**:
+The immutable typed configuration specification for translation engines, capturing engine keys, credentials, model parameters, glossary entries, and story memory flags.
+_Avoid_: SettingsDict, LLMSettingsDict, SettingsPageShim
+
+**TranslationRequest**:
+An immutable task contract describing text blocks to be translated, page context, target languages, and optional image array.
+_Avoid_: TranslationTask, TranslateJob
+
+**TranslationResult**:
+The immutable outcome of a translation execution, containing updated text blocks, applied cache status, and any error message.
+_Avoid_: TranslationOutput, TranslatedBlocks
+
+**StoryContinuityContext**:
+The synthesized narrative context extracted from nearby pages, project glossary, and story memory used to ground LLM translations.
+_Avoid_: RequestContext, LLMPromptContext
+
+**StrokeData**:
+The structured representation of a vector drawing stroke on a canvas, capturing path geometry, pen color, stroke width, and semantic kind (mask, repair, or segmentation).
+_Avoid_: PathDict, PathProps, PathPropertiesDict
+
+**StrokeKind**:
+An enumeration defining the functional purpose of a canvas stroke (`MASK` for inpainting text removal, `REPAIR` for manual artwork touch-up, `SEGMENTATION` for bubble boundary filling).
+_Avoid_: StrokeTypeString, PathTag
+
+**StrokeRasterizer**:
+The specialized rendering component responsible for rasterizing vector canvas strokes into binary mask arrays or composite RGB artwork patches.
+_Avoid_: MaskRenderer, DrawingRasterizer, CanvasBake
+
+**CanvasContext**:
+A lightweight interface protocol providing access to canvas scene items, active drawing tool, and image bounds without coupling to `ImageViewer`.
+_Avoid_: ViewerAdapter, SceneOwner

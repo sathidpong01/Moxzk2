@@ -119,6 +119,7 @@ class LlmsPage(QtWidgets.QWidget):
 
         project_context_group = QtWidgets.QGroupBox(self.tr("Project translation context"))
         project_context_form = QtWidgets.QFormLayout(project_context_group)
+        project_context_form.setRowWrapPolicy(QtWidgets.QFormLayout.RowWrapPolicy.WrapLongRows)
         self.project_glossary = QtWidgets.QPlainTextEdit()
         self.project_glossary.setPlaceholderText(
             self.tr("One term per line, e.g. Sakura -> ซากุระ # character name")
@@ -134,10 +135,18 @@ class LlmsPage(QtWidgets.QWidget):
         )
         self.project_memory.setMinimumHeight(100)
         project_context_form.addRow(self.tr("Story notes"), self.project_memory)
-        self.auto_story_memory_enabled = MCheckBox(
+        self.auto_story_memory_enabled = MCheckBox()
+        auto_memory_row = QtWidgets.QWidget()
+        auto_memory_layout = QtWidgets.QHBoxLayout(auto_memory_row)
+        auto_memory_layout.setContentsMargins(0, 0, 0, 0)
+        auto_memory_label = QtWidgets.QLabel(
             self.tr("Summarize translated pages automatically (one extra AI request per page)")
         )
-        project_context_form.addRow(self.auto_story_memory_enabled)
+        auto_memory_label.setWordWrap(True)
+        auto_memory_label.setBuddy(self.auto_story_memory_enabled)
+        auto_memory_layout.addWidget(self.auto_story_memory_enabled)
+        auto_memory_layout.addWidget(auto_memory_label, 1)
+        project_context_form.addRow(auto_memory_row)
         self.auto_story_memory = QtWidgets.QPlainTextEdit()
         self.auto_story_memory.setMinimumHeight(90)
         project_context_form.addRow(self.tr("Automatic story memory"), self.auto_story_memory)
@@ -148,6 +157,7 @@ class LlmsPage(QtWidgets.QWidget):
         project_context_form.addRow(self.story_memory_status)
         ollama_group = QtWidgets.QGroupBox(self.tr("Ollama"))
         ollama_form = QtWidgets.QFormLayout(ollama_group)
+        ollama_form.setRowWrapPolicy(QtWidgets.QFormLayout.RowWrapPolicy.WrapLongRows)
         ollama_form.setFieldGrowthPolicy(
             QtWidgets.QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow
         )

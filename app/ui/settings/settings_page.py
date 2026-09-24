@@ -52,6 +52,7 @@ class SettingsPage(QtWidgets.QWidget):
 
     def __init__(self, parent=None):
         super(SettingsPage, self).__init__(parent)
+        self._owner_window = parent
 
         self.ui = SettingsPageUI(self)
         self._loading_settings = False
@@ -240,7 +241,7 @@ class SettingsPage(QtWidgets.QWidget):
         return values
 
     def get_export_settings(self):
-        owner = self.window()
+        owner = self._owner_window or self.window()
         title_bar = getattr(owner, "title_bar", None)
         settings = QSettings("Moxzk", "Moxzk")
         settings.beginGroup('export')
@@ -327,7 +328,7 @@ class SettingsPage(QtWidgets.QWidget):
         settings.setValue(shortcut_id, sequence)
         settings.endGroup()
 
-        owner = self.window()
+        owner = self._owner_window or self.window()
         shortcut_ctrl = getattr(owner, "shortcut_ctrl", None)
         if shortcut_ctrl is not None:
             shortcut_ctrl.apply_shortcuts()
@@ -570,7 +571,7 @@ class SettingsPage(QtWidgets.QWidget):
             shortcut_values[shortcut_id] = settings.value(shortcut_id, default_value, type=str)
         settings.endGroup()
         self.ui.shortcuts_page.load_shortcuts(shortcut_values)
-        owner = self.window()
+        owner = self._owner_window or self.window()
         shortcut_ctrl = getattr(owner, "shortcut_ctrl", None)
         if shortcut_ctrl is not None:
             shortcut_ctrl.apply_shortcuts()

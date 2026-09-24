@@ -8,17 +8,24 @@ from modules.translation.project_context import parse_glossary
 class TranslationContextPanel(QtWidgets.QWidget):
     def __init__(self, settings_controls, parent=None):
         super().__init__(parent)
+        self.setObjectName("workspaceContextPanel")
+        self.setAttribute(QtCore.Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setMinimumWidth(260)
 
         layout = QtWidgets.QVBoxLayout(self)
-        layout.setContentsMargins(8, 8, 8, 8)
-        layout.addWidget(QtWidgets.QLabel(self.tr("Project translation context")))
+        layout.setContentsMargins(14, 14, 14, 14)
+        layout.setSpacing(10)
+        title = QtWidgets.QLabel(self.tr("Project translation context"))
+        title.setObjectName("contextPanelTitle")
+        layout.addWidget(title)
 
         self.glossary = QtWidgets.QPlainTextEdit()
         self.glossary.setPlaceholderText(
             self.tr("One term per line, e.g. Sakura -> ซากุระ # character name")
         )
-        layout.addWidget(QtWidgets.QLabel(self.tr("Glossary")))
+        glossary_label = QtWidgets.QLabel(self.tr("Glossary"))
+        glossary_label.setObjectName("contextSectionLabel")
+        layout.addWidget(glossary_label)
         layout.addWidget(self.glossary, 1)
         self.glossary_status = QtWidgets.QLabel()
         self.glossary_status.setWordWrap(True)
@@ -28,7 +35,9 @@ class TranslationContextPanel(QtWidgets.QWidget):
         self.story_notes.setPlaceholderText(
             self.tr("Persistent story facts, relationships, and voice notes")
         )
-        layout.addWidget(QtWidgets.QLabel(self.tr("Story notes")))
+        notes_label = QtWidgets.QLabel(self.tr("Story notes"))
+        notes_label.setObjectName("contextSectionLabel")
+        layout.addWidget(notes_label)
         layout.addWidget(self.story_notes, 1)
 
         self.auto_enabled = QtWidgets.QCheckBox(
@@ -36,11 +45,23 @@ class TranslationContextPanel(QtWidgets.QWidget):
         )
         self.auto_enabled.setToolTip(self.tr("One extra AI request per translated page"))
         layout.addWidget(self.auto_enabled)
-        layout.addWidget(QtWidgets.QLabel(self.tr("Automatic story memory")))
+        memory_label = QtWidgets.QLabel(self.tr("Automatic story memory"))
+        memory_label.setObjectName("contextSectionLabel")
+        layout.addWidget(memory_label)
         self.auto_memory = QtWidgets.QPlainTextEdit()
         layout.addWidget(self.auto_memory, 1)
         self.clear_memory = QtWidgets.QPushButton(self.tr("Clear automatic memory"))
         layout.addWidget(self.clear_memory)
+        self.rebuild_memory = QtWidgets.QPushButton(self.tr("Rebuild memory"))
+        self.rebuild_memory.setToolTip(
+            self.tr("Summarize saved translations again in page order. One AI request per translated page; existing translations stay as they are.")
+        )
+        layout.addWidget(self.rebuild_memory)
+        self.retranslate_pages = QtWidgets.QPushButton(self.tr("Retranslate selected pages"))
+        self.retranslate_pages.setToolTip(
+            self.tr("Select affected pages in the left list, or use the current page. If memory is wrong, rebuild it before and after retranslation.")
+        )
+        layout.addWidget(self.retranslate_pages)
         self.story_memory_status = QtWidgets.QLabel()
         self.story_memory_status.setWordWrap(True)
         layout.addWidget(self.story_memory_status)

@@ -112,14 +112,17 @@ class OllamaTranslation(BaseLLMTranslation):
         apply_response(blk_list, json.dumps(translated, ensure_ascii=False))
         return blk_list
 
-    def summarize_story(self, previous_memory: str, page_text: str) -> str:
+    def summarize_story(self, previous_memory: str, page_text: str, story_notes: str = "") -> str:
         prompt = (
             "Existing story memory:\n" + (previous_memory or "(none)")
             + "\n\nNew page dialogue (source => translation):\n" + page_text[:6000]
+            + ("\n\nAuthoritative user story notes (override errors in the dialogue):\n"
+               + story_notes[:4000] if story_notes else "")
             + "\n\nUpdate a concise factual memory for translating later comic pages. "
             "Keep names, relationships, pronouns, recurring terms, tone, and unresolved "
             "references. Remove repetition. Respond with plain text in the target "
-            f"language ({self.target_lang}), at most 1500 characters."
+            f"language ({self.target_lang}), at most 1500 characters. Never preserve "
+            "a detail that contradicts the authoritative user story notes."
         )
         try:
             response = self.client.chat(

@@ -177,7 +177,8 @@ class SettingsPageUI(QtWidgets.QWidget):
 
     def _init_ui(self):
         self.stacked_widget = CurrentPageStack()
-        # Ensure the right content can expand horizontally
+        # Keep every settings page in the same readable content column.
+        self.stacked_widget.setMaximumWidth(820)
         self.stacked_widget.setSizePolicy(
             QtWidgets.QSizePolicy.Policy.Expanding,
             QtWidgets.QSizePolicy.Policy.Preferred,
@@ -257,10 +258,26 @@ class SettingsPageUI(QtWidgets.QWidget):
         self.stacked_widget.addWidget(self.credentials_page)
         self.stacked_widget.addWidget(self.about_page)
 
+        self._page_titles = [
+            self.tr("Personalization"), self.tr("Tools"), self.tr("LLMs"),
+            self.tr("Text Rendering"), self.tr("Project"), self.tr("Export"),
+            self.tr("Shortcuts"), self.tr("Advanced"), self.tr("About"),
+        ]
+        for page in (
+            self.personalization_page, self.tools_page, self.llms_page,
+            self.text_rendering_page, self.project_page, self.export_page,
+            self.shortcuts_page, self.credentials_page, self.about_page,
+        ):
+            page.layout().setContentsMargins(0, 0, 0, 0)
+            page.layout().setSpacing(14)
+            page.installEventFilter(self)
+
         settings_layout = QtWidgets.QHBoxLayout()
         
         # Create a separate scroll area for the left navbar
         navbar_scroll = QtWidgets.QScrollArea()
+        navbar_scroll.setObjectName("settingsNavScroll")
+        navbar_scroll.viewport().setObjectName("settingsNavViewport")
         navbar_scroll.setWidget(self._create_navbar_widget())
         navbar_scroll.setWidgetResizable(True)
         navbar_scroll.setFrameShape(QtWidgets.QFrame.NoFrame)
@@ -275,8 +292,20 @@ class SettingsPageUI(QtWidgets.QWidget):
 
         # Make only the right-side content scrollable so the left navbar
         # remains fixed and doesn't scroll when the content is scrolled.
+        content_host = QtWidgets.QWidget()
+        content_host.setObjectName("settingsContentHost")
+        content_layout = QtWidgets.QVBoxLayout(content_host)
+        content_layout.setContentsMargins(32, 24, 32, 32)
+        content_layout.setSpacing(16)
+        self.page_title = QtWidgets.QLabel(self._page_titles[0])
+        self.page_title.setObjectName("settingsPageTitle")
+        content_layout.addWidget(self.page_title)
+        content_layout.addWidget(self.stacked_widget)
+        content_layout.addStretch(1)
+
         self.content_scroll = QtWidgets.QScrollArea()
-        self.content_scroll.setWidget(self.stacked_widget)
+        self.content_scroll.setObjectName("settingsContentScroll")
+        self.content_scroll.setWidget(content_host)
         self.content_scroll.setWidgetResizable(True)
         self.content_scroll.setFrameShape(QtWidgets.QFrame.NoFrame)
         self.content_scroll.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -293,31 +322,26 @@ class SettingsPageUI(QtWidgets.QWidget):
         self.stacked_widget.currentChanged.connect(self._on_page_changed)
 
         self.setLayout(settings_layout)
+        self._sync_current_page_height()
 
     def _create_navbar_widget(self):
         """Create the navbar as a widget that can be scrolled."""
         navbar_widget = QtWidgets.QWidget()
+        navbar_widget.setObjectName("settingsNavContent")
+        navbar_widget.setAttribute(QtCore.Qt.WidgetAttribute.WA_StyledBackground, True)
         navbar_layout = QtWidgets.QVBoxLayout(navbar_widget)
-        navbar_layout.setContentsMargins(5, 5, 5, 5)
+        navbar_layout.setContentsMargins(8, 10, 8, 10)
+        navbar_layout.setSpacing(4)
 
-        pages = [
-            (0, {"title": self.tr("Personalization"), "avatar": MPixmap(".svg")}),
-            (1, {"title": self.tr("Tools"), "avatar": MPixmap(".svg")}),
-            (2, {"title": self.tr("LLMs"), "avatar": MPixmap(".svg")}),
-            (3, {"title": self.tr("Text Rendering"), "avatar": MPixmap(".svg")}),
-            (4, {"title": self.tr("Project"), "avatar": MPixmap(".svg")}),
-            (5, {"title": self.tr("Export"), "avatar": MPixmap(".svg")}),
-            (6, {"title": self.tr("Shortcuts"), "avatar": MPixmap(".svg")}),
-            (7, {"title": self.tr("Advanced"), "avatar": MPixmap(".svg")}),
-            (8, {"title": self.tr("About"), "avatar": MPixmap(".svg")}),
-        ]
-        for page_index, setting in pages:
+        for page_index, title in enumerate(self._page_titles):
             nav_card = ClickMeta(extra=False)
-            nav_card.setup_data(setting)
+            nav_card.setup_data({"title": title, "avatar": MPixmap(".svg")})
             nav_card.clicked.connect(lambda i=page_index, c=nav_card: self.on_nav_clicked(i, c))
             navbar_layout.addWidget(nav_card)
             self.nav_cards.append(nav_card)
 
+        self.nav_cards[0].set_highlight(True)
+        self.current_highlighted_nav = self.nav_cards[0]
         navbar_layout.addStretch(1)
         return navbar_widget
 
@@ -332,6 +356,7 @@ class SettingsPageUI(QtWidgets.QWidget):
 
         # Set the current index of the stacked widget
         self.stacked_widget.setCurrentIndex(index)
+        self.page_title.setText(self._page_titles[index])
         # Update geometry so scroll range recalculates for the new page
         self.stacked_widget.updateGeometry()
         # Reset scroll position to top for a better UX
@@ -339,6 +364,7 @@ class SettingsPageUI(QtWidgets.QWidget):
 
     def _on_page_changed(self, index):
         """Handle page changes to ensure scroll area recalculates properly."""
+        self._sync_current_page_height()
         # Force the stacked widget to update its size hint
         self.stacked_widget.updateGeometry()
         # Force the scroll area to recalculate
@@ -346,3 +372,19 @@ class SettingsPageUI(QtWidgets.QWidget):
         self.content_scroll.updateGeometry()
         # Reset scroll position
         self.content_scroll.verticalScrollBar().setValue(0)
+
+    def eventFilter(self, watched, event):
+        if (
+            event.type() == QtCore.QEvent.Type.LayoutRequest
+            and watched is self.stacked_widget.currentWidget()
+        ):
+            QtCore.QTimer.singleShot(0, self._sync_current_page_height)
+        return super().eventFilter(watched, event)
+
+    def _sync_current_page_height(self):
+        page = self.stacked_widget.currentWidget()
+        if page is None:
+            return
+        height = max(page.sizeHint().height(), page.minimumSizeHint().height())
+        if height > 0 and self.stacked_widget.height() != height:
+            self.stacked_widget.setFixedHeight(height)

@@ -560,7 +560,10 @@ class TextController:
     # Formatting actions
     def on_font_dropdown_change(self, font_family: str):
         if self._selected_text_items() and font_family:
-            font_size = int(self.main.font_size_dropdown.currentText())
+            try:
+                font_size = float(self.main.font_size_dropdown.currentText())
+            except (ValueError, TypeError):
+                font_size = 12.0
             def choose_font(item):
                 item.set_font(font_family, font_size)
                 item.font_manual = True
@@ -680,7 +683,7 @@ class TextController:
                 f"background-color: {outline_color.name()}; border: none; border-radius: 5px;"
             )
             self.main.outline_font_color_button.setProperty('selected_color', outline_color.name())
-            outline_width = float(self.main.outline_width_dropdown.currentText())
+            outline_width = self.main.outline_width_dropdown.value()
 
             if self.main.curr_tblock_item and self.main.outline_checkbox.isChecked():
                 item = self.main.curr_tblock_item
@@ -693,7 +696,7 @@ class TextController:
         if self.main.curr_tblock_item and self.main.outline_checkbox.isChecked():
             item = self.main.curr_tblock_item
             command = TextFormatCommand(self.main.image_viewer, item)
-            outline_width = float(self.main.outline_width_dropdown.currentText())
+            outline_width = float(outline_width)
             color_str = self.main.outline_font_color_button.property('selected_color')
             color = QColor(color_str)
             item.set_outline(color, outline_width)
@@ -708,7 +711,7 @@ class TextController:
             if not enabled:
                 item.set_outline(None, None)
             else:
-                outline_width = float(self.main.outline_width_dropdown.currentText())
+                outline_width = self.main.outline_width_dropdown.value()
                 color_str = self.main.outline_font_color_button.property('selected_color')
                 color = QColor(color_str)
                 item.set_outline(color, outline_width)
@@ -752,8 +755,9 @@ class TextController:
             self.main.set_font(text_item.font_family)
             emotion_name = EMOTIONS[normalize_emotion(getattr(text_item, "emotion", "normal"))]
             manual_suffix = self.main.tr(" (เลือกฟอนต์เอง)") if getattr(text_item, "font_manual", False) else ""
-            self.main.emotion_fonts_status.setText(self.main.tr("รูปแบบ: ") + emotion_name + manual_suffix)
-            self.main.font_size_dropdown.setCurrentText(str(int(text_item.font_size)))
+            size_val = float(text_item.font_size)
+            size_str = str(int(size_val)) if size_val.is_integer() else f"{size_val:.1f}"
+            self.main.font_size_dropdown.setCurrentText(size_str)
 
             self.main.line_spacing_spinbox.setValue(float(text_item.line_spacing))
 
@@ -773,7 +777,7 @@ class TextController:
                 )
                 self.main.outline_font_color_button.setProperty('selected_color', '#ffffff')
 
-            self.main.outline_width_dropdown.setCurrentText(str(text_item.outline_width))
+            self.main.outline_width_dropdown.setValue(float(text_item.outline_width))
             self.main.outline_checkbox.setChecked(text_item.outline)
 
             self.main.bold_button.setChecked(text_item.bold)
@@ -818,7 +822,13 @@ class TextController:
         try:
             # Set values
             self.main.set_font(font_family) if font_family else None
-            self.main.font_size_dropdown.setCurrentText(str(int(font_size))) if font_size else None
+            if font_size:
+                try:
+                    size_val = float(font_size)
+                    size_str = str(int(size_val)) if size_val.is_integer() else f"{size_val:.1f}"
+                except (ValueError, TypeError):
+                    size_str = str(font_size)
+                self.main.font_size_dropdown.setCurrentText(size_str)
 
             if text_color is not None:
                 self.main.block_font_color_button.setStyleSheet(
@@ -837,7 +847,7 @@ class TextController:
                 )
                 self.main.outline_font_color_button.setProperty('selected_color', '#ffffff')
 
-            self.main.outline_width_dropdown.setCurrentText(str(outline_width)) if outline_width else None
+            self.main.outline_width_dropdown.setValue(float(outline_width)) if outline_width else None
             self.main.outline_checkbox.setChecked(outline)
 
             self.main.bold_button.setChecked(bold)
@@ -901,7 +911,7 @@ class TextController:
             upper = render_settings.upper_case
             line_spacing = self.main.line_spacing_spinbox.value()
             font_family = render_settings.font_family
-            outline_width = float(self.main.outline_width_dropdown.currentText())
+            outline_width = self.main.outline_width_dropdown.value()
             bold = self.main.bold_button.isChecked()
             italic = self.main.italic_button.isChecked()
             underline = self.main.underline_button.isChecked()
@@ -1069,7 +1079,7 @@ class TextController:
 
             line_spacing = self.main.line_spacing_spinbox.value()
             font_family = render_settings.font_family
-            outline_width = float(self.main.outline_width_dropdown.currentText())
+            outline_width = self.main.outline_width_dropdown.value()
 
             bold = self.main.bold_button.isChecked()
             italic = self.main.italic_button.isChecked()
@@ -1137,7 +1147,7 @@ class TextController:
             upper_case = self.main.settings_page.ui.uppercase_checkbox.isChecked(),
             outline = self.main.outline_checkbox.isChecked(),
             outline_color = self.main.outline_font_color_button.property('selected_color'),
-            outline_width = self.main.outline_width_dropdown.currentText(),
+            outline_width = str(self.main.outline_width_dropdown.value()),
             bold = self.main.bold_button.isChecked(),
             italic = self.main.italic_button.isChecked(),
             underline = self.main.underline_button.isChecked(),

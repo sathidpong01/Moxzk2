@@ -25,8 +25,11 @@ from app.ui.main_window.constants import supported_source_languages, supported_t
 class WorkspaceMixin:
     def _create_main_content(self):
         content_widget = QtWidgets.QWidget()
+        content_widget.setObjectName("workspaceRoot")
 
         header_layout = QtWidgets.QHBoxLayout()
+        header_layout.setContentsMargins(12, 8, 12, 8)
+        header_layout.setSpacing(6)
 
         self.undo_tool_group = MToolButtonGroup(orientation=QtCore.Qt.Horizontal, exclusive=True)
         undo_tools = [
@@ -118,19 +121,25 @@ class WorkspaceMixin:
         header_layout.addWidget(self.retry_failed_button)
         header_layout.addWidget(self.batch_report_button)
 
+        toolbar = QtWidgets.QWidget(content_widget)
+        toolbar.setObjectName("workspaceToolbar")
+        toolbar.setAttribute(QtCore.Qt.WidgetAttribute.WA_StyledBackground, True)
+        toolbar.setLayout(header_layout)
+
         self.search_panel = SearchReplacePanel(self)
+        self.search_panel.setObjectName("workspaceSearchPanel")
+        self.search_panel.setAttribute(QtCore.Qt.WidgetAttribute.WA_StyledBackground, True)
         self.search_panel.setVisible(False)
 
         left_layout = QtWidgets.QVBoxLayout()
-        left_layout.addWidget(MDivider())
+        left_layout.setContentsMargins(12, 12, 12, 12)
 
-        self.image_card_layout = QtWidgets.QVBoxLayout()
-        self.image_card_layout.addStretch(1)
-
-        self.page_list.setLayout(self.image_card_layout)
+        self.image_card_layout = None
         left_layout.addWidget(self.page_list)
         left_layout.addWidget(self.search_panel)
         left_widget = QtWidgets.QWidget()
+        left_widget.setObjectName("workspaceLeftPanel")
+        left_widget.setAttribute(QtCore.Qt.WidgetAttribute.WA_StyledBackground, True)
         left_widget.setLayout(left_layout)
 
         self.central_stack = QtWidgets.QStackedWidget()
@@ -163,12 +172,14 @@ class WorkspaceMixin:
         self.central_stack.addWidget(self.image_viewer)
 
         central_widget = QtWidgets.QWidget()
+        central_widget.setObjectName("workspaceCanvasPanel")
         central_layout = QtWidgets.QVBoxLayout(central_widget)
         central_layout.addWidget(self.central_stack)
         central_layout.setContentsMargins(10, 10, 10, 10)
 
         right_layout = QtWidgets.QVBoxLayout()
-        right_layout.addWidget(MDivider())
+        right_layout.setContentsMargins(14, 14, 14, 14)
+        right_layout.setSpacing(12)
 
         input_layout = QtWidgets.QHBoxLayout()
 
@@ -193,6 +204,7 @@ class WorkspaceMixin:
         input_layout.addLayout(t_combo_text_layout)
 
         text_render_layout = QtWidgets.QVBoxLayout()
+        text_render_layout.setSpacing(8)
         font_settings_layout = QtWidgets.QHBoxLayout()
 
         self.font_dropdown = MFontComboBox().small()
@@ -204,7 +216,7 @@ class WorkspaceMixin:
             ["4", "6", "8", "9", "10", "11", "12", "14", "16", "18", "20", "22", "24", "28", "32", "36", "48", "72"]
         )
         self.font_size_dropdown.setCurrentText("12")
-        self.font_size_dropdown.setFixedWidth(60)
+        self.font_size_dropdown.setFixedWidth(84)
         self.font_size_dropdown.set_editable(True)
 
         self.line_spacing_spinbox = MDoubleSpinBox().small()
@@ -283,11 +295,15 @@ class WorkspaceMixin:
         self.outline_font_color_button.setStyleSheet("background-color: white; border: none; border-radius: 5px;")
         self.outline_font_color_button.setProperty("selected_color", "#ffffff")
 
-        self.outline_width_dropdown = MComboBox().small()
-        self.outline_width_dropdown.setFixedWidth(60)
-        self.outline_width_dropdown.setToolTip(self.tr("Outline Width"))
-        self.outline_width_dropdown.addItems(["1.0", "1.15", "1.3", "1.4", "1.5"])
-        self.outline_width_dropdown.set_editable(True)
+        self.outline_width_dropdown = MDoubleSpinBox().small()
+        self.outline_width_dropdown.setFixedWidth(74)
+        self.outline_width_dropdown.setToolTip(
+            self.tr("Outline width: use arrows, type a value, or scroll")
+        )
+        self.outline_width_dropdown.setRange(0.1, 5.0)
+        self.outline_width_dropdown.setSingleStep(0.05)
+        self.outline_width_dropdown.setDecimals(2)
+        self.outline_width_dropdown.setValue(1.0)
 
         outline_settings_layout.addWidget(self.outline_checkbox)
         outline_settings_layout.addWidget(self.outline_font_color_button)
@@ -305,6 +321,8 @@ class WorkspaceMixin:
         text_render_layout.addWidget(rendering_divider_bottom)
 
         tools_widget = QtWidgets.QWidget()
+        tools_widget.setObjectName("workspaceToolsContent")
+        tools_widget.setAttribute(QtCore.Qt.WidgetAttribute.WA_StyledBackground, True)
         tools_layout = QtWidgets.QVBoxLayout()
 
         misc_lay = QtWidgets.QHBoxLayout()
@@ -419,9 +437,14 @@ class WorkspaceMixin:
         tools_layout.addLayout(inp_tools_lay)
         tools_layout.addWidget(self.brush_eraser_slider)
         tools_layout.addStretch()
+        tools_layout.setContentsMargins(0, 0, 0, 0)
+        tools_layout.setSpacing(8)
         tools_widget.setLayout(tools_layout)
 
         tools_scroll = QtWidgets.QScrollArea()
+        tools_scroll.setObjectName("workspaceToolsScroll")
+        tools_scroll.viewport().setObjectName("workspaceToolsViewport")
+        tools_scroll.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
         tools_scroll.setWidgetResizable(True)
         tools_scroll.setWidget(tools_widget)
         tools_scroll.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -433,10 +456,13 @@ class WorkspaceMixin:
         right_layout.addWidget(tools_scroll, 1)
 
         right_widget = QtWidgets.QWidget()
+        right_widget.setObjectName("workspaceRightPanel")
+        right_widget.setAttribute(QtCore.Qt.WidgetAttribute.WA_StyledBackground, True)
         right_widget.setLayout(right_layout)
 
         self.context_panel = TranslationContextPanel(self.settings_page.ui.llms_page)
         self.right_tabs = QtWidgets.QTabWidget()
+        self.right_tabs.setObjectName("workspaceRightTabs")
         self.right_tabs.addTab(right_widget, self.tr("Tools"))
         self.right_tabs.addTab(self.context_panel, self.tr("Story context"))
         self.right_tabs.setMinimumWidth(280)
@@ -455,11 +481,13 @@ class WorkspaceMixin:
         splitter.setStretchFactor(2, 10)
 
         content_layout = QtWidgets.QVBoxLayout()
-        content_layout.addLayout(header_layout)
+        content_layout.setContentsMargins(8, 8, 8, 8)
+        content_layout.setSpacing(8)
+        content_layout.addWidget(toolbar)
         content_layout.addWidget(self.progress_bar)
         content_layout.addWidget(splitter)
 
-        content_layout.setStretchFactor(header_layout, 0)
+        content_layout.setStretchFactor(toolbar, 0)
         content_layout.setStretchFactor(splitter, 1)
 
         content_widget.setLayout(content_layout)
@@ -475,8 +503,8 @@ class WorkspaceMixin:
                 background: {dayu_theme.background_in_color};
                 border: 1px solid {dayu_theme.border_color};
                 border-bottom: 2px solid {dayu_theme.border_color};
-                border-top-left-radius: 4px;
-                border-top-right-radius: 4px;
+                border-top-left-radius: {dayu_theme.border_radius_base}px;
+                border-top-right-radius: {dayu_theme.border_radius_base}px;
                 padding: 8px 12px;
                 margin-right: 4px;
             }}

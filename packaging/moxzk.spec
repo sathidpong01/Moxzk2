@@ -24,6 +24,17 @@ analysis = Analysis(
     excludes=[],
     noarchive=False,
 )
+
+# The Codex workspace runtime adds Poppler's directory to PATH. PyInstaller then
+# mistakes Poppler's ICU 78 DLLs for Qt's unversioned Windows ICU dependency and
+# bundles them beside the executable. At runtime that local copy shadows the
+# compatible ICU DLL provided by Windows and prevents PySide6.QtCore from loading.
+_shadowing_icu_dlls = {"icuuc.dll", "icudt78.dll"}
+analysis.binaries = [
+    entry for entry in analysis.binaries
+    if entry[0].lower() not in _shadowing_icu_dlls
+]
+
 pyz = PYZ(analysis.pure)
 exe = EXE(
     pyz,

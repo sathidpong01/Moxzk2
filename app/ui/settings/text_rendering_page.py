@@ -76,5 +76,7 @@ class TextRenderingPage(QtWidgets.QWidget):
 
     def _edit_emotion_fonts(self):
         saved_default = QSettings("Moxzk", "Moxzk").value("text_rendering/font_family", "")
-        base_font = getattr(self.window(), "default_font_family", saved_default)
+        window = self.window()
+        owner = window.parentWidget() if isinstance(window, QtWidgets.QDialog) else window
+        base_font = getattr(owner, "default_font_family", saved_default)
         EmotionFontDialog(base_font, self).exec()

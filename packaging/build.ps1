@@ -31,6 +31,8 @@ try {
     $bundle = Join-Path $projectRoot "dist\Moxzk\Moxzk.exe"
     if (-not (Test-Path -LiteralPath $bundle)) { throw "Bundled Moxzk.exe was not created." }
 
+    & (Join-Path $PSScriptRoot "smoke_bundle.ps1") -Executable $bundle
+
     & $inno "/DAppVersion=$Version" (Join-Path $PSScriptRoot "Moxzk.iss")
     if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed." }
 

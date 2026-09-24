@@ -239,9 +239,14 @@ class ClickMeta(QtWidgets.QWidget):
         try:
             if self._is_highlighted:
                 color = dayu_theme.background_selected_color
+                border = dayu_theme.primary_color
             else:
-                color = dayu_theme.background_color
-            self.setStyleSheet(f"ClickMeta {{ background-color: {color}; border: none; padding: 0px; }}")
+                color = dayu_theme.sidebar_color
+                border = color
+            self.setStyleSheet(
+                f"ClickMeta {{ background-color: {color}; border: none; "
+                f"border-left: 2px solid {border}; border-radius: 8px; padding: 0px; }}"
+            )
         finally:
             self._applying_highlight = False
 

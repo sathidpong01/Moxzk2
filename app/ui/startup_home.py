@@ -62,13 +62,15 @@ class _NewCard(QtWidgets.QFrame):
 
     def apply_theme(self, is_dark: bool):
         if is_dark:
-            border   = "#484848"
-            bg       = "#3a3a3a"
-            bg_prev  = "#424242"
-            bg_lbl   = "#333333"
-            fg_lbl   = "#c0c0c0"
-            hover_b  = dayu_theme.primary_color or "#1890ff"
+            radius   = dayu_theme.border_radius_large
+            border   = dayu_theme.border_color
+            bg       = dayu_theme.background_in_color
+            bg_prev  = dayu_theme.background_out_color
+            bg_lbl   = dayu_theme.background_in_color
+            fg_lbl   = dayu_theme.primary_text_color
+            hover_b  = dayu_theme.primary_color
         else:
+            radius   = 4
             border   = "#d0d0d0"
             bg       = "#ffffff"
             bg_prev  = "#f0f0f0"
@@ -79,7 +81,7 @@ class _NewCard(QtWidgets.QFrame):
         self.setStyleSheet(f"""
             QFrame#NewCard {{
                 border: 1px solid {border};
-                border-radius: 4px;
+                border-radius: {radius}px;
                 background: {bg};
             }}
             QFrame#NewCard:hover {{
@@ -87,8 +89,8 @@ class _NewCard(QtWidgets.QFrame):
             }}
             QLabel#CardPreview {{
                 background: {bg_prev};
-                border-top-left-radius: 4px;
-                border-top-right-radius: 4px;
+                border-top-left-radius: {radius}px;
+                border-top-right-radius: {radius}px;
                 border-bottom: 1px solid {border};
             }}
             QLabel#CardLabel {{
@@ -96,8 +98,8 @@ class _NewCard(QtWidgets.QFrame):
                 color: {fg_lbl};
                 font-size: 11px;
                 font-weight: 500;
-                border-bottom-left-radius: 4px;
-                border-bottom-right-radius: 4px;
+                border-bottom-left-radius: {radius}px;
+                border-bottom-right-radius: {radius}px;
             }}
         """)
 
@@ -194,13 +196,14 @@ class _RecentRow(QtWidgets.QFrame):
     # styling
     def apply_theme(self, is_dark: bool):
         self._is_dark = is_dark
+        self._radius = dayu_theme.border_radius_base if is_dark else 4
         if is_dark:
-            self._fg       = "#d0d0d0"
-            self._fg_sub   = "#777"
-            self._date_fg  = "#666"
-            self._hover    = "rgba(255,255,255,0.06)"
+            self._fg       = dayu_theme.primary_text_color
+            self._fg_sub   = dayu_theme.secondary_text_color
+            self._date_fg  = dayu_theme.secondary_text_color
+            self._hover    = dayu_theme.hover_color
             self._normal   = "transparent"
-            self._accent   = dayu_theme.primary_color or "#1890ff"
+            self._accent   = dayu_theme.primary_color
         else:
             self._fg       = "#1a1a1a"
             self._fg_sub   = "#666"
@@ -214,7 +217,7 @@ class _RecentRow(QtWidgets.QFrame):
         self.setStyleSheet(f"""
             QFrame#RecentRow {{
                 background: {self._normal};
-                border-radius: 4px;
+                border-radius: {self._radius}px;
                 border: none;
             }}
         """)
@@ -233,7 +236,7 @@ class _RecentRow(QtWidgets.QFrame):
         self.setStyleSheet(f"""
             QFrame#RecentRow {{
                 background: {self._hover};
-                border-radius: 4px;
+                border-radius: {self._radius}px;
                 border: none;
             }}
         """)
@@ -259,29 +262,34 @@ class _RecentRow(QtWidgets.QFrame):
         menu = QtWidgets.QMenu(self)
         is_dark = bool(getattr(self, "_is_dark", True))
         if is_dark:
-            menu_bg = "#2f2f2f"
-            menu_border = "#4a4a4a"
-            item_fg = "#dddddd"
-            item_hover = "rgba(255,255,255,0.10)"
-            sep = "#4a4a4a"
+            menu_bg = dayu_theme.background_in_color
+            menu_border = dayu_theme.border_color
+            item_fg = dayu_theme.primary_text_color
+            item_hover = dayu_theme.hover_color
+            sep = dayu_theme.divider_color
+            radius = dayu_theme.border_radius_base
+            item_radius = dayu_theme.border_radius_small
         else:
             menu_bg = "#ffffff"
             menu_border = "#d9d9d9"
             item_fg = "#222222"
             item_hover = "rgba(0,0,0,0.08)"
             sep = "#e5e5e5"
+            radius = 0
+            item_radius = 4
 
         menu.setStyleSheet(f"""
             QMenu {{
                 background-color: {menu_bg};
                 border: 1px solid {menu_border};
+                border-radius: {radius}px;
                 padding: 4px;
             }}
             QMenu::item {{
                 color: {item_fg};
                 background-color: transparent;
                 padding: 6px 12px;
-                border-radius: 4px;
+                border-radius: {item_radius}px;
             }}
             QMenu::item:selected {{
                 background-color: {item_hover};
@@ -382,10 +390,10 @@ class _PillButton(QtWidgets.QPushButton):
     def apply_theme(self, is_dark: bool):
         if is_dark:
             normal_bg   = "transparent"
-            normal_fg   = "#a0a0a0"
-            checked_bg  = "#1890ff"
-            checked_fg  = "#ffffff"
-            hover_bg    = "rgba(255,255,255,0.08)"
+            normal_fg   = dayu_theme.secondary_text_color
+            checked_bg  = dayu_theme.primary_color
+            checked_fg  = dayu_theme.title_color
+            hover_bg    = dayu_theme.hover_color
         else:
             normal_bg   = "transparent"
             normal_fg   = "#595959"
@@ -657,14 +665,14 @@ class StartupHomeScreen(QtWidgets.QWidget):
     def _refresh_theme(self):
         d = self._is_dark
         if d:
-            fg       = "#d9d9d9"
-            fg_sub   = "#888"
-            hdr_fg   = "#a0a0a0"
-            div      = "#3a3a3a"
-            sb_bg    = "#3a3a3a"
-            sb_fg    = "#d0d0d0"
-            sb_ph    = "#666"
-            sb_brd   = "#505050"
+            fg       = dayu_theme.primary_text_color
+            fg_sub   = dayu_theme.secondary_text_color
+            hdr_fg   = dayu_theme.secondary_text_color
+            div      = dayu_theme.divider_color
+            sb_bg    = dayu_theme.background_in_color
+            sb_fg    = dayu_theme.primary_text_color
+            sb_ph    = dayu_theme.placeholder_color
+            sb_brd   = dayu_theme.border_color
         else:
             fg       = "#262626"
             fg_sub   = "#666"

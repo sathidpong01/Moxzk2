@@ -2,13 +2,15 @@ from PySide6.QtWidgets import QWidget, QLabel, QPushButton, QVBoxLayout, QHBoxLa
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QPixmap, QPainter, QColor
 
+from app.ui.dayu_widgets import dayu_theme
+
 
 class SplashScreen(QWidget):
     """Custom splash screen with minimize and cancel buttons."""
     
     cancelled = Signal()  # Signal emitted when cancel button is clicked
     
-    def __init__(self, pixmap: QPixmap, parent=None):
+    def __init__(self, pixmap: QPixmap, parent=None, is_dark: bool = True):
         super().__init__(parent)
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
@@ -64,35 +66,41 @@ class SplashScreen(QWidget):
         main_layout.addWidget(container)
         
         # Apply styling
-        self.setStyleSheet("""
-            #splashContainer {
-                background-color: white;
-                border: 2px solid #cccccc;
-                border-radius: 8px;
-            }
-            #titleBar {
-                background-color: #f0f0f0;
-                border-top-left-radius: 6px;
-                border-top-right-radius: 6px;
-            }
-            QPushButton {
+        surface = dayu_theme.background_color if is_dark else "#ffffff"
+        header = dayu_theme.background_out_color if is_dark else "#f0f0f0"
+        border = dayu_theme.border_color if is_dark else "#cccccc"
+        foreground = dayu_theme.primary_text_color if is_dark else "#333333"
+        hover = dayu_theme.hover_color if is_dark else "#e0e0e0"
+        radius = dayu_theme.border_radius_large if is_dark else 8
+        self.setStyleSheet(f"""
+            #splashContainer {{
+                background-color: {surface};
+                border: 1px solid {border};
+                border-radius: {radius}px;
+            }}
+            #titleBar {{
+                background-color: {header};
+                border-top-left-radius: {radius}px;
+                border-top-right-radius: {radius}px;
+            }}
+            QPushButton {{
                 background-color: transparent;
                 border: none;
-                border-radius: 4px;
-                color: #333333;
+                border-radius: 8px;
+                color: {foreground};
                 font-size: 14px;
                 font-weight: bold;
-            }
-            QPushButton:hover {
-                background-color: #e0e0e0;
-            }
-            #cancelBtn:hover {
+            }}
+            QPushButton:hover {{
+                background-color: {hover};
+            }}
+            #cancelBtn:hover {{
                 background-color: #ff5555;
                 color: white;
-            }
-            #minimizeBtn:hover {
-                background-color: #cccccc;
-            }
+            }}
+            #minimizeBtn:hover {{
+                background-color: {hover};
+            }}
         """)
         
         # Adjust size to fit content

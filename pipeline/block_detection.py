@@ -7,7 +7,6 @@ from modules.detection.script_detection import ScriptDetector
 from modules.utils.textblock import TextBlock, sort_blk_list
 from modules.rendering.render import get_best_render_area
 from pipeline.webtoon_utils import get_first_visible_block
-from app.ui.commands.box import ReplaceDetectedBlocksCommand
 
 
 logger = logging.getLogger(__name__)
@@ -149,60 +148,9 @@ class BlockDetectionHandler:
                 return blk_list, load_rects, current_page
 
     def on_blk_detect_complete(self, result): 
-        blk_list, load_rects, page_mappings_or_current_page = result
-        previous_blocks = [blk.deep_copy() for blk in self.main_page.blk_list]
-        
-        # Handle webtoon mode with visible area detection
-        if self.main_page.webtoon_mode and isinstance(page_mappings_or_current_page, list):
-            # page_mappings_or_current_page is actually page_mappings from visible area detection
-            page_mappings = page_mappings_or_current_page
-            
-            # The coordinates have already been converted to scene coordinates in detect_blocks
-            # We just need to merge with existing blocks and filter out overlapping ones
-            
-            if page_mappings:
-                # Get the scene Y range that was detected
-                scene_y_min = min(mapping['scene_y_start'] for mapping in page_mappings)
-                scene_y_max = max(mapping['scene_y_end'] for mapping in page_mappings)
-                
-                # Remove existing blocks that fall within the detected area to avoid duplicates
-                filtered_blocks = []
-                for existing_blk in self.main_page.blk_list:
-                    blk_y = existing_blk.xyxy[1]  # Top Y coordinate
-                    blk_bottom = existing_blk.xyxy[3]  # Bottom Y coordinate
-                    
-                    # Keep blocks that don't overlap with the detected area
-                    if not (blk_y >= scene_y_min and blk_bottom <= scene_y_max):
-                        filtered_blocks.append(existing_blk)
-                
-                # Add the new blocks to the filtered list
-                self.main_page.blk_list = filtered_blocks + blk_list
-            else:
-                self.main_page.blk_list = blk_list
-        else:
-            # In single image mode, replace entirely
-            self.main_page.blk_list = blk_list
-        
-        source_lang = self.main_page.s_combo.currentText()
-        source_lang_english = self.main_page.lang_mapping.get(source_lang, source_lang)
-        rtl = True if source_lang_english == 'Japanese' else False
-        self.main_page.blk_list = sort_blk_list(self.main_page.blk_list, rtl)
+        if hasattr(self.main_page, "manual_workflow_ctrl") and self.main_page.manual_workflow_ctrl is not None:
+            return self.main_page.manual_workflow_ctrl.on_blk_detect_complete(result)
 
-        if load_rects and not self.main_page.webtoon_mode:
-            stack = self.main_page.undo_group.activeStack()
-            if stack is not None:
-                command = ReplaceDetectedBlocksCommand(
-                    self.main_page,
-                    previous_blocks,
-                    self.main_page.blk_list,
-                )
-                stack.push(command)
-                return
-
-        if not self.main_page.webtoon_mode:
-            self._sync_current_page_blocks()
-
-        if load_rects:
-            # For visible area detection, we pass the detected blocks only for rectangle loading
-            blocks_to_load = blk_list
-            self.load_box_coords(blocks_to_load)
+        # Fallback for environments where manual_workflow_ctrl is not present
+        if result and len(result) > 0:
+            self.main_page.blk_list = result[0]

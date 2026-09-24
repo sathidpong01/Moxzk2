@@ -27,14 +27,19 @@ class PageListItemDelegate(QStyledItemDelegate):
         pixmap = thumb_data if isinstance(thumb_data, QPixmap) else None
 
         if pixmap is not None and not pixmap.isNull():
-            scaled = pixmap.scaled(
-                self.THUMB_SIZE,
-                Qt.AspectRatioMode.KeepAspectRatio,
-                Qt.TransformationMode.SmoothTransformation,
-            )
-            draw_x = thumb_rect.x() + (thumb_rect.width() - scaled.width()) // 2
-            draw_y = thumb_rect.y() + (thumb_rect.height() - scaled.height()) // 2
-            painter.drawPixmap(draw_x, draw_y, scaled)
+            if pixmap.width() <= self.THUMB_SIZE.width() and pixmap.height() <= self.THUMB_SIZE.height():
+                draw_x = thumb_rect.x() + (thumb_rect.width() - pixmap.width()) // 2
+                draw_y = thumb_rect.y() + (thumb_rect.height() - pixmap.height()) // 2
+                painter.drawPixmap(draw_x, draw_y, pixmap)
+            else:
+                scaled = pixmap.scaled(
+                    self.THUMB_SIZE,
+                    Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation,
+                )
+                draw_x = thumb_rect.x() + (thumb_rect.width() - scaled.width()) // 2
+                draw_y = thumb_rect.y() + (thumb_rect.height() - scaled.height()) // 2
+                painter.drawPixmap(draw_x, draw_y, scaled)
         else:
             painter.fillRect(thumb_rect, option.palette.alternateBase())
             painter.setPen(option.palette.mid().color())
@@ -72,7 +77,7 @@ class PageListItemDelegate(QStyledItemDelegate):
         return QSize(self.THUMB_SIZE.width() + 120, self.ROW_HEIGHT)
 
     def _background_color(self, option) -> QColor:
-        base = QColor(dayu_theme.background_color)
+        base = QColor(dayu_theme.sidebar_color)
         if option.state & QStyle.StateFlag.State_Selected:
             return QColor(dayu_theme.background_selected_color)
         if option.state & QStyle.StateFlag.State_MouseOver:
@@ -174,12 +179,73 @@ class PageListView(QListWidget):
                 order.append(self._item_identity(item))
         return order
 
+    def dragEnterEvent(self, event):
+        if event.source() == self:
+            event.setDropAction(Qt.DropAction.MoveAction)
+            event.accept()
+        else:
+            super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event):
+        if event.source() == self:
+            event.setDropAction(Qt.DropAction.MoveAction)
+            event.accept()
+        else:
+            super().dragMoveEvent(event)
+
     def dropEvent(self, event: QDropEvent):
+        if event.source() != self:
+            super().dropEvent(event)
+            return
+
+        selected_items = self.selectedItems()
+        if not selected_items:
+            event.ignore()
+            return
+
+        drop_pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+        target_item = self.itemAt(drop_pos)
+
+        if target_item is not None:
+            target_row = self.row(target_item)
+            rect = self.visualItemRect(target_item)
+            if drop_pos.y() > rect.center().y():
+                target_row += 1
+        else:
+            if self.count() > 0 and drop_pos.y() >= self.visualItemRect(self.item(self.count() - 1)).bottom():
+                target_row = self.count()
+            else:
+                target_row = 0
+
+        selected_rows = sorted([self.row(it) for it in selected_items])
+        if target_row in selected_rows or (target_row - 1 in selected_rows and len(selected_rows) == 1):
+            event.accept()
+            return
+
         before_order = self._current_item_order()
-        super().dropEvent(event)
+
+        items_to_move = [self.item(r) for r in selected_rows]
+        items_before_target = sum(1 for r in selected_rows if r < target_row)
+        adjusted_target_row = target_row - items_before_target
+
+        for r in reversed(selected_rows):
+            self.takeItem(r)
+
+        for offset, it in enumerate(items_to_move):
+            self.insertItem(adjusted_target_row + offset, it)
+
+        self.clearSelection()
+        for it in items_to_move:
+            it.setSelected(True)
+        if items_to_move:
+            self.setCurrentItem(items_to_move[0])
+
+        event.accept()
+
         after_order = self._current_item_order()
         if after_order and after_order != before_order:
             self.order_changed.emit(after_order)
+
         self.viewport().update()
 
     def contextMenuEvent(self, event: QContextMenuEvent):

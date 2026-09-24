@@ -1,5 +1,5 @@
 import os
-from collections import deque
+from collections import OrderedDict, deque
 from typing import Set
 import imkit as imk
 from PIL import Image
@@ -77,8 +77,8 @@ class ImageLoadWorker(QObject):
             scale_y = target_height / height
             scale = min(scale_x, scale_y)
             
-            new_width = int(width * scale)
-            new_height = int(height * scale)
+            new_width = max(1, int(width * scale))
+            new_height = max(1, int(height * scale))
             
             resized_image = imk.resize(image, (new_width, new_height), mode=Image.Resampling.LANCZOS)
             
@@ -109,6 +109,7 @@ class ListViewImageLoader(QObject):
         
         # Track loaded images and visible items
         self.loaded_images: dict[int, QPixmap] = {}
+        self.thumbnail_cache: OrderedDict[str, QPixmap] = OrderedDict()
         self.visible_items: Set[int] = set()
         self.file_paths: list[str] = []
         
@@ -134,8 +135,9 @@ class ListViewImageLoader(QObject):
                 scrollbar.valueChanged.connect(self._on_scroll)
         
         # Configuration
-        self.max_loaded_images = 20  # Maximum images to keep in memory
-        self.preload_buffer = 2  # Number of items to preload outside visible area
+        self.max_loaded_images = 20  # Maximum images to keep in working memory
+        self.max_cached_thumbnails = 512  # Reuse decoded thumbnails across scrolling
+        self.preload_buffer = 4  # Number of items to preload outside visible area
         
     def set_file_paths(self, file_paths: list[str]):
         """Set the file paths for lazy loading."""
@@ -152,6 +154,7 @@ class ListViewImageLoader(QObject):
     def clear(self):
         """Clear all loaded images and reset state."""
         self.loaded_images.clear()
+        self.thumbnail_cache.clear()
         self.visible_items.clear()
         self.file_paths.clear()
         if self.list_widget:
@@ -193,8 +196,8 @@ class ListViewImageLoader(QObject):
         self._schedule_update()
         
     def _schedule_update(self):
-        """Schedule an update of visible items."""
-        self.update_timer.start(100)  # 100ms debounce
+        """Schedule a fast update of visible items."""
+        self.update_timer.start(30)  # 30ms responsive update
         
     def _update_visible_items(self):
         """Update which items are visible and manage loading/unloading."""
@@ -226,23 +229,27 @@ class ListViewImageLoader(QObject):
         """Get indices of currently visible items."""
         visible_indices = set()
         
-        if not self.list_widget:
+        if not self.list_widget or not self.file_paths:
             return visible_indices
             
         # Get the viewport rect
         viewport_rect = self.list_widget.viewport().rect()
-
         probe_x = max(1, viewport_rect.center().x())
-        top_item = self._find_visible_item(probe_x, viewport_rect.top(), 1, viewport_rect.bottom())
-        bottom_item = self._find_visible_item(probe_x, max(0, viewport_rect.bottom() - 1), -1, viewport_rect.top())
 
-        if top_item is None:
+        top_index = self.list_widget.indexAt(QPoint(probe_x, viewport_rect.top() + 5)).row()
+        if top_index < 0:
+            top_item = self._find_visible_item(probe_x, viewport_rect.top(), 8, viewport_rect.bottom())
+            top_index = self.list_widget.row(top_item) if top_item else -1
+
+        if top_index < 0:
             return visible_indices
 
-        top_index = self.list_widget.row(top_item)
-        if bottom_item is not None:
-            bottom_index = self.list_widget.row(bottom_item)
-        else:
+        bottom_index = self.list_widget.indexAt(QPoint(probe_x, max(0, viewport_rect.bottom() - 5))).row()
+        if bottom_index < 0:
+            bottom_item = self._find_visible_item(probe_x, max(0, viewport_rect.bottom() - 1), -8, viewport_rect.top())
+            bottom_index = self.list_widget.row(bottom_item) if bottom_item else -1
+
+        if bottom_index < 0:
             row_height = max(1, self.list_widget.sizeHintForRow(top_index))
             visible_rows = max(1, (viewport_rect.height() // row_height) + 1)
             bottom_index = min(self.list_widget.count() - 1, top_index + visible_rows)
@@ -264,6 +271,12 @@ class ListViewImageLoader(QObject):
         """Queue an image for loading."""
         if 0 <= index < len(self.file_paths):
             file_path = self.file_paths[index]
+            cached_pixmap = self.thumbnail_cache.get(file_path)
+            if cached_pixmap is not None:
+                self.thumbnail_cache.move_to_end(file_path)
+                self._set_item_pixmap(index, cached_pixmap)
+                return
+
             if ensure_path_materialized(file_path) or os.path.exists(file_path):
                 self.queue_image_load_requested.emit(index, file_path, self.avatar_size)
                 
@@ -280,11 +293,19 @@ class ListViewImageLoader(QObject):
         ):
             # Store the loaded pixmap
             pixmap = QPixmap.fromImage(image)
-            self.loaded_images[index] = pixmap
-            list_item = self.list_widget.item(index)
-            if list_item:
-                list_item.setData(Qt.ItemDataRole.DecorationRole, pixmap)
-                self.list_widget.viewport().update(self.list_widget.visualItemRect(list_item))
+            self.thumbnail_cache[file_path] = pixmap
+            self.thumbnail_cache.move_to_end(file_path)
+            while len(self.thumbnail_cache) > self.max_cached_thumbnails:
+                self.thumbnail_cache.popitem(last=False)
+            self._set_item_pixmap(index, pixmap)
+
+    def _set_item_pixmap(self, index: int, pixmap: QPixmap):
+        """Attach a thumbnail to a row and keep it in the active working set."""
+        self.loaded_images[index] = pixmap
+        list_item = self.list_widget.item(index)
+        if list_item:
+            list_item.setData(Qt.ItemDataRole.DecorationRole, pixmap)
+            self.list_widget.viewport().update(self.list_widget.visualItemRect(list_item))
                 
     def _manage_memory(self, needed_items: Set[int]):
         """Manage memory by unloading images that are no longer needed."""
@@ -309,9 +330,11 @@ class ListViewImageLoader(QObject):
             del self.loaded_images[index]
 
             if 0 <= index < self.list_widget.count():
-                item = self.list_widget.item(index)
-                if item:
-                    item.setData(Qt.ItemDataRole.DecorationRole, None)
+                file_path = self.file_paths[index] if index < len(self.file_paths) else None
+                if not (file_path and file_path in self.thumbnail_cache):
+                    item = self.list_widget.item(index)
+                    if item:
+                        item.setData(Qt.ItemDataRole.DecorationRole, None)
                     
     def force_load_image(self, index: int):
         """Force load an image immediately (for current selection)."""
@@ -336,4 +359,3 @@ class ListViewImageLoader(QObject):
             return None
         removed_before = sum(1 for rem_idx in removed_indices if rem_idx < old_idx)
         return old_idx - removed_before
-

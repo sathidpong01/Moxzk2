@@ -57,11 +57,14 @@ class MDivider(QtWidgets.QWidget):
         self.setLayout(self._main_lay)
 
         if orientation == QtCore.Qt.Horizontal:
+            self._left_frame.setObjectName("dividerLineHorizontal")
+            self._right_frame.setObjectName("dividerLineHorizontal")
             self._left_frame.setFrameShape(QtWidgets.QFrame.HLine)
             self._left_frame.setFrameShadow(QtWidgets.QFrame.Sunken)
             self._right_frame.setFrameShape(QtWidgets.QFrame.HLine)
             self._right_frame.setFrameShadow(QtWidgets.QFrame.Sunken)
         else:
+            self._left_frame.setObjectName("dividerLineVertical")
             self._text_label.setVisible(False)
             self._right_frame.setVisible(False)
             self._left_frame.setFrameShape(QtWidgets.QFrame.VLine)

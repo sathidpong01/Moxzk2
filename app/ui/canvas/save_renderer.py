@@ -219,12 +219,11 @@ class ImageSaveRenderer:
             return None
 
     def render_to_image(self):
-        # Create a high-resolution QImage
-        scale_factor = 2  # Increase this for higher resolution
+        # Render at the source resolution. QPainter still applies text and shape
+        # antialiasing; supersampling the whole page at 2x creates four times as
+        # many pixels and then immediately downsamples them during every export.
         original_size = self.pixmap.size()
-        scaled_size = original_size * scale_factor
-        
-        qimage = QtGui.QImage(scaled_size, QtGui.QImage.Format.Format_ARGB32)
+        qimage = QtGui.QImage(original_size, QtGui.QImage.Format.Format_ARGB32)
         qimage.fill(QtCore.Qt.transparent)
 
         # Create a QPainter with antialiasing
@@ -236,11 +235,6 @@ class ImageSaveRenderer:
         # Render the scene
         self.scene.render(painter)
         painter.end()
-
-        # Scale down the image to the original size
-        qimage = qimage.scaled(original_size, 
-                            QtCore.Qt.AspectRatioMode.KeepAspectRatio, 
-                            QtCore.Qt.TransformationMode.SmoothTransformation)
 
         # Convert QImage to RGB numpy array
         qimage = qimage.convertToFormat(QtGui.QImage.Format.Format_RGB888)

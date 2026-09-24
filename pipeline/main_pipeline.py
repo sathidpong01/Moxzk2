@@ -8,6 +8,7 @@ from pipeline.translation_handler import TranslationHandler
 from pipeline.segmentation_handler import SegmentationHandler
 from pipeline.batch_processor import BatchProcessor
 from pipeline.webtoon_batch import WebtoonBatchProcessor
+from pipeline.engine import PipelineEngine
 
 logger = logging.getLogger(__name__)
 
@@ -17,6 +18,7 @@ class MoxzkPipeline:
     
     def __init__(self, main_page):
         self.main_page = main_page
+        self.engine = PipelineEngine()
         
         # Initialize all components
         self.cache_manager = CacheManager()
@@ -49,6 +51,10 @@ class MoxzkPipeline:
 
         This trades some responsiveness for lower memory after batch runs.
         """
+        try:
+            self.engine.release_caches()
+        except Exception:
+            pass
         # Drop handler-level caches
         try:
             self.block_detection.block_detector_cache = None

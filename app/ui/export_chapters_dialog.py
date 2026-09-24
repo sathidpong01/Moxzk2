@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from PySide6 import QtCore, QtWidgets
 
+from app.ui.dayu_widgets import dayu_theme
 
 @dataclass
 class ExportChapterRow:
@@ -25,6 +26,7 @@ class ExportChaptersDialog(QtWidgets.QDialog):
         parent=None,
     ):
         super().__init__(parent)
+        self.setObjectName("exportChaptersDialog")
         self.setWindowTitle(self.tr("Partition Export"))
         self.resize(820, 500)
         self._rows = rows
@@ -35,6 +37,8 @@ class ExportChaptersDialog(QtWidgets.QDialog):
         self._updating_table = False
 
         layout = QtWidgets.QVBoxLayout(self)
+        layout.setContentsMargins(20, 20, 20, 20)
+        layout.setSpacing(12)
 
         note = QtWidgets.QLabel(
             self.tr(
@@ -106,6 +110,7 @@ class ExportChaptersDialog(QtWidgets.QDialog):
 
         self._populate_table()
         self._refresh_summary()
+        dayu_theme.apply(self)
 
     def _populate_table(self) -> None:
         self._updating_table = True

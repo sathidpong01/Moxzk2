@@ -6,6 +6,8 @@ from PySide6 import QtWidgets, QtCore, QtGui
 from PySide6.QtWidgets import QGraphicsView, QGraphicsPixmapItem, QGraphicsScene
 from PySide6.QtCore import Signal, Qt, QRectF, QPointF
 
+from app.ui.dayu_widgets import dayu_theme
+
 from .text_item import TextBlockItem
 from .text.text_item_properties import TextItemProperties
 from .rectangle import MoveableRectItem
@@ -48,7 +50,7 @@ class ImageViewer(QGraphicsView):
         self.setResizeAnchor(QGraphicsView.AnchorUnderMouse)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
-        self.setBackgroundBrush(QtGui.QBrush(QtGui.QColor(30, 30, 30)))
+        self.apply_theme()
         self.setFrameShape(QtWidgets.QFrame.NoFrame)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.viewport().setAttribute(Qt.WidgetAttribute.WA_AcceptTouchEvents, True)
@@ -78,6 +80,11 @@ class ImageViewer(QGraphicsView):
         # Box drawing state
         self.start_point: QPointF = None
         self.current_rect: MoveableRectItem = None
+
+    def apply_theme(self, is_dark: bool = True) -> None:
+        color = dayu_theme.canvas_color if is_dark else "#1e1e1e"
+        self.setBackgroundBrush(QtGui.QBrush(QtGui.QColor(color)))
+        self.viewport().update()
 
     # Properties to maintain public API
     @property

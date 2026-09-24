@@ -2941,6 +2941,21 @@ It may have been moved, renamed, or deleted.
     <context>
         <name>Moxzk</name>
         <message>
+            <location filename="../../app/controllers/projects.py" line="569" />
+            <source>Preparing export... %p%</source>
+            <translation>กำลังเตรียมส่งออก... %p%</translation>
+        </message>
+        <message>
+            <location filename="../../app/controllers/projects.py" line="601" />
+            <source>Packaging export archive...</source>
+            <translation>กำลังบีบอัดไฟล์ส่งออก...</translation>
+        </message>
+        <message>
+            <location filename="../../app/controllers/projects.py" line="607" />
+            <source>Exporting {current}/{total}: {name} — %p%</source>
+            <translation>กำลังส่งออก {current}/{total}: {name} — %p%</translation>
+        </message>
+        <message>
             <source>Retranslate</source>
             <translation>แปลใหม่</translation>
         </message>

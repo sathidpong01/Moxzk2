@@ -562,14 +562,53 @@ class ProjectController:
     def _run_export_plan(self, export_plan: list[dict]) -> None:
         self.main.image_ctrl.save_current_image_state()
         all_pages_current_state = self._build_all_pages_current_state()
+        total_pages = sum(len(group.get("page_indices", [])) for group in export_plan)
         self.main.loading.setVisible(True)
+        self.main.progress_bar.setRange(0, max(1, total_pages))
+        self.main.progress_bar.setValue(0)
+        self.main.progress_bar.setFormat(self.main.tr("Preparing export... %p%"))
+        self.main.progress_bar.setVisible(True)
+
+        def report_progress(current: int, total: int, file_path: str | None) -> None:
+            QtCore.QTimer.singleShot(
+                0,
+                self.main,
+                lambda: self._update_export_progress(current, total, file_path),
+            )
+
+        def finish_export() -> None:
+            self.main.loading.setVisible(False)
+            self.main.progress_bar.setVisible(False)
+
         self.main.run_threaded(
             self.save_and_make_worker,
             None,
             self.main.default_error_handler,
-            lambda: self.main.loading.setVisible(False),
+            finish_export,
             export_plan,
             all_pages_current_state,
+            progress_callback=report_progress,
+        )
+
+    def _update_export_progress(
+        self,
+        current: int,
+        total: int,
+        file_path: str | None,
+    ) -> None:
+        if file_path is None:
+            self.main.progress_bar.setRange(0, 0)
+            self.main.progress_bar.setFormat(self.main.tr("Packaging export archive..."))
+            return
+
+        self.main.progress_bar.setRange(0, max(1, total))
+        self.main.progress_bar.setValue(max(0, current - 1))
+        self.main.progress_bar.setFormat(
+            self.main.tr("Exporting {current}/{total}: {name} — %p%").format(
+                current=current,
+                total=total,
+                name=os.path.basename(file_path),
+            )
         )
 
     def _prompt_for_partition(
@@ -892,7 +931,12 @@ class ProjectController:
             groups.setdefault(group_name, []).append(page_index)
         return groups
 
-    def save_and_make_worker(self, export_plan: list[dict], all_pages_current_state: dict[str, dict]):
+    def save_and_make_worker(
+        self,
+        export_plan: list[dict],
+        all_pages_current_state: dict[str, dict],
+        progress_callback=None,
+    ):
         try:
             if self.main.file_handler.should_pre_materialize(self.main.image_files):
                 count = self.main.file_handler.pre_materialize(self.main.image_files)
@@ -908,11 +952,16 @@ class ProjectController:
                     'image_states': all_pages_current_state
                 })()
 
+            total_pages = sum(len(group.get("page_indices", [])) for group in export_plan)
+            current_page = 0
             for group_index, group in enumerate(export_plan, start=1):
                 group_dir = os.path.join(temp_dir, f"group_{group_index:03d}")
                 os.makedirs(group_dir, exist_ok=True)
                 for page_number, page_idx in enumerate(group["page_indices"], start=1):
                     file_path = self.main.image_files[page_idx]
+                    current_page += 1
+                    if progress_callback is not None:
+                        progress_callback(current_page, total_pages, file_path)
                     
                     # Try to load the image with error handling
                     try:
@@ -935,6 +984,8 @@ class ProjectController:
                     renderer.save_image(sv_pth)
 
                 os.makedirs(os.path.dirname(group["output_path"]) or ".", exist_ok=True)
+                if progress_callback is not None:
+                    progress_callback(current_page, total_pages, None)
                 make(group_dir, group["output_path"])
         finally:
             # Clean up temp directory
@@ -1315,6 +1366,8 @@ class ProjectController:
 
     def save_project(self, file_name):
         save_state_to_proj_file(self.main, file_name)
+        if hasattr(self.main, "session") and self.main.session is not None:
+            self.main.session.mark_clean()
 
     def update_ui_from_project(self):
         for state in self.main.image_states.values():
@@ -1434,7 +1487,13 @@ class ProjectController:
         if not os.path.isfile(file_name):
             raise FileNotFoundError(file_name)
         self.main.project_file = file_name
-        return load_state_from_proj_file(self.main, file_name)
+        res = load_state_from_proj_file(self.main, file_name)
+        if hasattr(self.main, "session") and self.main.session is not None:
+            try:
+                self.main.session.load_from_moxzk_shim(self.main, file_name)
+            except Exception:
+                pass
+        return res
     
     def load_state_to_ui(self, saved_ctx: str):
         self.main.settings_page.ui.extra_context.setPlainText(saved_ctx)
@@ -1548,7 +1607,7 @@ class ProjectController:
         self.main.outline_checkbox.setChecked(settings.value('outline', True, type=bool))
 
         self.main.line_spacing_spinbox.setValue(float(settings.value('line_spacing', '1.0')))
-        self.main.outline_width_dropdown.setCurrentText(settings.value('outline_width', '1.0'))
+        self.main.outline_width_dropdown.setValue(float(settings.value('outline_width', '1.0')))
         outline_color = settings.value('outline_color', '#FFFFFF')
         self.main.outline_font_color_button.setStyleSheet(f"background-color: {outline_color}; border: none; border-radius: 5px;")
         self.main.outline_font_color_button.setProperty('selected_color', outline_color)

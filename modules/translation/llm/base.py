@@ -65,7 +65,7 @@ class BaseLLMTranslation(LLMTranslation):
             
         return blk_list
 
-    def summarize_story(self, previous_memory: str, page_text: str) -> str:
+    def summarize_story(self, previous_memory: str, page_text: str, story_notes: str = "") -> str:
         """Condense translated page facts into a bounded, text-only memory."""
         old_image_input = self.img_as_llm_input
         old_max_tokens = self.max_tokens
@@ -78,11 +78,14 @@ class BaseLLMTranslation(LLMTranslation):
                 "Existing story memory:\n" + (previous_memory or "(none)")
                 + "\n\nNew page dialogue (source => translation):\n"
                 + page_text[:6000]
+                + ("\n\nAuthoritative user story notes (override errors in the dialogue):\n"
+                   + story_notes[:4000] if story_notes else "")
                 + "\n\nUpdate the memory for later comic translation. Preserve names, "
                 "relationships, pronouns, recurring terms, tone, and unresolved references. "
                 "Remove obsolete or repetitive details. Write plain text in the target "
                 f"language ({self.target_lang}), at most 1500 characters. "
-                "Do not translate the dialogue again."
+                "Do not translate the dialogue again. Never preserve a detail that "
+                "contradicts the authoritative user story notes."
             )
             return self._perform_translation(
                 prompt,

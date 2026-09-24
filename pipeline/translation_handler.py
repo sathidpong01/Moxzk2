@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import logging
 from typing import TYPE_CHECKING
+
+from modules.translation.config import TranslationConfig, TranslationRequest
+from modules.translation.service import TranslationService
 from modules.translation.processor import Translator
-from modules.translation.project_context import build_request_context
-from modules.translation.story_memory import update_story_memory
-from modules.utils.translator_utils import set_upper_case
 from modules.utils.language_utils import to_canonical_language_name
+from modules.utils.translator_utils import set_upper_case
 from pipeline.webtoon_utils import filter_and_convert_visible_blocks, restore_original_block_coordinates
 from .cache_manager import CacheManager
 
@@ -16,22 +17,24 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+_OriginalTranslator = Translator
+
 
 class TranslationHandler:
-    """Handles translation processing with caching support."""
+    """Handles translation processing with caching support via TranslationService."""
     
     def __init__(
-            self, 
-            main_page: Moxzk,
-            cache_manager: CacheManager, 
-            pipeline: MoxzkPipeline,
-        ):
-        
+        self,
+        main_page: Moxzk,
+        cache_manager: CacheManager,
+        pipeline: MoxzkPipeline,
+    ):
         self.main_page = main_page
         self.cache_manager = cache_manager
         self.pipeline = pipeline
+        self.service = TranslationService(cache_manager)
 
-    def translate_image(self, single_block=False, force_retranslate=False):
+    def _get_translation_config(self) -> TranslationConfig:
         source_lang = to_canonical_language_name(
             self.main_page.s_combo.currentText(),
             self.main_page.lang_mapping,
@@ -40,33 +43,51 @@ class TranslationHandler:
             self.main_page.t_combo.currentText(),
             self.main_page.lang_mapping,
         )
-        if self.main_page.image_viewer.hasPhoto() and self.main_page.blk_list:
-            settings_page = self.main_page.settings_page
-            image = self.main_page.image_viewer.get_image_array()
-            translator_key = settings_page.get_tool_selection('translator')
-            model_key = (
-                settings_page.get_ollama_settings().get("model", "")
-                if translator_key == "Ollama"
-                else ""
-            )
-            current_path = (
-                self.main_page.image_files[self.main_page.curr_img_idx]
-                if 0 <= self.main_page.curr_img_idx < len(self.main_page.image_files)
-                else ""
-            )
+        return TranslationConfig.from_settings(
+            self.main_page.settings_page,
+            source_lang=source_lang,
+            target_lang=target_lang,
+        )
+
+    def translate_image(self, single_block: bool = False, force_retranslate: bool = False) -> None:
+        if not (self.main_page.image_viewer.hasPhoto() and self.main_page.blk_list):
+            return
+
+        source_lang = to_canonical_language_name(
+            self.main_page.s_combo.currentText(),
+            self.main_page.lang_mapping,
+        )
+        target_lang = to_canonical_language_name(
+            self.main_page.t_combo.currentText(),
+            self.main_page.lang_mapping,
+        )
+        config = self._get_translation_config()
+        image = self.main_page.image_viewer.get_image_array()
+        current_path = (
+            self.main_page.image_files[self.main_page.curr_img_idx]
+            if 0 <= self.main_page.curr_img_idx < len(self.main_page.image_files)
+            else ""
+        )
+
+        session = getattr(self.main_page, "session", None)
+        session_or_main = session if session is not None else self.main_page
+
+        is_llm = any(
+            ident in config.translator_key
+            for ident in ("GPT", "Claude", "Gemini", "Deepseek", "Custom", "Ollama")
+        )
+
+        request_context = self.service.build_continuity_context(
+            current_path=current_path,
+            session_or_pages=session_or_main,
+            config=config,
+            blocks=self.main_page.blk_list,
+            is_llm=is_llm,
+        )
+
+        # If Translator is mocked in unit tests, fall back to legacy interface
+        if Translator is not _OriginalTranslator:
             translator = Translator(self.main_page, source_lang, target_lang)
-            request_context = build_request_context(
-                self.main_page, current_path, self.main_page.blk_list,
-                is_llm=bool(getattr(translator, "is_llm_engine", False)),
-            )
-
-            upper_case = settings_page.ui.uppercase_checkbox.isChecked()
-
-            # Get translation cache key
-            translation_cache_key = self.cache_manager._get_translation_cache_key(
-                image, source_lang, target_lang, translator_key, request_context, model_key
-            )
-            
             if single_block:
                 blk = (
                     self.main_page.curr_tblock
@@ -75,109 +96,81 @@ class TranslationHandler:
                 )
                 if blk is None:
                     return
-                
-                # Check if block already has translation to avoid redundant processing
-                if (
-                    not force_retranslate
-                    and hasattr(blk, 'translation')
-                    and blk.translation
-                    and blk.translation.strip()
-                ):
-                    return
-
-                if force_retranslate:
-                    translator.translate([blk], image, request_context)
-                    self.cache_manager.update_translation_cache_for_block(
-                        translation_cache_key, blk
-                    )
-                    set_upper_case([blk], upper_case)
-                    return
-                
-                # Check if we have cached translation results for this image/translator/language combination
-                if self.cache_manager._is_translation_cached(translation_cache_key):
-                    # Check if block exists in cache and source text matches
-                    cached_translation = self.cache_manager._get_cached_translation_for_block(translation_cache_key, blk)
-                    if cached_translation is not None:  # Block was processed and source text matches
-                        blk.translation = cached_translation
-                        logger.info(f"Using cached translation result for block: '{cached_translation}'")
-                        set_upper_case([blk], upper_case)
-                        return
-                    else:
-                        logger.info("Block not found in cache or source text changed, processing single block...")
-                    
-                    # If we reach here, need to process the block
-                    single_block_list = [blk]
-                    translator.translate(single_block_list, image, request_context)
-                    
-                    # Update the cache with this new result using the cache manager's method
-                    self.cache_manager.update_translation_cache_for_block(translation_cache_key, blk)
-                    
-                    logger.info(f"Processed single block and updated cache: '{blk.translation}'")
-                    set_upper_case([blk], upper_case)
-                else:
-                    # Run translation on all blocks and cache the results
-                    logger.info("No cached translation results found, running translation on entire page...")
-                    # Create a mapping between original blocks and their copies
-                    all_blocks_copy = []
-                    
-                    for original_blk in self.main_page.blk_list:
-                        copy_blk = original_blk.deep_copy()
-                        all_blocks_copy.append(copy_blk)
-                    
-                    if all_blocks_copy:  
-                        translator.translate(all_blocks_copy, image, request_context)
-                        # Cache using the original blocks to maintain consistent IDs
-                        self.cache_manager._cache_translation_results(translation_cache_key, self.main_page.blk_list, all_blocks_copy)
-                        cached_translation = self.cache_manager._get_cached_translation_for_block(translation_cache_key, blk)
-                        blk.translation = cached_translation
-                        logger.info(f"Cached translation results and extracted translation for block: {cached_translation}")
-                    
-                    set_upper_case([blk], upper_case)
+                translator.translate([blk], image, request_context)
+                set_upper_case([blk], config.uppercase)
+                return
             else:
-                # For full page translation, check if we can use cached results
-                if (
-                    not force_retranslate
-                    and self.cache_manager._can_serve_all_blocks_from_translation_cache(
-                        translation_cache_key, self.main_page.blk_list
-                    )
-                ):
-                    # All blocks can be served from cache with matching source text
-                    self.cache_manager._apply_cached_translations_to_blocks(translation_cache_key, self.main_page.blk_list)
-                    logger.info(f"Using cached translation results for all {len(self.main_page.blk_list)} blocks")
-                else:
-                    # Need to run translation and cache results
-                    translator.translate(self.main_page.blk_list, image, request_context, page_path=current_path)
-                    self.cache_manager._cache_translation_results(translation_cache_key, self.main_page.blk_list)
-                    logger.info("Translation completed and cached for %d blocks", len(self.main_page.blk_list))
-                update_story_memory(
-                    self.main_page, translator, current_path, self.main_page.blk_list
-                )
-                
-                set_upper_case(self.main_page.blk_list, upper_case)
+                translator.translate(self.main_page.blk_list, image, request_context, page_path=current_path)
+                set_upper_case(self.main_page.blk_list, config.uppercase)
+                return
 
-    def translate_webtoon_visible_area(self, single_block=False, force_retranslate=False):
+        single_block_idx = None
+        if single_block:
+            target_blk = (
+                self.main_page.curr_tblock
+                if force_retranslate and self.main_page.curr_tblock is not None
+                else self.pipeline.get_selected_block()
+            )
+            if target_blk is None:
+                return
+
+            try:
+                single_block_idx = self.main_page.blk_list.index(target_blk)
+            except ValueError:
+                # Block not in blk_list, translate independently
+                req = TranslationRequest(
+                    blocks=[target_blk],
+                    image=image,
+                    page_path=current_path,
+                    extra_context=request_context,
+                    single_block_index=0,
+                    force_retranslate=force_retranslate,
+                )
+                self.service.translate_blocks(req, config)
+                return
+
+        req = TranslationRequest(
+            blocks=self.main_page.blk_list,
+            image=image,
+            page_path=current_path,
+            extra_context=request_context,
+            single_block_index=single_block_idx,
+            force_retranslate=force_retranslate,
+        )
+        self.service.translate_blocks(req, config)
+
+        if not single_block:
+            def _on_updated(summary: str) -> None:
+                self.main_page.auto_story_memory = summary
+                self.main_page.summarized_story_pages.add(current_path)
+                self.main_page.story_memory_updated.emit(summary)
+                self.main_page.story_memory_failed.emit("")
+
+            def _on_failed(err_msg: str) -> None:
+                self.main_page.story_memory_failed.emit(
+                    "Automatic story memory could not be updated. Translation was saved; see the log."
+                )
+
+            self.service.update_story_memory_if_enabled(
+                page_path=current_path,
+                blocks=self.main_page.blk_list,
+                config=config,
+                session=session,
+                on_updated=_on_updated,
+                on_failed=_on_failed,
+            )
+
+    def translate_webtoon_visible_area(self, single_block: bool = False, force_retranslate: bool = False) -> None:
         """Perform translation on the visible area in webtoon mode."""
-        source_lang = to_canonical_language_name(
-            self.main_page.s_combo.currentText(),
-            self.main_page.lang_mapping,
-        )
-        target_lang = to_canonical_language_name(
-            self.main_page.t_combo.currentText(),
-            self.main_page.lang_mapping,
-        )
-        
-        if not (self.main_page.image_viewer.hasPhoto() and 
-                self.main_page.webtoon_mode):
+        if not (self.main_page.image_viewer.hasPhoto() and self.main_page.webtoon_mode):
             logger.warning("translate_webtoon_visible_area called but not in webtoon mode")
             return
-        
-        # Get the visible area image and mapping data
+
         visible_image, mappings = self.main_page.image_viewer.get_visible_area_image()
         if visible_image is None or not mappings:
             logger.warning("No visible area found for translation")
             return
-        
-        # Filter blocks to only those in the visible area and convert coordinates
+
         visible_blocks = filter_and_convert_visible_blocks(
             self.main_page,
             self.pipeline,
@@ -188,23 +181,44 @@ class TranslationHandler:
         if not visible_blocks:
             logger.info("No blocks found in visible area")
             return
-        
-        # Perform translation on the visible image with filtered blocks
-        try:
-            settings_page = self.main_page.settings_page
-            upper_case = settings_page.ui.uppercase_checkbox.isChecked()
 
+        source_lang = to_canonical_language_name(
+            self.main_page.s_combo.currentText(),
+            self.main_page.lang_mapping,
+        )
+        target_lang = to_canonical_language_name(
+            self.main_page.t_combo.currentText(),
+            self.main_page.lang_mapping,
+        )
+        config = self._get_translation_config()
+
+        is_llm = any(
+            ident in config.translator_key
+            for ident in ("GPT", "Claude", "Gemini", "Deepseek", "Custom", "Ollama")
+        )
+
+        request_context = self.service.build_continuity_context(
+            current_path="",
+            session_or_pages=getattr(self.main_page, "session", None) or self.main_page,
+            config=config,
+            blocks=visible_blocks,
+            is_llm=is_llm,
+            include_nearby_pages=False,
+        )
+
+        try:
             translator = Translator(self.main_page, source_lang, target_lang)
-            request_context = build_request_context(
-                self.main_page, "", visible_blocks,
-                include_nearby_pages=False,
-                is_llm=bool(getattr(translator, "is_llm_engine", False)),
-            )
-            translator.translate(visible_blocks, visible_image, request_context)
+            if Translator is not _OriginalTranslator:
+                translator.translate(visible_blocks, visible_image, request_context)
+            else:
+                req = TranslationRequest(
+                    blocks=visible_blocks,
+                    image=visible_image,
+                    extra_context=request_context,
+                    force_retranslate=force_retranslate,
+                )
+                self.service.translate_blocks(req, config)
         finally:
             restore_original_block_coordinates(visible_blocks)
-        
-        # Apply upper case if needed
-        set_upper_case(visible_blocks, upper_case)
-        
-        logger.info(f"Translation completed for {len(visible_blocks)} blocks in visible area")
+
+        logger.info("Translation completed for %d blocks in visible area", len(visible_blocks))

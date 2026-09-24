@@ -1,3 +1,4 @@
+from typing import Any
 import json
 import hashlib
 
@@ -71,6 +72,16 @@ class TranslationFactory:
         # Cache the engine
         cls._engines[cache_key] = engine
         return engine
+
+    @classmethod
+    def create_engine_from_config(cls, config: Any) -> TranslationEngine:
+        """Create or retrieve engine directly from a TranslationConfig."""
+        return cls.create_engine(
+            settings=config,
+            source_lang=getattr(config, "source_lang", "Japanese"),
+            target_lang=getattr(config, "target_lang", "English"),
+            translator_key=getattr(config, "translator_key", "Ollama"),
+        )
     
 
     @classmethod
@@ -112,16 +123,16 @@ class TranslationFactory:
         extras = {}
 
         # Always grab credentials for this service (if any)
-        creds = settings.get_credentials(translator_key)
+        creds = settings.get_credentials(translator_key) if hasattr(settings, 'get_credentials') else None
         if creds:
             extras["credentials"] = creds
 
         # If it's an LLM, also grab the llm settings
         is_llm = any(identifier in translator_key
                      for identifier in cls.LLM_ENGINE_IDENTIFIERS)
-        if is_llm:
+        if is_llm and hasattr(settings, 'get_llm_settings'):
             extras["llm"] = settings.get_llm_settings()
-        if "Ollama" in translator_key:
+        if "Ollama" in translator_key and hasattr(settings, 'get_ollama_settings'):
             ollama = dict(settings.get_ollama_settings())
             secret = ollama.pop("api_key", "") or ""
             if secret:

@@ -68,6 +68,9 @@ class MComboBox(MComboBoxSearchMixin, QtWidgets.QComboBox):
     sig_value_changed = QtCore.Signal(object)
 
     def __init__(self, parent=None):
+        # Qt may query declared properties while the native widget is being
+        # constructed and polished by an application-wide stylesheet.
+        self._dayu_size = dayu_theme.default_size
         super(MComboBox, self).__init__(parent)
 
         self._root_menu = None
@@ -75,15 +78,16 @@ class MComboBox(MComboBoxSearchMixin, QtWidgets.QComboBox):
         self.setEditable(True)
         line_edit = self.lineEdit()
         line_edit.setReadOnly(True)
-        line_edit.setTextMargins(4, 0, 4, 0)
-        line_edit.setStyleSheet("background-color:transparent")
+        # The combo itself already supplies horizontal padding in QSS. Extra
+        # line-edit margins can clip compact values completely at 60px width.
+        line_edit.setTextMargins(0, 0, 0, 0)
+        line_edit.setStyleSheet("background-color: transparent; border: none; padding: 0px; margin: 0px;")
         line_edit.setCursor(QtCore.Qt.PointingHandCursor)
         line_edit.installEventFilter(self)
         self._has_custom_view = False
         self.set_value("")
         self.set_placeholder(self.tr("Please Select"))
         self.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Minimum)
-        self._dayu_size = dayu_theme.default_size
 
     # Add this new method to toggle editability
     def set_editable(self, editable: bool):
@@ -184,6 +188,8 @@ class MFontComboBox(MComboBoxSearchMixin, QtWidgets.QFontComboBox):
     sig_value_changed = QtCore.Signal(object)
 
     def __init__(self, parent=None):
+        # Keep property access valid during QFontComboBox construction too.
+        self._dayu_size = dayu_theme.default_size
         super(MFontComboBox, self).__init__(parent)
 
         self._root_menu = None
@@ -191,15 +197,14 @@ class MFontComboBox(MComboBoxSearchMixin, QtWidgets.QFontComboBox):
         self.setEditable(True)
         line_edit = self.lineEdit()
         #line_edit.setReadOnly(True)
-        line_edit.setTextMargins(4, 0, 4, 0)
-        line_edit.setStyleSheet("background-color:transparent")
+        line_edit.setTextMargins(0, 0, 0, 0)
+        line_edit.setStyleSheet("background-color: transparent; border: none; padding: 0px; margin: 0px;")
         line_edit.setCursor(QtCore.Qt.PointingHandCursor)
         line_edit.installEventFilter(self)
         self._has_custom_view = False
         self.set_value("")
         self.set_placeholder(self.tr("Please Select"))
         self.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Minimum)
-        self._dayu_size = dayu_theme.default_size
         self._font_preview_delegate = self.view().itemDelegate() if self.view() is not None else None
         self._configure_popup_view()
         self.currentTextChanged.connect(self._update_selected_font_tooltip)

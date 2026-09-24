@@ -36,26 +36,11 @@ class SearchReplacePanel(QtWidgets.QWidget):
         self._build_ui()
 
     def _apply_latching_toggle_style(self, btn: QtWidgets.QToolButton):
-        # Ensure check state is visually persistent (VS Code-like "latched" toggles).
         btn.setAutoRaise(True)
         btn.setCursor(Qt.CursorShape.PointingHandCursor)
-
-        # Force square aspect ratio to ensure uniform shape regardless of content
+        btn.setProperty("searchToggle", True)
         if hasattr(btn, "_dayu_size"):
             btn.setFixedSize(btn._dayu_size, btn._dayu_size)
-
-        btn.setStyleSheet(
-            """
-            QToolButton { 
-                padding: 0px; 
-                border-radius: 3px; 
-                margin: 0px 1px;
-                border: none;
-            }
-            QToolButton:hover { background-color: rgba(127, 127, 127, 0.18); }
-            QToolButton:checked { background-color: rgba(127, 127, 127, 0.35); }
-            """
-        )
 
     def _build_ui(self):
         layout = QtWidgets.QVBoxLayout(self)
@@ -69,7 +54,7 @@ class SearchReplacePanel(QtWidgets.QWidget):
         header_row.setSpacing(2)
 
         title_lbl = QtWidgets.QLabel(self.tr("Search"))
-        title_lbl.setStyleSheet("font-weight: bold; color: #BBBBBB;")
+        title_lbl.setObjectName("searchPanelTitle")
         header_row.addWidget(title_lbl)
         header_row.addStretch()
 
@@ -99,13 +84,6 @@ class SearchReplacePanel(QtWidgets.QWidget):
         # Container for find input + inline toggle buttons
         find_container = QtWidgets.QFrame()
         find_container.setObjectName("findContainer")
-        find_container.setStyleSheet("""
-            #findContainer {
-                border: 1px solid rgba(127, 127, 127, 0.3);
-                border-radius: 4px;
-                background: transparent;
-            }
-        """)
         find_container_layout = QtWidgets.QHBoxLayout(find_container)
         find_container_layout.setContentsMargins(4, 2, 4, 2)
         find_container_layout.setSpacing(2)
@@ -171,7 +149,7 @@ class SearchReplacePanel(QtWidgets.QWidget):
 
         self.summary_label = QtWidgets.QLabel(self.tr("0 results"))
         self.summary_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        self.summary_label.setStyleSheet("color: #999999;")
+        self.summary_label.setObjectName("searchSummary")
 
         # ─── REPLACE ROW ────────────────────────────────────────────────────
         replace_row = QtWidgets.QHBoxLayout()
@@ -181,13 +159,6 @@ class SearchReplacePanel(QtWidgets.QWidget):
         # Container for replace input + inline action buttons
         replace_container = QtWidgets.QFrame()
         replace_container.setObjectName("replaceContainer")
-        replace_container.setStyleSheet("""
-            #replaceContainer {
-                border: 1px solid rgba(127, 127, 127, 0.3);
-                border-radius: 4px;
-                background: transparent;
-            }
-        """)
         replace_container_layout = QtWidgets.QHBoxLayout(replace_container)
         replace_container_layout.setContentsMargins(4, 2, 4, 2)
         replace_container_layout.setSpacing(2)
@@ -269,11 +240,12 @@ class SearchReplacePanel(QtWidgets.QWidget):
         layout.addLayout(meta_row)
 
         self.status_label = QtWidgets.QLabel(self.tr("Ready"))
-        self.status_label.setStyleSheet("color: #999999;")
+        self.status_label.setObjectName("searchStatus")
         self.status_label.setContentsMargins(6, 0, 6, 0)
         layout.addWidget(self.status_label)
 
         self.results_tree = QtWidgets.QTreeWidget()
+        self.results_tree.setObjectName("searchResults")
         self.results_tree.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Expanding)
         self.results_tree.setHeaderHidden(True)
         self.results_tree.setRootIsDecorated(True)
@@ -282,21 +254,6 @@ class SearchReplacePanel(QtWidgets.QWidget):
         self.results_tree.itemActivated.connect(self._emit_activated)
         self.results_tree.itemClicked.connect(self._emit_activated)
         self.results_tree.setMinimumHeight(90)
-        self.results_tree.setStyleSheet("""
-            QTreeWidget {
-                outline: none;
-            }
-            QTreeWidget::item {
-                border: none;
-                outline: none;
-            }
-            QTreeWidget::item:hover:!selected {
-                background-color: rgba(59, 130, 246, 0.2);
-            }
-            QTreeWidget::item:selected {
-                background-color: rgba(59, 130, 246, 0.4);
-            }
-        """)
         layout.addWidget(self.results_tree, 1)
 
         # Make combos wide enough for their longest entries.

@@ -4,7 +4,9 @@ from typing import TYPE_CHECKING, Any, Sequence
 
 from PySide6 import QtCore
 
+from app.ui.commands.box import ReplaceDetectedBlocksCommand
 from app.ui.commands.translation import RetranslateBlocksCommand
+from pipeline.engine import PageTask, PipelineConfig, PipelineStage
 
 from modules.detection.processor import TextBlockDetector
 
@@ -159,6 +161,29 @@ class ManualWorkflowController:
             )
 
             def detect_selected_pages() -> dict[str, list[TextBlock]]:
+                engine = getattr(self.main.pipeline, "engine", None)
+                if engine is not None:
+                    tasks = []
+                    for file_path in selected_paths:
+                        image = self._load_page_image(file_path)
+                        if image is None:
+                            continue
+                        state = self.main.image_states.get(file_path, {})
+                        source_lang = state.get("source_lang", source_lang_fallback)
+                        tasks.append(
+                            PageTask(
+                                file_path=file_path,
+                                image=image,
+                                stages=PipelineStage.DETECT,
+                                config=PipelineConfig(source_lang=source_lang),
+                            )
+                        )
+                    results: dict[str, list[TextBlock]] = {}
+                    for res in engine.stream_batch(tasks):
+                        if res.success:
+                            results[res.file_path] = res.blk_list
+                    return results
+
                 if self.main.pipeline.block_detection.block_detector_cache is None:
                     self.main.pipeline.block_detection.block_detector_cache = TextBlockDetector(self.main.settings_page)
                 detector = self.main.pipeline.block_detection.block_detector_cache
@@ -215,11 +240,58 @@ class ManualWorkflowController:
         self.main.disable_hbutton_group()
         self.main.run_threaded(
             self.main.pipeline.detect_blocks,
-            self.main.pipeline.on_blk_detect_complete,
+            self.on_blk_detect_complete,
             self.main.default_error_handler,
             self.main.on_manual_finished,
             load_rects,
         )
+
+    def on_blk_detect_complete(self, result: tuple) -> None:
+        """Handle detection completion, push undo command, and refresh rectangles."""
+        blk_list, load_rects, page_mappings_or_current_page = result
+        previous_blocks = [blk.deep_copy() for blk in self.main.blk_list]
+
+        # Handle webtoon mode with visible area detection
+        if self.main.webtoon_mode and isinstance(page_mappings_or_current_page, list):
+            page_mappings = page_mappings_or_current_page
+            if page_mappings:
+                scene_y_min = min(mapping['scene_y_start'] for mapping in page_mappings)
+                scene_y_max = max(mapping['scene_y_end'] for mapping in page_mappings)
+
+                filtered_blocks = []
+                for existing_blk in self.main.blk_list:
+                    blk_y = existing_blk.xyxy[1]
+                    blk_bottom = existing_blk.xyxy[3]
+                    if not (blk_y >= scene_y_min and blk_bottom <= scene_y_max):
+                        filtered_blocks.append(existing_blk)
+                self.main.blk_list = filtered_blocks + blk_list
+            else:
+                self.main.blk_list = blk_list
+        else:
+            self.main.blk_list = blk_list
+
+        source_lang = self.main.s_combo.currentText()
+        source_lang_english = self.main.lang_mapping.get(source_lang, source_lang)
+        rtl = True if source_lang_english == 'Japanese' else False
+        self.main.blk_list = sort_blk_list(self.main.blk_list, rtl)
+
+        if load_rects and not self.main.webtoon_mode:
+            stack = self.main.undo_group.activeStack()
+            if stack is not None:
+                command = ReplaceDetectedBlocksCommand(
+                    self.main,
+                    previous_blocks,
+                    self.main.blk_list,
+                )
+                stack.push(command)
+                return
+
+        if not self.main.webtoon_mode:
+            self.main.pipeline.block_detection._sync_current_page_blocks()
+
+        if load_rects:
+            blocks_to_load = blk_list
+            self.main.pipeline.load_box_coords(blocks_to_load)
 
     def finish_ocr_translate(self, single_block: bool = False) -> None:
         if self.main.blk_list:

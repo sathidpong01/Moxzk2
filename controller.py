@@ -18,6 +18,9 @@ from app.ui.canvas.text_item import TextBlockItem
 from app.ui.commands.box import DeleteBoxesCommand
 
 from modules.utils.textblock import TextBlock
+from modules.translation.processor import Translator
+from modules.translation.story_memory import rebuild_story_memory, translated_page_lines
+from modules.utils.language_utils import to_canonical_language_name
 from modules.utils.file_handler import FileHandler
 from modules.utils.pipeline_config import validate_settings
 from modules.utils.download import mandatory_models, set_download_callback, ensure_mandatory_models
@@ -33,6 +36,9 @@ from app.controllers.shortcuts import ShortcutController
 from app.controllers.task_runner import TaskRunnerController
 from app.controllers.batch_report import BatchReportController
 from app.controllers.manual_workflow import ManualWorkflowController
+from app.projects.session import ProjectSession
+from app.projects.storage import SqliteProjectStorage
+from app.projects.qt_adapter import QtProjectSessionAdapter
 
 
 # Ensure any pre-declared mandatory models
@@ -51,6 +57,7 @@ class Moxzk(MoxzkUI):
     download_event = QtCore.Signal(str, str)  # status, name
     story_memory_updated = QtCore.Signal(str)
     story_memory_failed = QtCore.Signal(str)
+    story_memory_rebuild_progress = QtCore.Signal(int, int)
 
     def __init__(self, parent=None):
         super(Moxzk, self).__init__(parent)
@@ -101,6 +108,8 @@ class Moxzk(MoxzkUI):
         self._manual_dirty = False
         self._dirty_revision = 0
         self._skip_close_prompt = False
+        self.session = ProjectSession(storage=SqliteProjectStorage())
+        self.session_adapter = QtProjectSessionAdapter(self.session, self)
 
         self.pipeline = MoxzkPipeline(self)
         try:
@@ -179,6 +188,17 @@ class Moxzk(MoxzkUI):
         project_llms.auto_story_memory.textChanged.connect(self._on_auto_story_memory_edited)
         project_llms.auto_story_memory_enabled.toggled.connect(self.mark_project_dirty)
         project_llms.clear_auto_story_memory.clicked.connect(self.clear_story_memory)
+        self.context_panel.rebuild_memory.clicked.connect(self.rebuild_project_story_memory)
+        self.context_panel.retranslate_pages.clicked.connect(
+            lambda: self.manual_workflow_ctrl.translate_image(force_retranslate=True)
+        )
+        self.story_memory_rebuild_progress.connect(
+            lambda current, total: self.context_panel.story_memory_status.setText(
+                self.tr("Rebuilding memory: {current}/{total} pages").format(
+                    current=current, total=total
+                )
+            )
+        )
         # Browsers
         self.image_browser_button.sig_files_changed.connect(self.image_ctrl.thread_load_images)
         self.document_browser_button.sig_files_changed.connect(self.image_ctrl.thread_load_images)
@@ -275,7 +295,7 @@ class Moxzk(MoxzkUI):
         self.italic_button.clicked.connect(self.text_ctrl.italic)
         self.underline_button.clicked.connect(self.text_ctrl.underline)
         self.outline_font_color_button.clicked.connect(self.text_ctrl.on_outline_color_change)
-        self.outline_width_dropdown.currentTextChanged.connect(self.text_ctrl.on_outline_width_change)
+        self.outline_width_dropdown.valueChanged.connect(self.text_ctrl.on_outline_width_change)
         self.outline_checkbox.stateChanged.connect(self.text_ctrl.toggle_outline_settings)
 
         # Page List
@@ -439,7 +459,8 @@ class Moxzk(MoxzkUI):
         return False
 
     def has_unsaved_changes(self) -> bool:
-        return bool(self._manual_dirty) or self._any_undo_dirty()
+        session_dirty = bool(self.session.is_dirty()) if hasattr(self, "session") and self.session is not None else False
+        return bool(self._manual_dirty) or self._any_undo_dirty() or session_dirty
 
     def _bump_dirty_revision(self, *_):
         self._dirty_revision += 1
@@ -451,6 +472,8 @@ class Moxzk(MoxzkUI):
     def mark_project_dirty(self):
         self._bump_dirty_revision()
         self._manual_dirty = True
+        if hasattr(self, "session") and self.session is not None:
+            self.session.dirty_revision = self._dirty_revision
         self._update_window_modified()
 
     def _on_auto_story_memory_edited(self):
@@ -472,6 +495,103 @@ class Moxzk(MoxzkUI):
         self.settings_page.ui.llms_page.story_memory_status.clear()
         self.context_panel.story_memory_status.clear()
         self.mark_project_dirty()
+
+    def rebuild_project_story_memory(self):
+        """Rebuild a rolling summary from saved page translations without rewriting them."""
+        if not self.image_files:
+            self.context_panel.story_memory_status.setText(self.tr("No project pages to summarize."))
+            return
+        if (
+            self.loading.isVisible()
+            or self._batch_active
+            or getattr(self.task_runner_ctrl, "is_processing_queue", False)
+        ):
+            self.context_panel.story_memory_status.setText(self.tr("Wait for translation to finish."))
+            return
+
+        if self.webtoon_mode:
+            manager = getattr(self.image_viewer, "webtoon_manager", None)
+            scene = getattr(manager, "scene_item_manager", None)
+            if scene is not None:
+                scene.save_all_scene_items_to_states()
+        else:
+            self.image_ctrl.save_current_image_state()
+
+        pages = [
+            (path, translated_page_lines(self.image_states.get(path, {}).get("blk_list", [])))
+            for path in self.image_files
+        ]
+        pages = [(path, lines) for path, lines in pages if lines]
+        if not pages:
+            self.context_panel.story_memory_status.setText(self.tr("No translated pages to summarize."))
+            return
+
+        first_state = self.image_states.get(pages[0][0], {})
+        source_lang = first_state.get("source_lang") or to_canonical_language_name(
+            self.s_combo.currentText(), self.lang_mapping
+        )
+        target_lang = first_state.get("target_lang") or to_canonical_language_name(
+            self.t_combo.currentText(), self.lang_mapping
+        )
+        try:
+            translator = Translator(self, source_lang, target_lang)
+        except Exception as exc:
+            self.context_panel.story_memory_status.setText(str(exc))
+            return
+        if not translator.is_llm_engine:
+            self.context_panel.story_memory_status.setText(self.tr("Select an AI translator first."))
+            return
+
+        story_notes = self.settings_page.get_llm_settings().get("project_memory", "").strip()
+        project_identity = (self.project_file, tuple(self.image_files))
+        dirty_revision = self._dirty_revision
+        self.context_panel.rebuild_memory.setEnabled(False)
+        self.context_panel.retranslate_pages.setEnabled(False)
+        self.loading.setVisible(True)
+        self.translate_button.setEnabled(False)
+        self.retranslate_page_button.setEnabled(False)
+        self.disable_hbutton_group()
+        self.context_panel.story_memory_status.setText(
+            self.tr("Rebuilding memory from {count} translated pages...").format(count=len(pages))
+        )
+
+        def work():
+            return rebuild_story_memory(
+                translator.engine, pages, story_notes,
+                lambda current, total: self.story_memory_rebuild_progress.emit(current, total),
+                lambda: bool(self.current_worker and self.current_worker.is_cancelled),
+            )
+
+        def apply_result(result):
+            if (self.project_file, tuple(self.image_files)) != project_identity or self._dirty_revision != dirty_revision:
+                self.context_panel.story_memory_status.setText(
+                    self.tr("Project changed during rebuild. Run it again to include the latest edits.")
+                )
+                return
+            memory, summarized_paths = result
+            self.summarized_story_pages = summarized_paths
+            self.auto_story_memory = memory
+            self.story_memory_updated.emit(memory)
+            self.context_panel.story_memory_status.setText(
+                self.tr("Memory rebuilt from {count} pages. Retranslate affected pages, then rebuild again.").format(
+                    count=len(summarized_paths)
+                )
+            )
+
+        def show_error(error_tuple):
+            self.context_panel.story_memory_status.setText(
+                self.tr("Memory rebuild failed: {error}").format(error=error_tuple[1])
+            )
+
+        def finish():
+            self.context_panel.rebuild_memory.setEnabled(True)
+            self.context_panel.retranslate_pages.setEnabled(True)
+            self.loading.setVisible(False)
+            self.translate_button.setEnabled(True)
+            self.refresh_retranslate_page_button()
+            self.enable_hbutton_group()
+
+        self.run_threaded(work, apply_result, show_error, finish)
 
     def set_project_clean(self):
         self._manual_dirty = False
