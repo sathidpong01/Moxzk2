@@ -139,6 +139,7 @@ class TranslationService:
                 translator_key=config.translator_key,
                 extra_context=request.extra_context,
                 model_key=model_key,
+                image_input_enabled=config.image_input_enabled,
             )
 
         # Single block mode

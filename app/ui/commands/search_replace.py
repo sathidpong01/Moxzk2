@@ -10,6 +10,7 @@ class ReplaceChange:
     file_path: str
     xyxy: tuple[int, int, int, int]
     angle: float
+    object_id: str
     old_text: str
     new_text: str
     old_html: str | None = None
@@ -41,6 +42,7 @@ class ReplaceBlocksCommand(QUndoCommand):
                 file_path=ch.file_path,
                 xyxy=ch.xyxy,
                 angle=ch.angle,
+                object_id=ch.object_id,
                 new_text=ch.new_text if use_new else ch.old_text,
                 html_override=ch.new_html if use_new else ch.old_html,
             )

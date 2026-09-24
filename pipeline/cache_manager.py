@@ -219,6 +219,7 @@ class CacheManager:
         translator_key,
         extra_context,
         model_key="",
+        image_input_enabled=False,
     ):
         """Generate cache key for translation results"""
         image_hash = self._generate_image_hash(image)
@@ -233,6 +234,7 @@ class CacheManager:
             target_lang,
             context_hash,
             automatic_fonts_enabled(),
+            bool(image_input_enabled),
         )
 
     def _is_translation_cached(self, cache_key):

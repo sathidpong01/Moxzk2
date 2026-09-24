@@ -9,6 +9,7 @@ from PySide6 import QtCore, QtGui
 from PySide6.QtGui import QTextCursor
 
 from modules.utils.common_utils import is_close
+from app.controllers.text import find_text_block_for_rendered_item
 from app.ui.commands.search_replace import ReplaceBlocksCommand, ReplaceChange
 
 if TYPE_CHECKING:
@@ -20,6 +21,7 @@ class BlockKey:
     file_path: str
     xyxy: tuple[int, int, int, int]
     angle: float
+    object_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -541,6 +543,7 @@ class SearchReplaceController(QtCore.QObject):
                     file_path=file_path,
                     xyxy=(int(blk.xyxy[0]), int(blk.xyxy[1]), int(blk.xyxy[2]), int(blk.xyxy[3])),
                     angle=float(getattr(blk, "angle", 0.0) or 0.0),
+                    object_id=str(getattr(blk, "object_id", "") or ""),
                 )
                 matches.append(
                     SearchMatch(
@@ -628,6 +631,9 @@ class SearchReplaceController(QtCore.QObject):
         current_file = self.main.image_files[self.main.curr_img_idx]
         if os.path.normcase(current_file) != os.path.normcase(key.file_path):
             return None
+        if key.object_id:
+            return next((blk for blk in self.main.blk_list
+                         if getattr(blk, "object_id", "") == key.object_id), None)
 
         def _key_xyxy_to_scene() -> tuple[float, float, float, float] | None:
             if not getattr(self.main, "webtoon_mode", False):
@@ -683,6 +689,10 @@ class SearchReplaceController(QtCore.QObject):
         text_items = getattr(self.main.image_viewer, "text_items", None)
         if not text_items:
             return None
+        object_id = getattr(blk, "object_id", "")
+        if object_id:
+            return next((item for item in text_items
+                         if getattr(item, "object_id", "") == object_id), None)
         try:
             x1, y1, x2, y2 = blk.xyxy
         except Exception:
@@ -934,7 +944,16 @@ class SearchReplaceController(QtCore.QObject):
     def _find_matching_text_item_state(self, state: dict, key: BlockKey) -> Optional[dict]:
         viewer_state = state.get("viewer_state") or {}
         text_items_state = viewer_state.get("text_items_state") or []
+        blocks = state.get("blk_list") or []
+        target_block = next((block for block in blocks if
+            (getattr(block, "object_id", "") == key.object_id if key.object_id else
+             (tuple(int(v) for v in block.xyxy) == key.xyxy and
+              is_close(float(getattr(block, "angle", 0) or 0), key.angle, 0.5)))), None)
         for ti in text_items_state:
+            if key.object_id:
+                if ti.get("object_id") == key.object_id:
+                    return ti
+                continue
             pos = ti.get("position") or (None, None)
             rot = float(ti.get("rotation") or 0.0)
             if pos[0] is None:
@@ -945,18 +964,54 @@ class SearchReplaceController(QtCore.QObject):
                 and is_close(rot, key.angle, 1.0)
             ):
                 return ti
+        # Rendered text is often vertically centred inside its OCR box. Match it
+        # to the block with the same rule used when a canvas item is selected.
+        if target_block is not None and not key.object_id:
+            for ti in text_items_state:
+                pos = ti.get("position") or (None, None)
+                if pos[0] is None:
+                    continue
+                raw = ti.get("text") or ""
+                if _looks_like_html(raw):
+                    doc = QtGui.QTextDocument()
+                    doc.setHtml(raw)
+                    rendered = doc.toPlainText()
+                else:
+                    rendered = raw
+                match = find_text_block_for_rendered_item(
+                    blocks, float(pos[0]), float(pos[1]),
+                    float(ti.get("rotation") or 0), rendered,
+                )
+                if match is target_block:
+                    return ti
         return None
 
     def _apply_block_text_with_html(
         self, opts: SearchOptions, key: BlockKey, new_text: str, *, html_override: str | None
     ):
+        # Resolve the live canvas object before changing the block's translation:
+        # the old translation helps identify centred/repositioned text.
+        blk = self._find_block_in_current_image(key)
+        live_item = None
+        if blk is not None and opts.in_target:
+            for item in self.main.image_viewer.text_items:
+                if key.object_id:
+                    same_block = getattr(item, "object_id", "") == key.object_id
+                else:
+                    same_block = self.main.text_ctrl._find_text_block_for_item(item) is blk
+                if same_block:
+                    live_item = item
+                    break
+            if live_item is None:
+                live_item = self._find_text_item_for_block(blk)
         state = self.main.image_states.get(key.file_path)
         if state:
             blks = state.get("blk_list") or []
             for blk in blks:
                 xyxy = (int(blk.xyxy[0]), int(blk.xyxy[1]), int(blk.xyxy[2]), int(blk.xyxy[3]))
                 angle = float(getattr(blk, "angle", 0.0) or 0.0)
-                if xyxy == key.xyxy and is_close(angle, key.angle, 0.5):
+                if ((key.object_id and getattr(blk, "object_id", "") == key.object_id)
+                    or (not key.object_id and xyxy == key.xyxy and is_close(angle, key.angle, 0.5))):
                     if opts.in_target:
                         blk.translation = new_text
                     else:
@@ -983,7 +1038,6 @@ class SearchReplaceController(QtCore.QObject):
                             ti["text"] = new_text
 
         # If currently displayed, update canvas + edits as well.
-        blk = self._find_block_in_current_image(key)
         if blk is None:
             return
 
@@ -994,29 +1048,18 @@ class SearchReplaceController(QtCore.QObject):
 
         if opts.in_target:
             # If there's a rendered TextBlockItem corresponding to this block, keep it in sync.
-            try:
-                for text_item in self.main.image_viewer.text_items:
-                    x = float(text_item.pos().x())
-                    y = float(text_item.pos().y())
-                    rot = float(text_item.rotation())
-                    if is_close(x, key.xyxy[0], 5) and is_close(y, key.xyxy[1], 5) and is_close(rot, key.angle, 1.0):
-                        if html_override is not None:
-                            self.main.text_ctrl.apply_text_from_command(text_item, new_text, html=html_override, blk=blk)
-                        else:
-                            html = None
-                            try:
-                                existing = text_item.document().toHtml()
-                                if _looks_like_html(existing):
-                                    doc = QtGui.QTextDocument()
-                                    doc.setHtml(existing)
-                                    if _apply_text_delta_to_document(doc, new_text):
-                                        html = doc.toHtml()
-                            except Exception:
-                                html = None
-                            self.main.text_ctrl.apply_text_from_command(text_item, new_text, html=html, blk=blk)
-                        break
-            except Exception:
-                pass
+            if live_item is not None:
+                if html_override is not None:
+                    self.main.text_ctrl.apply_text_from_command(live_item, new_text, html=html_override, blk=blk)
+                else:
+                    html = None
+                    existing = live_item.document().toHtml()
+                    if _looks_like_html(existing):
+                        doc = QtGui.QTextDocument()
+                        doc.setHtml(existing)
+                        if _apply_text_delta_to_document(doc, new_text):
+                            html = doc.toHtml()
+                    self.main.text_ctrl.apply_text_from_command(live_item, new_text, html=html, blk=blk)
 
         # If the selected edits are this block, reflect the new text.
         try:
@@ -1044,10 +1087,11 @@ class SearchReplaceController(QtCore.QObject):
         file_path: str,
         xyxy: tuple[int, int, int, int],
         angle: float,
+        object_id: str = "",
         new_text: str,
         html_override: str | None = None,
     ):
-        key = BlockKey(file_path=file_path, xyxy=xyxy, angle=angle)
+        key = BlockKey(file_path=file_path, xyxy=xyxy, angle=angle, object_id=object_id)
         opts = SearchOptions(query="", replace="", in_target=bool(in_target))
         self._apply_block_text_with_html(opts, key, new_text, html_override=html_override)
 
@@ -1099,7 +1143,8 @@ class SearchReplaceController(QtCore.QObject):
                     (
                         blk
                         for blk in blks
-                        if (int(blk.xyxy[0]), int(blk.xyxy[1]), int(blk.xyxy[2]), int(blk.xyxy[3])) == m.key.xyxy
+                        if ((m.key.object_id and getattr(blk, "object_id", "") == m.key.object_id)
+                            or (not m.key.object_id and (int(blk.xyxy[0]), int(blk.xyxy[1]), int(blk.xyxy[2]), int(blk.xyxy[3])) == m.key.xyxy))
                         and is_close(float(getattr(blk, "angle", 0.0) or 0.0), m.key.angle, 0.5)
                     ),
                     None,
@@ -1123,6 +1168,7 @@ class SearchReplaceController(QtCore.QObject):
                         file_path=m.key.file_path,
                         xyxy=m.key.xyxy,
                         angle=m.key.angle,
+                        object_id=m.key.object_id,
                         old_text=old_text,
                         new_text=new_text,
                         old_html=old_html,
@@ -1154,6 +1200,7 @@ class SearchReplaceController(QtCore.QObject):
                 file_path=file_path,
                 xyxy=(int(blk.xyxy[0]), int(blk.xyxy[1]), int(blk.xyxy[2]), int(blk.xyxy[3])),
                 angle=float(getattr(blk, "angle", 0.0) or 0.0),
+                object_id=str(getattr(blk, "object_id", "") or ""),
             )
 
             old_html = None
@@ -1198,6 +1245,7 @@ class SearchReplaceController(QtCore.QObject):
                     file_path=key.file_path,
                     xyxy=key.xyxy,
                     angle=key.angle,
+                    object_id=key.object_id,
                     old_text=old_text,
                     new_text=new_text,
                     old_html=old_html,

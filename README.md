@@ -23,7 +23,7 @@ Run an appropriate `release/Moxzk-Setup-<version>.exe` from this checkout. The i
 To build an installer, install PyInstaller in `.venv` and Inno Setup 6, then run:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\packaging\build.ps1 -Version 2.8.9
+powershell -NoProfile -ExecutionPolicy Bypass -File .\packaging\build.ps1 -Version 2.8.10
 ```
 
 The build script runs a bundle smoke check and places the installer in `release/`. Set `-Version` to the version being packaged.
@@ -63,6 +63,8 @@ Launch the app with:
 
 Import pages or an existing `.mxpr` project, select the processing options, and use Automatic mode to process pages. Use Manual mode to correct detection, OCR, cleaning, translation, or lettering. Save the project to keep editable work; export images or chapters when ready.
 
+Use the right-side **Search** tab (or Ctrl+F) to find translated text across all images and replace one or all matches. The **Text layers** tab lists text objects under each image. Drag objects within an image to change their front-to-back order; click one to jump to it. Use **Add text** in that tab or in Tools to place text manually on the current image. The new text can be edited like other text objects. Layer order and manual text are saved in `.mxpr` projects. Layer dragging and manual text creation are available in regular page mode.
+
 CBR/RAR extraction may require WinRAR or 7-Zip on `PATH`. For translated text, choose a font that includes the target language's glyphs. Use Ctrl + mouse wheel to zoom and the left and right arrow keys to move between pages.
 
 ## Project terminology and story memory
@@ -73,6 +75,10 @@ inside the `.mxpr` project. Add one glossary entry per line, for example
 text are sent to the LLM. Duplicate or incomplete entries are flagged before
 translation. The nearby-page context also applies to manual translation and
 webtoon processing.
+
+**Provide Image as Input to AI** in Settings > LLMs adds the page image to a supported AI translation request after Moxzk has detected and recognized the text. It gives the translator visual context, but does not rerun OCR or automatically correct recognized text. The setting is off by default, and a model without image support receives text only.
+
+For pages where OCR looks wrong, open the **OCR review** tab and choose **Read this page with Ollama**. Moxzk sends the original page and its current text boxes to the configured Ollama vision model. **Check selected text** sends a closer crop of one selected box. Compare the suggested readings with the current OCR, then accept individual corrections or all differences; accepting changes the source text and supports Undo. Use **Translate corrected text** to update only the accepted blocks. Possible missing text appears in the list; select an entry and choose **Add missing text** to create a movable text object, then translate it. OCR review is available in page view and runs only when requested, independently of **Provide Image as Input to AI**.
 
 **Summarize translated pages automatically** is optional. It makes one additional
 text-only LLM request per translated page and maintains an editable story memory

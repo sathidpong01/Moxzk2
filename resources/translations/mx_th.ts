@@ -2960,4 +2960,58 @@ It may have been moved, renamed, or deleted.
             <translation>แปลใหม่</translation>
         </message>
     </context>
+    <context><name>WorkspaceMixin</name>
+        <message><source>Add text</source><translation>เพิ่มข้อความ</translation></message>
+        <message><source>Place a new text object on the current image</source><translation>วางข้อความใหม่บนภาพปัจจุบัน</translation></message>
+        <message><source>Text layers</source><translation>เลเยอร์ข้อความ</translation></message>
+        <message><source>Search</source><translation>ค้นหา</translation></message>
+    </context>
+    <context><name>TextLayersPanel</name>
+        <message><source>+ Add text</source><translation>+ เพิ่มข้อความ</translation></message>
+        <message><source>Create a text object on the current image</source><translation>สร้างข้อความบนภาพปัจจุบัน</translation></message>
+        <message><source>Refresh</source><translation>รีเฟรช</translation></message>
+        <message><source>Drag text within its image to change which text appears on top.</source><translation>ลากข้อความภายในภาพเดียวกันเพื่อเปลี่ยนลำดับการซ้อน</translation></message>
+        <message><source>Switch to regular page mode to add text or reorder layers.</source><translation>เปลี่ยนเป็นโหมดหน้าปกติเพื่อเพิ่มข้อความหรือจัดลำดับเลเยอร์</translation></message>
+        <message><source>(empty text)</source><translation>(ไม่มีข้อความ)</translation></message>
+    </context>
+    <context><name>Moxzk</name>
+        <message><source>Add text</source><translation>เพิ่มข้อความ</translation></message>
+        <message><source>Reorder text layers</source><translation>จัดลำดับเลเยอร์ข้อความ</translation></message>
+        <message><source>Text to place on this image:</source><translation>ข้อความที่จะวางบนภาพนี้:</translation></message>
+    </context>
+    <context><name>OCRReviewPanel</name>
+        <message><source>Read this page with Ollama</source><translation>ให้ Ollama อ่านภาพนี้ใหม่</translation></message>
+        <message><source>Check selected text</source><translation>ตรวจข้อความที่เลือก</translation></message>
+        <message><source>Run a review when this page's OCR looks wrong.</source><translation>ตรวจด้วย AI เมื่อผล OCR ของหน้านี้ดูผิดพลาด</translation></message>
+        <message><source>Block</source><translation>กล่อง</translation></message>
+        <message><source>Current OCR</source><translation>OCR เดิม</translation></message>
+        <message><source>Ollama read</source><translation>Ollama อ่านได้</translation></message>
+        <message><source>Accept selected</source><translation>ยอมรับรายการที่เลือก</translation></message>
+        <message><source>Accept all differences</source><translation>ยอมรับทั้งหมดที่ต่าง</translation></message>
+        <message><source>Add missing text</source><translation>เพิ่มข้อความที่ตกหล่น</translation></message>
+        <message><source>Translate corrected text</source><translation>แปลข้อความที่แก้</translation></message>
+        <message><source>Ollama is reading the image…</source><translation>Ollama กำลังอ่านภาพ…</translation></message>
+        <message><source>Missing</source><translation>ข้อความที่ตกหล่น</translation></message>
+        <message><source>Double-click to create a text object; place it on the image.</source><translation>ดับเบิลคลิกเพื่อสร้างกล่องข้อความ แล้วลากไปวางบนภาพ</translation></message>
+        <message><source>{count} differences, {missing} possible missing texts. Review before accepting.</source><translation>พบ {count} จุดที่ต่าง และข้อความที่อาจตกหล่น {missing} รายการ ตรวจสอบก่อนยอมรับ</translation></message>
+    </context>
+    <context><name>OCRReviewController</name>
+        <message><source>Open an image first.</source><translation>เปิดภาพก่อน</translation></message>
+        <message><source>Switch to page view to review OCR for this image.</source><translation>เปลี่ยนเป็นมุมมองภาพทีละหน้าเพื่อตรวจ OCR</translation></message>
+        <message><source>Could not load the image.</source><translation>โหลดภาพไม่ได้</translation></message>
+        <message><source>Select a text block first.</source><translation>เลือกกล่องข้อความก่อน</translation></message>
+        <message><source>The selected text block is outside the image.</source><translation>กล่องข้อความที่เลือกอยู่นอกภาพ</translation></message>
+        <message><source>Run OCR review again for the current page.</source><translation>ตรวจ OCR ของหน้าปัจจุบันอีกครั้ง</translation></message>
+        <message><source>No new OCR corrections to accept.</source><translation>ไม่มีข้อความ OCR ใหม่ให้ยอมรับ</translation></message>
+        <message><source>Accept Ollama OCR reading</source><translation>ยอมรับผลอ่าน OCR จาก Ollama</translation></message>
+        <message><source>Accepted {count} corrections. Translate corrected text when ready.</source><translation>ยอมรับการแก้ไข {count} จุดแล้ว กดแปลข้อความที่แก้เมื่อต้องการ</translation></message>
+        <message><source>Text object added. Move it into place, then translate corrected text.</source><translation>เพิ่มกล่องข้อความแล้ว ลากไปยังตำแหน่งที่ต้องการแล้วกดแปลข้อความที่แก้</translation></message>
+        <message><source>Accept an OCR correction first.</source><translation>ยอมรับการแก้ OCR ก่อน</translation></message>
+        <message><source>Translating corrected text…</source><translation>กำลังแปลข้อความที่แก้…</translation></message>
+        <message><source>Translate corrected OCR</source><translation>แปล OCR ที่แก้ไข</translation></message>
+        <message><source>Updated {count} translations.</source><translation>อัปเดตคำแปล {count} จุด</translation></message>
+    </context>
+    <context><name>WorkspaceMixin</name>
+        <message><source>OCR review</source><translation>ตรวจ OCR</translation></message>
+    </context>
 </TS>

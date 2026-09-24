@@ -224,6 +224,7 @@ class BatchProcessor:
                 translator_key,
                 request_context,
                 model_key,
+                image_input_enabled=settings_page.get_llm_settings().get("image_input_enabled", False),
             )
             
             try:

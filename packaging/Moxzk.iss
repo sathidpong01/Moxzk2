@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "2.0.1"
+  #define AppVersion "2.8.10"
 #endif
 
 [Setup]
@@ -11,6 +11,7 @@ DefaultDirName={localappdata}\Programs\Moxzk
 DefaultGroupName=Moxzk
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
+ChangesAssociations=yes
 OutputDir=..\release
 OutputBaseFilename=Moxzk-Setup-{#AppVersion}
 SetupIconFile=..\resources\icons\icon.ico
@@ -26,6 +27,12 @@ Name: "thai"; MessagesFile: "compiler:Languages\Thai.isl"
 
 [Files]
 Source: "..\dist\Moxzk\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Registry]
+Root: HKCU; Subkey: "Software\Classes\.mxpr"; ValueType: string; ValueData: "Moxzk.Project"; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\Moxzk.Project"; ValueType: string; ValueData: "Moxzk Project"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Moxzk.Project\DefaultIcon"; ValueType: string; ValueData: "{app}\_internal\resources\icons\file_icon.ico"
+Root: HKCU; Subkey: "Software\Classes\Moxzk.Project\shell\open\command"; ValueType: string; ValueData: """{app}\Moxzk.exe"" ""%1"""
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked

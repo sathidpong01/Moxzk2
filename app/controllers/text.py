@@ -244,16 +244,7 @@ class TextController:
         self._last_item_text[text_item] = text_item.toPlainText()
         self._last_item_html[text_item] = text_item.document().toHtml()
 
-        x1, y1 = int(text_item.pos().x()), int(text_item.pos().y())
-        rotation = text_item.rotation()
-
-        self.main.curr_tblock = find_text_block_for_rendered_item(
-            self.main.blk_list,
-            x1,
-            y1,
-            rotation,
-            text_item.toPlainText(),
-        )
+        self.main.curr_tblock = self._find_text_block_for_item(text_item)
 
         # Update both s_text_edit and t_text_edit
         if self.main.curr_tblock:
@@ -457,6 +448,13 @@ class TextController:
     def _find_text_block_for_item(self, text_item: TextBlockItem) -> TextBlock | None:
         if not text_item:
             return None
+
+        object_id = getattr(text_item, "object_id", "")
+        if object_id:
+            match = next((blk for blk in self.main.blk_list
+                          if getattr(blk, "object_id", "") == object_id), None)
+            if match is not None:
+                return match
 
         x1, y1 = int(text_item.pos().x()), int(text_item.pos().y())
         rotation = text_item.rotation()

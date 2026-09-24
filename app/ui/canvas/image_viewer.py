@@ -1,4 +1,5 @@
 import numpy as np
+import uuid
 from contextlib import contextmanager
 from typing import List, Dict, Tuple
 
@@ -455,6 +456,10 @@ class ImageViewer(QGraphicsView):
         item.setPos(QPointF(*properties.position))
         item.setRotation(properties.rotation)
         item.setScale(properties.scale)
+        if not properties.object_id:
+            properties.object_id = uuid.uuid4().hex
+        item.object_id = properties.object_id
+        item.setZValue(properties.z_value)
 
         item.set_vertical(bool(properties.vertical))
         item.set_color(properties.text_color)

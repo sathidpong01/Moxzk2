@@ -10,6 +10,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from send2trash import send2trash
 
 from .dayu_widgets import dayu_theme
+from .dayu_widgets.qt import MIcon
 
 if TYPE_CHECKING:
     pass
@@ -130,10 +131,10 @@ class _RecentRow(QtWidgets.QFrame):
         lay.setSpacing(10)
 
         # File icon
-        icon = QtWidgets.QLabel("📄")
+        icon = QtWidgets.QLabel()
         icon.setFixedSize(36, 36)
         icon.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
-        icon.setStyleSheet("font-size: 20px; background: transparent; border: none;")
+        icon.setPixmap(MIcon("mx-file-icon.svg").pixmap(30, 30))
         lay.addWidget(icon)
 
         # Name + breadcrumb path

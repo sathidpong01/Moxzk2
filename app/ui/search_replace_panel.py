@@ -11,7 +11,7 @@ from app.ui.settings.utils import set_combo_box_width
 
 class SearchReplacePanel(QtWidgets.QWidget):
     """
-    VS Code-inspired search/replace sidebar for MTPE.
+    Search/replace tab for translated project text.
 
     Public attributes used by controllers:
       - find_input, replace_input

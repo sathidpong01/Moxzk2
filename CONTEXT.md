@@ -24,6 +24,9 @@ _Avoid_: ManualDirty, IsModifiedFlag
 A localized region of text on a page, tracking bounding polygon, detected source text, translation, rendering style, and reading direction.
 _Avoid_: Box, RectItem, TextItem
 
+**Text object**:
+An editable piece of rendered text on one page. Its persistent `object_id` identifies it through overlapping positions and save/load cycles; `z_value` determines its order above other text objects on that page. A manually added text object also has a TextBlock so search and translation edits can find its text.
+
 **InpaintPatch**:
 A raster patch representing inpainting or clean artwork generated to cover original text bubbles.
 _Avoid_: PatchDict, InpaintResult

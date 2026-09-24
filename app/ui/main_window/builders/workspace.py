@@ -18,6 +18,8 @@ from app.ui.dayu_widgets.spin_box import MDoubleSpinBox
 from app.ui.dayu_widgets.text_edit import MTextEdit
 from app.ui.dayu_widgets.tool_button import MToolButton
 from app.ui.search_replace_panel import SearchReplacePanel
+from app.ui.text_layers_panel import TextLayersPanel
+from app.ui.ocr_review_panel import OCRReviewPanel
 from app.ui.translation_context_panel import TranslationContextPanel
 from app.ui.main_window.constants import supported_source_languages, supported_target_languages
 
@@ -129,14 +131,12 @@ class WorkspaceMixin:
         self.search_panel = SearchReplacePanel(self)
         self.search_panel.setObjectName("workspaceSearchPanel")
         self.search_panel.setAttribute(QtCore.Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.search_panel.setVisible(False)
 
         left_layout = QtWidgets.QVBoxLayout()
         left_layout.setContentsMargins(12, 12, 12, 12)
 
         self.image_card_layout = None
         left_layout.addWidget(self.page_list)
-        left_layout.addWidget(self.search_panel)
         left_widget = QtWidgets.QWidget()
         left_widget.setObjectName("workspaceLeftPanel")
         left_widget.setAttribute(QtCore.Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -348,6 +348,9 @@ class WorkspaceMixin:
         self.box_button.clicked.connect(self.toggle_box_tool)
         self.tool_buttons["box"] = self.box_button
 
+        self.add_text_button = self.create_tool_button(text=self.tr("Add text"), svg="add_line.svg")
+        self.add_text_button.setToolTip(self.tr("Place a new text object on the current image"))
+
         self.delete_button = self.create_tool_button(svg="trash_line.svg", checkable=False)
         self.delete_button.setToolTip(self.tr("Delete Selected Box"))
 
@@ -363,6 +366,7 @@ class WorkspaceMixin:
         )
 
         box_tools_lay.addWidget(self.box_button)
+        box_tools_lay.addWidget(self.add_text_button)
         box_tools_lay.addWidget(self.delete_button)
         box_tools_lay.addWidget(self.clear_rectangles_button)
         box_tools_lay.addWidget(self.draw_blklist_blks)
@@ -461,10 +465,16 @@ class WorkspaceMixin:
         right_widget.setLayout(right_layout)
 
         self.context_panel = TranslationContextPanel(self.settings_page.ui.llms_page)
+        self.layers_panel = TextLayersPanel()
+        self.ocr_review_panel = OCRReviewPanel()
         self.right_tabs = QtWidgets.QTabWidget()
         self.right_tabs.setObjectName("workspaceRightTabs")
         self.right_tabs.addTab(right_widget, self.tr("Tools"))
+        self.right_tabs.addTab(self.layers_panel, self.tr("Text layers"))
+        self.right_tabs.addTab(self.search_panel, self.tr("Search"))
+        self.right_tabs.addTab(self.ocr_review_panel, self.tr("OCR review"))
         self.right_tabs.addTab(self.context_panel, self.tr("Story context"))
+        self.right_tabs.currentChanged.connect(self._sync_search_tab_button)
         self.right_tabs.setMinimumWidth(280)
         self.right_tabs.tabBar().setExpanding(True)
         self._style_right_tabs()

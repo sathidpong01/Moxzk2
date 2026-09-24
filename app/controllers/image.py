@@ -265,20 +265,18 @@ class ImageStateController:
         if file_path in self.main.image_data and self.main.image_data[file_path] is not None:
             return self.main.image_data[file_path]
 
-        # Check if the image has been displayed before
-        if file_path in self.main.image_history:
-            # Get the current index from the history
-            current_index = self.main.current_history_index[file_path]
-            
-            # Get the temp file path at the current index
-            current_temp_path = self.main.image_history[file_path][current_index]
-            ensure_path_materialized(current_temp_path)
-            
-            # Load the image from the temp file
-            rgb_image = imk.read_image(current_temp_path)
-            
-            if rgb_image is not None:
-                return rgb_image
+        history = self.main.image_history.get(file_path) or []
+        current_index = self.main.current_history_index.get(file_path, 0)
+        if isinstance(current_index, int) and 0 <= current_index < len(history):
+            current_temp_path = history[current_index]
+            if current_temp_path:
+                try:
+                    ensure_path_materialized(current_temp_path)
+                    rgb_image = imk.read_image(current_temp_path)
+                    if rgb_image is not None:
+                        return rgb_image
+                except (OSError, ValueError):
+                    pass
 
         # If not in memory and not in history (or failed to load from temp),
         # load from the original file path
@@ -288,6 +286,8 @@ class ImageStateController:
 
 
     def clear_state(self):
+        # Invalidate results from navigation workers started for the old project.
+        self._nav_request_id += 1
         # Clear existing image data
         self.main.setWindowTitle("Project1.mxpr[*]")
         self._close_transient_skip_notice()
@@ -758,7 +758,10 @@ class ImageStateController:
 
         def _on_result(result):
             # Ignore stale loads when user switched pages rapidly.
-            if req_id != self._nav_request_id:
+            if (req_id != self._nav_request_id
+                    or not (0 <= index < len(self.main.image_files))
+                    or self.main.image_files[index] != file_path
+                    or result is None):
                 return
             self.display_image_from_loaded(result, index)
 
@@ -985,15 +988,17 @@ class ImageStateController:
 
         self.display_image(index, switch_page)
 
-        # Manage loaded images
-        if file_path not in self.main.loaded_images:
-            self.main.loaded_images.append(file_path)
-            if len(self.main.loaded_images) > self.main.max_images_in_memory:
-                oldest_image = self.main.loaded_images.pop(0)
-                del self.main.image_data[oldest_image]
+    def _remember_loaded_image(self, file_path: str) -> None:
+        # All page entry points use the same bounded cache, including Text layers.
+        if file_path in self.main.loaded_images:
+            self.main.loaded_images.remove(file_path)
+        self.main.loaded_images.append(file_path)
+        while len(self.main.loaded_images) > max(1, self.main.max_images_in_memory):
+            oldest_image = self.main.loaded_images.pop(0)
+            self.main.image_data.pop(oldest_image, None)
+            if oldest_image in self.main.in_memory_history:
                 self.main.in_memory_history[oldest_image] = []
-
-                self.main.in_memory_patches.pop(oldest_image, None)
+            self.main.in_memory_patches.pop(oldest_image, None)
 
     def set_image(self, rgb_img: np.ndarray, push: bool = True):
         if self.main.curr_img_idx >= 0:
@@ -1165,8 +1170,13 @@ class ImageStateController:
         if 0 <= index < len(self.main.image_files):
             if switch_page:
                 self.save_current_image_state()
-            self.main.curr_img_idx = index
             file_path = self.main.image_files[index]
+            if self.main.image_data.get(file_path) is None:
+                image = self.load_image(file_path)
+                if image is None:
+                    raise OSError(f"Could not load image: {file_path}")
+                self.main.image_data[file_path] = image
+            self.main.curr_img_idx = index
 
             # Set the active stack for the current image
             file_path = self.main.image_files[index]
@@ -1177,6 +1187,7 @@ class ImageStateController:
             first_time_display = file_path not in self.main.displayed_images
             
             self.load_image_state(file_path)
+            self._remember_loaded_image(file_path)
             
             # Handle webtoon mode vs regular mode
             if self.main.webtoon_mode:
