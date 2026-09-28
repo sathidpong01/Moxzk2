@@ -1,18 +1,22 @@
 import os
 import sys
+import tempfile
 import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import Qt, QPointF, QRect
-from PySide6.QtGui import QPixmap, QFont, QFontMetrics, QDropEvent
-from PySide6.QtWidgets import QApplication, QListWidgetItem, QStyleOptionViewItem
+from PySide6.QtCore import Qt, QPoint, QPointF, QRect, QMimeData, QUrl
+from PySide6.QtGui import QPixmap, QFont, QFontMetrics, QDropEvent, QDragMoveEvent, QDragLeaveEvent, QColor
+from PySide6.QtWidgets import QApplication, QListWidgetItem, QStyleOptionViewItem, QWidget, QVBoxLayout
+from PySide6.QtTest import QTest
 
 from app.ui.list_view import PageListView, PageListItemDelegate
+from app.ui.dayu_widgets import dayu_theme
 from app.ui.list_view_image_loader import ListViewImageLoader
 from app.controllers.image import ImageStateController
+from app.controllers.shortcuts import ShortcutController
 
 
 class TestPageListDiagnose(unittest.TestCase):
@@ -22,6 +26,128 @@ class TestPageListDiagnose(unittest.TestCase):
 
     def tearDown(self):
         self.app.processEvents()
+
+    def test_delete_key_removes_selected_pages_only_when_list_has_focus(self):
+        main = QWidget()
+        layout = QVBoxLayout(main)
+        page_list = PageListView()
+        other = QWidget()
+        other.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        layout.addWidget(page_list)
+        layout.addWidget(other)
+        main.page_list = page_list
+        main.image_viewer = MagicMock()
+        main.main_content_widget = QWidget()
+        main._center_stack = MagicMock()
+        main._center_stack.currentWidget.return_value = main.main_content_widget
+        main.delete_selected_box = MagicMock()
+        page_list.addItem("first.webp")
+        page_list.addItem("second.webp")
+        removed = []
+        page_list.del_img.connect(removed.append)
+        shortcuts = ShortcutController(main)
+        shortcuts._shortcuts["delete_selected_box"].setKey("Delete")
+        try:
+            main.show()
+            main.activateWindow()
+            self.app.processEvents()
+            QTest.mouseClick(page_list.viewport(), Qt.MouseButton.LeftButton,
+                             pos=page_list.visualItemRect(page_list.item(0)).center())
+            self.assertTrue(page_list.hasFocus())
+            QTest.keyClick(page_list, Qt.Key.Key_Delete)
+            self.assertEqual(removed, [["first.webp"]])
+            main.delete_selected_box.assert_not_called()
+
+            other.setFocus()
+            self.app.processEvents()
+            QTest.keyClick(other, Qt.Key.Key_Delete)
+            main.delete_selected_box.assert_called_once()
+            self.assertEqual(len(removed), 1)
+        finally:
+            self.app.removeEventFilter(shortcuts)
+            main.close()
+
+    def test_explorer_drop_emits_files_and_insertion_row(self):
+        pl = PageListView()
+        try:
+            pl.resize(200, 300)
+            pl.show()
+            for name in ("first.webp", "second.webp"):
+                pl.addItem(name)
+            with tempfile.TemporaryDirectory() as folder:
+                path = os.path.join(folder, "new.webp")
+                with open(path, "wb") as image:
+                    image.write(b"image")
+                mime = QMimeData()
+                mime.setUrls([QUrl.fromLocalFile(path)])
+                target = pl.visualItemRect(pl.item(1))
+                point = QPointF(target.center().x(), target.top() + 3)
+                event = QDropEvent(point, Qt.DropAction.CopyAction, mime,
+                                   Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+                received = []
+                pl.files_dropped.connect(lambda paths, row: received.append((paths, row)))
+                pl.dropEvent(event)
+                self.assertEqual(len(received), 1)
+                self.assertEqual(os.path.normpath(received[0][0][0]), os.path.normpath(path))
+                self.assertEqual(received[0][1], 1)
+                self.assertEqual(pl.count(), 2)
+        finally:
+            pl.close()
+
+    def test_explorer_drag_shows_insertion_line_between_rows(self):
+        pl = PageListView()
+        try:
+            pl.resize(200, 300)
+            pl.show()
+            self.app.processEvents()
+            pl.addItems(["first.webp", "second.webp"])
+            self.app.processEvents()
+            first = pl.visualItemRect(pl.item(0))
+            second = pl.visualItemRect(pl.item(1))
+            gap_y = (first.bottom() + second.top()) // 2
+            self.assertEqual(pl._drop_row(QPoint(40, gap_y)), 1)
+            with tempfile.TemporaryDirectory() as folder:
+                path = os.path.join(folder, "new.webp")
+                with open(path, "wb") as image:
+                    image.write(b"image")
+                mime = QMimeData()
+                mime.setUrls([QUrl.fromLocalFile(path)])
+                event = QDragMoveEvent(
+                    QPoint(40, gap_y), Qt.DropAction.CopyAction, mime,
+                    Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                )
+                pl.dragMoveEvent(event)
+                self.app.processEvents()
+                self.assertEqual(pl._drop_indicator_row, 1)
+                line_y = second.top() - pl.spacing() // 2
+                pixel = pl.viewport().grab().toImage().pixelColor(40, line_y)
+                self.assertEqual(pixel, QColor(dayu_theme.primary_color))
+                pl.dragLeaveEvent(QDragLeaveEvent())
+                self.assertIsNone(pl._drop_indicator_row)
+        finally:
+            pl.close()
+
+    def test_import_uses_drop_position(self):
+        main = MagicMock()
+        main.image_files = ["first.webp", "second.webp"]
+        main.image_states = {path: {} for path in main.image_files}
+        main.webtoon_mode = False
+        main.page_list = PageListView()
+        main.file_handler.prepare_files.return_value = ["new.webp"]
+        main.run_threaded.side_effect = lambda task, on_ready, *_args: on_ready(task())
+        controller = ImageStateController(main)
+        controller.save_current_image_state = MagicMock()
+        controller.load_image = MagicMock()
+        controller.display_image_from_loaded = MagicMock()
+        try:
+            with patch("app.controllers.image.QtGui.QUndoStack", return_value=MagicMock()):
+                controller.thread_insert(["new.webp"], 1)
+            self.assertEqual(main.image_files, ["first.webp", "new.webp", "second.webp"])
+            self.assertEqual(main.page_list.currentRow(), 1)
+            main.mark_project_dirty.assert_called_once()
+        finally:
+            controller.page_list_loader.shutdown()
+            main.page_list.close()
 
     def test_drag_and_drop_across_scrolled_rows_preserves_all_items(self):
         """

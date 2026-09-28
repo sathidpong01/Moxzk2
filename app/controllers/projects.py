@@ -1366,8 +1366,6 @@ class ProjectController:
 
     def save_project(self, file_name):
         save_state_to_proj_file(self.main, file_name)
-        if hasattr(self.main, "session") and self.main.session is not None:
-            self.main.session.mark_clean()
 
     def update_ui_from_project(self):
         for state in self.main.image_states.values():
@@ -1488,11 +1486,6 @@ class ProjectController:
             raise FileNotFoundError(file_name)
         self.main.project_file = file_name
         res = load_state_from_proj_file(self.main, file_name)
-        if hasattr(self.main, "session") and self.main.session is not None:
-            try:
-                self.main.session.load_from_moxzk_shim(self.main, file_name)
-            except Exception:
-                pass
         return res
     
     def load_state_to_ui(self, saved_ctx: str):

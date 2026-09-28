@@ -8,9 +8,11 @@ import tempfile
 from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
 import numpy as np
-from PySide6.QtWidgets import QApplication, QGraphicsScene
+from PySide6.QtWidgets import QApplication, QGraphicsRectItem, QGraphicsScene
 from PySide6.QtGui import QPainterPath, QPen, QColor
 from app.controllers.projects import ProjectController
+from app.controllers.image import ImageStateController
+from app.controllers.manual_workflow import ManualWorkflowController
 from app.ui.canvas.save_renderer import ImageSaveRenderer, render_repair_overlay
 from app.controllers.psd_exporter import PsdPageData, _write_page_psd
 from app.controllers.psd_support import photoshopapi as psapi
@@ -93,6 +95,20 @@ class AuditRegressions(unittest.TestCase):
             TranslationHandler(main, CacheManager(), NS()).translate_webtoon_visible_area()
         self.assertEqual(block.translation, 'Translated')
         np.testing.assert_array_equal(block.xyxy, [10, 110, 50, 130])
+
+    def test_webtoon_translation_uses_live_story_memory(self):
+        main, _block = self.webtoon_fixture()
+        main.image_files = ["page.png"]
+        main.image_states = {}
+        main.auto_story_memory = "Live story memory"
+        main.session = NS(story_memory="Stale story memory")
+
+        with patch('pipeline.translation_handler.Translator') as translator:
+            TranslationHandler(main, CacheManager(), NS()).translate_webtoon_visible_area()
+
+        context = translator.return_value.translate.call_args.args[2]
+        self.assertIn("Live story memory", context)
+        self.assertNotIn("Stale story memory", context)
 
     @staticmethod
     def repair_stroke(color='#ffffffff', kind='repair'):
@@ -232,6 +248,110 @@ class AuditRegressions(unittest.TestCase):
             processor.batch_process(["b.png"])
         key = cache._get_ocr_cache_key(image, "English", "test-ocr", "cpu")
         self.assertEqual(cache._get_cached_text_for_block(key, processed), "PAGE B")
+
+    def test_batch_uses_edited_regions_without_detecting_again(self):
+        image = np.zeros((100, 100, 3), dtype=np.uint8)
+        edited = TextBlock(text_bbox=np.array([20, 20, 60, 40]), text="")
+        cancel = NS(is_cancelled=False)
+        def progress(_index, _total, step, *_args):
+            if step == 3:
+                cancel.is_cancelled = True
+        settings = NS(get_tool_selection=lambda _: "test-ocr", is_gpu_enabled=lambda: False)
+        main = NS(current_worker=cancel, image_files=["page.png"], curr_img_idx=0,
+                  settings_page=settings,
+                  image_states={"page.png": {"source_lang": "English", "target_lang": "Thai", "blk_list": [edited]}},
+                  file_handler=NS(should_pre_materialize=lambda _: False, archive_info=[]),
+                  progress_update=NS(emit=progress))
+        detector = NS(block_detector_cache=NS(detect=Mock(side_effect=AssertionError("redetected"))),
+                      annotate_language_if_auto=Mock())
+        ocr = NS(ocr=Mock())
+        processor = BatchProcessor(main, CacheManager(), detector, NS(), ocr)
+        with patch("pipeline.batch_processor.ensure_path_materialized"), \
+             patch("pipeline.batch_processor.imk.read_image", return_value=image), \
+             patch("pipeline.batch_processor.resolve_device", return_value="cpu"):
+            processor.batch_process(["page.png"], use_existing_regions=True)
+        processed = ocr.ocr.process.call_args.args[1][0]
+        self.assertEqual(processed.xyxy.tolist(), [20, 20, 60, 40])
+        self.assertIsNot(processed, edited)
+        detector.annotate_language_if_auto.assert_not_called()
+
+    def test_webtoon_batch_uses_edited_regions_without_detecting_again(self):
+        from pipeline.webtoon_batch.flow import FlowMixin
+        from pipeline.virtual_page import VirtualPage
+
+        edited = TextBlock(text_bbox=np.array([20, 20, 60, 40]))
+        vpage = VirtualPage(0, "page.png", 0, 0, 100, 100, 100, 100, "p0_v0")
+        record = {"path": "page.png", "selected_index": 0, "vpage": vpage,
+                  "image": None, "existing_blocks": [edited]}
+        processor = NS(_read_virtual_image=lambda _: np.zeros((100, 100, 3), dtype=np.uint8),
+                       _detect_blocks_for_page=Mock(side_effect=AssertionError("redetected")),
+                       _emit_progress=Mock())
+        FlowMixin._load_virtual_record(processor, record, 1, True)
+        self.assertEqual(record["detected_blocks"][0].xyxy.tolist(), [20, 20, 60, 40])
+        self.assertIsNot(record["detected_blocks"][0], edited)
+        self.assertFalse(FlowMixin._can_pair_for_seam(record, {"vpage": vpage}))
+
+    def test_completed_batch_clears_detection_rectangles(self):
+        state = {"viewer_state": {"rectangles": [{"rect": (1, 2, 3, 4)}],
+                                  "text_items_state": [{"text": "Thai"}]},
+                 "blk_list": [TextBlock(text_bbox=np.array([1, 2, 4, 6]))]}
+        viewer = NS(clear_rectangles=Mock(), clear_text_items=Mock(), add_text_item=Mock(),
+                    setUpdatesEnabled=Mock(), viewport=lambda: NS(update=Mock()), text_items=[])
+        main = NS(webtoon_mode=False, curr_img_idx=0, image_files=["page.png"],
+                  image_states={"page.png": state}, image_viewer=viewer,
+                  text_ctrl=NS(clear_text_edits=Mock()), undo_stacks={},
+                  refresh_retranslate_page_button=Mock())
+        ctrl = ImageStateController.__new__(ImageStateController)
+        ctrl.main = main
+        ctrl._nav_request_id = 0
+        ctrl.on_render_state_ready("page.png")
+        self.assertEqual(state["viewer_state"]["rectangles"], [])
+        viewer.clear_rectangles.assert_called_once_with(page_switch=True)
+
+    def test_completed_webtoon_page_clears_only_its_rectangles(self):
+        scene = QGraphicsScene()
+        first = QGraphicsRectItem(0, 0, 10, 10)
+        second = QGraphicsRectItem(0, 110, 10, 10)
+        scene.addItem(first)
+        scene.addItem(second)
+        manager = NS(loaded_pages={0, 1},
+                     layout_manager=NS(get_pages_for_scene_bounds=lambda bounds: {0} if bounds.top() < 100 else {1}))
+        viewer = NS(webtoon_manager=manager, rectangles=[first, second], selected_rect=first,
+                    _scene=scene, viewport=lambda: NS(update=Mock()))
+        states = {path: {"viewer_state": {"rectangles": [{"rect": (0, 0, 10, 10)}]}}
+                  for path in ("a.png", "b.png")}
+        main = NS(webtoon_mode=True, image_files=["a.png", "b.png"], image_states=states,
+                  image_viewer=viewer)
+        ctrl = ImageStateController.__new__(ImageStateController)
+        ctrl.main = main
+        ctrl.on_render_state_ready("a.png")
+        self.assertEqual(states["a.png"]["viewer_state"]["rectangles"], [])
+        self.assertTrue(states["b.png"]["viewer_state"]["rectangles"])
+        self.assertEqual(viewer.rectangles, [second])
+        self.assertIsNone(viewer.selected_rect)
+
+    def test_segment_keeps_existing_translated_text_objects(self):
+        old_text = object()
+        old_block = TextBlock(text_bbox=np.array([1, 2, 4, 6]))
+        new_block = TextBlock(text_bbox=np.array([10, 20, 40, 60]))
+        viewer = NS(hasPhoto=lambda: True, text_items=[old_text],
+                    clear_rectangles=Mock(), clear_text_items=Mock(),
+                    get_image_array=lambda: np.zeros((100, 100, 3), dtype=np.uint8),
+                    drawing_manager=NS(make_segmentation_stroke_data=lambda blk, _image: blk))
+        stack = NS(beginMacro=Mock())
+        main = NS(image_viewer=viewer, blk_list=[old_block, new_block],
+                  webtoon_mode=False, text_ctrl=NS(clear_text_edits=Mock(),
+                                                   unrendered_blocks=lambda: [new_block]),
+                  set_tool=Mock(), disable_hbutton_group=Mock(), loading=NS(setVisible=Mock()),
+                  undo_group=NS(activeStack=lambda: stack),
+                  get_selected_page_paths=lambda: ["page.png"], run_threaded=Mock(),
+                  pipeline=NS(detect_blocks=Mock()), default_error_handler=Mock(),
+                  on_manual_finished=Mock())
+        ManualWorkflowController(main).load_segmentation_points()
+        viewer.clear_text_items.assert_not_called()
+        self.assertEqual(viewer.text_items, [old_text])
+        segment_worker = main.run_threaded.call_args.args[0]
+        self.assertEqual([blk for blk, _stroke in segment_worker()], [new_block])
 
 
 if __name__ == "__main__":

@@ -20,6 +20,30 @@ def _crop_with_minimum(image: Image.Image, box: list[int]) -> Image.Image:
     return padded
 
 
+def _reading_order_text(result: dict) -> str:
+    lines = result.get("lines") or []
+    if not lines:
+        return (result.get("text") or "").strip()
+    try:
+        ordered = sorted(
+            lines,
+            key=lambda line: (
+                min(line["bounding_rect"][f"y{i}"] for i in range(1, 5)),
+                min(line["bounding_rect"][f"x{i}"] for i in range(1, 5)),
+            ),
+        )
+        texts = []
+        for line in ordered:
+            value = line["text"]
+            rect = line["bounding_rect"]
+            if value.isascii() and rect["x1"] > rect["x2"] and rect["y1"] > rect["y4"]:
+                value = value[::-1]
+            texts.append(value)
+        return "\n".join(texts).strip()
+    except (KeyError, TypeError, ValueError):
+        return (result.get("text") or "").strip()
+
+
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     request_path, response_path = map(Path, args[:2])
@@ -34,7 +58,7 @@ def main(argv: list[str] | None = None) -> int:
         result = engine.recognize_pil(_crop_with_minimum(image, box))
         if result.get("error"):
             raise RuntimeError(str(result["error"]))
-        texts.append((result.get("text") or "").strip())
+        texts.append(_reading_order_text(result))
     response_path.write_text(json.dumps({"texts": texts}, ensure_ascii=False), encoding="utf-8")
     return 0
 

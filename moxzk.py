@@ -188,7 +188,7 @@ def main():
     splash_pix = splash_pix.scaled(int(target_w * dpr), int(target_h * dpr), Qt.KeepAspectRatio, Qt.SmoothTransformation)
     splash_pix.setDevicePixelRatio(dpr)
     settings = QSettings("Moxzk", "Moxzk")
-    splash = SplashScreen(splash_pix, is_dark=settings.value("theme", "Dark") != "Light")
+    splash = SplashScreen(splash_pix)
 
     # Get language settings
     selected_language = settings.value('language', get_system_language())

@@ -151,13 +151,13 @@ class MoxzkPipeline:
         )
     
     # Batch processing methods
-    def batch_process(self, selected_paths=None):
+    def batch_process(self, selected_paths=None, use_existing_regions=False):
         """Regular batch processing."""
-        return self.batch_processor.batch_process(selected_paths)
+        return self.batch_processor.batch_process(selected_paths, use_existing_regions)
     
-    def webtoon_batch_process(self, selected_paths=None):
+    def webtoon_batch_process(self, selected_paths=None, use_existing_regions=False):
         """Webtoon batch processing with seam-aware virtual-page streaming."""
-        return self.webtoon_batch_processor.webtoon_batch_process(selected_paths)
+        return self.webtoon_batch_processor.webtoon_batch_process(selected_paths, use_existing_regions)
 
     # Segmentation methods (delegate to segmentation_handler)
     def segment_webtoon_visible_area(self):

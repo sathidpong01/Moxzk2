@@ -20,7 +20,7 @@ from modules.utils.textblock import sort_blk_list
 from modules.utils.pipeline_config import get_config
 from modules.utils.image_utils import generate_mask, get_smart_text_color
 from modules.utils.language_utils import get_language_code, is_no_space_lang
-from modules.utils.translator_utils import get_raw_translation, get_raw_text, format_translations, is_renderable_translation
+from modules.utils.translator_utils import get_raw_translation, get_raw_text, set_upper_case, is_renderable_translation
 from modules.rendering.render import get_best_render_area, pyside_word_wrap, is_vertical_block
 from modules.rendering.emotion_fonts import font_for_block
 from modules.utils.device import resolve_device
@@ -65,7 +65,7 @@ class BatchProcessor:
         """Wrapper around main_page.progress_update.emit that logs a human-readable stage."""
         stage_map = {
             0: 'start-image',
-            1: 'text-block-detection',
+            1: 'text-region-selection',
             2: 'ocr-processing',
             3: 'translation',
             5: 'pre-inpaint-setup',
@@ -85,7 +85,7 @@ class BatchProcessor:
         worker = getattr(self.main_page, "current_worker", None)
         return bool(worker and worker.is_cancelled)
 
-    def batch_process(self, selected_paths: List[str] = None):
+    def batch_process(self, selected_paths: List[str] = None, use_existing_regions: bool = False):
         timestamp = datetime.now().strftime("%b-%d-%Y_%I-%M-%S%p")
         image_list = selected_paths if selected_paths is not None else self.main_page.image_files
         total_images = len(image_list)
@@ -140,17 +140,22 @@ class BatchProcessor:
             if self._is_cancelled():
                 return
 
-            # Use the shared block detector from the handler
-            if self.block_detection.block_detector_cache is None:
-                self.block_detection.block_detector_cache = TextBlockDetector(settings_page)
-            
-            blk_list = self.block_detection.block_detector_cache.detect(image)
+            existing = state.get('blk_list') if use_existing_regions else None
+            if existing:
+                logger.info("Using %d saved text regions for %s; detection skipped", len(existing), image_path)
+                blk_list = [blk.deep_copy() for blk in existing]
+            else:
+                # Use the shared block detector from the handler
+                if self.block_detection.block_detector_cache is None:
+                    self.block_detection.block_detector_cache = TextBlockDetector(settings_page)
+                blk_list = self.block_detection.block_detector_cache.detect(image)
 
             self.emit_progress(index, total_images, 2, 10, False)
             if self._is_cancelled():
                 return
 
-            self.block_detection.annotate_language_if_auto(image, blk_list, source_lang)
+            if not existing:
+                self.block_detection.annotate_language_if_auto(image, blk_list, source_lang)
 
             if blk_list:
                 # Get ocr cache key for batch processing
@@ -358,7 +363,7 @@ class BatchProcessor:
             render_settings = self.main_page.render_settings()
             upper_case = render_settings.upper_case
             outline = render_settings.outline
-            format_translations(blk_list, trg_lng_cd, upper_case=upper_case)
+            set_upper_case(blk_list, upper_case)
             get_best_render_area(
                 blk_list, image, inpaint_input_img, target_lang_code=trg_lng_cd
             )

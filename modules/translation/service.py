@@ -196,12 +196,12 @@ class TranslationService:
         page_path: str,
         blocks: list[TextBlock],
         config: TranslationConfig,
-        session: ProjectSession | None = None,
+        session: Any | None = None,
         engine: Any = None,
         on_updated: Callable[[str], None] | None = None,
         on_failed: Callable[[str], None] | None = None,
     ) -> str | None:
-        """Update story memory for a newly translated page if enabled in config."""
+        """Update story memory through a state with story_memory and summarized_story_pages."""
         if not page_path or not config.auto_story_memory_enabled:
             return None
 

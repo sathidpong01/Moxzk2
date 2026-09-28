@@ -1889,6 +1889,14 @@ then do inpainting on the resized image.</source>
             <translation>อัตโนมัติ</translation>
         </message>
         <message>
+            <source>Use existing text regions</source>
+            <translation>ใช้กรอบข้อความที่มีอยู่</translation>
+        </message>
+        <message>
+            <source>Keep edited text regions on each page and continue with recognition and translation. Pages without regions are detected automatically.</source>
+            <translation>ใช้กรอบข้อความที่แก้แล้วในแต่ละหน้า จากนั้นรู้จำและแปลต่อ หน้าที่ไม่มีกรอบจะตรวจจับอัตโนมัติ</translation>
+        </message>
+        <message>
             <location filename="../../app/ui/main_window/builders/workspace.py" line="71" />
             <source>Toggle Webtoon Mode. For comics that are read in long vertical strips</source>
             <translation>สลับโหมด Webtoon สำหรับการ์ตูนที่อ่านเป็นแถบแนวตั้งยาวๆ</translation>
@@ -3002,8 +3010,6 @@ It may have been moved, renamed, or deleted.
         <message><source>Search</source><translation>ค้นหา</translation></message>
     </context>
     <context><name>TextLayersPanel</name>
-        <message><source>+ Add text</source><translation>+ เพิ่มข้อความ</translation></message>
-        <message><source>Create a text object on the current image</source><translation>สร้างข้อความบนภาพปัจจุบัน</translation></message>
         <message><source>Refresh</source><translation>รีเฟรช</translation></message>
         <message><source>Drag text within its image to change which text appears on top.</source><translation>ลากข้อความภายในภาพเดียวกันเพื่อเปลี่ยนลำดับการซ้อน</translation></message>
         <message><source>Switch to regular page mode to add text or reorder layers.</source><translation>เปลี่ยนเป็นโหมดหน้าปกติเพื่อเพิ่มข้อความหรือจัดลำดับเลเยอร์</translation></message>

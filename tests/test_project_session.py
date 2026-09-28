@@ -141,25 +141,5 @@ class TestProjectSession(unittest.TestCase):
         session.add_page("p2.png")
         self.assertEqual(len(received_events), 0)  # Unsubscribed
 
-    def test_qt_adapter_signals(self):
-        """Verify QtProjectSessionAdapter bridges session events to Qt signals."""
-        from PySide6.QtCore import QCoreApplication
-        from app.projects.qt_adapter import QtProjectSessionAdapter
-
-        app = QCoreApplication.instance() or QCoreApplication([])
-        session = ProjectSession(storage=InMemoryProjectStorage())
-        adapter = QtProjectSessionAdapter(session)
-        adapter.set_autosave_enabled(False)
-
-        signals_received = []
-        adapter.page_added.connect(lambda pid: signals_received.append(("page_added", pid)))
-        adapter.dirty_state_changed.connect(lambda dirty, rev: signals_received.append(("dirty", dirty, rev)))
-
-        page = session.add_page("p1.png")
-        self.assertTrue(any(item[0] == "page_added" and item[1] == page.page_id for item in signals_received))
-        self.assertTrue(any(item[0] == "dirty" and item[1] is True for item in signals_received))
-        adapter.close()
-
-
 if __name__ == "__main__":
     unittest.main()

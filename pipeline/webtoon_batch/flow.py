@@ -201,7 +201,11 @@ class FlowMixin:
             return record
 
         record["image"] = image
-        record["detected_blocks"] = self._detect_blocks_for_page(image)
+        existing = record.get("existing_blocks")
+        record["detected_blocks"] = (
+            [block.deep_copy() for block in existing]
+            if existing else self._detect_blocks_for_page(image)
+        )
         logger.info(
             "Webtoon batch detect: page=%s virtual=%s detected_blocks=%d",
             record["path"],
@@ -217,6 +221,8 @@ class FlowMixin:
         if next_record is None:
             return False
         if current_record.get("skip_only", False) or next_record.get("skip_only", False):
+            return False
+        if current_record.get("existing_blocks") or next_record.get("existing_blocks"):
             return False
 
         curr_v: VirtualPage = current_record["vpage"]
@@ -450,7 +456,8 @@ class FlowMixin:
         self._emit_progress(selected_index, total_images, 10, False)
 
     def webtoon_batch_process(
-        self: WebtoonBatchProcessor, selected_paths: List[str] = None
+        self: WebtoonBatchProcessor, selected_paths: List[str] = None,
+        use_existing_regions: bool = False,
     ):
         try:
             timestamp = datetime.now().strftime("%b-%d-%Y_%I-%M-%S%p")
@@ -529,12 +536,28 @@ class FlowMixin:
                 }
                 physical_pages.append(page_info)
 
-                vpages = self._create_virtual_pages_for_physical(
-                    physical_page_index=global_index,
-                    physical_page_path=image_path,
-                    physical_width=int(width),
-                    physical_height=int(height),
-                )
+                existing = page_state.get("blk_list") if use_existing_regions else None
+                if existing:
+                    # ponytail: whole-page OCR keeps edited boxes crossing virtual seams intact;
+                    # split at safe box-free rows if very tall pages make memory a problem.
+                    vpages = [VirtualPage(
+                        physical_page_index=global_index,
+                        physical_page_path=image_path,
+                        virtual_index=0,
+                        crop_top=0,
+                        crop_bottom=int(height),
+                        crop_height=int(height),
+                        physical_width=int(width),
+                        physical_height=int(height),
+                        virtual_id=f"p{global_index}_v0",
+                    )]
+                else:
+                    vpages = self._create_virtual_pages_for_physical(
+                        physical_page_index=global_index,
+                        physical_page_path=image_path,
+                        physical_width=int(width),
+                        physical_height=int(height),
+                    )
                 for vpage in vpages:
                     virtual_records.append(
                         {
@@ -549,6 +572,7 @@ class FlowMixin:
                             "y_offset": int(vpage.crop_top),
                             "image": None,
                             "detected_blocks": [],
+                            "existing_blocks": existing,
                             "exclude_indices_from_prev": set(),
                         }
                     )

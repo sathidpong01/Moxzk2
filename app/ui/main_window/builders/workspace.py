@@ -104,6 +104,12 @@ class WorkspaceMixin:
         self.automatic_radio.setChecked(True)
         self.automatic_radio.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
 
+        self.use_existing_regions_checkbox = MCheckBox(self.tr("Use existing text regions"))
+        self.use_existing_regions_checkbox.setToolTip(
+            self.tr("Keep edited text regions on each page and continue with recognition and translation. Pages without regions are detected automatically.")
+        )
+        self.use_existing_regions_checkbox.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
+
         self.webtoon_toggle = MToolButton()
         self.webtoon_toggle.set_dayu_svg("webtoon-toggle.svg")
         self.webtoon_toggle.huge()
@@ -151,6 +157,7 @@ class WorkspaceMixin:
         header_layout.addWidget(self.webtoon_toggle)
         header_layout.addWidget(self.manual_radio)
         header_layout.addWidget(self.automatic_radio)
+        header_layout.addWidget(self.use_existing_regions_checkbox)
         header_layout.addWidget(self.translate_button)
         header_layout.addWidget(self.retranslate_page_button)
         header_layout.addWidget(self.cancel_button)
@@ -408,9 +415,6 @@ class WorkspaceMixin:
         self.pan_button.clicked.connect(self.toggle_pan_tool)
         self.tool_buttons["pan"] = self.pan_button
 
-        self.add_text_button = self.create_tool_button(svg="add_line.svg", checkable=False)
-        self.add_text_button.setToolTip(self.tr("Place a new text object on the current image"))
-
         self.draw_blklist_blks = self.create_tool_button(svg="gridicons--create.svg")
         self.draw_blklist_blks.setToolTip(
             self.tr(
@@ -427,7 +431,6 @@ class WorkspaceMixin:
 
         box_tools_lay.addWidget(self.box_button)
         box_tools_lay.addWidget(self.pan_button)
-        box_tools_lay.addWidget(self.add_text_button)
         box_tools_lay.addWidget(self.draw_blklist_blks)
         box_tools_lay.addWidget(self.clear_rectangles_button)
         box_tools_lay.addWidget(self.delete_button)
@@ -572,6 +575,15 @@ class WorkspaceMixin:
         right_widget_layout = QtWidgets.QVBoxLayout(right_widget)
         right_widget_layout.setContentsMargins(0, 0, 0, 0)
         right_widget_layout.setSpacing(0)
+        self.add_text_button = MPushButton(
+            text=self.tr("Add text"), icon=MPixmap("add_line.svg")
+        ).small()
+        self.add_text_button.setToolTip(self.tr("Place a new text object on the current image"))
+        self.add_text_button.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
+        tools_header = QtWidgets.QHBoxLayout()
+        tools_header.setContentsMargins(8, 8, 8, 0)
+        tools_header.addWidget(self.add_text_button)
+        right_widget_layout.addLayout(tools_header)
         right_widget_layout.addWidget(tools_scroll)
 
         self.context_panel = TranslationContextPanel(self.settings_page.ui.llms_page)

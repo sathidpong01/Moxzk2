@@ -47,7 +47,7 @@ class PageTask:
     file_path: str = ""
     image: np.ndarray | None = None
     blk_list: list[TextBlock] = field(default_factory=list)
-    stages: PipelineStage = PipelineStage.ALL
+    stages: PipelineStage = PipelineStage.DETECT | PipelineStage.OCR | PipelineStage.TRANSLATE
     config: PipelineConfig = field(default_factory=PipelineConfig)
     is_webtoon: bool = False
     extra_context: str = ""
@@ -70,7 +70,7 @@ class PipelineEngine:
     """
     Headless vision and translation engine.
 
-    Coordinates text detection, OCR, inpainting, and language translation
+    Coordinates text detection, OCR, and language translation
     with zero PySide6 GUI dependencies, zero undo commands, and pure data flow.
     """
 
@@ -163,8 +163,15 @@ class PipelineEngine:
         active_stages = stages if stages is not None else task.stages
         completed_stages = PipelineStage.NONE
         current_blocks = [blk.deep_copy() for blk in task.blk_list]
-        patches: list[InpaintPatch] = []
-        raw_patches: list[dict[str, Any]] = []
+
+        if active_stages & PipelineStage.INPAINT:
+            return PageResult(
+                page_id=task.page_id,
+                file_path=task.file_path,
+                blk_list=current_blocks,
+                success=False,
+                error="INPAINT is not implemented by PipelineEngine",
+            )
 
         try:
             # 1. Detection Stage
@@ -187,12 +194,7 @@ class PipelineEngine:
                 current_blocks = ocr.ocr(task.image, current_blocks)
                 completed_stages |= PipelineStage.OCR
 
-            # 3. Inpainting Stage
-            if (active_stages & PipelineStage.INPAINT) and task.image is not None:
-                # Placeholder for inpainting execution
-                completed_stages |= PipelineStage.INPAINT
-
-            # 4. Translation Stage
+            # 3. Translation Stage
             if (active_stages & PipelineStage.TRANSLATE) and current_blocks:
                 from modules.translation.config import TranslationConfig, TranslationRequest
                 trans_service = self.get_translation_service()
@@ -213,14 +215,19 @@ class PipelineEngine:
                     current_blocks = trans_res.blocks
                     completed_stages |= PipelineStage.TRANSLATE
                 else:
-                    logger.warning("Translation stage failed: %s", trans_res.error)
+                    return PageResult(
+                        page_id=task.page_id,
+                        file_path=task.file_path,
+                        blk_list=current_blocks,
+                        stages_completed=completed_stages,
+                        success=False,
+                        error=trans_res.error or "Translation stage failed",
+                    )
 
             return PageResult(
                 page_id=task.page_id,
                 file_path=task.file_path,
                 blk_list=current_blocks,
-                patches=patches,
-                raw_patches=raw_patches,
                 stages_completed=completed_stages,
                 success=True,
             )

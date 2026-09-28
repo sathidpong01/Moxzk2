@@ -435,7 +435,7 @@ class ImageStateController:
         if unique_warnings:
             self._show_transient_skip_notice(unique_warnings[0], MMessage.WarningType)
 
-    def thread_insert(self, paths: List[str]):
+    def thread_insert(self, paths: List[str], insert_position: int | None = None):
         if self.main.image_files:
             def on_files_prepared(prepared_files):
                 if not prepared_files:
@@ -443,12 +443,13 @@ class ImageStateController:
                 # Save current state and determine insert position
                 self.save_current_image_state()
                 
-                # Insert at the end of the list
-                insert_position = len(self.main.image_files)
+                position = len(self.main.image_files) if insert_position is None else max(
+                    0, min(insert_position, len(self.main.image_files))
+                )
                 
                 # Insert files into the main image_files list
                 for i, file_path in enumerate(prepared_files):
-                    self.main.image_files.insert(insert_position + i, file_path)
+                    self.main.image_files.insert(position + i, file_path)
                     
                     # Initialize image state for new files
                     self.main.image_data[file_path] = None
@@ -476,15 +477,15 @@ class ImageStateController:
                 # Handle webtoon mode specific updates
                 if self.main.webtoon_mode:
                     # Use the insert_pages method for webtoon mode
-                    success = self.main.image_viewer.webtoon_manager.insert_pages(prepared_files, insert_position)
+                    success = self.main.image_viewer.webtoon_manager.insert_pages(prepared_files, position)
                     
                     if success:
                         # Refresh the page list and select the first inserted image.
                         self.refresh_page_list()
-                        self.set_page_list_current_row(insert_position, emit_signal=False)
+                        self.set_page_list_current_row(position, emit_signal=False)
                         
                         # Update current index to the first inserted image
-                        self.main.curr_img_idx = insert_position
+                        self.main.curr_img_idx = position
                     else:
                         # Fallback to full reload if insert failed
                         current_page = max(0, self.main.curr_img_idx)
@@ -494,7 +495,7 @@ class ImageStateController:
                 else:
                     # Handle normal mode
                     self.refresh_page_list()
-                    self.main.page_list.setCurrentRow(insert_position)
+                    self.main.page_list.setCurrentRow(position)
                     
                     # Load and display the first inserted image
                     path = prepared_files[0]
@@ -1230,22 +1231,38 @@ class ImageStateController:
             self.main.image_data[image_path] = image
 
     def on_render_state_ready(self, file_path: str):
-        """Refresh the currently visible page when batch render state is finalized.
+        """Retire detection rectangles and refresh a completed batch page.
 
         This closes a race where page selection occurs mid-batch: inpaint patches
         may appear first, while text items become available slightly later in
         image_states. We reload the current page state once the render payload is ready.
         """
+        state = self.main.image_states.get(file_path)
+        if state is None:
+            return
+        viewer_state = state.setdefault('viewer_state', {})
+        viewer_state['rectangles'] = []
+
         if self.main.webtoon_mode:
+            if file_path not in self.main.image_files:
+                return
+            page_index = self.main.image_files.index(file_path)
+            viewer = self.main.image_viewer
+            manager = viewer.webtoon_manager
+            if page_index in manager.loaded_pages:
+                layout = manager.layout_manager
+                for rect in list(viewer.rectangles):
+                    if page_index in layout.get_pages_for_scene_bounds(rect.sceneBoundingRect()):
+                        viewer._scene.removeItem(rect)
+                        viewer.rectangles.remove(rect)
+                        if viewer.selected_rect is rect:
+                            viewer.selected_rect = None
+                viewer.viewport().update()
             return
         if self.main.curr_img_idx < 0 or self.main.curr_img_idx >= len(self.main.image_files):
             return
         current_file = self.main.image_files[self.main.curr_img_idx]
         if current_file != file_path:
-            return
-
-        viewer_state = self.main.image_states.get(file_path, {}).get('viewer_state', {})
-        if not viewer_state or not viewer_state.get('text_items_state'):
             return
 
         # Cancel pending async nav loads so stale callbacks can't overwrite this refresh.
@@ -1256,6 +1273,9 @@ class ImageStateController:
         viewer = self.main.image_viewer
         viewer.setUpdatesEnabled(False)
         try:
+            viewer.clear_rectangles(page_switch=True)
+            if not viewer_state.get('text_items_state'):
+                return
             viewer.clear_text_items()
             self.main.curr_tblock_item = None
             self.main.curr_tblock = None

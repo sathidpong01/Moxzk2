@@ -12,6 +12,7 @@ from PySide6.QtGui import QUndoGroup, QUndoStack, QIcon
 from app.ui.dayu_widgets.qt import MPixmap
 from app.ui.main_window import MoxzkUI
 from app.ui.messages import Messages
+from app.ui.unsaved_changes_dialog import UnsavedChangesDialog
 from app.ui.dayu_widgets.message import MMessage
 
 from app.ui.canvas.text_item import TextBlockItem
@@ -38,9 +39,6 @@ from app.controllers.shortcuts import ShortcutController
 from app.controllers.task_runner import TaskRunnerController
 from app.controllers.batch_report import BatchReportController
 from app.controllers.manual_workflow import ManualWorkflowController
-from app.projects.session import ProjectSession
-from app.projects.storage import SqliteProjectStorage
-from app.projects.qt_adapter import QtProjectSessionAdapter
 
 
 # Ensure any pre-declared mandatory models
@@ -110,9 +108,6 @@ class Moxzk(MoxzkUI):
         self._manual_dirty = False
         self._dirty_revision = 0
         self._skip_close_prompt = False
-        self.session = ProjectSession(storage=SqliteProjectStorage())
-        self.session_adapter = QtProjectSessionAdapter(self.session, self)
-
         self.pipeline = MoxzkPipeline(self)
         try:
             if self._memlogger is not None:
@@ -306,6 +301,7 @@ class Moxzk(MoxzkUI):
         # Page List
         self.page_list.currentItemChanged.connect(self.image_ctrl.on_page_list_current_item_changed)
         self.page_list.order_changed.connect(self.image_ctrl.handle_image_reorder)
+        self.page_list.files_dropped.connect(self.image_ctrl.thread_insert)
         self.page_list.del_img.connect(self.image_ctrl.handle_image_deletion)
         self.page_list.insert_browser.sig_files_changed.connect(self.image_ctrl.thread_insert)
         self.page_list.toggle_skip_img.connect(self.image_ctrl.handle_toggle_skip_images)
@@ -464,8 +460,7 @@ class Moxzk(MoxzkUI):
         return False
 
     def has_unsaved_changes(self) -> bool:
-        session_dirty = bool(self.session.is_dirty()) if hasattr(self, "session") and self.session is not None else False
-        return bool(self._manual_dirty) or self._any_undo_dirty() or session_dirty
+        return bool(self._manual_dirty) or self._any_undo_dirty()
 
     def _bump_dirty_revision(self, *_):
         self._dirty_revision += 1
@@ -477,8 +472,6 @@ class Moxzk(MoxzkUI):
     def mark_project_dirty(self):
         self._bump_dirty_revision()
         self._manual_dirty = True
-        if hasattr(self, "session") and self.session is not None:
-            self.session.dirty_revision = self._dirty_revision
         self._update_window_modified()
 
     def _on_auto_story_memory_edited(self):
@@ -851,6 +844,16 @@ class Moxzk(MoxzkUI):
             if not validate_settings(self, tgt):
                 return
 
+        use_existing_regions = self.use_existing_regions_checkbox.isChecked()
+        if use_existing_regions:
+            if self.webtoon_mode:
+                manager = getattr(self.image_viewer, "webtoon_manager", None)
+                scene_mgr = getattr(manager, "scene_item_manager", None)
+                if scene_mgr is not None:
+                    scene_mgr.save_all_scene_items_to_states()
+            else:
+                self.image_ctrl.save_current_image_state()
+
         self.image_ctrl.clear_page_skip_errors_for_paths(unique_paths)
         self._start_batch_report(unique_paths)
         self.selected_batch = [] if len(unique_paths) == len(self.image_files) else unique_paths
@@ -869,35 +872,19 @@ class Moxzk(MoxzkUI):
         self.progress_bar.setVisible(True)
 
         if self.webtoon_mode:
-            if len(unique_paths) == len(self.image_files):
-                self.run_threaded(
-                    self.pipeline.webtoon_batch_process,
-                    None,
-                    self.default_error_handler,
-                    self.on_batch_process_finished,
-                )
-            else:
-                self.run_threaded(
-                    lambda: self.pipeline.webtoon_batch_process(unique_paths),
-                    None,
-                    self.default_error_handler,
-                    self.on_batch_process_finished,
-                )
+            self.run_threaded(
+                lambda: self.pipeline.webtoon_batch_process(unique_paths, use_existing_regions),
+                None,
+                self.default_error_handler,
+                self.on_batch_process_finished,
+            )
         else:
-            if len(unique_paths) == len(self.image_files):
-                self.run_threaded(
-                    self.pipeline.batch_process,
-                    None,
-                    self.default_error_handler,
-                    self.on_batch_process_finished,
-                )
-            else:
-                self.run_threaded(
-                    lambda: self.pipeline.batch_process(unique_paths),
-                    None,
-                    self.default_error_handler,
-                    self.on_batch_process_finished,
-                )
+            self.run_threaded(
+                lambda: self.pipeline.batch_process(unique_paths, use_existing_regions),
+                None,
+                self.default_error_handler,
+                self.on_batch_process_finished,
+            )
 
     def on_batch_process_finished(self):
         try:
@@ -1088,24 +1075,14 @@ class Moxzk(MoxzkUI):
             pass
         if not getattr(self, "_skip_close_prompt", False):
             if self.has_unsaved_changes():
-                msg_box = QtWidgets.QMessageBox(self)
-                msg_box.setIcon(QtWidgets.QMessageBox.Question)
-                msg_box.setWindowTitle(self.tr("Unsaved Changes"))
-                msg_box.setText(self.tr("Save changes to this file?"))
-                save_btn = msg_box.addButton(self.tr("Save"), QtWidgets.QMessageBox.ButtonRole.AcceptRole)
-                msg_box.addButton(self.tr("Don't Save"), QtWidgets.QMessageBox.ButtonRole.DestructiveRole)
-                cancel_btn = msg_box.addButton(self.tr("Cancel"), QtWidgets.QMessageBox.ButtonRole.RejectRole)
-                msg_box.setDefaultButton(save_btn)
-                msg_box.exec()
-                clicked = msg_box.clickedButton()
-
-                if clicked == save_btn:
+                choice = UnsavedChangesDialog(self).exec()
+                if choice == UnsavedChangesDialog.SAVE:
                     self.project_ctrl.thread_save_project(
                         post_save_callback=self._finish_close_after_save
                     )
                     event.ignore()
                     return
-                if clicked == cancel_btn or clicked is None:
+                if choice != UnsavedChangesDialog.DISCARD:
                     event.ignore()
                     return
         else:

@@ -17,7 +17,7 @@ from modules.rendering.emotion_fonts import font_for_block
 from modules.utils.image_utils import get_smart_text_color
 from modules.utils.language_utils import get_language_code, is_no_space_lang
 from modules.utils.textblock import TextBlock
-from modules.utils.translator_utils import format_translations, get_raw_text, get_raw_translation, is_renderable_translation
+from modules.utils.translator_utils import set_upper_case, get_raw_text, get_raw_translation, is_renderable_translation
 
 if TYPE_CHECKING:
     from .processor import WebtoonBatchProcessor
@@ -39,12 +39,7 @@ class RenderMixin:
             return []
 
         render_settings = self.main_page.render_settings()
-        target_lang = page_state["target_lang"]
-        target_lang_code = get_language_code(target_lang)
-
-        format_translations(
-            blocks, target_lang_code, upper_case=render_settings.upper_case
-        )
+        set_upper_case(blocks, render_settings.upper_case)
 
         page_state["blk_list"] = blocks
         page_state["skip_render"] = False

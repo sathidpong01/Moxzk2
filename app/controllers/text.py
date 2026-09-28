@@ -21,7 +21,7 @@ from modules.utils.language_utils import get_language_code, get_layout_direction
 from modules.utils.language_utils import to_canonical_language_name
 from modules.utils.image_utils import get_smart_text_color
 from modules.utils.common_utils import is_close
-from modules.utils.translator_utils import format_translations, is_renderable_translation
+from modules.utils.translator_utils import set_upper_case, is_renderable_translation
 from modules.rendering.emotion_fonts import EMOTIONS, automatic_fonts_enabled, font_for_block, normalize_emotion
 from types import SimpleNamespace
 
@@ -466,6 +466,14 @@ class TextController:
             rotation,
             text_item.toPlainText(),
         )
+
+    def unrendered_blocks(self) -> list[TextBlock]:
+        rendered_ids = {
+            id(block)
+            for item in self.main.image_viewer.text_items
+            if (block := self._find_text_block_for_item(item)) is not None
+        }
+        return [block for block in self.main.blk_list if id(block) not in rendered_ids]
 
     def _schedule_text_change_command(self, text_item: TextBlockItem, new_text: str, blk: TextBlock | None):
         if self._suspend_text_command:
@@ -937,7 +945,7 @@ class TextController:
                     target_lang = state.get("target_lang", target_lang_fallback)
                     target_lang_en = self.main.lang_mapping.get(target_lang, None)
                     trg_lng_cd = get_language_code(target_lang_en)
-                    format_translations(blk_list, trg_lng_cd, upper_case=upper)
+                    set_upper_case(blk_list, upper)
 
                     viewer_state = state.setdefault("viewer_state", {})
                     existing_text_items = list(viewer_state.get("text_items_state", []))
@@ -1059,14 +1067,7 @@ class TextController:
                 if item not in self.main.image_viewer._scene.items():
                     self.main.image_viewer._scene.addItem(item)
 
-            # Create a dictionary to map text items to their positions and rotations
-            existing_text_items = {item: (int(item.pos().x()), int(item.pos().y()), item.rotation()) for item in self.main.image_viewer.text_items}
-
-            # Identify new blocks based on position and rotation
-            new_blocks = [
-                blk for blk in self.main.blk_list
-                if (int(blk.xyxy[0]), int(blk.xyxy[1]), blk.angle) not in existing_text_items.values()
-            ]
+            new_blocks = self.unrendered_blocks()
 
             self.main.image_viewer.clear_rectangles()
             self.main.curr_tblock = None
@@ -1083,12 +1084,8 @@ class TextController:
             italic = self.main.italic_button.isChecked()
             underline = self.main.underline_button.isChecked()
 
-            target_lang = self.main.t_combo.currentText()
-            target_lang_en = self.main.lang_mapping.get(target_lang, None)
-            trg_lng_cd = get_language_code(target_lang_en)
-
             self.main.run_threaded(
-            lambda: format_translations(self.main.blk_list, trg_lng_cd, upper_case=upper)
+                lambda: set_upper_case(self.main.blk_list, upper)
             )
 
             min_font_size = self.main.settings_page.get_min_font_size()

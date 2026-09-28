@@ -5,7 +5,7 @@ The core domain model for Moxzk V2, governing comic and manga translation projec
 ## Language
 
 **ProjectSession**:
-The headless in-memory document model for an active project, governing pages, text blocks, inpaint patches, image access, and disk persistence.
+The headless in-memory document model for independent processing and tests. The desktop application's live pages and `.mxpr` saves use Moxzk's image_files and image_states; ProjectSession is not a second live copy.
 _Avoid_: ProjectController, StateStore, DocumentService, MoxzkState
 
 **PageState**:
@@ -40,7 +40,7 @@ The cumulative narrative summary generated across translated pages to preserve c
 _Avoid_: AutoStoryMemory, LLMMemory
 
 **PipelineEngine**:
-The headless vision and translation engine coordinating text detection, OCR, inpainting, and language translation.
+The headless vision and translation engine coordinating text detection, OCR, and language translation. Inpainting is handled by the batch processors; requesting it from PipelineEngine returns an unsupported-stage result.
 _Avoid_: MoxzkPipeline, BatchHandler, PipelineController
 
 **PageTask**:
@@ -56,7 +56,7 @@ The configuration parameters governing an execution of the pipeline, specifying 
 _Avoid_: SettingsDict, ToolConfig
 
 **PipelineStage**:
-An enumeration of processing phases (Detection, OCR, Inpainting, Translation, or All) that can be executed independently or combined in a task.
+An enumeration of processing phases (Detection, OCR, Inpainting, Translation, or All) that a task can request. PipelineEngine rejects Inpainting until that stage has an implementation.
 _Avoid_: PipelineStep, ProcessPhase
 
 **TranslationService**:

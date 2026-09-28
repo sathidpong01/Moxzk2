@@ -64,13 +64,13 @@ class TextLayersController(QtCore.QObject):
         super().__init__(main)
         self.main = main
         panel = main.layers_panel
-        panel.add_requested.connect(self.add_text)
         panel.refresh_requested.connect(self.refresh)
         panel.object_activated.connect(self.activate)
         panel.order_changed.connect(self.reorder)
         main.right_tabs.currentChanged.connect(self._on_tab_changed)
         main.page_list.currentItemChanged.connect(lambda *_: QtCore.QTimer.singleShot(0, self.refresh_if_visible))
         main.image_viewer.connect_text_item.connect(self._track_item)
+        main.webtoon_toggle.toggled.connect(lambda checked: main.add_text_button.setEnabled(not checked))
 
     def _track_item(self, item):
         item.text_changed.connect(lambda *_: QtCore.QTimer.singleShot(0, self.refresh_if_visible))

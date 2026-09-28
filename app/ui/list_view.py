@@ -1,7 +1,9 @@
+import os
+
 from PySide6.QtWidgets import QListWidget
 from PySide6.QtWidgets import QSizePolicy, QAbstractItemView, QStyledItemDelegate, QStyle
 from PySide6.QtCore import Signal, Qt, QSize, QRect, QEvent
-from PySide6.QtGui import QContextMenuEvent, QDropEvent, QPainter, QPixmap, QFont, QColor
+from PySide6.QtGui import QContextMenuEvent, QDropEvent, QPainter, QPixmap, QFont, QColor, QPen
 from .dayu_widgets import dayu_theme
 from .dayu_widgets.menu import MMenu
 from .dayu_widgets.browser import MClickBrowserFilePushButton
@@ -105,17 +107,19 @@ class PageListView(QListWidget):
     toggle_skip_img = Signal(list, bool)  # list of images, bool for skip status (True=skip, False=unskip)
     translate_imgs = Signal(list)
     order_changed = Signal(list)  # reordered item identities (file paths when available)
+    files_dropped = Signal(list, int)  # local paths, insertion row
 
     def __init__(self) -> None:
         super().__init__()
         self._hovered_row = -1
+        self._drop_indicator_row = None
         self.setSpacing(5)
         self.setMinimumWidth(100)
-        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self.setUniformItemSizes(True)
         self.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection) 
-        self.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
+        self.setDragDropMode(QAbstractItemView.DragDropMode.DragDrop)
         self.setDragEnabled(True)
         self.setAcceptDrops(True)
         self.setDropIndicatorShown(True)
@@ -165,6 +169,21 @@ class PageListView(QListWidget):
             self._set_hovered_row(-1)
         return super().viewportEvent(event)
 
+    def event(self, event):
+        if (event.type() == QEvent.Type.ShortcutOverride
+                and event.key() == Qt.Key.Key_Delete
+                and event.modifiers() == Qt.KeyboardModifier.NoModifier):
+            event.accept()
+            return True
+        return super().event(event)
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_Delete and event.modifiers() == Qt.KeyboardModifier.NoModifier:
+            self.delete_selected_items()
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
     def _item_identity(self, item) -> str:
         data = item.data(Qt.ItemDataRole.UserRole)
         if isinstance(data, str) and data:
@@ -183,6 +202,9 @@ class PageListView(QListWidget):
         if event.source() == self:
             event.setDropAction(Qt.DropAction.MoveAction)
             event.accept()
+        elif self._dropped_paths(event.mimeData()):
+            super().dragEnterEvent(event)
+            event.acceptProposedAction()
         else:
             super().dragEnterEvent(event)
 
@@ -190,12 +212,67 @@ class PageListView(QListWidget):
         if event.source() == self:
             event.setDropAction(Qt.DropAction.MoveAction)
             event.accept()
-        else:
+        elif self._dropped_paths(event.mimeData()):
             super().dragMoveEvent(event)
+            event.acceptProposedAction()
+        else:
+            self._set_drop_indicator_row(None)
+            super().dragMoveEvent(event)
+            return
+        self._set_drop_indicator_row(self._drop_row(event.position().toPoint()))
+
+    def dragLeaveEvent(self, event):
+        self._set_drop_indicator_row(None)
+        super().dragLeaveEvent(event)
+
+    def _set_drop_indicator_row(self, row: int | None) -> None:
+        if row != self._drop_indicator_row:
+            self._drop_indicator_row = row
+            self.viewport().update()
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        row = self._drop_indicator_row
+        if row is None:
+            return
+        if row < self.count():
+            y = self.visualItemRect(self.item(row)).top() - self.spacing() // 2
+        elif self.count():
+            y = self.visualItemRect(self.item(self.count() - 1)).bottom() + self.spacing() // 2
+        else:
+            y = 8
+        y = max(2, min(y, self.viewport().height() - 3))
+        painter = QPainter(self.viewport())
+        painter.setPen(QPen(QColor(dayu_theme.primary_color), 3))
+        painter.drawLine(8, y, self.viewport().width() - 8, y)
+
+    def _dropped_paths(self, mime_data) -> list[str]:
+        if not mime_data.hasUrls():
+            return []
+        extensions = {ext.lower() for ext in self.insert_browser.get_dayu_filters()}
+        return [path for url in mime_data.urls()
+                if (path := url.toLocalFile()) and os.path.isfile(path)
+                and os.path.splitext(path)[1].lower() in extensions]
+
+    def _drop_row(self, position) -> int:
+        target = self.itemAt(position)
+        if target is None:
+            for row in range(self.count()):
+                if position.y() < self.visualItemRect(self.item(row)).top():
+                    return row
+            return self.count()
+        row = self.row(target)
+        return row + (position.y() > self.visualItemRect(target).center().y())
 
     def dropEvent(self, event: QDropEvent):
+        self._set_drop_indicator_row(None)
         if event.source() != self:
-            super().dropEvent(event)
+            paths = self._dropped_paths(event.mimeData())
+            if paths:
+                self.files_dropped.emit(paths, self._drop_row(event.position().toPoint()))
+                event.acceptProposedAction()
+            else:
+                event.ignore()
             return
 
         selected_items = self.selectedItems()
@@ -204,18 +281,7 @@ class PageListView(QListWidget):
             return
 
         drop_pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
-        target_item = self.itemAt(drop_pos)
-
-        if target_item is not None:
-            target_row = self.row(target_item)
-            rect = self.visualItemRect(target_item)
-            if drop_pos.y() > rect.center().y():
-                target_row += 1
-        else:
-            if self.count() > 0 and drop_pos.y() >= self.visualItemRect(self.item(self.count() - 1)).bottom():
-                target_row = self.count()
-            else:
-                target_row = 0
+        target_row = self._drop_row(drop_pos)
 
         selected_rows = sorted([self.row(it) for it in selected_items])
         if target_row in selected_rows or (target_row - 1 in selected_rows and len(selected_rows) == 1):

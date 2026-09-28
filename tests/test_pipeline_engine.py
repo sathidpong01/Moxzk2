@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import unittest
+from unittest.mock import MagicMock
 import numpy as np
 
 from pipeline.engine import (
@@ -11,6 +12,7 @@ from pipeline.engine import (
     PageResult,
 )
 from modules.utils.textblock import TextBlock
+from modules.translation.config import TranslationResult
 
 
 class TestPipelineEngine(unittest.TestCase):
@@ -53,6 +55,34 @@ class TestPipelineEngine(unittest.TestCase):
         self.assertTrue(result.success)
         self.assertEqual(len(result.blk_list), 1)
         self.assertEqual(result.stages_completed, PipelineStage.DETECT)
+
+    def test_unimplemented_inpaint_is_not_reported_as_complete(self):
+        engine = PipelineEngine()
+        image = np.zeros((10, 10, 3), dtype=np.uint8)
+        task = PageTask(image=image, stages=PipelineStage.INPAINT)
+
+        result = engine.process_page(task)
+
+        self.assertFalse(result.success)
+        self.assertEqual(result.stages_completed, PipelineStage.NONE)
+        self.assertEqual(result.patches, [])
+        self.assertIn("INPAINT", result.error)
+        self.assertFalse(PageTask().stages & PipelineStage.INPAINT)
+        self.assertFalse(engine.process_page(PageTask(image=image, stages=PipelineStage.ALL)).success)
+
+    def test_failed_translation_is_not_reported_as_success(self):
+        engine = PipelineEngine()
+        engine._translation_service = MagicMock()
+        engine._translation_service.translate_blocks.return_value = TranslationResult(
+            blocks=[], success=False, error="Translation cancelled."
+        )
+        task = PageTask(blk_list=[TextBlock([0, 0, 10, 10], "Text")], stages=PipelineStage.TRANSLATE)
+
+        result = engine.process_page(task)
+
+        self.assertFalse(result.success)
+        self.assertEqual(result.error, "Translation cancelled.")
+        self.assertEqual(result.stages_completed, PipelineStage.NONE)
 
     def test_pipeline_engine_stream_batch_and_cancellation(self):
         """Verify stream_batch yields results and stops when cancel_token fires."""
@@ -113,6 +143,35 @@ class TestPipelineEngine(unittest.TestCase):
 
         self.assertEqual(len(mock_main.blk_list), 2)
         mock_main.pipeline.block_detection._sync_current_page_blocks.assert_called_once()
+
+    def test_manual_multi_page_detection_applies_engine_results(self):
+        from unittest.mock import MagicMock
+        from app.controllers.manual_workflow import ManualWorkflowController
+
+        main = MagicMock()
+        main.image_files = ["first.png", "second.png"]
+        main.image_states = {path: {} for path in main.image_files}
+        main.curr_img_idx = 0
+        main.webtoon_mode = False
+        main.get_selected_page_paths.return_value = main.image_files
+        main.s_combo.currentText.return_value = "English"
+        main.lang_mapping = {"English": "English"}
+        block = TextBlock([1, 2, 20, 30], "found")
+        main.pipeline.engine.stream_batch.return_value = [
+            PageResult(file_path=path, blk_list=[block]) for path in main.image_files
+        ]
+        main.run_threaded.side_effect = lambda work, ready, _error, finished: (ready(work()), finished())
+        workflow = ManualWorkflowController(main)
+        workflow._load_page_image = lambda _path: np.zeros((40, 40, 3), dtype=np.uint8)
+
+        workflow.block_detect(load_rects=False)
+
+        self.assertEqual(main.image_states["first.png"]["blk_list"], [block])
+        self.assertEqual(main.image_states["second.png"]["blk_list"], [block])
+        self.assertEqual(main.image_states["second.png"]["viewer_state"]["rectangles"][0]["rect"], (1.0, 2.0, 19.0, 28.0))
+        tasks = main.pipeline.engine.stream_batch.call_args.args[0]
+        self.assertTrue(all(task.stages == PipelineStage.DETECT for task in tasks))
+        main.mark_project_dirty.assert_called_once()
 
 
 if __name__ == "__main__":

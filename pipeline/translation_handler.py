@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 from modules.translation.config import TranslationConfig, TranslationRequest
@@ -69,9 +70,6 @@ class TranslationHandler:
             else ""
         )
 
-        session = getattr(self.main_page, "session", None)
-        session_or_main = session if session is not None else self.main_page
-
         is_llm = any(
             ident in config.translator_key
             for ident in ("GPT", "Claude", "Gemini", "Deepseek", "Custom", "Ollama")
@@ -79,7 +77,7 @@ class TranslationHandler:
 
         request_context = self.service.build_continuity_context(
             current_path=current_path,
-            session_or_pages=session_or_main,
+            session_or_pages=self.main_page,
             config=config,
             blocks=self.main_page.blk_list,
             is_llm=is_llm,
@@ -137,9 +135,9 @@ class TranslationHandler:
             single_block_index=single_block_idx,
             force_retranslate=force_retranslate,
         )
-        self.service.translate_blocks(req, config)
+        translation_result = self.service.translate_blocks(req, config)
 
-        if not single_block:
+        if not single_block and translation_result.success:
             def _on_updated(summary: str) -> None:
                 self.main_page.auto_story_memory = summary
                 self.main_page.summarized_story_pages.add(current_path)
@@ -155,7 +153,10 @@ class TranslationHandler:
                 page_path=current_path,
                 blocks=self.main_page.blk_list,
                 config=config,
-                session=session,
+                session=SimpleNamespace(
+                    story_memory=self.main_page.auto_story_memory,
+                    summarized_story_pages=self.main_page.summarized_story_pages,
+                ),
                 on_updated=_on_updated,
                 on_failed=_on_failed,
             )
@@ -199,7 +200,7 @@ class TranslationHandler:
 
         request_context = self.service.build_continuity_context(
             current_path="",
-            session_or_pages=getattr(self.main_page, "session", None) or self.main_page,
+            session_or_pages=self.main_page,
             config=config,
             blocks=visible_blocks,
             is_llm=is_llm,

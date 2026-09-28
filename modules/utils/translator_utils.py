@@ -70,18 +70,6 @@ def set_upper_case(blk_list: list[TextBlock], upper_case: bool):
         else:
             blk.translation = translation
 
-def format_translations(blk_list: list[TextBlock], trg_lng_cd: str, upper_case: bool = True):
-    for blk in blk_list:
-        translation = blk.translation
-        if translation is None:
-            continue
-        if upper_case and not translation.isupper():
-            blk.translation = translation.upper()
-        elif not upper_case and translation.isupper():
-            blk.translation = translation.lower().capitalize()
-        else:
-            blk.translation = translation
-
 def is_there_text(blk_list: list[TextBlock]) -> bool:
     return any(blk.text for blk in blk_list)
 

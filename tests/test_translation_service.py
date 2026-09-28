@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import unittest
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 import numpy as np
 
@@ -11,6 +12,7 @@ from modules.translation.config import (
 )
 from modules.translation.service import TranslationService
 from modules.utils.textblock import TextBlock
+from modules.utils.translator_utils import set_upper_case
 from app.projects.session import ProjectSession
 from app.projects.page import PageState
 from app.projects.storage import InMemoryProjectStorage
@@ -18,6 +20,14 @@ from pipeline.cache_manager import CacheManager
 
 
 class TestTranslationConfig(unittest.TestCase):
+    def test_translation_case_rule_used_by_render_and_translation(self):
+        blocks = [SimpleNamespace(translation="HELLO WORLD"), SimpleNamespace(translation=None)]
+        set_upper_case(blocks, False)
+        self.assertEqual(blocks[0].translation, "Hello world")
+        self.assertIsNone(blocks[1].translation)
+        set_upper_case(blocks, True)
+        self.assertEqual(blocks[0].translation, "HELLO WORLD")
+
     def test_default_config(self):
         cfg = TranslationConfig()
         self.assertEqual(cfg.translator_key, "Ollama")

@@ -8,10 +8,8 @@ from app.ui.commands.box import ReplaceDetectedBlocksCommand
 from app.ui.commands.translation import RetranslateBlocksCommand
 from pipeline.engine import PageTask, PipelineConfig, PipelineStage
 
-from modules.detection.processor import TextBlockDetector
-
 from modules.ocr.processor import OCRProcessor
-from modules.rendering.render import pyside_word_wrap, is_vertical_block, get_best_render_area
+from modules.rendering.render import pyside_word_wrap, is_vertical_block
 from modules.translation.processor import Translator
 from modules.translation.project_context import build_request_context
 from modules.translation.story_memory import update_story_memory
@@ -21,7 +19,7 @@ from modules.utils.language_utils import get_language_code, is_no_space_lang
 from modules.utils.language_utils import to_canonical_language_name
 from modules.utils.pipeline_config import validate_ocr, validate_translator
 from modules.utils.textblock import sort_blk_list
-from modules.utils.translator_utils import is_there_text, format_translations, set_upper_case
+from modules.utils.translator_utils import is_there_text, set_upper_case
 from pipeline.webtoon_utils import get_visible_text_items, get_first_visible_block
 
 if TYPE_CHECKING:
@@ -161,45 +159,25 @@ class ManualWorkflowController:
             )
 
             def detect_selected_pages() -> dict[str, list[TextBlock]]:
-                engine = getattr(self.main.pipeline, "engine", None)
-                if engine is not None:
-                    tasks = []
-                    for file_path in selected_paths:
-                        image = self._load_page_image(file_path)
-                        if image is None:
-                            continue
-                        state = self.main.image_states.get(file_path, {})
-                        source_lang = state.get("source_lang", source_lang_fallback)
-                        tasks.append(
-                            PageTask(
-                                file_path=file_path,
-                                image=image,
-                                stages=PipelineStage.DETECT,
-                                config=PipelineConfig(source_lang=source_lang),
-                            )
-                        )
-                    results: dict[str, list[TextBlock]] = {}
-                    for res in engine.stream_batch(tasks):
-                        if res.success:
-                            results[res.file_path] = res.blk_list
-                    return results
-
-                if self.main.pipeline.block_detection.block_detector_cache is None:
-                    self.main.pipeline.block_detection.block_detector_cache = TextBlockDetector(self.main.settings_page)
-                detector = self.main.pipeline.block_detection.block_detector_cache
-                results: dict[str, list[TextBlock]] = {}
+                tasks = []
                 for file_path in selected_paths:
                     image = self._load_page_image(file_path)
                     if image is None:
                         continue
-                    blk_list = detector.detect(image)
                     state = self.main.image_states.get(file_path, {})
                     source_lang = state.get("source_lang", source_lang_fallback)
-                    if blk_list:
-                        get_best_render_area(blk_list, image)
-                    self.main.pipeline.block_detection.annotate_language_if_auto(image, blk_list, source_lang)
-                    rtl = source_lang == "Japanese"
-                    results[file_path] = sort_blk_list(blk_list, rtl)
+                    tasks.append(
+                        PageTask(
+                            file_path=file_path,
+                            image=image,
+                            stages=PipelineStage.DETECT,
+                            config=PipelineConfig(source_lang=source_lang),
+                        )
+                    )
+                results: dict[str, list[TextBlock]] = {}
+                for res in self.main.pipeline.engine.stream_batch(tasks):
+                    if res.success:
+                        results[res.file_path] = res.blk_list
                 return results
 
             def on_detect_ready(results: dict[str, list[TextBlock]]) -> None:
@@ -420,6 +398,11 @@ class ManualWorkflowController:
                 if changes and stack is not None:
                     stack.push(RetranslateBlocksCommand(self.main, changes))
             self.update_translated_text_items(single_block)
+            selected_rect = self.main.image_viewer.selected_rect
+            if selected_rect is not None:
+                self.main.rect_item_ctrl.handle_rectangle_selection(
+                    selected_rect.mapRectToScene(selected_rect.rect())
+                )
         if len(selected_paths) > 1 and not single_block:
             has_any_text = False
             for file_path in selected_paths:
@@ -631,7 +614,7 @@ class ManualWorkflowController:
             self.main.run_finish_only(finished_callback=self.main.on_manual_finished)
 
         self.main.run_threaded(
-            lambda: format_translations(self.main.blk_list, trg_lng_cd, upper_case=upper),
+            lambda: set_upper_case(self.main.blk_list, upper),
             None,
             self.main.default_error_handler,
             on_format_finished,
@@ -770,7 +753,6 @@ class ManualWorkflowController:
             self.main.set_tool("brush")
             self.main.disable_hbutton_group()
             self.main.image_viewer.clear_rectangles()
-            self.main.image_viewer.clear_text_items()
 
             self.main.loading.setVisible(True)
             self.main.disable_hbutton_group()
@@ -848,11 +830,13 @@ class ManualWorkflowController:
                         self.main.on_manual_finished,
                     )
                 else:
+                    pending_blocks = self.main.text_ctrl.unrendered_blocks()
+                    blocks_to_segment = pending_blocks or self.main.blk_list
 
                     def compute_all_strokes() -> list[tuple[TextBlock, Any]]:
                         image = self.main.image_viewer.get_image_array()
                         results = []
-                        for blk in self.main.blk_list:
+                        for blk in blocks_to_segment:
                             stroke = self.main.image_viewer.drawing_manager.make_segmentation_stroke_data(blk, image)
                             results.append((blk, stroke))
                         return results
