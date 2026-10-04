@@ -78,9 +78,9 @@
     "semantic_hash": "fe41abb5d56ed937966470ca9d96164f"
   },
   "app/controllers/text.py": {
-    "mtime": 1790598407.9294853,
-    "seen": 1790609339.2333417,
-    "ast_hash": "f26a10b0966282c649fc41e00f7d5248",
+    "mtime": 1790956714.6402361,
+    "seen": 1791122082.8202648,
+    "ast_hash": "17d299a674227a1b59dac29d5d5bd4f1",
     "semantic_hash": ""
   },
   "app/controllers/webtoons.py": {
@@ -192,9 +192,9 @@
     "semantic_hash": "4f06cae283ab4e7a7adb785ed2cf59c2"
   },
   "app/ui/canvas/text_item.py": {
-    "mtime": 1790266173.6858249,
-    "seen": 1790266506.3039849,
-    "ast_hash": "649c21cf5f0a93b2fa34e9e56eaf5ef3",
+    "mtime": 1790956585.3351843,
+    "seen": 1791122082.82427,
+    "ast_hash": "7c9efeb0ba94b73c98cce0b45cacd0c3",
     "semantic_hash": ""
   },
   "app/ui/canvas/webtoons/coordinate_converter.py": {
@@ -300,10 +300,10 @@
     "semantic_hash": "7915c1e0595ef842b220720648f9e302"
   },
   "app/ui/commands/textformat.py": {
-    "mtime": 1789141918.232459,
-    "seen": 1789146574.227552,
-    "ast_hash": "f00a33257209685907b9cb875964762d",
-    "semantic_hash": "f00a33257209685907b9cb875964762d"
+    "mtime": 1790956519.2999573,
+    "seen": 1791122082.8268654,
+    "ast_hash": "91ae7985b2e120fd3aae5e3f0fa09903",
+    "semantic_hash": ""
   },
   "app/ui/dayu_widgets/__init__.py": {
     "mtime": 1789921882.9723973,
@@ -672,9 +672,9 @@
     "semantic_hash": ""
   },
   "app/ui/main_window/builders/workspace.py": {
-    "mtime": 1790606980.2868752,
-    "seen": 1790609339.2333417,
-    "ast_hash": "14a1e488fa092d49ad611379e29b0c8f",
+    "mtime": 1790956308.4337635,
+    "seen": 1791122082.838425,
+    "ast_hash": "e5490097af7d346983f182238a68721e",
     "semantic_hash": ""
   },
   "app/ui/main_window/constants.py": {
@@ -732,10 +732,10 @@
     "semantic_hash": "422b94265e48343f66ab2acb87d46c30"
   },
   "app/ui/settings/llms_page.py": {
-    "mtime": 1789957680.6592052,
-    "seen": 1790158978.491076,
-    "ast_hash": "36e3aa96cf8053a7693e8ba015212ebc",
-    "semantic_hash": "36e3aa96cf8053a7693e8ba015212ebc"
+    "mtime": 1791120039.216899,
+    "seen": 1791122082.8394275,
+    "ast_hash": "1b17fb8451baf74b44c63d1a74169a86",
+    "semantic_hash": ""
   },
   "app/ui/settings/personalization_page.py": {
     "mtime": 1789141918.2646337,
@@ -810,9 +810,9 @@
     "semantic_hash": ""
   },
   "controller.py": {
-    "mtime": 1790607933.1700542,
-    "seen": 1790609339.2343478,
-    "ast_hash": "4d63dd08fd5a9eca930621f8be4fc70d",
+    "mtime": 1791120607.9913309,
+    "seen": 1791122082.8424337,
+    "ast_hash": "5189c12d78b78e1dbfc6bd0d6dfdee0a",
     "semantic_hash": ""
   },
   "imkit/__init__.py": {
@@ -1380,10 +1380,10 @@
     "semantic_hash": "1e676062da0478e735b6aa3efbdd4744"
   },
   "modules/translation/base.py": {
-    "mtime": 1789141918.3270795,
-    "seen": 1789146574.227552,
-    "ast_hash": "c18a5ca0643bb65d9cc3291e7bfa507e",
-    "semantic_hash": "c18a5ca0643bb65d9cc3291e7bfa507e"
+    "mtime": 1791116020.793563,
+    "seen": 1791122082.8567214,
+    "ast_hash": "eaec5338dcf3a3f6ef8388cc7b68225d",
+    "semantic_hash": ""
   },
   "modules/translation/deepl.py": {
     "mtime": 1789141918.3270795,
@@ -1398,10 +1398,10 @@
     "semantic_hash": ""
   },
   "modules/translation/llm/base.py": {
-    "mtime": 1789960440.2045443,
-    "seen": 1790158978.5028005,
-    "ast_hash": "6c082eb9809d2b8653f48d0ed6877408",
-    "semantic_hash": "6c082eb9809d2b8653f48d0ed6877408"
+    "mtime": 1791118933.110115,
+    "seen": 1791122082.8567214,
+    "ast_hash": "d1c362768016bdce1585bc227feaee5b",
+    "semantic_hash": ""
   },
   "modules/translation/llm/claude.py": {
     "mtime": 1789141918.328087,
@@ -1440,10 +1440,10 @@
     "semantic_hash": "57211f13a462979a47bf6dad63179e60"
   },
   "modules/translation/processor.py": {
-    "mtime": 1789907707.6784227,
-    "seen": 1790158978.503807,
-    "ast_hash": "78289dce94f7d608657c0ab6333391f7",
-    "semantic_hash": "78289dce94f7d608657c0ab6333391f7"
+    "mtime": 1791118980.4490883,
+    "seen": 1791122082.8582237,
+    "ast_hash": "7085d70e6160165615a25b647e4dbd2a",
+    "semantic_hash": ""
   },
   "modules/translation/yandex.py": {
     "mtime": 1789141918.3312936,
@@ -1548,9 +1548,9 @@
     "semantic_hash": "f22396261d8f4ed16f6d9db9af5fbace"
   },
   "modules/utils/textblock.py": {
-    "mtime": 1790249351.3016937,
-    "seen": 1790256115.3559992,
-    "ast_hash": "19d8794d7ecd98b2ab0d71ff14bf28fe",
+    "mtime": 1791119194.3536646,
+    "seen": 1791122082.860732,
+    "ast_hash": "836b2d9cdf1565456ec69104b3fb4be3",
     "semantic_hash": ""
   },
   "modules/utils/torch_autocast.py": {
@@ -1578,9 +1578,9 @@
     "semantic_hash": "fdc4b1df3cd0df240ca80d36eeba7cf0"
   },
   "pipeline/batch_processor.py": {
-    "mtime": 1790598407.9300063,
-    "seen": 1790609339.2343478,
-    "ast_hash": "3b9357e011794225d7876f7588e8d544",
+    "mtime": 1791121212.113565,
+    "seen": 1791122082.860732,
+    "ast_hash": "862dd444598ef6081f5a6a72f9557597",
     "semantic_hash": ""
   },
   "pipeline/block_detection.py": {
@@ -1590,9 +1590,9 @@
     "semantic_hash": ""
   },
   "pipeline/cache_manager.py": {
-    "mtime": 1790249552.3984344,
-    "seen": 1790256115.3559992,
-    "ast_hash": "c51becfe6459067deb28692fe81252a5",
+    "mtime": 1791114566.3797,
+    "seen": 1791122082.860732,
+    "ast_hash": "775944a16baf7cd4f85cf29634771ded",
     "semantic_hash": ""
   },
   "pipeline/inpainting.py": {
@@ -1626,9 +1626,9 @@
     "semantic_hash": "f0ac2f3f0b77f97b423e6c0eb472d86a"
   },
   "pipeline/translation_handler.py": {
-    "mtime": 1790599676.7534225,
-    "seen": 1790609339.2343478,
-    "ast_hash": "a937bfefc2701e5c3ccb4c4f6a5accab",
+    "mtime": 1791119309.29303,
+    "seen": 1791122082.8622382,
+    "ast_hash": "485d1442493299d2aaf0d36e2d11415e",
     "semantic_hash": ""
   },
   "pipeline/virtual_page.py": {
@@ -1710,10 +1710,10 @@
     "semantic_hash": "b718b9e71588e668922a7539b8d52ce8"
   },
   "app/ui/translation_context_panel.py": {
-    "mtime": 1789960677.9614441,
-    "seen": 1790158978.491076,
-    "ast_hash": "93ed66d9b24eda7bac09d29854934df6",
-    "semantic_hash": "93ed66d9b24eda7bac09d29854934df6"
+    "mtime": 1791119983.230853,
+    "seen": 1791122082.8414326,
+    "ast_hash": "b970685c493435875ee53843851df881",
+    "semantic_hash": ""
   },
   "audit/create_ui_fixtures.py": {
     "mtime": 1789398914.7285614,
@@ -1764,10 +1764,10 @@
     "semantic_hash": "8f2d620a64898c19f2a2c26b55265443"
   },
   "modules/translation/llm/ollama.py": {
-    "mtime": 1789960440.2055454,
-    "seen": 1790158978.503807,
-    "ast_hash": "e74e4ec389078ddc1b2045f1fed9140d",
-    "semantic_hash": "e74e4ec389078ddc1b2045f1fed9140d"
+    "mtime": 1791120340.7584743,
+    "seen": 1791122082.8577204,
+    "ast_hash": "2e778bd63990be9b98dc6b8197e2bb55",
+    "semantic_hash": ""
   },
   "modules/translation/llm/ollama_provider.py": {
     "mtime": 1789900265.550167,
@@ -1776,10 +1776,10 @@
     "semantic_hash": "69d9896a924813d75587d425229633e9"
   },
   "modules/translation/project_context.py": {
-    "mtime": 1789916709.0845592,
-    "seen": 1790158978.503807,
-    "ast_hash": "d0cb2f8194e9c63dc6f90fcaafcfe020",
-    "semantic_hash": "d0cb2f8194e9c63dc6f90fcaafcfe020"
+    "mtime": 1791119626.2173083,
+    "seen": 1791122082.8582237,
+    "ast_hash": "ea930a2e3a2880ea0eb3dc7b29996464",
+    "semantic_hash": ""
   },
   "modules/translation/story_context.py": {
     "mtime": 1789320604.5287411,
@@ -1788,10 +1788,10 @@
     "semantic_hash": "783b2c4c19dae1875620c414e7046562"
   },
   "modules/translation/story_memory.py": {
-    "mtime": 1789960736.67973,
-    "seen": 1790158978.503807,
-    "ast_hash": "77159adc0b6b7958b0e479a4772b6db5",
-    "semantic_hash": "77159adc0b6b7958b0e479a4772b6db5"
+    "mtime": 1791118980.4475837,
+    "seen": 1791122082.8582237,
+    "ast_hash": "7e9ad17b27ddc9eeb7009635305204f4",
+    "semantic_hash": ""
   },
   "modules/utils/gpu_runtime.py": {
     "mtime": 1789903539.1166165,
@@ -1806,15 +1806,15 @@
     "semantic_hash": ""
   },
   "packaging/smoke_bundle.ps1": {
-    "mtime": 1790171345.519225,
-    "seen": 1790247567.6575046,
-    "ast_hash": "3334a943bbd2d8244718cdd6dac7d15b",
+    "mtime": 1791122041.713093,
+    "seen": 1791122082.860732,
+    "ast_hash": "3f31e1c7ebdf9786a8f1cde6b0a14b8a",
     "semantic_hash": ""
   },
   "resources/translations/mx_th.ts": {
-    "mtime": 1790606111.2628152,
-    "seen": 1790609339.2343478,
-    "ast_hash": "d7708b04b249c78c47aa2455d7cb1ebf",
+    "mtime": 1791121446.0492113,
+    "seen": 1791122082.863246,
+    "ast_hash": "ddaa3863283d3c3525c42a902dfc4616",
     "semantic_hash": ""
   },
   "resources/translations/qtbase_th.ts": {
@@ -1914,10 +1914,10 @@
     "semantic_hash": "eb4e3aff560189944bf6d8f8f3e06cd2"
   },
   "tests/test_ollama_translation.py": {
-    "mtime": 1789392502.109324,
-    "seen": 1790158978.5068078,
-    "ast_hash": "da13dd460cc739d47e9b31b671ca1c27",
-    "semantic_hash": "da13dd460cc739d47e9b31b671ca1c27"
+    "mtime": 1791120340.760043,
+    "seen": 1791122082.870301,
+    "ast_hash": "17aaf11247f0e89c4bf4f0e6c7a50417",
+    "semantic_hash": ""
   },
   "tests/test_oneocr_runtime.py": {
     "mtime": 1790596333.685956,
@@ -1950,9 +1950,9 @@
     "semantic_hash": "b49ac0b2706442b01da66c9c82fca204"
   },
   "tests/test_retranslation.py": {
-    "mtime": 1790599712.380474,
-    "seen": 1790609339.2343478,
-    "ast_hash": "27b2d2203d166c9409eea6c1d6a08bb7",
+    "mtime": 1791119397.0423496,
+    "seen": 1791122082.8723025,
+    "ast_hash": "e88c535d2f20c62e64a2e3e0728a03e2",
     "semantic_hash": ""
   },
   "tests/test_story_context.py": {
@@ -3318,15 +3318,15 @@
     "semantic_hash": ""
   },
   "CONTEXT.md": {
-    "mtime": 1790599010.8423102,
-    "seen": 1790609339.2343478,
-    "ast_hash": "edb484bcba7fb098adf5b080dbc71269",
+    "mtime": 1791120138.5697412,
+    "seen": 1791122082.9130058,
+    "ast_hash": "e6674339f99781978c3c7a4750b574cc",
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1790609267.8144455,
-    "seen": 1790609339.2343478,
-    "ast_hash": "2995ba0819bbb198ae0fba959d8ef897",
+    "mtime": 1791121753.4774656,
+    "seen": 1791122082.9130058,
+    "ast_hash": "870888586c6fa0c8a8a6b1bdb0d41589",
     "semantic_hash": ""
   },
   "agent/skills/ask-matt/PHASE-BOUNDARIES.md": {
@@ -4071,48 +4071,6 @@
     "mtime": 1789398915.529144,
     "seen": 1790161187.7675717,
     "ast_hash": "96f253483c22df83fc29acca72ed000b",
-    "semantic_hash": ""
-  },
-  "image tester/0001.jpg": {
-    "mtime": 1772638834.9066682,
-    "seen": 1790161187.7675717,
-    "ast_hash": "c2fe21cbbd955e1cb2c731c5b3a132dd",
-    "semantic_hash": ""
-  },
-  "image tester/0007-8.webp": {
-    "mtime": 1772729439.2516308,
-    "seen": 1790161187.7675717,
-    "ast_hash": "d05b9323aad40461c44f6a237111f85c",
-    "semantic_hash": ""
-  },
-  "image tester/03_Inside_the_Hotspring_3_ENG.webp": {
-    "mtime": 1730186234.0,
-    "seen": 1790161187.7675717,
-    "ast_hash": "917d782148edc1c9f86d3199b0024607",
-    "semantic_hash": ""
-  },
-  "image tester/33__5_.webp": {
-    "mtime": 1779773176.0,
-    "seen": 1790161187.7675717,
-    "ast_hash": "27ad7cc6d9a25807625176e18735e76f",
-    "semantic_hash": ""
-  },
-  "image tester/Img eng.webp": {
-    "mtime": 1778688635.1813145,
-    "seen": 1790161187.7675717,
-    "ast_hash": "8f22806d13116351d992e106839ae601",
-    "semantic_hash": ""
-  },
-  "image tester/WE ARE_00003.jpg": {
-    "mtime": 1743598808.0,
-    "seen": 1790161187.7675717,
-    "ast_hash": "6b39088874493e91054a0d8b27a379aa",
-    "semantic_hash": ""
-  },
-  "image tester/Wrong sauna 01.jpg": {
-    "mtime": 1690970892.0,
-    "seen": 1790161187.7675717,
-    "ast_hash": "0ed3ebd161fae358e8871848e4d58ac7",
     "semantic_hash": ""
   },
   "resources/icons/splash.png": {
@@ -5034,15 +4992,15 @@
     "semantic_hash": ""
   },
   "modules/translation/service.py": {
-    "mtime": 1790599186.5601532,
-    "seen": 1790609339.2343478,
-    "ast_hash": "c3a0f81f915922a0eba009eb48bdbd57",
+    "mtime": 1791120607.993846,
+    "seen": 1791122082.8582237,
+    "ast_hash": "5e9791bb37e09ccfd83e2f4d9bff801f",
     "semantic_hash": ""
   },
   "tests/test_translation_service.py": {
-    "mtime": 1790598415.0156758,
-    "seen": 1790609339.2343478,
-    "ast_hash": "a12685521454120e05c31becfcea5b37",
+    "mtime": 1791120242.3538446,
+    "seen": 1791122082.8733017,
+    "ast_hash": "c32803377daf2c5209e0871f0e236eb4",
     "semantic_hash": ""
   },
   "app/ui/canvas/canvas_context.py": {
@@ -5082,9 +5040,9 @@
     "semantic_hash": ""
   },
   "app/controllers/layers.py": {
-    "mtime": 1790606020.7358286,
-    "seen": 1790609339.2333417,
-    "ast_hash": "6918591864a4eddfedd52093ae8a984d",
+    "mtime": 1790955854.278426,
+    "seen": 1791122082.8192596,
+    "ast_hash": "53269c2117caa6d507019144ce9d80e9",
     "semantic_hash": ""
   },
   "app/controllers/ocr_review.py": {
@@ -5124,9 +5082,9 @@
     "semantic_hash": ""
   },
   "tests/test_search_replace_sync.py": {
-    "mtime": 1790250245.3238945,
-    "seen": 1790256115.3559992,
-    "ast_hash": "280fa9d99ac7d9fdc053c6933d3c9195",
+    "mtime": 1790956771.4931097,
+    "seen": 1791122082.8723025,
+    "ast_hash": "d3c2c27edde9a3e89fff3c57727d814d",
     "semantic_hash": ""
   },
   "resources/icons/logo-mark.svg": {
@@ -5157,6 +5115,3546 @@
     "mtime": 1790609049.8164556,
     "seen": 1790609339.2343478,
     "ast_hash": "c37f9761de09230707dc0457bc3a4db1",
+    "semantic_hash": ""
+  },
+  "audit/inspect_midnight_memory.py": {
+    "mtime": 1791117701.220703,
+    "seen": 1791122082.8414326,
+    "ast_hash": "1886086b1dd6b0367ebcde12930693f3",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/A/Midnight-03.json": {
+    "mtime": 1791114236.8387797,
+    "seen": 1791122082.8414326,
+    "ast_hash": "f4b10eebbc4f6d8010c9571302ceacb4",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/A/Midnight-04.json": {
+    "mtime": 1791114239.174174,
+    "seen": 1791122082.8414326,
+    "ast_hash": "13a4b42e82f52665321898c43c30e26c",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/A/Midnight-05.json": {
+    "mtime": 1791114241.3283143,
+    "seen": 1791122082.8414326,
+    "ast_hash": "8af7141833cdfcefd461719e1af987bb",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/A/Midnight-06.json": {
+    "mtime": 1791114242.5988066,
+    "seen": 1791122082.8414326,
+    "ast_hash": "e69ee80f5d16eef3f484aafb1b97963b",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/A/Midnight-07.json": {
+    "mtime": 1791114247.2453156,
+    "seen": 1791122082.8414326,
+    "ast_hash": "3b3e6f2c501f4a7a0c9cc59b63953228",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/A/Midnight-08.json": {
+    "mtime": 1791114248.3724935,
+    "seen": 1791122082.8414326,
+    "ast_hash": "58837ce3e473b4b3869bd56cd63306f4",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/A/Midnight-23.json": {
+    "mtime": 1791114251.2778308,
+    "seen": 1791122082.8414326,
+    "ast_hash": "74374493fe15abad4af99b7d895343a1",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/A/Midnight-24.json": {
+    "mtime": 1791114253.1859574,
+    "seen": 1791122082.8414326,
+    "ast_hash": "739ac98c6733e6e9a2e182e2d5c7bad5",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/A/Midnight-25.json": {
+    "mtime": 1791114255.1159456,
+    "seen": 1791122082.8414326,
+    "ast_hash": "12d072de6dc980b3b929fac67fb9dce6",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/A/Midnight-26.json": {
+    "mtime": 1791114259.032028,
+    "seen": 1791122082.8414326,
+    "ast_hash": "c7ee443b51b588915d66b19a294c1346",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/A/Midnight-27.json": {
+    "mtime": 1791114262.570535,
+    "seen": 1791122082.8414326,
+    "ast_hash": "c0602271c9186380f86d23379c167016",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/A/Midnight-28.json": {
+    "mtime": 1791114266.2341049,
+    "seen": 1791122082.8414326,
+    "ast_hash": "90eafd778cc621f03316e04059c426fe",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/A/metadata.json": {
+    "mtime": 1791114229.9675987,
+    "seen": 1791122082.8414326,
+    "ast_hash": "194f2582d44b4ee76fddfcd5f0a3f96c",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/A/requests.json": {
+    "mtime": 1791114266.232305,
+    "seen": 1791122082.8414326,
+    "ast_hash": "929d754833b3b9c101ed6c2ce537ef48",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/A_holdout/Midnight-40.json": {
+    "mtime": 1791115131.7344153,
+    "seen": 1791122082.8414326,
+    "ast_hash": "19684a825f83739d080766aec8d63a29",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/A_holdout/Midnight-41.json": {
+    "mtime": 1791115134.0351195,
+    "seen": 1791122082.8414326,
+    "ast_hash": "7b328c0ebcc298b2778f301867b55832",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/A_holdout/Midnight-42.json": {
+    "mtime": 1791115138.2360415,
+    "seen": 1791122082.8414326,
+    "ast_hash": "e0d33ef16e72417248d4dc556abbdf33",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/A_holdout/Midnight-43.json": {
+    "mtime": 1791115138.888856,
+    "seen": 1791122082.8414326,
+    "ast_hash": "6ac9cfaa506e351c5c22c4957f284afe",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/A_holdout/Midnight-44.json": {
+    "mtime": 1791115140.4029505,
+    "seen": 1791122082.8414326,
+    "ast_hash": "fd59c99f7237157684d67abfd42b8190",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/A_holdout/Midnight-45.json": {
+    "mtime": 1791115143.8225627,
+    "seen": 1791122082.8414326,
+    "ast_hash": "8fb42c56a238ea45db0928583b78409f",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/A_holdout/Midnight-46.json": {
+    "mtime": 1791115146.027524,
+    "seen": 1791122082.8414326,
+    "ast_hash": "2bb38f4a62516c067d4d26998e4dddf6",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/A_holdout/Midnight-47.json": {
+    "mtime": 1791115149.700241,
+    "seen": 1791122082.8414326,
+    "ast_hash": "c1e10211634101a7b1f00dd2fe50b4ee",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/A_holdout/Midnight-48.json": {
+    "mtime": 1791115151.0970623,
+    "seen": 1791122082.8414326,
+    "ast_hash": "cfe4b4a71fb06168a11221c9af2deb97",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/A_holdout/Midnight-49.json": {
+    "mtime": 1791115151.9103038,
+    "seen": 1791122082.8414326,
+    "ast_hash": "f02d4080d8290a8db4bf69abc5a9758e",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/A_holdout/metadata.json": {
+    "mtime": 1791115125.904261,
+    "seen": 1791122082.8414326,
+    "ast_hash": "194f2582d44b4ee76fddfcd5f0a3f96c",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/A_holdout/requests.json": {
+    "mtime": 1791115151.9083045,
+    "seen": 1791122082.8414326,
+    "ast_hash": "0fb68646bdca9b45d39dca4fb260471e",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/B/Midnight-03.json": {
+    "mtime": 1791114327.0594015,
+    "seen": 1791122082.8414326,
+    "ast_hash": "44faf5c59ea0e86b67bb4d8173aa4dbf",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/B/Midnight-04.json": {
+    "mtime": 1791114329.9349008,
+    "seen": 1791122082.8414326,
+    "ast_hash": "c18adf353527728cdad3af02bf9c97f6",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/B/Midnight-05.json": {
+    "mtime": 1791114333.2534099,
+    "seen": 1791122082.8414326,
+    "ast_hash": "f859f633b5a4945e68af8c9a2d88d41b",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/B/Midnight-06.json": {
+    "mtime": 1791114336.3204322,
+    "seen": 1791122082.8414326,
+    "ast_hash": "c16b3676ccd0fa34484975dc50eeb824",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/B/Midnight-07.json": {
+    "mtime": 1791114342.570526,
+    "seen": 1791122082.8414326,
+    "ast_hash": "11916b3b3fd38ff741c0ff4e27f49372",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/B/Midnight-08.json": {
+    "mtime": 1791114345.1584213,
+    "seen": 1791122082.8414326,
+    "ast_hash": "320da14c16b5ac7f559bd5dff7d940a5",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/B/Midnight-23.json": {
+    "mtime": 1791114354.886665,
+    "seen": 1791122082.8414326,
+    "ast_hash": "6cec587bfbf71cf44455610a10483ef6",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/B/Midnight-24.json": {
+    "mtime": 1791114358.1960044,
+    "seen": 1791122082.8414326,
+    "ast_hash": "5a1c267891caa0e1e7b56b0893f0e707",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/B/Midnight-25.json": {
+    "mtime": 1791114361.3755958,
+    "seen": 1791122082.8414326,
+    "ast_hash": "dc82fac3418af42fd5f294bce0b46c9f",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/B/Midnight-26.json": {
+    "mtime": 1791114376.1926537,
+    "seen": 1791122082.8414326,
+    "ast_hash": "d5cdfae190416969d93796198f2edc3d",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/B/Midnight-27.json": {
+    "mtime": 1791114381.6327958,
+    "seen": 1791122082.8414326,
+    "ast_hash": "fcf441b4e2e84e6a8dbcd633bb2a5b78",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/B/Midnight-28.json": {
+    "mtime": 1791114386.0965629,
+    "seen": 1791122082.8414326,
+    "ast_hash": "7eaf4da0b6747d407e535d8df2fa905a",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/B/metadata.json": {
+    "mtime": 1791114319.0239384,
+    "seen": 1791122082.8414326,
+    "ast_hash": "21b13dd6239691427f67715603736f37",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/B/requests.json": {
+    "mtime": 1791114386.0930474,
+    "seen": 1791122082.8414326,
+    "ast_hash": "61460f45298124e1f529da336fe753b4",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/C/Midnight-03.json": {
+    "mtime": 1791114410.045606,
+    "seen": 1791122082.8414326,
+    "ast_hash": "7594027ed33beeb90e7382346c564467",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/C/Midnight-04.json": {
+    "mtime": 1791114424.8722577,
+    "seen": 1791122082.8414326,
+    "ast_hash": "90e8434dee22904982155cde73aa1081",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/C/Midnight-05.json": {
+    "mtime": 1791114429.5740993,
+    "seen": 1791122082.8414326,
+    "ast_hash": "0fc48f627b73205e658563a7c6f0914f",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/C/Midnight-06.json": {
+    "mtime": 1791114432.7175748,
+    "seen": 1791122082.8414326,
+    "ast_hash": "74977863778f3bd5c9573e5ae327fb45",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/C/Midnight-07.json": {
+    "mtime": 1791114435.8341694,
+    "seen": 1791122082.8414326,
+    "ast_hash": "b8acb18da6c648d4b7692027f954c886",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/C/Midnight-08.json": {
+    "mtime": 1791114437.3423939,
+    "seen": 1791122082.8414326,
+    "ast_hash": "36d01d252b37f79ad87dfe5f9d3b126f",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/C/Midnight-23.json": {
+    "mtime": 1791114440.3227239,
+    "seen": 1791122082.8414326,
+    "ast_hash": "cc64f9973c6d8c5799e5bc524cfd5f73",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/C/Midnight-24.json": {
+    "mtime": 1791114443.4262972,
+    "seen": 1791122082.8414326,
+    "ast_hash": "7866f027e3fe62dfe75563558062d9f3",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/C/Midnight-25.json": {
+    "mtime": 1791114447.1224115,
+    "seen": 1791122082.8414326,
+    "ast_hash": "d37acb0ea60eacb8470f7ec19eccbfae",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/C/Midnight-26.json": {
+    "mtime": 1791114452.3772748,
+    "seen": 1791122082.8414326,
+    "ast_hash": "cdd6e267b85079b74f3cf701a421fa2c",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/C/Midnight-27.json": {
+    "mtime": 1791114457.1731184,
+    "seen": 1791122082.8414326,
+    "ast_hash": "42f8994bce846e218bc371692954d23a",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/C/Midnight-28.json": {
+    "mtime": 1791114459.5825815,
+    "seen": 1791122082.8414326,
+    "ast_hash": "cf3f971ff3933dab58a5261126dfe0c9",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/C/metadata.json": {
+    "mtime": 1791114402.4574533,
+    "seen": 1791122082.8414326,
+    "ast_hash": "1a7ffde42b0790bba007867e50c2bbd4",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/C/requests.json": {
+    "mtime": 1791114459.580078,
+    "seen": 1791122082.8414326,
+    "ast_hash": "5feead20f4238fa7a47cf3822d076f36",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/D/Midnight-03.json": {
+    "mtime": 1791114576.8466108,
+    "seen": 1791122082.8414326,
+    "ast_hash": "82809cad33777dd244d5bdc0f66e517e",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/D/Midnight-04.json": {
+    "mtime": 1791114580.3824291,
+    "seen": 1791122082.8414326,
+    "ast_hash": "3f527be08febce44b41d315abf8c9c1b",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/D/Midnight-05.json": {
+    "mtime": 1791114582.4018521,
+    "seen": 1791122082.8414326,
+    "ast_hash": "1679ff6dac4aaf9f908ccc5a0554f803",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/D/Midnight-06.json": {
+    "mtime": 1791114585.1634924,
+    "seen": 1791122082.8414326,
+    "ast_hash": "e1373817be20280ff00d238af657370c",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/D/Midnight-07.json": {
+    "mtime": 1791114587.5093558,
+    "seen": 1791122082.8414326,
+    "ast_hash": "4e42bbe318f7ade65cf49833178cb212",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/D/Midnight-08.json": {
+    "mtime": 1791114589.7221286,
+    "seen": 1791122082.8414326,
+    "ast_hash": "318bc480724a3c489e40e9169a43d2a3",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/D/Midnight-23.json": {
+    "mtime": 1791114595.5396278,
+    "seen": 1791122082.8414326,
+    "ast_hash": "f017ef226269bb8edf3e2e5f59594e27",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/D/Midnight-24.json": {
+    "mtime": 1791114597.6208215,
+    "seen": 1791122082.8414326,
+    "ast_hash": "abedaa25b2a72098eefcf02f3ef6f878",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/D/Midnight-25.json": {
+    "mtime": 1791114600.0488827,
+    "seen": 1791122082.8414326,
+    "ast_hash": "30e567507463cd7024db331dd86e6937",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/D/Midnight-26.json": {
+    "mtime": 1791114605.5694447,
+    "seen": 1791122082.8414326,
+    "ast_hash": "2154b99a7de575eca860f9202f2585b0",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/D/Midnight-27.error.json": {
+    "mtime": 1791114610.0517933,
+    "seen": 1791122082.8414326,
+    "ast_hash": "2e9a29ee526876faf77d79b00445b238",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/D/Midnight-27.json": {
+    "mtime": 1791114666.8888352,
+    "seen": 1791122082.8414326,
+    "ast_hash": "544c6fcb1a8007aa6ef73d8aecfa7407",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/D/Midnight-28.json": {
+    "mtime": 1791114672.728058,
+    "seen": 1791122082.8414326,
+    "ast_hash": "f8697c8ecbd5933a92bbe40c38a6d441",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/D/metadata.json": {
+    "mtime": 1791114658.4184928,
+    "seen": 1791122082.8414326,
+    "ast_hash": "a24b8183e5e8fa8f6c5a0c2cd94e5a4f",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/D/requests.json": {
+    "mtime": 1791114672.7259197,
+    "seen": 1791122082.8414326,
+    "ast_hash": "50182ea9e3c653de01abe2734da1ecde",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/E/Midnight-03.json": {
+    "mtime": 1791114711.0956523,
+    "seen": 1791122082.8414326,
+    "ast_hash": "57b909e0f8900d397e6647f8a5bee015",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/E/Midnight-04.json": {
+    "mtime": 1791114717.3088145,
+    "seen": 1791122082.8414326,
+    "ast_hash": "a2f2fe9c5fec6ace306bb24f279460fb",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/E/Midnight-05.json": {
+    "mtime": 1791114723.0763173,
+    "seen": 1791122082.8414326,
+    "ast_hash": "badc2e7ae4a406ea844111c2699ff806",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/E/Midnight-06.json": {
+    "mtime": 1791114729.7880313,
+    "seen": 1791122082.8414326,
+    "ast_hash": "8d558095e09330a0c1daa18c2ba72d46",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/E/Midnight-07.json": {
+    "mtime": 1791114742.306916,
+    "seen": 1791122082.8414326,
+    "ast_hash": "2dc60cf78736a618e3c11c334b1df1a9",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/E/Midnight-08.json": {
+    "mtime": 1791114747.3451705,
+    "seen": 1791122082.8414326,
+    "ast_hash": "7d55c4243c308f0887efb3f9c9ddd3e6",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/E/Midnight-23.json": {
+    "mtime": 1791114756.2750413,
+    "seen": 1791122082.8414326,
+    "ast_hash": "e13f9ddd74f41b75aad63e3bd7b8a56d",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/E/Midnight-24.json": {
+    "mtime": 1791114763.7712142,
+    "seen": 1791122082.8414326,
+    "ast_hash": "7247c37dac6b27adb0901132381c9bf0",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/E/Midnight-25.json": {
+    "mtime": 1791114777.4970677,
+    "seen": 1791122082.8414326,
+    "ast_hash": "a9dea863400731cdfd21ab49c4bcf0ff",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/E/Midnight-26.json": {
+    "mtime": 1791114797.3826087,
+    "seen": 1791122082.8414326,
+    "ast_hash": "45f98b3ca908632f15b8a81bbc3adbdf",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/E/Midnight-27.json": {
+    "mtime": 1791114810.0345159,
+    "seen": 1791122082.8414326,
+    "ast_hash": "977374cf1d28823796c997e3e84384c9",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/E/Midnight-28.json": {
+    "mtime": 1791114816.124781,
+    "seen": 1791122082.8414326,
+    "ast_hash": "c5d75d3480cdff8517d065ee29c5227b",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/E/metadata.json": {
+    "mtime": 1791114702.307731,
+    "seen": 1791122082.8414326,
+    "ast_hash": "9a72c5c89e15ebeeaa2b0363f1b1ce15",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/E/requests.json": {
+    "mtime": 1791114816.1222687,
+    "seen": 1791122082.8414326,
+    "ast_hash": "dd56fe22154cfd3014d1298d8ae203df",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/F/Midnight-03.json": {
+    "mtime": 1791114977.6695719,
+    "seen": 1791122082.8414326,
+    "ast_hash": "71bfb3e5ff74462229c6550a9c7f62fc",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/F/Midnight-04.json": {
+    "mtime": 1791114982.4346964,
+    "seen": 1791122082.8414326,
+    "ast_hash": "305720da1c6fc6409144bc999cbaafd6",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/F/Midnight-05.json": {
+    "mtime": 1791114986.250226,
+    "seen": 1791122082.8414326,
+    "ast_hash": "9de0fb69ad19ccddd9f16d9b31cfed20",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/F/Midnight-06.json": {
+    "mtime": 1791114988.403532,
+    "seen": 1791122082.8414326,
+    "ast_hash": "828ce3bc835010780fa17d20677b5c6f",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/F/Midnight-07.json": {
+    "mtime": 1791114992.4188035,
+    "seen": 1791122082.8414326,
+    "ast_hash": "1eb0f5e1ea70ea08238143a870204af1",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/F/Midnight-08.json": {
+    "mtime": 1791114994.4100435,
+    "seen": 1791122082.8414326,
+    "ast_hash": "7db02adf7e7d5b3c68532f57e29fae64",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/F/Midnight-23.json": {
+    "mtime": 1791115002.9515967,
+    "seen": 1791122082.8414326,
+    "ast_hash": "95518a7019435d536ee0a2b21d4df909",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/F/Midnight-24.json": {
+    "mtime": 1791115005.5267496,
+    "seen": 1791122082.8414326,
+    "ast_hash": "39787d2be904f0860c095199b7586bff",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/F/Midnight-25.json": {
+    "mtime": 1791115010.4018064,
+    "seen": 1791122082.8414326,
+    "ast_hash": "6a13ee8cca5972fd467842ac568eebb5",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/F/Midnight-26.json": {
+    "mtime": 1791115018.5141494,
+    "seen": 1791122082.8414326,
+    "ast_hash": "84264b1bfaac1cc9af6ac69d1c3698ff",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/F/Midnight-27.json": {
+    "mtime": 1791115023.1590443,
+    "seen": 1791122082.8414326,
+    "ast_hash": "7e716a2770126990c590973f1366dec2",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/F/Midnight-28.json": {
+    "mtime": 1791115027.8192272,
+    "seen": 1791122082.8414326,
+    "ast_hash": "a21576cdef203298a8729587608d892b",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/F/metadata.json": {
+    "mtime": 1791114968.041045,
+    "seen": 1791122082.8414326,
+    "ast_hash": "312ab8a81198c41df701609bb57e93e1",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/F/requests.json": {
+    "mtime": 1791115027.814705,
+    "seen": 1791122082.8414326,
+    "ast_hash": "9a5edd01d21c58e334d2aabbcdcae579",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/F_holdout/Midnight-40.json": {
+    "mtime": 1791115238.0643349,
+    "seen": 1791122082.8414326,
+    "ast_hash": "cf0a871c53156488284eda184dc81a25",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/F_holdout/Midnight-41.json": {
+    "mtime": 1791115241.2559054,
+    "seen": 1791122082.8414326,
+    "ast_hash": "4344266648c6e15bdda50a9b4e6027a0",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/F_holdout/Midnight-42.json": {
+    "mtime": 1791115247.6495926,
+    "seen": 1791122082.8414326,
+    "ast_hash": "b6042f96d8cc0a924eb9f28b73a5b33b",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/F_holdout/Midnight-43.json": {
+    "mtime": 1791115250.3252075,
+    "seen": 1791122082.8414326,
+    "ast_hash": "406e97df640f495cfc783db1193e57e8",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/F_holdout/Midnight-44.json": {
+    "mtime": 1791115254.1198602,
+    "seen": 1791122082.8414326,
+    "ast_hash": "7bd17ff0ecfa5f2bb14d4d35bc7d9aa7",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/F_holdout/Midnight-45.json": {
+    "mtime": 1791115256.9459312,
+    "seen": 1791122082.8414326,
+    "ast_hash": "80e919bc50f7d58a99e8c5760b413b42",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/F_holdout/Midnight-46.json": {
+    "mtime": 1791115259.9500198,
+    "seen": 1791122082.8414326,
+    "ast_hash": "5248f7c8217b25f9a420ff817b2ad0a8",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/F_holdout/Midnight-47.json": {
+    "mtime": 1791115263.262159,
+    "seen": 1791122082.8414326,
+    "ast_hash": "be2e555bd126a9d9e8361c2ddd6359b3",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/F_holdout/Midnight-48.json": {
+    "mtime": 1791115266.0011425,
+    "seen": 1791122082.8414326,
+    "ast_hash": "f191af4dcf079478b572eb39458d6e0c",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/F_holdout/Midnight-49.json": {
+    "mtime": 1791115268.3482165,
+    "seen": 1791122082.8414326,
+    "ast_hash": "6bc6ed909813b8ebb65957eb05b2994e",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/F_holdout/metadata.json": {
+    "mtime": 1791115230.3411782,
+    "seen": 1791122082.8414326,
+    "ast_hash": "6c847f9a12e54e3b2a5ff6f4e6531a37",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/F_holdout/requests.json": {
+    "mtime": 1791115268.3462105,
+    "seen": 1791122082.8414326,
+    "ast_hash": "29ae7a6a24b454666a1ace47971972d1",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/all_drafts_review/all_pages.json": {
+    "mtime": 1791121429.8455925,
+    "seen": 1791122082.8414326,
+    "ast_hash": "752c40581f72e3a137bdbc5738a47963",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/all_drafts_review/debug.json": {
+    "mtime": 1791121429.8485916,
+    "seen": 1791122082.8414326,
+    "ast_hash": "f0f95667fd93fe0ec768e992b05cfa80",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/all_drafts_review/result.json": {
+    "mtime": 1791121430.1516962,
+    "seen": 1791122082.8414326,
+    "ast_hash": "82abf50f07e6f05a861e14b50d8709e1",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-00.json": {
+    "mtime": 1791115553.2833633,
+    "seen": 1791122082.8414326,
+    "ast_hash": "7a4133531d4d94b6ce47b6eaf4667880",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-01.json": {
+    "mtime": 1791115559.817086,
+    "seen": 1791122082.8414326,
+    "ast_hash": "b65988fa382167ceeb537799fb740df2",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-02.json": {
+    "mtime": 1791115572.48173,
+    "seen": 1791122082.8414326,
+    "ast_hash": "cc88baf5ef7c7fa7bbb560d7b62a7303",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-03.json": {
+    "mtime": 1791115585.8091063,
+    "seen": 1791122082.8414326,
+    "ast_hash": "fc5ba6bd3d104d7ce4877ff99a14ad13",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-04.json": {
+    "mtime": 1791115598.0217898,
+    "seen": 1791122082.8414326,
+    "ast_hash": "327a9a3d38a4a5dd4d2f53c3442d85ea",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-05.json": {
+    "mtime": 1791115608.0333166,
+    "seen": 1791122082.8414326,
+    "ast_hash": "282cbcc981e7e292ef055cde5ecd9cf1",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-06.json": {
+    "mtime": 1791115614.6037333,
+    "seen": 1791122082.8414326,
+    "ast_hash": "6a2ca50dc7007912a8fd36a118f37f0d",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-07.json": {
+    "mtime": 1791115624.7768345,
+    "seen": 1791122082.8414326,
+    "ast_hash": "9b3125ff3fbc091a3c676aa4d712ccef",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-08.json": {
+    "mtime": 1791115632.6663952,
+    "seen": 1791122082.8414326,
+    "ast_hash": "accf2e4d2f6a4cb69eef90fd280cd1c2",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-09.json": {
+    "mtime": 1791115636.258156,
+    "seen": 1791122082.8414326,
+    "ast_hash": "4b0065b4ba808c13c6ddf2209d6cf05d",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-10.json": {
+    "mtime": 1791115642.6851194,
+    "seen": 1791122082.8414326,
+    "ast_hash": "fdb2d66e23a728462f501f6c603ca7d9",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-12.json": {
+    "mtime": 1791115647.1178155,
+    "seen": 1791122082.8414326,
+    "ast_hash": "dbc6846e0922021d4b7c9026a0c776d7",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-13.json": {
+    "mtime": 1791115658.1200933,
+    "seen": 1791122082.8414326,
+    "ast_hash": "ddb4447e3b5bef56aeae0ff5d2f29f74",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-14.1.json": {
+    "mtime": 1791115670.319935,
+    "seen": 1791122082.8414326,
+    "ast_hash": "50ea3762d053f5899a2443a4f7e39612",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-15.json": {
+    "mtime": 1791115680.9069667,
+    "seen": 1791122082.8414326,
+    "ast_hash": "de7df61318c16e11fcf7a8f1b9a690b6",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-16.json": {
+    "mtime": 1791115688.3080149,
+    "seen": 1791122082.8414326,
+    "ast_hash": "afb1f3b50068175ca55bbd6641bd68a6",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-17.json": {
+    "mtime": 1791115695.7867942,
+    "seen": 1791122082.8414326,
+    "ast_hash": "cd35a4989aa1693fa3b6b49fdd79368b",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-18.json": {
+    "mtime": 1791115699.7662902,
+    "seen": 1791122082.8414326,
+    "ast_hash": "bbe99a19058f5ba4b9197a7769beb2c1",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-19.json": {
+    "mtime": 1791115708.0507357,
+    "seen": 1791122082.8414326,
+    "ast_hash": "e4f95a4fc58d97c747a33b7ebda58dfa",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-20.json": {
+    "mtime": 1791115711.2238982,
+    "seen": 1791122082.8414326,
+    "ast_hash": "49e3e4fac4ab460780ffb561b4026330",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-21.json": {
+    "mtime": 1791115717.234799,
+    "seen": 1791122082.8414326,
+    "ast_hash": "0bfbf4c4537afc75d08a1a2378a1d44d",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-22.json": {
+    "mtime": 1791115723.299205,
+    "seen": 1791122082.8414326,
+    "ast_hash": "0fda2a176a1b6bf9548a8866ea57f4fd",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-23.json": {
+    "mtime": 1791115735.4278715,
+    "seen": 1791122082.8414326,
+    "ast_hash": "bcaa41d07285d3c3979adeb36775785f",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-24.json": {
+    "mtime": 1791115743.7675467,
+    "seen": 1791122082.8414326,
+    "ast_hash": "88ea9ccffaec3040fec4e611dea39b0e",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-25.json": {
+    "mtime": 1791115752.325615,
+    "seen": 1791122082.8414326,
+    "ast_hash": "ee1fff071493ee5b460036b2f9062102",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-26.json": {
+    "mtime": 1791115769.1675916,
+    "seen": 1791122082.8414326,
+    "ast_hash": "d8718d99402888c2438f04b72bcebbaf",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-27.json": {
+    "mtime": 1791115776.760129,
+    "seen": 1791122082.8414326,
+    "ast_hash": "73c93207d1122bed13703d472447e752",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-28.json": {
+    "mtime": 1791115790.7892828,
+    "seen": 1791122082.8414326,
+    "ast_hash": "646c1ba953df4ebd2fa13dcf891b11da",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-29.json": {
+    "mtime": 1791115801.12534,
+    "seen": 1791122082.8414326,
+    "ast_hash": "3afdf5d1ac997faec0b133238da19dd8",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-30.json": {
+    "mtime": 1791115807.4176557,
+    "seen": 1791122082.8414326,
+    "ast_hash": "43bcec951e8cf0bfe655b6f493042f2b",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-31.json": {
+    "mtime": 1791115813.2830637,
+    "seen": 1791122082.8414326,
+    "ast_hash": "d5151b3fcf5f57d220a90d70e035ae5e",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-32.json": {
+    "mtime": 1791115817.2797723,
+    "seen": 1791122082.8414326,
+    "ast_hash": "a37b4622fa660fe43e1adf9f9c264b95",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-33.json": {
+    "mtime": 1791115824.8498297,
+    "seen": 1791122082.8414326,
+    "ast_hash": "b8e3b96c53e04e8d60d41ab5f87e71b0",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-34.json": {
+    "mtime": 1791115827.9626727,
+    "seen": 1791122082.8414326,
+    "ast_hash": "2ac6e97f7060787ac8fc3e58f0b8f620",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-35.json": {
+    "mtime": 1791115832.8908365,
+    "seen": 1791122082.8414326,
+    "ast_hash": "5ced2cf61d101de425abe08d4e09e3a1",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-36.json": {
+    "mtime": 1791115837.0508044,
+    "seen": 1791122082.8414326,
+    "ast_hash": "cec5beebc2be6638733f32cd47a55b58",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-37.json": {
+    "mtime": 1791115842.4779916,
+    "seen": 1791122082.8414326,
+    "ast_hash": "411c55dd71a88b696fcc0c811f1fa6bd",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-38.json": {
+    "mtime": 1791115847.1218934,
+    "seen": 1791122082.8414326,
+    "ast_hash": "7ea77e98aea7323fefb9675edc68074d",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-39.json": {
+    "mtime": 1791115852.8868382,
+    "seen": 1791122082.8414326,
+    "ast_hash": "bc51a92ace53b40e1eb4ba51ce033da7",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-40.json": {
+    "mtime": 1791115856.843383,
+    "seen": 1791122082.8414326,
+    "ast_hash": "b18a403fb0fdc49c9e3c6453f4d5b04b",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-41.json": {
+    "mtime": 1791115864.67761,
+    "seen": 1791122082.8414326,
+    "ast_hash": "78c35ba74b1d1cb95600ed19abba6946",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-42.json": {
+    "mtime": 1791115873.8900938,
+    "seen": 1791122082.8414326,
+    "ast_hash": "33e0e0ca0d9b7e635823ae1eb4e83c8e",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-43.json": {
+    "mtime": 1791115876.8634157,
+    "seen": 1791122082.8414326,
+    "ast_hash": "5d393a9fa61c56cfc70146f95f9495e8",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-44.json": {
+    "mtime": 1791115884.179443,
+    "seen": 1791122082.8414326,
+    "ast_hash": "8c6563af7f2044065ae64bad7e94ed20",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-45.json": {
+    "mtime": 1791115890.0375957,
+    "seen": 1791122082.8414326,
+    "ast_hash": "016310ceef0a4e9db9ec18f153c6ac86",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-46.json": {
+    "mtime": 1791115896.017954,
+    "seen": 1791122082.8414326,
+    "ast_hash": "bae57ef4ba4c4edf731c9b0af857a3b8",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-47.json": {
+    "mtime": 1791115903.050822,
+    "seen": 1791122082.8414326,
+    "ast_hash": "c6fa32d1d4a0216ca6619fb3e3de1cc4",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-48.json": {
+    "mtime": 1791115910.3191924,
+    "seen": 1791122082.8414326,
+    "ast_hash": "f9c7015ce58630c38e44dcbe1c11153d",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-49.json": {
+    "mtime": 1791115913.8176093,
+    "seen": 1791122082.8414326,
+    "ast_hash": "f712caaef676d09facd8043967833b04",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-50.json": {
+    "mtime": 1791115918.5738873,
+    "seen": 1791122082.8414326,
+    "ast_hash": "261ed0386321a73f6b5b180c73c5ceca",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-51.json": {
+    "mtime": 1791115925.2646978,
+    "seen": 1791122082.8414326,
+    "ast_hash": "9df9a5c6f62ea5ed40ae9c32adba461d",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-52.json": {
+    "mtime": 1791115928.1189313,
+    "seen": 1791122082.8414326,
+    "ast_hash": "121214ec93d42bf65c74b05c18657cae",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-53.json": {
+    "mtime": 1791115933.0045233,
+    "seen": 1791122082.8414326,
+    "ast_hash": "a09bc75d3ceb156335f24d676e11bd09",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-54.json": {
+    "mtime": 1791115939.9268217,
+    "seen": 1791122082.8414326,
+    "ast_hash": "e4a88a7961a2c86e2a627f2049dc92ba",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-55.json": {
+    "mtime": 1791115947.835739,
+    "seen": 1791122082.8414326,
+    "ast_hash": "eebe6a8d9e320aeee5fba30495ada6ac",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-56.json": {
+    "mtime": 1791115960.1878834,
+    "seen": 1791122082.8414326,
+    "ast_hash": "fc0101e2ee76884c8de6d81062ee7825",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-57.json": {
+    "mtime": 1791115969.612464,
+    "seen": 1791122082.8414326,
+    "ast_hash": "4ad28630dbc23736608d195650fa5bda",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-58.json": {
+    "mtime": 1791115976.3986845,
+    "seen": 1791122082.8414326,
+    "ast_hash": "1e88367f6d2677ca3e286958df2da91d",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-59.json": {
+    "mtime": 1791115985.2322385,
+    "seen": 1791122082.8414326,
+    "ast_hash": "f09d11efb4308d942e6dc3081b990735",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-60.json": {
+    "mtime": 1791115990.1165159,
+    "seen": 1791122082.8414326,
+    "ast_hash": "16eb3ed28ce8dca907fc4de11712e08b",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-61.json": {
+    "mtime": 1791116004.0657163,
+    "seen": 1791122082.8414326,
+    "ast_hash": "2118fcc515d18d9498b154432c27f2f7",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-62.json": {
+    "mtime": 1791116015.9446638,
+    "seen": 1791122082.8414326,
+    "ast_hash": "eea0ce01251448039b3bda4e82c88b13",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/Midnight-63.json": {
+    "mtime": 1791116020.661256,
+    "seen": 1791122082.8414326,
+    "ast_hash": "1ec7ed2c4e44fc542492af391a66a604",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/metadata.json": {
+    "mtime": 1791115527.3814168,
+    "seen": 1791122082.8414326,
+    "ast_hash": "03f103fde077c1d78d5fc2f54d35e13c",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/requests.json": {
+    "mtime": 1791116020.1683338,
+    "seen": 1791122082.8414326,
+    "ast_hash": "8a4fa108ed8b1078be7669f16d793ce9",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/full_batch/summary.json": {
+    "mtime": 1791116020.663262,
+    "seen": 1791122082.8414326,
+    "ast_hash": "c65bc9e9c20ed02d820519a98dfbfdbe",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review/Midnight-00.initial.json": {
+    "mtime": 1791119467.7956967,
+    "seen": 1791122082.8414326,
+    "ast_hash": "bbaad35ce2fc8ce84e99c8753716ee0b",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review/Midnight-00.json": {
+    "mtime": 1791119467.7936895,
+    "seen": 1791122082.8414326,
+    "ast_hash": "bbaad35ce2fc8ce84e99c8753716ee0b",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review/Midnight-01.initial.json": {
+    "mtime": 1791119472.3327894,
+    "seen": 1791122082.8414326,
+    "ast_hash": "6de6912f7b29e0f250cd89e1fafe42ab",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review/Midnight-01.json": {
+    "mtime": 1791119472.331779,
+    "seen": 1791122082.8414326,
+    "ast_hash": "6de6912f7b29e0f250cd89e1fafe42ab",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review/Midnight-02.initial.json": {
+    "mtime": 1791119480.2003455,
+    "seen": 1791122082.8414326,
+    "ast_hash": "e72b072d3385b23075df9b85434af4b7",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review/Midnight-02.json": {
+    "mtime": 1791119480.1983795,
+    "seen": 1791122082.8414326,
+    "ast_hash": "e72b072d3385b23075df9b85434af4b7",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review/Midnight-03.initial.json": {
+    "mtime": 1791119494.8495917,
+    "seen": 1791122082.8414326,
+    "ast_hash": "f68311612f07534ea22884ae6fa3bebc",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review/Midnight-03.json": {
+    "mtime": 1791119494.847581,
+    "seen": 1791122082.8414326,
+    "ast_hash": "f68311612f07534ea22884ae6fa3bebc",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review/Midnight-04.initial.json": {
+    "mtime": 1791119510.1678412,
+    "seen": 1791122082.8414326,
+    "ast_hash": "a60e801d60118073fcd5c07046230fd5",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review/Midnight-04.json": {
+    "mtime": 1791119510.1659737,
+    "seen": 1791122082.8414326,
+    "ast_hash": "a60e801d60118073fcd5c07046230fd5",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review/Midnight-05.initial.json": {
+    "mtime": 1791119521.562343,
+    "seen": 1791122082.8414326,
+    "ast_hash": "5974366225a7b834277bcddf46f67c45",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review/Midnight-05.json": {
+    "mtime": 1791119521.5605798,
+    "seen": 1791122082.8414326,
+    "ast_hash": "5974366225a7b834277bcddf46f67c45",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review/Midnight-06.initial.json": {
+    "mtime": 1791119531.0576205,
+    "seen": 1791122082.8414326,
+    "ast_hash": "eae49eabd0d474e01cbe78abf4718ab7",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review/Midnight-06.json": {
+    "mtime": 1791119531.054597,
+    "seen": 1791122082.8414326,
+    "ast_hash": "eae49eabd0d474e01cbe78abf4718ab7",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review/Midnight-07.initial.json": {
+    "mtime": 1791119544.9536037,
+    "seen": 1791122082.8414326,
+    "ast_hash": "8ee4b680f7008d052c3831a43f5de11b",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review/Midnight-07.json": {
+    "mtime": 1791119544.9517572,
+    "seen": 1791122082.8414326,
+    "ast_hash": "8ee4b680f7008d052c3831a43f5de11b",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review/Midnight-08.initial.json": {
+    "mtime": 1791119559.2857633,
+    "seen": 1791122082.8414326,
+    "ast_hash": "791bab3dbf64c689270b2a6354b3e5c0",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review/Midnight-08.json": {
+    "mtime": 1791119559.2837646,
+    "seen": 1791122082.8414326,
+    "ast_hash": "791bab3dbf64c689270b2a6354b3e5c0",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review/Midnight-09.initial.json": {
+    "mtime": 1791119567.6418245,
+    "seen": 1791122082.8414326,
+    "ast_hash": "896965e601ecf52abcdb38618e235972",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review/Midnight-09.json": {
+    "mtime": 1791119567.639826,
+    "seen": 1791122082.8414326,
+    "ast_hash": "896965e601ecf52abcdb38618e235972",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review/Midnight-10.initial.json": {
+    "mtime": 1791119579.7078662,
+    "seen": 1791122082.8414326,
+    "ast_hash": "0b26ca3534328e03b07e3d34154f94ff",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review/Midnight-10.json": {
+    "mtime": 1791119579.705353,
+    "seen": 1791122082.8414326,
+    "ast_hash": "0b26ca3534328e03b07e3d34154f94ff",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review/Midnight-12.initial.json": {
+    "mtime": 1791119588.4988966,
+    "seen": 1791122082.8414326,
+    "ast_hash": "885bcb58b1e9d233e3723519013cc357",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review/Midnight-12.json": {
+    "mtime": 1791119588.496369,
+    "seen": 1791122082.8414326,
+    "ast_hash": "885bcb58b1e9d233e3723519013cc357",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review/Midnight-13.initial.json": {
+    "mtime": 1791119606.0729716,
+    "seen": 1791122082.8414326,
+    "ast_hash": "c2719fffa7ea96d27b7214c42b0b69f1",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review/Midnight-13.json": {
+    "mtime": 1791119606.0719638,
+    "seen": 1791122082.8414326,
+    "ast_hash": "c2719fffa7ea96d27b7214c42b0b69f1",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review/Midnight-14.1.initial.json": {
+    "mtime": 1791119622.3060818,
+    "seen": 1791122082.8414326,
+    "ast_hash": "768a0c9368d8995067284b1a285314fe",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review/Midnight-14.1.json": {
+    "mtime": 1791119622.3040433,
+    "seen": 1791122082.8414326,
+    "ast_hash": "768a0c9368d8995067284b1a285314fe",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review/facts.json": {
+    "mtime": 1791119622.3090918,
+    "seen": 1791122082.8414326,
+    "ast_hash": "99914b932bd37a50b983c5e7c90ae93b",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review/metadata.json": {
+    "mtime": 1791119444.8376524,
+    "seen": 1791122082.8414326,
+    "ast_hash": "5432266005a7036fcc98aefc02d9a1a3",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review/requests.json": {
+    "mtime": 1791119618.1310775,
+    "seen": 1791122082.8414326,
+    "ast_hash": "ee3ed352d286e202d1e3f3d1d822fdb6",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-00.initial.json": {
+    "mtime": 1791119851.6326542,
+    "seen": 1791122082.8414326,
+    "ast_hash": "1ce25ea685dacf465201dac90489793e",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-00.json": {
+    "mtime": 1791119851.6321487,
+    "seen": 1791122082.8414326,
+    "ast_hash": "1ce25ea685dacf465201dac90489793e",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-01.initial.json": {
+    "mtime": 1791119856.3428702,
+    "seen": 1791122082.8414326,
+    "ast_hash": "447e8e536e93cf8f75876bcddf304133",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-01.json": {
+    "mtime": 1791119856.3418727,
+    "seen": 1791122082.8414326,
+    "ast_hash": "447e8e536e93cf8f75876bcddf304133",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-02.initial.json": {
+    "mtime": 1791119864.6005323,
+    "seen": 1791122082.8414326,
+    "ast_hash": "fbc31ab74c47b878cabaf6be847d2c9e",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-02.json": {
+    "mtime": 1791119864.5990279,
+    "seen": 1791122082.8414326,
+    "ast_hash": "fbc31ab74c47b878cabaf6be847d2c9e",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-03.initial.json": {
+    "mtime": 1791119873.4849503,
+    "seen": 1791122082.8414326,
+    "ast_hash": "b69a1bfad51ea83a6742192896a24cd3",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-03.json": {
+    "mtime": 1791119873.482437,
+    "seen": 1791122082.8414326,
+    "ast_hash": "b69a1bfad51ea83a6742192896a24cd3",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-04.initial.json": {
+    "mtime": 1791119882.762151,
+    "seen": 1791122082.8414326,
+    "ast_hash": "0e5b0f21ff4ba6a492154ffcaa2ad508",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-04.json": {
+    "mtime": 1791120300.5791087,
+    "seen": 1791122082.8414326,
+    "ast_hash": "30925b3fd8be3bbeb6850cd0cdd31bcf",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-05.initial.json": {
+    "mtime": 1791119889.4190526,
+    "seen": 1791122082.8414326,
+    "ast_hash": "f5e742fe276b195c7c67e58c89f049de",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-05.json": {
+    "mtime": 1791120302.6574857,
+    "seen": 1791122082.8414326,
+    "ast_hash": "2f723b353c273fa8501f543f1639662f",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-06.initial.json": {
+    "mtime": 1791119895.7200072,
+    "seen": 1791122082.8414326,
+    "ast_hash": "80f290e2f7d2f4fcc27936e48a0cff19",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-06.json": {
+    "mtime": 1791119895.717501,
+    "seen": 1791122082.8414326,
+    "ast_hash": "80f290e2f7d2f4fcc27936e48a0cff19",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-07.initial.json": {
+    "mtime": 1791119906.4999094,
+    "seen": 1791122082.8414326,
+    "ast_hash": "81ad1c5c890c251b4c369eac78036d8c",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-07.json": {
+    "mtime": 1791119906.4973936,
+    "seen": 1791122082.8414326,
+    "ast_hash": "81ad1c5c890c251b4c369eac78036d8c",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-08.initial.json": {
+    "mtime": 1791119911.1370597,
+    "seen": 1791122082.8414326,
+    "ast_hash": "bec924b660d15593708765bead4cef86",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-08.json": {
+    "mtime": 1791120307.491462,
+    "seen": 1791122082.8414326,
+    "ast_hash": "5377b37aeaf097854f8a6f0e1adb0ddd",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-09.initial.json": {
+    "mtime": 1791119914.694765,
+    "seen": 1791122082.8414326,
+    "ast_hash": "d0ad98fc5e705aec8f469e919ba65dde",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-09.json": {
+    "mtime": 1791120308.4301999,
+    "seen": 1791122082.8414326,
+    "ast_hash": "59f259d742bbaa0ce2bf330232106393",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-10.initial.json": {
+    "mtime": 1791119919.9837196,
+    "seen": 1791122082.8414326,
+    "ast_hash": "e78b300a721e9dd551482e87d0faff31",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-10.json": {
+    "mtime": 1791120309.4566855,
+    "seen": 1791122082.8414326,
+    "ast_hash": "57bbb4f05c1e66e6ac3997bf2310a4d8",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-12.initial.json": {
+    "mtime": 1791119926.8825395,
+    "seen": 1791122082.8414326,
+    "ast_hash": "a8f6e5a0bef10cf154ac5439ce7e8fce",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-12.json": {
+    "mtime": 1791120310.3820174,
+    "seen": 1791122082.8414326,
+    "ast_hash": "8acae4a675fc315bd9b8a07695e7d3db",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-13.initial.json": {
+    "mtime": 1791119936.5943546,
+    "seen": 1791122082.8414326,
+    "ast_hash": "9724110f9b6c086add352e29b2df0170",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-13.json": {
+    "mtime": 1791120312.0409718,
+    "seen": 1791122082.8414326,
+    "ast_hash": "606a95b816bc363e06cfe369d251fbca",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-14.1.initial.json": {
+    "mtime": 1791119947.2717636,
+    "seen": 1791122082.8414326,
+    "ast_hash": "d652f25941364d2d3842df3da38c2b59",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-14.1.json": {
+    "mtime": 1791119947.2692513,
+    "seen": 1791122082.8414326,
+    "ast_hash": "d652f25941364d2d3842df3da38c2b59",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-15.initial.json": {
+    "mtime": 1791119957.0744967,
+    "seen": 1791122082.8414326,
+    "ast_hash": "0712e0bf49f081d60e5efc5750ee0930",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-15.json": {
+    "mtime": 1791119957.0722506,
+    "seen": 1791122082.8414326,
+    "ast_hash": "0712e0bf49f081d60e5efc5750ee0930",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-16.initial.json": {
+    "mtime": 1791119966.4744222,
+    "seen": 1791122082.8414326,
+    "ast_hash": "27d065463783bdec9b9f84e4e7232254",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-16.json": {
+    "mtime": 1791120316.161186,
+    "seen": 1791122082.8414326,
+    "ast_hash": "c5e95c32fddbcf8664d2381a5b078364",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-17.initial.json": {
+    "mtime": 1791119971.2642524,
+    "seen": 1791122082.8414326,
+    "ast_hash": "f0cb183e6c38ebaab608f80783995ec8",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-17.json": {
+    "mtime": 1791119971.2620256,
+    "seen": 1791122082.8414326,
+    "ast_hash": "f0cb183e6c38ebaab608f80783995ec8",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-18.initial.json": {
+    "mtime": 1791119974.215845,
+    "seen": 1791122082.8414326,
+    "ast_hash": "00b886fbce7e0c67ba97f01df5e9e73a",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-18.json": {
+    "mtime": 1791120319.0253701,
+    "seen": 1791122082.8414326,
+    "ast_hash": "8ab92b0a65b9590257c62b4b17f3abe9",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-19.initial.json": {
+    "mtime": 1791119980.4422262,
+    "seen": 1791122082.8414326,
+    "ast_hash": "1ba063a7224bbbaf1eda68680c5ed64b",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-19.json": {
+    "mtime": 1791120320.3361838,
+    "seen": 1791122082.8414326,
+    "ast_hash": "f791a9cd06bf25b13724b1fdddfac271",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-20.initial.json": {
+    "mtime": 1791119983.8932564,
+    "seen": 1791122082.8414326,
+    "ast_hash": "66091674b92fd2c8c598ca7245b50b49",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-20.json": {
+    "mtime": 1791119983.8907504,
+    "seen": 1791122082.8414326,
+    "ast_hash": "66091674b92fd2c8c598ca7245b50b49",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-21.initial.json": {
+    "mtime": 1791119988.5882874,
+    "seen": 1791122082.8414326,
+    "ast_hash": "b6ea27f1e03a39970f27c0b64eefdc65",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-21.json": {
+    "mtime": 1791120322.879937,
+    "seen": 1791122082.8414326,
+    "ast_hash": "870d0c915f7d48d22899ff54a8d344e7",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-22.initial.json": {
+    "mtime": 1791119994.6267555,
+    "seen": 1791122082.8414326,
+    "ast_hash": "094311b2ba9239052ede96a5de1c003c",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-22.json": {
+    "mtime": 1791119994.624748,
+    "seen": 1791122082.8414326,
+    "ast_hash": "094311b2ba9239052ede96a5de1c003c",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-23.initial.json": {
+    "mtime": 1791120004.435455,
+    "seen": 1791122082.8414326,
+    "ast_hash": "f15601aef1193aec59fac8e6a1af34d8",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-23.json": {
+    "mtime": 1791120325.6415684,
+    "seen": 1791122082.8414326,
+    "ast_hash": "030f19ea256c81383e7fd610ff3e07b8",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-24.initial.json": {
+    "mtime": 1791120014.643429,
+    "seen": 1791122082.8414326,
+    "ast_hash": "cc56818249a446a161a7444d9911e10f",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-24.json": {
+    "mtime": 1791120014.6408687,
+    "seen": 1791122082.8414326,
+    "ast_hash": "cc56818249a446a161a7444d9911e10f",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-25.initial.json": {
+    "mtime": 1791120023.9112446,
+    "seen": 1791122082.8414326,
+    "ast_hash": "572356c174dc450990863fe65c6ff590",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-25.json": {
+    "mtime": 1791120329.4732487,
+    "seen": 1791122082.8414326,
+    "ast_hash": "8d0d49e55bb9183d2cc10717ad78b18a",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-26.initial.json": {
+    "mtime": 1791120036.70825,
+    "seen": 1791122082.8414326,
+    "ast_hash": "b9b6935453cce5e6a239fb56e7b564c2",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-26.json": {
+    "mtime": 1791120036.7012224,
+    "seen": 1791122082.8414326,
+    "ast_hash": "b9b6935453cce5e6a239fb56e7b564c2",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-27.initial.json": {
+    "mtime": 1791120051.8909183,
+    "seen": 1791122082.8414326,
+    "ast_hash": "81dd1da9e390e8b59720d4e565d56c64",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-27.json": {
+    "mtime": 1791120333.514873,
+    "seen": 1791122082.8414326,
+    "ast_hash": "8a95270d94c72f6941bdf5622d2d17d8",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-28.initial.json": {
+    "mtime": 1791120061.9909916,
+    "seen": 1791122082.8414326,
+    "ast_hash": "fd6d58c43ec134cfda3854247810d719",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-28.json": {
+    "mtime": 1791120061.9889848,
+    "seen": 1791122082.8414326,
+    "ast_hash": "fd6d58c43ec134cfda3854247810d719",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-29.initial.json": {
+    "mtime": 1791120075.1182928,
+    "seen": 1791122082.8414326,
+    "ast_hash": "a0c2df51cd10fafb256863ba861838f5",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-29.json": {
+    "mtime": 1791120075.1162937,
+    "seen": 1791122082.8414326,
+    "ast_hash": "a0c2df51cd10fafb256863ba861838f5",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-30.initial.json": {
+    "mtime": 1791120081.8903859,
+    "seen": 1791122082.8414326,
+    "ast_hash": "8175689b6093bb62fa669c6482ff583a",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-30.json": {
+    "mtime": 1791120339.2721155,
+    "seen": 1791122082.8414326,
+    "ast_hash": "869ff700265e263e9fd38dd40330fd2e",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-31.initial.json": {
+    "mtime": 1791120087.1147234,
+    "seen": 1791122082.8414326,
+    "ast_hash": "b991ed00fcc7156b07e917e24cba9685",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-31.json": {
+    "mtime": 1791120087.1127167,
+    "seen": 1791122082.8414326,
+    "ast_hash": "b991ed00fcc7156b07e917e24cba9685",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-32.initial.json": {
+    "mtime": 1791120095.5063243,
+    "seen": 1791122082.8414326,
+    "ast_hash": "77b89a3e102acaddd09d4b62b83cec5d",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-32.json": {
+    "mtime": 1791120095.5043232,
+    "seen": 1791122082.8414326,
+    "ast_hash": "77b89a3e102acaddd09d4b62b83cec5d",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-33.initial.json": {
+    "mtime": 1791120101.2565467,
+    "seen": 1791122082.8414326,
+    "ast_hash": "adb241c61a921c5c10049da823abae95",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-33.json": {
+    "mtime": 1791120342.49776,
+    "seen": 1791122082.8414326,
+    "ast_hash": "84f57fe3f2d8f336e40851c27c527b72",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-34.initial.json": {
+    "mtime": 1791120104.0122151,
+    "seen": 1791122082.8414326,
+    "ast_hash": "7aad00ae9b80af87975ac87e447b0108",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-34.json": {
+    "mtime": 1791120104.0107074,
+    "seen": 1791122082.8414326,
+    "ast_hash": "7aad00ae9b80af87975ac87e447b0108",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-35.initial.json": {
+    "mtime": 1791120108.7357154,
+    "seen": 1791122082.8414326,
+    "ast_hash": "cd7bc18117e87ac4495347e0e338f69c",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-35.json": {
+    "mtime": 1791120344.4322772,
+    "seen": 1791122082.8414326,
+    "ast_hash": "9e324026af2f8fc469297f7f4310ab68",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-36.initial.json": {
+    "mtime": 1791120113.8703969,
+    "seen": 1791122082.8414326,
+    "ast_hash": "cc6059cfc24904f9144a05c82c29dcde",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-36.json": {
+    "mtime": 1791120113.8703969,
+    "seen": 1791122082.8414326,
+    "ast_hash": "cc6059cfc24904f9144a05c82c29dcde",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-37.initial.json": {
+    "mtime": 1791120118.6236794,
+    "seen": 1791122082.8414326,
+    "ast_hash": "e492d0bb7ee98dba6baf575a0fd72100",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-37.json": {
+    "mtime": 1791120346.603962,
+    "seen": 1791122082.8414326,
+    "ast_hash": "5900db3673236ac73dcfc94dc254a476",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-38.initial.json": {
+    "mtime": 1791120122.734326,
+    "seen": 1791122082.8414326,
+    "ast_hash": "d76bde7247e6ea1e407e79cc302e525e",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-38.json": {
+    "mtime": 1791120122.7320113,
+    "seen": 1791122082.8414326,
+    "ast_hash": "d76bde7247e6ea1e407e79cc302e525e",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-39.initial.json": {
+    "mtime": 1791120127.4819984,
+    "seen": 1791122082.8414326,
+    "ast_hash": "8b7d6aa7ed1327f858c0b568e94f8278",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-39.json": {
+    "mtime": 1791120348.8836317,
+    "seen": 1791122082.8414326,
+    "ast_hash": "92c72c4c140b5afa506c9350e77cbb8c",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-40.initial.json": {
+    "mtime": 1791120134.0184827,
+    "seen": 1791122082.8414326,
+    "ast_hash": "31a5e6a08f8ba8633596bb4b9c831c37",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-40.json": {
+    "mtime": 1791120349.7271955,
+    "seen": 1791122082.8414326,
+    "ast_hash": "1721777324daae45c96409b0adce9425",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-41.initial.json": {
+    "mtime": 1791120138.2628138,
+    "seen": 1791122082.8414326,
+    "ast_hash": "adaefa72b25d64dc117b41934b222b0c",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-41.json": {
+    "mtime": 1791120138.2608018,
+    "seen": 1791122082.8414326,
+    "ast_hash": "adaefa72b25d64dc117b41934b222b0c",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-42.initial.json": {
+    "mtime": 1791120144.8265605,
+    "seen": 1791122082.8414326,
+    "ast_hash": "da269329e5fdff8e4fb0ecc9884b9c90",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-42.json": {
+    "mtime": 1791120351.9864292,
+    "seen": 1791122082.8414326,
+    "ast_hash": "0da83299dcfd3d0a315f6b31c5d752de",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-43.initial.json": {
+    "mtime": 1791120147.6978838,
+    "seen": 1791122082.8414326,
+    "ast_hash": "03a14a16828e173e0c9693aae1e6c58c",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-43.json": {
+    "mtime": 1791120147.6953769,
+    "seen": 1791122082.8414326,
+    "ast_hash": "03a14a16828e173e0c9693aae1e6c58c",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-44.initial.json": {
+    "mtime": 1791120156.3867838,
+    "seen": 1791122082.8414326,
+    "ast_hash": "7a3021fd99d55dd71fba6d0cb719c011",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-44.json": {
+    "mtime": 1791120354.1121902,
+    "seen": 1791122082.8414326,
+    "ast_hash": "add8b5799b6426b01c5353cf96036c2b",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-45.initial.json": {
+    "mtime": 1791120161.9504697,
+    "seen": 1791122082.8414326,
+    "ast_hash": "0bede49ec3fdd4d4bb03eb3e2ff6b19f",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-45.json": {
+    "mtime": 1791120355.218749,
+    "seen": 1791122082.8414326,
+    "ast_hash": "836ba8a58b533d4c239e0c2be507d4c9",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-46.initial.json": {
+    "mtime": 1791120169.2025697,
+    "seen": 1791122082.8414326,
+    "ast_hash": "65862f1d6c84a2352ff9d1fed57e9260",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-46.json": {
+    "mtime": 1791120356.2408025,
+    "seen": 1791122082.8414326,
+    "ast_hash": "8ddbf845c9777cd7df360ebf619b8657",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-47.initial.json": {
+    "mtime": 1791120179.2685797,
+    "seen": 1791122082.8414326,
+    "ast_hash": "97dd806a64a5b34f009e1f667b83fc63",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-47.json": {
+    "mtime": 1791120357.5515811,
+    "seen": 1791122082.8414326,
+    "ast_hash": "58d38bb5dfc88701fb17d8387ae6a7c0",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-48.initial.json": {
+    "mtime": 1791120188.9456716,
+    "seen": 1791122082.8414326,
+    "ast_hash": "7ed5a47ca0cfb9657f5d65ed80076460",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-48.json": {
+    "mtime": 1791120188.9441519,
+    "seen": 1791122082.8414326,
+    "ast_hash": "7ed5a47ca0cfb9657f5d65ed80076460",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-49.initial.json": {
+    "mtime": 1791120192.942384,
+    "seen": 1791122082.8414326,
+    "ast_hash": "e7ea048c153aa9518f25d15e5c8a7ba5",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-49.json": {
+    "mtime": 1791120192.9410098,
+    "seen": 1791122082.8414326,
+    "ast_hash": "e7ea048c153aa9518f25d15e5c8a7ba5",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-50.initial.json": {
+    "mtime": 1791120196.3916874,
+    "seen": 1791122082.8414326,
+    "ast_hash": "3ed46544d20d1e35e32655375127f564",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-50.json": {
+    "mtime": 1791120360.6697707,
+    "seen": 1791122082.8414326,
+    "ast_hash": "9e7ecb4e03ea29f753ec1eace546af88",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-51.initial.json": {
+    "mtime": 1791120202.053785,
+    "seen": 1791122082.8414326,
+    "ast_hash": "bcf8d36ceda95aae72efe4063bfea88f",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-51.json": {
+    "mtime": 1791120202.0517783,
+    "seen": 1791122082.8414326,
+    "ast_hash": "bcf8d36ceda95aae72efe4063bfea88f",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-52.initial.json": {
+    "mtime": 1791120205.8832607,
+    "seen": 1791122082.8414326,
+    "ast_hash": "34e0c725c2760e31a0bd8eb6b7f8a735",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-52.json": {
+    "mtime": 1791120205.8812232,
+    "seen": 1791122082.8414326,
+    "ast_hash": "34e0c725c2760e31a0bd8eb6b7f8a735",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-53.initial.json": {
+    "mtime": 1791120212.9375615,
+    "seen": 1791122082.8414326,
+    "ast_hash": "31c7492dfada1be481d5bb07a5dedbb9",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-53.json": {
+    "mtime": 1791120363.302337,
+    "seen": 1791122082.8414326,
+    "ast_hash": "adb2a139f68f40460132f2a459afc2fb",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-54.initial.json": {
+    "mtime": 1791120218.8185284,
+    "seen": 1791122082.8414326,
+    "ast_hash": "86a4f806c921236f733b504f7eff8574",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-54.json": {
+    "mtime": 1791120364.739703,
+    "seen": 1791122082.8414326,
+    "ast_hash": "dbeaaa28f77c3c78d3df836b06960e37",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-55.initial.json": {
+    "mtime": 1791120227.2978373,
+    "seen": 1791122082.8414326,
+    "ast_hash": "25b8e09acc80ca23366a1cac0ec83e5b",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-55.json": {
+    "mtime": 1791120366.0004654,
+    "seen": 1791122082.8414326,
+    "ast_hash": "d6e1c180205d0f4b678943fa43fa36ae",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-56.initial.json": {
+    "mtime": 1791120239.2308786,
+    "seen": 1791122082.8414326,
+    "ast_hash": "428f7dc809717001a5b9a7a89ae3d7db",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-56.json": {
+    "mtime": 1791120239.2268224,
+    "seen": 1791122082.8414326,
+    "ast_hash": "428f7dc809717001a5b9a7a89ae3d7db",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-57.initial.json": {
+    "mtime": 1791120248.383692,
+    "seen": 1791122082.8414326,
+    "ast_hash": "45ff88087847ab5b0d20743da9a9e2ed",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-57.json": {
+    "mtime": 1791120248.3821805,
+    "seen": 1791122082.8414326,
+    "ast_hash": "45ff88087847ab5b0d20743da9a9e2ed",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-58.initial.json": {
+    "mtime": 1791120253.550479,
+    "seen": 1791122082.8414326,
+    "ast_hash": "b87c98a891d253d8b6c3619ed99913e8",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-58.json": {
+    "mtime": 1791120253.5478892,
+    "seen": 1791122082.8414326,
+    "ast_hash": "b87c98a891d253d8b6c3619ed99913e8",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-59.initial.json": {
+    "mtime": 1791120260.27121,
+    "seen": 1791122082.8414326,
+    "ast_hash": "1b5fabb36cce5a477a51c5ec3719ced0",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-59.json": {
+    "mtime": 1791120371.9875867,
+    "seen": 1791122082.8414326,
+    "ast_hash": "6e488186ff08fa27b752ba16f04dc9d1",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-60.initial.json": {
+    "mtime": 1791120267.8178196,
+    "seen": 1791122082.8414326,
+    "ast_hash": "680b115013525891d1e29ff10144eed3",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-60.json": {
+    "mtime": 1791120373.105016,
+    "seen": 1791122082.8414326,
+    "ast_hash": "0ff50c1c019e8ac9baf38a51d92e6913",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-61.initial.json": {
+    "mtime": 1791120278.3358655,
+    "seen": 1791122082.8414326,
+    "ast_hash": "ce7538884754623f8d3ccb4edaead9ee",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-61.json": {
+    "mtime": 1791120278.33486,
+    "seen": 1791122082.8414326,
+    "ast_hash": "ce7538884754623f8d3ccb4edaead9ee",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-62.initial.json": {
+    "mtime": 1791120287.1814263,
+    "seen": 1791122082.8414326,
+    "ast_hash": "23af841401e69937abb8530173cc94d8",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-62.json": {
+    "mtime": 1791120287.1799135,
+    "seen": 1791122082.8414326,
+    "ast_hash": "23af841401e69937abb8530173cc94d8",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-63.initial.json": {
+    "mtime": 1791120289.5935965,
+    "seen": 1791122082.8414326,
+    "ast_hash": "7506ff6117abdc7383bd8744dcc32f5a",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/Midnight-63.json": {
+    "mtime": 1791120289.5925007,
+    "seen": 1791122082.8414326,
+    "ast_hash": "7506ff6117abdc7383bd8744dcc32f5a",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/facts.json": {
+    "mtime": 1791120373.1087234,
+    "seen": 1791122082.8414326,
+    "ast_hash": "06bc5747e69ac9297a09afd5e9a75691",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/memory_history.json": {
+    "mtime": 1791120290.6534345,
+    "seen": 1791122082.8414326,
+    "ast_hash": "dbd2a9088a582c059a5c552eed149dfa",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/metadata.json": {
+    "mtime": 1791119829.2070982,
+    "seen": 1791122082.8414326,
+    "ast_hash": "5432266005a7036fcc98aefc02d9a1a3",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_final/summary.json": {
+    "mtime": 1791120377.959566,
+    "seen": 1791122082.8414326,
+    "ast_hash": "c65bc9e9c20ed02d820519a98dfbfdbe",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_v2/Midnight-00.initial.json": {
+    "mtime": 1791119652.953233,
+    "seen": 1791122082.8414326,
+    "ast_hash": "accb6abc22fb1ab6b25eeeecd59ba87d",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_v2/Midnight-00.json": {
+    "mtime": 1791119652.9522274,
+    "seen": 1791122082.8414326,
+    "ast_hash": "accb6abc22fb1ab6b25eeeecd59ba87d",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_v2/Midnight-01.initial.json": {
+    "mtime": 1791119658.0444868,
+    "seen": 1791122082.8414326,
+    "ast_hash": "67a652ddce0b8c35a4d97326210cdc64",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_v2/Midnight-01.json": {
+    "mtime": 1791119658.0429814,
+    "seen": 1791122082.8414326,
+    "ast_hash": "67a652ddce0b8c35a4d97326210cdc64",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_v2/Midnight-02.initial.json": {
+    "mtime": 1791119666.9842427,
+    "seen": 1791122082.8414326,
+    "ast_hash": "6ba72612a72ed754100afe370a0bab94",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_v2/Midnight-02.json": {
+    "mtime": 1791119666.983236,
+    "seen": 1791122082.8414326,
+    "ast_hash": "6ba72612a72ed754100afe370a0bab94",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_v2/Midnight-03.initial.json": {
+    "mtime": 1791119679.710499,
+    "seen": 1791122082.8414326,
+    "ast_hash": "2eb27635162e2af212235aa8e0551d48",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_v2/Midnight-03.json": {
+    "mtime": 1791119679.7084916,
+    "seen": 1791122082.8414326,
+    "ast_hash": "2eb27635162e2af212235aa8e0551d48",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_v2/Midnight-04.initial.json": {
+    "mtime": 1791119690.737012,
+    "seen": 1791122082.8414326,
+    "ast_hash": "22d4610a10bad3bfe289dc0b382b0705",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_v2/Midnight-04.json": {
+    "mtime": 1791119690.7354949,
+    "seen": 1791122082.8414326,
+    "ast_hash": "22d4610a10bad3bfe289dc0b382b0705",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_v2/Midnight-05.initial.json": {
+    "mtime": 1791119700.1798432,
+    "seen": 1791122082.8414326,
+    "ast_hash": "f269754afdc082e2db5c50574b6ff192",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_v2/Midnight-05.json": {
+    "mtime": 1791119700.1779912,
+    "seen": 1791122082.8414326,
+    "ast_hash": "f269754afdc082e2db5c50574b6ff192",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_v2/Midnight-06.initial.json": {
+    "mtime": 1791119706.041816,
+    "seen": 1791122082.8414326,
+    "ast_hash": "27111d48ed2f4a7fe7d5ecdbdb43c3bd",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_v2/Midnight-06.json": {
+    "mtime": 1791119706.0375576,
+    "seen": 1791122082.8414326,
+    "ast_hash": "27111d48ed2f4a7fe7d5ecdbdb43c3bd",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_v2/Midnight-07.initial.json": {
+    "mtime": 1791119722.8038332,
+    "seen": 1791122082.8414326,
+    "ast_hash": "c8dc43496200fe938956c652be6337fa",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_v2/Midnight-07.json": {
+    "mtime": 1791119722.802833,
+    "seen": 1791122082.8414326,
+    "ast_hash": "c8dc43496200fe938956c652be6337fa",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_v2/Midnight-08.initial.json": {
+    "mtime": 1791119736.1792269,
+    "seen": 1791122082.8424337,
+    "ast_hash": "23bc75a8c117107ccc7038b8ac1b0b88",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_v2/Midnight-08.json": {
+    "mtime": 1791119736.178227,
+    "seen": 1791122082.8424337,
+    "ast_hash": "23bc75a8c117107ccc7038b8ac1b0b88",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_v2/Midnight-09.initial.json": {
+    "mtime": 1791119747.544194,
+    "seen": 1791122082.8424337,
+    "ast_hash": "bc26ffcf0b023970cb69385a42ee7f1d",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_v2/Midnight-09.json": {
+    "mtime": 1791119747.5426893,
+    "seen": 1791122082.8424337,
+    "ast_hash": "bc26ffcf0b023970cb69385a42ee7f1d",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_v2/Midnight-10.initial.json": {
+    "mtime": 1791119761.1114705,
+    "seen": 1791122082.8424337,
+    "ast_hash": "09df7653172f44ba0671fc7606cb6446",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_v2/Midnight-10.json": {
+    "mtime": 1791119761.1104684,
+    "seen": 1791122082.8424337,
+    "ast_hash": "09df7653172f44ba0671fc7606cb6446",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_v2/Midnight-12.initial.json": {
+    "mtime": 1791119773.5156536,
+    "seen": 1791122082.8424337,
+    "ast_hash": "b5954f82353c64d891cd45c3f4f3790b",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_v2/Midnight-12.json": {
+    "mtime": 1791119773.5131407,
+    "seen": 1791122082.8424337,
+    "ast_hash": "b5954f82353c64d891cd45c3f4f3790b",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_v2/Midnight-13.initial.json": {
+    "mtime": 1791119791.4709268,
+    "seen": 1791122082.8424337,
+    "ast_hash": "8b53836111c294e0d20226a78e579c92",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_v2/Midnight-13.json": {
+    "mtime": 1791119791.4674957,
+    "seen": 1791122082.8424337,
+    "ast_hash": "8b53836111c294e0d20226a78e579c92",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_v2/facts.json": {
+    "mtime": 1791119791.4719334,
+    "seen": 1791122082.8424337,
+    "ast_hash": "97c73d641ce042177b485e219ee5cd1f",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_v2/memory_history.json": {
+    "mtime": 1791119675.8133886,
+    "seen": 1791122082.8424337,
+    "ast_hash": "e2c3dc5f907e934df93eca6ef4e2a13e",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_v2/metadata.json": {
+    "mtime": 1791119629.469007,
+    "seen": 1791122082.8424337,
+    "ast_hash": "5432266005a7036fcc98aefc02d9a1a3",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_v2/requests.json": {
+    "mtime": 1791119802.9121075,
+    "seen": 1791122082.8424337,
+    "ast_hash": "ba7e3a9006b5a14399e03b5ee64bc341",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_source_review_v2/summary.json": {
+    "mtime": 1791119802.9156246,
+    "seen": 1791122082.8424337,
+    "ast_hash": "74dfd27d8ed4494a616f12865f83bd69",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-00.json": {
+    "mtime": 1791117408.2663279,
+    "seen": 1791122082.8424337,
+    "ast_hash": "53e7f85939d1935f23d0825a9a9982f4",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-01.json": {
+    "mtime": 1791117413.7698593,
+    "seen": 1791122082.8424337,
+    "ast_hash": "473f5cce38c26b5418b881e76c6c51f5",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-02.json": {
+    "mtime": 1791117424.095661,
+    "seen": 1791122082.8424337,
+    "ast_hash": "696bf483cb83ad053206b6f35901e047",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-03.json": {
+    "mtime": 1791117437.4796755,
+    "seen": 1791122082.8424337,
+    "ast_hash": "2684e3b2fd6438d0e9bf6acfff666419",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-04.json": {
+    "mtime": 1791117452.8376474,
+    "seen": 1791122082.8424337,
+    "ast_hash": "179f9d245ba05d067bfbf665b05ff178",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-05.json": {
+    "mtime": 1791117466.2870743,
+    "seen": 1791122082.8424337,
+    "ast_hash": "b16435acdb970c165ffc3a753688b8f4",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-06.json": {
+    "mtime": 1791117475.7313018,
+    "seen": 1791122082.8424337,
+    "ast_hash": "8996b528aee902f5df78af6145f5a0c9",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-07.json": {
+    "mtime": 1791117487.1576543,
+    "seen": 1791122082.8424337,
+    "ast_hash": "e09d6e444951858b69afee0878dc980c",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-08.json": {
+    "mtime": 1791117496.381461,
+    "seen": 1791122082.8424337,
+    "ast_hash": "b73d8348ddc05aad037cdc7a213160fc",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-09.json": {
+    "mtime": 1791117501.9288943,
+    "seen": 1791122082.8424337,
+    "ast_hash": "67cdd2839150d8882025e8c35a1b45b9",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-10.json": {
+    "mtime": 1791117510.3071249,
+    "seen": 1791122082.8424337,
+    "ast_hash": "229036c02001d6fc30389894bc155ce0",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-12.json": {
+    "mtime": 1791117518.7537909,
+    "seen": 1791122082.8424337,
+    "ast_hash": "fa347fde63a40482b96120c4c379f18a",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-13.json": {
+    "mtime": 1791117530.386211,
+    "seen": 1791122082.8424337,
+    "ast_hash": "65dd2ef639d0f84cc79855c21bbe2ffb",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-14.1.json": {
+    "mtime": 1791117546.1148126,
+    "seen": 1791122082.8424337,
+    "ast_hash": "c1ddcdf0339ca4a181dce0ffe622c942",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-15.json": {
+    "mtime": 1791117558.604389,
+    "seen": 1791122082.8424337,
+    "ast_hash": "81397be04e9594f4a0102be92aec8dfc",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-16.json": {
+    "mtime": 1791117568.7606406,
+    "seen": 1791122082.8424337,
+    "ast_hash": "704938376b595770184c952c97d1d038",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-17.json": {
+    "mtime": 1791117577.0103118,
+    "seen": 1791122082.8424337,
+    "ast_hash": "80c7239c71d3c6cae64bb025c7c6374c",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-18.json": {
+    "mtime": 1791117583.2593994,
+    "seen": 1791122082.8424337,
+    "ast_hash": "f712823fffa78d5977d715e0d68e0578",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-19.json": {
+    "mtime": 1791117592.6904142,
+    "seen": 1791122082.8424337,
+    "ast_hash": "51cd014f87bafb5a61148675f2b96d0f",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-20.json": {
+    "mtime": 1791117596.4945374,
+    "seen": 1791122082.8424337,
+    "ast_hash": "9ce8acbdae9cc901f98ecdcaf0a8bf37",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-21.json": {
+    "mtime": 1791117605.8542383,
+    "seen": 1791122082.8424337,
+    "ast_hash": "77ab69808fb135e367eacc881bf1a33f",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-22.json": {
+    "mtime": 1791117614.1509166,
+    "seen": 1791122082.8424337,
+    "ast_hash": "412f6cb458ba9d1faf141434f3feed6b",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-23.json": {
+    "mtime": 1791117629.2738755,
+    "seen": 1791122082.8424337,
+    "ast_hash": "8162b4e6c08312afa50836cb820c76e5",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-24.json": {
+    "mtime": 1791117642.881069,
+    "seen": 1791122082.8424337,
+    "ast_hash": "bff01ad0b197cac852673dab2f08f6cf",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-25.json": {
+    "mtime": 1791117656.8513472,
+    "seen": 1791122082.8424337,
+    "ast_hash": "0ae89534d598c636ac88b202aa0eb1d0",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-26.json": {
+    "mtime": 1791117673.256247,
+    "seen": 1791122082.8424337,
+    "ast_hash": "efd1c9958917cc324e83ca6f539effe4",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-27.json": {
+    "mtime": 1791117686.0879765,
+    "seen": 1791122082.8424337,
+    "ast_hash": "b7d304ba655f41825f24e023612cbe20",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-28.json": {
+    "mtime": 1791117696.2917893,
+    "seen": 1791122082.8424337,
+    "ast_hash": "4e124ecdc68ee16eb7182f7993a17b79",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-29.json": {
+    "mtime": 1791117710.4465554,
+    "seen": 1791122082.8424337,
+    "ast_hash": "7051083ab922808f7aca252e439062e0",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-30.json": {
+    "mtime": 1791117718.8591666,
+    "seen": 1791122082.8424337,
+    "ast_hash": "bff35797b0c33e234c4b21fd1a98887d",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-31.json": {
+    "mtime": 1791117727.2459807,
+    "seen": 1791122082.8424337,
+    "ast_hash": "3de93d5ee05a67e9abe8dae3ce5cf220",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-32.json": {
+    "mtime": 1791117732.7879705,
+    "seen": 1791122082.8424337,
+    "ast_hash": "4163fd681049325053b9b4bf1d1eebe9",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-33.json": {
+    "mtime": 1791117741.1840103,
+    "seen": 1791122082.8424337,
+    "ast_hash": "9f5981cad4a429766a25d673b9d8882f",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-34.json": {
+    "mtime": 1791117745.8264618,
+    "seen": 1791122082.8424337,
+    "ast_hash": "168cb5195f4c5281353e0fd03a977a12",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-35.json": {
+    "mtime": 1791117753.455609,
+    "seen": 1791122082.8424337,
+    "ast_hash": "18d3946a60b81685a7b8ce337ae0d61c",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-36.json": {
+    "mtime": 1791117759.2146993,
+    "seen": 1791122082.8424337,
+    "ast_hash": "be8c4596ac8623f3a68b85f5e63499fd",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-37.json": {
+    "mtime": 1791117767.4531152,
+    "seen": 1791122082.8424337,
+    "ast_hash": "b2bc6e0dca333a2150676258fc89af27",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-38.json": {
+    "mtime": 1791117775.4261384,
+    "seen": 1791122082.8424337,
+    "ast_hash": "b3285879e4cc4e209fac3fcda5d1c04c",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-39.json": {
+    "mtime": 1791117783.6016643,
+    "seen": 1791122082.8424337,
+    "ast_hash": "fd0875c9275d1894b84820340beb475d",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-40.json": {
+    "mtime": 1791117788.8964942,
+    "seen": 1791122082.8424337,
+    "ast_hash": "8ebecc14b5d434f160e809e7dfb3dabd",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-41.json": {
+    "mtime": 1791117797.118374,
+    "seen": 1791122082.8424337,
+    "ast_hash": "d26999249a8fb0a4f34c4b27be831979",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-42.json": {
+    "mtime": 1791117804.0269527,
+    "seen": 1791122082.8424337,
+    "ast_hash": "cfa3484cdd0fe7e3b9b32a5dc2e87f24",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-43.json": {
+    "mtime": 1791117807.9542754,
+    "seen": 1791122082.8424337,
+    "ast_hash": "3341f67b9bd2355638e3b503457c8724",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-44.json": {
+    "mtime": 1791117817.443601,
+    "seen": 1791122082.8424337,
+    "ast_hash": "0cf9b9717ffb31d91a07c3c63fbb2a58",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-45.json": {
+    "mtime": 1791117826.608945,
+    "seen": 1791122082.8424337,
+    "ast_hash": "5c65b493874c866678c9232d661688b5",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-46.json": {
+    "mtime": 1791117837.1518948,
+    "seen": 1791122082.8424337,
+    "ast_hash": "588a069ddd3051f9d324bc82a38d0a46",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-47.json": {
+    "mtime": 1791117849.3359437,
+    "seen": 1791122082.8424337,
+    "ast_hash": "ecace7742d55c8e46133614e6384d757",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-48.json": {
+    "mtime": 1791117858.6301134,
+    "seen": 1791122082.8424337,
+    "ast_hash": "bc70cba47d88c2b1ce940cee62c9b423",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-49.json": {
+    "mtime": 1791117864.3473485,
+    "seen": 1791122082.8424337,
+    "ast_hash": "da2208f9f805cf54bc5a7ac4b2e172d1",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-50.json": {
+    "mtime": 1791117870.5324662,
+    "seen": 1791122082.8424337,
+    "ast_hash": "034228f98d7ec7bfddba49f5faf30487",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-51.json": {
+    "mtime": 1791117878.7950647,
+    "seen": 1791122082.8424337,
+    "ast_hash": "853e5aa4c0ded6213eea5ad55e6c7710",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-52.json": {
+    "mtime": 1791117882.794216,
+    "seen": 1791122082.8424337,
+    "ast_hash": "f08557b6633ba475cf2152ee7b2ad0e2",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-53.json": {
+    "mtime": 1791117890.4491868,
+    "seen": 1791122082.8424337,
+    "ast_hash": "2298bc8f674b8eb069a294616ab01b93",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-54.json": {
+    "mtime": 1791117900.031352,
+    "seen": 1791122082.8424337,
+    "ast_hash": "3efd797feeaabf8649cde61e41cedabc",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-55.json": {
+    "mtime": 1791117914.2120667,
+    "seen": 1791122082.8424337,
+    "ast_hash": "afbf1d1f9be367810e68ee2dcaf67968",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-56.json": {
+    "mtime": 1791117929.1884556,
+    "seen": 1791122082.8424337,
+    "ast_hash": "c127eb0d2bda9ed9d38ab79d0953d6ef",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-57.json": {
+    "mtime": 1791117941.1943886,
+    "seen": 1791122082.8424337,
+    "ast_hash": "3acb5e4ace29d78a391d0f3957ebfa5b",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-58.json": {
+    "mtime": 1791117949.6084974,
+    "seen": 1791122082.8424337,
+    "ast_hash": "ef7960268830df3cb754310d2b543fa7",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-59.json": {
+    "mtime": 1791117960.16981,
+    "seen": 1791122082.8424337,
+    "ast_hash": "e8d0eada8332c0d83c962cfa62d93b13",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-60.json": {
+    "mtime": 1791117967.4453087,
+    "seen": 1791122082.8424337,
+    "ast_hash": "617dbc70dbc920a0a18564f31a867fc9",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-61.json": {
+    "mtime": 1791117980.9869964,
+    "seen": 1791122082.8424337,
+    "ast_hash": "9b984ac56ae0f0f217de9ad621293402",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-62.json": {
+    "mtime": 1791117994.1391692,
+    "seen": 1791122082.8424337,
+    "ast_hash": "6178bf851486fbab8e28b4514ff1ba4b",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/Midnight-63.json": {
+    "mtime": 1791117998.5738194,
+    "seen": 1791122082.8424337,
+    "ast_hash": "18bbd59952489962cf36c5bd57d2681c",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/inspection.json": {
+    "mtime": 1791118188.5905292,
+    "seen": 1791122082.8424337,
+    "ast_hash": "7dd0318064e4ef9489c22f400975c288",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/memory_history.json": {
+    "mtime": 1791117998.149734,
+    "seen": 1791122082.8424337,
+    "ast_hash": "783cfa95f2b39bf73d7950cb4800c294",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/metadata.json": {
+    "mtime": 1791117382.2854238,
+    "seen": 1791122082.8424337,
+    "ast_hash": "5432266005a7036fcc98aefc02d9a1a3",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_baseline/summary.json": {
+    "mtime": 1791117998.5759666,
+    "seen": 1791122082.8424337,
+    "ast_hash": "c65bc9e9c20ed02d820519a98dfbfdbe",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_candidate/inspection.json": {
+    "mtime": 1791118186.8705654,
+    "seen": 1791122082.8424337,
+    "ast_hash": "d65fdac3668e6b463f6a5f07365fd2ce",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_candidate/memory_history.json": {
+    "mtime": 1791118161.2177632,
+    "seen": 1791122082.8424337,
+    "ast_hash": "3fb66ed9d2600210520351f3cc4eff67",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_candidate/requests.json": {
+    "mtime": 1791118161.2157586,
+    "seen": 1791122082.8424337,
+    "ast_hash": "6175dd8a21651c015b4112916d1e6cb3",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/memory_text_candidate/summary.json": {
+    "mtime": 1791118161.2237852,
+    "seen": 1791122082.8424337,
+    "ast_hash": "5fa7bf54736b4f7c129e23f25c16f246",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-00.json": {
+    "mtime": 1791114115.1048295,
+    "seen": 1791122082.8424337,
+    "ast_hash": "a50855f9065d9bebb1ffc1989cf90afd",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-01.json": {
+    "mtime": 1791114116.3955116,
+    "seen": 1791122082.8424337,
+    "ast_hash": "f360c6eb173bd93ceae0e72abfa374a0",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-02.json": {
+    "mtime": 1791114118.280917,
+    "seen": 1791122082.8424337,
+    "ast_hash": "37a541def4d8214520acf7e2e6f2fd0f",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-03.json": {
+    "mtime": 1791114120.2248135,
+    "seen": 1791122082.8424337,
+    "ast_hash": "ae83684d8cd3dcf5957d9f31992c78df",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-04.json": {
+    "mtime": 1791114121.9906633,
+    "seen": 1791122082.8424337,
+    "ast_hash": "5af9c1dde2e66eb644e6b27a01d0748a",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-05.json": {
+    "mtime": 1791114123.6224594,
+    "seen": 1791122082.8424337,
+    "ast_hash": "54bc5de26e53f5277efd44df4a96fb7e",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-06.json": {
+    "mtime": 1791114125.078854,
+    "seen": 1791122082.8424337,
+    "ast_hash": "49eeb341e7f58fbaf933b2318ff5bf8d",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-07.json": {
+    "mtime": 1791114126.6019108,
+    "seen": 1791122082.8424337,
+    "ast_hash": "c2e98eeef68fecb8b740cfaa4a33fdc4",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-08.json": {
+    "mtime": 1791114128.0168793,
+    "seen": 1791122082.8424337,
+    "ast_hash": "baab69b6516d79bb3f18adbec88a02b5",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-09.json": {
+    "mtime": 1791114129.326354,
+    "seen": 1791122082.8424337,
+    "ast_hash": "83ef2c466d4aacd0092bcf3bc906d570",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-10.json": {
+    "mtime": 1791114130.7629628,
+    "seen": 1791122082.8424337,
+    "ast_hash": "39e9773e08f215f7ad9fe49ea217e265",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-12.json": {
+    "mtime": 1791114132.2040064,
+    "seen": 1791122082.8424337,
+    "ast_hash": "a9f604aa2bd5a34e9b29338c0c5750c8",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-13.json": {
+    "mtime": 1791114134.2504606,
+    "seen": 1791122082.8424337,
+    "ast_hash": "e2ea9794908b7e8157c3f5ebbf0d3d58",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-14.1.json": {
+    "mtime": 1791114135.777573,
+    "seen": 1791122082.8424337,
+    "ast_hash": "ea16c0dd71407f500e38f3b999361395",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-14.2.json": {
+    "mtime": 1791114136.026003,
+    "seen": 1791122082.8424337,
+    "ast_hash": "b3c2c2b918a317b57b039698276874d9",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-15.json": {
+    "mtime": 1791114137.5049775,
+    "seen": 1791122082.8424337,
+    "ast_hash": "8d9747ac1896681ec9b9b4a8dcd63af8",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-16.json": {
+    "mtime": 1791114138.975915,
+    "seen": 1791122082.8424337,
+    "ast_hash": "e5711e13c233b7c71ca94801582d688d",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-17.json": {
+    "mtime": 1791114140.443617,
+    "seen": 1791122082.8424337,
+    "ast_hash": "fee131883be30540440808ef6e286812",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-18.json": {
+    "mtime": 1791114141.8805795,
+    "seen": 1791122082.8424337,
+    "ast_hash": "f7a2d33749c208f28ca6957a01f88d2a",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-19.json": {
+    "mtime": 1791114143.3912735,
+    "seen": 1791122082.8424337,
+    "ast_hash": "b23ac2527a14f140470a6a1cf47cbe5a",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-20.json": {
+    "mtime": 1791114144.6440456,
+    "seen": 1791122082.8424337,
+    "ast_hash": "de3d84b761d6322a6dca4a788ea2a219",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-21.json": {
+    "mtime": 1791114146.0833604,
+    "seen": 1791122082.8424337,
+    "ast_hash": "177fa03af1615d741f1ea18e4c876a34",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-22.json": {
+    "mtime": 1791114147.5677187,
+    "seen": 1791122082.8424337,
+    "ast_hash": "30ee7f502629563fda47bd991a259d4f",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-23.json": {
+    "mtime": 1791114149.2070682,
+    "seen": 1791122082.8424337,
+    "ast_hash": "0e102ef7d9e8f243f0040c165778732d",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-24.json": {
+    "mtime": 1791114150.8215656,
+    "seen": 1791122082.8424337,
+    "ast_hash": "03684e1279e4bc3450dcda10b88e44c4",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-25.json": {
+    "mtime": 1791114152.5054815,
+    "seen": 1791122082.8424337,
+    "ast_hash": "25eb5b9259a4fe9f5e33b11093c8e2d0",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-26.json": {
+    "mtime": 1791114154.2097971,
+    "seen": 1791122082.8424337,
+    "ast_hash": "4d064fc06e124e25620608aee5021a02",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-27.json": {
+    "mtime": 1791114155.8000612,
+    "seen": 1791122082.8424337,
+    "ast_hash": "8884a0ca41ac4a4cff8a072bddf84a00",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-28.json": {
+    "mtime": 1791114157.421057,
+    "seen": 1791122082.8424337,
+    "ast_hash": "1416635b945c5e56b57a77a26dab54c8",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-29.json": {
+    "mtime": 1791114159.135,
+    "seen": 1791122082.8424337,
+    "ast_hash": "1433e1bbde089ba6bdfddf4382763539",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-30.json": {
+    "mtime": 1791114160.5580895,
+    "seen": 1791122082.8424337,
+    "ast_hash": "a13eff7a5ceb040149c8ecfcbceb65c6",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-31.json": {
+    "mtime": 1791114162.10527,
+    "seen": 1791122082.8424337,
+    "ast_hash": "fa225c6746dc2d5f591d4cd727a10e15",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-32.json": {
+    "mtime": 1791114163.5446005,
+    "seen": 1791122082.8424337,
+    "ast_hash": "8380e0110952cb5a2b2dc64b414d5d5f",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-33.json": {
+    "mtime": 1791114165.0228975,
+    "seen": 1791122082.8424337,
+    "ast_hash": "91b1913d1ef1b19c265815ed617f59c4",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-34.json": {
+    "mtime": 1791114166.330079,
+    "seen": 1791122082.8424337,
+    "ast_hash": "4517cc2e451606f26c053f4ce7aeb2aa",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-35.json": {
+    "mtime": 1791114167.8682733,
+    "seen": 1791122082.8424337,
+    "ast_hash": "a7d189d5217229ea285876f9c3671bcf",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-36.json": {
+    "mtime": 1791114169.281001,
+    "seen": 1791122082.8424337,
+    "ast_hash": "70032a9c874843810dca7a16c064a0bb",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-37.json": {
+    "mtime": 1791114170.7677715,
+    "seen": 1791122082.8424337,
+    "ast_hash": "395163b6732647d5bb93f9696b77c6d7",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-38.json": {
+    "mtime": 1791114172.2468781,
+    "seen": 1791122082.8424337,
+    "ast_hash": "6836d29a30a14d044d79abb9c70c300d",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-39.json": {
+    "mtime": 1791114173.7691584,
+    "seen": 1791122082.8424337,
+    "ast_hash": "eb31148376023483b8f3d5af976a25dd",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-40.json": {
+    "mtime": 1791114175.2018182,
+    "seen": 1791122082.8424337,
+    "ast_hash": "ac50fffcfbc14d2d4d34b85e4e84fe53",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-41.json": {
+    "mtime": 1791114176.701249,
+    "seen": 1791122082.8424337,
+    "ast_hash": "9d65f0d48601d3ab29ee4987f0b4fc29",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-42.json": {
+    "mtime": 1791114178.1771064,
+    "seen": 1791122082.8424337,
+    "ast_hash": "00808e1989d53f8d25d39208e6369e17",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-43.json": {
+    "mtime": 1791114179.5816083,
+    "seen": 1791122082.8424337,
+    "ast_hash": "bfbdbb019688efb9e85c0b7b8d03215b",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-44.json": {
+    "mtime": 1791114181.1334736,
+    "seen": 1791122082.8424337,
+    "ast_hash": "21c6235840f07a0abd053559a365cab0",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-45.json": {
+    "mtime": 1791114182.5863533,
+    "seen": 1791122082.8424337,
+    "ast_hash": "081f23036576d32ce13d935d46d3736a",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-46.json": {
+    "mtime": 1791114184.0068574,
+    "seen": 1791122082.8424337,
+    "ast_hash": "6fbcc4b378f4b2dd41f6d7b2d6d32fe1",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-47.json": {
+    "mtime": 1791114185.5781555,
+    "seen": 1791122082.8424337,
+    "ast_hash": "01e2f016c644dedcc4571d3576c6803e",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-48.json": {
+    "mtime": 1791114187.217998,
+    "seen": 1791122082.8424337,
+    "ast_hash": "5bf0ec1ce882cf9428ec336cf7d4642d",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-49.json": {
+    "mtime": 1791114188.5867732,
+    "seen": 1791122082.8424337,
+    "ast_hash": "1006f000590392e566ea46483ba16317",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-50.json": {
+    "mtime": 1791114189.9928226,
+    "seen": 1791122082.8424337,
+    "ast_hash": "29aec762f2c863245a928d3c5d761bb1",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-51.json": {
+    "mtime": 1791114191.4971397,
+    "seen": 1791122082.8424337,
+    "ast_hash": "6c7102cb78f97f7cf78cb9eee89b5606",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-52.json": {
+    "mtime": 1791114192.8116958,
+    "seen": 1791122082.8424337,
+    "ast_hash": "e43de9f3b820aff2ded8b339aa133e35",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-53.json": {
+    "mtime": 1791114194.2654011,
+    "seen": 1791122082.8424337,
+    "ast_hash": "9f61747edc3f27344de1c017acb5c998",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-54.json": {
+    "mtime": 1791114195.7747815,
+    "seen": 1791122082.8424337,
+    "ast_hash": "c0ec15e2ed1123693d637b3bc95e69ac",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-55.json": {
+    "mtime": 1791114197.3596892,
+    "seen": 1791122082.8424337,
+    "ast_hash": "b9921dfb61598f86aeb573679aaf160a",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-56.json": {
+    "mtime": 1791114199.0514927,
+    "seen": 1791122082.8424337,
+    "ast_hash": "6a4f7141f4d41a4e54ed669cee2dbf22",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-57.json": {
+    "mtime": 1791114200.5909991,
+    "seen": 1791122082.8424337,
+    "ast_hash": "017adad93708e0dc4375f992364d6890",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-58.json": {
+    "mtime": 1791114202.074333,
+    "seen": 1791122082.8424337,
+    "ast_hash": "aa31ce8e19bd4264d27d338af3e2f965",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-59.json": {
+    "mtime": 1791114203.67574,
+    "seen": 1791122082.8424337,
+    "ast_hash": "d731cce6f2a03cb2692119a30f8d3f6f",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-60.json": {
+    "mtime": 1791114205.0459442,
+    "seen": 1791122082.8424337,
+    "ast_hash": "a8ad54a9dca58ca4e83953be9d47c497",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-61.json": {
+    "mtime": 1791114206.919107,
+    "seen": 1791122082.8424337,
+    "ast_hash": "120d022f60ededfc912033c08ad331c5",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-62.json": {
+    "mtime": 1791114208.7343824,
+    "seen": 1791122082.8424337,
+    "ast_hash": "42661e3be60b43cab3a77e8046434134",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/ocr/Midnight-63.json": {
+    "mtime": 1791114209.999238,
+    "seen": 1791122082.8424337,
+    "ast_hash": "e140e351f9e1a441fb6508418e394832",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/previous_draft_review/all_pages.json": {
+    "mtime": 1791121683.0366664,
+    "seen": 1791122082.8424337,
+    "ast_hash": "c046d53f0077b77f2548dc25a71a2995",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/previous_draft_review/debug.json": {
+    "mtime": 1791121683.039692,
+    "seen": 1791122082.8424337,
+    "ast_hash": "6d6af0ace2eb6750bbc9574404f63355",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/previous_draft_review/requests.json": {
+    "mtime": 1791121682.9056525,
+    "seen": 1791122082.8424337,
+    "ast_hash": "c0bafbc4a028c4ab57a765bbfbc67b18",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/previous_draft_review/result.json": {
+    "mtime": 1791121683.0793679,
+    "seen": 1791122082.8424337,
+    "ast_hash": "38885cbfc43458c45f0fbf623a07c12c",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/single_block/Midnight-26.json": {
+    "mtime": 1791116045.441439,
+    "seen": 1791122082.8424337,
+    "ast_hash": "c923d9f8889ea402be525a9a60305731",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/single_block/metadata.json": {
+    "mtime": 1791116039.9564478,
+    "seen": 1791122082.8424337,
+    "ast_hash": "6c847f9a12e54e3b2a5ff6f4e6531a37",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/single_block/requests.json": {
+    "mtime": 1791116045.4354682,
+    "seen": 1791122082.8424337,
+    "ast_hash": "ca55a297849656e5a2111c13b18fa307",
+    "semantic_hash": ""
+  },
+  "audit/replay_midnight_memory.py": {
+    "mtime": 1791117839.3110795,
+    "seen": 1791122082.8424337,
+    "ast_hash": "d009158eb5191e4805764b2a674894c8",
+    "semantic_hash": ""
+  },
+  "audit/review_midnight_previous_draft.py": {
+    "mtime": 1791121318.080521,
+    "seen": 1791122082.8424337,
+    "ast_hash": "65a2e2bf65ff761a1699c8fbe5dfe191",
+    "semantic_hash": ""
+  },
+  "audit/run_midnight_translation.py": {
+    "mtime": 1791119441.7115688,
+    "seen": 1791122082.8424337,
+    "ast_hash": "6d26eeb05d3c29759a2bfec1cbd13f4e",
+    "semantic_hash": ""
+  },
+  "modules/translation/story_facts.py": {
+    "mtime": 1791121669.5211914,
+    "seen": 1791122082.8582237,
+    "ast_hash": "d8610c8ea00dd81fa64f793be4beb0dd",
+    "semantic_hash": ""
+  },
+  "tests/test_live_font_size.py": {
+    "mtime": 1790955854.2794292,
+    "seen": 1791122082.8692944,
+    "ast_hash": "f2476a0d6afff22551ebed08fd33618b",
+    "semantic_hash": ""
+  },
+  "tests/test_story_facts.py": {
+    "mtime": 1791121669.5227048,
+    "seen": 1791122082.8723025,
+    "ast_hash": "4558bbcb4b0f333c706ed77fcf278f97",
+    "semantic_hash": ""
+  },
+  "tests/test_text_rotation_control.py": {
+    "mtime": 1790956666.0616486,
+    "seen": 1791122082.8723025,
+    "ast_hash": "693032e9fc631fc998c54b7ce48cd731",
+    "semantic_hash": ""
+  },
+  "audit/MIDNIGHT_MEMORY_IMPLEMENTATION_RESULTS.md": {
+    "mtime": 1791121804.1352215,
+    "seen": 1791122082.929665,
+    "ast_hash": "65c01e159aac8a06d1977c44fffd6794",
+    "semantic_hash": ""
+  },
+  "audit/MIDNIGHT_STORY_MEMORY_RESULTS.md": {
+    "mtime": 1791118251.7619612,
+    "seen": 1791122082.929665,
+    "ast_hash": "61414ee94257837fd3cece1effe4de14",
+    "semantic_hash": ""
+  },
+  "audit/MIDNIGHT_TRANSLATION_PLAN.md": {
+    "mtime": 1791113546.2339103,
+    "seen": 1791122082.929665,
+    "ast_hash": "19772d00a28da0fb8a93f573ae4d0e15",
+    "semantic_hash": ""
+  },
+  "audit/MIDNIGHT_TRANSLATION_RESULTS.md": {
+    "mtime": 1791116152.0497625,
+    "seen": 1791122082.929665,
+    "ast_hash": "ee0c6555ebc69e43cbb5fc7fb03cb60e",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/REVIEW_RUBRIC.md": {
+    "mtime": 1791114167.9737537,
+    "seen": 1791122082.929665,
+    "ast_hash": "4abf1186794786b6ca55c2df37f5d2ea",
+    "semantic_hash": ""
+  },
+  "audit/midnight_results/baseline_system_prompt.txt": {
+    "mtime": 1791114090.0887983,
+    "seen": 1791122082.929665,
+    "ast_hash": "a38285ae7ed78350f1c8654992f10a8b",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-00.jpg": {
+    "mtime": 1719473238.0,
+    "seen": 1791122082.935185,
+    "ast_hash": "bb8793f20b4fdac641a484f26f3fec4b",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-01.jpg": {
+    "mtime": 1719473240.0,
+    "seen": 1791122082.935185,
+    "ast_hash": "24bd96e7494d4817fdf8584d93c86572",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-02.jpg": {
+    "mtime": 1719473242.0,
+    "seen": 1791122082.935185,
+    "ast_hash": "5ebc90be09a9db6ba8169006cf3f5ac4",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-03.jpg": {
+    "mtime": 1719473242.0,
+    "seen": 1791122082.935185,
+    "ast_hash": "5160e65551eb551034182f6c971e6d9b",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-04.jpg": {
+    "mtime": 1719473244.0,
+    "seen": 1791122082.935185,
+    "ast_hash": "1f692f7be7dec13e19e8fbf91ef33976",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-05.jpg": {
+    "mtime": 1719473246.0,
+    "seen": 1791122082.935185,
+    "ast_hash": "26d75b6bb84a42afaff249c4a32a2a50",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-06.jpg": {
+    "mtime": 1719473248.0,
+    "seen": 1791122082.935185,
+    "ast_hash": "09cabc8ae003d53abd4ce6a0c7098712",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-07.jpg": {
+    "mtime": 1719473248.0,
+    "seen": 1791122082.935185,
+    "ast_hash": "9a8fb16b0514516718368ab6335bb0e6",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-08.jpg": {
+    "mtime": 1719473250.0,
+    "seen": 1791122082.935185,
+    "ast_hash": "cf8a7fa210e0683b438a7be23774cc1c",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-09.jpg": {
+    "mtime": 1719473252.0,
+    "seen": 1791122082.935185,
+    "ast_hash": "02ee8f2c323de323ce012b0d9338c5f9",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-10.jpg": {
+    "mtime": 1719473252.0,
+    "seen": 1791122082.935185,
+    "ast_hash": "0e920b6d06e22c1878d32d5f781fc4c5",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-12.jpg": {
+    "mtime": 1719473254.0,
+    "seen": 1791122082.935185,
+    "ast_hash": "13d14676865bebe87be1e65e08a3b0b6",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-13.jpg": {
+    "mtime": 1719473256.0,
+    "seen": 1791122082.935185,
+    "ast_hash": "ac673e92e2d1cfc2e1cb1b1c66abcfc5",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-14.1.jpg": {
+    "mtime": 1719473258.0,
+    "seen": 1791122082.935185,
+    "ast_hash": "ddd09fc485d99f6cbaac1900a1b05f90",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-14.2.webp": {
+    "mtime": 1720277921.0,
+    "seen": 1791122082.935185,
+    "ast_hash": "cf1e52c887dc7758c4891b154a04dad0",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-15.jpg": {
+    "mtime": 1719473258.0,
+    "seen": 1791122082.935185,
+    "ast_hash": "dc3a1e9f0b64bdf1ea1b368c0246058f",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-16.jpg": {
+    "mtime": 1719473260.0,
+    "seen": 1791122082.935185,
+    "ast_hash": "7e6f0f8ea5048e56cffd23b96524e7a6",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-17.jpg": {
+    "mtime": 1719473262.0,
+    "seen": 1791122082.935185,
+    "ast_hash": "62e5c6f718a6b8b36dc3446e35db435f",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-18.jpg": {
+    "mtime": 1719473264.0,
+    "seen": 1791122082.935185,
+    "ast_hash": "55416728adfc4716a07aa47343cb6d0c",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-19.jpg": {
+    "mtime": 1719473266.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "b447eb731e135646a8d1bf27aac7a7cb",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-20.jpg": {
+    "mtime": 1719473268.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "0aac43f28da80a981bbd4327798e5370",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-21.jpg": {
+    "mtime": 1719473270.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "8e724840c00debb11500ef6ef34eb415",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-22.jpg": {
+    "mtime": 1719473272.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "738c3047b84d23a2442aaf1478d304f6",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-23.jpg": {
+    "mtime": 1719473274.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "5b81a960abbb74c03d6395432237b455",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-24.jpg": {
+    "mtime": 1719473274.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "9964bfa473e0b0d7557559001a1072e1",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-25.jpg": {
+    "mtime": 1719473276.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "f2d2ed63b17c552690b32bdbd79ac27b",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-26.jpg": {
+    "mtime": 1719473278.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "0d8888684360cfdeac7428238f22b252",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-27.jpg": {
+    "mtime": 1719473280.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "02811c8909bc31d42329e622a22bfa97",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-28.jpg": {
+    "mtime": 1719473282.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "f6774707e624dabe9106186e2d8a0090",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-29.jpg": {
+    "mtime": 1719473284.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "672b075a3ee3aeb7cdf86defa274776d",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-30.jpg": {
+    "mtime": 1719473284.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "8279c718f9040d105c2e3d12237e3a1b",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-31.jpg": {
+    "mtime": 1719473286.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "64251b5eff32763136993a167bb257fa",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-32.jpg": {
+    "mtime": 1719473288.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "3c1c1d72b69264aa73bfc2a5570bde1d",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-33.jpg": {
+    "mtime": 1719473290.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "ce918d5a8a0071879dde73a98450af23",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-34.jpg": {
+    "mtime": 1719473292.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "f276fd859f10d58aab09788ee81c7ed4",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-35.jpg": {
+    "mtime": 1719473294.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "d02fbac996e4a1280ae2afc24413b21f",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-36.jpg": {
+    "mtime": 1719473296.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "4451b53d25cf9d2fef19815460058bc6",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-37.jpg": {
+    "mtime": 1719473298.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "3dff10e4ba992d07d34c050b1a4ac4f2",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-38.jpg": {
+    "mtime": 1719473300.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "e0578b8036b564ec06d1e225f5afcada",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-39.jpg": {
+    "mtime": 1719473300.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "6b01bd6e447027916618a0d358200c58",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-40.jpg": {
+    "mtime": 1719473302.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "82849dde29101b11538c13f672e47f9d",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-41.jpg": {
+    "mtime": 1719473304.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "d1423ddf946d41bcd9bf8d79028143c3",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-42.jpg": {
+    "mtime": 1719473306.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "7c953f073a881c721c28c2334b355ac7",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-43.jpg": {
+    "mtime": 1719473308.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "6f595d85a94a5c442eeba8e7891ef61f",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-44.jpg": {
+    "mtime": 1719473308.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "b8532428621f17b024fd2e0d0005a8f4",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-45.jpg": {
+    "mtime": 1719473310.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "5fcd49187d1a827b5b7e386b9f886326",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-46.jpg": {
+    "mtime": 1719473312.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "72eaef21a0c4649454f51b958ec942b2",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-47.jpg": {
+    "mtime": 1719473314.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "647531e88080a9b2fd5fd0c4d153619f",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-48.jpg": {
+    "mtime": 1719473316.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "2f16f8d6a7a41dee972bed2fe86d053b",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-49.jpg": {
+    "mtime": 1719473318.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "747fe2e9e40c54971caeb6337aa8c67d",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-50.jpg": {
+    "mtime": 1719473320.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "727c936b1eee9c3ae398ca4bdebbbed6",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-51.jpg": {
+    "mtime": 1719473320.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "ed9481bc7a741d8fd3f2b049d882f894",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-52.jpg": {
+    "mtime": 1719473322.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "6816c788be9cab0ed1bbfd04421df7e9",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-53.jpg": {
+    "mtime": 1719473324.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "4fe36f69de430d9e2dfed8f166b61522",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-54.jpg": {
+    "mtime": 1719473326.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "8fd72a8d7d525f6b7b0ad6958d5afb90",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-55.jpg": {
+    "mtime": 1719473326.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "1855663eba74c5ec1400813298f16eb4",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-56.jpg": {
+    "mtime": 1719473330.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "b62355177973da1c7bc925014301930a",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-57.jpg": {
+    "mtime": 1719473330.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "99ea0b6e575315b89925fe4c26ac6fa1",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-58.jpg": {
+    "mtime": 1719473332.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "91b7667ad4267498f73d297f97ba7821",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-59.jpg": {
+    "mtime": 1719473334.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "4482e4397166da7dee966c64d6db9585",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-60.jpg": {
+    "mtime": 1719473336.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "126f909a82e4f06ec00774b26024a85a",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-61.jpg": {
+    "mtime": 1719473336.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "ccaacfd1e6dc8a8a5d7523d4cbc2cf53",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-62.jpg": {
+    "mtime": 1719473338.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "73e55af5c05eb3250a8f1de0f1bbf7b8",
+    "semantic_hash": ""
+  },
+  "image tester/Midnight/Midnight-63.jpg": {
+    "mtime": 1719473340.0,
+    "seen": 1791122082.936192,
+    "ast_hash": "c850378358e98ce1df579e0a8ac827f0",
     "semantic_hash": ""
   }
 }
