@@ -258,7 +258,11 @@
             <source>Extra Context:</source>
             <translation>บริบทเพิ่มเติม:</translation>
         </message>
-    </context>
+            <message>
+            <source>Keep source-backed memory and review batch translations automatically</source>
+            <translation>เก็บ memory จากหลักฐานต้นฉบับ และตรวจคำแปลย้อนหลังอัตโนมัติเมื่อจบงานทั้งชุด</translation>
+        </message>
+</context>
     <context>
         <name>MBigView</name>
         <message>
@@ -669,7 +673,27 @@ Open Batch Report to see all skipped images and reasons.</source>
             <source>Cancel</source>
             <translation>ยกเลิก</translation>
         </message>
-    </context>
+            <message>
+            <source>Reviewing earlier translations: {current}/{total} pages</source>
+            <translation>กำลังตรวจคำแปลย้อนหลัง: {current}/{total} หน้า</translation>
+        </message>
+        <message>
+            <source>Enable automatic story memory before reviewing translations.</source>
+            <translation>เปิด story memory อัตโนมัติก่อนตรวจคำแปลย้อนหลัง</translation>
+        </message>
+        <message>
+            <source>No source text to summarize.</source>
+            <translation>ไม่มีข้อความต้นฉบับสำหรับสร้าง memory</translation>
+        </message>
+        <message>
+            <source>Rebuilding memory from {count} source pages...</source>
+            <translation>กำลังสร้าง memory ใหม่จากต้นฉบับ {count} หน้า...</translation>
+        </message>
+        <message>
+            <source>Memory rebuilt from {count} source pages. Review earlier translations to apply later evidence.</source>
+            <translation>สร้าง memory ใหม่จากต้นฉบับ {count} หน้าแล้ว ใช้การตรวจคำแปลย้อนหลังเพื่อปรับตามหลักฐานที่พบภายหลัง</translation>
+        </message>
+</context>
     <context>
         <name>MoxzkUI</name>
         <message>
@@ -816,6 +840,14 @@ Open Batch Report to see all skipped images and reasons.</source>
             <location filename="../../app/ui/main_window/window.py" line="129" />
             <source>Mongolian</source>
             <translation>ภาษามองโกเลีย</translation>
+        </message>
+        <message>
+            <source>Rotation:</source>
+            <translation>องศาข้อความ:</translation>
+        </message>
+        <message>
+            <source>Text rotation: type an angle, use arrows, or scroll; 0 resets it</source>
+            <translation>หมุนข้อความ: กรอกองศา ใช้ลูกศร หรือล้อเมาส์; ตั้งเป็น 0 เพื่อคืนแนวตรง</translation>
         </message>
     </context>
     <context>
@@ -3054,5 +3086,24 @@ It may have been moved, renamed, or deleted.
     </context>
     <context><name>WorkspaceMixin</name>
         <message><source>OCR review</source><translation>ตรวจ OCR</translation></message>
+    </context>
+    <context>
+        <name>TranslationContextPanel</name>
+        <message>
+            <source>Keep source-backed facts every four pages; review AI translations after a batch.</source>
+            <translation>เก็บหลักฐานต้นฉบับทุกสี่หน้า และตรวจคำแปล AI ย้อนหลังเมื่อจบงานทั้งชุด</translation>
+        </message>
+        <message>
+            <source>Rebuild facts from saved source text in groups of four pages. Existing translations stay as they are.</source>
+            <translation>สร้างข้อมูลจากต้นฉบับที่บันทึกไว้ใหม่ทีละสี่หน้า โดยคงคำแปลเดิมไว้</translation>
+        </message>
+        <message>
+            <source>Review earlier translations</source>
+            <translation>ตรวจคำแปลย้อนหลัง</translation>
+        </message>
+        <message>
+            <source>Use later source evidence to correct AI drafts and update their layout. Manually edited text is kept.</source>
+            <translation>ใช้หลักฐานจากหน้าหลังแก้ร่าง AI และจัดข้อความใหม่ โดยคงข้อความที่แก้เองไว้</translation>
+        </message>
     </context>
 </TS>

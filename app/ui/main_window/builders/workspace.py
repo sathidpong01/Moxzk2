@@ -283,14 +283,13 @@ class WorkspaceMixin:
         self.font_dropdown.setToolTip(self.tr("Font"))
         self.default_font_family = self.font_dropdown.currentText()
 
-        self.font_size_dropdown = MComboBox().small()
+        self.font_size_dropdown = MDoubleSpinBox().small()
         self.font_size_dropdown.setToolTip(self.tr("Font Size"))
-        self.font_size_dropdown.addItems(
-            ["4", "6", "8", "9", "10", "11", "12", "14", "16", "18", "20", "22", "24", "28", "32", "36", "48", "72"]
-        )
-        self.font_size_dropdown.setCurrentText("12")
-        self.font_size_dropdown.setFixedWidth(74)
-        self.font_size_dropdown.set_editable(True)
+        self.font_size_dropdown.setDecimals(1)
+        self.font_size_dropdown.setRange(1.0, 2147483647.0)
+        self.font_size_dropdown.setSingleStep(1.0)
+        self.font_size_dropdown.setValue(12.0)
+        self.font_size_dropdown.setFixedWidth(84)
 
         font_settings_layout.addWidget(self.font_dropdown, 1)
         font_settings_layout.addWidget(self.font_size_dropdown)
@@ -378,6 +377,22 @@ class WorkspaceMixin:
         outline_spacing_layout.addWidget(line_spacing_label)
         outline_spacing_layout.addWidget(self.line_spacing_spinbox)
 
+        rotation_layout = QtWidgets.QHBoxLayout()
+        rotation_label = QtWidgets.QLabel(self.tr("Rotation:"))
+        rotation_label.setObjectName("toolsSubLabel")
+        self.rotation_spinbox = MDoubleSpinBox().small()
+        self.rotation_spinbox.setRange(-360.0, 360.0)
+        self.rotation_spinbox.setDecimals(1)
+        self.rotation_spinbox.setSingleStep(1.0)
+        self.rotation_spinbox.setSuffix("°")
+        self.rotation_spinbox.setToolTip(self.tr("Text rotation: type an angle, use arrows, or scroll; 0 resets it"))
+        self.rotation_spinbox.setFixedWidth(100)
+        self.rotation_spinbox.setEnabled(False)
+        rotation_label.setBuddy(self.rotation_spinbox)
+        rotation_layout.addWidget(rotation_label)
+        rotation_layout.addWidget(self.rotation_spinbox)
+        rotation_layout.addStretch()
+
         emotion_layout = QtWidgets.QHBoxLayout()
         emotion_layout.setSpacing(6)
 
@@ -394,6 +409,7 @@ class WorkspaceMixin:
         typo_card_lay.addLayout(font_settings_layout)
         typo_card_lay.addLayout(main_text_settings_layout)
         typo_card_lay.addLayout(outline_spacing_layout)
+        typo_card_lay.addLayout(rotation_layout)
         typo_card_lay.addLayout(emotion_layout)
 
         # ─── SECTION 3: TEXT BOXES ─────────────────────────────────────

@@ -1,0 +1,212 @@
+{
+  "path": "D:\\Project\\Moxzk V2\\image tester\\Midnight\\Midnight-52.jpg",
+  "blocks": [
+    {
+      "xyxy": [
+        31,
+        150,
+        95,
+        265
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        24,
+        136,
+        103,
+        280
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          36,
+          155,
+          83,
+          255
+        ]
+      ],
+      "texts": [],
+      "skipped_small_texts": [],
+      "text": "",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "vertical",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        293,
+        286,
+        408,
+        438
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        280,
+        268,
+        422,
+        457
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          384,
+          277,
+          406,
+          347
+        ],
+        [
+          347,
+          278,
+          399,
+          431
+        ],
+        [
+          332,
+          269,
+          355,
+          409
+        ],
+        [
+          290,
+          269,
+          347,
+          404
+        ]
+      ],
+      "texts": [],
+      "skipped_small_texts": [],
+      "text": "",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "vertical",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        409,
+        700,
+        470,
+        788
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        403,
+        690,
+        477,
+        799
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          409,
+          703,
+          466,
+          781
+        ]
+      ],
+      "texts": [],
+      "skipped_small_texts": [],
+      "text": "",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "vertical",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        181,
+        795,
+        233,
+        875
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        175,
+        785,
+        240,
+        885
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          188,
+          803,
+          217,
+          847
+        ]
+      ],
+      "texts": [
+        "116."
+      ],
+      "skipped_small_texts": [],
+      "text": "116.",
+      "translation": "ฮ้า...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "vertical",
+      "layout_overflow": false,
+      "object_id": ""
+    }
+  ],
+  "seconds": 2.851306199998362,
+  "requests": 1,
+  "rendered_items": 1
+}

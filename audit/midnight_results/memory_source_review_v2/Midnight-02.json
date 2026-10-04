@@ -1,0 +1,1118 @@
+{
+  "path": "D:\\Project\\Moxzk V2\\image tester\\Midnight\\Midnight-02.jpg",
+  "blocks": [
+    {
+      "xyxy": [
+        128,
+        132,
+        246,
+        281
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          127,
+          127,
+          245,
+          136
+        ],
+        [
+          127,
+          132,
+          245,
+          151
+        ],
+        [
+          127,
+          149,
+          245,
+          164
+        ],
+        [
+          127,
+          160,
+          245,
+          179
+        ],
+        [
+          126,
+          176,
+          245,
+          195
+        ],
+        [
+          127,
+          191,
+          245,
+          206
+        ],
+        [
+          127,
+          204,
+          246,
+          222
+        ],
+        [
+          127,
+          219,
+          198,
+          234
+        ],
+        [
+          125,
+          230,
+          246,
+          250
+        ],
+        [
+          127,
+          247,
+          246,
+          262
+        ],
+        [
+          127,
+          258,
+          245,
+          277
+        ],
+        [
+          127,
+          274,
+          245,
+          283
+        ]
+      ],
+      "texts": [
+        "AL THOUGH",
+        "THIS PLACE IS",
+        "A BIT OLD, IT'S",
+        "CHEAP, RARELY",
+        "CROWDED, AND",
+        "HAS DECENT",
+        "AIR",
+        "CONDITIONING",
+        "SO IT'S QUITE",
+        "HANDY"
+      ],
+      "skipped_small_texts": [],
+      "text": "AL THOUGH\nTHIS PLACE IS\nA BIT OLD, IT'S\nCHEAP, RARELY\nCROWDED, AND\nHAS DECENT\nAIR\nCONDITIONING\nSO IT'S QUITE\nHANDY",
+      "translation": "ถึงที่นี่จะเก่าไปหน่อย แต่ราคาถูก คนไม่ค่อยพลุกพล่าน แถมแอร์ยังเย็นสบาย ก็เลยสะดวกดี",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "ถึงที่นี่จะเก่าไปหน่อย แต่ราคาถูก คนไม่ค่อยพลุกพล่าน แถมแอร์ยังเย็นสบาย ก็เลยสะดวกดี",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        307,
+        120,
+        415,
+        281
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          307,
+          116,
+          414,
+          124
+        ],
+        [
+          306,
+          122,
+          414,
+          141
+        ],
+        [
+          306,
+          137,
+          414,
+          152
+        ],
+        [
+          306,
+          149,
+          414,
+          167
+        ],
+        [
+          307,
+          165,
+          409,
+          180
+        ],
+        [
+          306,
+          176,
+          407,
+          195
+        ],
+        [
+          306,
+          193,
+          408,
+          211
+        ],
+        [
+          306,
+          207,
+          408,
+          222
+        ],
+        [
+          340,
+          221,
+          383,
+          236
+        ],
+        [
+          332,
+          235,
+          392,
+          250
+        ],
+        [
+          334,
+          249,
+          389,
+          264
+        ],
+        [
+          330,
+          263,
+          393,
+          278
+        ]
+      ],
+      "texts": [
+        "I'VE BEEN",
+        "USING THE",
+        "LAUNDROMAT",
+        "TWICE A WEEK",
+        "UNTIL I MOVE,",
+        "RATHER THAN",
+        "RISK GETTING",
+        "A NEW",
+        "WASHING",
+        "MACHINE",
+        "STOLEN ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "I'VE BEEN\nUSING THE\nLAUNDROMAT\nTWICE A WEEK\nUNTIL I MOVE,\nRATHER THAN\nRISK GETTING\nA NEW\nWASHING\nMACHINE\nSTOLEN ...",
+      "translation": "ฉันเลยมาใช้บริการร้านซักผ้าหยอดเหรียญนี่อาทิตย์ละสองครั้งจนกว่าจะย้ายบ้าน แทนที่จะเสี่ยงซื้อเครื่องซักผ้าเครื่องใหม่แล้วโดนขโมยอีก...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "ฉันเลยมาใช้บริการร้านซักผ้าหยอดเหรียญนี่อาทิตย์ละสองครั้งจนกว่าจะย้ายบ้าน แทนที่จะเสี่ยงซื้อเครื่องซักผ้าเครื่องใหม่แล้วโดนขโมยอีก...",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        588,
+        109,
+        677,
+        251
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          590,
+          105,
+          675,
+          114
+        ],
+        [
+          590,
+          113,
+          675,
+          126
+        ],
+        [
+          590,
+          125,
+          676,
+          141
+        ],
+        [
+          590,
+          137,
+          676,
+          151
+        ],
+        [
+          590,
+          149,
+          675,
+          162
+        ],
+        [
+          596,
+          161,
+          676,
+          174
+        ],
+        [
+          598,
+          171,
+          675,
+          186
+        ],
+        [
+          615,
+          185,
+          652,
+          198
+        ],
+        [
+          602,
+          197,
+          664,
+          210
+        ],
+        [
+          600,
+          209,
+          667,
+          222
+        ],
+        [
+          594,
+          221,
+          673,
+          234
+        ],
+        [
+          594,
+          233,
+          654,
+          246
+        ]
+      ],
+      "texts": [
+        "SIX MONTHS",
+        "AGO, THE",
+        "WASHING",
+        "MACHINE I HAD",
+        "PLACED IN THE",
+        "SHARED AREA",
+        "OF THE",
+        "APARTMENT",
+        "WHERE I LIVE",
+        "WAS SUDDENLY",
+        "STOLEN."
+      ],
+      "skipped_small_texts": [],
+      "text": "SIX MONTHS\nAGO, THE\nWASHING\nMACHINE I HAD\nPLACED IN THE\nSHARED AREA\nOF THE\nAPARTMENT\nWHERE I LIVE\nWAS SUDDENLY\nSTOLEN.",
+      "translation": "เมื่อหกเดือนก่อน เครื่องซักผ้าที่ฉันวางไว้ตรงพื้นที่ส่วนกลางของอพาร์ตเมนต์ที่พักอยู่ จู่ๆ ก็ถูกขโมยไป",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "เมื่อหกเดือนก่อน เครื่องซักผ้าที่ฉันวางไว้ตรงพื้นที่ส่วนกลางของอพาร์ตเมนต์ที่พักอยู่ จู่ๆ ก็ถูกขโมยไป",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        260,
+        298,
+        333,
+        395
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        252,
+        287,
+        342,
+        407
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          278,
+          313,
+          309,
+          325
+        ],
+        [
+          280,
+          324,
+          307,
+          336
+        ],
+        [
+          274,
+          335,
+          312,
+          347
+        ],
+        [
+          284,
+          346,
+          302,
+          358
+        ],
+        [
+          273,
+          357,
+          313,
+          369
+        ],
+        [
+          267,
+          368,
+          317,
+          380
+        ]
+      ],
+      "texts": [
+        "I JUST",
+        "CAN'T",
+        "FORGIVE",
+        "THE",
+        "CLILPRIT,",
+        "SERIOUSLY"
+      ],
+      "skipped_small_texts": [],
+      "text": "I JUST\nCAN'T\nFORGIVE\nTHE\nCLILPRIT,\nSERIOUSLY",
+      "translation": "ให้ตายสิ ฉันไม่มีวันยกโทษให้ไอ้หัวขโมยนั่นแน่ๆ",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "ให้ตายสิ ฉันไม่มีวันยกโทษให้ไอ้หัวขโมยนั่นแน่ๆ",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        91,
+        312,
+        205,
+        480
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          89,
+          306,
+          202,
+          315
+        ],
+        [
+          89,
+          312,
+          202,
+          320
+        ],
+        [
+          88,
+          316,
+          202,
+          332
+        ],
+        [
+          89,
+          332,
+          201,
+          348
+        ],
+        [
+          88,
+          348,
+          180,
+          364
+        ],
+        [
+          89,
+          364,
+          199,
+          380
+        ],
+        [
+          89,
+          380,
+          198,
+          396
+        ],
+        [
+          89,
+          396,
+          197,
+          413
+        ],
+        [
+          89,
+          410,
+          179,
+          429
+        ],
+        [
+          89,
+          427,
+          184,
+          445
+        ],
+        [
+          88,
+          443,
+          195,
+          462
+        ],
+        [
+          88,
+          459,
+          169,
+          478
+        ],
+        [
+          89,
+          476,
+          142,
+          484
+        ]
+      ],
+      "texts": [
+        "BUT NOT",
+        "HAVING A",
+        "WASHING",
+        "MACHINE SURE",
+        "IS A HASSLE. I",
+        "REALLY WANT",
+        "TO MOVE",
+        "SOON AND",
+        "HAVE ONE AT",
+        "HOME."
+      ],
+      "skipped_small_texts": [],
+      "text": "BUT NOT\nHAVING A\nWASHING\nMACHINE SURE\nIS A HASSLE. I\nREALLY WANT\nTO MOVE\nSOON AND\nHAVE ONE AT\nHOME.",
+      "translation": "แต่การไม่มีเครื่องซักผ้านี่มันลำบากจริงๆ อยากจะย้ายบ้านเร็วๆ จะได้มีเครื่องซักผ้าไว้ใช้ที่บ้านสักที",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "แต่การไม่มีเครื่องซักผ้านี่มันลำบากจริงๆ อยากจะย้ายบ้านเร็วๆ จะได้มีเครื่องซักผ้าไว้ใช้ที่บ้านสักที",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        532,
+        348,
+        655,
+        434
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        517,
+        338,
+        671,
+        445
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          533,
+          364,
+          652,
+          392
+        ],
+        [
+          539,
+          391,
+          645,
+          410
+        ]
+      ],
+      "texts": [
+        "AKIE AKE, 28",
+        "YEARS OLD."
+      ],
+      "skipped_small_texts": [],
+      "text": "AKIE AKE, 28\nYEARS OLD.",
+      "translation": "อาคิเอะ อายุ 28 ปี",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "อาคิเอะ อายุ 28 ปี",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        236,
+        528,
+        367,
+        594
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          230,
+          524,
+          369,
+          598
+        ]
+      ],
+      "texts": [
+        "Tander",
+        "はじめませんか?",
+        "新しい恋、",
+        "マッチングアプリNo.1"
+      ],
+      "skipped_small_texts": [],
+      "text": "Tander\nはじめませんか?\n新しい恋、\nマッチングアプリNo.1",
+      "translation": "TANDER\nลองเริ่มดูไหม?\nความรักครั้งใหม่\nแอปหาคู่ NO.1",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "Tander\nลองเริ่มดูไหม?\nความรักครั้งใหม่\nแอปหาคู่ No.1",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        600,
+        543,
+        661,
+        641
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        593,
+        532,
+        669,
+        653
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          616,
+          580,
+          646,
+          595
+        ]
+      ],
+      "texts": [
+        "AH .."
+      ],
+      "skipped_small_texts": [],
+      "text": "AH ..",
+      "translation": "อา...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "อา...",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        95,
+        563,
+        172,
+        675
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        86,
+        551,
+        182,
+        688
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          114,
+          603,
+          154,
+          620
+        ],
+        [
+          112,
+          619,
+          155,
+          635
+        ]
+      ],
+      "texts": [
+        "LOVE,",
+        "HUH ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "LOVE,\nHUH ...",
+      "translation": "ความรักงั้นเหรอ...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "ความรักงั้นเหรอ...",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        292,
+        636,
+        379,
+        697
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          [
+            295,
+            652
+          ],
+          [
+            371,
+            636
+          ],
+          [
+            374,
+            658
+          ],
+          [
+            297,
+            674
+          ]
+        ],
+        [
+          [
+            286,
+            674
+          ],
+          [
+            356,
+            664
+          ],
+          [
+            360,
+            688
+          ],
+          [
+            289,
+            698
+          ]
+        ]
+      ],
+      "texts": [
+        "新しい出会!",
+        "見っけよ"
+      ],
+      "skipped_small_texts": [],
+      "text": "新しい出会!\n見っけよ",
+      "translation": "พบกับการพบเจอครั้งใหม่!\nหาเลย",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "พบกับการพบเจอครั้งใหม่!\nหาเลย",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        243,
+        762,
+        343,
+        915
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        232,
+        743,
+        355,
+        935
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          269,
+          791,
+          318,
+          806
+        ],
+        [
+          268,
+          804,
+          319,
+          819
+        ],
+        [
+          258,
+          817,
+          329,
+          832
+        ],
+        [
+          271,
+          830,
+          316,
+          845
+        ],
+        [
+          265,
+          843,
+          321,
+          858
+        ],
+        [
+          267,
+          856,
+          320,
+          871
+        ],
+        [
+          261,
+          869,
+          325,
+          884
+        ]
+      ],
+      "texts": [
+        "I GUESS",
+        "IT'S NOT",
+        "GOOD THAT",
+        "I'M NOT",
+        "ACTIVELY",
+        "LOOKING",
+        "FOR LOVE,"
+      ],
+      "skipped_small_texts": [],
+      "text": "I GUESS\nIT'S NOT\nGOOD THAT\nI'M NOT\nACTIVELY\nLOOKING\nFOR LOVE,",
+      "translation": "ฉันว่ามันก็ไม่ดีเท่าไหร่หรอก ที่ไม่ได้พยายามมองหาความรักอย่างจริงจัง",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "ฉันว่ามันก็ไม่ดีเท่าไหร่หรอก ที่ไม่ได้พยายามมองหาความรักอย่างจริงจัง",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        588,
+        754,
+        690,
+        929
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        576,
+        733,
+        703,
+        951
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          623,
+          781,
+          677,
+          793
+        ],
+        [
+          623,
+          792,
+          677,
+          804
+        ],
+        [
+          637,
+          803,
+          662,
+          815
+        ],
+        [
+          629,
+          814,
+          671,
+          826
+        ],
+        [
+          621,
+          825,
+          678,
+          838
+        ],
+        [
+          630,
+          836,
+          670,
+          848
+        ],
+        [
+          630,
+          847,
+          670,
+          859
+        ],
+        [
+          618,
+          858,
+          680,
+          870
+        ]
+      ],
+      "texts": [
+        "CURRENTLY",
+        "BOYFRIEND-",
+        "LESS",
+        "WORKING",
+        "FROM HOME,",
+        "AND NOT",
+        "MEETING",
+        "ANYONE NEW."
+      ],
+      "skipped_small_texts": [],
+      "text": "CURRENTLY\nBOYFRIEND-\nLESS\nWORKING\nFROM HOME,\nAND NOT\nMEETING\nANYONE NEW.",
+      "translation": "ตอนนี้ก็ไม่มีแฟน แถมยังทำงานที่บ้าน ไม่ได้เจอใครใหม่ๆ เลย",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "ตอนนี้ก็ไม่มีแฟน แถมยังทำงานที่บ้าน ไม่ได้เจอใครใหม่ๆ เลย",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        168,
+        837,
+        245,
+        956
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        160,
+        823,
+        254,
+        971
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          198,
+          884,
+          222,
+          899
+        ],
+        [
+          187,
+          897,
+          232,
+          912
+        ]
+      ],
+      "texts": [
+        "BUT",
+        "STILL ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "BUT\nSTILL ...",
+      "translation": "แต่ถึงอย่างนั้นก็เถอะ...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "แต่ถึงอย่างนั้นก็เถอะ...",
+      "story_previous_translation": null
+    }
+  ],
+  "seconds": 8.935077300004195,
+  "requests": 1,
+  "reviewed": false,
+  "rendered_items": 13
+}

@@ -1,0 +1,109 @@
+{
+  "path": "D:\\Project\\Moxzk V2\\image tester\\Midnight\\Midnight-00.jpg",
+  "sha256": "3ce86899681fcb2c9bae4f6b58516a6394abe43c1baea5f572958307ee51ce1f",
+  "width": 777,
+  "height": 1087,
+  "blocks": [
+    {
+      "xyxy": [
+        7,
+        7,
+        204,
+        1077
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          11,
+          33,
+          194,
+          1077
+        ]
+      ],
+      "texts": [
+        "のビナイトランド"
+      ],
+      "skipped_small_texts": [],
+      "text": "のビナイトランド",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        255,
+        184,
+        42
+      ],
+      "direction": "vertical",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        606,
+        946,
+        750,
+        1059
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        565,
+        815,
+        775,
+        1087
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          620,
+          951,
+          739,
+          1028
+        ],
+        [
+          614,
+          1027,
+          730,
+          1046
+        ]
+      ],
+      "texts": [
+        "R18",
+        "ADULT ONLY"
+      ],
+      "skipped_small_texts": [],
+      "text": "R18\nADULT ONLY",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    }
+  ],
+  "seconds": 1.8230162000036216,
+  "detector": "RT-DETR-v2",
+  "ocr": "Windows OneOCR"
+}

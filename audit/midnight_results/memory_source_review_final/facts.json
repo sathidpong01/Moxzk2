@@ -1,0 +1,842 @@
+{
+  "Midnight-00.jpg": {
+    "version": 1,
+    "digest": "bf31c268989c305775fefebe0d289d5fc436b5b9a92cb8388889e133a920f01d",
+    "facts": [],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-01.jpg": {
+    "version": 1,
+    "digest": "eae9382981a55f223face3b90a71d1d61e51fdf102124da4768bcc6bed487d21",
+    "facts": [],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-02.jpg": {
+    "version": 1,
+    "digest": "d859f18ea59aa7a2e18db19819c927ccd6b8daaf716f8a9a95bee8404987e462",
+    "facts": [
+      {
+        "statement": "ตัวเอกใช้บริการร้านซักผ้าหยอดเหรียญสัปดาห์ละ 2 ครั้งจนกว่าจะย้ายออก",
+        "quote": "I'VE BEEN\nUSING THE\nLAUNDROMAT\nTWICE A WEEK\nUNTIL I MOVE"
+      },
+      {
+        "statement": "เมื่อ 6 เดือนก่อน เครื่องซักผ้าที่ตัวเอกวางไว้ในพื้นที่ส่วนกลางของอพาร์ตเมนต์ที่อาศัยอยู่ถูกขโมย",
+        "quote": "SIX MONTHS\nAGO, THE\nWASHING\nMACHINE I HAD\nPLACED IN THE\nSHARED AREA\nOF THE\nAPARTMENT\nWHERE I LIVE\nWAS SUDDENLY\nSTOLEN"
+      },
+      {
+        "statement": "AKIE AKE อายุ 28 ปี",
+        "quote": "AKIE AKE, 28\nYEARS OLD."
+      },
+      {
+        "statement": "ปัจจุบันไม่มีแฟน",
+        "quote": "CURRENTLY\nBOYFRIEND-\nLESS"
+      },
+      {
+        "statement": "ทำงานจากที่บ้าน",
+        "quote": "WORKING\nFROM HOME"
+      }
+    ],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-03.jpg": {
+    "version": 1,
+    "digest": "0ca209aba832bb20f89ca4aeb75c54c079fd7f3d68754a65a4fb27b5ab607ec5",
+    "facts": [
+      {
+        "statement": "ตัวเอกตัดสินใจลองใช้แอปหาคู่เพื่อหาคู่ครอง",
+        "quote": "I\nDECIDED TO\nTRY OUT A\nDATING APP\nTO FIND A\nPARTNER."
+      }
+    ],
+    "scene": "ตัวเอกเล่าเรื่องราวชีวิตส่วนตัวและการใช้บริการร้านซักผ้าหยอดเหรียญ รวมถึงความผิดหวังในความรักและการเริ่มใช้แอปหาคู่",
+    "uncertain": []
+  },
+  "Midnight-04.jpg": {
+    "version": 1,
+    "digest": "5edc685664afe0a6791d619370a90e77c7ce51d7caeda08e657e91d634dbe11f",
+    "facts": [
+      {
+        "statement": "ผู้พูดไม่คิดจะมีความสัมพันธ์หรืออะไรทำนองนั้น",
+        "quote": "I'M NOT\nREALLY\nTHINKING\nABOUIT\nGETTING INTO\nRELATIONSHIP\nOR ANYTHING."
+      },
+      {
+        "statement": "ผู้พูดเคยใช้แอปพลิเคชันและเลิกใช้ไปแล้ว",
+        "quote": "SO I QUIT THE\nAPP"
+      }
+    ],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-05.jpg": {
+    "version": 1,
+    "digest": "d7acff1f5a5ce2d011ec3d62d0256936904d009d2566e1b3e273d5ad13f1e63f",
+    "facts": [
+      {
+        "statement": "ผู้พูดทำงานแบบรีโมทจากที่บ้าน",
+        "quote": "IF YOU JUST\nSTAY AT HOME\nWORKING\n~REMOTELY"
+      }
+    ],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-06.jpg": {
+    "version": 1,
+    "digest": "61667d8935173cf4f70a03fce71eaee1abc5b5d1f0dd6218fe898f3a78d5b887",
+    "facts": [
+      {
+        "statement": "ฝนตกข้างนอก",
+        "quote": "IT'S\nRAINING\nOUTSIDE"
+      }
+    ],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-07.jpg": {
+    "version": 1,
+    "digest": "0ee7c9de43f04f66e96ad5c248cce2c13655179035b57e885d5ca0edd4d4216c",
+    "facts": [
+      {
+        "statement": "ผู้พูดลืมร่ม",
+        "quote": "OH, AND 1\nFORGOT\nMY\nUMBRELLA"
+      }
+    ],
+    "scene": "ตัวละครกำลังหลบฝนและพบกับผู้ชายหุ่นล่ำคนหนึ่ง",
+    "uncertain": [
+      "PID 1"
+    ]
+  },
+  "Midnight-08.jpg": {
+    "version": 1,
+    "digest": "886c49eebe90dc7f976154353877e852d28f3928ee4f470fa93eb8347efa49c8",
+    "facts": [
+      {
+        "statement": "ตัวละครหนึ่งให้ตัวละครอีกตัวยืมเสื้อผ้าที่เพิ่งซักเสร็จ",
+        "quote": "BORROW\nIT.\nHUH ... BUT\nTHAT'S\nTHE\nLAUNDRY I\nJUST\nFINISHED ..."
+      }
+    ],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-09.jpg": {
+    "version": 1,
+    "digest": "4ee97445fd5b47728d2c2a1045743050f097591feecb60efbdc1bfd3f9e1326c",
+    "facts": [],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-10.jpg": {
+    "version": 1,
+    "digest": "eda003d81f292ba75059a676614e058a4ffa1e55ed23a59c5738596cfc29849a",
+    "facts": [],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-12.jpg": {
+    "version": 1,
+    "digest": "b14f9e31a0526672d8a82c0e82fc26e529089c81150db4f12cf65fa9bf08f000",
+    "facts": [
+      {
+        "statement": "กลุ่มนี้เป็นผู้ชายทั้งหมด",
+        "quote": "WE'RE JUST\nA BUNCH OF\nGUYS"
+      },
+      {
+        "statement": "มีตัวละครชื่อ RIRI",
+        "quote": "OVER\nHERE,\nRIRI."
+      }
+    ],
+    "scene": "ตัวละครหนึ่งให้เสื้อผ้าแก่คนที่ตัวเปียกและมีการถอดเสื้อผ้าในกลุ่มผู้ชาย",
+    "uncertain": [
+      "RIRI"
+    ]
+  },
+  "Midnight-13.jpg": {
+    "version": 1,
+    "digest": "5345b75d42c0c6b5a397f5eb452b3834aaeadae27c9281bb1b13586ad912b894",
+    "facts": [
+      {
+        "statement": "ตัวละครหนึ่งเคยเรียนโรงเรียนมัธยมชายล้วน",
+        "quote": "I WENT TO AN\nALL-BOYS\nHIGH SCHOOL."
+      },
+      {
+        "statement": "ตัวละครหนึ่งย้ายมาที่นี่เมื่อสองสัปดาห์ก่อน",
+        "quote": "I MOVED\nHERE\nJUST\nTWO\nWEEKS\nAGO"
+      }
+    ],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-14.1.jpg": {
+    "version": 1,
+    "digest": "7bc7510dde677986ad5e6a3e0e0b3087b862078c6e4f9ac6439d1340446faafb",
+    "facts": [
+      {
+        "statement": "ตัวละครหนึ่งถูกทักเรื่องกล้ามเนื้อที่ทำงาน",
+        "quote": "THEY\nALWAYS\nSAY THAT\nABOUT ME\nAT WORK."
+      },
+      {
+        "statement": "ตัวละครหนึ่งบอกว่าคนในครอบครัวตัวใหญ่กันหมด ซึ่งอาจเป็นพันธุกรรม",
+        "quote": "WE'RE\nALL BIG IN\nMY\nFAMILY, IT\nMIGHT BE\nGENETIC."
+      }
+    ],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-15.jpg": {
+    "version": 1,
+    "digest": "7744281555e11bdd3d1dfe2a965666505763e3c6fbb655a4bc416638dc0c0b15",
+    "facts": [],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-16.jpg": {
+    "version": 1,
+    "digest": "26350f708eb4d8d50a5982c8d6d3e7c9e308d2fa6ff1fdea65dc07ace2da5f74",
+    "facts": [],
+    "scene": "คนแปลกหน้าสองคนช่วยกันเช็ดตัวหลังจากโดนฝนตกหนัก",
+    "uncertain": []
+  },
+  "Midnight-17.jpg": {
+    "version": 1,
+    "digest": "c51852145d20b95de75128488c701ffab876116d25871ed8316ef3fc827eb656",
+    "facts": [
+      {
+        "statement": "ผู้พูดขอยืมผ้าขนหนู",
+        "quote": "THE TOWEL\nBORROWED"
+      },
+      {
+        "statement": "ผู้พูดมองว่าผู้ชายคนนั้นแปลก",
+        "quote": "THAT\nPERSON\nWAS QUITE\nPECULIAR"
+      }
+    ],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-18.jpg": {
+    "version": 1,
+    "digest": "8d98355a7279c9fe583977a25eaa014c422c3dfca599827cad3b7c64d8c1f9f5",
+    "facts": [],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-19.jpg": {
+    "version": 1,
+    "digest": "90aa5847b33160e2b0366e04574abd978c913d21f3002c279098f35ceb510b6d",
+    "facts": [
+      {
+        "statement": "ผู้ชายคนนั้นมีใบหน้าที่น่ารัก",
+        "quote": "HAVING\nSUCH A\nCUTE FACE"
+      },
+      {
+        "statement": "ผู้ชายคนนั้นมีความโดดเด่น/มีอำนาจภายใต้รูปลักษณ์นั้น",
+        "quote": "BEING\nSO\nDOMINANT\nLINDERNEATH"
+      }
+    ],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-20.jpg": {
+    "version": 1,
+    "digest": "f752ba5c542878364535817c20e2dee172f6e98fcb6d59d29743a4ba4db86bf3",
+    "facts": [],
+    "scene": "ตัวละครกำลังคิดถึงผู้ชายที่เพิ่งเจอและดมกลิ่นผ้าขนหนูที่ยืมมา",
+    "uncertain": [
+      "THAT PERSON",
+      "THAT GUY"
+    ]
+  },
+  "Midnight-21.jpg": {
+    "version": 1,
+    "digest": "47b07e4be15ae7cdb7e827c08b0df316333b560af00c1832ab0b1c45acd9cd2f",
+    "facts": [],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-22.jpg": {
+    "version": 1,
+    "digest": "25eaa3cf7cadf614c95cd7ee83d81f31857a64989d8ab035081c5b6b83fd4d55",
+    "facts": [],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-23.jpg": {
+    "version": 1,
+    "digest": "d5aad5603d7ea8540ba49dc077aae41ea2c5388259f334fc4ba82099daeb9307",
+    "facts": [
+      {
+        "statement": "ตัวละครชื่อ Inui",
+        "quote": "I'M INUL"
+      },
+      {
+        "statement": "ตัวละครชื่อ Ena",
+        "quote": "I'LL CALL YOU ENA"
+      }
+    ],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-24.jpg": {
+    "version": 1,
+    "digest": "4a510b5f3887be6b540248b65d2e6e6151d178391ce55cfd54d50bacce8aaa23",
+    "facts": [
+      {
+        "statement": "Inui ทำงานเป็นพนักงานขาย",
+        "quote": "INUI IS A\nSALESPERSON"
+      },
+      {
+        "statement": "Inui อายุน้อยกว่าผู้พูด 2 ปี",
+        "quote": "TWO YEARS\nYOUNGER\nTHAN ME"
+      },
+      {
+        "statement": "Inui เริ่มมาหาอาทิตย์ละ 2 ครั้ง",
+        "quote": "INUI\nSTARTED\nCOMING\nOVER\nTWICE A\nWEEK"
+      },
+      {
+        "statement": "Inui เรียนจบโรงเรียนชายล้วน",
+        "quote": "HE\nATTENDED\nAN ALL-BOYS\nSCHOOL"
+      }
+    ],
+    "scene": "Inui และ Ena พบกันอีกครั้งที่ร้านซักผ้าและเริ่มทำความรู้จักกันจนกลายเป็นความสัมพันธ์ที่ใกล้ชิดขึ้น",
+    "uncertain": []
+  },
+  "Midnight-25.jpg": {
+    "version": 1,
+    "digest": "f047be54b8f20333b4f6842c6e0f8e6bb59fe3295f0093e61091243391c06b22",
+    "facts": [
+      {
+        "statement": "เอนะไม่เคยเดทกับใครจริงๆ",
+        "quote": "I'VE NEVER\nACTUALLY\nDATED\nANYONE"
+      },
+      {
+        "statement": "อินุอิคุงเคยเป็นแฟนของตัวละครหนึ่งเป็นเวลา 3 ปี",
+        "quote": "HE WAS\nMy\nBOYFRIEND\nFOR\nTHREE\nYEARS"
+      },
+      {
+        "statement": "อินุอิคุงเลิกกับแฟนเมื่อ 3 เดือนก่อน",
+        "quote": "BROKE\nUP THREE\nMONTHS\nAGO"
+      },
+      {
+        "statement": "อินุอิคุงถูกย้ายที่ทำงาน/ที่เรียน",
+        "quote": "WHEN\nHE GOT\nTRANSFERRED"
+      }
+    ],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-26.jpg": {
+    "version": 1,
+    "digest": "153d1ae5b21778f9fb5a0adca7ebce72f11b78b05cf9209fc9a31e6cba489e5e",
+    "facts": [
+      {
+        "statement": "ตัวละครหนึ่งและเอนะยังไม่ได้แลกข้อมูลติดต่อกัน",
+        "quote": "WE HAVEN'T\nEVEN\nEXCHANGED\nCONTACT\nINFORMATION"
+      }
+    ],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-27.jpg": {
+    "version": 1,
+    "digest": "c7931b54cb7674a72253a9ac2ce630c0be18e64b9311daa377adc90fd6948aa2",
+    "facts": [],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-28.jpg": {
+    "version": 1,
+    "digest": "bce79ce986d3387f3ad897aef38308477166d3314cd4ed493b11a9f7c946e2e6",
+    "facts": [],
+    "scene": "ตัวละครพูดคุยเรื่องความสัมพันธ์ในอดีตและเอนะแอบดมชุดชั้นในของอินุอิคุง",
+    "uncertain": [
+      "My (page 26)"
+    ]
+  },
+  "Midnight-29.jpg": {
+    "version": 1,
+    "digest": "67591b3ccb8edbc646e34403a2b84bd0209fc080798194b93158b9c745931a69",
+    "facts": [
+      {
+        "statement": "ตัวละครกำลังดมกลิ่นของ Inui-kun และจินตนาการถึงเรื่องทางเพศ",
+        "quote": "I'M GONNA ETCH THIS SCENT INTO MY BRAIN .!."
+      },
+      {
+        "statement": "ตัวละครลืมกุญแจไว้ในที่ซักรีด",
+        "quote": "I FORGOT I LEFT THE KEY IN THE LAUNDRY."
+      }
+    ],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-30.jpg": {
+    "version": 1,
+    "digest": "39bc205214b42243d1b03327f429b0b656bfc1ba2143e6fb429b6d88047440ac",
+    "facts": [
+      {
+        "statement": "ตัวละครสงสัยว่าเสื้อผ้าที่ซักของ Inui-kun จะมีกลิ่นอย่างไร",
+        "quote": "I JUST COULDN'T HELP BUT WONDER WHAT KIND OF SCENT INUI-KUN'S LAUNDRY HAS."
+      }
+    ],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-31.jpg": {
+    "version": 1,
+    "digest": "1422f1cb5e5a74ca077446b53c340d1192a9a6dc80771e04aa8c50a54e4bc191",
+    "facts": [
+      {
+        "statement": "Inui-kun ถามว่า Ena-san สนใจกลิ่นกางเกงในของเขาหรือไม่",
+        "quote": "YOU'RE REALLY THAT CONCERNED ABOUT THE SMELL OF MY UNDERWEAR?"
+      },
+      {
+        "statement": "Inui-kun บอกให้ Ena-san ดมได้ตามต้องการ",
+        "quote": "GO AHEAD, SNIFF TO YOUR HEART'S CONTENT."
+      },
+      {
+        "statement": "Inui-kun ทราบว่า Ena-san สนใจในตัวเขา",
+        "quote": "OH ... 50 ENA-SAN IS INTERESTED IN ... INUI-KUN .."
+      }
+    ],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-32.jpg": {
+    "version": 1,
+    "digest": "d91d68165635eef685aca86bf4891bcef769bbe197810cf494ade03108a85031",
+    "facts": [
+      {
+        "statement": "Inui-kun อนุญาตให้ Ena-san ทำตามใจชอบ",
+        "quote": "FEEL FREE TO DO AS You PLEASE, ENA-SAN."
+      }
+    ],
+    "scene": "Ena-san ถูก Inui-kun จับได้ว่ากำลังดมกางเกงในของเขาในห้องซักรีด และ Inui-kun อนุญาตให้เธอทำต่อ",
+    "uncertain": []
+  },
+  "Midnight-33.jpg": {
+    "version": 1,
+    "digest": "3dfa6863cadbbb6deb21c14bb6d663391023ce77a14fc0a4a49a2497e28ab6e8",
+    "facts": [],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-34.jpg": {
+    "version": 1,
+    "digest": "0722872dcae497ed7b6fa422e3a938ac2ce540320786ad49e96a1530c65319ef",
+    "facts": [
+      {
+        "statement": "ตัวละครกำลังอมอวัยวะเพศของ Inui-kun",
+        "quote": "I'M\nSUCKING\nINUI-\nKUN'S ..."
+      }
+    ],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-35.jpg": {
+    "version": 1,
+    "digest": "3c6339cfa70c04443889a54bab0e5fc00a24f2e0d7ab9451138e6ebc66e68904",
+    "facts": [
+      {
+        "statement": "ตัวละครชื่อ Ena",
+        "quote": "ENA."
+      }
+    ],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-36.jpg": {
+    "version": 1,
+    "digest": "3e454ff2582b339ea8dc115c7b17dd554f5369134c4ac84bea0bdfa301836fed",
+    "facts": [
+      {
+        "statement": "Inui-kun ปล่อยน้ำอสุจิใส่ปากของอีกฝ่าย",
+        "quote": "IT'S\nBUILDING\nUP IN\nYOUR\nMOUTH,\nINUII-KUN ..."
+      }
+    ],
+    "scene": "ตัวละครกำลังมีกิจกรรมทางเพศโดยการใช้ปาก",
+    "uncertain": []
+  },
+  "Midnight-37.jpg": {
+    "version": 1,
+    "digest": "b0bf9cf8d768598a2c56157cd15d1a3e761f32793d7dbffcdc6af140ad83bd32",
+    "facts": [
+      {
+        "statement": "ผู้พูดไม่เก่งเรื่องการดื่ม",
+        "quote": "I'M NOT\nGOOD\nWITH\nDRINKING"
+      },
+      {
+        "statement": "ผู้พูดอยากลองอยู่กับเอนะซังมาสักพักแล้ว",
+        "quote": "I'VE\nACTUALLY\nWANTED TO\nTRY BEING\nWITH ENA-\nSAN FOR A\nWHILE\nNOW"
+      },
+      {
+        "statement": "เอนะซังสนใจเรื่อง 'แบบนั้น'",
+        "quote": "ENA-\nSAN IS\nINTO\n'THAT'\nSTUFF"
+      },
+      {
+        "statement": "พวกเขากำลังรอให้ซักผ้าเสร็จ",
+        "quote": "WE STILL\nHAVE TIME\nUNTIL THE\nLAUNDRY\nIS DONE"
+      }
+    ],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-38.jpg": {
+    "version": 1,
+    "digest": "5915654e8a8fa5b3cb91e4b540e28a67fadff231b307d6fae6849300e41964f8",
+    "facts": [
+      {
+        "statement": "อินุอิถูกเลียก้นในสถานที่แห่งนี้",
+        "quote": "GETTING\nMY\nBUTT\nLICKED\nIN A\nPLACE\nLIKE\nTHIS"
+      }
+    ],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-39.jpg": {
+    "version": 1,
+    "digest": "a1e317fdf7006630893c41d603d82751c1ee1bca64277fb8f5daada80cdcd91c",
+    "facts": [
+      {
+        "statement": "อินุอิรู้สึกว่าข้างในตัวเอนะซังอบอุ่น",
+        "quote": "IT'S SO\nWARM\nINSIDE\nENA-SAN"
+      },
+      {
+        "statement": "เอนะซังเป็นคนขี้อาย",
+        "quote": "EVEN\nTHOUGH\nYOU'RE SHY"
+      }
+    ],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-40.jpg": {
+    "version": 1,
+    "digest": "7a32cc13185c11ea92b0da92abd08e8e708986aa2ddbe09065032c0c172d88bb",
+    "facts": [
+      {
+        "statement": "ทั้งคู่ไม่ได้ทำเรื่องนี้มาสักพักแล้ว",
+        "quote": "IT'S\nBEEN A\nWHILE\nSINCE WE\nDID THIS"
+      },
+      {
+        "statement": "ผู้พูดเรียกอวัยวะเพศของตนว่า joystick",
+        "quote": "THE SHAPE\nOF MY\nJOYSTICK"
+      }
+    ],
+    "scene": "อินุอิและเอนะซังมีกิจกรรมทางเพศกันในขณะที่รอซักผ้า",
+    "uncertain": [
+      "INUI-KUN'S\nSIDEKICK"
+    ]
+  },
+  "Midnight-41.jpg": {
+    "version": 1,
+    "digest": "3f078c1ed9ba7b4ddf145d2d34dc2775fe142b96f14ebbb4356258ea9ff7976f",
+    "facts": [
+      {
+        "statement": "ตัวละครรู้สึกดีที่ถูกเสียบเข้าออกและถูกถูที่จุดเสียว",
+        "quote": "THE\nSENSATION\nOF A THICK\nD*CK\nGOING IN\nAND OUT\nFEELS SO\nGOOD ...\nIT KEEPS\nRUBBING\nON THE\nGOOD\nSPOT."
+      },
+      {
+        "statement": "ตัวละครรู้สึกผิดต่อเอนะซัง",
+        "quote": "I FEEL BAD\nFOR ENA-\nSAN"
+      }
+    ],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-42.jpg": {
+    "version": 1,
+    "digest": "0f3762f7d09409a24fa35e216e074fd8f4a9627c88c32245959d486cb8be1787",
+    "facts": [
+      {
+        "statement": "ตัวละครพูดกับเอนะว่าภายในรู้สึกวิเศษมาก",
+        "quote": "ENA, YOUR\nINSIDES\nFEEL\nAMAZING"
+      },
+      {
+        "statement": "ตัวละครถามว่าควรปล่อยออกมาทั้งหมดแบบนี้ไหม",
+        "quote": "SHOULD\nI LET IT\nALL OUT\nLIKE\nTHIS?"
+      }
+    ],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-43.jpg": {
+    "version": 1,
+    "digest": "290aa4f8e225cd6464d57248711a1b85f8c803c4481c473b3f6a78390aa61197",
+    "facts": [],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-44.jpg": {
+    "version": 1,
+    "digest": "4bd808558d338c29acb3a9047a4930545d3cb17e6268ee235f66e326d55e4a69",
+    "facts": [
+      {
+        "statement": "เอนะซังบอกว่าของอินุอิคุงรู้สึกวิเศษมาก",
+        "quote": "INUII-KUN,\nYOURS\nFEELS\nAMAZING"
+      },
+      {
+        "statement": "อินุอิคุงบอกเอนะซังว่าเขาเสร็จเร็ว",
+        "quote": "You,\nENA-SAN,\nI CAME\nQUICKLY"
+      },
+      {
+        "statement": "ตัวละครขอให้วางมือบนไหล่",
+        "quote": "PLEASE PUTT\nYOUR HAND |\nON MY\nSHOULDER."
+      },
+      {
+        "statement": "ตัวละครขอทำท่ามิชชันนารี",
+        "quote": "CAN WE\nDO IT IN\nMISSIONARY\nPOSITION?"
+      },
+      {
+        "statement": "ตัวละครบอกให้ไปนั่งที่โต๊ะตัวนั้น",
+        "quote": "ALRIGHT,\nPLEASE\nHAVE A\nSEAT AT\nTHAT DESK\nOVER\nTHERE."
+      }
+    ],
+    "scene": "ตัวละครมีเพศสัมพันธ์กันและพูดคุยกันหลังเสร็จกิจก่อนจะเปลี่ยนท่าทาง",
+    "uncertain": [
+      "サ/キ"
+    ]
+  },
+  "Midnight-45.jpg": {
+    "version": 1,
+    "digest": "8900ffd2787a09b080094b45eb70412c6168c6005f24d34841911b91fbaa8e9c",
+    "facts": [
+      {
+        "statement": "เอนะซังตัวเบา",
+        "quote": "YOU'RE\nLIGHT,\nENA-\nSAN."
+      },
+      {
+        "statement": "นี่เป็นครั้งแรกที่ใช้ท่าเบนโตะบ็อกซ์",
+        "quote": "IS THIS\nYOUR FIRST\nTIME WITH A\nBENTO BOX!"
+      }
+    ],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-46.jpg": {
+    "version": 1,
+    "digest": "dc841cf632e57d872abd12b1f68e88c610f21d202f11ce6d2525477088c5a9c8",
+    "facts": [
+      {
+        "statement": "เอนะไม่รู้เรื่องหูฟัง",
+        "quote": "ENA DOESN'T\nKNOW ABOUT\nHEADPHONES"
+      }
+    ],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-47.jpg": {
+    "version": 1,
+    "digest": "96c8a45ec538132c2dce9b332c6290f0c32b98f0c4fc407bab369fac3d579157",
+    "facts": [
+      {
+        "statement": "เอนะบอกให้รีบปล่อยลงมา",
+        "quote": "ENA SAID\nTO HURRY\nUP AND LET\nME DOWN"
+      }
+    ],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-48.jpg": {
+    "version": 1,
+    "digest": "26668443c2da83421c7a7b6e0b88c5f1c819f3cecf53c5544b90c13064a81cba",
+    "facts": [
+      {
+        "statement": "อินุอิคุงกำลังแสดงตัวตนอยู่ภายในตัวเอนะ",
+        "quote": "INUI-KUN'S\nASSERTING\nHIMSELF\nINSIDE\nME"
+      }
+    ],
+    "scene": "อินุอิและเอนะมีเพศสัมพันธ์กันในท่าเบนโตะบ็อกซ์ในสถานที่ที่มีคนอยู่ใกล้เคียง",
+    "uncertain": []
+  },
+  "Midnight-49.jpg": {
+    "version": 1,
+    "digest": "38b6aefc86a88811a5954e10cc8129d340c44315b9433b3e7ec88a9d07582f14",
+    "facts": [],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-50.jpg": {
+    "version": 1,
+    "digest": "a419f3d5953cbae80c79c5c2b51b5f6d9b52bb35746422dcef2a7eb3e113c576",
+    "facts": [
+      {
+        "statement": "เป็นครั้งแรกของตัวละครที่ทำแบบนั้น",
+        "quote": "IT WAS MY FIRST TIME LIKE THAT"
+      },
+      {
+        "statement": "ตัวละครทำสิ่งใหม่กับ Ena",
+        "quote": "COULD DO SOMETHING NEW WITH ENA"
+      }
+    ],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-51.jpg": {
+    "version": 1,
+    "digest": "4563124be9c7b8b8558829cfceee48a69c9c91220187f67603137a3222bba3cd",
+    "facts": [
+      {
+        "statement": "ตัวละครบอกว่าก้นของตนกลายเป็นรูสำหรับ Inui-kun",
+        "quote": "MY BUTT HAS TURNED INTO A HOLE JUST FOR INUI-KUN"
+      }
+    ],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-52.jpg": {
+    "version": 1,
+    "digest": "5e1432ad7329ad33b6bca2365789c56928912306923552b75f7c529b7781c9b8",
+    "facts": [],
+    "scene": "ตัวละครมีเพศสัมพันธ์กันและพูดคุยถึงความรู้สึก",
+    "uncertain": [
+      "ENA",
+      "INUI-KUN"
+    ]
+  },
+  "Midnight-53.jpg": {
+    "version": 1,
+    "digest": "e966b89aca8f2509506630b300d4d26af911068db03ed9743506ae1fdd1dc4c5",
+    "facts": [
+      {
+        "statement": "Inui ฉีดอะไรบางอย่างไปทั่วบริเวณ",
+        "quote": "INUI\nDECIDED TO\nSPLASH IT ALL\nOVER THE\nPLACE."
+      }
+    ],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-54.jpg": {
+    "version": 1,
+    "digest": "fc4e8e183bb3990bdf5a340bb90919315388f5320b38d294892b3e5f77c0bfc7",
+    "facts": [
+      {
+        "statement": "ซักผ้าเสร็จแล้ว",
+        "quote": "THE\nLAUNDRY\nIS DONE."
+      },
+      {
+        "statement": "Inui-kun มักจะเป็นแบบนี้",
+        "quote": "THAT'S\nOUR\nUSUAL\nINUI-\nKUN"
+      },
+      {
+        "statement": "Ena มีความกระตือรือร้นมาก",
+        "quote": "ENA WAS\nREALLY\nENTHUSIASTIC"
+      }
+    ],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-55.jpg": {
+    "version": 1,
+    "digest": "528c6338b3dd1dd2f0dd29fedef248167b3e3842ea0c4e5bd7516c4bf82b25c5",
+    "facts": [
+      {
+        "statement": "ความสัมพันธ์ของตัวละครคือการมาเจอกันที่นี่",
+        "quote": "OUR\nRELATIONSHIP\nIS JUST\nMEETING\nHERE"
+      },
+      {
+        "statement": "เครื่องซักผ้าของ Inui-kun เสีย",
+        "quote": "INUI-\nKUN'S\nWASHING\nMACHINE IS\nFIXED"
+      }
+    ],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-56.jpg": {
+    "version": 1,
+    "digest": "36e4db48ecbdd16fff006e77c3acb331dae7a79d5f1469fdb55461e2785cdd8b",
+    "facts": [
+      {
+        "statement": "พวกเขามีเพศสัมพันธ์กันหนึ่งครั้ง",
+        "quote": "JUST\nDOING IT\nONCE"
+      },
+      {
+        "statement": "หาก Inui หยุดมา ความสัมพันธ์จะสิ้นสุดลง",
+        "quote": "IF\nINLI STOPS\nCOMING, OUR\nRELATIONSHIP\nWILL END."
+      }
+    ],
+    "scene": "ตัวละครพูดคุยกันหลังเสร็จกิจกรรมและจัดการเรื่องซักผ้า ก่อนจะแยกย้ายกันและครุ่นคิดถึงความสัมพันธ์",
+    "uncertain": [
+      "INLI",
+      "TAKAI\nINLI"
+    ]
+  },
+  "Midnight-57.jpg": {
+    "version": 1,
+    "digest": "49982913c1a47c64a569941d8a20dcd12e803296e6d451b886e975c0aa72099c",
+    "facts": [],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-58.jpg": {
+    "version": 1,
+    "digest": "ac1cf8b9dc54fb228c78e14971b3919cb5ce82cb20dc884133da1ae19a73acc1",
+    "facts": [],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-59.jpg": {
+    "version": 1,
+    "digest": "a37974977ebc6a925eb918b357f77e92c6c4064d8996f5a4273e13106a95af00",
+    "facts": [
+      {
+        "statement": "เอะนะต้องการทำความรู้จักกับอินุอิคุงให้มากขึ้น",
+        "quote": "I JUST WANNA GET TO KNOW INUII-KUN MORE"
+      }
+    ],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-60.jpg": {
+    "version": 1,
+    "digest": "fccc50db2334f5475bd5c022adac5de4d20b7e758a93af88a155872d447eac86",
+    "facts": [],
+    "scene": "เอะนะและอินุอิคุยกันเรื่องการอาบน้ำและการทำความรู้จักกันให้มากขึ้น",
+    "uncertain": [
+      "Denver"
+    ]
+  },
+  "Midnight-61.jpg": {
+    "version": 1,
+    "digest": "93acb6a03e7e5f5d81ac7e56429741005ed91b06f3dc4b8d26619930015f3973",
+    "facts": [
+      {
+        "statement": "AKIRA ENAMI อายุ 28 ปี",
+        "quote": "AKIRA ENAMI (28)"
+      },
+      {
+        "statement": "งานอดิเรกของ AKIRA ENAMI คือการทำขนม",
+        "quote": "BAKING SWEETS IS HIS HOBBY"
+      },
+      {
+        "statement": "AKIRA ENAMI ทำงานจากที่บ้าน",
+        "quote": "WORKING FROM HOME"
+      },
+      {
+        "statement": "AKIRA ENAMI มีชุดที่เหมือนกันหลายชุดเพื่อใช้เป็นยูนิฟอร์มชั่วคราว",
+        "quote": "HE OWNS SEVERAL IDENTICAL OUTFITS AS MAKESHIFT UNIFORMS"
+      },
+      {
+        "statement": "YOHEI อายุ 26 ปี",
+        "quote": "YOHEI (26)"
+      },
+      {
+        "statement": "YOHEI ถอดต่างหูออกเวลาทำงาน",
+        "quote": "HE TAKES OFF HIS EAR PIERCINGS FOR WORK"
+      }
+    ],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-62.jpg": {
+    "version": 1,
+    "digest": "3067c86e2677b4b590f1ae4b2a0396e221952939208a0b399d7b522af3334359",
+    "facts": [],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-63.jpg": {
+    "version": 1,
+    "digest": "267ecf9bee6a53709e72b3ff495e6b2b0f6a122899478b8e3c8c94c6e4c0b7f8",
+    "facts": [],
+    "scene": "ข้อมูลแนะนำตัวละคร AKIRA ENAMI และ YOHEI",
+    "uncertain": []
+  }
+}

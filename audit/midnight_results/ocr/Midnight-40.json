@@ -1,0 +1,499 @@
+{
+  "path": "D:\\Project\\Moxzk V2\\image tester\\Midnight\\Midnight-40.jpg",
+  "sha256": "6d93ec136909e4bc90272262dbc0b2694f8f4abe57a4ff26571afbc282134ed7",
+  "width": 777,
+  "height": 1087,
+  "blocks": [
+    {
+      "xyxy": [
+        243,
+        37,
+        289,
+        110
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        227,
+        22,
+        306,
+        124
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          260,
+          43,
+          279,
+          101
+        ],
+        [
+          250,
+          47,
+          257,
+          68
+        ]
+      ],
+      "texts": [
+        "/"
+      ],
+      "skipped_small_texts": [],
+      "text": "/",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "vertical",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        164,
+        106,
+        194,
+        149
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        153,
+        88,
+        206,
+        166
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          178,
+          127,
+          186,
+          134
+        ],
+        [
+          170,
+          115,
+          177,
+          140
+        ]
+      ],
+      "texts": [],
+      "skipped_small_texts": [],
+      "text": "",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "vertical",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        659,
+        60,
+        740,
+        137
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        641,
+        30,
+        759,
+        171
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          683,
+          65,
+          715,
+          80
+        ],
+        [
+          682,
+          78,
+          717,
+          95
+        ],
+        [
+          669,
+          91,
+          731,
+          106
+        ],
+        [
+          674,
+          104,
+          724,
+          119
+        ],
+        [
+          665,
+          117,
+          735,
+          132
+        ]
+      ],
+      "texts": [
+        "WELL",
+        "THEN.",
+        "LET'S GET",
+        "MOVING,",
+        "SHALL WE?"
+      ],
+      "skipped_small_texts": [],
+      "text": "WELL\nTHEN.\nLET'S GET\nMOVING,\nSHALL WE?",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        89,
+        234,
+        161,
+        358
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        76,
+        224,
+        184,
+        376
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          113,
+          235,
+          153,
+          358
+        ],
+        [
+          86,
+          234,
+          106,
+          358
+        ]
+      ],
+      "texts": [],
+      "skipped_small_texts": [],
+      "text": "",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "vertical",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        178,
+        513,
+        219,
+        615
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        159,
+        492,
+        237,
+        635
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          193,
+          519,
+          206,
+          600
+        ]
+      ],
+      "texts": [],
+      "skipped_small_texts": [],
+      "text": "",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "vertical",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        620,
+        689,
+        692,
+        811
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        605,
+        684,
+        699,
+        822
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          623,
+          690,
+          682,
+          705
+        ],
+        [
+          638,
+          703,
+          675,
+          718
+        ],
+        [
+          638,
+          716,
+          675,
+          731
+        ],
+        [
+          629,
+          729,
+          684,
+          744
+        ],
+        [
+          634,
+          742,
+          678,
+          757
+        ],
+        [
+          639,
+          755,
+          674,
+          770
+        ],
+        [
+          628,
+          768,
+          685,
+          783
+        ],
+        [
+          629,
+          781,
+          683,
+          796
+        ],
+        [
+          640,
+          794,
+          673,
+          809
+        ]
+      ],
+      "texts": [
+        "THE INSIDE",
+        "FEELS",
+        "TIGHT",
+        "TOO, IT'S",
+        "BEEN A",
+        "WHILE",
+        "SINCE WE",
+        "DID THIS,",
+        "HUH?"
+      ],
+      "skipped_small_texts": [],
+      "text": "THE INSIDE\nFEELS\nTIGHT\nTOO, IT'S\nBEEN A\nWHILE\nSINCE WE\nDID THIS,\nHUH?",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        287,
+        807,
+        375,
+        941
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        270,
+        793,
+        393,
+        951
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          300,
+          812,
+          362,
+          827
+        ],
+        [
+          298,
+          826,
+          364,
+          841
+        ],
+        [
+          301,
+          840,
+          360,
+          856
+        ],
+        [
+          322,
+          854,
+          341,
+          869
+        ],
+        [
+          295,
+          868,
+          367,
+          883
+        ],
+        [
+          294,
+          882,
+          367,
+          897
+        ],
+        [
+          310,
+          896,
+          352,
+          911
+        ],
+        [
+          297,
+          910,
+          364,
+          926
+        ],
+        [
+          311,
+          924,
+          350,
+          939
+        ]
+      ],
+      "texts": [
+        "I'M GOING",
+        "TO PUT IT",
+        "IN A LOT,",
+        "50",
+        "REMEMBER",
+        "THE SHAPE",
+        "OF MY",
+        "JOYSTICK,",
+        "HAHA."
+      ],
+      "skipped_small_texts": [],
+      "text": "I'M GOING\nTO PUT IT\nIN A LOT,\n50\nREMEMBER\nTHE SHAPE\nOF MY\nJOYSTICK,\nHAHA.",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    }
+  ],
+  "seconds": 1.4195371000023442,
+  "detector": "RT-DETR-v2",
+  "ocr": "Windows OneOCR"
+}

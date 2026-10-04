@@ -66,10 +66,10 @@
     "semantic_hash": ""
   },
   "app/controllers/shortcuts.py": {
-    "mtime": 1789143046.188502,
-    "seen": 1789146574.227552,
-    "ast_hash": "8a4fa7679f57e2f5379e3a9b8a5f2997",
-    "semantic_hash": "8a4fa7679f57e2f5379e3a9b8a5f2997"
+    "mtime": 1790270233.417927,
+    "seen": 1790270544.8969913,
+    "ast_hash": "a754236b6d887c882582cfa68a777233",
+    "semantic_hash": ""
   },
   "app/controllers/task_runner.py": {
     "mtime": 1789143046.188502,
@@ -138,15 +138,15 @@
     "semantic_hash": ""
   },
   "app/ui/canvas/event_handler.py": {
-    "mtime": 1789314656.8959637,
-    "seen": 1790158978.4813893,
-    "ast_hash": "131ce034fa5652cf9ea36cb175aab5b4",
-    "semantic_hash": "131ce034fa5652cf9ea36cb175aab5b4"
+    "mtime": 1790270041.2053983,
+    "seen": 1790270544.8969913,
+    "ast_hash": "dc791467ace08b2a1c28717b1207c518",
+    "semantic_hash": ""
   },
   "app/ui/canvas/image_viewer.py": {
-    "mtime": 1790266458.395848,
-    "seen": 1790266506.3039849,
-    "ast_hash": "ae25dc1ecdaaad1f97daa82103e8d613",
+    "mtime": 1790270315.9263299,
+    "seen": 1790270544.8969913,
+    "ast_hash": "4d4b5325a2fd48ae0f24dd2a8cfe4e39",
     "semantic_hash": ""
   },
   "app/ui/canvas/interaction_manager.py": {
@@ -690,9 +690,9 @@
     "semantic_hash": "fd6642a3b90b0a9b042c8dfe1064aa86"
   },
   "app/ui/main_window/tools.py": {
-    "mtime": 1790259282.8757012,
-    "seen": 1790259653.0044858,
-    "ast_hash": "e46333f784314229ebe503dad04149f4",
+    "mtime": 1790270115.7181811,
+    "seen": 1790270544.8969913,
+    "ast_hash": "4f2efbf9c0dfdf776ebb440fc65fb0ad",
     "semantic_hash": ""
   },
   "app/ui/main_window/window.py": {
@@ -3330,9 +3330,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1790255922.5130167,
-    "seen": 1790256115.3570046,
-    "ast_hash": "cc6df790018f2d0c4631976fc96da1fc",
+    "mtime": 1790270111.4682755,
+    "seen": 1790270544.8979955,
+    "ast_hash": "8436871ddd4da6c899c3e6bd31316e1c",
     "semantic_hash": ""
   },
   "agent/skills/ask-matt/PHASE-BOUNDARIES.md": {
@@ -5139,6 +5139,18 @@
     "mtime": 1778237626.0034373,
     "seen": 1790256115.3570046,
     "ast_hash": "7eebe26b1d620af67b42b1b98cd74898",
+    "semantic_hash": ""
+  },
+  "tests/test_hold_space_pan.py": {
+    "mtime": 1790270323.3681495,
+    "seen": 1790270544.8969913,
+    "ast_hash": "798f37325bc8375242d46591e41a6861",
+    "semantic_hash": ""
+  },
+  "tests/test_restored_page_drag.py": {
+    "mtime": 1790269250.564251,
+    "seen": 1790270544.8969913,
+    "ast_hash": "2ade1fcbb9fd32942baf7bf9265a16da",
     "semantic_hash": ""
   }
 }

@@ -1,0 +1,994 @@
+{
+  "path": "D:\\Project\\Moxzk V2\\image tester\\Midnight\\Midnight-03.jpg",
+  "blocks": [
+    {
+      "xyxy": [
+        173,
+        140,
+        266,
+        292
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        162,
+        123,
+        278,
+        310
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          183,
+          153,
+          253,
+          170
+        ],
+        [
+          193,
+          167,
+          243,
+          182
+        ],
+        [
+          184,
+          181,
+          252,
+          198
+        ],
+        [
+          206,
+          195,
+          231,
+          210
+        ],
+        [
+          188,
+          209,
+          249,
+          224
+        ],
+        [
+          184,
+          223,
+          254,
+          238
+        ],
+        [
+          197,
+          237,
+          239,
+          252
+        ],
+        [
+          183,
+          251,
+          255,
+          266
+        ],
+        [
+          207,
+          265,
+          229,
+          280
+        ]
+      ],
+      "texts": [
+        "BUT THEN,",
+        "OUT OF",
+        "THE BLUE,",
+        "THE",
+        "PERSON I",
+        "LIKED SAID",
+        "THESE",
+        "WORDS TO",
+        "ME."
+      ],
+      "skipped_small_texts": [],
+      "text": "BUT THEN,\nOUT OF\nTHE BLUE,\nTHE\nPERSON I\nLIKED SAID\nTHESE\nWORDS TO\nME.",
+      "translation": "แต่แล้วจู่ๆ\nคนที่ฉันชอบ\nก็พูดคำนี้\nกับฉัน",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        536,
+        144,
+        650,
+        281
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        523,
+        128,
+        664,
+        298
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          558,
+          183,
+          632,
+          198
+        ],
+        [
+          571,
+          197,
+          618,
+          212
+        ],
+        [
+          558,
+          211,
+          631,
+          226
+        ],
+        [
+          577,
+          225,
+          611,
+          240
+        ]
+      ],
+      "texts": [
+        "I ACTUALLY",
+        "HAVE A",
+        "BOYFRIEND",
+        "NOW."
+      ],
+      "skipped_small_texts": [],
+      "text": "I ACTUALLY\nHAVE A\nBOYFRIEND\nNOW.",
+      "translation": "ตอนนี้ฉัน\nมีแฟนแล้วล่ะ",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        286,
+        463,
+        337,
+        497
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          297,
+          468,
+          313,
+          480
+        ],
+        [
+          292,
+          479,
+          332,
+          491
+        ]
+      ],
+      "texts": [
+        "OH",
+        "REALLY?"
+      ],
+      "skipped_small_texts": [],
+      "text": "OH\nREALLY?",
+      "translation": "อ้อ\nงั้นเหรอ?",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        229,
+        505,
+        337,
+        553
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          246,
+          510,
+          278,
+          522
+        ],
+        [
+          245,
+          521,
+          279,
+          533
+        ],
+        [
+          234,
+          532,
+          328,
+          545
+        ]
+      ],
+      "texts": [
+        "THAT'S",
+        "GREAT!",
+        "CONGRATULATIONS!"
+      ],
+      "skipped_small_texts": [],
+      "text": "THAT'S\nGREAT!\nCONGRATULATIONS!",
+      "translation": "ดีจังเลยนะ!\nยินดีด้วยนะ!",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        540,
+        393,
+        645,
+        532
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          562,
+          397,
+          623,
+          412
+        ],
+        [
+          558,
+          410,
+          626,
+          425
+        ],
+        [
+          559,
+          423,
+          624,
+          438
+        ],
+        [
+          549,
+          436,
+          634,
+          451
+        ],
+        [
+          570,
+          449,
+          614,
+          464
+        ],
+        [
+          553,
+          462,
+          630,
+          477
+        ],
+        [
+          554,
+          475,
+          630,
+          490
+        ],
+        [
+          543,
+          488,
+          640,
+          503
+        ],
+        [
+          550,
+          501,
+          633,
+          516
+        ],
+        [
+          544,
+          514,
+          629,
+          529
+        ]
+      ],
+      "texts": [
+        "I USED TO",
+        "HOPE THAT",
+        "MAYBE WE",
+        "COULD START",
+        "DATING",
+        "BECAUSE WE",
+        "HAD A GOOD",
+        "TIME TOGETHER",
+        "AND THE VIBE",
+        "WAS GREAT."
+      ],
+      "skipped_small_texts": [],
+      "text": "I USED TO\nHOPE THAT\nMAYBE WE\nCOULD START\nDATING\nBECAUSE WE\nHAD A GOOD\nTIME TOGETHER\nAND THE VIBE\nWAS GREAT.",
+      "translation": "ฉันเคยหวังว่า\nเราอาจจะได้\nลองคบกัน\nเพราะเวลาที่อยู่ด้วยกัน\nมันมีความสุข\nและเข้ากันได้ดีมาก",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        102,
+        533,
+        177,
+        649
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          120,
+          537,
+          160,
+          550
+        ],
+        [
+          126,
+          549,
+          153,
+          562
+        ],
+        [
+          116,
+          561,
+          164,
+          574
+        ],
+        [
+          127,
+          573,
+          152,
+          586
+        ],
+        [
+          108,
+          585,
+          171,
+          598
+        ],
+        [
+          121,
+          597,
+          159,
+          610
+        ],
+        [
+          123,
+          609,
+          156,
+          622
+        ],
+        [
+          110,
+          621,
+          170,
+          634
+        ],
+        [
+          111,
+          633,
+          167,
+          646
+        ]
+      ],
+      "texts": [
+        "I COULD",
+        "ONLY",
+        "RESPOND",
+        "WITH",
+        "SUPERFICIAL",
+        "WORDS",
+        "THAT I",
+        "DIDN'T EVEN",
+        "BELIEVE IN."
+      ],
+      "skipped_small_texts": [],
+      "text": "I COULD\nONLY\nRESPOND\nWITH\nSUPERFICIAL\nWORDS\nTHAT I\nDIDN'T EVEN\nBELIEVE IN.",
+      "translation": "ฉันทำได้เพียง\nตอบกลับไปด้วย\nคำพูดจอมปลอม\nที่แม้แต่ตัวเอง\nยังไม่เชื่อเลย",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        76,
+        725,
+        168,
+        854
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          87,
+          730,
+          160,
+          745
+        ],
+        [
+          86,
+          743,
+          160,
+          758
+        ],
+        [
+          106,
+          756,
+          141,
+          771
+        ],
+        [
+          91,
+          769,
+          156,
+          784
+        ],
+        [
+          86,
+          782,
+          162,
+          797
+        ],
+        [
+          95,
+          795,
+          152,
+          810
+        ],
+        [
+          110,
+          808,
+          137,
+          823
+        ],
+        [
+          87,
+          821,
+          160,
+          836
+        ],
+        [
+          105,
+          834,
+          141,
+          849
+        ]
+      ],
+      "texts": [
+        "WHEN I GOT",
+        "A MESSAGE,",
+        "I WAS",
+        "GENUINELY",
+        "HAPPY THAT",
+        "SOMEONE",
+        "WAS",
+        "INTERESTED",
+        "IN ME."
+      ],
+      "skipped_small_texts": [],
+      "text": "WHEN I GOT\nA MESSAGE,\nI WAS\nGENUINELY\nHAPPY THAT\nSOMEONE\nWAS\nINTERESTED\nIN ME.",
+      "translation": "พอได้รับข้อความ\nฉันรู้สึกดีใจจริงๆ\nที่มีใครบางคน\nสนใจในตัวฉัน",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        281,
+        723,
+        364,
+        851
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          289,
+          728,
+          359,
+          743
+        ],
+        [
+          288,
+          741,
+          360,
+          756
+        ],
+        [
+          288,
+          754,
+          360,
+          769
+        ],
+        [
+          290,
+          767,
+          357,
+          783
+        ],
+        [
+          289,
+          780,
+          359,
+          795
+        ],
+        [
+          291,
+          793,
+          357,
+          808
+        ],
+        [
+          288,
+          806,
+          360,
+          821
+        ],
+        [
+          294,
+          819,
+          354,
+          834
+        ],
+        [
+          294,
+          832,
+          353,
+          847
+        ]
+      ],
+      "texts": [
+        "INSTEAD OF",
+        "WALLOWING",
+        "IN SADNESS",
+        "FOREVER, I",
+        "DECIDED TO",
+        "TRY OUT A",
+        "DATING APP",
+        "TO FIND A",
+        "PARTNER."
+      ],
+      "skipped_small_texts": [],
+      "text": "INSTEAD OF\nWALLOWING\nIN SADNESS\nFOREVER, I\nDECIDED TO\nTRY OUT A\nDATING APP\nTO FIND A\nPARTNER.",
+      "translation": "แทนที่จะจมปลัก\nอยู่กับความเศร้า\nตลอดไป ฉันเลยตัดสินใจ\nลองใช้แอปหาคู่\nเพื่อตามหาใครสักคน",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        627,
+        726,
+        688,
+        834
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          636,
+          731,
+          681,
+          746
+        ],
+        [
+          648,
+          745,
+          668,
+          760
+        ],
+        [
+          628,
+          759,
+          680,
+          775
+        ],
+        [
+          634,
+          773,
+          672,
+          788
+        ],
+        [
+          636,
+          787,
+          681,
+          802
+        ],
+        [
+          644,
+          801,
+          672,
+          816
+        ],
+        [
+          628,
+          815,
+          678,
+          830
+        ]
+      ],
+      "texts": [
+        "I CRIED",
+        "MY",
+        "HEART",
+        "OUT",
+        "WHEN 1",
+        "GOT",
+        "SHOME."
+      ],
+      "skipped_small_texts": [],
+      "text": "I CRIED\nMY\nHEART\nOUT\nWHEN 1\nGOT\nSHOME.",
+      "translation": "พอกลับถึงบ้าน\nฉันก็ร้องไห้\nออกมาอย่างหนัก",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        53,
+        897,
+        137,
+        1008
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          65,
+          903,
+          128,
+          915
+        ],
+        [
+          62,
+          914,
+          132,
+          926
+        ],
+        [
+          66,
+          925,
+          128,
+          937
+        ],
+        [
+          65,
+          936,
+          128,
+          948
+        ],
+        [
+          73,
+          947,
+          120,
+          959
+        ],
+        [
+          66,
+          958,
+          128,
+          970
+        ],
+        [
+          82,
+          969,
+          112,
+          981
+        ],
+        [
+          67,
+          980,
+          127,
+          992
+        ],
+        [
+          77,
+          991,
+          116,
+          1003
+        ]
+      ],
+      "texts": [
+        "AS I CHATTED",
+        "WITH SOMEONE",
+        "WHO CAUGHT",
+        "MY INTEREST,",
+        "MY HEART",
+        "RACED EVERY",
+        "TIME A",
+        "NOTIFICATION",
+        "CAME IN."
+      ],
+      "skipped_small_texts": [],
+      "text": "AS I CHATTED\nWITH SOMEONE\nWHO CAUGHT\nMY INTEREST,\nMY HEART\nRACED EVERY\nTIME A\nNOTIFICATION\nCAME IN.",
+      "translation": "ตอนที่ได้คุยกับคนที่\nถูกใจ หัวใจของฉัน\nเต้นรัวทุกครั้ง\nที่มีการแจ้งเตือน\nส่งมา",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        395,
+        843,
+        469,
+        971
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          435,
+          839,
+          456,
+          850
+        ],
+        [
+          403,
+          846,
+          463,
+          858
+        ],
+        [
+          423,
+          857,
+          442,
+          869
+        ],
+        [
+          404,
+          868,
+          464,
+          881
+        ],
+        [
+          402,
+          879,
+          462,
+          891
+        ],
+        [
+          412,
+          890,
+          452,
+          902
+        ],
+        [
+          412,
+          901,
+          453,
+          913
+        ],
+        [
+          417,
+          912,
+          448,
+          924
+        ],
+        [
+          416,
+          923,
+          449,
+          935
+        ],
+        [
+          410,
+          934,
+          455,
+          946
+        ],
+        [
+          421,
+          945,
+          444,
+          957
+        ],
+        [
+          407,
+          956,
+          457,
+          968
+        ]
+      ],
+      "texts": [
+        "I REGRETTED",
+        "NOT",
+        "EXPRESSING",
+        "MY FEELINGS",
+        "SOONER,",
+        "THINKING",
+        "MAYBE",
+        "THINGS",
+        "WOULD'VE",
+        "BEEN",
+        "DIFFERENT."
+      ],
+      "skipped_small_texts": [],
+      "text": "I REGRETTED\nNOT\nEXPRESSING\nMY FEELINGS\nSOONER,\nTHINKING\nMAYBE\nTHINGS\nWOULD'VE\nBEEN\nDIFFERENT.",
+      "translation": "ฉันเสียใจที่\nไม่บอกความรู้สึก\nออกไปให้เร็วกว่านี้\nและคิดว่าถ้าทำแบบนั้น\nเรื่องราวอาจจะ\nเปลี่ยนไปก็ได้",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    }
+  ],
+  "seconds": 13.324516799999401,
+  "requests": 1,
+  "rendered_items": 11
+}

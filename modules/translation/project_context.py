@@ -66,6 +66,9 @@ def build_request_context(
     if not is_llm:
         return ""
     settings = main_page.settings_page.get_llm_settings()
+    from .story_facts import memory_text
+    if any(state.get("story_facts") for state in main_page.image_states.values()):
+        main_page.auto_story_memory = memory_text(main_page.image_files, main_page.image_states)
     manual = settings.get("extra_context", "")
     story = ""
     if include_nearby_pages and current_path:
@@ -86,6 +89,8 @@ def build_request_context(
     )
     memory = settings.get("project_memory", "").strip()
     automatic_memory = getattr(main_page, "auto_story_memory", "").strip()
+    from .story_facts import memory_context
+    automatic_memory = memory_context(automatic_memory, blocks)
     parts = []
     if automatic_memory:
         parts.append("Automatic story memory (context only; do not translate it):\n" + automatic_memory)

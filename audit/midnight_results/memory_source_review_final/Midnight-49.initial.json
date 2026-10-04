@@ -1,0 +1,307 @@
+{
+  "path": "D:\\Project\\Moxzk V2\\image tester\\Midnight\\Midnight-49.jpg",
+  "blocks": [
+    {
+      "xyxy": [
+        532,
+        39,
+        571,
+        98
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        528,
+        33,
+        576,
+        105
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          533,
+          45,
+          560,
+          90
+        ]
+      ],
+      "texts": [],
+      "skipped_small_texts": [],
+      "text": "",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "vertical",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": null,
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        94,
+        60,
+        171,
+        148
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        86,
+        50,
+        180,
+        159
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          100,
+          65,
+          156,
+          79
+        ],
+        [
+          98,
+          78,
+          159,
+          92
+        ],
+        [
+          114,
+          91,
+          144,
+          105
+        ],
+        [
+          111,
+          104,
+          146,
+          118
+        ],
+        [
+          98,
+          117,
+          158,
+          132
+        ],
+        [
+          110,
+          130,
+          158,
+          144
+        ]
+      ],
+      "texts": [
+        "SHALL WE",
+        "SEAL IT UP",
+        "SO IT",
+        "WON'T",
+        "COME OUT,",
+        "HAHA?"
+      ],
+      "skipped_small_texts": [],
+      "text": "SHALL WE\nSEAL IT UP\nSO IT\nWON'T\nCOME OUT,\nHAHA?",
+      "translation": "งั้นเรามาปิดล็อกไว้ไม่ให้มันหลุดออกมาดีไหมครับ ฮ่าๆ",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "งั้นเรามาปิดล็อกไว้ไม่ให้มันหลุดออกมาดีไหมครับ ฮ่าๆ",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        362,
+        51,
+        418,
+        131
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        356,
+        41,
+        425,
+        141
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          381,
+          56,
+          412,
+          70
+        ],
+        [
+          369,
+          69,
+          410,
+          81
+        ],
+        [
+          367,
+          80,
+          412,
+          92
+        ],
+        [
+          377,
+          91,
+          411,
+          103
+        ],
+        [
+          379,
+          102,
+          400,
+          114
+        ],
+        [
+          374,
+          113,
+          405,
+          125
+        ]
+      ],
+      "texts": [
+        "YOU",
+        "MUSTN'T",
+        "LET YOUR",
+        "VOICE",
+        "OUT",
+        "OKAY?"
+      ],
+      "skipped_small_texts": [],
+      "text": "YOU\nMUSTN'T\nLET YOUR\nVOICE\nOUT\nOKAY?",
+      "translation": "ห้ามส่งเสียงออกมาเด็ดขาดเลยนะ ตกลงไหม?",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "ห้ามส่งเสียงออกมาเด็ดขาดเลยนะ ตกลงไหม?",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        319,
+        122,
+        359,
+        183
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        315,
+        115,
+        364,
+        190
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          [
+            317,
+            142
+          ],
+          [
+            343,
+            136
+          ],
+          [
+            344,
+            149
+          ],
+          [
+            317,
+            155
+          ]
+        ],
+        [
+          [
+            318,
+            151
+          ],
+          [
+            352,
+            144
+          ],
+          [
+            354,
+            159
+          ],
+          [
+            319,
+            164
+          ]
+        ]
+      ],
+      "texts": [
+        "SORRY .."
+      ],
+      "skipped_small_texts": [],
+      "text": "SORRY ..",
+      "translation": "ขอโทษนะ...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "ขอโทษนะ...",
+      "story_previous_translation": null
+    }
+  ],
+  "seconds": 3.98927000000549,
+  "requests": 1,
+  "reviewed": false,
+  "rendered_items": 3
+}

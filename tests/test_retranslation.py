@@ -179,10 +179,10 @@ class RetranslationTests(unittest.TestCase):
         self.assertIn("ก่อนหน้า", context)
         self.assertIn("Live memory", context)
         self.assertNotIn("Stale memory", context)
-        engine.summarize_story.assert_called_once()
-        self.assertEqual(engine.summarize_story.call_args.args[0], "Live memory")
-        self.assertEqual(main.auto_story_memory, "Updated memory")
-        self.assertEqual(main.summarized_story_pages, {"current.png"})
+        engine.summarize_story.assert_not_called()
+        engine.extract_story_facts.assert_not_called()
+        self.assertEqual(main.auto_story_memory, "Live memory")
+        self.assertEqual(main.summarized_story_pages, set())
 
     def test_failed_translation_does_not_update_story_memory(self):
         block = SimpleNamespace(text="Hello", translation="Previous")

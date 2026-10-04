@@ -1,0 +1,56 @@
+{
+  "Midnight-00.jpg": {
+    "version": 1,
+    "digest": "bf31c268989c305775fefebe0d289d5fc436b5b9a92cb8388889e133a920f01d",
+    "facts": [],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-01.jpg": {
+    "version": 1,
+    "digest": "eae9382981a55f223face3b90a71d1d61e51fdf102124da4768bcc6bed487d21",
+    "facts": [],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-02.jpg": {
+    "version": 1,
+    "digest": "d859f18ea59aa7a2e18db19819c927ccd6b8daaf716f8a9a95bee8404987e462",
+    "facts": [
+      {
+        "statement": "ตัวละครหลักชื่อ Akie อายุ 28 ปี",
+        "quote": "AKIE AKE, 28\nYEARS OLD."
+      },
+      {
+        "statement": "ปัจจุบันไม่มีแฟน",
+        "quote": "CURRENTLY\nBOYFRIEND-\nLESS"
+      },
+      {
+        "statement": "ทำงานจากที่บ้าน",
+        "quote": "WORKING\nFROM HOME"
+      },
+      {
+        "statement": "ใช้บริการร้านซักผ้าหยอดเหรียญสัปดาห์ละ 2 ครั้งจนกว่าจะย้ายที่อยู่",
+        "quote": "I'VE BEEN\nUSING THE\nLAUNDROMAT\nTWICE A WEEK\nUNTIL I MOVE"
+      },
+      {
+        "statement": "เมื่อ 6 เดือนก่อน เครื่องซักผ้าส่วนตัวที่วางไว้ในพื้นที่ส่วนกลางของอพาร์ตเมนต์ถูกขโมย",
+        "quote": "SIX MONTHS\nAGO, THE\nWASHING\nMACHINE I HAD\nPLACED IN THE\nSHARED AREA\nOF THE\nAPARTMENT\nWHERE I LIVE\nWAS SUDDENLY\nSTOLEN."
+      }
+    ],
+    "scene": "",
+    "uncertain": []
+  },
+  "Midnight-03.jpg": {
+    "version": 1,
+    "digest": "0ca209aba832bb20f89ca4aeb75c54c079fd7f3d68754a65a4fb27b5ab607ec5",
+    "facts": [
+      {
+        "statement": "ตัดสินใจลองใช้แอปหาคู่เพื่อหาคู่ครอง",
+        "quote": "I\nDECIDED TO\nTRY OUT A\nDATING APP\nTO FIND A\nPARTNER."
+      }
+    ],
+    "scene": "Akie อยู่ที่ร้านซักผ้าหยอดเหรียญตอนเที่ยงคืนและนึกถึงเรื่องราวในอดีตและการใช้แอปหาคู่",
+    "uncertain": []
+  }
+}

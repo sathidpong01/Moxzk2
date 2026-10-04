@@ -1,0 +1,318 @@
+{
+  "path": "D:\\Project\\Moxzk V2\\image tester\\Midnight\\Midnight-62.jpg",
+  "blocks": [
+    {
+      "xyxy": [
+        89,
+        451,
+        697,
+        656
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          90,
+          454,
+          682,
+          483
+        ],
+        [
+          104,
+          482,
+          680,
+          511
+        ],
+        [
+          108,
+          510,
+          676,
+          539
+        ],
+        [
+          130,
+          538,
+          655,
+          567
+        ],
+        [
+          121,
+          566,
+          665,
+          595
+        ],
+        [
+          85,
+          594,
+          701,
+          623
+        ],
+        [
+          288,
+          622,
+          494,
+          651
+        ]
+      ],
+      "texts": [
+        "UM ... AH, THESE DAYS, TWITTER IS ALL THE",
+        "RAGE, BUT THE REAL TALK GOES DOWN ON",
+        "PIXIV FANBOX. IT'S LIKE A WHIRLWIND, YOU",
+        "KNOW? THE LATEST SCOOP IS THAT ON",
+        "2023/15/6, THERE'S A NICO NICO SUNDAY",
+        "EVENT BY TAIYO SHUPPAN CO., LTD. WITH THE",
+        "CODE 13881589."
+      ],
+      "skipped_small_texts": [],
+      "text": "UM ... AH, THESE DAYS, TWITTER IS ALL THE\nRAGE, BUT THE REAL TALK GOES DOWN ON\nPIXIV FANBOX. IT'S LIKE A WHIRLWIND, YOU\nKNOW? THE LATEST SCOOP IS THAT ON\n2023/15/6, THERE'S A NICO NICO SUNDAY\nEVENT BY TAIYO SHUPPAN CO., LTD. WITH THE\nCODE 13881589.",
+      "translation": "เอ่อ... คือว่า ช่วงนี้ทวิตเตอร์กำลังฮิตมากก็จริง แต่บทสนทนาจริงๆ น่ะเขาไปคุยกันใน PIXIV FANBOX กันหมดแล้ว มันเหมือนพายุหมุนเลยล่ะ รู้ไหม? ข่าวล่าสุดคือวันที่ 15/6/2023 จะมีงาน NICO NICO SUNDAY ของบริษัท TAIYO SHUPPAN CO., LTD. รหัส 13881589 ด้วยนะ",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        81,
+        785,
+        559,
+        944
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          248,
+          786,
+          426,
+          798
+        ],
+        [
+          95,
+          796,
+          539,
+          821
+        ],
+        [
+          81,
+          815,
+          553,
+          854
+        ],
+        [
+          231,
+          846,
+          557,
+          864
+        ],
+        [
+          272,
+          859,
+          555,
+          875
+        ]
+      ],
+      "texts": [
+        "IF YOU HAD A BLAST READING IT, THEN",
+        "THE MIDNIGHT LALINIM OVER THE MOON! JUST A FRIENDLY-RE THE MAGIC",
+        "REMINDER NOT TO COPY, SCAN,",
+        "HAPPENS, WITH TIOUPLICATE, REPOST, OR REDISTRIBUTEAND PRINTING",
+        "THIS BOOK WITHOUT PERMISSION. AND",
+        "COMPANIES FROM PIX",
+        "MING TOGETUER",
+        "PLEASE, NO TRANSLATING AND",
+        "I'VE ALWAYS",
+        "AT DISTRIBUTING TO THIRD PARTIES OR",
+        "WANTED TO",
+        "SELLING WITHOUT CONSENT.",
+        "TELL THIS",
+        "STORY, SO",
+        "I'M THRILLED",
+        "IT'S FINALLY",
+        "IN A BOOK!"
+      ],
+      "skipped_small_texts": [],
+      "text": "IF YOU HAD A BLAST READING IT, THEN\nTHE MIDNIGHT LALINIM OVER THE MOON! JUST A FRIENDLY-RE THE MAGIC\nREMINDER NOT TO COPY, SCAN,\nHAPPENS, WITH TIOUPLICATE, REPOST, OR REDISTRIBUTEAND PRINTING\nTHIS BOOK WITHOUT PERMISSION. AND\nCOMPANIES FROM PIX\nMING TOGETUER\nPLEASE, NO TRANSLATING AND\nI'VE ALWAYS\nAT DISTRIBUTING TO THIRD PARTIES OR\nWANTED TO\nSELLING WITHOUT CONSENT.\nTELL THIS\nSTORY, SO\nI'M THRILLED\nIT'S FINALLY\nIN A BOOK!",
+      "translation": "ถ้าคุณสนุกกับการอ่านเรื่องนี้\n\nคำเตือนด้วยความหวังดี: กรุณาอย่าคัดลอก สแกน ทำซ้ำ โพสต์ซ้ำ หรือเผยแพร่หนังสือเล่มนี้โดยไม่ได้รับอนุญาต รวมถึงห้ามแปลและแจกจ่ายให้บุคคลที่สาม หรือนำไปจำหน่ายโดยไม่ได้รับความยินยอม",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        597,
+        838,
+        700,
+        950
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          621,
+          844,
+          673,
+          856
+        ],
+        [
+          619,
+          855,
+          676,
+          867
+        ],
+        [
+          615,
+          866,
+          680,
+          878
+        ],
+        [
+          619,
+          877,
+          676,
+          889
+        ],
+        [
+          608,
+          888,
+          687,
+          900
+        ],
+        [
+          608,
+          899,
+          687,
+          911
+        ],
+        [
+          604,
+          910,
+          690,
+          922
+        ],
+        [
+          609,
+          921,
+          685,
+          933
+        ],
+        [
+          612,
+          932,
+          682,
+          944
+        ]
+      ],
+      "texts": [
+        "I MAY HAVE",
+        "HUFFED AND",
+        "PUFFED WHILE",
+        "DRAWING AS",
+        "USUAL, BUT THIS",
+        "TIME, I WAS ON A",
+        "WHOLE NEW LEVEL",
+        "OF HUFFING AND",
+        "PUFFING, HAHA."
+      ],
+      "skipped_small_texts": [],
+      "text": "I MAY HAVE\nHUFFED AND\nPUFFED WHILE\nDRAWING AS\nUSUAL, BUT THIS\nTIME, I WAS ON A\nWHOLE NEW LEVEL\nOF HUFFING AND\nPUFFING, HAHA.",
+      "translation": "ตอนวาดฉันอาจจะหอบแฮกๆ เหมือนปกติ แต่ครั้งนี้มันเป็นระดับที่หอบหนักกว่าเดิมเยอะเลยล่ะ ฮะฮะ",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        534,
+        956,
+        616,
+        988
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          547,
+          962,
+          606,
+          980
+        ]
+      ],
+      "texts": [
+        "とださい。"
+      ],
+      "skipped_small_texts": [],
+      "text": "とださい。",
+      "translation": "ได้โปรด",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    }
+  ],
+  "seconds": 11.876883899996756,
+  "requests": 1,
+  "rendered_items": 4
+}

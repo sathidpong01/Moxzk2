@@ -1,0 +1,830 @@
+{
+  "path": "D:\\Project\\Moxzk V2\\image tester\\Midnight\\Midnight-07.jpg",
+  "blocks": [
+    {
+      "xyxy": [
+        234,
+        129,
+        303,
+        214
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          248,
+          135,
+          287,
+          148
+        ],
+        [
+          245,
+          147,
+          290,
+          160
+        ],
+        [
+          255,
+          159,
+          280,
+          172
+        ],
+        [
+          245,
+          171,
+          289,
+          184
+        ],
+        [
+          239,
+          183,
+          295,
+          196
+        ],
+        [
+          239,
+          195,
+          297,
+          208
+        ]
+      ],
+      "texts": [
+        "ISN'T IT",
+        "RUDE TO",
+        "KEEP",
+        "STARING",
+        "AT PEOPLE",
+        "LIKE THAT?"
+      ],
+      "skipped_small_texts": [],
+      "text": "ISN'T IT\nRUDE TO\nKEEP\nSTARING\nAT PEOPLE\nLIKE THAT?",
+      "translation": "จ้องคนอื่น\nแบบนั้น\nมันไม่เสียมารยาท\nไปหน่อยเหรอ?",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        386,
+        83,
+        466,
+        190
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          397,
+          91,
+          459,
+          105
+        ],
+        [
+          411,
+          104,
+          445,
+          118
+        ],
+        [
+          408,
+          117,
+          448,
+          131
+        ],
+        [
+          395,
+          130,
+          460,
+          145
+        ],
+        [
+          401,
+          143,
+          454,
+          157
+        ],
+        [
+          415,
+          156,
+          441,
+          170
+        ],
+        [
+          395,
+          169,
+          460,
+          183
+        ]
+      ],
+      "texts": [
+        "HIS WET T-",
+        "SHIRT",
+        "CLINGS",
+        "PERFECTLY,",
+        "SLIGHTLY",
+        "SEE-",
+        "THROUGH ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "HIS WET T-\nSHIRT\nCLINGS\nPERFECTLY,\nSLIGHTLY\nSEE-\nTHROUGH ...",
+      "translation": "เสื้อยืดเปียกๆ\nแนบเนื้อ\nพอดีเป๊ะเลย\nแถมยัง\nเห็นทะลุ\nนิดๆ ด้วย...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        629,
+        48,
+        712,
+        154
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          639,
+          55,
+          702,
+          70
+        ],
+        [
+          639,
+          68,
+          703,
+          83
+        ],
+        [
+          651,
+          81,
+          691,
+          96
+        ],
+        [
+          642,
+          94,
+          699,
+          111
+        ],
+        [
+          658,
+          107,
+          684,
+          122
+        ],
+        [
+          649,
+          120,
+          694,
+          135
+        ],
+        [
+          643,
+          133,
+          697,
+          148
+        ]
+      ],
+      "texts": [
+        "ACTUALLY,",
+        "NOW THAT",
+        "I LOOK",
+        "CLOSELY,",
+        "HE'S",
+        "REALLY",
+        "MACHO ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "ACTUALLY,\nNOW THAT\nI LOOK\nCLOSELY,\nHE'S\nREALLY\nMACHO ...",
+      "translation": "จะว่าไป\nพอมองใกล้ๆ\nเขาก็ดู\nล่ำบึ้ก\nจริงๆ ด้วยแฮะ...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        339,
+        187,
+        399,
+        269
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          344,
+          192,
+          393,
+          207
+        ],
+        [
+          355,
+          206,
+          382,
+          221
+        ],
+        [
+          349,
+          220,
+          388,
+          235
+        ],
+        [
+          354,
+          234,
+          384,
+          249
+        ],
+        [
+          349,
+          248,
+          388,
+          263
+        ]
+      ],
+      "texts": [
+        "SORRY,",
+        "BUT",
+        "DANG,",
+        "HE'S",
+        "HOT ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "SORRY,\nBUT\nDANG,\nHE'S\nHOT ...",
+      "translation": "ขอโทษนะ\nแต่ให้ตายสิ\nเขาฮอต\nชะมัด...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        85,
+        291,
+        147,
+        340
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        81,
+        262,
+        157,
+        357
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          88,
+          289,
+          136,
+          311
+        ],
+        [
+          92,
+          308,
+          140,
+          323
+        ],
+        [
+          88,
+          322,
+          140,
+          337
+        ],
+        [
+          88,
+          333,
+          95,
+          342
+        ]
+      ],
+      "texts": [
+        "OH, THE",
+        "DRYING",
+        "IS DONE."
+      ],
+      "skipped_small_texts": [],
+      "text": "OH, THE\nDRYING\nIS DONE.",
+      "translation": "อ๊ะ\nผ้าแห้ง\nแล้ว",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        188,
+        403,
+        259,
+        514
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        171,
+        395,
+        278,
+        528
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          203,
+          406,
+          246,
+          421
+        ],
+        [
+          197,
+          419,
+          253,
+          434
+        ],
+        [
+          201,
+          432,
+          248,
+          447
+        ],
+        [
+          212,
+          445,
+          237,
+          460
+        ],
+        [
+          197,
+          458,
+          252,
+          473
+        ],
+        [
+          203,
+          471,
+          245,
+          486
+        ],
+        [
+          195,
+          484,
+          253,
+          500
+        ],
+        [
+          206,
+          497,
+          242,
+          512
+        ]
+      ],
+      "texts": [
+        "I DON'T",
+        "WANT TO",
+        "GET MY",
+        "DRY",
+        "CLOTHES",
+        "WET IN",
+        "THE RAIN,",
+        "BUT ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "I DON'T\nWANT TO\nGET MY\nDRY\nCLOTHES\nWET IN\nTHE RAIN,\nBUT ...",
+      "translation": "ไม่อยากให้\nผ้าที่แห้งแล้ว\nต้องมาเปียก\nฝนเลย\nแต่ว่า...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        596,
+        404,
+        673,
+        515
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        579,
+        392,
+        691,
+        529
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          625,
+          406,
+          646,
+          421
+        ],
+        [
+          604,
+          419,
+          667,
+          434
+        ],
+        [
+          617,
+          432,
+          653,
+          447
+        ],
+        [
+          616,
+          445,
+          656,
+          460
+        ],
+        [
+          620,
+          458,
+          651,
+          473
+        ],
+        [
+          604,
+          471,
+          667,
+          486
+        ],
+        [
+          614,
+          484,
+          657,
+          499
+        ],
+        [
+          613,
+          497,
+          656,
+          512
+        ]
+      ],
+      "texts": [
+        "IT'S",
+        "AWKWARD",
+        "BEING",
+        "STUCK",
+        "HERE",
+        "WITH THIS",
+        "MACHO",
+        "DUDE ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "IT'S\nAWKWARD\nBEING\nSTUCK\nHERE\nWITH THIS\nMACHO\nDUDE ...",
+      "translation": "รู้สึกทำตัว\nไม่ถูกเลย\nที่ต้องมาติดแหง็ก\nอยู่ที่นี่\nกับผู้ชาย\nล่ำๆ คนนี้...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        541,
+        518,
+        611,
+        573
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        516,
+        477,
+        628,
+        621
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          552,
+          524,
+          596,
+          537
+        ],
+        [
+          555,
+          535,
+          593,
+          547
+        ],
+        [
+          567,
+          546,
+          581,
+          558
+        ],
+        [
+          549,
+          557,
+          606,
+          569
+        ]
+      ],
+      "texts": [
+        "OH, AND 1",
+        "FORGOT",
+        "MY",
+        "UMBRELLA .."
+      ],
+      "skipped_small_texts": [],
+      "text": "OH, AND 1\nFORGOT\nMY\nUMBRELLA ..",
+      "translation": "อ้อ แล้วฉัน\nก็ลืม\nร่ม\nมาด้วยสิ...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        239,
+        722,
+        262,
+        766
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        208,
+        695,
+        286,
+        804
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          238,
+          720,
+          263,
+          768
+        ]
+      ],
+      "texts": [],
+      "skipped_small_texts": [],
+      "text": "",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        608,
+        695,
+        691,
+        799
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        589,
+        683,
+        702,
+        835
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          618,
+          699,
+          684,
+          717
+        ],
+        [
+          633,
+          715,
+          669,
+          731
+        ],
+        [
+          615,
+          731,
+          687,
+          747
+        ],
+        [
+          618,
+          747,
+          683,
+          763
+        ],
+        [
+          635,
+          763,
+          667,
+          779
+        ],
+        [
+          625,
+          779,
+          676,
+          795
+        ]
+      ],
+      "texts": [
+        "MAN, IT'S",
+        "COLD",
+        "BEING ALL",
+        "WET LIKE",
+        "THIS",
+        "HERE ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "MAN, IT'S\nCOLD\nBEING ALL\nWET LIKE\nTHIS\nHERE ...",
+      "translation": "ให้ตายสิ\nเปียกโชก\nแบบนี้\nหนาวชะมัดเลย...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        530,
+        750,
+        588,
+        870
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          528,
+          750,
+          590,
+          870
+        ]
+      ],
+      "texts": [
+        "効きや良いし3"
+      ],
+      "skipped_small_texts": [],
+      "text": "効きや良いし3",
+      "translation": "หนาวจังเลยนะ",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        255,
+        255,
+        255
+      ],
+      "direction": "vertical",
+      "layout_overflow": false,
+      "object_id": ""
+    }
+  ],
+  "seconds": 3.1156364000053145,
+  "requests": 1,
+  "rendered_items": 0
+}

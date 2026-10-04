@@ -54,6 +54,7 @@ class Moxzk(MoxzkUI):
     image_skipped = QtCore.Signal(str, str, str)
     blk_rendered = QtCore.Signal(str, int, object, str)
     render_state_ready = QtCore.Signal(str)
+    story_memory_review_progress = QtCore.Signal(str, int, int)
     download_event = QtCore.Signal(str, str)  # status, name
     story_memory_updated = QtCore.Signal(str)
     story_memory_failed = QtCore.Signal(str)
@@ -188,6 +189,10 @@ class Moxzk(MoxzkUI):
         project_llms.auto_story_memory_enabled.toggled.connect(self.mark_project_dirty)
         project_llms.clear_auto_story_memory.clicked.connect(self.clear_story_memory)
         self.context_panel.rebuild_memory.clicked.connect(self.rebuild_project_story_memory)
+        self.context_panel.review_translations.clicked.connect(self.review_previous_translations)
+        self.story_memory_review_progress.connect(
+            lambda path, current, total: self.context_panel.story_memory_status.setText(
+                self.tr("Reviewing earlier translations: {current}/{total} pages").format(current=current, total=total)))
         self.context_panel.retranslate_pages.clicked.connect(
             lambda: self.manual_workflow_ctrl.translate_image(force_retranslate=True)
         )
@@ -285,7 +290,8 @@ class Moxzk(MoxzkUI):
         # Rendering
         self.font_dropdown.currentTextChanged.connect(self.text_ctrl.on_font_dropdown_change)
         self.font_auto_button.clicked.connect(self.text_ctrl.reset_font_to_auto)
-        self.font_size_dropdown.currentTextChanged.connect(self.text_ctrl.on_font_size_change)
+        self.font_size_dropdown.valueChanged.connect(self.text_ctrl.on_font_size_change)
+        self.rotation_spinbox.valueChanged.connect(self.text_ctrl.on_rotation_change)
         self.line_spacing_spinbox.valueChanged.connect(self.text_ctrl.on_line_spacing_change)
         self.block_font_color_button.clicked.connect(self.text_ctrl.on_font_color_change)
         self.alignment_tool_group.get_button_group().buttons()[0].clicked.connect(self.text_ctrl.left_align)
@@ -489,10 +495,34 @@ class Moxzk(MoxzkUI):
     def clear_story_memory(self):
         self.auto_story_memory = ""
         self.summarized_story_pages.clear()
+        for state in self.image_states.values():
+            state.pop("story_facts", None)
         self.settings_page.ui.llms_page.auto_story_memory.clear()
         self.settings_page.ui.llms_page.story_memory_status.clear()
         self.context_panel.story_memory_status.clear()
         self.mark_project_dirty()
+
+    def review_previous_translations(self):
+        if self.loading.isVisible() or self._batch_active or self.task_runner_ctrl.is_processing_queue:
+            return
+        if not self.settings_page.get_llm_settings().get("auto_story_memory_enabled", False):
+            self.context_panel.story_memory_status.setText(self.tr("Enable automatic story memory before reviewing translations."))
+            return
+        if self.webtoon_mode:
+            self.image_viewer.webtoon_manager.scene_item_manager.save_all_scene_items_to_states()
+        else:
+            self.image_ctrl.save_current_image_state()
+        self.loading.setVisible(True)
+        self.context_panel.review_translations.setEnabled(False)
+
+        def finish():
+            self.loading.setVisible(False)
+            self.context_panel.review_translations.setEnabled(True)
+            self.refresh_retranslate_page_button()
+
+        self.run_threaded(self.pipeline.batch_processor.review_memory_translations,
+                          lambda _: self.mark_project_dirty(),
+                          lambda error: self.story_memory_failed.emit(str(error[1])), finish)
 
     def rebuild_project_story_memory(self):
         """Rebuild a rolling summary from saved page translations without rewriting them."""
@@ -520,11 +550,13 @@ class Moxzk(MoxzkUI):
             for path in self.image_files
         ]
         pages = [(path, lines) for path, lines in pages if lines]
-        if not pages:
-            self.context_panel.story_memory_status.setText(self.tr("No translated pages to summarize."))
+        from modules.translation.story_facts import source_lines
+        source_paths = [p for p in self.image_files if source_lines(self.image_states.get(p, {}).get('blk_list', []))]
+        if not source_paths:
+            self.context_panel.story_memory_status.setText(self.tr("No source text to summarize."))
             return
 
-        first_state = self.image_states.get(pages[0][0], {})
+        first_state = self.image_states.get(source_paths[0], {})
         source_lang = first_state.get("source_lang") or to_canonical_language_name(
             self.s_combo.currentText(), self.lang_mapping
         )
@@ -550,10 +582,16 @@ class Moxzk(MoxzkUI):
         self.retranslate_page_button.setEnabled(False)
         self.disable_hbutton_group()
         self.context_panel.story_memory_status.setText(
-            self.tr("Rebuilding memory from {count} translated pages...").format(count=len(pages))
+            self.tr("Rebuilding memory from {count} source pages...").format(count=len(source_paths))
         )
 
         def work():
+            if hasattr(translator.engine, "extract_story_facts"):
+                from modules.translation.story_facts import rebuild_checkpoints
+                return rebuild_checkpoints(
+                    translator.engine, self.image_files, self.image_states, story_notes,
+                    lambda current, total: self.story_memory_rebuild_progress.emit(current, total),
+                    lambda: bool(self.current_worker and self.current_worker.is_cancelled))
             return rebuild_story_memory(
                 translator.engine, pages, story_notes,
                 lambda current, total: self.story_memory_rebuild_progress.emit(current, total),
@@ -567,11 +605,17 @@ class Moxzk(MoxzkUI):
                 )
                 return
             memory, summarized_paths = result
+            if isinstance(summarized_paths, dict):
+                for path, state in self.image_states.items():
+                    state.pop("story_facts", None)
+                    if path in summarized_paths:
+                        state["story_facts"] = summarized_paths[path]
+                summarized_paths = set(summarized_paths)
             self.summarized_story_pages = summarized_paths
             self.auto_story_memory = memory
             self.story_memory_updated.emit(memory)
             self.context_panel.story_memory_status.setText(
-                self.tr("Memory rebuilt from {count} pages. Retranslate affected pages, then rebuild again.").format(
+                self.tr("Memory rebuilt from {count} source pages. Review earlier translations to apply later evidence.").format(
                     count=len(summarized_paths)
                 )
             )

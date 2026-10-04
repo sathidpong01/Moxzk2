@@ -1,0 +1,746 @@
+{
+  "path": "D:\\Project\\Moxzk V2\\image tester\\Midnight\\Midnight-16.jpg",
+  "sha256": "6a0fbd83b01ea41b0fd5aea7c4da5df1ac69f019ef3aca3d714fd608b214c68e",
+  "width": 777,
+  "height": 1087,
+  "blocks": [
+    {
+      "xyxy": [
+        395,
+        32,
+        432,
+        83
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          398,
+          33,
+          427,
+          79
+        ]
+      ],
+      "texts": [
+        "000"
+      ],
+      "skipped_small_texts": [],
+      "text": "000",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "vertical",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        619,
+        103,
+        719,
+        142
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        593,
+        37,
+        745,
+        212
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          626,
+          108,
+          711,
+          123
+        ],
+        [
+          628,
+          122,
+          708,
+          137
+        ]
+      ],
+      "texts": [
+        "THANKS FOR",
+        "THE TOWEL!"
+      ],
+      "skipped_small_texts": [],
+      "text": "THANKS FOR\nTHE TOWEL!",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        219,
+        139,
+        281,
+        186
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        210,
+        115,
+        289,
+        211
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          228,
+          142,
+          272,
+          157
+        ],
+        [
+          222,
+          155,
+          269,
+          170
+        ],
+        [
+          226,
+          168,
+          272,
+          183
+        ]
+      ],
+      "texts": [
+        "OH, NO",
+        "WORRIES",
+        "AT ALL."
+      ],
+      "skipped_small_texts": [],
+      "text": "OH, NO\nWORRIES\nAT ALL.",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        349,
+        122,
+        434,
+        243
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        333,
+        99,
+        453,
+        269
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          358,
+          127,
+          424,
+          143
+        ],
+        [
+          360,
+          143,
+          423,
+          159
+        ],
+        [
+          357,
+          159,
+          425,
+          175
+        ],
+        [
+          358,
+          175,
+          424,
+          191
+        ],
+        [
+          370,
+          191,
+          413,
+          207
+        ],
+        [
+          371,
+          207,
+          412,
+          223
+        ],
+        [
+          365,
+          223,
+          417,
+          239
+        ]
+      ],
+      "texts": [
+        "I'LL MAKE",
+        "SURE TO",
+        "KEEP THE",
+        "WET SIDE",
+        "INSIDE",
+        "WHILE",
+        "WIPING."
+      ],
+      "skipped_small_texts": [],
+      "text": "I'LL MAKE\nSURE TO\nKEEP THE\nWET SIDE\nINSIDE\nWHILE\nWIPING.",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        69,
+        535,
+        134,
+        609
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        57,
+        510,
+        147,
+        644
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          75,
+          539,
+          127,
+          553
+        ],
+        [
+          76,
+          552,
+          125,
+          566
+        ],
+        [
+          75,
+          565,
+          127,
+          579
+        ],
+        [
+          74,
+          578,
+          128,
+          592
+        ],
+        [
+          86,
+          591,
+          117,
+          605
+        ]
+      ],
+      "texts": [
+        "IT LOOKS",
+        "LIKE THE",
+        "RAIN HAS",
+        "STOPPED,",
+        "HUH?"
+      ],
+      "skipped_small_texts": [],
+      "text": "IT LOOKS\nLIKE THE\nRAIN HAS\nSTOPPED,\nHUH?",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        279,
+        547,
+        329,
+        576
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        273,
+        521,
+        335,
+        604
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          298,
+          550,
+          309,
+          562
+        ],
+        [
+          283,
+          561,
+          319,
+          573
+        ]
+      ],
+      "texts": [
+        "I'M",
+        "RELIEVED."
+      ],
+      "skipped_small_texts": [],
+      "text": "I'M\nRELIEVED.",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        612,
+        439,
+        688,
+        562
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          630,
+          445,
+          671,
+          461
+        ],
+        [
+          631,
+          461,
+          670,
+          477
+        ],
+        [
+          623,
+          477,
+          678,
+          493
+        ],
+        [
+          619,
+          493,
+          681,
+          509
+        ],
+        [
+          626,
+          509,
+          674,
+          526
+        ],
+        [
+          636,
+          525,
+          664,
+          541
+        ],
+        [
+          622,
+          541,
+          678,
+          557
+        ]
+      ],
+      "texts": [
+        "I SAW",
+        "SOME",
+        "PRETTY",
+        "AMAZING",
+        "STUFF,",
+        "You",
+        "KNOW ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "I SAW\nSOME\nPRETTY\nAMAZING\nSTUFF,\nYou\nKNOW ...",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        289,
+        782,
+        357,
+        840
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        262,
+        745,
+        369,
+        885
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          300,
+          788,
+          346,
+          804
+        ],
+        [
+          296,
+          804,
+          351,
+          820
+        ],
+        [
+          300,
+          820,
+          347,
+          836
+        ]
+      ],
+      "texts": [
+        "THANK",
+        "YOu SO",
+        "MUCH-"
+      ],
+      "skipped_small_texts": [],
+      "text": "THANK\nYOu SO\nMUCH-",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        628,
+        770,
+        690,
+        817
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        618,
+        744,
+        700,
+        846
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          640,
+          774,
+          679,
+          788
+        ],
+        [
+          635,
+          787,
+          684,
+          801
+        ],
+        [
+          632,
+          800,
+          683,
+          814
+        ]
+      ],
+      "texts": [
+        "SORRY",
+        "FOR THE",
+        "TROUBLE."
+      ],
+      "skipped_small_texts": [],
+      "text": "SORRY\nFOR THE\nTROUBLE.",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        539,
+        796,
+        583,
+        839
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        532,
+        780,
+        591,
+        858
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          553,
+          799,
+          570,
+          812
+        ],
+        [
+          543,
+          811,
+          574,
+          824
+        ],
+        [
+          550,
+          823,
+          571,
+          836
+        ]
+      ],
+      "texts": [
+        "NO",
+        "NOT AT",
+        "ALL."
+      ],
+      "skipped_small_texts": [],
+      "text": "NO\nNOT AT\nALL.",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        392,
+        829,
+        449,
+        913
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        383,
+        818,
+        461,
+        923
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          404,
+          832,
+          436,
+          847
+        ],
+        [
+          406,
+          845,
+          435,
+          859
+        ],
+        [
+          402,
+          858,
+          438,
+          872
+        ],
+        [
+          397,
+          871,
+          444,
+          885
+        ],
+        [
+          408,
+          884,
+          433,
+          898
+        ],
+        [
+          406,
+          897,
+          434,
+          911
+        ]
+      ],
+      "texts": [
+        "WELL.",
+        "THEN",
+        "I'LL BE",
+        "HEADING",
+        "THIS",
+        "WAY."
+      ],
+      "skipped_small_texts": [],
+      "text": "WELL.\nTHEN\nI'LL BE\nHEADING\nTHIS\nWAY.",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    }
+  ],
+  "seconds": 1.4576256000000285,
+  "detector": "RT-DETR-v2",
+  "ocr": "Windows OneOCR"
+}

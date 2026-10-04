@@ -1,0 +1,3 @@
+2026-10-04 19:13:59,977 INFO pipeline.cache_manager Translation cache manually cleared
+2026-10-04 19:14:02,068 INFO httpx HTTP Request: POST http://localhost:11434/api/show "HTTP/1.1 200 OK"
+2026-10-04 19:14:05,423 INFO httpx HTTP Request: POST http://localhost:11434/api/chat "HTTP/1.1 200 OK"

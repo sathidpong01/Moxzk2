@@ -1,48 +1,48 @@
-# Graph Report - Moxzk V2  (2026-09-24)
+# Graph Report - Moxzk V2  (2026-09-25)
 
 ## Corpus Check
-- 578 files · ~574,570 words
+- 580 files · ~575,329 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 7056 nodes · 14111 edges · 383 communities (282 shown, 64 thin omitted)
-- Extraction: 94% EXTRACTED · 6% INFERRED · 0% AMBIGUOUS · INFERRED: 819 edges (avg confidence: 0.93)
+- 7078 nodes · 14119 edges · 355 communities (266 shown, 50 thin omitted)
+- Extraction: 94% EXTRACTED · 6% INFERRED · 0% AMBIGUOUS · INFERRED: 807 edges (avg confidence: 0.93)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `e56f51e4`
+- Built from commit: `a3f64401`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - MLabel
 - .set_dayu_size
-- textblock.py
+- batch_processor.py
 - ImageSaveRenderer
 - MMenu
-- brainOCR/utils.py
-- .set_dayu_size
+- pororo/onnx_engine.py
+- TextBlock
 - SearchReplaceController
-- OCREngine
+- textblock.py
 - CacheManager
 - psd_importer.py
 - ImageStateController
-- .set_dayu_size
+- MFontComboBox
 - settings_page.py
 - psd_exporter.py
-- Config
+- pipeline_config.py
 - TextLayersController
-- line_tab_widget.py
+- MLineTabWidget
 - LazyImageLoader
 - LazyWebtoonManager
-- MPopup
-- ListViewImageLoader
+- ProjectSession
+- controllers/image.py
 - ScrollableMenuBase
 - ProjectEncoder
 - Moxzk
-- gpu_runtime.py
+- _GpuRuntimeWorker
 - ppocr/engine.py
-- .create_engine
+- Translator
 - TranslationContextPanel
 - TextController
 - text_lines.py
@@ -52,55 +52,55 @@
 - WebtoonLayoutManager
 - MExpandingTextEdit
 - StartupHomeScreen
-- WorkspaceMixin
+- MToolButtonGroup
 - TextItemManager
-- .redistribute_existing_text_items
+- ManualWorkflowController
 - OllamaConfig
 - InpaintingHandler
 - ._refresh_home_screen
-- OCRProcessor
-- .handle_image_deletion
-- ProjectSession
+- language_utils.py
+- dayu_widgets/utils.py
+- PageState
 - ImageViewer
-- MDragFileButton
+- MPushButton
 - SceneItemManager
-- drawing_manager.py
+- StrokeData
 - WebtoonController
 - ReplaceDetectedBlocksCommand
 - project_state_v2.py
 - ShortcutController
 - InteractionManager
-- ManualWorkflowController
+- PipelineEngine
 - archives.py
 - EventHandler
-- .set_dayu_size
-- BoxesChangeCommand
+- projects.py
+- RectCommandBase
 - SettingsPage
 - mask.py
 - .rebuild_project_story_memory
 - TextWrapper
-- dayu_widgets/__init__.py
+- cursor_mixin
 - .start_export_as
 - transforms.py
 - PororoTaskBase
-- ClientCatalog
-- core.py
+- LocalFirstModeTests
+- _line_axis_box
 - BatchReportController
 - RectangleManager
 - MDBPathButtons
-- download.py
-- MemLogger
+- ModelDownloader
+- MDrawer
 - MBadge
 - RectItemController
-- .initialize
+- controller.py
 - DrawingManager
 - CoordinateConverter
 - MAlert
-- emotion_fonts.py
+- FontSettingsIntegrationTests
 - Issue tracker: GitHub
 - ImageSlicer
 - download_utils.py
-- content.py
+- MToast
 - MSectionItem
 - Issue tracker: GitHub
 - CustomTitleBar
@@ -114,22 +114,22 @@
 - model.py
 - ToolStateMixin
 - analysis.py
-- TestPageListDiagnose
-- DBPostProcessor
-- MAvatar
+- core.py
+- RepairBrushTests
+- dayu_widgets/__init__.py
 - PororoOcr
-- ._load_single_page
+- require_photoshopapi
 - MFlowLayout
 - PageListView
-- MDivider
-- _MacCtrlButton
+- ClickMeta
+- _CtrlButton
 - _ProjectDetailsPopup
 - scoring.py
-- MFontComboBox
+- ShortcutsPage
 - Triage
-- controllers/search_replace.py
+- download_url_to_file
 - agent/skills/teach/SKILL.md
-- OCRReviewController
+- MLoadingWrapper
 - VerticalTextDocumentLayout
 - TextBlockManager
 - LlmsPage
@@ -144,13 +144,13 @@
 - BlockLayoutNode
 - BrushStrokeManager
 - SplashScreen
-- .refresh_retranslate_page_button
+- Messages
 - MangaOCRMobileONNX
-- RTDetrV2Detection
+- .get_credentials
 - Process
-- LayoutState
+- .calculate_layout
 - SetImageCommand
-- ._layout_title_chip
+- ClientCatalog
 - What You Must Do When Invoked
 - imkit/__init__.py
 - utils/geometry.py
@@ -160,14 +160,14 @@
 - ExportChaptersDialog
 - skew.py
 - PororoOcrFactory
-- PathCommandBase
+- drawing_manager.py
 - FontMetricsCache
 - Codebase Design
 - RetranslateBlocksCommand
-- window.py
+- NavRailMixin
 - MFieldMixin
 - During the session
-- BrushStrokeCommand
+- .__init__
 - recognition.py
 - main
 - During the session
@@ -175,43 +175,41 @@
 - CharacterStyle
 - .claude/skills/wizard/template.sh
 - MCarousel
-- .set_dayu_type
+- BrushStrokeCommand
 - .initialize
 - device.py
 - _wrap_thai_text_greedily
 - MProgressCircle
-- EdgeResizer
-- .image_data
+- _edges_at
+- draw_text
 - ImageLoadWorker
 - HTML Report Format
 - agent/skills/wizard/template.sh
 - vertical_layout.py
-- MSwitch
+- title_bar.py
 - project_state.py
 - Moxzk
-- image_utils.py
+- test_hold_space_pan.py
 - LoadingWorker
 - _FakeRenderer
 - Ask Matt
 - PatchInsertCommand
 - MForm
-- _RecentRow
+- TextEditCommand
 - Ask Matt
 - _crop_with_minimum
 - Diagnosing Bugs
-- MBreadcrumb
+- ._perform_translation
 - QPointF
 - moxzk.py
 - Diagnosing Bugs
-- ._hide_active_page_skip_error
-- OllamaTranslationTests
-- .load_image
-- PatchManager
-- ._polish_icon
-- _line_axis_box
+- OllamaTranslation
+- control_temp
+- .on_batch_process_finished
+- horizontal.py
 - Steps
-- ._queue_image_load
-- .from_text_item
+- QMouseEvent
+- ndarray
 - CustomTokenizer
 - adjust_contrast_brightness
 - Test-Driven Development
@@ -219,7 +217,7 @@
 - Process
 - agent/skills/writing-for-agents/SKILL.md
 - ThaiQtTranslationTests
-- .__init__
+- QPixmap
 - Steps
 - Test-Driven Development
 - Process
@@ -230,13 +228,13 @@
 - RawDataset
 - typings.py
 - PageListItemDelegate
-- TextLayersPanel
-- .replace_all
+- WorkspaceMixin
+- QRectF
 - Steps
 - _monotone_chain
 - .claude/skills/wayfinder/SKILL.md
 - .__init__
-- TranslationConfig
+- build_request_context
 - MDockWidget
 - MProgressBar
 - Migrate to Shoehorn
@@ -257,32 +255,26 @@
 - Process
 - <Questionnaire title>
 - agent/skills/writing-shape/SKILL.md
-- TextBlock
+- translation/base.py
 - .autosave_project
 - file_handler.py
-- .set_dayu_size
+- setter
 - Process
 - <Questionnaire title>
 - .claude/skills/writing-shape/SKILL.md
-- automatic_fonts_enabled
-- MangaOCRONNX
 - Process
 - .max_loaded_pages
-- _CtrlButton
 - MComboBox
 - .test_delegate_paint_avoids_repeated_rescaling
 - Process
 - Sections
 - agent/skills/writing-beats/SKILL.md
 - graphify reference: query, path, explain
-- .paint
 - Sections
 - .claude/skills/writing-beats/SKILL.md
 - .__init__
 - agent/skills/loop-me/SKILL.md
 - Reference
-- QCursor
-- MComboBoxSearchMixin
 - .claude/skills/loop-me/SKILL.md
 - Reference
 - Q: ฉันเปลี่ยนชื่อโปรเจคเดิมเป็นชื่อ Moxzk แล้ว ไม่แน่ใจว่าทำหมดแล้วหรือยัง
@@ -307,8 +299,6 @@
 - graphify reference: add a URL and watch a folder
 - graphify reference: commit hook and native CLAUDE.md integration
 - graphify reference: incremental update and cluster-only
-- ._update_visible_items
-- MicrosoftTranslation
 - GLOSSARY.md Format
 - .claude/skills/writing-fragments/SKILL.md
 - graphify reference: GitHub clone and cross-repo merge
@@ -321,52 +311,32 @@
 - workflows/graphify.md
 - .claude/skills/implement-spec/SKILL.md
 - .claude/skills/pr/CREDITS.md
-- .enterEvent
-- AddManualTextCommand
-- .redistribute_existing_rectangles
 - OllamaToolbarTests
-- .showPopup
 - _ProjectChip
 - test_emotion_fonts.py
 - MangaOcr
 - OnnxProviderTests
-- YandexTranslation
 - webtoon_manager.py
 - .loading
 - ._guarded_thread_load_images
-- extract_foreground_color
-- .setView
-- MSplitter
-- .process_image
-- ._perform_translation
-- ReorderTextLayersCommand
-- ._get_plain_text
 - BeamState
-- resize
 - .initialize
-- dayu_widgets/utils.py
+- MLineEdit
 - TranslationFactory
-- .__init__
+- window.py
 - .initialize
 - .initialize
-- ._perform_translation
 - .initialize
 - resolve_save_as_ext
-- _decode_ipc_messages
-- .clear
-- .setText
-- .__init__
-- ReplaceBlocksCommand
-- .webtoon_mode
 - add_settings
-- test_accept_ollama_reading_updates_source_with_undo_and_translates_only_changed
+- test_ollama_ocr_review.py
 - generate_color
 
 ## God Nodes (most connected - your core abstractions)
 1. `TextBlock` - 236 edges
 2. `Moxzk` - 144 edges
 3. `MLabel` - 109 edges
-4. `TextBlockItem` - 99 edges
+4. `TextBlockItem` - 93 edges
 5. `ProjectController` - 92 edges
 6. `MToolButton` - 83 edges
 7. `ImageViewer` - 72 edges
@@ -375,140 +345,144 @@
 10. `ProjectSession` - 57 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `BatchReportController` --uses--> `Moxzk`  [INFERRED]
-  app/controllers/batch_report.py → controller.py
-- `ImageStateController` --uses--> `Moxzk`  [INFERRED]
-  app/controllers/image.py → controller.py
-- `test_load_image_with_incomplete_old_history_metadata()` --uses--> `ImageStateController`  [INFERRED]
-  tests/test_image_navigation_cache.py → app/controllers/image.py
-- `test_navigation_tolerates_stale_loaded_image_entry()` --uses--> `ImageStateController`  [INFERRED]
-  tests/test_image_navigation_cache.py → app/controllers/image.py
-- `TestPageListDiagnose` --uses--> `ImageStateController`  [INFERRED]
-  tests/test_page_list_diagnose.py → app/controllers/image.py
+- `Moxzk` --uses--> `ShortcutController`  [INFERRED]
+  controller.py → app/controllers/shortcuts.py
+- `LayoutWarningTests` --uses--> `ImageViewer`  [INFERRED]
+  tests/test_layout_warning.py → app/ui/canvas/image_viewer.py
+- `FontSettingsIntegrationTests` --uses--> `ToolStateMixin`  [INFERRED]
+  tests/test_font_settings_integration.py → app/ui/main_window/tools.py
+- `test_space_pan_works_after_clicking_a_tool_button_without_stealing_text_input()` --calls--> `Moxzk`  [EXTRACTED]
+  tests/test_hold_space_pan.py → controller.py
+- `LocalFirstModeTests` --uses--> `SettingsPageUI`  [INFERRED]
+  tests/test_local_first_mode.py → app/ui/settings/settings_ui.py
 
 ## Import Cycles
 - 3-file cycle: `app/ui/canvas/drawing_manager.py -> app/ui/commands/base.py -> app/ui/canvas/image_viewer.py -> app/ui/canvas/drawing_manager.py`
 - 3-file cycle: `controller.py -> pipeline/main_pipeline.py -> pipeline/batch_processor.py -> controller.py`
 - 3-file cycle: `controller.py -> pipeline/main_pipeline.py -> pipeline/translation_handler.py -> controller.py`
-- 3-file cycle: `app/ui/dayu_widgets/__init__.py -> app/ui/dayu_widgets/alert.py -> app/ui/dayu_widgets/tool_button.py -> app/ui/dayu_widgets/__init__.py`
-- 3-file cycle: `app/ui/dayu_widgets/__init__.py -> app/ui/dayu_widgets/browser.py -> app/ui/dayu_widgets/tool_button.py -> app/ui/dayu_widgets/__init__.py`
-- 3-file cycle: `app/ui/dayu_widgets/__init__.py -> app/ui/dayu_widgets/button_group.py -> app/ui/dayu_widgets/tool_button.py -> app/ui/dayu_widgets/__init__.py`
-- 3-file cycle: `app/ui/dayu_widgets/__init__.py -> app/ui/dayu_widgets/card.py -> app/ui/dayu_widgets/tool_button.py -> app/ui/dayu_widgets/__init__.py`
-- 3-file cycle: `app/ui/dayu_widgets/__init__.py -> app/ui/dayu_widgets/collapse.py -> app/ui/dayu_widgets/tool_button.py -> app/ui/dayu_widgets/__init__.py`
-- 3-file cycle: `app/ui/dayu_widgets/__init__.py -> app/ui/dayu_widgets/breadcrumb.py -> app/ui/dayu_widgets/tool_button.py -> app/ui/dayu_widgets/__init__.py`
-- 3-file cycle: `app/ui/dayu_widgets/__init__.py -> app/ui/dayu_widgets/item_view_full_set.py -> app/ui/dayu_widgets/tool_button.py -> app/ui/dayu_widgets/__init__.py`
-- 3-file cycle: `app/ui/dayu_widgets/__init__.py -> app/ui/dayu_widgets/item_view_set.py -> app/ui/dayu_widgets/tool_button.py -> app/ui/dayu_widgets/__init__.py`
-- 3-file cycle: `app/ui/dayu_widgets/__init__.py -> app/ui/dayu_widgets/item_view_full_set.py -> app/ui/dayu_widgets/page.py -> app/ui/dayu_widgets/__init__.py`
-- 3-file cycle: `app/ui/dayu_widgets/__init__.py -> app/ui/dayu_widgets/button_group.py -> app/ui/dayu_widgets/menu.py -> app/ui/dayu_widgets/__init__.py`
-- 3-file cycle: `app/ui/dayu_widgets/__init__.py -> app/ui/dayu_widgets/item_view_full_set.py -> app/ui/dayu_widgets/line_edit.py -> app/ui/dayu_widgets/__init__.py`
-- 3-file cycle: `app/ui/dayu_widgets/__init__.py -> app/ui/dayu_widgets/item_view_set.py -> app/ui/dayu_widgets/line_edit.py -> app/ui/dayu_widgets/__init__.py`
-- 3-file cycle: `app/ui/dayu_widgets/__init__.py -> app/ui/dayu_widgets/combo_box.py -> app/ui/dayu_widgets/completer.py -> app/ui/dayu_widgets/__init__.py`
-- 3-file cycle: `app/ui/dayu_widgets/__init__.py -> app/ui/dayu_widgets/item_model.py -> app/ui/dayu_widgets/utils.py -> app/ui/dayu_widgets/__init__.py`
 - 3-file cycle: `app/ui/dayu_widgets/__init__.py -> app/ui/dayu_widgets/alert.py -> app/ui/dayu_widgets/qt/__init__.py -> app/ui/dayu_widgets/__init__.py`
 - 3-file cycle: `app/ui/dayu_widgets/__init__.py -> app/ui/dayu_widgets/avatar.py -> app/ui/dayu_widgets/qt/__init__.py -> app/ui/dayu_widgets/__init__.py`
 - 3-file cycle: `app/ui/dayu_widgets/__init__.py -> app/ui/dayu_widgets/button_group.py -> app/ui/dayu_widgets/qt/__init__.py -> app/ui/dayu_widgets/__init__.py`
+- 3-file cycle: `app/ui/dayu_widgets/__init__.py -> app/ui/dayu_widgets/collapse.py -> app/ui/dayu_widgets/qt/__init__.py -> app/ui/dayu_widgets/__init__.py`
+- 3-file cycle: `app/ui/dayu_widgets/__init__.py -> app/ui/dayu_widgets/browser.py -> app/ui/dayu_widgets/push_button.py -> app/ui/dayu_widgets/__init__.py`
+- 3-file cycle: `app/ui/dayu_widgets/__init__.py -> app/ui/dayu_widgets/browser.py -> app/ui/dayu_widgets/tool_button.py -> app/ui/dayu_widgets/__init__.py`
+- 3-file cycle: `app/ui/dayu_widgets/__init__.py -> app/ui/dayu_widgets/divider.py -> app/ui/dayu_widgets/label.py -> app/ui/dayu_widgets/__init__.py`
+- 3-file cycle: `app/ui/dayu_widgets/__init__.py -> app/ui/dayu_widgets/alert.py -> app/ui/dayu_widgets/tool_button.py -> app/ui/dayu_widgets/__init__.py`
+- 3-file cycle: `app/ui/dayu_widgets/__init__.py -> app/ui/dayu_widgets/item_view_full_set.py -> app/ui/dayu_widgets/tool_button.py -> app/ui/dayu_widgets/__init__.py`
+- 3-file cycle: `app/ui/dayu_widgets/__init__.py -> app/ui/dayu_widgets/item_view_set.py -> app/ui/dayu_widgets/tool_button.py -> app/ui/dayu_widgets/__init__.py`
+- 3-file cycle: `app/ui/dayu_widgets/__init__.py -> app/ui/dayu_widgets/breadcrumb.py -> app/ui/dayu_widgets/tool_button.py -> app/ui/dayu_widgets/__init__.py`
+- 3-file cycle: `app/ui/dayu_widgets/__init__.py -> app/ui/dayu_widgets/button_group.py -> app/ui/dayu_widgets/tool_button.py -> app/ui/dayu_widgets/__init__.py`
+- 3-file cycle: `app/ui/dayu_widgets/__init__.py -> app/ui/dayu_widgets/card.py -> app/ui/dayu_widgets/tool_button.py -> app/ui/dayu_widgets/__init__.py`
+- 3-file cycle: `app/ui/dayu_widgets/__init__.py -> app/ui/dayu_widgets/collapse.py -> app/ui/dayu_widgets/tool_button.py -> app/ui/dayu_widgets/__init__.py`
+- 3-file cycle: `app/ui/dayu_widgets/__init__.py -> app/ui/dayu_widgets/item_view_full_set.py -> app/ui/dayu_widgets/page.py -> app/ui/dayu_widgets/__init__.py`
+- 3-file cycle: `app/ui/dayu_widgets/__init__.py -> app/ui/dayu_widgets/combo_box.py -> app/ui/dayu_widgets/completer.py -> app/ui/dayu_widgets/__init__.py`
+- 3-file cycle: `app/ui/dayu_widgets/__init__.py -> app/ui/dayu_widgets/collapse.py -> app/ui/dayu_widgets/label.py -> app/ui/dayu_widgets/__init__.py`
 
-## Communities (383 total, 64 thin omitted)
+## Communities (355 total, 50 thin omitted)
 
 ### Community 0 - "MLabel"
 Cohesion: 0.03
-Nodes (56): MCheckBox, MCheckBox just use stylesheet and set cursor shape when hover. No more extend., MLabel, Set MLabel border style., Set MLabel elide mode. Only accepted…, Overridden base method to set the text on the label :param text: The text to…, :param href: The href attr of a tag :param text: The a tag text content, Update the elided text on the label (+48 more)
+Nodes (33): MBreadcrumb, MBreadcrumb A breadcrumb displays the current location within a hierarchy. It…, Set the whole breadcrumb items. It will clear the old widgets., MColorChart, MColorPaletteDialog, Slot, Set the divider's text. When text is empty, hide the text_label and right_frame…, MLabel (+25 more)
 
 ### Community 1 - ".set_dayu_size"
 Cohesion: 0.03
-Nodes (37): MDateEdit, MDateTimeEdit, MTimeEdit, Set MDoubleSpinBox to huge size, Set MDoubleSpinBox to large size, Set MDoubleSpinBox to medium, Set MDoubleSpinBox to small size, Set MDoubleSpinBox to tiny size (+29 more)
+Nodes (55): MClickBrowserFileToolButton, A Clickable tool button to browser files, Get browser's format filters :return: list, Set browser file format filters :param value: :return: None, Get last browser file path :return: str, Set browser file start path :param value: str :return: None, Get browser can select multiple file or not :return: bool, Set browser can select multiple file or not :param value: bool :return: None (+47 more)
 
-### Community 2 - "textblock.py"
-Cohesion: 0.04
-Nodes (72): Text layer ordering and manual text creation for the editor., on_format_finished(), set_new_text(), On-demand Ollama OCR review for the current editor page., render_selected_pages(), ensure_path_materialized(), GenericWorker, QObject (+64 more)
+### Community 2 - "batch_processor.py"
+Cohesion: 0.09
+Nodes (43): detect_selected_pages(), on_format_finished(), set_new_text(), render_selected_pages(), OutlineInfo, BBox, Detector for finding text blocks in images., TextBlockDetector (+35 more)
 
 ### Community 3 - "ImageSaveRenderer"
-Cohesion: 0.06
-Nodes (15): ImageSaveRenderer, ndarray, QImage, Add text items from spanning blocks that should appear on this page. This…, Return an RGBA repair layer for layered export, leaving masks transparent., Apply inpainting patches to the image., render_repair_overlay(), _repair_pen() (+7 more)
+Cohesion: 0.10
+Nodes (13): Collect PSD page data from the captured viewer state., export_psd_pages(), PsdPageData, ImageSaveRenderer, ndarray, QImage, Add text items from spanning blocks that should appear on this page. This…, Return an RGBA repair layer for layered export, leaving masks transparent. (+5 more)
 
 ### Community 4 - "MMenu"
 Cohesion: 0.07
-Nodes (8): MHeaderView, Slot, MOptionDelegate, Slot, set_header_list(), slot_context_menu(), MMenu, SearchableMenuBase
+Nodes (11): MHeaderView, Slot, MOptionDelegate, Slot, set_header_list(), slot_context_menu(), MMenu, MPage (+3 more)
 
-### Community 5 - "brainOCR/utils.py"
+### Community 5 - "pororo/onnx_engine.py"
 Cohesion: 0.04
-Nodes (61): _crop_line_grey(), _resize(), ndarray, ndarray, object, This code is primarily based on the following:…, Read text in the image :return: result (list): bounding box, text and confident…, Detect text in the image and then recognize it. :param image: file path or… (+53 more)
+Nodes (61): _crop_line_grey(), PororoOCREngineONNX, ndarray, Runs Pororo OCR fully with ONNXRuntime., ndarray, object, This code is primarily based on the following:…, Read text in the image :return: result (list): bounding box, text and confident… (+53 more)
 
-### Community 6 - ".set_dayu_size"
-Cohesion: 0.17
-Nodes (6): Set MToolButton to huge size, Set MToolButton to large size, Set MToolButton to medium size, Set MToolButton to small size, Set MToolButton to tiny size, Set the tool button size. :param value: integer :return: None
+### Community 6 - "TextBlock"
+Cohesion: 0.06
+Nodes (32): find_text_block_for_rendered_item(), Match a rendered item to its OCR block after layout repositioning., ndarray, Set source language code for all text blocks. Args: blk_list: List of TextBlock…, ndarray, Any, Immutable typed domain configuration for translation engines and services. Zero…, Immutable data contract for a translation task. (+24 more)
 
 ### Community 7 - "SearchReplaceController"
-Cohesion: 0.20
-Nodes (3): Refresh search results after undo/redo without jumping/focusing., SearchMatch, SearchReplaceController
+Cohesion: 0.05
+Nodes (41): OCRReviewController, done(), failed(), work(), done(), _apply_preserve_case(), _apply_replacements_to_html(), _apply_text_delta_to_document() (+33 more)
 
-### Community 8 - "OCREngine"
+### Community 8 - "textblock.py"
 Cohesion: 0.04
-Nodes (51): OCREngine, ABC, Abstract base class for all OCR engines. Each OCR implementation should inherit…, Initialize the OCR engine with necessary parameters. Args: **kwargs: Engine-…, Set source language code for all text blocks. Args: blk_list: List of TextBlock…, OCRFactory, Create a new OCR engine instance based on model and language., Factory for creating appropriate OCR engines based on settings. (+43 more)
+Nodes (52): is_mostly_contained(), Check if inner_box is mostly contained within outer_box. Args: outer_box: The…, OCREngine, ABC, ndarray, Abstract base class for all OCR engines. Each OCR implementation should inherit…, Process an image with OCR and update text blocks with recognized text. Args:…, Initialize the OCR engine with necessary parameters. Args: **kwargs: Engine-… (+44 more)
 
 ### Community 9 - "CacheManager"
 Cohesion: 0.02
-Nodes (76): BatchProcessor, Handles batch processing of comic translation., Wrapper around main_page.progress_update.emit that logs a human-readable stage., BlockDetectionHandler, Handles text block detection and coordinate loading., CacheManager, Manages OCR and translation caching for the pipeline., Find a matching block ID in translation cache, allowing for small coordinate… (+68 more)
+Nodes (53): BatchProcessor, Handles batch processing of comic translation., Wrapper around main_page.progress_update.emit that logs a human-readable stage., BlockDetectionHandler, Handles text block detection and coordinate loading., CacheManager, Manages OCR and translation caching for the pipeline., Find a matching block ID in translation cache, allowing for small coordinate… (+45 more)
 
 ### Community 10 - "psd_importer.py"
-Cohesion: 0.07
-Nodes (85): _alignment_from_justification(), _append_unique(), _argb_to_qcolor(), _as_float(), _blend_image_layer(), _bool_or_default(), _box_size(), _build_html_from_runs() (+77 more)
+Cohesion: 0.09
+Nodes (73): _alignment_from_justification(), _append_unique(), _argb_to_qcolor(), _as_float(), _blend_image_layer(), _bool_or_default(), _box_size(), _build_html_from_runs() (+65 more)
 
 ### Community 11 - "ImageStateController"
-Cohesion: 0.15
-Nodes (5): ImageStateController, Refresh the currently visible page when batch render state is finalized. This…, test_load_image_with_incomplete_old_history_metadata(), test_navigation_tolerates_stale_loaded_image_entry(), test_text_layers_can_open_evicted_page()
+Cohesion: 0.07
+Nodes (15): ImageStateController, _bg_load(), _on_result(), on_files_prepared(), Clean up resources, including the lazy loader., Apply page-skip popup policy for webtoon navigation. explicit_navigation=True…, Remove list rows in place to avoid rebuilding the entire sidebar., Load a selected image asynchronously without entering the batch queue. This… (+7 more)
 
-### Community 12 - ".set_dayu_size"
-Cohesion: 0.09
-Nodes (11): Set MComboBox to huge size, Set MComboBox to large size, Set MComboBox to medium, Set MComboBox to small size, Set MComboBox to tiny size, Set the avatar size. :param value: integer :return: None, Set MComboBox to huge size, Set MComboBox to large size (+3 more)
+### Community 12 - "MFontComboBox"
+Cohesion: 0.06
+Nodes (18): MFontComboBox, Override setView to flag _has_custom_view variable., Override default showPopup. When set custom menu, show the menu instead., Set MComboBox to huge size, Set MComboBox to large size, Set MComboBox to medium, Set MComboBox to small size, Set MComboBox to tiny size (+10 more)
 
 ### Community 13 - "settings_page.py"
-Cohesion: 0.18
-Nodes (13): active_runtime_dir(), discover_snipping_tool(), _has_runtime(), install_from_snipping_tool(), installed_version(), Path, runtime_root(), Restart the application. Works for both running as script and compiled… (+5 more)
+Cohesion: 0.19
+Nodes (17): active_runtime_dir(), discover_snipping_tool(), _has_runtime(), install_from_snipping_tool(), installed_version(), Path, runtime_root(), install_nvidia_runtime() (+9 more)
 
 ### Community 14 - "psd_exporter.py"
-Cohesion: 0.09
-Nodes (53): Collect PSD page data from the captured viewer state., _apply_default_text_style(), _apply_editor_style(), _apply_paragraph_justification(), _apply_paragraph_styles(), _apply_style_runs(), _apply_text_direction(), _apply_text_rotation() (+45 more)
+Cohesion: 0.08
+Nodes (57): _apply_default_text_style(), _apply_editor_style(), _apply_paragraph_justification(), _apply_paragraph_styles(), _apply_style_runs(), _apply_text_direction(), _apply_text_rotation(), _build_patch_layer() (+49 more)
 
-### Community 15 - "Config"
+### Community 15 - "pipeline_config.py"
 Cohesion: 0.06
-Nodes (44): AOT, _make_aot_session_options(), Input image and output image have same size image: [H, W, C] RGB mask: [H, W]…, resize_keep_aspect(), DiffusionInpaintModel, InpaintModel, Args: image: [H, W, C] RGB mask: [H, W, 1] box: [left,top,right,bottom]…, Args: image: [H, W, C] RGB mask: [H, W, 1] box: [left,top,right,bottom]… (+36 more)
+Nodes (43): AOT, _make_aot_session_options(), Input image and output image have same size image: [H, W, C] RGB mask: [H, W]…, resize_keep_aspect(), DiffusionInpaintModel, InpaintModel, Args: image: [H, W, C] RGB mask: [H, W, 1] box: [left,top,right,bottom]…, Args: image: [H, W, C] RGB mask: [H, W, 1] box: [left,top,right,bottom]… (+35 more)
 
-### Community 17 - "line_tab_widget.py"
+### Community 16 - "TextLayersController"
+Cohesion: 0.11
+Nodes (6): AddManualTextCommand, ReorderTextLayersCommand, TextLayersController, Create TextItemProperties from an existing TextBlockItem, Unload text items for a specific page., Save TextBlockItem properties using the centralized TextItemProperties
+
+### Community 17 - "MLineTabWidget"
 Cohesion: 0.07
 Nodes (16): MLineTabWidget, MUnderlineButton, MUnderlineButtonGroup, Add the widget to line tab's right position., Insert the widget to line tab's left position., Get the line tab size. :return: integer, Set the line tab size. :param value: integer :return: None, MUnderlineButtonGroup (+8 more)
 
 ### Community 18 - "LazyImageLoader"
-Cohesion: 0.06
-Nodes (26): LazyImageLoader, ndarray, Queue a page for loading., Memory-efficient image loader with lazy loading capabilities. This class is the…, Update which pages should be loaded based on current viewport., Unload a specific page from memory., Set the load timer interval., Get the current load timer interval. (+18 more)
+Cohesion: 0.05
+Nodes (31): LazyImageLoader, ndarray, Queue a page for loading., Process the loading queue (one page at a time to keep UI responsive)., Memory-efficient image loader with lazy loading capabilities. This class is the…, Load a single page's image and content., Adjust positions of subsequent loaded items after layout change., Adjust positions of all scene items on pages after the changed page. (+23 more)
 
 ### Community 19 - "LazyWebtoonManager"
-Cohesion: 0.04
-Nodes (30): LazyWebtoonManager, QGraphicsPixmapItem, QPointF, Handle scroll events to trigger lazy loading., Update which pages should be loaded based on current viewport., Check if webtoon mode is active., Scroll to a specific page, loading it if necessary., Check if a click occurred on a new page and update current page. (+22 more)
+Cohesion: 0.03
+Nodes (35): LazyWebtoonManager, ndarray, QGraphicsPixmapItem, QPointF, Handle scroll events to trigger lazy loading., Update which pages should be loaded based on current viewport., Check if webtoon mode is active., Scroll to a specific page, loading it if necessary. (+27 more)
 
-### Community 21 - "ListViewImageLoader"
-Cohesion: 0.14
-Nodes (9): ListViewImageLoader, Set the file paths for lazy loading., Clear all loaded images and reset state., Remap loader state after rows have been removed from the list., Handle scroll events with debouncing., Schedule a fast update of visible items., Shutdown the loader and clean up resources., Lazy image loader for QListWidget that loads thumbnails only when visible. (+1 more)
+### Community 20 - "ProjectSession"
+Cohesion: 0.07
+Nodes (26): ProjectSession, Any, ndarray, Clear all pages and project data from session., Add a new page to the project., Add an already-constructed PageState without marking dirty (used during project…, Remove a page from the project., Reorder pages according to a list of page_ids or file_paths. (+18 more)
+
+### Community 21 - "controllers/image.py"
+Cohesion: 0.07
+Nodes (19): ListViewImageLoader, QImage, QPixmap, Set the file paths for lazy loading., Clear all loaded images and reset state., Remap loader state after rows have been removed from the list., Handle scroll events with debouncing., Schedule a fast update of visible items. (+11 more)
 
 ### Community 22 - "ScrollableMenuBase"
-Cohesion: 0.19
-Nodes (3): https://www.pythonfixing.com/2021/10/fixed-how-to-have-scrollable-context.html, ScrollableMenuBase, ensureVisible()
+Cohesion: 0.08
+Nodes (5): https://www.pythonfixing.com/2021/10/fixed-how-to-have-scrollable-context.html, ScrollableMenuBase, ensureVisible(), SearchableMenuBase, MPopup
 
 ### Community 24 - "Moxzk"
 Cohesion: 0.05
 Nodes (4): Moxzk, ndarray, Persist removal of one entry from the recent list., Persist clearing of the entire recent list.
 
-### Community 25 - "gpu_runtime.py"
-Cohesion: 0.16
-Nodes (14): _GpuRuntimeWorker, Event, _cuda_device_available(), Check for an actual NVIDIA device, not just CUDA DLLs in the wheel., Return providers whose native runtime dependencies can actually load. ONNX…, _usable_onnx_providers(), install_nvidia_runtime(), installed_runtime_dir() (+6 more)
-
 ### Community 26 - "ppocr/engine.py"
-Cohesion: 0.11
-Nodes (25): _crop_line(), _is_japanese_source_lang(), _line_axis_box(), _make_ppocr_session_options(), PPOCRv5Engine, Any, ndarray, Lightweight PP-OCRv5 ONNX pipeline (det + rec). (+17 more)
+Cohesion: 0.08
+Nodes (29): _crop_line(), _is_japanese_source_lang(), _line_axis_box(), _make_ppocr_session_options(), PPOCRv5Engine, Any, ndarray, Lightweight PP-OCRv5 ONNX pipeline (det + rec). (+21 more)
 
-### Community 27 - ".create_engine"
-Cohesion: 0.10
-Nodes (9): Any, Build a cache key for all translation engines. - Always includes per-translator…, Create or retrieve an appropriate translation engine based on settings. Args:…, Create or retrieve engine directly from a TranslationConfig., Get the appropriate engine class based on translator key., Initialize translator with settings and languages. Args: main_page: Main…, Map localized translator names to standard keys. Args: localized_translator:…, Get English language name from localized language name. Args: main_page: Main… (+1 more)
+### Community 27 - "Translator"
+Cohesion: 0.06
+Nodes (29): On-demand Ollama OCR review for the current editor page., Main translator class that orchestrates the translation process. Supports…, Initialize translator with settings and languages. Args: main_page: Main…, Map localized translator names to standard keys. Args: localized_translator:…, Get English language name from localized language name. Args: main_page: Main…, Translator, Perform OCR on the visible area in webtoon mode., Perform segmentation on the visible area in webtoon mode. (+21 more)
 
 ### Community 28 - "TranslationContextPanel"
 Cohesion: 0.16
@@ -516,23 +490,23 @@ Nodes (5): Quick access to the project's translation context from the page sideb
 
 ### Community 29 - "TextController"
 Cohesion: 0.07
-Nodes (9): ndarray, TextController, choose_font(), reset(), QUndoCommand, TextEditCommand, QUndoCommand, TextFormatCommand (+1 more)
+Nodes (7): ndarray, TextController, choose_font(), reset(), QUndoCommand, TextFormatCommand, prepare_font()
 
 ### Community 30 - "text_lines.py"
 Cohesion: 0.08
 Nodes (43): infer_orientation(), infer_reading_order(), infer_text_direction(), _orientation_votes(), _prepare_items(), ndarray, Vote based on median aspect ratio of text boxes or polygons., Prepare centers, median sizes, and canonical bboxes/polys from either bboxes or… (+35 more)
 
 ### Community 31 - "WebtoonBatchProcessor"
-Cohesion: 0.05
-Nodes (31): Show an error message, Messages, Return the localized error string for a given HTTP status code. Thread-safe —…, Show a user-friendly error for 5xx server issues. Args: parent: parent widget…, Show a user-friendly error for network/connectivity issues., Build the standardized content-flagged error text., Show a friendly error when content is blocked by safety filters., Show an error message when Custom is selected without proper configuration.… (+23 more)
+Cohesion: 0.07
+Nodes (14): Convert a localized UI language label to its stable English identifier., to_canonical_language_name(), Represents a virtual subdivision of a physical webtoon page., VirtualPage, ChunkMixin, Exception, ndarray, FlowMixin (+6 more)
 
 ### Community 32 - "MoveableRectItem"
-Cohesion: 0.14
-Nodes (6): Checks if a scene position is within the item's rotation ring., Checks if a scene position is within the item's resize area., MoveableRectItem, QObject, QPointF, RectSignals
+Cohesion: 0.17
+Nodes (6): MoveableRectItem, QObject, QPointF, RectSignals, Rectangle Manager for Webtoon Scene Items Handles rectangle management with…, ClearRectsCommand
 
 ### Community 33 - "TextBlockItem"
-Cohesion: 0.08
-Nodes (4): QPointF, Update the selection outlines when text changes, Show an editor-only marker when automatic fitting could not fit text., TextBlockItem
+Cohesion: 0.07
+Nodes (9): QPainter, QPointF, QWidget, Update the selection outlines when text changes, Show an editor-only marker when automatic fitting could not fit text., TextBlockItem, QCursor, QStyleOptionGraphicsItem (+1 more)
 
 ### Community 34 - "WebtoonLayoutManager"
 Cohesion: 0.06
@@ -543,84 +517,84 @@ Cohesion: 0.07
 Nodes (19): MExpandingTextEdit, QSize, Handle Enter key to emit returnPressed signal., Return the plain text content (QLineEdit compatibility)., Set the plain text content (QLineEdit compatibility)., Clear the text content., Set placeholder text (QLineEdit compatibility)., Get placeholder text. (+11 more)
 
 ### Community 36 - "StartupHomeScreen"
-Cohesion: 0.16
-Nodes (5): QDropEvent, Rebuild rows from [{path, mtime}, …] list (newest modified first)., Emit via sig so controller can clear state & show home., StartupHomeScreen, QDragEnterEvent
+Cohesion: 0.08
+Nodes (8): _NewCard, _PillButton, QDropEvent, Rebuild rows from [{path, mtime}, …] list (newest modified first)., Emit via sig so controller can clear state & show home., _RecentRow, StartupHomeScreen, QDragEnterEvent
 
-### Community 37 - "WorkspaceMixin"
-Cohesion: 0.05
-Nodes (20): MButtonGroupBase, MCheckBoxGroup, MPushButtonGroup, MRadioButtonGroup, MToolButtonGroup, Slot, Property: dayu_checked, MSlider (+12 more)
+### Community 37 - "MToolButtonGroup"
+Cohesion: 0.07
+Nodes (10): MButtonGroupBase, MCheckBoxGroup, MRadioButtonGroup, MToolButtonGroup, Slot, Property: dayu_checked, MBlockButton, MBlockButtonGroup (+2 more)
 
 ### Community 38 - "TextItemManager"
-Cohesion: 0.13
-Nodes (10): Manages text items for webtoon mode with lazy loading., Initialize or reset the text item manager state., Load text items for a specific page., Merge text items that were clipped across page boundaries in regular mode., Check if two text items can be merged (are parts of the same original item…, Merge a group of clipped text items back into one., Merge text fragments while preserving HTML formatting., Check if text contains HTML tags. (+2 more)
+Cohesion: 0.06
+Nodes (17): Split text content based on clipping ratios for horizontal clipping. This…, Manages text items for webtoon mode with lazy loading., Create a new text data dictionary for a clipped portion of text., Save text items to appropriate page states with clipping support., Initialize or reset the text item manager state., Redistribute existing text items to all pages they intersect with after…, Load text items for a specific page., Extract plain text from potential HTML content. (+9 more)
 
-### Community 39 - ".redistribute_existing_text_items"
-Cohesion: 0.12
-Nodes (5): Split text content based on clipping ratios for horizontal clipping. This…, Create a new text data dictionary for a clipped portion of text., Save text items to appropriate page states with clipping support., Redistribute existing text items to all pages they intersect with after…, Split text content based on clipping ratios for vertical clipping. This handles…
+### Community 39 - "ManualWorkflowController"
+Cohesion: 0.11
+Nodes (13): ManualWorkflowController, on_detect_ready(), inpaint_selected_pages(), on_selected_inpaint_ready(), compute_selected_bboxes(), on_selected_bboxes_ready(), ocr_selected_pages(), on_ocr_ready() (+5 more)
 
 ### Community 40 - "OllamaConfig"
 Cohesion: 0.12
-Nodes (27): _OllamaModelsWorker, _OllamaPullWorker, OCRReview, _parse_review(), ndarray, Read a comic page with the configured Ollama vision model for OCR review., Return suggestions only; callers decide which source texts to replace., read_with_ollama() (+19 more)
+Nodes (26): _OllamaPullWorker, OCRReview, _parse_review(), ndarray, Read a comic page with the configured Ollama vision model for OCR review., Return suggestions only; callers decide which source texts to replace., read_with_ollama(), create_client() (+18 more)
 
 ### Community 41 - "InpaintingHandler"
-Cohesion: 0.10
-Nodes (9): merge_overlapping_padded_boxes(), InpaintingHandler, ndarray, QImage, Handles image inpainting functionality., Reject flat fills when the bubble preserves visible underlying artwork., Build a block-local mask so GUI stroke dilation cannot hide bubble tones., Intelligently chooses between full-image and patch-based inpainting based on… (+1 more)
+Cohesion: 0.06
+Nodes (39): detect_content_in_bbox(), detect_content_mask_in_bbox(), filter_and_fix_bboxes(), get_inpaint_mask(), _mask_from_component_stats(), _process_stats_vectorized(), ndarray, Content detection and processing utilities. (+31 more)
 
 ### Community 42 - "._refresh_home_screen"
 Cohesion: 0.11
 Nodes (15): on_finished(), on_finished(), on_finished(), _post_save(), _on_load_error(), _on_load_finished(), Remove *path* from the recent list., Set the pinned flag for *path* and persist. (+7 more)
 
-### Community 43 - "OCRProcessor"
-Cohesion: 0.10
+### Community 43 - "language_utils.py"
+Cohesion: 0.11
 Nodes (23): OCRProcessor, Any, ndarray, Processor for OCR operations using various engines. Uses a factory pattern to…, Initialize the OCR processor with settings and language. Args: main_page: The…, Process image with appropriate OCR engine. Args: img: Input image as numpy…, Route each block to an OCR engine using block script plus a page-level fallback., _should_override_to_ppocr() (+15 more)
 
-### Community 44 - ".handle_image_deletion"
-Cohesion: 0.17
-Nodes (5): _on_result(), on_files_prepared(), Remove list rows in place to avoid rebuilding the entire sidebar., Update the real list selection, optionally suppressing currentItemChanged side…, Handles the deletion of images based on the provided file names.
+### Community 44 - "dayu_widgets/utils.py"
+Cohesion: 0.07
+Nodes (25): convert_to_round_pixmap(), display_formatter(), fade_color(), font_formatter(), from_list_to_nested_dict(), get_color_icon(), get_page_display_string(), get_percent() (+17 more)
 
-### Community 45 - "ProjectSession"
-Cohesion: 0.03
-Nodes (56): InpaintPatch, PageState, Any, Convert to standard image_state dictionary for serialization., Construct PageState from dictionary., Represents a raster patch replacing/inpainting an area of a page., Domain state of an individual comic/manga page. Provides full MutableMapping…, ensure_string_keys() (+48 more)
+### Community 45 - "PageState"
+Cohesion: 0.05
+Nodes (26): InpaintPatch, PageState, Any, Convert to standard image_state dictionary for serialization., Construct PageState from dictionary., Represents a raster patch replacing/inpainting an area of a page., Domain state of an individual comic/manga page. Provides full MutableMapping…, QObject (+18 more)
 
 ### Community 46 - "ImageViewer"
 Cohesion: 0.06
-Nodes (10): ImageViewer, ndarray, QPixmap, setter, Load images using lazy loading strategy., Keep review markers out of images rendered from the live scene., Get image array data. In webtoon mode, returns the visible area image. In…, Clear rectangles that are within the currently visible viewport area. (+2 more)
+Nodes (12): ImageViewer, Load images using lazy loading strategy., Keep review markers out of images rendered from the live scene., Get image array data. In webtoon mode, returns the visible area image. In…, Clear rectangles that are within the currently visible viewport area., Create a new rect item with given properties using the viewer's method, Create a new TextBlockItem using the centralized add_text_item method, ndarray (+4 more)
 
-### Community 47 - "MDragFileButton"
-Cohesion: 0.05
-Nodes (23): MClickBrowserFolderPushButton, MDragFileButton, A Clickable and draggable tool button to upload files, Get browser's format filters :return: list, Set browser file format filters :param value: :return: None, Get last browser file path :return: str, Set browser file start path :param value: str :return: None, Get browser can select multiple file or not :return: bool (+15 more)
+### Community 47 - "MPushButton"
+Cohesion: 0.04
+Nodes (30): MClickBrowserFilePushButton, MClickBrowserFolderPushButton, Set browser file format filters :param value: :return: None, Get last browser file path :return: str, Set browser file start path :param value: str :return: None, Get browser can select multiple file or not :return: bool, Set browser can select multiple file or not :param value: bool :return: None, A Clickable push button to browser folders (+22 more)
 
 ### Community 48 - "SceneItemManager"
-Cohesion: 0.09
-Nodes (13): Save all currently visible scene items to their appropriate page states. This…, Manages scene items for webtoon mode with lazy loading., Persist only the currently loaded pages back to page state., Merge clipped items back to their original form when switching to webtoon mode.…, Update text blocks' text to match the plain text of their corresponding clipped…, Check if text contains HTML tags., Clear all scene item management state., Clear all managed scene items from the QGraphicsScene. (+5 more)
+Cohesion: 0.06
+Nodes (20): PatchManager, QGraphicsPixmapItem, Get all patch items that belong to a specific page., Clear all patch management state., Manages inpaint patches for webtoon mode with lazy loading., Initialize or reset the patch manager state., Unload inpaint patches for a specific page., Save all currently visible scene items to their appropriate page states. This… (+12 more)
 
-### Community 49 - "drawing_manager.py"
-Cohesion: 0.10
+### Community 49 - "StrokeData"
+Cohesion: 0.09
 Nodes (23): ndarray, Any, QGraphicsPathItem, str, Instantiate a QGraphicsPathItem configured with this stroke data., Semantic category of a drawing stroke., Structured domain representation of a vector drawing stroke. Encapsulates path…, Convert to legacy PathProperties dict format for backwards compatibility. (+15 more)
 
 ### Community 50 - "WebtoonController"
-Cohesion: 0.08
-Nodes (15): LazyLoadingConfig, Connect events for lazy loading triggers., Switch back to regular mode with proper cleanup., Consolidate lazy-loaded items back to unified scene state., Use existing regular mode switch logic., Handle page changes in lazy loading webtoon mode., Webtoon controller with lazy loading support., Reset the page change processing flag. (+7 more)
+Cohesion: 0.06
+Nodes (26): LazyLoadingConfig, Connect events for lazy loading triggers., Switch back to regular mode with proper cleanup., Consolidate lazy-loaded items back to unified scene state., Use existing regular mode switch logic., Handle page changes in lazy loading webtoon mode., Webtoon controller with lazy loading support., Reset the page change processing flag. (+18 more)
 
 ### Community 51 - "ReplaceDetectedBlocksCommand"
 Cohesion: 0.20
 Nodes (3): Handle detection completion, push undo command, and refresh rectangles., ReplaceDetectedBlocksCommand, ResizeBlocksCommand
 
 ### Community 52 - "project_state_v2.py"
-Cohesion: 0.27
-Nodes (15): _configure_connection(), _get_cached_connection(), _init_schema(), _load_from_legacy_state_blob(), load_state_from_proj_file_v2(), _materialize_from_manifest_and_pages(), _read_file_bytes(), register_lazy_blob_path() (+7 more)
+Cohesion: 0.24
+Nodes (17): ensure_string_keys(), Recursively ensures that all dictionary keys are strings., _configure_connection(), _get_cached_connection(), _init_schema(), _load_from_legacy_state_blob(), load_state_from_proj_file_v2(), _materialize_from_manifest_and_pages() (+9 more)
 
 ### Community 53 - "ShortcutController"
-Cohesion: 0.14
-Nodes (6): ShortcutController, get_default_shortcuts(), get_shortcut_definitions(), ShortcutDefinition, ShortcutsPage, QKeySequence
+Cohesion: 0.19
+Nodes (5): QEvent, ShortcutController, get_shortcut_definitions(), ShortcutDefinition, QObject
 
 ### Community 54 - "InteractionManager"
-Cohesion: 0.11
-Nodes (9): InteractionManager, QPointF, QRectF, Determines which resize handle is at a position (pos is in item's local…, Manages interactions with scene items like selection, rotation, and resizing…, Gets the appropriate rotation cursor for a given position., Determines which rotation handle (e.g., 'top_left') is at a position., Clear rectangles that are within the currently visible viewport area. (+1 more)
+Cohesion: 0.09
+Nodes (11): InteractionManager, QPointF, QRectF, Determines which resize handle is at a position (pos is in item's local…, Manages interactions with scene items like selection, rotation, and resizing…, Gets the appropriate rotation cursor for a given position., Determines which rotation handle (e.g., 'top_left') is at a position., Clear rectangles that are within the currently visible viewport area. (+3 more)
 
-### Community 55 - "ManualWorkflowController"
-Cohesion: 0.05
-Nodes (35): ManualWorkflowController, detect_selected_pages(), on_detect_ready(), inpaint_selected_pages(), on_selected_inpaint_ready(), compute_selected_bboxes(), on_selected_bboxes_ready(), ocr_selected_pages() (+27 more)
+### Community 55 - "PipelineEngine"
+Cohesion: 0.09
+Nodes (21): PageResult, PageTask, PipelineConfig, PipelineEngine, PipelineStage, ndarray, Pure detection method without GUI side effects or command pushing., Process requested stages for a single page task. (+13 more)
 
 ### Community 56 - "archives.py"
 Cohesion: 0.26
@@ -628,107 +602,115 @@ Nodes (16): _detect_image_ext(), extract_archive(), _get_cached_pdf(), _get_pdf_
 
 ### Community 57 - "EventHandler"
 Cohesion: 0.09
-Nodes (12): EventHandler, QEvent, QMouseEvent, QPointF, Handles all Qt events for the ImageViewer using composition., Walk up the parent chain to find a top-level TextBlockItem, MoveableRectItem,…, Checks if a drag should be initiated on a custom item., Performs a drag by calling the item's specific move method. (+4 more)
+Nodes (14): EventHandler, QEvent, QPointF, Handles all Qt events for the ImageViewer using composition., Walk up the parent chain to find a top-level TextBlockItem, MoveableRectItem,…, Checks if a drag should be initiated on a custom item., Performs a drag by calling the item's specific move method., Create RectState from a MoveableRectItem (+6 more)
 
-### Community 58 - ".set_dayu_size"
-Cohesion: 0.17
-Nodes (6): Set MLineEdit to huge size, Set MLineEdit to large size, Set MLineEdit to medium, Set MLineEdit to small size, Set MLineEdit to tiny size, Set the avatar size. :param value: integer :return: None
+### Community 58 - "projects.py"
+Cohesion: 0.14
+Nodes (10): Text layer ordering and manual text creation for the editor., ensure_path_materialized(), OutlineType, Enum, Patch Manager for Webtoon Mode Handles inpaint patches loading/unloading in…, Scene Item Manager for Webtoon Manager Handles scene items (rectangles, text,…, Text Item Manager for Webtoon Scene Items Handles text item management with…, PatchProperties (+2 more)
 
-### Community 59 - "BoxesChangeCommand"
-Cohesion: 0.17
-Nodes (4): BoxesChangeCommand, ClearRectsCommand, DeleteBoxesCommand, QUndoCommand
+### Community 59 - "RectCommandBase"
+Cohesion: 0.09
+Nodes (10): Refresh the currently visible page when batch render state is finalized. This…, Save properties of a path item, Find an item in the scene matching the given properties, Find a TextBlockItem in the scene matching the given properties, Base class with shared functionality for rect-related commands, RectCommandBase, AddTextItemCommand, BoxesChangeCommand (+2 more)
 
 ### Community 60 - "SettingsPage"
-Cohesion: 0.09
-Nodes (6): QFont, SettingsPage, process_group(), Initialize the Gemini OCR with API key and parameters. Args: settings: Settings…, is_gpu_available(), Check if either ONNX or torch can use a supported non-CPU accelerator.
+Cohesion: 0.14
+Nodes (3): QFont, SettingsPage, Initialize the Gemini OCR with API key and parameters. Args: settings: Settings…
 
 ### Community 61 - "mask.py"
 Cohesion: 0.26
 Nodes (22): _band_text_min_x(), _check_alignment(), _component_boxes_from_cc(), _component_medians(), _compute_connected_components(), _compute_mask_stats(), _ConnectedComponents, _filter_vertical_columns_in_horizontal_block() (+14 more)
 
-### Community 63 - "TextWrapper"
-Cohesion: 0.07
-Nodes (27): dedent(), fill(), indent(), _munge_whitespace(text : string) -> string Munge whitespace in text: expand…, _split(text : string) -> [string] Split the text to wrap into indivisible…, _fix_sentence_endings(chunks : [string]) Correct for sentence endings buried in…, _handle_long_word(chunks : [string], cur_line : [string], cur_len : int, width…, Object for wrapping/filling text. The public interface consists of the wrap()… (+19 more)
+### Community 62 - ".rebuild_project_story_memory"
+Cohesion: 0.10
+Nodes (4): finish(), work(), Rebuild a rolling summary from saved page translations without rewriting them., Enable retranslation only when the current page has translated text.
 
-### Community 64 - "dayu_widgets/__init__.py"
-Cohesion: 0.02
-Nodes (73): MClickBrowserFilePushButton, MClickBrowserFileToolButton, MClickBrowserFolderToolButton, MDragFolderButton, Set browser file format filters :param value: :return: None, Get last browser file path :return: str, Set browser file start path :param value: str :return: None, Get browser can select multiple file or not :return: bool (+65 more)
+### Community 63 - "TextWrapper"
+Cohesion: 0.09
+Nodes (20): dedent(), fill(), indent(), _munge_whitespace(text : string) -> string Munge whitespace in text: expand…, _split(text : string) -> [string] Split the text to wrap into indivisible…, _fix_sentence_endings(chunks : [string]) Correct for sentence endings buried in…, _handle_long_word(chunks : [string], cur_line : [string], cur_len : int, width…, Object for wrapping/filling text. The public interface consists of the wrap()… (+12 more)
+
+### Community 64 - "cursor_mixin"
+Cohesion: 0.03
+Nodes (47): MClickBrowserFolderToolButton, MDragFileButton, MDragFolderButton, A Clickable and draggable tool button to upload files, Get browser's format filters :return: list, Set browser file format filters :param value: :return: None, Get last browser file path :return: str, Set browser file start path :param value: str :return: None (+39 more)
 
 ### Community 66 - "transforms.py"
 Cohesion: 0.10
-Nodes (30): add_weighted(), box_points(), connected_components(), connected_components_with_stats(), convert_scale_abs(), fill_poly(), gaussian_blur(), line() (+22 more)
+Nodes (28): add_weighted(), box_points(), connected_components(), connected_components_with_stats(), convert_scale_abs(), fill_poly(), line(), lut() (+20 more)
 
 ### Community 67 - "PororoTaskBase"
 Cohesion: 0.13
 Nodes (9): PororoBiencoderBase, PororoGenerationBase, PororoTaskBase, PororoTaskGenerationBase, r"""Bi-Encoder base wrapper class, r"""Generation task wrapper class using various generation tricks, r"""Task base class that implements basic functions for prediction, r"""Generation task wrapper class using only beam search (+1 more)
 
-### Community 68 - "ClientCatalog"
-Cohesion: 0.15
-Nodes (8): ClientCatalog, _fallback_rendering(), Any, Bundled capabilities for the local, Ollama-first desktop build., Provides the capabilities bundled with this standalone application., LocalFirstModeTests, _Main, _SettingsPage
+### Community 68 - "LocalFirstModeTests"
+Cohesion: 0.20
+Nodes (3): LocalFirstModeTests, _Main, _SettingsPage
 
-### Community 69 - "core.py"
-Cohesion: 0.15
-Nodes (31): _merge_small_horizontal_fragments(), annotate_blocks_with_heuristic_lines(), _detect_lines_and_direction_in_crop(), _detect_lines_in_crop(), ndarray, _fallback_direction(), _infer_direction(), _normalize_source_language() (+23 more)
+### Community 69 - "_line_axis_box"
+Cohesion: 0.20
+Nodes (26): _merge_small_horizontal_fragments(), _component_columns_have_strong_overlap(), _has_skinny_raw_vertical_artifacts(), _looks_like_single_component_vertical_column(), ndarray, _should_add_one_component_vertical_column(), _should_use_component_vertical_columns(), _structured_columns_should_override_horizontal() (+18 more)
 
 ### Community 70 - "BatchReportController"
-Cohesion: 0.06
-Nodes (15): BatchReportController, QWidget, Remove pages completed outside a batch from the outstanding report., MDrawer, Set the placement of the MDrawer. top/right/bottom/left, default is right…, Get the placement of the MDrawer :return: str, Set drawer's placement to left, Set drawer's placement to right (+7 more)
+Cohesion: 0.11
+Nodes (6): BatchReportController, QWidget, Remove pages completed outside a batch from the outstanding report., Show a normal message, Show a warning message, QTableWidget
 
 ### Community 71 - "RectangleManager"
-Cohesion: 0.10
-Nodes (11): Clear all rectangle management state., Manages rectangles for webtoon mode with lazy loading., Check if a rectangle is a duplicate of any existing rectangle within margin., Merge rectangle items that were clipped across page boundaries in regular mode., Initialize or reset the rectangle manager state., Check if two rectangles can be merged (were likely clipped from same original…, Load rectangles for a specific page., Merge a group of clipped rectangles back into one. (+3 more)
+Cohesion: 0.08
+Nodes (12): Clear all rectangle management state., Manages rectangles for webtoon mode with lazy loading., Redistribute existing rectangles to all pages they intersect with after…, Check if a rectangle is a duplicate of any existing rectangle within margin., Merge rectangle items that were clipped across page boundaries in regular mode., Initialize or reset the rectangle manager state., Check if two rectangles can be merged (were likely clipped from same original…, Load rectangles for a specific page. (+4 more)
 
 ### Community 72 - "MDBPathButtons"
 Cohesion: 0.14
 Nodes (8): MBaseButton, MDBPathButtons, parse_db_orm(), parse_path(), QWidget, Slot, dayu_css, QToolButton
 
-### Community 73 - "download.py"
-Cohesion: 0.07
-Nodes (27): _make_rtdetr_session_options(), Initialize the PororoOCR engine. Args: lang: Language code for OCR model -…, _make_pororo_session_options(), Initialize engine runtime options and create ONNX sessions with device hint.…, control_temp(), postprocess_span(), Download temporary file from web, then remove it after some context Args:…, Postprocess NOUN span to remove unnecessary character Args: text (str): NOUN… (+19 more)
+### Community 73 - "ModelDownloader"
+Cohesion: 0.06
+Nodes (34): MangaOCREngineONNX, MangaOCRONNX, Any, ndarray, OCR engine using ONNX-exported MangaOCR models., Initialize the ONNX Manga OCR engine. Args: device: 'cpu' or a device string…, Wrapper around ONNX encoder/decoder sessions for Manga OCR. The implementation…, Initialize the PororoOCR engine. Args: lang: Language code for OCR model -… (+26 more)
 
-### Community 74 - "MemLogger"
-Cohesion: 0.19
-Nodes (11): MemLogger, _memory_maps_top(), Any, Return RSS in MB (best-effort)., Memory logger for diagnosing RAM growth in long batch runs. Writes JSON lines…, Emit a deep snapshot (includes top memory-mapped modules)., Return top memory-mapped modules by RSS (best-effort). This is expensive; only…, Best-effort recursive sum of numpy array nbytes inside common containers. (+3 more)
+### Community 74 - "MDrawer"
+Cohesion: 0.13
+Nodes (8): MDrawer, Set the placement of the MDrawer. top/right/bottom/left, default is right…, Get the placement of the MDrawer :return: str, Set drawer's placement to left, Set drawer's placement to right, Set drawer's placement to top, Set drawer's placement to bottom, A panel which slides in from the edge of the screen.
 
 ### Community 75 - "MBadge"
 Cohesion: 0.09
 Nodes (13): MBadge, Set current style to show a number :param num: int :return: None, Get current showed text :return: six.string_types, Set current style to show a text. :param text: six.string_types :return: None, Create a Badge with dot style. :param show: bool :param widget: the wrapped…, Create a Badge with number style. :param count: int :param widget: the wrapped…, Create a Badge with text style. :param text: six.string_types :param widget:…, Badge normally appears in proximity to notifications or user avatars with eye-… (+5 more)
 
 ### Community 76 - "RectItemController"
-Cohesion: 0.19
+Cohesion: 0.21
 Nodes (4): QPointF, QRectF, RectItemController, AddRectangleCommand
 
+### Community 77 - "controller.py"
+Cohesion: 0.17
+Nodes (12): Update story memory for a newly translated page if enabled in config., Update optional project memory after a successful LLM page translation., Snapshot dialogue that has both source text and an existing translation., Recompute memory in page order without changing saved translations. Return the…, rebuild_story_memory(), _summarize(), translated_page_lines(), update_story_memory() (+4 more)
+
 ### Community 78 - "DrawingManager"
-Cohesion: 0.12
-Nodes (10): DrawingManager, QColor, QPointF, Manages all drawing-related tools and state., Create an eyedropper with a live swatch of the sampled repair color., Install the cursor for the active drawing tool on view and viewport., Sample the topmost rendered image/patch pixel below a scene point., Clear only strokes covered by completed webtoon inpainting patches. (+2 more)
+Cohesion: 0.14
+Nodes (9): DrawingManager, QColor, QPointF, Manages all drawing-related tools and state., Create an eyedropper with a live swatch of the sampled repair color., Install the cursor for the active drawing tool on view and viewport., Sample the topmost rendered image/patch pixel below a scene point., Starts a new drawing or erasing stroke. (+1 more)
 
 ### Community 79 - "CoordinateConverter"
 Cohesion: 0.12
 Nodes (15): CoordinateConverter, QPainterPath, QPointF, QRectF, Handles coordinate transformations for webtoon mode., Clip a rectangle to page bounds and return page-local coordinates, Initializes the converter with references to the data owners. This class does…, Clip a text block to page bounds and return page-local coordinates (+7 more)
 
 ### Community 80 - "MAlert"
-Cohesion: 0.11
+Cohesion: 0.10
 Nodes (12): MAlert, Get MAlert feedback type. :return: str, Get MAlert feedback message. :return: six.string_types, Set MAlert to InfoType, Set MAlert to SuccessType, Set MAlert to WarningType, Set MAlert to ErrorType, Set MAlert closebale is True (+4 more)
 
-### Community 81 - "emotion_fonts.py"
-Cohesion: 0.15
-Nodes (9): EmotionFontDialog, Editor for the four automatically selected font roles., _default_presets(), font_has_thai(), load_presets(), Four user-editable font roles for translated text., refresh_available_fonts(), save_presets() (+1 more)
+### Community 81 - "FontSettingsIntegrationTests"
+Cohesion: 0.18
+Nodes (6): EmotionFontDialog, Editor for the four automatically selected font roles., load_presets(), refresh_available_fonts(), save_presets(), FontSettingsIntegrationTests
 
 ### Community 82 - "Issue tracker: GitHub"
 Cohesion: 0.06
 Nodes (30): Before exploring, read these, Domain Docs, File structure, Flag ADR conflicts, Use the glossary's vocabulary, Conventions, Issue tracker: GitHub, Pull requests as a triage surface (+22 more)
 
 ### Community 83 - "ImageSlicer"
-Cohesion: 0.17
+Cohesion: 0.16
 Nodes (12): ImageSlicer, Any, ndarray, Adjust box coordinates to match original image. Args: boxes: Array of boxes in…, Check if one box is contained within another box. Args: box1, box2: Boxes in…, Merge boxes that are likely part of the same object across slices and remove…, Initialize the image slicer with configuration parameters. Args:…, Process an image by slicing it and running detection on each slice. Flexible… (+4 more)
 
 ### Community 84 - "download_utils.py"
 Cohesion: 0.14
 Nodes (22): TransformerConfig, download_from_url(), download_or_load(), download_or_load_bart(), download_or_load_bert(), download_or_load_misc(), download_or_load_transformer(), DownloadInfo (+14 more)
 
-### Community 85 - "content.py"
-Cohesion: 0.23
-Nodes (13): detect_content_in_bbox(), detect_content_mask_in_bbox(), filter_and_fix_bboxes(), get_inpaint_mask(), _mask_from_component_stats(), _process_stats_vectorized(), ndarray, Content detection and processing utilities. (+5 more)
+### Community 85 - "MToast"
+Cohesion: 0.13
+Nodes (8): MToast, Show a normal toast message, Show a success toast message, Show a warning toast message, Show an error toast message, Show a toast message with loading animation. You should close this widget by…, Config the global MToast duration setting. :param duration: int (unit is…, MToast A Phone style message.
 
 ### Community 86 - "MSectionItem"
 Cohesion: 0.15
@@ -739,27 +721,31 @@ Cohesion: 0.06
 Nodes (30): Before exploring, read these, Domain Docs, File structure, Flag ADR conflicts, Use the glossary's vocabulary, Conventions, Issue tracker: GitHub, Pull requests as a triage surface (+22 more)
 
 ### Community 88 - "CustomTitleBar"
-Cohesion: 0.12
-Nodes (10): CustomTitleBar, QMouseEvent, QPoint, Return whether *local_pos* is a safe caption drag region., Delegate window move to the OS via QWindow.startSystemMove()., Thin title-bar replacement used with Qt.FramelessWindowHint., Show or hide the undo/redo tool group., Show or hide the auto-save label and toggle switch. (+2 more)
+Cohesion: 0.09
+Nodes (15): _clean_title(), CustomTitleBar, _default_project_directory(), _project_stem_from_title(), QMouseEvent, QPoint, QWidget, Return whether *local_pos* is a safe caption drag region. (+7 more)
 
 ### Community 89 - "Triage"
 Cohesion: 0.06
 Nodes (29): Bad agent brief, Behavioral, not procedural, Complete acceptance criteria, Durability over precision, Examples, Explicit scope boundaries, Good agent brief (bug), Good agent brief (enhancement) (+21 more)
 
+### Community 90 - "TaskRunnerController"
+Cohesion: 0.13
+Nodes (5): TaskRunnerController, GenericWorker, QObject, WorkerSignals, QRunnable
+
 ### Community 91 - "MoxzkUI"
-Cohesion: 0.21
-Nodes (3): MoxzkUI, QEvent, OutlineWidthControlTests
+Cohesion: 0.15
+Nodes (8): EdgeResizer, Event filter that provides edge resize cursors and startSystemResize for…, MoxzkUI, QEvent, Catalog labels are native names; values remain canonical English., QWidget, SettingsDialog, OutlineWidthControlTests
 
 ### Community 92 - "io.py"
-Cohesion: 0.17
-Nodes (14): decode_image(), encode_image(), ndarray, Image I/O operations for the imkit module., Read an image file and return as RGB numpy array., Write a numpy array as an image file., Encode a numpy array as image bytes., Decode image bytes to numpy array. (+6 more)
+Cohesion: 0.12
+Nodes (19): decode_image(), encode_image(), ndarray, Image I/O operations for the imkit module., Read an image file and return as RGB numpy array., Write a numpy array as an image file., Encode a numpy array as image bytes., Decode image bytes to numpy array. (+11 more)
 
 ### Community 93 - "clustering.py"
 Cohesion: 0.27
 Nodes (20): _component_boxes(), _component_row_bands(), _components_to_band_box(), _detect_lines_from_mask(), _filter_marginal_horizontal_artifacts(), _find_compact_horizontal_valley_splits(), _find_horizontal_valley_splits(), _has_intervening_text_ink() (+12 more)
 
 ### Community 94 - "script_detection.py"
-Cohesion: 0.15
+Cohesion: 0.17
 Nodes (16): _black_white(), _dominant_script(), _largest_line_crop(), _line_area(), _make_session_options(), _preprocess(), ndarray, Runs the OSD LSTM script-detection model to populate TextBlock.script. (+8 more)
 
 ### Community 96 - "model.py"
@@ -770,37 +756,37 @@ Nodes (29): Model, Tensor, This code is adapted from https://github.com/clovaai/
 Cohesion: 0.15
 Nodes (19): _as_mask(), bounding_rect(), contour_area(), draw_contours(), find_contours(), get_perspective_transform(), mean(), ndarray (+11 more)
 
-### Community 99 - "TestPageListDiagnose"
-Cohesion: 0.18
-Nodes (6): work(), Symptom 1: Fast responsive scrolling. ListViewImageLoader debounce is set to…, Symptom 2: Simulate 45 items in PageListView. User selects item 44 (at bottom),…, Symptom 2: When an item is moved from the bottom to the top: -…, TestPageListDiagnose, source()
-
-### Community 100 - "DBPostProcessor"
+### Community 99 - "core.py"
 Cohesion: 0.27
-Nodes (4): DBPostProcessor, ndarray, Post-process binary maps from DB detector into polygons., Greedy decode. logits: (N, T, C) or (T, C) ndarray with softmax probabilities…
+Nodes (14): annotate_blocks_with_heuristic_lines(), _fallback_direction(), _infer_direction(), _normalize_source_language(), _projection_hint(), _sort_lines(), _clamp_box(), _expand_box() (+6 more)
 
-### Community 101 - "MAvatar"
+### Community 100 - "RepairBrushTests"
+Cohesion: 0.19
+Nodes (3): Create a new path item with given properties, RepairBrushTests, _Viewer
+
+### Community 101 - "dayu_widgets/__init__.py"
 Cohesion: 0.03
-Nodes (33): MAvatar, Create a MAvatar with large size, Create a MAvatar with medium size, Create a MAvatar with small size, Create a MAvatar with tiny size, Avatar component. It can be used to represent people or object. Property:…, Set the avatar size. :param value: integer :return: None, Set avatar image. :param value: QPixmap or None. :return: None (+25 more)
+Nodes (54): MAvatar, Create a MAvatar with large size, Create a MAvatar with medium size, Create a MAvatar with small size, Create a MAvatar with tiny size, Avatar component. It can be used to represent people or object. Property:…, Set the avatar size. :param value: integer :return: None, Set avatar image. :param value: QPixmap or None. :return: None (+46 more)
 
 ### Community 102 - "PororoOcr"
 Cohesion: 0.12
 Nodes (6): PororoOcr, Pororo, Pororo task-specific factory class isort:skip_file, Returns available model names correponding to the user-input task Args: task…, r""" This is a generic class that will return one of the task-specific model…, Returns available tasks in Pororo project Returns: str: Supported task names
 
-### Community 103 - "._load_single_page"
-Cohesion: 0.20
-Nodes (5): Process the loading queue (one page at a time to keep UI responsive)., Load a single page's image and content., Adjust positions of subsequent loaded items after layout change., Adjust positions of all scene items on pages after the changed page., Unload pages that are no longer needed to manage memory.
+### Community 103 - "require_photoshopapi"
+Cohesion: 0.21
+Nodes (11): _DeferredPhotoshopApi, _load_photoshopapi(), PsdSupportUnavailableError, Any, RuntimeError, Deferred loading for the optional native PhotoshopAPI dependency., Raised when Photoshop import/export cannot be used on this system., Load PhotoshopAPI only when a PSD operation is requested. (+3 more)
 
 ### Community 105 - "PageListView"
-Cohesion: 0.18
-Nodes (4): PageListView, QDropEvent, QListWidget, QContextMenuEvent
+Cohesion: 0.10
+Nodes (10): work(), PageListView, QDropEvent, QListWidget, QContextMenuEvent, Symptom 1: Fast responsive scrolling. ListViewImageLoader debounce is set to…, Symptom 2: Simulate 45 items in PageListView. User selects item 44 (at bottom),…, Symptom 2: When an item is moved from the bottom to the top: -… (+2 more)
 
-### Community 106 - "MDivider"
-Cohesion: 0.04
-Nodes (25): ClickCard, ClickMeta, Visually mark / un-mark this row as skipped., Return appropriate size hint based on avatar size and content., # NOTE: `isVisible()` returns False before the widget is shown (even if the…, MColorChart, MColorPaletteDialog, Slot (+17 more)
+### Community 106 - "ClickMeta"
+Cohesion: 0.19
+Nodes (3): ClickMeta, Visually mark / un-mark this row as skipped., Return appropriate size hint based on avatar size and content.
 
-### Community 107 - "_MacCtrlButton"
-Cohesion: 0.35
-Nodes (3): _MacCtrlButton, QEvent, macOS traffic-light window control button.
+### Community 107 - "_CtrlButton"
+Cohesion: 0.17
+Nodes (6): _CtrlButton, _MacCtrlButton, QEvent, QPaintEvent, macOS traffic-light window control button., Window-control button that paints its own icon via QPainter. This avoids any…
 
 ### Community 108 - "_ProjectDetailsPopup"
 Cohesion: 0.17
@@ -810,45 +796,45 @@ Nodes (6): _ProjectDetailsPopup, QPainterPath, QShowEvent, Anchored popup used t
 Cohesion: 0.18
 Nodes (20): _cluster_components_by_y(), _components_to_box(), _is_trailing_punctuation_component(), _compute_integral_image(), _MaskStats, _sum_box_pixels(), _detect_sparse_vertical_component_columns(), _drop_nested_vertical_columns() (+12 more)
 
-### Community 110 - "MFontComboBox"
-Cohesion: 0.29
-Nodes (3): MFontComboBox, Get the push button height :return: integer, Display the text when no item selected.
+### Community 110 - "ShortcutsPage"
+Cohesion: 0.28
+Nodes (3): get_default_shortcuts(), ShortcutsPage, QKeySequence
 
 ### Community 111 - "Triage"
 Cohesion: 0.06
 Nodes (29): Bad agent brief, Behavioral, not procedural, Complete acceptance criteria, Durability over precision, Examples, Explicit scope boundaries, Good agent brief (bug), Good agent brief (enhancement) (+21 more)
 
-### Community 112 - "controllers/search_replace.py"
-Cohesion: 0.16
-Nodes (19): _apply_preserve_case(), _apply_replacements_to_html(), _apply_text_delta_to_document(), find_matches_in_text(), _make_preview(), QTextDocument, _qt_plain_to_user(), Apply replacements directly to a QTextDocument created from existing HTML to… (+11 more)
+### Community 112 - "download_url_to_file"
+Cohesion: 0.27
+Nodes (8): _certifi_context(), download_url_to_file(), _format_size(), _open_url(), Features: - Streamed download (constant memory) - Optional SHA256 hash prefix…, Return a bundled public-CA context without changing process-wide trust., Download a URL to a local file with optional retries and resume. Backwards…, SSLContext
 
 ### Community 113 - "agent/skills/teach/SKILL.md"
 Cohesion: 0.07
 Nodes (25): Learning Record Format, Numbering, Optional sections, Supersession, Template, What does _not_ qualify, When to write a learning record, MISSION.md Format (+17 more)
 
-### Community 114 - "OCRReviewController"
-Cohesion: 0.21
-Nodes (5): OCRReviewController, done(), failed(), work(), done()
+### Community 114 - "MLoadingWrapper"
+Cohesion: 0.31
+Nodes (4): MLoadingWrapper, A wrapper widget to show the loading widget or hide. Property: dayu_loading:…, Set current state to loading or not :param loading: bool :return: None, Get current loading widget is loading or not. :return: bool
 
 ### Community 115 - "VerticalTextDocumentLayout"
-Cohesion: 0.13
-Nodes (7): LayoutContext, All the information needed for a single layout pass., Calculates the layout for the entire document based on the given context. This…, Moves a cursor between visual columns in the vertical layout, attempting to…, VerticalTextDocumentLayout, QAbstractTextDocumentLayout, QSizeF
+Cohesion: 0.18
+Nodes (4): Moves a cursor between visual columns in the vertical layout, attempting to…, VerticalTextDocumentLayout, QAbstractTextDocumentLayout, QSizeF
 
 ### Community 116 - "TextBlockManager"
-Cohesion: 0.08
-Nodes (16): Remove duplicate text blocks that may appear due to cross-page spanning. Args:…, Manages TextBlock objects for webtoon mode with lazy loading., Load TextBlock objects for a specific page into main controller's blk_list., Unload TextBlock objects for a specific page, converting coordinates back to…, Save text blocks to appropriate page states for bulk save operations. Note:…, Clear all text block management state., Redistribute existing text blocks to all pages they intersect with after…, Initialize or reset the text block manager state. (+8 more)
+Cohesion: 0.07
+Nodes (17): Text Block Manager for Webtoon Scene Items Handles TextBlock objects management…, Remove duplicate text blocks that may appear due to cross-page spanning. Args:…, Manages TextBlock objects for webtoon mode with lazy loading., Load TextBlock objects for a specific page into main controller's blk_list., Unload TextBlock objects for a specific page, converting coordinates back to…, Save text blocks to appropriate page states for bulk save operations. Note:…, Clear all text block management state., Redistribute existing text blocks to all pages they intersect with after… (+9 more)
 
 ### Community 118 - "MTheme"
 Cohesion: 0.20
 Nodes (5): get_theme_size(), MTheme, my__init__(), object, QssTemplate
 
 ### Community 119 - "ppocr_lines.py"
-Cohesion: 0.14
-Nodes (21): annotate_blocks_with_ppocr_lines(), _axis_box(), _best_block_for_line(), _box_area(), _clamp_box(), _expand_box(), _infer_direction(), _intersection_area() (+13 more)
+Cohesion: 0.26
+Nodes (15): annotate_blocks_with_ppocr_lines(), _axis_box(), _best_block_for_line(), _box_area(), _clamp_box(), _expand_box(), _infer_direction(), _intersection_area() (+7 more)
 
 ### Community 120 - ".__init__"
 Cohesion: 0.05
-Nodes (27): DoubleConv, Tensor, This code is adapted from https://github.com/clovaai/CRAFT-…, BasicBlock, BidirectionalLSTM, GridGenerator, init_weights(), LocalizationNetwork (+19 more)
+Nodes (28): CRAFT, DoubleConv, Tensor, This code is adapted from https://github.com/clovaai/CRAFT-…, BasicBlock, BidirectionalLSTM, GridGenerator, init_weights() (+20 more)
 
 ### Community 121 - ".claude/skills/teach/SKILL.md"
 Cohesion: 0.07
@@ -871,8 +857,8 @@ Cohesion: 0.17
 Nodes (4): GpuRuntimeTests, _Response, _Session, _wheel_bytes()
 
 ### Community 126 - "BlockLayoutNode"
-Cohesion: 0.20
-Nodes (5): BlockLayoutNode, Represents and calculates the layout for a QTextBlock., Caches font formats and ideal dimensions for this specific block., Applies a horizontal shift to the block and its lines., Performs a hit test within this block.
+Cohesion: 0.18
+Nodes (6): BlockLayoutNode, Represents and calculates the layout for a QTextBlock., Caches font formats and ideal dimensions for this specific block., Applies a horizontal shift to the block and its lines., Performs a hit test within this block., QTextBlock
 
 ### Community 127 - "BrushStrokeManager"
 Cohesion: 0.08
@@ -882,29 +868,33 @@ Nodes (16): BrushStrokeManager, QPainterPath, Brush Stroke Manager for Webtoon S
 Cohesion: 0.15
 Nodes (8): QPixmap, QWidget, Handle cancel button click., Close the splash screen and show the main window., Enable dragging the splash screen., Handle dragging the splash screen., Custom splash screen with minimize and cancel buttons., SplashScreen
 
+### Community 129 - "Messages"
+Cohesion: 0.10
+Nodes (16): Show an error message, Messages, Return the localized error string for a given HTTP status code. Thread-safe —…, Show a user-friendly error for 5xx server issues. Args: parent: parent widget…, Show a user-friendly error for network/connectivity issues., Build the standardized content-flagged error text., Show a friendly error when content is blocked by safety filters., Show an error message when Custom is selected without proper configuration.… (+8 more)
+
 ### Community 130 - "MangaOCRMobileONNX"
 Cohesion: 0.24
 Nodes (4): InferenceSession, _create_session(), MangaOCRMobileONNX, ndarray
 
-### Community 131 - "RTDetrV2Detection"
-Cohesion: 0.24
-Nodes (7): ndarray, Detection engine using a fine-tuned RT-DETR-v2 model from Hugging Face., Performs detection on a single image and returns raw bounding boxes. Args:…, RTDetrV2Detection, Any, Move tensors in nested containers to device; returns the same structure.…, tensors_to_device()
+### Community 131 - ".get_credentials"
+Cohesion: 0.28
+Nodes (3): process_group(), Restart the application. Works for both running as script and compiled…, restart_application()
 
 ### Community 132 - "Process"
 Cohesion: 0.07
 Nodes (25): 1. State the question, 2. Isolate the logic in a portable module, 3. Build the shareable HTML file, 4. Hand it over, 5. Capture the answer and the prototype, Anti-patterns, Logic Prototype, Process (+17 more)
 
-### Community 133 - "LayoutState"
-Cohesion: 0.22
-Nodes (6): iter_blocks(), LayoutState, QTextDocument, Provides a Pythonic iterator over the blocks in a QTextDocument., Holds the result of a single layout pass., QTextBlock
+### Community 133 - ".calculate_layout"
+Cohesion: 0.16
+Nodes (8): iter_blocks(), LayoutContext, LayoutState, QTextDocument, Provides a Pythonic iterator over the blocks in a QTextDocument., All the information needed for a single layout pass., Holds the result of a single layout pass., Calculates the layout for the entire document based on the given context. This…
 
 ### Community 134 - "SetImageCommand"
-Cohesion: 0.20
-Nodes (5): Handle toggling skip status for images Args: file_paths: List of image paths to…, ndarray, QUndoCommand, SetImageCommand, ToggleSkipImagesCommand
+Cohesion: 0.17
+Nodes (6): ndarray, Handle toggling skip status for images Args: file_paths: List of image paths to…, ndarray, QUndoCommand, SetImageCommand, ToggleSkipImagesCommand
 
-### Community 135 - "._layout_title_chip"
-Cohesion: 0.21
-Nodes (6): _clean_title(), _default_project_directory(), _project_stem_from_title(), QWidget, Render Qt's [*] marker as * only while the window is modified., Center the project chip in full bar width, clamped by side widgets.
+### Community 135 - "ClientCatalog"
+Cohesion: 0.36
+Nodes (5): ClientCatalog, _fallback_rendering(), Any, Bundled capabilities for the local, Ollama-first desktop build., Provides the capabilities bundled with this standalone application.
 
 ### Community 136 - "What You Must Do When Invoked"
 Cohesion: 0.07
@@ -919,7 +909,7 @@ Cohesion: 0.15
 Nodes (14): calculate_iou(), calculate_polygon_angle(), do_rectangles_overlap(), find_polygons_in_textblock(), merge_boxes(), merge_overlapping_boxes(), ndarray, Geometric operations and calculations for detection. (+6 more)
 
 ### Community 139 - ".draw"
-Cohesion: 0.15
+Cohesion: 0.14
 Nodes (10): CharLayoutInfo, QPainter, QRectF, Stores the calculated line width for a character., Draws this single line of text, handling rotation and selection., Delegates draw offset calculation to child lines., Delegates drawing to child LineLayoutNode instances., PaintContext (+2 more)
 
 ### Community 140 - "Codebase Design"
@@ -934,12 +924,12 @@ Nodes (12): _is_polygon_line(), _detect_horizontal_lines_at_angle(), _detect_hor
 Cohesion: 0.21
 Nodes (6): PororoOCR, PororoOcrFactory, Recognize optical characters in image file Currently support Korean language…, Post-process for OCR result Args: ocr_results (list): list contains result of…, Conduct Optical Character Recognition (OCR) Args: image_path (str): the image…, Load user-selected task-specific model Args: device (str): device information…
 
-### Community 145 - "PathCommandBase"
-Cohesion: 0.09
-Nodes (13): PathCommandBase, PathProperties, Base class with shared functionality for path-related commands, Save properties of a path item, Create a new path item with given properties, Find an item in the scene matching the given properties, ClearBrushStrokesCommand, EraseUndoCommand (+5 more)
+### Community 145 - "drawing_manager.py"
+Cohesion: 0.13
+Nodes (11): Clear only strokes covered by completed webtoon inpainting patches., PathCommandBase, PathProperties, Base class with shared functionality for path-related commands, Save properties of a path item, Find an item in the scene matching the given properties, ClearBrushStrokesCommand, EraseUndoCommand (+3 more)
 
 ### Community 146 - "FontMetricsCache"
-Cohesion: 0.33
+Cohesion: 0.38
 Nodes (5): FontMetricsCache, QFont, QTextLine, High accuracy method using QPainterPath for text outline., QFontMetricsF
 
 ### Community 147 - "Codebase Design"
@@ -947,28 +937,28 @@ Cohesion: 0.09
 Nodes (21): 1. In-process, 2. Local-substitutable, 3. Remote but owned (Ports & Adapters), 4. True external (Mock), Deepening, Dependency categories, Seam discipline, Testing strategy: replace, don't layer (+13 more)
 
 ### Community 148 - "RetranslateBlocksCommand"
-Cohesion: 0.27
+Cohesion: 0.31
 Nodes (4): finish_translation(), QUndoCommand, Restore translations replaced by an explicit retranslation action., RetranslateBlocksCommand
 
-### Community 149 - "window.py"
-Cohesion: 0.08
-Nodes (14): MClickSaveFileToolButton, A Clickable tool button to browse and save files, MainWindowBuildersMixin, NavRailMixin, _apply_windows_snap_window_style(), nativeEvent(), paintEvent(), QPaintEvent (+6 more)
+### Community 149 - "NavRailMixin"
+Cohesion: 0.11
+Nodes (4): MClickSaveFileToolButton, A Clickable tool button to browse and save files, Add a MClickSaveFileToolButton for MLineEdit to set save file, NavRailMixin
 
 ### Community 151 - "During the session"
 Cohesion: 0.09
 Nodes (19): ADR Format, Numbering, Optional sections, Template, What qualifies, When to offer an ADR, CONTEXT.md Format, Rules (+11 more)
 
-### Community 152 - "BrushStrokeCommand"
-Cohesion: 0.15
-Nodes (10): Finalizes the current stroke and creates an undo command., BrushStrokeCommand, Any, QGraphicsPathItem, QGraphicsScene, QRectF, Resolve QGraphicsScene and optional viewer from scene, viewer, or CanvasContext., _resolve_scene_and_viewer() (+2 more)
+### Community 152 - ".__init__"
+Cohesion: 0.31
+Nodes (6): Any, QGraphicsPathItem, QGraphicsScene, QRectF, Resolve QGraphicsScene and optional viewer from scene, viewer, or CanvasContext., _resolve_scene_and_viewer()
 
 ### Community 153 - "recognition.py"
-Cohesion: 0.14
-Nodes (14): adjust_contrast_grey(), AlignCollate, contrast_grey(), get_text(), ListDataset, NormalizePAD, object, This code is adapted from… (+6 more)
+Cohesion: 0.13
+Nodes (15): _resize(), adjust_contrast_grey(), AlignCollate, contrast_grey(), get_text(), ListDataset, NormalizePAD, object (+7 more)
 
 ### Community 154 - "main"
-Cohesion: 0.20
-Nodes (7): _extract_project_file(), get_system_language(), main(), on_finished(), request_open_project(), Slot, Do the heavy loading in background thread.
+Cohesion: 0.18
+Nodes (7): _extract_project_file(), main(), on_finished(), request_open_project(), Slot, Do the heavy loading in background thread., QIcon
 
 ### Community 155 - "During the session"
 Cohesion: 0.09
@@ -979,36 +969,36 @@ Cohesion: 0.10
 Nodes (18): Call-graph collapse, Candidate card, Cross-section (good for layered shallowness), Diagram patterns, Hand-built boxes-and-arrows (when Mermaid's layout fights you), Header, HTML Report Format, Mass diagram (good for "interface as wide as implementation") (+10 more)
 
 ### Community 157 - "CharacterStyle"
-Cohesion: 0.24
+Cohesion: 0.22
 Nodes (4): CharacterStyle, QRectF, QTextCharFormat, Gets the CharacterStyle for a character index within this block.
 
 ### Community 158 - ".claude/skills/wizard/template.sh"
 Cohesion: 0.26
 Nodes (18): template.sh script, ask(), ask_secret(), banner(), _clear(), _existing(), finish(), note() (+10 more)
 
-### Community 160 - ".set_dayu_type"
-Cohesion: 0.20
-Nodes (5): Set MPushButton to SuccessType, Set MPushButton to WarningType, Set MPushButton to DangerType, Set the push button type. :return: None, Set MPushButton to PrimaryType
+### Community 160 - "BrushStrokeCommand"
+Cohesion: 0.29
+Nodes (4): Finalizes the current stroke and creates an undo command., BrushStrokeCommand, Verify BrushStrokeCommand works directly on QGraphicsScene without ImageViewer., TestHeadlessCommands
 
 ### Community 162 - "device.py"
-Cohesion: 0.09
-Nodes (26): resolve_detection_backend(), DetectionEngine, ABC, ndarray, Abstract base class for all detection engines. Each model implementation should…, Initialize the detection model with necessary parameters. Args: **kwargs:…, Detect text blocks in an image. Args: image: Input image as numpy array…, DetectionEngineFactory (+18 more)
+Cohesion: 0.06
+Nodes (45): resolve_detection_backend(), DetectionEngine, ABC, ndarray, Abstract base class for all detection engines. Each model implementation should…, Initialize the detection model with necessary parameters. Args: **kwargs:…, Detect text blocks in an image. Args: image: Input image as numpy array…, DetectionEngineFactory (+37 more)
 
 ### Community 163 - "_wrap_thai_text_greedily"
-Cohesion: 0.29
-Nodes (11): eval_metrics(), wrap_and_size(), measure_side(), Greedy wrapping for languages that do not rely on spaces between words., Wrap Thai at dictionary word boundaries while preserving typed spaces., Return the longest hyphen-preserving split that fits, if any., Greedy wrapping that only splits inside words at existing hyphens., _split_at_fitting_hyphen() (+3 more)
+Cohesion: 0.21
+Nodes (12): eval_metrics(), wrap_and_size(), measure_side(), Greedy wrapping for languages that do not rely on spaces between words., Wrap Thai at dictionary word boundaries while preserving typed spaces., Return the longest hyphen-preserving split that fits, if any., Greedy wrapping that only splits inside words at existing hyphens., _split_at_fitting_hyphen() (+4 more)
 
 ### Community 164 - "MProgressCircle"
 Cohesion: 0.15
 Nodes (9): MProgressCircle, Override QProgressBar's paintEvent., Create a dashboard style MCircle, MProgressCircle: Display the current progress of an operation flow. When you…, Set a custom widget to show on the circle's inner center and replace the…, Get current circle fixed width :return: int, Set current circle fixed width :param value: int :return: None, Get current circle foreground color :return: str (+1 more)
 
-### Community 165 - "EdgeResizer"
-Cohesion: 0.24
-Nodes (8): EdgeResizer, _edges_at(), QEvent, QObject, QPoint, Return a Qt.Edges flag for whichever window edges *gpos* is within *margin*…, Event filter that provides edge resize cursors and startSystemResize for…, QMainWindow
+### Community 165 - "_edges_at"
+Cohesion: 0.25
+Nodes (6): _edges_at(), QEvent, QObject, QPoint, Return a Qt.Edges flag for whichever window edges *gpos* is within *margin*…, QMainWindow
 
-### Community 166 - ".image_data"
-Cohesion: 0.22
-Nodes (5): ndarray, Get image data from ImageLoader., Handle when an image is loaded - load scene items for this page., Get image array data for a specific page., Proxy method to get combined image of all visible pages.
+### Community 166 - "draw_text"
+Cohesion: 0.32
+Nodes (7): array_to_pil(), draw_text(), pil_to_array(), pil_word_wrap(), Image, ndarray, Break long text to multiple lines, and reduce point size until all text fits…
 
 ### Community 167 - "ImageLoadWorker"
 Cohesion: 0.18
@@ -1026,9 +1016,9 @@ Nodes (17): ask(), ask_secret(), banner(), _clear(), _existing(), finish(), note
 Cohesion: 0.33
 Nodes (6): FontKey, GlyphPlacement, PlacementRule, Enum, Determines glyph placement rules for vertical text., Determines the placement rule for a character. Returns: - PlacementRule: The…
 
-### Community 171 - "MSwitch"
-Cohesion: 0.14
-Nodes (10): MSwitch, Switching Selector. Property: dayu_size: the size of switch widget. int, Override the QRadioButton minimum size hint. We don't need the text space.…, Get the switch size. :return: int, Set the switch size. :param value: int :return: None, Set MSwitch to huge size, Set MSwitch to large size, Set MSwitch to medium size (+2 more)
+### Community 171 - "title_bar.py"
+Cohesion: 0.12
+Nodes (11): MSwitch, Switching Selector. Property: dayu_size: the size of switch widget. int, Override the QRadioButton minimum size hint. We don't need the text space.…, Get the switch size. :return: int, Set the switch size. :param value: int :return: None, Set MSwitch to huge size, Set MSwitch to large size, Set MSwitch to medium size (+3 more)
 
 ### Community 172 - "project_state.py"
 Cohesion: 0.14
@@ -1038,9 +1028,9 @@ Nodes (14): ensure_project_blob_materialized(), ensure_project_path_materialized
 Cohesion: 0.10
 Nodes (18): Choose implementations, Decide what to change, Make changes, Shape the code, Working direction for Moxzk, Language, Moxzk Core Domain, Direction (+10 more)
 
-### Community 174 - "image_utils.py"
-Cohesion: 0.23
-Nodes (14): build_block_mask_data(), build_bubble_clip_mask(), clip_mask_components_to_bubble(), clip_mask_to_bubble(), collect_block_mask_data(), encode_image_array(), generate_mask(), Any (+6 more)
+### Community 174 - "test_hold_space_pan.py"
+Cohesion: 0.43
+Nodes (7): test_pan_tool_drag_uses_the_same_path(), test_releasing_space_before_mouse_does_not_leave_pan_active(), test_space_hold_pans_over_text_and_restores_the_brush(), test_space_pan_ends_on_focus_loss_and_keeps_a_new_tool_choice(), test_space_pan_works_after_clicking_a_tool_button_without_stealing_text_input(), test_space_still_types_when_editing_a_text_object(), _viewer()
 
 ### Community 175 - "LoadingWorker"
 Cohesion: 0.31
@@ -1051,8 +1041,8 @@ Cohesion: 0.12
 Nodes (14): Phase boundaries, Primary and secondary sources, The five options, The tree, These are judgement calls, Ask Matt, Codebase health, Context hygiene (+6 more)
 
 ### Community 178 - "PatchInsertCommand"
-Cohesion: 0.23
-Nodes (3): PatchInsertCommand, QUndoCommand, A single command that inserts **one patch-group** (the patches created by a…
+Cohesion: 0.12
+Nodes (8): Load inpaint patches for a specific page., PatchCommandBase, Shared helpers for pixmap patch commands, PatchInsertCommand, QUndoCommand, A single command that inserts **one patch-group** (the patches created by a…, Convert a canonical language name back to the current UI label., to_ui_language_label()
 
 ### Community 181 - "Ask Matt"
 Cohesion: 0.12
@@ -1066,53 +1056,37 @@ Nodes (4): _crop_with_minimum(), main(), Image, OneOCRRuntimeTests
 Cohesion: 0.13
 Nodes (14): Completion criterion: a tight loop that goes red, Diagnosing Bugs, Minimise, Non-deterministic bugs, Phase 1: Build a feedback loop, Phase 2: Reproduce + minimise, Phase 3: Hypothesise, Phase 4: Instrument (+6 more)
 
-### Community 184 - "MBreadcrumb"
-Cohesion: 0.47
-Nodes (3): MBreadcrumb, MBreadcrumb A breadcrumb displays the current location within a hierarchy. It…, Set the whole breadcrumb items. It will clear the old widgets.
+### Community 184 - "._perform_translation"
+Cohesion: 0.29
+Nodes (4): ndarray, Perform translation using specific LLM. Args: user_prompt: User prompt for LLM…, Encode CV2/numpy image directly to base64 string using cv2.imencode. Args:…, Condense translated page facts into a bounded, text-only memory.
 
 ### Community 185 - "QPointF"
-Cohesion: 0.36
-Nodes (3): QPointF, QRectF, Create and add a TextBlockItem to the scene using TextItemProperties. Args:…
+Cohesion: 0.19
+Nodes (5): QPointF, Create and add a TextBlockItem to the scene using TextItemProperties. Args:…, MoveableRectItem, QRectF, TextBlockItem
 
 ### Community 186 - "moxzk.py"
-Cohesion: 0.28
-Nodes (7): configure_runtime(), Runtime configuration needed by the packaged desktop application., Configure executable lookup before archive readers are imported. Finder does…, _encode_ipc_message(), # IMPORTANT: don't create any QWidget/QObject instances here., _single_instance_server_name(), _try_forward_to_existing_instance()
+Cohesion: 0.18
+Nodes (11): configure_runtime(), Runtime configuration needed by the packaged desktop application., Configure executable lookup before archive readers are imported. Finder does…, _decode_ipc_messages(), _encode_ipc_message(), get_system_language(), _on_ipc_new_connection(), _read_and_handle() (+3 more)
 
 ### Community 187 - "Diagnosing Bugs"
 Cohesion: 0.13
 Nodes (14): Completion criterion: a tight loop that goes red, Diagnosing Bugs, Minimise, Non-deterministic bugs, Phase 1: Build a feedback loop, Phase 2: Reproduce + minimise, Phase 3: Hypothesise, Phase 4: Instrument (+6 more)
 
-### Community 188 - "._hide_active_page_skip_error"
-Cohesion: 0.24
-Nodes (3): Clean up resources, including the lazy loader., Apply page-skip popup policy for webtoon navigation. explicit_navigation=True…, Load a selected image asynchronously without entering the batch queue. This…
+### Community 189 - "OllamaTranslation"
+Cohesion: 0.09
+Nodes (12): OllamaTranslation, Any, ndarray, Extract the last complete JSON object from a possibly chatty model. Some Ollama…, Reject obvious untranslated CJK fragments in Thai output so retry can recover., Translate TextBlocks through a local, cloud, or remote Ollama host., Translate in context-sized batches and update blocks atomically., test_ollama_review_retries_incomplete_json_and_reads_fenced_result() (+4 more)
 
-### Community 190 - ".load_image"
-Cohesion: 0.22
-Nodes (3): _bg_load(), ndarray, Read patch images from disk into in_memory_patches on a worker thread. This…
+### Community 191 - "control_temp"
+Cohesion: 0.40
+Nodes (4): control_temp(), postprocess_span(), Download temporary file from web, then remove it after some context Args:…, Postprocess NOUN span to remove unnecessary character Args: text (str): NOUN…
 
-### Community 191 - "PatchManager"
-Cohesion: 0.15
-Nodes (7): PatchManager, QGraphicsPixmapItem, Get all patch items that belong to a specific page., Clear all patch management state., Manages inpaint patches for webtoon mode with lazy loading., Initialize or reset the patch manager state., Unload inpaint patches for a specific page.
-
-### Community 192 - "._polish_icon"
-Cohesion: 0.31
-Nodes (3): Slot, Override change event to reset icon when enabled state changes, Override leave event to recover the icon
-
-### Community 193 - "_line_axis_box"
-Cohesion: 0.26
-Nodes (15): _component_columns_have_strong_overlap(), _has_skinny_raw_vertical_artifacts(), _looks_like_single_component_vertical_column(), ndarray, _should_add_one_component_vertical_column(), _should_use_component_vertical_columns(), _structured_columns_should_override_horizontal(), _line_axis_box() (+7 more)
+### Community 193 - "horizontal.py"
+Cohesion: 0.42
+Nodes (6): _union_box(), _collapse_edge_spanning_horizontal_fragments(), _large_inverse_component_title_line(), _line_box_density(), ndarray, _replace_low_density_line_with_inverse_mask()
 
 ### Community 194 - "Steps"
 Cohesion: 0.15
 Nodes (12): 1. Detect package manager, 2. Install dependencies, 3. Initialize Husky, 4. Create `.husky/pre-commit`, 5. Create `.lintstagedrc`, 6. Create `.prettierrc` (if missing), 7. Verify, 8. Commit (+4 more)
-
-### Community 195 - "._queue_image_load"
-Cohesion: 0.20
-Nodes (6): QImage, QPixmap, Queue an image for loading., Handle when an image has been loaded., Attach a thumbnail to a row and keep it in the active working set., Force load an image immediately (for current selection).
-
-### Community 196 - ".from_text_item"
-Cohesion: 0.29
-Nodes (3): Create TextItemProperties from an existing TextBlockItem, Unload text items for a specific page., Save TextBlockItem properties using the centralized TextItemProperties
 
 ### Community 197 - "CustomTokenizer"
 Cohesion: 0.33
@@ -1170,13 +1144,9 @@ Nodes (5): DetResult, OCRResult, Detection result: polygons (N,4,2) int32 and sc
 Cohesion: 0.24
 Nodes (6): PageListItemDelegate, QColor, QPainter, QSize, Paint lightweight page rows without instantiating a widget per item., QStyledItemDelegate
 
-### Community 215 - "TextLayersPanel"
-Cohesion: 0.29
-Nodes (3): LayerTree, Project text objects grouped by image, ordered from front to back., TextLayersPanel
-
-### Community 216 - ".replace_all"
-Cohesion: 0.20
-Nodes (10): BlockKey, compile_search_pattern(), _looks_like_html(), Exception, Map common validation errors to localized strings., Yields (file_path, blk_list, index, blk) for the requested scope., SearchOptions, Find an item in the scene matching the given properties (+2 more)
+### Community 215 - "WorkspaceMixin"
+Cohesion: 0.05
+Nodes (21): MRadioButton, MRadioButton just use stylesheet and set cursor shape when hover. No more…, MSlider, A Slider component for displaying current value and intervals in range. MSlider…, Override the mouseMoveEvent to show current value as a tooltip., MDoubleSpinBox, Set the MDoubleSpinBox size. :param value: integer :return: None, MDoubleSpinBox just use stylesheet and add dayu_size. No more extend. Property:… (+13 more)
 
 ### Community 217 - "Steps"
 Cohesion: 0.17
@@ -1190,9 +1160,9 @@ Nodes (4): min_area_rect(), _monotone_chain(), Compute minimum-area bounding rec
 Cohesion: 0.17
 Nodes (11): Chart the map, Fog of war, Invocation, Out of scope, Plan, don't do, Refer by name, The Map, The map body (+3 more)
 
-### Community 221 - "TranslationConfig"
-Cohesion: 0.04
-Nodes (52): translate_selected_pages(), Any, Immutable typed domain configuration for translation engines and services. Zero…, Immutable data contract for a translation task., Immutable outcome of a translation task., Duck-typed provider of LLM settings dict for legacy engines., Duck-typed provider of Ollama settings dict for legacy engines., Duck-typed provider of engine credentials. (+44 more)
+### Community 221 - "build_request_context"
+Cohesion: 0.09
+Nodes (24): ndarray, Translate text in text blocks using the configured translation engine. Args:…, build_request_context(), GlossaryEntry, matching_glossary(), parse_glossary(), Project terminology and story context shared by translation workflows., Parse tab-separated or source -> target # note entries. (+16 more)
 
 ### Community 223 - "MProgressBar"
 Cohesion: 0.27
@@ -1254,9 +1224,9 @@ Nodes (7): Anything else?, Context, Document structure, How to answer, <Question
 Cohesion: 0.25
 Nodes (7): Conversational feel, Format arguments to actually have, Grounding, Out of scope, Pulling from the pile, The loop, Writing rhythm
 
-### Community 259 - "TextBlock"
-Cohesion: 0.04
-Nodes (39): Any, find_text_block_for_rendered_item(), Match a rendered item to its OCR block after layout repositioning., ndarray, is_mostly_contained(), Check if inner_box is mostly contained within outer_box. Args: outer_box: The…, ndarray, ndarray (+31 more)
+### Community 259 - "translation/base.py"
+Cohesion: 0.05
+Nodes (26): LLMTranslation, ABC, Any, ndarray, Abstract base class for all translation engines. Defines common interface and…, Translate text blocks using LLM. Args: blk_list: List of TextBlock objects…, Get system prompt for LLM translation. Args: source_lang: Source language…, Initialize the translation engine with necessary parameters. Args: settings:… (+18 more)
 
 ### Community 260 - ".autosave_project"
 Cohesion: 0.14
@@ -1265,10 +1235,6 @@ Nodes (3): on_error(), on_finished(), Triggered by render_state_ready after each
 ### Community 261 - "file_handler.py"
 Cohesion: 0.29
 Nodes (5): _clear_lazy_sources_under_dir(), ensure_prepared_path_materialized(), FileHandler, _register_lazy_source(), _source_label_from_path()
-
-### Community 262 - ".set_dayu_size"
-Cohesion: 0.17
-Nodes (6): Set MPushButton to huge size, Set MPushButton to large size, Set MPushButton to medium, Set MPushButton to small size, Set MPushButton to tiny size, Set the avatar size. :param value: integer :return: None
 
 ### Community 263 - "Process"
 Cohesion: 0.25
@@ -1282,14 +1248,6 @@ Nodes (7): Anything else?, Context, Document structure, How to answer, <Question
 Cohesion: 0.25
 Nodes (7): Conversational feel, Format arguments to actually have, Grounding, Out of scope, Pulling from the pile, The loop, Writing rhythm
 
-### Community 266 - "automatic_fonts_enabled"
-Cohesion: 0.15
-Nodes (9): automatic_fonts_enabled(), Any, ndarray, Extract the last complete JSON object from a possibly chatty model. Some Ollama…, Reject obvious untranslated CJK fragments in Thai output so retry can recover., Translate in context-sized batches and update blocks atomically., Generate cache key for translation results, Generate a hash for the image to use as cache key (+1 more)
-
-### Community 267 - "MangaOCRONNX"
-Cohesion: 0.17
-Nodes (7): MangaOCREngineONNX, MangaOCRONNX, Any, ndarray, OCR engine using ONNX-exported MangaOCR models., Initialize the ONNX Manga OCR engine. Args: device: 'cpu' or a device string…, Wrapper around ONNX encoder/decoder sessions for Manga OCR. The implementation…
-
 ### Community 268 - "Process"
 Cohesion: 0.29
 Nodes (6): 1. Scope the procedure, 2. Map each stage's journey, 3. Author the wizard, 4. Verify and hand off, Process, Wizard
@@ -1298,13 +1256,9 @@ Nodes (6): 1. Scope the procedure, 2. Map each stage's journey, 3. Author the wi
 Cohesion: 0.29
 Nodes (5): setter, Get maximum loaded pages configuration., Set maximum loaded pages configuration., Get viewport buffer configuration., Set viewport buffer configuration.
 
-### Community 270 - "_CtrlButton"
-Cohesion: 0.22
-Nodes (3): _CtrlButton, QPaintEvent, Window-control button that paints its own icon via QPainter. This avoids any…
-
 ### Community 271 - "MComboBox"
-Cohesion: 0.06
-Nodes (16): MComboBox, Set the avatar size. :param value: integer :return: None, Display the text when no item selected., Set whether the combo box is editable., Get the push button height :return: integer, MPage, Set page component total count., Set page component per page settings. (+8 more)
+Cohesion: 0.05
+Nodes (33): MCheckBox, MCheckBox just use stylesheet and set cursor shape when hover. No more extend., MComboBox, Set the avatar size. :param value: integer :return: None, Display the text when no item selected., Set whether the combo box is editable., Get the push button height :return: integer, MExpandingTextEdit A text input that expands vertically up to a maximum number… (+25 more)
 
 ### Community 272 - ".test_delegate_paint_avoids_repeated_rescaling"
 Cohesion: 0.15
@@ -1326,10 +1280,6 @@ Nodes (5): Ending the journey, Grounding, Pulling from the pile, What is a beat,
 Cohesion: 0.33
 Nodes (5): For /graphify explain, For /graphify path, graphify reference: query, path, explain, Step 0 — Constrained query expansion (REQUIRED before traversal), Step 1 — Traversal
 
-### Community 277 - ".paint"
-Cohesion: 0.50
-Nodes (3): QPainter, QWidget, QStyleOptionGraphicsItem
-
 ### Community 278 - "Sections"
 Cohesion: 0.33
 Nodes (5): Evidence, Guidance, Merge Danger, Sections, Summary
@@ -1345,10 +1295,6 @@ Nodes (4): Definition of done, The loop lens, The workspace, Vocabulary
 ### Community 282 - "Reference"
 Cohesion: 0.40
 Nodes (4): Files, Implementation vs Review, Reference, Steps
-
-### Community 284 - "MComboBoxSearchMixin"
-Cohesion: 0.36
-Nodes (3): MComboBoxSearchMixin, object, search property to True then trigger search
 
 ### Community 285 - ".claude/skills/loop-me/SKILL.md"
 Cohesion: 0.40
@@ -1446,14 +1392,6 @@ Nodes (3): For git commit hook, For native CLAUDE.md integration, graphify refer
 Cohesion: 0.50
 Nodes (3): For --cluster-only, For --update (incremental re-extraction), graphify reference: incremental update and cluster-only
 
-### Community 309 - "._update_visible_items"
-Cohesion: 0.25
-Nodes (4): Update which items are visible and manage loading/unloading., Get indices of currently visible items., Probe vertically within the viewport until a row is found., Manage memory by unloading images that are no longer needed.
-
-### Community 310 - "MicrosoftTranslation"
-Cohesion: 0.29
-Nodes (4): MicrosoftTranslation, Any, Translation engine using Microsoft Translator API., Preprocess language codes to match Microsoft Translator API supported formats.…
-
 ### Community 311 - "GLOSSARY.md Format"
 Cohesion: 0.50
 Nodes (3): GLOSSARY.md Format, Rules, Structure
@@ -1471,16 +1409,12 @@ Cohesion: 0.14
 Nodes (6): _parse_qcolor(), _ProjectChip, QColor, QSize, Clickable title chip that shows the current project name., Apply theme-aware colours. Call from ``apply_theme``.
 
 ### Community 348 - "test_emotion_fonts.py"
-Cohesion: 0.09
-Nodes (15): normalize_emotion(), apply_response(), decode_response(), emotion_instruction(), Decode a translation response with optional per-block emotion metadata., Validate all blocks before callers mutate any TextBlock., ndarray, Perform translation using specific LLM. Args: user_prompt: User prompt for LLM… (+7 more)
+Cohesion: 0.16
+Nodes (13): automatic_fonts_enabled(), _default_presets(), font_has_thai(), normalize_emotion(), Four user-editable font roles for translated text., apply_response(), decode_response(), emotion_instruction() (+5 more)
 
 ### Community 349 - "MangaOcr"
 Cohesion: 0.33
 Nodes (3): MangaOcr, post_process(), Initialize the MangaOCR engine. Args: device: Device to use ('cpu' or 'cuda')…
-
-### Community 351 - "YandexTranslation"
-Cohesion: 0.33
-Nodes (3): Any, Translation engine using Yandex Translator API., YandexTranslation
 
 ### Community 352 - "webtoon_manager.py"
 Cohesion: 0.33
@@ -1490,58 +1424,30 @@ Nodes (3): Coordinate Converter for Webtoon Manager Handles coordinate transform
 Cohesion: 0.33
 Nodes (3): Wrap thread_load_images with unsaved-project confirmation and clear state., Clear the app to initial state after confirmation., Load a .mxpr project selected on the home screen.
 
-### Community 355 - "extract_foreground_color"
-Cohesion: 0.40
-Nodes (5): extract_foreground_color(), ndarray, Snap achromatic colours to pure black or white. Comic text is almost never…, Extract the foreground (text) color from a text bounding box crop. Uses spatial…, snap_extreme_neutrals()
-
-### Community 359 - ".process_image"
-Cohesion: 0.40
-Nodes (3): ndarray, Process an image with OCR and update text blocks with recognized text. Args:…, Encode an image as base64 string. Args: image: Image as numpy array ext: Image…
-
-### Community 360 - "._perform_translation"
-Cohesion: 0.40
-Nodes (3): ndarray, Perform translation using direct REST API calls to OpenAI. Args: user_prompt:…, Make API request and process response
-
 ### Community 363 - "BeamState"
 Cohesion: 0.25
 Nodes (4): BeamState, return beam-labelings, sorted by probability, information about the beams at specific time-step, length-normalise LM score
 
-### Community 364 - "resize"
-Cohesion: 0.67
-Nodes (3): Resize an image array to the specified size., resize(), Resampling
-
-### Community 366 - "dayu_widgets/utils.py"
-Cohesion: 0.03
-Nodes (57): MSortFilterModel, MTableModel, draw_empty_content(), MItemViewFullSet, Slot, Enable search line edit visible., MBigView, MListView (+49 more)
+### Community 366 - "MLineEdit"
+Cohesion: 0.02
+Nodes (54): MSortFilterModel, MTableModel, draw_empty_content(), MItemViewFullSet, Slot, Enable search line edit visible., MBigView, MListView (+46 more)
 
 ### Community 367 - "TranslationFactory"
-Cohesion: 0.09
-Nodes (22): DeepLTranslation, Any, Translation engine using DeepL API., Factory for creating appropriate translation engines based on settings., TranslationFactory, BaseLLMTranslation, Base class for LLM-based translation engines with shared functionality., ClaudeTranslation (+14 more)
+Cohesion: 0.06
+Nodes (30): Any, Build a cache key for all translation engines. - Always includes per-translator…, Factory for creating appropriate translation engines based on settings., Create or retrieve an appropriate translation engine based on settings. Args:…, Create or retrieve engine directly from a TranslationConfig., Get the appropriate engine class based on translator key., TranslationFactory, BaseLLMTranslation (+22 more)
 
-### Community 368 - ".__init__"
-Cohesion: 0.24
-Nodes (6): Catalog labels are native names; values remain canonical English., QWidget, Modal shell for the existing settings page., SettingsDialog, Register catalog-provided target-language behavior for this session., register_target_language()
-
-### Community 374 - "_decode_ipc_messages"
-Cohesion: 0.67
-Nodes (3): _decode_ipc_messages(), _on_ipc_new_connection(), _read_and_handle()
-
-### Community 383 - "ReplaceBlocksCommand"
-Cohesion: 0.39
-Nodes (3): QUndoCommand, ReplaceBlocksCommand, ReplaceChange
-
-### Community 384 - ".webtoon_mode"
-Cohesion: 0.29
-Nodes (4): QRectF, _rect_area(), _key_xyxy_to_scene(), Read-only proxy to check if webtoon mode is active.
+### Community 368 - "window.py"
+Cohesion: 0.17
+Nodes (12): _apply_windows_snap_window_style(), nativeEvent(), paintEvent(), QPaintEvent, QPoint, QShowEvent, showEvent(), _windows_hit_test() (+4 more)
 
 ### Community 386 - "add_settings"
 Cohesion: 0.48
 Nodes (7): add_settings(), bind(), trigger_event(), unbind(), wrapper(), _write_settings(), read_settings()
 
 ## Knowledge Gaps
-- **678 isolated node(s):** `_WinMSG`, `TransformerConfig`, `RecLine`, `RecResult`, `OCRResult` (+673 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 2793 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **64 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **678 isolated node(s):** `Direction`, `What it does`, `Installer`, `From source`, `Everyday use` (+673 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 2799 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **50 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Work-memory lessons
 
@@ -1560,17 +1466,17 @@ Nodes (7): add_settings(), bind(), trigger_event(), unbind(), wrapper(), _write_
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `TextBlock` connect `TextBlock` to `textblock.py`, `ImageSaveRenderer`, `RTDetrV2Detection`, `brainOCR/utils.py`, `test_accept_ollama_reading_updates_source_with_undo_and_translates_only_changed`, `OCREngine`, `CacheManager`, `utils/geometry.py`, `MangaOCRONNX`, `automatic_fonts_enabled`, `TextLayersController`, `ProjectEncoder`, `Moxzk`, `ppocr/engine.py`, `TextController`, `WebtoonBatchProcessor`, `TextBlockItem`, `device.py`, `OCRProcessor`, `ProjectSession`, `image_utils.py`, `MicrosoftTranslation`, `ManualWorkflowController`, `TextWrapper`, `core.py`, `RectItemController`, `test_emotion_fonts.py`, `TranslationConfig`, `script_detection.py`, `ProjectDecoder`, `YandexTranslation`, `.process_image`, `TranslationFactory`, `TextBlockManager`, `ppocr_lines.py`?**
-  _High betweenness centrality (0.121) - this node is a cross-community bridge._
-- **Why does `Moxzk` connect `Moxzk` to `.refresh_retranslate_page_button`, `textblock.py`, `TextBlock`, `file_handler.py`, `test_accept_ollama_reading_updates_source_with_undo_and_translates_only_changed`, `SearchReplaceController`, `CacheManager`, `ImageStateController`, `TextLayersController`, `ListViewImageLoader`, `main`, `TextController`, `WebtoonBatchProcessor`, `TextBlockItem`, `project_state.py`, `ProjectSession`, `WebtoonController`, `project_state_v2.py`, `ShortcutController`, `ManualWorkflowController`, `moxzk.py`, `BoxesChangeCommand`, `.rebuild_project_story_memory`, `dayu_widgets/__init__.py`, `BatchReportController`, `MemLogger`, `RectItemController`, `OllamaToolbarTests`, `TaskRunnerController`, `MoxzkUI`, `TranslationConfig`, `.loading`, `._guarded_thread_load_images`, `MAvatar`, `controllers/search_replace.py`, `OCRReviewController`, `ProjectController`?**
-  _High betweenness centrality (0.118) - this node is a cross-community bridge._
-- **Why does `MMessage` connect `MAvatar` to `dayu_widgets/__init__.py`, `MLabel`, `textblock.py`, `.loading`, `BatchReportController`, `MDivider`, `ImageStateController`, `._refresh_home_screen`, `ProjectController`, `Moxzk`, `._hide_active_page_skip_error`, `WebtoonBatchProcessor`?**
-  _High betweenness centrality (0.086) - this node is a cross-community bridge._
+- **Why does `TextBlock` connect `TextBlock` to `batch_processor.py`, `translation/base.py`, `ImageSaveRenderer`, `pororo/onnx_engine.py`, `test_ollama_ocr_review.py`, `textblock.py`, `CacheManager`, `utils/geometry.py`, `psd_exporter.py`, `TextLayersController`, `ProjectSession`, `ProjectEncoder`, `Moxzk`, `ppocr/engine.py`, `Translator`, `TextController`, `WebtoonBatchProcessor`, `MoveableRectItem`, `device.py`, `_wrap_thai_text_greedily`, `draw_text`, `ManualWorkflowController`, `InpaintingHandler`, `language_utils.py`, `PageState`, `PipelineEngine`, `projects.py`, `RectCommandBase`, `OllamaTranslation`, `ModelDownloader`, `RectItemController`, `controller.py`, `test_emotion_fonts.py`, `build_request_context`, `script_detection.py`, `ProjectDecoder`, `core.py`, `TranslationFactory`, `TextBlockManager`, `ppocr_lines.py`?**
+  _High betweenness centrality (0.112) - this node is a cross-community bridge._
+- **Why does `MMessage` connect `dayu_widgets/__init__.py` to `MLabel`, `Messages`, `.loading`, `BatchReportController`, `._refresh_home_screen`, `ImageStateController`, `controller.py`, `controllers/image.py`, `Moxzk`, `projects.py`, `ProjectController`?**
+  _High betweenness centrality (0.094) - this node is a cross-community bridge._
+- **Why does `Moxzk` connect `Moxzk` to `Messages`, `batch_processor.py`, `file_handler.py`, `TextBlock`, `SearchReplaceController`, `test_ollama_ocr_review.py`, `CacheManager`, `ImageStateController`, `psd_exporter.py`, `pipeline_config.py`, `TextLayersController`, `ProjectSession`, `controllers/image.py`, `main`, `Translator`, `TextController`, `WebtoonBatchProcessor`, `MoveableRectItem`, `TextBlockItem`, `ManualWorkflowController`, `project_state.py`, `PageState`, `test_hold_space_pan.py`, `WebtoonController`, `project_state_v2.py`, `ShortcutController`, `projects.py`, `RectCommandBase`, `moxzk.py`, `.rebuild_project_story_memory`, `.on_batch_process_finished`, `BatchReportController`, `RectItemController`, `controller.py`, `OllamaToolbarTests`, `TaskRunnerController`, `MoxzkUI`, `.loading`, `._guarded_thread_load_images`, `dayu_widgets/__init__.py`, `ProjectController`?**
+  _High betweenness centrality (0.083) - this node is a cross-community bridge._
 - **Are the 82 inferred relationships involving `TextBlock` (e.g. with `TextLayersController` and `ManualWorkflowController`) actually correct?**
   _`TextBlock` has 82 INFERRED edges - model-reasoned connections that need verification._
 - **Are the 36 inferred relationships involving `Moxzk` (e.g. with `BatchReportController` and `ImageStateController`) actually correct?**
   _`Moxzk` has 36 INFERRED edges - model-reasoned connections that need verification._
 - **Are the 23 inferred relationships involving `MLabel` (e.g. with `MAlert` and `MBreadcrumb`) actually correct?**
   _`MLabel` has 23 INFERRED edges - model-reasoned connections that need verification._
-- **Are the 16 inferred relationships involving `TextBlockItem` (e.g. with `TextLayersController` and `ManualWorkflowController`) actually correct?**
-  _`TextBlockItem` has 16 INFERRED edges - model-reasoned connections that need verification._
+- **Are the 14 inferred relationships involving `TextBlockItem` (e.g. with `TextLayersController` and `ManualWorkflowController`) actually correct?**
+  _`TextBlockItem` has 14 INFERRED edges - model-reasoned connections that need verification._

@@ -1,0 +1,41 @@
+2026-10-04 18:56:08,059 INFO pipeline.cache_manager Translation cache manually cleared
+2026-10-04 18:56:10,220 INFO httpx HTTP Request: POST http://localhost:11434/api/show "HTTP/1.1 200 OK"
+2026-10-04 18:56:17,651 INFO httpx HTTP Request: POST http://localhost:11434/api/chat "HTTP/1.1 200 OK"
+2026-10-04 18:56:17,667 INFO pipeline.cache_manager Cached translation results for 11 blocks
+2026-10-04 18:56:17,687 INFO pipeline.cache_manager Translation cache manually cleared
+2026-10-04 18:56:22,419 INFO httpx HTTP Request: POST http://localhost:11434/api/chat "HTTP/1.1 200 OK"
+2026-10-04 18:56:22,432 INFO pipeline.cache_manager Cached translation results for 12 blocks
+2026-10-04 18:56:22,454 INFO pipeline.cache_manager Translation cache manually cleared
+2026-10-04 18:56:26,234 INFO httpx HTTP Request: POST http://localhost:11434/api/chat "HTTP/1.1 200 OK"
+2026-10-04 18:56:26,247 INFO pipeline.cache_manager Cached translation results for 9 blocks
+2026-10-04 18:56:26,268 INFO pipeline.cache_manager Translation cache manually cleared
+2026-10-04 18:56:28,388 INFO httpx HTTP Request: POST http://localhost:11434/api/chat "HTTP/1.1 200 OK"
+2026-10-04 18:56:28,402 INFO pipeline.cache_manager Cached translation results for 8 blocks
+2026-10-04 18:56:28,425 INFO pipeline.cache_manager Translation cache manually cleared
+2026-10-04 18:56:32,403 INFO httpx HTTP Request: POST http://localhost:11434/api/chat "HTTP/1.1 200 OK"
+2026-10-04 18:56:32,416 INFO pipeline.cache_manager Cached translation results for 10 blocks
+2026-10-04 18:56:32,439 INFO pipeline.cache_manager Translation cache manually cleared
+2026-10-04 18:56:34,394 INFO httpx HTTP Request: POST http://localhost:11434/api/chat "HTTP/1.1 200 OK"
+2026-10-04 18:56:34,408 INFO pipeline.cache_manager Cached translation results for 8 blocks
+2026-10-04 18:56:34,430 INFO pipeline.cache_manager Translation cache manually cleared
+2026-10-04 18:56:38,758 INFO httpx HTTP Request: POST http://localhost:11434/api/chat "HTTP/1.1 200 OK"
+2026-10-04 18:56:38,772 WARNING modules.translation.llm.ollama Ollama returned invalid structured output; retrying (1/3).
+2026-10-04 18:56:42,936 INFO httpx HTTP Request: POST http://localhost:11434/api/chat "HTTP/1.1 200 OK"
+2026-10-04 18:56:42,950 INFO pipeline.cache_manager Cached translation results for 13 blocks
+2026-10-04 18:56:42,970 INFO pipeline.cache_manager Translation cache manually cleared
+2026-10-04 18:56:45,510 INFO httpx HTTP Request: POST http://localhost:11434/api/chat "HTTP/1.1 200 OK"
+2026-10-04 18:56:45,525 INFO pipeline.cache_manager Cached translation results for 11 blocks
+2026-10-04 18:56:45,543 INFO pipeline.cache_manager Translation cache manually cleared
+2026-10-04 18:56:50,386 INFO httpx HTTP Request: POST http://localhost:11434/api/chat "HTTP/1.1 200 OK"
+2026-10-04 18:56:50,399 INFO pipeline.cache_manager Cached translation results for 15 blocks
+2026-10-04 18:56:50,420 INFO pipeline.cache_manager Translation cache manually cleared
+2026-10-04 18:56:54,460 INFO httpx HTTP Request: POST http://localhost:11434/api/chat "HTTP/1.1 200 OK"
+2026-10-04 18:56:54,475 WARNING modules.translation.llm.ollama Ollama returned invalid structured output; retrying (1/3).
+2026-10-04 18:56:58,497 INFO httpx HTTP Request: POST http://localhost:11434/api/chat "HTTP/1.1 200 OK"
+2026-10-04 18:56:58,512 INFO pipeline.cache_manager Cached translation results for 16 blocks
+2026-10-04 18:56:58,534 INFO pipeline.cache_manager Translation cache manually cleared
+2026-10-04 18:57:03,140 INFO httpx HTTP Request: POST http://localhost:11434/api/chat "HTTP/1.1 200 OK"
+2026-10-04 18:57:03,157 INFO pipeline.cache_manager Cached translation results for 14 blocks
+2026-10-04 18:57:03,177 INFO pipeline.cache_manager Translation cache manually cleared
+2026-10-04 18:57:07,801 INFO httpx HTTP Request: POST http://localhost:11434/api/chat "HTTP/1.1 200 OK"
+2026-10-04 18:57:07,816 INFO pipeline.cache_manager Cached translation results for 14 blocks

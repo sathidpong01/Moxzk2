@@ -1,0 +1,1401 @@
+{
+  "before": [
+    {
+      "xyxy": [
+        83,
+        184,
+        137,
+        263
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        77,
+        175,
+        144,
+        273
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          90,
+          195,
+          128,
+          208
+        ],
+        [
+          92,
+          207,
+          126,
+          220
+        ],
+        [
+          86,
+          219,
+          124,
+          232
+        ],
+        [
+          89,
+          231,
+          129,
+          244
+        ],
+        [
+          89,
+          243,
+          128,
+          256
+        ]
+      ],
+      "texts": [
+        "AND TO",
+        "TOP IT",
+        "OFF, IT'S",
+        "RAINING",
+        "OUTSIDE ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "AND TO\nTOP IT\nOFF, IT'S\nRAINING\nOUTSIDE ...",
+      "translation": "ข้อความที่ฉันแก้เอง",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "แถมตอนนี้\nข้างนอก\nยังฝนตก\nอีก...",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        183,
+        101,
+        284,
+        249
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        171,
+        84,
+        296,
+        267
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          206,
+          106,
+          276,
+          121
+        ],
+        [
+          224,
+          120,
+          257,
+          135
+        ],
+        [
+          215,
+          134,
+          267,
+          149
+        ],
+        [
+          209,
+          148,
+          272,
+          163
+        ],
+        [
+          206,
+          162,
+          276,
+          177
+        ],
+        [
+          213,
+          176,
+          268,
+          191
+        ],
+        [
+          223,
+          190,
+          259,
+          205
+        ],
+        [
+          204,
+          204,
+          278,
+          219
+        ],
+        [
+          224,
+          218,
+          256,
+          233
+        ]
+      ],
+      "texts": [
+        "I'VE NEVER",
+        "SEEN",
+        "ANYONE",
+        "ELSE USE",
+        "THIS SPOT",
+        "BEFORE,",
+        "SO IT",
+        "SURPRISED",
+        "ME ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "I'VE NEVER\nSEEN\nANYONE\nELSE USE\nTHIS SPOT\nBEFORE,\nSO IT\nSURPRISED\nME ...",
+      "translation": "ปกติไม่เคย\nเห็นใคร\nมาใช้ที่ตรงนี้\nเลย\nก็เลยแปลกใจ...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "ปกติไม่เคย\nเห็นใคร\nมาใช้ที่ตรงนี้\nเลย\nก็เลยแปลกใจ...",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        618,
+        121,
+        725,
+        268
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        606,
+        104,
+        738,
+        286
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          691,
+          132,
+          696,
+          143
+        ],
+        [
+          631,
+          139,
+          710,
+          161
+        ],
+        [
+          629,
+          161,
+          709,
+          177
+        ],
+        [
+          644,
+          177,
+          694,
+          193
+        ],
+        [
+          634,
+          193,
+          704,
+          209
+        ],
+        [
+          636,
+          209,
+          702,
+          225
+        ],
+        [
+          659,
+          225,
+          678,
+          241
+        ],
+        [
+          631,
+          241,
+          707,
+          257
+        ]
+      ],
+      "texts": [
+        "WHO EVEN",
+        "MENTIONED",
+        "IT WAS",
+        "GOING TO",
+        "RAIN OUT",
+        "OF",
+        "NOWHERE-"
+      ],
+      "skipped_small_texts": [],
+      "text": "WHO EVEN\nMENTIONED\nIT WAS\nGOING TO\nRAIN OUT\nOF\nNOWHERE-",
+      "translation": "ใครจะไปรู้\nว่าจู่ๆ\nฝนจะตก\nแบบนี้—",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "ใครจะไปรู้\nว่าจู่ๆ\nฝนจะตก\nแบบนี้—",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        318,
+        483,
+        413,
+        612
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        307,
+        468,
+        425,
+        628
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          333,
+          496,
+          395,
+          511
+        ],
+        [
+          349,
+          510,
+          379,
+          525
+        ],
+        [
+          341,
+          524,
+          387,
+          539
+        ],
+        [
+          332,
+          538,
+          396,
+          554
+        ],
+        [
+          331,
+          552,
+          397,
+          567
+        ],
+        [
+          326,
+          566,
+          402,
+          581
+        ],
+        [
+          343,
+          580,
+          383,
+          595
+        ]
+      ],
+      "texts": [
+        "IF 1 KNEW",
+        "THIS",
+        "WOULD",
+        "HAPPEN, I",
+        "WOULDN'T",
+        "HAVE GONE",
+        "OUT ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "IF 1 KNEW\nTHIS\nWOULD\nHAPPEN, I\nWOULDN'T\nHAVE GONE\nOUT ...",
+      "translation": "ถ้ารู้ว่า\nจะเป็นแบบนี้\nฉันไม่\nออกมา\nข้างนอก\nหรอก...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "ถ้ารู้ว่า\nจะเป็นแบบนี้\nฉันไม่\nออกมา\nข้างนอก\nหรอก...",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        278,
+        720,
+        348,
+        823
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        271,
+        708,
+        356,
+        836
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          293,
+          713,
+          340,
+          728
+        ],
+        [
+          300,
+          726,
+          333,
+          741
+        ],
+        [
+          295,
+          739,
+          338,
+          754
+        ],
+        [
+          289,
+          752,
+          335,
+          767
+        ],
+        [
+          299,
+          765,
+          334,
+          780
+        ],
+        [
+          305,
+          778,
+          328,
+          793
+        ],
+        [
+          299,
+          791,
+          335,
+          806
+        ]
+      ],
+      "texts": [
+        "ARE WE",
+        "JUST",
+        "TAKING",
+        "SHELTER",
+        "FROM",
+        "THE",
+        "RAIN?"
+      ],
+      "skipped_small_texts": [],
+      "text": "ARE WE\nJUST\nTAKING\nSHELTER\nFROM\nTHE\nRAIN?",
+      "translation": "คุณแค่\nมาหลบฝน\nเหมือนกัน\nเหรอคะ?",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "คุณแค่\nมาหลบฝน\nเหมือนกัน\nเหรอคะ?",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        604,
+        719,
+        690,
+        830
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        594,
+        707,
+        701,
+        843
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          629,
+          723,
+          679,
+          739
+        ],
+        [
+          640,
+          739,
+          669,
+          755
+        ],
+        [
+          633,
+          755,
+          675,
+          771
+        ],
+        [
+          644,
+          771,
+          664,
+          787
+        ],
+        [
+          628,
+          787,
+          679,
+          803
+        ]
+      ],
+      "texts": [
+        "SORRY",
+        "FOR",
+        "BEING",
+        "SO",
+        "LOUD ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "SORRY\nFOR\nBEING\nSO\nLOUD ...",
+      "translation": "ขอโทษที่\nส่งเสียงดัง\nนะคะ...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "ขอโทษที่\nส่งเสียงดัง\nนะคะ...",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        83,
+        930,
+        149,
+        1038
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        76,
+        918,
+        157,
+        1051
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          107,
+          971,
+          119,
+          983
+        ],
+        [
+          86,
+          982,
+          144,
+          994
+        ],
+        [
+          87,
+          993,
+          142,
+          1005
+        ]
+      ],
+      "texts": [
+        "PM",
+        "COMPLETELY",
+        "DRENCHED ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "PM\nCOMPLETELY\nDRENCHED ...",
+      "translation": "ตัวเปียก\nโชก\nเลย...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "ตัวเปียก\nโชก\nเลย...",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        404,
+        932,
+        481,
+        1031
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        395,
+        921,
+        491,
+        1043
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          466,
+          939,
+          471,
+          949
+        ],
+        [
+          422,
+          947,
+          460,
+          962
+        ],
+        [
+          412,
+          961,
+          470,
+          976
+        ],
+        [
+          411,
+          975,
+          471,
+          990
+        ],
+        [
+          416,
+          989,
+          466,
+          1004
+        ],
+        [
+          419,
+          1003,
+          462,
+          1018
+        ]
+      ],
+      "texts": [
+        "I FEEL",
+        "BAD FOR",
+        "SHOWING",
+        "UP LIKE",
+        "THIS ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "I FEEL\nBAD FOR\nSHOWING\nUP LIKE\nTHIS ...",
+      "translation": "รู้สึกแย่จัง\nที่มาในสภาพ\nแบบนี้...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "รู้สึกแย่จัง\nที่มาในสภาพ\nแบบนี้...",
+      "story_previous_translation": null
+    }
+  ],
+  "after": [
+    {
+      "xyxy": [
+        83,
+        184,
+        137,
+        263
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        77,
+        175,
+        144,
+        273
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          90,
+          195,
+          128,
+          208
+        ],
+        [
+          92,
+          207,
+          126,
+          220
+        ],
+        [
+          86,
+          219,
+          124,
+          232
+        ],
+        [
+          89,
+          231,
+          129,
+          244
+        ],
+        [
+          89,
+          243,
+          128,
+          256
+        ]
+      ],
+      "texts": [
+        "AND TO",
+        "TOP IT",
+        "OFF, IT'S",
+        "RAINING",
+        "OUTSIDE ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "AND TO\nTOP IT\nOFF, IT'S\nRAINING\nOUTSIDE ...",
+      "translation": "ข้อความที่ฉันแก้เอง",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "แถมตอนนี้\nข้างนอก\nยังฝนตก\nอีก...",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        183,
+        101,
+        284,
+        249
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        171,
+        84,
+        296,
+        267
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          206,
+          106,
+          276,
+          121
+        ],
+        [
+          224,
+          120,
+          257,
+          135
+        ],
+        [
+          215,
+          134,
+          267,
+          149
+        ],
+        [
+          209,
+          148,
+          272,
+          163
+        ],
+        [
+          206,
+          162,
+          276,
+          177
+        ],
+        [
+          213,
+          176,
+          268,
+          191
+        ],
+        [
+          223,
+          190,
+          259,
+          205
+        ],
+        [
+          204,
+          204,
+          278,
+          219
+        ],
+        [
+          224,
+          218,
+          256,
+          233
+        ]
+      ],
+      "texts": [
+        "I'VE NEVER",
+        "SEEN",
+        "ANYONE",
+        "ELSE USE",
+        "THIS SPOT",
+        "BEFORE,",
+        "SO IT",
+        "SURPRISED",
+        "ME ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "I'VE NEVER\nSEEN\nANYONE\nELSE USE\nTHIS SPOT\nBEFORE,\nSO IT\nSURPRISED\nME ...",
+      "translation": "ปกติไม่เคย\nเห็นใคร\nมาใช้ที่ตรงนี้\nเลย\nก็เลยแปลกใจ...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "ปกติไม่เคย\nเห็นใคร\nมาใช้ที่ตรงนี้\nเลย\nก็เลยแปลกใจ...",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        618,
+        121,
+        725,
+        268
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        606,
+        104,
+        738,
+        286
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          691,
+          132,
+          696,
+          143
+        ],
+        [
+          631,
+          139,
+          710,
+          161
+        ],
+        [
+          629,
+          161,
+          709,
+          177
+        ],
+        [
+          644,
+          177,
+          694,
+          193
+        ],
+        [
+          634,
+          193,
+          704,
+          209
+        ],
+        [
+          636,
+          209,
+          702,
+          225
+        ],
+        [
+          659,
+          225,
+          678,
+          241
+        ],
+        [
+          631,
+          241,
+          707,
+          257
+        ]
+      ],
+      "texts": [
+        "WHO EVEN",
+        "MENTIONED",
+        "IT WAS",
+        "GOING TO",
+        "RAIN OUT",
+        "OF",
+        "NOWHERE-"
+      ],
+      "skipped_small_texts": [],
+      "text": "WHO EVEN\nMENTIONED\nIT WAS\nGOING TO\nRAIN OUT\nOF\nNOWHERE-",
+      "translation": "ใครจะไปรู้\nว่าจู่ๆ\nฝนจะตก\nแบบนี้—",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "ใครจะไปรู้\nว่าจู่ๆ\nฝนจะตก\nแบบนี้—",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        318,
+        483,
+        413,
+        612
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        307,
+        468,
+        425,
+        628
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          333,
+          496,
+          395,
+          511
+        ],
+        [
+          349,
+          510,
+          379,
+          525
+        ],
+        [
+          341,
+          524,
+          387,
+          539
+        ],
+        [
+          332,
+          538,
+          396,
+          554
+        ],
+        [
+          331,
+          552,
+          397,
+          567
+        ],
+        [
+          326,
+          566,
+          402,
+          581
+        ],
+        [
+          343,
+          580,
+          383,
+          595
+        ]
+      ],
+      "texts": [
+        "IF 1 KNEW",
+        "THIS",
+        "WOULD",
+        "HAPPEN, I",
+        "WOULDN'T",
+        "HAVE GONE",
+        "OUT ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "IF 1 KNEW\nTHIS\nWOULD\nHAPPEN, I\nWOULDN'T\nHAVE GONE\nOUT ...",
+      "translation": "ถ้ารู้ว่า\nจะเป็นแบบนี้\nฉันไม่\nออกมา\nข้างนอก\nหรอก...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "ถ้ารู้ว่า\nจะเป็นแบบนี้\nฉันไม่\nออกมา\nข้างนอก\nหรอก...",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        278,
+        720,
+        348,
+        823
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        271,
+        708,
+        356,
+        836
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          293,
+          713,
+          340,
+          728
+        ],
+        [
+          300,
+          726,
+          333,
+          741
+        ],
+        [
+          295,
+          739,
+          338,
+          754
+        ],
+        [
+          289,
+          752,
+          335,
+          767
+        ],
+        [
+          299,
+          765,
+          334,
+          780
+        ],
+        [
+          305,
+          778,
+          328,
+          793
+        ],
+        [
+          299,
+          791,
+          335,
+          806
+        ]
+      ],
+      "texts": [
+        "ARE WE",
+        "JUST",
+        "TAKING",
+        "SHELTER",
+        "FROM",
+        "THE",
+        "RAIN?"
+      ],
+      "skipped_small_texts": [],
+      "text": "ARE WE\nJUST\nTAKING\nSHELTER\nFROM\nTHE\nRAIN?",
+      "translation": "คุณก็มาหลบฝนเหมือนกันเหรอครับ?",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "คุณก็มาหลบฝนเหมือนกันเหรอครับ?",
+      "story_previous_translation": "คุณแค่\nมาหลบฝน\nเหมือนกัน\nเหรอคะ?"
+    },
+    {
+      "xyxy": [
+        604,
+        719,
+        690,
+        830
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        594,
+        707,
+        701,
+        843
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          629,
+          723,
+          679,
+          739
+        ],
+        [
+          640,
+          739,
+          669,
+          755
+        ],
+        [
+          633,
+          755,
+          675,
+          771
+        ],
+        [
+          644,
+          771,
+          664,
+          787
+        ],
+        [
+          628,
+          787,
+          679,
+          803
+        ]
+      ],
+      "texts": [
+        "SORRY",
+        "FOR",
+        "BEING",
+        "SO",
+        "LOUD ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "SORRY\nFOR\nBEING\nSO\nLOUD ...",
+      "translation": "ขอโทษที่ส่งเสียงดังนะครับ...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "ขอโทษที่ส่งเสียงดังนะครับ...",
+      "story_previous_translation": "ขอโทษที่\nส่งเสียงดัง\nนะคะ..."
+    },
+    {
+      "xyxy": [
+        83,
+        930,
+        149,
+        1038
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        76,
+        918,
+        157,
+        1051
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          107,
+          971,
+          119,
+          983
+        ],
+        [
+          86,
+          982,
+          144,
+          994
+        ],
+        [
+          87,
+          993,
+          142,
+          1005
+        ]
+      ],
+      "texts": [
+        "PM",
+        "COMPLETELY",
+        "DRENCHED ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "PM\nCOMPLETELY\nDRENCHED ...",
+      "translation": "ตัวเปียก\nโชก\nเลย...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "ตัวเปียก\nโชก\nเลย...",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        404,
+        932,
+        481,
+        1031
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        395,
+        921,
+        491,
+        1043
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          466,
+          939,
+          471,
+          949
+        ],
+        [
+          422,
+          947,
+          460,
+          962
+        ],
+        [
+          412,
+          961,
+          470,
+          976
+        ],
+        [
+          411,
+          975,
+          471,
+          990
+        ],
+        [
+          416,
+          989,
+          466,
+          1004
+        ],
+        [
+          419,
+          1003,
+          462,
+          1018
+        ]
+      ],
+      "texts": [
+        "I FEEL",
+        "BAD FOR",
+        "SHOWING",
+        "UP LIKE",
+        "THIS ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "I FEEL\nBAD FOR\nSHOWING\nUP LIKE\nTHIS ...",
+      "translation": "รู้สึกแย่จัง\nที่มาในสภาพ\nแบบนี้...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "รู้สึกแย่จัง\nที่มาในสภาพ\nแบบนี้...",
+      "story_previous_translation": null
+    }
+  ],
+  "failures": [],
+  "items": [
+    "<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.0//EN\" \"http://www.w3.org/TR/REC-html40/strict.dtd\">\n<html><head><meta name=\"qrichtext\" content=\"1\" /><meta charset=\"utf-8\" /><style type=\"text/css\">\np, li { white-space: pre-wrap; }\nhr { height: 1px; border-width: 0; }\nli.unchecked::marker { content: \"\\2610\"; }\nli.checked::marker { content: \"\\2612\"; }\n</style></head><body style=\" font-family:'MN Kha Ki'; font-size:13pt; font-weight:400; font-style:normal;\">\n<p align=\"center\" style=\" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; line-height:100%;\">ข้อความ</p>\n<p align=\"center\" style=\" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; line-height:100%;\">ที่ฉันแก้</p>\n<p align=\"center\" style=\" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; line-height:100%;\">เอง</p></body></html>",
+    "<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.0//EN\" \"http://www.w3.org/TR/REC-html40/strict.dtd\">\n<html><head><meta name=\"qrichtext\" content=\"1\" /><meta charset=\"utf-8\" /><style type=\"text/css\">\np, li { white-space: pre-wrap; }\nhr { height: 1px; border-width: 0; }\nli.unchecked::marker { content: \"\\2610\"; }\nli.checked::marker { content: \"\\2612\"; }\n</style></head><body style=\" font-family:'MN Kha Ki'; font-size:16pt; font-weight:400; font-style:normal;\">\n<p align=\"center\" style=\" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; line-height:100%;\">ปกติไม่เคย</p>\n<p align=\"center\" style=\" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; line-height:100%;\">เห็นใคร</p>\n<p align=\"center\" style=\" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; line-height:100%;\">มาใช้ที่ตรงนี้</p>\n<p align=\"center\" style=\" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; line-height:100%;\">เลย</p>\n<p align=\"center\" style=\" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; line-height:100%;\">ก็เลยแปลกใจ...</p></body></html>",
+    "<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.0//EN\" \"http://www.w3.org/TR/REC-html40/strict.dtd\">\n<html><head><meta name=\"qrichtext\" content=\"1\" /><meta charset=\"utf-8\" /><style type=\"text/css\">\np, li { white-space: pre-wrap; }\nhr { height: 1px; border-width: 0; }\nli.unchecked::marker { content: \"\\2610\"; }\nli.checked::marker { content: \"\\2612\"; }\n</style></head><body style=\" font-family:'MN Kha Ki'; font-size:19pt; font-weight:400; font-style:normal;\">\n<p align=\"center\" style=\" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; line-height:100%;\">ใครจะไปรู้</p>\n<p align=\"center\" style=\" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; line-height:100%;\">ว่าจู่ๆ</p>\n<p align=\"center\" style=\" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; line-height:100%;\">ฝนจะตก</p>\n<p align=\"center\" style=\" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; line-height:100%;\">แบบนี้—</p></body></html>",
+    "<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.0//EN\" \"http://www.w3.org/TR/REC-html40/strict.dtd\">\n<html><head><meta name=\"qrichtext\" content=\"1\" /><meta charset=\"utf-8\" /><style type=\"text/css\">\np, li { white-space: pre-wrap; }\nhr { height: 1px; border-width: 0; }\nli.unchecked::marker { content: \"\\2610\"; }\nli.checked::marker { content: \"\\2612\"; }\n</style></head><body style=\" font-family:'MN Kha Ki'; font-size:10pt; font-weight:400; font-style:normal;\">\n<p align=\"center\" style=\" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; line-height:100%;\">ถ้ารู้ว่า</p>\n<p align=\"center\" style=\" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; line-height:100%;\">จะเป็นแบบนี้</p>\n<p align=\"center\" style=\" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; line-height:100%;\">ฉันไม่</p>\n<p align=\"center\" style=\" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; line-height:100%;\">ออกมา</p>\n<p align=\"center\" style=\" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; line-height:100%;\">ข้างนอก</p>\n<p align=\"center\" style=\" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; line-height:100%;\">หรอก...</p></body></html>",
+    "คุณก็มา\nหลบฝน\nเหมือนกัน\nเหรอครับ?",
+    "ขอโทษที่\nส่งเสียงดัง\nนะครับ...",
+    "<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.0//EN\" \"http://www.w3.org/TR/REC-html40/strict.dtd\">\n<html><head><meta name=\"qrichtext\" content=\"1\" /><meta charset=\"utf-8\" /><style type=\"text/css\">\np, li { white-space: pre-wrap; }\nhr { height: 1px; border-width: 0; }\nli.unchecked::marker { content: \"\\2610\"; }\nli.checked::marker { content: \"\\2612\"; }\n</style></head><body style=\" font-family:'MN Kha Ki'; font-size:18pt; font-weight:400; font-style:normal;\">\n<p align=\"center\" style=\" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; line-height:100%;\">ตัวเปียก</p>\n<p align=\"center\" style=\" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; line-height:100%;\">โชก</p>\n<p align=\"center\" style=\" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; line-height:100%;\">เลย...</p></body></html>",
+    "<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.0//EN\" \"http://www.w3.org/TR/REC-html40/strict.dtd\">\n<html><head><meta name=\"qrichtext\" content=\"1\" /><meta charset=\"utf-8\" /><style type=\"text/css\">\np, li { white-space: pre-wrap; }\nhr { height: 1px; border-width: 0; }\nli.unchecked::marker { content: \"\\2610\"; }\nli.checked::marker { content: \"\\2612\"; }\n</style></head><body style=\" font-family:'MN Kha Ki'; font-size:13pt; font-weight:400; font-style:normal;\">\n<p align=\"center\" style=\" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; line-height:100%;\">รู้สึกแย่จัง</p>\n<p align=\"center\" style=\" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; line-height:100%;\">ที่มาในสภาพ</p>\n<p align=\"center\" style=\" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px; line-height:100%;\">แบบนี้...</p></body></html>"
+  ]
+}

@@ -2,6 +2,7 @@ import json
 import unittest
 from unittest.mock import patch
 from types import SimpleNamespace
+import numpy as np
 
 from modules.translation.llm.ollama import OllamaTranslation
 from modules.translation.llm.ollama_provider import OllamaConfig, OllamaProviderError
@@ -106,6 +107,59 @@ class OllamaTranslationTests(unittest.TestCase):
 
         self.assertEqual(result, {"block_0": "แปลแล้วเรียบร้อย"})
         self.assertEqual(client.request["options"]["temperature"], 0.0)
+
+    def test_exhausted_language_retries_leave_existing_translation_untouched(self):
+        engine, _ = self.make_engine('{"block_0":"未翻訳"}')
+        blocks = [SimpleNamespace(text="hello", translation="เดิม")]
+        with self.assertRaises(OllamaProviderError):
+            engine.translate(blocks, None, "")
+        self.assertEqual(blocks[0].translation, "เดิม")
+
+    def test_visual_layout_uses_request_keys_and_actual_image_coordinates(self):
+        engine, client = self.make_engine('{"block_0":"สวัสดี","block_1":"ดี"}')
+        engine.img_as_llm_input = True
+        blocks = [
+            SimpleNamespace(text="hello", xyxy=np.array([-5, 12, 40, 60]), translation=""),
+            SimpleNamespace(text="good", xyxy=np.array([50, 20, 120, 100]), translation=""),
+        ]
+        image = np.zeros((80, 100, 3), dtype=np.uint8)
+        engine.translate(blocks, image, "")
+        message = client.request["messages"][1]
+        self.assertEqual(len(message["images"]), 2)
+        layout_text = message["content"].split("Translate this:\n")[0]
+        layout = json.loads(layout_text[layout_text.index("{"):layout_text.index("}") + 1])
+        self.assertEqual(layout, {"block_0": [0, 12, 40, 60], "block_1": [50, 20, 100, 80]})
+        self.assertEqual([b.translation for b in blocks], ["สวัสดี", "ดี"])
+
+    def test_text_only_translation_does_not_claim_visual_locations(self):
+        engine, client = self.make_engine('{"block_0":"สวัสดี"}')
+        block = SimpleNamespace(text="hello", xyxy=np.array([0, 0, 10, 10]), translation="")
+        engine.translate([block], np.zeros((20, 20, 3), dtype=np.uint8), "")
+        self.assertNotIn("images", client.request["messages"][1])
+        self.assertNotIn("Current image layout", client.request["messages"][1]["content"])
+
+    def test_empty_source_cannot_acquire_dialogue_from_the_image(self):
+        engine, _ = self.make_engine('{"block_0":"สิ่งที่ไม่มีในต้นฉบับ","block_1":"สวัสดี"}')
+        blocks = [SimpleNamespace(text="", translation=""), SimpleNamespace(text="hello", translation="")]
+        engine.translate(blocks, None, "")
+        self.assertEqual([b.translation for b in blocks], ["", "สวัสดี"])
+
+    def test_story_facts_accept_wrapped_json_and_never_send_images(self):
+        response = '{"facts":[{"page":12,"statement":"ทั้งกลุ่มเป็นผู้ชาย","quote":"WE ARE GUYS"}],"scene":"พูดคุย","uncertain":[]}'
+        engine, client = self.make_engine('```json\n' + response + '\n```')
+        engine.img_as_llm_input = True
+        result = engine.extract_story_facts([{"page": 12, "source": "WE ARE GUYS"}])
+        self.assertEqual(result['facts'][0]['quote'], 'WE ARE GUYS')
+        self.assertNotIn('images', client.request['messages'][0])
+        self.assertFalse(client.request['think'])
+        self.assertTrue(engine.img_as_llm_input)
+
+    def test_unverified_story_quote_is_not_committed_after_retries(self):
+        response = '{"facts":[{"page":1,"statement":"unsupported","quote":"invented"}],"scene":"","uncertain":[]}'
+        engine, client = self.make_engine(response)
+        result = engine.extract_story_facts([{"page": 1, "source": "Hello"}])
+        self.assertEqual(result['facts'], [])
+        self.assertEqual(client.request['options']['temperature'], 0.0)
 
 
 if __name__ == "__main__":

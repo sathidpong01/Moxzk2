@@ -75,6 +75,8 @@ class TranslationHandler:
             for ident in ("GPT", "Claude", "Gemini", "Deepseek", "Custom", "Ollama")
         )
 
+        if current_path in self.main_page.image_states:
+            self.main_page.image_states[current_path]["blk_list"] = self.main_page.blk_list
         request_context = self.service.build_continuity_context(
             current_path=current_path,
             session_or_pages=self.main_page,
@@ -138,29 +140,18 @@ class TranslationHandler:
         translation_result = self.service.translate_blocks(req, config)
 
         if not single_block and translation_result.success:
-            def _on_updated(summary: str) -> None:
+            from modules.translation.story_facts import mark_generated
+            mark_generated(self.main_page.blk_list)
+            if current_path:
+                self.main_page.image_states.setdefault(current_path, {})["blk_list"] = self.main_page.blk_list
+            def updated(summary):
                 self.main_page.auto_story_memory = summary
-                self.main_page.summarized_story_pages.add(current_path)
                 self.main_page.story_memory_updated.emit(summary)
                 self.main_page.story_memory_failed.emit("")
-
-            def _on_failed(err_msg: str) -> None:
-                self.main_page.story_memory_failed.emit(
-                    "Automatic story memory could not be updated. Translation was saved; see the log."
-                )
-
             self.service.update_story_memory_if_enabled(
-                page_path=current_path,
-                blocks=self.main_page.blk_list,
-                config=config,
-                session=SimpleNamespace(
-                    story_memory=self.main_page.auto_story_memory,
-                    summarized_story_pages=self.main_page.summarized_story_pages,
-                ),
-                on_updated=_on_updated,
-                on_failed=_on_failed,
-            )
-
+                current_path, self.main_page.blk_list, config, session=self.main_page,
+                on_updated=updated, on_failed=self.main_page.story_memory_failed.emit)
+            return
     def translate_webtoon_visible_area(self, single_block: bool = False, force_retranslate: bool = False) -> None:
         """Perform translation on the visible area in webtoon mode."""
         if not (self.main_page.image_viewer.hasPhoto() and self.main_page.webtoon_mode):

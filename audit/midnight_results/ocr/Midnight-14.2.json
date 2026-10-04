@@ -1,0 +1,10 @@
+{
+  "path": "D:\\Project\\Moxzk V2\\image tester\\Midnight\\Midnight-14.2.webp",
+  "sha256": "437f736f7ee7f4b0a68fcae46d10b6b2ca211d29bc97a2a91dac14911bfb3e57",
+  "width": 777,
+  "height": 1087,
+  "blocks": [],
+  "seconds": 0.2473117999979877,
+  "detector": "RT-DETR-v2",
+  "ocr": "Windows OneOCR"
+}

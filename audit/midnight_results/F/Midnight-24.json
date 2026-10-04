@@ -1,0 +1,1048 @@
+{
+  "path": "D:\\Project\\Moxzk V2\\image tester\\Midnight\\Midnight-24.jpg",
+  "blocks": [
+    {
+      "xyxy": [
+        124,
+        30,
+        177,
+        77
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        119,
+        21,
+        185,
+        108
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          122,
+          28,
+          179,
+          79
+        ]
+      ],
+      "texts": [],
+      "skipped_small_texts": [],
+      "text": "",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        333,
+        94,
+        407,
+        159
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        324,
+        55,
+        413,
+        198
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          349,
+          99,
+          388,
+          111
+        ],
+        [
+          338,
+          110,
+          398,
+          122
+        ],
+        [
+          341,
+          121,
+          396,
+          133
+        ],
+        [
+          347,
+          132,
+          390,
+          144
+        ],
+        [
+          347,
+          143,
+          390,
+          155
+        ]
+      ],
+      "texts": [
+        "INUI IS A",
+        "SALESPERSON",
+        "TWO YEARS",
+        "YOUNGER",
+        "THAN ME."
+      ],
+      "skipped_small_texts": [],
+      "text": "INUI IS A\nSALESPERSON\nTWO YEARS\nYOUNGER\nTHAN ME.",
+      "translation": "อินุอิเป็นพนักงานขาย\nอายุน้อยกว่าฉัน\nสองปี",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        643,
+        60,
+        725,
+        180
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        631,
+        45,
+        738,
+        194
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          660,
+          65,
+          705,
+          81
+        ],
+        [
+          646,
+          81,
+          719,
+          99
+        ],
+        [
+          651,
+          97,
+          716,
+          113
+        ],
+        [
+          656,
+          113,
+          710,
+          129
+        ],
+        [
+          663,
+          129,
+          702,
+          145
+        ],
+        [
+          654,
+          145,
+          711,
+          161
+        ],
+        [
+          661,
+          161,
+          704,
+          177
+        ]
+      ],
+      "texts": [
+        "AFTER",
+        "THAT, INUI",
+        "STARTED",
+        "COMING",
+        "OVER",
+        "TWICE A",
+        "WEEK."
+      ],
+      "skipped_small_texts": [],
+      "text": "AFTER\nTHAT, INUI\nSTARTED\nCOMING\nOVER\nTWICE A\nWEEK.",
+      "translation": "หลังจากนั้น\nอินุอิก็เริ่มแวะมาหา\nสัปดาห์ละสองครั้ง",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        24,
+        193,
+        82,
+        298
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          43,
+          200,
+          67,
+          214
+        ],
+        [
+          34,
+          213,
+          76,
+          227
+        ],
+        [
+          47,
+          226,
+          63,
+          240
+        ],
+        [
+          42,
+          239,
+          68,
+          253
+        ],
+        [
+          33,
+          252,
+          77,
+          266
+        ],
+        [
+          36,
+          265,
+          74,
+          279
+        ],
+        [
+          33,
+          278,
+          77,
+          292
+        ]
+      ],
+      "texts": [
+        "IS IT",
+        "WRONG",
+        "TO",
+        "FEEL",
+        "UNEASY",
+        "ABOUT",
+        "THIS ...?"
+      ],
+      "skipped_small_texts": [],
+      "text": "IS IT\nWRONG\nTO\nFEEL\nUNEASY\nABOUT\nTHIS ...?",
+      "translation": "มันผิดไหมนะ\nที่ฉันรู้สึก\nไม่ค่อยสบายใจ\nกับเรื่องนี้...?",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        93,
+        250,
+        164,
+        342
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        87,
+        230,
+        172,
+        357
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          109,
+          254,
+          150,
+          267
+        ],
+        [
+          100,
+          266,
+          160,
+          279
+        ],
+        [
+          114,
+          278,
+          145,
+          291
+        ],
+        [
+          97,
+          290,
+          159,
+          303
+        ],
+        [
+          108,
+          302,
+          151,
+          315
+        ],
+        [
+          100,
+          314,
+          160,
+          327
+        ],
+        [
+          114,
+          326,
+          145,
+          339
+        ]
+      ],
+      "texts": [
+        "MY NEW",
+        "JOB SEEMS",
+        "TO BE",
+        "GOING WELL,",
+        "BUT IT'S",
+        "KEEPING ME",
+        "BUSY."
+      ],
+      "skipped_small_texts": [],
+      "text": "MY NEW\nJOB SEEMS\nTO BE\nGOING WELL,\nBUT IT'S\nKEEPING ME\nBUSY.",
+      "translation": "งานใหม่ของฉัน\nดูเหมือนจะไปได้สวย\nแต่ก็ทำให้ยุ่ง\nสุดๆ เลย",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        354,
+        426,
+        413,
+        500
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        348,
+        406,
+        421,
+        522
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          382,
+          431,
+          385,
+          444
+        ],
+        [
+          357,
+          443,
+          403,
+          457
+        ],
+        [
+          362,
+          456,
+          405,
+          470
+        ],
+        [
+          371,
+          469,
+          407,
+          483
+        ],
+        [
+          366,
+          482,
+          400,
+          496
+        ]
+      ],
+      "texts": [
+        "THOUGHT",
+        "HE WAS",
+        "RELIABLE,",
+        "BUT ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "THOUGHT\nHE WAS\nRELIABLE,\nBUT ...",
+      "translation": "ตอนแรกคิดว่า\nเขาเป็นคนพึ่งพาได้\nแต่ว่า...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        648,
+        433,
+        714,
+        498
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        638,
+        404,
+        725,
+        528
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          666,
+          439,
+          698,
+          454
+        ],
+        [
+          654,
+          452,
+          710,
+          467
+        ],
+        [
+          669,
+          465,
+          694,
+          480
+        ],
+        [
+          656,
+          478,
+          706,
+          493
+        ]
+      ],
+      "texts": [
+        "HE IS",
+        "FRIENDLY",
+        "AND",
+        "CHATTY."
+      ],
+      "skipped_small_texts": [],
+      "text": "HE IS\nFRIENDLY\nAND\nCHATTY.",
+      "translation": "เขาเป็นคนเป็นกันเอง\nแถมยังช่างพูดช่างคุย",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        441,
+        478,
+        495,
+        568
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          459,
+          485,
+          478,
+          500
+        ],
+        [
+          455,
+          516,
+          484,
+          530
+        ],
+        [
+          458,
+          527,
+          486,
+          542
+        ],
+        [
+          448,
+          539,
+          490,
+          552
+        ]
+      ],
+      "texts": [],
+      "skipped_small_texts": [],
+      "text": "",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        100,
+        603,
+        155,
+        692
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        92,
+        593,
+        163,
+        702
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          104,
+          605,
+          144,
+          618
+        ],
+        [
+          104,
+          617,
+          144,
+          630
+        ],
+        [
+          112,
+          629,
+          143,
+          642
+        ],
+        [
+          105,
+          641,
+          150,
+          654
+        ],
+        [
+          110,
+          653,
+          145,
+          666
+        ],
+        [
+          111,
+          665,
+          144,
+          678
+        ],
+        [
+          116,
+          677,
+          137,
+          690
+        ]
+      ],
+      "texts": [
+        "IT LOOKS",
+        "LIKE HE'S",
+        "NOT A",
+        "PERFECT",
+        "HUMAN",
+        "AFTER",
+        "ALL."
+      ],
+      "skipped_small_texts": [],
+      "text": "IT LOOKS\nLIKE HE'S\nNOT A\nPERFECT\nHUMAN\nAFTER\nALL.",
+      "translation": "ดูเหมือนว่า\nเขาจะไม่ได้เป็น\nมนุษย์ที่สมบูรณ์แบบ\nอย่างที่คิดแฮะ",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        445,
+        586,
+        514,
+        681
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        439,
+        566,
+        522,
+        704
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          463,
+          590,
+          494,
+          602
+        ],
+        [
+          451,
+          601,
+          507,
+          613
+        ],
+        [
+          455,
+          612,
+          502,
+          624
+        ],
+        [
+          448,
+          623,
+          510,
+          635
+        ],
+        [
+          449,
+          634,
+          509,
+          646
+        ],
+        [
+          452,
+          645,
+          506,
+          657
+        ],
+        [
+          455,
+          656,
+          503,
+          668
+        ],
+        [
+          449,
+          667,
+          508,
+          679
+        ]
+      ],
+      "texts": [
+        "MAYBE",
+        "BECAUSE HE",
+        "ATTENDED",
+        "AN ALL-BOYS",
+        "SCHOOL, THE",
+        "CLOSENESS",
+        "MAKES MY",
+        "HEART RACE."
+      ],
+      "skipped_small_texts": [],
+      "text": "MAYBE\nBECAUSE HE\nATTENDED\nAN ALL-BOYS\nSCHOOL, THE\nCLOSENESS\nMAKES MY\nHEART RACE.",
+      "translation": "อาจเป็นเพราะเขา\nจบโรงเรียนชายล้วน\nความใกล้ชิดแบบนี้\nเลยทำให้ฉัน\nใจเต้นแรง",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        640,
+        758,
+        728,
+        879
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        631,
+        737,
+        735,
+        899
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          647,
+          763,
+          721,
+          778
+        ],
+        [
+          661,
+          777,
+          706,
+          792
+        ],
+        [
+          660,
+          791,
+          708,
+          806
+        ],
+        [
+          644,
+          805,
+          724,
+          820
+        ],
+        [
+          654,
+          819,
+          713,
+          834
+        ],
+        [
+          650,
+          833,
+          717,
+          848
+        ],
+        [
+          654,
+          847,
+          714,
+          862
+        ],
+        [
+          647,
+          861,
+          720,
+          876
+        ]
+      ],
+      "texts": [
+        "WE TALKED",
+        "ABOUT",
+        "TRIVIAL",
+        "THINGS LIKE",
+        "OUR DAY",
+        "UNTIL THE",
+        "LAUNDRY",
+        "WAS DONE."
+      ],
+      "skipped_small_texts": [],
+      "text": "WE TALKED\nABOUT\nTRIVIAL\nTHINGS LIKE\nOUR DAY\nUNTIL THE\nLAUNDRY\nWAS DONE.",
+      "translation": "เราคุยกันเรื่อง\nสัพเพเหระ\nอย่างเรื่องที่เจอในแต่ละวัน\nจนกระทั่งซักผ้าเสร็จ",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        352,
+        855,
+        429,
+        920
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        342,
+        812,
+        438,
+        959
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          358,
+          860,
+          423,
+          872
+        ],
+        [
+          360,
+          871,
+          421,
+          883
+        ],
+        [
+          359,
+          882,
+          422,
+          894
+        ],
+        [
+          375,
+          893,
+          406,
+          905
+        ],
+        [
+          357,
+          904,
+          424,
+          916
+        ]
+      ],
+      "texts": [
+        "FOR SOMEONE",
+        "LIKE ME WHO",
+        "HAD REDUICED",
+        "SOCIAL",
+        "INTERACTIONS,"
+      ],
+      "skipped_small_texts": [],
+      "text": "FOR SOMEONE\nLIKE ME WHO\nHAD REDUICED\nSOCIAL\nINTERACTIONS,",
+      "translation": "สำหรับคนที่\nไม่ค่อยได้เข้าสังคม\nอย่างฉันแล้ว",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        96,
+        924,
+        173,
+        1029
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        89,
+        905,
+        182,
+        1049
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          108,
+          927,
+          160,
+          942
+        ],
+        [
+          101,
+          941,
+          168,
+          956
+        ],
+        [
+          120,
+          955,
+          149,
+          970
+        ],
+        [
+          105,
+          969,
+          165,
+          984
+        ],
+        [
+          120,
+          983,
+          149,
+          998
+        ],
+        [
+          113,
+          997,
+          156,
+          1012
+        ],
+        [
+          102,
+          1011,
+          166,
+          1026
+        ]
+      ],
+      "texts": [
+        "I BEGAN",
+        "TO ENJOY",
+        "THIS",
+        "LAUNDRY",
+        "TIME",
+        "SPENT",
+        "WITH INUI."
+      ],
+      "skipped_small_texts": [],
+      "text": "I BEGAN\nTO ENJOY\nTHIS\nLAUNDRY\nTIME\nSPENT\nWITH INUI.",
+      "translation": "ฉันเริ่มจะชอบ\nช่วงเวลาซักผ้า\nที่ได้ใช้ร่วมกับ\nอินุอิเข้าแล้วสิ",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    }
+  ],
+  "seconds": 2.572970400004124,
+  "requests": 1,
+  "rendered_items": 0
+}

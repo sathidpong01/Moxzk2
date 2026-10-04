@@ -1,0 +1,12 @@
+{
+  "requested": 64,
+  "completed": 63,
+  "skipped": [
+    {
+      "page": "Midnight-14.2.webp",
+      "stage": "Text Blocks",
+      "error": ""
+    }
+  ],
+  "record_errors": []
+}

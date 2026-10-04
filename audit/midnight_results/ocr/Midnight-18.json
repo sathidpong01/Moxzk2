@@ -1,0 +1,466 @@
+{
+  "path": "D:\\Project\\Moxzk V2\\image tester\\Midnight\\Midnight-18.jpg",
+  "sha256": "64168adca8b17263121b7d9ee6cccced9c6c04e19f2cee9478d508d36f7d4f01",
+  "width": 777,
+  "height": 1087,
+  "blocks": [
+    {
+      "xyxy": [
+        315,
+        93,
+        390,
+        189
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        299,
+        87,
+        399,
+        206
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          326,
+          94,
+          383,
+          109
+        ],
+        [
+          329,
+          107,
+          379,
+          122
+        ],
+        [
+          325,
+          120,
+          384,
+          135
+        ],
+        [
+          328,
+          133,
+          382,
+          148
+        ],
+        [
+          339,
+          146,
+          370,
+          161
+        ],
+        [
+          334,
+          159,
+          375,
+          174
+        ],
+        [
+          321,
+          172,
+          383,
+          187
+        ]
+      ],
+      "texts": [
+        "IT'S BEEN",
+        "A WHILE",
+        "SINCE I'VE",
+        "SMELLED",
+        "THAT",
+        "MANLY",
+        "ESSENCE ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "IT'S BEEN\nA WHILE\nSINCE I'VE\nSMELLED\nTHAT\nMANLY\nESSENCE ...",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        625,
+        111,
+        721,
+        162
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        589,
+        11,
+        764,
+        248
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          639,
+          116,
+          708,
+          130
+        ],
+        [
+          663,
+          129,
+          684,
+          143
+        ],
+        [
+          632,
+          142,
+          714,
+          156
+        ]
+      ],
+      "texts": [
+        "I CAN SMELL",
+        "THE",
+        "MASCULINITY ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "I CAN SMELL\nTHE\nMASCULINITY ...",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        244,
+        282,
+        327,
+        339
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        233,
+        247,
+        338,
+        377
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          260,
+          287,
+          311,
+          300
+        ],
+        [
+          251,
+          299,
+          320,
+          312
+        ],
+        [
+          265,
+          311,
+          306,
+          324
+        ],
+        [
+          250,
+          323,
+          320,
+          336
+        ]
+      ],
+      "texts": [
+        "JUST THE",
+        "SNIFF AND I'M",
+        "FEELING",
+        "ELECTRIFIED ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "JUST THE\nSNIFF AND I'M\nFEELING\nELECTRIFIED ...",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        623,
+        418,
+        691,
+        495
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        607,
+        402,
+        701,
+        517
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          634,
+          422,
+          685,
+          438
+        ],
+        [
+          631,
+          436,
+          679,
+          451
+        ],
+        [
+          635,
+          449,
+          683,
+          464
+        ],
+        [
+          640,
+          462,
+          680,
+          477
+        ],
+        [
+          642,
+          475,
+          676,
+          490
+        ]
+      ],
+      "texts": [
+        "HAVEN'T",
+        "RELIEVED",
+        "MYSELF",
+        "TODAY",
+        "YET ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "HAVEN'T\nRELIEVED\nMYSELF\nTODAY\nYET ...",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        313,
+        507,
+        381,
+        658
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          314,
+          508,
+          379,
+          654
+        ]
+      ],
+      "texts": [],
+      "skipped_small_texts": [],
+      "text": "",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        255,
+        255,
+        255
+      ],
+      "direction": "vertical",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        421,
+        730,
+        506,
+        818
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        410,
+        708,
+        520,
+        838
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          451,
+          734,
+          477,
+          750
+        ],
+        [
+          430,
+          750,
+          499,
+          766
+        ],
+        [
+          430,
+          766,
+          499,
+          782
+        ],
+        [
+          445,
+          782,
+          484,
+          798
+        ],
+        [
+          430,
+          798,
+          498,
+          814
+        ]
+      ],
+      "texts": [
+        "THE",
+        "SCENT OF",
+        "MANHOOD",
+        "IS SO",
+        "POTENT ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "THE\nSCENT OF\nMANHOOD\nIS SO\nPOTENT ...",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        85,
+        802,
+        126,
+        839
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          89,
+          802,
+          122,
+          836
+        ]
+      ],
+      "texts": [],
+      "skipped_small_texts": [],
+      "text": "",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    }
+  ],
+  "seconds": 1.4245503999991342,
+  "detector": "RT-DETR-v2",
+  "ocr": "Windows OneOCR"
+}

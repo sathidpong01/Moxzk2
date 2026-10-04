@@ -139,11 +139,36 @@ class TestTranslationService(unittest.TestCase):
         self.assertFalse(res.success)
         self.assertIn("cancelled", res.error.lower())
 
+    def test_single_block_keeps_page_source_context_without_translating_neighbors(self):
+        engine = MagicMock()
+        blocks = [TextBlock([0, 0, 10, 10], text="Who are you?", translation="เดิม"),
+                  TextBlock([10, 10, 20, 20], text="Your brother.")]
+        def translate(selected, image, context):
+            self.assertEqual(selected, [blocks[1]])
+            self.assertIn("Who are you?", context)
+            self.assertIn("Your brother.", context)
+            selected[0].translation = "พี่ชายของนายไง"
+        engine.translate.side_effect = translate
+        request = TranslationRequest(blocks=blocks, single_block_index=1, force_retranslate=True)
+        with patch("modules.translation.service.TranslationFactory.create_engine", return_value=engine):
+            result = self.service.translate_blocks(request, TranslationConfig(translator_key="Ollama"))
+        self.assertTrue(result.success)
+        self.assertEqual(blocks[0].translation, "เดิม")
+        self.assertEqual(blocks[1].translation, "พี่ชายของนายไง")
+
+    def test_prompt_version_prevents_reusing_old_translation_cache(self):
+        image = np.zeros((20, 20, 3), dtype=np.uint8)
+        with patch("modules.translation.base.TRANSLATION_PROMPT_VERSION", "old"):
+            old_key = self.service.cache_manager._get_translation_cache_key(image, "English", "Thai", "Ollama", "")
+        with patch("modules.translation.base.TRANSLATION_PROMPT_VERSION", "new"):
+            new_key = self.service.cache_manager._get_translation_cache_key(image, "English", "Thai", "Ollama", "")
+        self.assertNotEqual(old_key, new_key)
+
     def test_update_story_memory_if_enabled(self):
         session = ProjectSession(storage=InMemoryProjectStorage())
         cfg = TranslationConfig(auto_story_memory_enabled=True, project_memory="Notes")
 
-        mock_engine = MagicMock()
+        mock_engine = MagicMock(spec=["summarize_story"])
         mock_engine.summarize_story.return_value = "The journey begins."
 
         updated_callback = MagicMock()

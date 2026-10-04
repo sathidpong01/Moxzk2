@@ -1,0 +1,549 @@
+{
+  "path": "D:\\Project\\Moxzk V2\\image tester\\Midnight\\Midnight-12.jpg",
+  "blocks": [
+    {
+      "xyxy": [
+        49,
+        101,
+        141,
+        215
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        38,
+        88,
+        153,
+        229
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          68,
+          149,
+          127,
+          162
+        ]
+      ],
+      "texts": [
+        "CLOSE ... ER."
+      ],
+      "skipped_small_texts": [],
+      "text": "CLOSE ... ER.",
+      "translation": "ใกล้... เกินไปแล้ว",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "ใกล้... เกินไปแล้ว",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        231,
+        90,
+        311,
+        198
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        221,
+        78,
+        322,
+        211
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          245,
+          134,
+          302,
+          152
+        ],
+        [
+          250,
+          150,
+          297,
+          166
+        ]
+      ],
+      "texts": [
+        "AH ... NO,",
+        "WAIT ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "AH ... NO,\nWAIT ...",
+      "translation": "อะ... ไม่สิ เดี๋ยวค่ะ...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "อะ... ไม่สิ เดี๋ยวค่ะ...",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        601,
+        50,
+        736,
+        240
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        585,
+        28,
+        753,
+        263
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          627,
+          111,
+          714,
+          127
+        ],
+        [
+          626,
+          127,
+          713,
+          143
+        ],
+        [
+          623,
+          143,
+          718,
+          159
+        ],
+        [
+          640,
+          159,
+          701,
+          175
+        ],
+        [
+          625,
+          175,
+          715,
+          191
+        ]
+      ],
+      "texts": [
+        "WE'RE JUST",
+        "A BUNCH OF",
+        "GUYS, SO NO",
+        "NEED TO",
+        "RUSH, HAHA."
+      ],
+      "skipped_small_texts": [],
+      "text": "WE'RE JUST\nA BUNCH OF\nGUYS, SO NO\nNEED TO\nRUSH, HAHA.",
+      "translation": "พวกเราก็แค่ผู้ชายด้วยกัน ไม่ต้องรีบร้อนขนาดนั้นก็ได้ ฮ่าๆ",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "พวกเราก็แค่ผู้ชายด้วยกัน ไม่ต้องรีบร้อนขนาดนั้นก็ได้ ฮ่าๆ",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        49,
+        515,
+        150,
+        635
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        37,
+        500,
+        163,
+        651
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          58,
+          542,
+          139,
+          559
+        ],
+        [
+          77,
+          559,
+          118,
+          576
+        ],
+        [
+          67,
+          576,
+          128,
+          593
+        ],
+        [
+          75,
+          593,
+          120,
+          610
+        ]
+      ],
+      "texts": [
+        "WELL ... I'M",
+        "OKAY",
+        "WITH IT,",
+        "BUT ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "WELL ... I'M\nOKAY\nWITH IT,\nBUT ...",
+      "translation": "คือ... ฉันก็ไม่ได้ว่าอะไรหรอกนะคะ แต่ว่า...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "คือ... ฉันก็ไม่ได้ว่าอะไรหรอกนะคะ แต่ว่า...",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        261,
+        766,
+        352,
+        873
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        250,
+        754,
+        364,
+        886
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          295,
+          797,
+          335,
+          813
+        ],
+        [
+          295,
+          813,
+          335,
+          831
+        ]
+      ],
+      "texts": [
+        "OVER",
+        "HERE,"
+      ],
+      "skipped_small_texts": [],
+      "text": "OVER\nHERE,",
+      "translation": "ทางนี้ไง",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "ทางนี้ไง",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        561,
+        731,
+        645,
+        843
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        551,
+        719,
+        656,
+        856
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          589,
+          766,
+          616,
+          778
+        ],
+        [
+          570,
+          777,
+          635,
+          789
+        ],
+        [
+          576,
+          788,
+          629,
+          800
+        ],
+        [
+          586,
+          799,
+          619,
+          811
+        ]
+      ],
+      "texts": [
+        "RIRI.",
+        "EVERYTHING'S",
+        "OUT IN THE",
+        "OPEN ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "RIRI.\nEVERYTHING'S\nOUT IN THE\nOPEN ...",
+      "translation": "ริริ ทุกอย่างมันเปิดเผยหมดเลยนะ...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "ริริ ทุกอย่างมันเปิดเผยหมดเลยนะ...",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        235,
+        822,
+        291,
+        913
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        229,
+        812,
+        298,
+        924
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          255,
+          817,
+          274,
+          829
+        ],
+        [
+          251,
+          828,
+          278,
+          840
+        ],
+        [
+          245,
+          839,
+          284,
+          851
+        ],
+        [
+          251,
+          850,
+          278,
+          862
+        ],
+        [
+          244,
+          861,
+          285,
+          873
+        ],
+        [
+          252,
+          872,
+          276,
+          884
+        ],
+        [
+          245,
+          883,
+          283,
+          895
+        ],
+        [
+          243,
+          892,
+          288,
+          926
+        ]
+      ],
+      "texts": [
+        "you",
+        "CAN'T",
+        "BE SEEN",
+        "FROM",
+        "OUTSIDE,",
+        "PLUS",
+        "THERE'S",
+        "WATER"
+      ],
+      "skipped_small_texts": [],
+      "text": "you\nCAN'T\nBE SEEN\nFROM\nOUTSIDE,\nPLUS\nTHERE'S\nWATER",
+      "translation": "ข้างนอกมองไม่เห็นหรอก แถมยังมีน้ำด้วย",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "ข้างนอกมองไม่เห็นหรอก แถมยังมีน้ำด้วย",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        448,
+        906,
+        488,
+        965
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        443,
+        900,
+        494,
+        972
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          452,
+          926,
+          480,
+          938
+        ],
+        [
+          454,
+          937,
+          480,
+          949
+        ]
+      ],
+      "texts": [
+        "OOPSIE",
+        "DAISY."
+      ],
+      "skipped_small_texts": [],
+      "text": "OOPSIE\nDAISY.",
+      "translation": "อุ๊ยตาย",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "อุ๊ยตาย",
+      "story_previous_translation": null
+    }
+  ],
+  "seconds": 6.89129839999805,
+  "requests": 2,
+  "reviewed": false,
+  "rendered_items": 8
+}

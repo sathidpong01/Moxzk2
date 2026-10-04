@@ -1,0 +1,66 @@
+{
+  "path": "D:\\Project\\Moxzk V2\\image tester\\Midnight\\Midnight-63.jpg",
+  "blocks": [
+    {
+      "xyxy": [
+        263,
+        485,
+        492,
+        588
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          [
+            265,
+            522
+          ],
+          [
+            477,
+            487
+          ],
+          [
+            488,
+            560
+          ],
+          [
+            276,
+            594
+          ]
+        ]
+      ],
+      "texts": [
+        "ニコサンド"
+      ],
+      "skipped_small_texts": [],
+      "text": "ニコサンド",
+      "translation": "NIKO SAND",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        255,
+        255,
+        255
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "Niko Sand",
+      "story_previous_translation": null
+    }
+  ],
+  "seconds": 2.4069874999986496,
+  "requests": 1,
+  "reviewed": false,
+  "rendered_items": 1
+}

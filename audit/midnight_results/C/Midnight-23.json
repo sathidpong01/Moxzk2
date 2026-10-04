@@ -1,0 +1,982 @@
+{
+  "path": "D:\\Project\\Moxzk V2\\image tester\\Midnight\\Midnight-23.jpg",
+  "blocks": [
+    {
+      "xyxy": [
+        127,
+        200,
+        208,
+        262
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        106,
+        152,
+        232,
+        314
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          136,
+          205,
+          200,
+          222
+        ],
+        [
+          133,
+          222,
+          200,
+          241
+        ],
+        [
+          146,
+          239,
+          190,
+          256
+        ]
+      ],
+      "texts": [
+        "IT'S NOT",
+        "ALL BAD,",
+        "IS IT?"
+      ],
+      "skipped_small_texts": [],
+      "text": "IT'S NOT\nALL BAD,\nIS IT?",
+      "translation": "มันก็ไม่ได้\nแย่ไปซะหมด\nหรอกเนอะ?",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        522,
+        124,
+        616,
+        265
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        491,
+        99,
+        638,
+        291
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          537,
+          131,
+          602,
+          147
+        ],
+        [
+          539,
+          147,
+          600,
+          163
+        ],
+        [
+          543,
+          163,
+          595,
+          179
+        ],
+        [
+          532,
+          179,
+          607,
+          195
+        ],
+        [
+          541,
+          195,
+          598,
+          211
+        ],
+        [
+          550,
+          211,
+          590,
+          227
+        ],
+        [
+          530,
+          227,
+          609,
+          243
+        ],
+        [
+          546,
+          243,
+          591,
+          259
+        ]
+      ],
+      "texts": [
+        "BUT HEY,",
+        "I'M GLAD",
+        "TO SEE",
+        "THAT KIND",
+        "PERSON",
+        "FROM",
+        "BACK THEN",
+        "AGAIN."
+      ],
+      "skipped_small_texts": [],
+      "text": "BUT HEY,\nI'M GLAD\nTO SEE\nTHAT KIND\nPERSON\nFROM\nBACK THEN\nAGAIN.",
+      "translation": "แต่ก็นะ ผมดีใจ\nที่ได้เจอคนใจดี\nแบบคุณ\nอีกครั้งครับ",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        227,
+        291,
+        513,
+        371
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          [
+            258,
+            320
+          ],
+          [
+            506,
+            306
+          ],
+          [
+            509,
+            359
+          ],
+          [
+            261,
+            373
+          ]
+        ]
+      ],
+      "texts": [
+        "あ女あ女"
+      ],
+      "skipped_small_texts": [],
+      "text": "あ女あ女",
+      "translation": "ฮ่าๆๆๆ",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        255,
+        255,
+        255
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        104,
+        415,
+        187,
+        472
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          119,
+          420,
+          171,
+          433
+        ],
+        [
+          111,
+          432,
+          179,
+          445
+        ],
+        [
+          114,
+          441,
+          183,
+          458
+        ],
+        [
+          119,
+          456,
+          152,
+          469
+        ]
+      ],
+      "texts": [
+        "UINTIL THE",
+        "SMELL FADES",
+        "AWAY, THAT",
+        "IS!"
+      ],
+      "skipped_small_texts": [],
+      "text": "UINTIL THE\nSMELL FADES\nAWAY, THAT\nIS!",
+      "translation": "ก็จนกว่า\nกลิ่นจะจาง\nหายไปนั่นแหละ!",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        296,
+        414,
+        385,
+        542
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          320,
+          419,
+          363,
+          433
+        ],
+        [
+          306,
+          432,
+          377,
+          446
+        ],
+        [
+          304,
+          445,
+          379,
+          459
+        ],
+        [
+          322,
+          458,
+          360,
+          472
+        ],
+        [
+          315,
+          471,
+          368,
+          485
+        ],
+        [
+          305,
+          484,
+          378,
+          498
+        ],
+        [
+          321,
+          497,
+          362,
+          511
+        ],
+        [
+          304,
+          510,
+          379,
+          524
+        ],
+        [
+          303,
+          523,
+          362,
+          539
+        ],
+        [
+          301,
+          535,
+          306,
+          547
+        ]
+      ],
+      "texts": [
+        "I NEVER",
+        "THOUGHT I'D",
+        "BE DREAMING",
+        "ABOUT",
+        "SOMEONE",
+        "JERKING OFF",
+        "TO THE",
+        "SMELL OF MY",
+        "JUNK ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "I NEVER\nTHOUGHT I'D\nBE DREAMING\nABOUT\nSOMEONE\nJERKING OFF\nTO THE\nSMELL OF MY\nJUNK ...",
+      "translation": "ไม่เคยคิดเลย\nว่าตัวเองจะฝัน\nถึงเรื่องที่มีคน\nมาช่วยตัวเอง\nด้วยกลิ่น\nของส่วนนั้นของผม...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        616,
+        443,
+        690,
+        522
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          619,
+          449,
+          668,
+          465
+        ],
+        [
+          618,
+          461,
+          685,
+          476
+        ],
+        [
+          622,
+          475,
+          686,
+          489
+        ],
+        [
+          623,
+          488,
+          683,
+          502
+        ],
+        [
+          618,
+          501,
+          685,
+          516
+        ]
+      ],
+      "texts": [
+        "WOW",
+        "YOU'RE SO",
+        "POSITIVE",
+        "COMPARED",
+        "TO ME"
+      ],
+      "skipped_small_texts": [],
+      "text": "WOW\nYOU'RE SO\nPOSITIVE\nCOMPARED\nTO ME",
+      "translation": "โห\nคุณนี่มองโลกในแง่ดี\nกว่าผมเยอะเลยนะ",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        93,
+        605,
+        149,
+        652
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        86,
+        582,
+        160,
+        672
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          104,
+          609,
+          137,
+          623
+        ],
+        [
+          105,
+          622,
+          137,
+          636
+        ],
+        [
+          104,
+          635,
+          141,
+          649
+        ]
+      ],
+      "texts": [
+        "I FEEL",
+        "KINDA",
+        "GUILTY ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "I FEEL\nKINDA\nGUILTY ...",
+      "translation": "รู้สึก\nผิดนิดหน่อยแฮะ...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        406,
+        583,
+        452,
+        643
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          404,
+          582,
+          454,
+          597
+        ],
+        [
+          420,
+          593,
+          441,
+          607
+        ],
+        [
+          405,
+          599,
+          454,
+          645
+        ]
+      ],
+      "texts": [
+        "APPRECIAT",
+        "You",
+        "THINKING",
+        "NKE",
+        "THATOOO"
+      ],
+      "skipped_small_texts": [],
+      "text": "APPRECIAT\nYou\nTHINKING\nNKE\nTHATOOO",
+      "translation": "ขอบคุณนะ\nที่คิดแบบนั้น...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        255,
+        255,
+        255
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        239,
+        721,
+        266,
+        777
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          243,
+          724,
+          259,
+          762
+        ]
+      ],
+      "texts": [],
+      "skipped_small_texts": [],
+      "text": "",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "vertical",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        307,
+        751,
+        364,
+        790
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        288,
+        716,
+        378,
+        827
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          327,
+          755,
+          345,
+          771
+        ],
+        [
+          313,
+          771,
+          358,
+          787
+        ]
+      ],
+      "texts": [
+        "ENAMI."
+      ],
+      "skipped_small_texts": [],
+      "text": "ENAMI.",
+      "translation": "เอนามิ",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        623,
+        728,
+        688,
+        794
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        591,
+        697,
+        702,
+        828
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          639,
+          733,
+          674,
+          745
+        ],
+        [
+          638,
+          744,
+          675,
+          756
+        ],
+        [
+          631,
+          755,
+          681,
+          767
+        ],
+        [
+          637,
+          766,
+          675,
+          778
+        ],
+        [
+          644,
+          777,
+          670,
+          789
+        ]
+      ],
+      "texts": [
+        "I NEVER",
+        "GOT TO",
+        "INTRODUICE",
+        "MYSELF,",
+        "DID I7"
+      ],
+      "skipped_small_texts": [],
+      "text": "I NEVER\nGOT TO\nINTRODUICE\nMYSELF,\nDID I7",
+      "translation": "ผมยังไม่ได้\nแนะนำตัวเลย\nใช่ไหมครับ?",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        566,
+        822,
+        629,
+        868
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        546,
+        786,
+        650,
+        905
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          579,
+          827,
+          617,
+          841
+        ],
+        [
+          577,
+          839,
+          619,
+          852
+        ],
+        [
+          572,
+          851,
+          624,
+          864
+        ]
+      ],
+      "texts": [
+        "I'M INUL,",
+        "BUT I'VE",
+        "VANISHED."
+      ],
+      "skipped_small_texts": [],
+      "text": "I'M INUL,\nBUT I'VE\nVANISHED.",
+      "translation": "ผมชื่ออินุอิ\nแต่เรียกสั้นๆ ว่า\nอินุอิก็ได้ครับ",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        91,
+        852,
+        156,
+        923
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        78,
+        824,
+        172,
+        952
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          101,
+          857,
+          145,
+          870
+        ],
+        [
+          102,
+          869,
+          144,
+          882
+        ],
+        [
+          96,
+          881,
+          151,
+          894
+        ],
+        [
+          113,
+          893,
+          134,
+          906
+        ],
+        [
+          107,
+          905,
+          139,
+          918
+        ]
+      ],
+      "texts": [
+        "YOU CAN",
+        "CALL ME",
+        "WHATEVER",
+        "YOU",
+        "WANT."
+      ],
+      "skipped_small_texts": [],
+      "text": "YOU CAN\nCALL ME\nWHATEVER\nYOU\nWANT.",
+      "translation": "จะเรียกผม\nว่าอะไรก็ได้\nตามใจเลย",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        274,
+        875,
+        344,
+        975
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        258,
+        858,
+        366,
+        990
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          284,
+          879,
+          336,
+          894
+        ],
+        [
+          281,
+          892,
+          338,
+          907
+        ],
+        [
+          284,
+          905,
+          336,
+          920
+        ],
+        [
+          290,
+          918,
+          330,
+          933
+        ],
+        [
+          294,
+          931,
+          325,
+          946
+        ],
+        [
+          282,
+          944,
+          337,
+          960
+        ],
+        [
+          288,
+          957,
+          333,
+          972
+        ]
+      ],
+      "texts": [
+        "I'LL CALL",
+        "YOU ENA,",
+        "THE ONE",
+        "WHO'S",
+        "BEEN",
+        "USING IT,",
+        "RIGHT?"
+      ],
+      "skipped_small_texts": [],
+      "text": "I'LL CALL\nYOU ENA,\nTHE ONE\nWHO'S\nBEEN\nUSING IT,\nRIGHT?",
+      "translation": "งั้นผมขอเรียก\nว่าเอนะ\nคนที่ใช้เครื่องนี้\nอยู่ใช่ไหมครับ?",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    }
+  ],
+  "seconds": 2.9788503000017954,
+  "requests": 1,
+  "rendered_items": 0
+}

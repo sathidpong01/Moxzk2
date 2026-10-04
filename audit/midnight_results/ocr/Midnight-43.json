@@ -1,0 +1,333 @@
+{
+  "path": "D:\\Project\\Moxzk V2\\image tester\\Midnight\\Midnight-43.jpg",
+  "sha256": "b5453b15f4cc685e19dd8bd7de1b3517a13160544774439a3656d2e50249237b",
+  "width": 777,
+  "height": 1087,
+  "blocks": [
+    {
+      "xyxy": [
+        553,
+        15,
+        771,
+        352
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        507,
+        10,
+        775,
+        371
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          680,
+          179,
+          775,
+          352
+        ],
+        [
+          623,
+          47,
+          711,
+          352
+        ],
+        [
+          544,
+          15,
+          674,
+          352
+        ]
+      ],
+      "texts": [],
+      "skipped_small_texts": [],
+      "text": "",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "vertical",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        557,
+        809,
+        605,
+        863
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        545,
+        797,
+        613,
+        880
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          555,
+          807,
+          607,
+          865
+        ]
+      ],
+      "texts": [
+        "="
+      ],
+      "skipped_small_texts": [],
+      "text": "=",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        608,
+        828,
+        646,
+        888
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        602,
+        820,
+        658,
+        901
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          606,
+          828,
+          643,
+          887
+        ]
+      ],
+      "texts": [
+        "M"
+      ],
+      "skipped_small_texts": [],
+      "text": "M",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "vertical",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        550,
+        955,
+        582,
+        996
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        539,
+        949,
+        591,
+        1006
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          554,
+          955,
+          577,
+          996
+        ]
+      ],
+      "texts": [],
+      "skipped_small_texts": [],
+      "text": "",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "vertical",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        568,
+        912,
+        643,
+        982
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        602,
+        919,
+        650,
+        992
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          573,
+          909,
+          629,
+          939
+        ],
+        [
+          585,
+          931,
+          638,
+          957
+        ],
+        [
+          629,
+          952,
+          639,
+          970
+        ],
+        [
+          571,
+          954,
+          578,
+          968
+        ],
+        [
+          584,
+          966,
+          632,
+          985
+        ]
+      ],
+      "texts": [],
+      "skipped_small_texts": [],
+      "text": "",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        635,
+        898,
+        670,
+        951
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        627,
+        888,
+        682,
+        962
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          646,
+          904,
+          665,
+          951
+        ],
+        [
+          634,
+          904,
+          646,
+          914
+        ]
+      ],
+      "texts": [],
+      "skipped_small_texts": [],
+      "text": "",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "vertical",
+      "layout_overflow": false,
+      "object_id": ""
+    }
+  ],
+  "seconds": 1.3922896000003675,
+  "detector": "RT-DETR-v2",
+  "ocr": "Windows OneOCR"
+}

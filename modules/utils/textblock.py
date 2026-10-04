@@ -34,6 +34,8 @@ class TextBlock(object):
                  direction: str = "",
                  layout_overflow: bool = False,
                  object_id: str = "",
+                 story_generated_translation: str | None = None,
+                 story_previous_translation: str | None = None,
                  **kwargs) -> None:
         
         self.xyxy = text_bbox
@@ -63,6 +65,8 @@ class TextBlock(object):
         self.direction = direction
         self.layout_overflow = layout_overflow
         self.object_id = object_id
+        self.story_generated_translation = story_generated_translation
+        self.story_previous_translation = story_previous_translation
 
     @property
     def xywh(self):

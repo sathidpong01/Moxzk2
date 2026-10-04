@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import json
 from typing import Any, Callable, Sequence
 import numpy as np
 
@@ -61,6 +62,9 @@ class TranslationService:
             image_files = session_or_pages.image_files
             image_states = session_or_pages.image_states
             session_story_memory = getattr(session_or_pages, "auto_story_memory", "")
+            if any(state.get("story_facts") for state in image_states.values()):
+                from .story_facts import memory_text
+                session_story_memory = memory_text(image_files, image_states)
 
         if include_nearby_pages and current_path and image_files:
             max_chars = max(
@@ -77,6 +81,9 @@ class TranslationService:
             )
 
         # Glossary matching
+        if any(state.get("story_facts") for state in image_states.values()):
+            from .story_facts import memory_text
+            session_story_memory = memory_text(image_files, image_states)
         terms = ""
         if config.project_glossary.strip():
             try:
@@ -87,6 +94,8 @@ class TranslationService:
                 logger.warning("Error parsing glossary in TranslationService: %s", e)
 
         automatic_memory = session_story_memory.strip()
+        from .story_facts import memory_context
+        automatic_memory = memory_context(automatic_memory, blocks)
         user_memory = config.project_memory.strip()
 
         parts = []
@@ -129,6 +138,13 @@ class TranslationService:
             ident in config.translator_key for ident in TranslationFactory.LLM_ENGINE_IDENTIFIERS
         )
 
+        extra_context = request.extra_context
+        if is_llm and request.single_block_index is not None and len(request.blocks) > 1:
+            extra_context += (
+                "\nCurrent page source dialogue (reference only; translate only the requested block):\n"
+                + json.dumps([str(getattr(block, "text", "") or "") for block in request.blocks], ensure_ascii=False)
+            )
+
         cache_key = None
         if request.image is not None and request.image.size > 0:
             model_key = config.model or config.ollama_settings.get("model", "")
@@ -137,7 +153,7 @@ class TranslationService:
                 source_lang=config.source_lang,
                 target_lang=config.target_lang,
                 translator_key=config.translator_key,
-                extra_context=request.extra_context,
+                extra_context=extra_context,
                 model_key=model_key,
                 image_input_enabled=config.image_input_enabled,
             )
@@ -159,7 +175,9 @@ class TranslationService:
 
                 # Execute translation for single block
                 if is_llm:
-                    engine.translate([target_blk], request.image, request.extra_context)
+                    engine.translate([target_blk], request.image, extra_context)
+                    from .story_facts import mark_generated
+                    mark_generated([target_blk])
                 else:
                     engine.translate([target_blk])
 
@@ -182,6 +200,8 @@ class TranslationService:
         # Translate all blocks
         if is_llm:
             engine.translate(request.blocks, request.image, request.extra_context)
+            from .story_facts import mark_generated
+            mark_generated(request.blocks)
         else:
             engine.translate(request.blocks)
 
@@ -206,7 +226,7 @@ class TranslationService:
             return None
 
         # Check if already summarized in session
-        if session is not None and page_path in session.summarized_story_pages:
+        if session is not None and not isinstance(session, ProjectSession) and not hasattr(session, "image_states") and page_path in session.summarized_story_pages:
             return session.story_memory
 
         page_lines = translated_page_lines(blocks)
@@ -224,7 +244,29 @@ class TranslationService:
         if not getattr(engine, "summarize_story", None):
             return None
 
-        previous_memory = session.story_memory if session is not None else ""
+        if hasattr(engine, "extract_story_facts") and (hasattr(session, "image_states") or isinstance(session, ProjectSession)):
+            from .story_facts import checkpoint
+            paths = session.page_paths if isinstance(session, ProjectSession) else session.image_files
+            states = {page.file_path: page for page in session.pages} if isinstance(session, ProjectSession) else session.image_states
+            try:
+                summary = checkpoint(engine, paths, states, config.project_memory.strip())
+            except Exception as exc:
+                if on_failed:
+                    on_failed(f"Story memory update failed; pending source pages will be retried: {exc}")
+                return None
+            if summary is not None:
+                if isinstance(session, ProjectSession):
+                    session.story_memory = summary
+                else:
+                    session.auto_story_memory = summary
+                session.summarized_story_pages = {p for p in paths if states.get(p, {}).get("story_facts")}
+                if on_updated:
+                    on_updated(summary)
+            return summary
+
+        if session is not None and page_path in session.summarized_story_pages:
+            return getattr(session, "story_memory", getattr(session, "auto_story_memory", ""))
+        previous_memory = getattr(session, "story_memory", getattr(session, "auto_story_memory", "")) if session is not None else ""
         try:
             summary = _summarize(
                 engine,

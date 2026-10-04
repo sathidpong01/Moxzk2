@@ -1,0 +1,106 @@
+{
+  "path": "D:\\Project\\Moxzk V2\\image tester\\Midnight\\Midnight-00.jpg",
+  "blocks": [
+    {
+      "xyxy": [
+        11,
+        33,
+        200,
+        1051
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          11,
+          33,
+          194,
+          1077
+        ]
+      ],
+      "texts": [
+        "のビナイトランド"
+      ],
+      "skipped_small_texts": [],
+      "text": "のビナイトランド",
+      "translation": "มิดไนท์แลนด์",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        255,
+        184,
+        42
+      ],
+      "direction": "vertical",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        585,
+        841,
+        754,
+        1060
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        565,
+        815,
+        775,
+        1087
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          620,
+          951,
+          739,
+          1028
+        ],
+        [
+          614,
+          1027,
+          730,
+          1046
+        ]
+      ],
+      "texts": [
+        "R18",
+        "ADULT ONLY"
+      ],
+      "skipped_small_texts": [],
+      "text": "R18\nADULT ONLY",
+      "translation": "R18\nสำหรับผู้ใหญ่เท่านั้น",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    }
+  ],
+  "seconds": 25.896753699998953,
+  "requests": 1,
+  "rendered_items": 2
+}

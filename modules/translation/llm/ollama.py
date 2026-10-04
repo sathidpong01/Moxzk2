@@ -71,7 +71,9 @@ class OllamaTranslation(BaseLLMTranslation):
         system_prompt = self.get_system_prompt(self.source_lang, self.target_lang)
         if automatic_fonts_enabled():
             system_prompt += "\n" + emotion_instruction()
-        prompt_prefix = f"{extra_context}\nMake the translation sound as natural as possible.\nTranslate this:\n"
+        layout = self.get_page_layout_context(blk_list, image)
+        detail_image = self.get_page_detail_image(blk_list, image)
+        prompt_prefix = f"{extra_context}\n{layout}\nMake the translation sound as natural as possible.\nTranslate this:\n"
 
         # Tokenization differs between Ollama models. Three UTF-8 characters per
         # token is deliberately conservative for multilingual translation, while
@@ -100,6 +102,7 @@ class OllamaTranslation(BaseLLMTranslation):
                 prompt_prefix + json.dumps(chunk, ensure_ascii=False, indent=4),
                 system_prompt,
                 image,
+                detail_image=detail_image,
             )
             translated.update(json.loads(response))
 
@@ -111,6 +114,41 @@ class OllamaTranslation(BaseLLMTranslation):
         # This is the only mutation point; all batches have already succeeded.
         apply_response(blk_list, json.dumps(translated, ensure_ascii=False))
         return blk_list
+
+    def extract_story_facts(self, pages, story_notes=""):
+        from ..story_facts import SCHEMA, extraction_prompt, validate_extraction
+        prompt = extraction_prompt(pages, self.target_lang, story_notes)
+        for attempt in range(3):
+            try:
+                response = self.client.chat(
+                    model=self.model, messages=[{"role": "user", "content": prompt}],
+                    format=SCHEMA, stream=False, think=False,
+                    options={"temperature": 0.2 if not attempt else 0.0,
+                             "num_ctx": self.config.num_ctx, "num_predict": min(self.config.num_predict, 1600)},
+                    keep_alive=self.config.keep_alive,
+                )
+            except Exception as exc:
+                raise map_error(exc) from exc
+            try:
+                if getattr(response, "done_reason", None) == "length":
+                    raise ValueError("Story facts response was truncated")
+                message = response.get("message", {}) if isinstance(response, dict) else response.message
+                content = message.get("content", "") if isinstance(message, dict) else message.content
+                decoder = json.JSONDecoder()
+                candidates = []
+                for match in re.finditer(r"\{", content):
+                    try:
+                        candidate, _ = decoder.raw_decode(content[match.start():])
+                        candidates.append(validate_extraction(candidate, pages, discard_unverified=attempt == 2))
+                    except (ValueError, TypeError):
+                        continue
+                if not candidates:
+                    raise ValueError("Expected facts [{page, statement, quote}], scene, uncertain with exact source quotes")
+                return candidates[-1]
+            except (ValueError, TypeError, AttributeError) as exc:
+                if attempt == 2:
+                    raise OllamaProviderError(f"Invalid source-backed story facts: {exc}") from exc
+                prompt += "\nYour response was rejected: " + str(exc) + ". Use exact source quotes and the supplied page numbers."
 
     def summarize_story(self, previous_memory: str, page_text: str, story_notes: str = "") -> str:
         prompt = (
@@ -142,7 +180,7 @@ class OllamaTranslation(BaseLLMTranslation):
         message = response.get("message", {}) if isinstance(response, dict) else response.message
         return (message.get("content", "") if isinstance(message, dict) else message.content).strip()
 
-    def _perform_translation(self, user_prompt: str, system_prompt: str, image: np.ndarray) -> str:
+    def _perform_translation(self, user_prompt: str, system_prompt: str, image: np.ndarray, *, detail_image=None) -> str:
         # The prompt contains the source JSON produced by get_raw_text(). Building
         # the schema from those stable keys preserves the existing TextBlock contract.
         marker = "Translate this:\n"
@@ -169,6 +207,15 @@ class OllamaTranslation(BaseLLMTranslation):
         if self.img_as_llm_input and image is not None:
             encoded_image, _ = self.encode_image(image)
             user_message["images"] = [encoded_image]
+            if detail_image is not None:
+                encoded_detail, _ = self.encode_image(detail_image, ".png")
+                user_message["images"].append(encoded_detail)
+                user_message["content"] = (
+                    "The first image is the page. The second contains enlarged text crops "
+                    "labelled with the same block keys; use them to verify the visible wording "
+                    "when OCR is wrong. Use the full page for speakers and panel context.\n"
+                    + user_prompt
+                )
 
         invalid_response_error: Exception | None = None
         translated: dict[str, Any] | None = None
@@ -176,7 +223,7 @@ class OllamaTranslation(BaseLLMTranslation):
             request_message = dict(user_message)
             if attempt:
                 request_message["content"] = (
-                    user_prompt
+                    user_message["content"]
                     + "\n\nYour previous response could not be accepted. Return exactly one JSON "
                     "object matching the supplied schema, with no markdown or commentary. "
                     f"Translate every value completely into {self.target_lang}; do not leave "
@@ -202,8 +249,14 @@ class OllamaTranslation(BaseLLMTranslation):
                 )
                 message = response.get("message", {}) if isinstance(response, dict) else response.message
                 content = message.get("content", "") if isinstance(message, dict) else message.content
-                translated = self._extract_valid_translation(content, expected_keys, emotion_enabled)
-                self._validate_target_language(translated)
+                candidate = self._extract_valid_translation(content, expected_keys, emotion_enabled)
+                # Empty OCR regions must not acquire invented dialogue from
+                # visual context; keep their slots and their empty text.
+                for key in expected_keys:
+                    if not str(source[key] or "").strip():
+                        candidate[key] = {"text": "", "emotion": "normal"} if emotion_enabled else ""
+                self._validate_target_language(candidate)
+                translated = candidate
                 break
             except (json.JSONDecodeError, AttributeError, TypeError, ValueError) as exc:
                 invalid_response_error = exc

@@ -1,0 +1,526 @@
+{
+  "path": "D:\\Project\\Moxzk V2\\image tester\\Midnight\\Midnight-10.jpg",
+  "blocks": [
+    {
+      "xyxy": [
+        651,
+        89,
+        750,
+        181
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        640,
+        78,
+        762,
+        193
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          661,
+          92,
+          734,
+          181
+        ]
+      ],
+      "texts": [
+        "/٦"
+      ],
+      "skipped_small_texts": [],
+      "text": "/٦",
+      "translation": "/٦",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "vertical",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "/٦",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        271,
+        348,
+        328,
+        413
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        265,
+        341,
+        335,
+        421
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          289,
+          374,
+          310,
+          387
+        ]
+      ],
+      "texts": [
+        "HUH?"
+      ],
+      "skipped_small_texts": [],
+      "text": "HUH?",
+      "translation": "เอ๊ะ?",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "เอ๊ะ?",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        89,
+        403,
+        151,
+        474
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        82,
+        396,
+        159,
+        482
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          [
+            105,
+            434
+          ],
+          [
+            139,
+            428
+          ],
+          [
+            140,
+            446
+          ],
+          [
+            106,
+            450
+          ]
+        ]
+      ],
+      "texts": [],
+      "skipped_small_texts": [],
+      "text": "",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": null,
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        324,
+        736,
+        416,
+        857
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        313,
+        721,
+        428,
+        873
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          348,
+          730,
+          402,
+          746
+        ],
+        [
+          340,
+          744,
+          410,
+          759
+        ],
+        [
+          343,
+          758,
+          406,
+          775
+        ],
+        [
+          340,
+          772,
+          409,
+          787
+        ],
+        [
+          337,
+          786,
+          412,
+          801
+        ],
+        [
+          339,
+          800,
+          410,
+          816
+        ],
+        [
+          351,
+          814,
+          399,
+          829
+        ],
+        [
+          356,
+          828,
+          394,
+          843
+        ]
+      ],
+      "texts": [
+        "WELL, IF",
+        "YOU WEAR",
+        "CLOTHES,",
+        "YOU CAN'T",
+        "GET RID OF",
+        "DANDRUFF,",
+        "RIGHT?",
+        "HAHA."
+      ],
+      "skipped_small_texts": [],
+      "text": "WELL, IF\nYOU WEAR\nCLOTHES,\nYOU CAN'T\nGET RID OF\nDANDRUFF,\nRIGHT?\nHAHA.",
+      "translation": "ก็นะ ถ้าใส่เสื้อผ้าอยู่ จะกำจัดรังแคได้ยังไงล่ะ จริงไหม? ฮ่าๆ",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "ก็นะ ถ้าใส่เสื้อผ้าอยู่ จะกำจัดรังแคได้ยังไงล่ะ จริงไหม? ฮ่าๆ",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        641,
+        743,
+        720,
+        844
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        632,
+        732,
+        730,
+        856
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          647,
+          773,
+          711,
+          787
+        ],
+        [
+          658,
+          786,
+          700,
+          799
+        ],
+        [
+          647,
+          798,
+          709,
+          811
+        ]
+      ],
+      "texts": [
+        "WHAT'S GOT",
+        "YOU ALL",
+        "FLUSTERED?"
+      ],
+      "skipped_small_texts": [],
+      "text": "WHAT'S GOT\nYOU ALL\nFLUSTERED?",
+      "translation": "ลนลานอะไรขนาดนั้นครับ?",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "ลนลานอะไรขนาดนั้นครับ?",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        97,
+        901,
+        145,
+        1016
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          105,
+          905,
+          131,
+          917
+        ],
+        [
+          106,
+          916,
+          132,
+          928
+        ],
+        [
+          112,
+          927,
+          126,
+          939
+        ],
+        [
+          105,
+          938,
+          135,
+          950
+        ],
+        [
+          109,
+          949,
+          128,
+          961
+        ],
+        [
+          110,
+          960,
+          128,
+          972
+        ],
+        [
+          105,
+          971,
+          137,
+          983
+        ],
+        [
+          106,
+          979,
+          137,
+          994
+        ],
+        [
+          103,
+          990,
+          137,
+          1024
+        ]
+      ],
+      "texts": [
+        "'ALSO",
+        "WANT",
+        "TO",
+        "WRING",
+        "OUT",
+        "THE",
+        "WATER",
+        "FROM",
+        "MY",
+        "SHIRT"
+      ],
+      "skipped_small_texts": [],
+      "text": "'ALSO\nWANT\nTO\nWRING\nOUT\nTHE\nWATER\nFROM\nMY\nSHIRT",
+      "translation": "'อยากจะบิดน้ำออกจากเสื้อของฉันด้วย'",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "'อยากจะบิดน้ำออกจากเสื้อของฉันด้วย'",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        444,
+        887,
+        525,
+        1007
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        434,
+        872,
+        536,
+        1022
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          456,
+          903,
+          511,
+          918
+        ],
+        [
+          471,
+          916,
+          496,
+          931
+        ],
+        [
+          453,
+          929,
+          515,
+          944
+        ],
+        [
+          462,
+          942,
+          505,
+          957
+        ],
+        [
+          452,
+          955,
+          514,
+          970
+        ],
+        [
+          456,
+          968,
+          511,
+          983
+        ],
+        [
+          461,
+          981,
+          505,
+          996
+        ]
+      ],
+      "texts": [
+        "WHY ARE",
+        "YOu",
+        "SUDDENLY",
+        "TAKING",
+        "OFF YOUR",
+        "CLOTHES",
+        "HERE .."
+      ],
+      "skipped_small_texts": [],
+      "text": "WHY ARE\nYOu\nSUDDENLY\nTAKING\nOFF YOUR\nCLOTHES\nHERE ..",
+      "translation": "ทำไมจู่ๆ ถึงมาถอดเสื้อผ้าตรงนี้ล่ะ...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "ทำไมจู่ๆ ถึงมาถอดเสื้อผ้าตรงนี้ล่ะ...",
+      "story_previous_translation": null
+    }
+  ],
+  "seconds": 12.060416400003305,
+  "requests": 4,
+  "reviewed": false,
+  "rendered_items": 6
+}

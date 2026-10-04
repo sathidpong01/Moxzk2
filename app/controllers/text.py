@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import os
 import copy
+import math
 import numpy as np
 from typing import TYPE_CHECKING
 
 from PySide6 import QtCore
 from PySide6.QtGui import QColor, QTextCursor
 
-from app.ui.commands.textformat import TextFormatCommand
+from app.ui.commands.textformat import TextFormatCommand, TextRotationCommand
 from app.ui.commands.box import AddTextItemCommand, ResizeBlocksCommand
 from app.ui.commands.text_edit import TextEditCommand
 from app.ui.canvas.text_item import TextBlockItem
@@ -112,6 +113,10 @@ class TextController:
 
         if force_reconnect:
             try:
+                text_item.rotationChanged.disconnect(self.sync_rotation_control)
+            except (TypeError, RuntimeError):
+                pass
+            try:
                 text_item.item_selected.disconnect(self.on_text_item_selected)
             except (TypeError, RuntimeError):
                 pass
@@ -142,6 +147,7 @@ class TextController:
                 lambda text, ti=text_item: self.update_text_block_from_item(ti, text)
             )
 
+        text_item.rotationChanged.connect(self.sync_rotation_control)
         text_item.item_selected.connect(self.on_text_item_selected)
         text_item.item_deselected.connect(self.on_text_item_deselected)
         text_item.text_changed.connect(text_item._ct_text_changed_slot)
@@ -160,6 +166,7 @@ class TextController:
     def clear_text_edits(self):
         self.main.curr_tblock = None
         self.main.curr_tblock_item = None
+        self.main.rotation_spinbox.setEnabled(False)
         self.main.s_text_edit.clear()
         self.main.t_text_edit.clear()
 
@@ -356,6 +363,9 @@ class TextController:
             self.main.refresh_retranslate_page_button()
 
         if self.main.curr_tblock_item == text_item and not self._is_updating_from_edit:
+            if not text_item.editing_mode:
+                with QtCore.QSignalBlocker(self.main.font_size_dropdown):
+                    self.main.font_size_dropdown.setValue(float(text_item.font_size))
             self.main.curr_tblock = blk
             self.main.t_text_edit.blockSignals(True)
             self.main.t_text_edit.setPlainText(new_text)
@@ -566,10 +576,7 @@ class TextController:
     # Formatting actions
     def on_font_dropdown_change(self, font_family: str):
         if self._selected_text_items() and font_family:
-            try:
-                font_size = float(self.main.font_size_dropdown.currentText())
-            except (ValueError, TypeError):
-                font_size = 12.0
+            font_size = self.main.font_size_dropdown.value()
             def choose_font(item):
                 item.set_font(font_family, font_size)
                 item.font_manual = True
@@ -602,13 +609,38 @@ class TextController:
         self._apply_format_to_selected("reset_text_font_to_auto", reset)
         self._update_font_auto_button()
 
-    def on_font_size_change(self, font_size: str):
+    def on_font_size_change(self, font_size: float):
         if self._selected_text_items() and font_size:
             font_size = float(font_size)
             self._apply_format_to_selected(
                 "change_text_font_size",
                 lambda item: item.set_font_size(font_size),
             )
+
+    def sync_rotation_control(self, text_item=None):
+        if text_item is None:
+            text_item = self.main.curr_tblock_item
+        if text_item is not None and self.main.curr_tblock_item is text_item:
+            with QtCore.QSignalBlocker(self.main.rotation_spinbox):
+                angle = text_item.rotation()
+                self.main.rotation_spinbox.setValue(angle if -360 <= angle <= 360 else math.remainder(angle, 360))
+            self.main.rotation_spinbox.setEnabled(True)
+
+    def on_rotation_change(self, angle: float):
+        items = [item for item in self._selected_text_items() if item.rotation() != angle]
+        stack = self.main.undo_group.activeStack()
+        if not items or stack is None:
+            return
+        commands = [TextRotationCommand(self.main.image_viewer, item, angle,
+                                       self._find_text_block_for_item(item)) for item in items]
+        if len(commands) > 1:
+            stack.beginMacro("Rotate text")
+        try:
+            for command in commands:
+                stack.push(command)
+        finally:
+            if len(commands) > 1:
+                stack.endMacro()
 
     def on_line_spacing_change(self, line_spacing: float):
         if self.main.curr_tblock_item:
@@ -758,12 +790,11 @@ class TextController:
 
         try:
             # Set values
+            self.sync_rotation_control(text_item)
             self.main.set_font(text_item.font_family)
             emotion_name = EMOTIONS[normalize_emotion(getattr(text_item, "emotion", "normal"))]
             manual_suffix = self.main.tr(" (เลือกฟอนต์เอง)") if getattr(text_item, "font_manual", False) else ""
-            size_val = float(text_item.font_size)
-            size_str = str(int(size_val)) if size_val.is_integer() else f"{size_val:.1f}"
-            self.main.font_size_dropdown.setCurrentText(size_str)
+            self.main.font_size_dropdown.setValue(float(text_item.font_size))
 
             self.main.line_spacing_spinbox.setValue(float(text_item.line_spacing))
 
@@ -829,12 +860,7 @@ class TextController:
             # Set values
             self.main.set_font(font_family) if font_family else None
             if font_size:
-                try:
-                    size_val = float(font_size)
-                    size_str = str(int(size_val)) if size_val.is_integer() else f"{size_val:.1f}"
-                except (ValueError, TypeError):
-                    size_str = str(font_size)
-                self.main.font_size_dropdown.setCurrentText(size_str)
+                self.main.font_size_dropdown.setValue(float(font_size))
 
             if text_color is not None:
                 self.main.block_font_color_button.setStyleSheet(

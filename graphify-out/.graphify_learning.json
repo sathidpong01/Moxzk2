@@ -1,8 +1,8 @@
 {
-  "generated_at": "2026-09-24T17:22:25.474294+00:00",
+  "generated_at": "2026-09-28T15:28:59.580752+00:00",
   "nodes": {
     "app_controllers_image_imagestatecontroller": {
-      "code_fingerprint": "eb9a526d479abccd146d4154142f0112853a34026485da9dc959af938ff3b0c7",
+      "code_fingerprint": "c64853d0eb3eeb96791cb1b97aa5e6a1c2028f3a7ed34dd8fcffbc5d3f86bc65",
       "label": "ImageStateController",
       "last": "2026-09-14T14:18:39.817025+00:00",
       "provenance": [
@@ -12,13 +12,13 @@
           "q": "ปุ่ม Retranslate Page เปิดใช้งานทั้งที่ยังไม่เคยแปล"
         }
       ],
-      "score": 0.79136378,
+      "score": 0.722818501,
       "source_file": "app/controllers/image.py",
       "status": "tentative",
       "uses": 1
     },
     "app_controllers_manual_workflow_manualworkflowcontroller": {
-      "code_fingerprint": "d6d58aa702462690a255189afd1e46bf32f3b75c2d90f6195d0a7ade6f954345",
+      "code_fingerprint": "9283544b4a15a093a892c7d1cfa090e8cd266ed216d6d118f2402cf041ef52c2",
       "label": "ManualWorkflowController",
       "last": "2026-09-14T14:06:17.297476+00:00",
       "provenance": [
@@ -43,13 +43,13 @@
           "q": "ส่วนใหญ่ที่ฉันแปลจะเป็นเรื่องสั้นแบบตอนเดียวจบ แต่อาจจะมีหน้า 20-40 หน้า การที่ฉันต้องมาใส่ extra context ทุกรอบมันทำงานช้ากว่าปกติมากๆเลย สามารถออกแบบยังไงได้บ้าง"
         }
       ],
-      "score": 3.132422371,
+      "score": 2.861102441,
       "source_file": "app/controllers/manual_workflow.py",
       "status": "preferred",
       "uses": 4
     },
     "app_controllers_projects_projectcontroller": {
-      "code_fingerprint": "c4ec76458ab7fc30229f6ff1c6d132aadf904b59927a1764ac0ce494547c1484",
+      "code_fingerprint": "b97cbdbfe5f1c8982edca6f642bed8a562871377d8fad6e231ffeecaa845bb3b",
       "label": "ProjectController",
       "last": "2026-09-21T17:21:16.223554+00:00",
       "provenance": [
@@ -69,13 +69,13 @@
           "q": "ส่วนใหญ่ที่ฉันแปลจะเป็นเรื่องสั้นแบบตอนเดียวจบ แต่อาจจะมีหน้า 20-40 หน้า การที่ฉันต้องมาใส่ extra context ทุกรอบมันทำงานช้ากว่าปกติมากๆเลย สามารถออกแบบยังไงได้บ้าง"
         }
       ],
-      "score": 2.483499665,
+      "score": 2.268387245,
       "source_file": "app/controllers/projects.py",
       "status": "preferred",
       "uses": 3
     },
     "app_controllers_text_textcontroller": {
-      "code_fingerprint": "662d6151b437510066222188f8cff53015395135258baef4388b271d30a721dc",
+      "code_fingerprint": "78b47d008a0d0c6c179df8e1921fa716c80a9a302a4396b9735658a1e94138a6",
       "label": "TextController",
       "last": "2026-09-21T17:06:00.967991+00:00",
       "provenance": [
@@ -95,7 +95,7 @@
           "q": "ช่องข้อความต้นฉบับหายเกือบทุกกล่อง และบางคำแปลมีภาษาต้นฉบับปน เป็นปัญหาจากโมเดลหรือไม่"
         }
       ],
-      "score": 2.514882919,
+      "score": 2.297052187,
       "source_file": "app/controllers/text.py",
       "status": "preferred",
       "uses": 3
@@ -111,7 +111,7 @@
           "q": "ทำไมตอน export เป็นรูปในกรณีที่หลายๆรูปมากๆถึงช้า ติดขอควดตรงไหนไหม ฉันดูสถานะไม่ได้ด้วยว่า export ถึงรูปไหนแล้วเพราะไม่มี process บอก"
         }
       ],
-      "score": 0.933015713,
+      "score": 0.852201018,
       "source_file": "app/thread_worker.py",
       "status": "tentative",
       "uses": 1
@@ -127,7 +127,7 @@
           "q": "ทำไมตอน export เป็นรูปในกรณีที่หลายๆรูปมากๆถึงช้า ติดขอควดตรงไหนไหม ฉันดูสถานะไม่ได้ด้วยว่า export ถึงรูปไหนแล้วเพราะไม่มี process บอก"
         }
       ],
-      "score": 0.933015713,
+      "score": 0.852201018,
       "source_file": "app/ui/canvas/save_renderer.py",
       "status": "tentative",
       "uses": 1
@@ -143,7 +143,7 @@
           "q": "เพิ่มแปลหน้านี้ใหม่และแปลกล่องนี้ใหม่"
         }
       ],
-      "score": 0.79120666,
+      "score": 0.72267499,
       "source_file": "app/ui/commands/translation.py",
       "status": "tentative",
       "uses": 1
@@ -159,7 +159,7 @@
           "q": "ดูบัคพวกนี้ด้วย ตัวเลขขนาดของตัวหนังสือและขอบไม่แสดง ระดับข้อตัวหนังสือที่ผิดเพี้ยน ขอบที่มนแค่เส้นกรอบแต่พื้นหลังยังเหลี่ยมจนล้นกรอบ การวางซ้อนกันหลายๆชั้นของ layer"
         }
       ],
-      "score": 0.932687859,
+      "score": 0.851901562,
       "source_file": "app/ui/dayu_widgets/combo_box.py",
       "status": "tentative",
       "uses": 1
@@ -175,7 +175,7 @@
           "q": "ดูบัคพวกนี้ด้วย ตัวเลขขนาดของตัวหนังสือและขอบไม่แสดง ระดับข้อตัวหนังสือที่ผิดเพี้ยน ขอบที่มนแค่เส้นกรอบแต่พื้นหลังยังเหลี่ยมจนล้นกรอบ การวางซ้อนกันหลายๆชั้นของ layer"
         }
       ],
-      "score": 0.932687859,
+      "score": 0.851901562,
       "source_file": "app/ui/dayu_widgets/combo_box.py",
       "status": "tentative",
       "uses": 1
@@ -191,7 +191,7 @@
           "q": "ทำไมตอน export เป็นรูปในกรณีที่หลายๆรูปมากๆถึงช้า ติดขอควดตรงไหนไหม ฉันดูสถานะไม่ได้ด้วยว่า export ถึงรูปไหนแล้วเพราะไม่มี process บอก"
         }
       ],
-      "score": 0.933015713,
+      "score": 0.852201018,
       "source_file": "app/ui/dayu_widgets/progress_bar.py",
       "status": "tentative",
       "uses": 1
@@ -212,7 +212,7 @@
           "q": "กำลังทดสอบอยู่ ระหว่างนี้ช่วยแก้ปัญหาตัวเลขกลายเป็นภาษาไทยให้หน่อย มันทำให้ใช้งานยาก"
         }
       ],
-      "score": 1.723419596,
+      "score": 1.574142765,
       "source_file": "app/ui/dayu_widgets/spin_box.py",
       "status": "preferred",
       "uses": 2
@@ -228,7 +228,7 @@
           "q": "กำลังทดสอบอยู่ ระหว่างนี้ช่วยแก้ปัญหาตัวเลขกลายเป็นภาษาไทยให้หน่อย มันทำให้ใช้งานยาก"
         }
       ],
-      "score": 0.790632216,
+      "score": 0.722150302,
       "source_file": "app/ui/dayu_widgets/spin_box.py",
       "status": "tentative",
       "uses": 1
@@ -244,7 +244,7 @@
           "q": "ดูบัคพวกนี้ด้วย ตัวเลขขนาดของตัวหนังสือและขอบไม่แสดง ระดับข้อตัวหนังสือที่ผิดเพี้ยน ขอบที่มนแค่เส้นกรอบแต่พื้นหลังยังเหลี่ยมจนล้นกรอบ การวางซ้อนกันหลายๆชั้นของ layer"
         }
       ],
-      "score": 0.932687859,
+      "score": 0.851901562,
       "source_file": "app/ui/dayu_widgets/theme.py",
       "status": "tentative",
       "uses": 1
@@ -260,13 +260,13 @@
           "q": "บัคน่าหงุดหงิดนิดหน่อยรูป thumbnail ตรงนี้ไม่มีการแคชไว้เหรอ ทุกครั้งที่ฉันเลื่อนขึ้นลง รูปจะถูกโหลดใหม่ตลอดเวลา มันช้าและดูหน่วงๆ"
         }
       ],
-      "score": 0.930552646,
+      "score": 0.849951294,
       "source_file": "app/ui/list_view_image_loader.py",
       "status": "tentative",
       "uses": 1
     },
     "app_ui_list_view_pagelistitemdelegate": {
-      "code_fingerprint": "17c2701cd3383cb0e31370472336327f9ecf69c5f0a24bfc60f12f4a5d553ad4",
+      "code_fingerprint": "fe2e4f3ff1bde6d4d697f90d86d2ca7decfc6f625f7100f49d2a5c671cb6ac63",
       "label": "PageListItemDelegate",
       "last": "2026-09-21T14:36:31.360466+00:00",
       "provenance": [
@@ -276,13 +276,13 @@
           "q": "บัคน่าหงุดหงิดนิดหน่อยรูป thumbnail ตรงนี้ไม่มีการแคชไว้เหรอ ทุกครั้งที่ฉันเลื่อนขึ้นลง รูปจะถูกโหลดใหม่ตลอดเวลา มันช้าและดูหน่วงๆ"
         }
       ],
-      "score": 0.930552646,
+      "score": 0.849951294,
       "source_file": "app/ui/list_view.py",
       "status": "tentative",
       "uses": 1
     },
     "app_ui_list_view_pagelistview": {
-      "code_fingerprint": "17c2701cd3383cb0e31370472336327f9ecf69c5f0a24bfc60f12f4a5d553ad4",
+      "code_fingerprint": "fe2e4f3ff1bde6d4d697f90d86d2ca7decfc6f625f7100f49d2a5c671cb6ac63",
       "label": "PageListView",
       "last": "2026-09-21T14:36:31.360466+00:00",
       "provenance": [
@@ -292,13 +292,13 @@
           "q": "บัคน่าหงุดหงิดนิดหน่อยรูป thumbnail ตรงนี้ไม่มีการแคชไว้เหรอ ทุกครั้งที่ฉันเลื่อนขึ้นลง รูปจะถูกโหลดใหม่ตลอดเวลา มันช้าและดูหน่วงๆ"
         }
       ],
-      "score": 0.930552646,
+      "score": 0.849951294,
       "source_file": "app/ui/list_view.py",
       "status": "tentative",
       "uses": 1
     },
     "app_ui_main_window_builders_workspace_workspacemixin": {
-      "code_fingerprint": "31eae39db62de0a7d965626c0b3f133ca2887b21d593aac9f0b0cf71680c68be",
+      "code_fingerprint": "b41074467f5fbafde2b4b233557821d3b93adb2c7d597012577f234845c2d4dc",
       "label": "WorkspaceMixin",
       "last": "2026-09-21T17:06:00.967991+00:00",
       "provenance": [
@@ -323,26 +323,10 @@
           "q": "อยากเอาตัวเลือกโมเดล ai ของ ollama มาไว้ที่แถบเครื่องมือด้วย"
         }
       ],
-      "score": 3.447677931,
+      "score": 3.14905162,
       "source_file": "app/ui/main_window/builders/workspace.py",
       "status": "preferred",
       "uses": 4
-    },
-    "app_ui_main_window_window_moxzkui": {
-      "code_fingerprint": "8c1f777d2b169b9e7f37b499cbfa5f9b12ccdb626aab0d1611dd2c5dd827fda9",
-      "label": "MoxzkUI",
-      "last": "2026-09-13T03:35:21.834823+00:00",
-      "provenance": [
-        {
-          "date": "2026-09-13T03:35:21.834823+00:00",
-          "outcome": "useful",
-          "q": "ส่วนใหญ่เป็นรายการประมาณไหน"
-        }
-      ],
-      "score": 0.76534833,
-      "source_file": "app/ui/main_window/window.py",
-      "status": "tentative",
-      "uses": 1
     },
     "app_ui_messages_messages": {
       "code_fingerprint": "a5d30008119cc73135d23cce9e991ba2fb601f72630ddc21437604f947906141",
@@ -355,7 +339,7 @@
           "q": "ส่วนใหญ่เป็นรายการประมาณไหน"
         }
       ],
-      "score": 0.76534833,
+      "score": 0.699056422,
       "source_file": "app/ui/messages.py",
       "status": "tentative",
       "uses": 1
@@ -376,7 +360,7 @@
           "q": "กำลังทดสอบอยู่ ระหว่างนี้ช่วยแก้ปัญหาตัวเลขกลายเป็นภาษาไทยให้หน่อย มันทำให้ใช้งานยาก"
         }
       ],
-      "score": 1.581471128,
+      "score": 1.444489398,
       "source_file": "app/ui/settings/llms_page.py",
       "status": "preferred",
       "uses": 2
@@ -402,7 +386,7 @@
           "q": "ส่วนใหญ่เป็นรายการประมาณไหน"
         }
       ],
-      "score": 2.331047333,
+      "score": 2.129139824,
       "source_file": "app/ui/settings/settings_page.py",
       "status": "preferred",
       "uses": 3
@@ -423,13 +407,13 @@
           "q": "ส่วนใหญ่เป็นรายการประมาณไหน"
         }
       ],
-      "score": 1.698036189,
+      "score": 1.550957984,
       "source_file": "app/ui/settings/settings_ui.py",
       "status": "preferred",
       "uses": 2
     },
     "app_version": {
-      "code_fingerprint": "f776838d29cff77c20804288212037b79c2597c3dcebc1e015aed40c8c6a770a",
+      "code_fingerprint": "7011c029dc579f2613bf953af621a2730cf7cfffc26e0065ee9f2082fbd08372",
       "label": "version.py",
       "last": "2026-09-21T17:31:43.666187+00:00",
       "provenance": [
@@ -444,13 +428,13 @@
           "q": "ฉันเปลี่ยนชื่อโปรเจคเดิมเป็นชื่อ Moxzk แล้ว ไม่แน่ใจว่าทำหมดแล้วหรือยัง"
         }
       ],
-      "score": 1.698030378,
+      "score": 1.550952676,
       "source_file": "app/version.py",
       "status": "preferred",
       "uses": 2
     },
     "controller": {
-      "code_fingerprint": "9c16c1e9e60f8049eaee1b649233faa6728f6fd27bbbbc09177e64a15bb59883",
+      "code_fingerprint": "0fd4187065d66333f50e78e5bdca7030ff280b4be207a1ba0abefe74d394cb1d",
       "label": "controller.py",
       "last": "2026-09-13T02:55:25.829963+00:00",
       "provenance": [
@@ -460,7 +444,7 @@
           "q": "ฉันเปลี่ยนชื่อโปรเจคเดิมเป็นชื่อ Moxzk แล้ว ไม่แน่ใจว่าทำหมดแล้วหรือยัง"
         }
       ],
-      "score": 0.764858102,
+      "score": 0.698608656,
       "source_file": "controller.py",
       "status": "tentative",
       "uses": 1
@@ -476,23 +460,7 @@
           "q": "2 รูปนี้คือ before กับ after ฉันไม่มีปัญหาเรื่อง clean เลย แต่มีปัญหาเรื่องจัดข้อความ ฉันจะแปลเป็นภาษาไทยตลอด แต่ต้นฉบับอาจจะมีทั้งญี่ปุ่น จีน หรือ อังกฤษ อยาก optimize ให้ดียิ่งขึ้นจะได้ทำงานง่ายๆ"
         }
       ],
-      "score": 0.790245959,
-      "source_file": "modules/rendering/render.py",
-      "status": "tentative",
-      "uses": 1
-    },
-    "modules_rendering_render_textrenderingsettings": {
-      "code_fingerprint": "c31924f19260a55e3d907fb03373abc8feb7385aa2718bc30dc0b3eab5dce0e3",
-      "label": "TextRenderingSettings",
-      "last": "2026-09-21T17:06:00.967991+00:00",
-      "provenance": [
-        {
-          "date": "2026-09-21T17:06:00.967991+00:00",
-          "outcome": "useful",
-          "q": "เพิ่มยากอีกอย่างคือระยะขอบเส้นตัวหนังสือ อยากปรับให้เป็นแบบระยะบรรทัด ที่เป็นแบบกดบวกลบได้"
-        }
-      ],
-      "score": 0.93278738,
+      "score": 0.721797502,
       "source_file": "modules/rendering/render.py",
       "status": "tentative",
       "uses": 1
@@ -508,7 +476,7 @@
           "q": "ตอนนี้ระบบแปลทำงานได้สมบูรณ์แบบไม่ต้องพึ่งพาระบบ login แล้ว สามารถถอนออกได้เลยเพื่อประหยัดโค้ดและไลบารี่อื่นๆที่ไม่ได้ใช้ วางแผนให้ละเอียดๆ แล้วเริ่มทำ"
         }
       ],
-      "score": 0.774860091,
+      "score": 0.707744306,
       "source_file": "modules/translation/factory.py",
       "status": "tentative",
       "uses": 1
@@ -534,7 +502,7 @@
           "q": "การแปลของฉันส่วนใหญ่จะหลายหน้าพร้อมกันเพราะเป็นเนื้อเรื่อง โปรแกรมออกแบบมาให้แปลแบบไหน ทีละหน้าหรือสามารถส่งต่อกันได้เพื่อความต่อเนื่องของประโยคหรือคำพูด"
         }
       ],
-      "score": 2.34116251,
+      "score": 2.138378858,
       "source_file": "modules/translation/llm/ollama.py",
       "status": "preferred",
       "uses": 3
@@ -555,7 +523,7 @@
           "q": "การแปลของฉันส่วนใหญ่จะหลายหน้าพร้อมกันเพราะเป็นเนื้อเรื่อง โปรแกรมออกแบบมาให้แปลแบบไหน ทีละหน้าหรือสามารถส่งต่อกันได้เพื่อความต่อเนื่องของประโยคหรือคำพูด"
         }
       ],
-      "score": 1.550307662,
+      "score": 1.416025207,
       "source_file": "modules/translation/processor.py",
       "status": "preferred",
       "uses": 2
@@ -571,39 +539,13 @@
           "q": "2 รูปนี้คือ before กับ after ฉันไม่มีปัญหาเรื่อง clean เลย แต่มีปัญหาเรื่องจัดข้อความ ฉันจะแปลเป็นภาษาไทยตลอด แต่ต้นฉบับอาจจะมีทั้งญี่ปุ่น จีน หรือ อังกฤษ อยาก optimize ให้ดียิ่งขึ้นจะได้ทำงานง่ายๆ"
         }
       ],
-      "score": 0.790245959,
+      "score": 0.721797502,
       "source_file": "modules/utils/language_utils.py",
       "status": "tentative",
       "uses": 1
     },
-    "modules_utils_textblock_textblock": {
-      "code_fingerprint": "0973a1fb3d6047d1a53e30d6d95bf7d74b4ac221ce48b8a379689c4cbe6f219e",
-      "label": "TextBlock",
-      "last": "2026-09-14T13:28:52.111049+00:00",
-      "provenance": [
-        {
-          "date": "2026-09-14T13:28:52.111049+00:00",
-          "outcome": "useful",
-          "q": "ช่องข้อความต้นฉบับหายเกือบทุกกล่อง และบางคำแปลมีภาษาต้นฉบับปน เป็นปัญหาจากโมเดลหรือไม่"
-        },
-        {
-          "date": "2026-09-14T12:50:33.997594+00:00",
-          "outcome": "useful",
-          "q": "2 รูปนี้คือ before กับ after ฉันไม่มีปัญหาเรื่อง clean เลย แต่มีปัญหาเรื่องจัดข้อความ ฉันจะแปลเป็นภาษาไทยตลอด แต่ต้นฉบับอาจจะมีทั้งญี่ปุ่น จีน หรือ อังกฤษ อยาก optimize ให้ดียิ่งขึ้นจะได้ทำงานง่ายๆ"
-        },
-        {
-          "date": "2026-09-13T17:00:48.924301+00:00",
-          "outcome": "useful",
-          "q": "ทำให้สามารถตั้งได้ไหมว่าจะใช้บริบทหน้าก่อนได้กี่หน้าเพื่อความต่อเนื่องนั้นยาวและบางครั้งอาจจะเจอหน้าที่ไม่มีข้อความเลยแม้แต่ข้อความเดียว อาจจะมีแค่ข้อความที่เป็นเสียง effect"
-        }
-      ],
-      "score": 2.35628124,
-      "source_file": "modules/utils/textblock.py",
-      "status": "preferred",
-      "uses": 3
-    },
     "moxzk_py_moxzk": {
-      "code_fingerprint": "af2bbcd23897a5aa05ff67f95f8740067c7bcbd68e9d8322f60c1cf1ebbed566",
+      "code_fingerprint": "50d51b467e09f482657855817c58145ac09ea0108b5810563de8a9597c460975",
       "label": "moxzk.py",
       "last": "2026-09-13T02:55:25.829963+00:00",
       "provenance": [
@@ -613,13 +555,13 @@
           "q": "ฉันเปลี่ยนชื่อโปรเจคเดิมเป็นชื่อ Moxzk แล้ว ไม่แน่ใจว่าทำหมดแล้วหรือยัง"
         }
       ],
-      "score": 0.764858102,
+      "score": 0.698608656,
       "source_file": "moxzk.py",
       "status": "tentative",
       "uses": 1
     },
     "pipeline_batch_processor_batchprocessor": {
-      "code_fingerprint": "b92d2bcb64f352bdfb0f118a08e9abf685b2e778f335bc92280c6597e9b533cd",
+      "code_fingerprint": "333b3c33e04a6d475255b47c6c8d1b54e08ce448819d086431c0a47acdb13062",
       "label": "BatchProcessor",
       "last": "2026-09-14T12:50:33.997594+00:00",
       "provenance": [
@@ -639,39 +581,13 @@
           "q": "การแปลของฉันส่วนใหญ่จะหลายหน้าพร้อมกันเพราะเป็นเนื้อเรื่อง โปรแกรมออกแบบมาให้แปลแบบไหน ทีละหน้าหรือสามารถส่งต่อกันได้เพื่อความต่อเนื่องของประโยคหรือคำพูด"
         }
       ],
-      "score": 2.340553621,
+      "score": 2.137822709,
       "source_file": "pipeline/batch_processor.py",
       "status": "preferred",
       "uses": 3
     },
-    "pipeline_cache_manager_cachemanager": {
-      "code_fingerprint": "1ec3bb20630f637e0da2d871e2722e67d42d81ed29c7e6ce3c82eb9f25d5de43",
-      "label": "CacheManager",
-      "last": "2026-09-14T14:06:17.297476+00:00",
-      "provenance": [
-        {
-          "date": "2026-09-14T14:06:17.297476+00:00",
-          "outcome": "useful",
-          "q": "เพิ่มแปลหน้านี้ใหม่และแปลกล่องนี้ใหม่"
-        },
-        {
-          "date": "2026-09-13T16:50:55.190180+00:00",
-          "outcome": "useful",
-          "q": "ส่วนใหญ่ที่ฉันแปลจะเป็นเรื่องสั้นแบบตอนเดียวจบ แต่อาจจะมีหน้า 20-40 หน้า การที่ฉันต้องมาใส่ extra context ทุกรอบมันทำงานช้ากว่าปกติมากๆเลย สามารถออกแบบยังไงได้บ้าง"
-        },
-        {
-          "date": "2026-09-13T16:46:38.539733+00:00",
-          "outcome": "useful",
-          "q": "การแปลของฉันส่วนใหญ่จะหลายหน้าพร้อมกันเพราะเป็นเนื้อเรื่อง โปรแกรมออกแบบมาให้แปลแบบไหน ทีละหน้าหรือสามารถส่งต่อกันได้เพื่อความต่อเนื่องของประโยคหรือคำพูด"
-        }
-      ],
-      "score": 2.341514322,
-      "source_file": "pipeline/cache_manager.py",
-      "status": "preferred",
-      "uses": 3
-    },
     "pipeline_translation_handler_translationhandler": {
-      "code_fingerprint": "481e6256dbe11b481f8e0af3d0d861b65cc675edf275738aef684615eb383b54",
+      "code_fingerprint": "f4ccd3f533bc1f099184a49e733fae67cbd2ae4823045d4c2cd4d4a9c299ddca",
       "label": "TranslationHandler",
       "last": "2026-09-14T14:06:17.297476+00:00",
       "provenance": [
@@ -681,7 +597,7 @@
           "q": "เพิ่มแปลหน้านี้ใหม่และแปลกล่องนี้ใหม่"
         }
       ],
-      "score": 0.79120666,
+      "score": 0.72267499,
       "source_file": "pipeline/translation_handler.py",
       "status": "tentative",
       "uses": 1
@@ -697,13 +613,13 @@
           "q": "การแปลของฉันส่วนใหญ่จะหลายหน้าพร้อมกันเพราะเป็นเนื้อเรื่อง โปรแกรมออกแบบมาให้แปลแบบไหน ทีละหน้าหรือสามารถส่งต่อกันได้เพื่อความต่อเนื่องของประโยคหรือคำพูด"
         }
       ],
-      "score": 0.77512723,
+      "score": 0.707988307,
       "source_file": "pipeline/webtoon_batch/chunk.py",
       "status": "tentative",
       "uses": 1
     },
     "pipeline_webtoon_batch_render_rendermixin": {
-      "code_fingerprint": "f5b764766c5700e505c146697230bd6433e63b5e64d0d738536257238b6e0999",
+      "code_fingerprint": "bce8c7cd01cdeac8396b9eb2a46b898bb5f5f6b2a3c1866bebdd508de2e2c86d",
       "label": "RenderMixin",
       "last": "2026-09-14T12:50:33.997594+00:00",
       "provenance": [
@@ -713,7 +629,7 @@
           "q": "2 รูปนี้คือ before กับ after ฉันไม่มีปัญหาเรื่อง clean เลย แต่มีปัญหาเรื่องจัดข้อความ ฉันจะแปลเป็นภาษาไทยตลอด แต่ต้นฉบับอาจจะมีทั้งญี่ปุ่น จีน หรือ อังกฤษ อยาก optimize ให้ดียิ่งขึ้นจะได้ทำงานง่ายๆ"
         }
       ],
-      "score": 0.790245959,
+      "score": 0.721797502,
       "source_file": "pipeline/webtoon_batch/render.py",
       "status": "tentative",
       "uses": 1

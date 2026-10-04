@@ -1,0 +1,568 @@
+{
+  "path": "D:\\Project\\Moxzk V2\\image tester\\Midnight\\Midnight-38.jpg",
+  "sha256": "6da789475466c3376f73fb9f27ee70adb003f1c0b4665318f467caa4bce71597",
+  "width": 777,
+  "height": 1087,
+  "blocks": [
+    {
+      "xyxy": [
+        301,
+        479,
+        383,
+        566
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        288,
+        459,
+        396,
+        588
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          307,
+          483,
+          377,
+          499
+        ],
+        [
+          315,
+          496,
+          370,
+          511
+        ],
+        [
+          318,
+          509,
+          367,
+          524
+        ],
+        [
+          307,
+          522,
+          377,
+          537
+        ],
+        [
+          325,
+          535,
+          360,
+          550
+        ],
+        [
+          314,
+          548,
+          372,
+          563
+        ]
+      ],
+      "texts": [
+        "ALRIGHT, IF",
+        "I LOOSEN",
+        "UP THIS",
+        "MUCH, IS IT",
+        "GOOD",
+        "ENOUGH?"
+      ],
+      "skipped_small_texts": [],
+      "text": "ALRIGHT, IF\nI LOOSEN\nUP THIS\nMUCH, IS IT\nGOOD\nENOUGH?",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        616,
+        472,
+        673,
+        583
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        595,
+        459,
+        694,
+        599
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          621,
+          475,
+          653,
+          489
+        ],
+        [
+          636,
+          488,
+          653,
+          502
+        ],
+        [
+          630,
+          501,
+          660,
+          515
+        ],
+        [
+          626,
+          514,
+          664,
+          528
+        ],
+        [
+          634,
+          527,
+          656,
+          541
+        ],
+        [
+          628,
+          540,
+          662,
+          554
+        ],
+        [
+          633,
+          553,
+          656,
+          567
+        ],
+        [
+          626,
+          566,
+          662,
+          580
+        ]
+      ],
+      "texts": [
+        "GETTING",
+        "MY",
+        "BUTT",
+        "LICKED",
+        "IN A",
+        "PLACE",
+        "LIKE",
+        "THIS ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "GETTING\nMY\nBUTT\nLICKED\nIN A\nPLACE\nLIKE\nTHIS ...",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        570,
+        585,
+        624,
+        638
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        560,
+        562,
+        635,
+        664
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          578,
+          589,
+          615,
+          601
+        ],
+        [
+          575,
+          600,
+          619,
+          612
+        ],
+        [
+          585,
+          611,
+          608,
+          623
+        ],
+        [
+          585,
+          622,
+          607,
+          634
+        ]
+      ],
+      "texts": [
+        "WHAT IF",
+        "SOMEONE",
+        "SEES",
+        "US ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "WHAT IF\nSOMEONE\nSEES\nUS ...",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        268,
+        729,
+        339,
+        791
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        256,
+        700,
+        351,
+        824
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          277,
+          733,
+          329,
+          748
+        ],
+        [
+          273,
+          746,
+          334,
+          761
+        ],
+        [
+          288,
+          759,
+          318,
+          774
+        ],
+        [
+          285,
+          772,
+          321,
+          787
+        ]
+      ],
+      "texts": [
+        "WELL ... I",
+        "CAN HOLD",
+        "IT IN.",
+        "BUT ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "WELL ... I\nCAN HOLD\nIT IN.\nBUT ...",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        378,
+        743,
+        458,
+        860
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        367,
+        727,
+        470,
+        874
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          387,
+          738,
+          449,
+          763
+        ],
+        [
+          404,
+          759,
+          431,
+          774
+        ],
+        [
+          394,
+          773,
+          443,
+          788
+        ],
+        [
+          386,
+          787,
+          450,
+          802
+        ],
+        [
+          386,
+          801,
+          450,
+          816
+        ],
+        [
+          389,
+          815,
+          447,
+          830
+        ],
+        [
+          383,
+          829,
+          454,
+          844
+        ],
+        [
+          399,
+          843,
+          437,
+          858
+        ]
+      ],
+      "texts": [
+        "ENA, ARE",
+        "YOU",
+        "REALLY",
+        "GOING TO",
+        "LEAVE ME",
+        "HANGING",
+        "LIKE THIS?",
+        "HAHA."
+      ],
+      "skipped_small_texts": [],
+      "text": "ENA, ARE\nYOU\nREALLY\nGOING TO\nLEAVE ME\nHANGING\nLIKE THIS?\nHAHA.",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        663,
+        714,
+        730,
+        817
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        647,
+        698,
+        748,
+        835
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          682,
+          718,
+          711,
+          734
+        ],
+        [
+          674,
+          734,
+          718,
+          750
+        ],
+        [
+          672,
+          750,
+          722,
+          766
+        ],
+        [
+          670,
+          766,
+          724,
+          782
+        ],
+        [
+          679,
+          782,
+          714,
+          798
+        ],
+        [
+          675,
+          798,
+          718,
+          814
+        ]
+      ],
+      "texts": [
+        "INUI,",
+        "MAN ...",
+        "ENDING",
+        "UP LIKE",
+        "THIS,",
+        "HUH ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "INUI,\nMAN ...\nENDING\nUP LIKE\nTHIS,\nHUH ...",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        61,
+        889,
+        133,
+        983
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        45,
+        872,
+        151,
+        1005
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          73,
+          891,
+          132,
+          980
+        ],
+        [
+          67,
+          895,
+          75,
+          920
+        ]
+      ],
+      "texts": [
+        "IT SEEMS",
+        "LIKE YOU",
+        "CAN'T",
+        "HOLD",
+        "BACK,",
+        "HUH."
+      ],
+      "skipped_small_texts": [],
+      "text": "IT SEEMS\nLIKE YOU\nCAN'T\nHOLD\nBACK,\nHUH.",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "vertical",
+      "layout_overflow": false,
+      "object_id": ""
+    }
+  ],
+  "seconds": 1.4659972000008565,
+  "detector": "RT-DETR-v2",
+  "ocr": "Windows OneOCR"
+}

@@ -108,6 +108,8 @@ class Translator:
         if self.is_llm_engine:
             # LLM translators need image and extra context
             self.engine.translate(translatable_blocks, image, extra_context)
+            from .story_facts import mark_generated
+            mark_generated(translatable_blocks)
             if page_path:
                 from .story_memory import update_story_memory
                 update_story_memory(self.main_page, self, page_path, translatable_blocks)

@@ -226,6 +226,7 @@ class CacheManager:
         # Include extra_context in cache key since it affects translation results
         context_hash = hashlib.md5(extra_context.encode()).hexdigest() if extra_context else "no_context"
         from modules.rendering.emotion_fonts import automatic_fonts_enabled
+        from modules.translation.base import TRANSLATION_PROMPT_VERSION
         return (
             image_hash,
             translator_key,
@@ -235,6 +236,7 @@ class CacheManager:
             context_hash,
             automatic_fonts_enabled(),
             bool(image_input_enabled),
+            TRANSLATION_PROMPT_VERSION,
         )
 
     def _is_translation_cached(self, cache_key):

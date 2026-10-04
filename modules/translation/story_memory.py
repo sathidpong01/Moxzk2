@@ -61,6 +61,22 @@ def update_story_memory(main_page, translator, page_path: str, blocks: list) -> 
         return
     if not main_page.settings_page.get_llm_settings().get("auto_story_memory_enabled", False):
         return
+    if hasattr(translator.engine, "extract_story_facts") and hasattr(main_page, "image_states"):
+        from .story_facts import checkpoint
+        try:
+            summary = checkpoint(translator.engine, main_page.image_files, main_page.image_states,
+                                 main_page.settings_page.get_llm_settings().get("project_memory", "").strip())
+        except Exception:
+            logger.exception("Could not update source-backed story memory")
+            main_page.story_memory_failed.emit("Story memory update failed. Saved translations are unchanged; pending source pages will be retried.")
+            return
+        if summary is not None:
+            main_page.auto_story_memory = summary
+            main_page.summarized_story_pages = {
+                path for path in main_page.image_files if main_page.image_states.get(path, {}).get("story_facts")}
+            main_page.story_memory_updated.emit(summary)
+            main_page.story_memory_failed.emit("")
+        return
     if page_path in main_page.summarized_story_pages:
         return
     page_lines = translated_page_lines(blocks)

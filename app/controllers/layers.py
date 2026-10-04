@@ -157,10 +157,7 @@ class TextLayersController(QtCore.QObject):
         viewer = self.main.image_viewer
         center = viewer.mapToScene(viewer.viewport().rect().center())
         x, y = max(0, int(center.x() - 120)), max(0, int(center.y() - 40))
-        try:
-            font_size = float(self.main.font_size_dropdown.currentText())
-        except ValueError:
-            font_size = 20.0
+        font_size = self.main.font_size_dropdown.value()
         color = QtGui.QColor(self.main.block_font_color_button.property("selected_color") or "#000000")
         props = TextItemProperties(
             text=text, font_family=self.main.font_dropdown.currentFont().family(),

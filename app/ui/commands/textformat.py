@@ -40,3 +40,35 @@ class TextFormatCommand(QUndoCommand, RectCommandBase):
             matching_item.set_text(self.old_html, self.old_item_prp.width)
             matching_item.__dict__.update(self.old_dict)
             matching_item.update()
+
+class TextRotationCommand(QUndoCommand):
+    def __init__(self, viewer, item, angle, blk=None):
+        super().__init__("Rotate text")
+        self.viewer = viewer
+        self.item = item
+        self.object_id = getattr(item, "object_id", "")
+        self.blk = blk
+        self.old_angle = item.rotation()
+        self.new_angle = angle
+        self.old_origin = item.transformOriginPoint()
+        self.new_origin = item.boundingRect().center()
+        self.old_block_angle = blk.angle if blk is not None else None
+        self.old_block_origin = blk.tr_origin_point if blk is not None else None
+
+    def _apply(self, angle, origin, block_angle, block_origin):
+        item = next((candidate for candidate in self.viewer.text_items
+                     if candidate is self.item or
+                     (self.object_id and getattr(candidate, "object_id", "") == self.object_id)), None)
+        if item is not None:
+            item.setTransformOriginPoint(origin)
+            item.setRotation(angle)
+        if self.blk is not None:
+            self.blk.angle = block_angle
+            self.blk.tr_origin_point = block_origin
+
+    def redo(self):
+        self._apply(self.new_angle, self.new_origin, self.new_angle,
+                    (self.new_origin.x(), self.new_origin.y()))
+
+    def undo(self):
+        self._apply(self.old_angle, self.old_origin, self.old_block_angle, self.old_block_origin)

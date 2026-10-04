@@ -43,7 +43,7 @@ public class WindowHelper {
 }
 "@ -ErrorAction SilentlyContinue
 
-$process = Start-Process -FilePath $executablePath -PassThru
+$process = Start-Process -FilePath $executablePath -WindowStyle Hidden -PassThru
 
 try {
     $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)

@@ -79,6 +79,19 @@ _Avoid_: TranslationOutput, TranslatedBlocks
 The synthesized narrative context extracted from nearby pages, project glossary, and story memory used to ground LLM translations.
 _Avoid_: RequestContext, LLMPromptContext
 
+**StoryMemoryCheckpoint**:
+Source-backed AI observations, exact source quotes, current scene and unresolved
+references extracted from a group of up to four pages. Each page stores its
+observations and source digest in `story_facts`; older observations survive
+later checkpoints, and changed source invalidates its observations. These are
+fallible interpretations, not authoritative user story notes.
+
+**AI translation draft**:
+A block's `story_generated_translation` records the last AI text. Retrospective
+review may correct it using later evidence only while the current text still
+matches that draft; manual edits and legacy text without ownership are kept.
+The previous AI text is retained as `story_previous_translation` after a correction.
+
 **StrokeData**:
 The structured representation of a vector drawing stroke on a canvas, capturing path geometry, pen color, stroke width, and semantic kind (mask, repair, or segmentation).
 _Avoid_: PathDict, PathProps, PathPropertiesDict

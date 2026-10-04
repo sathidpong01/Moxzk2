@@ -2,6 +2,7 @@ from typing import Any
 import numpy as np
 from abc import abstractmethod
 import base64
+import json
 import imkit as imk
 
 from ..base import LLMTranslation
@@ -58,7 +59,8 @@ class BaseLLMTranslation(LLMTranslation):
         system_prompt = self.get_system_prompt(self.source_lang, self.target_lang)
         if automatic_fonts_enabled():
             system_prompt += "\n" + emotion_instruction()
-        user_prompt = f"{extra_context}\nMake the translation sound as natural as possible.\nTranslate this:\n{entire_raw_text}"
+        layout = self.get_page_layout_context(blk_list, image)
+        user_prompt = f"{extra_context}\n{layout}\nMake the translation sound as natural as possible.\nTranslate this:\n{entire_raw_text}"
         
         entire_translated_text = self._perform_translation(user_prompt, system_prompt, image)
         apply_response(blk_list, entire_translated_text)
@@ -96,6 +98,20 @@ class BaseLLMTranslation(LLMTranslation):
             self.img_as_llm_input = old_image_input
             self.max_tokens = old_max_tokens
             self.temperature = old_temperature
+
+    def extract_story_facts(self, pages, story_notes=""):
+        from ..story_facts import extraction_prompt
+        previous = self.img_as_llm_input, self.max_tokens, self.temperature
+        try:
+            self.img_as_llm_input, self.max_tokens, self.temperature = False, 1600, 0.2
+            response = self._perform_translation(
+                extraction_prompt(pages, self.target_lang, story_notes),
+                "Return JSON with facts [{page, statement, quote}], scene (string), uncertain (string array).",
+                None,
+            )
+            return json.JSONDecoder().raw_decode(response[response.index("{"):])[0]
+        finally:
+            self.img_as_llm_input, self.max_tokens, self.temperature = previous
     
     @abstractmethod
     def _perform_translation(self, user_prompt: str, system_prompt: str, image: np.ndarray) -> str:

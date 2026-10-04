@@ -82,21 +82,43 @@ webtoon processing.
 
 **Provide Image as Input to AI** in Settings > LLMs adds the page image to a supported AI translation request after Moxzk has detected and recognized the text. It gives the translator visual context, but does not rerun OCR or automatically correct recognized text. The setting is off by default, and a model without image support receives text only.
 
+When translating with an Ollama vision model, this option also supplies the text
+box positions and a labelled image of enlarged text crops in the same translation
+request. The model can use the visible lettering to resolve OCR typos and the
+full page to distinguish dialogue from thoughts and narration. This does not
+change the saved OCR. Thai translation instructions preserve speaker perspective,
+avoid unsupported gender or relationship assumptions, and favor natural phrasing
+over literal idioms. Single-box translation also uses the other source dialogue
+on that page as context without changing the other translations. These aids do
+not guarantee that the model reads or interprets every line correctly.
+
 For pages where OCR looks wrong, open the **OCR review** tab and choose **Read this page with Ollama**. Moxzk sends the original page and its current text boxes to the configured Ollama vision model. **Check selected text** sends a closer crop of one selected box. Compare the suggested readings with the current OCR, then accept individual corrections or all differences; accepting changes the source text and supports Undo. Use **Translate corrected text** to update only the accepted blocks. Possible missing text appears in the list; select an entry and choose **Add missing text** to create a movable text object, then translate it. OCR review is available in page view and runs only when requested, independently of **Provide Image as Input to AI**.
 
-**Summarize translated pages automatically** is optional. It makes one additional
-text-only LLM request per translated page and maintains an editable story memory
-for later pages. It is off by default. Non-LLM translators ignore story memory
-and glossary.
+**Keep source-backed memory and review batch translations automatically** is
+enabled for new projects. Existing projects retain their saved choice. Memory
+is extracted from source text, without sending images or treating a translated
+particle as evidence of gender. It records short observations with source quotes
+and page references after every four pages with text, and flushes the remaining
+pages at the end of a batch. Each checkpoint preserves earlier observations;
+new scene summaries do not replace character or relationship history. Complete
+evidence stays in the project; requests select relevant original source quotes when needed
+to fit the context budget. Non-LLM translators ignore this feature.
 
-To correct a mistaken character fact, enter the correction in **Story notes**.
-In the workspace's **Story context** tab, use **Rebuild memory** to summarize the
-saved translations again in page order. This makes one AI request per translated
-page and leaves page text unchanged. Select affected pages in the left page list
-and click **Retranslate selected pages** to update their translations; then rebuild
-memory once more so it reflects those corrections. A failed rebuild keeps the
-previous memory. The rebuilt summary follows Story notes when a saved translation
-contradicts them.
+At the end of a batch, an additional text-only review uses the available evidence
+to correct earlier AI translations, including gender particles, pronouns and
+speaker roles, and updates their text layout. It keeps manually edited text and
+formatting. Text with custom inline formatting is left for manual review. This
+adds translation requests and takes extra time. The previous
+AI translation is retained on the block. A failed review keeps completed work
+and can be retried with **Review earlier translations** in **Story context**.
+
+Use **Story notes** for confirmed corrections and voice preferences; generated
+memory is shown read-only. **Rebuild memory** extracts evidence again from saved
+source text in groups of four pages without changing translations; failed or
+cancelled rebuilds leave previous memory intact. Editing OCR invalidates the
+observations based on that source. For old projects without AI draft ownership
+records, use **Retranslate selected pages** explicitly before retrospective
+review; unknown or manually edited text is not overwritten automatically.
 
 ## Text rendering
 
@@ -105,6 +127,15 @@ Translated text is rendered inside the detected text areas.
 When automatic text fitting reaches the minimum font size and still cannot fit
 the text inside the detected area, the editor shows an orange exclamation mark
 on that text item. This review marker is excluded from saved images.
+
+The font size field updates while dragging a horizontal text frame to resize it.
+Type a size or use its arrows or mouse wheel to change it by 1 point.
+
+Select text and use **Rotation** in Typography to type an angle in degrees,
+or use its arrows or mouse wheel to change it by 1 degree. Positive angles rotate
+clockwise; set 0 to straighten the text. With several text objects selected, the
+angle applies to all of them. The field also follows dragging the rotation handle
+and Undo/Redo. Rotation is preserved when saving and reopening a project.
 
 The line spacing control beside the font size has arrow buttons, accepts typed values
 below 1.0, and responds to the mouse wheel. A value of 1.0 is the standard spacing.

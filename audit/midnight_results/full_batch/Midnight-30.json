@@ -1,0 +1,546 @@
+{
+  "path": "D:\\Project\\Moxzk V2\\image tester\\Midnight\\Midnight-30.jpg",
+  "blocks": [
+    {
+      "xyxy": [
+        146,
+        146,
+        246,
+        287
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        135,
+        129,
+        258,
+        304
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          163,
+          202,
+          224,
+          231
+        ]
+      ],
+      "texts": [
+        "EH ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "EH ...",
+      "translation": "เอ๊ะ...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        605,
+        124,
+        744,
+        305
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        589,
+        102,
+        761,
+        327
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          665,
+          176,
+          693,
+          208
+        ],
+        [
+          633,
+          207,
+          722,
+          240
+        ]
+      ],
+      "texts": [
+        "IS",
+        "GONE."
+      ],
+      "skipped_small_texts": [],
+      "text": "IS\nGONE.",
+      "translation": "หายไปแล้ว",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        92,
+        716,
+        171,
+        812
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        83,
+        705,
+        181,
+        824
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          112,
+          743,
+          148,
+          758
+        ],
+        [
+          100,
+          756,
+          160,
+          771
+        ],
+        [
+          112,
+          768,
+          149,
+          784
+        ]
+      ],
+      "texts": [
+        "AHH, I",
+        "SEE NOW!",
+        "HAHA!"
+      ],
+      "skipped_small_texts": [],
+      "text": "AHH, I\nSEE NOW!\nHAHA!",
+      "translation": "อ๋อ เข้าใจแล้ว!\nฮ่าๆ!",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        314,
+        720,
+        408,
+        840
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        303,
+        705,
+        420,
+        856
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          346,
+          720,
+          387,
+          735
+        ],
+        [
+          337,
+          733,
+          395,
+          748
+        ],
+        [
+          336,
+          746,
+          396,
+          761
+        ],
+        [
+          321,
+          759,
+          404,
+          774
+        ],
+        [
+          342,
+          772,
+          390,
+          787
+        ],
+        [
+          330,
+          785,
+          402,
+          800
+        ],
+        [
+          348,
+          798,
+          384,
+          813
+        ],
+        [
+          322,
+          811,
+          409,
+          826
+        ]
+      ],
+      "texts": [
+        "I JUST",
+        "COULDN'T",
+        "HELP BUT",
+        "WONDER WHAT",
+        "KIND OF",
+        "SCENT INUI-",
+        "KUN'S",
+        "LAUNDRY HAS."
+      ],
+      "skipped_small_texts": [],
+      "text": "I JUST\nCOULDN'T\nHELP BUT\nWONDER WHAT\nKIND OF\nSCENT INUI-\nKUN'S\nLAUNDRY HAS.",
+      "translation": "ก็ฉันอดสงสัยไม่ได้นี่นาว่า\nเสื้อผ้าที่ซักแล้วของอินุอิคุง\nจะมีกลิ่นเป็นยังไง",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        662,
+        736,
+        713,
+        798
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        657,
+        729,
+        719,
+        806
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          674,
+          761,
+          693,
+          773
+        ]
+      ],
+      "texts": [
+        "HUH ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "HUH ...",
+      "translation": "หือ...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        614,
+        780,
+        688,
+        860
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        606,
+        770,
+        697,
+        871
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          643,
+          807,
+          657,
+          819
+        ],
+        [
+          628,
+          818,
+          685,
+          830
+        ]
+      ],
+      "texts": [
+        "THAT'S ... MINE"
+      ],
+      "skipped_small_texts": [],
+      "text": "THAT'S ... MINE",
+      "translation": "นั่นมัน... ของฉันนี่...?",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        69,
+        922,
+        148,
+        1033
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        60,
+        910,
+        158,
+        1046
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          96,
+          939,
+          120,
+          954
+        ],
+        [
+          89,
+          952,
+          128,
+          967
+        ],
+        [
+          91,
+          965,
+          126,
+          980
+        ],
+        [
+          86,
+          978,
+          131,
+          993
+        ],
+        [
+          96,
+          991,
+          121,
+          1006
+        ],
+        [
+          85,
+          1004,
+          133,
+          1019
+        ]
+      ],
+      "texts": [
+        "CAN",
+        "I ... GET",
+        "AWAY",
+        "WITH IT",
+        "LIKE",
+        "THIS ...?"
+      ],
+      "skipped_small_texts": [],
+      "text": "CAN\nI ... GET\nAWAY\nWITH IT\nLIKE\nTHIS ...?",
+      "translation": "จะเนียน\nรอดไปได้\nแบบนี้\nไหมนะ...?",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        454,
+        911,
+        563,
+        1052
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        442,
+        894,
+        576,
+        1070
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          468,
+          916,
+          533,
+          941
+        ],
+        [
+          482,
+          937,
+          530,
+          954
+        ],
+        [
+          470,
+          950,
+          541,
+          966
+        ],
+        [
+          474,
+          963,
+          537,
+          979
+        ],
+        [
+          468,
+          974,
+          542,
+          1007
+        ],
+        [
+          483,
+          1002,
+          521,
+          1018
+        ],
+        [
+          483,
+          1014,
+          528,
+          1031
+        ]
+      ],
+      "texts": [
+        "OH NO ... l",
+        "WAS SO",
+        "ENGROSSED",
+        "IN FOLDING",
+        "MY SHORTS,",
+        "I DIDNPT",
+        "EVEN",
+        "NOTICE!"
+      ],
+      "skipped_small_texts": [],
+      "text": "OH NO ... l\nWAS SO\nENGROSSED\nIN FOLDING\nMY SHORTS,\nI DIDNPT\nEVEN\nNOTICE!",
+      "translation": "แย่แล้ว...! ฉันมัวแต่\nตั้งใจพับกางเกงใน\nจนไม่ทันสังเกตเลย!",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        255,
+        255,
+        255
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    }
+  ],
+  "seconds": 6.290255300002173,
+  "requests": 1,
+  "rendered_items": 8
+}

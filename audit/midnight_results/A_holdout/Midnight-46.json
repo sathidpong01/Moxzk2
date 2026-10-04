@@ -1,0 +1,645 @@
+{
+  "path": "D:\\Project\\Moxzk V2\\image tester\\Midnight\\Midnight-46.jpg",
+  "blocks": [
+    {
+      "xyxy": [
+        158,
+        550,
+        235,
+        603
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        144,
+        520,
+        248,
+        638
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          171,
+          555,
+          221,
+          567
+        ],
+        [
+          165,
+          566,
+          227,
+          578
+        ],
+        [
+          175,
+          577,
+          217,
+          589
+        ],
+        [
+          160,
+          588,
+          230,
+          600
+        ],
+        [
+          205,
+          596,
+          225,
+          605
+        ]
+      ],
+      "texts": [
+        "YOU DIDN'T",
+        "NOTICE I WAS",
+        "WEARING",
+        "HEADPHONES?"
+      ],
+      "skipped_small_texts": [],
+      "text": "YOU DIDN'T\nNOTICE I WAS\nWEARING\nHEADPHONES?",
+      "translation": "ไม่ทันสังเกตเหรอว่าฉันใส่หูฟังอยู่?",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        351,
+        526,
+        404,
+        636
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        341,
+        519,
+        409,
+        654
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          356,
+          528,
+          385,
+          542
+        ],
+        [
+          362,
+          541,
+          393,
+          555
+        ],
+        [
+          356,
+          554,
+          392,
+          568
+        ],
+        [
+          357,
+          567,
+          398,
+          581
+        ],
+        [
+          367,
+          580,
+          389,
+          594
+        ],
+        [
+          356,
+          593,
+          399,
+          607
+        ],
+        [
+          363,
+          606,
+          392,
+          620
+        ],
+        [
+          363,
+          619,
+          393,
+          633
+        ],
+        [
+          368,
+          631,
+          390,
+          640
+        ]
+      ],
+      "texts": [
+        "DID YOU",
+        "COME",
+        "TO PICK",
+        "UP THE",
+        "ONE",
+        "WHO'S",
+        "DONE",
+        "FOR?"
+      ],
+      "skipped_small_texts": [],
+      "text": "DID YOU\nCOME\nTO PICK\nUP THE\nONE\nWHO'S\nDONE\nFOR?",
+      "translation": "ตั้งใจจะมารับคนที่หมดสภาพแล้วงั้นเหรอ?",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        633,
+        527,
+        685,
+        612
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        616,
+        520,
+        697,
+        631
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          640,
+          529,
+          666,
+          544
+        ],
+        [
+          640,
+          542,
+          674,
+          557
+        ],
+        [
+          643,
+          555,
+          672,
+          570
+        ],
+        [
+          640,
+          568,
+          675,
+          583
+        ],
+        [
+          641,
+          581,
+          674,
+          596
+        ],
+        [
+          636,
+          594,
+          675,
+          609
+        ]
+      ],
+      "texts": [
+        "WE",
+        "WERE",
+        "AT A",
+        "GOOD",
+        "PART",
+        "TOO ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "WE\nWERE\nAT A\nGOOD\nPART\nTOO ...",
+      "translation": "กำลังเข้าด้ายเข้าเข็มเลยแท้ๆ...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        114,
+        818,
+        191,
+        874
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          124,
+          824,
+          183,
+          836
+        ],
+        [
+          123,
+          835,
+          184,
+          847
+        ],
+        [
+          122,
+          846,
+          185,
+          858
+        ],
+        [
+          139,
+          857,
+          167,
+          869
+        ]
+      ],
+      "texts": [
+        "ENA DOESN'T",
+        "KNOW ABOUT",
+        "HEADPHONES,",
+        "HnH\""
+      ],
+      "skipped_small_texts": [],
+      "text": "ENA DOESN'T\nKNOW ABOUT\nHEADPHONES,\nHnH\"",
+      "translation": "เอนะไม่รู้เรื่องหูฟังแฮะ",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        320,
+        801,
+        384,
+        853
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        306,
+        778,
+        394,
+        891
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          335,
+          807,
+          372,
+          824
+        ],
+        [
+          330,
+          821,
+          377,
+          836
+        ],
+        [
+          327,
+          835,
+          380,
+          850
+        ]
+      ],
+      "texts": [
+        "YEAH,",
+        "YOU'RE",
+        "RIGHT ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "YEAH,\nYOU'RE\nRIGHT ...",
+      "translation": "นั่นสินะ...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        625,
+        793,
+        675,
+        866
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        614,
+        782,
+        687,
+        883
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          630,
+          797,
+          670,
+          811
+        ],
+        [
+          631,
+          810,
+          669,
+          824
+        ],
+        [
+          641,
+          823,
+          660,
+          837
+        ],
+        [
+          631,
+          836,
+          670,
+          850
+        ],
+        [
+          632,
+          849,
+          668,
+          863
+        ]
+      ],
+      "texts": [
+        "WELL, I",
+        "GUESS",
+        "IT'S",
+        "ABOUT",
+        "TIME ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "WELL, I\nGUESS\nIT'S\nABOUT\nTIME ...",
+      "translation": "เอาเถอะ ฉันว่ามันก็ได้เวลา...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        405,
+        826,
+        446,
+        918
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          408,
+          829,
+          439,
+          913
+        ]
+      ],
+      "texts": [
+        "ミレry"
+      ],
+      "skipped_small_texts": [],
+      "text": "ミレry",
+      "translation": "อื้อ",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "vertical",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        587,
+        841,
+        629,
+        910
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        569,
+        828,
+        648,
+        927
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          600,
+          847,
+          618,
+          862
+        ],
+        [
+          597,
+          861,
+          621,
+          876
+        ],
+        [
+          599,
+          875,
+          618,
+          890
+        ],
+        [
+          594,
+          889,
+          623,
+          904
+        ]
+      ],
+      "texts": [
+        "TO",
+        "LET",
+        "ME",
+        "OFF."
+      ],
+      "skipped_small_texts": [],
+      "text": "TO\nLET\nME\nOFF.",
+      "translation": "ปล่อยฉันลงได้แล้ว",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        91,
+        954,
+        148,
+        1010
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        77,
+        910,
+        169,
+        1051
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          97,
+          958,
+          142,
+          974
+        ],
+        [
+          100,
+          974,
+          138,
+          990
+        ],
+        [
+          102,
+          990,
+          135,
+          1006
+        ]
+      ],
+      "texts": [
+        "IF ENA",
+        "SAYS",
+        "So ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "IF ENA\nSAYS\nSo ...",
+      "translation": "ถ้าเอนะว่าอย่างนั้นละก็...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    }
+  ],
+  "seconds": 2.203556300002674,
+  "requests": 2,
+  "rendered_items": 0
+}

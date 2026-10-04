@@ -1,0 +1,316 @@
+{
+  "path": "D:\\Project\\Moxzk V2\\image tester\\Midnight\\Midnight-09.jpg",
+  "blocks": [
+    {
+      "xyxy": [
+        578,
+        101,
+        709,
+        269
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        563,
+        81,
+        725,
+        290
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          607,
+          139,
+          681,
+          164
+        ],
+        [
+          621,
+          163,
+          667,
+          188
+        ],
+        [
+          615,
+          187,
+          675,
+          212
+        ],
+        [
+          608,
+          211,
+          678,
+          236
+        ]
+      ],
+      "texts": [
+        "THANK",
+        "you",
+        "VERY",
+        "MUCH."
+      ],
+      "skipped_small_texts": [],
+      "text": "THANK\nyou\nVERY\nMUCH.",
+      "translation": "ขอบคุณมากเลยนะคะ",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "ขอบคุณมากเลยนะคะ",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        305,
+        694,
+        389,
+        811
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        295,
+        680,
+        400,
+        826
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          336,
+          703,
+          370,
+          720
+        ],
+        [
+          336,
+          716,
+          370,
+          732
+        ],
+        [
+          329,
+          729,
+          378,
+          744
+        ],
+        [
+          344,
+          742,
+          363,
+          757
+        ],
+        [
+          322,
+          755,
+          385,
+          770
+        ],
+        [
+          335,
+          768,
+          372,
+          783
+        ],
+        [
+          325,
+          781,
+          380,
+          796
+        ]
+      ],
+      "texts": [
+        "WELL.",
+        "THEN",
+        "PARDON",
+        "MY",
+        "INTRUSION",
+        "FOR A",
+        "MOMENT."
+      ],
+      "skipped_small_texts": [],
+      "text": "WELL.\nTHEN\nPARDON\nMY\nINTRUSION\nFOR A\nMOMENT.",
+      "translation": "งั้น... ขอรบกวนเวลาสักครู่นะครับ",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "งั้น... ขอรบกวนเวลาสักครู่นะครับ",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        94,
+        777,
+        160,
+        870
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        87,
+        766,
+        168,
+        882
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          103,
+          813,
+          151,
+          830
+        ]
+      ],
+      "texts": [
+        "HM ...?"
+      ],
+      "skipped_small_texts": [],
+      "text": "HM ...?",
+      "translation": "หืม...?",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "หืม...?",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        610,
+        705,
+        688,
+        827
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          618,
+          709,
+          680,
+          724
+        ],
+        [
+          622,
+          723,
+          676,
+          738
+        ],
+        [
+          631,
+          737,
+          668,
+          752
+        ],
+        [
+          618,
+          751,
+          680,
+          766
+        ],
+        [
+          635,
+          765,
+          664,
+          780
+        ],
+        [
+          627,
+          779,
+          672,
+          794
+        ],
+        [
+          623,
+          793,
+          676,
+          808
+        ],
+        [
+          614,
+          807,
+          683,
+          823
+        ]
+      ],
+      "texts": [
+        "IT'S BEEN",
+        "A WHILE",
+        "SINCE",
+        "SOMEONE",
+        "SAID",
+        "'THANK",
+        "YOU' TO",
+        "MY FACE ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "IT'S BEEN\nA WHILE\nSINCE\nSOMEONE\nSAID\n'THANK\nYOU' TO\nMY FACE ...",
+      "translation": "ไม่ได้ยินคำว่า 'ขอบคุณ' ต่อหน้าต่อตาแบบนี้มานานแค่ไหนแล้วนะ...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "ไม่ได้ยินคำว่า 'ขอบคุณ' ต่อหน้าต่อตาแบบนี้มานานแค่ไหนแล้วนะ...",
+      "story_previous_translation": null
+    }
+  ],
+  "seconds": 8.350004799998715,
+  "requests": 4,
+  "reviewed": false,
+  "rendered_items": 4
+}

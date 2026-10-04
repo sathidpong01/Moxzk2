@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 from datetime import datetime
 from typing import List
 from PySide6.QtCore import QCoreApplication
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QTextDocument
 
 from modules.detection.processor import TextBlockDetector
 from modules.translation.processor import Translator
@@ -57,6 +57,7 @@ class BatchProcessor:
         self.block_detection = block_detection_handler
         self.inpainting = inpainting_handler
         self.ocr_handler = ocr_handler
+        self._translation_exports = {}
 
     def skip_save(self, directory, timestamp, base_name, extension, archive_bname, image):
         logger.info("Skipping fallback translated image save for '%s'.", base_name)
@@ -85,7 +86,101 @@ class BatchProcessor:
         worker = getattr(self.main_page, "current_worker", None)
         return bool(worker and worker.is_cancelled)
 
+    def review_memory_translations(self, flush=True):
+        """Correct AI drafts after later source evidence, preserving page formatting."""
+        from modules.translation.story_facts import checkpoint, review_page, normalized, nearby_review_sources, memory_text
+        main = self.main_page
+        if not main.settings_page.get_llm_settings().get("auto_story_memory_enabled", False):
+            return
+        notes = main.settings_page.get_llm_settings().get("project_memory", "")
+        last_engine = None
+        try:
+            for path in main.image_files:
+                state = main.image_states.get(path, {})
+                if state.get("blk_list"):
+                    last_engine = Translator(main, state['source_lang'], state['target_lang']).engine
+                    break
+            if last_engine is None or not hasattr(last_engine, "extract_story_facts"):
+                return
+            memory = checkpoint(last_engine, main.image_files, main.image_states, notes, flush=flush)
+            if memory is None and any(state.get('story_facts') for state in main.image_states.values()):
+                memory = memory_text(main.image_files, main.image_states)
+            if memory is not None:
+                main.auto_story_memory = memory
+                main.summarized_story_pages = {p for p in main.image_files if main.image_states.get(p, {}).get("story_facts")}
+                main.story_memory_updated.emit(memory)
+            memory = main.auto_story_memory
+            if not memory:
+                return
+            for index, path in enumerate(main.image_files):
+                if self._is_cancelled():
+                    return
+                main.story_memory_review_progress.emit(path, index + 1, len(main.image_files))
+                state = main.image_states.get(path, {})
+                blocks = state.get("blk_list", [])
+                if not blocks:
+                    continue
+                engine = Translator(main, state['source_lang'], state['target_lang']).engine
+                if not hasattr(engine, "extract_story_facts"):
+                    continue
+                context = build_request_context(main, path, blocks, include_nearby_pages=False)
+                context += "\n" + nearby_review_sources(main.image_files, main.image_states, path)
+                changes = review_page(engine, blocks, "", context)
+                items = state.get("viewer_state", {}).get("text_items_state", [])
+                rendered = [b for b in blocks if is_renderable_translation(b.translation)]
+                if len(items) != len(rendered):
+                    # Legacy/incomplete layouts need the ordinary render flow;
+                    # never replace or duplicate their scene items silently.
+                    continue
+                item_by_block = {id(b): item for b, item in zip(rendered, items)}
+                changed = 0
+                for index, translation, emotion in changes:
+                    block = blocks[index]
+                    item = item_by_block.get(id(block))
+                    if item is None:
+                        continue
+                    saved_text = item['text']
+                    if str(saved_text).lstrip().startswith('<'):
+                        if '<span' in saved_text:
+                            # Preserve inline formatting instead of flattening it.
+                            continue
+                        document = QTextDocument()
+                        document.setHtml(saved_text)
+                        saved_text = document.toPlainText()
+                    if normalized(saved_text) != normalized(block.story_generated_translation):
+                        continue
+                    props = TextItemProperties.from_dict(item)
+                    _, _, width, height = block.xywh
+                    width = props.width or width
+                    height = max(height, props.height or 0)
+                    language_code = get_language_code(state['target_lang'])
+                    wrapped, size, rw, rh = pyside_word_wrap(
+                        translation, props.font_family, width, height, props.line_spacing,
+                        props.outline_width, props.bold, props.italic, props.underline,
+                        props.alignment, props.direction, props.font_size, min(props.font_size, 8),
+                        props.vertical, is_no_space_lang(language_code), language_code=language_code,
+                        return_metrics=True)
+                    props.text, props.font_size, props.height = wrapped, size, rh
+                    props.layout_overflow = rw + 2 * props.outline_width > width or rh + 2 * props.outline_width > height
+                    item.update(props.to_dict())
+                    block.story_previous_translation = block.translation
+                    block.translation, block.emotion = translation, emotion
+                    block.story_generated_translation = translation
+                    changed += 1
+                if changed:
+                    export_path = self._translation_exports.get(path)
+                    if export_path:
+                        with open(export_path, 'w', encoding='UTF-8') as stream:
+                            stream.write(get_raw_translation(blocks))
+                    state['viewer_state']['push_to_stack'] = True
+                    main.render_state_ready.emit(path)
+            main.story_memory_failed.emit("")
+        except Exception:
+            logger.exception("Story memory retrospective review failed")
+            main.story_memory_failed.emit("Memory review could not finish. Completed translations and corrections were kept; review can be retried.")
+
     def batch_process(self, selected_paths: List[str] = None, use_existing_regions: bool = False):
+        self._translation_exports = {}
         timestamp = datetime.now().strftime("%b-%d-%Y_%I-%M-%S%p")
         image_list = selected_paths if selected_paths is not None else self.main_page.image_files
         total_images = len(image_list)
@@ -212,6 +307,7 @@ class BatchProcessor:
             # Get Translations/ Export if selected
             translator_key = settings_page.get_tool_selection('translator')
             translator = Translator(self.main_page, source_lang, target_lang)
+            self.main_page.image_states[image_path]['blk_list'] = blk_list
             request_context = build_request_context(
                 self.main_page, image_path, blk_list, is_llm=translator.is_llm_engine
             )
@@ -309,6 +405,7 @@ class BatchProcessor:
                 path = os.path.join(directory, f"moxzk_{timestamp}", "translated_texts", archive_bname)
                 if not os.path.exists(path):
                     os.makedirs(path, exist_ok=True)
+                self._translation_exports[image_path] = os.path.join(path, os.path.splitext(os.path.basename(image_path))[0] + "_translated.json")
                 with open(
                     os.path.join(path, os.path.splitext(os.path.basename(image_path))[0] + "_translated.json"),
                     'w',
@@ -491,4 +588,7 @@ class BatchProcessor:
                 self.main_page.blk_list = blk_list
 
             self.emit_progress(index, total_images, 10, 10, False)
+
+        if not self._is_cancelled():
+            self.review_memory_translations()
 

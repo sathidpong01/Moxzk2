@@ -1,0 +1,936 @@
+{
+  "path": "D:\\Project\\Moxzk V2\\image tester\\Midnight\\Midnight-47.jpg",
+  "blocks": [
+    {
+      "xyxy": [
+        335,
+        81,
+        433,
+        205
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        324,
+        66,
+        445,
+        221
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          359,
+          106,
+          414,
+          121
+        ],
+        [
+          355,
+          119,
+          418,
+          134
+        ],
+        [
+          351,
+          132,
+          423,
+          147
+        ],
+        [
+          355,
+          145,
+          416,
+          161
+        ],
+        [
+          368,
+          158,
+          404,
+          173
+        ]
+      ],
+      "texts": [
+        "ENA SAID",
+        "TO HURRY",
+        "UP AND LET",
+        "ME DOWN,",
+        "HAHA."
+      ],
+      "skipped_small_texts": [],
+      "text": "ENA SAID\nTO HURRY\nUP AND LET\nME DOWN,\nHAHA.",
+      "translation": "เอนะบอกให้รีบปล่อยลงได้แล้ว ฮ่าๆ",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "เอนะบอกให้รีบปล่อยลงได้แล้ว ฮ่าๆ",
+      "story_previous_translation": "เอนะบอกให้รีบๆ ปล่อยผมลงได้แล้ว ฮ่าๆ"
+    },
+    {
+      "xyxy": [
+        470,
+        72,
+        534,
+        148
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        463,
+        64,
+        542,
+        157
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          487,
+          88,
+          528,
+          142
+        ]
+      ],
+      "texts": [
+        "0"
+      ],
+      "skipped_small_texts": [],
+      "text": "0",
+      "translation": "0",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "vertical",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "0",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        653,
+        55,
+        741,
+        175
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        643,
+        41,
+        752,
+        190
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          673,
+          83,
+          726,
+          98
+        ],
+        [
+          666,
+          97,
+          732,
+          112
+        ],
+        [
+          664,
+          111,
+          734,
+          126
+        ],
+        [
+          667,
+          125,
+          730,
+          141
+        ],
+        [
+          678,
+          139,
+          720,
+          154
+        ]
+      ],
+      "texts": [
+        "HEY, NO",
+        "SHOUTING",
+        "WHEN YOU",
+        "DROP ME,",
+        "OKAY-"
+      ],
+      "skipped_small_texts": [],
+      "text": "HEY, NO\nSHOUTING\nWHEN YOU\nDROP ME,\nOKAY-",
+      "translation": "นี่ อย่าตะโกนตอนปล่อยผมลงนะ ตกลงไหม—",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "นี่ อย่าตะโกนตอนปล่อยผมลงนะ ตกลงไหม—",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        455,
+        170,
+        527,
+        267
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        447,
+        159,
+        536,
+        279
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          467,
+          218,
+          511,
+          237
+        ]
+      ],
+      "texts": [
+        "HUH?"
+      ],
+      "skipped_small_texts": [],
+      "text": "HUH?",
+      "translation": "เอ๊ะ?",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "เอ๊ะ?",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        48,
+        199,
+        138,
+        310
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        38,
+        187,
+        149,
+        323
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          72,
+          233,
+          116,
+          248
+        ],
+        [
+          71,
+          247,
+          117,
+          262
+        ],
+        [
+          60,
+          261,
+          129,
+          276
+        ],
+        [
+          66,
+          275,
+          122,
+          290
+        ]
+      ],
+      "texts": [
+        "WAIT ...",
+        "THAT'S",
+        "NOT WHAT",
+        "I MEANT."
+      ],
+      "skipped_small_texts": [],
+      "text": "WAIT ...\nTHAT'S\nNOT WHAT\nI MEANT.",
+      "translation": "เดี๋ยว... ผมไม่ได้หมายความว่าอย่างนั้น",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "เดี๋ยว... ผมไม่ได้หมายความว่าอย่างนั้น",
+      "story_previous_translation": "เดี๋ยว... ฉันไม่ได้หมายความว่าอย่างนั้น"
+    },
+    {
+      "xyxy": [
+        44,
+        310,
+        160,
+        496
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        30,
+        288,
+        175,
+        519
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          92,
+          313,
+          152,
+          489
+        ],
+        [
+          54,
+          327,
+          91,
+          380
+        ]
+      ],
+      "texts": [
+        "一书"
+      ],
+      "skipped_small_texts": [],
+      "text": "一书",
+      "translation": "—",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "vertical",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "—",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        324,
+        525,
+        409,
+        645
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        314,
+        510,
+        420,
+        661
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          362,
+          562,
+          379,
+          574
+        ],
+        [
+          349,
+          573,
+          400,
+          585
+        ],
+        [
+          358,
+          584,
+          384,
+          596
+        ],
+        [
+          349,
+          595,
+          395,
+          607
+        ]
+      ],
+      "texts": [
+        "IT'S",
+        "SPREADING",
+        "FROM",
+        "EARLIER ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "IT'S\nSPREADING\nFROM\nEARLIER ...",
+      "translation": "ความรู้สึกเมื่อกี้มันเริ่มแผ่ซ่านไปหมดแล้ว...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "ความรู้สึกเมื่อกี้มันเริ่มแผ่ซ่านไปหมดแล้ว...",
+      "story_previous_translation": "มันเริ่มแผ่ซ่านมาจากเมื่อกี้แล้ว..."
+    },
+    {
+      "xyxy": [
+        607,
+        478,
+        711,
+        605
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        595,
+        463,
+        724,
+        621
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          628,
+          505,
+          689,
+          521
+        ],
+        [
+          643,
+          521,
+          672,
+          537
+        ],
+        [
+          622,
+          537,
+          694,
+          553
+        ],
+        [
+          635,
+          553,
+          681,
+          569
+        ],
+        [
+          632,
+          569,
+          683,
+          585
+        ]
+      ],
+      "texts": [
+        "I'M GLAD",
+        "YOu",
+        "ACCEPTED",
+        "ME SO",
+        "EASILY."
+      ],
+      "skipped_small_texts": [],
+      "text": "I'M GLAD\nYOu\nACCEPTED\nME SO\nEASILY.",
+      "translation": "ดีใจจังที่เอนะยอมรับผมได้ง่ายขนาดนี้",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "ดีใจจังที่เอนะยอมรับผมได้ง่ายขนาดนี้",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        396,
+        579,
+        464,
+        673
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        389,
+        568,
+        472,
+        685
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          413,
+          594,
+          444,
+          606
+        ],
+        [
+          421,
+          605,
+          436,
+          617
+        ],
+        [
+          411,
+          616,
+          446,
+          628
+        ],
+        [
+          409,
+          627,
+          448,
+          639
+        ],
+        [
+          417,
+          638,
+          439,
+          650
+        ],
+        [
+          407,
+          649,
+          451,
+          661
+        ]
+      ],
+      "texts": [
+        "SO I'LL",
+        "GO",
+        "DEEPER",
+        "WITH MY",
+        "OWN",
+        "WEIGHT ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "SO I'LL\nGO\nDEEPER\nWITH MY\nOWN\nWEIGHT ...",
+      "translation": "งั้นผมจะใช้แรงโน้มถ่วงของตัวเอง กดลงไปให้ลึกกว่านี้...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "งั้นผมจะใช้แรงโน้มถ่วงของตัวเอง กดลงไปให้ลึกกว่านี้...",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        279,
+        741,
+        363,
+        852
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        269,
+        729,
+        374,
+        865
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          306,
+          765,
+          338,
+          780
+        ],
+        [
+          311,
+          779,
+          334,
+          794
+        ],
+        [
+          294,
+          793,
+          350,
+          808
+        ],
+        [
+          293,
+          807,
+          352,
+          824
+        ],
+        [
+          303,
+          821,
+          341,
+          836
+        ]
+      ],
+      "texts": [
+        "OH ...",
+        "IT'S",
+        "GETTING",
+        "TIGHTER,",
+        "HAHA."
+      ],
+      "skipped_small_texts": [],
+      "text": "OH ...\nIT'S\nGETTING\nTIGHTER,\nHAHA.",
+      "translation": "โอ้... มันเริ่มแน่นขึ้นแล้วนะเนี่ย ฮ่าๆ",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "โอ้... มันเริ่มแน่นขึ้นแล้วนะเนี่ย ฮ่าๆ",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        644,
+        784,
+        728,
+        894
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        634,
+        772,
+        739,
+        907
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          661,
+          793,
+          718,
+          890
+        ],
+        [
+          657,
+          823,
+          666,
+          847
+        ]
+      ],
+      "texts": [
+        "WOW,",
+        "YOU'RE",
+        "GREAT AT",
+        "HOLDING",
+        "BACK",
+        "YOUR",
+        "VOICE."
+      ],
+      "skipped_small_texts": [],
+      "text": "WOW,\nYOU'RE\nGREAT AT\nHOLDING\nBACK\nYOUR\nVOICE.",
+      "translation": "ว้าว อดทนเก่งจังเลยนะครับที่กลั้นเสียงไว้ได้ขนาดนี้",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "vertical",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "ว้าว อดทนเก่งจังเลยนะครับที่กลั้นเสียงไว้ได้ขนาดนี้",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        329,
+        834,
+        420,
+        946
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        318,
+        822,
+        432,
+        959
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          367,
+          851,
+          384,
+          866
+        ],
+        [
+          354,
+          865,
+          397,
+          880
+        ],
+        [
+          356,
+          879,
+          395,
+          894
+        ],
+        [
+          359,
+          893,
+          391,
+          908
+        ],
+        [
+          360,
+          907,
+          390,
+          923
+        ],
+        [
+          360,
+          921,
+          389,
+          936
+        ]
+      ],
+      "texts": [
+        "I'M",
+        "HAPPY",
+        "TO BE",
+        "WITH",
+        "You,",
+        "ENA."
+      ],
+      "skipped_small_texts": [],
+      "text": "I'M\nHAPPY\nTO BE\nWITH\nYou,\nENA.",
+      "translation": "ผมมีความสุขจังที่ได้อยู่กับเอนะ",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "ผมมีความสุขจังที่ได้อยู่กับเอนะ",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        57,
+        922,
+        141,
+        1037
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        47,
+        909,
+        152,
+        1051
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          64,
+          942,
+          134,
+          957
+        ],
+        [
+          83,
+          955,
+          115,
+          970
+        ],
+        [
+          64,
+          968,
+          134,
+          983
+        ],
+        [
+          70,
+          981,
+          128,
+          996
+        ],
+        [
+          69,
+          994,
+          129,
+          1009
+        ],
+        [
+          79,
+          1007,
+          119,
+          1022
+        ]
+      ],
+      "texts": [
+        "THEN LET'S",
+        "STAY",
+        "CONNECTED",
+        "LIKE THIS",
+        "FOR NOW,",
+        "OKAY?"
+      ],
+      "skipped_small_texts": [],
+      "text": "THEN LET'S\nSTAY\nCONNECTED\nLIKE THIS\nFOR NOW,\nOKAY?",
+      "translation": "งั้นตอนนี้เราเชื่อมต่อกันแบบนี้ไปก่อนนะ ตกลงไหม?",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "งั้นตอนนี้เราเชื่อมต่อกันแบบนี้ไปก่อนนะ ตกลงไหม?",
+      "story_previous_translation": null
+    }
+  ],
+  "seconds": 1.3040622000044095,
+  "requests": 1,
+  "reviewed": true,
+  "rendered_items": 12
+}

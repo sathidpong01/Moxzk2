@@ -1,0 +1,663 @@
+{
+  "path": "D:\\Project\\Moxzk V2\\image tester\\Midnight\\Midnight-42.jpg",
+  "blocks": [
+    {
+      "xyxy": [
+        164,
+        69,
+        236,
+        150
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        148,
+        45,
+        256,
+        174
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          193,
+          74,
+          210,
+          89
+        ],
+        [
+          176,
+          88,
+          226,
+          103
+        ],
+        [
+          171,
+          102,
+          230,
+          118
+        ],
+        [
+          182,
+          116,
+          219,
+          131
+        ],
+        [
+          174,
+          129,
+          228,
+          145
+        ]
+      ],
+      "texts": [
+        "I'M",
+        "LOCKED",
+        "IN TIGHT,",
+        "CAN'T",
+        "ESCAPE!"
+      ],
+      "skipped_small_texts": [],
+      "text": "I'M\nLOCKED\nIN TIGHT,\nCAN'T\nESCAPE!",
+      "translation": "โดนรัดแน่น\nจนขยับ\nไม่ได้เลย!",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        108,
+        233,
+        141,
+        294
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        98,
+        222,
+        152,
+        303
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          116,
+          241,
+          134,
+          294
+        ]
+      ],
+      "texts": [],
+      "skipped_small_texts": [],
+      "text": "",
+      "translation": "",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "vertical",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        223,
+        432,
+        319,
+        512
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        205,
+        387,
+        338,
+        560
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          231,
+          438,
+          313,
+          455
+        ],
+        [
+          243,
+          455,
+          300,
+          472
+        ],
+        [
+          254,
+          472,
+          289,
+          489
+        ],
+        [
+          236,
+          489,
+          306,
+          506
+        ]
+      ],
+      "texts": [
+        "ENA, YOUR",
+        "INSIDES",
+        "FEEL",
+        "AMAZING,"
+      ],
+      "skipped_small_texts": [],
+      "text": "ENA, YOUR\nINSIDES\nFEEL\nAMAZING,",
+      "translation": "เอนะ ข้างในของเธอน่ะ\nรู้สึกสุดยอดไปเลย",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        150,
+        501,
+        234,
+        618
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        123,
+        478,
+        258,
+        640
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          161,
+          507,
+          225,
+          522
+        ],
+        [
+          167,
+          520,
+          219,
+          535
+        ],
+        [
+          167,
+          533,
+          220,
+          549
+        ],
+        [
+          171,
+          546,
+          215,
+          561
+        ],
+        [
+          167,
+          559,
+          219,
+          574
+        ],
+        [
+          173,
+          572,
+          212,
+          587
+        ],
+        [
+          161,
+          585,
+          226,
+          600
+        ],
+        [
+          181,
+          597,
+          204,
+          613
+        ]
+      ],
+      "texts": [
+        "IT'S LIKE A",
+        "SMOOTH",
+        "RIDE, MY",
+        "BUTT'S",
+        "GRIPPED",
+        "TIGHT,",
+        "WON'T LET",
+        "GO!"
+      ],
+      "skipped_small_texts": [],
+      "text": "IT'S LIKE A\nSMOOTH\nRIDE, MY\nBUTT'S\nGRIPPED\nTIGHT,\nWON'T LET\nGO!",
+      "translation": "เหมือนได้ลื่นไหลไปตามจังหวะเลย\nรูทวารของฉันตอดรัดแน่น\nไม่ยอมปล่อยเลยสักนิด!",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        662,
+        770,
+        718,
+        828
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        641,
+        754,
+        744,
+        858
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          682,
+          777,
+          695,
+          789
+        ],
+        [
+          674,
+          788,
+          703,
+          800
+        ],
+        [
+          679,
+          799,
+          697,
+          811
+        ],
+        [
+          667,
+          810,
+          711,
+          822
+        ]
+      ],
+      "texts": [
+        "My",
+        "BALLS",
+        "ARE",
+        "TINGLING,"
+      ],
+      "skipped_small_texts": [],
+      "text": "My\nBALLS\nARE\nTINGLING,",
+      "translation": "ไข่ของฉัน\nเริ่มสั่น\nระริกแล้ว",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        191,
+        812,
+        257,
+        891
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        183,
+        774,
+        272,
+        923
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          202,
+          818,
+          245,
+          830
+        ],
+        [
+          196,
+          829,
+          251,
+          841
+        ],
+        [
+          198,
+          840,
+          249,
+          852
+        ],
+        [
+          203,
+          851,
+          244,
+          863
+        ],
+        [
+          209,
+          862,
+          238,
+          874
+        ],
+        [
+          207,
+          873,
+          241,
+          885
+        ]
+      ],
+      "texts": [
+        "IF YOU'RE",
+        "TIGHTENING",
+        "UP, THAT'S",
+        "A GREEN",
+        "LIGHT,",
+        "RIGHT?"
+      ],
+      "skipped_small_texts": [],
+      "text": "IF YOU'RE\nTIGHTENING\nUP, THAT'S\nA GREEN\nLIGHT,\nRIGHT?",
+      "translation": "ถ้าเธอตอดรัดแน่นแบบนี้\nแสดงว่าให้สัญญาณไฟเขียว\nสินะ?",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        123,
+        849,
+        189,
+        956
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        84,
+        818,
+        204,
+        983
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          132,
+          855,
+          179,
+          868
+        ],
+        [
+          130,
+          867,
+          180,
+          880
+        ],
+        [
+          131,
+          879,
+          180,
+          892
+        ],
+        [
+          126,
+          891,
+          182,
+          904
+        ],
+        [
+          125,
+          898,
+          183,
+          930
+        ],
+        [
+          134,
+          927,
+          177,
+          940
+        ],
+        [
+          140,
+          939,
+          171,
+          952
+        ]
+      ],
+      "texts": [
+        "HAHA, I'M",
+        "THRILLED,",
+        "I'LL JUST",
+        "LET IT ALL",
+        "OUT",
+        "INSIDE, NO",
+        "HOLDING",
+        "BACK!"
+      ],
+      "skipped_small_texts": [],
+      "text": "HAHA, I'M\nTHRILLED,\nI'LL JUST\nLET IT ALL\nOUT\nINSIDE, NO\nHOLDING\nBACK!",
+      "translation": "ฮ่าๆ ตื่นเต้นชะมัด\nงั้นฉันจะปล่อยออกมา\nให้หมดข้างในเลย\nแบบไม่ต้องกั๊ก!",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        423,
+        856,
+        451,
+        903
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        413,
+        848,
+        462,
+        910
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          426,
+          860,
+          445,
+          903
+        ]
+      ],
+      "texts": [
+        "サ/キ。"
+      ],
+      "skipped_small_texts": [],
+      "text": "サ/キ。",
+      "translation": "ซากิ",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "vertical",
+      "layout_overflow": false,
+      "object_id": ""
+    },
+    {
+      "xyxy": [
+        606,
+        829,
+        675,
+        910
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        589,
+        797,
+        701,
+        930
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          615,
+          837,
+          664,
+          852
+        ],
+        [
+          617,
+          850,
+          662,
+          865
+        ],
+        [
+          613,
+          863,
+          665,
+          878
+        ],
+        [
+          627,
+          876,
+          652,
+          891
+        ],
+        [
+          622,
+          889,
+          658,
+          904
+        ]
+      ],
+      "texts": [
+        "SHOULD",
+        "I LET IT",
+        "ALL OUT",
+        "LIKE",
+        "THIS?"
+      ],
+      "skipped_small_texts": [],
+      "text": "SHOULD\nI LET IT\nALL OUT\nLIKE\nTHIS?",
+      "translation": "ให้ฉันปล่อย\nออกมาให้หมด\nแบบนี้เลยดีไหม?",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": ""
+    }
+  ],
+  "seconds": 6.392285800000536,
+  "requests": 2,
+  "rendered_items": 0
+}

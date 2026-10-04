@@ -222,7 +222,8 @@ class TextBlockItem(QGraphicsTextItem):
 
         # Fallback to application default font family if none provided
         effective_family = font_family.strip() if isinstance(font_family, str) and font_family.strip() else QApplication.font().family()
-        font = QFont(effective_family, font_size)
+        font = QFont(effective_family)
+        font.setPointSizeF(font_size)
         self.update_text_format('font', font)
 
     def set_font_size(self, font_size):
@@ -299,7 +300,7 @@ class TextBlockItem(QGraphicsTextItem):
                 self.document().setDefaultFont(value)
             elif attribute == 'size':
                 font = self.document().defaultFont()
-                font.setPointSize(value)
+                font.setPointSizeF(value)
                 self.document().setDefaultFont(font)
             self.document().setDefaultTextOption(doc_format)
         

@@ -1,0 +1,359 @@
+{
+  "path": "D:\\Project\\Moxzk V2\\image tester\\Midnight\\Midnight-60.jpg",
+  "blocks": [
+    {
+      "xyxy": [
+        578,
+        69,
+        724,
+        266
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        561,
+        45,
+        742,
+        291
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          620,
+          136,
+          691,
+          154
+        ],
+        [
+          631,
+          155,
+          680,
+          173
+        ],
+        [
+          604,
+          174,
+          707,
+          193
+        ],
+        [
+          635,
+          192,
+          677,
+          211
+        ]
+      ],
+      "texts": [
+        "TELL ME",
+        "MORE",
+        "ABOUT ENA,",
+        "TOO!"
+      ],
+      "skipped_small_texts": [],
+      "text": "TELL ME\nMORE\nABOUT ENA,\nTOO!",
+      "translation": "เล่าเรื่องของ\nเอนะให้ฟัง\nเพิ่มหน่อยสิ!",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "เล่าเรื่องของ\nเอนะให้ฟัง\nเพิ่มหน่อยสิ!",
+      "story_previous_translation": "เล่าเรื่องของ\nเอนะให้ผม\nฟังบ้างสิ!"
+    },
+    {
+      "xyxy": [
+        248,
+        758,
+        350,
+        878
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        236,
+        743,
+        363,
+        894
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          265,
+          765,
+          337,
+          782
+        ],
+        [
+          276,
+          782,
+          326,
+          799
+        ],
+        [
+          261,
+          799,
+          339,
+          816
+        ],
+        [
+          265,
+          816,
+          335,
+          833
+        ],
+        [
+          275,
+          833,
+          326,
+          850
+        ],
+        [
+          258,
+          850,
+          341,
+          867
+        ]
+      ],
+      "texts": [
+        "I HAVEN'T",
+        "HEARD",
+        "THAT SIDE",
+        "OF ENA'S",
+        "STORY",
+        "YET, HAHA."
+      ],
+      "skipped_small_texts": [],
+      "text": "I HAVEN'T\nHEARD\nTHAT SIDE\nOF ENA'S\nSTORY\nYET, HAHA.",
+      "translation": "ผมยังไม่เคย\nได้ยินเรื่อง\nฝั่งของเอนะ\nเลยนะ ฮ่าๆ",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "ผมยังไม่เคย\nได้ยินเรื่อง\nฝั่งของเอนะ\nเลยนะ ฮ่าๆ",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        67,
+        844,
+        155,
+        956
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        57,
+        831,
+        166,
+        970
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          101,
+          866,
+          119,
+          878
+        ],
+        [
+          79,
+          877,
+          142,
+          889
+        ],
+        [
+          87,
+          888,
+          133,
+          900
+        ],
+        [
+          78,
+          899,
+          142,
+          911
+        ],
+        [
+          78,
+          910,
+          142,
+          922
+        ],
+        [
+          85,
+          921,
+          135,
+          933
+        ]
+      ],
+      "texts": [
+        "you",
+        "PROMISED TO",
+        "SPILL THE",
+        "BEANS IF YOU",
+        "REMEMBERED,",
+        "ENA, HAHA."
+      ],
+      "skipped_small_texts": [],
+      "text": "you\nPROMISED TO\nSPILL THE\nBEANS IF YOU\nREMEMBERED,\nENA, HAHA.",
+      "translation": "เอนะสัญญาแล้ว\nว่าจะเล่าให้ฟัง\nถ้าจำได้\nไม่ใช่เหรอ ฮ่าๆ",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "เอนะสัญญาแล้ว\nว่าจะเล่าให้ฟัง\nถ้าจำได้\nไม่ใช่เหรอ ฮ่าๆ",
+      "story_previous_translation": null
+    },
+    {
+      "xyxy": [
+        189,
+        892,
+        261,
+        982
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": [
+        182,
+        882,
+        269,
+        993
+      ],
+      "text_class": "text_bubble",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          198,
+          920,
+          253,
+          933
+        ],
+        [
+          211,
+          932,
+          240,
+          945
+        ],
+        [
+          210,
+          944,
+          240,
+          957
+        ]
+      ],
+      "texts": [
+        "REMEMBER",
+        "THAT",
+        "HUH ..."
+      ],
+      "skipped_small_texts": [],
+      "text": "REMEMBER\nTHAT\nHUH ...",
+      "translation": "จำได้\nแล้วสินะ...",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        0,
+        0,
+        0
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "จำได้\nแล้วสินะ...",
+      "story_previous_translation": "จำได้\nงั้นเหรอ..."
+    },
+    {
+      "xyxy": [
+        63,
+        1005,
+        161,
+        1059
+      ],
+      "segm_pts": null,
+      "bubble_xyxy": null,
+      "text_class": "text_free",
+      "angle": 0,
+      "tr_origin_point": [],
+      "lines": [
+        [
+          65,
+          1002,
+          160,
+          1062
+        ]
+      ],
+      "texts": [
+        "おいり"
+      ],
+      "skipped_small_texts": [],
+      "text": "おいり",
+      "translation": "โออิริ",
+      "emotion": "normal",
+      "line_spacing": 1,
+      "alignment": "",
+      "source_lang": "en",
+      "target_lang": "",
+      "script": "",
+      "min_font_size": 0,
+      "max_font_size": 0,
+      "font_color": [
+        255,
+        255,
+        255
+      ],
+      "direction": "horizontal",
+      "layout_overflow": false,
+      "object_id": "",
+      "story_generated_translation": "โออิริ",
+      "story_previous_translation": null
+    }
+  ],
+  "seconds": 1.1135783999998239,
+  "requests": 1,
+  "reviewed": true,
+  "rendered_items": 5
+}

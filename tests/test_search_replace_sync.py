@@ -1,5 +1,5 @@
 import numpy as np
-from PySide6 import QtGui, QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets
 
 from app.ui.canvas.text.text_item_properties import TextItemProperties
 from controller import Moxzk
@@ -54,3 +54,5 @@ def test_replace_all_updates_offset_rendered_text_and_selected_translation():
     finally:
         window._skip_close_prompt = True
         window.close()
+        window.deleteLater()
+        QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
