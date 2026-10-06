@@ -46,7 +46,6 @@ class StrokeRasterizer:
         strokes: Sequence[StrokeData],
         width: int,
         height: int,
-        brush_size: int = 25,
         offset: QPointF | None = None,
     ) -> np.ndarray | None:
         """
@@ -69,11 +68,9 @@ class StrokeRasterizer:
         human_painter = QPainter(human_qimg)
         gen_painter = QPainter(gen_qimg)
 
-        human_pen = QPen(QColor(255, 255, 255), brush_size)
         gen_pen = QPen(Qt.PenStyle.NoPen)
         fill_brush = QBrush(QColor(255, 255, 255))
 
-        human_painter.setPen(human_pen)
         human_painter.setBrush(fill_brush)
         gen_painter.setPen(gen_pen)
         gen_painter.setBrush(fill_brush)
@@ -84,6 +81,9 @@ class StrokeRasterizer:
         for stroke in mask_strokes:
             painter = gen_painter if stroke.kind == StrokeKind.SEGMENTATION else human_painter
             painter.save()
+            if stroke.kind != StrokeKind.SEGMENTATION:
+                painter.setPen(QPen(QColor(255, 255, 255), stroke.width,
+                                    stroke.style, stroke.cap, stroke.join))
             if dx != 0.0 or dy != 0.0:
                 painter.translate(dx, dy)
             painter.drawPath(stroke.path)

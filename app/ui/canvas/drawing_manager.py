@@ -1,6 +1,7 @@
 from app.ui.canvas.stroke_data import StrokeData, StrokeKind
 from app.ui.canvas.stroke_rasterizer import StrokeRasterizer
 import numpy as np
+import math
 from typing import List, Dict
 
 from PySide6 import QtWidgets, QtCore, QtGui, QtSvg
@@ -29,7 +30,7 @@ class DrawingManager:
         self.repair_color = QColor(255, 255, 255)
         self.brush_size = 25
         self.eraser_size = 25
-        self._brush_cursor_size = self.brush_size
+        self._cursor_sizes = None
         
         self.brush_cursor = self.create_inpaint_cursor('brush', self.brush_size)
         self.eraser_cursor = self.create_inpaint_cursor('eraser', self.eraser_size)
@@ -141,7 +142,8 @@ class DrawingManager:
 
     def erase_at(self, pos: QPointF):
         erase_path = QPainterPath()
-        erase_path.addEllipse(pos, self.eraser_size, self.eraser_size)
+        radius = self.eraser_size / 2
+        erase_path.addEllipse(pos, radius, radius)
 
         for item in self._scene.items(erase_path):
             if isinstance(item, QGraphicsPathItem) and item != self.viewer.photo:
@@ -199,21 +201,20 @@ class DrawingManager:
         else:
             item.setPath(new_path)
 
-    def set_brush_size(self, size, scaled_size):
+    def set_brush_size(self, size):
         self.brush_size = size
-        self._brush_cursor_size = scaled_size
-        self.brush_cursor = self.create_inpaint_cursor("brush", scaled_size)
-        self.repair_cursor = self.create_repair_cursor(scaled_size)
-        self.eyedropper_cursor = self.create_eyedropper_cursor()
+        self.update_cursor()
 
-    def set_eraser_size(self, size, scaled_size):
+    def set_eraser_size(self, size):
         self.eraser_size = size
-        self.eraser_cursor = self.create_inpaint_cursor("eraser", scaled_size)
+        self.update_cursor()
 
-    def create_inpaint_cursor(self, cursor_type, size):
-        diameter = max(3, int(round(size)))
+    def create_inpaint_cursor(self, cursor_type, size, pixel_ratio=1):
+        diameter = max(1, int(round(size)))
         padding = 14
-        pixmap = QPixmap(diameter + padding, diameter + padding)
+        pixels = math.ceil((diameter + padding) * pixel_ratio)
+        pixmap = QPixmap(pixels, pixels)
+        pixmap.setDevicePixelRatio(pixel_ratio)
         pixmap.fill(Qt.transparent)
         painter = QPainter(pixmap)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -226,9 +227,9 @@ class DrawingManager:
         else:
             painter.setBrush(QBrush(QColor(0, 0, 0, 127)))
             painter.setPen(Qt.PenStyle.NoPen)
-        painter.drawEllipse(7, 7, diameter - 1, diameter - 1)
-
         hotspot = 7 + diameter // 2
+        radius = (diameter - 1) / 2
+        painter.drawEllipse(QPointF(hotspot, hotspot), radius, radius)
         if cursor_type == "brush":
             # Match Repair Brush: the crosshair and solid dot are centered on
             # the exact scene coordinate where the mask stroke will be drawn.
@@ -253,16 +254,19 @@ class DrawingManager:
         painter.end()
         return QCursor(pixmap, hotspot, hotspot)
 
-    def create_repair_cursor(self, size):
-        diameter = max(3, int(round(size)))
-        pixmap = QPixmap(diameter + 14, diameter + 14)
+    def create_repair_cursor(self, size, pixel_ratio=1):
+        diameter = max(1, int(round(size)))
+        pixels = math.ceil((diameter + 14) * pixel_ratio)
+        pixmap = QPixmap(pixels, pixels)
+        pixmap.setDevicePixelRatio(pixel_ratio)
         pixmap.fill(Qt.transparent)
         painter = QPainter(pixmap)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setBrush(self.repair_color)
         painter.setPen(QPen(self._contrast_color(self.repair_color), 1))
-        painter.drawEllipse(7, 7, diameter - 1, diameter - 1)
         hotspot = 7 + diameter // 2
+        radius = (diameter - 1) / 2
+        painter.drawEllipse(QPointF(hotspot, hotspot), radius, radius)
         contrast = self._contrast_color(self.repair_color)
         painter.setPen(QPen(contrast, 1))
         painter.drawLine(hotspot - 5, hotspot, hotspot - 3, hotspot)
@@ -311,6 +315,19 @@ class DrawingManager:
             self._sampling_color = bool(sampling_color)
 
         tool = self.viewer.current_tool
+        if tool not in {'brush', 'repair', 'eraser'}:
+            return
+        transform = self.viewer.transform()
+        scale = math.hypot(transform.m11(), transform.m12())
+        pixel_ratio = self.viewer.viewport().devicePixelRatioF()
+        sizes = (round(self.brush_size * scale), round(self.eraser_size * scale),
+                 pixel_ratio, self.repair_color.rgba())
+        if sizes != self._cursor_sizes:
+            self.brush_cursor = self.create_inpaint_cursor('brush', sizes[0], pixel_ratio)
+            self.repair_cursor = self.create_repair_cursor(sizes[0], pixel_ratio)
+            self.eraser_cursor = self.create_inpaint_cursor('eraser', sizes[1], pixel_ratio)
+            self.eyedropper_cursor = self.create_eyedropper_cursor()
+            self._cursor_sizes = sizes
         if tool == 'repair' and self._sampling_color:
             cursor = self.eyedropper_cursor
         elif tool == 'repair':
@@ -325,22 +342,39 @@ class DrawingManager:
         self.viewer.setCursor(cursor)
         self.viewer.viewport().setCursor(cursor)
 
-    def sample_repair_color(self, scene_pos: QPointF) -> bool:
-        """Sample the topmost rendered image/patch pixel below a scene point."""
+    def sample_image_color(self, scene_pos: QPointF):
+        """Read artwork/patch pixels without changing a tool or its color."""
+        channels = [0.0, 0.0, 0.0]
+        coverage = 0.0
         for item in self._scene.items(scene_pos):
             if not isinstance(item, QGraphicsPixmapItem):
                 continue
-            local = item.mapFromScene(scene_pos)
-            x, y = int(local.x()), int(local.y())
-            image = item.pixmap().toImage()
+            local = item.mapFromScene(scene_pos) - item.offset()
+            pixmap = item.pixmap()
+            ratio = pixmap.devicePixelRatio()
+            x, y = math.floor(local.x() * ratio), math.floor(local.y() * ratio)
+            image = pixmap.toImage()
             if 0 <= x < image.width() and 0 <= y < image.height():
-                self.repair_color = image.pixelColor(x, y)
-                self.repair_color.setAlpha(255)
-                self.repair_cursor = self.create_repair_cursor(self._brush_cursor_size)
-                self.eyedropper_cursor = self.create_eyedropper_cursor()
-                self.update_cursor()
-                return True
-        return False
+                color = image.pixelColor(x, y)
+                if color.alpha() == 0:
+                    continue
+                weight = color.alphaF() * (1 - coverage)
+                for index, channel in enumerate(color.getRgb()[:3]):
+                    channels[index] += channel * weight
+                coverage += weight
+                if coverage >= 1:
+                    break
+        if coverage == 0:
+            return None
+        return QColor(*(round(channel / coverage) for channel in channels))
+
+    def sample_repair_color(self, scene_pos: QPointF) -> bool:
+        color = self.sample_image_color(scene_pos)
+        if color is None:
+            return False
+        self.repair_color = color
+        self.update_cursor()
+        return True
 
     @staticmethod
     def is_repair_item(item) -> bool:
@@ -436,7 +470,6 @@ class DrawingManager:
             strokes=strokes,
             width=width,
             height=height,
-            brush_size=self.brush_size,
             offset=offset,
         )
 

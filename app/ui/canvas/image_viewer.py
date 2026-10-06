@@ -183,10 +183,7 @@ class ImageViewer(QGraphicsView):
 
     @brush_size.setter
     def brush_size(self, size: int):
-        try:
-            self.drawing_manager.set_brush_size(size, size)
-        except Exception:
-            self.drawing_manager.brush_size = size
+        self.drawing_manager.set_brush_size(size)
 
     @property
     def eraser_size(self):
@@ -194,10 +191,19 @@ class ImageViewer(QGraphicsView):
 
     @eraser_size.setter
     def eraser_size(self, size: int):
-        try:
-            self.drawing_manager.set_eraser_size(size, size)
-        except Exception:
-            self.drawing_manager.eraser_size = size
+        self.drawing_manager.set_eraser_size(size)
+
+    def scale(self, sx, sy):
+        super().scale(sx, sy)
+        self.drawing_manager.update_cursor()
+
+    def setTransform(self, matrix, combine=False):
+        super().setTransform(matrix, combine)
+        self.drawing_manager.update_cursor()
+
+    def resetTransform(self):
+        super().resetTransform()
+        self.drawing_manager.update_cursor()
 
     # Event Handler Methods (Delegated to EventHandler)
     def mousePressEvent(self, event):
@@ -256,15 +262,6 @@ class ImageViewer(QGraphicsView):
         self._space_pan_previous_tool = None
         self.panning = False
         self.set_tool(previous_tool)
-
-    def set_br_er_size(self, size, scaled_size):
-        if self.current_tool == 'brush':
-            self.drawing_manager.set_brush_size(size, scaled_size)
-        elif self.current_tool == 'repair':
-            self.drawing_manager.set_brush_size(size, scaled_size)
-        elif self.current_tool == 'eraser':
-            self.drawing_manager.set_eraser_size(size, scaled_size)
-        self.drawing_manager.update_cursor()
 
     def constrain_point(self, point: QPointF) -> QPointF:
         if self.webtoon_mode:

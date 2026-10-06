@@ -636,6 +636,8 @@ Open Batch Report to see all skipped images and reasons.</source>
     </context>
     <context>
         <name>Moxzk</name>
+        <message><source>Text color</source><translation>สีข้อความ</translation></message>
+        <message><source>Outline color</source><translation>สีเส้นขอบ</translation></message>
         <message>
             <location filename="../../controller.py" line="565" />
             <location filename="../../controller.py" line="575" />
@@ -3105,5 +3107,27 @@ It may have been moved, renamed, or deleted.
             <source>Use later source evidence to correct AI drafts and update their layout. Manually edited text is kept.</source>
             <translation>ใช้หลักฐานจากหน้าหลังแก้ร่าง AI และจัดข้อความใหม่ โดยคงข้อความที่แก้เองไว้</translation>
         </message>
+    </context>
+    <context>
+        <name>ColorPickerPopup</name>
+        <message><source>Original → New</source><translation>สีเดิม → สีใหม่</translation></message>
+        <message><source>Restore original color</source><translation>คืนสีเดิม</translation></message>
+        <message><source>New color</source><translation>สีใหม่</translation></message>
+        <message><source>Hue</source><translation>เฉดสี</translation></message>
+        <message><source>Basic colors</source><translation>สีพื้นฐาน</translation></message>
+        <message><source>Recent colors</source><translation>สีล่าสุด</translation></message>
+        <message><source>Cancel</source><translation>ยกเลิก</translation></message>
+        <message><source>Apply</source><translation>ใช้สี</translation></message>
+        <message><source>Use 6 HEX digits or RGB values from 0 to 255.</source><translation>ใช้ HEX 6 หลัก หรือค่า RGB ตั้งแต่ 0 ถึง 255</translation></message>
+        <message><source>Pick color from page</source><translation>ดูดสีจากหน้าการ์ตูน</translation></message>
+        <message><source>Sample artwork and cleaned patches. Esc cancels sampling.</source><translation>ดูดสีจากภาพและพื้นซ่อม กด Esc เพื่อยกเลิกการดูดสี</translation></message>
+        <message><source>Click inside the page</source><translation>คลิกภายในภาพ</translation></message>
+        <message><source>Esc cancels sampling</source><translation>Esc ยกเลิกการดูดสี</translation></message>
+        <message><source>Saturation %1%, brightness %2%</source><translation>ความอิ่มตัว %1% ความสว่าง %2%</translation></message>
+    </context>
+    <context>
+        <name>SaturationValuePicker</name>
+        <message><source>Saturation and brightness</source><translation>ความอิ่มตัวและความสว่าง</translation></message>
+        <message><source>Drag to choose a color; arrow keys adjust it.</source><translation>ลากเพื่อเลือกสี หรือใช้ปุ่มลูกศรปรับสี</translation></message>
     </context>
 </TS>

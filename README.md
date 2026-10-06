@@ -23,7 +23,7 @@ Run an appropriate `release/Moxzk-Setup-<version>.exe` from this checkout. The i
 To build an installer, install PyInstaller in `.venv` and Inno Setup 6, then run:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\packaging\build.ps1 -Version 2.8.11
+powershell -NoProfile -ExecutionPolicy Bypass -File .\packaging\build.ps1 -Version 2.8.12
 ```
 
 The build script runs a bundle smoke check and places the installer in `release/`. Set `-Version` to the version being packaged.
@@ -70,6 +70,10 @@ To add missed text to an already translated page, draw its region in Manual mode
 Use the right-side **Search** tab (or Ctrl+F) to find translated text across all images and replace one or all matches. The **Text layers** tab lists text objects under each image. Drag objects within an image to change their front-to-back order; click one to jump to it. Use **Add text** at the top of the **Tools** tab to place text manually near the center of the visible area of the current image. The new text can be moved and edited like other text objects. Layer order and manual text are saved in `.mxpr` projects. Layer dragging and manual text creation are available in regular page mode.
 
 CBR/RAR extraction may require WinRAR or 7-Zip on `PATH`. For translated text, choose a font that includes the target language's glyphs. Use Ctrl + mouse wheel to zoom and the left and right arrow keys to move between pages. Hold Space while dragging the canvas to pan temporarily; releasing it returns to the previous tool. Space still inserts a space while editing a text object.
+
+Click the existing text or outline color swatch to open a compact picker beside it. Mix a color, enter HEX/RGB, or choose a basic or recently applied color, then click **Apply**. **Pick color from page** hides the picker temporarily: click artwork or a cleaned image patch to sample its color and return to the picker. Sampling excludes text, selection borders, and mask overlays. Press Esc during sampling to return without picking; press Esc in the picker, click outside it, or choose **Cancel** to leave the text unchanged. Colors are applied only after confirmation, and sampling preserves the active tool and selection.
+
+Brush, Repair, and Eraser sizes are diameters in image pixels. Their cursor circles follow the actual canvas zoom, including fit-to-page and restored views. A 14 px brush therefore covers 14 image pixels and shows a 7 px circle at 50% zoom. Changing the brush size affects new strokes; existing strokes retain their widths when used for cleaning.
 
 ## Project terminology and story memory
 

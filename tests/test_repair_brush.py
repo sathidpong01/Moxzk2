@@ -1,7 +1,7 @@
 import unittest
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QPainterPath, QPen, QPixmap, QTransform
 from PySide6.QtWidgets import QApplication, QGraphicsPixmapItem, QGraphicsScene
 
 from app.ui.canvas.drawing_manager import DrawingManager
@@ -22,6 +22,12 @@ class _Viewer:
 
     def viewport(self):
         return self
+
+    def transform(self):
+        return QTransform()
+
+    def devicePixelRatioF(self):
+        return 1
 
 
 class RepairBrushTests(unittest.TestCase):

@@ -651,7 +651,7 @@ class TextController:
             self.main.push_command(command)
 
     def on_font_color_change(self):
-        font_color = self.main.get_color()
+        font_color = self.main.get_color(self.main.block_font_color_button, self.main.tr("Text color"))
         if font_color and font_color.isValid():
             self.main.block_font_color_button.setStyleSheet(
                 f"background-color: {font_color.name()}; border: none; border-radius: 5px;"
@@ -715,7 +715,7 @@ class TextController:
             self.main.push_command(command)
 
     def on_outline_color_change(self):
-        outline_color = self.main.get_color()
+        outline_color = self.main.get_color(self.main.outline_font_color_button, self.main.tr("Outline color"))
         if outline_color and outline_color.isValid():
             self.main.outline_font_color_button.setStyleSheet(
                 f"background-color: {outline_color.name()}; border: none; border-radius: 5px;"

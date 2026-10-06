@@ -79,25 +79,6 @@ class ToolStateMixin:
             self.image_viewer.brush_size = size
             self.image_viewer.eraser_size = size
 
-        if self.image_viewer.hasPhoto():
-            image = self.image_viewer.get_image_array()
-            if image is not None:
-                h, w = image.shape[:2]
-                scaled_size = self.scale_size(size, w, h)
-
-                if current_tool in {"brush", "eraser", "repair"}:
-                    self.image_viewer.set_br_er_size(size, scaled_size)
-                else:
-                    self.image_viewer.drawing_manager.set_brush_size(size, scaled_size)
-                    self.image_viewer.drawing_manager.set_eraser_size(size, scaled_size)
-
-    def scale_size(self, base_size, image_width, image_height):
-        image_diagonal = (image_width**2 + image_height**2) ** 0.5
-        reference_diagonal = 1000
-        scaling_factor = image_diagonal / reference_diagonal
-        scaled_size = base_size * scaling_factor
-        return scaled_size
-
     def _ensure_custom_font_caches(self) -> None:
         if not hasattr(self, "_custom_font_path_to_family"):
             self._custom_font_path_to_family = {}
@@ -173,12 +154,11 @@ class ToolStateMixin:
         if os.path.splitext(font_input)[1].lower() in [".ttf", ".ttc", ".otf", ".woff", ".woff2"]:
             self._load_custom_font_file(font_input)
 
-    def get_color(self):
-        default_color = QtGui.QColor("#000000")
-        color_dialog = QtWidgets.QColorDialog()
-        color_dialog.setCurrentColor(default_color)
-        if color_dialog.exec() == QtWidgets.QDialog.Accepted:
-            return color_dialog.selectedColor()
+    def get_color(self, button, title):
+        from app.ui.color_picker import ColorPickerPopup
+
+        initial = QtGui.QColor(button.property("selected_color") or "#000000")
+        return ColorPickerPopup(button, initial, title, self.image_viewer).choose()
 
     def set_font(self, font_family: str):
         resolved_family = self.ensure_custom_font_loaded(font_family)

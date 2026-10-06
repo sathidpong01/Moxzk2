@@ -80,7 +80,7 @@ class TestStrokeRasterizer(unittest.TestCase):
         strokes = [mask_stroke, repair_stroke]
 
         # 1. Mask rasterization: should only contain mask_stroke, repair_stroke must be ignored
-        mask = StrokeRasterizer.rasterize_mask(strokes, width=100, height=100, brush_size=10)
+        mask = StrokeRasterizer.rasterize_mask(strokes, width=100, height=100)
         self.assertIsNotNone(mask)
         self.assertEqual(mask.shape, (100, 100))
         # Point on mask line (y=10) must be 255
