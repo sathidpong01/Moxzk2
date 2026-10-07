@@ -79,14 +79,62 @@
     <context>
         <name>CredentialsPage</name>
         <message>
+            <source>Last test passed. {0} responded successfully.</source>
+            <translation>ทดสอบครั้งล่าสุดผ่าน {0} ตอบกลับสำเร็จ</translation>
+        </message>
+        <message>
+            <source>Last connection test failed. Test again to check the current status.</source>
+            <translation>ทดสอบการเชื่อมต่อครั้งล่าสุดไม่ผ่าน กดทดสอบอีกครั้งเพื่อตรวจสถานะปัจจุบัน</translation>
+        </message>
+        <message>
+            <source>Last test reached the API quota limit. Check AI Studio and test again.</source>
+            <translation>ทดสอบครั้งล่าสุดพบว่าโควต้า API เต็ม ตรวจสอบใน AI Studio แล้วทดสอบอีกครั้ง</translation>
+        </message>
+        <message>
+            <source>Last tested: {0}. This is a saved result, not live quota monitoring.</source>
+            <translation>ทดสอบล่าสุด: {0} เป็นผลที่บันทึกไว้ ไม่ใช่การติดตามโควต้าแบบสด</translation>
+        </message>
+        <message>
+            <source>This API key has not been tested with {0}.</source>
+            <translation>API key นี้ยังไม่ได้ทดสอบกับ {0}</translation>
+        </message>
+        <message>
+            <source>Test Connection</source>
+            <translation>ทดสอบการเชื่อมต่อ</translation>
+        </message>
+        <message>
+            <source>Sends a short test request to {0} (uses API quota).</source>
+            <translation>ส่งข้อความทดสอบสั้น ๆ ไปยัง {0} (ใช้โควต้า API)</translation>
+        </message>
+        <message>
+            <source>Enter a Google Gemini API key first.</source>
+            <translation>กรอก Google Gemini API key ก่อน</translation>
+        </message>
+        <message>
+            <source>Testing {0}…</source>
+            <translation>กำลังทดสอบ {0}…</translation>
+        </message>
+        <message>
+            <source>Connected. Gemini 3.8 Flash responded successfully.</source>
+            <translation>เชื่อมต่อสำเร็จ Gemini 3.8 Flash ตอบกลับได้แล้ว</translation>
+        </message>
+        <message>
+            <source>Connection failed: {0}</source>
+            <translation>เชื่อมต่อไม่สำเร็จ: {0}</translation>
+        </message>
+        <message>
             <location filename="../../app/ui/settings/credentials_page.py" line="18" />
             <source>Save Keys</source>
             <translation>บันทึกคีย์</translation>
         </message>
         <message>
             <location filename="../../app/ui/settings/credentials_page.py" line="21" />
-            <source>These settings are for advanced users who wish to use their own Custom API endpoints (e.g. Local Language Models) for translation. For most users, no configuration is needed here.</source>
-            <translation>การตั้งค่าเหล่านี้มีไว้สำหรับผู้ใช้ขั้นสูงที่ต้องการใช้จุดสิ้นสุด API ที่กำหนดเองของตนเอง (เช่นโมเดลภาษาท้องถิ่น) สำหรับการแปลสำหรับผู้ใช้ส่วนใหญ่ไม่จำเป็นต้องกำหนดค่าที่นี่</translation>
+            <source>Enter a Google Gemini API key here, or configure a Custom API endpoint for translation. Ollama connection settings are on the LLMs page.</source>
+            <translation>ใส่ Google Gemini API key ที่นี่ หรือกำหนด API สำหรับการแปลเอง ตั้งค่าการเชื่อมต่อ Ollama ได้ในหน้า LLMs</translation>
+        </message>
+        <message>
+            <source>Create an API key in &lt;a href="https://aistudio.google.com/apikey"&gt;Google AI Studio&lt;/a&gt;. API billing and quotas are separate from Gemini chat subscriptions. &lt;a href="https://aistudio.google.com/usage?tab=rate-limit"&gt;Check your API quotas&lt;/a&gt; before translating a full story.</source>
+            <translation>สร้าง API key ใน &lt;a href="https://aistudio.google.com/apikey"&gt;Google AI Studio&lt;/a&gt; ค่าใช้จ่ายและโควต้า API แยกจากสิทธิ์แชต Gemini &lt;a href="https://aistudio.google.com/usage?tab=rate-limit"&gt;ตรวจโควต้า API ของคุณ&lt;/a&gt; ก่อนแปลทั้งเรื่อง</translation>
         </message>
         <message>
             <location filename="../../app/ui/settings/credentials_page.py" line="41" />
@@ -636,6 +684,102 @@ Open Batch Report to see all skipped images and reasons.</source>
     </context>
     <context>
         <name>Moxzk</name>
+        <message>
+            <source>Translation failed on page {page}/{pages} ({name}): {error}</source>
+            <translation>แปลหน้า {page}/{pages} ({name}) ไม่สำเร็จ: {error}</translation>
+        </message>
+        <message>
+            <source>Story memory will update after each group of four source pages.</source>
+            <translation>memory จะอัปเดตเมื่อข้อความต้นฉบับครบแต่ละกลุ่ม 4 หน้า</translation>
+        </message>
+        <message>
+            <source>Retranslating: {completed}/{total} pages</source>
+            <translation>กำลังแปลใหม่: {completed}/{total} หน้า</translation>
+        </message>
+        <message>
+            <source>Translating page {page}/{pages}: {name} ({completed}/{total} completed)</source>
+            <translation>กำลังแปลหน้า {page}/{pages}: {name} (เสร็จแล้ว {completed}/{total} หน้า)</translation>
+        </message>
+        <message>
+            <source>Translated {completed}/{total} pages; checking story memory...</source>
+            <translation>แปลแล้ว {completed}/{total} หน้า กำลังตรวจการอัปเดต memory...</translation>
+        </message>
+        <message>
+            <source>Retranslation cancelled: {completed}/{total} pages completed</source>
+            <translation>ยกเลิกการแปลใหม่แล้ว: เสร็จแล้ว {completed}/{total} หน้า</translation>
+        </message>
+        <message>
+            <source>Retranslation stopped after an error: {completed}/{total} pages completed</source>
+            <translation>การแปลใหม่หยุดเพราะเกิดข้อผิดพลาด: เสร็จแล้ว {completed}/{total} หน้า</translation>
+        </message>
+        <message>
+            <source>Retranslation complete: {completed}/{total} pages ({skipped} without source text skipped)</source>
+            <translation>แปลใหม่เสร็จแล้ว: {completed}/{total} หน้า (ข้าม {skipped} หน้าที่ไม่มีข้อความต้นฉบับ)</translation>
+        </message>
+        <message>
+            <source>Automatic story memory is off. Translations will not rebuild memory.</source>
+            <translation>ปิด memory อัตโนมัติอยู่ การแปลจะไม่สร้าง memory ใหม่</translation>
+        </message>
+        <message>
+            <source>Story memory updated: {count} source pages.</source>
+            <translation>อัปเดต memory แล้ว ครอบคลุมข้อความต้นฉบับ {count} หน้า</translation>
+        </message>
+        <message>
+            <source>Updating story memory: {count} source pages pending...</source>
+            <translation>กำลังอัปเดต memory จากข้อความต้นฉบับที่รออยู่ {count} หน้า...</translation>
+        </message>
+        <message>
+            <source>Story memory waiting: {count}/{total} source pages for the next checkpoint.</source>
+            <translation>memory รอข้อความต้นฉบับครบกลุ่ม: {count}/{total} หน้า</translation>
+        </message>
+        <message>
+            <source>Story memory update cancelled. Completed checkpoints were kept.</source>
+            <translation>ยกเลิกการอัปเดต memory แล้ว เก็บกลุ่มที่สร้างสำเร็จไว้</translation>
+        </message>
+        <message>
+            <source>Story memory update failed. Completed translations were kept; pending source pages will be retried.</source>
+            <translation>อัปเดต memory ไม่สำเร็จ เก็บคำแปลที่เสร็จแล้วไว้ และจะลองสร้างจากข้อความต้นฉบับที่ยังรออยู่อีกครั้ง</translation>
+        </message>
+        <message>
+            <source>Retranslate current page</source>
+            <translation>แปลใหม่หน้าปัจจุบัน</translation>
+        </message>
+        <message>
+            <source>Retranslate entire story</source>
+            <translation>แปลใหม่ทั้งเรื่อง</translation>
+        </message>
+        <message>
+            <source>Translate existing source text again with the selected AI model</source>
+            <translation>แปลข้อความต้นฉบับที่มีอยู่ใหม่ด้วยโมเดล AI ที่เลือก</translation>
+        </message>
+        <message>
+            <source>Model used for the next translation</source>
+            <translation>โมเดลที่ใช้แปลครั้งถัดไป</translation>
+        </message>
+        <message>
+            <source>Test passed</source>
+            <translation>ทดสอบผ่าน</translation>
+        </message>
+        <message>
+            <source>Test failed</source>
+            <translation>ทดสอบไม่ผ่าน</translation>
+        </message>
+        <message>
+            <source>Quota reached</source>
+            <translation>โควต้าเต็ม</translation>
+        </message>
+        <message>
+            <source>Testing</source>
+            <translation>กำลังทดสอบ</translation>
+        </message>
+        <message>
+            <source>Not tested</source>
+            <translation>ยังไม่ได้ทดสอบ</translation>
+        </message>
+        <message>
+            <source>Gemini connection</source>
+            <translation>การเชื่อมต่อ Gemini</translation>
+        </message>
         <message><source>Text color</source><translation>สีข้อความ</translation></message>
         <message><source>Outline color</source><translation>สีเส้นขอบ</translation></message>
         <message>

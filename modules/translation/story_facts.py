@@ -141,7 +141,7 @@ def memory_context(memory, blocks, max_chars=6000):
     return selected + "\n".join(line for _, line in sorted(chosen))
 
 
-def checkpoint(engine, paths, states, notes="", *, flush=False):
+def checkpoint(engine, paths, states, notes="", *, flush=False, on_checkpoint=None, is_cancelled=None):
     pending = []
     for number, path in enumerate(paths, 1):
         state = states.get(path, {})
@@ -156,6 +156,8 @@ def checkpoint(engine, paths, states, notes="", *, flush=False):
     # Only complete groups are committed; a failed request leaves that group
     # pending. Existing facts and saved dialogue are not mutated on failure.
     while pending and (flush or len(pending) >= INTERVAL):
+        if is_cancelled and is_cancelled():
+            raise InterruptedError("Story memory update cancelled")
         group, pending = pending[:INTERVAL], pending[INTERVAL:]
         pages = [page for _, page in group]
         result = validate_extraction(engine.extract_story_facts(pages, notes), pages)
@@ -167,6 +169,8 @@ def checkpoint(engine, paths, states, notes="", *, flush=False):
         records[group[-1][0]].update(scene=result["scene"], uncertain=result["uncertain"])
         for path, record in records.items():
             states[path]["story_facts"] = record
+        if on_checkpoint:
+            on_checkpoint(memory_text(paths, states))
     return memory_text(paths, states)
 
 

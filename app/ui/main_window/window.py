@@ -42,6 +42,9 @@ if sys.platform == "win32":
     SWP_NOACTIVATE = 0x0010
     SWP_FRAMECHANGED = 0x0020
 
+    class _WinMargins(ctypes.Structure):
+        _fields_ = [(name, ctypes.c_int) for name in ("left", "right", "top", "bottom")]
+
     class _WinMSG(ctypes.Structure):
         _fields_ = [
             ("hwnd", wintypes.HWND),
@@ -69,7 +72,7 @@ class MoxzkUI(
         )
 
         if sys.platform == "win32":
-            self.setAttribute(QtCore.Qt.WidgetAttribute.WA_TranslucentBackground, True)
+            # Layered windows cannot receive Windows 11's native rounded corners.
             self._win_snap_style_applied = False
         self.setWindowTitle("Moxzk[*]")
 
@@ -304,13 +307,6 @@ class MoxzkUI(
             if not self._win_snap_style_applied:
                 self._apply_windows_snap_window_style()
 
-        def paintEvent(self, event: QtGui.QPaintEvent) -> None:  # type: ignore[override]
-            p = QtGui.QPainter(self)
-            p.setCompositionMode(QtGui.QPainter.CompositionMode.CompositionMode_Source)
-            p.fillRect(self.rect(), self.palette().window())
-            p.end()
-            super().paintEvent(event)
-
         def nativeEvent(self, event_type: bytes, message: int):  # type: ignore[override]
             if isinstance(event_type, str):
                 native_event_type = event_type.encode("ascii", errors="ignore")
@@ -365,6 +361,17 @@ class MoxzkUI(
                     0,
                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
                 )
+            dwm = ctypes.windll.dwmapi
+            dwm.DwmSetWindowAttribute.argtypes = [wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
+            dwm.DwmSetWindowAttribute.restype = ctypes.c_long
+            dwm.DwmExtendFrameIntoClientArea.argtypes = [wintypes.HWND, ctypes.POINTER(_WinMargins)]
+            dwm.DwmExtendFrameIntoClientArea.restype = ctypes.c_long
+            # Enable the compositor's frame/shadow while Qt keeps our custom title bar.
+            enabled = ctypes.c_int(2)  # DWMNCRP_ENABLED
+            dwm.DwmSetWindowAttribute(hwnd, 2, ctypes.byref(enabled), ctypes.sizeof(enabled))
+            dwm.DwmExtendFrameIntoClientArea(hwnd, ctypes.byref(_WinMargins(1, 1, 1, 1)))
+            rounded = ctypes.c_int(2)  # DWMWCP_ROUND; ignored on Windows 10.
+            dwm.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(rounded), ctypes.sizeof(rounded))
             self._win_snap_style_applied = True
 
         def _windows_hit_test(self, global_pos: QtCore.QPoint) -> int | None:

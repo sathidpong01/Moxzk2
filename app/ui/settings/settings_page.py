@@ -273,10 +273,14 @@ class SettingsPage(QtWidgets.QWidget):
 
         if service:
             normalized = self.ui.value_mappings.get(service, service)
+            if normalized.startswith("Gemini-"):
+                normalized = "Google Gemini"
             creds = {'save_key': save_keys}
             if normalized == "Custom":
                 for field in ("api_key", "api_url", "model"):
                     creds[field] = _text_or_none(f"Custom_{field}")
+            elif normalized == "Google Gemini":
+                creds['api_key'] = _text_or_none("Google Gemini_api_key")
 
             return creds
 
@@ -391,6 +395,8 @@ class SettingsPage(QtWidgets.QWidget):
                 settings_obj.setValue(group_key, mapped_value)
 
         for key, value in all_settings.items():
+            if key in {"credentials", "save_keys"}:
+                continue
             process_group(key, value, settings)
 
         # Remove deprecated export keys from older versions.
@@ -402,6 +408,7 @@ class SettingsPage(QtWidgets.QWidget):
         # Save credentials separately if save_keys is checked
         credentials = self.get_credentials()
         save_keys = self.ui.save_keys_checkbox.isChecked()
+        settings.remove('credentials')
         settings.beginGroup('credentials')
         settings.setValue('save_keys', save_keys)
         if save_keys:
@@ -412,8 +419,8 @@ class SettingsPage(QtWidgets.QWidget):
                     settings.setValue(f"{translated_service}_api_key", cred['api_key'])
                     settings.setValue(f"{translated_service}_api_url", cred['api_url'])
                     settings.setValue(f"{translated_service}_model", cred['model'])
-        else:
-            settings.remove('credentials')  # Clear all credentials if save_keys is unchecked
+                elif translated_service == "Google Gemini":
+                    settings.setValue("Google Gemini_api_key", cred['api_key'])
         settings.endGroup()
 
         ollama_key = self.ui.llms_page.ollama_api_key_input.text().strip()
@@ -588,6 +595,8 @@ class SettingsPage(QtWidgets.QWidget):
                     self.ui.credential_widgets[f"{translated_service}_api_key"].setText(settings.value(f"{translated_service}_api_key", ''))
                     self.ui.credential_widgets[f"{translated_service}_api_url"].setText(settings.value(f"{translated_service}_api_url", ''))
                     self.ui.credential_widgets[f"{translated_service}_model"].setText(settings.value(f"{translated_service}_model", ''))
+                elif translated_service == "Google Gemini":
+                    self.ui.credential_widgets["Google Gemini_api_key"].setText(settings.value("Google Gemini_api_key", ''))
         settings.endGroup()
 
         # Initialize current language tracker after loading

@@ -59,6 +59,8 @@ class Moxzk(MoxzkUI):
     story_memory_updated = QtCore.Signal(str)
     story_memory_failed = QtCore.Signal(str)
     story_memory_rebuild_progress = QtCore.Signal(int, int)
+    page_translation_progress = QtCore.Signal(int, int, str)
+    story_memory_progress = QtCore.Signal(str)
 
     def __init__(self, parent=None):
         super(Moxzk, self).__init__(parent)
@@ -119,6 +121,7 @@ class Moxzk(MoxzkUI):
         self.threadpool = QThreadPool()
         self.current_worker = None
         self._batch_active = False
+        self._retranslation_active = False
         self._batch_cancel_requested = False
 
         self.image_ctrl = ImageStateController(self)
@@ -143,6 +146,7 @@ class Moxzk(MoxzkUI):
         self.image_processed.connect(self.image_ctrl.on_image_processed)
         self.patches_processed.connect(self.image_ctrl.on_inpaint_patches_processed)
         self.progress_update.connect(self.update_progress)
+        self.page_translation_progress.connect(self._display_page_translation_progress)
         self.blk_rendered.connect(self.text_ctrl.on_blk_rendered)
         self.render_state_ready.connect(self.image_ctrl.on_render_state_ready)
         self.render_state_ready.connect(self.project_ctrl._on_batch_page_done)
@@ -183,6 +187,8 @@ class Moxzk(MoxzkUI):
         )
         self.story_memory_failed.connect(project_llms.story_memory_status.setText)
         self.story_memory_failed.connect(self.context_panel.story_memory_status.setText)
+        self.story_memory_progress.connect(project_llms.story_memory_status.setText)
+        self.story_memory_progress.connect(self.context_panel.story_memory_status.setText)
         project_llms.project_glossary.textChanged.connect(self.mark_project_dirty)
         project_llms.project_memory.textChanged.connect(self.mark_project_dirty)
         project_llms.auto_story_memory.textChanged.connect(self._on_auto_story_memory_edited)
@@ -237,7 +243,8 @@ class Moxzk(MoxzkUI):
 
         # Connect other buttons and widgets
         self.translate_button.clicked.connect(self.start_batch_process)
-        self.retranslate_page_button.clicked.connect(self.retranslate_current_page)
+        self.retranslate_current_page_action.triggered.connect(self.retranslate_current_page)
+        self.retranslate_all_pages_action.triggered.connect(self.retranslate_all_pages)
         self.cancel_button.clicked.connect(self.cancel_current_task)
         self.retry_failed_button.clicked.connect(
             self.batch_report_ctrl.retry_latest_skipped_images
@@ -249,6 +256,15 @@ class Moxzk(MoxzkUI):
         )
         self.settings_page.ui.llms_page.ollama_models_changed.connect(
             self._sync_ollama_model_toolbar
+        )
+        self.settings_page.ui.translator_combo.currentTextChanged.connect(
+            lambda _text: self._sync_ollama_model_toolbar()
+        )
+        self.settings_page.ui.credential_widgets["Custom_model"].textChanged.connect(
+            lambda _text: self._sync_ollama_model_toolbar()
+        )
+        self.settings_page.ui.credentials_page.gemini_status_changed.connect(
+            self._sync_gemini_connection_indicator
         )
         self.ollama_model_toolbar_combo.currentTextChanged.connect(
             self._set_ollama_model_from_toolbar
@@ -326,23 +342,53 @@ class Moxzk(MoxzkUI):
         )
 
     def _sync_ollama_model_toolbar(self, selected_model: str = "") -> None:
-        """Mirror the Settings > LLMs model list into the main toolbar."""
+        """Show the active provider's model; only Ollama has toolbar choices."""
         source = self.settings_page.ui.llms_page.ollama_model_combo
         target = self.ollama_model_toolbar_combo
-        models = [source.itemText(index) for index in range(source.count())]
-        selected_model = (selected_model or source.currentText()).strip()
-        if selected_model and selected_model not in models:
-            models.append(selected_model)
+        provider = self.settings_page.get_tool_selection("translator")
+        if provider == "Ollama":
+            models = [source.itemText(index) for index in range(source.count())]
+            selected_model = (selected_model or source.currentText()).strip()
+            if selected_model and selected_model not in models:
+                models.append(selected_model)
+        else:
+            selected_model = provider
+            if provider == "Custom":
+                selected_model = self.settings_page.ui.credential_widgets["Custom_model"].text().strip() or provider
+            models = [selected_model]
 
         blocker = QtCore.QSignalBlocker(target)
+        target.setEditable(provider == "Ollama")
         target.clear()
         target.addItems(models)
         target.setCurrentText(selected_model)
-        target.setEnabled(bool(models))
+        target.setEnabled(provider == "Ollama" and bool(models))
+        target.setToolTip(QCoreApplication.translate("Moxzk", "Model used for the next translation"))
         del blocker
+        credentials_page = self.settings_page.ui.credentials_page
+        self._sync_gemini_connection_indicator(
+            credentials_page.gemini_connection_state,
+            credentials_page.gemini_test_status.text(),
+        )
+
+    def _sync_gemini_connection_indicator(self, state: str, detail: str) -> None:
+        indicator = self.gemini_connection_indicator
+        indicator.setVisible(self.settings_page.get_tool_selection("translator").startswith("Gemini-"))
+        color, label = {
+            "passed": ("#3eaf6e", "Test passed"),
+            "failed": ("#e76a6a", "Test failed"),
+            "quota": ("#d6a93d", "Quota reached"),
+            "testing": ("#d6a93d", "Testing"),
+        }.get(state, ("#999999", "Not tested"))
+        indicator.setText("● " + QCoreApplication.translate("Moxzk", label))
+        indicator.setStyleSheet(f"color: {color};")
+        indicator.setToolTip(detail)
+        indicator.setAccessibleName(QCoreApplication.translate("Moxzk", "Gemini connection") + ": " + indicator.text())
 
     def _set_ollama_model_from_toolbar(self, model: str) -> None:
         """Select and persist the Ollama model without opening Settings."""
+        if self.settings_page.get_tool_selection("translator") != "Ollama":
+            return
         model = (model or "").strip()
         if not model:
             return
@@ -994,6 +1040,12 @@ class Moxzk(MoxzkUI):
             current_page_only=True,
         )
 
+    def retranslate_all_pages(self):
+        self.manual_workflow_ctrl.translate_image(
+            force_retranslate=True,
+            page_paths=list(self.image_files),
+        )
+
     def refresh_retranslate_page_button(self) -> None:
         """Enable retranslation only when the current page has translated text."""
         blocks = []
@@ -1008,7 +1060,14 @@ class Moxzk(MoxzkUI):
             for block in blocks
         )
         busy = bool(self.loading.isVisible() or self._batch_active)
-        self.retranslate_page_button.setEnabled(has_translation and not busy)
+        has_story_text = any(
+            bool((getattr(block, "text", "") or "").strip())
+            for path in self.image_files
+            for block in self.image_states.get(path, {}).get("blk_list", [])
+        )
+        self.retranslate_current_page_action.setEnabled(has_translation and not busy)
+        self.retranslate_all_pages_action.setEnabled(has_story_text and not busy)
+        self.retranslate_page_button.setEnabled((has_translation or has_story_text) and not busy)
 
     def _get_visible_text_items(self):
         return self.manual_workflow_ctrl._get_visible_text_items()
@@ -1061,6 +1120,14 @@ class Moxzk(MoxzkUI):
 
         progress = (task_progress + step_progress) * 100 
         self.progress_bar.setValue(int(progress))
+
+    def _display_page_translation_progress(self, completed: int, total: int, message: str):
+        if self._batch_cancel_requested:
+            return
+        self.progress_bar.setRange(0, 100)
+        self.progress_bar.setValue(int(100 * completed / max(1, total)))
+        self.progress_bar.setFormat(message + " — %p%")
+        self.progress_bar.setVisible(True)
 
     def on_download_event(self, status: str, name: str):
         """Show a loading-type MMessage while models/files are being downloaded."""

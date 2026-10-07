@@ -245,16 +245,12 @@ class TranslationService:
             return None
 
         if hasattr(engine, "extract_story_facts") and (hasattr(session, "image_states") or isinstance(session, ProjectSession)):
-            from .story_facts import checkpoint
+            from .story_facts import checkpoint, memory_text
             paths = session.page_paths if isinstance(session, ProjectSession) else session.image_files
             states = {page.file_path: page for page in session.pages} if isinstance(session, ProjectSession) else session.image_states
-            try:
-                summary = checkpoint(engine, paths, states, config.project_memory.strip())
-            except Exception as exc:
-                if on_failed:
-                    on_failed(f"Story memory update failed; pending source pages will be retried: {exc}")
-                return None
-            if summary is not None:
+            processed_paths = paths[:paths.index(page_path) + 1] if page_path in paths else paths
+            def committed(_summary):
+                summary = memory_text(paths, states)
                 if isinstance(session, ProjectSession):
                     session.story_memory = summary
                 else:
@@ -262,7 +258,13 @@ class TranslationService:
                 session.summarized_story_pages = {p for p in paths if states.get(p, {}).get("story_facts")}
                 if on_updated:
                     on_updated(summary)
-            return summary
+            try:
+                summary = checkpoint(engine, processed_paths, states, config.project_memory.strip(), on_checkpoint=committed)
+            except Exception as exc:
+                if on_failed:
+                    on_failed(f"Story memory update failed; pending source pages will be retried: {exc}")
+                return None
+            return memory_text(paths, states) if summary is not None else None
 
         if session is not None and page_path in session.summarized_story_pages:
             return getattr(session, "story_memory", getattr(session, "auto_story_memory", ""))

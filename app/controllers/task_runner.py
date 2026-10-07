@@ -145,7 +145,7 @@ class TaskRunnerController:
         if self.main.current_worker:
             self.main.current_worker.cancel()
 
-        if self.main._batch_active:
+        if self.main._batch_active or getattr(self.main, "_retranslation_active", False):
             self.main._batch_cancel_requested = True
             self.main.cancel_button.setEnabled(False)
             self.main.progress_bar.setFormat(

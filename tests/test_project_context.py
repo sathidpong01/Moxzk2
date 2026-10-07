@@ -95,5 +95,33 @@ class ProjectContextTests(unittest.TestCase):
         self.assertEqual(failures, [""])
 
 
+    def test_cleared_memory_is_updated_as_pages_are_translated_and_flushes_last_group(self):
+        from modules.translation.story_facts import memory_text
+        paths = [f"p{i}" for i in range(5)]
+        states = {path: {"blk_list": [SimpleNamespace(text=path, translation="old")]} for path in paths}
+        calls, values = [], []
+        def extract(pages, _notes):
+            calls.append([page["page"] for page in pages])
+            return {"facts": [{"page": p["page"], "quote": p["source"], "statement": p["source"]} for p in pages], "scene": "Scene", "uncertain": []}
+        engine = SimpleNamespace(extract_story_facts=extract)
+        main = SimpleNamespace(
+            settings_page=SimpleNamespace(get_llm_settings=lambda: {"auto_story_memory_enabled": True}),
+            image_files=paths, image_states=states, auto_story_memory="", summarized_story_pages=set(),
+            story_memory_updated=SimpleNamespace(emit=values.append), story_memory_failed=SimpleNamespace(emit=lambda _: None),
+            current_worker=None,
+        )
+        translator = SimpleNamespace(is_llm_engine=True, engine=engine)
+        for index, path in enumerate(paths):
+            update_story_memory(main, translator, path, states[path]["blk_list"])
+            if index < 3:
+                self.assertEqual(calls, [], "Memory should wait for four translated pages, not read ahead through the whole story")
+            if index == 3:
+                self.assertTrue(values, "Memory must reach the UI before the story finishes")
+        update_story_memory(main, translator, paths[-1], states[paths[-1]]["blk_list"], flush=True)
+        self.assertEqual(calls, [[1, 2, 3, 4], [5]])
+        self.assertEqual(main.auto_story_memory, memory_text(paths, states))
+        self.assertEqual(len(main.summarized_story_pages), 5)
+
+
 if __name__ == "__main__":
     unittest.main()

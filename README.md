@@ -14,6 +14,8 @@ There is no fixed feature roadmap. Features can be added, changed, or removed wh
 - Save editable projects as `.mxpr` files and export finished pages or chapters.
 - Use local translation with Ollama or configured online services. Some OCR and translation options require separate models, credentials, or downloads.
 
+The main window uses Windows' native shadow and rounded corners on Windows 11. Maximized and snapped windows follow the system's square-edge behavior. Windows 10 keeps its native square corners. หน้าต่างหลักใช้เงาและมุมโค้งของ Windows 11 เมื่อขยายเต็มจอหรือจัดชิดขอบจอจะใช้ขอบตามระบบ ส่วน Windows 10 ใช้มุมเหลี่ยมตามปกติ
+
 ## Install on Windows
 
 ### Installer
@@ -23,7 +25,7 @@ Run an appropriate `release/Moxzk-Setup-<version>.exe` from this checkout. The i
 To build an installer, install PyInstaller in `.venv` and Inno Setup 6, then run:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\packaging\build.ps1 -Version 2.8.12
+powershell -NoProfile -ExecutionPolicy Bypass -File .\packaging\build.ps1 -Version 2.8.13
 ```
 
 The build script runs a bundle smoke check and places the installer in `release/`. Set `-Version` to the version being packaged.
@@ -124,6 +126,18 @@ observations based on that source. For old projects without AI draft ownership
 records, use **Retranslate selected pages** explicitly before retrospective
 review; unknown or manually edited text is not overwritten automatically.
 
+Use **Retranslate ▾ > Retranslate current page** or **Retranslate entire story** to replace translations with the currently selected model. The story option processes all project pages in order, regardless of the page-list selection, and skips pages without saved source text. It reuses OCR, text regions, artwork and existing story context; it does not rerun detection, OCR or cleaning. Completed pages are retained if a later request fails or you cancel. Explicit retranslation replaces manual translations too and uses API quota when an online provider is selected.
+
+**ภาษาไทย:** ปุ่ม **แปลใหม่ ▾** เลือกได้ระหว่าง **แปลใหม่หน้าปัจจุบัน** และ **แปลใหม่ทั้งเรื่อง** ตัวเลือกทั้งเรื่องแปลทุกหน้าในโปรเจกต์ตามลำดับโดยไม่ขึ้นกับหน้าที่เลือก และข้ามหน้าที่ไม่มีข้อความต้นฉบับ ใช้ OCR กรอบข้อความ ภาพ และบริบทเรื่องที่มีอยู่ ไม่ตรวจข้อความหรือทำความสะอาดภาพใหม่ หน้าที่แปลสำเร็จเก็บไว้แม้หน้าถัดไปล้มเหลวหรือกดยกเลิก การสั่งแปลใหม่จะแทนคำแปลที่แก้เองด้วย และใช้โควต้า API เมื่อเลือกบริการออนไลน์
+
+Retranslating multiple pages shows the current page filename, completed page count and a progress bar. Its final status distinguishes completion, cancellation and errors. Saved text objects are updated along with translations, including pages outside the current view. With automatic memory enabled, cleared or invalidated memory is rebuilt in groups of four source pages up to the page being translated; each completed checkpoint appears immediately, and the final smaller group is saved at the end. The memory panel shows waiting, updating, disabled or failed status separately from translation progress. A memory failure keeps successful translations and checkpoints.
+
+**ภาษาไทย:** แปลใหม่หลายหน้าแสดงชื่อหน้าที่กำลังแปล จำนวนหน้าที่เสร็จ และแถบความคืบหน้า พร้อมผลว่าเสร็จ ยกเลิก หรือหยุดเพราะข้อผิดพลาด ข้อความที่ใช้แสดงบนหน้าถูกอัปเดตด้วย รวมหน้าที่ไม่ได้เปิดอยู่ เมื่อเปิด memory อัตโนมัติ ระบบสร้างข้อมูลที่ถูกล้างหรือหมดอายุจากข้อความต้นฉบับเป็นกลุ่มละ 4 หน้าจนถึงหน้าที่กำลังแปล แสดง memory ทันทีที่แต่ละกลุ่มสำเร็จ และเก็บกลุ่มสุดท้ายที่ไม่ครบ 4 หน้าเมื่อจบงาน แผง memory แยกสถานะรอครบกลุ่ม กำลังอัปเดต ปิดการใช้งาน และล้มเหลวออกจากความคืบหน้าการแปล หาก memory ล้มเหลวจะเก็บคำแปลและกลุ่ม memory ที่สำเร็จไว้
+
+An inserted page with detected regions and saved OCR participates in whole-story retranslation even if it has never been translated. Pages with no saved text objects receive their first text layout using the current rendering settings; existing pages retain their layouts. Inserting a page preserves existing memory. One new source page can wait until the final memory flush if other pages already have valid checkpoints. Rebuild memory before retranslation when inserted early dialogue changes the interpretation of the story. Retranslation still leaves the artwork untouched; cleaning a newly added page is a separate operation.
+
+**ภาษาไทย:** หน้าที่แทรกใหม่และมีกรอบพร้อม OCR จะรวมในการแปลใหม่ทั้งเรื่องแม้ยังไม่เคยแปล หน้าที่ยังไม่มีข้อความวางบนภาพจะสร้างข้อความครั้งแรกตามค่าจัดหน้าปัจจุบัน ส่วนหน้าเดิมใช้รูปแบบที่มีอยู่ การแทรกหน้าเก็บ memory เดิมไว้ ถ้ามีข้อความต้นฉบับใหม่เพียงหน้าเดียวและหน้าอื่นมี memory ที่ยังใช้ได้ หน้านี้อาจรอสร้าง memory ตอนจบงาน หากข้อความที่แทรกช่วงต้นเปลี่ยนความเข้าใจเรื่อง ให้สร้าง memory ใหม่ก่อนแปลทั้งเรื่อง การแปลใหม่คงภาพไว้ตามเดิม การล้างตัวอักษรบนหน้าใหม่เป็นอีกขั้นตอนหนึ่ง
+
 ## Text rendering
 
 Translated text is rendered inside the detected text areas.
@@ -153,6 +167,50 @@ priority and is saved with the project; **ใช้ฟอนต์อัตโ�
 that box. Non-LLM translators and uncertain delivery use the normal preset, which
 starts with the existing default font. A preset font without Thai glyphs falls back
 to the selected base font.
+
+## Gemini translation
+
+1. Create a Gemini API key in [Google AI Studio](https://aistudio.google.com/apikey).
+2. In **Settings > Advanced > Google Gemini**, paste the key. Enable **Save Keys** only if you want it retained in the application's local settings; otherwise enter it again after restarting.
+3. Choose **Gemini-3.8-Flash**, **Gemini-3.5-Flash-Lite**, or **Gemini-3.1-Flash-Lite** in **Settings > Tools > Translator**. Then click **Test Connection** below the key to verify that the selected model can respond. This sends a short text request using API quota; the result appears below the button. Ollama remains the default for new installations.
+4. For text-only translation, leave **Settings > LLMs > Provide Image as Input to AI** off. Turn it on when you want the page image to help interpret speakers or artwork; images add input tokens and do not replace OCR.
+5. Try a few pages first, check the translation and story memory, then translate the rest. Previously completed pages remain in the project when a request fails.
+
+The top model selector follows the selected translator: Gemini shows the selected Gemini model, while Ollama restores its selectable models. Translation and automatic story memory both use the selected model. Flash-Lite models use minimal thinking; 3.8 Flash uses low thinking. Try a few pages to compare translation quality before translating a full story. Switching models does not guarantee that a blocked prompt will succeed.
+
+Browsing pages during multi-page detection, OCR, or translation keeps each result attached to its own page. If an older project already contains another page's OCR, run detection and OCR again on the affected page, check its source text, then clear automatic memory and retranslate. Removing an image or clearing memory does not repair incorrect OCR stored on a remaining page.
+
+**ภาษาไทย:** เมื่อสลับหน้าระหว่างตรวจจับ, OCR หรือแปลหลายหน้า ผลยังอยู่กับหน้าของมัน หากโปรเจกต์เดิมมี OCR ของหน้าอื่นปะปนอยู่ ให้ตรวจจับและรู้จำข้อความใหม่ในหน้าที่ผิด ตรวจข้อความต้นฉบับ แล้วล้าง memory อัตโนมัติและแปลใหม่ การลบภาพหรือล้าง memory ไม่ได้แก้ OCR ที่บันทึกผิดในหน้าที่ยังเหลือ
+
+Gemini's last connection test is remembered separately for each model and key across restarts: green means passed, red means failed, yellow means testing or an HTTP 429 quota limit, and grey means untested. Switching the model or key displays the result for that combination, or grey until it is tested. Existing saved 3.8 Flash test results are preserved. This is a saved test result; it does not estimate remaining quota. Check your project's actual Tier 1 limits in AI Studio.
+
+If Gemini returns no answer, the error reports its `promptFeedback.blockReason` or candidate `finishReason` when supplied, plus blocked safety categories when available. An empty response without feedback is reported as unspecified rather than assumed blocked. Whole-story retranslation identifies the failing page and preserves earlier completed pages and the failed page's existing translations. Blocked or empty HTTP 200 responses are not retried automatically. Google's built-in protections can still block requests despite the adjustable filter settings; changing billing tier does not remove those protections.
+
+**ภาษาไทย:** หาก Gemini ไม่ส่งคำตอบ แอปแสดง `blockReason` หรือ `finishReason` และหมวดที่ถูกบล็อกเมื่อ API ระบุมา หากไม่ระบุเหตุผลจะแจ้งว่าคำตอบว่าง ไม่เดาว่าถูกบล็อก การแปลใหม่ทั้งเรื่องระบุหน้าที่ล้มเหลว เก็บหน้าที่เสร็จแล้วและคำแปลเดิมของหน้าที่ล้มเหลวไว้ โดยไม่ส่ง HTTP 200 ที่ถูกบล็อกหรือว่างซ้ำอัตโนมัติ การป้องกันบางประเภทของ Google ยังบล็อกได้แม้ปรับตัวกรองแล้ว และการเปลี่ยน tier ไม่ได้ปิดการป้องกันเหล่านั้น
+
+**ภาษาไทย:** แถบโมเดลด้านบนแสดงรุ่น Gemini ที่เลือก และเมื่อกลับไป Ollama จะเลือกโมเดล Ollama ได้ตามเดิม ทั้งการแปลและ story memory อัตโนมัติใช้รุ่นที่เลือก รุ่น Flash-Lite ใช้ thinking ระดับ minimal ส่วน 3.8 Flash ใช้ low ควรลองไม่กี่หน้าเพื่อเทียบคุณภาพก่อนแปลทั้งเรื่อง การเปลี่ยนรุ่นไม่ได้รับประกันว่าคำขอที่ถูกบล็อกจะผ่าน
+
+**ภาษาไทย:** ผลทดสอบล่าสุดจำแยกตามรุ่นและ API key แม้เปิดแอปใหม่: เขียวคือผ่าน แดงคือไม่ผ่าน เหลืองคือกำลังทดสอบหรือพบโควต้าเต็ม (HTTP 429) เทาคือยังไม่ได้ทดสอบ เมื่อเปลี่ยนรุ่นหรือคีย์จะแสดงผลของชุดนั้น หากยังไม่เคยทดสอบจะแสดงสีเทา ผลทดสอบ 3.8 Flash ที่บันทึกไว้เดิมยังใช้ได้ สถานะนี้ไม่ได้ประมาณโควต้าคงเหลือ ตรวจขีดจำกัด Tier 1 ของโปรเจกต์จริงได้ใน AI Studio
+
+**ภาษาไทย:** สร้าง API key จาก Google AI Studio แล้ววางใน **การตั้งค่า > ขั้นสูง > Google Gemini** เลือก **Gemini-3.8-Flash**, **Gemini-3.5-Flash-Lite** หรือ **Gemini-3.1-Flash-Lite** ที่ **การตั้งค่า > เครื่องมือ > ตัวแปล** แล้วกด **ทดสอบการเชื่อมต่อ** ใต้ช่องคีย์เพื่อทดสอบรุ่นที่เลือก (ใช้โควต้า API) และดูผลใต้ปุ่ม หากแปลเฉพาะข้อความ ให้ปิด **จัดเตรียมภาพเป็นอินพุตให้ AI** ในหน้า LLMs ไว้ เปิดเมื่อต้องการให้ภาพช่วยตีความผู้พูดหรืองานภาพ เริ่มจากไม่กี่หน้าเพื่อตรวจคุณภาพก่อนแปลทั้งเรื่อง หากเลือก **บันทึกคีย์** คีย์จะถูกเก็บในค่าตั้งค่าของแอปบนเครื่องนี้
+
+Gemini API billing and quotas are separate from Gemini chat subscriptions. Check your project's [API quotas](https://aistudio.google.com/usage?tab=rate-limit) and [API billing](https://ai.google.dev/gemini-api/docs/billing) before a full story. All text regions on a regular page share one translation request. Automatic story memory adds a request per group of four meaningful pages. At the end of a regular batch, retrospective review checks eligible AI translations across the project, including pages outside the selected batch. These requests and repeated context count toward API usage. Moxzk's automatic processing is not Google's discounted Batch API. Webtoon chunks currently use saved memory without creating new automatic memory. Turning off **Keep source-backed memory and review batch translations automatically** stops memory updates and automatic review; already saved memory can still be sent as context. Use **Clear automatic memory** to remove it, or **Review earlier translations** to request review explicitly.
+
+**ภาษาไทย:** ค่าใช้จ่ายและโควต้า Gemini API แยกจากสิทธิ์แชต Gemini ตรวจโควต้าและ billing ของโปรเจกต์ก่อนแปลทั้งเรื่อง ข้อความทุกกรอบในหน้าปกติรวมเป็นรีเควสแปลเดียว ส่วน story memory ใช้รีเควสเพิ่มทุกกลุ่ม 4 หน้าที่มีข้อความ เมื่อจบ batch ปกติ ระบบตรวจคำแปล AI ที่เข้าเงื่อนไขทั่วทั้งโปรเจกต์ รวมหน้าที่อยู่นอกชุดที่เลือก บริบทที่ส่งซ้ำก็นับเป็นการใช้งาน API การประมวลผลอัตโนมัติของ Moxzk ไม่ใช่ Google Batch API ที่ลดราคา โหมด webtoon ใช้ memory เดิมแต่ยังไม่สร้าง memory อัตโนมัติใหม่ การปิดตัวเลือก memory และตรวจคำแปลอัตโนมัติหยุดการอัปเดตและตรวจย้อนหลัง แต่ยังส่ง memory ที่บันทึกไว้เป็นบริบทได้ ใช้ปุ่มล้าง memory อัตโนมัติเมื่อต้องการลบ หรือปุ่มตรวจคำแปลย้อนหลังเมื่อต้องการสั่งตรวจเอง
+
+When Gemini blocks a prompt, Moxzk keeps the latest blocked request in
+`%TEMP%/Moxzk/diagnostics/gemini-last-blocked-request.json` and shows its location
+in the error. It contains the actual submitted text, context, generation settings,
+model and request hash, with API headers excluded and image bytes omitted.
+Terminal logs identify translation and story-memory requests and include the same
+hash for comparison with a later attempt. Only the latest blocked request is kept;
+this diagnostic does not send another API request.
+
+**ภาษาไทย:** เมื่อ Gemini บล็อกคำขอ แอปเก็บคำขอที่ถูกบล็อกล่าสุดไว้ใน
+`%TEMP%/Moxzk/diagnostics/gemini-last-blocked-request.json` และแสดงตำแหน่งใน error
+ไฟล์มีข้อความและบริบทที่ส่งจริง ค่าการสร้างคำตอบ โมเดล และรหัสเทียบคำขอ
+ไม่เก็บ API key หรือข้อมูลภาพ ส่วน terminal แยกคำขอแปลกับคำขอสร้าง memory
+พร้อมรหัสเดียวกันไว้เทียบกับรอบถัดไป เก็บเฉพาะคำขอที่ถูกบล็อกล่าสุด และไม่เรียก API เพิ่ม
 
 ## Ollama connections
 

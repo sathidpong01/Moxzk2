@@ -26,6 +26,9 @@ class ClientCatalog:
             "translators": [
                 {"id": "Ollama", "label": "Ollama"},
                 {"id": "Custom", "label": "Custom"},
+                {"id": "Gemini-3.8-Flash", "label": "Gemini-3.8-Flash"},
+                {"id": "Gemini-3.5-Flash-Lite", "label": "Gemini-3.5-Flash-Lite"},
+                {"id": "Gemini-3.1-Flash-Lite", "label": "Gemini-3.1-Flash-Lite"},
             ],
             "ocr_models": [
                 {"id": "Default", "label": "Default"},

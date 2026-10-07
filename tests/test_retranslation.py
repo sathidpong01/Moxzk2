@@ -49,6 +49,8 @@ class RetranslationTests(unittest.TestCase):
             loading=SimpleNamespace(isVisible=lambda: False),
             _batch_active=False,
             retranslate_page_button=button,
+            retranslate_current_page_action=MagicMock(),
+            retranslate_all_pages_action=MagicMock(),
         )
 
         Moxzk.refresh_retranslate_page_button(owner)
@@ -59,6 +61,75 @@ class RetranslationTests(unittest.TestCase):
         ]
         Moxzk.refresh_retranslate_page_button(owner)
         self.assertTrue(button.enabled)
+
+    def test_story_action_works_when_current_page_has_no_translation(self):
+        owner = SimpleNamespace(
+            curr_img_idx=0, image_files=["blank", "text"], blk_list=[],
+            image_states={"blank": {"blk_list": []}, "text": {"blk_list": [SimpleNamespace(text="Hello")]}},
+            loading=SimpleNamespace(isVisible=lambda: False), _batch_active=False,
+            retranslate_page_button=MagicMock(), retranslate_current_page_action=MagicMock(),
+            retranslate_all_pages_action=MagicMock(), manual_workflow_ctrl=MagicMock(),
+        )
+        Moxzk.refresh_retranslate_page_button(owner)
+        owner.retranslate_current_page_action.setEnabled.assert_called_with(False)
+        owner.retranslate_all_pages_action.setEnabled.assert_called_with(True)
+        owner.retranslate_page_button.setEnabled.assert_called_with(True)
+        Moxzk.retranslate_all_pages(owner)
+        owner.manual_workflow_ctrl.translate_image.assert_called_once_with(force_retranslate=True, page_paths=["blank", "text"])
+
+    def test_entire_story_retranslates_in_page_order_and_keeps_completed_pages_on_failure(self):
+        for fail_second in (False, True):
+            with self.subTest(fail_second=fail_second):
+                main = MagicMock()
+                main.tr.side_effect = lambda text: text
+                main.loading.isVisible.return_value = False
+                main.current_worker = None
+                main.image_files = ["first", "second", "blank"]
+                main.curr_img_idx = 2
+                main.image_states = {path: {"blk_list": [SimpleNamespace(text=path, translation="old")]} for path in main.image_files[:2]}
+                main.image_states["blank"] = {"blk_list": []}
+                main.blk_list = []
+                main.s_combo.currentText.return_value = "English"
+                main.t_combo.currentText.return_value = "Thai"
+                main.lang_mapping = {"English": "English", "Thai": "Thai"}
+                main.settings_page.get_tool_selection.return_value = "Gemini-3.8-Flash"
+                main.settings_page.ui.uppercase_checkbox.isChecked.return_value = False
+                main.image_viewer.selected_rect = None
+                main.run_threaded.side_effect = lambda task, _ready, error, finished: self._run_translation(task, error, finished)
+                workflow = ManualWorkflowController(main)
+                workflow._selected_page_paths = MagicMock(return_value=["second"])
+                workflow._prepare_multi_page_context = MagicMock(return_value={"current_file": "blank", "current_page_unloaded": False})
+                workflow._load_page_image = MagicMock(return_value=np.zeros((2, 2, 3)))
+                workflow.update_translated_text_items = MagicMock()
+                visited = []
+
+                def translate(blocks, _image, _context, *, page_path=""):
+                    page_path = page_path or blocks[0].text
+                    visited.append(page_path)
+                    if fail_second and page_path == "second":
+                        raise RuntimeError("API failed")
+                    blocks[0].translation = "new"
+
+                translator = MagicMock()
+                translator.translate.side_effect = translate
+                with patch("app.controllers.manual_workflow.validate_translator", return_value=True), patch("app.controllers.manual_workflow.Translator", return_value=translator), patch("app.controllers.manual_workflow.build_request_context", return_value=""), patch("app.controllers.manual_workflow.update_story_memory"):
+                    workflow.translate_image(force_retranslate=True, page_paths=["blank", "second", "first"])
+                self.assertEqual(visited, ["first", "second"])
+                self.assertEqual(main.image_states["first"]["blk_list"][0].translation, "new")
+                self.assertEqual(main.image_states["second"]["blk_list"][0].translation, "old" if fail_second else "new")
+                main.mark_project_dirty.assert_called_once()
+                main.progress_bar.setVisible.assert_any_call(True)
+                main.pipeline.cache_manager._can_serve_all_blocks_from_translation_cache.assert_not_called()
+                workflow._selected_page_paths.assert_not_called()
+
+    @staticmethod
+    def _run_translation(task, error, finished):
+        try:
+            task()
+        except RuntimeError as exception:
+            error(exception)
+        finally:
+            finished()
 
     def test_translation_cache_is_separated_by_ollama_model(self):
         cache = CacheManager()

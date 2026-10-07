@@ -56,26 +56,51 @@ def rebuild_story_memory(
     return memory, summarized_paths
 
 
-def update_story_memory(main_page, translator, page_path: str, blocks: list) -> None:
+def update_story_memory(main_page, translator, page_path: str, blocks: list, *, flush=False) -> None:
     if not page_path or not translator.is_llm_engine:
         return
+    def status(message, **values):
+        if hasattr(main_page, "story_memory_progress"):
+            translate = getattr(main_page, "tr", lambda text: text)
+            main_page.story_memory_progress.emit(translate(message).format(**values))
+
     if not main_page.settings_page.get_llm_settings().get("auto_story_memory_enabled", False):
+        status("Automatic story memory is off. Translations will not rebuild memory.")
         return
     if hasattr(translator.engine, "extract_story_facts") and hasattr(main_page, "image_states"):
-        from .story_facts import checkpoint
+        from .story_facts import checkpoint, memory_text, source_lines, digest, VERSION, INTERVAL
+        paths = main_page.image_files
+        processed_paths = paths[:paths.index(page_path) + 1] if page_path in paths else paths
+        pending = 0
+        for path in processed_paths:
+            state = main_page.image_states.get(path, {})
+            source = source_lines(state.get("blk_list", []))
+            record = state.get("story_facts", {})
+            if source and (record.get("version") != VERSION or record.get("digest") != digest(source)):
+                pending += 1
+        def committed(_summary):
+            main_page.auto_story_memory = memory_text(paths, main_page.image_states)
+            main_page.summarized_story_pages = {
+                path for path in paths if main_page.image_states.get(path, {}).get("story_facts")}
+            main_page.story_memory_updated.emit(main_page.auto_story_memory)
+            main_page.story_memory_failed.emit("")
+            status("Story memory updated: {count} source pages.", count=len(main_page.summarized_story_pages))
+        if pending and (flush or pending >= INTERVAL):
+            status("Updating story memory: {count} source pages pending...", count=pending)
+        elif pending:
+            status("Story memory waiting: {count}/{total} source pages for the next checkpoint.", count=pending, total=INTERVAL)
         try:
-            summary = checkpoint(translator.engine, main_page.image_files, main_page.image_states,
-                                 main_page.settings_page.get_llm_settings().get("project_memory", "").strip())
+            checkpoint(translator.engine, processed_paths, main_page.image_states,
+                       main_page.settings_page.get_llm_settings().get("project_memory", "").strip(),
+                       flush=flush, on_checkpoint=committed,
+                       is_cancelled=lambda: bool(getattr(main_page, "current_worker", None) and main_page.current_worker.is_cancelled))
+        except InterruptedError:
+            status("Story memory update cancelled. Completed checkpoints were kept.")
         except Exception:
             logger.exception("Could not update source-backed story memory")
-            main_page.story_memory_failed.emit("Story memory update failed. Saved translations are unchanged; pending source pages will be retried.")
+            translate = getattr(main_page, "tr", lambda text: text)
+            main_page.story_memory_failed.emit(translate("Story memory update failed. Completed translations were kept; pending source pages will be retried."))
             return
-        if summary is not None:
-            main_page.auto_story_memory = summary
-            main_page.summarized_story_pages = {
-                path for path in main_page.image_files if main_page.image_states.get(path, {}).get("story_facts")}
-            main_page.story_memory_updated.emit(summary)
-            main_page.story_memory_failed.emit("")
         return
     if page_path in main_page.summarized_story_pages:
         return

@@ -48,6 +48,10 @@ class ThaiQtTranslationTests(unittest.TestCase):
             QCoreApplication.translate("WorkspaceMixin", "Repair Brush (Alt+click to sample color)"),
             "แปรงซ่อมภาพ (Alt+คลิกเพื่อดูดสี)",
         )
+        self.assertEqual(
+            QCoreApplication.translate("CredentialsPage", "Testing {0}…").format("Gemini-3.5-Flash-Lite"),
+            "กำลังทดสอบ Gemini-3.5-Flash-Lite…",
+        )
 
 
 if __name__ == "__main__":

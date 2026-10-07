@@ -65,12 +65,16 @@ class SettingsPageUI(QtWidgets.QWidget):
         self.alignment = [self.tr("Left"), self.tr("Center"), self.tr("Right")]
 
         self.credential_services = [
+            self.tr("Google Gemini"),
             self.tr("Custom"), 
         ]
         
         self.supported_translators = [
             self.tr("Ollama"),
             self.tr("Custom"),
+            self.tr("Gemini-3.8-Flash"),
+            self.tr("Gemini-3.5-Flash-Lite"),
+            self.tr("Gemini-3.1-Flash-Lite"),
         ]
         
         self.languages = [
@@ -100,6 +104,8 @@ class SettingsPageUI(QtWidgets.QWidget):
             self.tr("Claude-4.6-Sonnet"): "Claude-4.6-Sonnet",
             self.tr("Claude-4.5-Haiku"): "Claude-4.5-Haiku",
             self.tr("Gemini-3.1-Flash-Lite"): "Gemini-3.1-Flash-Lite",
+            self.tr("Gemini-3.5-Flash-Lite"): "Gemini-3.5-Flash-Lite",
+            self.tr("Gemini-3.8-Flash"): "Gemini-3.8-Flash",
             self.tr("Gemini-2.5-Pro"): "Gemini-2.5-Pro",
             self.tr("Yandex"): "Yandex",
             self.tr("Microsoft Translator"): "Microsoft Translator",
@@ -152,10 +158,16 @@ class SettingsPageUI(QtWidgets.QWidget):
             self._replace_combo_items(self.translator_combo, translators, include_local=True)
             self.supported_translators = [self._catalog_label(item, is_ocr=False) for item in translators] + [self.tr("Ollama"), self.tr("Custom")]
             set_combo_box_width(self.translator_combo, self.supported_translators)
+            self._sync_gemini_test_model()
         if ocr_models:
             self._replace_combo_items(self.ocr_combo, ocr_models)
             self.ocr_engines = [self._catalog_label(item, is_ocr=True) for item in ocr_models]
             set_combo_box_width(self.ocr_combo, self.ocr_engines)
+
+    def _sync_gemini_test_model(self):
+        model = self.translator_combo.currentData() or self.value_mappings.get(self.translator_combo.currentText(), self.translator_combo.currentText())
+        if model.startswith("Gemini-"):
+            self.credentials_page.set_gemini_model(model)
 
     def _catalog_label(self, item: dict, is_ocr: bool) -> str:
         label = item.get("label", item["id"])
@@ -217,6 +229,7 @@ class SettingsPageUI(QtWidgets.QWidget):
 
         # Tools
         self.translator_combo = self.tools_page.translator_combo
+        self.translator_combo.currentIndexChanged.connect(self._sync_gemini_test_model)
         self.ocr_combo = self.tools_page.ocr_combo
         self.detector_combo = self.tools_page.detector_combo
         self.inpainter_combo = self.tools_page.inpainter_combo

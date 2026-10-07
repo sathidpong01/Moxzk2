@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Sequence
+from pathlib import Path
+from uuid import uuid4
 
 from PySide6 import QtCore
 
@@ -20,6 +22,7 @@ from modules.utils.language_utils import to_canonical_language_name
 from modules.utils.pipeline_config import validate_ocr, validate_translator
 from modules.utils.textblock import sort_blk_list
 from modules.utils.translator_utils import is_there_text, set_upper_case
+from modules.utils.translator_utils import is_renderable_translation
 from pipeline.webtoon_utils import get_visible_text_items, get_first_visible_block
 
 if TYPE_CHECKING:
@@ -181,7 +184,7 @@ class ManualWorkflowController:
                 return results
 
             def on_detect_ready(results: dict[str, list[TextBlock]]) -> None:
-                current_file = context["current_file"]
+                current_file = self._current_file_path()
                 current_blocks: list[TextBlock] | None = None
                 for file_path, blk_list in (results or {}).items():
                     state = self.main.image_states.get(file_path)
@@ -197,7 +200,7 @@ class ManualWorkflowController:
                     if self.main.webtoon_mode:
                         self._set_current_blocks_from_page_state(
                             current_blocks,
-                            current_page_unloaded=context["current_page_unloaded"],
+                            current_page_unloaded=context["current_page_unloaded"] and current_file == context["current_file"],
                         )
                     elif load_rects:
                         self.main.blk_list = [blk.deep_copy() if hasattr(blk, "deep_copy") else blk for blk in current_blocks]
@@ -328,7 +331,7 @@ class ManualWorkflowController:
                 return results
 
             def on_ocr_ready(results: dict[str, list[TextBlock]]) -> None:
-                current_file = context["current_file"]
+                current_file = self._current_file_path()
                 for file_path, blk_list in (results or {}).items():
                     state = self.main.image_states.get(file_path)
                     if state is None:
@@ -337,7 +340,7 @@ class ManualWorkflowController:
                     if file_path == current_file:
                         self._set_current_blocks_from_page_state(
                             blk_list,
-                            current_page_unloaded=context["current_page_unloaded"],
+                            current_page_unloaded=context["current_page_unloaded"] and current_file == context["current_file"],
                         )
 
                 if results:
@@ -374,10 +377,11 @@ class ManualWorkflowController:
         single_block: bool = False,
         force_retranslate: bool = False,
         current_page_only: bool = False,
+        page_paths: Sequence[str] | None = None,
     ) -> None:
-        if self.main.loading.isVisible():
+        if self.main.loading.isVisible() or getattr(self.main, "_retranslation_active", False) is True:
             return
-        selected_paths = self._selected_page_paths()
+        selected_paths = list(page_paths) if page_paths is not None else self._selected_page_paths()
         if current_page_only:
             current_file = self._current_file_path()
             selected_paths = [current_file] if current_file else []
@@ -403,7 +407,8 @@ class ManualWorkflowController:
                 self.main.rect_item_ctrl.handle_rectangle_selection(
                     selected_rect.mapRectToScene(selected_rect.rect())
                 )
-        if len(selected_paths) > 1 and not single_block:
+        if (len(selected_paths) > 1 or page_paths is not None) and not single_block:
+            context = self._prepare_multi_page_context(selected_paths)
             has_any_text = False
             for file_path in selected_paths:
                 blk_list = self.main.image_states.get(file_path, {}).get("blk_list", [])
@@ -425,7 +430,14 @@ class ManualWorkflowController:
 
             self.main.loading.setVisible(True)
             self.main.disable_hbutton_group()
-            context = self._prepare_multi_page_context(selected_paths)
+            self.main._retranslation_active = True
+            self.main.translate_button.setEnabled(False)
+            self.main.cancel_button.setEnabled(True)
+            self.main.progress_bar.setValue(0)
+            self.main.progress_bar.setVisible(True)
+            self.main.context_panel.clear_memory.setEnabled(False)
+            self.main.context_panel.rebuild_memory.setEnabled(False)
+            self.main.settings_page.ui.llms_page.clear_auto_story_memory.setEnabled(False)
             source_lang_fallback = to_canonical_language_name(
                 self.main.s_combo.currentText(),
                 self.main.lang_mapping,
@@ -435,21 +447,47 @@ class ManualWorkflowController:
                 self.main.lang_mapping,
             )
             settings_page = self.main.settings_page
+            render_settings = self.main.render_settings()
             translator_key = settings_page.get_tool_selection("translator")
             upper_case = settings_page.ui.uppercase_checkbox.isChecked()
+            self.main.retranslate_page_button.setEnabled(False)
+            memory_message = (
+                "Story memory will update after each group of four source pages."
+                if settings_page.get_llm_settings().get("auto_story_memory_enabled", False)
+                else "Automatic story memory is off. Translations will not rebuild memory."
+            )
+            self.main.story_memory_progress.emit(self.main.tr(memory_message))
+
+            results: dict[str, list[TextBlock]] = {}
+            ordered_paths = [path for path in self.main.image_files if path in selected_paths
+                             and is_there_text(self.main.image_states.get(path, {}).get("blk_list", []))]
+            failed = False
+            skipped = len(selected_paths) - len(ordered_paths)
+            total = len(ordered_paths)
+
+            def progress(message, **values):
+                self.main.page_translation_progress.emit(len(results), total, self.main.tr(message).format(**values))
+
+            progress("Retranslating: {completed}/{total} pages", completed=0, total=total)
 
             def translate_selected_pages() -> dict[str, list[TextBlock]]:
                 cache_manager = self.main.pipeline.cache_manager
-                results: dict[str, list[TextBlock]] = {}
-                ordered_paths = [path for path in self.main.image_files if path in selected_paths]
+                last_translator = None
+                last_path = None
                 for file_path in ordered_paths:
+                    if self.main.current_worker and self.main.current_worker.is_cancelled:
+                        break
                     state = self.main.image_states.get(file_path, {})
                     blk_list = state.get("blk_list", [])
+                    old_translations = [getattr(block, "translation", "") for block in blk_list]
                     if not blk_list:
                         continue
+                    progress("Translating page {page}/{pages}: {name} ({completed}/{total} completed)",
+                             page=self.main.image_files.index(file_path) + 1, pages=len(self.main.image_files),
+                             name=Path(file_path).name, completed=len(results), total=total)
                     image = self._load_page_image(file_path)
                     if image is None:
-                        continue
+                        raise RuntimeError(f"Could not load page image: {Path(file_path).name}")
                     source_lang = state.get("source_lang", source_lang_fallback)
                     target_lang = state.get("target_lang", target_lang_fallback)
                     translator = Translator(self.main, source_lang, target_lang)
@@ -477,15 +515,27 @@ class ManualWorkflowController:
                     ):
                         cache_manager._apply_cached_translations_to_blocks(cache_key, blk_list)
                     else:
-                        translator.translate(blk_list, image, request_context, page_path=file_path)
+                        try:
+                            translator.translate(blk_list, image, request_context)
+                        except Exception as error:
+                            message = self.main.tr("Translation failed on page {page}/{pages} ({name}): {error}").format(
+                                page=self.main.image_files.index(file_path) + 1, pages=len(self.main.image_files),
+                                name=Path(file_path).name, error=error)
+                            raise RuntimeError(message) from error
                         cache_manager._cache_translation_results(cache_key, blk_list)
-                    update_story_memory(self.main, translator, file_path, blk_list)
                     set_upper_case(blk_list, upper_case)
                     results[file_path] = blk_list
+                    self._update_saved_translation_layout(state, blk_list, old_translations, render_settings)
+                    self.main.render_state_ready.emit(file_path)
+                    last_translator, last_path = translator, file_path
+                    progress("Translated {completed}/{total} pages; checking story memory...", completed=len(results), total=total)
+                    update_story_memory(self.main, translator, file_path, blk_list)
+                if last_translator and not (self.main.current_worker and self.main.current_worker.is_cancelled):
+                    update_story_memory(self.main, last_translator, last_path, results[last_path], flush=True)
                 return results
 
             def on_translation_ready(results: dict[str, list[TextBlock]]) -> None:
-                current_file = context["current_file"]
+                current_file = self._current_file_path()
                 for file_path, blk_list in (results or {}).items():
                     state = self.main.image_states.get(file_path)
                     if state is None:
@@ -494,18 +544,42 @@ class ManualWorkflowController:
                     if file_path == current_file:
                         self._set_current_blocks_from_page_state(
                             blk_list,
-                            current_page_unloaded=context["current_page_unloaded"],
+                            current_page_unloaded=context["current_page_unloaded"] and current_file == context["current_file"],
                         )
 
                 if results:
                     self.main.batch_report_ctrl.resolve_translated_pages(list(results))
                     self.main.mark_project_dirty()
 
+            def finish_selected_pages() -> None:
+                # Keep completed pages visible and saveable even if a later request fails or is cancelled.
+                on_translation_ready(results)
+                cancelled = bool(self.main.current_worker and self.main.current_worker.is_cancelled)
+                self.main._retranslation_active = False
+                self.main._batch_cancel_requested = False
+                self.main.translate_button.setEnabled(self.main.automatic_radio.isChecked())
+                self.main.cancel_button.setEnabled(self.main.automatic_radio.isChecked())
+                self.main.context_panel.clear_memory.setEnabled(True)
+                self.main.context_panel.rebuild_memory.setEnabled(True)
+                self.main.settings_page.ui.llms_page.clear_auto_story_memory.setEnabled(True)
+                if cancelled:
+                    progress("Retranslation cancelled: {completed}/{total} pages completed", completed=len(results), total=total)
+                elif failed:
+                    progress("Retranslation stopped after an error: {completed}/{total} pages completed", completed=len(results), total=total)
+                else:
+                    progress("Retranslation complete: {completed}/{total} pages ({skipped} without source text skipped)", completed=len(results), total=total, skipped=skipped)
+                finish_translation()
+
+            def translation_failed(error):
+                nonlocal failed
+                failed = True
+                self.main.default_error_handler(error)
+
             self.main.run_threaded(
                 translate_selected_pages,
-                on_translation_ready,
-                self.main.default_error_handler,
-                finish_translation,
+                None,
+                translation_failed,
+                finish_selected_pages,
             )
             return
 
@@ -538,6 +612,55 @@ class ManualWorkflowController:
                 self.main.default_error_handler,
                 finish_translation,
             )
+
+    def _update_saved_translation_layout(self, state, blocks, old_translations, render_settings=None):
+        """Replace the saved text objects too, so navigating to a page shows its new translation."""
+        from app.ui.canvas.text.text_item_properties import TextItemProperties
+        items = state.setdefault("viewer_state", {}).setdefault("text_items_state", [])
+        # An inserted page with OCR has no text objects yet. Give it its first layout.
+        new_page = not items and render_settings is not None
+        if new_page:
+            from PySide6.QtGui import QColor
+            from modules.rendering.emotion_fonts import font_for_block
+            rs = render_settings
+            language = get_language_code(state.get("target_lang", "Thai"))
+            for block in blocks:
+                if not is_renderable_translation(block.translation) or getattr(block, "xyxy", None) is None:
+                    continue
+                x, y, width, height = block.xywh
+                block.object_id = getattr(block, "object_id", "") or uuid4().hex
+                props = TextItemProperties(
+                    text=block.translation, font_family=font_for_block(block, rs.font_family),
+                    emotion=getattr(block, "emotion", "normal"),
+                    font_size=rs.max_font_size, text_color=QColor(rs.color),
+                    alignment=self.main.button_to_alignment[rs.alignment_id], line_spacing=float(rs.line_spacing),
+                    outline=rs.outline, outline_color=QColor(rs.outline_color) if rs.outline else None,
+                    outline_width=float(rs.outline_width), bold=rs.bold, italic=rs.italic, underline=rs.underline,
+                    direction=rs.direction, position=(x, y), rotation=block.angle, object_id=block.object_id,
+                    width=width, height=height, vertical=is_vertical_block(block, language),
+                )
+                items.append(props.to_dict())
+        rendered = [block for block, old in zip(blocks, old_translations) if is_renderable_translation(old)]
+        by_id = {getattr(block, "object_id", ""): block for block in blocks if getattr(block, "object_id", "")}
+        language = get_language_code(state.get("target_lang", "Thai"))
+        for index, item in enumerate(items):
+            block = by_id.get(item.get("object_id"))
+            if block is None and len(items) == len(rendered):
+                block = rendered[index]
+            if block is None:
+                continue
+            props = TextItemProperties.from_dict(item)
+            _, _, width, height = block.xywh
+            width = props.width or width
+            wrapped, size, rw, rh = pyside_word_wrap(
+                block.translation, props.font_family, width, max(height, props.height or 0),
+                props.line_spacing, props.outline_width, props.bold, props.italic, props.underline,
+                props.alignment, props.direction, props.font_size,
+                min(props.font_size, render_settings.min_font_size) if new_page else min(props.font_size, 8),
+                props.vertical, is_no_space_lang(language), language_code=language, return_metrics=True)
+            props.text, props.font_size, props.height = wrapped, size, rh
+            props.layout_overflow = rw + 2 * props.outline_width > width or rh + 2 * props.outline_width > height
+            item.update(props.to_dict())
 
     def _get_visible_text_items(self) -> list[TextBlockItem]:
         if not self.main.webtoon_mode:

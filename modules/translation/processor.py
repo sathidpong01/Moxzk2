@@ -63,6 +63,7 @@ class Translator:
             self.settings.ui.tr("Claude-4.6-Sonnet"): "Claude-4.6-Sonnet",
             self.settings.ui.tr("Claude-4.5-Haiku"): "Claude-4.5-Haiku",
             self.settings.ui.tr("Gemini-3.1-Flash-Lite"): "Gemini-3.1-Flash-Lite",
+            self.settings.ui.tr("Gemini-3.5-Flash-Lite"): "Gemini-3.5-Flash-Lite",
             self.settings.ui.tr("Gemini-2.5-Pro"): "Gemini-2.5-Pro",
             self.settings.ui.tr("Microsoft Translator"): "Microsoft Translator",
             self.settings.ui.tr("DeepL"): "DeepL",
@@ -96,13 +97,16 @@ class Translator:
             List of updated TextBlock objects with translations
         """
         translatable_blocks = []
+        empty_blocks = []
         for block in blk_list:
             if has_translatable_content(getattr(block, "text", "")):
                 translatable_blocks.append(block)
             else:
-                block.translation = ""
+                empty_blocks.append(block)
 
         if not translatable_blocks:
+            for block in empty_blocks:
+                block.translation = ""
             return blk_list
 
         if self.is_llm_engine:
@@ -118,4 +122,6 @@ class Translator:
             self.engine.translate(translatable_blocks)
             for block in translatable_blocks:
                 block.emotion = "normal"
+        for block in empty_blocks:
+            block.translation = ""
         return blk_list
