@@ -1,7 +1,7 @@
 from PySide6.QtWidgets import QGraphicsTextItem, QGraphicsItem, QGraphicsSimpleTextItem, \
      QApplication, QWidget, QStyleOptionGraphicsItem, QMenu
 from PySide6.QtGui import QFont, QCursor, QColor, \
-     QTextCharFormat, QTextBlockFormat, QTextCursor, QPainter
+     QTextCharFormat, QTextBlockFormat, QTextCursor, QPainter, QPen, QBrush
 from PySide6.QtCore import Qt, QRectF, Signal, QPointF
 import math, copy
 from dataclasses import dataclass
@@ -14,6 +14,9 @@ class TextBlockState:
     rect: tuple  
     rotation: float
     transform_origin: QPointF
+    object_id: str
+    font_size: float
+    html: str
 
     @classmethod
     def from_item(cls, item: QGraphicsTextItem):
@@ -22,7 +25,10 @@ class TextBlockState:
         return cls(
             rect=rect,
             rotation=item.rotation(),
-            transform_origin=item.transformOriginPoint()
+            transform_origin=item.transformOriginPoint(),
+            object_id=getattr(item, "object_id", ""),
+            font_size=item.font_size,
+            html=item.toHtml(),
         )
     
 class OutlineType(Enum):
@@ -86,6 +92,7 @@ class TextBlockItem(QGraphicsTextItem):
         self.resize_start = None
         self.editing_mode = False
         self.last_selection = None 
+        self._search_highlights = []
         self._drag_selecting = False
         self._drag_select_anchor = None
 
@@ -116,6 +123,12 @@ class TextBlockItem(QGraphicsTextItem):
     def setSelected(self, selected: bool):
         super().setSelected(selected)
         self.selected = bool(selected)
+
+    def set_search_highlights(self, spans: list[tuple[int, int]]):
+        if self._search_highlights == spans:
+            return
+        self._search_highlights = spans
+        self.update()
 
     def set_vertical(self, vertical: bool):
         doc = self.document()
@@ -196,10 +209,11 @@ class TextBlockItem(QGraphicsTextItem):
     def set_text(self, text, width):
         if self.is_html(text):
             self.setHtml(text)
-            self.setTextWidth(width)
             self.set_outline(self.outline_color, self.outline_width)
         else:
             self.set_plain_text(text)
+        if width is not None:
+            self.setTextWidth(width)
 
     def set_plain_text(self, text):
         self.setPlainText(text)
@@ -453,6 +467,24 @@ class TextBlockItem(QGraphicsTextItem):
 
         # Draw the normal text on top
         super().paint(painter, option, widget)
+        if self._search_highlights:
+            # Draw a temporary document so search never changes saved rich text or undo history.
+            doc = self._clone_outline_document()
+            cursor = QTextCursor(doc)
+            cursor.select(QTextCursor.Document)
+            fmt = QTextCharFormat()
+            fmt.setForeground(QColor(0, 0, 0, 0))
+            fmt.setBackground(QBrush(Qt.NoBrush))
+            fmt.setTextOutline(QPen(Qt.NoPen))
+            cursor.mergeCharFormat(fmt)
+            text = self.toPlainText()
+            fmt.setBackground(QColor("#ffd166"))
+            fmt.setForeground(QColor("#181818"))
+            for start, end in self._search_highlights:
+                cursor.setPosition(len(text[:start].encode("utf-16-le")) // 2)
+                cursor.setPosition(len(text[:end].encode("utf-16-le")) // 2, QTextCursor.KeepAnchor)
+                cursor.mergeCharFormat(fmt)
+            doc.drawContents(painter)
 
     def _clone_outline_document(self):
         source = self.document()
@@ -639,6 +671,7 @@ class TextBlockItem(QGraphicsTextItem):
         self.clearFocus()
 
     def _on_text_changed(self):
+        self.set_search_highlights([])
         if self.editing_mode and self.layout_overflow:
             self.set_layout_overflow(False)
         new_text = self.toPlainText()

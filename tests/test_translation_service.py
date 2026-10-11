@@ -45,6 +45,7 @@ class TestTranslationConfig(unittest.TestCase):
         mock_settings.ui.uppercase_checkbox.isChecked.return_value = True
         mock_settings.get_llm_settings.return_value = {
             "extra_context": "Test context",
+            "general_translation_rules": "Natural Thai",
             "project_glossary": "hero -> ผู้กล้า",
             "auto_story_memory_enabled": True,
         }
@@ -56,6 +57,7 @@ class TestTranslationConfig(unittest.TestCase):
         self.assertEqual(cfg.target_lang, "Thai")
         self.assertTrue(cfg.uppercase)
         self.assertEqual(cfg.extra_context, "Test context")
+        self.assertEqual(cfg.general_translation_rules, "Natural Thai")
         self.assertEqual(cfg.project_glossary, "hero -> ผู้กล้า")
         self.assertTrue(cfg.auto_story_memory_enabled)
         self.assertEqual(cfg.model, "qwen2.5:7b")
@@ -78,6 +80,7 @@ class TestTranslationService(unittest.TestCase):
             project_glossary="hero -> ผู้กล้า",
             project_memory="User story notes.",
             extra_context="Be vivid.",
+            general_translation_rules="Natural Thai",
         )
         blocks = [TextBlock([0, 0, 10, 10], text="The Hero fights the monster.")]
 
@@ -95,6 +98,9 @@ class TestTranslationService(unittest.TestCase):
         self.assertIn("ผู้กล้า", context)
         self.assertIn("User story notes", context)
         self.assertIn("Be vivid.", context)
+        self.assertIn("General translation preferences", context)
+        self.assertIn("Natural Thai", context)
+        self.assertIn("later relationships do not apply to earlier scenes", context)
 
     def test_translate_blocks_with_mock_engine_and_caching(self):
         mock_engine = MagicMock()

@@ -54,6 +54,18 @@ class GeminiTranslationTests(unittest.TestCase):
         self.assertIn("input=120 output=10 thinking=20 total=150", "\n".join(logs.output))
         self.assertNotIn("source dialogue", str(logs.output))
 
+    def test_correction_guideline_is_text_only_even_when_translation_uses_images(self):
+        engine = self.engine()
+        engine.img_as_llm_input = True
+        with patch("modules.translation.llm.gemini.requests.post", return_value=response(
+            completed('{"kind":"note","text":"A speaks politely only to the boss."}')
+        )) as post:
+            self.assertEqual(engine.suggest_correction_rule("Hello", "ดี", "สวัสดีครับ", "A speaks to the boss")[0], "note")
+        parts = post.call_args.kwargs["json"]["contents"][0]["parts"]
+        self.assertFalse(any("inline_data" in part for part in parts))
+        self.assertIn("corrected_translation", parts[0]["text"])
+        self.assertTrue(engine.img_as_llm_input)
+
     def test_preserves_old_model_settings_and_lite_minimal(self):
         for model, level in (("Gemini-3.1-Flash-Lite", "minimal"), ("Gemini-3.5-Flash-Lite", "minimal"), ("Gemini-2.5-Pro", None)):
             with self.subTest(model=model), patch("modules.translation.llm.gemini.requests.post", return_value=response(completed())) as post:

@@ -9,7 +9,7 @@ from modules.utils.textblock import TextBlock
 from modules.utils.translator_utils import set_upper_case
 from modules.translation.config import TranslationConfig, TranslationRequest, TranslationResult
 from modules.translation.factory import TranslationFactory
-from modules.translation.project_context import matching_glossary, parse_glossary
+from modules.translation.project_context import matching_glossary, parse_glossary, user_translation_context
 from modules.translation.story_context import build_story_continuity_context
 from modules.translation.story_memory import translated_page_lines, _summarize
 from pipeline.cache_manager import CacheManager
@@ -105,10 +105,9 @@ class TranslationService:
             parts.append(story)
         if terms:
             parts.append(terms)
-        if user_memory:
-            parts.append("User story notes (preferred over automatic memory; do not translate them):\n" + user_memory)
-        if manual:
-            parts.append("User translation rules (highest priority):\n" + manual)
+        user_context = user_translation_context(config.general_translation_rules, user_memory, manual)
+        if user_context:
+            parts.append(user_context)
 
         return "\n\n".join(parts)
 

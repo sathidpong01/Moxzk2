@@ -75,6 +75,22 @@ class ProjectContextTests(unittest.TestCase):
             "",
         )
 
+    def test_general_preferences_and_scoped_story_rules_are_separate(self):
+        settings = {"general_translation_rules": "Use concise natural Thai.",
+                    "extra_context": "A calls B นาย only when they are alone.",
+                    "project_memory": "A and B are friends only in the first chapter."}
+        main = SimpleNamespace(settings_page=SimpleNamespace(get_llm_settings=lambda: settings),
+                               image_files=[], image_states={}, auto_story_memory="")
+        context = build_request_context(main, "", [SimpleNamespace(text="Hello")])
+        self.assertIn("General translation preferences", context)
+        self.assertIn(settings["general_translation_rules"], context)
+        self.assertLess(context.index(settings["general_translation_rules"]), context.index(settings["extra_context"]))
+        self.assertIn("stated speaker, listener, situation", context)
+        self.assertEqual(
+            build_request_context(main, "", [SimpleNamespace(text="Hi")], is_llm=False),
+            "",
+        )
+
     def test_auto_memory_updates_once_after_successful_page(self):
         values = []
         failures = []

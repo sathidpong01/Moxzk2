@@ -31,6 +31,7 @@ from app.controllers.image import ImageStateController
 from app.controllers.rect_item import RectItemController
 from app.controllers.projects import ProjectController
 from app.controllers.text import TextController
+from app.controllers.translation_rules import TranslationRuleController
 from app.controllers.webtoons import WebtoonController
 from app.controllers.search_replace import SearchReplaceController
 from app.controllers.layers import TextLayersController
@@ -128,6 +129,7 @@ class Moxzk(MoxzkUI):
         self.rect_item_ctrl = RectItemController(self)
         self.project_ctrl = ProjectController(self)
         self.text_ctrl = TextController(self)
+        self.translation_rule_ctrl = TranslationRuleController(self)
         self.webtoon_ctrl = WebtoonController(self)
         self.search_ctrl = SearchReplaceController(self)
         self.layers_ctrl = TextLayersController(self)
@@ -191,6 +193,7 @@ class Moxzk(MoxzkUI):
         self.story_memory_progress.connect(self.context_panel.story_memory_status.setText)
         project_llms.project_glossary.textChanged.connect(self.mark_project_dirty)
         project_llms.project_memory.textChanged.connect(self.mark_project_dirty)
+        project_llms.extra_context.textChanged.connect(self.mark_project_dirty)
         project_llms.auto_story_memory.textChanged.connect(self._on_auto_story_memory_edited)
         project_llms.auto_story_memory_enabled.toggled.connect(self.mark_project_dirty)
         project_llms.clear_auto_story_memory.clicked.connect(self.clear_story_memory)
@@ -1068,6 +1071,9 @@ class Moxzk(MoxzkUI):
         self.retranslate_current_page_action.setEnabled(has_translation and not busy)
         self.retranslate_all_pages_action.setEnabled(has_story_text and not busy)
         self.retranslate_page_button.setEnabled((has_translation or has_story_text) and not busy)
+        rule_controller = getattr(self, "translation_rule_ctrl", None)
+        if rule_controller is not None:
+            rule_controller.refresh()
 
     def _get_visible_text_items(self):
         return self.manual_workflow_ctrl._get_visible_text_items()

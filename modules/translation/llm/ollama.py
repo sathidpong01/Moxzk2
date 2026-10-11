@@ -180,6 +180,29 @@ class OllamaTranslation(BaseLLMTranslation):
         message = response.get("message", {}) if isinstance(response, dict) else response.message
         return (message.get("content", "") if isinstance(message, dict) else message.content).strip()
 
+    def suggest_correction_rule(self, source: str, before: str, after: str, context: str) -> tuple[str, str]:
+        from ..correction_rules import correction_prompt, decode_suggestion
+        schema = {
+            "type": "object", "properties": {
+                "kind": {"type": "string", "enum": ["note", "glossary"]},
+                "text": {"type": "string"},
+            }, "required": ["kind", "text"], "additionalProperties": False,
+        }
+        try:
+            response = self.client.chat(
+                model=self.model,
+                messages=[{"role": "user", "content": correction_prompt(source, before, after, context, self.target_lang)}],
+                format=schema, stream=False, think=False,
+                options={"temperature": 0.2, "num_ctx": self.config.num_ctx,
+                         "num_predict": min(self.config.num_predict, 700)},
+                keep_alive=self.config.keep_alive,
+            )
+        except Exception as exc:
+            raise map_error(exc) from exc
+        message = response.get("message", {}) if isinstance(response, dict) else response.message
+        content = message.get("content", "") if isinstance(message, dict) else message.content
+        return decode_suggestion(content)
+
     def _perform_translation(self, user_prompt: str, system_prompt: str, image: np.ndarray, *, detail_image=None) -> str:
         # The prompt contains the source JSON produced by get_raw_text(). Building
         # the schema from those stable keys preserves the existing TextBlock contract.

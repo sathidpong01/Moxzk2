@@ -1489,6 +1489,7 @@ class ProjectController:
         return res
     
     def load_state_to_ui(self, saved_ctx: str):
+        self.main.text_ctrl._correction_baselines.clear()
         self.main.settings_page.ui.extra_context.setPlainText(saved_ctx)
         page = self.main.settings_page.ui.llms_page
         page.project_glossary.setPlainText(getattr(self.main, "_loaded_project_glossary", ""))

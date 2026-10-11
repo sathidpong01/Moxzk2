@@ -16,6 +16,7 @@ class TranslationContextPanelTests(unittest.TestCase):
 
     def setUp(self):
         self.settings = SimpleNamespace(
+            extra_context=QtWidgets.QPlainTextEdit(),
             project_glossary=QtWidgets.QPlainTextEdit(),
             project_memory=QtWidgets.QPlainTextEdit(),
             auto_story_memory=QtWidgets.QPlainTextEdit(),
@@ -28,6 +29,8 @@ class TranslationContextPanelTests(unittest.TestCase):
         self.panel = TranslationContextPanel(self.settings)
 
     def test_edits_sync_both_ways(self):
+        self.panel.story_rules.setPlainText("A calls B นาย only in private")
+        self.assertEqual(self.settings.extra_context.toPlainText(), "A calls B นาย only in private")
         self.panel.glossary.setPlainText("Sakura -> ซากุระ")
         self.panel.story_notes.setPlainText("Sakura is the protagonist")
         self.panel.auto_memory.setPlainText("Met her brother")

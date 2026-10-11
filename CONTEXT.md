@@ -39,6 +39,21 @@ _Avoid_: StateStore, DatabaseManager, ProjFileWriter
 The cumulative narrative summary generated across translated pages to preserve context and character voice across a project.
 _Avoid_: AutoStoryMemory, LLMMemory
 
+**General translation preferences**:
+Optional user instructions shared across stories and stored in application settings.
+The built-in default translation instructions apply when these are empty.
+
+**Story notes**:
+User-maintained project context describing characters, speaker/listener voice,
+situations and story periods, with uncertainty stated explicitly. Notes apply
+only within their stated scope and take precedence over automatic memory.
+
+**Rules for this story**:
+Project-specific translation instructions stored in the existing `llm_extra_context`
+field. They override general preferences and are cleared when starting a new project.
+A reviewed correction guideline is saved as a story note or glossary entry only
+after the user accepts it; it does not change existing translations automatically.
+
 **PipelineEngine**:
 The headless vision and translation engine coordinating text detection, OCR, and language translation. Inpainting is handled by the batch processors; requesting it from PipelineEngine returns an unsupported-stage result.
 _Avoid_: MoxzkPipeline, BatchHandler, PipelineController

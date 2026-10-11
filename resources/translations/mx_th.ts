@@ -1377,6 +1377,10 @@ This folder is separate from Auto-Recover snapshots.</source>
             <source>{0} results in {1} image(s)</source>
             <translation>พบ {0} ผลลัพธ์ในรูปภาพ {1} รูป</translation>
         </message>
+        <message>
+            <source>Result {0} of {1}</source>
+            <translation>ผลลัพธ์ที่ {0} จาก {1}</translation>
+        </message>
     </context>
     <context>
         <name>SearchableMenuBase</name>
@@ -3273,5 +3277,71 @@ It may have been moved, renamed, or deleted.
         <name>SaturationValuePicker</name>
         <message><source>Saturation and brightness</source><translation>ความอิ่มตัวและความสว่าง</translation></message>
         <message><source>Drag to choose a color; arrow keys adjust it.</source><translation>ลากเพื่อเลือกสี หรือใช้ปุ่มลูกศรปรับสี</translation></message>
+    </context>
+    <context>
+        <name>LlmsPage</name>
+        <message><source>General translation preferences (all stories):</source><translation>แนวทางการแปลทั่วไป (ทุกเรื่อง):</translation></message>
+        <message><source>Optional. Default translation instructions already apply. Add preferences shared by all stories, e.g. concise natural Thai. Put character details in Story notes.</source><translation>เว้นว่างได้ ระบบใช้คำสั่งแปลเริ่มต้นอยู่แล้ว เพิ่มความชอบที่ใช้ทุกเรื่อง เช่น ภาษาไทยกระชับเป็นธรรมชาติ ส่วนข้อมูลตัวละครใส่ในโน้ตเนื้อเรื่อง</translation></message>
+        <message><source>Additional translation rules for this story only. Cleared for a new project.</source><translation>กฎการแปลเพิ่มเติมสำหรับเรื่องนี้เท่านั้น ล้างเมื่อเริ่มโปรเจกต์ใหม่</translation></message>
+        <message><source>Rules for this story</source><translation>กฎสำหรับเรื่องนี้</translation></message>
+        <message><source>Confirmed: A uses ฉัน–นาย with B in private, but polite speech with the boss.
+Period: A and B are only friends in chapter 1.
+Uncertain: the current speaker may be A. Label guesses explicitly.</source><translation>ยืนยันแล้ว: A ใช้ ฉัน–นาย กับ B เมื่อคุยส่วนตัว แต่พูดสุภาพกับหัวหน้า
+ช่วงเรื่อง: A และ B ยังเป็นเพื่อนกันในบทที่ 1
+ยังไม่แน่ใจ: ผู้พูดตอนนี้อาจเป็น A ระบุข้อสันนิษฐานให้ชัดเจน</translation></message>
+    </context>
+    <context>
+        <name>TranslationContextPanel</name>
+        <message><source>Additional translation rules for this story only.</source><translation>กฎการแปลเพิ่มเติมสำหรับเรื่องนี้เท่านั้น</translation></message>
+        <message><source>Rules for this story</source><translation>กฎสำหรับเรื่องนี้</translation></message>
+        <message><source>Confirmed: A uses ฉัน–นาย with B in private, but polite speech with the boss.
+Period: A and B are only friends in chapter 1.
+Uncertain: the speaker may be A. Label guesses explicitly.</source><translation>ยืนยันแล้ว: A ใช้ ฉัน–นาย กับ B เมื่อคุยส่วนตัว แต่พูดสุภาพกับหัวหน้า
+ช่วงเรื่อง: A และ B ยังเป็นเพื่อนกันในบทที่ 1
+ยังไม่แน่ใจ: ผู้พูดอาจเป็น A ระบุข้อสันนิษฐานให้ชัดเจน</translation></message>
+        <message><source>Remember this correction for this story</source><translation>จำข้อแก้นี้สำหรับเรื่องนี้</translation></message>
+        <message><source>Project translation context</source><translation>บริบทการแปลของโปรเจกต์</translation></message>
+        <message><source>Story notes</source><translation>โน้ตเนื้อเรื่อง</translation></message>
+        <message><source>Glossary</source><translation>อภิธานศัพท์</translation></message>
+        <message><source>Select a corrected text object. The selected AI model suggests a note or glossary entry for you to review before saving. Online models use API quota only when you click.</source><translation>เลือกกล่องข้อความที่แก้คำแปลแล้ว โมเดล AI ที่เลือกจะเสนอโน้ตหรือคำศัพท์ให้ตรวจสอบก่อนบันทึก โมเดลออนไลน์ใช้โควต้า API เฉพาะเมื่อกดปุ่มนี้</translation></message>
+    </context>
+    <context>
+        <name>TranslationRuleDialog</name>
+        <message><source>Enter one story note or glossary entry (at most 1000 characters).</source><translation>กรอกโน้ตหรือคำศัพท์หนึ่งรายการ ไม่เกิน 1,000 ตัวอักษร</translation></message>
+        <message><source>Enter exactly one glossary entry: source -&gt; translation # optional note.</source><translation>กรอกคำศัพท์หนึ่งรายการในรูปแบบ: ต้นฉบับ -&gt; คำแปล # โน้ต (ไม่จำเป็น)</translation></message>
+        <message><source>Remember correction for this story</source><translation>จำข้อแก้สำหรับเรื่องนี้</translation></message>
+        <message><source>Source:
+{source}
+
+Previous translation:
+{before}
+
+Your correction:
+{after}</source><translation>ต้นฉบับ:
+{source}
+
+คำแปลก่อนแก้:
+{before}
+
+คำแปลที่คุณแก้:
+{after}</translation></message>
+        <message><source>Check who is speaking to whom and when this applies. Keep unknown details uncertain. Only the reviewed guideline is saved; translations and general preferences stay as they are.</source><translation>ตรวจว่าใครพูดกับใครและใช้ในช่วงใด ข้อมูลที่ยังไม่แน่ใจให้ระบุไว้ บันทึกเฉพาะแนวทางที่ตรวจแล้ว โดยคงคำแปลและแนวทางทั่วไปไว้</translation></message>
+        <message><source>Story notes</source><translation>โน้ตเนื้อเรื่อง</translation></message>
+        <message><source>Glossary</source><translation>อภิธานศัพท์</translation></message>
+    </context>
+    <context>
+        <name>TranslationRuleController</name>
+        <message><source>Enter one story note or glossary entry (at most 1000 characters).</source><translation>กรอกโน้ตหรือคำศัพท์หนึ่งรายการ ไม่เกิน 1,000 ตัวอักษร</translation></message>
+        <message><source>Enter exactly one glossary entry: source -&gt; translation # optional note.</source><translation>กรอกคำศัพท์หนึ่งรายการในรูปแบบ: ต้นฉบับ -&gt; คำแปล # โน้ต (ไม่จำเป็น)</translation></message>
+        <message><source>The AI response did not contain a valid correction guideline.</source><translation>คำตอบจาก AI ไม่มีแนวทางข้อแก้ในรูปแบบที่ถูกต้อง</translation></message>
+        <message><source>Select a text object whose translation you corrected first.</source><translation>เลือกกล่องข้อความที่แก้คำแปลแล้วก่อน</translation></message>
+        <message><source>Select an AI translator to suggest a correction guideline.</source><translation>เลือกตัวแปล AI เพื่อเสนอแนวทางจากข้อแก้</translation></message>
+        <message><source>Selection or project changed. Select the corrected text and try again.</source><translation>เปลี่ยนข้อความที่เลือกหรือโปรเจกต์แล้ว เลือกข้อความที่แก้และลองใหม่</translation></message>
+        <message><source>Suggestion cancelled. Nothing was saved.</source><translation>ยกเลิกคำแนะนำแล้ว ยังไม่ได้บันทึกข้อมูล</translation></message>
+        <message><source>Selection or project changed. Nothing was saved.</source><translation>เปลี่ยนข้อความที่เลือกหรือโปรเจกต์แล้ว ยังไม่ได้บันทึกข้อมูล</translation></message>
+        <message><source>This guideline is already saved.</source><translation>บันทึกแนวทางนี้ไว้แล้ว</translation></message>
+        <message><source>Saved for this story. It will be used on the next translation.</source><translation>บันทึกสำหรับเรื่องนี้แล้ว จะใช้ในการแปลครั้งถัดไป</translation></message>
+        <message><source>Could not suggest a guideline: {error}</source><translation>เสนอแนวทางไม่สำเร็จ: {error}</translation></message>
+        <message><source>Suggesting a guideline with the selected AI model...</source><translation>กำลังใช้โมเดล AI ที่เลือกเสนอแนวทาง...</translation></message>
     </context>
 </TS>

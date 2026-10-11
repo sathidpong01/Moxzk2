@@ -53,6 +53,28 @@ class ThaiQtTranslationTests(unittest.TestCase):
             "กำลังทดสอบ Gemini-3.5-Flash-Lite…",
         )
 
+    def test_correction_rule_controls_use_thai(self):
+        load_translation(self.app, "ภาษาไทย")
+        self.assertEqual(
+            QCoreApplication.translate("TranslationContextPanel", "Remember this correction for this story"),
+            "จำข้อแก้นี้สำหรับเรื่องนี้",
+        )
+        self.assertEqual(
+            QCoreApplication.translate("TranslationRuleDialog", "Story notes"),
+            "โน้ตเนื้อเรื่อง",
+        )
+        self.assertEqual(
+            QCoreApplication.translate("LlmsPage", "General translation preferences (all stories):"),
+            "แนวทางการแปลทั่วไป (ทุกเรื่อง):",
+        )
+
+    def test_search_result_position_uses_thai(self):
+        load_translation(self.app, "ภาษาไทย")
+        self.assertEqual(
+            QCoreApplication.translate("SearchReplacePanel", "Result {0} of {1}").format(2, 90),
+            "ผลลัพธ์ที่ 2 จาก 90",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

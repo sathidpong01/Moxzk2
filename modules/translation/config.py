@@ -33,6 +33,7 @@ class TranslationConfig:
     max_tokens: int = 5000
     image_input_enabled: bool = False
     extra_context: str = ""
+    general_translation_rules: str = ""
     project_glossary: str = ""
     project_memory: str = ""
     auto_story_memory_enabled: bool = False
@@ -51,6 +52,7 @@ class TranslationConfig:
         """Duck-typed provider of LLM settings dict for legacy engines."""
         return {
             "extra_context": self.extra_context,
+            "general_translation_rules": self.general_translation_rules,
             "project_glossary": self.project_glossary,
             "project_memory": self.project_memory,
             "auto_story_memory_enabled": self.auto_story_memory_enabled,
@@ -145,6 +147,7 @@ class TranslationConfig:
             model=model,
             image_input_enabled=bool(llm_settings.get("image_input_enabled", False)),
             extra_context=str(llm_settings.get("extra_context", "")),
+            general_translation_rules=str(llm_settings.get("general_translation_rules", "")),
             project_glossary=str(llm_settings.get("project_glossary", "")),
             project_memory=str(llm_settings.get("project_memory", "")),
             auto_story_memory_enabled=bool(llm_settings.get("auto_story_memory_enabled", False)),

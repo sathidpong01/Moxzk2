@@ -146,7 +146,7 @@ class RetranslationTests(unittest.TestCase):
 
     def test_retranslation_can_be_undone_and_redone(self):
         block = SimpleNamespace(translation="คำแปลใหม่")
-        workflow = SimpleNamespace(update_translated_text_items=lambda _single: None)
+        workflow = SimpleNamespace(update_translated_text_items=lambda _single, **_kwargs: None)
         main = SimpleNamespace(
             tr=lambda text: text,
             manual_workflow_ctrl=workflow,

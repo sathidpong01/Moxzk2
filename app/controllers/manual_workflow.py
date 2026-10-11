@@ -7,7 +7,7 @@ from uuid import uuid4
 from PySide6 import QtCore
 
 from app.ui.commands.box import ReplaceDetectedBlocksCommand
-from app.ui.commands.translation import RetranslateBlocksCommand
+from app.ui.commands.translation import RetranslateBlocksCommand, RetranslatePageCommand
 from pipeline.engine import PageTask, PipelineConfig, PipelineStage
 
 from modules.ocr.processor import OCRProcessor
@@ -385,9 +385,10 @@ class ManualWorkflowController:
         if current_page_only:
             current_file = self._current_file_path()
             selected_paths = [current_file] if current_file else []
+        multi_page = (len(selected_paths) > 1 or page_paths is not None) and not single_block
         translations_before = (
             [(block, getattr(block, "translation", "")) for block in self.main.blk_list]
-            if force_retranslate
+            if force_retranslate and not multi_page
             else []
         )
 
@@ -407,7 +408,7 @@ class ManualWorkflowController:
                 self.main.rect_item_ctrl.handle_rectangle_selection(
                     selected_rect.mapRectToScene(selected_rect.rect())
                 )
-        if (len(selected_paths) > 1 or page_paths is not None) and not single_block:
+        if multi_page:
             context = self._prepare_multi_page_context(selected_paths)
             has_any_text = False
             for file_path in selected_paths:
@@ -459,6 +460,7 @@ class ManualWorkflowController:
             self.main.story_memory_progress.emit(self.main.tr(memory_message))
 
             results: dict[str, list[TextBlock]] = {}
+            page_changes = {}
             ordered_paths = [path for path in self.main.image_files if path in selected_paths
                              and is_there_text(self.main.image_states.get(path, {}).get("blk_list", []))]
             failed = False
@@ -479,6 +481,7 @@ class ManualWorkflowController:
                         break
                     state = self.main.image_states.get(file_path, {})
                     blk_list = state.get("blk_list", [])
+                    before = RetranslatePageCommand.snapshot(state) if force_retranslate else None
                     old_translations = [getattr(block, "translation", "") for block in blk_list]
                     if not blk_list:
                         continue
@@ -526,6 +529,8 @@ class ManualWorkflowController:
                     set_upper_case(blk_list, upper_case)
                     results[file_path] = blk_list
                     self._update_saved_translation_layout(state, blk_list, old_translations, render_settings)
+                    if before is not None:
+                        page_changes[file_path] = (before, RetranslatePageCommand.snapshot(state))
                     self.main.render_state_ready.emit(file_path)
                     last_translator, last_path = translator, file_path
                     progress("Translated {completed}/{total} pages; checking story memory...", completed=len(results), total=total)
@@ -554,6 +559,10 @@ class ManualWorkflowController:
             def finish_selected_pages() -> None:
                 # Keep completed pages visible and saveable even if a later request fails or is cancelled.
                 on_translation_ready(results)
+                for path, (before, after) in page_changes.items():
+                    stack = self.main.undo_stacks.get(path)
+                    if stack is not None:
+                        stack.push(RetranslatePageCommand(self.main, path, before, after))
                 cancelled = bool(self.main.current_worker and self.main.current_worker.is_cancelled)
                 self.main._retranslation_active = False
                 self.main._batch_cancel_requested = False
@@ -652,13 +661,16 @@ class ManualWorkflowController:
             props = TextItemProperties.from_dict(item)
             _, _, width, height = block.xywh
             width = props.width or width
+            height = max(height, props.height or 0) if new_page else props.height or height
             wrapped, size, rw, rh = pyside_word_wrap(
-                block.translation, props.font_family, width, max(height, props.height or 0),
+                block.translation, props.font_family, width, height,
                 props.line_spacing, props.outline_width, props.bold, props.italic, props.underline,
                 props.alignment, props.direction, props.font_size,
-                min(props.font_size, render_settings.min_font_size) if new_page else min(props.font_size, 8),
+                min(props.font_size, render_settings.min_font_size) if new_page else props.font_size,
                 props.vertical, is_no_space_lang(language), language_code=language, return_metrics=True)
-            props.text, props.font_size, props.height = wrapped, size, rh
+            props.text = wrapped
+            if new_page:
+                props.font_size, props.height = size, rh
             props.layout_overflow = rw + 2 * props.outline_width > width or rh + 2 * props.outline_width > height
             item.update(props.to_dict())
 
@@ -669,16 +681,32 @@ class ManualWorkflowController:
             self.main.image_viewer.text_items, self.main.image_viewer.webtoon_manager
         )
 
-    def update_translated_text_items(self, single_blk: bool) -> None:
-        from modules.rendering.emotion_fonts import font_for_block
-
+    def update_translated_text_items(self, single_blk: bool, *, restoring: bool = False) -> None:
         def set_new_text(
             text_item: TextBlockItem, 
-            wrapped: str, 
-            font_size: int
+            wrap_result: tuple,
+            width: float,
+            height: float,
         ) -> None:
-            text_item.set_plain_text(wrapped)
-            text_item.set_font_size(font_size)
+            wrapped, _, rendered_width, rendered_height = wrap_result
+            origin = text_item.transformOriginPoint()
+            controller = self.main.text_ctrl
+            suspended = controller._suspend_text_command
+            controller._suspend_text_command = True
+            try:
+                text_item.set_plain_text(wrapped)
+            finally:
+                controller._suspend_text_command = suspended
+            controller._last_item_text[text_item] = text_item.toPlainText()
+            controller._last_item_html[text_item] = text_item.toHtml()
+            controller._refresh_correction_action()
+            text_item.setTextWidth(width)
+            # Vertical layout changes its rotation origin when the document grows.
+            text_item.setTransformOriginPoint(origin)
+            text_item.set_layout_overflow(
+                rendered_width + 2 * text_item.outline_width > width
+                or rendered_height + 2 * text_item.outline_width > height
+            )
 
         text_items_to_process = self._get_visible_text_items()
         if not text_items_to_process:
@@ -698,18 +726,13 @@ class ManualWorkflowController:
                 if not (blk and blk.translation):
                     continue
 
-                if not getattr(text_item, "font_manual", False):
-                    chosen_font = font_for_block(blk, rs.font_family)
-                    text_item.set_font(chosen_font, text_item.font_size)
-                    text_item.font_family = chosen_font
-                    text_item.emotion = getattr(blk, "emotion", "normal")
-
-                vertical = is_vertical_block(blk, trg_lng_cd)
+                bounds = text_item.boundingRect()
+                width, height = bounds.width(), bounds.height()
                 wrap_args = (
                     blk.translation,
                     text_item.font_family,
-                    blk.xyxy[2] - blk.xyxy[0],
-                    blk.xyxy[3] - blk.xyxy[1],
+                    width,
+                    height,
                     float(text_item.line_spacing),
                     float(text_item.outline_width),
                     text_item.bold,
@@ -717,31 +740,39 @@ class ManualWorkflowController:
                     text_item.underline,
                     text_item.alignment,
                     text_item.direction,
-                    rs.max_font_size,
-                    rs.min_font_size,
-                    vertical,
+                    text_item.font_size,
+                    text_item.font_size,
+                    text_item.vertical,
                     is_no_space_lang(trg_lng_cd),
                     trg_lng_cd,
+                    True,
                 )
 
-                self.main.run_threaded(
-                    pyside_word_wrap,
-                    lambda wrap_res, ti=text_item: set_new_text(
-                        ti, wrap_res[0], wrap_res[1]
-                    ),
-                    self.main.default_error_handler,
-                    None,
-                    *wrap_args,
-                )
+                if restoring:
+                    set_new_text(text_item, pyside_word_wrap(*wrap_args), width, height)
+                else:
+                    self.main.run_threaded(
+                        pyside_word_wrap,
+                        lambda wrap_res, ti=text_item, w=width, h=height: set_new_text(
+                            ti, wrap_res, w, h
+                        ),
+                        self.main.default_error_handler,
+                        None,
+                        *wrap_args,
+                    )
 
-            self.main.run_finish_only(finished_callback=self.main.on_manual_finished)
+            if not restoring:
+                self.main.run_finish_only(finished_callback=self.main.on_manual_finished)
 
-        self.main.run_threaded(
-            lambda: set_upper_case(self.main.blk_list, upper),
-            None,
-            self.main.default_error_handler,
-            on_format_finished,
-        )
+        if restoring:
+            on_format_finished()
+        else:
+            self.main.run_threaded(
+                lambda: set_upper_case(self.main.blk_list, upper),
+                None,
+                self.main.default_error_handler,
+                on_format_finished,
+            )
 
     def _resolve_current_page_if_translated(self) -> None:
         """Remove a fully translated manual page from the batch report."""

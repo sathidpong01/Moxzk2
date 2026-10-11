@@ -217,6 +217,7 @@ class SettingsPage(QtWidgets.QWidget):
         ollama.pop("api_key", None)
         return {
             'extra_context': self.ui.extra_context.toPlainText(),
+            'general_translation_rules': self.ui.llms_page.general_translation_rules.toPlainText(),
             'project_glossary': self.ui.llms_page.project_glossary.toPlainText(),
             'project_memory': self.ui.llms_page.project_memory.toPlainText(),
             'auto_story_memory_enabled': self.ui.llms_page.auto_story_memory_enabled.isChecked(),
@@ -303,7 +304,7 @@ class SettingsPage(QtWidgets.QWidget):
     
     def get_all_settings(self):
         llm_settings = self.get_llm_settings()
-        for key in ('project_glossary', 'project_memory', 'auto_story_memory_enabled'):
+        for key in ('extra_context', 'project_glossary', 'project_memory', 'auto_story_memory_enabled'):
             llm_settings.pop(key, None)
         return {
             'language': self.get_language(),
@@ -515,6 +516,8 @@ class SettingsPage(QtWidgets.QWidget):
 
         # Load LLM settings
         settings.beginGroup('llm')
+        self.ui.llms_page.general_translation_rules.setPlainText(settings.value('general_translation_rules', ''))
+        # Preserve the old preference as a legacy project draft, never as a general rule.
         self.ui.extra_context.setPlainText(settings.value('extra_context', ''))
         self.ui.image_checkbox.setChecked(settings.value('image_input_enabled', False, type=bool))
         self.ui.llms_page.continuity_enabled.setChecked(

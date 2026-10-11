@@ -103,6 +103,7 @@ class TextController:
         self._suspend_text_command = False
         self._is_updating_from_edit = False
         self._render_macro_stack = None
+        self._correction_baselines = {}
         self.main.settings_page.ui.text_rendering_page.emotion_fonts_checkbox.toggled.connect(
             self._update_font_auto_button
         )
@@ -163,12 +164,36 @@ class TextController:
         if self.main.curr_tblock is not None:
             self.main.translate_image(True, True)
 
+    def selected_correction(self):
+        item = self.main.curr_tblock_item
+        if item is None or item not in self.main.image_viewer.text_items:
+            return None
+        block = self._find_text_block_for_item(item)
+        if block is None or not str(block.text or "").strip():
+            return None
+        before = getattr(block, "story_generated_translation", None)
+        if before is None:
+            baseline = getattr(self, "_correction_baselines", {}).get(item.object_id)
+            if baseline is None or baseline[0] != str(block.text):
+                return None
+            before = baseline[1]
+        after = item.toPlainText()
+        if not str(before).strip() or not after.strip() or "".join(str(before).split()) == "".join(after.split()):
+            return None
+        return item.object_id, str(block.text), str(before), after
+
+    def _refresh_correction_action(self):
+        controller = getattr(self.main, "translation_rule_ctrl", None)
+        if controller is not None:
+            controller.refresh()
+
     def clear_text_edits(self):
         self.main.curr_tblock = None
         self.main.curr_tblock_item = None
         self.main.rotation_spinbox.setEnabled(False)
         self.main.s_text_edit.clear()
         self.main.t_text_edit.clear()
+        self._refresh_correction_action()
 
     def on_blk_rendered(self, text: str, font_size: int, blk: TextBlock, image_path: str):
         if not self.main.webtoon_mode:
@@ -265,6 +290,7 @@ class TextController:
 
         self.set_values_for_blk_item(text_item)
         self._update_font_auto_button()
+        self._refresh_correction_action()
 
     def on_text_item_deselected(self):
         self._commit_pending_text_command()
@@ -511,6 +537,14 @@ class TextController:
                 'blk': blk,
             }
             self._pending_text_command = pending
+            if blk is not None:
+                baselines = getattr(self, "_correction_baselines", None)
+                if baselines is None:
+                    self._correction_baselines = baselines = {}
+                source = str(blk.text or "")
+                baseline = baselines.get(text_item.object_id)
+                if baseline is None or baseline[0] != source:
+                    baselines[text_item.object_id] = (source, old_text)
         else:
             pending['new_text'] = new_text
             pending['new_html'] = new_html
@@ -519,6 +553,7 @@ class TextController:
         self._last_item_text[text_item] = new_text
         self._last_item_html[text_item] = new_html
         self._text_change_timer.start()
+        self._refresh_correction_action()
 
     def _commit_pending_text_command(self):
         if not self._pending_text_command:
@@ -548,6 +583,12 @@ class TextController:
 
     def apply_text_from_command(self, text_item: TextBlockItem, text: str,
                                 html: str | None = None, blk: TextBlock | None = None):
+        object_id = getattr(text_item, "object_id", "")
+        if object_id:
+            text_item = next((item for item in self.main.image_viewer.text_items
+                              if getattr(item, "object_id", "") == object_id), None)
+        if text_item is not None:
+            blk = self._find_text_block_for_item(text_item) or blk
         self._suspend_text_command = True
         try:
             if text_item and text_item in self.main.image_viewer._scene.items():
@@ -572,6 +613,15 @@ class TextController:
         if text_item:
             self._last_item_text[text_item] = text
             self._last_item_html[text_item] = text_item.document().toHtml()
+        if object_id and 0 <= self.main.curr_img_idx < len(self.main.image_files):
+            state = self.main.image_states.get(self.main.image_files[self.main.curr_img_idx], {})
+            for saved_block in state.get("blk_list", []):
+                if getattr(saved_block, "object_id", "") == object_id:
+                    saved_block.translation = text
+            for saved_item in state.get("viewer_state", {}).get("text_items_state", []):
+                if saved_item.get("object_id") == object_id:
+                    saved_item["text"] = html if html is not None else text
+        self._refresh_correction_action()
 
     # Formatting actions
     def on_font_dropdown_change(self, font_family: str):

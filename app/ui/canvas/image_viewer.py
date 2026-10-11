@@ -286,13 +286,19 @@ class ImageViewer(QGraphicsView):
             if isinstance(item, TextBlockItem) and item._overflow_badge is not None
         ]
         visible = [badge.isVisible() for badge in badges]
+        highlights = [(item, item._search_highlights) for item in self._scene.items()
+                      if isinstance(item, TextBlockItem) and item._search_highlights]
         try:
             for badge in badges:
                 badge.setVisible(False)
+            for item, _span in highlights:
+                item.set_search_highlights([])
             yield
         finally:
             for badge, was_visible in zip(badges, visible):
                 badge.setVisible(was_visible)
+            for item, spans in highlights:
+                item.set_search_highlights(spans)
 
     def get_image_array(self, paint_all=False, include_patches=True):
         """
@@ -490,10 +496,6 @@ class ImageViewer(QGraphicsView):
         # Set direction if specified
         item.set_direction(properties.direction)
         
-        # Set transform origin if specified
-        if properties.transform_origin:
-            item.setTransformOriginPoint(QPointF(*properties.transform_origin))
-        
         # Set position, rotation, and scale
         item.setPos(QPointF(*properties.position))
         item.setRotation(properties.rotation)
@@ -505,6 +507,10 @@ class ImageViewer(QGraphicsView):
 
         item.set_vertical(bool(properties.vertical))
         item.set_color(properties.text_color)
+        if item.layout and properties.width is not None and properties.height is not None:
+            item.layout.set_max_size(properties.width, properties.height)
+        if properties.transform_origin:
+            item.setTransformOriginPoint(QPointF(*properties.transform_origin))
             
         # Set selection outlines
         item.selection_outlines = properties.selection_outlines.copy()

@@ -1,6 +1,50 @@
 from PySide6.QtGui import QUndoCommand
 from .base import RectCommandBase
 
+
+class TextGeometryCommand(QUndoCommand):
+    def __init__(self, main, old_state, new_state):
+        super().__init__("Move or resize text")
+        self.main = main
+        self.before = old_state
+        self.after = new_state
+
+    def _apply(self, state):
+        item = next((item for item in self.main.image_viewer.text_items
+                     if getattr(item, "object_id", "") == state.object_id), None)
+        if item is None:
+            return
+        controller = self.main.text_ctrl
+        block = controller._find_text_block_for_item(item)
+        suspended = controller._suspend_text_command
+        controller._suspend_text_command = True
+        try:
+            x1, y1, x2, y2 = state.rect
+            item.font_size = state.font_size
+            item.set_text(state.html, x2 - x1)
+            if item.layout:
+                item.layout.set_max_size(x2 - x1, y2 - y1)
+            item.setPos(x1, y1)
+            item.setRotation(state.rotation)
+            item.setTransformOriginPoint(state.transform_origin)
+            if block is not None:
+                block.angle = state.rotation
+                block.tr_origin_point = (state.transform_origin.x(), state.transform_origin.y())
+        finally:
+            controller._suspend_text_command = suspended
+        controller._last_item_text[item] = item.toPlainText()
+        controller._last_item_html[item] = item.toHtml()
+        if self.main.curr_tblock_item is item:
+            controller.set_values_for_blk_item(item)
+        self.main.mark_project_dirty()
+
+    def redo(self):
+        self._apply(self.after)
+
+    def undo(self):
+        self._apply(self.before)
+
+
 class TextFormatCommand(QUndoCommand, RectCommandBase):
     def __init__(self, viewer, item):
         super().__init__()

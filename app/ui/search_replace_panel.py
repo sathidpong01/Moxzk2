@@ -1,12 +1,50 @@
 from __future__ import annotations
 
-from PySide6 import QtCore, QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets
 from PySide6.QtCore import Qt
 
 from app.ui.dayu_widgets.combo_box import MComboBox
 from app.ui.dayu_widgets.expanding_text_edit import MExpandingTextEdit
 from app.ui.dayu_widgets.tool_button import MToolButton
 from app.ui.settings.utils import set_combo_box_width
+
+
+class SearchResultDelegate(QtWidgets.QStyledItemDelegate):
+    def paint(self, painter, option, index):
+        match = index.data(Qt.ItemDataRole.UserRole)
+        if match is None:
+            return super().paint(painter, option, index)
+        opt = QtWidgets.QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        text = opt.text
+        opt.text = ""
+        style = opt.widget.style() if opt.widget else QtWidgets.QApplication.style()
+        style.drawControl(QtWidgets.QStyle.CE_ItemViewItem, opt, painter, opt.widget)
+        rect = style.subElementRect(QtWidgets.QStyle.SE_ItemViewItemText, opt, opt.widget)
+        doc = QtGui.QTextDocument()
+        doc.setDocumentMargin(0)
+        doc.setDefaultFont(opt.font)
+        doc.setPlainText(text)
+        cursor = QtGui.QTextCursor(doc)
+        cursor.select(QtGui.QTextCursor.Document)
+        fmt = QtGui.QTextCharFormat()
+        role = QtGui.QPalette.HighlightedText if opt.state & QtWidgets.QStyle.State_Selected else QtGui.QPalette.Text
+        fmt.setForeground(opt.palette.color(role))
+        cursor.mergeCharFormat(fmt)
+        prefix = text[:len(text) - len(match.preview)]
+        start = len(prefix) + match.preview_start
+        end = len(prefix) + match.preview_end
+        cursor.setPosition(len(text[:start].encode("utf-16-le")) // 2)
+        cursor.setPosition(len(text[:end].encode("utf-16-le")) // 2, QtGui.QTextCursor.KeepAnchor)
+        fmt.setBackground(QtGui.QColor("#ffd166"))
+        fmt.setForeground(QtGui.QColor("#181818"))
+        fmt.setFontWeight(QtGui.QFont.Bold)
+        cursor.mergeCharFormat(fmt)
+        painter.save()
+        painter.setClipRect(rect)
+        painter.translate(rect.left(), rect.top() + (rect.height() - doc.size().height()) / 2)
+        doc.drawContents(painter)
+        painter.restore()
 
 
 class SearchReplacePanel(QtWidgets.QWidget):
@@ -246,6 +284,11 @@ class SearchReplacePanel(QtWidgets.QWidget):
 
         self.results_tree = QtWidgets.QTreeWidget()
         self.results_tree.setObjectName("searchResults")
+        self.results_tree.setItemDelegate(SearchResultDelegate(self.results_tree))
+        self.results_tree.setStyleSheet(
+            "QTreeWidget#searchResults::item:selected {background: #244e69; color: white;}"
+            "QTreeWidget#searchResults::item:selected:!active {background: #244e69; color: white;}"
+        )
         self.results_tree.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Expanding)
         self.results_tree.setHeaderHidden(True)
         self.results_tree.setRootIsDecorated(True)
@@ -278,6 +321,7 @@ class SearchReplacePanel(QtWidgets.QWidget):
         self.status_label.setText(text)
 
     def set_results(self, matches: list, images_with_hits: int, total_hits: int):
+        self._result_count = total_hits
         self.results_tree.clear()
         if total_hits == 0:
             self.summary_label.setText(self.tr("0 results"))
@@ -304,14 +348,17 @@ class SearchReplacePanel(QtWidgets.QWidget):
 
     def select_match(self, match):
         root_count = self.results_tree.topLevelItemCount()
+        position = 0
         for i in range(root_count):
             top = self.results_tree.topLevelItem(i)
             for j in range(top.childCount()):
+                position += 1
                 child = top.child(j)
                 m = child.data(0, Qt.ItemDataRole.UserRole)
                 if m == match:
                     self.results_tree.setCurrentItem(child)
                     self.results_tree.scrollToItem(child)
+                    self.set_status(self.tr("Result {0} of {1}").format(position, self._result_count))
                     return
 
     def _emit_activated(self, item, *_args):

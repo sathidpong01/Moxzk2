@@ -41,6 +41,15 @@ class OllamaTranslationTests(unittest.TestCase):
             engine.initialize(FakeSettings(), "English", "ภาษาไทย", "Ollama")
         return engine, client
 
+    def test_correction_guideline_uses_its_own_schema_without_an_image(self):
+        engine, client = self.make_engine('{"kind":"note","text":"ใช้ นาย เฉพาะเมื่อคุยกับเพื่อน"}')
+        engine.img_as_llm_input = True
+        result = engine.suggest_correction_rule("you", "คุณ", "นาย", "friends speaking privately")
+        self.assertEqual(result, ("note", "ใช้ นาย เฉพาะเมื่อคุยกับเพื่อน"))
+        self.assertEqual(client.request["format"]["required"], ["kind", "text"])
+        self.assertNotIn("images", client.request["messages"][0])
+        self.assertTrue(engine.img_as_llm_input)
+
     def test_uses_structured_schema_and_preserves_block_contract(self):
         engine, client = self.make_engine('{"block_0":"หนึ่ง","block_1":"สอง"}')
         prompt = 'context\nTranslate this:\n{"block_0":"one","block_1":"two"}'

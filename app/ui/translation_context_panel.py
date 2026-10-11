@@ -19,6 +19,12 @@ class TranslationContextPanel(QtWidgets.QWidget):
         title.setObjectName("contextPanelTitle")
         layout.addWidget(title)
 
+        self.story_rules = QtWidgets.QPlainTextEdit()
+        self.story_rules.setPlaceholderText(self.tr("Additional translation rules for this story only."))
+        self.story_rules.setMaximumHeight(100)
+        layout.addWidget(QtWidgets.QLabel(self.tr("Rules for this story")))
+        layout.addWidget(self.story_rules)
+
         self.glossary = QtWidgets.QPlainTextEdit()
         self.glossary.setPlaceholderText(
             self.tr("One term per line, e.g. Sakura -> ซากุระ # character name")
@@ -33,12 +39,24 @@ class TranslationContextPanel(QtWidgets.QWidget):
 
         self.story_notes = QtWidgets.QPlainTextEdit()
         self.story_notes.setPlaceholderText(
-            self.tr("Persistent story facts, relationships, and voice notes")
+            self.tr("Confirmed: A uses ฉัน–นาย with B in private, but polite speech with the boss.\n"
+                    "Period: A and B are only friends in chapter 1.\n"
+                    "Uncertain: the speaker may be A. Label guesses explicitly.")
         )
         notes_label = QtWidgets.QLabel(self.tr("Story notes"))
         notes_label.setObjectName("contextSectionLabel")
         layout.addWidget(notes_label)
         layout.addWidget(self.story_notes, 1)
+
+        self.remember_correction = QtWidgets.QPushButton(self.tr("Remember this correction for this story"))
+        self.remember_correction.setEnabled(False)
+        self.remember_correction.setToolTip(self.tr(
+            "Select a corrected text object. The selected AI model suggests a note or glossary entry for you to review before saving. "
+            "Online models use API quota only when you click."))
+        layout.addWidget(self.remember_correction)
+        self.correction_status = QtWidgets.QLabel()
+        self.correction_status.setWordWrap(True)
+        layout.addWidget(self.correction_status)
 
         self.auto_enabled = QtWidgets.QCheckBox(
             self.tr("Auto summarize pages")
@@ -71,6 +89,7 @@ class TranslationContextPanel(QtWidgets.QWidget):
         layout.addWidget(self.story_memory_status)
 
         self._bind_text(self.glossary, settings_controls.project_glossary)
+        self._bind_text(self.story_rules, settings_controls.extra_context)
         self._bind_text(self.story_notes, settings_controls.project_memory)
         self._bind_text(self.auto_memory, settings_controls.auto_story_memory)
         self._bind_check(self.auto_enabled, settings_controls.auto_story_memory_enabled)

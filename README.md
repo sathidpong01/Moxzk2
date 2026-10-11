@@ -25,7 +25,7 @@ Run an appropriate `release/Moxzk-Setup-<version>.exe` from this checkout. The i
 To build an installer, install PyInstaller in `.venv` and Inno Setup 6, then run:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\packaging\build.ps1 -Version 2.8.13
+powershell -NoProfile -ExecutionPolicy Bypass -File .\packaging\build.ps1 -Version 2.8.14
 ```
 
 The build script runs a bundle smoke check and places the installer in `release/`. Set `-Version` to the version being packaged.
@@ -77,6 +77,27 @@ Click the existing text or outline color swatch to open a compact picker beside 
 
 Brush, Repair, and Eraser sizes are diameters in image pixels. Their cursor circles follow the actual canvas zoom, including fit-to-page and restored views. A 14 px brush therefore covers 14 image pixels and shows a 7 px circle at 50% zoom. Changing the brush size affects new strokes; existing strokes retain their widths when used for cleaning.
 
+In **Search**, activate a result and use **Replace** to change only that occurrence.
+After replacement, selection advances from the end of the replaced text to the
+next result in the same block, a later block, or the next page. Earlier results
+you skipped are retained. Selection wraps to the first remaining result only
+after reaching the end; **Replace All** still replaces all results in the chosen scope.
+Result previews highlight the exact matched text in yellow. The image highlights
+all matching words in every displayed text object, including repeated matches
+and text loaded when changing pages or scrolling in Webtoon mode. Selecting a
+result shows its position in the list and selects that occurrence in the text
+editor. Original text matches are highlighted in the source editor.
+These temporary highlights are excluded from saved text and exported images.
+
+**ภาษาไทย:** ในเครื่องมือค้นหา เลือกผลลัพธ์แล้วกด **แทนที่** เพื่อแก้เฉพาะคำนั้น
+หลังแทนที่ ระบบจะเลือกผลลัพธ์ถัดจากคำที่เพิ่งแก้ ทั้งในกล่องเดียวกัน กล่องถัดไป
+หรือหน้าถัดไป โดยเก็บคำที่ข้ามไว้ วนกลับไปผลลัพธ์แรกเมื่อถึงท้ายรายการเท่านั้น
+ส่วน **แทนที่ทั้งหมด** ยังแก้ทุกผลลัพธ์ตามขอบเขตที่เลือก
+รายการผลลัพธ์ไฮไลต์เฉพาะคำที่พบเป็นสีเหลือง บนภาพจะไฮไลต์ทุกคำที่ตรงกับคำค้น
+ในทุกกล่องที่แสดงอยู่ รวมคำซ้ำในกล่องเดียวกัน และกล่องที่โหลดเมื่อเปลี่ยนหน้าหรือเลื่อน Webtoon
+เมื่อเลือกผลลัพธ์จะแสดงลำดับและเลือกคำนั้นในช่องแก้ไขข้อความ ส่วนการค้นหาต้นฉบับ
+ไฮไลต์ในช่องแก้ไขต้นฉบับ ไฮไลต์ชั่วคราวนี้ไม่ติดไปกับข้อความที่บันทึกหรือภาพส่งออก
+
 ## Project terminology and story memory
 
 In Settings > LLMs, **Project translation context** keeps terminology and story notes
@@ -85,6 +106,47 @@ inside the `.mxpr` project. Add one glossary entry per line, for example
 text are sent to the LLM. Duplicate or incomplete entries are flagged before
 translation. The nearby-page context also applies to manual translation and
 webtoon processing.
+
+**General translation preferences (all stories)** in Settings > LLMs are saved
+with the application, for example “use concise, natural Thai.” Leave this blank
+to use the existing default translation instructions. Character names, voices
+and relationships belong in the project instead: **Rules for this story**
+(previously Extra context), **Story notes**, and **Glossary** are saved in `.mxpr`
+and cleared when starting another project. Existing project context still loads;
+an old application-level Extra context is retained as a legacy project draft.
+Story-specific rules take precedence over general preferences.
+
+In the **Story context** sidebar, write notes with their scope: who speaks to
+whom, the situation, and the chapter or relationship period. For example,
+“A uses ฉัน–นาย with B in private, but polite speech with the boss; A and B are
+only friends in chapter 1.” Label uncertain observations explicitly. The prompt
+asks the model to use each note only within that scope and keep uncertainty.
+
+After manually correcting a translation, select its text object and click
+**Remember this correction for this story**. The selected AI translator uses the
+source, previous AI draft, corrected text and current context to suggest one
+conditional story note or recurring glossary term. Review and edit the suggestion,
+choose **Story notes** or **Glossary**, and click **Save**. Cancel saves nothing.
+The saved guideline is used on subsequent translations; the current text stays
+as you edited it. The added note can be undone in its editor. This makes an AI
+request only when clicked, using API quota for online models. It does not learn
+from every edit automatically. For legacy text without a saved AI draft, only
+corrections made during the current session have a comparison baseline.
+
+**ภาษาไทย:** ช่อง **แนวทางการแปลทั่วไป (ทุกเรื่อง)** ใน Settings > LLMs เก็บ
+ความชอบที่ใช้ร่วมกัน เช่น ภาษาไทยกระชับเป็นธรรมชาติ เว้นว่างได้เพื่อใช้คำสั่งเริ่มต้น
+ส่วน **กฎสำหรับเรื่องนี้**, **โน้ตเนื้อเรื่อง** และ **อภิธานศัพท์** เก็บในไฟล์ `.mxpr`
+และล้างเมื่อเริ่มโปรเจกต์ใหม่ Extra context ในโปรเจกต์เดิมยังเปิดได้ และค่าจาก
+การตั้งค่าแอปรุ่นเก่าจะเก็บเป็นร่างกฎเฉพาะเรื่อง กฎเฉพาะเรื่องมีลำดับสูงกว่าแนวทางทั่วไป
+เขียนโน้ตให้ระบุผู้พูด ผู้ฟัง สถานการณ์และช่วงเรื่อง พร้อมแยกข้อเท็จจริงกับข้อสันนิษฐาน
+เพื่อให้โมเดลใช้เฉพาะบริบทที่ตรงกัน
+
+เมื่อแก้คำแปลด้วยมือแล้ว เลือกกล่องข้อความและกด **จำข้อแก้นี้สำหรับเรื่องนี้**
+ระบบจะเสนอโน้ตหรือคำศัพท์ให้ตรวจ แก้ไข และเลือกปลายทางก่อนกดบันทึก กดยกเลิก
+แล้วไม่เพิ่มข้อมูล แนวทางที่บันทึกใช้ในการแปลครั้งถัดไป และ Undo ข้อความที่เพิ่ม
+ได้ในช่องโน้ตหรืออภิธานศัพท์ เรียก AI เฉพาะเมื่อกดปุ่มนี้ โมเดลออนไลน์ใช้โควต้า API
+สำหรับโปรเจกต์เก่าที่ไม่มีร่างคำแปล AI เก็บไว้ ปุ่มนี้ใช้เปรียบเทียบได้กับข้อความที่
+แก้ในรอบการใช้งานปัจจุบัน
 
 **Provide Image as Input to AI** in Settings > LLMs adds the page image to a supported AI translation request after Moxzk has detected and recognized the text. It gives the translator visual context, but does not rerun OCR or automatically correct recognized text. The setting is off by default, and a model without image support receives text only.
 
@@ -128,7 +190,15 @@ review; unknown or manually edited text is not overwritten automatically.
 
 Use **Retranslate ▾ > Retranslate current page** or **Retranslate entire story** to replace translations with the currently selected model. The story option processes all project pages in order, regardless of the page-list selection, and skips pages without saved source text. It reuses OCR, text regions, artwork and existing story context; it does not rerun detection, OCR or cleaning. Completed pages are retained if a later request fails or you cancel. Explicit retranslation replaces manual translations too and uses API quota when an online provider is selected.
 
+Retranslating a text object, the current page, or the entire story preserves existing font sizes, fonts, positions, widths, rotations and scales. New dialogue wraps at the existing size instead of fitting again from the OCR region or rendering defaults. A longer translation may need manual adjustment; an orange **!** marks text that exceeds the previous area. Pages without text objects still receive their first layout using the current rendering settings.
+
 **ภาษาไทย:** ปุ่ม **แปลใหม่ ▾** เลือกได้ระหว่าง **แปลใหม่หน้าปัจจุบัน** และ **แปลใหม่ทั้งเรื่อง** ตัวเลือกทั้งเรื่องแปลทุกหน้าในโปรเจกต์ตามลำดับโดยไม่ขึ้นกับหน้าที่เลือก และข้ามหน้าที่ไม่มีข้อความต้นฉบับ ใช้ OCR กรอบข้อความ ภาพ และบริบทเรื่องที่มีอยู่ ไม่ตรวจข้อความหรือทำความสะอาดภาพใหม่ หน้าที่แปลสำเร็จเก็บไว้แม้หน้าถัดไปล้มเหลวหรือกดยกเลิก การสั่งแปลใหม่จะแทนคำแปลที่แก้เองด้วย และใช้โควต้า API เมื่อเลือกบริการออนไลน์
+
+การแปลใหม่เฉพาะข้อความ ทั้งหน้า หรือทั้งเรื่องจะคงขนาดตัวอักษร ฟอนต์ ตำแหน่ง ความกว้าง การหมุน และสเกลที่จัดไว้ ข้อความใหม่จะตัดบรรทัดตามขนาดเดิม หากยาวเกินพื้นที่จะแสดงเครื่องหมาย **!** สีส้มให้ปรับเอง หน้าที่ยังไม่มีข้อความจะจัดวางครั้งแรกตาม Settings
+
+Undo/Redo uses the current page's history. Retranslating several pages or the entire story adds one entry for each completed page, including pages completed before cancellation or an error. Open a page to undo or redo its retranslation. Undo restores its translations and text layouts; it does not roll back story memory or API usage. Text edits and dragging, resizing or rotating text can also be undone after switching away from a page and returning. Undo history lasts for the current project session.
+
+Undo/Redo ใช้ประวัติของหน้าปัจจุบัน การแปลใหม่หลายหน้าหรือทั้งเรื่องจะเพิ่มประวัติแยกให้แต่ละหน้าที่สำเร็จ รวมหน้าที่เสร็จก่อนยกเลิกหรือเกิดข้อผิดพลาด เปิดหน้านั้นเพื่อย้อนกลับหรือทำซ้ำคำแปลและการจัดวางข้อความ โดยไม่ย้อน memory ของเรื่องหรือการใช้ API การแก้ข้อความและการลาก ย่อขยาย หรือหมุนข้อความยังย้อนกลับได้หลังสลับหน้าไปแล้วกลับมา ประวัติ Undo อยู่เฉพาะรอบที่เปิดโปรเจกต์นี้
 
 Retranslating multiple pages shows the current page filename, completed page count and a progress bar. Its final status distinguishes completion, cancellation and errors. Saved text objects are updated along with translations, including pages outside the current view. With automatic memory enabled, cleared or invalidated memory is rebuilt in groups of four source pages up to the page being translated; each completed checkpoint appears immediately, and the final smaller group is saved at the end. The memory panel shows waiting, updating, disabled or failed status separately from translation progress. A memory failure keeps successful translations and checkpoints.
 

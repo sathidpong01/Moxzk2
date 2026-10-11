@@ -6,6 +6,8 @@ from PySide6.QtCore import QRectF, QPointF
 
 from app.ui.canvas.rectangle import MoveableRectItem
 from app.ui.commands.box import AddRectangleCommand, BoxesChangeCommand
+from app.ui.commands.textformat import TextGeometryCommand
+from app.ui.canvas.text_item import TextBlockState
 
 from modules.detection.utils.geometry import do_rectangles_overlap
 from modules.utils.textblock import TextBlock
@@ -112,6 +114,9 @@ class RectItemController:
                 break
 
     def rect_change_undo(self, old_state, new_state):
+        if isinstance(old_state, TextBlockState):
+            self.main.undo_group.activeStack().push(TextGeometryCommand(self.main, old_state, new_state))
+            return
         command = BoxesChangeCommand(self.main.image_viewer, old_state,
                                          new_state, self.main.blk_list)
         self.main.undo_group.activeStack().push(command)

@@ -54,6 +54,21 @@ def matching_glossary(entries: list[GlossaryEntry], source_text: str) -> str:
     return "\n".join(lines)
 
 
+def user_translation_context(general_rules: str, story_notes: str, story_rules: str) -> str:
+    parts = []
+    if general_rules.strip():
+        parts.append("General translation preferences (apply across stories; story-specific rules override these):\n"
+                     + general_rules.strip())
+    if story_notes.strip():
+        parts.append("User story notes (preferred over automatic memory; do not translate them):\n"
+                     "Apply each note only to its stated speaker, listener, situation and story period. "
+                     "Uncertain notes are not confirmed facts; later relationships do not apply to earlier scenes.\n"
+                     + story_notes.strip())
+    if story_rules.strip():
+        parts.append("User translation rules (highest priority):\n" + story_rules.strip())
+    return "\n\n".join(parts)
+
+
 def build_request_context(
     main_page,
     current_path: str,
@@ -98,8 +113,7 @@ def build_request_context(
         parts.append(story)
     if terms:
         parts.append(terms)
-    if memory:
-        parts.append("User story notes (preferred over automatic memory; do not translate them):\n" + memory)
-    if manual.strip():
-        parts.append("User translation rules (highest priority):\n" + manual.strip())
+    user_context = user_translation_context(settings.get("general_translation_rules", ""), memory, manual)
+    if user_context:
+        parts.append(user_context)
     return "\n\n".join(parts)

@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass
 from typing import Iterator, Optional, TYPE_CHECKING
 
-from PySide6 import QtCore, QtGui
+from PySide6 import QtCore, QtGui, QtWidgets
 from PySide6.QtGui import QTextCursor
 
 from modules.utils.common_utils import is_close
@@ -44,6 +44,8 @@ class SearchMatch:
     start: int
     end: int
     preview: str
+    preview_start: int = 0
+    preview_end: int = 0
 
 
 def _vscode_regex_replacement_to_python(repl: str) -> str:
@@ -126,15 +128,17 @@ def find_matches_in_text(text: str, pattern: re.Pattern[str]) -> list[tuple[int,
     return out
 
 
-def _make_preview(text: str, start: int, end: int, radius: int = 30) -> str:
+def _make_preview(text: str, start: int, end: int, radius: int = 30) -> tuple[str, int, int]:
     text = text or ""
-    safe = text.replace("\r\n", "\n").replace("\r", "\n")
-    safe = safe.replace("\n", "\\n")
     left = max(0, start - radius)
-    right = min(len(safe), end + radius)
+    right = min(len(text), end + radius)
     prefix = "…" if left > 0 else ""
-    suffix = "…" if right < len(safe) else ""
-    return f"{prefix}{safe[left:right]}{suffix}"
+    suffix = "…" if right < len(text) else ""
+    def visible(value):
+        return value.replace("\r", "\\r").replace("\n", "\\n")
+    before = prefix + visible(text[left:start])
+    hit = visible(text[start:end])
+    return before + hit + visible(text[end:right]) + suffix, len(before), len(before + hit)
 
 def _looks_like_html(text: str) -> bool:
     if not text:
@@ -196,6 +200,7 @@ def _apply_replacements_to_html(
 
         fmt_cur = QTextCursor(doc)
         fmt_cur.setPosition(start)
+        fmt_cur.movePosition(QTextCursor.NextCharacter)
         fmt = fmt_cur.charFormat()
 
         cursor = QTextCursor(doc)
@@ -330,6 +335,12 @@ class SearchReplaceController(QtCore.QObject):
         panel.replace_requested.connect(self.replace_current)
         panel.replace_all_requested.connect(self.replace_all)
         panel.result_activated.connect(self._on_result_activated)
+        panel.find_input.textChanged.connect(self._clear_search_highlights)
+        connect_text_item = getattr(self.main.image_viewer, "connect_text_item", None)
+        if connect_text_item is not None:
+            connect_text_item.connect(self._connect_search_highlights)
+        for item in self.main.image_viewer.text_items:
+            self._connect_search_highlights(item)
 
         # Shortcuts (global to main window)
         QtGui.QShortcut(QtGui.QKeySequence.Find, self.main, activated=self.focus_find)
@@ -513,7 +524,8 @@ class SearchReplaceController(QtCore.QObject):
             for idx, blk in enumerate(blks):
                 yield file_path, blks, idx, blk
 
-    def search(self, jump_to_first: bool = True):
+    def search(self, jump_to_first: bool = True, *, resume_from: tuple[str, int, int] | None = None):
+        self._clear_search_highlights()
         panel = self.main.search_panel
         opts = self._gather_options()
         focus_state = self._capture_focus_state()
@@ -539,6 +551,7 @@ class SearchReplaceController(QtCore.QObject):
                 continue
             images_with_hits.add(file_path)
             for ordinal, (start, end) in enumerate(spans):
+                preview, preview_start, preview_end = _make_preview(text, start, end)
                 key = BlockKey(
                     file_path=file_path,
                     xyxy=(int(blk.xyxy[0]), int(blk.xyxy[1]), int(blk.xyxy[2]), int(blk.xyxy[3])),
@@ -552,13 +565,22 @@ class SearchReplaceController(QtCore.QObject):
                         match_ordinal_in_block=ordinal,
                         start=start,
                         end=end,
-                        preview=_make_preview(text, start, end),
+                        preview=preview, preview_start=preview_start, preview_end=preview_end,
                     )
                 )
 
         self._matches = matches
         if matches:
-            if prev_match is not None:
+            if resume_from is not None:
+                page_order = {path: i for i, path in enumerate(self.main.image_files)}
+                file_path, block_index, offset = resume_from
+                position = (page_order[file_path], block_index, offset)
+                self._active_match_index = next(
+                    (i for i, mm in enumerate(matches)
+                     if (page_order[mm.key.file_path], mm.block_index_hint, mm.start) >= position),
+                    0,
+                )
+            elif prev_match is not None:
                 try:
                     self._active_match_index = next(
                         i
@@ -576,6 +598,7 @@ class SearchReplaceController(QtCore.QObject):
             self._active_match_index = -1
 
         panel.set_results(matches, len(images_with_hits), len(matches))
+        self._refresh_canvas_highlights()
         if matches:
             panel.set_status(QtCore.QCoreApplication.translate("SearchReplaceController", "Ready"))
             if jump_to_first:
@@ -589,6 +612,10 @@ class SearchReplaceController(QtCore.QObject):
             else:
                 if self._active_match_index >= 0:
                     panel.select_match(matches[self._active_match_index])
+                    m = matches[self._active_match_index]
+                    blk = self._find_block_in_current_image(m.key)
+                    if blk is not None:
+                        self._highlight_match(m, blk)
         else:
             panel.set_status(QtCore.QCoreApplication.translate("SearchReplaceController", "No results"))
 
@@ -767,23 +794,49 @@ class SearchReplaceController(QtCore.QObject):
         except Exception:
             pass
 
-    def _highlight_in_target_edit(self, start: int, end: int):
-        try:
-            edit = self.main.t_text_edit
-            cursor = edit.textCursor()
-            cursor.setPosition(start)
-            cursor.setPosition(end, QTextCursor.KeepAnchor)
-            edit.setTextCursor(cursor)
-            edit.ensureCursorVisible()
-        except Exception:
-            pass
+    def _clear_search_highlights(self, *_args):
+        self._jump_nonce += 1
+        for item in getattr(self.main.image_viewer, "text_items", []):
+            item.set_search_highlights([])
+        for name in ("s_text_edit", "t_text_edit"):
+            edit = getattr(self.main, name, None)
+            if edit is not None:
+                edit.setExtraSelections([])
 
-    def _highlight_in_source_edit(self, start: int, end: int):
+    def _connect_search_highlights(self, item):
+        item.document().contentsChanged.connect(lambda: self._refresh_canvas_highlights(item))
+        self._refresh_canvas_highlights(item)
+
+    def _refresh_canvas_highlights(self, item=None):
+        opts = self._gather_options()
         try:
-            edit = self.main.s_text_edit
+            pattern = compile_search_pattern(opts) if opts.in_target else None
+        except (ValueError, re.error):
+            pattern = None
+        items = [item] if item is not None else self.main.image_viewer.text_items
+        for text_item in items:
+            spans = find_matches_in_text(text_item.toPlainText(), pattern) if pattern is not None else []
+            text_item.set_search_highlights(spans)
+
+    def _highlight_match(self, m: SearchMatch, blk):
+        self._refresh_canvas_highlights()
+        in_target = self._gather_options().in_target
+        if self.main.curr_tblock is blk:
+            edit = getattr(self.main, "t_text_edit" if in_target else "s_text_edit", None)
+            if edit is not None:
+                self._highlight_in_edit(edit, m.start, m.end)
+
+    def _highlight_in_edit(self, edit, start: int, end: int):
+        try:
+            text = edit.toPlainText()
             cursor = edit.textCursor()
-            cursor.setPosition(start)
-            cursor.setPosition(end, QTextCursor.KeepAnchor)
+            cursor.setPosition(len(text[:start].encode("utf-16-le")) // 2)
+            cursor.setPosition(len(text[:end].encode("utf-16-le")) // 2, QTextCursor.KeepAnchor)
+            selection = QtWidgets.QTextEdit.ExtraSelection()
+            selection.cursor = cursor
+            selection.format.setBackground(QtGui.QColor("#ffd166"))
+            selection.format.setForeground(QtGui.QColor("#181818"))
+            edit.setExtraSelections([selection])
             edit.setTextCursor(cursor)
             edit.ensureCursorVisible()
         except Exception:
@@ -791,13 +844,11 @@ class SearchReplaceController(QtCore.QObject):
 
     def _apply_match_selection(self, m: SearchMatch, blk: object, focus: bool, preserve_focus_state=None):
         self._select_block(blk)
-        if self._gather_options().in_target:
-            self._highlight_in_target_edit(m.start, m.end)
-            if focus:
+        self._highlight_match(m, blk)
+        if focus:
+            if self._gather_options().in_target:
                 self.main.t_text_edit.setFocus()
-        else:
-            self._highlight_in_source_edit(m.start, m.end)
-            if focus:
+            else:
                 self.main.s_text_edit.setFocus()
         if preserve_focus_state is not None and not focus:
             self._restore_focus_state(preserve_focus_state)
@@ -818,17 +869,7 @@ class SearchReplaceController(QtCore.QObject):
         )
         if blk is None:
             return
-        self._select_block(blk)
-        if self._gather_options().in_target:
-            self._highlight_in_target_edit(m.start, m.end)
-            if focus:
-                self.main.t_text_edit.setFocus()
-        else:
-            self._highlight_in_source_edit(m.start, m.end)
-            if focus:
-                self.main.s_text_edit.setFocus()
-        if preserve_focus_state is not None and not focus:
-            self._restore_focus_state(preserve_focus_state)
+        self._apply_match_selection(m, blk, focus, preserve_focus_state)
 
     def _wait_for_webtoon_match_loaded(
         self,
@@ -921,11 +962,11 @@ class SearchReplaceController(QtCore.QObject):
             return
         m = self._matches[match_index]
         panel = self.main.search_panel
+        self._jump_nonce += 1
         panel.select_match(m)
 
         if not self._set_current_row_for_file(m.key.file_path):
             return
-        self._jump_nonce += 1
         nonce = self._jump_nonce
         self._jump_to_match_when_ready(match_index, focus, attempt=0, preserve_focus_state=preserve_focus_state, nonce=nonce)
 
@@ -1181,7 +1222,8 @@ class SearchReplaceController(QtCore.QObject):
         else:
             self._apply_block_text_with_html(opts, m.key, new_text, html_override=new_html)
         panel.set_status(QtCore.QCoreApplication.translate("SearchReplaceController", "Replaced 1 occurrence(s)"))
-        self.search()
+        # Resume past the replaced span even if undo-stack signals already refreshed the results.
+        self.search(resume_from=(m.key.file_path, m.block_index_hint, m.end + len(new_text) - len(old_text)))
 
     def replace_all(self):
         panel = self.main.search_panel

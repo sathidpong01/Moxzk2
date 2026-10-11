@@ -307,7 +307,8 @@ def pyside_word_wrap(
     
     def prepare_font(font_size):
         effective_family = font_input.strip() if isinstance(font_input, str) and font_input.strip() else QApplication.font().family()
-        font = QFont(effective_family, font_size)
+        font = QFont(effective_family)
+        font.setPointSizeF(font_size)
         font.setBold(bold)
         font.setItalic(italic)
         font.setUnderline(underline)
@@ -394,7 +395,7 @@ def pyside_word_wrap(
 
     lo, hi = min_font_size, init_font_size
     while lo <= hi:
-        mid = (lo + hi) // 2
+        mid = lo if lo == hi else (lo + hi) // 2
         wrapped, w, h = wrap_and_size(mid)
         if w <= roi_width and h <= roi_height:
             found_fit = True

@@ -82,14 +82,16 @@ class ImageSaveRenderer:
             text_item.set_text(text_props.text, text_props.width)
             if text_props.direction:
                 text_item.set_direction(text_props.direction)
-            if text_props.transform_origin:
-                text_item.setTransformOriginPoint(QtCore.QPointF(*text_props.transform_origin))
             text_item.setPos(QtCore.QPointF(*text_props.position))
             text_item.setRotation(text_props.rotation)
             text_item.setScale(text_props.scale)
             text_item.setZValue(text_props.z_value)
             text_item.set_vertical(bool(text_props.vertical))
             text_item.set_color(text_props.text_color)
+            if text_item.layout and text_props.width is not None and text_props.height is not None:
+                text_item.layout.set_max_size(text_props.width, text_props.height)
+            if text_props.transform_origin:
+                text_item.setTransformOriginPoint(QtCore.QPointF(*text_props.transform_origin))
             text_item.selection_outlines = text_props.selection_outlines.copy()
             text_item.update()
 
@@ -215,6 +217,8 @@ class ImageSaveRenderer:
                 text_item.set_direction(text_props.direction)
             text_item.set_vertical(bool(text_props.vertical))
             text_item.set_color(text_props.text_color)
+            if text_item.layout and text_props.width is not None and text_props.height is not None:
+                text_item.layout.set_max_size(text_props.width, text_props.height)
             return float(text_item.boundingRect().height())
         except Exception:
             return None

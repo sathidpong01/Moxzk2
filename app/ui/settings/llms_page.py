@@ -88,9 +88,15 @@ class LlmsPage(QtWidgets.QWidget):
         self.image_checkbox.setText(self.tr("Provide Image as Input to AI"))
         self.image_checkbox.setChecked(False)
 
-        prompt_label = MLabel(self.tr("Extra Context:"))
+        prompt_label = MLabel(self.tr("General translation preferences (all stories):"))
+        self.general_translation_rules = MTextEdit()
+        self.general_translation_rules.setMinimumHeight(100)
+        self.general_translation_rules.setPlaceholderText(self.tr(
+            "Optional. Default translation instructions already apply. Add preferences shared by all stories, "
+            "e.g. concise natural Thai. Put character details in Story notes."))
         self.extra_context = MTextEdit()
-        self.extra_context.setMinimumHeight(200)
+        self.extra_context.setMinimumHeight(100)
+        self.extra_context.setPlaceholderText(self.tr("Additional translation rules for this story only. Cleared for a new project."))
 
         continuity_group = QtWidgets.QGroupBox(self.tr("Story Continuity"))
         continuity_form = QtWidgets.QFormLayout(continuity_group)
@@ -120,6 +126,7 @@ class LlmsPage(QtWidgets.QWidget):
         project_context_group = QtWidgets.QGroupBox(self.tr("Project translation context"))
         project_context_form = QtWidgets.QFormLayout(project_context_group)
         project_context_form.setRowWrapPolicy(QtWidgets.QFormLayout.RowWrapPolicy.WrapLongRows)
+        project_context_form.addRow(self.tr("Rules for this story"), self.extra_context)
         self.project_glossary = QtWidgets.QPlainTextEdit()
         self.project_glossary.setPlaceholderText(
             self.tr("One term per line, e.g. Sakura -> ซากุระ # character name")
@@ -131,7 +138,9 @@ class LlmsPage(QtWidgets.QWidget):
         project_context_form.addRow(self.glossary_status)
         self.project_memory = QtWidgets.QPlainTextEdit()
         self.project_memory.setPlaceholderText(
-            self.tr("Persistent story facts, character names, relationships, and voice notes")
+            self.tr("Confirmed: A uses ฉัน–นาย with B in private, but polite speech with the boss.\n"
+                    "Period: A and B are only friends in chapter 1.\n"
+                    "Uncertain: the current speaker may be A. Label guesses explicitly.")
         )
         self.project_memory.setMinimumHeight(100)
         project_context_form.addRow(self.tr("Story notes"), self.project_memory)
@@ -230,7 +239,7 @@ class LlmsPage(QtWidgets.QWidget):
             numeric_input.setLocale(latin_number_locale)
 
         v.addWidget(prompt_label)
-        v.addWidget(self.extra_context)
+        v.addWidget(self.general_translation_rules)
         v.addWidget(self.image_checkbox)
         v.addWidget(continuity_group)
         v.addWidget(project_context_group)

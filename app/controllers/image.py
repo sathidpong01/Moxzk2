@@ -313,6 +313,8 @@ class ImageStateController:
         self.main.image_patches.clear()
         self.main.in_memory_patches.clear()
         self.main.project_file = None
+        self.main.settings_page.ui.extra_context.clear()
+        self.main.text_ctrl._correction_baselines.clear()
         self.main.settings_page.ui.llms_page.project_glossary.clear()
         self.main.settings_page.ui.llms_page.project_memory.clear()
         self.main.settings_page.ui.llms_page.auto_story_memory_enabled.setChecked(False)

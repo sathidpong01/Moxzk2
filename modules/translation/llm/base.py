@@ -99,6 +99,20 @@ class BaseLLMTranslation(LLMTranslation):
             self.max_tokens = old_max_tokens
             self.temperature = old_temperature
 
+    def suggest_correction_rule(self, source: str, before: str, after: str, context: str) -> tuple[str, str]:
+        from ..correction_rules import correction_prompt, decode_suggestion
+        previous = self.img_as_llm_input, self.max_tokens, self.temperature
+        try:
+            self.img_as_llm_input, self.max_tokens, self.temperature = False, 700, 0.2
+            response = self._perform_translation(
+                correction_prompt(source, before, after, context, self.target_lang),
+                "Draft one conditional comic translation guideline for user review. Return JSON with kind and text.",
+                None,
+            )
+            return decode_suggestion(response)
+        finally:
+            self.img_as_llm_input, self.max_tokens, self.temperature = previous
+
     def extract_story_facts(self, pages, story_notes=""):
         from ..story_facts import extraction_prompt
         previous = self.img_as_llm_input, self.max_tokens, self.temperature

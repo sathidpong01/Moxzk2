@@ -10,6 +10,8 @@ import numpy as np
 from PySide6 import QtCore, QtGui, QtWidgets, QtTest
 from app.ui.main_window.window import MoxzkUI
 from app.ui.canvas.text.text_item_properties import TextItemProperties
+from app.ui.canvas.text_item import TextBlockItem
+from app.ui.canvas.save_renderer import ImageSaveRenderer
 from app.controllers.manual_workflow import ManualWorkflowController
 from app.controllers.task_runner import TaskRunnerController
 from app.controllers.text import TextController
@@ -77,7 +79,9 @@ class RetranslationFlowTests(unittest.TestCase):
                 window.image_states = {}
                 for path in window.image_files:
                     block = TextBlock(text_bbox=np.array([0, 0, 200, 60]), text=path, translation="old", object_id=path)
-                    item = TextItemProperties(text="old", font_family="Arial", font_size=12, object_id=path, width=200).to_dict()
+                    item = TextItemProperties(text="old", font_family="Arial", font_size=23.5,
+                                              position=(35, 47), rotation=15, scale=1.3,
+                                              object_id=path, width=260).to_dict()
                     window.image_states[path] = {"blk_list": [block], "source_lang": "English", "target_lang": "Thai", "viewer_state": {"text_items_state": [item]}}
                 if mode == "inserted":
                     window.image_states["page2"]["blk_list"][0].translation = ""
@@ -89,6 +93,11 @@ class RetranslationFlowTests(unittest.TestCase):
                 window.summarized_story_pages = set()
                 window._batch_active = window._batch_cancel_requested = window._retranslation_active = False
                 window.current_worker = None
+                window.undo_group = QtGui.QUndoGroup(window)
+                window.undo_stacks = {path: QtGui.QUndoStack(window) for path in window.image_files}
+                for stack in window.undo_stacks.values():
+                    window.undo_group.addStack(stack)
+                window.undo_group.setActiveStack(window.undo_stacks["page1"])
                 window.threadpool = QtCore.QThreadPool()
                 window.pipeline = MagicMock()
                 window.image_ctrl = MagicMock()
@@ -159,7 +168,14 @@ class RetranslationFlowTests(unittest.TestCase):
                         self.assertEqual(window.progress_bar.value(), 100)
                         self.assertIn("cancelled" if mode == "cancel" else "complete", window.progress_bar.format())
                     for path in window.image_files[:2]:
-                        self.assertIn("new " + path, window.image_states[path]["viewer_state"]["text_items_state"][0]["text"])
+                        saved = window.image_states[path]["viewer_state"]["text_items_state"][0]
+                        self.assertIn("new " + path, saved["text"])
+                        if mode != "inserted" or path != "page2":
+                            self.assertEqual(saved["font_size"], 23.5)
+                            self.assertEqual(saved["position"], (35, 47))
+                            self.assertEqual(saved["width"], 260)
+                            self.assertEqual(saved["rotation"], 15)
+                            self.assertEqual(saved["scale"], 1.3)
                     if mode in ("success", "inserted"):
                         self.assertIn("page5", window.context_panel.auto_memory.toPlainText())
                         self.assertEqual(len(window.summarized_story_pages), 5)
@@ -168,6 +184,18 @@ class RetranslationFlowTests(unittest.TestCase):
                         self.assertEqual(len(window.image_states["page2"]["viewer_state"]["text_items_state"]), 1)
                     self.assertTrue(window.context_panel.clear_memory.isEnabled())
                     self.assertTrue(window.mark_project_dirty.called)
+                    for path in window.image_files[:2]:
+                        stack = window.undo_stacks[path]
+                        self.assertEqual(stack.count(), 1, path)
+                        stack.undo()
+                        original = "" if mode == "inserted" and path == "page2" else "old"
+                        self.assertEqual(window.image_states[path]["blk_list"][0].translation, original)
+                        items = window.image_states[path]["viewer_state"]["text_items_state"]
+                        self.assertEqual(len(items), 0 if original == "" else 1)
+                        if items:
+                            self.assertEqual(items[0]["text"], "old")
+                        stack.redo()
+                        self.assertIn("new " + path, window.image_states[path]["viewer_state"]["text_items_state"][0]["text"])
                 finally:
                     engine.release.set()
                     window.threadpool.waitForDone(5000)
@@ -193,6 +221,105 @@ class RetranslationFlowTests(unittest.TestCase):
         finally:
             window.close()
             self.app.processEvents()
+
+    def test_retranslation_preserves_live_and_saved_layout(self):
+        for scope in ("single", "page", "vertical", "saved", "saved vertical"):
+            saved = scope.startswith("saved")
+            for translation in ("Short", "A much longer replacement dialogue " * 8):
+                with self.subTest(scope=scope, translation=translation):
+                    window = FlowWindow()
+                    try:
+                        block = TextBlock(text_bbox=np.array([0, 0, 100, 40]), text="Source",
+                                          translation=translation, object_id="bubble")
+                        properties = TextItemProperties(
+                            text="Old dialogue", font_family="Arial", font_size=23.5,
+                            text_color=QtGui.QColor("black"), object_id="bubble",
+                            position=(120, 150), width=260, height=100, rotation=27,
+                            scale=1.2, transform_origin=(80, 30), bold=True,
+                            vertical="vertical" in scope,
+                        ).to_dict()
+                        item = window.image_viewer.add_text_item(properties)
+                        if item.vertical:
+                            item.layout.set_max_size(260, 100)
+                            item.setTransformOriginPoint(QtCore.QPointF(80, 30))
+                        before = TextItemProperties.from_text_item(item).to_dict()
+                        scene_origin = item.mapToScene(QtCore.QPointF(0, 0))
+                        workflow = ManualWorkflowController(window)
+                        if saved:
+                            state = {"target_lang": "English", "viewer_state": {"text_items_state": [before.copy()]}}
+                            workflow._update_saved_translation_layout(state, [block], ["Old dialogue"])
+                            after = state["viewer_state"]["text_items_state"][0]
+                        else:
+                            window.webtoon_mode = False
+                            window.blk_list = [block]
+                            window.image_files = ["page"]
+                            window.curr_img_idx = 0
+                            window.image_states = {"page": {"blk_list": [block]}}
+                            window.get_selected_page_paths = lambda: ["page"]
+                            window.curr_tblock = block
+                            window.text_ctrl = TextController(window)
+                            window.render_settings = lambda: TextController(window).render_settings()
+                            window.run_threaded = lambda task, ready, error, finished, *args: (
+                                ready(task(*args)) if ready else task(*args), finished() if finished else None)
+                            window.run_finish_only = MagicMock()
+                            window.on_manual_finished = MagicMock()
+                            window.default_error_handler = MagicMock()
+                            window.disable_hbutton_group = MagicMock()
+                            window.rect_item_ctrl = MagicMock()
+                            window.mark_project_dirty = MagicMock()
+                            window.pipeline = MagicMock()
+                            window.pipeline.translate_image.side_effect = lambda *_args: setattr(block, "translation", translation)
+                            stack = QtGui.QUndoStack(window)
+                            window.undo_group = QtGui.QUndoGroup(window)
+                            window.undo_group.addStack(stack)
+                            window.undo_group.setActiveStack(stack)
+                            window.manual_workflow_ctrl = workflow
+                            workflow._resolve_current_page_if_translated = MagicMock()
+                            block.translation = "Old dialogue"
+                            with patch("app.controllers.manual_workflow.validate_translator", return_value=True):
+                                workflow.translate_image(single_block=scope == "single", force_retranslate=True, current_page_only=True)
+                            self.assertEqual(stack.count(), 1)
+                            stack.undo()
+                            self.assertEqual(" ".join(item.toPlainText().split()), "Old dialogue")
+                            self.assertEqual(item.font_size, before["font_size"])
+                            self.assertEqual(item.mapToScene(QtCore.QPointF(0, 0)), scene_origin)
+                            stack.redo()
+                            after = TextItemProperties.from_text_item(item).to_dict()
+                            self.assertEqual(item.mapToScene(QtCore.QPointF(0, 0)), scene_origin)
+                        for key in ("font_size", "font_family", "position", "rotation", "scale", "width", "transform_origin", "object_id", "bold"):
+                            if key == "width" and item.vertical:
+                                continue
+                            self.assertEqual(after[key], before[key], key)
+                        if saved:
+                            item = window.image_viewer.add_text_item(after)
+                            restored = TextItemProperties.from_text_item(item).to_dict()
+                            for key in ("font_size", "position", "rotation", "scale", "width", "transform_origin"):
+                                if key == "width" and item.vertical:
+                                    continue
+                                self.assertEqual(restored[key], before[key], "restored " + key)
+                            self.assertEqual(item.mapToScene(QtCore.QPointF(0, 0)), scene_origin)
+                            renderer = ImageSaveRenderer(np.zeros((600, 600, 3), dtype=np.uint8))
+                            renderer.add_state_to_image({"text_items_state": [after]})
+                            exported = next(ti for ti in renderer.scene.items() if isinstance(ti, TextBlockItem))
+                            self.assertEqual(exported.font_size, before["font_size"])
+                            self.assertEqual(exported.mapToScene(QtCore.QPointF(0, 0)), scene_origin)
+                            self.assertEqual(exported.boundingRect(), item.boundingRect())
+                        if translation.startswith("A much longer"):
+                            self.assertTrue(after["layout_overflow"])
+                        self.assertEqual(" ".join(item.toPlainText().split()), " ".join(translation.split()))
+                    finally:
+                        window.close()
+                        self.app.processEvents()
+
+    def test_legacy_plain_text_without_saved_width_can_still_be_exported(self):
+        renderer = ImageSaveRenderer(np.zeros((200, 200, 3), dtype=np.uint8))
+        renderer.add_state_to_image({"text_items_state": [{
+            "text": "Legacy dialogue", "font_family": "Arial", "font_size": 18,
+            "text_color": QtGui.QColor("black"), "position": (10, 20),
+        }]})
+        item = next(ti for ti in renderer.scene.items() if isinstance(ti, TextBlockItem))
+        self.assertEqual(item.toPlainText(), "Legacy dialogue")
+        self.assertGreater(item.boundingRect().width(), 0)
 
     def test_detection_and_ocr_results_follow_the_page_visible_at_completion(self):
         for operation in ("block_detect", "ocr"):
