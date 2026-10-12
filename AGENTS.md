@@ -21,13 +21,13 @@ Moxzk is a personal comic translation tool. The owner's current workflow decides
 
 - Keep related behavior and its invariants in one module behind a small, clear interface. A module should simplify its callers, not just pass their calls through another layer.
 - Keep Qt widgets, events, and undo commands in the UI layer. Pass plain project or page data into processing and translation code, and return results for the UI to apply. This keeps core behavior usable and testable without launching the GUI.
-- When several flows perform the same work, put the shared behavior in one place and remove the duplicated path. Use domain terms and stable identities from `CONTEXT.md` across those flows.
+- When several flows perform the same work, put the shared behavior in one place and remove the duplicated path. Use domain terms and stable identities from `GLOSSARY.md` across those flows.
 - Add an adapter or another seam when a real integration or variation needs it, such as local and online translation providers. Judge a refactor by the complexity and coupling it removes, not by the number of new classes it creates.
 
 ## Make changes
 
 1. Trace the affected flow through the UI, project state, processing pipeline, and persistence as relevant. Identify the actual source of behavior before editing.
-2. Make the smallest coherent change that solves the task. Reuse existing concepts from `CONTEXT.md` where they fit; update that file when the domain model changes.
+2. Make the smallest coherent change that solves the task. Reuse existing concepts from `GLOSSARY.md` where they fit; update that file when the domain model changes.
 3. Check the behavior at the level the change affects, including the owner's actual workflow and existing project data when relevant. Run relevant tests or a focused manual check, and report what was checked and any remaining uncertainty.
 4. Update user-facing text and `README.md` when the way the owner uses the app changes.
 

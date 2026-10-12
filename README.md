@@ -4,7 +4,7 @@ Moxzk is a personal Windows application for translating and editing comics, mang
 
 ## Direction
 
-There is no fixed feature roadmap. Features can be added, changed, or removed when the owner's workflow calls for it. [AGENTS.md](AGENTS.md) records the principles for making those changes; [CONTEXT.md](CONTEXT.md) records the core domain terminology used in the code.
+There is no fixed feature roadmap. Features can be added, changed, or removed when the owner's workflow calls for it. [AGENTS.md](AGENTS.md) records the principles for making those changes; [GLOSSARY.md](GLOSSARY.md) records the core domain terminology used in the code.
 
 ## What it does
 
