@@ -1,4 +1,4 @@
-"""Frameless confirmation shown before closing an unsaved project."""
+"""Frameless confirmation before closing or replacing an unsaved project."""
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
@@ -7,7 +7,7 @@ class UnsavedChangesDialog(QtWidgets.QDialog):
     SAVE = 1
     DISCARD = 2
 
-    def __init__(self, parent: QtWidgets.QWidget):
+    def __init__(self, parent: QtWidgets.QWidget, *, discard_only: bool = False):
         super().__init__(parent)
         self.setObjectName("unsavedChangesDialog")
         self.setWindowFlags(QtCore.Qt.WindowType.Dialog | QtCore.Qt.WindowType.FramelessWindowHint)
@@ -42,7 +42,8 @@ class UnsavedChangesDialog(QtWidgets.QDialog):
         header.addWidget(close_button)
         content.addLayout(header)
 
-        message = QtWidgets.QLabel(parent.tr("Save changes to this file?"))
+        message = QtWidgets.QLabel(parent.tr("Discard unsaved changes and continue?") if discard_only
+                                  else parent.tr("Save changes to this file?"))
         message.setWordWrap(True)
         content.addWidget(message)
 
@@ -50,9 +51,16 @@ class UnsavedChangesDialog(QtWidgets.QDialog):
         buttons.addStretch()
         self.save_button = QtWidgets.QPushButton(parent.tr("Save"))
         self.save_button.setObjectName("unsavedDialogSave")
-        self.save_button.setDefault(True)
-        self.discard_button = QtWidgets.QPushButton(parent.tr("Don't Save"))
+        self.save_button.setDefault(not discard_only)
+        if discard_only:
+            self.save_button.hide()
+        self.discard_button = QtWidgets.QPushButton(parent.tr("Discard and continue") if discard_only
+                                                   else parent.tr("Don't Save"))
         self.cancel_button = QtWidgets.QPushButton(parent.tr("Cancel"))
+        if discard_only:
+            self.discard_button.setObjectName("unsavedDialogSave")
+            self.discard_button.setAutoDefault(False)
+            self.cancel_button.setDefault(True)
         self.save_button.clicked.connect(lambda: self.done(self.SAVE))
         self.discard_button.clicked.connect(lambda: self.done(self.DISCARD))
         self.cancel_button.clicked.connect(self.reject)

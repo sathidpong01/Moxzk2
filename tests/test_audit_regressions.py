@@ -39,7 +39,7 @@ class AuditRegressions(unittest.TestCase):
                   t_combo=NS(currentText=lambda: "Thai"), lang_mapping={},
                   webtoon_mode=True, blk_list=[block],
                   image_viewer=NS(hasPhoto=lambda: True, webtoon_manager=manager,
-                                  get_visible_area_image=lambda: (image, mappings)),
+                                  get_visible_area_image=lambda **kwargs: (image, mappings)),
                   settings_page=NS(get_llm_settings=lambda: {"extra_context": ""},
                                    ui=NS(uppercase_checkbox=NS(isChecked=lambda: False))))
         return main, block
@@ -57,6 +57,9 @@ class AuditRegressions(unittest.TestCase):
 
     def test_ocr_failure_restores_scene_coordinates(self):
         main, block = self.webtoon_fixture()
+        block.text = ""
+        main.settings_page.get_tool_selection = lambda _: "Default"
+        main.settings_page.is_gpu_enabled = lambda: False
         original = block.xyxy.copy()
         handler = OCRHandler(main, CacheManager(), NS())
         handler.ocr = Mock()
@@ -72,6 +75,9 @@ class AuditRegressions(unittest.TestCase):
             with self.subTest(engine=engine):
                 main, block = self.webtoon_fixture()
                 if engine == 'ocr':
+                    block.text = ""
+                    main.settings_page.get_tool_selection = lambda _: "Default"
+                    main.settings_page.is_gpu_enabled = lambda: False
                     handler = OCRHandler(main, CacheManager(), NS())
                     handler.ocr = Mock()
                     handler.ocr.initialize.side_effect = RuntimeError('init failed')

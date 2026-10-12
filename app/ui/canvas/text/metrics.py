@@ -140,7 +140,6 @@ class CharacterStyle:
     def __init__(self, char_format: QTextCharFormat):
         self.char_format = char_format
         self.font = self.char_format.font()
-        self.stroke_width = self.char_format.textOutline().widthF() / 2
         self.font_metrics = self._metrics_cache.get_metrics(self.font)
 
     @cached_property
@@ -167,4 +166,5 @@ class CharacterStyle:
         return self._metrics_cache.get_bounding_rects(char, self.font)
 
     def get_precise_bounds(self, line_text: str, line: QTextLine, space_shift: float = 0) -> list[float]:
-        return self._metrics_cache.get_precise_bounds(line_text, line, self.font, self.stroke_width, space_shift)
+        # Place vertical glyphs by their fill contour so adding an outline cannot move them.
+        return self._metrics_cache.get_precise_bounds(line_text, line, self.font, 0, space_shift)

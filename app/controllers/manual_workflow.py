@@ -10,13 +10,11 @@ from app.ui.commands.box import ReplaceDetectedBlocksCommand
 from app.ui.commands.translation import RetranslateBlocksCommand, RetranslatePageCommand
 from pipeline.engine import PageTask, PipelineConfig, PipelineStage
 
-from modules.ocr.processor import OCRProcessor
 from modules.rendering.render import pyside_word_wrap, is_vertical_block
 from modules.translation.processor import Translator
 from modules.translation.project_context import build_request_context
 from modules.translation.story_memory import update_story_memory
 from modules.utils.common_utils import is_close
-from modules.utils.device import resolve_device
 from modules.utils.language_utils import get_language_code, is_no_space_lang
 from modules.utils.language_utils import to_canonical_language_name
 from modules.utils.pipeline_config import validate_ocr, validate_translator
@@ -306,10 +304,7 @@ class ManualWorkflowController:
             )
 
             def ocr_selected_pages() -> dict[str, list[TextBlock]]:
-                cache_manager = self.main.pipeline.cache_manager
-                ocr = OCRProcessor()
-                ocr_model = self.main.settings_page.get_tool_selection("ocr")
-                device = resolve_device(self.main.settings_page.is_gpu_enabled())
+                ocr_handler = self.main.pipeline.ocr_handler
                 results: dict[str, list[TextBlock]] = {}
                 for file_path in selected_paths:
                     state = self.main.image_states.get(file_path, {})
@@ -320,13 +315,7 @@ class ManualWorkflowController:
                     if image is None:
                         continue
                     source_lang = state.get("source_lang", source_lang_fallback)
-                    cache_key = cache_manager._get_ocr_cache_key(image, source_lang, ocr_model, device)
-                    if cache_manager._can_serve_all_blocks_from_ocr_cache(cache_key, blk_list):
-                        cache_manager._apply_cached_ocr_to_blocks(cache_key, blk_list)
-                    else:
-                        ocr.initialize(self.main, source_lang)
-                        ocr.process(image, blk_list)
-                        cache_manager._cache_ocr_results(cache_key, blk_list)
+                    ocr_handler.recognize_missing(image, blk_list, source_lang)
                     results[file_path] = blk_list
                 return results
 

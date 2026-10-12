@@ -47,29 +47,33 @@ class OCRProcessor:
     def _get_english_lang(self, translated_lang: str) -> str:
         return self.main_page.lang_mapping.get(translated_lang, translated_lang)
 
-    def process(self, img: np.ndarray, blk_list: list[TextBlock]) -> list[TextBlock]:
+    def process(self, img: np.ndarray, blk_list: list[TextBlock], *,
+                context_blocks: list[TextBlock] | None = None) -> list[TextBlock]:
         """
         Process image with appropriate OCR engine.
         
         Args:
             img: Input image as numpy array
             blk_list: List of TextBlock objects to update with OCR text
+            context_blocks: Page blocks used only for automatic script routing
             
         Returns:
             Updated list of TextBlock objects with recognized text
         """
 
-        self._set_source_language(blk_list)
+        dominant_script = self._get_dominant_page_script(
+            blk_list if context_blocks is None else context_blocks
+        ) if self.source_lang_english == 'Auto' else ''
+        self._set_source_language(blk_list, dominant_script)
 
         if self.source_lang_english == 'Auto':
-            return self._process_auto(img, blk_list)
+            return self._process_auto(img, blk_list, dominant_script)
 
         engine = OCRFactory.create_engine(self.settings, self.source_lang_english, self.ocr_key)
         return self._dispatch_with_override(img, blk_list, engine)
 
-    def _process_auto(self, img: np.ndarray, blk_list: list[TextBlock]) -> list[TextBlock]:
+    def _process_auto(self, img: np.ndarray, blk_list: list[TextBlock], dominant_script: str) -> list[TextBlock]:
         """Route each block to an OCR engine using block script plus a page-level fallback."""
-        dominant_script = self._get_dominant_page_script(blk_list)
         groups: dict[str, list[TextBlock]] = {}
         for blk in blk_list:
             resolved_script = self._resolve_auto_script(blk, dominant_script)
@@ -82,9 +86,8 @@ class OCRProcessor:
 
         return blk_list
 
-    def _set_source_language(self, blk_list: list[TextBlock]) -> None:
+    def _set_source_language(self, blk_list: list[TextBlock], dominant_script: str) -> None:
         if self.source_lang_english == 'Auto':
-            dominant_script = self._get_dominant_page_script(blk_list)
             for blk in blk_list:
                 resolved_script = self._resolve_auto_script(blk, dominant_script)
                 blk.source_lang = get_lang_code_for_script(resolved_script)

@@ -1384,6 +1384,7 @@ class ProjectController:
         if not self.main.image_files:
             self.main.curr_img_idx = -1
             self.main.central_stack.setCurrentWidget(self.main.drag_browser)
+            self.main.set_project_clean()
             return
 
         index = self.main.curr_img_idx

@@ -525,6 +525,8 @@ class Moxzk(MoxzkUI):
             pass
 
     def mark_project_dirty(self):
+        if getattr(self.settings_page, "_loading_settings", False):
+            return
         self._bump_dirty_revision()
         self._manual_dirty = True
         self._update_window_modified()
