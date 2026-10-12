@@ -2,15 +2,22 @@
 
 from __future__ import annotations
 
+from uuid import uuid4
+from dataclasses import replace
+import logging
+
 import imkit as imk
 from PySide6 import QtCore
 
 from app.path_materialization import ensure_path_materialized
+from app.ui.commands.translation import RestoreTextItemCommand
+from app.ui.canvas.text.text_item_properties import TextItemProperties
 from app.ui.commands.search_replace import ReplaceBlocksCommand, ReplaceChange
-from modules.ocr.ollama_review import read_with_ollama
+from modules.ocr.ollama_review import MissingText, detect_missing_boxes, read_with_ollama
 from modules.translation.processor import Translator
 from modules.translation.project_context import build_request_context
 from modules.utils.language_utils import to_canonical_language_name
+from modules.utils.translator_utils import is_renderable_translation
 
 
 class OCRReviewController(QtCore.QObject):
@@ -21,7 +28,9 @@ class OCRReviewController(QtCore.QObject):
         self._path = None
         self._snapshot = {}
         self._suggestions = {}
-        self._changed = set()
+        self._changed = {}
+        self._missing = {}
+        self._selected = None
         self._translation_busy = False
         self.panel.read_page_requested.connect(self.read_page)
         self.panel.read_selected_requested.connect(self.read_selected)
@@ -29,14 +38,21 @@ class OCRReviewController(QtCore.QObject):
         self.panel.accept_all_requested.connect(self.accept_all)
         self.panel.retranslate_requested.connect(self.translate_corrected)
         self.panel.add_missing_requested.connect(self.add_missing)
+        self.panel.restore_selected_requested.connect(self.restore_selected)
         self.panel.result_selected.connect(self.highlight)
         main.page_list.currentItemChanged.connect(self._page_changed)
+        main.right_tabs.currentChanged.connect(self._refresh_highlights)
+        main.webtoon_toggle.toggled.connect(self._refresh_highlights)
+        main.undo_group.indexChanged.connect(self._update_restore_action)
 
     def _page_changed(self, *_args):
         self._path = None
         self._snapshot.clear()
         self._suggestions.clear()
         self._changed.clear()
+        self._missing.clear()
+        self._selected = None
+        self.main.image_viewer.set_ocr_review_regions({})
         self.panel.results.clear()
         self.panel.add_missing_button.setEnabled(False)
         self.panel.status.setText(self.tr("Run a review when this page's OCR looks wrong."))
@@ -110,11 +126,25 @@ class OCRReviewController(QtCore.QObject):
             self.main.s_combo.currentText(), self.main.lang_mapping
         )
         settings = dict(self.main.settings_page.get_ollama_settings())
+        gpu_enabled = self.main.settings_page.is_gpu_enabled()
         self.panel.set_busy(True)
         self.main.right_tabs.setCurrentWidget(self.panel)
 
         def work():
-            return read_with_ollama(image_input, request_blocks, source_lang, settings, selected_block=selected)
+            missing_boxes = []
+            detection_warning = None
+            if not selected:
+                try:
+                    missing_boxes = detect_missing_boxes(
+                        image_input, [coords for _, coords, _ in request_blocks], gpu_enabled=gpu_enabled)
+                except Exception as exc:
+                    logging.getLogger(__name__).warning("OCR review location detection failed (%s)", type(exc).__name__)
+                    detection_warning = "Text location detection failed. Readings are still available without missing-text positions."
+            review = read_with_ollama(image_input, request_blocks, source_lang, settings,
+                                      selected_block=selected, missing_boxes=missing_boxes)
+            if detection_warning:
+                review = replace(review, warnings=(*review.warnings, detection_warning))
+            return review
 
         def done(review):
             if self._current_path() != path:
@@ -123,11 +153,21 @@ class OCRReviewController(QtCore.QObject):
             self._snapshot = snapshot
             self._suggestions = review.readings
             self._changed.clear()
-            rows = [(index, old, review.readings.get(index, "")) for index, (_block, old) in snapshot.items()]
-            self.panel.show_review(rows, review.unmatched)
+            missing_texts = [MissingText(
+                missing.text,
+                tuple(v + (left if axis % 2 == 0 else top) for axis, v in enumerate(missing.box_xyxy))
+                if missing.box_xyxy is not None else None,
+            ) for missing in review.unmatched]
+            self._missing = {-number: missing for number, missing in enumerate(missing_texts, 1)}
+            self._selected = None
+            rows = [(index, old, review.readings.get(index)) for index, (_block, old) in snapshot.items()]
+            self.panel.show_review(rows, missing_texts)
+            if review.warnings:
+                self.panel.status.setText(self.panel.status.text() + "\n" + "\n".join(self.tr(w) for w in review.warnings))
+            self._refresh_highlights()
 
         def failed(error):
-            self.panel.status.setText(self._error_text(error))
+            self.panel.status.setText(self.tr(self._error_text(error)))
 
         self.main.run_threaded(work, done, failed, lambda: self.panel.set_busy(False))
 
@@ -152,7 +192,7 @@ class OCRReviewController(QtCore.QObject):
                 old_text=original,
                 new_text=candidate,
             ))
-            self._changed.add(index)
+            self._changed[index] = candidate
         if not changes:
             self.panel.status.setText(self.tr("No new OCR corrections to accept."))
             return
@@ -175,16 +215,100 @@ class OCRReviewController(QtCore.QObject):
     def accept_all(self):
         self._change(list(self._snapshot))
 
+    def _region(self, index):
+        if index is None:
+            return None
+        entry = self._snapshot.get(index)
+        if entry and entry[0] in self.main.blk_list:
+            x1, y1, x2, y2 = entry[0].xyxy
+        elif index in self._missing and self._missing[index].box_xyxy is not None:
+            x1, y1, x2, y2 = self._missing[index].box_xyxy
+        else:
+            return None
+        return QtCore.QRectF(float(x1), float(y1), float(x2 - x1), float(y2 - y1))
+
+    def _refresh_highlights(self, *_args):
+        regions = {}
+        if (self._path == self._current_path() and not self.main.webtoon_mode
+                and self.main.right_tabs.currentWidget() is self.panel):
+            indices = {index for index, (_block, old) in self._snapshot.items()
+                       if self._suggestions.get(index) and self._suggestions[index] != old}
+            indices.update(self._missing)
+            if self._selected is not None:
+                indices.add(self._selected)
+            for index in indices:
+                region = self._region(index)
+                if region is not None:
+                    regions[index] = region
+        self.main.image_viewer.set_ocr_review_regions(regions, self._selected)
+
     def highlight(self, index):
         if self._path != self._current_path():
             return
-        entry = self._snapshot.get(index)
-        if not entry:
+        self._selected = index
+        self._refresh_highlights()
+        region = self._region(index)
+        if region is None:
+            if index in self._missing:
+                self.panel.status.setText(self.tr("No position found. Locate this text on the original image."))
             return
-        rect = self.main.rect_item_ctrl.find_corresponding_rect(entry[0], 0.5)
-        if rect is not None:
-            self.main.image_viewer.select_rectangle(rect)
-            self.main.image_viewer.centerOn(rect)
+        entry = self._snapshot.get(index)
+        if entry:
+            rect = self.main.rect_item_ctrl.find_corresponding_rect(entry[0], 0.5)
+            if rect is not None:
+                self.main.image_viewer.select_rectangle(rect)
+        self.main.image_viewer.ensureVisible(region, 40, 40)
+        self.panel.status.setText(self.tr("Highlighted on image. Review before accepting."))
+        self._update_restore_action()
+        if entry and entry[0] in self.main.text_ctrl.unrendered_blocks():
+            self.panel.status.setText(self.tr("This OCR block has no translation box on the image."))
+
+    def _update_restore_action(self, *_args):
+        index = self.panel.selected_index()
+        if index is None or index < 0:
+            return
+        entry = self._snapshot.get(index)
+        missing = (self._path == self._current_path() and not self.main.webtoon_mode
+                   and entry is not None and entry[0] in self.main.text_ctrl.unrendered_blocks())
+        has_translation = entry is not None and is_renderable_translation(entry[0].translation)
+        self.panel.add_missing_button.setText(self.tr("Create missing translation box") if has_translation
+                                              else self.tr("Translate and create box"))
+        self.panel.add_missing_button.setEnabled(missing and not self._translation_busy)
+
+    def _restore_boxes(self, blocks):
+        if not blocks:
+            return
+        self.main.image_ctrl.save_current_image_state()
+        target = self.main.image_states[self._path].get("target_lang", "Thai")
+        for block in blocks:
+            if block not in self.main.text_ctrl.unrendered_blocks():
+                continue
+            layout = {"target_lang": target}
+            self.main.manual_workflow_ctrl._update_saved_translation_layout(
+                layout, [block], [block.translation], self.main.text_ctrl.render_settings())
+            for data in layout["viewer_state"]["text_items_state"]:
+                command = RestoreTextItemCommand(self.main, self._path, TextItemProperties.from_dict(data))
+                stack = self.main.undo_stacks.get(self._path)
+                if stack is not None:
+                    stack.push(command)
+                else:
+                    command.redo()
+        self._update_restore_action()
+
+    def restore_selected(self):
+        if self._path != self._current_path() or self.main.webtoon_mode or self._translation_busy:
+            return
+        index = self.panel.selected_index()
+        entry = self._snapshot.get(index)
+        if entry is None or entry[0] not in self.main.text_ctrl.unrendered_blocks():
+            return
+        block = entry[0]
+        if is_renderable_translation(block.translation):
+            self._restore_boxes([block])
+            self.panel.status.setText(self.tr("Created a box from the saved translation. Source text is unchanged."))
+        else:
+            self._changed[index] = block.text
+            self.translate_corrected([index])
 
     def add_missing(self, text):
         if self._path != self._current_path():
@@ -194,19 +318,19 @@ class OCRReviewController(QtCore.QObject):
             index = self.main.blk_list.index(block)
             self._snapshot[index] = (block, block.text)
             self._suggestions[index] = block.text
-            self._changed.add(index)
+            self._changed[index] = block.text
             self.panel.status.setText(self.tr("Text object added. Move it into place, then translate corrected text."))
 
-    def translate_corrected(self):
+    def translate_corrected(self, indices=None):
         if self._translation_busy:
             return
         if self._path != self._current_path():
             return
         path = self._path
         blocks = self.main.blk_list
-        changed = [index for index in sorted(self._changed)
+        changed = [index for index in sorted(self._changed if indices is None else indices)
                    if index < len(blocks) and self._snapshot.get(index, (None,))[0] is blocks[index]
-                   and blocks[index].text == self._suggestions.get(index)]
+                   and blocks[index].text == self._changed.get(index)]
         if not changed:
             self.panel.status.setText(self.tr("Accept an OCR correction first."))
             return
@@ -226,6 +350,7 @@ class OCRReviewController(QtCore.QObject):
         self.panel.status.setText(self.tr("Translating corrected text…"))
         self._translation_busy = True
         self.panel.retranslate_button.setEnabled(False)
+        self.panel.add_missing_button.setEnabled(False)
 
         def work():
             translator = Translator(self.main, source, target)
@@ -236,34 +361,50 @@ class OCRReviewController(QtCore.QObject):
             if self._current_path() != path:
                 return
             changes = []
+            translated_blocks = []
             for index, translation in translations.items():
                 if index >= len(self.main.blk_list):
                     continue
                 block = self.main.blk_list[index]
-                if block.text != source_snapshot[index] or block.translation == translation:
+                if (self._snapshot.get(index, (None,))[0] is not block
+                        or block.text != source_snapshot[index] or not is_renderable_translation(translation)):
                     continue
+                translated_blocks.append(block)
+                self._changed.pop(index, None)
+                if block.translation == translation:
+                    continue
+                # A missing legacy layer needs an identity before replacing its translation.
+                if block in self.main.text_ctrl.unrendered_blocks():
+                    block.object_id = getattr(block, "object_id", "") or uuid4().hex
                 changes.append(ReplaceChange(
                     file_path=path, xyxy=tuple(int(v) for v in block.xyxy),
                     angle=float(getattr(block, "angle", 0) or 0),
                     object_id=getattr(block, "object_id", ""),
                     old_text=block.translation, new_text=translation,
                 ))
-                self._changed.discard(index)
-            if changes:
-                command = ReplaceBlocksCommand(
-                    self.main.search_ctrl, in_target=True, changes=changes,
-                    text=self.tr("Translate corrected OCR"),
-                )
-                stack = self.main.undo_stacks.get(path)
+            stack = self.main.undo_stacks.get(path)
+            if stack is not None:
+                stack.beginMacro(self.tr("Translate corrected OCR"))
+            try:
+                if changes:
+                    command = ReplaceBlocksCommand(
+                        self.main.search_ctrl, in_target=True, changes=changes,
+                        text=self.tr("Translate corrected OCR"),
+                    )
+                    if stack is not None:
+                        stack.push(command)
+                    else:
+                        command.redo()
+                self._restore_boxes(translated_blocks)
+            finally:
                 if stack is not None:
-                    stack.push(command)
-                else:
-                    command.redo()
+                    stack.endMacro()
             self.panel.status.setText(self.tr("Updated {count} translations.").format(count=len(changes)))
 
         def finished():
             self._translation_busy = False
             self.panel.retranslate_button.setEnabled(True)
+            self._update_restore_action()
 
         self.main.run_threaded(
             work, done,

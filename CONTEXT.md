@@ -26,10 +26,22 @@ _Avoid_: Box, RectItem, TextItem
 
 **Text object**:
 An editable piece of rendered text on one page. Its persistent `object_id` identifies it through overlapping positions and save/load cycles; `z_value` determines its order above other text objects on that page. A manually added text object also has a TextBlock so search and translation edits can find its text.
+An OCR TextBlock may exist without a rendered text object, including in older
+projects. OCR review can restore that object's layout from the saved translation
+or translate the current source first, retaining the original TextBlock.
 
 **InpaintPatch**:
 A raster patch representing inpainting or clean artwork generated to cover original text bubbles.
 _Avoid_: PatchDict, InpaintResult
+
+**OCR review suggestion**:
+An on-demand AI reading compared with an existing TextBlock's source, or a
+possible missing text with an optional bounding box on the original page.
+Missing-text positions come from local detector regions, read by AI using labelled
+crops and stable candidate keys. Model-proposed coordinates are not used. Valid
+readings survive partial responses; unlocated suggestions remain reviewable.
+Text and positions need human review. Coloured, numbered markers are temporary
+editor aids; they are not text objects and are not saved or exported.
 
 **ProjectStorage**:
 An adapter for serializing and deserializing a project session to persistent media such as SQLite `.mxpr` containers or in-memory stores.

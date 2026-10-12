@@ -100,3 +100,48 @@ class RetranslatePageCommand(QUndoCommand):
 
     def undo(self):
         self._apply(self.before)
+
+
+class RestoreTextItemCommand(QUndoCommand):
+    """Restore a missing text layer while retaining its existing OCR block."""
+
+    def __init__(self, main, path, props):
+        super().__init__(main.tr("Create missing translation box"))
+        self.main, self.path, self.props = main, path, props
+
+    def _apply(self, restore):
+        main = self.main
+        state = main.image_states.get(self.path)
+        if state is None or self.path not in main.image_files:
+            return
+        page = main.image_files.index(self.path)
+        text_manager = None
+        if main.webtoon_mode:
+            manager = main.image_viewer.webtoon_manager
+            if page in manager.loaded_pages:
+                text_manager = manager.scene_item_manager.text_item_manager
+                top = manager.layout_manager.image_positions[page]
+                text_manager.unload_text_items(page, top, top + manager.layout_manager.image_heights[page], self.path)
+        items = state.setdefault("viewer_state", {}).setdefault("text_items_state", [])
+        items[:] = [data for data in items if data.get("object_id") != self.props.object_id]
+        if restore:
+            items.append(self.props.to_dict())
+        if text_manager is not None:
+            text_manager.load_text_items(state, page)
+        elif not main.webtoon_mode and main.curr_img_idx == page:
+            viewer = main.image_viewer
+            item = next((item for item in viewer.text_items if item.object_id == self.props.object_id), None)
+            if restore and item is None:
+                viewer.add_text_item(self.props)
+            elif not restore and item is not None:
+                if main.curr_tblock_item is item:
+                    main.text_ctrl.clear_text_edits()
+                viewer._scene.removeItem(item)
+                viewer.text_items.remove(item)
+        main.mark_project_dirty()
+
+    def redo(self):
+        self._apply(True)
+
+    def undo(self):
+        self._apply(False)

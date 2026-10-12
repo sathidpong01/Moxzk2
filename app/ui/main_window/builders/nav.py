@@ -1,4 +1,5 @@
 from PySide6 import QtCore, QtWidgets
+from app.ui.unsaved_changes_dialog import UnsavedChangesDialog
 
 from ...dayu_widgets import dayu_theme
 from ...dayu_widgets.browser import (
@@ -260,15 +261,7 @@ class NavRailMixin:
             has_unsaved = False
 
         if has_unsaved:
-            msg_box = QtWidgets.QMessageBox(self)
-            msg_box.setIcon(QtWidgets.QMessageBox.Question)
-            msg_box.setWindowTitle(self.tr("Start New Project"))
-            msg_box.setText(self.tr("Your current project has unsaved changes. Start a new project?"))
-            yes_btn = msg_box.addButton(self.tr("Yes"), QtWidgets.QMessageBox.ButtonRole.AcceptRole)
-            no_btn = msg_box.addButton(self.tr("No"), QtWidgets.QMessageBox.ButtonRole.RejectRole)
-            msg_box.setDefaultButton(no_btn)
-            msg_box.exec()
-            return msg_box.clickedButton() == yes_btn
+            return UnsavedChangesDialog(self, discard_only=True).exec() == UnsavedChangesDialog.DISCARD
         return True
 
     def show_tool_menu(self):

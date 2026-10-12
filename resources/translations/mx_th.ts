@@ -805,6 +805,14 @@ Open Batch Report to see all skipped images and reasons.</source>
             <translation>บันทึกการเปลี่ยนแปลงของไฟล์นี้หรือไม่?</translation>
         </message>
         <message>
+            <source>Discard unsaved changes and continue?</source>
+            <translation>ละทิ้งการเปลี่ยนแปลงที่ยังไม่ได้บันทึกแล้วทำต่อหรือไม่?</translation>
+        </message>
+        <message>
+            <source>Discard and continue</source>
+            <translation>ละทิ้งแล้วทำต่อ</translation>
+        </message>
+        <message>
             <location filename="../../controller.py" line="859" />
             <source>Save</source>
             <translation>บันทึก</translation>
@@ -3203,12 +3211,19 @@ It may have been moved, renamed, or deleted.
         <message><source>Text to place on this image:</source><translation>ข้อความที่จะวางบนภาพนี้:</translation></message>
     </context>
     <context><name>OCRReviewPanel</name>
+        <message><source>Different OCR</source><translation>OCR ต่างกัน</translation></message>
+        <message><source>Missing text</source><translation>ข้อความตกหล่น</translation></message>
+        <message><source>Selected</source><translation>รายการที่เลือก</translation></message>
+        <message><source>Click a row to locate it on the image.</source><translation>คลิกแถวเพื่อดูตำแหน่งบนภาพ</translation></message>
         <message><source>Read this page with Ollama</source><translation>ให้ Ollama อ่านภาพนี้ใหม่</translation></message>
         <message><source>Check selected text</source><translation>ตรวจข้อความที่เลือก</translation></message>
         <message><source>Run a review when this page's OCR looks wrong.</source><translation>ตรวจด้วย AI เมื่อผล OCR ของหน้านี้ดูผิดพลาด</translation></message>
         <message><source>Block</source><translation>กล่อง</translation></message>
         <message><source>Current OCR</source><translation>OCR เดิม</translation></message>
         <message><source>Ollama read</source><translation>Ollama อ่านได้</translation></message>
+        <message><source>Yellow: different OCR · Blue: missing text · Pink: selected. Click a row to locate it.</source><translation>เหลือง: OCR อ่านต่างกัน · ฟ้า: ข้อความตกหล่น · ชมพู: รายการที่เลือก คลิกแถวเพื่อดูตำแหน่งบนภาพ</translation></message>
+        <message><source>Different OCR reading. Click to locate it on the image.</source><translation>OCR อ่านต่างกัน คลิกเพื่อดูตำแหน่งบนภาพ</translation></message>
+        <message><source>AI positions are approximate. Click to locate it on the image.</source><translation>ตำแหน่งจาก AI เป็นค่าประมาณ คลิกเพื่อดูตำแหน่งบนภาพ</translation></message>
         <message><source>Accept selected</source><translation>ยอมรับรายการที่เลือก</translation></message>
         <message><source>Accept all differences</source><translation>ยอมรับทั้งหมดที่ต่าง</translation></message>
         <message><source>Add missing text</source><translation>เพิ่มข้อความที่ตกหล่น</translation></message>
@@ -3217,14 +3232,32 @@ It may have been moved, renamed, or deleted.
         <message><source>Missing</source><translation>ข้อความที่ตกหล่น</translation></message>
         <message><source>Double-click to create a text object; place it on the image.</source><translation>ดับเบิลคลิกเพื่อสร้างกล่องข้อความ แล้วลากไปวางบนภาพ</translation></message>
         <message><source>{count} differences, {missing} possible missing texts. Review before accepting.</source><translation>พบ {count} จุดที่ต่าง และข้อความที่อาจตกหล่น {missing} รายการ ตรวจสอบก่อนยอมรับ</translation></message>
+        <message>
+            <source>No reading returned</source>
+            <translation>ยังไม่ได้รับข้อความ</translation>
+        </message>
+        <message>
+            <source>Detected text region. Review before accepting.</source>
+            <translation>บริเวณข้อความจากตัวตรวจ ตรวจสอบก่อนยอมรับ</translation>
+        </message>
+        <message>
+            <source>No position found. Locate this text on the original image.</source>
+            <translation>ยังหาตำแหน่งไม่ได้ โปรดตรวจตำแหน่งข้อความบนภาพต้นฉบับ</translation>
+        </message>
     </context>
     <context><name>OCRReviewController</name>
+        <message><source>Create missing translation box</source><translation>สร้างกรอบคำแปลที่หายไป</translation></message>
+        <message><source>Translate and create box</source><translation>แปลและสร้างกรอบคำแปล</translation></message>
+        <message><source>This OCR block has no translation box on the image.</source><translation>รายการนี้มีข้อมูล OCR แต่ไม่มีกรอบคำแปลบนภาพ</translation></message>
+        <message><source>Created a box from the saved translation. Source text is unchanged.</source><translation>สร้างกรอบจากคำแปลที่บันทึกไว้แล้ว โดยเก็บข้อความต้นฉบับเดิมไว้</translation></message>
         <message><source>Open an image first.</source><translation>เปิดภาพก่อน</translation></message>
         <message><source>Switch to page view to review OCR for this image.</source><translation>เปลี่ยนเป็นมุมมองภาพทีละหน้าเพื่อตรวจ OCR</translation></message>
         <message><source>Could not load the image.</source><translation>โหลดภาพไม่ได้</translation></message>
         <message><source>Select a text block first.</source><translation>เลือกกล่องข้อความก่อน</translation></message>
         <message><source>The selected text block is outside the image.</source><translation>กล่องข้อความที่เลือกอยู่นอกภาพ</translation></message>
         <message><source>Run OCR review again for the current page.</source><translation>ตรวจ OCR ของหน้าปัจจุบันอีกครั้ง</translation></message>
+        <message><source>Ollama did not return a position for this text. Locate it on the original image.</source><translation>Ollama ไม่ได้ส่งตำแหน่งข้อความนี้ กรุณาหาตำแหน่งจากภาพต้นฉบับ</translation></message>
+        <message><source>Highlighted on image. Review before accepting.</source><translation>ไฮไลต์ตำแหน่งบนภาพแล้ว ตรวจสอบก่อนยอมรับ</translation></message>
         <message><source>No new OCR corrections to accept.</source><translation>ไม่มีข้อความ OCR ใหม่ให้ยอมรับ</translation></message>
         <message><source>Accept Ollama OCR reading</source><translation>ยอมรับผลอ่าน OCR จาก Ollama</translation></message>
         <message><source>Accepted {count} corrections. Translate corrected text when ready.</source><translation>ยอมรับการแก้ไข {count} จุดแล้ว กดแปลข้อความที่แก้เมื่อต้องการ</translation></message>
@@ -3233,9 +3266,36 @@ It may have been moved, renamed, or deleted.
         <message><source>Translating corrected text…</source><translation>กำลังแปลข้อความที่แก้…</translation></message>
         <message><source>Translate corrected OCR</source><translation>แปล OCR ที่แก้ไข</translation></message>
         <message><source>Updated {count} translations.</source><translation>อัปเดตคำแปล {count} จุด</translation></message>
+        <message>
+            <source>No position found. Locate this text on the original image.</source>
+            <translation>ยังหาตำแหน่งไม่ได้ โปรดตรวจตำแหน่งข้อความบนภาพต้นฉบับ</translation>
+        </message>
+        <message>
+            <source>Text location detection failed. Readings are still available without missing-text positions.</source>
+            <translation>ตรวจตำแหน่งข้อความไม่สำเร็จ ยังตรวจข้อความได้ แต่รายการตกหล่นจะไม่มีตำแหน่งบนภาพ</translation>
+        </message>
+        <message>
+            <source>Some OCR readings are missing. Completed readings have been kept; check the remaining boxes again.</source>
+            <translation>ยังได้รับข้อความ OCR ไม่ครบ เก็บผลที่อ่านสำเร็จไว้แล้ว โปรดตรวจกรอบที่เหลืออีกครั้ง</translation>
+        </message>
+        <message>
+            <source>Ollama reached the output token limit. Check one selected box or increase Maximum Output Tokens.</source>
+            <translation>คำตอบของ Ollama ถึงเพดานโทเคนแล้ว โปรดตรวจทีละกรอบ หรือเพิ่มจำนวนโทเคนเอาต์พุตสูงสุด</translation>
+        </message>
+        <message>
+            <source>Ollama returned an invalid OCR response format. Check one selected box and try again.</source>
+            <translation>รูปแบบคำตอบ OCR จาก Ollama ไม่ถูกต้อง โปรดลองตรวจทีละกรอบอีกครั้ง</translation>
+        </message>
+        <message>
+            <source>Ollama took too long to respond.</source>
+            <translation>Ollama ใช้เวลาตอบนานเกินกำหนด</translation>
+        </message>
     </context>
     <context><name>WorkspaceMixin</name>
         <message><source>OCR review</source><translation>ตรวจ OCR</translation></message>
+    </context>
+    <context><name>Moxzk</name>
+        <message><source>Create missing translation box</source><translation>สร้างกรอบคำแปลที่หายไป</translation></message>
     </context>
     <context>
         <name>TranslationContextPanel</name>

@@ -75,6 +75,36 @@ class ThaiQtTranslationTests(unittest.TestCase):
             "ผลลัพธ์ที่ 2 จาก 90",
         )
 
+    def test_ocr_review_highlight_instructions_use_thai(self):
+        load_translation(self.app, "ภาษาไทย")
+        self.assertEqual(
+            QCoreApplication.translate("OCRReviewPanel", "Different OCR"),
+            "OCR ต่างกัน",
+        )
+        self.assertEqual(
+            QCoreApplication.translate("OCRReviewController", "Highlighted on image. Review before accepting."),
+            "ไฮไลต์ตำแหน่งบนภาพแล้ว ตรวจสอบก่อนยอมรับ",
+        )
+        self.assertEqual(
+            QCoreApplication.translate("OCRReviewController", "Create missing translation box"),
+            "สร้างกรอบคำแปลที่หายไป",
+        )
+        self.assertEqual(
+            QCoreApplication.translate("OCRReviewController", "Translate and create box"),
+            "แปลและสร้างกรอบคำแปล",
+        )
+
+    def test_project_replacement_warning_uses_thai(self):
+        load_translation(self.app, "ภาษาไทย")
+        self.assertEqual(
+            QCoreApplication.translate("Moxzk", "Discard unsaved changes and continue?"),
+            "ละทิ้งการเปลี่ยนแปลงที่ยังไม่ได้บันทึกแล้วทำต่อหรือไม่?",
+        )
+        self.assertEqual(
+            QCoreApplication.translate("Moxzk", "Discard and continue"),
+            "ละทิ้งแล้วทำต่อ",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

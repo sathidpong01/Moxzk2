@@ -435,33 +435,31 @@ class TextBlockItem(QGraphicsTextItem):
         # Then handle any selection outlines
         if self.selection_outlines:
             painter.save()
+            painter.setRenderHint(QPainter.Antialiasing, True)
             for outline_info in self.selection_outlines:
+                if outline_info.width <= 0:
+                    continue
                 doc = self._clone_outline_document()
 
                 cursor = QTextCursor(doc)
                 cursor.select(QTextCursor.SelectionType.Document)
                 fmt = QTextCharFormat()
                 fmt.setForeground(QColor(0, 0, 0, 0))
+                fmt.setBackground(QBrush(Qt.NoBrush))
+                fmt.setTextOutline(QPen(Qt.NoPen))
                 cursor.mergeCharFormat(fmt)
 
                 cursor.setPosition(outline_info.start)
                 cursor.setPosition(outline_info.end, QTextCursor.KeepAnchor)
                 fmt = QTextCharFormat()
-                fmt.setForeground(outline_info.color)
+                # Qt strokes both sides of a glyph contour; retain the saved outward width.
+                pen = QPen(outline_info.color)
+                pen.setWidthF(outline_info.width * 2)
+                pen.setJoinStyle(Qt.RoundJoin)
+                pen.setCapStyle(Qt.RoundCap)
+                fmt.setTextOutline(pen)
                 cursor.mergeCharFormat(fmt)
-
-                # Draw the outline for this selection
-                offsets = [(dx, dy) 
-                    for dx in (-outline_info.width, 0, outline_info.width)
-                    for dy in (-outline_info.width, 0, outline_info.width)
-                    if dx != 0 or dy != 0
-                ]
-                
-                for dx, dy in offsets:
-                    painter.save()
-                    painter.translate(dx, dy)
-                    doc.drawContents(painter)
-                    painter.restore()
+                doc.drawContents(painter)
 
             painter.restore()
 

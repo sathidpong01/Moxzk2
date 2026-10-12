@@ -83,6 +83,41 @@ class ImageViewer(QGraphicsView):
         # Box drawing state
         self.start_point: QPointF = None
         self.current_rect: MoveableRectItem = None
+        self._ocr_review_regions = {}
+        self._ocr_review_selected = None
+
+    def set_ocr_review_regions(self, regions: dict[int, QRectF], selected: int | None = None):
+        self._ocr_review_regions = regions
+        self._ocr_review_selected = selected
+        self.viewport().update()
+
+    def drawForeground(self, painter, rect):
+        super().drawForeground(painter, rect)
+        # View-only markers stay out of scene exports and project state.
+        for index, region in sorted(self._ocr_review_regions.items(), key=lambda entry: entry[0] == self._ocr_review_selected):
+            selected = index == self._ocr_review_selected
+            color = QtGui.QColor("#ff5d8f" if selected else "#41b9ff" if index < 0 else "#f6c344")
+            painter.save()
+            pen = QtGui.QPen(color, 4 if selected else 2)
+            pen.setCosmetic(True)
+            painter.setPen(pen)
+            fill = QtGui.QColor(color)
+            fill.setAlpha(35)
+            painter.setBrush(fill)
+            painter.drawRect(region)
+            point = self.viewportTransform().map(region.topLeft())
+            painter.resetTransform()
+            label = f"M{-index}" if index < 0 else str(index + 1)
+            font = painter.font()
+            font.setPixelSize(13)
+            font.setBold(True)
+            painter.setFont(font)
+            bounds = painter.fontMetrics().boundingRect(label).adjusted(-3, -2, 3, 2)
+            bounds.moveTopLeft(QtCore.QPoint(round(point.x()), round(point.y())))
+            painter.fillRect(bounds, color)
+            painter.setPen(QtGui.QColor("#101010"))
+            painter.drawText(bounds, Qt.AlignCenter, label)
+            painter.restore()
 
     def apply_theme(self, is_dark: bool = True) -> None:
         color = dayu_theme.canvas_color if is_dark else "#1e1e1e"
@@ -410,6 +445,7 @@ class ImageViewer(QGraphicsView):
         self.setPhoto(pixmap, fit=fit)
 
     def clear_scene(self):
+        self.set_ocr_review_regions({})
         self.webtoon_manager.clear() 
         self._scene.clear()
         self.rectangles.clear()

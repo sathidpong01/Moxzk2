@@ -14,7 +14,28 @@ There is no fixed feature roadmap. Features can be added, changed, or removed wh
 - Save editable projects as `.mxpr` files and export finished pages or chapters.
 - Use local translation with Ollama or configured online services. Some OCR and translation options require separate models, credentials, or downloads.
 
+Manual **Recognize text (OCR)** fills only boxes with empty source text and reads
+the original image before text removal. Adding a missed box on a translated page
+keeps existing source text, manual corrections, and translations. This also applies
+to Webtoon mode and selected pages. To recognize an existing box again, clear its
+source text first.
+
+**ภาษาไทย:** เมื่อเพิ่มกรอบข้อความที่ตกหล่นในหน้าที่แปลแล้ว คำสั่ง **ตรวจข้อความ (OCR)**
+จะเติมเฉพาะกรอบที่ยังไม่มีต้นฉบับ โดยอ่านภาพก่อนลบตัวอักษรและเก็บต้นฉบับที่เคยตรวจ
+หรือแก้ด้วยมือ รวมถึงคำแปลเดิมไว้ ใช้ได้ทั้งหน้าปกติ Webtoon และการเลือกหลายหน้า
+หากต้องการตรวจกรอบเดิมใหม่ ให้ล้างข้อความต้นฉบับของกรอบนั้นก่อน
+
 The main window uses Windows' native shadow and rounded corners on Windows 11. Maximized and snapped windows follow the system's square-edge behavior. Windows 10 keeps its native square corners. หน้าต่างหลักใช้เงาและมุมโค้งของ Windows 11 เมื่อขยายเต็มจอหรือจัดชิดขอบจอจะใช้ขอบตามระบบ ส่วน Windows 10 ใช้มุมเหลี่ยมตามปกติ
+
+Starting the app and opening a saved project restore a clean baseline; loading
+preferences is not an edit. If you have unsaved work when opening another
+project or starting a new one, an app-styled confirmation offers **Cancel**
+(the default) or **Discard and continue**. Cancel and save first to keep that work.
+
+**ภาษาไทย:** การเปิดโปรแกรมหรือโหลดโปรเจกต์ที่บันทึกไว้ไม่ถือเป็นการแก้ไข หากมีงาน
+ที่ยังไม่ได้บันทึกตอนเปิดโปรเจกต์อื่นหรือเริ่มใหม่ จะใช้หน้าต่างยืนยันตามธีมแอป
+พร้อมปุ่ม **ยกเลิก** เป็นค่าเริ่มต้น และ **ละทิ้งแล้วทำต่อ** หากต้องการเก็บงาน
+ให้ยกเลิกแล้วบันทึกก่อน
 
 ## Install on Windows
 
@@ -162,6 +183,47 @@ not guarantee that the model reads or interprets every line correctly.
 
 For pages where OCR looks wrong, open the **OCR review** tab and choose **Read this page with Ollama**. Moxzk sends the original page and its current text boxes to the configured Ollama vision model. **Check selected text** sends a closer crop of one selected box. Compare the suggested readings with the current OCR, then accept individual corrections or all differences; accepting changes the source text and supports Undo. Use **Translate corrected text** to update only the accepted blocks. Possible missing text appears in the list; select an entry and choose **Add missing text** to create a movable text object, then translate it. OCR review is available in page view and runs only when requested, independently of **Provide Image as Input to AI**.
 
+While this tab is open, yellow numbered markers show differing OCR readings and
+blue M1, M2… markers show possible missing text in regions found by the local text detector. Click a row
+to bring its position into view and highlight it in pink, even without an existing
+editor rectangle. The toolbar legend shows small outline samples beside short
+labels. Ollama reads labelled crops of these detector regions; its proposed coordinates are not used.
+An entry without a detected location stays
+in the list and shows a message instead of marking an arbitrary area. These markers
+are hidden outside the review tab and are not saved in projects or exported images.
+
+Completed OCR readings survive incomplete or malformed entries and retries. Rows
+without a returned reading are labelled **No reading returned**. An output-token
+warning appears only when Ollama reports that generation reached its limit.
+If local location detection fails, review still runs with unlocated missing text.
+
+Numbered rows identify saved OCR blocks; they do not confirm that a translation
+box exists. If an old save has a block without its text object, select that row
+and use **Create missing translation box** to restore its saved translation at
+the OCR position. If it has no translation, the action becomes **Translate and
+create box** and translates only that block's current source. Accept any OCR
+correction you want first. Both actions support Undo and preserve the existing
+OCR block. Blocks that already have a text object cannot be added again.
+
+**ภาษาไทย:** ในแท็บ **ตรวจ OCR** กรอบสีเหลืองพร้อมเลขกล่องชี้จุดที่ OCR เดิมกับ AI
+อ่านต่างกัน ส่วนกรอบสีฟ้า M1, M2… ชี้ข้อความที่อาจตกหล่น คลิกแถวเพื่อเลื่อนภาพไปยัง
+ตำแหน่งนั้นและเน้นด้วยสีชมพูได้ แม้ไม่มีกรอบตรวจข้อความเดิม ตำแหน่งกรอบ M มาจาก
+ตัวตรวจข้อความบนภาพต้นฉบับ และให้ Ollama อ่านภาพครอปที่มีรหัสกำกับ ไม่ใช้พิกัดที่ AI เดา
+คำอธิบายสีในแถบเครื่องมือใช้ตัวอย่างกรอบเล็ก ๆ พร้อมข้อความสั้น
+หากยังหาตำแหน่งไม่ได้ จะแจ้งในรายการแทนการไฮไลต์จุดที่เดาไว้ เครื่องหมายเหล่านี้ซ่อนเมื่อ
+ออกจากแท็บ และไม่ติดไปกับโปรเจกต์หรือภาพส่งออก
+
+ผล OCR ที่อ่านสำเร็จยังอยู่แม้บางรายการตอบไม่ครบหรือผิดรูปแบบ รายการที่ยังไม่ได้รับ
+คำตอบจะแสดงว่า **ยังไม่ได้รับข้อความ** และแจ้งให้เพิ่มโทเคนเฉพาะเมื่อ Ollama รายงาน
+ว่าคำตอบถึงเพดานโทเคนจริง หากตัวตรวจตำแหน่งทำงานไม่ได้ ยังตรวจข้อความต่อได้
+โดยไม่แสดงกรอบ M ที่ไม่มีตำแหน่ง
+
+เลขรายการหมายถึงข้อมูล OCR ในเซฟ ไม่ได้ยืนยันว่ามีกรอบคำแปล ถ้าเซฟเก่ามีข้อมูลแต่
+กรอบคำแปลหาย ให้เลือกแถวนั้นแล้วกด **สร้างกรอบคำแปลที่หายไป** เพื่อใช้คำแปลเดิม
+ที่ตำแหน่ง OCR หากไม่มีคำแปล ปุ่มจะเป็น **แปลและสร้างกรอบคำแปล** ซึ่งแปลเฉพาะ
+ต้นฉบับปัจจุบันของรายการนั้น หากต้องการใช้ OCR ที่ AI เสนอ ให้ยอมรับก่อน ทั้งสอง
+กรณี Undo ได้และไม่เพิ่มข้อมูล OCR ซ้ำ
+
 **Keep source-backed memory and review batch translations automatically** is
 enabled for new projects. Existing projects retain their saved choice. Memory
 is extracted from source text, without sending images or treating a translated
@@ -211,6 +273,10 @@ An inserted page with detected regions and saved OCR participates in whole-story
 ## Text rendering
 
 Translated text is rendered inside the detected text areas.
+
+Text outlines follow the glyph contours with rounded joins in both the editor
+and exported images, including Thai vowels and tone marks. Existing projects keep
+their saved outline colors and widths; thick borders now appear smoother.
 
 When automatic text fitting reaches the minimum font size and still cannot fit
 the text inside the detected area, the editor shows an orange exclamation mark
