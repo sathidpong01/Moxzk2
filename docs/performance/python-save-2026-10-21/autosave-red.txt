@@ -4,7 +4,7 @@ _________ test_autosave_error_then_finished_keeps_dirty_and_recovery __________
 
     def test_autosave_error_then_finished_keeps_dirty_and_recovery():
         from app.controllers.projects import ProjectController
-    
+
         session = ProjectSession()
         main = session.to_moxzk_shim()
         main.image_files = ['page.png']
@@ -32,7 +32,7 @@ _________ test_autosave_error_then_finished_keeps_dirty_and_recovery __________
         callback[3]()  # GenericWorker.finished also fires after an error.
 >       main.set_project_clean.assert_not_called()
 
-tests\test_project_save_consistency.py:108: 
+tests\test_project_save_consistency.py:108:
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
 self = <Mock id='1579945243472'>

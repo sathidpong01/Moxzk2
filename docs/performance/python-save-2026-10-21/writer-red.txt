@@ -33,7 +33,7 @@ tmp_path = WindowsPath('C:/Users/ZAYHIII/AppData/Local/Temp/pytest-of-ZAYHIII/py
         original = store._read_file_bytes
         call_lock = threading.Lock()
         calls = 0
-    
+
         def blocking_read(path):
             nonlocal calls
             with call_lock:
@@ -45,11 +45,11 @@ tmp_path = WindowsPath('C:/Users/ZAYHIII/AppData/Local/Temp/pytest-of-ZAYHIII/py
             else:
                 second_read.set()
             return original(path)
-    
+
         def save_second():
             second_started.set()
             session.save(target)
-    
+
         try:
             with patch.object(store, '_read_file_bytes', blocking_read), ThreadPoolExecutor(2) as pool:
                 first = pool.submit(session.save, target)
