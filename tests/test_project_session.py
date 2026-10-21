@@ -10,6 +10,67 @@ from modules.utils.textblock import TextBlock
 
 
 class TestProjectSession(unittest.TestCase):
+    def test_sqlite_story_metadata_uses_loaded_values_over_previous_settings(self):
+        import tempfile
+        from pathlib import Path
+        import imkit as imk
+        from app.projects.project_state_v2 import close_cached_connection
+
+        with tempfile.TemporaryDirectory() as directory:
+            for enabled in (True, False):
+                with self.subTest(auto_story_memory_enabled=enabled):
+                    original = ProjectSession()
+                    original.project_glossary = "hello -> สวัสดี # greeting"
+                    original.project_memory = "Confirmed source-only note."
+                    original.auto_story_memory_enabled = enabled
+                    image = Path(directory) / "page.png"
+                    pixels = np.zeros((3, 2, 3), dtype=np.uint8)
+                    imk.write_image(str(image), pixels)
+                    original.add_page(str(image), image=pixels)
+                    project = Path(directory) / f"story-{enabled}.mxpr"
+                    try:
+                        original.save(str(project))
+                        saved_bytes = project.read_bytes()
+                        reopened = ProjectSession()
+                        reopened.project_glossary = "stale glossary"
+                        reopened.project_memory = "stale note"
+                        reopened.auto_story_memory_enabled = not enabled
+                        reopened.open(str(project))
+                        self.assertEqual(reopened.project_glossary, original.project_glossary)
+                        self.assertEqual(reopened.project_memory, original.project_memory)
+                        self.assertEqual(reopened.auto_story_memory_enabled, enabled)
+                        self.assertFalse(reopened.is_dirty())
+                        self.assertEqual(project.read_bytes(), saved_bytes)
+                    finally:
+                        close_cached_connection(str(project))
+
+    def test_sqlite_lazy_page_materializes_after_none_cache_placeholder(self):
+        import tempfile
+        from contextlib import ExitStack
+        from pathlib import Path
+        import imkit as imk
+        from app.projects.project_state_v2 import close_cached_connection
+
+        with tempfile.TemporaryDirectory() as directory, ExitStack() as cleanup:
+            source=Path(directory)/"page.png"
+            pixels=np.arange(4*5*3,dtype=np.uint8).reshape(4,5,3)
+            imk.write_image(str(source),pixels)
+            original=ProjectSession()
+            original.add_page(str(source),image=pixels)
+            project=Path(directory)/"project.mxpr"
+            cleanup.callback(close_cached_connection,str(project))
+            original.save(str(project))
+            saved_bytes=project.read_bytes()
+            reopened=ProjectSession()
+            reopened.open(str(project))
+            page=reopened.pages[0]
+            self.assertFalse(Path(page.file_path).exists())
+            self.assertIsNone(reopened.get_cached_image(page.page_id))
+            actual=reopened.get_page_image(page.page_id)
+            np.testing.assert_array_equal(actual,pixels)
+            self.assertIs(reopened.get_page_image(page.page_id),actual)
+            self.assertEqual(project.read_bytes(),saved_bytes)
+
     def test_page_state_dict_compatibility(self):
         """Verify PageState supports dict-like operations for legacy controllers."""
         state = PageState(file_path="page_01.png", source_lang="Japanese", target_lang="English")

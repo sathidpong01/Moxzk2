@@ -237,13 +237,17 @@ class ProjectSession:
             return None
 
         # Check cache
-        if page.page_id in self._image_cache:
+        if self._image_cache.get(page.page_id) is not None:
             self._image_cache.move_to_end(page.page_id)
             return self._image_cache[page.page_id]
 
         # Load from disk
-        if page.file_path and os.path.isfile(page.file_path):
+        if page.file_path:
             try:
+                from app.path_materialization import ensure_path_materialized
+                ensure_path_materialized(page.file_path)
+                if not os.path.isfile(page.file_path):
+                    return None
                 rgb = imk.read_image(page.file_path)
                 if rgb is not None:
                     self.set_page_image(page.page_id, rgb)
@@ -355,6 +359,12 @@ class ProjectSession:
 
     def load_from_moxzk_shim(self, shim: Any, file_path: str) -> None:
         """Populate session state from shim after load_state_from_proj_file_v2."""
+        # The storage loader stages saved values separately from the live settings.
+        # Snapshot the fallback before clear(): the settings shim can reference self.
+        llm_settings = shim.settings_page.get_llm_settings() if hasattr(shim, "settings_page") else {}
+        project_glossary = getattr(shim, "_loaded_project_glossary", llm_settings.get("project_glossary", ""))
+        project_memory = getattr(shim, "_loaded_project_memory", llm_settings.get("project_memory", ""))
+        auto_memory_enabled = getattr(shim, "_loaded_auto_story_memory_enabled", llm_settings.get("auto_story_memory_enabled", False))
         self.clear()
         self.project_file = file_path
         self.curr_page_idx = getattr(shim, "curr_img_idx", 0)
@@ -378,10 +388,8 @@ class ProjectSession:
         self.summarized_story_pages = set(getattr(shim, "summarized_story_pages", set()))
         self.webtoon_mode = bool(getattr(shim, "webtoon_mode", False))
 
-        if hasattr(shim, "settings_page"):
-            llm_settings = shim.settings_page.get_llm_settings()
-            self.project_glossary = llm_settings.get("project_glossary", "")
-            self.project_memory = llm_settings.get("project_memory", "")
-            self.auto_story_memory_enabled = llm_settings.get("auto_story_memory_enabled", False)
+        self.project_glossary = project_glossary
+        self.project_memory = project_memory
+        self.auto_story_memory_enabled = auto_memory_enabled
 
         self.mark_clean()
