@@ -16,6 +16,8 @@ There is no fixed feature roadmap. Features can be added, changed, or removed wh
 - Save editable projects as `.mxpr` files and export finished pages or chapters.
 - Use local translation with Ollama or configured online services. Some OCR and translation options require separate models, credentials, or downloads.
 
+Manual Save and autosave capture project metadata before their background worker runs. Failed autosaves retain the unsaved state and recovery checkpoint. The save format remains v2. See the [Python save investigation](docs/performance/PYTHON_SAVE_2026-10-21.md) for validation and timing limits.
+
 Manual **Recognize text (OCR)** fills only boxes with empty source text and reads
 the original image before text removal. Adding a missed box on a translated page
 keeps existing source text, manual corrections, and translations. This also applies

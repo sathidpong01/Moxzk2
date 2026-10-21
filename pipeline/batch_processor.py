@@ -58,12 +58,22 @@ class BatchProcessor:
         self.inpainting = inpainting_handler
         self.ocr_handler = ocr_handler
         self._translation_exports = {}
+        self._progress_stage = None
+        self._progress_started = None
 
     def skip_save(self, directory, timestamp, base_name, extension, archive_bname, image):
         logger.info("Skipping fallback translated image save for '%s'.", base_name)
 
     def emit_progress(self, index, total, step, steps, change_name):
         """Wrapper around main_page.progress_update.emit that logs a human-readable stage."""
+        now = time.perf_counter()
+        marker = (index, step)
+        if marker != self._progress_stage:
+            if self._progress_stage is not None:
+                logger.info("Progress interval: image_index=%s step=%s elapsed_ms=%.1f",
+                            *self._progress_stage, (now - self._progress_started) * 1000)
+            self._progress_stage = marker
+            self._progress_started = now
         stage_map = {
             0: 'start-image',
             1: 'text-region-selection',

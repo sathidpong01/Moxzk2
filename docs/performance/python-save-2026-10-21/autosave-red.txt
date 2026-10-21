@@ -1,0 +1,57 @@
+F                                                                        [100%]
+================================== FAILURES ===================================
+_________ test_autosave_error_then_finished_keeps_dirty_and_recovery __________
+
+    def test_autosave_error_then_finished_keeps_dirty_and_recovery():
+        from app.controllers.projects import ProjectController
+    
+        session = ProjectSession()
+        main = session.to_moxzk_shim()
+        main.image_files = ['page.png']
+        main.project_file = 'project.mxpr'
+        main._dirty_revision = 8
+        main.text_ctrl = SimpleNamespace(_commit_pending_text_command=lambda: None)
+        main.settings_page.get_export_settings = lambda: {'project_autosave_enabled': True}
+        main.has_unsaved_changes = lambda: True
+        main.set_project_clean = Mock()
+        callbacks = []
+        main.run_threaded = lambda *args: callbacks.append(args)
+        controller = ProjectController.__new__(ProjectController)
+        controller.main = main
+        controller._autosave_save_pending = False
+        controller._autosave_retrigger_requested = False
+        controller._realtime_autosave_timer = Mock()
+        controller.save_current_state = Mock()
+        controller._ensure_autosave_project_file_if_needed = Mock()
+        controller.clear_recovery_checkpoint = Mock()
+        controller.add_recent_project = Mock()
+        controller._refresh_home_screen = Mock()
+        controller.autosave_project()
+        callback = callbacks[0]
+        callback[2]((OSError, OSError('disk full'), 'fixture'))
+        callback[3]()  # GenericWorker.finished also fires after an error.
+>       main.set_project_clean.assert_not_called()
+
+tests\test_project_save_consistency.py:108: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <Mock id='1579945243472'>
+
+    def assert_not_called(self):
+        """assert that the mock was never called.
+        """
+        if self.call_count != 0:
+            msg = ("Expected '%s' to not have been called. Called %s times.%s"
+                   % (self._mock_name or 'mock',
+                      self.call_count,
+                      self._calls_repr()))
+>           raise AssertionError(msg)
+E           AssertionError: Expected 'mock' to not have been called. Called 1 times.
+E           Calls: [call()].
+
+C:\Users\ZAYHIII\AppData\Roaming\uv\python\cpython-3.12-windows-x86_64-none\Lib\unittest\mock.py:910: AssertionError
+------------------------------ Captured log call ------------------------------
+WARNING  app.controllers.projects:projects.py:413 Project autosave failed: OSError: disk full
+=========================== short test summary info ===========================
+FAILED tests/test_project_save_consistency.py::test_autosave_error_then_finished_keeps_dirty_and_recovery
+1 failed in 0.88s

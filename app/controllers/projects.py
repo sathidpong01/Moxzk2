@@ -29,6 +29,7 @@ from app.projects.project_state import (
     remap_project_file_path,
     save_state_to_proj_file,
 )
+from app.projects.project_state_v2 import snapshot_project_state
 from modules.utils.archives import make
 from modules.utils.paths import get_user_data_dir, get_default_project_autosave_dir
 from modules.utils.language_utils import to_canonical_language_name
@@ -320,13 +321,17 @@ class ProjectController:
             return
 
         autosave_start_revision = self.main._dirty_revision
+        snapshot = snapshot_project_state(self.main)
+        save_failed = False
         self._autosave_save_pending = True
         target_file = self.main.project_file
 
-        worker = GenericWorker(self.save_project, target_file)
+        worker = GenericWorker(self.save_project, target_file, snapshot)
         self._active_save_workers.append(worker)  # prevent GC until done
 
         def on_error(error_tuple):
+            nonlocal save_failed
+            save_failed = True
             try:
                 self._active_save_workers.remove(worker)
             except ValueError:
@@ -339,6 +344,8 @@ class ProjectController:
                 self._on_batch_page_done(image_path)
 
         def on_finished():
+            if save_failed:
+                return
             try:
                 self._active_save_workers.remove(worker)
             except ValueError:
@@ -405,9 +412,13 @@ class ProjectController:
 
         is_regular_project_save = bool(self.main.project_file and target_file == self.main.project_file)
         autosave_start_revision = self.main._dirty_revision
+        snapshot = snapshot_project_state(self.main)
+        save_failed = False
         self._autosave_save_pending = True
 
         def on_error(error_tuple):
+            nonlocal save_failed
+            save_failed = True
             self._autosave_save_pending = False
             exctype, value, _ = error_tuple
             logger.warning("Project autosave failed: %s: %s", exctype.__name__, value)
@@ -416,6 +427,8 @@ class ProjectController:
                 self._realtime_autosave_timer.start()
 
         def on_finished():
+            if save_failed:
+                return
             self._autosave_save_pending = False
             if is_regular_project_save:
                 self.clear_recovery_checkpoint()
@@ -429,7 +442,7 @@ class ProjectController:
                 self._autosave_retrigger_requested = False
                 self._realtime_autosave_timer.start()
 
-        self.main.run_threaded(self.save_project, None, on_error, on_finished, target_file)
+        self.main.run_threaded(self.save_project, None, on_error, on_finished, target_file, snapshot)
 
     def prompt_restore_recovery_if_available(self) -> bool:
         if self.main.image_files:
@@ -1171,6 +1184,7 @@ class ProjectController:
         return os.path.expanduser("~")
 
     def run_save_proj(self, file_name, post_save_callback=None):
+        snapshot = snapshot_project_state(self.main)
         prev_project_file = self.main.project_file
         prev_window_title = self.main.windowTitle()
         self.main.project_file = file_name
@@ -1201,7 +1215,7 @@ class ProjectController:
                 if post_save_callback:
                     post_save_callback()
 
-        self.main.run_threaded(self.save_project, None, on_error, on_finished, file_name)
+        self.main.run_threaded(self.save_project, None, on_error, on_finished, file_name, snapshot)
 
     def thread_change_project_file(self, target_path: str) -> bool:
         target_path = os.path.normpath(os.path.abspath(os.path.expanduser(target_path or "")))
@@ -1364,8 +1378,8 @@ class ProjectController:
             return True
         return False
 
-    def save_project(self, file_name):
-        save_state_to_proj_file(self.main, file_name)
+    def save_project(self, file_name, snapshot=None):
+        save_state_to_proj_file(snapshot if snapshot is not None else snapshot_project_state(self.main), file_name)
 
     def update_ui_from_project(self):
         for state in self.main.image_states.values():

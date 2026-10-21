@@ -1,0 +1,18 @@
+{
+  "status": "PASS",
+  "scope": "Python snapshot vs direct save on byte copies; not a complete legacy semantic audit",
+  "tables_exact_between_outputs": {
+    "batch_report": 1,
+    "blobs": 463,
+    "meta": 1,
+    "page_state": 33,
+    "project_manifest": 1,
+    "project_state": 0,
+    "source_fingerprints": 1431
+  },
+  "original_463_blob_rows_exact": true,
+  "owner_and_input_copy_sha256_unchanged": "446eb8ca04813ab656646ceb25a2ef78f2b4e5ef8f97d73dba253598ad027285",
+  "snapshot_ms": 97.44800000044052,
+  "direct_sha256": "91c74c54a0d9a2036ee0c9d65939a946e3fcf46f9f1839720cea6af9dd5853c9",
+  "snapshot_sha256": "91c74c54a0d9a2036ee0c9d65939a946e3fcf46f9f1839720cea6af9dd5853c9"
+}
