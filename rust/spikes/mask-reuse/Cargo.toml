@@ -1,0 +1,19 @@
+[package]
+name = "moxzk-mask-reuse-spike"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+publish = false
+
+[dependencies]
+anyhow = "1"
+image = { version = "=0.25.10", default-features = false, features = ["png"] }
+imageproc = { version = "=0.27.0", default-features = false }
+serde_json = "1"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"

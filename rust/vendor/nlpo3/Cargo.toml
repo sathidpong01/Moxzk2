@@ -1,0 +1,16 @@
+[package]
+name = "nlpo3"
+version = "2.0.0"
+edition = "2024"
+rust-version = "1.88.0"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+anyhow = "1"
+binary-heap-plus = "0.5"
+fst = "0.4.7"
+lazy_static = "1.5"
+rayon = "1.11"
+regex = "1.12"
+rustc-hash = "2.1"

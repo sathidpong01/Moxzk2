@@ -1,0 +1,110 @@
+{
+  "status": "PASS",
+  "source_sha256": "446eb8ca04813ab656646ceb25a2ef78f2b4e5ef8f97d73dba253598ad027285",
+  "pages": 33,
+  "blobs": 463,
+  "object_id": "0ab30878eac644f080a56afa88cef842",
+  "linked_legacy_block_index": 0,
+  "public_v3_actual_dimensions_nonempty_unique_ids_and_canonical_text_verified": true,
+  "unrelated_tables_manifest_pages_assets_history_unknown_values_exact": true,
+  "explicit_UI_geometry_font_metadata_and_saved_characters_verified": true,
+  "changed_paths": [
+    [
+      "image_state",
+      "viewer_state",
+      "text_items_state",
+      0,
+      "alignment"
+    ],
+    [
+      "image_state",
+      "viewer_state",
+      "text_items_state",
+      0,
+      "line_spacing"
+    ],
+    [
+      "image_state",
+      "viewer_state",
+      "text_items_state",
+      0,
+      "width"
+    ],
+    [
+      "image_state",
+      "viewer_state",
+      "text_items_state",
+      0,
+      "font_family"
+    ],
+    [
+      "image_state",
+      "viewer_state",
+      "text_items_state",
+      0,
+      "selection_outlines",
+      0,
+      "data",
+      "end"
+    ],
+    [
+      "image_state",
+      "viewer_state",
+      "text_items_state",
+      0,
+      "font_size"
+    ],
+    [
+      "image_state",
+      "viewer_state",
+      "text_items_state",
+      0,
+      "text"
+    ],
+    [
+      "image_state",
+      "viewer_state",
+      "text_items_state",
+      0,
+      "position"
+    ],
+    [
+      "image_state",
+      "viewer_state",
+      "text_items_state",
+      0,
+      "rotation"
+    ],
+    [
+      "image_state",
+      "viewer_state",
+      "text_items_state",
+      0,
+      "font_manual"
+    ],
+    [
+      "image_state",
+      "blk_list",
+      0,
+      "data",
+      "translation"
+    ],
+    [
+      "image_state",
+      "blk_list",
+      0,
+      "data",
+      "object_id"
+    ]
+  ],
+  "limits": [
+    "Per-span HTML typography and renderer geometry require independent Qt oracle.",
+    "Synthetic IME actions do not prove physical keyboard/IME acceptance."
+  ],
+  "inputs": {
+    "image tester\\Kiwi bubble tea.mxpr": "446eb8ca04813ab656646ceb25a2ef78f2b4e5ef8f97d73dba253598ad027285",
+    "build\\native-kiwi-basic-20261021-02\\edited.mxpr": "713499b4f9b4a9524360ebc6e2f73564effa5f0a7eb5548eb1aa9d34eaad2e54",
+    "build\\native-kiwi-basic-20261021-02\\oracle.mxpr": "51e6abf09bd878a2b3d4a53a967b4f2e738e3d53208b2e590646869885b146dc",
+    "build\\native-kiwi-basic-20261021-02\\result.json": "7ca26849635c36dc0c23be188347a80b3a8d955cc71d911426ab1db09038b585"
+  }
+}

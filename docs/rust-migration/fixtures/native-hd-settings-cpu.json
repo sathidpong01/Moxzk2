@@ -1,0 +1,359 @@
+{
+  "scope": "Native Original/configurable Resize HD and AOT inner1024/output restoration; synthetic masks CPU, not Crop/quality acceptance",
+  "binary_sha256": "94a134877b93a96d666cc8f15476a91cec1e4995b4184558a6a02be3793382cc",
+  "ort_dll_sha256": "a473c05fb61d5ad61f91b3df8139494af5011e0951213905f9bf3e99ecb53ff4",
+  "runtime_info": "ORT Build Info: git-branch=HEAD, git-commit-id=f2c39fe2f, int4-kv-cache=1, fp8-kv-cache=1, fp4-qmoe=1, build type=Release",
+  "cases": [
+    {
+      "passed": true,
+      "shape": [
+        129,
+        1025,
+        3
+      ],
+      "image_sha256": "9e4102eb0ef79a3780c6da55ffc26370b72b61eea4a0fea04263a4458e5c78eb",
+      "mask_sha256": "f2ecd812409cafbf1ca2dfee203a01a7486e4675644d20b476f844e71b91ff9e",
+      "decoding": {
+        "passed": true,
+        "max_pixel_error": 0,
+        "different_channels": 0
+      },
+      "prepared_inputs": [
+        {
+          "index": 0,
+          "passed": true,
+          "max_absolute_error": 0.0
+        },
+        {
+          "index": 1,
+          "passed": true,
+          "max_absolute_error": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "inpainted",
+          "shape": [
+            1,
+            3,
+            136,
+            1032
+          ],
+          "dtype": "float32",
+          "passed": true,
+          "max_absolute_error": 0.0
+        }
+      ],
+      "postprocessing": {
+        "passed": true,
+        "max_pixel_error": 0,
+        "different_channels": 0
+      },
+      "runtime_matches": true,
+      "inference_size": [
+        1032,
+        136
+      ],
+      "kind": "lama",
+      "config": {
+        "hd_strategy": "Original",
+        "hd_strategy_resize_limit": 960
+      }
+    },
+    {
+      "passed": true,
+      "shape": [
+        129,
+        1025,
+        3
+      ],
+      "image_sha256": "9e4102eb0ef79a3780c6da55ffc26370b72b61eea4a0fea04263a4458e5c78eb",
+      "mask_sha256": "f2ecd812409cafbf1ca2dfee203a01a7486e4675644d20b476f844e71b91ff9e",
+      "decoding": {
+        "passed": true,
+        "max_pixel_error": 0,
+        "different_channels": 0
+      },
+      "prepared_inputs": [
+        {
+          "index": 0,
+          "passed": true,
+          "max_absolute_error": 0.0
+        },
+        {
+          "index": 1,
+          "passed": true,
+          "max_absolute_error": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "inpainted",
+          "shape": [
+            1,
+            3,
+            64,
+            512
+          ],
+          "dtype": "float32",
+          "passed": true,
+          "max_absolute_error": 0.0
+        }
+      ],
+      "postprocessing": {
+        "passed": true,
+        "max_pixel_error": 0,
+        "different_channels": 0
+      },
+      "runtime_matches": true,
+      "inference_size": [
+        512,
+        64
+      ],
+      "kind": "lama",
+      "config": {
+        "hd_strategy": "Resize",
+        "hd_strategy_resize_limit": 512
+      }
+    },
+    {
+      "passed": true,
+      "shape": [
+        129,
+        1025,
+        3
+      ],
+      "image_sha256": "9e4102eb0ef79a3780c6da55ffc26370b72b61eea4a0fea04263a4458e5c78eb",
+      "mask_sha256": "f2ecd812409cafbf1ca2dfee203a01a7486e4675644d20b476f844e71b91ff9e",
+      "decoding": {
+        "passed": true,
+        "max_pixel_error": 0,
+        "different_channels": 0
+      },
+      "prepared_inputs": [
+        {
+          "index": 0,
+          "passed": true,
+          "max_absolute_error": 0.0
+        },
+        {
+          "index": 1,
+          "passed": true,
+          "max_absolute_error": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "inpainted",
+          "shape": [
+            1,
+            3,
+            16,
+            128
+          ],
+          "dtype": "float32",
+          "passed": true,
+          "max_absolute_error": 0.0
+        }
+      ],
+      "postprocessing": {
+        "passed": true,
+        "max_pixel_error": 0,
+        "different_channels": 0
+      },
+      "runtime_matches": true,
+      "inference_size": [
+        128,
+        16
+      ],
+      "kind": "lama",
+      "config": {
+        "hd_strategy": "Resize",
+        "hd_strategy_resize_limit": 128
+      }
+    },
+    {
+      "passed": true,
+      "shape": [
+        129,
+        1025,
+        3
+      ],
+      "image_sha256": "9e4102eb0ef79a3780c6da55ffc26370b72b61eea4a0fea04263a4458e5c78eb",
+      "mask_sha256": "f2ecd812409cafbf1ca2dfee203a01a7486e4675644d20b476f844e71b91ff9e",
+      "decoding": {
+        "passed": true,
+        "max_pixel_error": 0,
+        "different_channels": 0
+      },
+      "prepared_inputs": [
+        {
+          "index": 0,
+          "passed": true,
+          "max_absolute_error": 0.0
+        },
+        {
+          "index": 1,
+          "passed": true,
+          "max_absolute_error": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "inpainted",
+          "shape": [
+            1,
+            3,
+            132,
+            1024
+          ],
+          "dtype": "float32",
+          "passed": true,
+          "max_absolute_error": 0.0
+        }
+      ],
+      "postprocessing": {
+        "passed": true,
+        "max_pixel_error": 0,
+        "different_channels": 0
+      },
+      "runtime_matches": true,
+      "inference_size": [
+        1024,
+        135
+      ],
+      "kind": "aot",
+      "config": {
+        "hd_strategy": "Original",
+        "hd_strategy_resize_limit": 960
+      }
+    },
+    {
+      "passed": true,
+      "shape": [
+        129,
+        1025,
+        3
+      ],
+      "image_sha256": "9e4102eb0ef79a3780c6da55ffc26370b72b61eea4a0fea04263a4458e5c78eb",
+      "mask_sha256": "f2ecd812409cafbf1ca2dfee203a01a7486e4675644d20b476f844e71b91ff9e",
+      "decoding": {
+        "passed": true,
+        "max_pixel_error": 0,
+        "different_channels": 0
+      },
+      "prepared_inputs": [
+        {
+          "index": 0,
+          "passed": true,
+          "max_absolute_error": 0.0
+        },
+        {
+          "index": 1,
+          "passed": true,
+          "max_absolute_error": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "inpainted",
+          "shape": [
+            1,
+            3,
+            128,
+            512
+          ],
+          "dtype": "float32",
+          "passed": true,
+          "max_absolute_error": 0.0
+        }
+      ],
+      "postprocessing": {
+        "passed": true,
+        "max_pixel_error": 0,
+        "different_channels": 0
+      },
+      "runtime_matches": true,
+      "inference_size": [
+        512,
+        128
+      ],
+      "kind": "aot",
+      "config": {
+        "hd_strategy": "Resize",
+        "hd_strategy_resize_limit": 512
+      }
+    },
+    {
+      "passed": true,
+      "shape": [
+        129,
+        1025,
+        3
+      ],
+      "image_sha256": "9e4102eb0ef79a3780c6da55ffc26370b72b61eea4a0fea04263a4458e5c78eb",
+      "mask_sha256": "f2ecd812409cafbf1ca2dfee203a01a7486e4675644d20b476f844e71b91ff9e",
+      "decoding": {
+        "passed": true,
+        "max_pixel_error": 0,
+        "different_channels": 0
+      },
+      "prepared_inputs": [
+        {
+          "index": 0,
+          "passed": true,
+          "max_absolute_error": 0.0
+        },
+        {
+          "index": 1,
+          "passed": true,
+          "max_absolute_error": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "inpainted",
+          "shape": [
+            1,
+            3,
+            128,
+            128
+          ],
+          "dtype": "float32",
+          "passed": true,
+          "max_absolute_error": 0.0
+        }
+      ],
+      "postprocessing": {
+        "passed": true,
+        "max_pixel_error": 0,
+        "different_channels": 0
+      },
+      "runtime_matches": true,
+      "inference_size": [
+        128,
+        128
+      ],
+      "kind": "aot",
+      "config": {
+        "hd_strategy": "Resize",
+        "hd_strategy_resize_limit": 128
+      }
+    }
+  ],
+  "passed": true,
+  "evidence_date": "2026-10-13",
+  "source_report": "build/native-hd-settings-proof-03/summary.json",
+  "models": [
+    {
+      "kind": "lama",
+      "file": "inpainting/lama-manga-dynamic.onnx",
+      "sha256": "de31ffa5ba26916b8ea35319f6c12151ff9654d4261bccf0583a69bb095315f9"
+    },
+    {
+      "kind": "aot",
+      "file": "inpainting/aot.onnx",
+      "sha256": "ffd39ed8e2a275869d3b49180d030f0d8b8b9c2c20ed0e099ecd207201f0eada"
+    }
+  ]
+}

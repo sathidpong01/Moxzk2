@@ -27,3 +27,6 @@ scripts
 /build/
 /dist/
 /release/
+
+# Native crate build outputs; preserve source and Cargo.lock only.
+/rust/**/target/

@@ -1,4 +1,3 @@
-import dataclasses
 import unicodedata
 from enum import Enum, auto
 from functools import cached_property, lru_cache
@@ -56,14 +55,6 @@ class GlyphPlacement:
         return (PlacementRule.UPRIGHT, False, False)
 
 
-@dataclasses.dataclass(frozen=True)
-class FontKey:
-    family: str
-    point_size: float
-    weight: int
-    italic: bool
-
-
 class FontMetricsCache:
     def __init__(self):
         self._fonts = {}
@@ -72,17 +63,14 @@ class FontMetricsCache:
         self._bounding_rects = {}
         self._pixel_bounds = {}
 
-    def _get_font_key(self, font: QFont) -> FontKey:
-        return FontKey(font.family(), font.pointSizeF(), font.weight(), font.italic())
-
     def get_metrics(self, font: QFont) -> QFontMetricsF:
-        key = self._get_font_key(font)
+        key = font.key()
         if key not in self._metrics:
             self._metrics[key] = QFontMetricsF(font)
         return self._metrics[key]
 
     def get_char_width(self, char: str, font: QFont) -> float:
-        key = self._get_font_key(font)
+        key = font.key()
         cache_key = (key, char)
         if cache_key not in self._char_widths:
             fm = self.get_metrics(font)
@@ -90,7 +78,7 @@ class FontMetricsCache:
         return self._char_widths[cache_key]
 
     def get_bounding_rects(self, char: str, font: QFont) -> tuple[QRectF, QRectF]:
-        key = self._get_font_key(font)
+        key = font.key()
         cache_key = (key, char)
         if cache_key not in self._bounding_rects:
             fm = self.get_metrics(font)
@@ -98,8 +86,9 @@ class FontMetricsCache:
         return self._bounding_rects[cache_key]
 
     def get_precise_bounds(self, line_text: str, line: QTextLine, font: QFont, stroke_width: float, space_shift: float = 0) -> list[float]:
-        key = self._get_font_key(font)
-        cache_key = (key, line_text, stroke_width, int(line.height()), int(line.naturalTextWidth()), space_shift)
+        # Painter paths include decorations; Qt's key retains the full font state.
+        key = font.key()
+        cache_key = (key, line_text, stroke_width, line.ascent(), space_shift)
         if cache_key in self._pixel_bounds:
             return self._pixel_bounds[cache_key]
         

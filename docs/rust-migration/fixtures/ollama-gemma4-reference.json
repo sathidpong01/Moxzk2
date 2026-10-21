@@ -1,0 +1,41 @@
+{
+  "scope": "Python OllamaTranslation reference only; no Rust P4 claim",
+  "model": "gemma4:31b-cloud",
+  "model_digest_from_prior_tags": "ef09f235533c96cd75e8deed88c628335cb69e2b3ce96275d0d7a67fe9887aba",
+  "routing": "localhost Ollama -> gemma4 cloud model",
+  "synthetic_input_only": true,
+  "text_only": true,
+  "translation_elapsed_ms": 2735.2442999999766,
+  "passed": true,
+  "checks": {
+    "same_list": true,
+    "same_python_objects": true,
+    "same_object_ids": true,
+    "source_unchanged": true,
+    "thai_nonempty": true,
+    "empty_preserved": true
+  },
+  "synthetic_translations": [
+    "สวัสดี! ดีใจที่ได้เจอนะ",
+    "รอตรงนี้ก่อนนะ เดี๋ยวฉันกลับมา",
+    ""
+  ],
+  "response_sha256": "25abe7f67e5bac903603ff17dc0c57d251c495425eb3767f8da8acb1d2b37b70",
+  "elapsed_ms": 5153.389199999765,
+  "requests": [
+    {
+      "method": "POST",
+      "path": "/api/show",
+      "elapsed_ms": 2276.912799999991
+    },
+    {
+      "method": "POST",
+      "path": "/api/chat",
+      "elapsed_ms": 2728.3854000006613
+    }
+  ],
+  "request_count": 2,
+  "chat_request_count": 1,
+  "recorded_date": "2026-10-12",
+  "source_commit": "a566f0683d5bba16b75e64f925c1aa3fddc03277"
+}

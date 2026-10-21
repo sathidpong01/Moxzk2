@@ -1,0 +1,472 @@
+{
+  "scope": "prepared-tensor CPU inference plus existing Python forward postprocessing; no Rust preprocessing or full pipeline parity",
+  "atol": 1e-05,
+  "rtol": 1e-05,
+  "python_ort_version": "1.30.0",
+  "python_runtime_info": "ORT Build Info: git-branch=HEAD, git-commit-id=f2c39fe2f, int4-kv-cache=1, fp8-kv-cache=1, fp4-qmoe=1, build type=Release",
+  "native_ort_dll": {
+    "file": "onnxruntime.dll",
+    "sha256": "a473c05fb61d5ad61f91b3df8139494af5011e0951213905f9bf3e99ecb53ff4"
+  },
+  "native_binary": {
+    "file": "moxzk-vision-spike.exe",
+    "sha256": "e3a24ef604deb4b51be638132471c33e827da4aac85cea7256b3de0d054c612f"
+  },
+  "models": [
+    {
+      "model_id": "rtdetr-int8-onnx",
+      "file": "detection/detector-v4-s_int8.onnx",
+      "bytes": 11120765,
+      "sha256": "5fe9e4f576e49d4e7e8b0e029d6d3cdc252abd4694113e1cae120e62c931ea79"
+    },
+    {
+      "model_id": "lama-manga-dynamic",
+      "file": "inpainting/lama-manga-dynamic.onnx",
+      "bytes": 206291843,
+      "sha256": "de31ffa5ba26916b8ea35319f6c12151ff9654d4261bccf0583a69bb095315f9"
+    },
+    {
+      "model_id": "aot-onnx",
+      "file": "inpainting/aot.onnx",
+      "bytes": 23068213,
+      "sha256": "ffd39ed8e2a275869d3b49180d030f0d8b8b9c2c20ed0e099ecd207201f0eada"
+    }
+  ],
+  "cases": [
+    {
+      "kind": "detector",
+      "case": "synthetic-asymmetric",
+      "passed": true,
+      "image_shape": [
+        128,
+        256,
+        3
+      ],
+      "image_sha256": "0b2d6ca35e585eb9391494ce75e3662b9942b28932e8dc0c778d21c6a849fccb",
+      "mask_sha256": "ebefa398469a2969712151dacbc709a5f4512b9bf9019e009e3492d03beac732",
+      "outputs": [
+        {
+          "name": "labels",
+          "shape": [
+            1,
+            300
+          ],
+          "dtype": "int64",
+          "passed": true,
+          "max_absolute_error": 0
+        },
+        {
+          "name": "boxes",
+          "shape": [
+            1,
+            300,
+            4
+          ],
+          "dtype": "float32",
+          "passed": true,
+          "max_absolute_error": 0.0
+        },
+        {
+          "name": "scores",
+          "shape": [
+            1,
+            300
+          ],
+          "dtype": "float32",
+          "passed": true,
+          "max_absolute_error": 0.0
+        }
+      ],
+      "postprocessing": {
+        "passed": true,
+        "bubble_box_count": 0,
+        "text_box_count": 0,
+        "policy": "exact current Python threshold/integer boxes"
+      },
+      "python_inference_ms": 213.86429999984102,
+      "native_inference_ms": 267.4476,
+      "native_runtime_info": "ORT Build Info: git-branch=HEAD, git-commit-id=f2c39fe2f, int4-kv-cache=1, fp8-kv-cache=1, fp4-qmoe=1, build type=Release",
+      "runtime_info_matches_python": true
+    },
+    {
+      "kind": "detector",
+      "case": "page-1",
+      "passed": true,
+      "image_shape": [
+        1087,
+        777,
+        3
+      ],
+      "image_sha256": "4f57fabf4ed1218baa94a6851416ed60c724e1d7bb9992416575e5cf32bd45d2",
+      "mask_sha256": "76b009865685b522fb5a69a2aea70a4dc29b1e9a07f836a49993420ef957c3b9",
+      "outputs": [
+        {
+          "name": "labels",
+          "shape": [
+            1,
+            300
+          ],
+          "dtype": "int64",
+          "passed": true,
+          "max_absolute_error": 0
+        },
+        {
+          "name": "boxes",
+          "shape": [
+            1,
+            300,
+            4
+          ],
+          "dtype": "float32",
+          "passed": true,
+          "max_absolute_error": 0.0
+        },
+        {
+          "name": "scores",
+          "shape": [
+            1,
+            300
+          ],
+          "dtype": "float32",
+          "passed": true,
+          "max_absolute_error": 0.0
+        }
+      ],
+      "postprocessing": {
+        "passed": true,
+        "bubble_box_count": 1,
+        "text_box_count": 2,
+        "policy": "exact current Python threshold/integer boxes"
+      },
+      "python_inference_ms": 213.79410000008647,
+      "native_inference_ms": 270.93580000000003,
+      "native_runtime_info": "ORT Build Info: git-branch=HEAD, git-commit-id=f2c39fe2f, int4-kv-cache=1, fp8-kv-cache=1, fp4-qmoe=1, build type=Release",
+      "runtime_info_matches_python": true
+    },
+    {
+      "kind": "detector",
+      "case": "page-2",
+      "passed": true,
+      "image_shape": [
+        1087,
+        777,
+        3
+      ],
+      "image_sha256": "14f4eb51984ece14d6c6c65b029f2c268d4aeac26cf7a178b8f9cbf4279114ea",
+      "mask_sha256": "76b009865685b522fb5a69a2aea70a4dc29b1e9a07f836a49993420ef957c3b9",
+      "outputs": [
+        {
+          "name": "labels",
+          "shape": [
+            1,
+            300
+          ],
+          "dtype": "int64",
+          "passed": true,
+          "max_absolute_error": 0
+        },
+        {
+          "name": "boxes",
+          "shape": [
+            1,
+            300,
+            4
+          ],
+          "dtype": "float32",
+          "passed": true,
+          "max_absolute_error": 0.0
+        },
+        {
+          "name": "scores",
+          "shape": [
+            1,
+            300
+          ],
+          "dtype": "float32",
+          "passed": true,
+          "max_absolute_error": 0.0
+        }
+      ],
+      "postprocessing": {
+        "passed": true,
+        "bubble_box_count": 0,
+        "text_box_count": 0,
+        "policy": "exact current Python threshold/integer boxes"
+      },
+      "python_inference_ms": 211.0781000001225,
+      "native_inference_ms": 267.0307,
+      "native_runtime_info": "ORT Build Info: git-branch=HEAD, git-commit-id=f2c39fe2f, int4-kv-cache=1, fp8-kv-cache=1, fp4-qmoe=1, build type=Release",
+      "runtime_info_matches_python": true
+    },
+    {
+      "kind": "lama",
+      "case": "synthetic-asymmetric",
+      "passed": true,
+      "image_shape": [
+        128,
+        256,
+        3
+      ],
+      "image_sha256": "0b2d6ca35e585eb9391494ce75e3662b9942b28932e8dc0c778d21c6a849fccb",
+      "mask_sha256": "ebefa398469a2969712151dacbc709a5f4512b9bf9019e009e3492d03beac732",
+      "outputs": [
+        {
+          "name": "inpainted",
+          "shape": [
+            1,
+            3,
+            128,
+            256
+          ],
+          "dtype": "float32",
+          "passed": true,
+          "max_absolute_error": 0.0
+        }
+      ],
+      "postprocessing": {
+        "passed": true,
+        "max_pixel_error": 0,
+        "different_channels": 0,
+        "policy": "provisional uint8 absolute error <= 1"
+      },
+      "python_inference_ms": 404.50890000010986,
+      "native_inference_ms": 394.64329999999995,
+      "native_runtime_info": "ORT Build Info: git-branch=HEAD, git-commit-id=f2c39fe2f, int4-kv-cache=1, fp8-kv-cache=1, fp4-qmoe=1, build type=Release",
+      "runtime_info_matches_python": true
+    },
+    {
+      "kind": "lama",
+      "case": "page-1-crop-256x128",
+      "passed": true,
+      "image_shape": [
+        128,
+        256,
+        3
+      ],
+      "image_sha256": "817a7ca4f147d0f24886f23821129820d8ab57d6e4cd06c41fce4e449062c4a1",
+      "mask_sha256": "ebefa398469a2969712151dacbc709a5f4512b9bf9019e009e3492d03beac732",
+      "outputs": [
+        {
+          "name": "inpainted",
+          "shape": [
+            1,
+            3,
+            128,
+            256
+          ],
+          "dtype": "float32",
+          "passed": true,
+          "max_absolute_error": 0.0
+        }
+      ],
+      "postprocessing": {
+        "passed": true,
+        "max_pixel_error": 0,
+        "different_channels": 0,
+        "policy": "provisional uint8 absolute error <= 1"
+      },
+      "python_inference_ms": 307.5892999995631,
+      "native_inference_ms": 357.2167,
+      "native_runtime_info": "ORT Build Info: git-branch=HEAD, git-commit-id=f2c39fe2f, int4-kv-cache=1, fp8-kv-cache=1, fp4-qmoe=1, build type=Release",
+      "runtime_info_matches_python": true
+    },
+    {
+      "kind": "lama",
+      "case": "page-2-crop-256x128",
+      "passed": true,
+      "image_shape": [
+        128,
+        256,
+        3
+      ],
+      "image_sha256": "c55c2d389bd8a5307e520893f2460a122e80b33bb30d82854336e9ce089bee4f",
+      "mask_sha256": "ebefa398469a2969712151dacbc709a5f4512b9bf9019e009e3492d03beac732",
+      "outputs": [
+        {
+          "name": "inpainted",
+          "shape": [
+            1,
+            3,
+            128,
+            256
+          ],
+          "dtype": "float32",
+          "passed": true,
+          "max_absolute_error": 0.0
+        }
+      ],
+      "postprocessing": {
+        "passed": true,
+        "max_pixel_error": 0,
+        "different_channels": 0,
+        "policy": "provisional uint8 absolute error <= 1"
+      },
+      "python_inference_ms": 311.29280000004655,
+      "native_inference_ms": 329.7444,
+      "native_runtime_info": "ORT Build Info: git-branch=HEAD, git-commit-id=f2c39fe2f, int4-kv-cache=1, fp8-kv-cache=1, fp4-qmoe=1, build type=Release",
+      "runtime_info_matches_python": true
+    },
+    {
+      "kind": "aot",
+      "case": "synthetic-asymmetric",
+      "passed": true,
+      "image_shape": [
+        128,
+        256,
+        3
+      ],
+      "image_sha256": "0b2d6ca35e585eb9391494ce75e3662b9942b28932e8dc0c778d21c6a849fccb",
+      "mask_sha256": "ebefa398469a2969712151dacbc709a5f4512b9bf9019e009e3492d03beac732",
+      "outputs": [
+        {
+          "name": "inpainted",
+          "shape": [
+            1,
+            3,
+            128,
+            256
+          ],
+          "dtype": "float32",
+          "passed": true,
+          "max_absolute_error": 0.0
+        }
+      ],
+      "postprocessing": {
+        "passed": true,
+        "max_pixel_error": 0,
+        "different_channels": 0,
+        "policy": "provisional uint8 absolute error <= 1"
+      },
+      "python_inference_ms": 126.69290000030742,
+      "native_inference_ms": 251.2181,
+      "native_runtime_info": "ORT Build Info: git-branch=HEAD, git-commit-id=f2c39fe2f, int4-kv-cache=1, fp8-kv-cache=1, fp4-qmoe=1, build type=Release",
+      "runtime_info_matches_python": true
+    },
+    {
+      "kind": "aot",
+      "case": "page-1-crop-256x128",
+      "passed": true,
+      "image_shape": [
+        128,
+        256,
+        3
+      ],
+      "image_sha256": "817a7ca4f147d0f24886f23821129820d8ab57d6e4cd06c41fce4e449062c4a1",
+      "mask_sha256": "ebefa398469a2969712151dacbc709a5f4512b9bf9019e009e3492d03beac732",
+      "outputs": [
+        {
+          "name": "inpainted",
+          "shape": [
+            1,
+            3,
+            128,
+            256
+          ],
+          "dtype": "float32",
+          "passed": true,
+          "max_absolute_error": 0.0
+        }
+      ],
+      "postprocessing": {
+        "passed": true,
+        "max_pixel_error": 0,
+        "different_channels": 0,
+        "policy": "provisional uint8 absolute error <= 1"
+      },
+      "python_inference_ms": 122.22970000038913,
+      "native_inference_ms": 226.4959,
+      "native_runtime_info": "ORT Build Info: git-branch=HEAD, git-commit-id=f2c39fe2f, int4-kv-cache=1, fp8-kv-cache=1, fp4-qmoe=1, build type=Release",
+      "runtime_info_matches_python": true
+    },
+    {
+      "kind": "aot",
+      "case": "page-2-crop-256x128",
+      "passed": true,
+      "image_shape": [
+        128,
+        256,
+        3
+      ],
+      "image_sha256": "c55c2d389bd8a5307e520893f2460a122e80b33bb30d82854336e9ce089bee4f",
+      "mask_sha256": "ebefa398469a2969712151dacbc709a5f4512b9bf9019e009e3492d03beac732",
+      "outputs": [
+        {
+          "name": "inpainted",
+          "shape": [
+            1,
+            3,
+            128,
+            256
+          ],
+          "dtype": "float32",
+          "passed": true,
+          "max_absolute_error": 0.0
+        }
+      ],
+      "postprocessing": {
+        "passed": true,
+        "max_pixel_error": 0,
+        "different_channels": 0,
+        "policy": "provisional uint8 absolute error <= 1"
+      },
+      "python_inference_ms": 123.89189999976224,
+      "native_inference_ms": 227.1646,
+      "native_runtime_info": "ORT Build Info: git-branch=HEAD, git-commit-id=f2c39fe2f, int4-kv-cache=1, fp8-kv-cache=1, fp4-qmoe=1, build type=Release",
+      "runtime_info_matches_python": true
+    }
+  ],
+  "passed": true,
+  "recorded_date": "2026-10-12",
+  "source_commit": "a566f0683d5bba16b75e64f925c1aa3fddc03277",
+  "host": {
+    "os": "Windows 11 Pro 10.0.26200",
+    "cpu": "AMD Ryzen 5 3500 6-Core Processor",
+    "logical_processors": 6
+  },
+  "build": {
+    "rustc": "1.99.0",
+    "target": "x86_64-pc-windows-gnu",
+    "profile": "release",
+    "ort_crate": "2.0.0-rc.10",
+    "cargo_lock_sha256": "6ac206474dd0a6d8def76739124ee14d43e0da9be267b298cf7832481023e4f3",
+    "native_source_sha256": "1bd325486f143c2c07d1c877a41459117de748eda997906e1d7d8c1bdee50899",
+    "oracle_source_sha256": "e87e65392114f8d583e4a6b76eb732bab7185547d0618187d4aeabdb65576c28"
+  },
+  "session": {
+    "provider": "CPUExecutionProvider",
+    "intra_threads": 4,
+    "inter_threads": 1,
+    "execution": "sequential",
+    "graph_optimization": "all",
+    "lama_reference_options": "same bounded AOT options, not original unbounded LaMa defaults"
+  },
+  "standalone": {
+    "scope": "PowerShell parent, copied binary/DLL outside .venv, PATH Windows directories only; current host still has Python installed",
+    "model": "lama-manga-dynamic",
+    "case": "synthetic-asymmetric",
+    "passed": true,
+    "raw_output_sha256": "b09c62d01fcdb9c20b9fc1eb9efa65c56dff0116bbd4e34165ef1639c4217e90",
+    "dll_matches_oracle": true,
+    "binary_matches_oracle": true,
+    "runtime_info": "ORT Build Info: git-branch=HEAD, git-commit-id=f2c39fe2f, int4-kv-cache=1, fp8-kv-cache=1, fp4-qmoe=1, build type=Release",
+    "static_imports": [
+      "api-ms-win-core-synch-l1-2-0.dll",
+      "bcryptprimitives.dll",
+      "KERNEL32.dll",
+      "msvcrt.dll",
+      "ntdll.dll",
+      "USERENV.dll",
+      "WS2_32.dll",
+      "kernel32.dll"
+    ],
+    "clean_machine_gate_passed": false
+  },
+  "checks": {
+    "rust_tests": 4,
+    "python_oracle_and_ollama_unit_tests": 27,
+    "cargo_fmt_check": true,
+    "cargo_clippy_warnings_denied": true,
+    "g4_complete": false,
+    "g7_complete": false
+  }
+}

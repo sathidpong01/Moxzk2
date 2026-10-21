@@ -1,16 +1,38 @@
 # ขอบเขต Rust จาก workflow ที่ใช้งานจริง
 
-อัปเดต 12 ตุลาคม 2026 หลังเจ้าของใช้งานประมาณสองสัปดาห์ และส่ง save จริง `Passing love.mxpr`. เอกสารนี้กำหนด **scope ล่าสุด**; รายงานสำรวจทั้งหมดกับ function inventory ยังเป็น source catalog ไม่ใช่คำสั่งให้ย้ายทุก format
+อัปเดต fixture ล่าสุด **20 ตุลาคม 2026**: เจ้าของเปลี่ยน save หลักเป็น `image tester/Kiwi bubble tea.mxpr` และนำ `Passing love.mxpr` ออกแล้ว ให้ใช้ภาพดิบจาก `image tester/img eng test` สำหรับ flow นำเข้าใหม่ เอกสารนี้กำหนด **scope ล่าสุด**; รายงานสำรวจทั้งหมดกับ function inventory ยังเป็น source catalog ไม่ใช่คำสั่งให้ย้ายทุก format
+
+Save ปัจจุบันเป็น SQLite v2 จำนวน33หน้า,411TextBlocks,367text objects; SHA256 `446eb8ca04813ab656646ceb25a2ef78f2b4e5ef8f97d73dba253598ad027285` (28,950,528bytes). ภาพดิบภาษาอังกฤษมี28ภาพและเป็น acceptance lane แยกจาก save33หน้า อย่าอนุมานว่าทั้งสองชุดเป็นบทเดียวกันหรือมีจำนวนหน้าเท่ากัน ผลทดสอบก่อนวันที่เปลี่ยน fixture ยังคงเป็นหลักฐานประวัติของไฟล์เก่า ไม่ใช้ยืนยันว่าไฟล์ใหม่ผ่านแล้ว การสงสัยว่า save เก่ามีบัคยังไม่ใช่ข้อสรุปสาเหตุของ FAIL.
+
+**ขอบเขตการทดสอบ API จริงที่เจ้าของอนุญาตเพิ่มเติม:** ผ่าน **Ollama เท่านั้น**
+และตามคำสั่งล่าสุด15ตุลาคมใช้เฉพาะ **`gemma4:31b-cloud`** สำหรับทดสอบ flow จริง.
+การทดสอบ P0 ใช้ข้อความตัวอย่างและ `gemma4:31b-cloud`
+ที่มีใน Ollama ของเครื่องนี้ (`localhost` ส่งต่อไป Ollama Cloud). ไม่ใช้สิทธิ์นี้
+เรียก Gemini, Custom หรือโมเดลอื่น; ข้อนี้กำหนดการทดสอบ ไม่ใช่คำสั่งตัด provider
+ออกจากแอปปลายทาง. ดูผลและขอบเขตหลักฐานใน [P0](P0_NATIVE_VISION.md).
 
 ## 1. สิ่งที่เจ้าของยืนยัน
+
+**คำตอบเจ้าของ 20 ตุลาคม 2026 — ความต่างสีของภาพส่งออก:** เจ้าของไม่ถือความต่างสีระหว่างผล renderer เป็นปัญหาที่ต้องแก้ และให้ข้ามการสืบหาสาเหตุเพื่อไปตรวจปัญหาอื่นต่อ กรณีที่นำมาตัดสินใจคือ 3 พิกเซลจาก 1,150,076 พิกเซล (ค่าสีต่างสูงสุด 10/255). การเทียบค่าสีแบบ exact เป็น diagnostics ไม่ใช่ blocker ของงานวางข้อความ/ส่งออก เก็บผล FAIL เดิมตามจริงและไม่อ้างว่าแก้สาเหตุแล้ว ยังต้องตรวจข้อความ/รูปทรง/ตำแหน่ง/ขนาดภาพ ข้อมูลที่บันทึก original assets และรายการไฟล์ส่งออก ไม่ใช้การยอมรับสีเป็นเหตุข้ามข้อมูลสูญหายหรือข้อความตกหล่น การตัดสินใจนี้ไม่เปลี่ยน model/provider หรือเกณฑ์ cleaner/device ที่กำหนดไว้เดิม
+
+**คำตอบเจ้าของ 19 ตุลาคม 2026 — device quality และ clean-machine:**
+คง detector GPU โดยเทียบกับ Python เดิมบน **provider เดียวกัน** พร้อมเกณฑ์คุณภาพ
+แยกและทบทวนภาพ. ความต่าง CPU/GPU ต้องรายงานตามจริง; ไม่ลด threshold หรือเปลี่ยน
+golden เพื่อให้ exact cross-device test ผ่าน และไม่สลับไป CPU แล้วอ้างว่าใช้ GPU.
+Provider options, model/runtime/input hashes และ executed-kernel profile ต้องผูกกับ
+oracle เดียวกัน. Cleaners ยังคงเกณฑ์ภาพที่กำหนดไว้. เจ้าของยังไม่มี VM/เครื่อง
+Windows 10/11 สะอาด จึงให้เตรียมชุดทดสอบ offline พร้อมรันภายหลัง; G7 ยังคง
+NOT RUN / MANUAL REQUIRED จนมีผลจากเครื่องสะอาดจริง ไม่ถือว่าผ่านจากเครื่องพัฒนา.
 
 - ใช้ import ภาพ, ระบุตำแหน่งข้อความ/OCR หลายภาษา, clean ตัวอักษร, จัดตำแหน่งข้อความ และบันทึก `.mxpr` เพื่อทำงานต่อ
 - **เก็บการแปล AI/local/online ไว้ด้วย** ตามคำตอบเพิ่มเติม
 - Export เป็น **ZIP ที่มีเฉพาะภาพที่แก้แล้ว** หรือ export เฉพาะบางภาพ. ไม่ต้องแนบภาพต้นฉบับเข้า ZIP
 - ไม่ได้ใช้ PDF/PSD/comic formats หรือ formats อื่น. จัดไว้นอก Rust รุ่นแรก ไม่ต้องพอร์ตเพื่อให้ครบรายชื่อเดิม
 - Final runtime ไม่มี Python; Webtoon mode ยกเลิก. `.mxpr` เดิมและข้อมูลที่บันทึกไว้ยังต้องอ่าน/แก้ต่อได้
+- คำสั่ง UI ล่าสุด15ตุลาคมแก้ความยืดหยุ่นก่อนหน้า: ใช้ Photocraft เป็นต้นแบบโค้ด UI Rust และปรับหน้าตาได้ **แต่ layout ต้องเป็นแบบแอปเดิม**. รักษาโครงสร้างและตำแหน่งของพื้นที่หน้า/canvas/เครื่องมือ/ข้อความ/การตั้งค่าจาก source UI เดิม พร้อม workflow, editable data, ภาษาไทย และผลภาพ/export. ไม่บังคับสี/รายละเอียด screenshot ทุก pixel ตรงกัน แต่ต้องตรวจ layout เทียบของเดิมโดยตรง. Native editor slice ปัจจุบันเป็นต้นแบบด้านพฤติกรรมจนกว่าจะจัด layout ตามข้อกำหนดนี้. ประเมิน shell/widgets แยกจาก text renderer ที่พิสูจน์แล้ว; ไม่ต้องรื้อ renderer เพียงเพราะปรับหน้าตา.
+- เจ้าของอนุญาตให้ใช้ภาพตัวอย่างใน `image tester` ทดสอบ flow จริงได้. ผลทดสอบและโปรเจคใหม่แยกใน ignored `build/`; รักษาภาพและ `.mxpr` ต้นฉบับไว้. สิทธิ์ LLM ยังคงเฉพาะ Ollama `gemma4:31b-cloud` ตามข้างต้น.
 
-ยังไม่ได้ยืนยันว่าใช้งาน OCR/inpainter/provider/backend ตัวใดบ้าง จึงไม่ตัด engines ด้วยการเดาจาก save; เลือก retained runtime matrix จาก actual settings/workflow ก่อน implementation. การไม่กล่าวถึง search/undo/fonts/settings/story memory ไม่ถือว่าอนุญาตให้ทิ้งข้อมูลหรือ policy เดิมที่ core workflow พึ่งอยู่
+**เจ้าของยืนยัน19ตุลาคม2026: เก็บ OneOCR และเชื่อม native worker เข้ากับแอป Rust** โดยใช้ runtime ที่ติดตั้ง/cache ในเครื่อง; ไม่ถือว่าอนุญาตแจก DLL/โมเดล Microsoft. ตัวเลือก OCR/inpainter/provider/backend อื่นยังไม่ได้ยืนยันครบ จึงไม่ตัด engines ด้วยการเดาจาก save; เลือก retained runtime matrix จาก actual settings/workflow ก่อน implementation. การไม่กล่าวถึง search/undo/fonts/settings/story memory ไม่ถือว่าอนุญาตให้ทิ้งข้อมูลหรือ policy เดิมที่ core workflow พึ่งอยู่
 
 ## 2. งานที่ลดลงและงานที่ยังต้องทำ
 
@@ -18,7 +40,7 @@
 |---|---|---|
 | Raster input/output | PNG/JPEG/WebP ที่ workflow ใช้จริง; save จริงนี้มี WebP | ยังต้อง decode/render/export ตาม dimensions/order ที่ถูกต้อง |
 | ZIP | Output เฉพาะ edited images + selected-page export. ZIP image import เป็น lightweight candidate ใช้ codec เดียวกัน ไม่ใช่ข้อยืนยันว่า owner ต้องใช้ | รวม composition/selection/naming กับ raster export; ไม่ต้องสร้าง document writer อีกชุด |
-| `.mxpr` | อ่าน/แก้/save/reopen, original pixels + patches + text/styles/positions + metadata | ยังเป็น core gate และต้อง native SQLite/MsgPack neutral reader ไม่มี Qt/Python reconstruction |
+| `.mxpr` | อ่าน/แก้/save/reopen, original pixels + patches + text/styles/positions + metadata; ตรวจจับ version v1/v2/v3, อ่านไฟล์ Python เก่าได้ครบถ้วน และบันทึกใหม่เป็นโครงสร้าง v3 (Rust-native layered container คล้าย Photocraft) เป็นรูปแบบหลักตาม [PROJECT_SAVE_V3_PLAN.md](PROJECT_SAVE_V3_PLAN.md) | ยังเป็น core gate; native reader รองรับไฟล์เก่าทุกรุ่น และ migration writer บันทึกเป็น v3 container ปลอดภัยด้วย atomic rename |
 | Detect/OCR/clean | หลายภาษา, boxes/polygons/masks, model pre/postprocessing, quality, manual correction | งานยากส่วนนี้ยังอยู่; ไม่ได้ง่ายขึ้นเพียงเพราะ output เหลือ ZIP |
 | Translation | AI/local/online, context/manual ownership, cancel/retry | เก็บไว้; ไม่เรียก remote providers จริงเพื่อทดสอบ audit รอบนี้ |
 | Text/canvas | จัดตำแหน่ง/ขนาด/rotation, font/style/Thai, undo, rendering กับ export ให้ตรงกัน | ลด PSD-specific representation ได้ แต่ renderer/text editor ยังจำเป็น |
@@ -40,7 +62,7 @@
 
 ใช้ existing graph query เพื่อหา modules แล้วอ่าน source ปัจจุบัน; graph traversal ถูกตัดตาม budget จึงไม่ใช้กราฟเป็นหลักฐานว่า dependency closure ครบแล้ว. ไม่ได้รัน GUI/export เพื่อเทียบ bytes ในรอบนี้
 
-## 4. ผลตรวจ save จริง
+## 4. ผลตรวจ save เดิม (ประวัติ; fixture ล่าสุดใช้ Kiwi bubble tea ตามด้านบน)
 
 Input: `image tester/Passing love.mxpr` • 21,712,896 bytes (~20.71 MiB) • SQLite project format version **2** • `webtoon_mode=false`
 
@@ -94,7 +116,7 @@ Original Qt widgets ยังไม่ต้องพอร์ตทุกตั
 
 1. **พิสูจน์ native OCR/clean ก่อน:** Rust เรียก detector/OCR และ LaMa/AOT artifacts เดิมผ่าน ONNX/native runtime บน CPU; เทียบ multilingual corpus, tensors, geometry/reading order, masks และผล clean กับ Python release. ทดสอบ native OneOCR เมื่อเป็น required engine. ไม่เขียนโมเดลใหม่หรือใช้ Python worker เป็น final backend
 2. **พิสูจน์ UI ข้อความก่อนล็อก toolkit:** Thai/IME/vertical text, selection/edit/undo, styles/rotation/placement และ shared canvas/export layout บน fonts/images เดียวกัน
-3. **พิสูจน์ไฟล์เก่า:** Rust อ่าน Passing love.mxpr, render, save-copy/reopen โดยรักษา originals/patches/text/styles/positions/IDs/metadata; ยังไม่เขียนทับไฟล์ต้นฉบับ. สามข้อแรกต้องมีหลักฐานผ่านก่อนลงทุน editor เต็ม
+3. **พิสูจน์ไฟล์เก่า:** Rust อ่าน Kiwi bubble tea.mxpr, render, save-copy/reopen โดยรักษา originals/patches/text/styles/positions/IDs/metadata; ยังไม่เขียนทับไฟล์ต้นฉบับ. สามข้อแรกต้องมีหลักฐานผ่านก่อนลงทุน editor เต็ม
 4. **รวม workflow หลัก:** import → detect/OCR → translation → clean → manual correction/text placement → undo → save/reopen; retained local/online providers, context/cache/manual protection, cancel/retry และ per-page checkpoints. Editor ของไฟล์เดิมอาจส่งมอบก่อน vision integration ได้หลัง feasibility gates ผ่าน
 5. **เพิ่ม export ที่ใช้จริง:** selected edited images และ ZIP เฉพาะภาพที่แก้แล้วจาก compositor เดียวกัน; ตรวจ names/page order/dimensions/rendered pixels และ partial failures
 6. **รวม GPU/batch และ installer:** required GPU profiles, chapter-size corpus 88 หน้า, lazy loading/bounded memory, crash/recovery, clean Windows no Python และ owner acceptance

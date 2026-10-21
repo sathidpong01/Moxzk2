@@ -1,0 +1,463 @@
+[
+  {
+    "name": "unicode-glossary-scoped-human-precedence-nearby-source",
+    "input": {
+      "page_id": "current",
+      "blocks": [
+        {
+          "block_id": "hero",
+          "source": "STRASSEへ行こう。彼は兄です。",
+          "translation": "",
+          "story_generated_translation": null
+        }
+      ],
+      "context": {
+        "general_rules": "Natural Thai.",
+        "story_notes": "In this scene, the speaker is a man; uncertainty elsewhere remains.",
+        "story_rules": "Keep the older brother's informal tone.",
+        "glossary": "Straße -> ถนน # proper setting\n兄\tพี่ชาย\tolder brother\nunused -> ไม่ใช้",
+        "automatic_memory": "[Page 1] guessed female speaker | Source: He is my brother.",
+        "pages": [
+          {
+            "page_id": "prior",
+            "blocks": [
+              {
+                "source": " He is my brother. ",
+                "translation": "เขาเป็นพี่ชายฉัน",
+                "text_class": "text_bubble"
+              }
+            ],
+            "story_facts": null
+          },
+          {
+            "page_id": "empty",
+            "blocks": [
+              {
+                "source": "!?",
+                "translation": "do not use",
+                "text_class": "text_bubble"
+              }
+            ],
+            "story_facts": null
+          },
+          {
+            "page_id": "current",
+            "blocks": [
+              {
+                "source": "STRASSEへ行こう。彼は兄です。",
+                "translation": "",
+                "text_class": "text_bubble"
+              }
+            ],
+            "story_facts": null
+          },
+          {
+            "page_id": "sfx",
+            "blocks": [
+              {
+                "source": "Bang",
+                "translation": "wrong hint",
+                "text_class": "text_free"
+              }
+            ],
+            "story_facts": null
+          },
+          {
+            "page_id": "future",
+            "blocks": [
+              {
+                "source": "Wait for your brother.",
+                "translation": "FUTURE TRANSLATION MUST NOT APPEAR",
+                "text_class": "text_bubble"
+              }
+            ],
+            "story_facts": null
+          }
+        ],
+        "continuity": {
+          "enabled": true,
+          "previous_pages": 2,
+          "next_pages": 1,
+          "skip_empty": true,
+          "skip_sfx_only": true,
+          "max_chars": 6000
+        }
+      }
+    },
+    "expected": "Automatic story memory (context only; do not translate it):\n[Page 1] Source: He is my brother.\n\nPrevious story context (for continuity only; do not output it):\n[Page 1]\nSource:\nHe is my brother.\nTranslation:\nเขาเป็นพี่ชายฉัน\n\nUpcoming source preview (for continuity only; do not output it):\n[Page 5]\nSource:\nWait for your brother.\n\nProject glossary (use these translations for matching terms):\nStraße → ถนน (proper setting)\n兄 → พี่ชาย (older brother)\n\nGeneral translation preferences (apply across stories; story-specific rules override these):\nNatural Thai.\n\nUser story notes (preferred over automatic memory; do not translate them):\nApply each note only to its stated speaker, listener, situation and story period. Uncertain notes are not confirmed facts; later relationships do not apply to earlier scenes.\nIn this scene, the speaker is a man; uncertainty elsewhere remains.\n\nUser translation rules (highest priority):\nKeep the older brother's informal tone."
+  },
+  {
+    "name": "source-backed-quotes-without-ai-label",
+    "input": {
+      "page_id": "current",
+      "blocks": [
+        {
+          "block_id": "hero",
+          "source": "STRASSEへ行こう。彼は兄です。",
+          "translation": "",
+          "story_generated_translation": null
+        }
+      ],
+      "context": {
+        "general_rules": "Natural Thai.",
+        "story_notes": "In this scene, the speaker is a man; uncertainty elsewhere remains.",
+        "story_rules": "Keep the older brother's informal tone.",
+        "glossary": "Straße -> ถนน # proper setting\n兄\tพี่ชาย\tolder brother\nunused -> ไม่ใช้",
+        "automatic_memory": "[Page 1] guessed female speaker | Source: He is my brother.",
+        "pages": [
+          {
+            "page_id": "prior",
+            "blocks": [
+              {
+                "source": " He is my brother. ",
+                "translation": "เขาเป็นพี่ชายฉัน",
+                "text_class": "text_bubble"
+              }
+            ],
+            "story_facts": {
+              "version": 1,
+              "digest": "0334c9539df956313b6a4bf629efc1a4af37b013562c7cd133b1bc118183a72e",
+              "facts": [
+                {
+                  "statement": "AI guessed female speaker",
+                  "quote": "He is my brother."
+                }
+              ],
+              "scene": "Automatic scene, fallible.",
+              "uncertain": [
+                "Speaker name unresolved"
+              ]
+            }
+          },
+          {
+            "page_id": "empty",
+            "blocks": [
+              {
+                "source": "!?",
+                "translation": "do not use",
+                "text_class": "text_bubble"
+              }
+            ],
+            "story_facts": null
+          },
+          {
+            "page_id": "current",
+            "blocks": [
+              {
+                "source": "STRASSEへ行こう。彼は兄です。",
+                "translation": "",
+                "text_class": "text_bubble"
+              }
+            ],
+            "story_facts": null
+          },
+          {
+            "page_id": "sfx",
+            "blocks": [
+              {
+                "source": "Bang",
+                "translation": "wrong hint",
+                "text_class": "text_free"
+              }
+            ],
+            "story_facts": null
+          },
+          {
+            "page_id": "future",
+            "blocks": [
+              {
+                "source": "Wait for your brother.",
+                "translation": "FUTURE TRANSLATION MUST NOT APPEAR",
+                "text_class": "text_bubble"
+              }
+            ],
+            "story_facts": null
+          }
+        ],
+        "continuity": {
+          "enabled": true,
+          "previous_pages": 2,
+          "next_pages": 1,
+          "skip_empty": true,
+          "skip_sfx_only": true,
+          "max_chars": 6000
+        }
+      }
+    },
+    "expected": "Automatic story memory (context only; do not translate it):\nSource-backed observations (AI interpretations; source quotes and later explicit evidence override earlier assumptions):\n[Page 1] Source: He is my brother.\nCurrent scene:\nAutomatic scene, fallible.\nEarlier unresolved references (check later evidence before treating them as still unresolved):\n[Page 1] Speaker name unresolved\n\nPrevious story context (for continuity only; do not output it):\n[Page 1]\nSource:\nHe is my brother.\nTranslation:\nเขาเป็นพี่ชายฉัน\n\nUpcoming source preview (for continuity only; do not output it):\n[Page 5]\nSource:\nWait for your brother.\n\nProject glossary (use these translations for matching terms):\nStraße → ถนน (proper setting)\n兄 → พี่ชาย (older brother)\n\nGeneral translation preferences (apply across stories; story-specific rules override these):\nNatural Thai.\n\nUser story notes (preferred over automatic memory; do not translate them):\nApply each note only to its stated speaker, listener, situation and story period. Uncertain notes are not confirmed facts; later relationships do not apply to earlier scenes.\nIn this scene, the speaker is a man; uncertainty elsewhere remains.\n\nUser translation rules (highest priority):\nKeep the older brother's informal tone."
+  },
+  {
+    "name": "edited-source-invalidates-observations",
+    "input": {
+      "page_id": "current",
+      "blocks": [
+        {
+          "block_id": "hero",
+          "source": "STRASSEへ行こう。彼は兄です。",
+          "translation": "",
+          "story_generated_translation": null
+        }
+      ],
+      "context": {
+        "general_rules": "Natural Thai.",
+        "story_notes": "In this scene, the speaker is a man; uncertainty elsewhere remains.",
+        "story_rules": "Keep the older brother's informal tone.",
+        "glossary": "Straße -> ถนน # proper setting\n兄\tพี่ชาย\tolder brother\nunused -> ไม่ใช้",
+        "automatic_memory": "[Page 1] guessed female speaker | Source: He is my brother.",
+        "pages": [
+          {
+            "page_id": "prior",
+            "blocks": [
+              {
+                "source": "She is my sister.",
+                "translation": "เขาเป็นพี่ชายฉัน",
+                "text_class": "text_bubble"
+              }
+            ],
+            "story_facts": {
+              "version": 1,
+              "digest": "0334c9539df956313b6a4bf629efc1a4af37b013562c7cd133b1bc118183a72e",
+              "facts": [
+                {
+                  "statement": "AI guessed female speaker",
+                  "quote": "He is my brother."
+                }
+              ],
+              "scene": "Automatic scene, fallible.",
+              "uncertain": [
+                "Speaker name unresolved"
+              ]
+            }
+          },
+          {
+            "page_id": "empty",
+            "blocks": [
+              {
+                "source": "!?",
+                "translation": "do not use",
+                "text_class": "text_bubble"
+              }
+            ],
+            "story_facts": null
+          },
+          {
+            "page_id": "current",
+            "blocks": [
+              {
+                "source": "STRASSEへ行こう。彼は兄です。",
+                "translation": "",
+                "text_class": "text_bubble"
+              }
+            ],
+            "story_facts": null
+          },
+          {
+            "page_id": "sfx",
+            "blocks": [
+              {
+                "source": "Bang",
+                "translation": "wrong hint",
+                "text_class": "text_free"
+              }
+            ],
+            "story_facts": null
+          },
+          {
+            "page_id": "future",
+            "blocks": [
+              {
+                "source": "Wait for your brother.",
+                "translation": "FUTURE TRANSLATION MUST NOT APPEAR",
+                "text_class": "text_bubble"
+              }
+            ],
+            "story_facts": null
+          }
+        ],
+        "continuity": {
+          "enabled": true,
+          "previous_pages": 2,
+          "next_pages": 1,
+          "skip_empty": true,
+          "skip_sfx_only": true,
+          "max_chars": 6000
+        }
+      }
+    },
+    "expected": "Previous story context (for continuity only; do not output it):\n[Page 1]\nSource:\nShe is my sister.\nTranslation:\nเขาเป็นพี่ชายฉัน\n\nUpcoming source preview (for continuity only; do not output it):\n[Page 5]\nSource:\nWait for your brother.\n\nProject glossary (use these translations for matching terms):\nStraße → ถนน (proper setting)\n兄 → พี่ชาย (older brother)\n\nGeneral translation preferences (apply across stories; story-specific rules override these):\nNatural Thai.\n\nUser story notes (preferred over automatic memory; do not translate them):\nApply each note only to its stated speaker, listener, situation and story period. Uncertain notes are not confirmed facts; later relationships do not apply to earlier scenes.\nIn this scene, the speaker is a man; uncertainty elsewhere remains.\n\nUser translation rules (highest priority):\nKeep the older brother's informal tone."
+  },
+  {
+    "name": "bounded-complete-nearby-lines",
+    "input": {
+      "page_id": "current",
+      "blocks": [
+        {
+          "block_id": "hero",
+          "source": "STRASSEへ行こう。彼は兄です。",
+          "translation": "",
+          "story_generated_translation": null
+        }
+      ],
+      "context": {
+        "general_rules": "Natural Thai.",
+        "story_notes": "In this scene, the speaker is a man; uncertainty elsewhere remains.",
+        "story_rules": "Keep the older brother's informal tone.",
+        "glossary": "Straße -> ถนน # proper setting\n兄\tพี่ชาย\tolder brother\nunused -> ไม่ใช้",
+        "automatic_memory": "[Page 1] guessed female speaker | Source: He is my brother.",
+        "pages": [
+          {
+            "page_id": "prior",
+            "blocks": [
+              {
+                "source": " He is my brother. ",
+                "translation": "เขาเป็นพี่ชายฉัน",
+                "text_class": "text_bubble"
+              }
+            ],
+            "story_facts": null
+          },
+          {
+            "page_id": "empty",
+            "blocks": [
+              {
+                "source": "!?",
+                "translation": "do not use",
+                "text_class": "text_bubble"
+              }
+            ],
+            "story_facts": null
+          },
+          {
+            "page_id": "current",
+            "blocks": [
+              {
+                "source": "STRASSEへ行こう。彼は兄です。",
+                "translation": "",
+                "text_class": "text_bubble"
+              }
+            ],
+            "story_facts": null
+          },
+          {
+            "page_id": "sfx",
+            "blocks": [
+              {
+                "source": "Bang",
+                "translation": "wrong hint",
+                "text_class": "text_free"
+              }
+            ],
+            "story_facts": null
+          },
+          {
+            "page_id": "future",
+            "blocks": [
+              {
+                "source": "Wait for your brother.",
+                "translation": "FUTURE TRANSLATION MUST NOT APPEAR",
+                "text_class": "text_bubble"
+              }
+            ],
+            "story_facts": null
+          }
+        ],
+        "continuity": {
+          "enabled": true,
+          "previous_pages": 2,
+          "next_pages": 1,
+          "skip_empty": true,
+          "skip_sfx_only": true,
+          "max_chars": 120
+        }
+      }
+    },
+    "expected": "Automatic story memory (context only; do not translate it):\n[Page 1] Source: He is my brother.\n\n[Earlier context omitted]\n[Page 5]\nSource:\nWait for your brother.\n\nProject glossary (use these translations for matching terms):\nStraße → ถนน (proper setting)\n兄 → พี่ชาย (older brother)\n\nGeneral translation preferences (apply across stories; story-specific rules override these):\nNatural Thai.\n\nUser story notes (preferred over automatic memory; do not translate them):\nApply each note only to its stated speaker, listener, situation and story period. Uncertain notes are not confirmed facts; later relationships do not apply to earlier scenes.\nIn this scene, the speaker is a man; uncertainty elsewhere remains.\n\nUser translation rules (highest priority):\nKeep the older brother's informal tone."
+  },
+  {
+    "name": "bounded-memory-evidence-priority",
+    "input": {
+      "page_id": "current",
+      "blocks": [
+        {
+          "block_id": "hero",
+          "source": "STRASSEへ行こう。彼は兄です。",
+          "translation": "",
+          "story_generated_translation": null
+        }
+      ],
+      "context": {
+        "general_rules": "Natural Thai.",
+        "story_notes": "In this scene, the speaker is a man; uncertainty elsewhere remains.",
+        "story_rules": "Keep the older brother's informal tone.",
+        "glossary": "Straße -> ถนน # proper setting\n兄\tพี่ชาย\tolder brother\nunused -> ไม่ใช้",
+        "automatic_memory": "Source-backed observations (AI interpretations)\n[Page 0] unreliable AI label | Source: male brother years name 0 padding padding padding padding padding \n[Page 1] unreliable AI label | Source: male brother years name 1 padding padding padding padding padding \n[Page 2] unreliable AI label | Source: male brother years name 2 padding padding padding padding padding \n[Page 3] unreliable AI label | Source: male brother years name 3 padding padding padding padding padding \n[Page 4] unreliable AI label | Source: male brother years name 4 padding padding padding padding padding \n[Page 5] unreliable AI label | Source: male brother years name 5 padding padding padding padding padding \n[Page 6] unreliable AI label | Source: male brother years name 6 padding padding padding padding padding \n[Page 7] unreliable AI label | Source: male brother years name 7 padding padding padding padding padding \n[Page 8] unreliable AI label | Source: male brother years name 8 padding padding padding padding padding \n[Page 9] unreliable AI label | Source: male brother years name 9 padding padding padding padding padding \n[Page 10] unreliable AI label | Source: male brother years name 10 padding padding padding padding padding \n[Page 11] unreliable AI label | Source: male brother years name 11 padding padding padding padding padding \n[Page 12] unreliable AI label | Source: male brother years name 12 padding padding padding padding padding \n[Page 13] unreliable AI label | Source: male brother years name 13 padding padding padding padding padding \n[Page 14] unreliable AI label | Source: male brother years name 14 padding padding padding padding padding \n[Page 15] unreliable AI label | Source: male brother years name 15 padding padding padding padding padding \n[Page 16] unreliable AI label | Source: male brother years name 16 padding padding padding padding padding \n[Page 17] unreliable AI label | Source: male brother years name 17 padding padding padding padding padding \n[Page 18] unreliable AI label | Source: male brother years name 18 padding padding padding padding padding \n[Page 19] unreliable AI label | Source: male brother years name 19 padding padding padding padding padding \n[Page 20] unreliable AI label | Source: male brother years name 20 padding padding padding padding padding \n[Page 21] unreliable AI label | Source: male brother years name 21 padding padding padding padding padding \n[Page 22] unreliable AI label | Source: male brother years name 22 padding padding padding padding padding \n[Page 23] unreliable AI label | Source: male brother years name 23 padding padding padding padding padding \n[Page 24] unreliable AI label | Source: male brother years name 24 padding padding padding padding padding \n[Page 25] unreliable AI label | Source: male brother years name 25 padding padding padding padding padding \n[Page 26] unreliable AI label | Source: male brother years name 26 padding padding padding padding padding \n[Page 27] unreliable AI label | Source: male brother years name 27 padding padding padding padding padding \n[Page 28] unreliable AI label | Source: male brother years name 28 padding padding padding padding padding \n[Page 29] unreliable AI label | Source: male brother years name 29 padding padding padding padding padding \n[Page 30] unreliable AI label | Source: male brother years name 30 padding padding padding padding padding \n[Page 31] unreliable AI label | Source: male brother years name 31 padding padding padding padding padding \n[Page 32] unreliable AI label | Source: male brother years name 32 padding padding padding padding padding \n[Page 33] unreliable AI label | Source: male brother years name 33 padding padding padding padding padding \n[Page 34] unreliable AI label | Source: male brother years name 34 padding padding padding padding padding \n[Page 35] unreliable AI label | Source: male brother years name 35 padding padding padding padding padding \n[Page 36] unreliable AI label | Source: male brother years name 36 padding padding padding padding padding \n[Page 37] unreliable AI label | Source: male brother years name 37 padding padding padding padding padding \n[Page 38] unreliable AI label | Source: male brother years name 38 padding padding padding padding padding \n[Page 39] unreliable AI label | Source: male brother years name 39 padding padding padding padding padding \n[Page 40] unreliable AI label | Source: male brother years name 40 padding padding padding padding padding \n[Page 41] unreliable AI label | Source: male brother years name 41 padding padding padding padding padding \n[Page 42] unreliable AI label | Source: male brother years name 42 padding padding padding padding padding \n[Page 43] unreliable AI label | Source: male brother years name 43 padding padding padding padding padding \n[Page 44] unreliable AI label | Source: male brother years name 44 padding padding padding padding padding \n[Page 45] unreliable AI label | Source: male brother years name 45 padding padding padding padding padding \n[Page 46] unreliable AI label | Source: male brother years name 46 padding padding padding padding padding \n[Page 47] unreliable AI label | Source: male brother years name 47 padding padding padding padding padding \n[Page 48] unreliable AI label | Source: male brother years name 48 padding padding padding padding padding \n[Page 49] unreliable AI label | Source: male brother years name 49 padding padding padding padding padding \n[Page 50] unreliable AI label | Source: male brother years name 50 padding padding padding padding padding \n[Page 51] unreliable AI label | Source: male brother years name 51 padding padding padding padding padding \n[Page 52] unreliable AI label | Source: male brother years name 52 padding padding padding padding padding \n[Page 53] unreliable AI label | Source: male brother years name 53 padding padding padding padding padding \n[Page 54] unreliable AI label | Source: male brother years name 54 padding padding padding padding padding \n[Page 55] unreliable AI label | Source: male brother years name 55 padding padding padding padding padding \n[Page 56] unreliable AI label | Source: male brother years name 56 padding padding padding padding padding \n[Page 57] unreliable AI label | Source: male brother years name 57 padding padding padding padding padding \n[Page 58] unreliable AI label | Source: male brother years name 58 padding padding padding padding padding \n[Page 59] unreliable AI label | Source: male brother years name 59 padding padding padding padding padding \n[Page 60] unreliable AI label | Source: male brother years name 60 padding padding padding padding padding \n[Page 61] unreliable AI label | Source: male brother years name 61 padding padding padding padding padding \n[Page 62] unreliable AI label | Source: male brother years name 62 padding padding padding padding padding \n[Page 63] unreliable AI label | Source: male brother years name 63 padding padding padding padding padding \n[Page 64] unreliable AI label | Source: male brother years name 64 padding padding padding padding padding \n[Page 65] unreliable AI label | Source: male brother years name 65 padding padding padding padding padding \n[Page 66] unreliable AI label | Source: male brother years name 66 padding padding padding padding padding \n[Page 67] unreliable AI label | Source: male brother years name 67 padding padding padding padding padding \n[Page 68] unreliable AI label | Source: male brother years name 68 padding padding padding padding padding \n[Page 69] unreliable AI label | Source: male brother years name 69 padding padding padding padding padding \n[Page 70] unreliable AI label | Source: male brother years name 70 padding padding padding padding padding \n[Page 71] unreliable AI label | Source: male brother years name 71 padding padding padding padding padding \n[Page 72] unreliable AI label | Source: male brother years name 72 padding padding padding padding padding \n[Page 73] unreliable AI label | Source: male brother years name 73 padding padding padding padding padding \n[Page 74] unreliable AI label | Source: male brother years name 74 padding padding padding padding padding \n[Page 75] unreliable AI label | Source: male brother years name 75 padding padding padding padding padding \n[Page 76] unreliable AI label | Source: male brother years name 76 padding padding padding padding padding \n[Page 77] unreliable AI label | Source: male brother years name 77 padding padding padding padding padding \n[Page 78] unreliable AI label | Source: male brother years name 78 padding padding padding padding padding \n[Page 79] unreliable AI label | Source: male brother years name 79 padding padding padding padding padding \n[Page 80] unreliable AI label | Source: male brother years name 80 padding padding padding padding padding \n[Page 81] unreliable AI label | Source: male brother years name 81 padding padding padding padding padding \n[Page 82] unreliable AI label | Source: male brother years name 82 padding padding padding padding padding \n[Page 83] unreliable AI label | Source: male brother years name 83 padding padding padding padding padding \n[Page 84] unreliable AI label | Source: male brother years name 84 padding padding padding padding padding \n[Page 85] unreliable AI label | Source: male brother years name 85 padding padding padding padding padding \n[Page 86] unreliable AI label | Source: male brother years name 86 padding padding padding padding padding \n[Page 87] unreliable AI label | Source: male brother years name 87 padding padding padding padding padding \n[Page 88] unreliable AI label | Source: male brother years name 88 padding padding padding padding padding \n[Page 89] unreliable AI label | Source: male brother years name 89 padding padding padding padding padding \n[Page 90] unreliable AI label | Source: male brother years name 90 padding padding padding padding padding \n[Page 91] unreliable AI label | Source: male brother years name 91 padding padding padding padding padding \n[Page 92] unreliable AI label | Source: male brother years name 92 padding padding padding padding padding \n[Page 93] unreliable AI label | Source: male brother years name 93 padding padding padding padding padding \n[Page 94] unreliable AI label | Source: male brother years name 94 padding padding padding padding padding \n[Page 95] unreliable AI label | Source: male brother years name 95 padding padding padding padding padding \n[Page 96] unreliable AI label | Source: male brother years name 96 padding padding padding padding padding \n[Page 97] unreliable AI label | Source: male brother years name 97 padding padding padding padding padding \n[Page 98] unreliable AI label | Source: male brother years name 98 padding padding padding padding padding \n[Page 99] unreliable AI label | Source: male brother years name 99 padding padding padding padding padding ",
+        "pages": [
+          {
+            "page_id": "prior",
+            "blocks": [
+              {
+                "source": " He is my brother. ",
+                "translation": "เขาเป็นพี่ชายฉัน",
+                "text_class": "text_bubble"
+              }
+            ],
+            "story_facts": null
+          },
+          {
+            "page_id": "empty",
+            "blocks": [
+              {
+                "source": "!?",
+                "translation": "do not use",
+                "text_class": "text_bubble"
+              }
+            ],
+            "story_facts": null
+          },
+          {
+            "page_id": "current",
+            "blocks": [
+              {
+                "source": "STRASSEへ行こう。彼は兄です。",
+                "translation": "",
+                "text_class": "text_bubble"
+              }
+            ],
+            "story_facts": null
+          },
+          {
+            "page_id": "sfx",
+            "blocks": [
+              {
+                "source": "Bang",
+                "translation": "wrong hint",
+                "text_class": "text_free"
+              }
+            ],
+            "story_facts": null
+          },
+          {
+            "page_id": "future",
+            "blocks": [
+              {
+                "source": "Wait for your brother.",
+                "translation": "FUTURE TRANSLATION MUST NOT APPEAR",
+                "text_class": "text_bubble"
+              }
+            ],
+            "story_facts": null
+          }
+        ],
+        "continuity": {
+          "enabled": true,
+          "previous_pages": 2,
+          "next_pages": 1,
+          "skip_empty": true,
+          "skip_sfx_only": true,
+          "max_chars": 6000
+        }
+      }
+    },
+    "expected": "Automatic story memory (context only; do not translate it):\nSource-backed observations (AI interpretations)\n[Relevant source facts; complete evidence is retained in the project]\n[Page 32] Source: male brother years name 32 padding padding padding padding padding \n[Page 33] Source: male brother years name 33 padding padding padding padding padding \n[Page 34] Source: male brother years name 34 padding padding padding padding padding \n[Page 35] Source: male brother years name 35 padding padding padding padding padding \n[Page 36] Source: male brother years name 36 padding padding padding padding padding \n[Page 37] Source: male brother years name 37 padding padding padding padding padding \n[Page 38] Source: male brother years name 38 padding padding padding padding padding \n[Page 39] Source: male brother years name 39 padding padding padding padding padding \n[Page 40] Source: male brother years name 40 padding padding padding padding padding \n[Page 41] Source: male brother years name 41 padding padding padding padding padding \n[Page 42] Source: male brother years name 42 padding padding padding padding padding \n[Page 43] Source: male brother years name 43 padding padding padding padding padding \n[Page 44] Source: male brother years name 44 padding padding padding padding padding \n[Page 45] Source: male brother years name 45 padding padding padding padding padding \n[Page 46] Source: male brother years name 46 padding padding padding padding padding \n[Page 47] Source: male brother years name 47 padding padding padding padding padding \n[Page 48] Source: male brother years name 48 padding padding padding padding padding \n[Page 49] Source: male brother years name 49 padding padding padding padding padding \n[Page 50] Source: male brother years name 50 padding padding padding padding padding \n[Page 51] Source: male brother years name 51 padding padding padding padding padding \n[Page 52] Source: male brother years name 52 padding padding padding padding padding \n[Page 53] Source: male brother years name 53 padding padding padding padding padding \n[Page 54] Source: male brother years name 54 padding padding padding padding padding \n[Page 55] Source: male brother years name 55 padding padding padding padding padding \n[Page 56] Source: male brother years name 56 padding padding padding padding padding \n[Page 57] Source: male brother years name 57 padding padding padding padding padding \n[Page 58] Source: male brother years name 58 padding padding padding padding padding \n[Page 59] Source: male brother years name 59 padding padding padding padding padding \n[Page 60] Source: male brother years name 60 padding padding padding padding padding \n[Page 61] Source: male brother years name 61 padding padding padding padding padding \n[Page 62] Source: male brother years name 62 padding padding padding padding padding \n[Page 63] Source: male brother years name 63 padding padding padding padding padding \n[Page 64] Source: male brother years name 64 padding padding padding padding padding \n[Page 65] Source: male brother years name 65 padding padding padding padding padding \n[Page 66] Source: male brother years name 66 padding padding padding padding padding \n[Page 67] Source: male brother years name 67 padding padding padding padding padding \n[Page 68] Source: male brother years name 68 padding padding padding padding padding \n[Page 69] Source: male brother years name 69 padding padding padding padding padding \n[Page 70] Source: male brother years name 70 padding padding padding padding padding \n[Page 71] Source: male brother years name 71 padding padding padding padding padding \n[Page 72] Source: male brother years name 72 padding padding padding padding padding \n[Page 73] Source: male brother years name 73 padding padding padding padding padding \n[Page 74] Source: male brother years name 74 padding padding padding padding padding \n[Page 75] Source: male brother years name 75 padding padding padding padding padding \n[Page 76] Source: male brother years name 76 padding padding padding padding padding \n[Page 77] Source: male brother years name 77 padding padding padding padding padding \n[Page 78] Source: male brother years name 78 padding padding padding padding padding \n[Page 79] Source: male brother years name 79 padding padding padding padding padding \n[Page 80] Source: male brother years name 80 padding padding padding padding padding \n[Page 81] Source: male brother years name 81 padding padding padding padding padding \n[Page 82] Source: male brother years name 82 padding padding padding padding padding \n[Page 83] Source: male brother years name 83 padding padding padding padding padding \n[Page 84] Source: male brother years name 84 padding padding padding padding padding \n[Page 85] Source: male brother years name 85 padding padding padding padding padding \n[Page 86] Source: male brother years name 86 padding padding padding padding padding \n[Page 87] Source: male brother years name 87 padding padding padding padding padding \n[Page 88] Source: male brother years name 88 padding padding padding padding padding \n[Page 89] Source: male brother years name 89 padding padding padding padding padding \n[Page 90] Source: male brother years name 90 padding padding padding padding padding \n[Page 91] Source: male brother years name 91 padding padding padding padding padding \n[Page 92] Source: male brother years name 92 padding padding padding padding padding \n[Page 93] Source: male brother years name 93 padding padding padding padding padding \n[Page 94] Source: male brother years name 94 padding padding padding padding padding \n[Page 95] Source: male brother years name 95 padding padding padding padding padding \n[Page 96] Source: male brother years name 96 padding padding padding padding padding \n[Page 97] Source: male brother years name 97 padding padding padding padding padding \n[Page 98] Source: male brother years name 98 padding padding padding padding padding \n[Page 99] Source: male brother years name 99 padding padding padding padding padding\n\nPrevious story context (for continuity only; do not output it):\n[Page 1]\nSource:\nHe is my brother.\nTranslation:\nเขาเป็นพี่ชายฉัน\n\nUpcoming source preview (for continuity only; do not output it):\n[Page 5]\nSource:\nWait for your brother.\n\nProject glossary (use these translations for matching terms):\nStraße → ถนน (proper setting)\n兄 → พี่ชาย (older brother)\n\nGeneral translation preferences (apply across stories; story-specific rules override these):\nNatural Thai.\n\nUser story notes (preferred over automatic memory; do not translate them):\nApply each note only to its stated speaker, listener, situation and story period. Uncertain notes are not confirmed facts; later relationships do not apply to earlier scenes.\nIn this scene, the speaker is a man; uncertainty elsewhere remains.\n\nUser translation rules (highest priority):\nKeep the older brother's informal tone."
+  }
+]

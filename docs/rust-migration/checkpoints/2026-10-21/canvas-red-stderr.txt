@@ -1,0 +1,2 @@
+Native editor: sidebar typing did not update canvas before Apply or Save
+Error: native editor failed 1

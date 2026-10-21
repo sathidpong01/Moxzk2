@@ -1,0 +1,12 @@
+{
+  "command": [
+    "D:\\Project\\Moxzk V2\\build\\native-live-red-stage-20261021-01\\moxzk-native-app.exe",
+    "--self-test-canvas",
+    "D:\\Project\\Moxzk V2\\build\\native-kiwi-basic-20261021-02-driver\\Kiwi bubble tea.mxpr",
+    "D:\\Project\\Moxzk V2\\build\\native-live-red-20261021-01"
+  ],
+  "exit_code": 1,
+  "source_unchanged": true,
+  "app_sha": "e0017b285df753c8fdcd22d7f92c2d40fa0e54acadefebf44618976b9bf3d11c",
+  "dll_sha": "39c89195cbb9b5fc2c42dfee6c38f0cd2fc3dc4e468f638f0f39d308311af808"
+}

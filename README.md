@@ -1,10 +1,100 @@
 # Moxzk
 
+> Rust migration is paused by the owner as of 21 October 2026. Work is preserved on `codex/rust-migration-paused-2026-10-21`; see [the checkpoint status](docs/rust-migration/STATUS.md) for completed checks, known failures and unfinished source. The native checkpoint is not a release.
+
 Moxzk is a personal Windows application for translating and editing comics, manga, and webtoons. It is based on [Comic Translate](https://github.com/ogkalu2/comic-translate), but its features and interface follow the owner's own workflow. The interface targets English and Thai. This repository is not a cross-platform public distribution of the upstream project.
 
 ## Direction
 
 There is no fixed feature roadmap. Features can be added, changed, or removed when the owner's workflow calls for it. [AGENTS.md](AGENTS.md) records the principles for making those changes; [GLOSSARY.md](GLOSSARY.md) records the core domain terminology used in the code.
+
+Rust migration development follows [PLAN.md](docs/rust-migration/PLAN.md) and the
+latest [USAGE_SCOPE.md](docs/rust-migration/USAGE_SCOPE.md). The first
+[native CPU vision spike](rust/spikes/vision/README.md) is a separate development
+executable. The legacy installer uses Python/Qt; an internal native Candidate
+installer now exists, with clean Windows 10/11 and release acceptance still open.
+See [native packaging and verification](packaging/native/README.md).
+Native **Settings → Tools → Text recognition / OCR → Windows OneOCR** uses an isolated native
+worker. It reads an existing validated Moxzk OneOCR cache or installed x64 Windows
+Snipping Tool runtime. Missing or damaged runtimes produce an error; the Candidate
+does not bundle or download Microsoft OneOCR DLLs/models. Source OCR preserves
+manual translation/lettering and supports cancellation, undo/redo and v3 saving.
+Synthetic GUI and legacy-engine comparisons pass; whole-chapter quality and
+physical Windows input still require acceptance.
+Native LLMs settings also restores **Provide Image as Input to AI** for
+current-page translation, with Ollama vision capability checks and native image
+preparation. See the [image contract and proofs](docs/rust-migration/TRANSLATION_IMAGES.md)
+for behavior, limits and remaining acceptance work.
+Native **Search** now searches source/translation occurrences on the current
+page or throughout the story. Results navigate to the matching page and region;
+Replace/Replace All preserve rich styles and support one undo across pages.
+See [native search behavior and proofs](docs/rust-migration/SEARCH_REPLACE.md).
+Native **Story context** now loads and edits project rules, glossary and notes.
+Use **Apply story context** to keep them in the document, then save a project copy
+to retain them across launches. Undo/redo includes these edits; the next translation
+uses changes before saving, and results started with an older context are rejected.
+Invalid glossary input retains the draft and shows an error. See the
+[manual Story contract and proofs](docs/rust-migration/STORY_CONTEXT.md).
+**Rebuild story memory** now extracts source-backed observations for the whole
+project. It preserves old memory until the complete job succeeds, supports Cancel
+and one undo, and saves page evidence alongside the project. **Clear story memory**
+also supports undo. The generated memory viewer is read-only. See the
+[rebuild contract and proofs](docs/rust-migration/STORY_MEMORY.md); incremental
+automatic memory and retrospective/OCR review flows are still being migrated.
+After applying a manual text correction, native **Remember this correction for
+this story** proposes one note or glossary entry. Review and edit its wording,
+then Save or Cancel; only Save changes Story context and supports undo. Older
+projects use a session baseline, while existing AI provenance stays intact.
+See [reviewed correction behavior and proofs](docs/rust-migration/CORRECTION_GUIDELINES.md).
+The [native manual editor slice](rust/app/README.md) now supports editable project
+copies, page navigation, text/geometry corrections, undo and selected image/ZIP
+export. Native ZIP export includes only checked pages whose final rendered image
+differs from the original artwork; OCR/detection metadata alone does not qualify.
+Single-image export remains available for the current page. The native editor also
+supports PNG/JPEG/WebP project creation from empty startup, sidebar
+font/style controls, manual text creation/deletion and linked TextBlock
+content/undo for legacy projects. A background **Detect regions** action adds
+regions with undo, exact-box deduplication, cancellation and stale-result checks;
+region overlays stay out of exported images.
+**OCR page** now uses the same worker with an explicit Manga/Paddle selector,
+fills empty source regions only, preserves existing source/manual translations,
+and applies one undo batch. Actual GUI/source/save/export checks pass for Manga
+and Paddle; model quality and automatic script routing remain separate gates.
+**Clean translated** uses LaMa/AOT on regions with source text and a renderable
+translation. It preserves manual lettering and prior image patches, supports one
+undo batch, cancellation and stale-result checks, and saves editable patch assets.
+Both retained CPU routes pass GUI/source/save/export comparisons.
+Tools now provides source and translation side by side. Apply edits the linked
+canonical region and rendered text in one undo command; source-only changes
+preserve the existing translation and lettering. Clicking an OCR-only region
+edits its text without creating rendered lettering. AI baselines and prior
+manual styles remain preserved through save/reopen.
+The Text & Translation card now stores source/target language choices per page.
+**Set for all** copies those defaults to every page while preserving existing
+source text, translations, lettering and text undo/redo. Pending edits commit
+before a language change, and older processing results cannot overwrite it.
+Native **Settings → Tools** now selects the translator. **LLMs** holds global
+translation rules, continuity and Ollama connection/model/generation preferences;
+**Credentials** holds Gemini/Custom details and **Save Keys**. Click **Save** to
+retain these across app launches. As in the original app, Custom URL/model are
+saved only with Save Keys enabled. Ollama keys use Windows Credential Manager;
+Gemini/Custom keys follow the existing QSettings storage. Translate reads these
+settings and the current page languages. The workspace **AI Model** selector
+syncs with Settings; choosing an Ollama model there saves that choice immediately.
+**Refresh Models**, **Pull Model** and **Cancel** now work through an owned
+background job, preserving typed choices and rejecting old responses after edits.
+Isolated model/settings/language and88-page owner-copy regressions pass. One
+synthetic real gemma4:31b-cloud translation also passes native exit/save/reopen/
+image/ZIP checks. Incremental memory/correction/review, other settings categories, real model
+management acceptance and full migration acceptance are still in progress.
+**Translate** now connects the retained provider adapters to that worker and updates
+canonical translations plus existing lettering in one undo command. Thai wrapping
+uses native nlpo3/NewMM with the original dictionary. Synthetic GUI/source/export
+checks and one real Ollama `gemma4:31b-cloud` translation pass. Windows auto-start
+capture handling is corrected with an offline daemon regression; the original
+test-run caveat is preserved in the migration ledger.
+It remains a development build; remaining translation/story integration, original layout restoration, manual tools/settings and Windows
+interactive acceptance are still in progress.
 
 ## What it does
 

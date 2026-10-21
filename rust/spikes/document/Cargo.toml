@@ -1,0 +1,25 @@
+[package]
+name = "moxzk-document-spike"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+
+[dependencies]
+anyhow = "1"
+moxzk-storage-spike = { path = "../storage" }
+moxzk-translation-spike = { path = "../translation" }
+rmpv = "1"
+sha2 = "0.10"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[dev-dependencies]
+rusqlite = { version = "=0.40.2", features = ["bundled"] }
+tempfile = "3"
+
+[lints.rust]
+unsafe_code = "forbid"
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"

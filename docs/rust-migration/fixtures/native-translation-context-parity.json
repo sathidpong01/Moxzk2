@@ -1,0 +1,32 @@
+{
+  "synthetic_only": true,
+  "real_api_calls": 0,
+  "cases": [
+    {
+      "name": "unicode-glossary-scoped-human-precedence-nearby-source",
+      "exact": true,
+      "context_chars": 961
+    },
+    {
+      "name": "source-backed-quotes-without-ai-label",
+      "exact": true,
+      "context_chars": 1252
+    },
+    {
+      "name": "edited-source-invalidates-observations",
+      "exact": true,
+      "context_chars": 865
+    },
+    {
+      "name": "bounded-complete-nearby-lines",
+      "exact": true,
+      "context_chars": 792
+    },
+    {
+      "name": "bounded-memory-evidence-priority",
+      "exact": true,
+      "context_chars": 6891
+    }
+  ],
+  "passed": true
+}

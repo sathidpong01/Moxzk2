@@ -1,0 +1,34 @@
+[package]
+name = "moxzk-translation-spike"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "=0.23.1"
+thiserror = "2"
+reqwest = { version = "=0.13.5", default-features = false, features = ["rustls-no-provider", "json"] }
+tokio = { version = "1", features = ["rt", "time", "sync", "net", "macros"] }
+url = "2"
+icu_casemap = "=2.3.0"
+sha2 = "=0.10.9"
+httpdate = "=1.0.3"
+
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Security", "Win32_System_Threading"] }
+
+[lints.rust]
+# Only the audited Windows process launch opts out to disable handle inheritance.
+unsafe_code = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+
+

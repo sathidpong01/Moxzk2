@@ -10,6 +10,19 @@ from PySide6.QtGui import QTextDocument, QTransform, QPainter, \
 
 from .metrics import CharacterStyle, GlyphPlacement, PlacementRule
 
+def utf16_length(text: str) -> int:
+    return len(text.encode('utf-16-le')) // 2
+
+
+def utf16_slice(text: str, start: int, end: int | None = None) -> str:
+    # QTextLine/cursor/fragment offsets count UTF-16 units, including surrogate pairs.
+    encoded = text.encode('utf-16-le')
+    return encoded[start * 2:None if end is None else end * 2].decode('utf-16-le', errors='surrogatepass')
+
+
+def utf16_character(text: str, index: int) -> str:
+    return text[index] if index < 0 else utf16_slice(text, index)[0]
+
 def iter_blocks(doc: QTextDocument) -> Iterator[QTextBlock]:
     """Provides a Pythonic iterator over the blocks in a QTextDocument."""
     block = doc.firstBlock()
@@ -95,19 +108,19 @@ class LineLayoutNode:
     def _calculate_initial_properties(self):
         """Calculates a preliminary line height for column-breaking decisions."""
         blk_text = self.parent_block.qt_block.text()
-        blk_text_len = len(blk_text)
+        blk_text_len = utf16_length(blk_text)
 
         # Find the first non-space character to determine the line's properties
-        text = blk_text[self.start_char_index_in_block : self.start_char_index_in_block + self.text_len].replace('\n', '')
-        self.right_spaces = self.text_len - len(text.rstrip())
-        self.left_spaces = self.text_len - len(text.lstrip())
+        text = utf16_slice(blk_text, self.start_char_index_in_block, self.start_char_index_in_block + self.text_len).replace('\n', '')
+        self.right_spaces = self.text_len - utf16_length(text.rstrip())
+        self.left_spaces = self.text_len - utf16_length(text.lstrip())
         self.effective_char_idx = self.start_char_index_in_block + self.left_spaces
 
         tbr_h = 0
         if self.effective_char_idx < blk_text_len:
             # Get the character style and the primary character driving this line's layout
             self.char_style = self.parent_block.get_char_fontfmt(self.effective_char_idx)
-            char = blk_text[self.effective_char_idx]
+            char = utf16_character(blk_text, self.effective_char_idx)
 
             # Basic properties needed for all cases
             self.space_width = self.char_style.space_width
@@ -191,12 +204,12 @@ class LineLayoutNode:
 
         blk_text = self.parent_block.qt_block.text()
         char_idx = self.effective_char_idx
-        char = blk_text[char_idx]
+        char = utf16_character(blk_text, char_idx)
 
         space_shift = self.left_spaces * self.char_style.space_width if self.left_spaces > 0 else 0
         line_start = self.qt_line.textStart()
         line_len = self.qt_line.textLength()
-        line_text = blk_text[line_start : line_start + line_len]
+        line_text = utf16_slice(blk_text, line_start, line_start + line_len)
         act_rect = self.char_style.get_precise_bounds(line_text, self.qt_line, space_shift=space_shift)
 
         rule, is_open, is_close = GlyphPlacement.get_rule(char)
@@ -253,7 +266,7 @@ class LineLayoutNode:
             return
 
         xoff, yoff = self.draw_offset.x(), self.draw_offset.y()
-        char = blk_text[self.effective_char_idx]
+        char = utf16_character(blk_text, self.effective_char_idx)
         char_style = self.char_style
 
         # Determine if any part of this line intersects the current selection.
@@ -266,7 +279,7 @@ class LineLayoutNode:
             selected = sel_start < line_end and sel_end > line_start
 
         line_width = self.parent_block.chars.get(self.effective_char_idx, CharLayoutInfo(char_style.tight_char_bounds.width())).line_width
-        line_text = blk_text[self.qt_line.textStart(): self.qt_line.textStart() + self.qt_line.textLength()]
+        line_text = utf16_slice(blk_text, self.qt_line.textStart(), self.qt_line.textStart() + self.qt_line.textLength())
 
         rule, _, _ = GlyphPlacement.get_rule(char)
         is_rotated = (rule == PlacementRule.ROTATE_EDGE_ALIGNED or rule == PlacementRule.ROTATE_CENTERED)
@@ -378,7 +391,7 @@ class BlockLayoutNode:
         tl.setTextOption(option)
 
         blk_text = self.qt_block.text()
-        blk_text_len = len(blk_text)
+        blk_text_len = utf16_length(blk_text)
         block_width = self.ideal_width if blk_text_len > 0 else CharacterStyle(self.qt_block.charFormat()).tight_char_bounds.width()
         char_idx_in_block = 0
 

@@ -1,0 +1,62 @@
+{
+  "binary_sha256": "c0679bcc548c59f323e72b15602e5344d1114f8f896dbf23586f847cae48f7ec",
+  "python_adapter_sha256": {
+    "gemini": "a12c1fdc0ab284f585808176393d6eb738778a0c95a88d2275d467caf44f6d62",
+    "custom": "4c37186e458d3394e03574160d990cf0ecea8a62eb48b1cdbf85c4a2e184ca4d",
+    "gpt": "42589bd61024038eca4f36357c5b9bc96af89db48ba193c3881c071b631e5e6f"
+  },
+  "live_api_requests": 0,
+  "native_loopback_requests": 6,
+  "python_requests_mocked": true,
+  "scope": "text-only provider envelope/body policy; shared native prompt quality is not Python prompt equivalence",
+  "cases": [
+    {
+      "provider": "gemini",
+      "model": "Gemini-2.5-Flash-Lite",
+      "body_exact": true,
+      "request_count": 1,
+      "body_sha256": "74afc007943d393084bb40e545cc480d59fc05a4b5308fd94c927c918ba2b384",
+      "identity_source_manual_empty_revision_preserved": true
+    },
+    {
+      "provider": "gemini",
+      "model": "Gemini-2.5-Pro",
+      "body_exact": true,
+      "request_count": 1,
+      "body_sha256": "74afc007943d393084bb40e545cc480d59fc05a4b5308fd94c927c918ba2b384",
+      "identity_source_manual_empty_revision_preserved": true
+    },
+    {
+      "provider": "gemini",
+      "model": "Gemini-3.1-Flash-Lite",
+      "body_exact": true,
+      "request_count": 1,
+      "body_sha256": "d35e6384aa34f7ae5f4b9f0d3a41639f9545a9915306a517bf4e55c8aac621e5",
+      "identity_source_manual_empty_revision_preserved": true
+    },
+    {
+      "provider": "gemini",
+      "model": "Gemini-3.5-Flash-Lite",
+      "body_exact": true,
+      "request_count": 1,
+      "body_sha256": "d35e6384aa34f7ae5f4b9f0d3a41639f9545a9915306a517bf4e55c8aac621e5",
+      "identity_source_manual_empty_revision_preserved": true
+    },
+    {
+      "provider": "gemini",
+      "model": "Gemini-3.8-Flash",
+      "body_exact": true,
+      "request_count": 1,
+      "body_sha256": "8c117974b2964176541f3827608d5625830b032113023813d99de106c536053b",
+      "identity_source_manual_empty_revision_preserved": true
+    },
+    {
+      "provider": "custom",
+      "model": "synthetic-custom-model",
+      "body_exact": true,
+      "request_count": 1,
+      "body_sha256": "02e5ff5fc83a39ebc9c986548e5d868327172a7992cdae8a24fd11be27798718",
+      "identity_source_manual_empty_revision_preserved": true
+    }
+  ]
+}

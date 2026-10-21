@@ -1,0 +1,790 @@
+{
+  "status": "PASS",
+  "scope": "non-colour structural/canonical actual-returned-draft association only",
+  "physical_pages": 28,
+  "pages": [
+    {
+      "ordinal": 0,
+      "name": "Doing_it_until_the_doorbell_rings_01_SJizz.jpg",
+      "blocks": 2,
+      "source_eligible": 2,
+      "translations": 2,
+      "rendered_items": 2,
+      "patches": 2,
+      "brushes": 0
+    },
+    {
+      "ordinal": 1,
+      "name": "Doing_it_until_the_doorbell_rings_02_SJizz.png",
+      "blocks": 0,
+      "source_eligible": 0,
+      "translations": 0,
+      "rendered_items": 0,
+      "patches": 0,
+      "brushes": 0
+    },
+    {
+      "ordinal": 2,
+      "name": "Doing_it_until_the_doorbell_rings_03_SJizz.jpg",
+      "blocks": 11,
+      "source_eligible": 11,
+      "translations": 11,
+      "rendered_items": 11,
+      "patches": 10,
+      "brushes": 0
+    },
+    {
+      "ordinal": 3,
+      "name": "Doing_it_until_the_doorbell_rings_04_SJizz.png",
+      "blocks": 12,
+      "source_eligible": 10,
+      "translations": 10,
+      "rendered_items": 10,
+      "patches": 9,
+      "brushes": 0
+    },
+    {
+      "ordinal": 4,
+      "name": "Doing_it_until_the_doorbell_rings_05_SJizz.jpg",
+      "blocks": 6,
+      "source_eligible": 5,
+      "translations": 5,
+      "rendered_items": 5,
+      "patches": 4,
+      "brushes": 0
+    },
+    {
+      "ordinal": 5,
+      "name": "Doing_it_until_the_doorbell_rings_06_SJizz.jpg",
+      "blocks": 7,
+      "source_eligible": 7,
+      "translations": 7,
+      "rendered_items": 7,
+      "patches": 7,
+      "brushes": 0
+    },
+    {
+      "ordinal": 6,
+      "name": "Doing_it_until_the_doorbell_rings_07_SJizz.jpg",
+      "blocks": 11,
+      "source_eligible": 9,
+      "translations": 9,
+      "rendered_items": 9,
+      "patches": 8,
+      "brushes": 0
+    },
+    {
+      "ordinal": 7,
+      "name": "Doing_it_until_the_doorbell_rings_08_SJizz.jpg",
+      "blocks": 6,
+      "source_eligible": 5,
+      "translations": 5,
+      "rendered_items": 5,
+      "patches": 5,
+      "brushes": 0
+    },
+    {
+      "ordinal": 8,
+      "name": "Doing_it_until_the_doorbell_rings_09_SJizz.jpg",
+      "blocks": 9,
+      "source_eligible": 9,
+      "translations": 9,
+      "rendered_items": 9,
+      "patches": 9,
+      "brushes": 0
+    },
+    {
+      "ordinal": 9,
+      "name": "Doing_it_until_the_doorbell_rings_10_SJizz.jpg",
+      "blocks": 8,
+      "source_eligible": 8,
+      "translations": 8,
+      "rendered_items": 8,
+      "patches": 7,
+      "brushes": 0
+    },
+    {
+      "ordinal": 10,
+      "name": "Doing_it_until_the_doorbell_rings_11_SJizz.jpg",
+      "blocks": 8,
+      "source_eligible": 8,
+      "translations": 8,
+      "rendered_items": 8,
+      "patches": 8,
+      "brushes": 0
+    },
+    {
+      "ordinal": 11,
+      "name": "Doing_it_until_the_doorbell_rings_12_SJizz.jpg",
+      "blocks": 8,
+      "source_eligible": 8,
+      "translations": 8,
+      "rendered_items": 8,
+      "patches": 8,
+      "brushes": 0
+    },
+    {
+      "ordinal": 12,
+      "name": "Doing_it_until_the_doorbell_rings_13_SJizz.jpg",
+      "blocks": 10,
+      "source_eligible": 8,
+      "translations": 8,
+      "rendered_items": 8,
+      "patches": 8,
+      "brushes": 0
+    },
+    {
+      "ordinal": 13,
+      "name": "Doing_it_until_the_doorbell_rings_14_SJizz.jpg",
+      "blocks": 8,
+      "source_eligible": 7,
+      "translations": 7,
+      "rendered_items": 7,
+      "patches": 6,
+      "brushes": 0
+    },
+    {
+      "ordinal": 14,
+      "name": "Doing_it_until_the_doorbell_rings_15_SJizz.jpg",
+      "blocks": 7,
+      "source_eligible": 7,
+      "translations": 7,
+      "rendered_items": 7,
+      "patches": 6,
+      "brushes": 0
+    },
+    {
+      "ordinal": 15,
+      "name": "Doing_it_until_the_doorbell_rings_16_SJizz.jpg",
+      "blocks": 13,
+      "source_eligible": 13,
+      "translations": 13,
+      "rendered_items": 13,
+      "patches": 10,
+      "brushes": 0
+    },
+    {
+      "ordinal": 16,
+      "name": "Doing_it_until_the_doorbell_rings_17_SJizz.jpg",
+      "blocks": 3,
+      "source_eligible": 1,
+      "translations": 1,
+      "rendered_items": 1,
+      "patches": 1,
+      "brushes": 0
+    },
+    {
+      "ordinal": 17,
+      "name": "Doing_it_until_the_doorbell_rings_18_SJizz.jpg",
+      "blocks": 8,
+      "source_eligible": 8,
+      "translations": 8,
+      "rendered_items": 8,
+      "patches": 7,
+      "brushes": 0
+    },
+    {
+      "ordinal": 18,
+      "name": "Doing_it_until_the_doorbell_rings_19_SJizz.jpg",
+      "blocks": 8,
+      "source_eligible": 7,
+      "translations": 7,
+      "rendered_items": 7,
+      "patches": 7,
+      "brushes": 0
+    },
+    {
+      "ordinal": 19,
+      "name": "Doing_it_until_the_doorbell_rings_20_SJizz.jpg",
+      "blocks": 13,
+      "source_eligible": 9,
+      "translations": 9,
+      "rendered_items": 9,
+      "patches": 8,
+      "brushes": 0
+    },
+    {
+      "ordinal": 20,
+      "name": "Doing_it_until_the_doorbell_rings_21_SJizz.jpg",
+      "blocks": 9,
+      "source_eligible": 9,
+      "translations": 9,
+      "rendered_items": 9,
+      "patches": 9,
+      "brushes": 0
+    },
+    {
+      "ordinal": 21,
+      "name": "Doing_it_until_the_doorbell_rings_22_SJizz.jpg",
+      "blocks": 5,
+      "source_eligible": 1,
+      "translations": 1,
+      "rendered_items": 1,
+      "patches": 1,
+      "brushes": 0
+    },
+    {
+      "ordinal": 22,
+      "name": "Doing_it_until_the_doorbell_rings_23_SJizz.jpg",
+      "blocks": 7,
+      "source_eligible": 6,
+      "translations": 6,
+      "rendered_items": 6,
+      "patches": 5,
+      "brushes": 0
+    },
+    {
+      "ordinal": 23,
+      "name": "Doing_it_until_the_doorbell_rings_24_SJizz.jpg",
+      "blocks": 12,
+      "source_eligible": 11,
+      "translations": 11,
+      "rendered_items": 11,
+      "patches": 9,
+      "brushes": 0
+    },
+    {
+      "ordinal": 24,
+      "name": "Doing_it_until_the_doorbell_rings_25_SJizz.png",
+      "blocks": 9,
+      "source_eligible": 8,
+      "translations": 8,
+      "rendered_items": 8,
+      "patches": 8,
+      "brushes": 0
+    },
+    {
+      "ordinal": 25,
+      "name": "Doing_it_until_the_doorbell_rings_26_SJizz.png",
+      "blocks": 4,
+      "source_eligible": 3,
+      "translations": 3,
+      "rendered_items": 3,
+      "patches": 2,
+      "brushes": 0
+    },
+    {
+      "ordinal": 26,
+      "name": "Doing_it_until_the_doorbell_rings_27_SJizz.png",
+      "blocks": 0,
+      "source_eligible": 0,
+      "translations": 0,
+      "rendered_items": 0,
+      "patches": 0,
+      "brushes": 0
+    },
+    {
+      "ordinal": 27,
+      "name": "Doing_it_until_the_doorbell_rings_28_SJizz.png",
+      "blocks": 1,
+      "source_eligible": 1,
+      "translations": 1,
+      "rendered_items": 1,
+      "patches": 1,
+      "brushes": 0
+    }
+  ],
+  "rendered_items": 181,
+  "source_eligible_blocks": 181,
+  "bound_returned_drafts": 181,
+  "associations": [
+    {
+      "request_index": 0,
+      "ordinal": 0,
+      "blocks": 2,
+      "exact_source_and_returned_AI_draft": true
+    },
+    {
+      "request_index": 1,
+      "ordinal": 2,
+      "blocks": 11,
+      "exact_source_and_returned_AI_draft": true
+    },
+    {
+      "request_index": 2,
+      "ordinal": 3,
+      "blocks": 10,
+      "exact_source_and_returned_AI_draft": true
+    },
+    {
+      "request_index": 3,
+      "ordinal": 4,
+      "blocks": 5,
+      "exact_source_and_returned_AI_draft": true
+    },
+    {
+      "request_index": 5,
+      "ordinal": 5,
+      "blocks": 7,
+      "exact_source_and_returned_AI_draft": true
+    },
+    {
+      "request_index": 6,
+      "ordinal": 6,
+      "blocks": 9,
+      "exact_source_and_returned_AI_draft": true
+    },
+    {
+      "request_index": 7,
+      "ordinal": 7,
+      "blocks": 5,
+      "exact_source_and_returned_AI_draft": true
+    },
+    {
+      "request_index": 8,
+      "ordinal": 8,
+      "blocks": 9,
+      "exact_source_and_returned_AI_draft": true
+    },
+    {
+      "request_index": 10,
+      "ordinal": 9,
+      "blocks": 8,
+      "exact_source_and_returned_AI_draft": true
+    },
+    {
+      "request_index": 11,
+      "ordinal": 10,
+      "blocks": 8,
+      "exact_source_and_returned_AI_draft": true
+    },
+    {
+      "request_index": 12,
+      "ordinal": 11,
+      "blocks": 8,
+      "exact_source_and_returned_AI_draft": true
+    },
+    {
+      "request_index": 13,
+      "ordinal": 12,
+      "blocks": 8,
+      "exact_source_and_returned_AI_draft": true
+    },
+    {
+      "request_index": 15,
+      "ordinal": 13,
+      "blocks": 7,
+      "exact_source_and_returned_AI_draft": true
+    },
+    {
+      "request_index": 16,
+      "ordinal": 14,
+      "blocks": 7,
+      "exact_source_and_returned_AI_draft": true
+    },
+    {
+      "request_index": 17,
+      "ordinal": 15,
+      "blocks": 13,
+      "exact_source_and_returned_AI_draft": true
+    },
+    {
+      "request_index": 18,
+      "ordinal": 16,
+      "blocks": 1,
+      "exact_source_and_returned_AI_draft": true
+    },
+    {
+      "request_index": 20,
+      "ordinal": 17,
+      "blocks": 8,
+      "exact_source_and_returned_AI_draft": true
+    },
+    {
+      "request_index": 21,
+      "ordinal": 18,
+      "blocks": 7,
+      "exact_source_and_returned_AI_draft": true
+    },
+    {
+      "request_index": 22,
+      "ordinal": 19,
+      "blocks": 9,
+      "exact_source_and_returned_AI_draft": true
+    },
+    {
+      "request_index": 23,
+      "ordinal": 20,
+      "blocks": 9,
+      "exact_source_and_returned_AI_draft": true
+    },
+    {
+      "request_index": 25,
+      "ordinal": 21,
+      "blocks": 1,
+      "exact_source_and_returned_AI_draft": true
+    },
+    {
+      "request_index": 26,
+      "ordinal": 22,
+      "blocks": 6,
+      "exact_source_and_returned_AI_draft": true
+    },
+    {
+      "request_index": 27,
+      "ordinal": 23,
+      "blocks": 11,
+      "exact_source_and_returned_AI_draft": true
+    },
+    {
+      "request_index": 28,
+      "ordinal": 24,
+      "blocks": 8,
+      "exact_source_and_returned_AI_draft": true
+    },
+    {
+      "request_index": 30,
+      "ordinal": 25,
+      "blocks": 3,
+      "exact_source_and_returned_AI_draft": true
+    },
+    {
+      "request_index": 31,
+      "ordinal": 27,
+      "blocks": 1,
+      "exact_source_and_returned_AI_draft": true
+    }
+  ],
+  "ambiguous_request_associations": [],
+  "unbound_eligible_blocks": [],
+  "missing_translated_items": [],
+  "misassociated_items": [],
+  "manual": {
+    "ordinal": 0,
+    "canonical_rendered_exact": true,
+    "prior_returned_AI_draft_preserved": true
+  },
+  "archives": {
+    "all-edited.zip": {
+      "ordinals": [
+        0,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        27
+      ],
+      "names": [
+        "Doing_it_until_the_doorbell_rings_01_SJizz.jpg",
+        "Doing_it_until_the_doorbell_rings_03_SJizz.jpg",
+        "Doing_it_until_the_doorbell_rings_04_SJizz.png",
+        "Doing_it_until_the_doorbell_rings_05_SJizz.jpg",
+        "Doing_it_until_the_doorbell_rings_06_SJizz.jpg",
+        "Doing_it_until_the_doorbell_rings_07_SJizz.jpg",
+        "Doing_it_until_the_doorbell_rings_08_SJizz.jpg",
+        "Doing_it_until_the_doorbell_rings_09_SJizz.jpg",
+        "Doing_it_until_the_doorbell_rings_10_SJizz.jpg",
+        "Doing_it_until_the_doorbell_rings_11_SJizz.jpg",
+        "Doing_it_until_the_doorbell_rings_12_SJizz.jpg",
+        "Doing_it_until_the_doorbell_rings_13_SJizz.jpg",
+        "Doing_it_until_the_doorbell_rings_14_SJizz.jpg",
+        "Doing_it_until_the_doorbell_rings_15_SJizz.jpg",
+        "Doing_it_until_the_doorbell_rings_16_SJizz.jpg",
+        "Doing_it_until_the_doorbell_rings_17_SJizz.jpg",
+        "Doing_it_until_the_doorbell_rings_18_SJizz.jpg",
+        "Doing_it_until_the_doorbell_rings_19_SJizz.jpg",
+        "Doing_it_until_the_doorbell_rings_20_SJizz.jpg",
+        "Doing_it_until_the_doorbell_rings_21_SJizz.jpg",
+        "Doing_it_until_the_doorbell_rings_22_SJizz.jpg",
+        "Doing_it_until_the_doorbell_rings_23_SJizz.jpg",
+        "Doing_it_until_the_doorbell_rings_24_SJizz.jpg",
+        "Doing_it_until_the_doorbell_rings_25_SJizz.png",
+        "Doing_it_until_the_doorbell_rings_26_SJizz.png",
+        "Doing_it_until_the_doorbell_rings_28_SJizz.png"
+      ],
+      "dimensions": [
+        [
+          907,
+          1268
+        ],
+        [
+          950,
+          1329
+        ],
+        [
+          950,
+          1329
+        ],
+        [
+          950,
+          1329
+        ],
+        [
+          950,
+          1329
+        ],
+        [
+          950,
+          1329
+        ],
+        [
+          950,
+          1329
+        ],
+        [
+          950,
+          1329
+        ],
+        [
+          950,
+          1329
+        ],
+        [
+          950,
+          1329
+        ],
+        [
+          950,
+          1329
+        ],
+        [
+          950,
+          1329
+        ],
+        [
+          950,
+          1329
+        ],
+        [
+          950,
+          1329
+        ],
+        [
+          950,
+          1329
+        ],
+        [
+          950,
+          1329
+        ],
+        [
+          950,
+          1329
+        ],
+        [
+          950,
+          1329
+        ],
+        [
+          950,
+          1329
+        ],
+        [
+          950,
+          1329
+        ],
+        [
+          950,
+          1329
+        ],
+        [
+          950,
+          1329
+        ],
+        [
+          950,
+          1329
+        ],
+        [
+          950,
+          1329
+        ],
+        [
+          950,
+          1329
+        ],
+        [
+          907,
+          1268
+        ]
+      ],
+      "integrity": true,
+      "stored": true
+    },
+    "selected.zip": {
+      "ordinals": [
+        0
+      ],
+      "names": [
+        "Doing_it_until_the_doorbell_rings_01_SJizz.jpg"
+      ],
+      "dimensions": [
+        [
+          907,
+          1268
+        ]
+      ],
+      "integrity": true,
+      "stored": true
+    }
+  },
+  "excluded_blank_ordinals": [
+    1,
+    26
+  ],
+  "input_hashes_unchanged": true,
+  "before_sha256": {
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-live28-20261020-01\\edited.mxpr": "3e6c3c7894dda28e5d80731d54a365a98d70bfe513dcd9d646d12f90267c733f",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-live28-20261020-01\\oracle.mxpr": "0a15b842bd374172d6c6e5155a1fb04be33c6d08824a5d0b6569a38b091087dc",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-live28-20261020-01\\manual-edit.json": "e88946138b50fa96c0112c29628d0b6b290b7438b05cee0bdd32ef67a0b0e517",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-live28-20261020-01\\all-edited.zip": "228c65f20983d0e0576375543bb10a271a745580e3ba56bcb052780934bf14f3",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-live28-20261020-01\\selected.zip": "7d15dceaf4d4d6bdbc3bcaa7feaeada12418e833136a87438950b5e66e3d57d1",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-live28-20261020-01\\result.json": "d21086f242f6a76cdda2f353a42be16cb0fbb243b3ca7891bbafccbd5a2e71e9",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\chapter.json": "a725d8c97e78a6861ed5566b61e01417288d5e6a95445e3bf8b9533676910067",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-live28-20261020-01-driver\\provider-requests.json": "98ebf8ba2f90020a9fcc1e75dc23f32b0f5726e3c285f69fe34fd4b18861cb76",
+    "D:\\Project\\Moxzk V2\\image tester\\Kiwi bubble tea.mxpr": "446eb8ca04813ab656646ceb25a2ef78f2b4e5ef8f97d73dba253598ad027285",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_01_SJizz.jpg": "44d6e2dad07bc5c439543bcfecc46f1f909152a2a647f3b6d8cc6396fe8384fc",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_02_SJizz.png": "ff546f4be01ef3dbb1a9710449055156234c7a240397ed58bf7aa6e81d3adfbc",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_03_SJizz.jpg": "2272707a256cfe3fc4db2432b7a0de57250b81d083e9ec881eef93bdf7f4f823",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_04_SJizz.png": "49cbbdfc9822ff22b675e89a408da2dd4f41ecd29a16a58c4e3efcd2f577c247",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_05_SJizz.jpg": "23e9f9b24cdbfcbd985e4c518b1fe158a660a865a5bd0159323ecb62c461ba1c",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_06_SJizz.jpg": "151f68c6bd3f8431a03928257da368016b7facc2d605fc91b5459181966e542d",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_07_SJizz.jpg": "ab94f3a67167b03ffed2ce14966cd3bbb87e55d73597a749326cbf6aa37dfe57",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_08_SJizz.jpg": "80808a140f02192e6699e8a34a1e0cfbaff802dd061c9838ad838ddf6fe301ee",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_09_SJizz.jpg": "e4048217fa5cd8d64ca88a294614e5b7585a245499e8f018671991d33003fcce",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_10_SJizz.jpg": "baf0d4aeea390499c025e7001754eb502b2066eeb267f7f88fd1e98417f992d5",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_11_SJizz.jpg": "932987bc025a936a2b807f2cbd71dc9be0bb44b0510a3e59ef683b53a5bcf0be",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_12_SJizz.jpg": "8e32cdbfaf9fa96b1cde1599aa32a13b1db68c58b41697ef7e7c1b0fe4c38a65",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_13_SJizz.jpg": "bdf7c2207dcbc59598761a7708f2cb32a2b93a1cb13b2cd31765e27e81563c0e",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_14_SJizz.jpg": "8092c01516a015b9f986473b1a6f9d660ce6cf5f486f314c7278be98f2ed0e07",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_15_SJizz.jpg": "649597db78b28042627ea770ac31be850f22b24d92bb5c220ebb3080c3dd3f5c",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_16_SJizz.jpg": "9dd4461fad584002a2852ba3af7b62f66d183848496962f9292801e326ac7275",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_17_SJizz.jpg": "75c5444101a27630a40abfda7e4311a0a99efd522a36d423761cac04957fc55c",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_18_SJizz.jpg": "73022c0190f3ce794977f2eaa49683e9ed41e47e3a8f670f29d71c0b5d1c4db5",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_19_SJizz.jpg": "b02a51ee2962692689045c0902376c7fc3165b878b2b14dab1182458f35605d7",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_20_SJizz.jpg": "79450dbf81548dff58e266346162389c94095daa28a96ff911e029810223efb9",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_21_SJizz.jpg": "3cb49a527da202349fccf7c3880aa4562bbb95e37c89ae5f4998ac5e0046b6bb",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_22_SJizz.jpg": "ce18086d322552f6835467cf0ead92f681ddf000a00facf004a349a2bb59bd32",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_23_SJizz.jpg": "7a4efce8383d888e08a83c6adca966e9f57a449f5c77c802306911bab6a1cedd",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_24_SJizz.jpg": "b76239d67808f5533c22b4f2774722a62ad6c9043a481ed9d18c348e1ebb373b",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_25_SJizz.png": "34e699e2afe045f3b04bfb3d2afc34df820d6a8db5fc09b70e8323c9776c802d",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_26_SJizz.png": "95d34c41f98d6e5d3085fbcc9a301d60c92eaa01be7598e12c53fa6395817292",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_27_SJizz.png": "ff546f4be01ef3dbb1a9710449055156234c7a240397ed58bf7aa6e81d3adfbc",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_28_SJizz.png": "714d1b98972131738c42051238c15ce4e578a1730be67866d7c13864dc29925a",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_01_SJizz.jpg": "44d6e2dad07bc5c439543bcfecc46f1f909152a2a647f3b6d8cc6396fe8384fc",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_02_SJizz.png": "ff546f4be01ef3dbb1a9710449055156234c7a240397ed58bf7aa6e81d3adfbc",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_03_SJizz.jpg": "2272707a256cfe3fc4db2432b7a0de57250b81d083e9ec881eef93bdf7f4f823",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_04_SJizz.png": "49cbbdfc9822ff22b675e89a408da2dd4f41ecd29a16a58c4e3efcd2f577c247",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_05_SJizz.jpg": "23e9f9b24cdbfcbd985e4c518b1fe158a660a865a5bd0159323ecb62c461ba1c",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_06_SJizz.jpg": "151f68c6bd3f8431a03928257da368016b7facc2d605fc91b5459181966e542d",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_07_SJizz.jpg": "ab94f3a67167b03ffed2ce14966cd3bbb87e55d73597a749326cbf6aa37dfe57",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_08_SJizz.jpg": "80808a140f02192e6699e8a34a1e0cfbaff802dd061c9838ad838ddf6fe301ee",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_09_SJizz.jpg": "e4048217fa5cd8d64ca88a294614e5b7585a245499e8f018671991d33003fcce",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_10_SJizz.jpg": "baf0d4aeea390499c025e7001754eb502b2066eeb267f7f88fd1e98417f992d5",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_11_SJizz.jpg": "932987bc025a936a2b807f2cbd71dc9be0bb44b0510a3e59ef683b53a5bcf0be",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_12_SJizz.jpg": "8e32cdbfaf9fa96b1cde1599aa32a13b1db68c58b41697ef7e7c1b0fe4c38a65",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_13_SJizz.jpg": "bdf7c2207dcbc59598761a7708f2cb32a2b93a1cb13b2cd31765e27e81563c0e",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_14_SJizz.jpg": "8092c01516a015b9f986473b1a6f9d660ce6cf5f486f314c7278be98f2ed0e07",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_15_SJizz.jpg": "649597db78b28042627ea770ac31be850f22b24d92bb5c220ebb3080c3dd3f5c",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_16_SJizz.jpg": "9dd4461fad584002a2852ba3af7b62f66d183848496962f9292801e326ac7275",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_17_SJizz.jpg": "75c5444101a27630a40abfda7e4311a0a99efd522a36d423761cac04957fc55c",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_18_SJizz.jpg": "73022c0190f3ce794977f2eaa49683e9ed41e47e3a8f670f29d71c0b5d1c4db5",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_19_SJizz.jpg": "b02a51ee2962692689045c0902376c7fc3165b878b2b14dab1182458f35605d7",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_20_SJizz.jpg": "79450dbf81548dff58e266346162389c94095daa28a96ff911e029810223efb9",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_21_SJizz.jpg": "3cb49a527da202349fccf7c3880aa4562bbb95e37c89ae5f4998ac5e0046b6bb",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_22_SJizz.jpg": "ce18086d322552f6835467cf0ead92f681ddf000a00facf004a349a2bb59bd32",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_23_SJizz.jpg": "7a4efce8383d888e08a83c6adca966e9f57a449f5c77c802306911bab6a1cedd",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_24_SJizz.jpg": "b76239d67808f5533c22b4f2774722a62ad6c9043a481ed9d18c348e1ebb373b",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_25_SJizz.png": "34e699e2afe045f3b04bfb3d2afc34df820d6a8db5fc09b70e8323c9776c802d",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_26_SJizz.png": "95d34c41f98d6e5d3085fbcc9a301d60c92eaa01be7598e12c53fa6395817292",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_27_SJizz.png": "ff546f4be01ef3dbb1a9710449055156234c7a240397ed58bf7aa6e81d3adfbc",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_28_SJizz.png": "714d1b98972131738c42051238c15ce4e578a1730be67866d7c13864dc29925a"
+  },
+  "after_sha256": {
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-live28-20261020-01\\edited.mxpr": "3e6c3c7894dda28e5d80731d54a365a98d70bfe513dcd9d646d12f90267c733f",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-live28-20261020-01\\oracle.mxpr": "0a15b842bd374172d6c6e5155a1fb04be33c6d08824a5d0b6569a38b091087dc",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-live28-20261020-01\\manual-edit.json": "e88946138b50fa96c0112c29628d0b6b290b7438b05cee0bdd32ef67a0b0e517",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-live28-20261020-01\\all-edited.zip": "228c65f20983d0e0576375543bb10a271a745580e3ba56bcb052780934bf14f3",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-live28-20261020-01\\selected.zip": "7d15dceaf4d4d6bdbc3bcaa7feaeada12418e833136a87438950b5e66e3d57d1",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-live28-20261020-01\\result.json": "d21086f242f6a76cdda2f353a42be16cb0fbb243b3ca7891bbafccbd5a2e71e9",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\chapter.json": "a725d8c97e78a6861ed5566b61e01417288d5e6a95445e3bf8b9533676910067",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-live28-20261020-01-driver\\provider-requests.json": "98ebf8ba2f90020a9fcc1e75dc23f32b0f5726e3c285f69fe34fd4b18861cb76",
+    "D:\\Project\\Moxzk V2\\image tester\\Kiwi bubble tea.mxpr": "446eb8ca04813ab656646ceb25a2ef78f2b4e5ef8f97d73dba253598ad027285",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_01_SJizz.jpg": "44d6e2dad07bc5c439543bcfecc46f1f909152a2a647f3b6d8cc6396fe8384fc",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_02_SJizz.png": "ff546f4be01ef3dbb1a9710449055156234c7a240397ed58bf7aa6e81d3adfbc",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_03_SJizz.jpg": "2272707a256cfe3fc4db2432b7a0de57250b81d083e9ec881eef93bdf7f4f823",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_04_SJizz.png": "49cbbdfc9822ff22b675e89a408da2dd4f41ecd29a16a58c4e3efcd2f577c247",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_05_SJizz.jpg": "23e9f9b24cdbfcbd985e4c518b1fe158a660a865a5bd0159323ecb62c461ba1c",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_06_SJizz.jpg": "151f68c6bd3f8431a03928257da368016b7facc2d605fc91b5459181966e542d",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_07_SJizz.jpg": "ab94f3a67167b03ffed2ce14966cd3bbb87e55d73597a749326cbf6aa37dfe57",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_08_SJizz.jpg": "80808a140f02192e6699e8a34a1e0cfbaff802dd061c9838ad838ddf6fe301ee",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_09_SJizz.jpg": "e4048217fa5cd8d64ca88a294614e5b7585a245499e8f018671991d33003fcce",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_10_SJizz.jpg": "baf0d4aeea390499c025e7001754eb502b2066eeb267f7f88fd1e98417f992d5",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_11_SJizz.jpg": "932987bc025a936a2b807f2cbd71dc9be0bb44b0510a3e59ef683b53a5bcf0be",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_12_SJizz.jpg": "8e32cdbfaf9fa96b1cde1599aa32a13b1db68c58b41697ef7e7c1b0fe4c38a65",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_13_SJizz.jpg": "bdf7c2207dcbc59598761a7708f2cb32a2b93a1cb13b2cd31765e27e81563c0e",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_14_SJizz.jpg": "8092c01516a015b9f986473b1a6f9d660ce6cf5f486f314c7278be98f2ed0e07",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_15_SJizz.jpg": "649597db78b28042627ea770ac31be850f22b24d92bb5c220ebb3080c3dd3f5c",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_16_SJizz.jpg": "9dd4461fad584002a2852ba3af7b62f66d183848496962f9292801e326ac7275",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_17_SJizz.jpg": "75c5444101a27630a40abfda7e4311a0a99efd522a36d423761cac04957fc55c",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_18_SJizz.jpg": "73022c0190f3ce794977f2eaa49683e9ed41e47e3a8f670f29d71c0b5d1c4db5",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_19_SJizz.jpg": "b02a51ee2962692689045c0902376c7fc3165b878b2b14dab1182458f35605d7",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_20_SJizz.jpg": "79450dbf81548dff58e266346162389c94095daa28a96ff911e029810223efb9",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_21_SJizz.jpg": "3cb49a527da202349fccf7c3880aa4562bbb95e37c89ae5f4998ac5e0046b6bb",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_22_SJizz.jpg": "ce18086d322552f6835467cf0ead92f681ddf000a00facf004a349a2bb59bd32",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_23_SJizz.jpg": "7a4efce8383d888e08a83c6adca966e9f57a449f5c77c802306911bab6a1cedd",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_24_SJizz.jpg": "b76239d67808f5533c22b4f2774722a62ad6c9043a481ed9d18c348e1ebb373b",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_25_SJizz.png": "34e699e2afe045f3b04bfb3d2afc34df820d6a8db5fc09b70e8323c9776c802d",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_26_SJizz.png": "95d34c41f98d6e5d3085fbcc9a301d60c92eaa01be7598e12c53fa6395817292",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_27_SJizz.png": "ff546f4be01ef3dbb1a9710449055156234c7a240397ed58bf7aa6e81d3adfbc",
+    "D:\\Project\\Moxzk V2\\build\\native-raw-eng-prepared-20261020-01\\originals\\Doing_it_until_the_doorbell_rings_28_SJizz.png": "714d1b98972131738c42051238c15ce4e578a1730be67866d7c13864dc29925a",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_01_SJizz.jpg": "44d6e2dad07bc5c439543bcfecc46f1f909152a2a647f3b6d8cc6396fe8384fc",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_02_SJizz.png": "ff546f4be01ef3dbb1a9710449055156234c7a240397ed58bf7aa6e81d3adfbc",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_03_SJizz.jpg": "2272707a256cfe3fc4db2432b7a0de57250b81d083e9ec881eef93bdf7f4f823",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_04_SJizz.png": "49cbbdfc9822ff22b675e89a408da2dd4f41ecd29a16a58c4e3efcd2f577c247",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_05_SJizz.jpg": "23e9f9b24cdbfcbd985e4c518b1fe158a660a865a5bd0159323ecb62c461ba1c",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_06_SJizz.jpg": "151f68c6bd3f8431a03928257da368016b7facc2d605fc91b5459181966e542d",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_07_SJizz.jpg": "ab94f3a67167b03ffed2ce14966cd3bbb87e55d73597a749326cbf6aa37dfe57",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_08_SJizz.jpg": "80808a140f02192e6699e8a34a1e0cfbaff802dd061c9838ad838ddf6fe301ee",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_09_SJizz.jpg": "e4048217fa5cd8d64ca88a294614e5b7585a245499e8f018671991d33003fcce",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_10_SJizz.jpg": "baf0d4aeea390499c025e7001754eb502b2066eeb267f7f88fd1e98417f992d5",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_11_SJizz.jpg": "932987bc025a936a2b807f2cbd71dc9be0bb44b0510a3e59ef683b53a5bcf0be",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_12_SJizz.jpg": "8e32cdbfaf9fa96b1cde1599aa32a13b1db68c58b41697ef7e7c1b0fe4c38a65",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_13_SJizz.jpg": "bdf7c2207dcbc59598761a7708f2cb32a2b93a1cb13b2cd31765e27e81563c0e",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_14_SJizz.jpg": "8092c01516a015b9f986473b1a6f9d660ce6cf5f486f314c7278be98f2ed0e07",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_15_SJizz.jpg": "649597db78b28042627ea770ac31be850f22b24d92bb5c220ebb3080c3dd3f5c",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_16_SJizz.jpg": "9dd4461fad584002a2852ba3af7b62f66d183848496962f9292801e326ac7275",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_17_SJizz.jpg": "75c5444101a27630a40abfda7e4311a0a99efd522a36d423761cac04957fc55c",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_18_SJizz.jpg": "73022c0190f3ce794977f2eaa49683e9ed41e47e3a8f670f29d71c0b5d1c4db5",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_19_SJizz.jpg": "b02a51ee2962692689045c0902376c7fc3165b878b2b14dab1182458f35605d7",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_20_SJizz.jpg": "79450dbf81548dff58e266346162389c94095daa28a96ff911e029810223efb9",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_21_SJizz.jpg": "3cb49a527da202349fccf7c3880aa4562bbb95e37c89ae5f4998ac5e0046b6bb",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_22_SJizz.jpg": "ce18086d322552f6835467cf0ead92f681ddf000a00facf004a349a2bb59bd32",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_23_SJizz.jpg": "7a4efce8383d888e08a83c6adca966e9f57a449f5c77c802306911bab6a1cedd",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_24_SJizz.jpg": "b76239d67808f5533c22b4f2774722a62ad6c9043a481ed9d18c348e1ebb373b",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_25_SJizz.png": "34e699e2afe045f3b04bfb3d2afc34df820d6a8db5fc09b70e8323c9776c802d",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_26_SJizz.png": "95d34c41f98d6e5d3085fbcc9a301d60c92eaa01be7598e12c53fa6395817292",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_27_SJizz.png": "ff546f4be01ef3dbb1a9710449055156234c7a240397ed58bf7aa6e81d3adfbc",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_28_SJizz.png": "714d1b98972131738c42051238c15ce4e578a1730be67866d7c13864dc29925a"
+  },
+  "observed_provider_requests": {
+    "translation": 26,
+    "story": 7
+  },
+  "observed_forwarded_requests": 33,
+  "model_calls_by_this_audit": 0,
+  "colour_pixel_comparisons": "NOT PERFORMED",
+  "geometry_acceptance": "NOT CLAIMED",
+  "OCR_translation_quality": "NOT EVALUATED",
+  "old_owner_preservation": "SEPARATE LANE"
+}

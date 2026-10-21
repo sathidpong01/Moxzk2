@@ -1,15 +1,14 @@
-#
-> Scope ล่าสุดอยู่ใน [USAGE_SCOPE.md](USAGE_SCOPE.md): PDF/PSD/formats อื่นไม่เป็น requirement ของ Rust รุ่นแรก; เก็บภาพ/ZIP, AI translation และ mxpr. รายงานนี้เป็น source catalog ของแอปเดิม ใช้ retained rows ตาม scope ล่าสุด.
- Callable inventory ของ source เดิม
+# Callable inventory ของ source เดิม
 
-Baseline `c1701f1f40d13ac8c3c38929bcdfb01de5e73fc5` • 2026-10-12
+Baseline `a566f0683d5bba16b75e64f925c1aa3fddc03277` • 2026-10-12
 
-ตรวจ 373/373 tracked Python files; พบ 3992 named function/method definitions (production 3551, รวม vendor helpers).
+ตรวจ 377/377 tracked Python files; พบ 4058 named function/method definitions (production 3567, รวม vendor helpers).
 
 นี่คือทะเบียน static AST เพื่อกันฟังก์ชันตกหล่น ไม่ใช่การยืนยันว่าทุกฟังก์ชันถูกเรียกหรือทำงานสมบูรณ์; อ่านพฤติกรรมและ acceptance cases ในรายงานประกอบ CSV เปิดใน Excel ได้ JSON มี docstring, imports, lexical call hints และ hash ต่อไฟล์
 
 ## ขอบเขตและการติดตาม
 
+- [USAGE_SCOPE.md](USAGE_SCOPE.md) เป็นขอบเขต release ล่าสุด; PDF/PSD/comic formats และ Webtoon runtime ไม่เป็น requirement แม้มี source rows ในทะเบียน. ดู [BASELINE.md](BASELINE.md) สำหรับ source หลัง merge, saved settings และ artifact/corpus ที่มีจริง.
 - รวม nested functions/methods, async และ abstract methods; ไม่รวม lambdas, generated methods, `.spec`, `.ps1`, `.iss`, resource catalogs.
 - `planned_disposition` เป็น routing เบื้องต้น: ต้องยืนยัน reachability/พฤติกรรมก่อนย้ายหรือลบ; ไม่มีข้อเสนอพอร์ต vendor widget ทุกตัว.
 - `webtoon_reference=true` ในไฟล์ผสมหมายถึงต้องแยกสาขา Webtoon ออก ไม่ใช่ลบทั้ง function.
@@ -17,23 +16,23 @@ Baseline `c1701f1f40d13ac8c3c38929bcdfb01de5e73fc5` • 2026-10-12
 
 | Group | Definitions |
 |---|---:|
-| application-ui | 673 |
+| application-ui | 678 |
 | audit | 22 |
-| canvas | 159 |
+| canvas | 161 |
 | document-storage | 94 |
 | image-kernel | 37 |
 | import-save-export | 224 |
-| job-pipeline | 98 |
+| job-pipeline | 99 |
 | mixed-webtoon | 20 |
 | qt-widgets | 817 |
-| regression | 419 |
+| regression | 469 |
 | runtime-utils | 131 |
 | settings | 106 |
 | startup-windows | 21 |
 | text-layout | 147 |
 | translation-story | 122 |
-| undo-commands | 104 |
-| vision-models | 547 |
+| undo-commands | 108 |
+| vision-models | 551 |
 | webtoon | 251 |
 
 ## ดัชนีรายไฟล์
@@ -45,9 +44,9 @@ Baseline `c1701f1f40d13ac8c3c38929bcdfb01de5e73fc5` • 2026-10-12
 | [app/controllers/batch_report.py](../../app/controllers/batch_report.py) | 532 | 23 |
 | [app/controllers/image.py](../../app/controllers/image.py) | 1391 | 54 |
 | [app/controllers/layers.py](../../app/controllers/layers.py) | 184 | 18 |
-| [app/controllers/manual_workflow.py](../../app/controllers/manual_workflow.py) | 1026 | 41 |
-| [app/controllers/ocr_review.py](../../app/controllers/ocr_review.py) | 272 | 20 |
-| [app/controllers/projects.py](../../app/controllers/projects.py) | 1626 | 89 |
+| [app/controllers/manual_workflow.py](../../app/controllers/manual_workflow.py) | 1015 | 41 |
+| [app/controllers/ocr_review.py](../../app/controllers/ocr_review.py) | 413 | 25 |
+| [app/controllers/projects.py](../../app/controllers/projects.py) | 1627 | 89 |
 | [app/controllers/psd_exporter.py](../../app/controllers/psd_exporter.py) | 991 | 37 |
 | [app/controllers/psd_importer.py](../../app/controllers/psd_importer.py) | 1079 | 66 |
 | [app/controllers/psd_support.py](../../app/controllers/psd_support.py) | 40 | 3 |
@@ -71,7 +70,7 @@ Baseline `c1701f1f40d13ac8c3c38929bcdfb01de5e73fc5` • 2026-10-12
 | [app/ui/canvas/canvas_context.py](../../app/ui/canvas/canvas_context.py) | 46 | 4 |
 | [app/ui/canvas/drawing_manager.py](../../app/ui/canvas/drawing_manager.py) | 629 | 25 |
 | [app/ui/canvas/event_handler.py](../../app/ui/canvas/event_handler.py) | 547 | 26 |
-| [app/ui/canvas/image_viewer.py](../../app/ui/canvas/image_viewer.py) | 637 | 55 |
+| [app/ui/canvas/image_viewer.py](../../app/ui/canvas/image_viewer.py) | 673 | 57 |
 | [app/ui/canvas/interaction_manager.py](../../app/ui/canvas/interaction_manager.py) | 259 | 20 |
 | [app/ui/canvas/rectangle.py](../../app/ui/canvas/rectangle.py) | 214 | 9 |
 | [app/ui/canvas/rotate_cursor.py](../../app/ui/canvas/rotate_cursor.py) | 76 | 4 |
@@ -81,7 +80,7 @@ Baseline `c1701f1f40d13ac8c3c38929bcdfb01de5e73fc5` • 2026-10-12
 | [app/ui/canvas/text/metrics.py](../../app/ui/canvas/text/metrics.py) | 170 | 14 |
 | [app/ui/canvas/text/text_item_properties.py](../../app/ui/canvas/text/text_item_properties.py) | 198 | 4 |
 | [app/ui/canvas/text/vertical_layout.py](../../app/ui/canvas/text/vertical_layout.py) | 925 | 41 |
-| [app/ui/canvas/text_item.py](../../app/ui/canvas/text_item.py) | 1007 | 47 |
+| [app/ui/canvas/text_item.py](../../app/ui/canvas/text_item.py) | 1005 | 47 |
 | [app/ui/canvas/webtoons/coordinate_converter.py](../../app/ui/canvas/webtoons/coordinate_converter.py) | 404 | 10 |
 | [app/ui/canvas/webtoons/image_loader.py](../../app/ui/canvas/webtoons/image_loader.py) | 800 | 30 |
 | [app/ui/canvas/webtoons/scene_items/brush_stroke_manager.py](../../app/ui/canvas/webtoons/scene_items/brush_stroke_manager.py) | 438 | 13 |
@@ -101,7 +100,7 @@ Baseline `c1701f1f40d13ac8c3c38929bcdfb01de5e73fc5` • 2026-10-12
 | [app/ui/commands/search_replace.py](../../app/ui/commands/search_replace.py) | 54 | 4 |
 | [app/ui/commands/text_edit.py](../../app/ui/commands/text_edit.py) | 23 | 4 |
 | [app/ui/commands/textformat.py](../../app/ui/commands/textformat.py) | 118 | 13 |
-| [app/ui/commands/translation.py](../../app/ui/commands/translation.py) | 102 | 9 |
+| [app/ui/commands/translation.py](../../app/ui/commands/translation.py) | 147 | 13 |
 | [app/ui/dayu_widgets/__init__.py](../../app/ui/dayu_widgets/__init__.py) | 150 | 0 |
 | [app/ui/dayu_widgets/__version__.py](../../app/ui/dayu_widgets/__version__.py) | 7 | 0 |
 | [app/ui/dayu_widgets/alert.py](../../app/ui/dayu_widgets/alert.py) | 157 | 14 |
@@ -163,14 +162,14 @@ Baseline `c1701f1f40d13ac8c3c38929bcdfb01de5e73fc5` • 2026-10-12
 | [app/ui/list_view_image_loader.py](../../app/ui/list_view_image_loader.py) | 361 | 22 |
 | [app/ui/main_window/__init__.py](../../app/ui/main_window/__init__.py) | 3 | 0 |
 | [app/ui/main_window/builders/__init__.py](../../app/ui/main_window/builders/__init__.py) | 9 | 0 |
-| [app/ui/main_window/builders/nav.py](../../app/ui/main_window/builders/nav.py) | 304 | 11 |
+| [app/ui/main_window/builders/nav.py](../../app/ui/main_window/builders/nav.py) | 297 | 11 |
 | [app/ui/main_window/builders/workspace.py](../../app/ui/main_window/builders/workspace.py) | 692 | 4 |
 | [app/ui/main_window/constants.py](../../app/ui/main_window/constants.py) | 50 | 0 |
 | [app/ui/main_window/frame.py](../../app/ui/main_window/frame.py) | 87 | 3 |
 | [app/ui/main_window/tools.py](../../app/ui/main_window/tools.py) | 176 | 16 |
 | [app/ui/main_window/window.py](../../app/ui/main_window/window.py) | 445 | 16 |
 | [app/ui/messages.py](../../app/ui/messages.py) | 246 | 14 |
-| [app/ui/ocr_review_panel.py](../../app/ui/ocr_review_panel.py) | 102 | 7 |
+| [app/ui/ocr_review_panel.py](../../app/ui/ocr_review_panel.py) | 131 | 7 |
 | [app/ui/search_replace_panel.py](../../app/ui/search_replace_panel.py) | 367 | 10 |
 | [app/ui/settings/about_page.py](../../app/ui/settings/about_page.py) | 28 | 1 |
 | [app/ui/settings/credentials_page.py](../../app/ui/settings/credentials_page.py) | 260 | 10 |
@@ -191,7 +190,7 @@ Baseline `c1701f1f40d13ac8c3c38929bcdfb01de5e73fc5` • 2026-10-12
 | [app/ui/title_bar.py](../../app/ui/title_bar.py) | 1143 | 61 |
 | [app/ui/translation_context_panel.py](../../app/ui/translation_context_panel.py) | 140 | 7 |
 | [app/ui/translation_rule_dialog.py](../../app/ui/translation_rule_dialog.py) | 49 | 2 |
-| [app/ui/unsaved_changes_dialog.py](../../app/ui/unsaved_changes_dialog.py) | 62 | 1 |
+| [app/ui/unsaved_changes_dialog.py](../../app/ui/unsaved_changes_dialog.py) | 70 | 1 |
 | [app/version.py](../../app/version.py) | 1 | 0 |
 | [audit/create_ui_fixtures.py](../../audit/create_ui_fixtures.py) | 19 | 0 |
 | [audit/inspect_midnight_memory.py](../../audit/inspect_midnight_memory.py) | 69 | 2 |
@@ -200,7 +199,7 @@ Baseline `c1701f1f40d13ac8c3c38929bcdfb01de5e73fc5` • 2026-10-12
 | [audit/reproduce_bugs.py](../../audit/reproduce_bugs.py) | 12 | 0 |
 | [audit/review_midnight_previous_draft.py](../../audit/review_midnight_previous_draft.py) | 124 | 4 |
 | [audit/run_midnight_translation.py](../../audit/run_midnight_translation.py) | 345 | 13 |
-| [controller.py](../../controller.py) | 1247 | 76 |
+| [controller.py](../../controller.py) | 1249 | 76 |
 | [imkit/__init__.py](../../imkit/__init__.py) | 130 | 0 |
 | [imkit/analysis.py](../../imkit/analysis.py) | 379 | 9 |
 | [imkit/io.py](../../imkit/io.py) | 67 | 4 |
@@ -253,7 +252,7 @@ Baseline `c1701f1f40d13ac8c3c38929bcdfb01de5e73fc5` • 2026-10-12
 | [modules/ocr/manga_ocr/mobile/onnx_engine.py](../../modules/ocr/manga_ocr/mobile/onnx_engine.py) | 251 | 15 |
 | [modules/ocr/manga_ocr/onnx_engine.py](../../modules/ocr/manga_ocr/onnx_engine.py) | 222 | 14 |
 | [modules/ocr/microsoft_ocr.py](../../modules/ocr/microsoft_ocr.py) | 63 | 3 |
-| [modules/ocr/ollama_review.py](../../modules/ocr/ollama_review.py) | 144 | 2 |
+| [modules/ocr/ollama_review.py](../../modules/ocr/ollama_review.py) | 268 | 6 |
 | [modules/ocr/oneocr_engine.py](../../modules/ocr/oneocr_engine.py) | 67 | 3 |
 | [modules/ocr/oneocr_runtime.py](../../modules/ocr/oneocr_runtime.py) | 114 | 6 |
 | [modules/ocr/oneocr_worker.py](../../modules/ocr/oneocr_worker.py) | 67 | 3 |
@@ -295,7 +294,7 @@ Baseline `c1701f1f40d13ac8c3c38929bcdfb01de5e73fc5` • 2026-10-12
 | [modules/ocr/ppocr/postprocessing.py](../../modules/ocr/ppocr/postprocessing.py) | 216 | 11 |
 | [modules/ocr/ppocr/preprocessing.py](../../modules/ocr/ppocr/preprocessing.py) | 114 | 5 |
 | [modules/ocr/ppocr/typings.py](../../modules/ocr/ppocr/typings.py) | 33 | 0 |
-| [modules/ocr/processor.py](../../modules/ocr/processor.py) | 136 | 11 |
+| [modules/ocr/processor.py](../../modules/ocr/processor.py) | 139 | 11 |
 | [modules/rendering/__init__.py](../../modules/rendering/__init__.py) | 1 | 0 |
 | [modules/rendering/emotion_fonts.py](../../modules/rendering/emotion_fonts.py) | 134 | 10 |
 | [modules/rendering/hyphen_textwrap.py](../../modules/rendering/hyphen_textwrap.py) | 509 | 14 |
@@ -351,7 +350,7 @@ Baseline `c1701f1f40d13ac8c3c38929bcdfb01de5e73fc5` • 2026-10-12
 | [pipeline/inpainting.py](../../pipeline/inpainting.py) | 1034 | 28 |
 | [pipeline/inpainting_boxes.py](../../pipeline/inpainting_boxes.py) | 50 | 1 |
 | [pipeline/main_pipeline.py](../../pipeline/main_pipeline.py) | 165 | 17 |
-| [pipeline/ocr_handler.py](../../pipeline/ocr_handler.py) | 129 | 3 |
+| [pipeline/ocr_handler.py](../../pipeline/ocr_handler.py) | 82 | 4 |
 | [pipeline/segmentation_handler.py](../../pipeline/segmentation_handler.py) | 44 | 2 |
 | [pipeline/translation_handler.py](../../pipeline/translation_handler.py) | 216 | 5 |
 | [pipeline/virtual_page.py](../../pipeline/virtual_page.py) | 58 | 6 |
@@ -361,7 +360,7 @@ Baseline `c1701f1f40d13ac8c3c38929bcdfb01de5e73fc5` • 2026-10-12
 | [pipeline/webtoon_batch/processor.py](../../pipeline/webtoon_batch/processor.py) | 77 | 3 |
 | [pipeline/webtoon_batch/render.py](../../pipeline/webtoon_batch/render.py) | 283 | 3 |
 | [pipeline/webtoon_utils.py](../../pipeline/webtoon_utils.py) | 331 | 11 |
-| [tests/test_audit_regressions.py](../../tests/test_audit_regressions.py) | 358 | 23 |
+| [tests/test_audit_regressions.py](../../tests/test_audit_regressions.py) | 364 | 23 |
 | [tests/test_brush_cursor_size.py](../../tests/test_brush_cursor_size.py) | 112 | 5 |
 | [tests/test_color_picker.py](../../tests/test_color_picker.py) | 220 | 10 |
 | [tests/test_dayu_theme_rendering.py](../../tests/test_dayu_theme_rendering.py) | 160 | 8 |
@@ -380,8 +379,10 @@ Baseline `c1701f1f40d13ac8c3c38929bcdfb01de5e73fc5` • 2026-10-12
 | [tests/test_list_view_image_loader_cache.py](../../tests/test_list_view_image_loader_cache.py) | 58 | 1 |
 | [tests/test_live_font_size.py](../../tests/test_live_font_size.py) | 60 | 1 |
 | [tests/test_local_first_mode.py](../../tests/test_local_first_mode.py) | 146 | 11 |
+| [tests/test_manual_ocr.py](../../tests/test_manual_ocr.py) | 214 | 10 |
 | [tests/test_messages.py](../../tests/test_messages.py) | 24 | 1 |
-| [tests/test_ollama_ocr_review.py](../../tests/test_ollama_ocr_review.py) | 130 | 9 |
+| [tests/test_ocr_review_recovery.py](../../tests/test_ocr_review_recovery.py) | 125 | 13 |
+| [tests/test_ollama_ocr_review.py](../../tests/test_ollama_ocr_review.py) | 405 | 20 |
 | [tests/test_ollama_provider.py](../../tests/test_ollama_provider.py) | 103 | 12 |
 | [tests/test_ollama_toolbar.py](../../tests/test_ollama_toolbar.py) | 112 | 7 |
 | [tests/test_ollama_translation.py](../../tests/test_ollama_translation.py) | 175 | 18 |
@@ -399,17 +400,19 @@ Baseline `c1701f1f40d13ac8c3c38929bcdfb01de5e73fc5` • 2026-10-12
 | [tests/test_search_highlights.py](../../tests/test_search_highlights.py) | 206 | 15 |
 | [tests/test_search_replace_navigation.py](../../tests/test_search_replace_navigation.py) | 170 | 9 |
 | [tests/test_search_replace_sync.py](../../tests/test_search_replace_sync.py) | 58 | 1 |
+| [tests/test_startup_dirty.py](../../tests/test_startup_dirty.py) | 106 | 3 |
 | [tests/test_story_context.py](../../tests/test_story_context.py) | 65 | 3 |
 | [tests/test_story_facts.py](../../tests/test_story_facts.py) | 143 | 13 |
 | [tests/test_story_memory_rebuild.py](../../tests/test_story_memory_rebuild.py) | 145 | 11 |
 | [tests/test_text_block_item_matching.py](../../tests/test_text_block_item_matching.py) | 55 | 3 |
+| [tests/test_text_outline_rendering.py](../../tests/test_text_outline_rendering.py) | 128 | 8 |
 | [tests/test_text_rotation_control.py](../../tests/test_text_rotation_control.py) | 86 | 1 |
-| [tests/test_thai_qt_translation.py](../../tests/test_thai_qt_translation.py) | 80 | 6 |
+| [tests/test_thai_qt_translation.py](../../tests/test_thai_qt_translation.py) | 110 | 8 |
 | [tests/test_thai_rendering.py](../../tests/test_thai_rendering.py) | 33 | 2 |
 | [tests/test_translation_context_panel.py](../../tests/test_translation_context_panel.py) | 64 | 4 |
 | [tests/test_translation_factory_ollama.py](../../tests/test_translation_factory_ollama.py) | 35 | 5 |
 | [tests/test_translation_rules.py](../../tests/test_translation_rules.py) | 317 | 23 |
 | [tests/test_translation_service.py](../../tests/test_translation_service.py) | 211 | 12 |
 | [tests/test_undo_regressions.py](../../tests/test_undo_regressions.py) | 253 | 12 |
-| [tests/test_unsaved_changes_dialog.py](../../tests/test_unsaved_changes_dialog.py) | 28 | 1 |
+| [tests/test_unsaved_changes_dialog.py](../../tests/test_unsaved_changes_dialog.py) | 75 | 4 |
 | [tests/test_windows_frame.py](../../tests/test_windows_frame.py) | 38 | 2 |

@@ -1,0 +1,48 @@
+{
+  "rapid_commit": "8d4a04c413074fb1457b8e506d4cc005cc6d32c3",
+  "pure_commit": "59a6c2c33c72e4dc8e7e5500f544d6674b0e6643",
+  "algorithm_files": {
+    "src/vision/backend.rs": {
+      "upstream_path": "src/vision/backend.rs",
+      "upstream_sha256": "7fe00c42d38ebc043e27b42afdc7b2b94f81f17da798ae9cde69a3f8fdaec2e3",
+      "probe_sha256": "709d754dde25f16164720d54ee783574867c63da6ab6a444e9401259a6efba42",
+      "edits": "test modules omitted; cargo fmt"
+    },
+    "src/vision/image_backend.rs": {
+      "upstream_path": "src/vision/image_backend.rs",
+      "upstream_sha256": "a3ff25527499208da3d3f0375019471b3ca3871a29555eaa1658a0276c97101e",
+      "probe_sha256": "a3ff25527499208da3d3f0375019471b3ca3871a29555eaa1658a0276c97101e",
+      "edits": "test modules omitted; cargo fmt"
+    },
+    "src/vision/resize.rs": {
+      "upstream_path": "src/vision/resize.rs",
+      "upstream_sha256": "e174edafc98553fe30f236311763eb00ebc30310802022132dee50a49736fa6d",
+      "probe_sha256": "e174edafc98553fe30f236311763eb00ebc30310802022132dee50a49736fa6d",
+      "edits": "test modules omitted; cargo fmt"
+    },
+    "src/vision/rotate_crop.rs": {
+      "upstream_path": "src/vision/rotate_crop.rs",
+      "upstream_sha256": "e4953b26dd360afbb154785a4db5fb4260d234a466714d2c394cc49e77940972",
+      "probe_sha256": "e4953b26dd360afbb154785a4db5fb4260d234a466714d2c394cc49e77940972",
+      "edits": "test modules omitted; cargo fmt"
+    },
+    "src/det/preprocess.rs": {
+      "upstream_path": "src/det/preprocess.rs",
+      "upstream_sha256": "58b25e486598d03ab6a2d1decfb3e849faf0c32aa2b2aa87a749fdbe88bde96d",
+      "probe_sha256": "58b25e486598d03ab6a2d1decfb3e849faf0c32aa2b2aa87a749fdbe88bde96d",
+      "edits": "test modules omitted; cargo fmt"
+    },
+    "src/det/postprocess.rs": {
+      "upstream_path": "src/det/postprocess/mod.rs",
+      "upstream_sha256": "0104c94ba13667ebbb367145061c1ac32114899c69e9bd57ce0fde9fa294fee8",
+      "probe_sha256": "34cc408d4ce22120afcde3a6f6043f38a7a1f6f5a08e61e9f350b68de1bd8453",
+      "edits": "test modules omitted; cargo fmt; redundant scores.into_iter removed (same IntoIterator)"
+    }
+  },
+  "pure_crop": {
+    "upstream_path": "src/crop.rs",
+    "upstream_sha256": "29f645709448843456d3b7f44c347548cc12d270490e9e2cf22282497c1b774e",
+    "probe_sha256": "8da63910c3d1627f96fc775de4aeaf727bb700bc0ec09861ebb79deeb349d06d",
+    "edits": "test modules omitted; cargo fmt; imageproc 0.27 Projection value and Border::Constant API adaptation (same crop algorithm)"
+  }
+}

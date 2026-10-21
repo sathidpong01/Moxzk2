@@ -1,0 +1,28 @@
+{
+  "passed": true,
+  "mode": "live-synthetic-only",
+  "model": "gemma4:31b-cloud",
+  "text_only": true,
+  "synthetic_input_only": true,
+  "chat_request_count": 1,
+  "recorded_date": "2026-10-13",
+  "binary_sha256": "18495a28fccc0aa1b695fb6be9828cf2fab0212e61b75f691e4bd93349052a6b",
+  "cumulative_actual_gemma4_chat_count": 3,
+  "prior_connection_failures_without_chat": 1,
+  "prior_invalid_response_chats": 2,
+  "correction": "Explicit output shape in prompt because Ollama Cloud does not enforce format schemas; strict parser and ID/order checks retained.",
+  "elapsed_ms": 3860.0,
+  "checks": [
+    "page/block IDs",
+    "revision increment",
+    "source unchanged",
+    "empty source preserved",
+    "manual correction preserved",
+    "Thai nonempty"
+  ],
+  "synthetic_translations": [
+    "สวัสดี! ดีใจที่ได้เจอนะ",
+    "รอตรงนี้ก่อนนะ เดี๋ยวฉันกลับมา",
+    ""
+  ]
+}

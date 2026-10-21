@@ -1,0 +1,24 @@
+{
+  "command": [
+    "D:\\Project\\Moxzk V2\\build\\native-kiwi-stage-20261021-01\\moxzk-native-app.exe",
+    "--self-test",
+    "D:\\Project\\Moxzk V2\\build\\native-kiwi-basic-20261021-02-driver\\Kiwi bubble tea.mxpr",
+    "D:\\Project\\Moxzk V2\\build\\native-kiwi-basic-20261021-02"
+  ],
+  "exit_code": 0,
+  "before": {
+    "D:\\Project\\Moxzk V2\\image tester\\Kiwi bubble tea.mxpr": "446eb8ca04813ab656646ceb25a2ef78f2b4e5ef8f97d73dba253598ad027285",
+    "D:\\Project\\Moxzk V2\\build\\native-kiwi-basic-20261021-02-driver\\Kiwi bubble tea.mxpr": "446eb8ca04813ab656646ceb25a2ef78f2b4e5ef8f97d73dba253598ad027285",
+    "D:\\Project\\Moxzk V2\\build\\native-kiwi-stage-20261021-01\\moxzk-native-app.exe": "e0017b285df753c8fdcd22d7f92c2d40fa0e54acadefebf44618976b9bf3d11c",
+    "D:\\Project\\Moxzk V2\\build\\native-kiwi-stage-20261021-01\\libmoxzk_qt_text.dll": "48e10e9e9a099f2f7e0b86e0ad645f0c783082237f171571bdfe99ed5ab32c22",
+    "D:\\Project\\Moxzk V2\\build\\native-kiwi-stage-20261021-01\\source-provenance.json": "7ef52532f330357ecee7e92852895d5ac1a24f386be41d6e248e2a9e6eb5e613"
+  },
+  "after": {
+    "D:\\Project\\Moxzk V2\\image tester\\Kiwi bubble tea.mxpr": "446eb8ca04813ab656646ceb25a2ef78f2b4e5ef8f97d73dba253598ad027285",
+    "D:\\Project\\Moxzk V2\\build\\native-kiwi-basic-20261021-02-driver\\Kiwi bubble tea.mxpr": "446eb8ca04813ab656646ceb25a2ef78f2b4e5ef8f97d73dba253598ad027285",
+    "D:\\Project\\Moxzk V2\\build\\native-kiwi-stage-20261021-01\\moxzk-native-app.exe": "e0017b285df753c8fdcd22d7f92c2d40fa0e54acadefebf44618976b9bf3d11c",
+    "D:\\Project\\Moxzk V2\\build\\native-kiwi-stage-20261021-01\\libmoxzk_qt_text.dll": "48e10e9e9a099f2f7e0b86e0ad645f0c783082237f171571bdfe99ed5ab32c22",
+    "D:\\Project\\Moxzk V2\\build\\native-kiwi-stage-20261021-01\\source-provenance.json": "7ef52532f330357ecee7e92852895d5ac1a24f386be41d6e248e2a9e6eb5e613"
+  },
+  "inputs_unchanged": true
+}

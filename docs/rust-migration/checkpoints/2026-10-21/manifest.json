@@ -1,0 +1,32 @@
+[
+  {
+    "copy": "kiwi-preservation.json",
+    "source": "build/kiwi-preservation-20261021-02/report-provenance.json",
+    "sha256": "ecb7edcdcd90ef5dd18063d449ec3694d7f234b87d4a2be73f8ae5c09f564469"
+  },
+  {
+    "copy": "kiwi-native-execution.json",
+    "source": "build/native-kiwi-basic-20261021-02-driver/execution.json",
+    "sha256": "a9eb2af67ab89f63884d6cf3ad494bd6b324ace8519ee8de5a1880d7e86114aa"
+  },
+  {
+    "copy": "raw28-functional-review.json",
+    "source": "build/native-raw-eng-live28-functional-20261020-01/review.json",
+    "sha256": "608cbd6781039e0c0c315e54d43e6e77b5bc6646a81f67f0a22876c871bc4f94"
+  },
+  {
+    "copy": "canvas-red-execution.json",
+    "source": "build/native-live-red-20261021-01-driver/execution.json",
+    "sha256": "b26fe74d3296d0b16b4eec11cf636c028dbbd8436f93948ef9286bf6078ab1ac"
+  },
+  {
+    "copy": "canvas-red-stderr.txt",
+    "source": "build/native-live-red-20261021-01-driver/stderr.txt",
+    "sha256": "f874cd413fc00b7be604b56f25bf9127fa0dc6bed841d633aff21745712dae85"
+  },
+  {
+    "copy": "canonical-id-limitation.md",
+    "source": "build/kiwi-v3-public-fix-20261021-01/id-stability-review.md",
+    "sha256": "d0a96352efe9682d8086b524b4e61c3abbf711c2c3843231da833525958fd074"
+  }
+]

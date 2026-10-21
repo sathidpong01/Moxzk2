@@ -1,0 +1,30 @@
+[package]
+name = "moxzk-text-spike"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "Apache-2.0"
+publish = false
+
+[features]
+gui = ["dep:eframe"]
+directwrite = ["dep:windows"]
+
+[dependencies]
+anyhow = "1"
+parley = { version = "=0.11.1", features = ["complex-scripts"] }
+swash = "=0.2.6"
+skrifa = "=0.37.0"
+image = { version = "=0.25.10", default-features = false, features = ["png"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+unicode-segmentation = "=1.13.3"
+eframe = { version = "=0.36.2", optional = true, default-features = false, features = ["glow", "default_fonts"] }
+windows = { version = "=0.62.2", optional = true, features = ["Win32_Graphics_DirectWrite"] }
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"

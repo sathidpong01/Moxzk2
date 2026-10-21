@@ -32,6 +32,14 @@
 
 Sources: [pinned Cargo.toml](https://github.com/storytold/photocraft/blob/20cb95bc272feb9691537bccb46e84e583f5a04a/Cargo.toml), [GPU manifest](https://github.com/storytold/photocraft/blob/20cb95bc272feb9691537bccb46e84e583f5a04a/crates/gpu/Cargo.toml), [text manifest](https://github.com/storytold/photocraft/blob/20cb95bc272feb9691537bccb46e84e583f5a04a/crates/text/Cargo.toml), [attribution](https://github.com/storytold/photocraft/blob/20cb95bc272feb9691537bccb46e84e583f5a04a/ATTRIBUTION.md), [README maturity statement](https://github.com/storytold/photocraft/blob/20cb95bc272feb9691537bccb46e84e583f5a04a/README.md).
 
+### ตรวจสอบความเปลี่ยนแปลง Upstream ล่าสุด (16 ตุลาคม 2026)
+เมื่อ 16 ตุลาคม 2026 (05:48:30 UTC) ทาง `storytold/photocraft` มี commit ล่าสุดบน `main` คือ `2a952f164c0b4cf936b1c6497db10dd095341c00` (811 commits นำหน้า baseline `20cb95b` ที่ pin ไว้เมื่อ 12 ตุลาคม):
+1. **Single-Instance Loopback File Handoff (`2a952f1`)**: จัดการการเปิดไฟล์ซ้ำเมื่อแอปทำงานอยู่แล้ว โดยส่ง path ไปยัง instance เดิมผ่าน loopback socket พร้อม token auth (`instance.json`) แทนการเปิด process ซ้อนกัน (เป็น reference สถาปัตยกรรมที่ดีสำหรับ P7 Windows Shell Integration ของ Moxzk)
+2. **Discrete GPU VRAM Budgeting (`d12be8e`, `6368e6a`, `6d3443c`, `297520b`, `57437ea`)**: ตรวจสอบ dedicated VRAM ผ่าน DXGI บน Windows เพื่อจำกัด texture / compositor memory budget ที่ 3/8 ของการ์ดจอแยก และป้องกัน crash จาก device texture limit (เป็น reference ที่ดีสำหรับ P6 GPU Optimization)
+3. **Linux Portal Save As Extension (`58f855a`)**: สำหรับ Linux portal dialog (Moxzk มุ่งเน้น Windows native จึงไม่ได้รับผลกระทบ)
+
+Moxzk ไม่ได้ fork หรือ copy โค้ด Photocraft มาทั้งระบบ แต่ใช้เป็น architectural reference ในการออกแบบ command/state/canvas เท่านั้น โค้ดของ Moxzk พัฒนาบน Qt C ABI Bridge ร่วมกับ Rust core modules อย่างเป็นอิสระ
+
 **ขอบเขตความมั่นใจ:** source inspection ยืนยันว่ามี implementation และ tests ในบริเวณที่ระบุ แต่ยังไม่ได้รันทดสอบเหล่านั้น. ตัวเลข PSD roundtrip, benchmark, จำนวน tools และ performance จาก README เป็นผลที่ upstream รายงาน ยังไม่ได้ reproduce บนเครื่องเจ้าของ และไม่ใช่คุณสมบัติที่ Moxzk ต้องเพิ่ม
 
 ## 2. แกะส่วนที่ควรเรียนรู้ทีละ function / invariant
