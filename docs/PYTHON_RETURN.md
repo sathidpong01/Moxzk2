@@ -28,7 +28,7 @@ Result: **25 passed, 2 subtests passed**, 10.76 seconds. One existing `QFontData
 
 ## What the migration taught us about possible bottlenecks
 
-Implementation planning: [Python optimization plan, 22 October](plans/PYTHON_OPTIMIZATION_PLAN_2026-10-22.md) adds three offline-reproduced **open** correctness bugs (stale Save ordering, Story object binding and cancelled checkpoint requests). Fix those before the performance changes. Earlier passing save tests do not close the newly reproduced ordering case. This is a review plan, not automatic authorization to implement it.
+Implementation: the owner authorized the complete [Python optimization plan, 22 October](plans/PYTHON_OPTIMIZATION_PLAN_2026-10-22.md). S0–S7 source implementation and acceptance are complete; [final results](performance/PYTHON_OPTIMIZATION_RESULTS_2026-10-22.md) record correctness fixes, modern Ollama, additional reproduced bugs, whole-chapter/4K checks and remaining packaged/human-quality limits. Rust remains paused. Earlier passing save tests do not substitute for the ordering, stale callback and whole-flow regressions added in this round.
 
 Measured next: [Python workflow profile and ordered plan, 22 October](performance/PYTHON_WORKFLOW_2026-10-22.md). Actual model teardown/reconstruction and Ollama/Story requests dominate the measured sample; Save is small. This report supersedes speculation about the dominant bottleneck below.
 

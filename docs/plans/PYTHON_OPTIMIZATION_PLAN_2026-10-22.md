@@ -1,8 +1,26 @@
 # แผนแก้ความถูกต้องและลดเวลารอของ Python — 22 ตุลาคม 2026
 
-**สถานะ: แผนสำหรับทบทวน ยังไม่เริ่มแก้ runtime ตามแผนนี้**
+**สถานะ: SOURCE ACCEPTANCE COMPLETE — S0–S7; Python/PySide เท่านั้น**
 
-ฐานโค้ด `a03b03dd` บน `codex/python-return`; Python/PySide เท่านั้น Rust ยังพักอยู่ แผนนี้เป็นงานเฉพาะรอบจากผลวัด ไม่ใช่ roadmap ถาวร และยังไม่มีงานใดข้างล่างถือว่า DONE
+## Implementation checkpoint
+
+Completed implementation and measured source-runtime acceptance are recorded in [final results](../performance/PYTHON_OPTIMIZATION_RESULTS_2026-10-22.md). The [Ollama research](../research/OLLAMA_GEMMA4_2026-10-22.md) informed metadata, cloud schema/context handling, usage counters and active per-request cancellation. Installed versions/model and the 8192 app context budget remain unchanged; cloud output still requires strict local validation. Installer/frozen-worker and human translation-quality acceptance are outside this completion claim.
+
+- S0: reproduced B01–B03 red against the planning baseline; added executable regressions.
+- S1/S2: ordered save tickets, generation guards, stable text binding and cancellation fixes are green in focused tests.
+- B04 confirmed from H01: an in-flight translation published new blocks beside the old layout. Keep work local and publish blocks/layout together; protect short publication/snapshot sections, never inference/network waits.
+- B05 confirmed: error and finished advanced the task queue twice. One failed worker could start two waiting workers. Fixed in `d5c26dd` with a red/green queue regression.
+- S3: bounded retained models, deferred release, provisional 120-second idle policy (`2d888ce`); whole chapter and ten repeated one-page desktop batches retain two ONNX sessions. Peak RSS 1.91 GiB and total device VRAM 2720 MiB in the measured run. Local release/reload parity and timings pass.
+- S4: automatic review fingerprints actual context/settings/drafts/bindings; successful post-apply markers avoid self-invalidating requests. Explicit review bypasses markers.
+- S5: diagnosed CJK fragments and malformed JSON delimiters separately. First-request language/schema/syntax instructions retain strict validation and four attempts. Final run accepted 94/95 translation/review chunks on the first attempt, one on the second, no exhausted failures.
+- S6: measured reused isolated OneOCR worker: 1.213 s one-shot median → 0.333 s warm; 30 actual calls preserve ordered text hashes. Frozen builds keep one-shot fallback (`a37bfe5`).
+- B06: Kiwi GUI acceptance found old selection cleanup queued an empty edit that could apply to the same object ID after reopen. Flush pending edits and clear selection before document reset; adopt legacy block IDs only on unambiguous matches. Actual 33-page Kiwi copy lane now passes immediate sidebar/canvas edit, undo/redo, Save/Save As/reopen and selected ZIP (`build/python-workflow/optimization-kiwi-05`). Owner input and preferences hashes unchanged.
+- B07: production OneOCR response reader can encounter a transient Windows sharing lock after atomic publication. Retry only native errors 32/33 within the existing deadline; held-lock regressions and 2,000 real-worker calls pass.
+- S7: visible raw chapter (26 nonblank complete plus two pure-white expected skips), ten repeats, 4K copied input, actual cancel/retry, editor/Undo/Redo/Save/Save As/reopen/ZIP and data/resource audits pass. Final raw Save/Save As/reopened data have zero canonical differences and all 191 blobs match. Failed runs remain in `build/`; no FAIL is counted as PASS. Final regression count is in the linked report.
+
+The sections below preserve the original acceptance requirements and historical baseline findings. OPEN/pending descriptions there describe the planning baseline; current completion and limitations are recorded above and in the final results.
+
+ฐานโค้ดตอนวางแผน `a03b03dd` บน `codex/python-return`; Python/PySide เท่านั้น Rust ยังพักอยู่ แผนนี้เป็นงานเฉพาะรอบจากผลวัด ไม่ใช่ roadmap ถาวร
 
 ## เป้าหมายและสิ่งที่คงไว้
 

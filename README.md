@@ -18,6 +18,12 @@ There is no fixed feature roadmap. Features can be added, changed, or removed wh
 
 Manual Save and autosave capture project metadata before their background worker runs. Failed autosaves retain the unsaved state and recovery checkpoint. The save format remains v2. See the [Python save investigation](docs/performance/PYTHON_SAVE_2026-10-21.md) for validation and timing limits.
 
+Background saves preserve capture order: an older queued snapshot cannot overwrite a newer successful save. Opening another project invalidates callbacks from the previous document. Completed batch pages publish their text blocks and layout together.
+
+Ollama discovers the selected model's image and thinking capabilities. Cloud models such as `gemma4:31b-cloud` use explicit JSON instructions plus local response validation; cloud schema enforcement is not assumed. The context setting controls Moxzk's request budget, while the cloud service manages the model's context window. **Cancel** disconnects an active Ollama request and keeps completed work; it does not promise an immediate stop to hosted billing. No partial response is applied as a translation.
+
+The Python app reuses the active models between adjacent batches and releases them on project change, application close or after two minutes idle. Source-Python OneOCR also reuses an isolated worker; packaged builds retain the one-shot fallback until that worker mode is validated there. [Implementation and verification notes](docs/plans/PYTHON_OPTIMIZATION_PLAN_2026-10-22.md) record the measured scope and remaining checks.
+
 Manual **Recognize text (OCR)** fills only boxes with empty source text and reads
 the original image before text removal. Adding a missed box on a translated page
 keeps existing source text, manual corrections, and translations. This also applies
