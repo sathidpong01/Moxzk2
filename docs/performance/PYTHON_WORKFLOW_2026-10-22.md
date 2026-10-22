@@ -2,6 +2,8 @@
 
 **Conclusion:** the strongest measured local opportunity is model lifetime between batches. Ollama request count/retries and repeated Story review are the next targets. Save and ZIP export are small in this sample. This investigation changes no production pipeline/model/save behavior; Rust remains paused.
 
+**Later planning audit:** the [implementation plan](../plans/PYTHON_OPTIMIZATION_PLAN_2026-10-22.md) adds three confirmed offline correctness failures, including stale snapshot ordering in Save. Those safety fixes precede performance work. Save's small elapsed time is not proof that every concurrency case is correct.
+
 ## Scope and evidence
 
 - Base Git HEAD: `cc1b126da606b3427eef62ba114df9cb321ebed0`, branch `codex/python-return`. New instrumentation is `tools/profile_python_workflow.py` with three focused profiler tests.

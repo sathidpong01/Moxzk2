@@ -1,0 +1,28 @@
+[
+  {
+    "id": "B01",
+    "expected": {
+      "a": "แก้กรอบแรก",
+      "b": "เดิม"
+    },
+    "actual": {
+      "b": "แก้กรอบแรก",
+      "a": "เดิม"
+    },
+    "correct": false
+  },
+  {
+    "id": "B02",
+    "expected_requests_after_preexisting_cancel": 0,
+    "actual_requests": 1,
+    "correct": false
+  },
+  {
+    "id": "B03",
+    "scenario": "controlled reverse arrival from independent batch/manual save queues",
+    "expected_saved_revision": 6,
+    "actual_saved_revision": 5,
+    "ui_is_clean": true,
+    "correct": false
+  }
+]
