@@ -74,7 +74,6 @@ class TaskRunnerController:
         def enhanced_error_callback(error_tuple):
             if operation["error_callback"]:
                 operation["error_callback"](error_tuple)
-            QtCore.QTimer.singleShot(0, self.main, self._process_next_operation)
 
         def enhanced_result_callback(result):
             if operation["result_callback"]:
