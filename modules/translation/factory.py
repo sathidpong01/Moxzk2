@@ -23,6 +23,13 @@ class TranslationFactory:
     """Factory for creating appropriate translation engines based on settings."""
     
     _engines = {}  # Cache of created engines
+
+    @classmethod
+    def cancel_active(cls):
+        for engine in list(cls._engines.values()):
+            cancel = getattr(engine, 'cancel', None)
+            if callable(cancel):
+                cancel()
     
     # Map traditional translation services to their engine classes
     TRADITIONAL_ENGINES = {

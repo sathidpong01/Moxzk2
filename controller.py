@@ -166,7 +166,7 @@ class Moxzk(MoxzkUI):
         # Populate the toolbar selector from the active Ollama connection without
         # requiring the user to open Settings and press Refresh Models first.
         QtCore.QTimer.singleShot(
-            0, self.settings_page.ui.llms_page.refresh_ollama_models
+            0, self.settings_page.ui.llms_page, self.settings_page.ui.llms_page.refresh_ollama_models
         )
         self.project_ctrl.initialize_autosave()
 
@@ -823,6 +823,8 @@ class Moxzk(MoxzkUI):
         self.task_runner_ctrl.cancel_current_task()
         from modules.ocr.factory import OCRFactory
         OCRFactory.cancel_active()
+        from modules.translation.factory import TranslationFactory
+        TranslationFactory.cancel_active()
 
     def run_finish_only(self, finished_callback: Callable, error_callback: Callable = None):
         self.task_runner_ctrl.run_finish_only(finished_callback, error_callback)

@@ -107,11 +107,13 @@ class StoryFactsTests(unittest.TestCase):
         from pipeline.batch_processor import BatchProcessor
         blocks = [TextBlock(np.array([0, 0, 100, 100]), text="Hello", translation="ค่ะ"),
                   TextBlock(np.array([0, 100, 100, 200]), text="Hello", translation="ค่ะ")]
+        for i, block in enumerate(blocks):
+            block.object_id = str(i)
         mark_generated(blocks)
         blocks[1].translation = "แก้เอง"
         items = [{"text": b.translation, "font_family": "Tahoma", "font_size": 18,
                   "position": (7, 9), "rotation": 12, "underline": True,
-                  "width": 100, "height": 20, "object_id": str(i)} for i, b in enumerate(blocks)]
+                  "width": 100, "height": 20, "object_id": b.object_id} for i, b in enumerate(blocks)]
         main = SimpleNamespace(image_files=['p'], image_states={'p': {
             'blk_list': blocks, 'source_lang': 'English', 'target_lang': 'Thai',
             'viewer_state': {'text_items_state': items}}}, auto_story_memory="",
@@ -135,7 +137,7 @@ class StoryFactsTests(unittest.TestCase):
         self.assertEqual(items[0]['position'], (7, 9))
         self.assertTrue(items[0]['underline'])
         self.assertEqual(items[0]['rotation'], 12)
-        self.assertEqual(items[0]['object_id'], '0')
+        self.assertEqual(items[0]['object_id'], blocks[0].object_id)
         main.render_state_ready.emit.assert_called_once_with('p')
 
 

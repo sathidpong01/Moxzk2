@@ -6,6 +6,7 @@ Facts from earlier checkpoints are never rewritten by a later scene summary.
 from __future__ import annotations
 
 from copy import deepcopy
+from modules.utils.document_state import PROJECT_STATE_LOCK
 import hashlib
 import json
 import re
@@ -161,14 +162,22 @@ def checkpoint(engine, paths, states, notes="", *, flush=False, on_checkpoint=No
         group, pending = pending[:INTERVAL], pending[INTERVAL:]
         pages = [page for _, page in group]
         result = validate_extraction(engine.extract_story_facts(pages, notes), pages)
+        if is_cancelled and is_cancelled():
+            raise InterruptedError("Story memory update cancelled")
         records = {path: {"version": VERSION, "digest": digest(page["source"]),
                           "facts": [], "scene": "", "uncertain": []} for path, page in group}
         lookup = {page["page"]: path for path, page in group}
         for fact in result["facts"]:
             records[lookup[fact["page"]]]["facts"].append({"statement": fact["statement"], "quote": fact["quote"]})
         records[group[-1][0]].update(scene=result["scene"], uncertain=result["uncertain"])
-        for path, record in records.items():
-            states[path]["story_facts"] = record
+        with PROJECT_STATE_LOCK:
+            if is_cancelled and is_cancelled():
+                raise InterruptedError("Story memory update cancelled")
+            if any(digest(source_lines(states.get(path, {}).get('blk_list', []))) != record['digest']
+                   for path, record in records.items()):
+                raise InterruptedError("Story sources changed during extraction")
+            for path, record in records.items():
+                states[path]["story_facts"] = record
         if on_checkpoint:
             on_checkpoint(memory_text(paths, states))
     return memory_text(paths, states)
@@ -187,7 +196,8 @@ def rebuild_checkpoints(engine, paths, states, notes="", on_progress=None, is_ca
         if is_cancelled and is_cancelled():
             raise InterruptedError("Story memory rebuild cancelled")
         end = min(start + INTERVAL, len(meaningful))
-        checkpoint(engine, paths[:meaningful[end - 1] + 1], working, notes, flush=True)
+        checkpoint(engine, paths[:meaningful[end - 1] + 1], working, notes, flush=True,
+                   is_cancelled=is_cancelled)
         if on_progress:
             on_progress(end, len(meaningful))
     records = {p: state['story_facts'] for p, state in working.items() if state.get('story_facts')}

@@ -30,54 +30,8 @@ if TYPE_CHECKING:
     from controller import Moxzk
 
 
-def find_text_block_for_rendered_item(
-    blocks: list[TextBlock],
-    x: float,
-    y: float,
-    rotation: float,
-    rendered_text: str = "",
-) -> TextBlock | None:
-    """Match a rendered item to its OCR block after layout repositioning."""
-    rotated = [
-        block
-        for block in blocks
-        if getattr(block, "xyxy", None) is not None
-        and is_close(getattr(block, "angle", 0), rotation, 1)
-    ]
+from modules.utils.textblock_matching import find_text_block_for_rendered_item
 
-    # Preserve the old fast path for items that still start at the OCR box origin.
-    for block in rotated:
-        if is_close(block.xyxy[0], x, 5) and is_close(block.xyxy[1], y, 5):
-            return block
-
-    def distance_to_box(block: TextBlock) -> float:
-        x1, y1, x2, y2 = [float(value) for value in block.xyxy]
-        dx = max(x1 - x, 0.0, x - x2)
-        dy = max(y1 - y, 0.0, y - y2)
-        return dx * dx + dy * dy
-
-    # Wrapped text differs only by whitespace, making it a strong association
-    # even when the item was vertically centred or manually repositioned.
-    normalized_rendered = "".join((rendered_text or "").split())
-    if normalized_rendered:
-        text_matches = [
-            block
-            for block in rotated
-            if "".join((getattr(block, "translation", "") or "").split())
-            == normalized_rendered
-        ]
-        if text_matches:
-            return min(text_matches, key=distance_to_box)
-
-    # Thai horizontal layout centres the item vertically inside its OCR block.
-    # Its x anchor is unchanged, so accept y anywhere inside that block.
-    anchored = [
-        block
-        for block in rotated
-        if is_close(block.xyxy[0], x, 5)
-        and float(block.xyxy[1]) - 5 <= y <= float(block.xyxy[3]) + 5
-    ]
-    return min(anchored, key=distance_to_box) if anchored else None
 
 class TextController:
     def __init__(self, main: Moxzk):
@@ -158,6 +112,7 @@ class TextController:
         self._last_item_text[text_item] = text_item.toPlainText()
         self._last_item_html[text_item] = text_item.document().toHtml()
         text_item._ct_signals_connected = True
+        self._find_text_block_for_item(text_item)
 
     def retranslate_text_item(self, text_item: TextBlockItem) -> None:
         self.on_text_item_selected(text_item)
@@ -487,21 +442,26 @@ class TextController:
 
         object_id = getattr(text_item, "object_id", "")
         if object_id:
-            match = next((blk for blk in self.main.blk_list
-                          if getattr(blk, "object_id", "") == object_id), None)
-            if match is not None:
-                return match
+            matches = [blk for blk in self.main.blk_list if getattr(blk, "object_id", "") == object_id]
+            if matches:
+                return matches[0] if len(matches) == 1 else None
 
         x1, y1 = int(text_item.pos().x()), int(text_item.pos().y())
         rotation = text_item.rotation()
 
-        return find_text_block_for_rendered_item(
+        block = find_text_block_for_rendered_item(
             self.main.blk_list,
             x1,
             y1,
             rotation,
             text_item.toPlainText(),
+            unique=True,
         )
+        if block is not None and object_id:
+            if getattr(block, 'object_id', '') not in ('', object_id):
+                return None
+            block.object_id = object_id
+        return block
 
     def unrendered_blocks(self) -> list[TextBlock]:
         rendered_ids = {

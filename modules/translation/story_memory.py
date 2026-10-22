@@ -69,7 +69,14 @@ def update_story_memory(main_page, translator, page_path: str, blocks: list, *, 
         return
     if hasattr(translator.engine, "extract_story_facts") and hasattr(main_page, "image_states"):
         from .story_facts import checkpoint, memory_text, source_lines, digest, VERSION, INTERVAL
-        paths = main_page.image_files
+        paths = tuple(main_page.image_files)
+        states = main_page.image_states
+        generation = getattr(main_page, '_project_generation', 0)
+        worker = getattr(main_page, 'current_worker', None)
+        def cancelled():
+            return (bool(worker and worker.is_cancelled) or
+                    generation != getattr(main_page, '_project_generation', 0) or
+                    paths != tuple(main_page.image_files) or states is not main_page.image_states)
         processed_paths = paths[:paths.index(page_path) + 1] if page_path in paths else paths
         pending = 0
         for path in processed_paths:
@@ -93,7 +100,7 @@ def update_story_memory(main_page, translator, page_path: str, blocks: list, *, 
             checkpoint(translator.engine, processed_paths, main_page.image_states,
                        main_page.settings_page.get_llm_settings().get("project_memory", "").strip(),
                        flush=flush, on_checkpoint=committed,
-                       is_cancelled=lambda: bool(getattr(main_page, "current_worker", None) and main_page.current_worker.is_cancelled))
+                       is_cancelled=cancelled)
         except InterruptedError:
             status("Story memory update cancelled. Completed checkpoints were kept.")
         except Exception:

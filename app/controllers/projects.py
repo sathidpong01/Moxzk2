@@ -29,7 +29,7 @@ from app.projects.project_state import (
     remap_project_file_path,
     save_state_to_proj_file,
 )
-from app.projects.project_state_v2 import snapshot_project_state
+from app.projects.project_state_v2 import SaveOrder, snapshot_project_state
 from modules.utils.archives import make
 from modules.utils.paths import get_user_data_dir, get_default_project_autosave_dir
 from modules.utils.language_utils import to_canonical_language_name
@@ -41,6 +41,23 @@ if TYPE_CHECKING:
     
 
 class ProjectController:
+    def _capture_save(self, destination):
+        if not hasattr(self, "_save_order"):
+            self._save_order = SaveOrder()
+        return self._save_order.capture(snapshot_project_state(self.main), destination)
+
+    def invalidate_document_jobs(self):
+        if hasattr(self, "_save_order"):
+            self._save_order.invalidate()
+        self.main._project_generation = getattr(self.main, "_project_generation", 0) + 1
+        self._autosave_save_pending = False
+        self._autosave_retrigger_requested = False
+
+    def _save_is_current(self, snapshot):
+        ticket = snapshot._save_ticket
+        return (ticket.current() and ticket.status == "saved" and
+                ticket.sequence == ticket.order.sequence)
+
     def __init__(self, main: Moxzk):
         self.main = main
         self._autosave_timer = QtCore.QTimer(self.main)
@@ -321,7 +338,7 @@ class ProjectController:
             return
 
         autosave_start_revision = self.main._dirty_revision
-        snapshot = snapshot_project_state(self.main)
+        snapshot = self._capture_save(self.main.project_file)
         save_failed = False
         self._autosave_save_pending = True
         target_file = self.main.project_file
@@ -336,6 +353,8 @@ class ProjectController:
                 self._active_save_workers.remove(worker)
             except ValueError:
                 pass
+            if not snapshot._save_ticket.current():
+                return
             self._autosave_save_pending = False
             exctype, value, _ = error_tuple
             logger.warning("Per-page autosave failed for %s: %s: %s", image_path, exctype.__name__, value)
@@ -350,12 +369,15 @@ class ProjectController:
                 self._active_save_workers.remove(worker)
             except ValueError:
                 pass
+            if not snapshot._save_ticket.current():
+                return
             self._autosave_save_pending = False
-            self.clear_recovery_checkpoint()
-            self.add_recent_project(target_file)
-            self._refresh_home_screen()
-            if self.main._dirty_revision == autosave_start_revision:
-                self.main.set_project_clean()
+            if self._save_is_current(snapshot):
+                self.clear_recovery_checkpoint()
+                self.add_recent_project(target_file)
+                self._refresh_home_screen()
+                if self.main._dirty_revision == autosave_start_revision:
+                    self.main.set_project_clean()
             if self._autosave_retrigger_requested:
                 self._autosave_retrigger_requested = False
                 self._on_batch_page_done(image_path)
@@ -412,13 +434,15 @@ class ProjectController:
 
         is_regular_project_save = bool(self.main.project_file and target_file == self.main.project_file)
         autosave_start_revision = self.main._dirty_revision
-        snapshot = snapshot_project_state(self.main)
+        snapshot = self._capture_save(target_file)
         save_failed = False
         self._autosave_save_pending = True
 
         def on_error(error_tuple):
             nonlocal save_failed
             save_failed = True
+            if not snapshot._save_ticket.current():
+                return
             self._autosave_save_pending = False
             exctype, value, _ = error_tuple
             logger.warning("Project autosave failed: %s: %s", exctype.__name__, value)
@@ -429,8 +453,10 @@ class ProjectController:
         def on_finished():
             if save_failed:
                 return
+            if not snapshot._save_ticket.current():
+                return
             self._autosave_save_pending = False
-            if is_regular_project_save:
+            if is_regular_project_save and self._save_is_current(snapshot):
                 self.clear_recovery_checkpoint()
                 self.add_recent_project(target_file)
                 self._refresh_home_screen()
@@ -1184,7 +1210,7 @@ class ProjectController:
         return os.path.expanduser("~")
 
     def run_save_proj(self, file_name, post_save_callback=None):
-        snapshot = snapshot_project_state(self.main)
+        snapshot = self._capture_save(file_name)
         prev_project_file = self.main.project_file
         prev_window_title = self.main.windowTitle()
         self.main.project_file = file_name
@@ -1196,13 +1222,18 @@ class ProjectController:
 
         def on_error(error_tuple):
             save_failed['value'] = True
+            if (not snapshot._save_ticket.current() or
+                    snapshot._save_ticket.sequence != snapshot._save_ticket.order.sequence):
+                return
             self.main.project_file = prev_project_file
             self.main.setWindowTitle(prev_window_title)
             self.main.default_error_handler(error_tuple)
 
         def on_finished():
+            if not snapshot._save_ticket.current():
+                return
             self.main.on_manual_finished()
-            if not save_failed['value']:
+            if not save_failed['value'] and self._save_is_current(snapshot):
                 # Close the old project's DB connection only after the save
                 # has completed, so that lazy blobs can be read from it.
                 if prev_project_file and prev_project_file != file_name:

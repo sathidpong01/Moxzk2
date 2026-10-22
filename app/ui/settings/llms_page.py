@@ -213,7 +213,11 @@ class LlmsPage(QtWidgets.QWidget):
         self.ollama_context = QtWidgets.QSpinBox()
         self.ollama_context.setRange(512, 1048576)
         self.ollama_context.setValue(8192)
-        ollama_form.addRow(self.tr("Context Length"), self.ollama_context)
+        self.ollama_context.setToolTip(self.tr(
+            "Limits the context Moxzk sends per request. For models on this computer, "
+            "it also sets model context. Ollama manages cloud model context separately."
+        ))
+        ollama_form.addRow(self.tr("Request Context Budget / งบบริบทต่อคำขอ"), self.ollama_context)
 
         self.ollama_max_tokens = QtWidgets.QSpinBox()
         self.ollama_max_tokens.setRange(128, 1048576)

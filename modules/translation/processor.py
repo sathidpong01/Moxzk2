@@ -41,6 +41,15 @@ class Translator:
             self.target_lang_en,
             self.translator_key
         )
+        if isinstance(self.engine, LLMTranslation) and hasattr(self.engine, 'begin_operation'):
+            generation = getattr(main_page, '_project_generation', 0)
+            paths = tuple(getattr(main_page, 'image_files', ()))
+            def cancelled():
+                worker = getattr(main_page, 'current_worker', None)
+                return (bool(worker and worker.is_cancelled) or
+                        generation != getattr(main_page, '_project_generation', 0) or
+                        paths != tuple(getattr(main_page, 'image_files', ())))
+            self.engine.begin_operation(cancelled)
         
         # Track engine type for method dispatching
         self.is_llm_engine = isinstance(self.engine, LLMTranslation)

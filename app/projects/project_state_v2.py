@@ -5,6 +5,7 @@ import os
 import sqlite3
 import tempfile
 import threading
+from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
@@ -12,6 +13,7 @@ import msgpack
 
 from .parsers import ProjectDecoder, ProjectEncoder, ensure_string_keys
 from modules.utils.file_handler import ensure_prepared_path_materialized
+from modules.utils.document_state import PROJECT_STATE_LOCK
 
 if TYPE_CHECKING:
     from controller import Moxzk
@@ -23,6 +25,35 @@ _CONN_CACHE_LOCK = threading.RLock()
 _CONN_CACHE: dict[str, tuple[sqlite3.Connection, threading.RLock]] = {}
 _LAZY_BLOB_LOCK = threading.RLock()
 _LAZY_BLOBS_BY_PATH: dict[str, tuple[str, str]] = {}
+
+
+@dataclass
+class SaveOrder:
+    generation: int = 0
+    sequence: int = 0
+    saved: dict[str, int] = field(default_factory=dict)
+
+    def invalidate(self):
+        with _SAVE_LOCK:
+            self.generation += 1
+
+    def capture(self, snapshot, destination):
+        self.sequence += 1
+        snapshot._save_ticket = SaveTicket(self, self.generation, self.sequence,
+                                           os.path.normcase(os.path.abspath(destination)))
+        return snapshot
+
+
+@dataclass
+class SaveTicket:
+    order: SaveOrder
+    generation: int
+    sequence: int
+    destination: str
+    status: str = "pending"
+
+    def current(self):
+        return self.generation == self.order.generation
 
 
 def is_sqlite_project_file(file_name: str) -> bool:
@@ -231,6 +262,11 @@ def ensure_lazy_blob_materialized(path: str) -> bool:
 
 def snapshot_project_state(moxzk: "Moxzk") -> SimpleNamespace:
     """Capture on the UI thread; workers must not read live settings or page state."""
+    with PROJECT_STATE_LOCK:
+        return _snapshot_project_state(moxzk)
+
+
+def _snapshot_project_state(moxzk):
     values = {name: getattr(moxzk, name) for name in (
         "curr_img_idx", "image_files", "image_states", "image_history",
         "current_history_index", "image_patches", "displayed_images", "loaded_images",
@@ -257,7 +293,20 @@ def snapshot_project_state(moxzk: "Moxzk") -> SimpleNamespace:
 def save_state_to_proj_file_v2(moxzk: "Moxzk", file_name: str) -> None:
     # Save As can read lazy assets from another destination; keep one writer.
     with _SAVE_LOCK:
-        _save_state_to_proj_file_v2(moxzk, file_name)
+        ticket = getattr(moxzk, "_save_ticket", None)
+        if ticket and (not ticket.current() or
+                       ticket.sequence < ticket.order.saved.get(ticket.destination, 0)):
+            ticket.status = "superseded"
+            return
+        try:
+            _save_state_to_proj_file_v2(moxzk, file_name)
+        except Exception:
+            if ticket:
+                ticket.status = "failed"
+            raise
+        if ticket:
+            ticket.order.saved[ticket.destination] = ticket.sequence
+            ticket.status = "saved"
 
 
 def _save_state_to_proj_file_v2(moxzk: "Moxzk", file_name: str) -> None:

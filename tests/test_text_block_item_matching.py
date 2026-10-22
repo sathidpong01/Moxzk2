@@ -9,6 +9,15 @@ from modules.utils.textblock import TextBlock
 
 
 class TextBlockItemMatchingTests(unittest.TestCase):
+    def test_legacy_block_adopts_rendered_identity_before_edit_and_save(self):
+        block = TextBlock(text_bbox=np.array([0, 0, 100, 100]), translation='draft')
+        item = SimpleNamespace(object_id='stable', pos=lambda: QPointF(0, 0),
+                               rotation=lambda: 0, toPlainText=lambda: 'draft')
+        ctrl = TextController.__new__(TextController)
+        ctrl.main = SimpleNamespace(blk_list=[block])
+        self.assertIs(ctrl._find_text_block_for_item(item), block)
+        self.assertEqual(block.object_id, 'stable')
+
     def test_matches_vertically_centered_translation_to_ocr_block(self):
         block = TextBlock(
             text_bbox=np.array([100, 200, 300, 400]),

@@ -286,6 +286,13 @@ class ImageStateController:
 
 
     def clear_state(self):
+        # Finish edits against the old document before clearing its widgets.
+        self.main.text_ctrl._commit_pending_text_command()
+        self.main.text_ctrl.clear_text_edits()
+        self.main.project_ctrl.invalidate_document_jobs()
+        from modules.translation.factory import TranslationFactory
+        TranslationFactory.cancel_active()
+        self.main.pipeline.reset_model_state()
         # Invalidate results from navigation workers started for the old project.
         self._nav_request_id += 1
         # Clear existing image data
