@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import json
 import sys
+import time
 from pathlib import Path
+
+_MODULE_STARTED = time.perf_counter()
 
 from PIL import Image
 
@@ -44,22 +47,62 @@ def _reading_order_text(result: dict) -> str:
         return (result.get("text") or "").strip()
 
 
-def main(argv: list[str] | None = None) -> int:
-    args = sys.argv[1:] if argv is None else argv
-    request_path, response_path = map(Path, args[:2])
+def _write_response(path: Path, response: dict):
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(response, ensure_ascii=False), encoding="utf-8")
+    temporary.replace(path)
+
+
+def _process(request_path: Path, response_path: Path, engine=None):
     request = json.loads(request_path.read_text(encoding="utf-8"))
+    import_started = time.perf_counter()
     import oneocr
 
+    imported = time.perf_counter()
     oneocr.CONFIG_DIR = request["runtime_dir"]
     image = Image.open(request["image_path"]).convert("RGB")
-    engine = oneocr.OcrEngine()
+    image_loaded = time.perf_counter()
+    if engine is None:
+        engine = oneocr.OcrEngine()
+    native_loaded = time.perf_counter()
     texts = []
     for box in request["boxes"]:
         result = engine.recognize_pil(_crop_with_minimum(image, box))
         if result.get("error"):
             raise RuntimeError(str(result["error"]))
         texts.append(_reading_order_text(result))
-    response_path.write_text(json.dumps({"texts": texts}, ensure_ascii=False), encoding="utf-8")
+    recognized = time.perf_counter()
+    response = {"texts": texts}
+    if request.get("profile"):
+        response["timings"] = {
+            "module_started": _MODULE_STARTED,
+            "worker_imports_s": import_started - _MODULE_STARTED,
+            "oneocr_import_s": imported - import_started,
+            "image_decode_s": image_loaded - imported,
+            "native_load_s": native_loaded - image_loaded,
+            "recognition_s": recognized - native_loaded,
+        }
+    _write_response(response_path, response)
+    return engine
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    if args == ["--serve"]:
+        engine = None
+        for line in sys.stdin:
+            request_path, response_path = map(Path, json.loads(line))
+            try:
+                engine = _process(request_path, response_path, engine)
+            except Exception as exc:
+                _write_response(response_path, {"error": str(exc)})
+        return 0
+    request_path, response_path = map(Path, args[:2])
+    try:
+        _process(request_path, response_path)
+    except Exception as exc:
+        _write_response(response_path, {"error": str(exc)})
+        return 1
     return 0
 
 
