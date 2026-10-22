@@ -28,6 +28,8 @@ Result: **25 passed, 2 subtests passed**, 10.76 seconds. One existing `QFontData
 
 ## What the migration taught us about possible bottlenecks
 
+Measured next: [Python workflow profile and ordered plan, 22 October](performance/PYTHON_WORKFLOW_2026-10-22.md). Actual model teardown/reconstruction and Ollama/Story requests dominate the measured sample; Save is small. This report supersedes speculation about the dominant bottleneck below.
+
 Follow-up implemented on 21 October: [Python Save/autosave investigation](performance/PYTHON_SAVE_2026-10-21.md) records reproduced rollback/concurrency/autosave failures, fixes, snapshot overhead and actual Kiwi-copy evidence. The table below records the initial candidates before that investigation; consult the follow-up for their current status.
 
 These are source-backed candidates for measurement, not measured Python bottlenecks or implemented optimizations.

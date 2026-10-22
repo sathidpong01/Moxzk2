@@ -1,0 +1,42 @@
+{
+  "status": "PASS",
+  "scope": "artifact bindings/CRC/dimensions/reopen only; not a human typography or translation review",
+  "pages": 3,
+  "rendered_items": [
+    2,
+    11,
+    10
+  ],
+  "zip": [
+    {
+      "name": "Doing_it_until_the_doorbell_rings_01_SJizz.jpg",
+      "size": [
+        907,
+        1268
+      ]
+    },
+    {
+      "name": "Doing_it_until_the_doorbell_rings_03_SJizz.jpg",
+      "size": [
+        950,
+        1329
+      ]
+    },
+    {
+      "name": "Doing_it_until_the_doorbell_rings_04_SJizz.png",
+      "size": [
+        950,
+        1329
+      ]
+    }
+  ],
+  "load_project_ms": 17.466499999954976,
+  "project_sha256_unchanged_after_load": "646d88639bff804ef7b8884199f5213b4f9e08a4799317b1a9b1ab148b21d8ce",
+  "zip_sha256": "fd0de8f9141623a9a3b1089d8d3a3f49a002421e89afe57f84bf9225d1d5b1c6",
+  "all_16_guarded_requests_approved_model": true,
+  "source_hashes_unchanged": {
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_01_SJizz.jpg": "44d6e2dad07bc5c439543bcfecc46f1f909152a2a647f3b6d8cc6396fe8384fc",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_03_SJizz.jpg": "2272707a256cfe3fc4db2432b7a0de57250b81d083e9ec881eef93bdf7f4f823",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_04_SJizz.png": "49cbbdfc9822ff22b675e89a408da2dd4f41ecd29a16a58c4e3efcd2f577c247"
+  }
+}

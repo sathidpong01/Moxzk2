@@ -1,0 +1,136 @@
+{
+  "python": "3.12.14 (main, Sep  1 2026, 14:17:39) [MSC v.1944 64 bit (AMD64)]",
+  "ort": "1.30.0",
+  "available_providers": [
+    "TensorrtExecutionProvider",
+    "CUDAExecutionProvider",
+    "CPUExecutionProvider"
+  ],
+  "source_hashes": {
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_01_SJizz.jpg": "44d6e2dad07bc5c439543bcfecc46f1f909152a2a647f3b6d8cc6396fe8384fc",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_03_SJizz.jpg": "2272707a256cfe3fc4db2432b7a0de57250b81d083e9ec881eef93bdf7f4f823",
+    "D:\\Project\\Moxzk V2\\image tester\\img eng test\\Doing_it_until_the_doorbell_rings_04_SJizz.png": "49cbbdfc9822ff22b675e89a408da2dd4f41ecd29a16a58c4e3efcd2f577c247"
+  },
+  "gpu_requested": true,
+  "live_model": "gemma4:31b-cloud",
+  "page_stats": [
+    {
+      "name": "Doing_it_until_the_doorbell_rings_01_SJizz.jpg",
+      "blocks": 2,
+      "rendered": 2
+    },
+    {
+      "name": "Doing_it_until_the_doorbell_rings_03_SJizz.jpg",
+      "blocks": 11,
+      "rendered": 11
+    },
+    {
+      "name": "Doing_it_until_the_doorbell_rings_04_SJizz.png",
+      "blocks": 12,
+      "rendered": 10
+    }
+  ],
+  "status": "PASS",
+  "sessions": [
+    {
+      "model": "detector-v4-s_int8.onnx",
+      "actual_providers": [
+        "CUDAExecutionProvider",
+        "CPUExecutionProvider"
+      ]
+    },
+    {
+      "model": "lama-manga-dynamic.onnx",
+      "actual_providers": [
+        "CUDAExecutionProvider",
+        "CPUExecutionProvider"
+      ]
+    }
+  ],
+  "requests": [
+    {
+      "model": "gemma4:31b-cloud",
+      "phase": "first-three",
+      "ms": 3896.569399999862
+    },
+    {
+      "model": "gemma4:31b-cloud",
+      "phase": "first-three",
+      "ms": 3993.1682999999794
+    },
+    {
+      "model": "gemma4:31b-cloud",
+      "phase": "first-three",
+      "ms": 1103.7582000003567
+    },
+    {
+      "model": "gemma4:31b-cloud",
+      "phase": "first-three",
+      "ms": 1881.9144999997661
+    },
+    {
+      "model": "gemma4:31b-cloud",
+      "phase": "first-three",
+      "ms": 3045.875299999807
+    },
+    {
+      "model": "gemma4:31b-cloud",
+      "phase": "first-three",
+      "ms": 1951.3058000002275
+    },
+    {
+      "model": "gemma4:31b-cloud",
+      "phase": "first-three",
+      "ms": 1882.3272999998153
+    },
+    {
+      "model": "gemma4:31b-cloud",
+      "phase": "first-three",
+      "ms": 1019.3177999999534
+    },
+    {
+      "model": "gemma4:31b-cloud",
+      "phase": "first-three",
+      "ms": 1785.6332999999722
+    },
+    {
+      "model": "gemma4:31b-cloud",
+      "phase": "warm-repeat",
+      "ms": 1426.9776000001002
+    },
+    {
+      "model": "gemma4:31b-cloud",
+      "phase": "warm-repeat",
+      "ms": 588.2842000000892
+    },
+    {
+      "model": "gemma4:31b-cloud",
+      "phase": "warm-repeat",
+      "ms": 1062.0269999999437
+    },
+    {
+      "model": "gemma4:31b-cloud",
+      "phase": "warm-repeat",
+      "ms": 998.7218999999641
+    },
+    {
+      "model": "gemma4:31b-cloud",
+      "phase": "story",
+      "ms": 606.3803000001826
+    },
+    {
+      "model": "gemma4:31b-cloud",
+      "phase": "story",
+      "ms": 908.9490000001206
+    },
+    {
+      "model": "gemma4:31b-cloud",
+      "phase": "story",
+      "ms": 1241.8582999998762
+    }
+  ],
+  "skipped": [],
+  "finalized_pages": 7,
+  "peak_tree_rss_bytes": 1894076416,
+  "inputs_unchanged": true
+}

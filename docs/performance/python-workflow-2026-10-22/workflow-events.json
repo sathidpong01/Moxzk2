@@ -1,0 +1,1683 @@
+[
+  {
+    "name": "PythonImports",
+    "phase": "startup",
+    "status": "PASS",
+    "ms": 1544.098700000177,
+    "exclusive_ms": 1544.098700000177
+  },
+  {
+    "name": "WindowInit",
+    "phase": "startup",
+    "status": "PASS",
+    "ms": 1035.0420999998278,
+    "exclusive_ms": 1035.0420999998278
+  },
+  {
+    "name": "ImageDecode",
+    "phase": "startup",
+    "status": "PASS",
+    "ms": 17.72660000005999,
+    "exclusive_ms": 17.72660000005999
+  },
+  {
+    "name": "ImageDecode",
+    "phase": "startup",
+    "status": "PASS",
+    "ms": 8.167799999682757,
+    "exclusive_ms": 8.167799999682757
+  },
+  {
+    "name": "ImportImages",
+    "phase": "startup",
+    "status": "PASS",
+    "ms": 120.52949999997509,
+    "exclusive_ms": 102.8028999999151
+  },
+  {
+    "name": "ImageDecode",
+    "phase": "startup",
+    "status": "PASS",
+    "ms": 10.856699999749253,
+    "exclusive_ms": 10.856699999749253
+  },
+  {
+    "name": "ImageDecode",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 10.540700000092329,
+    "exclusive_ms": 10.540700000092329
+  },
+  {
+    "name": "GPUProbe",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 3.4800000003087916,
+    "exclusive_ms": 3.4800000003087916
+  },
+  {
+    "name": "GPUProbe",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 1.613699999779783,
+    "exclusive_ms": 1.613699999779783
+  },
+  {
+    "name": "ImageDecode",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 13.817800000197167,
+    "exclusive_ms": 13.817800000197167
+  },
+  {
+    "name": "ORTSessionInit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 898.0086999999912,
+    "exclusive_ms": 898.0086999999912
+  },
+  {
+    "name": "ImageDecode",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 25.700400000005175,
+    "exclusive_ms": 25.700400000005175
+  },
+  {
+    "name": "GPUProbe",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 1.9810999997389445,
+    "exclusive_ms": 1.9810999997389445
+  },
+  {
+    "name": "Detect",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 1672.892199999751,
+    "exclusive_ms": 767.8086999999323
+  },
+  {
+    "name": "GPUProbe",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 1.9440999999460473,
+    "exclusive_ms": 1.9440999999460473
+  },
+  {
+    "name": "GPUProbe",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 1.8383000001449545,
+    "exclusive_ms": 1.8383000001449545
+  },
+  {
+    "name": "OCR",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 1392.9848999996466,
+    "exclusive_ms": 1391.1465999995016
+  },
+  {
+    "name": "OllamaSettings",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.38790000007793424,
+    "exclusive_ms": 0.38790000007793424
+  },
+  {
+    "name": "OllamaSettings",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.20970000014131074,
+    "exclusive_ms": 0.20970000014131074
+  },
+  {
+    "name": "TranslatorInit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 2446.316900000056,
+    "exclusive_ms": 2445.719299999837
+  },
+  {
+    "name": "OllamaSettings",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.5649999998240673,
+    "exclusive_ms": 0.5649999998240673
+  },
+  {
+    "name": "OllamaRequest",
+    "phase": "first-three",
+    "status": "PASS",
+    "prompt_eval_count": 650,
+    "eval_count": 47,
+    "total_duration": 842723196,
+    "load_duration": null,
+    "ms": 3896.569399999862,
+    "exclusive_ms": 3896.569399999862
+  },
+  {
+    "name": "Translate",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 3900.4173000002993,
+    "exclusive_ms": 3.847900000437221
+  },
+  {
+    "name": "Mask",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 78.29420000007303,
+    "exclusive_ms": 78.29420000007303
+  },
+  {
+    "name": "GPUProbe",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 2.6321000000280037,
+    "exclusive_ms": 2.6321000000280037
+  },
+  {
+    "name": "ORTSessionInit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 11005.834199999754,
+    "exclusive_ms": 11005.834199999754
+  },
+  {
+    "name": "Clean",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 12958.218900000247,
+    "exclusive_ms": 1949.7526000004655
+  },
+  {
+    "name": "ImageWrite",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 4.620799999884184,
+    "exclusive_ms": 4.620799999884184
+  },
+  {
+    "name": "ImageWrite",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 43.86629999999059,
+    "exclusive_ms": 43.86629999999059
+  },
+  {
+    "name": "ApplyPatches",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 68.314200000259,
+    "exclusive_ms": 19.827100000384235
+  },
+  {
+    "name": "RenderArea",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.0349000001733657,
+    "exclusive_ms": 0.0349000001733657
+  },
+  {
+    "name": "FontFit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 701.5018000001874,
+    "exclusive_ms": 701.5018000001874
+  },
+  {
+    "name": "FontFit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 8.84859999996479,
+    "exclusive_ms": 8.84859999996479
+  },
+  {
+    "name": "CanvasRefresh",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.008600000001024455,
+    "exclusive_ms": 0.008600000001024455
+  },
+  {
+    "name": "ImageDecode",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 7.384099999853788,
+    "exclusive_ms": 7.384099999853788
+  },
+  {
+    "name": "GPUProbe",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 2.3955000001478766,
+    "exclusive_ms": 2.3955000001478766
+  },
+  {
+    "name": "GPUProbe",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 2.6774999996632687,
+    "exclusive_ms": 2.6774999996632687
+  },
+  {
+    "name": "Detect",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 385.94990000001417,
+    "exclusive_ms": 380.876900000203
+  },
+  {
+    "name": "GPUProbe",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 2.06560000015088,
+    "exclusive_ms": 2.06560000015088
+  },
+  {
+    "name": "GPUProbe",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 2.4214000000029046,
+    "exclusive_ms": 2.4214000000029046
+  },
+  {
+    "name": "OCR",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 1325.398099999802,
+    "exclusive_ms": 1322.9766999997992
+  },
+  {
+    "name": "OllamaSettings",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.3449999999247666,
+    "exclusive_ms": 0.3449999999247666
+  },
+  {
+    "name": "TranslatorInit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.49560000024939654,
+    "exclusive_ms": 0.15060000032462995
+  },
+  {
+    "name": "OllamaSettings",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.20830000039495644,
+    "exclusive_ms": 0.20830000039495644
+  },
+  {
+    "name": "OllamaRequest",
+    "phase": "first-three",
+    "status": "PASS",
+    "prompt_eval_count": 843,
+    "eval_count": 219,
+    "total_duration": 917466658,
+    "load_duration": null,
+    "ms": 3993.1682999999794,
+    "exclusive_ms": 3993.1682999999794
+  },
+  {
+    "name": "OllamaRequest",
+    "phase": "first-three",
+    "status": "PASS",
+    "prompt_eval_count": 889,
+    "eval_count": 206,
+    "total_duration": 823998148,
+    "load_duration": null,
+    "ms": 1103.7582000003567,
+    "exclusive_ms": 1103.7582000003567
+  },
+  {
+    "name": "Translate",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 5097.96759999972,
+    "exclusive_ms": 1.0410999993837322
+  },
+  {
+    "name": "Mask",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 100.10439999996379,
+    "exclusive_ms": 100.10439999996379
+  },
+  {
+    "name": "GPUProbe",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 2.222000000074331,
+    "exclusive_ms": 2.222000000074331
+  },
+  {
+    "name": "Clean",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 1490.3420000000551,
+    "exclusive_ms": 1488.1199999999808
+  },
+  {
+    "name": "ImageWrite",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 1.6520999997737817,
+    "exclusive_ms": 1.6520999997737817
+  },
+  {
+    "name": "ImageWrite",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 1.044999999976426,
+    "exclusive_ms": 1.044999999976426
+  },
+  {
+    "name": "ImageWrite",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 1.3634000001729873,
+    "exclusive_ms": 1.3634000001729873
+  },
+  {
+    "name": "ImageWrite",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 3.6679999998341373,
+    "exclusive_ms": 3.6679999998341373
+  },
+  {
+    "name": "ImageWrite",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 2.3563999998259533,
+    "exclusive_ms": 2.3563999998259533
+  },
+  {
+    "name": "ImageWrite",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 1.0130999999091728,
+    "exclusive_ms": 1.0130999999091728
+  },
+  {
+    "name": "ImageWrite",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.7166000000324857,
+    "exclusive_ms": 0.7166000000324857
+  },
+  {
+    "name": "ImageWrite",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 2.338600000257429,
+    "exclusive_ms": 2.338600000257429
+  },
+  {
+    "name": "ImageWrite",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 1.2573999997584906,
+    "exclusive_ms": 1.2573999997584906
+  },
+  {
+    "name": "ImageWrite",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 1.2287999998079613,
+    "exclusive_ms": 1.2287999998079613
+  },
+  {
+    "name": "ApplyPatches",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 41.405500000109896,
+    "exclusive_ms": 24.76610000076107
+  },
+  {
+    "name": "RenderArea",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.16380000033677788,
+    "exclusive_ms": 0.16380000033677788
+  },
+  {
+    "name": "FontFit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 7.10350000008475,
+    "exclusive_ms": 7.10350000008475
+  },
+  {
+    "name": "FontFit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 11.774099999911414,
+    "exclusive_ms": 11.774099999911414
+  },
+  {
+    "name": "FontFit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 9.621700000025157,
+    "exclusive_ms": 9.621700000025157
+  },
+  {
+    "name": "FontFit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 2.477399999861518,
+    "exclusive_ms": 2.477399999861518
+  },
+  {
+    "name": "FontFit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 2.34630000022662,
+    "exclusive_ms": 2.34630000022662
+  },
+  {
+    "name": "FontFit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 6.075799999962328,
+    "exclusive_ms": 6.075799999962328
+  },
+  {
+    "name": "FontFit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 2.50049999976909,
+    "exclusive_ms": 2.50049999976909
+  },
+  {
+    "name": "FontFit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 4.123600000184524,
+    "exclusive_ms": 4.123600000184524
+  },
+  {
+    "name": "FontFit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 2.575299999989511,
+    "exclusive_ms": 2.575299999989511
+  },
+  {
+    "name": "FontFit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 9.296700000049896,
+    "exclusive_ms": 9.296700000049896
+  },
+  {
+    "name": "FontFit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 8.147900000039954,
+    "exclusive_ms": 8.147900000039954
+  },
+  {
+    "name": "CanvasRefresh",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.004999999873689376,
+    "exclusive_ms": 0.004999999873689376
+  },
+  {
+    "name": "ImageDecode",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 14.326099999834696,
+    "exclusive_ms": 14.326099999834696
+  },
+  {
+    "name": "GPUProbe",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 2.0308999996814237,
+    "exclusive_ms": 2.0308999996814237
+  },
+  {
+    "name": "GPUProbe",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 2.1669000002475514,
+    "exclusive_ms": 2.1669000002475514
+  },
+  {
+    "name": "Detect",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 411.4974999997685,
+    "exclusive_ms": 407.2996999998395
+  },
+  {
+    "name": "GPUProbe",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 1.8885999998019543,
+    "exclusive_ms": 1.8885999998019543
+  },
+  {
+    "name": "GPUProbe",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 2.0895000002383313,
+    "exclusive_ms": 2.0895000002383313
+  },
+  {
+    "name": "OCR",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 1319.0231000003223,
+    "exclusive_ms": 1316.933600000084
+  },
+  {
+    "name": "OllamaSettings",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.3571000002011715,
+    "exclusive_ms": 0.3571000002011715
+  },
+  {
+    "name": "TranslatorInit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.51050000001851,
+    "exclusive_ms": 0.15339999981733854
+  },
+  {
+    "name": "OllamaSettings",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.19770000017160783,
+    "exclusive_ms": 0.19770000017160783
+  },
+  {
+    "name": "OllamaRequest",
+    "phase": "first-three",
+    "status": "PASS",
+    "prompt_eval_count": 1105,
+    "eval_count": 233,
+    "total_duration": 1608767078,
+    "load_duration": null,
+    "ms": 1881.9144999997661,
+    "exclusive_ms": 1881.9144999997661
+  },
+  {
+    "name": "OllamaRequest",
+    "phase": "first-three",
+    "status": "PASS",
+    "prompt_eval_count": 1151,
+    "eval_count": 221,
+    "total_duration": 2023424044,
+    "load_duration": null,
+    "ms": 3045.875299999807,
+    "exclusive_ms": 3045.875299999807
+  },
+  {
+    "name": "Translate",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 4928.758399999879,
+    "exclusive_ms": 0.9686000003057416
+  },
+  {
+    "name": "Mask",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 93.6783999995896,
+    "exclusive_ms": 93.6783999995896
+  },
+  {
+    "name": "GPUProbe",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 2.7074999998148996,
+    "exclusive_ms": 2.7074999998148996
+  },
+  {
+    "name": "Clean",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 1453.2775000002403,
+    "exclusive_ms": 1450.5700000004254
+  },
+  {
+    "name": "ImageWrite",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 1.3641000000461645,
+    "exclusive_ms": 1.3641000000461645
+  },
+  {
+    "name": "ImageWrite",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 1.393500000176573,
+    "exclusive_ms": 1.393500000176573
+  },
+  {
+    "name": "ImageWrite",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 3.232699999898614,
+    "exclusive_ms": 3.232699999898614
+  },
+  {
+    "name": "ImageWrite",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.8732000001145934,
+    "exclusive_ms": 0.8732000001145934
+  },
+  {
+    "name": "ImageWrite",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 2.716099999815924,
+    "exclusive_ms": 2.716099999815924
+  },
+  {
+    "name": "ImageWrite",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 1.555200000439072,
+    "exclusive_ms": 1.555200000439072
+  },
+  {
+    "name": "ImageWrite",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 1.1147000000164553,
+    "exclusive_ms": 1.1147000000164553
+  },
+  {
+    "name": "ImageWrite",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 2.95959999994011,
+    "exclusive_ms": 2.95959999994011
+  },
+  {
+    "name": "ImageWrite",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 1.2880999997832987,
+    "exclusive_ms": 1.2880999997832987
+  },
+  {
+    "name": "ApplyPatches",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 34.14870000005976,
+    "exclusive_ms": 17.651499999828957
+  },
+  {
+    "name": "RenderArea",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.21940000033282558,
+    "exclusive_ms": 0.21940000033282558
+  },
+  {
+    "name": "FontFit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 10.279499999796826,
+    "exclusive_ms": 10.279499999796826
+  },
+  {
+    "name": "CanvasText",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.004600000011123484,
+    "exclusive_ms": 0.004600000011123484
+  },
+  {
+    "name": "FontFit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 16.716200000246317,
+    "exclusive_ms": 16.716200000246317
+  },
+  {
+    "name": "CanvasText",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.006600000233447645,
+    "exclusive_ms": 0.006600000233447645
+  },
+  {
+    "name": "FontFit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 8.197599999675731,
+    "exclusive_ms": 8.197599999675731
+  },
+  {
+    "name": "CanvasText",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.0038000002859917004,
+    "exclusive_ms": 0.0038000002859917004
+  },
+  {
+    "name": "FontFit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 3.4304000000702217,
+    "exclusive_ms": 3.4304000000702217
+  },
+  {
+    "name": "CanvasText",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.002100000074278796,
+    "exclusive_ms": 0.002100000074278796
+  },
+  {
+    "name": "FontFit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 18.178099999659025,
+    "exclusive_ms": 18.178099999659025
+  },
+  {
+    "name": "CanvasText",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.0037999998312443495,
+    "exclusive_ms": 0.0037999998312443495
+  },
+  {
+    "name": "FontFit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 10.15800000004674,
+    "exclusive_ms": 10.15800000004674
+  },
+  {
+    "name": "CanvasText",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.005100000180391362,
+    "exclusive_ms": 0.005100000180391362
+  },
+  {
+    "name": "FontFit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 19.25359999995635,
+    "exclusive_ms": 19.25359999995635
+  },
+  {
+    "name": "CanvasText",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.006199999916134402,
+    "exclusive_ms": 0.006199999916134402
+  },
+  {
+    "name": "FontFit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 7.552600000053644,
+    "exclusive_ms": 7.552600000053644
+  },
+  {
+    "name": "CanvasText",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.005700000201613875,
+    "exclusive_ms": 0.005700000201613875
+  },
+  {
+    "name": "FontFit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 12.637999999697058,
+    "exclusive_ms": 12.637999999697058
+  },
+  {
+    "name": "CanvasText",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.004900000021734741,
+    "exclusive_ms": 0.004900000021734741
+  },
+  {
+    "name": "FontFit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 16.836599999805912,
+    "exclusive_ms": 16.836599999805912
+  },
+  {
+    "name": "CanvasText",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.004099999841855606,
+    "exclusive_ms": 0.004099999841855606
+  },
+  {
+    "name": "CanvasRefresh",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.006399999620043673,
+    "exclusive_ms": 0.006399999620043673
+  },
+  {
+    "name": "OllamaSettings",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.4086999997525709,
+    "exclusive_ms": 0.4086999997525709
+  },
+  {
+    "name": "TranslatorInit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.575600000047416,
+    "exclusive_ms": 0.16690000029484509
+  },
+  {
+    "name": "OllamaRequest",
+    "phase": "first-three",
+    "status": "PASS",
+    "prompt_eval_count": 681,
+    "eval_count": 162,
+    "total_duration": 935294967,
+    "load_duration": null,
+    "ms": 1951.3058000002275,
+    "exclusive_ms": 1951.3058000002275
+  },
+  {
+    "name": "OllamaSettings",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.36220000038156286,
+    "exclusive_ms": 0.36220000038156286
+  },
+  {
+    "name": "TranslatorInit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.54439999985334,
+    "exclusive_ms": 0.18219999947177712
+  },
+  {
+    "name": "OllamaRequest",
+    "phase": "first-three",
+    "status": "PASS",
+    "prompt_eval_count": 1367,
+    "eval_count": 47,
+    "total_duration": 863103953,
+    "load_duration": null,
+    "ms": 1882.3272999998153,
+    "exclusive_ms": 1882.3272999998153
+  },
+  {
+    "name": "OllamaSettings",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.4368999998405343,
+    "exclusive_ms": 0.4368999998405343
+  },
+  {
+    "name": "TranslatorInit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.6338999996842176,
+    "exclusive_ms": 0.19699999984368333
+  },
+  {
+    "name": "OllamaRequest",
+    "phase": "first-three",
+    "status": "PASS",
+    "prompt_eval_count": 1845,
+    "eval_count": 209,
+    "total_duration": 736306267,
+    "load_duration": null,
+    "ms": 1019.3177999999534,
+    "exclusive_ms": 1019.3177999999534
+  },
+  {
+    "name": "FontFit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 1.260900000033871,
+    "exclusive_ms": 1.260900000033871
+  },
+  {
+    "name": "FontFit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 5.474800000229152,
+    "exclusive_ms": 5.474800000229152
+  },
+  {
+    "name": "FontFit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 5.575000000135333,
+    "exclusive_ms": 5.575000000135333
+  },
+  {
+    "name": "FontFit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 1.6405999999733467,
+    "exclusive_ms": 1.6405999999733467
+  },
+  {
+    "name": "FontFit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 4.480900000089605,
+    "exclusive_ms": 4.480900000089605
+  },
+  {
+    "name": "CanvasRefresh",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.005500000042957254,
+    "exclusive_ms": 0.005500000042957254
+  },
+  {
+    "name": "OllamaSettings",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.35200000002078013,
+    "exclusive_ms": 0.35200000002078013
+  },
+  {
+    "name": "TranslatorInit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.4919999996673141,
+    "exclusive_ms": 0.13999999964653398
+  },
+  {
+    "name": "OllamaRequest",
+    "phase": "first-three",
+    "status": "PASS",
+    "prompt_eval_count": 1888,
+    "eval_count": 223,
+    "total_duration": 765876581,
+    "load_duration": null,
+    "ms": 1785.6332999999722,
+    "exclusive_ms": 1785.6332999999722
+  },
+  {
+    "name": "FontFit",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 2.9730000001109147,
+    "exclusive_ms": 2.9730000001109147
+  },
+  {
+    "name": "CanvasRefresh",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.00670000008540228,
+    "exclusive_ms": 0.00670000008540228
+  },
+  {
+    "name": "Pipeline",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 47065.90310000001,
+    "exclusive_ms": 264.42079999970156
+  },
+  {
+    "name": "ImageDecode",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 0.7970000001478184,
+    "exclusive_ms": 0.7970000001478184
+  },
+  {
+    "name": "ImageDecode",
+    "phase": "first-three",
+    "status": "PASS",
+    "ms": 5.246199999874079,
+    "exclusive_ms": 5.246199999874079
+  },
+  {
+    "name": "ImageDecode",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "ms": 6.915199999639299,
+    "exclusive_ms": 6.915199999639299
+  },
+  {
+    "name": "GPUProbe",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "ms": 2.605700000003708,
+    "exclusive_ms": 2.605700000003708
+  },
+  {
+    "name": "GPUProbe",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "ms": 2.0131000001128996,
+    "exclusive_ms": 2.0131000001128996
+  },
+  {
+    "name": "Detect",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "ms": 458.23209999980463,
+    "exclusive_ms": 453.613299999688
+  },
+  {
+    "name": "GPUProbe",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "ms": 2.897699999721226,
+    "exclusive_ms": 2.897699999721226
+  },
+  {
+    "name": "GPUProbe",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "ms": 2.5767000001906126,
+    "exclusive_ms": 2.5767000001906126
+  },
+  {
+    "name": "OCR",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "ms": 1398.4999999997854,
+    "exclusive_ms": 1395.9232999995947
+  },
+  {
+    "name": "OllamaSettings",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "ms": 0.3925000000890577,
+    "exclusive_ms": 0.3925000000890577
+  },
+  {
+    "name": "TranslatorInit",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "ms": 0.6192999999257154,
+    "exclusive_ms": 0.22679999983665766
+  },
+  {
+    "name": "OllamaSettings",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "ms": 0.2345000002605957,
+    "exclusive_ms": 0.2345000002605957
+  },
+  {
+    "name": "OllamaRequest",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "prompt_eval_count": 942,
+    "eval_count": 48,
+    "total_duration": 415543266,
+    "load_duration": null,
+    "ms": 1426.9776000001002,
+    "exclusive_ms": 1426.9776000001002
+  },
+  {
+    "name": "Translate",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "ms": 1427.4669999999787,
+    "exclusive_ms": 0.4893999998785148
+  },
+  {
+    "name": "Mask",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "ms": 75.54900000013731,
+    "exclusive_ms": 75.54900000013731
+  },
+  {
+    "name": "GPUProbe",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "ms": 1.9723000000340107,
+    "exclusive_ms": 1.9723000000340107
+  },
+  {
+    "name": "Clean",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "ms": 1160.892800000056,
+    "exclusive_ms": 1158.920500000022
+  },
+  {
+    "name": "ImageWrite",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "ms": 5.614300000161165,
+    "exclusive_ms": 5.614300000161165
+  },
+  {
+    "name": "ImageWrite",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "ms": 42.7002999999786,
+    "exclusive_ms": 42.7002999999786
+  },
+  {
+    "name": "ApplyPatches",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "ms": 63.729699999839795,
+    "exclusive_ms": 15.415099999700033
+  },
+  {
+    "name": "RenderArea",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "ms": 0.0320999997711624,
+    "exclusive_ms": 0.0320999997711624
+  },
+  {
+    "name": "FontFit",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "ms": 2.502700000150071,
+    "exclusive_ms": 2.502700000150071
+  },
+  {
+    "name": "CanvasText",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "ms": 3.092599999945378,
+    "exclusive_ms": 3.092599999945378
+  },
+  {
+    "name": "FontFit",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "ms": 8.11180000027889,
+    "exclusive_ms": 8.11180000027889
+  },
+  {
+    "name": "CanvasText",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "ms": 2.7127999996992003,
+    "exclusive_ms": 2.7127999996992003
+  },
+  {
+    "name": "CanvasRefresh",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "ms": 3.0596000001423818,
+    "exclusive_ms": 3.0596000001423818
+  },
+  {
+    "name": "OllamaSettings",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "ms": 0.5988999996588973,
+    "exclusive_ms": 0.5988999996588973
+  },
+  {
+    "name": "TranslatorInit",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "ms": 0.7540000001426961,
+    "exclusive_ms": 0.1551000004837988
+  },
+  {
+    "name": "OllamaSettings",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "ms": 0.3050999998777115,
+    "exclusive_ms": 0.3050999998777115
+  },
+  {
+    "name": "TranslatorInit",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "ms": 0.44720000005327165,
+    "exclusive_ms": 0.14210000017556013
+  },
+  {
+    "name": "OllamaRequest",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "prompt_eval_count": 1368,
+    "eval_count": 48,
+    "total_duration": 306093706,
+    "load_duration": null,
+    "ms": 588.2842000000892,
+    "exclusive_ms": 588.2842000000892
+  },
+  {
+    "name": "OllamaSettings",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "ms": 0.3922999999304011,
+    "exclusive_ms": 0.3922999999304011
+  },
+  {
+    "name": "TranslatorInit",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "ms": 0.5430999999589403,
+    "exclusive_ms": 0.15080000002853922
+  },
+  {
+    "name": "OllamaRequest",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "prompt_eval_count": 1843,
+    "eval_count": 209,
+    "total_duration": 779646915,
+    "load_duration": null,
+    "ms": 1062.0269999999437,
+    "exclusive_ms": 1062.0269999999437
+  },
+  {
+    "name": "OllamaSettings",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "ms": 0.46610000026703347,
+    "exclusive_ms": 0.46610000026703347
+  },
+  {
+    "name": "TranslatorInit",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "ms": 0.628700000106619,
+    "exclusive_ms": 0.1625999998395855
+  },
+  {
+    "name": "OllamaRequest",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "prompt_eval_count": 1885,
+    "eval_count": 221,
+    "total_duration": 715319161,
+    "load_duration": null,
+    "ms": 998.7218999999641,
+    "exclusive_ms": 998.7218999999641
+  },
+  {
+    "name": "FontFit",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "ms": 6.169599999793718,
+    "exclusive_ms": 6.169599999793718
+  },
+  {
+    "name": "CanvasRefresh",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "ms": 0.013500000022759195,
+    "exclusive_ms": 0.013500000022759195
+  },
+  {
+    "name": "Pipeline",
+    "phase": "warm-repeat",
+    "status": "PASS",
+    "ms": 7357.689500000106,
+    "exclusive_ms": 85.55140000089523
+  },
+  {
+    "name": "OllamaSettings",
+    "phase": "story",
+    "status": "PASS",
+    "ms": 0.3723999998328509,
+    "exclusive_ms": 0.3723999998328509
+  },
+  {
+    "name": "TranslatorInit",
+    "phase": "story",
+    "status": "PASS",
+    "ms": 0.4949000003762194,
+    "exclusive_ms": 0.12250000054336851
+  },
+  {
+    "name": "OllamaSettings",
+    "phase": "story",
+    "status": "PASS",
+    "ms": 0.3403000000616885,
+    "exclusive_ms": 0.3403000000616885
+  },
+  {
+    "name": "TranslatorInit",
+    "phase": "story",
+    "status": "PASS",
+    "ms": 0.5153000001882901,
+    "exclusive_ms": 0.17500000012660166
+  },
+  {
+    "name": "OllamaRequest",
+    "phase": "story",
+    "status": "PASS",
+    "prompt_eval_count": 1368,
+    "eval_count": 48,
+    "total_duration": 321942085,
+    "load_duration": null,
+    "ms": 606.3803000001826,
+    "exclusive_ms": 606.3803000001826
+  },
+  {
+    "name": "OllamaSettings",
+    "phase": "story",
+    "status": "PASS",
+    "ms": 0.3492000000733242,
+    "exclusive_ms": 0.3492000000733242
+  },
+  {
+    "name": "TranslatorInit",
+    "phase": "story",
+    "status": "PASS",
+    "ms": 0.5080000000816653,
+    "exclusive_ms": 0.15880000000834116
+  },
+  {
+    "name": "OllamaRequest",
+    "phase": "story",
+    "status": "PASS",
+    "prompt_eval_count": 1843,
+    "eval_count": 209,
+    "total_duration": 616692877,
+    "load_duration": null,
+    "ms": 908.9490000001206,
+    "exclusive_ms": 908.9490000001206
+  },
+  {
+    "name": "OllamaSettings",
+    "phase": "story",
+    "status": "PASS",
+    "ms": 0.3618000000642496,
+    "exclusive_ms": 0.3618000000642496
+  },
+  {
+    "name": "TranslatorInit",
+    "phase": "story",
+    "status": "PASS",
+    "ms": 0.5135999999765772,
+    "exclusive_ms": 0.15179999991232762
+  },
+  {
+    "name": "OllamaRequest",
+    "phase": "story",
+    "status": "PASS",
+    "prompt_eval_count": 1883,
+    "eval_count": 221,
+    "total_duration": 956495563,
+    "load_duration": null,
+    "ms": 1241.8582999998762,
+    "exclusive_ms": 1241.8582999998762
+  },
+  {
+    "name": "Story",
+    "phase": "story",
+    "status": "PASS",
+    "ms": 2763.3769000003667,
+    "exclusive_ms": 4.157499999564607
+  },
+  {
+    "name": "Snapshot",
+    "phase": "persistence",
+    "status": "PASS",
+    "ms": 2.7402999999139865,
+    "exclusive_ms": 2.7402999999139865
+  },
+  {
+    "name": "SaveFirst",
+    "phase": "persistence",
+    "status": "PASS",
+    "ms": 70.29689999990296,
+    "exclusive_ms": 70.29689999990296
+  },
+  {
+    "name": "SaveUnchanged",
+    "phase": "persistence",
+    "status": "PASS",
+    "ms": 8.334999999988213,
+    "exclusive_ms": 8.334999999988213
+  },
+  {
+    "name": "ImageDecode",
+    "phase": "export",
+    "status": "PASS",
+    "ms": 0.8444000000054075,
+    "exclusive_ms": 0.8444000000054075
+  },
+  {
+    "name": "ImageDecode",
+    "phase": "export",
+    "status": "PASS",
+    "ms": 6.973099999868282,
+    "exclusive_ms": 6.973099999868282
+  },
+  {
+    "name": "Rasterize",
+    "phase": "export",
+    "status": "PASS",
+    "ms": 9.715500000311295,
+    "exclusive_ms": 9.715500000311295
+  },
+  {
+    "name": "ImageWrite",
+    "phase": "export",
+    "status": "PASS",
+    "ms": 24.293200000101933,
+    "exclusive_ms": 24.293200000101933
+  },
+  {
+    "name": "ExportImage",
+    "phase": "export",
+    "status": "PASS",
+    "ms": 34.252099999775965,
+    "exclusive_ms": 0.2433999993627367
+  },
+  {
+    "name": "ImageDecode",
+    "phase": "export",
+    "status": "PASS",
+    "ms": 7.165400000303634,
+    "exclusive_ms": 7.165400000303634
+  },
+  {
+    "name": "ImageDecode",
+    "phase": "export",
+    "status": "PASS",
+    "ms": 0.4639999997380073,
+    "exclusive_ms": 0.4639999997380073
+  },
+  {
+    "name": "ImageDecode",
+    "phase": "export",
+    "status": "PASS",
+    "ms": 0.23979999969014898,
+    "exclusive_ms": 0.23979999969014898
+  },
+  {
+    "name": "ImageDecode",
+    "phase": "export",
+    "status": "PASS",
+    "ms": 0.2704000003177498,
+    "exclusive_ms": 0.2704000003177498
+  },
+  {
+    "name": "ImageDecode",
+    "phase": "export",
+    "status": "PASS",
+    "ms": 0.404299999900104,
+    "exclusive_ms": 0.404299999900104
+  },
+  {
+    "name": "ImageDecode",
+    "phase": "export",
+    "status": "PASS",
+    "ms": 0.32059999966804753,
+    "exclusive_ms": 0.32059999966804753
+  },
+  {
+    "name": "ImageDecode",
+    "phase": "export",
+    "status": "PASS",
+    "ms": 0.7721000001765788,
+    "exclusive_ms": 0.7721000001765788
+  },
+  {
+    "name": "ImageDecode",
+    "phase": "export",
+    "status": "PASS",
+    "ms": 0.5946000001131324,
+    "exclusive_ms": 0.5946000001131324
+  },
+  {
+    "name": "ImageDecode",
+    "phase": "export",
+    "status": "PASS",
+    "ms": 0.44589999970412464,
+    "exclusive_ms": 0.44589999970412464
+  },
+  {
+    "name": "ImageDecode",
+    "phase": "export",
+    "status": "PASS",
+    "ms": 0.5213999997977226,
+    "exclusive_ms": 0.5213999997977226
+  },
+  {
+    "name": "ImageDecode",
+    "phase": "export",
+    "status": "PASS",
+    "ms": 0.2830000003086752,
+    "exclusive_ms": 0.2830000003086752
+  },
+  {
+    "name": "Rasterize",
+    "phase": "export",
+    "status": "PASS",
+    "ms": 10.631399999965652,
+    "exclusive_ms": 10.631399999965652
+  },
+  {
+    "name": "ImageWrite",
+    "phase": "export",
+    "status": "PASS",
+    "ms": 30.918699999801902,
+    "exclusive_ms": 30.918699999801902
+  },
+  {
+    "name": "ExportImage",
+    "phase": "export",
+    "status": "PASS",
+    "ms": 41.813599999841244,
+    "exclusive_ms": 0.2635000000736909
+  },
+  {
+    "name": "ImageDecode",
+    "phase": "export",
+    "status": "PASS",
+    "ms": 17.089100000248436,
+    "exclusive_ms": 17.089100000248436
+  },
+  {
+    "name": "ImageDecode",
+    "phase": "export",
+    "status": "PASS",
+    "ms": 0.46130000009725336,
+    "exclusive_ms": 0.46130000009725336
+  },
+  {
+    "name": "ImageDecode",
+    "phase": "export",
+    "status": "PASS",
+    "ms": 0.30990000004749163,
+    "exclusive_ms": 0.30990000004749163
+  },
+  {
+    "name": "ImageDecode",
+    "phase": "export",
+    "status": "PASS",
+    "ms": 0.3682999999909953,
+    "exclusive_ms": 0.3682999999909953
+  },
+  {
+    "name": "ImageDecode",
+    "phase": "export",
+    "status": "PASS",
+    "ms": 0.42670000038924627,
+    "exclusive_ms": 0.42670000038924627
+  },
+  {
+    "name": "ImageDecode",
+    "phase": "export",
+    "status": "PASS",
+    "ms": 0.31320000016421545,
+    "exclusive_ms": 0.31320000016421545
+  },
+  {
+    "name": "ImageDecode",
+    "phase": "export",
+    "status": "PASS",
+    "ms": 0.2708000001803157,
+    "exclusive_ms": 0.2708000001803157
+  },
+  {
+    "name": "ImageDecode",
+    "phase": "export",
+    "status": "PASS",
+    "ms": 0.24669999993420788,
+    "exclusive_ms": 0.24669999993420788
+  },
+  {
+    "name": "ImageDecode",
+    "phase": "export",
+    "status": "PASS",
+    "ms": 0.3540000002431043,
+    "exclusive_ms": 0.3540000002431043
+  },
+  {
+    "name": "ImageDecode",
+    "phase": "export",
+    "status": "PASS",
+    "ms": 0.9912000000440457,
+    "exclusive_ms": 0.9912000000440457
+  },
+  {
+    "name": "Rasterize",
+    "phase": "export",
+    "status": "PASS",
+    "ms": 13.753400000041438,
+    "exclusive_ms": 13.753400000041438
+  },
+  {
+    "name": "ImageWrite",
+    "phase": "export",
+    "status": "PASS",
+    "ms": 54.007499999897846,
+    "exclusive_ms": 54.007499999897846
+  },
+  {
+    "name": "ExportImage",
+    "phase": "export",
+    "status": "PASS",
+    "ms": 67.99390000014682,
+    "exclusive_ms": 0.23300000020753941
+  },
+  {
+    "name": "ExportZIP",
+    "phase": "export",
+    "status": "PASS",
+    "ms": 283.14030000001367,
+    "exclusive_ms": 98.95049999931871
+  }
+]
