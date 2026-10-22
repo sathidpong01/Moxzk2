@@ -387,7 +387,7 @@ class LlmsPage(QtWidgets.QWidget):
         self.ollama_pull_button.setEnabled(True)
         self._ollama_worker = None
         if refresh:
-            QtCore.QTimer.singleShot(0, self.refresh_ollama_models)
+            QtCore.QTimer.singleShot(0, self, self.refresh_ollama_models)
 
     def set_extra_context_unlimited(self, enabled: bool) -> None:
         self._extra_context_limit = None if enabled else self.DEFAULT_EXTRA_CONTEXT_LIMIT

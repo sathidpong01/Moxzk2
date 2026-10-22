@@ -1,6 +1,7 @@
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -162,7 +163,8 @@ class ColorPickerTests(unittest.TestCase):
         window = None
         try:
             self.popup._finish(None)
-            window = Moxzk()
+            with patch("app.ui.settings.llms_page.LlmsPage.refresh_ollama_models"):
+                window = Moxzk()
             window.show()
             path = "color-test.png"
             window.image_files = [path]
@@ -211,8 +213,12 @@ class ColorPickerTests(unittest.TestCase):
             self.assertEqual(item.text_color.name(), "#115dd3")
         finally:
             if window is not None:
-                window.hide()
+                window._skip_close_prompt = True
+                window.close()
+                # Drain deferred UI animation callbacks before destroying their widgets.
+                QtTest.QTest.qWait(300)
                 window.deleteLater()
+                QtCore.QCoreApplication.sendPostedEvents(window, QtCore.QEvent.DeferredDelete)
             QtCore.QSettings.setDefaultFormat(old_format)
 
 

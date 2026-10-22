@@ -976,7 +976,7 @@ class CustomTitleBar(QtWidgets.QWidget):
             QtCore.QEvent.Type.LayoutRequest,
             QtCore.QEvent.Type.Show,
         ):
-            QtCore.QTimer.singleShot(0, self._layout_title_chip)
+            QtCore.QTimer.singleShot(0, self, self._layout_title_chip)
         return result
 
     def _toggle_project_popup(self) -> None:

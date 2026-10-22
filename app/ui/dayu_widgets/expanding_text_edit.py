@@ -44,13 +44,13 @@ class MExpandingTextEdit(QtWidgets.QPlainTextEdit):
         self.document().contentsChanged.connect(self.textChanged.emit)
         
         # Set initial height
-        QtCore.QTimer.singleShot(0, self._update_height)
+        QtCore.QTimer.singleShot(0, self, self._update_height)
 
     def _on_contents_changed(self):
         """Update height when content changes and ensure cursor is visible."""
         self._update_height()
         # Scroll to ensure cursor is visible at bottom
-        QtCore.QTimer.singleShot(0, self._ensure_cursor_visible)
+        QtCore.QTimer.singleShot(0, self, self._ensure_cursor_visible)
 
     def _ensure_cursor_visible(self):
         """Scroll so that the cursor (latest input) is visible."""
@@ -159,7 +159,7 @@ class MExpandingTextEdit(QtWidgets.QPlainTextEdit):
     def showEvent(self, event):
         """Recalculate height when widget becomes visible."""
         super().showEvent(event)
-        QtCore.QTimer.singleShot(0, self._update_height)
+        QtCore.QTimer.singleShot(0, self, self._update_height)
 
     # Size methods for dayu_widgets compatibility
     def get_dayu_size(self):

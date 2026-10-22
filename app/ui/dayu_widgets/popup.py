@@ -29,7 +29,7 @@ class MPopup(QtWidgets.QFrame):
         self.mouse_pos = None
         self.setProperty("movable", True)
         self.setProperty("animatable", True)
-        QtCore.QTimer.singleShot(0, self.post_init)
+        QtCore.QTimer.singleShot(0, self, self.post_init)
 
         self._opacity_anim = QtCore.QPropertyAnimation(self, b"windowOpacity")
         self.setProperty("anim_opacity_duration", 300)
@@ -66,7 +66,7 @@ class MPopup(QtWidgets.QFrame):
         return curve
 
     def _set_border_radius(self, value):
-        QtCore.QTimer.singleShot(0, self.update_mask)
+        QtCore.QTimer.singleShot(0, self, self.update_mask)
 
     def _set_anim_opacity_duration(self, value):
         self._opacity_anim.setDuration(value)
@@ -91,7 +91,7 @@ class MPopup(QtWidgets.QFrame):
 
     def _set_anim_size_end(self, value):
         self._size_anim.setEndValue(value)
-        QtCore.QTimer.singleShot(0, self.update_mask)
+        QtCore.QTimer.singleShot(0, self, self.update_mask)
 
     def start_anim(self):
         self._size_anim.start()
