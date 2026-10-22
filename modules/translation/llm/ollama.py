@@ -26,6 +26,19 @@ logger = logging.getLogger(__name__)
 INVALID_RESPONSE_ATTEMPTS = 4
 
 
+class _TranslationRejection(ValueError):
+    """Carry only counts and a fixed category into retry diagnostics."""
+
+    def __init__(self, category: str, expected: int, returned: int | None = None,
+                 missing: int | None = None, unexpected: int | None = None):
+        super().__init__(category)
+        self.category = category
+        self.expected = expected
+        self.returned = returned
+        self.missing = missing
+        self.unexpected = unexpected
+
+
 class OllamaTranslation(BaseLLMTranslation):
     """Translate TextBlocks through a local, cloud, or remote Ollama host."""
 
@@ -280,15 +293,23 @@ class OllamaTranslation(BaseLLMTranslation):
                         candidate[key] = {"text": "", "emotion": "normal"} if emotion_enabled else ""
                 self._validate_target_language(candidate)
                 translated = candidate
+                logger.info(
+                    "Ollama structured output accepted: attempt=%d expected=%d returned=%d.",
+                    attempt + 1, len(expected_keys), len(candidate),
+                )
                 break
             except (json.JSONDecodeError, AttributeError, TypeError, ValueError) as exc:
                 invalid_response_error = exc
+                rejection = exc if isinstance(exc, _TranslationRejection) else _TranslationRejection(
+                    "response_shape", len(expected_keys)
+                )
+                logger.warning(
+                    "Ollama structured output rejected: category=%s attempt=%d/%d "
+                    "expected=%d returned=%s missing=%s unexpected=%s.",
+                    rejection.category, attempt + 1, INVALID_RESPONSE_ATTEMPTS,
+                    rejection.expected, rejection.returned, rejection.missing, rejection.unexpected,
+                )
                 if attempt + 1 < INVALID_RESPONSE_ATTEMPTS:
-                    logger.warning(
-                        "Ollama returned invalid structured output; retrying (%d/%d).",
-                        attempt + 1,
-                        INVALID_RESPONSE_ATTEMPTS - 1,
-                    )
                     continue
             except OllamaProviderError:
                 raise
@@ -313,10 +334,12 @@ class OllamaTranslation(BaseLLMTranslation):
         are never accepted.
         """
         if not isinstance(content, str) or not content.strip():
-            raise ValueError("empty response")
+            raise _TranslationRejection("empty_response", len(expected_keys))
         expected = set(expected_keys)
         decoder = json.JSONDecoder()
         valid: list[dict[str, Any]] = []
+        rejection = _TranslationRejection("invalid_json", len(expected))
+        best_overlap = -1
         for index, character in enumerate(content):
             if character != "{":
                 continue
@@ -324,19 +347,33 @@ class OllamaTranslation(BaseLLMTranslation):
                 candidate, _ = decoder.raw_decode(content[index:])
             except json.JSONDecodeError:
                 continue
-            if (
-                isinstance(candidate, dict)
-                and set(candidate) == expected
-                and all(
-                    isinstance(candidate.get(key), str)
-                    or (emotion_enabled and isinstance(candidate.get(key), dict)
-                        and isinstance(candidate[key].get("text"), str))
-                    for key in expected_keys
+            if not isinstance(candidate, dict):
+                continue
+            keys = set(candidate)
+            missing, unexpected = len(expected - keys), len(keys - expected)
+            if missing or unexpected:
+                category = "missing_and_unexpected_ids" if missing and unexpected else (
+                    "missing_ids" if missing else "unexpected_ids"
                 )
-            ):
+            elif any(not isinstance(candidate[key], str) and not (
+                emotion_enabled and isinstance(candidate[key], dict)
+                and set(candidate[key]) == {"text", "emotion"}
+                and isinstance(candidate[key]["text"], str)
+                and isinstance(candidate[key]["emotion"], str)
+                and candidate[key]["emotion"] in EMOTIONS
+            ) for key in expected_keys):
+                category = "emotion_payload" if emotion_enabled else "value_type"
+            else:
                 valid.append(candidate)
+                continue
+            # Nested emotion objects are also JSON; diagnose the closest block
+            # object rather than replacing its reason with an inner object's keys.
+            overlap = len(expected & keys)
+            if overlap > best_overlap:
+                best_overlap = overlap
+                rejection = _TranslationRejection(category, len(expected), len(keys), missing, unexpected)
         if not valid:
-            raise ValueError("no complete translation object")
+            raise rejection
         return valid[-1]
 
     def _validate_target_language(self, translated: dict[str, Any]) -> None:
@@ -351,7 +388,4 @@ class OllamaTranslation(BaseLLMTranslation):
             if cjk_source_script.search(value.get("text", "") if isinstance(value, dict) else value)
         ]
         if contaminated:
-            raise ValueError(
-                "Thai translation still contains Japanese or Chinese source characters: "
-                + ", ".join(contaminated)
-            )
+            raise _TranslationRejection("wrong_target_language", len(translated), len(translated), 0, 0)
