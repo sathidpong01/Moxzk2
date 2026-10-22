@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ctypes
 import json
 import os
 import subprocess
@@ -90,9 +91,20 @@ class WindowsOneOCREngine(OCREngine):
                 worker.stdin.write(json.dumps([str(request_path), str(response_path)]) + "\n")
                 worker.stdin.flush()
             deadline = time.monotonic() + self.timeout
-            while not response_path.exists():
+            while True:
                 if self._cancelled.is_set():
                     raise InterruptedError("Windows OneOCR cancelled.")
+                if response_path.exists():
+                    try:
+                        if os.name == "nt":
+                            ctypes.windll.kernel32.SetLastError(0)
+                        response = json.loads(response_path.read_text(encoding="utf-8"))
+                        break
+                    except PermissionError as exc:
+                        # CPython's CRT open can omit winerror for a sharing lock.
+                        native_error = ctypes.GetLastError() if os.name == "nt" else None
+                        if os.name != "nt" or (getattr(exc, "winerror", None) or native_error) not in (32, 33):
+                            raise
                 if worker.poll() is not None:
                     raise RuntimeError(f"Windows OneOCR worker exited ({worker.returncode}).")
                 if time.monotonic() >= deadline:
@@ -100,7 +112,6 @@ class WindowsOneOCREngine(OCREngine):
                 time.sleep(0.01)
             if self._cancelled.is_set():
                 raise InterruptedError("Windows OneOCR cancelled.")
-            response = json.loads(response_path.read_text(encoding="utf-8"))
             if "error" in response:
                 raise RuntimeError(f"Windows OneOCR failed: {response['error']}")
             texts = response.get("texts")

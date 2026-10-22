@@ -1,15 +1,20 @@
 import concurrent.futures
+import ctypes
+import io
 import json
+import os
+from pathlib import Path
 import sys
 import threading
 import time
+from types import SimpleNamespace
 
 import numpy as np
 import psutil
 import pytest
 
 from modules.ocr.oneocr_engine import WindowsOneOCREngine
-from modules.ocr.oneocr_worker import _process
+from modules.ocr.oneocr_worker import _process, _write_response
 from modules.utils.textblock import TextBlock
 
 
@@ -125,7 +130,9 @@ import json,sys,time
 from pathlib import Path
 for line in sys.stdin:
     request,response=json.loads(line)
-    Path(response).write_text(sys.argv[1])
+    temporary=Path(response).with_suffix(".tmp")
+    temporary.write_text(sys.argv[1])
+    temporary.replace(response)
     time.sleep(30)
 ''')
     monkeypatch.setattr(engine, "_command", lambda args: [sys.executable, str(script), payload])
@@ -185,3 +192,87 @@ def test_worker_profile_is_opt_in_and_texts_are_unchanged(tmp_path, monkeypatch)
     assert measured["texts"] == baseline["texts"]
     assert all(value >= 0 for value in measured["timings"].values())
     assert not response.with_suffix(".tmp").exists()
+
+
+def idle_request(engine, monkeypatch):
+    engine._worker = SimpleNamespace(stdin=io.StringIO(), poll=lambda: None)
+    monkeypatch.setattr(engine, '_stop_worker', lambda: setattr(engine, '_worker', None))
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Windows file-sharing contract')
+@pytest.mark.parametrize('outcome', ['release', 'timeout', 'cancel', 'exit'])
+def test_response_sharing_lock_obeys_request_deadline_and_cancel(engine, tmp_path, monkeypatch, outcome):
+    from ctypes import wintypes
+
+    response = tmp_path / 'response.json'
+    _write_response(response, {'texts': ['31']})
+    native = ctypes.WinDLL('kernel32', use_last_error=True)
+    native.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                                  wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    native.CreateFileW.restype = wintypes.HANDLE
+    native.CloseHandle.argtypes = [wintypes.HANDLE]
+    handle = native.CreateFileW(str(response), 0x80000000, 0, None, 3, 0, None)
+    assert handle != ctypes.c_void_p(-1).value, ctypes.get_last_error()
+    idle_request(engine, monkeypatch)
+    engine.timeout = 0.15 if outcome == 'timeout' else 2
+    attempted = threading.Event()
+    read_text = Path.read_text
+
+    def observe(path, *args, **kwargs):
+        try:
+            return read_text(path, *args, **kwargs)
+        except PermissionError:
+            native_error = ctypes.GetLastError()
+            attempted.set()
+            ctypes.windll.kernel32.SetLastError(native_error)
+            raise
+
+    monkeypatch.setattr(Path, 'read_text', observe)
+    try:
+        with concurrent.futures.ThreadPoolExecutor(1) as pool:
+            job = pool.submit(engine._request, tmp_path / 'request.json', response, 1)
+            assert attempted.wait(2)
+            if outcome == 'release':
+                native.CloseHandle(handle)
+                handle = None
+                assert job.result(timeout=2) == ['31']
+            elif outcome == 'timeout':
+                with pytest.raises(TimeoutError):
+                    job.result(timeout=2)
+                assert engine._worker is None
+            elif outcome == 'cancel':
+                engine.cancel()
+                with pytest.raises(InterruptedError):
+                    job.result(timeout=2)
+                assert engine._worker is None
+            else:
+                engine._worker.returncode = 7
+                engine._worker.poll = lambda: 7
+                with pytest.raises(RuntimeError, match='exited'):
+                    job.result(timeout=2)
+                assert engine._worker is None
+    finally:
+        if handle is not None:
+            native.CloseHandle(handle)
+
+
+@pytest.mark.parametrize('native_error', [None, 5])
+def test_response_permission_error_is_not_retried(engine, tmp_path, monkeypatch, native_error):
+    response = tmp_path / 'response.json'
+    _write_response(response, {'texts': ['31']})
+    idle_request(engine, monkeypatch)
+    attempts = []
+
+    def denied(*args, **kwargs):
+        attempts.append(True)
+        error = PermissionError('permanent permission failure')
+        error.winerror = native_error
+        raise error
+
+    monkeypatch.setattr(Path, 'read_text', denied)
+    if os.name == 'nt':
+        ctypes.windll.kernel32.SetLastError(32)
+    with pytest.raises(PermissionError, match='permanent'):
+        engine._request(tmp_path / 'request.json', response, 1)
+    assert len(attempts) == 1
+    assert engine._worker is None

@@ -77,3 +77,21 @@ Timing JSON is generated under ignored `build/oneocr-profile/`; the standalone t
 Focused result: **17 passed in 6.86 s**. Tests use actual child processes and a tiny fake native module to cover reuse, simultaneous-page isolation, crash/error/timeout recovery, cancellation and retry, queued-request cancellation, malformed/count/type response rejection, descendant cleanup, repeated shutdown, one-shot rollback, frozen command/default fallback, opt-in profiling and unchanged reading-order/padding behavior. Actual OneOCR equality and RSS were measured separately as above.
 
 Not run: packaged/windowed persistent workers, full desktop/chapter acceptance or system-wide peak RSS/VRAM. Ruff is unavailable in the project venv; no lint success is claimed. Native quality on other pages and hardware remains unmeasured.
+
+## B07 — Windows response sharing lock found by final acceptance
+
+The first final suite run (`build/python-plan/full-suite-final-01.log`) failed `test_close_reaps_idle_worker_and_rejects_new_work` with `PermissionError` while reading the response; 461 tests passed. This was a production reader issue, not the invalid-response fixture: the failing test uses the actual worker and atomic `_write_response`, with only the native OCR module replaced. Three standalone warm-request loops reproduced the same response-read failure without the rest of the suite. The second failed at request index 109. CPython's CRT `open` reported `errno=13` and `winerror=None`; an immediate native `GetLastError()` on the third reproduction returned **32 (`ERROR_SHARING_VIOLATION`)**. The external lock owner/timing was not identified; atomic publication prevents partial JSON but does not establish immediate readability against another Windows handle.
+
+The reader now treats only Windows native sharing/lock violations **32/33** as an unfinished response read and polls within the existing request deadline. Cancellation, worker exit, timeout and worker cleanup checks remain active. It clears the actual Windows last-error value immediately before reading, preventing an ordinary `PermissionError` from being mistaken for a stale sharing code. Other permission failures, malformed JSON, incomplete results and native errors still raise; there is no new timeout setting or retry of OCR inference.
+
+Deterministic regression: publish JSON through the actual atomic writer, hold it with a real `CreateFileW` handle using share mode zero, and call the actual `_request` in another thread. Release/timeout/cancel cases all failed before the change with the same `PermissionError`. After the fix, release returns the expected text; timeout/cancel/worker-exit still fail through their respective paths and clear the worker. Separate tests prove an ordinary permission error with a stale native sharing code and explicit access denied (`winerror=5`) both propagate on the first read attempt. The invalid-worker fixture now publishes its raw payload atomically too, matching the real protocol while retaining intentionally malformed JSON/type/count cases.
+
+Validation command:
+
+```powershell
+.venv/Scripts/python.exe -m pytest tests/test_oneocr_runtime.py tests/test_oneocr_worker_lifecycle.py -q
+```
+
+Result after B07: **23 passed in 6.42 s**. Three fresh pytest processes each passed all **20 lifecycle tests** (7.89 / 7.66 / 7.13 s). A standalone actual-worker stress run passed **2,000 warm requests in 40.813 s** through the fake native module, verified every per-request text value, and explicitly checked launcher/descendant shutdown. This is file/pipe/process validation, not another native OCR performance or AI/GPU run. An earlier 2,000-request stress run passed response checks but its ad-hoc generator teardown skipped the fixture's post-yield close; that teardown result is excluded from cleanup evidence and was rerun with explicit `engine.close()`.
+
+The earlier failed full-suite run remains a failure in the acceptance record. A later full-suite rerun is required before S7 completion; this focused result does not relabel the old failure.
