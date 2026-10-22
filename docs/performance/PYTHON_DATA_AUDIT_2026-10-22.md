@@ -36,7 +36,7 @@ Extraction paths vary between runs, so physical hashes of newly generated probe 
 
 ## Canonical comparison
 
-Canonicalization replaces only known page paths with their ordered page index, resolves image reference numbers to stored content hashes, compares image hash/name metadata without extraction ID numbers, and treats `displayed_images` as a set. It retains page order, history order, arbitrary manifest/page/block data, text values, viewport values, and unknown fields. Differences report SHA-256 values; owner text is not copied to evidence. Unknown field names are hashed too.
+Canonicalization replaces only known page paths with their ordered page index, resolves image reference numbers to stored content hashes, compares image hash/name metadata without extraction ID numbers, and treats `displayed_images` and `summarized_story_pages` as sets. It retains page order, history order, arbitrary manifest/page/block data, text values, viewport values, and unknown fields. Differences report SHA-256 values; owner text is not copied to evidence. Unknown field names are hashed too.
 
 | Comparison | Canonical leaf differences | Changed pages | Referenced blobs missing | Invalid blob content hashes |
 |---|---:|---:|---:|---:|
@@ -78,3 +78,11 @@ Entry content SHA-256:
 `e6bd066425f3cd0c053a570e8360779326c8608c4651a7c37361413f93055663`
 
 This checks archive integrity and output identity, not rendered translation correctness. This agent did not repeat the GUI lane, inspect exported pixels, run AI/GPU work, or measure full-chapter/ten-batch resources. Those are separate S7 gates. The audit recognizes current v2 image/patch reference fields; arbitrary future unknown reference conventions require extending that integrity check, while unknown values themselves remain in the semantic diff.
+
+## Final raw chapter outputs
+
+The final raw-chapter comparison initially reported 24 differences solely in the order of `manifest.summarized_story_pages`. Production loads that field into a set and serializes sorted absolute paths; extraction-directory changes can alter that serialized order. The audit now sorts this known set **after** mapping paths to page identities. A red/green regression covers the changed path sort order, actual summarized-page membership loss, and preservation of order-sensitive `loaded_images`. Other lists remain ordered. Focused audit tests after this correction: **3 passed in 0.20 s**, separate from the root agent's full-suite run.
+
+Command: run the same tool with source `build/python-workflow/modern-chapter-02/raw-saved.mxpr`, comparisons `raw-save-as.mxpr` and `project.mxpr` from that directory, `--zip .../edited.zip`, and output `build/python-project-audit/modern-final-02`. Both comparisons have **zero canonical differences**, zero missing referenced blobs, zero invalid content hashes, and all **191 blob rows exactly equal**. The source is unchanged at SHA-256 `4903e0c4c178a3793a84b1440cc0fa983bfcab3a4c07613af547eff7a4b9269b`.
+
+The separate edited ZIP audit passes CRC for all **28 entries**, totaling **5,848,943 uncompressed bytes**. ZIP SHA-256: `2d80a706e72a2d67233833ea1a3f6b56b6b52ddefaad18ccb9a6744dab7bf28a`. This invocation audits the edited archive; the earlier selected ZIP remains a separate check. Complete per-entry hashes are in `build/python-project-audit/modern-final-02/audit.json`. No AI/GPU work or rendered-pixel evaluation was performed for this audit.

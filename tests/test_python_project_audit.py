@@ -62,3 +62,27 @@ def test_readonly_comparison_reports_asset_loss_without_logging_owner_values(tmp
     with pytest.raises(sqlite3.OperationalError):
         read_project(tmp_path / 'missing.mxpr')
     assert not (tmp_path / 'missing.mxpr').exists()
+
+
+def test_summarized_page_set_normalizes_after_remapping_but_retains_membership():
+    def project(paths):
+        result = tables(paths[0])
+        manifest = msgpack.unpackb(result['project_manifest'][0][1])
+        manifest['original_image_files'] = paths
+        manifest['loaded_images'] = list(paths)
+        manifest['summarized_story_pages'] = sorted(paths)
+        result['project_manifest'] = [(1, msgpack.packb(manifest))]
+        result['page_state'].append((paths[1], result['page_state'][0][1]))
+        return result
+
+    before = canonical(project(['z/first.png', 'a/second.png']))
+    after = canonical(project(['a/first.png', 'z/second.png']))
+    assert before == after
+    after['manifest']['summarized_story_pages'].pop()
+    changes = list(differences(before, after))
+    assert len(changes) == 1
+    assert changes[0]['path'] == ['manifest', 'summarized_story_pages', '1']
+    after = canonical(project(['a/first.png', 'z/second.png']))
+    after['manifest']['loaded_images'].reverse()
+    assert all(change['path'][1] == 'loaded_images' for change in differences(before, after))
+    assert list(differences(before, after))

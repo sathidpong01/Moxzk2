@@ -109,6 +109,8 @@ def canonical(tables):
     # IDs and extraction directories change on open; asset hash/name pairs do not.
     manifest['unique_images'] = sorted((normalize(v) for v in images.values()), key=digest)
     manifest['displayed_images'] = sorted(manifest.get('displayed_images', []))
+    if 'summarized_story_pages' in manifest:
+        manifest['summarized_story_pages'] = sorted(manifest['summarized_story_pages'])
     orphan_rows = {digest(path): unpack(blob) for path, blob in pages.items() if path not in path_ids}
     return {'manifest': manifest, 'pages': normalized_pages, 'orphan_page_rows': orphan_rows}
 
