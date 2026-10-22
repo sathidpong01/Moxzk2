@@ -91,22 +91,23 @@ class PipelineEngine:
         self._script_detector_cache = None
         self._detector_cache.clear()
         self._ocr_cache.clear()
+        self._translation_service = None
 
         try:
             from modules.detection.factory import DetectionEngineFactory
-            DetectionEngineFactory._engines.clear()
+            DetectionEngineFactory.clear_cache()
         except Exception:
             pass
 
         try:
             from modules.ocr.factory import OCRFactory
-            OCRFactory._engines.clear()
+            OCRFactory.clear_cache()
         except Exception:
             pass
 
         try:
             from modules.translation.factory import TranslationFactory
-            TranslationFactory._engines.clear()
+            TranslationFactory.clear_cache()
         except Exception:
             pass
 
@@ -143,6 +144,7 @@ class PipelineEngine:
         detector = self._detector_cache.get(detector_key)
         if detector is None:
             detector = TextBlockDetector()
+            self._detector_cache.clear()
             self._detector_cache[detector_key] = detector
 
         blk_list = detector.detect(image)
@@ -190,6 +192,7 @@ class PipelineEngine:
                 ocr = self._ocr_cache.get(ocr_key)
                 if ocr is None:
                     ocr = OCRProcessor()
+                    self._ocr_cache.clear()
                     self._ocr_cache[ocr_key] = ocr
                 current_blocks = ocr.ocr(task.image, current_blocks)
                 completed_stages |= PipelineStage.OCR

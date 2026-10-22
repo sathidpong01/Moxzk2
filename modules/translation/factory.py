@@ -1,3 +1,5 @@
+import logging
+
 from typing import Any
 import json
 import hashlib
@@ -12,6 +14,9 @@ from .llm.gemini import GeminiTranslation
 from .llm.deepseek import DeepseekTranslation
 from .llm.custom import CustomTranslation
 from .llm.ollama import OllamaTranslation
+
+
+logger = logging.getLogger(__name__)
 
 
 class TranslationFactory:
@@ -39,6 +44,17 @@ class TranslationFactory:
     DEFAULT_LLM_ENGINE = GPTTranslation
     
     @classmethod
+    def clear_cache(cls) -> None:
+        engines, cls._engines = cls._engines, {}
+        for engine in engines.values():
+            close = getattr(engine, "close", None)
+            if callable(close):
+                try:
+                    close()
+                except Exception:
+                    logger.exception("Could not close cached engine")
+
+    @classmethod
     def create_engine(cls, settings, source_lang: str, target_lang: str, translator_key: str) -> TranslationEngine:
         """
         Create or retrieve an appropriate translation engine based on settings.
@@ -59,6 +75,8 @@ class TranslationFactory:
         if cache_key in cls._engines:
             return cls._engines[cache_key]
         
+        cls.clear_cache()
+
         # Determine engine class and create engine
         engine_class = cls._get_engine_class(translator_key)
         engine = engine_class()

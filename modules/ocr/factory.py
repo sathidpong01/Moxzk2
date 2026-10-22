@@ -1,3 +1,5 @@
+import logging
+
 import json
 import hashlib
 
@@ -13,6 +15,9 @@ from .gemini_ocr import GeminiOCR
 from .oneocr_engine import WindowsOneOCREngine
 
 
+logger = logging.getLogger(__name__)
+
+
 class OCRFactory:
     """Factory for creating appropriate OCR engines based on settings."""
     
@@ -24,6 +29,27 @@ class OCRFactory:
         "Gemini": GeminiOCR,
     }
     
+    @classmethod
+    def clear_cache(cls) -> None:
+        engines, cls._engines = cls._engines, {}
+        for engine in engines.values():
+            close = getattr(engine, "close", None)
+            if callable(close):
+                try:
+                    close()
+                except Exception:
+                    logger.exception("Could not close cached engine")
+
+    @classmethod
+    def cancel_active(cls) -> None:
+        for engine in list(cls._engines.values()):
+            cancel = getattr(engine, "cancel", None)
+            if callable(cancel):
+                try:
+                    cancel()
+                except Exception:
+                    logger.exception("Could not cancel cached OCR engine")
+
     @classmethod
     def create_engine(
         cls, 
@@ -57,6 +83,8 @@ class OCRFactory:
         # 1) if we already made it, return it
         if cache_key in cls._engines:
             return cls._engines[cache_key]
+
+        cls.clear_cache()
 
         # Provider selection is explicit. A stale Moxzk access token must not
         # silently route OCR through a metered backend.

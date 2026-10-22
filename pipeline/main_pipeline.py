@@ -1,4 +1,7 @@
 import logging
+import threading
+import time
+from contextlib import contextmanager
 
 from pipeline.cache_manager import CacheManager
 from pipeline.block_detection import BlockDetectionHandler
@@ -11,6 +14,7 @@ from pipeline.webtoon_batch import WebtoonBatchProcessor
 from pipeline.engine import PipelineEngine
 
 logger = logging.getLogger(__name__)
+MODEL_IDLE_SECONDS = 120
 
 
 class MoxzkPipeline:
@@ -19,6 +23,12 @@ class MoxzkPipeline:
     def __init__(self, main_page):
         self.main_page = main_page
         self.engine = PipelineEngine()
+        self._model_lock = threading.RLock()
+        self._model_active = 0
+        self._release_requested = False
+        self._models_released = True
+        self._models_closed = False
+        self._last_model_activity = time.monotonic()
         
         # Initialize all components
         self.cache_manager = CacheManager()
@@ -46,18 +56,61 @@ class MoxzkPipeline:
             self.ocr_handler
         )
 
-    def release_model_caches(self) -> None:
+    @contextmanager
+    def model_operation(self):
+        """Keep release/config eviction outside active desktop inference."""
+        with self._model_lock:
+            if self._models_closed:
+                raise InterruptedError("Model work stopped during application shutdown")
+            self._model_active += 1
+            self._models_released = False
+            try:
+                yield
+            finally:
+                self._model_active -= 1
+                self._last_model_activity = time.monotonic()
+                if self._release_requested and not self._model_active:
+                    self.release_model_caches()
+
+    def reset_model_state(self) -> None:
+        """Invalidate project-local review state and release after active work."""
+        self.batch_processor._reviewed_inputs.clear()
+        self.release_model_caches()
+
+    def close_model_state(self) -> None:
+        self._models_closed = True
+        self.reset_model_state()
+
+    def release_if_idle(self) -> bool:
+        if self._models_released or time.monotonic() - self._last_model_activity < MODEL_IDLE_SECONDS:
+            return False
+        return self.release_model_caches(defer=False)
+
+    def release_model_caches(self, *, defer=True) -> bool:
+        """Release now when idle; project/close requests survive active work."""
+        if defer:
+            self._release_requested = True
+        if not self._model_lock.acquire(blocking=False):
+            return False
+        try:
+            if self._model_active:
+                return False
+            self._release_model_caches()
+            self._release_requested = False
+            self._models_released = True
+            return True
+        finally:
+            self._model_lock.release()
+
+    def _release_model_caches(self) -> None:
         """Best-effort release of cached model engines/sessions to reduce RSS.
 
-        This trades some responsiveness for lower memory after batch runs.
+        Call only while holding the model lock with no active operation.
         """
-        try:
-            self.engine.release_caches()
-        except Exception:
-            pass
         # Drop handler-level caches
         try:
             self.block_detection.block_detector_cache = None
+            self.block_detection.script_detector_cache = None
         except Exception:
             pass
         try:
@@ -65,30 +118,7 @@ class MoxzkPipeline:
             self.inpainting.cached_inpainter_key = None
         except Exception:
             pass
-
-        # Drop factory-level engine caches (these often hold ONNX sessions)
-        try:
-            from modules.detection.factory import DetectionEngineFactory
-            DetectionEngineFactory._engines.clear()
-        except Exception:
-            pass
-        try:
-            from modules.ocr.factory import OCRFactory
-            OCRFactory._engines.clear()
-        except Exception:
-            pass
-        try:
-            from modules.translation.factory import TranslationFactory
-            TranslationFactory._engines.clear()
-        except Exception:
-            pass
-
-        # Encourage Python-side cleanup; native allocators may still keep arenas.
-        try:
-            import gc
-            gc.collect()
-        except Exception:
-            pass
+        self.engine.release_caches()
 
     # Block detection methods (delegate to block_detection)
     def load_box_coords(self, blk_list):

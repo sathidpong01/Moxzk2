@@ -113,6 +113,10 @@ class Moxzk(MoxzkUI):
         self._dirty_revision = 0
         self._skip_close_prompt = False
         self.pipeline = MoxzkPipeline(self)
+        self._model_cache_timer = QtCore.QTimer(self)
+        self._model_cache_timer.setInterval(30_000)
+        self._model_cache_timer.timeout.connect(self.pipeline.release_if_idle)
+        self._model_cache_timer.start()
         try:
             if self._memlogger is not None:
                 self._memlogger.emit("after_pipeline_init")
@@ -544,6 +548,7 @@ class Moxzk(MoxzkUI):
         self.mark_project_dirty()
 
     def clear_story_memory(self):
+        self.pipeline.batch_processor._reviewed_inputs.clear()
         self.auto_story_memory = ""
         self.summarized_story_pages.clear()
         for state in self.image_states.values():
@@ -623,6 +628,7 @@ class Moxzk(MoxzkUI):
             self.context_panel.story_memory_status.setText(self.tr("Select an AI translator first."))
             return
 
+        self.pipeline.batch_processor._reviewed_inputs.clear()
         story_notes = self.settings_page.get_llm_settings().get("project_memory", "").strip()
         project_identity = (self.project_file, tuple(self.image_files))
         dirty_revision = self._dirty_revision
@@ -793,15 +799,21 @@ class Moxzk(MoxzkUI):
     def run_threaded(self, callback: Callable, result_callback: Callable=None,
                     error_callback: Callable=None, finished_callback: Callable=None,
                     *args, **kwargs):
+        def work(*work_args, **work_kwargs):
+            with self.pipeline.model_operation():
+                return callback(*work_args, **work_kwargs)
         return self.task_runner_ctrl.run_threaded(
-            callback, result_callback, error_callback, finished_callback, *args, **kwargs
+            work, result_callback, error_callback, finished_callback, *args, **kwargs
         )
 
     def run_threaded_immediate(self, callback: Callable, result_callback: Callable=None,
                               error_callback: Callable=None, finished_callback: Callable=None,
                               *args, **kwargs):
+        def work(*work_args, **work_kwargs):
+            with self.pipeline.model_operation():
+                return callback(*work_args, **work_kwargs)
         return self.task_runner_ctrl.run_threaded_immediate(
-            callback, result_callback, error_callback, finished_callback, *args, **kwargs
+            work, result_callback, error_callback, finished_callback, *args, **kwargs
         )
 
     def clear_operation_queue(self):
@@ -809,6 +821,8 @@ class Moxzk(MoxzkUI):
 
     def cancel_current_task(self):
         self.task_runner_ctrl.cancel_current_task()
+        from modules.ocr.factory import OCRFactory
+        OCRFactory.cancel_active()
 
     def run_finish_only(self, finished_callback: Callable, error_callback: Callable = None):
         self.task_runner_ctrl.run_finish_only(finished_callback, error_callback)
@@ -1003,15 +1017,6 @@ class Moxzk(MoxzkUI):
             Messages.show_batch_skipped_summary(self, report["skipped_count"])
         elif not was_cancelled:
             Messages.show_translation_complete(self)
-
-        # Drop cached models/sessions after batch to keep RAM bounded.
-        try:
-            if self.pipeline is not None:
-                self.pipeline.release_model_caches()
-            if self._memlogger is not None:
-                self._memlogger.emit("model_caches_released")
-        except Exception:
-            pass
 
         # Trigger autosave after batch to persist batch report
         if report:
@@ -1234,6 +1239,8 @@ class Moxzk(MoxzkUI):
         if getattr(self, "_is_shutting_down", False):
             return
         self._is_shutting_down = True
+        self._model_cache_timer.stop()
+        self.pipeline.close_model_state()
 
         self.batch_report_ctrl.shutdown()
 

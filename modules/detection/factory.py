@@ -1,7 +1,12 @@
+import logging
+
 from .base import DetectionEngine
 from .rtdetr_v2_onnx import RTDetrV2ONNXDetection
 from ..utils.device import resolve_device, torch_available
 from .backend import DEFAULT_DETECTION_BACKEND, resolve_detection_backend
+
+
+logger = logging.getLogger(__name__)
 
 
 class DetectionEngineFactory:
@@ -10,6 +15,17 @@ class DetectionEngineFactory:
     _engines = {}  # Cache of created engines
     _DEFAULT_BACKEND = DEFAULT_DETECTION_BACKEND
     
+    @classmethod
+    def clear_cache(cls) -> None:
+        engines, cls._engines = cls._engines, {}
+        for engine in engines.values():
+            close = getattr(engine, "close", None)
+            if callable(close):
+                try:
+                    close()
+                except Exception:
+                    logger.exception("Could not close cached engine")
+
     @classmethod
     def create_engine(
         cls, 
@@ -38,6 +54,8 @@ class DetectionEngineFactory:
         if cache_key in cls._engines:
             return cls._engines[cache_key]
         
+        cls.clear_cache()
+
         # Map model names to factory methods
         engine_factories = {
             'RT-DETR-v2': cls._create_rtdetr_v2,

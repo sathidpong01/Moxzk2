@@ -92,6 +92,7 @@ class StoryMemoryRebuildTests(unittest.TestCase):
             loading=Loading(),
             _batch_active=False,
             task_runner_ctrl=SimpleNamespace(is_processing_queue=False),
+            pipeline=SimpleNamespace(batch_processor=SimpleNamespace(_reviewed_inputs={})),
             webtoon_mode=False,
             image_ctrl=SimpleNamespace(save_current_image_state=lambda: None),
             settings_page=SimpleNamespace(get_llm_settings=lambda: {"project_memory": "Male protagonist"}),
