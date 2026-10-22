@@ -88,3 +88,29 @@ def test_failed_later_real_response_keeps_all_existing_blocks(engine, caplog):
         engine.translate(blocks, None, "")
     assert engine.client.chat.call_count == 1 + INVALID_RESPONSE_ATTEMPTS
     assert [(b.translation, b.emotion) for b in blocks] == [("manual-0", "soft"), ("manual-1", "thought")]
+
+
+@pytest.mark.parametrize("emotion", [False, True])
+@pytest.mark.parametrize("visual", [False, True])
+def test_first_thai_request_includes_language_rule_without_translating_metadata(engine, emotion, visual):
+    value = {"text": "สำเร็จ", "emotion": "normal"} if emotion else "สำเร็จ"
+    engine.client = FakeClient(json.dumps({"block_0": value}))
+    engine.client.chat = Mock(wraps=engine.client.chat)
+    engine.img_as_llm_input = visual
+    with patch("modules.translation.llm.ollama.automatic_fonts_enabled", return_value=emotion), patch.object(
+        engine, "encode_image", return_value=("encoded-image", "image/jpeg")
+    ):
+        result = engine._perform_translation('Translate this:\n{"block_0":"source"}', "system", object())
+    assert json.loads(result) == {"block_0": value}
+    assert engine.client.chat.call_count == 1
+    system = engine.client.request["messages"][0]["content"]
+    assert "do not leave Japanese or Chinese source-script fragments" in system
+    assert "Keep JSON keys and emotion labels exactly as required by the schema" in system
+
+
+def test_other_target_does_not_receive_thai_source_script_rule(engine):
+    engine.target_lang = "Japanese"
+    engine.client = FakeClient('{"block_0":"日本語"}')
+    result = engine._perform_translation('Translate this:\n{"block_0":"source"}', "system", None)
+    assert json.loads(result) == {"block_0": "日本語"}
+    assert engine.client.request["messages"][0]["content"] == "system"

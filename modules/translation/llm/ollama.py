@@ -238,6 +238,12 @@ class OllamaTranslation(BaseLLMTranslation):
             "required": expected_keys,
             "additionalProperties": False,
         }
+        if (self.target_lang or "").strip().casefold() in {"thai", "ไทย", "ภาษาไทย"}:
+            system_prompt += (
+                "\nFor translated text in this Thai response, do not leave Japanese or Chinese "
+                "source-script fragments; translate them into Thai. Keep JSON keys and emotion "
+                "labels exactly as required by the schema."
+            )
 
         user_message: dict[str, Any] = {"role": "user", "content": user_prompt}
         if self.img_as_llm_input and image is not None:

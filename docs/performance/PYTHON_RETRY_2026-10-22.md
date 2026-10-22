@@ -10,7 +10,7 @@ Source callers were traced through `OllamaTranslation.translate`, inherited `Bas
 
 One independently reproduced validator gap was corrected: the requested emotion object requires exactly `text` and `emotion`, with a string text and a known lettering role. The previous parser accepted objects with missing emotion, unknown emotion or extra fields. Extracting the baseline parser from Git HEAD into an offline AST harness reproduced acceptance of all three invalid shapes; the new regression fixtures reject them through all four attempts without changing existing block values. Plain string fallback (normal emotion) remains an intentional compatibility shape, as do surrounding prose/Markdown and repeated complete JSON objects. Generic providers' emotion normalization is unchanged.
 
-This is stricter validation, **not a claimed explanation or cure for the historical retries**. Prompt/schema changes beyond the existing contract are deferred until a live rejection provides evidence. Thai validation retains the existing CJK-fragment check; it is not a general language classifier.
+This is stricter validation, **not a claimed explanation or cure for the historical retries**. Thai validation retains the existing CJK-fragment check; it is not a general language classifier.
 
 ## Verification
 
@@ -21,6 +21,14 @@ Synthetic fixtures in `tests/test_ollama_retry_diagnostics.py` cover truncated J
 ```
 
 Result: **46 passed in 0.94 s**. Offline only; no live model, GPU measurement, owner fixture or preferences writes. The first baseline AST harness invocation failed because Windows selected CP874 for Git's UTF-8 source; explicitly decoding UTF-8 fixed the harness before confirming the three accepted invalid shapes.
+
+## Live diagnosis and first-request correction
+
+The root agent's subsequent serialized three-page desktop run (`build/python-workflow/optimization-desktop-02/pipeline.log`, 22 October) provides the first attributable live rejections. The initial page translations accepted 1/3 on attempt one. The other two rejected attempt one with **`wrong_target_language`**, expected/returned keys **11/11** and **10/10**, and missing/unexpected keys **0/0**. Both accepted attempt two. This establishes CJK-fragment contamination under the existing Thai validator, rather than missing IDs or JSON/emotion shape, for these two requests. It does not identify which names, sound effects or dialogue fragments were involved: no response contents were logged. These are new observations, not retrospective attribution of the earlier baseline's two retries.
+
+The previous request builder only stated the explicit Japanese/Chinese-fragment prohibition after a rejection. The smallest request correction now states the same constraint in the first Thai system message and explicitly preserves schema keys and emotion labels. It applies to text and image requests and inherited review calls. Other target languages receive no new instruction. The strict parser, language validator, source IDs, all-or-nothing application and four-attempt bound are unchanged. No content is stripped or silently replaced to make a response pass.
+
+After this correction, focused verification is **51 passed in 1.00 s** using the same command above. Synthetic request fixtures cover first-attempt text/vision with and without emotion metadata and a Japanese-target control. Existing synthetic mixed-script fixtures still reject and exercise retry/exhaustion without changing prior manual values. These tests prove the request contract and validation behavior; they cannot prove model compliance or a retry reduction. The root agent will measure the subsequent full-chapter run; **no post-correction live reduction is claimed here**.
 
 ## Live acceptance still required
 
