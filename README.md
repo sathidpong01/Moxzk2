@@ -4,7 +4,7 @@ Moxzk is a personal Windows application for translating and editing comics and m
 
 ## Direction
 
-Python/PySide is the application. The Rust migration has ended and its local artifacts have been removed. See [the Python return checkpoint](docs/PYTHON_RETURN.md) for reused fixes and save/performance evidence.
+Python/PySide is the application. The Rust migration has ended. See [the cleanup record](docs/research/RUST_CLEANUP_2026-10-25.md) for local artifact status and [the Python return checkpoint](docs/PYTHON_RETURN.md) for reused fixes and save/performance evidence.
 
 There is no fixed feature roadmap. Features can be added, changed, or removed when the owner's workflow calls for it. [AGENTS.md](AGENTS.md) records the principles for making those changes; [CONTEXT.md](CONTEXT.md) records the core domain terminology used in the code.
 
