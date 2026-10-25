@@ -56,7 +56,7 @@ Run an appropriate `release/Moxzk-Setup-<version>.exe` from this checkout. The i
 To build an installer, install PyInstaller in `.venv` and Inno Setup 6, then run:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\packaging\build.ps1 -Version 2.8.14
+powershell -NoProfile -ExecutionPolicy Bypass -File .\packaging\build.ps1 -Version 2.8.15
 ```
 
 The build script runs a bundle smoke check and places the installer in `release/`. Set `-Version` to the version being packaged.
@@ -276,6 +276,10 @@ records, use **Retranslate selected pages** explicitly before retrospective
 review; unknown or manually edited text is not overwritten automatically.
 
 Use **Retranslate ▾ > Retranslate current page** or **Retranslate entire story** to replace translations with the currently selected model. The story option processes all project pages in order, regardless of the page-list selection, and skips pages without saved source text. It reuses OCR, text regions, artwork and existing story context; it does not rerun detection, OCR or cleaning. Completed pages are retained if a later request fails or you cancel. Explicit retranslation replaces manual translations too and uses API quota when an online provider is selected.
+
+Right-click **Retranslate** on a text object or OCR region asks the selected AI model for three alternative phrasings in one request. A popup shows the source, current translation and three suggestions; select one and choose **Use translation**, or **Cancel** to keep the current text. Click anywhere on a suggestion card to select it; the selected card is highlighted. Source and current translation appear in separate compact rows. **Translate again** requests a new set in the same popup, with the previous suggestions supplied to discourage repetition. While waiting, selection and confirmation are disabled; Cancel remains available. A failed request keeps the existing choices. Keys 1–3 select, Enter applies, and Esc cancels. The dialog follows the app theme and scrolls for long text. Selection supports Undo/Redo and preserves the existing layout. Suggestions use the page's saved OCR dialogue, configured nearby-page context, story notes, glossary and available story memory; the page image is included when image input is enabled for that model. Traditional translators require switching to an AI model for suggestions. Empty or duplicate suggestions produce an error without replacing text; retry manually. Generating suggestions uses API quota even when the popup is cancelled.
+
+**ภาษาไทย:** คลิกขวา **แปลใหม่** บนข้อความหรือกรอบ OCR เพื่อให้โมเดล AI ที่เลือกเสนอคำแปล 3 สำนวนในคำขอเดียว popup แสดงต้นฉบับ คำแปลปัจจุบัน และตัวเลือก เลือกหนึ่งรายการแล้วกด **ใช้คำแปลนี้** หรือ **ยกเลิก** เพื่อเก็บข้อความเดิม กดเลือกได้ทั้งการ์ด โดยการ์ดที่เลือกมีกรอบเน้น ต้นฉบับและคำแปลเดิมแยกเป็นคนละกรอบ ปุ่ม **แปลอีกครั้ง** ขอตัวเลือกชุดใหม่ใน popup เดิมและส่งตัวเลือกชุดก่อนให้โมเดลเลี่ยงสำนวนซ้ำ ระหว่างรอจะปิดการเลือกและยืนยัน แต่ยกเลิกได้ หากขอใหม่ไม่สำเร็จจะเก็บตัวเลือกเดิมไว้ ใช้ปุ่ม 1–3 เพื่อเลือก Enter เพื่อใช้คำแปล และ Esc เพื่อยกเลิก หน้าต่างใช้ธีมของแอปและเลื่อนได้เมื่อข้อความยาว เลือกแล้ว Undo/Redo ได้และคงการจัดวางเดิม ใช้ข้อความ OCR ทั้งหน้า บริบทหน้าข้างเคียงตามที่ตั้งค่า โน้ตเรื่อง อภิธานศัพท์ และ memory ที่มีอยู่ พร้อมภาพหน้าเมื่อเปิดใช้ภาพกับโมเดลนั้น บริการแปลที่ไม่ใช่ AI ต้องเปลี่ยนเป็นโมเดล AI เพื่อใช้ตัวเลือกนี้ หากคำตอบว่างหรือซ้ำกันจะแจ้งข้อผิดพลาดโดยไม่แทนข้อความ กดแปลใหม่เพื่อลองอีกครั้ง การขอคำแนะนำใช้โควต้า API แม้กดยกเลิก popup
 
 Retranslating a text object, the current page, or the entire story preserves existing font sizes, fonts, positions, widths, rotations and scales. New dialogue wraps at the existing size instead of fitting again from the OCR region or rendering defaults. A longer translation may need manual adjustment; an orange **!** marks text that exceeds the previous area. Pages without text objects still receive their first layout using the current rendering settings.
 

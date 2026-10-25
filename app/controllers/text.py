@@ -153,7 +153,7 @@ class TextController:
     def retranslate_text_item(self, text_item: TextBlockItem) -> None:
         self.on_text_item_selected(text_item)
         if self.main.curr_tblock is not None:
-            self.main.translate_image(True, True)
+            self.main.translate_image(True, True, suggest_alternatives=True)
 
     def selected_correction(self):
         item = self.main.curr_tblock_item

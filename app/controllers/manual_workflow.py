@@ -9,6 +9,7 @@ from PySide6 import QtCore
 
 from app.ui.commands.box import ReplaceDetectedBlocksCommand
 from app.ui.commands.translation import RetranslateBlocksCommand, RetranslatePageCommand
+from app.ui.translation_choices import TranslationChoicesDialog
 from pipeline.engine import PageTask, PipelineConfig, PipelineStage
 
 from modules.rendering.render import pyside_word_wrap, is_vertical_block
@@ -343,6 +344,7 @@ class ManualWorkflowController:
         force_retranslate: bool = False,
         current_page_only: bool = False,
         page_paths: Sequence[str] | None = None,
+        *, suggest_alternatives: bool = False,
     ) -> None:
         if self.main.loading.isVisible() or getattr(self.main, "_retranslation_active", False) is True:
             return
@@ -572,12 +574,22 @@ class ManualWorkflowController:
 
         def translate_page():
             with self.main.pipeline.model_operation():
+                if suggest_alternatives:
+                    return handler.service.suggest_translations(request, config, cancelled)
                 result = handler.service.translate_blocks(request, config, cancelled)
                 if not result.success:
                     raise InterruptedError(result.error)
                 return result.blocks
 
+        choices = []
+
         def publish_translation(result):
+            if suggest_alternatives:
+                choices.extend(result)
+                return
+            apply_translation(result)
+
+        def apply_translation(result):
             nonlocal published
             with PROJECT_STATE_LOCK:
                 if not page_target_is_current(self.main, targets[path]):
@@ -606,6 +618,19 @@ class ManualWorkflowController:
                 self.main.on_manual_finished()
 
         def finished():
+            if suggest_alternatives and choices and not cancelled():
+                if self._current_file_path() == path and page_target_is_current(self.main, targets[path]):
+                    def regenerate(previous, retry_cancelled):
+                        with self.main.pipeline.model_operation():
+                            return handler.service.suggest_translations(request, config,
+                                lambda: cancelled() or retry_cancelled(), previous_translations=previous)
+
+                    dialog = TranslationChoicesDialog(blocks[selected_index].text,
+                        blocks[selected_index].translation, choices, self.main, regenerate=regenerate)
+                    if dialog.exec() == dialog.DialogCode.Accepted and not cancelled():
+                        draft = dialog.drafts[dialog.choices.checkedId()]
+                        blocks[selected_index] = draft
+                        apply_translation(blocks)
             if not published:
                 self.main.on_manual_finished()
             elif not single_block and is_llm and config.auto_story_memory_enabled:

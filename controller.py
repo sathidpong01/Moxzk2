@@ -979,9 +979,9 @@ class Moxzk(MoxzkUI):
     def ocr(self, single_block=False):
         self.manual_workflow_ctrl.ocr(single_block)
 
-    def translate_image(self, single_block=False, force_retranslate=False):
+    def translate_image(self, single_block=False, force_retranslate=False, *, suggest_alternatives=False):
         self.manual_workflow_ctrl.translate_image(
-            single_block, force_retranslate=force_retranslate
+            single_block, force_retranslate=force_retranslate, suggest_alternatives=suggest_alternatives
         )
 
     def retranslate_current_page(self):

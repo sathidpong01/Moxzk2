@@ -53,7 +53,7 @@ class RectItemController:
             rect_item._ct_translate_slot = lambda: self.main.translate_image(True)
         if not hasattr(rect_item, "_ct_retranslate_slot"):
             rect_item._ct_retranslate_slot = lambda: self.main.translate_image(
-                True, True
+                True, True, suggest_alternatives=True
             )
 
         rect_item.signals.change_undo.connect(self.rect_change_undo)

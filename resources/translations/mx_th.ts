@@ -3765,4 +3765,43 @@ Your correction:
             <translation>กำลังใช้โมเดล AI ที่เลือกเสนอแนวทาง...</translation>
         </message>
     </context>
+    <context>
+        <name>TranslationChoicesDialog</name>
+        <message>
+            <source>Choose a translation</source>
+            <translation>เลือกคำแปล</translation>
+        </message>
+        <message>
+            <source>Source</source>
+            <translation>ต้นฉบับ</translation>
+        </message>
+        <message>
+            <source>Current translation</source>
+            <translation>คำแปลเดิม</translation>
+        </message>
+        <message>
+            <source>Option {number}</source>
+            <translation>ตัวเลือก {number}</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>ยกเลิก</translation>
+        </message>
+        <message>
+            <source>Translate again</source>
+            <translation>แปลอีกครั้ง</translation>
+        </message>
+        <message>
+            <source>Use translation</source>
+            <translation>ใช้คำแปลนี้</translation>
+        </message>
+        <message>
+            <source>Translating again…</source>
+            <translation>กำลังแปลใหม่…</translation>
+        </message>
+        <message>
+            <source>Could not translate again: {error}</source>
+            <translation>แปลอีกครั้งไม่สำเร็จ: {error}</translation>
+        </message>
+    </context>
 </TS>

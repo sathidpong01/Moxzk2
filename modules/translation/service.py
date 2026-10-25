@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import json
+from copy import deepcopy
 from typing import Any, Callable
 
 from modules.utils.textblock import TextBlock
@@ -158,6 +159,50 @@ class TranslationService:
 
         set_upper_case(request.blocks, config.uppercase)
         return TranslationResult(blocks=request.blocks, success=True, from_cache=False)
+
+    def suggest_translations(self, request, config, cancel_token=None, *, previous_translations=()):
+        """Generate three drafts without publishing or caching any of them."""
+        if request.single_block_index is None:
+            raise ValueError("Translation suggestions require a selected block.")
+        if cancel_token and cancel_token():
+            raise InterruptedError("Translation cancelled.")
+        engine = TranslationFactory.create_engine(config, config.source_lang,
+                                                  config.target_lang, config.translator_key)
+        if not isinstance(engine, LLMTranslation):
+            raise ValueError("Translation suggestions require an AI translator. Select an AI model in Settings.")
+        target = request.blocks[request.single_block_index]
+        if not has_translatable_content(target.text):
+            raise ValueError("The selected block has no source text. Run OCR first.")
+        drafts = [deepcopy(target) for _ in range(3)]
+        for draft in drafts:
+            draft.translation = ""
+        context = request.extra_context + (
+            "\nCurrent page source dialogue (reference only):\n"
+            + json.dumps([str(block.text or "") for block in request.blocks], ensure_ascii=False)
+            + "\nThe three requested blocks are alternative translations of ONE source bubble, "
+            "not repeated dialogue. Return three distinct, complete translations with the usual block keys. "
+            "block_0: precise and natural; block_1: conversational and fluent; "
+            "block_2: concise and expressive, suitable for a comic bubble. "
+            "Preserve meaning, speaker voice, names, pronouns and story rules in all three. "
+            "Vary wording without inventing facts. Do not include labels or explanations in the translations. "
+            "Avoid simply repeating the current translation:\n"
+            + json.dumps(target.translation, ensure_ascii=False)
+        )
+        if previous_translations:
+            context += ("\nPreviously suggested translations (offer fresh wording instead of repeating these):\n"
+                        + json.dumps(list(previous_translations), ensure_ascii=False))
+        if hasattr(engine, "begin_operation"):
+            engine.begin_operation(cancel_token or (lambda: False))
+        engine.translate(drafts, request.image, context)
+        if cancel_token and cancel_token():
+            raise InterruptedError("Translation cancelled.")
+        set_upper_case(drafts, config.uppercase)
+        values = ["".join(draft.translation.split()).casefold() for draft in drafts]
+        if not all(values) or len(set(values)) != 3:
+            raise ValueError("The model did not return three distinct translations. Please try again.")
+        from .story_facts import mark_generated
+        mark_generated(drafts)
+        return drafts
 
     def update_story_memory_if_enabled(
         self, page_path, blocks, config, session=None, engine=None,
