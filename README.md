@@ -1,10 +1,10 @@
 # Moxzk
 
-Moxzk is a personal Windows application for translating and editing comics, manga, and webtoons. It is based on [Comic Translate](https://github.com/ogkalu2/comic-translate), but its features and interface follow the owner's own workflow. The interface targets English and Thai. This repository is not a cross-platform public distribution of the upstream project.
+Moxzk is a personal Windows application for translating and editing comics and manga as separate pages. It is based on [Comic Translate](https://github.com/ogkalu2/comic-translate), but its features and interface follow the owner's own workflow. The interface targets English and Thai. This repository is not a cross-platform public distribution of the upstream project.
 
 ## Direction
 
-Python/PySide remains the active application. Rust migration is paused and preserved on `codex/rust-migration-paused-2026-10-21`. See [the Python return checkpoint](docs/PYTHON_RETURN.md) for reused fixes, workspace archives and save/performance follow-up candidates.
+Python/PySide is the application. The Rust migration has ended and its local artifacts have been removed. See [the Python return checkpoint](docs/PYTHON_RETURN.md) for reused fixes and save/performance evidence.
 
 There is no fixed feature roadmap. Features can be added, changed, or removed when the owner's workflow calls for it. [AGENTS.md](AGENTS.md) records the principles for making those changes; [CONTEXT.md](CONTEXT.md) records the core domain terminology used in the code.
 
@@ -13,7 +13,7 @@ There is no fixed feature roadmap. Features can be added, changed, or removed wh
 - Import images, PDFs, EPUBs, and comic book archives.
 - Detect text, run OCR, remove original lettering, translate, and render translated text on the page.
 - Use automatic processing or make corrections manually in the editor.
-- Save editable projects as `.mxpr` files and export finished pages or chapters.
+- Save editable projects as `.mxpr` files. Export ZIP archives or the currently open page as an image.
 - Use local translation with Ollama or configured online services. Some OCR and translation options require separate models, credentials, or downloads.
 
 Manual Save and autosave capture project metadata before their background worker runs. Failed autosaves retain the unsaved state and recovery checkpoint. The save format remains v2. See the [Python save investigation](docs/performance/PYTHON_SAVE_2026-10-21.md) for validation and timing limits.
@@ -27,12 +27,12 @@ The Python app reuses the active models between adjacent batches and releases th
 Manual **Recognize text (OCR)** fills only boxes with empty source text and reads
 the original image before text removal. Adding a missed box on a translated page
 keeps existing source text, manual corrections, and translations. This also applies
-to Webtoon mode and selected pages. To recognize an existing box again, clear its
+to selected pages. To recognize an existing box again, clear its
 source text first.
 
 **ภาษาไทย:** เมื่อเพิ่มกรอบข้อความที่ตกหล่นในหน้าที่แปลแล้ว คำสั่ง **ตรวจข้อความ (OCR)**
 จะเติมเฉพาะกรอบที่ยังไม่มีต้นฉบับ โดยอ่านภาพก่อนลบตัวอักษรและเก็บต้นฉบับที่เคยตรวจ
-หรือแก้ด้วยมือ รวมถึงคำแปลเดิมไว้ ใช้ได้ทั้งหน้าปกติ Webtoon และการเลือกหลายหน้า
+หรือแก้ด้วยมือ รวมถึงคำแปลเดิมไว้ ใช้ได้ทั้งหน้าปัจจุบันและการเลือกหลายหน้า
 หากต้องการตรวจกรอบเดิมใหม่ ให้ล้างข้อความต้นฉบับของกรอบนั้นก่อน
 
 The main window uses Windows' native shadow and rounded corners on Windows 11. Maximized and snapped windows follow the system's square-edge behavior. Windows 10 keeps its native square corners. หน้าต่างหลักใช้เงาและมุมโค้งของ Windows 11 เมื่อขยายเต็มจอหรือจัดชิดขอบจอจะใช้ขอบตามระบบ ส่วน Windows 10 ใช้มุมเหลี่ยมตามปกติ
@@ -94,13 +94,29 @@ Launch the app with:
 
 ## Everyday use
 
+Save and export commit the current typing group before capturing the page. Text and image-history Undo stay with their originating page. Importing the same existing source path again keeps the page's edits instead of adding a duplicate; equal filenames in different folders remain separate pages. Removing a page from the project keeps its original image file. Background OCR, translation and Clean results are checked against their originating page before application. Project saves remain complete SQLite/MessagePack `.mxpr` snapshots.
+
+**ภาษาไทย:** Save และ Export ปิดกลุ่มการพิมพ์ที่ค้างก่อนเก็บหน้าล่าสุด Undo ของข้อความและประวัติภาพผูกกับหน้าต้นทาง การนำเข้า path เดิมซ้ำไม่ล้างงานเดิม ส่วนชื่อไฟล์เหมือนกันคนละโฟลเดอร์ยังแยกกัน การเอาหน้าออกจากโปรเจกต์ไม่ลบภาพต้นฉบับ และตรวจหน้าต้นทางก่อนใช้ผล OCR/แปล/Clean ที่กลับมาจากงานเบื้องหลัง การ Save โปรเจกต์ยังเก็บ snapshot ครบชุดใน `.mxpr`
+
 Import pages or an existing `.mxpr` project, select the processing options, and use Automatic mode to process pages. Use Manual mode to correct detection, OCR, cleaning, translation, or lettering. After correcting text regions, switch to Automatic and select **Use existing text regions** before **Translate All** to continue from those regions; pages without regions are detected automatically. Save the project to keep editable work; export images or chapters when ready.
+
+Use **Export ZIP** to export the chapter's rendered pages in project order. Existing chapter grouping remains available when the inputs contain separate groups. Use **Save Currently Loaded Image** and select PNG, JPG, or WebP under **Save as type**. ZIP export offers the same three image formats in its type selector; the archive stays `.zip`, and every page inside uses the chosen format. When partitioning chapters, choose **Image format inside ZIP** in the partition dialog. PNG is the default. Both outputs include current text, Clean patches, and Repair artwork, with editor masks and selection markers excluded. ZIP is published only after writing succeeds; cancelling leaves the previous destination intact. CBZ, CB7, PDF, PSD, raw-text, translated-text, and separate cleaned-image exports have been removed. Supported import formats and editable `.mxpr` saves remain available.
+
+**ภาษาไทย:** ใช้ **Export ZIP** เพื่อส่งออกภาพตามลำดับหน้าในโปรเจกต์ หรือ **Save Currently Loaded Image** เพื่อบันทึกภาพเต็มหน้าที่เปิดอยู่ เลือกชนิดภาพได้ PNG, JPG หรือ WebP จากช่อง Save as type โดย ZIP จะใช้ชนิดที่เลือกกับทุกหน้าภายใน หากแบ่งหลายบทจะเลือกชนิดภาพในหน้าจอแบ่งบท ค่าเริ่มต้นคือ PNG ทั้งสองแบบรวมข้อความและการแก้ภาพล่าสุด แต่ไม่รวม mask หรือกรอบเลือก ส่วน Save/Autosave ยังคงเก็บโปรเจกต์แก้ไขต่อได้ตามเดิม แอปใช้หน้ารายหน้าและ Batch โดยไม่มีโหมดต่อภาพหลายหน้า
 
 Drag supported page files from Windows Explorer into the page list to insert them between existing pages. A blue line shows the insertion point while dragging; drop above or below a page to choose its order. Dragging pages already in the list changes their order. Select pages in the list and press Delete to remove them from the project. When Windows OneOCR is selected, the recognized lines within a text region follow their positions on the image.
 
 To add missed text to an already translated page, draw its region in Manual mode, then use Recognize, Translate, Segment, Clean, and Render. Segment keeps existing text objects and prepares the newly added regions for cleaning.
 
 Use the right-side **Search** tab (or Ctrl+F) to find translated text across all images and replace one or all matches. The **Text layers** tab lists text objects under each image. Drag objects within an image to change their front-to-back order; click one to jump to it. Use **Add text** at the top of the **Tools** tab to place text manually near the center of the visible area of the current image. The new text can be moved and edited like other text objects. Layer order and manual text are saved in `.mxpr` projects. Layer dragging and manual text creation are available in regular page mode.
+
+With the selection tool active, drag across empty canvas to select several text objects. Ctrl-click toggles an object; Ctrl or Shift adds a marquee selection. Drag a selected group to move it together. Typography controls apply to the selected group, and each action can be undone together. Save named typography presets in Tools, then apply the saved size or apply and fit. Presets belong to application preferences.
+
+The overflow badge follows the current text layout, including Thai vowels and tone marks. Use **Fit selected** to find a font size within the configured limits, or **Expand text area** to keep the current font size and enlarge its layout target. Review expanded areas against the artwork. Text and layout targets survive project saves; warning badges are editor aids and are excluded from exports.
+
+Use **Preview text clean…** in Tools to choose source regions before cleaning. Existing text selection preselects its matching regions. Choose Standard or the optional CTD mask, add or erase red mask areas, and run **Preview Clean** before **Apply Clean**. Changing the mask invalidates the preview. Cancel leaves the project unchanged; Apply uses the existing patch Undo/Redo. CTD downloads about 95 MB on first use. It can miss decorative lettering or leave traces on textured artwork, so inspect the preview.
+
+**ภาษาไทย:** ลากจากพื้นที่ว่างเพื่อเลือกหลายข้อความ ใช้ Ctrl-click เลือกเพิ่มหรือตัดออก แล้วลากย้ายหรือปรับรูปแบบพร้อมกันได้ บันทึกรูปแบบไว้ใช้ซ้ำใน Tools ได้ด้วย หากภาษาไทยล้นกรอบ ให้ใช้คำสั่งปรับฟอนต์ให้พอดีหรือขยายพื้นที่ข้อความ ส่วน **Preview text clean…** ใช้เลือกกรอบ แก้ mask สีแดง และดูผลลบก่อนกด Apply ยกเลิกได้โดยไม่แก้ภาพ และ Undo หลัง Apply ได้
 
 CBR/RAR extraction may require WinRAR or 7-Zip on `PATH`. For translated text, choose a font that includes the target language's glyphs. Use Ctrl + mouse wheel to zoom and the left and right arrow keys to move between pages. Hold Space while dragging the canvas to pan temporarily; releasing it returns to the previous tool. Space still inserts a space while editing a text object.
 
@@ -115,7 +131,7 @@ you skipped are retained. Selection wraps to the first remaining result only
 after reaching the end; **Replace All** still replaces all results in the chosen scope.
 Result previews highlight the exact matched text in yellow. The image highlights
 all matching words in every displayed text object, including repeated matches
-and text loaded when changing pages or scrolling in Webtoon mode. Selecting a
+and text loaded when changing pages. Selecting a
 result shows its position in the list and selects that occurrence in the text
 editor. Original text matches are highlighted in the source editor.
 These temporary highlights are excluded from saved text and exported images.
@@ -125,7 +141,7 @@ These temporary highlights are excluded from saved text and exported images.
 หรือหน้าถัดไป โดยเก็บคำที่ข้ามไว้ วนกลับไปผลลัพธ์แรกเมื่อถึงท้ายรายการเท่านั้น
 ส่วน **แทนที่ทั้งหมด** ยังแก้ทุกผลลัพธ์ตามขอบเขตที่เลือก
 รายการผลลัพธ์ไฮไลต์เฉพาะคำที่พบเป็นสีเหลือง บนภาพจะไฮไลต์ทุกคำที่ตรงกับคำค้น
-ในทุกกล่องที่แสดงอยู่ รวมคำซ้ำในกล่องเดียวกัน และกล่องที่โหลดเมื่อเปลี่ยนหน้าหรือเลื่อน Webtoon
+ในทุกกล่องที่แสดงอยู่ รวมคำซ้ำในกล่องเดียวกัน และกล่องที่โหลดเมื่อเปลี่ยนหน้า
 เมื่อเลือกผลลัพธ์จะแสดงลำดับและเลือกคำนั้นในช่องแก้ไขข้อความ ส่วนการค้นหาต้นฉบับ
 ไฮไลต์ในช่องแก้ไขต้นฉบับ ไฮไลต์ชั่วคราวนี้ไม่ติดไปกับข้อความที่บันทึกหรือภาพส่งออก
 
@@ -135,8 +151,7 @@ In Settings > LLMs, **Project translation context** keeps terminology and story 
 inside the `.mxpr` project. Add one glossary entry per line, for example
 `Sakura -> ซากุระ # character name`. Only terms found in the current page's source
 text are sent to the LLM. Duplicate or incomplete entries are flagged before
-translation. The nearby-page context also applies to manual translation and
-webtoon processing.
+translation. The nearby-page context applies to manual translation, selected pages, and regular Batch processing.
 
 **General translation preferences (all stories)** in Settings > LLMs are saved
 with the application, for example “use concise, natural Thai.” Leave this blank
@@ -340,9 +355,9 @@ If Gemini returns no answer, the error reports its `promptFeedback.blockReason` 
 
 **ภาษาไทย:** สร้าง API key จาก Google AI Studio แล้ววางใน **การตั้งค่า > ขั้นสูง > Google Gemini** เลือก **Gemini-3.8-Flash**, **Gemini-3.5-Flash-Lite** หรือ **Gemini-3.1-Flash-Lite** ที่ **การตั้งค่า > เครื่องมือ > ตัวแปล** แล้วกด **ทดสอบการเชื่อมต่อ** ใต้ช่องคีย์เพื่อทดสอบรุ่นที่เลือก (ใช้โควต้า API) และดูผลใต้ปุ่ม หากแปลเฉพาะข้อความ ให้ปิด **จัดเตรียมภาพเป็นอินพุตให้ AI** ในหน้า LLMs ไว้ เปิดเมื่อต้องการให้ภาพช่วยตีความผู้พูดหรืองานภาพ เริ่มจากไม่กี่หน้าเพื่อตรวจคุณภาพก่อนแปลทั้งเรื่อง หากเลือก **บันทึกคีย์** คีย์จะถูกเก็บในค่าตั้งค่าของแอปบนเครื่องนี้
 
-Gemini API billing and quotas are separate from Gemini chat subscriptions. Check your project's [API quotas](https://aistudio.google.com/usage?tab=rate-limit) and [API billing](https://ai.google.dev/gemini-api/docs/billing) before a full story. All text regions on a regular page share one translation request. Automatic story memory adds a request per group of four meaningful pages. At the end of a regular batch, retrospective review checks eligible AI translations across the project, including pages outside the selected batch. These requests and repeated context count toward API usage. Moxzk's automatic processing is not Google's discounted Batch API. Webtoon chunks currently use saved memory without creating new automatic memory. Turning off **Keep source-backed memory and review batch translations automatically** stops memory updates and automatic review; already saved memory can still be sent as context. Use **Clear automatic memory** to remove it, or **Review earlier translations** to request review explicitly.
+Gemini API billing and quotas are separate from Gemini chat subscriptions. Check your project's [API quotas](https://aistudio.google.com/usage?tab=rate-limit) and [API billing](https://ai.google.dev/gemini-api/docs/billing) before a full story. All text regions on a regular page share one translation request. Automatic story memory adds a request per group of four meaningful pages. At the end of a regular batch, retrospective review checks eligible AI translations across the project, including pages outside the selected batch. These requests and repeated context count toward API usage. Moxzk's automatic processing is not Google's discounted Batch API. Turning off **Keep source-backed memory and review batch translations automatically** stops memory updates and automatic review; already saved memory can still be sent as context. Use **Clear automatic memory** to remove it, or **Review earlier translations** to request review explicitly.
 
-**ภาษาไทย:** ค่าใช้จ่ายและโควต้า Gemini API แยกจากสิทธิ์แชต Gemini ตรวจโควต้าและ billing ของโปรเจกต์ก่อนแปลทั้งเรื่อง ข้อความทุกกรอบในหน้าปกติรวมเป็นรีเควสแปลเดียว ส่วน story memory ใช้รีเควสเพิ่มทุกกลุ่ม 4 หน้าที่มีข้อความ เมื่อจบ batch ปกติ ระบบตรวจคำแปล AI ที่เข้าเงื่อนไขทั่วทั้งโปรเจกต์ รวมหน้าที่อยู่นอกชุดที่เลือก บริบทที่ส่งซ้ำก็นับเป็นการใช้งาน API การประมวลผลอัตโนมัติของ Moxzk ไม่ใช่ Google Batch API ที่ลดราคา โหมด webtoon ใช้ memory เดิมแต่ยังไม่สร้าง memory อัตโนมัติใหม่ การปิดตัวเลือก memory และตรวจคำแปลอัตโนมัติหยุดการอัปเดตและตรวจย้อนหลัง แต่ยังส่ง memory ที่บันทึกไว้เป็นบริบทได้ ใช้ปุ่มล้าง memory อัตโนมัติเมื่อต้องการลบ หรือปุ่มตรวจคำแปลย้อนหลังเมื่อต้องการสั่งตรวจเอง
+**ภาษาไทย:** ค่าใช้จ่ายและโควต้า Gemini API แยกจากสิทธิ์แชต Gemini ตรวจโควต้าและ billing ของโปรเจกต์ก่อนแปลทั้งเรื่อง ข้อความทุกกรอบในหน้าปกติรวมเป็นรีเควสแปลเดียว ส่วน story memory ใช้รีเควสเพิ่มทุกกลุ่ม 4 หน้าที่มีข้อความ เมื่อจบ batch ปกติ ระบบตรวจคำแปล AI ที่เข้าเงื่อนไขทั่วทั้งโปรเจกต์ รวมหน้าที่อยู่นอกชุดที่เลือก บริบทที่ส่งซ้ำก็นับเป็นการใช้งาน API การประมวลผลอัตโนมัติของ Moxzk ไม่ใช่ Google Batch API ที่ลดราคา การปิดตัวเลือก memory และตรวจคำแปลอัตโนมัติหยุดการอัปเดตและตรวจย้อนหลัง แต่ยังส่ง memory ที่บันทึกไว้เป็นบริบทได้ ใช้ปุ่มล้าง memory อัตโนมัติเมื่อต้องการลบ หรือปุ่มตรวจคำแปลย้อนหลังเมื่อต้องการสั่งตรวจเอง
 
 When Gemini blocks a prompt, Moxzk keeps the latest blocked request in
 `%TEMP%/Moxzk/diagnostics/gemini-last-blocked-request.json` and shows its location

@@ -223,37 +223,3 @@ class InteractionManager:
             self.viewer._scene.removeItem(item)
         if delete:
             self.viewer.text_items.clear()
-            
-    def clear_rectangles_in_visible_area(self):
-        """Clear rectangles that are within the currently visible viewport area."""
-        if not self.viewer.webtoon_mode:
-            # Not in lazy webtoon mode, fall back to regular clear
-            self.clear_rectangles()
-            return
-            
-        # Get the visible area mappings to determine Y bounds
-        _, page_mappings = self.viewer.webtoon_manager.get_visible_area_image()
-        if not page_mappings:
-            return
-            
-        # Calculate the scene Y range of the visible area
-        visible_y_min = min(mapping['scene_y_start'] for mapping in page_mappings)
-        visible_y_max = max(mapping['scene_y_end'] for mapping in page_mappings)
-        
-        # Find rectangles that overlap with the visible area
-        to_remove = []
-        for rect in self.viewer.rectangles:
-            rect_y = rect.pos().y()
-            rect_h = rect.rect().height()
-            rect_bottom_y = rect_y + rect_h
-            
-            # Check if rectangle overlaps with visible area
-            if not (rect_bottom_y <= visible_y_min or rect_y >= visible_y_max):
-                to_remove.append(rect)
-        
-        # Remove the overlapping rectangles
-        for rect in to_remove:
-            self.viewer._scene.removeItem(rect)
-            self.viewer.rectangles.remove(rect)
-            if self.viewer.selected_rect == rect:
-                self.viewer.selected_rect = None

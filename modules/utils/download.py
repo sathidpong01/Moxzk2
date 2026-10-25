@@ -64,6 +64,7 @@ class ModelID(Enum):
     MIGAN_JIT = "migan-traced"
     RTDETR_V2_ONNX = "rtdetr-v2-onnx"
     RTDETR_INT8_ONNX = "rtdetr-int8-onnx"
+    CTD_MASK_ONNX = "comic-text-detector-mask-onnx"
     
     # PPOCRv5 Detection Models
     PPOCR_V5_DET_MOBILE = "ppocr-v5-det-mobile"
@@ -140,7 +141,7 @@ class ModelDownloader:
     def file_paths(cls, model: Union[ModelID, ModelSpec]) -> List[str]:
         """Ensure model is present then return absolute paths to all its files."""
         spec = cls.registry[model] if isinstance(model, ModelID) else model
-        cls.get(spec.id)  # ensure downloaded
+        cls.get(spec)  # ensure downloaded
         paths: List[str] = []
         for remote_name in spec.files:
             local_name = spec.save_as.get(remote_name, remote_name) if spec.save_as else remote_name
@@ -160,7 +161,7 @@ class ModelDownloader:
         """
         spec = cls.registry[model] if isinstance(model, ModelID) else model
         # ensure downloaded
-        cls.get(spec.id)
+        cls.get(spec)
         # Accept either remote filename or local saved filename
         remote_name: Optional[str] = None
         local_name: Optional[str] = None
@@ -189,7 +190,7 @@ class ModelDownloader:
     def file_path_map(cls, model: Union[ModelID, ModelSpec]) -> Dict[str, str]:
         """Return a dict mapping each declared filename to its absolute path (ensures download)."""
         spec = cls.registry[model] if isinstance(model, ModelID) else model
-        cls.get(spec.id)
+        cls.get(spec)
         result: Dict[str, str] = {}
         for remote_name in spec.files:
             local_name = spec.save_as.get(remote_name, remote_name) if spec.save_as else remote_name
@@ -319,6 +320,13 @@ def _download_spec(spec: ModelSpec):
 
 # Registry population
 def _register_defaults():
+    ModelDownloader.register(ModelSpec(
+        id=ModelID.CTD_MASK_ONNX,
+        url='https://huggingface.co/dreMaz/mit_models/resolve/main/',
+        files=['comictextdetector.pt.onnx'],
+        sha256=['1a86ace74961413cbd650002e7bb4dcec4980ffa21b2f19b86933372071d718f'],
+        save_dir=os.path.join(models_base_dir, 'detection'),
+    ))
     ModelDownloader.register(ModelSpec(
         id=ModelID.MANGA_OCR_BASE,
         url='https://huggingface.co/kha-white/manga-ocr-base/resolve/main/',

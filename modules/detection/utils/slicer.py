@@ -6,7 +6,7 @@ from .geometry import calculate_iou
 
 class ImageSlicer:
     """
-    Utility class to handle slicing extremely tall images (Webtoons) for object detection and recombining results.
+    Slice extremely tall page images for object detection and recombine results.
     """
     
     def __init__(self, 

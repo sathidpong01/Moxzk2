@@ -6,6 +6,48 @@ from controller import Moxzk
 from modules.utils.textblock import TextBlock
 
 
+def test_shared_text_delta_preserves_rich_spans_after_non_bmp_and_newline():
+    from app.controllers.text import apply_text_delta_to_document
+
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    document = QtGui.QTextDocument()
+    document.setHtml("<p><b>😀</b> <i>ไทย</i></p><p><u>คงเดิม</u></p>")
+    assert apply_text_delta_to_document(document, "😀 ใหม่\r\nคงเดิม")
+    assert document.toPlainText() == "😀 ใหม่\nคงเดิม"
+    assert not apply_text_delta_to_document(document, "😀 ใหม่\nคงเดิม")
+    cursor = QtGui.QTextCursor(document)
+    cursor.setPosition(0)
+    cursor.movePosition(QtGui.QTextCursor.NextCharacter, QtGui.QTextCursor.KeepAnchor)
+    assert cursor.selectedText() == "😀" and cursor.charFormat().fontWeight() >= QtGui.QFont.Bold
+    cursor.setPosition(len("😀 ".encode("utf-16-le")) // 2)
+    cursor.movePosition(QtGui.QTextCursor.NextCharacter, QtGui.QTextCursor.KeepAnchor)
+    assert cursor.selectedText() == "ใ" and cursor.charFormat().fontItalic()
+    cursor.setPosition(len("😀 ใหม่\n".encode("utf-16-le")) // 2)
+    cursor.movePosition(QtGui.QTextCursor.NextCharacter, QtGui.QTextCursor.KeepAnchor)
+    assert cursor.selectedText() == "ค" and cursor.charFormat().fontUnderline()
+
+
+def test_rich_search_replacement_uses_unicode_positions_and_preserves_other_spans():
+    import re
+    from app.controllers.search_replace import _apply_replacements_to_html
+
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    before, after, html, count = _apply_replacements_to_html(
+        "<p><b>😀</b> <i>ไทย</i> / <u>ไทย</u></p>", re.compile("ไทย"), "ใหม่",
+        regex_mode=False, nth=0,
+    )
+    assert before == "😀 ไทย / ไทย" and after == "😀 ใหม่ / ไทย" and count == 1
+    document = QtGui.QTextDocument()
+    document.setHtml(html)
+    cursor = QtGui.QTextCursor(document)
+    cursor.setPosition(len("😀 ".encode("utf-16-le")) // 2)
+    cursor.movePosition(QtGui.QTextCursor.NextCharacter, QtGui.QTextCursor.KeepAnchor)
+    assert cursor.selectedText() == "ใ" and cursor.charFormat().fontItalic()
+    cursor.setPosition(len("😀 ใหม่ / ".encode("utf-16-le")) // 2)
+    cursor.movePosition(QtGui.QTextCursor.NextCharacter, QtGui.QTextCursor.KeepAnchor)
+    assert cursor.selectedText() == "ไ" and cursor.charFormat().fontUnderline()
+
+
 def test_replace_all_updates_offset_rendered_text_and_selected_translation():
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
     window = Moxzk()

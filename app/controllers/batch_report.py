@@ -157,11 +157,9 @@ class BatchReportController:
         lowered = summary.lower()
 
         if self._is_content_flagged_error_text(summary):
-            if "ocr" in (skip_reason or "").lower():
+            if 'ocr' in skip_reason.lower():
                 return self.main.tr("Try another text recognition tool")
-            if "translator" in (skip_reason or "").lower() or "translation" in (
-                skip_reason or ""
-            ).lower():
+            if 'translator' in skip_reason.lower() or 'translation' in skip_reason.lower():
                 return self.main.tr("Try another translator")
             return self.main.tr("Try another tool")
         if "timed out" in lowered or "timeout" in lowered:
@@ -205,11 +203,9 @@ class BatchReportController:
 
         if skip_reason == "Text Blocks":
             return ""
-        if "ocr" in (skip_reason or "").lower():
+        if 'ocr' in skip_reason.lower():
             return self.main.tr("Try another text recognition tool")
-        if "translator" in (skip_reason or "").lower() or "translation" in (
-            skip_reason or ""
-        ).lower():
+        if 'translator' in skip_reason.lower() or 'translation' in skip_reason.lower():
             return self.main.tr("Try another translator")
         return self.main.tr("Try again")
 
@@ -221,10 +217,6 @@ class BatchReportController:
             "Text Blocks": self.main.tr("No text blocks detected"),
             "OCR": self.main.tr("Text recognition failed"),
             "Translator": self.main.tr("Translation failed"),
-            "OCR Chunk Failed": self.main.tr("Webtoon text recognition chunk failed"),
-            "Translation Chunk Failed": self.main.tr(
-                "Webtoon translation chunk failed"
-            ),
         }
         base_reason = reason_map.get(skip_reason, self.main.tr("Page processing failed"))
         reason = base_reason

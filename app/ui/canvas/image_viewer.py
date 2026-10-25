@@ -1,7 +1,6 @@
 import numpy as np
 import uuid
-from contextlib import contextmanager
-from typing import List, Dict, Tuple
+from typing import List, Dict
 
 from PySide6 import QtWidgets, QtCore, QtGui
 from PySide6.QtWidgets import QGraphicsView, QGraphicsPixmapItem, QGraphicsScene
@@ -14,7 +13,6 @@ from .text.text_item_properties import TextItemProperties
 from .rectangle import MoveableRectItem
 from .rotate_cursor import RotateHandleCursors
 from .drawing_manager import DrawingManager
-from .webtoons.webtoon_manager import LazyWebtoonManager
 from .interaction_manager import InteractionManager
 from .event_handler import EventHandler
 
@@ -27,7 +25,7 @@ class ImageViewer(QGraphicsView):
     command_emitted = Signal(QtGui.QUndoCommand)
     connect_rect_item = Signal(MoveableRectItem)
     connect_text_item =  Signal(TextBlockItem)
-    page_changed = Signal(int)
+    text_group_moved = Signal(object)
     clear_text_edits = Signal()
 
     def __init__(self, parent):
@@ -42,7 +40,6 @@ class ImageViewer(QGraphicsView):
 
         # Managers using Composition
         self.drawing_manager = DrawingManager(self)
-        self.webtoon_manager = LazyWebtoonManager(self)
         self.interaction_manager = InteractionManager(self)
         self.event_handler = EventHandler(self)
 
@@ -70,10 +67,6 @@ class ImageViewer(QGraphicsView):
         self.last_pan_pos = QtCore.QPoint()
         self.total_scale_factor = 0.2 
         self.rotate_cursors = RotateHandleCursors()
-        self.webtoon_view_state = {}
-
-        # Page detection state (used by webtoon and event handlers)
-        self._programmatic_scroll = False
         
         # Item lists
         self.rectangles: list[MoveableRectItem] = []
@@ -124,64 +117,14 @@ class ImageViewer(QGraphicsView):
         self.setBackgroundBrush(QtGui.QBrush(QtGui.QColor(color)))
         self.viewport().update()
 
-    # Properties to maintain public API
-    @property
-    def webtoon_mode(self):
-        """Read-only proxy to check if webtoon mode is active."""
-        return self.webtoon_manager.is_active()
-
     # Public API
     def hasPhoto(self) -> bool:
-        if self.webtoon_mode:
-            return not self.empty and len(self.webtoon_manager.loaded_pages) > 0
         return not self.empty
     
-    def load_images_webtoon(self, file_paths: List[str], current_page: int = 0) -> bool:
-        """Load images using lazy loading strategy."""
-        return self.webtoon_manager.load_images_lazy(file_paths, current_page)
 
-    def scroll_to_page(self, page_index: int, position='top'):
-        if self.webtoon_mode:
-            self.webtoon_manager.scroll_to_page(page_index, position)
 
     def fitInView(self):
-        # Handle lazy webtoon manager
-        if self.webtoon_mode:
-            if not self.empty and self.webtoon_manager.image_items:
-                # Use first loaded image or fallback to first position
-                first_item = None
-                for i in range(len(self.webtoon_manager.image_file_paths)):
-                    if i in self.webtoon_manager.image_items:
-                        first_item = self.webtoon_manager.image_items[i]
-                        break
-                
-                if first_item:
-                    image_rect = QRectF(first_item.pos(), first_item.boundingRect().size())
-                else:
-                    # Fallback to estimated first page bounds
-                    y_pos = self.webtoon_manager.image_positions[0] if self.webtoon_manager.image_positions else 100
-                    height = self.webtoon_manager.image_heights[0] if self.webtoon_manager.image_heights else 1000
-                    width = self.webtoon_manager.webtoon_width
-                    image_rect = QRectF(0, y_pos, width, height)
-                
-                if not image_rect.isNull():
-                    padding = 20
-                    padded_rect = image_rect.adjusted(-padding, -padding, padding, padding)
-                    
-                    self.setSceneRect(padded_rect)
-                    unity = self.transform().mapRect(QRectF(0, 0, 1, 1))
-                    self.scale(1 / unity.width(), 1 / unity.height())
-                    viewrect = self.viewport().rect()
-                    scenerect = self.transform().mapRect(padded_rect)
-                    factor = min(viewrect.width() / scenerect.width(),
-                                 viewrect.height() / scenerect.height())
-                    self.scale(factor, factor)
-                    self.centerOn(image_rect.center())
-                    
-                    # Set the full scene rect for scrolling
-                    self.setSceneRect(0, 0, self.webtoon_manager.webtoon_width, self.webtoon_manager.total_height)
-
-        elif self.hasPhoto():
+        if self.hasPhoto():
             rect = self.photo.boundingRect()
             if not rect.isNull():
                 self.setSceneRect(rect)
@@ -195,6 +138,7 @@ class ImageViewer(QGraphicsView):
                 self.centerOn(rect.center())
 
     def set_tool(self, tool: str):
+        self.event_handler.cancel_interaction()
         if self._space_pan_active:
             # A toolbar change made while Space is down becomes the tool to
             # return to when the temporary pan ends.
@@ -257,6 +201,10 @@ class ImageViewer(QGraphicsView):
         return self.event_handler.handle_viewport_event(event)
 
     def keyPressEvent(self, event):
+        if event.key() == Qt.Key_Escape:
+            self.event_handler.cancel_interaction()
+            event.accept()
+            return
         focus_item = self._scene.focusItem()
         if event.key() == Qt.Key.Key_Space and not (
             isinstance(focus_item, TextBlockItem) and focus_item.editing_mode
@@ -279,6 +227,7 @@ class ImageViewer(QGraphicsView):
         super().keyReleaseEvent(event)
 
     def focusOutEvent(self, event):
+        self.event_handler.cancel_interaction()
         self.end_temporary_pan()
         super().focusOutEvent(event)
 
@@ -299,54 +248,21 @@ class ImageViewer(QGraphicsView):
         self.set_tool(previous_tool)
 
     def constrain_point(self, point: QPointF) -> QPointF:
-        if self.webtoon_mode:
-            return QPointF(
-                max(0, min(point.x(), self.webtoon_manager.webtoon_width)),
-                max(0, min(point.y(), self.webtoon_manager.total_height))
-            )
-
-        elif self.hasPhoto():
+        if self.hasPhoto():
             return QPointF(
                 max(0, min(point.x(), self.photo.pixmap().width())),
                 max(0, min(point.y(), self.photo.pixmap().height()))
             )
         return point
 
-    @contextmanager
-    def hide_editor_overlays(self):
-        """Keep review markers out of images rendered from the live scene."""
-        badges = [
-            item._overflow_badge
-            for item in self._scene.items()
-            if isinstance(item, TextBlockItem) and item._overflow_badge is not None
-        ]
-        visible = [badge.isVisible() for badge in badges]
-        highlights = [(item, item._search_highlights) for item in self._scene.items()
-                      if isinstance(item, TextBlockItem) and item._search_highlights]
-        try:
-            for badge in badges:
-                badge.setVisible(False)
-            for item, _span in highlights:
-                item.set_search_highlights([])
-            yield
-        finally:
-            for badge, was_visible in zip(badges, visible):
-                badge.setVisible(was_visible)
-            for item, spans in highlights:
-                item.set_search_highlights(spans)
 
     def get_image_array(self, paint_all=False, include_patches=True):
         """
-        Get image array data. In webtoon mode, returns the visible area image.
-        In regular mode, returns the single photo image with optional patches/scene items.
+        Return the current page with optional patches and scene items.
         """
         if not self.hasPhoto():
             return None
 
-        # Handle webtoon mode using the webtoon manager's specialized logic
-        if self.webtoon_mode:
-            result, _ = self.webtoon_manager.get_visible_area_image(paint_all, include_patches)
-            return result
 
         # Handle regular single image mode
         if self.photo.pixmap() is None:
@@ -354,41 +270,14 @@ class ImageViewer(QGraphicsView):
 
         qimage = None
         if paint_all:
-            # Create a high-resolution QImage
-            scale_factor = 2 # Increase this for higher resolution
-            pixmap = self.photo.pixmap()
-            original_size = pixmap.size()
-            scaled_size = original_size * scale_factor
+            from .save_renderer import ImageSaveRenderer
+            renderer = ImageSaveRenderer(self.get_image_array(include_patches=include_patches))
+            state = self.save_state()
+            state['brush_strokes'] = self.drawing_manager.save_brush_strokes()
+            renderer.add_state_to_image(state)
+            return renderer.render_to_image()
 
-            qimage = QtGui.QImage(scaled_size, QtGui.QImage.Format_ARGB32)
-            qimage.fill(Qt.transparent)
-
-            # Create a QPainter with antialiasing
-            painter = QtGui.QPainter(qimage)
-            painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing, True)
-            painter.setRenderHint(QtGui.QPainter.RenderHint.TextAntialiasing, True)
-            painter.setRenderHint(QtGui.QPainter.RenderHint.SmoothPixmapTransform, True)
-            
-
-            original_transform = self.transform()
-            self._scene.views()[0].resetTransform()
-            self._scene.setSceneRect(0, 0, original_size.width(), original_size.height())
-            with self.hide_editor_overlays():
-                self._scene.render(painter)
-            painter.end()
-
-
-            # Scale down the image to the original size
-            qimage = qimage.scaled(
-                original_size, 
-                QtCore.Qt.AspectRatioMode.KeepAspectRatio, 
-                QtCore.Qt.TransformationMode.SmoothTransformation
-            )
-
-            # Restore the original transformation
-            self._scene.views()[0].setTransform(original_transform)
-        
-        elif include_patches:
+        if include_patches:
             pixmap = self.photo.pixmap()
             qimage = QtGui.QImage(pixmap.size(), QtGui.QImage.Format_ARGB32)
             qimage.fill(Qt.transparent)
@@ -397,7 +286,7 @@ class ImageViewer(QGraphicsView):
             painter.drawPixmap(0, 0, pixmap)
             
             # Updated patch detection logic - patches are now added directly to scene
-            for item in self._scene.items():
+            for item in self._scene.items(QtCore.Qt.SortOrder.AscendingOrder):
                 if isinstance(item, QGraphicsPixmapItem) and item != self.photo:
                     # Check if this is a patch item (has the hash key data)
                     if item.data(0) is not None:  # HASH_KEY = 0 from PatchCommandBase
@@ -445,8 +334,8 @@ class ImageViewer(QGraphicsView):
         self.setPhoto(pixmap, fit=fit)
 
     def clear_scene(self):
+        self.event_handler.cancel_interaction()
         self.set_ocr_review_regions({})
-        self.webtoon_manager.clear() 
         self._scene.clear()
         self.rectangles.clear()
         self.text_items.clear()
@@ -456,6 +345,7 @@ class ImageViewer(QGraphicsView):
         self._scene.addItem(self.photo)
 
     def setPhoto(self, pixmap: QtGui.QPixmap = None, fit: bool = True):
+        self.event_handler.cancel_interaction()
         if pixmap and not pixmap.isNull():
             self.empty = False
             self.photo.setPixmap(pixmap)
@@ -523,6 +413,7 @@ class ImageViewer(QGraphicsView):
         )
         item.emotion = properties.emotion
         item.font_manual = properties.font_manual
+        item.layout_target_size = properties.layout_target_size
         item.set_layout_overflow(properties.layout_overflow)
         
         # Apply width if specified
@@ -550,6 +441,7 @@ class ImageViewer(QGraphicsView):
             
         # Set selection outlines
         item.selection_outlines = properties.selection_outlines.copy()
+        item.refresh_layout_overflow()
         
         # Update the item
         item.update()
@@ -583,13 +475,12 @@ class ImageViewer(QGraphicsView):
         return self.interaction_manager.deselect_all()
     
     def clear_rectangles(self, page_switch=False):
+        self.event_handler.cancel_interaction()
         return self.interaction_manager.clear_rectangles(page_switch)
         
-    def clear_rectangles_in_visible_area(self):
-        """Clear rectangles that are within the currently visible viewport area."""
-        return self.interaction_manager.clear_rectangles_in_visible_area()
     
     def clear_text_items(self, delete=True):
+        self.event_handler.cancel_interaction()
         return self.interaction_manager.clear_text_items(delete)
     
     # DrawingManager proxy methods
@@ -608,17 +499,7 @@ class ImageViewer(QGraphicsView):
     def has_drawn_elements(self) -> bool:
         return self.drawing_manager.has_drawn_elements()
 
-    def scene_to_page_coordinates(self, scene_pos: QPointF) -> Tuple[int, QPointF]:
-        if self.webtoon_mode:
-            return self.webtoon_manager.layout_manager.scene_to_page_coordinates(scene_pos)
 
-    def page_to_scene_coordinates(self, page_index: int, local_pos: QPointF) -> QPointF:
-        if self.webtoon_mode:
-            return self.webtoon_manager.layout_manager.page_to_scene_coordinates(page_index, local_pos)
-
-    def get_visible_area_image(self, paint_all=False, include_patches=True) -> Tuple[np.ndarray, list]:
-        if self.webtoon_mode:
-            return self.webtoon_manager.get_visible_area_image(paint_all, include_patches)
         
     # State Management
     def save_state(self) -> Dict:
@@ -651,6 +532,7 @@ class ImageViewer(QGraphicsView):
         }
 
     def load_state(self, state: Dict):
+        self.event_handler.cancel_interaction()
         scene_rect = state.get('scene_rect')
         if scene_rect:
             self.setSceneRect(QRectF(*scene_rect))

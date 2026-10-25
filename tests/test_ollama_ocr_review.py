@@ -379,25 +379,6 @@ def test_review_restores_old_save_block_without_translation_box(monkeypatch, tmp
         assert not panel.add_missing_button.isEnabled()
         panel.results.setCurrentItem(panel.results.topLevelItem(1))
         assert not panel.add_missing_button.isEnabled()  # Legacy centered box without a shared object ID.
-        if saved_translation:
-            window.webtoon_mode = True
-            manager = viewer.webtoon_manager
-            manager.loaded_pages.add(0)
-            manager.layout_manager.image_positions = [1000]
-            manager.layout_manager.image_heights = [200]
-            manager.layout_manager.webtoon_width = 200
-            manager.image_loader.image_file_paths = [path]
-            manager.image_loader.image_data = {0: image}
-            manager.scene_item_manager.set_main_controller(window)
-            for live in viewer.text_items:
-                live.setY(live.y() + 1000)
-            stack.undo()
-            assert len(viewer.text_items) == 1
-            assert len(window.image_states[path]["viewer_state"]["text_items_state"]) == 1
-            stack.redo()
-            assert len(viewer.text_items) == 2
-            restored = next(i for i in viewer.text_items if i.object_id == block.object_id)
-            assert restored.pos() == QtCore.QPointF(10, 1010)
     finally:
         window._skip_close_prompt = True
         window.close()

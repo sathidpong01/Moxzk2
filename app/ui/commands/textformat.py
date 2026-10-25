@@ -9,7 +9,7 @@ class TextGeometryCommand(QUndoCommand):
         self.before = old_state
         self.after = new_state
 
-    def _apply(self, state):
+    def _apply(self, state, *, mark_dirty=True):
         item = next((item for item in self.main.image_viewer.text_items
                      if getattr(item, "object_id", "") == state.object_id), None)
         if item is None:
@@ -21,6 +21,7 @@ class TextGeometryCommand(QUndoCommand):
         try:
             x1, y1, x2, y2 = state.rect
             item.font_size = state.font_size
+            item.layout_target_size = state.layout_target_size
             item.set_text(state.html, x2 - x1)
             if item.layout:
                 item.layout.set_max_size(x2 - x1, y2 - y1)
@@ -36,7 +37,8 @@ class TextGeometryCommand(QUndoCommand):
         controller._last_item_html[item] = item.toHtml()
         if self.main.curr_tblock_item is item:
             controller.set_values_for_blk_item(item)
-        self.main.mark_project_dirty()
+        if mark_dirty:
+            self.main.mark_project_dirty()
 
     def redo(self):
         self._apply(self.after)
@@ -47,43 +49,46 @@ class TextGeometryCommand(QUndoCommand):
 
 class TextFormatCommand(QUndoCommand, RectCommandBase):
     def __init__(self, viewer, item):
-        super().__init__()
-        self.scene = viewer._scene
-        self.item = item
-        self.old_dict = item.__dict__.copy()
+        super().__init__("Format text")
+        self.viewer = viewer
+        self.object_id = item.object_id
         self.old_item_prp = self.save_txt_item_properties(item)
-        self.old_html = item.toHtml()
-        
-        # Placeholders for new state, to be finalized after modifications
-        self.new_dict = None
         self.new_item_prp = None
-        self.new_html = None
+
+    def _get_item(self):
+        return next((item for item in self.viewer.text_items if item.object_id == self.object_id), None)
 
     def finalize_new_state(self):
-        self.new_dict = self.item.__dict__.copy()
-        self.new_item_prp = self.save_txt_item_properties(self.item)
-        self.new_html = self.item.toHtml()
+        item = self._get_item()
+        if item is not None:
+            self.new_item_prp = self.save_txt_item_properties(item)
 
-    def _get_item(self, properties):
-        if self.item and self.item.scene() == self.scene:
-            return self.item
-        return self.find_matching_txt_item(self.scene, properties)
+    def _apply(self, props):
+        item = self._get_item()
+        if item is None or props is None:
+            return
+        for name in ("font_family", "font_size", "text_color", "alignment", "line_spacing",
+                     "emotion", "font_manual", "outline_color", "outline_width", "outline",
+                     "bold", "italic", "underline"):
+            setattr(item, name, getattr(props, name))
+        cursor = item.textCursor()
+        cursor.clearSelection()
+        item.setTextCursor(cursor)
+        item.set_text(props.text, props.width)
+        item.layout_target_size = props.layout_target_size
+        item.outline = props.outline
+        item.selection_outlines = props.selection_outlines.copy()
+        if item.layout:
+            item.layout.set_max_size(props.width, props.height)
+        item.set_layout_overflow(props.layout_overflow)
+        item.refresh_layout_overflow()
+        item.update()
 
     def redo(self):
-        if self.new_dict is None:
-            return
-        matching_item = self._get_item(self.old_item_prp)
-        if matching_item:
-            matching_item.set_text(self.new_html, self.new_item_prp.width)
-            matching_item.__dict__.update(self.new_dict)
-            matching_item.update()
+        self._apply(self.new_item_prp)
 
     def undo(self):
-        matching_item = self._get_item(self.new_item_prp)
-        if matching_item:
-            matching_item.set_text(self.old_html, self.old_item_prp.width)
-            matching_item.__dict__.update(self.old_dict)
-            matching_item.update()
+        self._apply(self.old_item_prp)
 
 class TextRotationCommand(QUndoCommand):
     def __init__(self, viewer, item, angle, blk=None):

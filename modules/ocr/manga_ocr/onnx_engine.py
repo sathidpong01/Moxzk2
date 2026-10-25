@@ -33,7 +33,6 @@ class MangaOCREngineONNX(OCREngine):
         self.expansion_percentage = expansion_percentage
 
         if self.model is None:
-            ModelDownloader.get(ModelID.MANGA_OCR_INT8_ONNX)
             self.model = MangaOCRONNX(device=device)
 
     def process_image(self, img: np.ndarray, blk_list: list[TextBlock]) -> list[TextBlock]:
@@ -88,9 +87,10 @@ class MangaOCRONNX:
     def __init__(self, device: str = 'cpu'):
         self.device = device
 
-        encoder_path = ModelDownloader.get_file_path(ModelID.MANGA_OCR_INT8_ONNX, "encoder_model_int8.onnx")
-        decoder_path = ModelDownloader.get_file_path(ModelID.MANGA_OCR_INT8_ONNX, "decoder_model_int8.onnx")
-        vocab_path = ModelDownloader.get_file_path(ModelID.MANGA_OCR_INT8_ONNX, "vocab.txt")
+        paths = ModelDownloader.file_path_map(ModelID.MANGA_OCR_INT8_ONNX)
+        encoder_path = paths["encoder_model_int8.onnx"]
+        decoder_path = paths["decoder_model_int8.onnx"]
+        vocab_path = paths["vocab.txt"]
 
         providers = get_providers(self.device)
         self.encoder = make_session(encoder_path, providers=providers)

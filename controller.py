@@ -32,7 +32,6 @@ from app.controllers.rect_item import RectItemController
 from app.controllers.projects import ProjectController
 from app.controllers.text import TextController
 from app.controllers.translation_rules import TranslationRuleController
-from app.controllers.webtoons import WebtoonController
 from app.controllers.search_replace import SearchReplaceController
 from app.controllers.layers import TextLayersController
 from app.controllers.ocr_review import OCRReviewController
@@ -40,6 +39,7 @@ from app.controllers.shortcuts import ShortcutController
 from app.controllers.task_runner import TaskRunnerController
 from app.controllers.batch_report import BatchReportController
 from app.controllers.manual_workflow import ManualWorkflowController
+from app.controllers.clean_preview import CleanPreviewController
 
 
 # Ensure any pre-declared mandatory models
@@ -50,7 +50,7 @@ ENABLE_MEMLOGGER = False
 
 class Moxzk(MoxzkUI):
     image_processed = QtCore.Signal(int, object, str)
-    patches_processed = QtCore.Signal(list, str)
+    patches_processed = QtCore.Signal(list, str, object)
     progress_update = QtCore.Signal(int, int, int, int, bool)
     image_skipped = QtCore.Signal(str, str, str)
     blk_rendered = QtCore.Signal(str, int, object, str)
@@ -134,7 +134,6 @@ class Moxzk(MoxzkUI):
         self.project_ctrl = ProjectController(self)
         self.text_ctrl = TextController(self)
         self.translation_rule_ctrl = TranslationRuleController(self)
-        self.webtoon_ctrl = WebtoonController(self)
         self.search_ctrl = SearchReplaceController(self)
         self.layers_ctrl = TextLayersController(self)
         self.ocr_review_ctrl = OCRReviewController(self)
@@ -142,6 +141,9 @@ class Moxzk(MoxzkUI):
         self.task_runner_ctrl = TaskRunnerController(self)
         self.batch_report_ctrl = BatchReportController(self)
         self.manual_workflow_ctrl = ManualWorkflowController(self)
+        self.clean_preview_ctrl = CleanPreviewController(self)
+        self.text_tools_widget = self.text_ctrl.make_tools_widget()
+        self.text_tools_layout.addWidget(self.text_tools_widget)
         try:
             if self._memlogger is not None:
                 self._memlogger.emit("after_controllers_init")
@@ -175,7 +177,6 @@ class Moxzk(MoxzkUI):
         
         # Check for updates in background
 
-        self._processing_page_change = False  # Flag to prevent recursive page change handling
 
         # Hook the global download callback so utils can notify us
         def _dl_cb(status: str, name: str):
@@ -225,7 +226,6 @@ class Moxzk(MoxzkUI):
         self.insert_browser_button.sig_files_changed.connect(self.image_ctrl.thread_insert)
 
         self.save_browser.sig_file_changed.connect(self.image_ctrl.save_current_image)
-        self.save_all_browser.sig_file_changed.connect(self.project_ctrl.save_and_make)
         self.save_project_button.clicked.connect(self.project_ctrl.thread_save_project)
         self.save_as_project_button.clicked.connect(self.project_ctrl.thread_save_as_project)
         self.title_bar.project_target_requested.connect(self.project_ctrl.thread_change_project_file)
@@ -234,8 +234,6 @@ class Moxzk(MoxzkUI):
         self.manual_radio.clicked.connect(self.manual_mode_selected)
         self.automatic_radio.clicked.connect(self.batch_mode_selected)
         
-        # Webtoon mode toggle
-        self.webtoon_toggle.clicked.connect(self.webtoon_ctrl.toggle_webtoon_mode)
 
         # Connect buttons from button_groups
         self.hbutton_group.get_button_group().buttons()[0].clicked.connect(lambda: self.block_detect())
@@ -281,6 +279,7 @@ class Moxzk(MoxzkUI):
         self.clear_rectangles_button.clicked.connect(self.image_viewer.clear_rectangles)
         self.clear_brush_strokes_button.clicked.connect(self.image_viewer.clear_brush_strokes)
         self.clean_mask_button.clicked.connect(self.inpaint_and_set)
+        self.preview_text_clean_button.clicked.connect(self.clean_preview_ctrl.open)
         self.draw_blklist_blks.clicked.connect(self.restore_text_blocks)
         self.change_all_blocks_size_dec.clicked.connect(lambda: self.text_ctrl.change_all_blocks_size(-int(self.change_all_blocks_size_diff.text())))
         self.change_all_blocks_size_inc.clicked.connect(lambda: self.text_ctrl.change_all_blocks_size(int(self.change_all_blocks_size_diff.text())))
@@ -301,7 +300,6 @@ class Moxzk(MoxzkUI):
         self.image_viewer.command_emitted.connect(self.push_command)
         self.image_viewer.connect_rect_item.connect(self.rect_item_ctrl.connect_rect_item_signals)
         self.image_viewer.connect_text_item.connect(self.text_ctrl.connect_text_item_signals)
-        self.image_viewer.page_changed.connect(self.webtoon_ctrl.on_page_changed)
         self.image_viewer.clear_text_edits.connect(self.text_ctrl.clear_text_edits)
 
         try:
@@ -431,10 +429,7 @@ class Moxzk(MoxzkUI):
         self.central_stack.setCurrentWidget(self.drag_browser)
         self.show_main_page()
         self.project_ctrl.ensure_autosave_project_file_for_new_project()
-        # Reset webtoon mode UI state
-        if self.webtoon_mode:
-            self.webtoon_toggle.setChecked(False)
-        self.webtoon_mode = False
+        pass
 
     # Home screen helper methods
 
@@ -474,40 +469,10 @@ class Moxzk(MoxzkUI):
                 seen.add(path)
         return selected_paths
 
+
     def restore_text_blocks(self):
-        if not self.webtoon_mode:
-            if self.blk_list:
-                self.pipeline.load_box_coords(self.blk_list)
-            return
-
-        manager = getattr(self.image_viewer, "webtoon_manager", None)
-        page_idx = self.curr_img_idx
-        if manager is None or not (0 <= page_idx < len(self.image_files)):
-            if self.blk_list:
-                self.pipeline.load_box_coords(self.blk_list)
-            return
-
-        page_y = manager.image_positions[page_idx]
-        page_bottom = page_y + manager.image_heights[page_idx]
-
-        current_page_blocks = []
-        for blk in self.blk_list:
-            if blk.xyxy is None or len(blk.xyxy) < 4:
-                continue
-            blk_y = blk.xyxy[1]
-            blk_bottom = blk.xyxy[3]
-            if (
-                (blk_y >= page_y and blk_y < page_bottom)
-                or (blk_bottom > page_y and blk_bottom <= page_bottom)
-                or (blk_y < page_y and blk_bottom > page_bottom)
-            ):
-                current_page_blocks.append(blk)
-
-        if current_page_blocks:
-            self.pipeline.load_box_coords(current_page_blocks)
-            return
-
-        return
+        if self.blk_list:
+            self.pipeline.load_box_coords(self.blk_list)
 
     def _any_undo_dirty(self) -> bool:
         for stack in self.undo_stacks.values():
@@ -521,8 +486,12 @@ class Moxzk(MoxzkUI):
     def has_unsaved_changes(self) -> bool:
         return bool(self._manual_dirty) or self._any_undo_dirty()
 
-    def _bump_dirty_revision(self, *_):
+    def _bump_dirty_revision(self, *_, page_path=None):
         self._dirty_revision += 1
+        if page_path is not None and page_path in self.image_files:
+            if not hasattr(self, "_page_undo_revisions"):
+                self._page_undo_revisions = {}
+            self._page_undo_revisions[page_path] = self._page_undo_revisions.get(page_path, 0) + 1
         try:
             self.project_ctrl.notify_project_dirty_revision_changed()
         except Exception:
@@ -564,10 +533,8 @@ class Moxzk(MoxzkUI):
         if not self.settings_page.get_llm_settings().get("auto_story_memory_enabled", False):
             self.context_panel.story_memory_status.setText(self.tr("Enable automatic story memory before reviewing translations."))
             return
-        if self.webtoon_mode:
-            self.image_viewer.webtoon_manager.scene_item_manager.save_all_scene_items_to_states()
-        else:
-            self.image_ctrl.save_current_image_state()
+        self.text_ctrl._commit_pending_text_command()
+        self.image_ctrl.save_current_image_state()
         self.loading.setVisible(True)
         self.context_panel.review_translations.setEnabled(False)
 
@@ -593,13 +560,8 @@ class Moxzk(MoxzkUI):
             self.context_panel.story_memory_status.setText(self.tr("Wait for translation to finish."))
             return
 
-        if self.webtoon_mode:
-            manager = getattr(self.image_viewer, "webtoon_manager", None)
-            scene = getattr(manager, "scene_item_manager", None)
-            if scene is not None:
-                scene.save_all_scene_items_to_states()
-        else:
-            self.image_ctrl.save_current_image_state()
+        self.text_ctrl._commit_pending_text_command()
+        self.image_ctrl.save_current_image_state()
 
         pages = [
             (path, translated_page_lines(self.image_states.get(path, {}).get("blk_list", [])))
@@ -806,15 +768,6 @@ class Moxzk(MoxzkUI):
             work, result_callback, error_callback, finished_callback, *args, **kwargs
         )
 
-    def run_threaded_immediate(self, callback: Callable, result_callback: Callable=None,
-                              error_callback: Callable=None, finished_callback: Callable=None,
-                              *args, **kwargs):
-        def work(*work_args, **work_kwargs):
-            with self.pipeline.model_operation():
-                return callback(*work_args, **work_kwargs)
-        return self.task_runner_ctrl.run_threaded_immediate(
-            work, result_callback, error_callback, finished_callback, *args, **kwargs
-        )
 
     def clear_operation_queue(self):
         self.task_runner_ctrl.clear_operation_queue()
@@ -955,15 +908,10 @@ class Moxzk(MoxzkUI):
             if not validate_settings(self, tgt):
                 return
 
+        self.text_ctrl._commit_pending_text_command()
         use_existing_regions = self.use_existing_regions_checkbox.isChecked()
         if use_existing_regions:
-            if self.webtoon_mode:
-                manager = getattr(self.image_viewer, "webtoon_manager", None)
-                scene_mgr = getattr(manager, "scene_item_manager", None)
-                if scene_mgr is not None:
-                    scene_mgr.save_all_scene_items_to_states()
-            else:
-                self.image_ctrl.save_current_image_state()
+            self.image_ctrl.save_current_image_state()
 
         self.image_ctrl.clear_page_skip_errors_for_paths(unique_paths)
         self._start_batch_report(unique_paths)
@@ -979,23 +927,14 @@ class Moxzk(MoxzkUI):
         self.retranslate_page_button.setEnabled(False)
         self.cancel_button.setEnabled(True)
         self.save_as_project_button.setEnabled(False)
-        self.webtoon_toggle.setEnabled(False)
         self.progress_bar.setVisible(True)
 
-        if self.webtoon_mode:
-            self.run_threaded(
-                lambda: self.pipeline.webtoon_batch_process(unique_paths, use_existing_regions),
-                None,
-                self.default_error_handler,
-                self.on_batch_process_finished,
-            )
-        else:
-            self.run_threaded(
-                lambda: self.pipeline.batch_process(unique_paths, use_existing_regions),
-                None,
-                self.default_error_handler,
-                self.on_batch_process_finished,
-            )
+        self.run_threaded(
+            lambda: self.pipeline.batch_process(unique_paths, use_existing_regions),
+            None,
+            self.default_error_handler,
+            self.on_batch_process_finished,
+        )
 
     def on_batch_process_finished(self):
         try:
@@ -1013,7 +952,6 @@ class Moxzk(MoxzkUI):
         self.refresh_retranslate_page_button()
         self.cancel_button.setEnabled(True)
         self.save_as_project_button.setEnabled(True)
-        self.webtoon_toggle.setEnabled(True)
         self.selected_batch = []
         if report and report["skipped_count"] > 0:
             Messages.show_batch_skipped_summary(self, report["skipped_count"])

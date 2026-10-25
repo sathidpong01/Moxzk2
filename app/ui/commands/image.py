@@ -2,6 +2,8 @@ import numpy as np
 import tempfile
 from PySide6.QtGui import QUndoCommand
 import imkit as imk
+from modules.utils.document_state import capture_page_target, page_target_is_current
+from app.path_materialization import ensure_path_materialized
 
 
 class SetImageCommand(QUndoCommand):
@@ -9,71 +11,46 @@ class SetImageCommand(QUndoCommand):
                  display: bool = True):
         super().__init__()
         self.ct = parent
-        self.update_image_history(file_path, img_array)
+        self.target = capture_page_target(parent, file_path)
+        if self.target is not None:
+            self.update_image_history(file_path, img_array)
         self.first = True
         self.display_first_time = display
 
+    def _display_if_current(self, image):
+        index = self.ct.curr_img_idx
+        if 0 <= index < len(self.ct.image_files) and self.ct.image_files[index] == self.target.path:
+            self.ct.image_viewer.display_image_array(image)
+
     def redo(self):
+        if not page_target_is_current(self.ct, self.target):
+            return
+        file_path = self.target.path
         if self.first:
-            if not self.display_first_time:
-                return
-            
-            file_path = self.ct.image_files[self.ct.curr_img_idx]
-            
-            # Ensure the file has proper history initialization
-            if file_path not in self.ct.current_history_index:
-                self.ct.current_history_index[file_path] = 0
-            if file_path not in self.ct.image_history:
-                self.ct.image_history[file_path] = [file_path]
-                
-            current_index = self.ct.current_history_index[file_path]
-            img_array = self.get_img(file_path, current_index)
-            self.ct.image_viewer.display_image_array(img_array)
             self.first = False
-
-        if self.ct.curr_img_idx >= 0:
-            file_path = self.ct.image_files[self.ct.curr_img_idx]
-            
-            # Ensure proper initialization
-            if file_path not in self.ct.current_history_index:
-                self.ct.current_history_index[file_path] = 0
-            if file_path not in self.ct.image_history:
-                self.ct.image_history[file_path] = [file_path]
-                
-            current_index = self.ct.current_history_index[file_path]
-            
-            if current_index < len(self.ct.image_history[file_path]) - 1:
-                current_index += 1
-                self.ct.current_history_index[file_path] = current_index
-
-                img_array = self.get_img(file_path, current_index)
-
-                self.ct.image_data[file_path] = img_array
-                self.ct.image_viewer.display_image_array(img_array)
+            if self.display_first_time:
+                self._display_if_current(self.get_img(file_path, self.ct.current_history_index[file_path]))
+            return
+        current_index = self.ct.current_history_index[file_path]
+        if current_index < len(self.ct.image_history[file_path]) - 1:
+            current_index += 1
+            self.ct.current_history_index[file_path] = current_index
+            image = self.get_img(file_path, current_index)
+            self.ct.image_data[file_path] = image
+            self._display_if_current(image)
 
     def undo(self):
-        if self.ct.curr_img_idx >= 0:
+        if not page_target_is_current(self.ct, self.target):
+            return
+        file_path = self.target.path
+        current_index = self.ct.current_history_index[file_path]
+        if current_index > 0:
+            current_index -= 1
+            self.ct.current_history_index[file_path] = current_index
+            image = self.get_img(file_path, current_index)
+            self.ct.image_data[file_path] = image
+            self._display_if_current(image)
 
-            file_path = self.ct.image_files[self.ct.curr_img_idx]
-            
-            # Ensure proper initialization
-            if file_path not in self.ct.current_history_index:
-                self.ct.current_history_index[file_path] = 0
-            if file_path not in self.ct.image_history:
-                self.ct.image_history[file_path] = [file_path]
-                
-            current_index = self.ct.current_history_index[file_path]
-            
-            if current_index > 0:
-                current_index -= 1
-                self.ct.current_history_index[file_path] = current_index
-                
-                img_array = self.get_img(file_path, current_index)
-
-                self.ct.image_data[file_path] = img_array
-                self.ct.image_viewer.display_image_array(img_array)
-
-   
     def update_image_history(self, file_path: str, img_array: np.ndarray):
         im = self.ct.load_image(file_path)
 
@@ -103,12 +80,12 @@ class SetImageCommand(QUndoCommand):
             self.ct.current_history_index[file_path] = len(history) - 1
 
     def get_img(self, file_path, current_index):
-        if self.ct.in_memory_history.get(file_path, []):
-            img_array = self.ct.in_memory_history[file_path][current_index]
-        else:
-            img_array = imk.read_image(self.ct.image_history[file_path][current_index])
-
-        return img_array
+        history = self.ct.in_memory_history.get(file_path, [])
+        if current_index < len(history) and history[current_index] is not None:
+            return history[current_index]
+        path = self.ct.image_history[file_path][current_index]
+        ensure_path_materialized(path)
+        return imk.read_image(path)
 
 
 class ToggleSkipImagesCommand(QUndoCommand):

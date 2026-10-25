@@ -267,7 +267,11 @@ class MClickSaveFileToolButton(MToolButton):
 
     def slot_save_file(self):
         filter_string = self._create_filter_string()
-        default_name = f"untitled.{self._get_default_extension()}"
+        filters = filter_string.split(";;")
+        selected_index = filters.index(self._last_used_filter) if self._last_used_filter in filters else 0
+        default_type = self._file_types[selected_index][1] if self._file_types else ""
+        default_extension = default_type[0] if isinstance(default_type, list) else default_type
+        default_name = f"untitled.{default_extension}"
         initial_dir = self._last_directory
         
         file_name, selected_filter = QtWidgets.QFileDialog.getSaveFileName(
@@ -277,19 +281,28 @@ class MClickSaveFileToolButton(MToolButton):
         
         if file_name:
             self._last_used_filter = selected_filter
-            self._path = file_name
-            self._last_directory = os.path.dirname(file_name)
             
             # Extract the selected file type and its extensions
-            selected_type = next((ft for ft in self._file_types if ft[0] in selected_filter), None)
+            selected_type = self._file_types[filters.index(selected_filter)] if selected_filter in filters and self._file_types else None
             if selected_type:
                 valid_extensions = selected_type[1] if isinstance(selected_type[1], list) else [selected_type[1]]
                 
                 # Ensure correct extension
                 file_base, file_extension = os.path.splitext(file_name)
                 if file_extension[1:].lower() not in valid_extensions:
-                    file_name = f"{file_base}.{valid_extensions[0]}"
+                    normalized_path = f"{file_base}.{valid_extensions[0]}"
+                    # The native dialog only confirmed overwrite for the original path.
+                    if os.path.exists(normalized_path) and QtWidgets.QMessageBox.question(
+                        self, self.tr("Replace File?"),
+                        self.tr("{path} already exists. Replace it?").format(path=normalized_path),
+                        QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No,
+                        QtWidgets.QMessageBox.No,
+                    ) != QtWidgets.QMessageBox.Yes:
+                        return
+                    file_name = normalized_path
             
+            self._path = file_name
+            self._last_directory = os.path.dirname(file_name)
             self.sig_file_changed.emit(file_name)
         else:
             # Even if the user cancels, update the last directory

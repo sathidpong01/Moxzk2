@@ -18,6 +18,8 @@ from app.controllers.text import TextController
 from controller import Moxzk
 from modules.translation.llm.base import BaseLLMTranslation
 from modules.utils.textblock import TextBlock
+from modules.translation.config import TranslationConfig, TranslationResult
+from app.controllers.image import ImageStateController
 
 
 class FlowWindow(MoxzkUI):
@@ -28,6 +30,22 @@ class FlowWindow(MoxzkUI):
     render_state_ready = QtCore.Signal(str)
     _display_page_translation_progress = Moxzk._display_page_translation_progress
     _display_auto_story_memory = Moxzk._display_auto_story_memory
+
+    def __init__(self):
+        from app.ui.settings.llms_page import LlmsPage
+        with patch.object(LlmsPage, "refresh_ollama_models", lambda self: None):
+            super().__init__()
+        self._project_generation = 0
+        self._page_lifetimes = {}
+        self._page_undo_revisions = {}
+        self.image_history = {}
+        self.current_history_index = {}
+        self.image_patches = {}
+        self.project_file = None
+        self.text_ctrl = MagicMock()
+        self.image_ctrl = ImageStateController.__new__(ImageStateController)
+        self.image_ctrl.main = self
+        self.on_manual_finished = lambda: self.loading.setVisible(False)
 
 
 class FakeEngine(BaseLLMTranslation):
@@ -250,7 +268,6 @@ class RetranslationFlowTests(unittest.TestCase):
                             workflow._update_saved_translation_layout(state, [block], ["Old dialogue"])
                             after = state["viewer_state"]["text_items_state"][0]
                         else:
-                            window.webtoon_mode = False
                             window.blk_list = [block]
                             window.image_files = ["page"]
                             window.curr_img_idx = 0
@@ -268,7 +285,12 @@ class RetranslationFlowTests(unittest.TestCase):
                             window.rect_item_ctrl = MagicMock()
                             window.mark_project_dirty = MagicMock()
                             window.pipeline = MagicMock()
-                            window.pipeline.translate_image.side_effect = lambda *_args: setattr(block, "translation", translation)
+                            window.pipeline.translation_handler._get_translation_config.return_value = TranslationConfig(source_lang="English", target_lang="English")
+                            window.pipeline.get_selected_block.return_value = block
+                            def translated(request, *args):
+                                request.blocks[0].translation = translation
+                                return TranslationResult(request.blocks)
+                            window.pipeline.translation_handler.service.translate_blocks.side_effect = translated
                             stack = QtGui.QUndoStack(window)
                             window.undo_group = QtGui.QUndoGroup(window)
                             window.undo_group.addStack(stack)
@@ -325,8 +347,13 @@ class RetranslationFlowTests(unittest.TestCase):
         for operation in ("block_detect", "ocr"):
             with self.subTest(operation=operation):
                 main = MagicMock()
-                main.webtoon_mode = False
                 main.curr_img_idx = 0
+                main._project_generation = 0
+                main._page_lifetimes = {}
+                main._page_undo_revisions = {}
+                main.image_history = {}
+                main.current_history_index = {}
+                main.image_patches = {}
                 main.image_files = ["first", "second"]
                 main.image_states = {path: {"blk_list": []} for path in main.image_files}
                 main.s_combo.currentText.return_value = "English"

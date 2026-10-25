@@ -10,7 +10,6 @@ from PySide6.QtGui import QFont, QFontDatabase
 from app.shortcuts import get_default_shortcuts
 from .settings_ui import SettingsPageUI
 from modules.utils.device import is_gpu_available, can_install_nvidia_runtime
-from app.catalog import ClientCatalog
 from modules.utils.paths import get_user_data_dir, get_default_project_autosave_dir
 
 OLLAMA_KEYRING_SERVICE = "Moxzk.Ollama"
@@ -61,7 +60,7 @@ class SettingsPage(QtWidgets.QWidget):
         self._setup_connections()
         self._current_language = None  # Track current language for revert
 
-        self.catalog = ClientCatalog()
+        self.catalog = self.ui.catalog
 
         # Use the Settings UI directly; inner content is scrollable on the
         # right side (see settings_ui.py). This keeps the left navbar fixed.
@@ -69,10 +68,7 @@ class SettingsPage(QtWidgets.QWidget):
         layout.addWidget(self.ui)
         layout.setContentsMargins(0, 0, 0, 0)
         self.setLayout(layout)
-        self._apply_catalog(self.catalog.load())
 
-    def _apply_catalog(self, catalog: dict) -> None:
-        self.ui.apply_catalog(catalog)
 
     def _setup_connections(self):
         # Connect signals to slots
@@ -256,9 +252,6 @@ class SettingsPage(QtWidgets.QWidget):
         if not autosave_folder:
             autosave_folder = get_default_project_autosave_dir()
         settings = {
-            'export_raw_text': self.ui.raw_text_checkbox.isChecked(),
-            'export_translated_text': self.ui.translated_text_checkbox.isChecked(),
-            'export_inpainted_image': self.ui.inpainted_image_checkbox.isChecked(),
             'project_autosave_enabled': autosave_enabled,
             'project_autosave_interval_min': int(self.ui.project_autosave_interval_spinbox.value()),
             'project_autosave_folder': autosave_folder,
@@ -557,9 +550,6 @@ class SettingsPage(QtWidgets.QWidget):
 
         # Load export settings
         settings.beginGroup('export')
-        self.ui.raw_text_checkbox.setChecked(settings.value('export_raw_text', False, type=bool))
-        self.ui.translated_text_checkbox.setChecked(settings.value('export_translated_text', False, type=bool))
-        self.ui.inpainted_image_checkbox.setChecked(settings.value('export_inpainted_image', False, type=bool))
         autosave_enabled = settings.value('project_autosave_enabled', False, type=bool)
         owner = self.parent()
         title_bar = getattr(owner, "title_bar", None)

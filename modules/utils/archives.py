@@ -9,7 +9,6 @@ import threading
 import zipfile
 from PIL import Image
 
-SUPPORTED_SAVE_AS_EXTS = {'.pdf', '.cbz', '.cb7', '.zip'}
 _IMAGE_EXTENSIONS = ('.jpg', '.jpeg', '.png', '.bmp', '.webp', '.avif')
 _PDF_CACHE_LOCK = threading.RLock()
 _PDF_CACHE: dict[str, dict] = {}
@@ -39,26 +38,6 @@ def close_pdf_cache(file_path: str | None = None) -> None:
                         pass
             _PDF_CACHE.clear()
 
-def resolve_save_as_ext(input_archive_ext: str, save_as: str | None = None) -> str:
-    """Resolve the output archive extension for auto-saved translated archives.
-
-    Returns a dotted extension (e.g. '.zip') accepted by `make()`.
-    `input_archive_ext` is ignored except for backward-compatible callers.
-    """
-    def _normalize_target(value: str | None) -> str | None:
-        if not value:
-            return None
-        v = str(value).strip().lower()
-        if not v:
-            return None
-        return v if v.startswith('.') else f'.{v}'
-
-    forced = _normalize_target(save_as)
-    if forced in SUPPORTED_SAVE_AS_EXTS:
-        return forced
-
-    # Default: zip
-    return '.zip'
 
 def natural_sort_key(s):
     return [int(text) if text.isdigit() else text.lower()
@@ -428,83 +407,22 @@ def extract_archive(file_path: str, extract_to: str):
 
     return image_paths
 
-def make_cbz(input_dir, output_path='', output_dir='', output_base_name='', save_as_ext='.cbz'):
-    if not output_path:
-        output_path = os.path.join(output_dir, f"{output_base_name}_translated{save_as_ext}")
-    
-    with zipfile.ZipFile(output_path, 'w') as archive:
-        for root, dirs, files in os.walk(input_dir):
-            for file in files:
-                if is_image_file(file):
-                    file_path = os.path.join(root, file)
-                    archive.write(file_path, arcname=os.path.relpath(file_path, input_dir))
-
-def make_cb7(input_dir, output_path="", output_dir="", output_base_name=""):
-    if not output_path:
-        output_path = os.path.join(output_dir, f"{output_base_name}_translated.cb7")
-
-    import py7zr
-    with py7zr.SevenZipFile(output_path, 'w') as archive:
-        for root, dirs, files in os.walk(input_dir):
-            for file in files:
-                if is_image_file(file):
-                    file_path = os.path.join(root, file)
-                    archive.write(file_path, arcname=os.path.relpath(file_path, input_dir))
-
-def make_pdf(input_dir, output_path="", output_dir="", output_base_name=""):
-    import pypdfium2 as pdfium
-    
-    if not output_path:
-        output_path = os.path.join(output_dir, f"{output_base_name}_translated.pdf")
-
-    image_paths = []
-    for root, dirs, files in os.walk(input_dir):
-        for file in files:
-            if is_image_file(file):
-                image_paths.append(os.path.join(root, file))
-    
-    sorted_paths = sorted(image_paths, key=lambda p: natural_sort_key(os.path.basename(p)))
-
-    pdf = pdfium.PdfDocument.new()
+def make_zip(image_paths: list[str], output_path: str, cancelled=lambda: False):
+    """Publish rendered pages in their project order after ZIP writing succeeds."""
+    if not output_path.lower().endswith('.zip'):
+        raise ValueError('ZIP output path must end with .zip')
+    descriptor, temporary = tempfile.mkstemp(prefix='.moxzk-', suffix='.zip',
+                                             dir=os.path.dirname(os.path.abspath(output_path)))
+    os.close(descriptor)
     try:
-        for image_path in sorted_paths:
-            image_obj = pdfium.PdfImage.new(pdf)
-            if image_path.lower().endswith((".jpg", ".jpeg")):
-                image_obj.load_jpeg(image_path)
-            else:
-                with Image.open(image_path) as pil_image:
-                    bitmap = pdfium.PdfBitmap.from_pil(pil_image)
-                try:
-                    image_obj.set_bitmap(bitmap)
-                finally:
-                    bitmap.close()
-
-            width, height = image_obj.get_px_size()
-            image_obj.set_matrix(pdfium.PdfMatrix().scale(width, height))
-            page = pdf.new_page(width, height)
-            try:
-                page.insert_obj(image_obj)
-                page.gen_content()
-            finally:
-                image_obj.close()
-                page.close()
-
-        pdf.save(output_path)
+        with zipfile.ZipFile(temporary, 'w', zipfile.ZIP_DEFLATED) as archive:
+            for path in image_paths:
+                if cancelled():
+                    raise InterruptedError('Export cancelled')
+                archive.write(path, arcname=os.path.basename(path))
+        if cancelled():
+            raise InterruptedError('Export cancelled')
+        os.replace(temporary, output_path)
     finally:
-        pdf.close()
-
-def make(input_dir, output_path="", save_as_ext="", output_dir="", output_base_name=""):
-    if not output_path and (not output_dir or not output_base_name):
-        raise ValueError("Either output_path or both output_dir and output_base_name must be provided")
-    
-    if output_path:
-        save_as_ext = os.path.splitext(output_path)[1]
-
-    if save_as_ext in ['.cbz', '.zip']:
-        make_cbz(input_dir, output_path, output_dir, output_base_name, save_as_ext)
-    elif save_as_ext == '.cb7':
-        make_cb7(input_dir, output_path, output_dir, output_base_name)
-    elif save_as_ext == '.pdf':
-        make_pdf(input_dir, output_path, output_dir, output_base_name)
-    else:
-        raise ValueError(f"Unsupported save_as_ext: {save_as_ext}")
+        if os.path.exists(temporary):
+            os.remove(temporary)

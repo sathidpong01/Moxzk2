@@ -98,42 +98,16 @@ class MoxzkUI(
         self.page_list.setObjectName("workspacePageList")
         self.page_list.viewport().setObjectName("workspacePageListViewport")
 
-        self.webtoon_mode = False
 
         self.grabGesture(QtCore.Qt.GestureType.PanGesture)
         self.grabGesture(QtCore.Qt.GestureType.PinchGesture)
 
-        self.lang_mapping = {
-            self.tr("Auto"): "Auto",
-            self.tr("English"): "English",
-            self.tr("Korean"): "Korean",
-            self.tr("Japanese"): "Japanese",
-            self.tr("French"): "French",
-            self.tr("Simplified Chinese"): "Simplified Chinese",
-            self.tr("Traditional Chinese"): "Traditional Chinese",
-            self.tr("Chinese"): "Chinese",
-            self.tr("Russian"): "Russian",
-            self.tr("German"): "German",
-            self.tr("Dutch"): "Dutch",
-            self.tr("Spanish"): "Spanish",
-            self.tr("Italian"): "Italian",
-            self.tr("Turkish"): "Turkish",
-            self.tr("Polish"): "Polish",
-            self.tr("Portuguese"): "Portuguese",
-            self.tr("Brazilian Portuguese"): "Brazilian Portuguese",
-            self.tr("Thai"): "Thai",
-            self.tr("Vietnamese"): "Vietnamese",
-            self.tr("Indonesian"): "Indonesian",
-            self.tr("Hungarian"): "Hungarian",
-            self.tr("Finnish"): "Finnish",
-            self.tr("Arabic"): "Arabic",
-            self.tr("Hebrew"): "Hebrew",
-            self.tr("Czech"): "Czech",
-            self.tr("Croatian"): "Croatian",
-            self.tr("Persian"): "Persian",
-            self.tr("Romanian"): "Romanian",
-            self.tr("Mongolian"): "Mongolian",
-        }
+        languages = self.settings_page.catalog["target_languages"]
+        self.lang_mapping = {self.tr("Auto"): "Auto", self.tr("Chinese"): "Chinese"}
+        for item in languages:
+            self.lang_mapping[self.tr(item["value"])] = item["value"]
+            self.lang_mapping[item["label"]] = item["value"]
+            register_target_language(item["value"], item["code"], item.get("rendering"))
         self.reverse_lang_mapping = {v: k for k, v in self.lang_mapping.items()}
         self.button_to_alignment = {
             0: QtCore.Qt.AlignmentFlag.AlignLeft,
@@ -143,7 +117,6 @@ class MoxzkUI(
 
         self._init_ui()
         self.settings_dialog = SettingsDialog(self.settings_page, self)
-        self._apply_catalog(self.settings_page.catalog.load())
 
     def _init_ui(self):
         outer_widget = QtWidgets.QWidget(self)
@@ -194,23 +167,6 @@ class MoxzkUI(
         self._settings_scrim.setAttribute(QtCore.Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         self._settings_scrim.hide()
 
-    def _apply_catalog(self, catalog: dict) -> None:
-        """Catalog labels are native names; values remain canonical English."""
-        target_languages = [item for item in catalog.get("target_languages", [])
-                            if isinstance(item, dict) and item.get("value") and item.get("label")]
-        if not target_languages or not hasattr(self, "t_combo"):
-            return
-        current = self.t_combo.currentText()
-        labels = [item["label"] for item in target_languages]
-        for item in target_languages:
-            self.lang_mapping[item["label"]] = item["value"]
-            self.reverse_lang_mapping[item["value"]] = item["label"]
-            register_target_language(item["value"], item["code"], item.get("rendering"))
-        self.t_combo.blockSignals(True)
-        self.t_combo.clear()
-        self.t_combo.addItems(labels)
-        self.t_combo.setCurrentText(current if current in labels else labels[0])
-        self.t_combo.blockSignals(False)
 
     def _set_document_tools_visible(self, visible: bool) -> None:
         tools = [
@@ -228,8 +184,6 @@ class MoxzkUI(
         if hasattr(self, "title_bar"):
             self.title_bar.set_undo_redo_visible(visible)
             self.title_bar.set_autosave_visible(visible)
-            if hasattr(self.title_bar, "webtoon_toggle"):
-                self.title_bar.webtoon_toggle.setVisible(visible)
 
     def _set_active_nav_button(self, page: str) -> None:
         page_to_button = {

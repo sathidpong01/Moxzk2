@@ -12,7 +12,6 @@ from modules.rendering.render import get_best_render_area
 from modules.detection.script_detection import ScriptDetector
 from modules.detection.processor import TextBlockDetector
 from modules.ocr.processor import OCRProcessor
-from modules.translation.processor import Translator
 from app.projects.page import InpaintPatch
 
 logger = logging.getLogger(__name__)
@@ -49,7 +48,6 @@ class PageTask:
     blk_list: list[TextBlock] = field(default_factory=list)
     stages: PipelineStage = PipelineStage.DETECT | PipelineStage.OCR | PipelineStage.TRANSLATE
     config: PipelineConfig = field(default_factory=PipelineConfig)
-    is_webtoon: bool = False
     extra_context: str = ""
 
 

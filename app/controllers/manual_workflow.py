@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Sequence
 from pathlib import Path
+from types import SimpleNamespace
 from uuid import uuid4
 
 from PySide6 import QtCore
@@ -11,17 +12,18 @@ from app.ui.commands.translation import RetranslateBlocksCommand, RetranslatePag
 from pipeline.engine import PageTask, PipelineConfig, PipelineStage
 
 from modules.rendering.render import pyside_word_wrap, is_vertical_block
-from modules.translation.processor import Translator
+from modules.translation.processor import Translator, translation_cancelled
+from modules.translation.config import TranslationRequest
 from modules.translation.project_context import build_request_context
 from modules.translation.story_memory import update_story_memory
+from modules.utils.document_state import PROJECT_STATE_LOCK, capture_page_target, page_target_is_current
 from modules.utils.common_utils import is_close
 from modules.utils.language_utils import get_language_code, is_no_space_lang
 from modules.utils.language_utils import to_canonical_language_name
-from modules.utils.pipeline_config import validate_ocr, validate_translator
+from modules.utils.pipeline_config import validate_ocr, validate_translator, get_config
 from modules.utils.textblock import sort_blk_list
 from modules.utils.translator_utils import is_there_text, set_upper_case
 from modules.utils.translator_utils import is_renderable_translation
-from pipeline.webtoon_utils import get_visible_text_items, get_first_visible_block
 
 if TYPE_CHECKING:
     from app.ui.canvas.text_item import TextBlockItem
@@ -44,85 +46,32 @@ class ManualWorkflowController:
     def _load_page_image(self, file_path: str):
         img = self.main.image_data.get(file_path)
         if img is None:
+            target = capture_page_target(self.main, file_path, content=True)
             img = self.main.image_ctrl.load_image(file_path)
-            if img is not None:
-                self.main.image_data[file_path] = img
+            with PROJECT_STATE_LOCK:
+                if img is not None and page_target_is_current(self.main, target):
+                    self.main.image_data[file_path] = img
         return img
 
-    def _prepare_multi_page_context(self, selected_paths: list[str]) -> dict[str, Any]:
-        current_file = self._current_file_path()
-        current_page_unloaded = False
-        if self.main.webtoon_mode:
-            manager = getattr(self.main.image_viewer, "webtoon_manager", None)
-            scene_mgr = getattr(manager, "scene_item_manager", None) if manager is not None else None
-            if scene_mgr is not None:
-                scene_mgr.save_all_scene_items_to_states()
-                if (
-                    current_file in selected_paths
-                    and 0 <= self.main.curr_img_idx < len(self.main.image_files)
-                    and self.main.curr_img_idx in manager.loaded_pages
-                ):
-                    scene_mgr.unload_page_scene_items(self.main.curr_img_idx)
-                    current_page_unloaded = True
-        else:
-            self.main.image_ctrl.save_current_image_state()
 
-        return {
-            "current_file": current_file,
-            "current_page_unloaded": current_page_unloaded,
-        }
+    def _capture_page_inputs(self, paths):
+        targets, states = {}, {}
+        with PROJECT_STATE_LOCK:
+            for path in paths:
+                target = capture_page_target(self.main, path, content=True)
+                if target is None:
+                    continue
+                targets[path] = target
+                state = dict(self.main.image_states.get(path, {}))
+                state['blk_list'] = [block.deep_copy() for block in state.get('blk_list', [])]
+                viewer = dict(state.get('viewer_state', {}))
+                viewer['text_items_state'] = [dict(item) for item in viewer.get('text_items_state', [])]
+                state['viewer_state'] = viewer
+                states[path] = state
+        return targets, states
 
-    def _reload_current_webtoon_page(self) -> None:
-        if not self.main.webtoon_mode:
-            return
-        manager = getattr(self.main.image_viewer, "webtoon_manager", None)
-        if manager is None:
-            return
-        scene_mgr = getattr(manager, "scene_item_manager", None)
-        if scene_mgr is None:
-            return
-        page_idx = self.main.curr_img_idx
-        if not (0 <= page_idx < len(self.main.image_files)):
-            return
-        if page_idx not in manager.loaded_pages:
-            return
-        scene_mgr.load_page_scene_items(page_idx)
-        self.main.text_ctrl.clear_text_edits()
-
-    def _copy_blocks_for_current_webtoon_page(self, blk_list: list[TextBlock]) -> list[TextBlock]:
-        blocks = [
-            blk.deep_copy() if hasattr(blk, "deep_copy") else blk
-            for blk in (blk_list or [])
-        ]
-        if not blocks or not self.main.webtoon_mode:
-            return blocks
-
-        manager = getattr(self.main.image_viewer, "webtoon_manager", None)
-        scene_mgr = getattr(manager, "scene_item_manager", None) if manager is not None else None
-        text_block_mgr = getattr(scene_mgr, "text_block_manager", None) if scene_mgr is not None else None
-        page_idx = self.main.curr_img_idx
-        if text_block_mgr is None or page_idx < 0 or page_idx >= len(self.main.image_files):
-            return blocks
-
-        for blk in blocks:
-            text_block_mgr._convert_textblock_coordinates(blk, page_idx, to_scene=True)
-        return blocks
-
-    def _set_current_blocks_from_page_state(
-        self,
-        blk_list: list[TextBlock],
-        *,
-        current_page_unloaded: bool = False,
-    ) -> None:
-        if not self.main.webtoon_mode:
-            self.main.blk_list = [blk.deep_copy() if hasattr(blk, "deep_copy") else blk for blk in blk_list]
-            return
-
-        if current_page_unloaded:
-            self._reload_current_webtoon_page()
-            return
-
-        self.main.blk_list = self._copy_blocks_for_current_webtoon_page(blk_list)
+    def _set_current_blocks_from_page_state(self, blk_list: list[TextBlock]) -> None:
+        self.main.blk_list = [blk.deep_copy() if hasattr(blk, "deep_copy") else blk for blk in blk_list]
 
     def _serialize_rectangles_from_blocks(self, blk_list: list[TextBlock]) -> list[dict]:
         rects: list[dict] = []
@@ -149,23 +98,28 @@ class ManualWorkflowController:
         return strokes
 
     def block_detect(self, load_rects: bool = True) -> None:
+        self.main.text_ctrl._commit_pending_text_command()
         selected_paths = self._selected_page_paths()
         if len(selected_paths) > 1:
             self.main.loading.setVisible(True)
             self.main.disable_hbutton_group()
-            context = self._prepare_multi_page_context(selected_paths)
+            self.main.image_ctrl.save_current_image_state()
             source_lang_fallback = to_canonical_language_name(
                 self.main.s_combo.currentText(),
                 self.main.lang_mapping,
             )
 
+            targets, states = self._capture_page_inputs(selected_paths)
+
             def detect_selected_pages() -> dict[str, list[TextBlock]]:
                 tasks = []
-                for file_path in selected_paths:
+                for file_path in states:
+                    if not page_target_is_current(self.main, targets[file_path]):
+                        continue
                     image = self._load_page_image(file_path)
                     if image is None:
                         continue
-                    state = self.main.image_states.get(file_path, {})
+                    state = states[file_path]
                     source_lang = state.get("source_lang", source_lang_fallback)
                     tasks.append(
                         PageTask(
@@ -184,27 +138,25 @@ class ManualWorkflowController:
             def on_detect_ready(results: dict[str, list[TextBlock]]) -> None:
                 current_file = self._current_file_path()
                 current_blocks: list[TextBlock] | None = None
+                accepted = False
                 for file_path, blk_list in (results or {}).items():
-                    state = self.main.image_states.get(file_path)
-                    if state is None:
-                        continue
-                    state["blk_list"] = blk_list
-                    viewer_state = state.setdefault("viewer_state", {})
-                    viewer_state["rectangles"] = self._serialize_rectangles_from_blocks(blk_list)
-                    if file_path == current_file:
-                        current_blocks = blk_list
+                    with PROJECT_STATE_LOCK:
+                        if not page_target_is_current(self.main, targets.get(file_path)):
+                            continue
+                        state = self.main.image_states[file_path]
+                        accepted = True
+                        state["blk_list"] = blk_list
+                        viewer_state = state.setdefault("viewer_state", {})
+                        viewer_state["rectangles"] = self._serialize_rectangles_from_blocks(blk_list)
+                        if file_path == current_file:
+                            current_blocks = blk_list
 
                 if current_blocks is not None:
-                    if self.main.webtoon_mode:
-                        self._set_current_blocks_from_page_state(
-                            current_blocks,
-                            current_page_unloaded=context["current_page_unloaded"] and current_file == context["current_file"],
-                        )
-                    elif load_rects:
+                    if load_rects:
                         self.main.blk_list = [blk.deep_copy() if hasattr(blk, "deep_copy") else blk for blk in current_blocks]
                         self.main.pipeline.load_box_coords(self.main.blk_list)
 
-                if results:
+                if accepted:
                     self.main.mark_project_dirty()
 
             self.main.run_threaded(
@@ -215,46 +167,49 @@ class ManualWorkflowController:
             )
             return
 
+        if not self.main.image_viewer.hasPhoto():
+            return
+        self.main.image_ctrl.save_current_image_state()
+        path = self._current_file_path()
+        target = capture_page_target(self.main, path, content=True)
+        image = self.main.image_viewer.get_image_array()
+        source_lang = to_canonical_language_name(self.main.s_combo.currentText(), self.main.lang_mapping)
         self.main.loading.setVisible(True)
         self.main.disable_hbutton_group()
-        self.main.run_threaded(
-            self.main.pipeline.detect_blocks,
-            self.on_blk_detect_complete,
-            self.main.default_error_handler,
-            self.main.on_manual_finished,
-            load_rects,
-        )
+
+        def detect_page():
+            with self.main.pipeline.model_operation():
+                return self.main.pipeline.engine.detect_blocks_pure(image, source_lang=source_lang)
+
+        def publish_detection(blocks):
+            with PROJECT_STATE_LOCK:
+                if not page_target_is_current(self.main, target):
+                    return
+                if self._current_file_path() == path:
+                    self.on_blk_detect_complete((blocks, load_rects))
+                else:
+                    state = self.main.image_states[path]
+                    state['blk_list'] = blocks
+                    if load_rects:
+                        state.setdefault('viewer_state', {})['rectangles'] = self._serialize_rectangles_from_blocks(blocks)
+                    self.main.mark_project_dirty()
+
+        self.main.run_threaded(detect_page, publish_detection,
+                               self.main.default_error_handler, self.main.on_manual_finished)
 
     def on_blk_detect_complete(self, result: tuple) -> None:
         """Handle detection completion, push undo command, and refresh rectangles."""
-        blk_list, load_rects, page_mappings_or_current_page = result
+        blk_list, load_rects = result
         previous_blocks = [blk.deep_copy() for blk in self.main.blk_list]
 
-        # Handle webtoon mode with visible area detection
-        if self.main.webtoon_mode and isinstance(page_mappings_or_current_page, list):
-            page_mappings = page_mappings_or_current_page
-            if page_mappings:
-                scene_y_min = min(mapping['scene_y_start'] for mapping in page_mappings)
-                scene_y_max = max(mapping['scene_y_end'] for mapping in page_mappings)
-
-                filtered_blocks = []
-                for existing_blk in self.main.blk_list:
-                    blk_y = existing_blk.xyxy[1]
-                    blk_bottom = existing_blk.xyxy[3]
-                    if not (blk_y >= scene_y_min and blk_bottom <= scene_y_max):
-                        filtered_blocks.append(existing_blk)
-                self.main.blk_list = filtered_blocks + blk_list
-            else:
-                self.main.blk_list = blk_list
-        else:
-            self.main.blk_list = blk_list
+        self.main.blk_list = blk_list
 
         source_lang = self.main.s_combo.currentText()
         source_lang_english = self.main.lang_mapping.get(source_lang, source_lang)
         rtl = True if source_lang_english == 'Japanese' else False
         self.main.blk_list = sort_blk_list(self.main.blk_list, rtl)
 
-        if load_rects and not self.main.webtoon_mode:
+        if load_rects:
             stack = self.main.undo_group.activeStack()
             if stack is not None:
                 command = ReplaceDetectedBlocksCommand(
@@ -265,8 +220,7 @@ class ManualWorkflowController:
                 stack.push(command)
                 return
 
-        if not self.main.webtoon_mode:
-            self.main.pipeline.block_detection._sync_current_page_blocks()
+        self.main.pipeline.block_detection._sync_current_page_blocks()
 
         if load_rects:
             blocks_to_load = blk_list
@@ -277,37 +231,34 @@ class ManualWorkflowController:
             if single_block:
                 rect = self.main.image_viewer.selected_rect
             else:
-                if self.main.webtoon_mode:
-                    first_block = get_first_visible_block(
-                        self.main.blk_list, self.main.image_viewer
-                    )
-                    if first_block is None:
-                        first_block = self.main.blk_list[0]
-                else:
-                    first_block = self.main.blk_list[0]
+                first_block = self.main.blk_list[0]
                 rect = self.main.rect_item_ctrl.find_corresponding_rect(first_block, 0.5)
             self.main.image_viewer.select_rectangle(rect)
         self.main.set_tool("box")
         self.main.on_manual_finished()
 
     def ocr(self, single_block: bool = False) -> None:
+        self.main.text_ctrl._commit_pending_text_command()
         if not validate_ocr(self.main):
             return
         selected_paths = self._selected_page_paths()
         if len(selected_paths) > 1 and not single_block:
             self.main.loading.setVisible(True)
             self.main.disable_hbutton_group()
-            context = self._prepare_multi_page_context(selected_paths)
+            self.main.image_ctrl.save_current_image_state()
             source_lang_fallback = to_canonical_language_name(
                 self.main.s_combo.currentText(),
                 self.main.lang_mapping,
             )
 
+            targets, states = self._capture_page_inputs(selected_paths)
+
             def ocr_selected_pages() -> dict[str, list[TextBlock]]:
                 ocr_handler = self.main.pipeline.ocr_handler
                 results: dict[str, list[TextBlock]] = {}
-                for file_path in selected_paths:
-                    state = self.main.image_states.get(file_path, {})
+                for file_path, state in states.items():
+                    if not page_target_is_current(self.main, targets[file_path]):
+                        continue
                     blk_list = state.get("blk_list", [])
                     if not blk_list:
                         continue
@@ -321,18 +272,18 @@ class ManualWorkflowController:
 
             def on_ocr_ready(results: dict[str, list[TextBlock]]) -> None:
                 current_file = self._current_file_path()
+                accepted = False
                 for file_path, blk_list in (results or {}).items():
-                    state = self.main.image_states.get(file_path)
-                    if state is None:
-                        continue
-                    state["blk_list"] = blk_list
-                    if file_path == current_file:
-                        self._set_current_blocks_from_page_state(
-                            blk_list,
-                            current_page_unloaded=context["current_page_unloaded"] and current_file == context["current_file"],
-                        )
+                    with PROJECT_STATE_LOCK:
+                        if not page_target_is_current(self.main, targets.get(file_path)):
+                            continue
+                        state = self.main.image_states[file_path]
+                        accepted = True
+                        state["blk_list"] = blk_list
+                        if file_path == current_file:
+                            self._set_current_blocks_from_page_state(blk_list)
 
-                if results:
+                if accepted:
                     self.main.mark_project_dirty()
 
             self.main.run_threaded(
@@ -343,23 +294,48 @@ class ManualWorkflowController:
             )
             return
 
+        viewer = self.main.image_viewer
+        if not (viewer.hasPhoto() and viewer.rectangles):
+            return
+        self.main.image_ctrl.save_current_image_state()
+        path = self._current_file_path()
+        targets, states = self._capture_page_inputs([path])
+        if path not in states:
+            return
+        origin = capture_page_target(self.main, path)
+        blocks = states[path]['blk_list']
+        pending = blocks
+        if single_block:
+            selected = self.main.pipeline.get_selected_block()
+            if selected is None or selected not in self.main.blk_list:
+                return
+            pending = [blocks[self.main.blk_list.index(selected)]]
+        image = viewer.get_image_array(include_patches=False)
+        source_lang = to_canonical_language_name(self.main.s_combo.currentText(), self.main.lang_mapping)
         self.main.loading.setVisible(True)
         self.main.disable_hbutton_group()
 
-        if self.main.webtoon_mode:
-            self.main.run_threaded(
-                lambda: self.main.pipeline.OCR_webtoon_visible_area(single_block),
-                None,
-                self.main.default_error_handler,
-                lambda: self.finish_ocr_translate(single_block),
-            )
-        else:
-            self.main.run_threaded(
-                lambda: self.main.pipeline.OCR_image(single_block),
-                None,
-                self.main.default_error_handler,
-                lambda: self.finish_ocr_translate(single_block),
-            )
+        def recognize_page():
+            with self.main.pipeline.model_operation():
+                self.main.pipeline.ocr_handler.recognize_missing(image, pending, source_lang, context_blocks=blocks)
+            return blocks
+
+        def publish_ocr(result):
+            with PROJECT_STATE_LOCK:
+                if not page_target_is_current(self.main, targets[path]):
+                    return
+                self.main.image_states[path]['blk_list'] = result
+                if self._current_file_path() == path:
+                    self._set_current_blocks_from_page_state(result)
+                self.main.mark_project_dirty()
+
+        def finished():
+            if self._current_file_path() == path and page_target_is_current(self.main, origin):
+                self.finish_ocr_translate(single_block)
+            else:
+                self.main.on_manual_finished()
+
+        self.main.run_threaded(recognize_page, publish_ocr, self.main.default_error_handler, finished)
 
     def translate_image(
         self,
@@ -370,6 +346,7 @@ class ManualWorkflowController:
     ) -> None:
         if self.main.loading.isVisible() or getattr(self.main, "_retranslation_active", False) is True:
             return
+        self.main.text_ctrl._commit_pending_text_command()
         selected_paths = list(page_paths) if page_paths is not None else self._selected_page_paths()
         if current_page_only:
             current_file = self._current_file_path()
@@ -385,7 +362,7 @@ class ManualWorkflowController:
             if translations_before:
                 changes = [
                     (block, old_translation, getattr(block, "translation", ""))
-                    for block, old_translation in translations_before
+                    for (_, old_translation), block in zip(translations_before, self.main.blk_list)
                     if old_translation != getattr(block, "translation", "")
                 ]
                 stack = self.main.undo_group.activeStack()
@@ -398,7 +375,7 @@ class ManualWorkflowController:
                     selected_rect.mapRectToScene(selected_rect.rect())
                 )
         if multi_page:
-            context = self._prepare_multi_page_context(selected_paths)
+            self.main.image_ctrl.save_current_image_state()
             has_any_text = False
             for file_path in selected_paths:
                 blk_list = self.main.image_states.get(file_path, {}).get("blk_list", [])
@@ -438,8 +415,6 @@ class ManualWorkflowController:
             )
             settings_page = self.main.settings_page
             render_settings = self.main.render_settings()
-            translator_key = settings_page.get_tool_selection("translator")
-            upper_case = settings_page.ui.uppercase_checkbox.isChecked()
             self.main.retranslate_page_button.setEnabled(False)
             memory_message = (
                 "Story memory will update after each group of four source pages."
@@ -452,6 +427,8 @@ class ManualWorkflowController:
             page_changes = {}
             ordered_paths = [path for path in self.main.image_files if path in selected_paths
                              and is_there_text(self.main.image_states.get(path, {}).get("blk_list", []))]
+            targets, states = self._capture_page_inputs(ordered_paths)
+            origins = {path: capture_page_target(self.main, path) for path in states}
             failed = False
             skipped = len(selected_paths) - len(ordered_paths)
             total = len(ordered_paths)
@@ -462,13 +439,14 @@ class ManualWorkflowController:
             progress("Retranslating: {completed}/{total} pages", completed=0, total=total)
 
             def translate_selected_pages() -> dict[str, list[TextBlock]]:
-                cache_manager = self.main.pipeline.cache_manager
                 last_translator = None
                 last_path = None
                 for file_path in ordered_paths:
                     if self.main.current_worker and self.main.current_worker.is_cancelled:
                         break
-                    state = self.main.image_states.get(file_path, {})
+                    if not page_target_is_current(self.main, targets.get(file_path)):
+                        continue
+                    state = states[file_path]
                     blk_list = state.get("blk_list", [])
                     before = RetranslatePageCommand.snapshot(state) if force_retranslate else None
                     old_translations = [getattr(block, "translation", "") for block in blk_list]
@@ -486,40 +464,25 @@ class ManualWorkflowController:
                     request_context = build_request_context(
                         self.main, file_path, blk_list, is_llm=translator.is_llm_engine
                     )
-                    model_key = (
-                        settings_page.get_ollama_settings().get("model", "")
-                        if translator_key == "Ollama"
-                        else ""
-                    )
-                    cache_key = cache_manager._get_translation_cache_key(
-                        image,
-                        source_lang,
-                        target_lang,
-                        translator_key,
-                        request_context,
-                        model_key,
-                    )
-                    if (
-                        not force_retranslate
-                        and cache_manager._can_serve_all_blocks_from_translation_cache(
-                            cache_key, blk_list
-                        )
-                    ):
-                        cache_manager._apply_cached_translations_to_blocks(cache_key, blk_list)
-                    else:
-                        try:
-                            translator.translate(blk_list, image, request_context)
-                        except Exception as error:
-                            message = self.main.tr("Translation failed on page {page}/{pages} ({name}): {error}").format(
-                                page=self.main.image_files.index(file_path) + 1, pages=len(self.main.image_files),
-                                name=Path(file_path).name, error=error)
-                            raise RuntimeError(message) from error
-                        cache_manager._cache_translation_results(cache_key, blk_list)
-                    set_upper_case(blk_list, upper_case)
-                    results[file_path] = blk_list
+                    try:
+                        translator.translate(blk_list, image, request_context, force_retranslate=force_retranslate)
+                    except Exception as error:
+                        message = self.main.tr("Translation failed on page {page}/{pages} ({name}): {error}").format(
+                            page=self.main.image_files.index(file_path) + 1, pages=len(self.main.image_files),
+                            name=Path(file_path).name, error=error)
+                        raise RuntimeError(message) from error
                     self._update_saved_translation_layout(state, blk_list, old_translations, render_settings)
-                    if before is not None:
-                        page_changes[file_path] = (before, RetranslatePageCommand.snapshot(state))
+                    with PROJECT_STATE_LOCK:
+                        if not page_target_is_current(self.main, targets[file_path]):
+                            continue
+                        saved = self.main.image_states[file_path]
+                        saved["blk_list"] = blk_list
+                        saved["viewer_state"] = state["viewer_state"]
+                        if self._current_file_path() == file_path:
+                            self._set_current_blocks_from_page_state(blk_list)
+                        results[file_path] = blk_list
+                        if before is not None:
+                            page_changes[file_path] = (before, RetranslatePageCommand.snapshot(saved))
                     self.main.render_state_ready.emit(file_path)
                     last_translator, last_path = translator, file_path
                     progress("Translated {completed}/{total} pages; checking story memory...", completed=len(results), total=total)
@@ -529,26 +492,17 @@ class ManualWorkflowController:
                 return results
 
             def on_translation_ready(results: dict[str, list[TextBlock]]) -> None:
-                current_file = self._current_file_path()
-                for file_path, blk_list in (results or {}).items():
-                    state = self.main.image_states.get(file_path)
-                    if state is None:
-                        continue
-                    state["blk_list"] = blk_list
-                    if file_path == current_file:
-                        self._set_current_blocks_from_page_state(
-                            blk_list,
-                            current_page_unloaded=context["current_page_unloaded"] and current_file == context["current_file"],
-                        )
-
-                if results:
-                    self.main.batch_report_ctrl.resolve_translated_pages(list(results))
+                valid = [path for path in results if page_target_is_current(self.main, origins.get(path))]
+                if valid:
+                    self.main.batch_report_ctrl.resolve_translated_pages(valid)
                     self.main.mark_project_dirty()
 
             def finish_selected_pages() -> None:
                 # Keep completed pages visible and saveable even if a later request fails or is cancelled.
                 on_translation_ready(results)
                 for path, (before, after) in page_changes.items():
+                    if not page_target_is_current(self.main, origins[path]):
+                        continue
                     stack = self.main.undo_stacks.get(path)
                     if stack is not None:
                         stack.push(RetranslatePageCommand(self.main, path, before, after))
@@ -566,7 +520,7 @@ class ManualWorkflowController:
                     progress("Retranslation stopped after an error: {completed}/{total} pages completed", completed=len(results), total=total)
                 else:
                     progress("Retranslation complete: {completed}/{total} pages ({skipped} without source text skipped)", completed=len(results), total=total, skipped=skipped)
-                finish_translation()
+                self.main.on_manual_finished()
 
             def translation_failed(error):
                 nonlocal failed
@@ -588,28 +542,78 @@ class ManualWorkflowController:
             self.main, target_lang
         ):
             return
+        self.main.text_ctrl._commit_pending_text_command()
+        self.main.image_ctrl.save_current_image_state()
+        path = self._current_file_path()
+        targets, states = self._capture_page_inputs([path])
+        if path not in states:
+            return
+        origin = capture_page_target(self.main, path)
+        blocks = states[path]['blk_list']
+        handler = self.main.pipeline.translation_handler
+        config = handler._get_translation_config()
+        image = self.main.image_viewer.get_image_array()
+        is_llm = any(name in config.translator_key for name in ('GPT', 'Claude', 'Gemini', 'Deepseek', 'Custom', 'Ollama'))
+        context = handler.service.build_continuity_context(
+            current_path=path, session_or_pages=self.main, config=config, blocks=blocks, is_llm=is_llm)
+        selected_index = None
+        if single_block:
+            selected = self.main.curr_tblock if force_retranslate and self.main.curr_tblock is not None else self.main.pipeline.get_selected_block()
+            if selected is None or selected not in self.main.blk_list:
+                return
+            selected_index = self.main.blk_list.index(selected)
+        request = TranslationRequest(blocks=blocks, image=image, page_path=path,
+            extra_context=context, single_block_index=selected_index, force_retranslate=force_retranslate)
+        cancelled = translation_cancelled(self.main)
+        published = False
         self.main.loading.setVisible(True)
         self.main.retranslate_page_button.setEnabled(False)
         self.main.disable_hbutton_group()
 
-        if self.main.webtoon_mode:
-            self.main.run_threaded(
-                lambda: self.main.pipeline.translate_webtoon_visible_area(
-                    single_block, force_retranslate
-                ),
-                None,
-                self.main.default_error_handler,
-                finish_translation,
-            )
-        else:
-            self.main.run_threaded(
-                lambda: self.main.pipeline.translate_image(
-                    single_block, force_retranslate
-                ),
-                None,
-                self.main.default_error_handler,
-                finish_translation,
-            )
+        def translate_page():
+            with self.main.pipeline.model_operation():
+                result = handler.service.translate_blocks(request, config, cancelled)
+                if not result.success:
+                    raise InterruptedError(result.error)
+                return result.blocks
+
+        def publish_translation(result):
+            nonlocal published
+            with PROJECT_STATE_LOCK:
+                if not page_target_is_current(self.main, targets[path]):
+                    return
+                self.main.image_states[path]['blk_list'] = result
+                if self._current_file_path() == path:
+                    self._set_current_blocks_from_page_state(result)
+                else:
+                    old = [block.translation for block in states[path]['blk_list']]
+                    self._update_saved_translation_layout(self.main.image_states[path], result, old)
+                published = True
+                self.main.mark_project_dirty()
+
+        def story_checkpoint():
+            if not page_target_is_current(self.main, origin) or cancelled():
+                return
+            from modules.translation.factory import TranslationFactory
+            engine = TranslationFactory.create_engine(config, config.source_lang, config.target_lang, config.translator_key)
+            update_story_memory(self.main, SimpleNamespace(is_llm_engine=is_llm, engine=engine),
+                                path, blocks, config=config)
+
+        def finish_visible():
+            if self._current_file_path() == path and page_target_is_current(self.main, origin):
+                finish_translation()
+            else:
+                self.main.on_manual_finished()
+
+        def finished():
+            if not published:
+                self.main.on_manual_finished()
+            elif not single_block and is_llm and config.auto_story_memory_enabled:
+                self.main.run_threaded(story_checkpoint, None, self.main.default_error_handler, finish_visible)
+            else:
+                finish_visible()
+
+        self.main.run_threaded(translate_page, publish_translation, self.main.default_error_handler, finished)
 
     def _update_saved_translation_layout(self, state, blocks, old_translations, render_settings=None):
         """Replace the saved text objects too, so navigating to a page shows its new translation."""
@@ -651,6 +655,9 @@ class ManualWorkflowController:
             _, _, width, height = block.xywh
             width = props.width or width
             height = max(height, props.height or 0) if new_page else props.height or height
+            if props.layout_target_size is not None:
+                width, height = props.layout_target_size
+            props.layout_target_size = (width, height)
             wrapped, size, rw, rh = pyside_word_wrap(
                 block.translation, props.font_family, width, height,
                 props.line_spacing, props.outline_width, props.bold, props.italic, props.underline,
@@ -664,19 +671,26 @@ class ManualWorkflowController:
             item.update(props.to_dict())
 
     def _get_visible_text_items(self) -> list[TextBlockItem]:
-        if not self.main.webtoon_mode:
-            return self.main.image_viewer.text_items
-        return get_visible_text_items(
-            self.main.image_viewer.text_items, self.main.image_viewer.webtoon_manager
-        )
+        return self.main.image_viewer.text_items
 
     def update_translated_text_items(self, single_blk: bool, *, restoring: bool = False) -> None:
+        path = self._current_file_path()
+        page_origin = capture_page_target(self.main, path)
+
         def set_new_text(
             text_item: TextBlockItem, 
             wrap_result: tuple,
             width: float,
             height: float,
+            expected_text: str,
         ) -> None:
+            if self._current_file_path() != path or not page_target_is_current(self.main, page_origin):
+                return
+            if text_item not in self.main.image_viewer.text_items:
+                return
+            block = self.main.text_ctrl._find_text_block_for_item(text_item)
+            if block is None or block.translation != expected_text:
+                return
             wrapped, _, rendered_width, rendered_height = wrap_result
             origin = text_item.transformOriginPoint()
             controller = self.main.text_ctrl
@@ -690,12 +704,14 @@ class ManualWorkflowController:
             controller._last_item_html[text_item] = text_item.toHtml()
             controller._refresh_correction_action()
             text_item.setTextWidth(width)
+            text_item.layout_target_size = (width, height)
             # Vertical layout changes its rotation origin when the document grows.
             text_item.setTransformOriginPoint(origin)
             text_item.set_layout_overflow(
                 rendered_width + 2 * text_item.outline_width > width
                 or rendered_height + 2 * text_item.outline_width > height
             )
+            text_item.refresh_layout_overflow()
 
         text_items_to_process = self._get_visible_text_items()
         if not text_items_to_process:
@@ -708,6 +724,9 @@ class ManualWorkflowController:
         trg_lng_cd = get_language_code(target_lang_en)
 
         def on_format_finished() -> None:
+            if self._current_file_path() != path or not page_target_is_current(self.main, page_origin):
+                self.main.on_manual_finished()
+                return
             self._resolve_current_page_if_translated()
             for text_item in text_items_to_process:
                 text_item.handleDeselection()
@@ -717,6 +736,8 @@ class ManualWorkflowController:
 
                 bounds = text_item.boundingRect()
                 width, height = bounds.width(), bounds.height()
+                if text_item.layout_target_size is not None:
+                    width, height = text_item.layout_target_size
                 wrap_args = (
                     blk.translation,
                     text_item.font_family,
@@ -738,12 +759,12 @@ class ManualWorkflowController:
                 )
 
                 if restoring:
-                    set_new_text(text_item, pyside_word_wrap(*wrap_args), width, height)
+                    set_new_text(text_item, pyside_word_wrap(*wrap_args), width, height, blk.translation)
                 else:
                     self.main.run_threaded(
                         pyside_word_wrap,
-                        lambda wrap_res, ti=text_item, w=width, h=height: set_new_text(
-                            ti, wrap_res, w, h
+                        lambda wrap_res, ti=text_item, w=width, h=height, expected=blk.translation: set_new_text(
+                            ti, wrap_res, w, h, expected
                         ),
                         self.main.default_error_handler,
                         None,
@@ -756,12 +777,8 @@ class ManualWorkflowController:
         if restoring:
             on_format_finished()
         else:
-            self.main.run_threaded(
-                lambda: set_upper_case(self.main.blk_list, upper),
-                None,
-                self.main.default_error_handler,
-                on_format_finished,
-            )
+            set_upper_case(self.main.blk_list, upper)
+            on_format_finished()
 
     def _resolve_current_page_if_translated(self) -> None:
         """Remove a fully translated manual page from the batch report."""
@@ -774,6 +791,7 @@ class ManualWorkflowController:
             self.main.batch_report_ctrl.resolve_translated_pages([file_path])
 
     def inpaint_and_set(self) -> None:
+        self.main.text_ctrl._commit_pending_text_command()
         if not self.main.image_viewer.hasPhoto():
             return
 
@@ -783,14 +801,16 @@ class ManualWorkflowController:
             self.main.loading.setVisible(True)
             self.main.disable_hbutton_group()
             self.main.clean_mask_button.setEnabled(False)
-            context = self._prepare_multi_page_context(selected_paths)
+            self.main.image_ctrl.save_current_image_state()
+            captured_file = self._current_file_path()
+            targets, states = self._capture_page_inputs(selected_paths)
 
             def inpaint_selected_pages() -> dict[str, list[dict]]:
                 results: dict[str, list[dict]] = {}
-                path_to_index = {p: i for i, p in enumerate(self.main.image_files)}
 
-                for file_path in selected_paths:
-                    state = self.main.image_states.get(file_path, {})
+                for file_path, state in states.items():
+                    if not page_target_is_current(self.main, targets[file_path]):
+                        continue
                     strokes = state.get("brush_strokes", [])
                     if not strokes:
                         continue
@@ -805,28 +825,20 @@ class ManualWorkflowController:
                         blk_list=blk_list,
                     )
 
-                    if self.main.webtoon_mode and patches:
-                        page_idx = path_to_index.get(file_path)
-                        if page_idx is not None:
-                            for patch in patches:
-                                x, y, _w, _h = patch['bbox']
-                                scene_pos = self.main.image_viewer.page_to_scene_coordinates(
-                                    page_idx,
-                                    QtCore.QPointF(x, y),
-                                )
-                                if scene_pos is not None:
-                                    patch['scene_pos'] = [scene_pos.x(), scene_pos.y()]
-                                    patch['page_index'] = page_idx
 
                     results[file_path] = patches
 
                 return results
 
             def on_selected_inpaint_ready(results: dict[str, list[dict]]) -> None:
-                current_file = context["current_file"]
+                current_file = self._current_file_path()
                 processed_any = False
+                admitted = set()
 
                 for file_path, patches in (results or {}).items():
+                    if not page_target_is_current(self.main, targets.get(file_path)):
+                        continue
+                    admitted.add(file_path)
                     stack = self.main.undo_stacks.get(file_path)
                     if stack is not None:
                         stack.beginMacro("inpaint")
@@ -842,11 +854,9 @@ class ManualWorkflowController:
                         state['brush_strokes'] = []
                     processed_any = True
 
-                if not self.main.webtoon_mode and current_file in (results or {}):
+                if current_file in admitted:
                     self.main.image_viewer.clear_brush_strokes(page_switch=True)
 
-                if self.main.webtoon_mode and context["current_page_unloaded"]:
-                    self._reload_current_webtoon_page()
 
                 if processed_any:
                     self.main.mark_project_dirty()
@@ -861,26 +871,46 @@ class ManualWorkflowController:
 
         if self.main.image_viewer.has_drawn_elements():
             self.main.text_ctrl.clear_text_edits()
+            self.main.image_ctrl.save_current_image_state()
+            path = self._current_file_path()
+            target = capture_page_target(self.main, path, content=True)
+            image = self.main.image_viewer.get_image_array()
+            mask = self.main.image_viewer.get_mask_for_inpainting()
+            blocks = [block.deep_copy() for block in self.main.blk_list]
+            config = get_config(self.main.settings_page)
             self.main.loading.setVisible(True)
             self.main.disable_hbutton_group()
             self.main.clean_mask_button.setEnabled(False)
-            self.main.undo_group.activeStack().beginMacro("inpaint")
-            self.main.run_threaded(
-                self.main.pipeline.inpaint,
-            self.main.pipeline.inpaint_complete,
-                self.main.default_error_handler,
-                self.main.on_manual_finished,
-            )
+
+            def clean_page():
+                with self.main.pipeline.model_operation():
+                    cleaned = self.main.pipeline.inpainting.inpaint_image(image, mask, config, blk_list=blocks)
+                    return self.main.pipeline.get_inpainted_patches(mask, cleaned)
+
+            def publish_clean(patches):
+                if not page_target_is_current(self.main, target):
+                    return
+                stack = self.main.undo_stacks.get(path)
+                if stack is not None:
+                    stack.beginMacro("inpaint")
+                try:
+                    self.main.image_ctrl.on_inpaint_patches_processed(patches, path)
+                    self.main.image_states[path]['brush_strokes'] = []
+                    if self._current_file_path() == path:
+                        self.main.image_viewer.clear_brush_strokes()
+                finally:
+                    if stack is not None:
+                        stack.endMacro()
+
+            self.main.run_threaded(clean_page, publish_clean,
+                                   self.main.default_error_handler, self.main.on_manual_finished)
 
     def blk_detect_segment(
         self, 
-        result: tuple[list[TextBlock], bool] | tuple[list[TextBlock], bool, Any]
+        result: tuple[list[TextBlock], bool]
     ) -> None:
         
-        if len(result) == 3:
-            blk_list, load_rects, _ = result
-        else:
-            blk_list, load_rects = result
+        blk_list, load_rects = result
         self.main.blk_list = blk_list
         self.main.undo_group.activeStack().beginMacro("draw_segmentation_boxes")
         image = self.main.image_viewer.get_image_array()
@@ -891,6 +921,7 @@ class ManualWorkflowController:
         self.main.undo_group.activeStack().endMacro()
 
     def load_segmentation_points(self) -> None:
+        self.main.text_ctrl._commit_pending_text_command()
         if self.main.image_viewer.hasPhoto():
             self.main.text_ctrl.clear_text_edits()
             self.main.set_tool("brush")
@@ -902,13 +933,15 @@ class ManualWorkflowController:
 
             selected_paths = self._selected_page_paths()
             if len(selected_paths) > 1:
-                self.main.undo_group.activeStack().beginMacro("draw_segmentation_boxes")
-                context = self._prepare_multi_page_context(selected_paths)
+                self.main.image_ctrl.save_current_image_state()
+                captured_file = self._current_file_path()
+                targets, states = self._capture_page_inputs(selected_paths)
 
                 def compute_selected_bboxes() -> dict[str, tuple[list[TextBlock], list[dict]]]:
                     results = {}
-                    for file_path in selected_paths:
-                        state = self.main.image_states.get(file_path, {})
+                    for file_path, state in states.items():
+                        if not page_target_is_current(self.main, targets[file_path]):
+                            continue
                         blk_list = state.get("blk_list", [])
                         if not blk_list:
                             continue
@@ -920,8 +953,12 @@ class ManualWorkflowController:
                     return results
 
                 def on_selected_bboxes_ready(results: dict[str, tuple[list[TextBlock], list[dict]]]) -> None:
-                    current_file = context["current_file"]
+                    current_file = self._current_file_path()
+                    admitted = set()
                     for file_path, (blk_list, strokes) in (results or {}).items():
+                        if not page_target_is_current(self.main, targets.get(file_path)):
+                            continue
+                        admitted.add(file_path)
                         state = self.main.image_states.get(file_path)
                         if state is None:
                             continue
@@ -930,28 +967,21 @@ class ManualWorkflowController:
                         viewer_state["rectangles"] = []
                         state["brush_strokes"] = strokes
                         if file_path == current_file:
-                            self._set_current_blocks_from_page_state(
-                                blk_list,
-                                current_page_unloaded=context["current_page_unloaded"],
-                            )
+                            self._set_current_blocks_from_page_state(blk_list)
 
-                    if (
-                        not self.main.webtoon_mode
-                        and current_file is not None
-                        and current_file in (results or {})
-                    ):
-                        for stroke in results[current_file][1]:
-                            self.main.image_viewer.draw_segmentation_lines(None, stroke=stroke)
+                    if current_file in admitted:
+                        stack = self.main.undo_stacks[current_file]
+                        stack.beginMacro("draw_segmentation_boxes")
+                        try:
+                            for stroke in results[current_file][1]:
+                                self.main.image_viewer.draw_segmentation_lines(None, stroke=stroke)
+                        finally:
+                            stack.endMacro()
 
-                    if results:
+                    if admitted:
                         self.main.mark_project_dirty()
-                    self.main.undo_group.activeStack().endMacro()
 
                 def on_selected_bboxes_error(error_tuple: tuple) -> None:
-                    try:
-                        self.main.undo_group.activeStack().endMacro()
-                    except Exception:
-                        pass
                     self.main.default_error_handler(error_tuple)
 
                 self.main.run_threaded(
@@ -962,54 +992,47 @@ class ManualWorkflowController:
                 )
                 return
 
+            self.main.image_ctrl.save_current_image_state()
+            path = self._current_file_path()
+            target = capture_page_target(self.main, path, content=True)
+            image = self.main.image_viewer.get_image_array()
+            stack = self.main.undo_stacks.get(path)
+
+            def publish_segmentation(results):
+                if self._current_file_path() != path or not page_target_is_current(self.main, target):
+                    return
+                if stack is not None:
+                    stack.beginMacro("draw_segmentation_boxes")
+                try:
+                    for block, stroke in results:
+                        if stroke is not None:
+                            self.main.image_viewer.draw_segmentation_lines(block.xyxy, stroke=stroke)
+                finally:
+                    if stack is not None:
+                        stack.endMacro()
+
             if self.main.blk_list:
-                self.main.undo_group.activeStack().beginMacro("draw_segmentation_boxes")
+                pending = self.main.text_ctrl.unrendered_blocks() or self.main.blk_list
+                blocks = [block.deep_copy() for block in pending]
 
-                if self.main.webtoon_mode:
-                    self.main.run_threaded(
-                        lambda: self.main.pipeline.segment_webtoon_visible_area(),
-                        self._on_segmentation_bboxes_ready,
-                        self.main.default_error_handler,
-                        self.main.on_manual_finished,
-                    )
-                else:
-                    pending_blocks = self.main.text_ctrl.unrendered_blocks()
-                    blocks_to_segment = pending_blocks or self.main.blk_list
-
-                    def compute_all_strokes() -> list[tuple[TextBlock, Any]]:
-                        image = self.main.image_viewer.get_image_array()
-                        results = []
-                        for blk in blocks_to_segment:
-                            stroke = self.main.image_viewer.drawing_manager.make_segmentation_stroke_data(blk, image)
-                            results.append((blk, stroke))
-                        return results
-
-                    self.main.run_threaded(
-                        compute_all_strokes,
-                        self._on_segmentation_bboxes_ready,
-                        self.main.default_error_handler,
-                        self.main.on_manual_finished,
-                    )
-
+                def compute_strokes():
+                    return [(block, self.main.image_viewer.drawing_manager.make_segmentation_stroke_data(block, image)) for block in blocks]
             else:
-                self.main.run_threaded(
-                    self.main.pipeline.detect_blocks,
-                    self.blk_detect_segment,
-                    self.main.default_error_handler,
-                    self.main.on_manual_finished,
-                )
+                source_lang = to_canonical_language_name(self.main.s_combo.currentText(), self.main.lang_mapping)
+
+                def compute_strokes():
+                    with self.main.pipeline.model_operation():
+                        blocks = self.main.pipeline.engine.detect_blocks_pure(image, source_lang=source_lang)
+                    return [(block, self.main.image_viewer.drawing_manager.make_segmentation_stroke_data(block, image)) for block in blocks]
+
+            self.main.run_threaded(compute_strokes, publish_segmentation,
+                                   self.main.default_error_handler, self.main.on_manual_finished)
 
     def _on_segmentation_bboxes_ready(
         self, 
         results: Sequence[tuple[TextBlock, Any] | TextBlock]
     ) -> None:
-        if self.main.webtoon_mode:
-            for blk in results:
-                if blk.xyxy is not None:
-                    stroke = self.main.image_viewer.drawing_manager.make_segmentation_stroke_data(blk)
-                    self.main.image_viewer.draw_segmentation_lines(blk.xyxy, stroke=stroke)
-        else:
-            for blk, stroke in results:
-                if stroke is not None:
-                    self.main.image_viewer.draw_segmentation_lines(blk.xyxy, stroke=stroke)
+        for blk, stroke in results:
+            if stroke is not None:
+                self.main.image_viewer.draw_segmentation_lines(blk.xyxy, stroke=stroke)
         self.main.undo_group.activeStack().endMacro()

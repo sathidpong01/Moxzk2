@@ -1,5 +1,3 @@
-from types import SimpleNamespace
-
 import numpy as np
 import pytest
 from PySide6 import QtCore, QtGui, QtWidgets
@@ -8,7 +6,6 @@ from app.controllers.search_replace import SearchReplaceController, _make_previe
 from app.ui.canvas.image_viewer import ImageViewer
 from app.ui.canvas.text.text_item_properties import TextItemProperties
 from app.ui.canvas.save_renderer import ImageSaveRenderer
-from app.ui.canvas.webtoons.scene_items.text_item_manager import TextItemManager
 from tests.test_search_replace_navigation import search_window
 
 
@@ -26,7 +23,7 @@ def highlighted_window(search_window):
             item.setHtml(html)
         else:
             item.set_plain_text(text)
-    main.text_ctrl = SimpleNamespace(apply_text_from_command=apply_text)
+    main.text_ctrl.apply_text_from_command = apply_text
     main.blk_list[0].translation = "😀 ฉัน / ฉัน"
     for index, block in enumerate(main.blk_list):
         item = main.image_viewer.add_text_item(TextItemProperties(
@@ -133,21 +130,14 @@ def test_search_paints_matches_in_unselected_boxes(highlighted_window):
     assert np.any(yellow[250:300])
 
 
-@pytest.mark.parametrize("webtoon", [False, True])
-def test_newly_loaded_text_gets_all_highlights_and_edits_refresh_them(highlighted_window, webtoon):
+def test_newly_loaded_text_gets_all_highlights_and_edits_refresh_them(highlighted_window):
     main, controller = highlighted_window
-    main.webtoon_mode = webtoon
     main.search_panel.find_input.setText("เค้า")
     controller.search(jump_to_first=False)
     state = {"rectangles": [], "text_items_state": [TextItemProperties(
         text="เค้า / เค้า", font_family="Tahoma", font_size=18, width=250,
         text_color=QtGui.QColor("black"), position=(10, 300)).to_dict()]}
-    if webtoon:
-        converter = SimpleNamespace(page_local_to_scene_position=lambda pos, page: pos)
-        manager = TextItemManager(main.image_viewer, None, converter, None)
-        manager.load_text_items({"viewer_state": state}, 0)
-    else:
-        main.image_viewer.load_state(state)
+    main.image_viewer.load_state(state)
     item = main.image_viewer.text_items[-1]
     assert item._search_highlights == [(0, 4), (7, 11)]
     item.set_plain_text("ผม / เค้า")
@@ -177,10 +167,8 @@ def test_canvas_highlight_is_visible_but_never_saved_or_exported(highlighted_win
     state = main.image_viewer.save_state()
     assert item.toHtml() == html
     assert "search_highlights" not in state["text_items_state"][0]
-    with main.image_viewer.hide_editor_overlays():
-        assert item._search_highlights == []
-        clean = render_scene(main.image_viewer)
-        assert not np.any(np.all(clean[:, :, :3] == [102, 209, 255], axis=2))
+    clean = main.image_viewer.get_image_array(paint_all=True)
+    assert not np.any(np.all(clean == [255, 209, 102], axis=2))
     assert item._search_highlights == spans
     renderer = ImageSaveRenderer(np.full((400, 400, 3), 255, dtype=np.uint8))
     renderer.add_state_to_image(state)

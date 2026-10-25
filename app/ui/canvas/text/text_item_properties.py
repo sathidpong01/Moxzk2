@@ -36,6 +36,7 @@ class TextItemProperties:
     height: Optional[float] = None
     vertical: bool = False
     layout_overflow: bool = False
+    layout_target_size: Optional[tuple] = None
     
     # Advanced properties
     selection_outlines: list = field(default_factory=list)
@@ -107,6 +108,11 @@ class TextItemProperties:
         props.height = data.get('height')
         props.vertical = data.get('vertical', False)
         props.layout_overflow = bool(data.get('layout_overflow', False))
+        target = data.get('layout_target_size')
+        if isinstance(target, (tuple, list)) and len(target) == 2:
+            import math
+            if all(isinstance(value, (int, float)) and math.isfinite(value) and value > 0 for value in target):
+                props.layout_target_size = tuple(target)
         
         # Advanced
         props.selection_outlines = data.get('selection_outlines', [])
@@ -150,6 +156,7 @@ class TextItemProperties:
         props.height = item.boundingRect().height()
         props.vertical = getattr(item, 'vertical', False)
         props.layout_overflow = bool(getattr(item, 'layout_overflow', False))
+        props.layout_target_size = getattr(item, 'layout_target_size', None)
         
         # Advanced properties
         props.selection_outlines = getattr(item, 'selection_outlines', []).copy()
@@ -184,6 +191,7 @@ class TextItemProperties:
             'height': self.height,
             'vertical': self.vertical,
             'layout_overflow': self.layout_overflow,
+            'layout_target_size': self.layout_target_size,
             'selection_outlines': self.selection_outlines,
         }
 

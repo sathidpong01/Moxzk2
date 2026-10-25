@@ -261,6 +261,7 @@ class CacheManager:
                             'source_text': source_text,
                             'translation': translation,
                             'emotion': getattr(processed_blk, 'emotion', 'normal'),
+                            'story_generated_translation': getattr(processed_blk, 'story_generated_translation', None),
                         }
             else:
                 # Standard case: use the same blocks for both ID and translation
@@ -274,6 +275,7 @@ class CacheManager:
                             'source_text': source_text,
                             'translation': translation,
                             'emotion': getattr(blk, 'emotion', 'normal'),
+                            'story_generated_translation': getattr(blk, 'story_generated_translation', None),
                         }
             # Do not create a translation cache entry if no translations were present
             if block_results:
@@ -302,6 +304,7 @@ class CacheManager:
             'source_text': source_text,
             'translation': translation,
             'emotion': getattr(block, 'emotion', 'normal'),
+            'story_generated_translation': getattr(block, 'story_generated_translation', None),
         }
         logger.debug(f"Updated translation cache for block ID {block_id}")
 
@@ -381,3 +384,4 @@ class CacheManager:
                 matched_id, result = self._find_matching_translation_block_id(cache_key, block)
                 if matched_id is not None and isinstance(result, dict):
                     block.emotion = result.get('emotion', 'normal')
+                    block.story_generated_translation = result.get('story_generated_translation')

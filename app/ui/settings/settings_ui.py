@@ -1,5 +1,5 @@
-﻿import os
-import platform
+import os
+from app.catalog import ClientCatalog
 
 from PySide6 import QtWidgets
 from PySide6 import QtCore
@@ -15,7 +15,6 @@ from .credentials_page import CredentialsPage
 from .llms_page import LlmsPage
 from .text_rendering_page import TextRenderingPage
 from .project_page import ProjectPage
-from .export_page import ExportPage
 from .shortcuts_page import ShortcutsPage
 from .about_page import AboutPage
 from .utils import set_combo_box_width
@@ -57,9 +56,8 @@ class SettingsPageUI(QtWidgets.QWidget):
 
         self.inpainters = ['LaMa', 'AOT']
         self.detectors = ['RT-DETR-v2']
-        self.ocr_engines = [self.tr("Default")]
-        if platform.system() == "Windows":
-            self.ocr_engines.append(self.tr("Windows OneOCR (Experimental)"))
+        self.catalog = ClientCatalog().load()
+        self.ocr_engines = [self.tr(item["label"]) for item in self.catalog["ocr_models"]]
         self.inpaint_strategy = [self.tr('Resize'), self.tr('Original'), self.tr('Crop')]
         self.themes = [self.tr('Dark'), self.tr('Light')]
         self.alignment = [self.tr("Left"), self.tr("Center"), self.tr("Right")]
@@ -69,14 +67,8 @@ class SettingsPageUI(QtWidgets.QWidget):
             self.tr("Custom"), 
         ]
         
-        self.supported_translators = [
-            self.tr("Ollama"),
-            self.tr("Custom"),
-            self.tr("Gemini-3.8-Flash"),
-            self.tr("Gemini-3.5-Flash-Lite"),
-            self.tr("Gemini-3.1-Flash-Lite"),
-        ]
-        
+        self.supported_translators = [self.tr(item["label"]) for item in self.catalog["translators"]]
+
         self.languages = [
             'English',
             'ภาษาไทย',
@@ -149,43 +141,18 @@ class SettingsPageUI(QtWidgets.QWidget):
         self.reverse_mappings = {v: k for k, v in self.value_mappings.items()}
 
         self._init_ui()
+        for combo, items in ((self.translator_combo, self.catalog["translators"]),
+                             (self.ocr_combo, self.catalog["ocr_models"])):
+            for index, item in enumerate(items):
+                combo.setItemData(index, item["id"])
+        self._sync_gemini_test_model()
 
-    def apply_catalog(self, catalog: dict) -> None:
-        """Apply the capabilities bundled with this application."""
-        translators = [item for item in catalog["translators"] if isinstance(item, dict) and item.get("id")]
-        ocr_models = [item for item in catalog["ocr_models"] if isinstance(item, dict) and item.get("id")]
-        if translators:
-            self._replace_combo_items(self.translator_combo, translators, include_local=True)
-            self.supported_translators = [self._catalog_label(item, is_ocr=False) for item in translators] + [self.tr("Ollama"), self.tr("Custom")]
-            set_combo_box_width(self.translator_combo, self.supported_translators)
-            self._sync_gemini_test_model()
-        if ocr_models:
-            self._replace_combo_items(self.ocr_combo, ocr_models)
-            self.ocr_engines = [self._catalog_label(item, is_ocr=True) for item in ocr_models]
-            set_combo_box_width(self.ocr_combo, self.ocr_engines)
 
     def _sync_gemini_test_model(self):
         model = self.translator_combo.currentData() or self.value_mappings.get(self.translator_combo.currentText(), self.translator_combo.currentText())
         if model.startswith("Gemini-"):
             self.credentials_page.set_gemini_model(model)
 
-    def _catalog_label(self, item: dict, is_ocr: bool) -> str:
-        label = item.get("label", item["id"])
-        if item.get("id") == "Custom":
-            return label
-        return label
-    def _replace_combo_items(self, combo, items: list[dict], include_local: bool = False) -> None:
-        current_id = combo.currentData() or combo.currentText()
-        by_id = {item["id"]: item for item in items}
-        if include_local:
-            by_id["Ollama"] = {"id": "Ollama", "label": combo.tr("Ollama")}
-            by_id["Custom"] = {"id": "Custom", "label": combo.tr("Custom")}
-        combo.blockSignals(True)
-        combo.clear()
-        for item in by_id.values():
-            combo.addItem(self._catalog_label(item, is_ocr=combo is self.ocr_combo), item["id"])
-        combo.setCurrentIndex(combo.findData(current_id))
-        combo.blockSignals(False)
 
     def _init_ui(self):
         self.stacked_widget = CurrentPageStack()
@@ -218,7 +185,6 @@ class SettingsPageUI(QtWidgets.QWidget):
         self.llms_page = LlmsPage(parent=self)
         self.text_rendering_page = TextRenderingPage(parent=self)
         self.project_page = ProjectPage(parent=self)
-        self.export_page = ExportPage(parent=self)
         self.shortcuts_page = ShortcutsPage(parent=self)
         self.about_page = AboutPage(parent=self)
 
@@ -254,9 +220,6 @@ class SettingsPageUI(QtWidgets.QWidget):
         self.uppercase_checkbox = self.text_rendering_page.uppercase_checkbox
 
         # Export
-        self.raw_text_checkbox = self.export_page.raw_text_checkbox
-        self.translated_text_checkbox = self.export_page.translated_text_checkbox
-        self.inpainted_image_checkbox = self.export_page.inpainted_image_checkbox
         self.project_autosave_interval_spinbox = self.project_page.project_autosave_interval_spinbox
         self.project_autosave_folder_input = self.project_page.project_autosave_folder_input
 
@@ -266,19 +229,18 @@ class SettingsPageUI(QtWidgets.QWidget):
         self.stacked_widget.addWidget(self.llms_page)
         self.stacked_widget.addWidget(self.text_rendering_page)
         self.stacked_widget.addWidget(self.project_page)
-        self.stacked_widget.addWidget(self.export_page)
         self.stacked_widget.addWidget(self.shortcuts_page)
         self.stacked_widget.addWidget(self.credentials_page)
         self.stacked_widget.addWidget(self.about_page)
 
         self._page_titles = [
             self.tr("Personalization"), self.tr("Tools"), self.tr("LLMs"),
-            self.tr("Text Rendering"), self.tr("Project"), self.tr("Export"),
+            self.tr("Text Rendering"), self.tr("Project"),
             self.tr("Shortcuts"), self.tr("Advanced"), self.tr("About"),
         ]
         for page in (
             self.personalization_page, self.tools_page, self.llms_page,
-            self.text_rendering_page, self.project_page, self.export_page,
+            self.text_rendering_page, self.project_page,
             self.shortcuts_page, self.credentials_page, self.about_page,
         ):
             page.layout().setContentsMargins(0, 0, 0, 0)

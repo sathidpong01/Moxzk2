@@ -1,6 +1,6 @@
 # Working direction for Moxzk
 
-Rust migration is paused by the owner. Continue Python/PySide work unless explicitly asked to resume Rust. Read `docs/PYTHON_RETURN.md` when working on the restored Python fixes, save performance or archived migration assets.
+Develop the Python/PySide application. The owner ended the Rust migration and requested removal of its local artifacts. Read `docs/PYTHON_RETURN.md` for the restored Python fixes and save performance evidence.
 
 Moxzk is a personal comic translation tool. The owner's current workflow decides which features are useful. There is no fixed feature roadmap: the owner may add, change, or remove features as their needs change.
 

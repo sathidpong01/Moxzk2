@@ -9,7 +9,8 @@ from app.ui.commands.translation import RetranslateBlocksCommand
 from controller import Moxzk
 from pipeline.cache_manager import CacheManager
 from pipeline.translation_handler import TranslationHandler
-from modules.translation.config import TranslationResult
+from modules.translation.config import TranslationResult, TranslationConfig
+from modules.utils.textblock import TextBlock
 from app.controllers.manual_workflow import ManualWorkflowController
 
 
@@ -21,16 +22,27 @@ class RetranslationTests(unittest.TestCase):
         mapped = rect.mapRectToScene.return_value
         main = MagicMock()
         main.loading.isVisible.return_value = False
-        main.image_files = []
-        main.blk_list = [SimpleNamespace(text="Hello", translation="")]
+        main.image_files = ["page"]
+        main.curr_img_idx = 0
+        main._project_generation = 0
+        main._page_lifetimes = {}
+        main._page_undo_revisions = {}
+        main.image_history = {}
+        main.current_history_index = {}
+        main.image_patches = {}
+        main.blk_list = [TextBlock([0, 0, 20, 20], text="Hello", translation="")]
+        main.image_states = {"page": {"blk_list": main.blk_list}}
+        main.curr_tblock = None
+        main.pipeline.get_selected_block.return_value = main.blk_list[0]
+        main.pipeline.translation_handler._get_translation_config.return_value = TranslationConfig()
         main.t_combo.currentText.return_value = "Thai"
         main.lang_mapping = {"Thai": "Thai"}
-        main.webtoon_mode = False
         main.image_viewer.selected_rect = rect
-        main.pipeline.translate_image.side_effect = lambda *_args: setattr(
-            main.blk_list[0], "translation", "สวัสดี"
-        )
-        main.run_threaded.side_effect = lambda task, _ready, _error, finished: (task(), finished())
+        def translated(request, *args):
+            request.blocks[0].translation = "สวัสดี"
+            return TranslationResult(request.blocks)
+        main.pipeline.translation_handler.service.translate_blocks.side_effect = translated
+        main.run_threaded.side_effect = lambda task, ready, _error, finished: (ready(task()), finished())
         workflow = ManualWorkflowController(main)
         workflow._selected_page_paths = lambda: []
         workflow.update_translated_text_items = MagicMock()
@@ -86,7 +98,13 @@ class RetranslationTests(unittest.TestCase):
                 main.current_worker = None
                 main.image_files = ["first", "second", "blank"]
                 main.curr_img_idx = 2
-                main.image_states = {path: {"blk_list": [SimpleNamespace(text=path, translation="old")]} for path in main.image_files[:2]}
+                main.image_states = {path: {"blk_list": [TextBlock([0, 0, 20, 20], text=path, translation="old")]} for path in main.image_files[:2]}
+                main.image_history = {}
+                main.current_history_index = {}
+                main.image_patches = {}
+                main._page_lifetimes = {}
+                main._page_undo_revisions = {}
+                main._project_generation = 0
                 main.image_states["blank"] = {"blk_list": []}
                 main.blk_list = []
                 main.s_combo.currentText.return_value = "English"
@@ -101,10 +119,12 @@ class RetranslationTests(unittest.TestCase):
                 workflow._prepare_multi_page_context = MagicMock(return_value={"current_file": "blank", "current_page_unloaded": False})
                 workflow._load_page_image = MagicMock(return_value=np.zeros((2, 2, 3)))
                 workflow.update_translated_text_items = MagicMock()
+                workflow._update_saved_translation_layout = MagicMock()
                 visited = []
 
-                def translate(blocks, _image, _context, *, page_path=""):
-                    page_path = page_path or blocks[0].text
+                def translate(blocks, _image, _context, *, force_retranslate=False):
+                    self.assertTrue(force_retranslate)
+                    page_path = blocks[0].text
                     visited.append(page_path)
                     if fail_second and page_path == "second":
                         raise RuntimeError("API failed")
@@ -165,7 +185,7 @@ class RetranslationTests(unittest.TestCase):
         self.assertEqual(block.translation, "คำแปลใหม่")
 
     def test_force_single_block_bypasses_existing_translation_and_cache(self):
-        block = SimpleNamespace(text="原文", translation="คำแปลเดิม")
+        block = TextBlock(text_bbox=np.array([0, 0, 10, 10]), text="原文", translation="คำแปลเดิม")
         settings = SimpleNamespace(
             get_llm_settings=lambda: {"extra_context": "", "ollama": {"num_ctx": 8192}},
             get_tool_selection=lambda _kind: "Ollama",
@@ -187,24 +207,21 @@ class RetranslationTests(unittest.TestCase):
             curr_img_idx=-1,
             image_states={},
         )
-        cache = SimpleNamespace(
-            _get_translation_cache_key=lambda *args: tuple(args[1:]),
-            update_translation_cache_for_block=lambda *_args: None,
-        )
+        cache = CacheManager()
+        cache._get_cached_translation_for_block = MagicMock(side_effect=AssertionError("Forced translation must bypass cache"))
         pipeline = SimpleNamespace(get_selected_block=lambda: block)
 
-        class FakeTranslator:
-            def __init__(self, *_args):
-                pass
-
+        class FakeEngine:
+            is_llm_engine = True
             def translate(self, blocks, _image, _context):
                 blocks[0].translation = "คำแปลใหม่"
 
         handler = TranslationHandler(main, cache, pipeline)
-        with patch("pipeline.translation_handler.Translator", FakeTranslator):
+        with patch("modules.translation.factory.TranslationFactory.create_engine", return_value=FakeEngine()):
             handler.translate_image(single_block=True, force_retranslate=True)
 
         self.assertEqual(block.translation, "คำแปลใหม่")
+        cache._get_cached_translation_for_block.assert_not_called()
 
     def test_translation_uses_live_page_order_and_story_memory(self):
         from unittest.mock import MagicMock

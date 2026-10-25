@@ -1,5 +1,7 @@
 # Python return checkpoint — 21 October 2026
 
+Current direction, 25 October 2026: the owner ended the Rust migration, requested merging the Python work into `main`, and authorized removing local Rust artifacts. The archive and preservation notes below describe the historical checkpoint; consult [the cleanup record](research/RUST_CLEANUP_2026-10-25.md) for the current local inventory and retained project data. Python/PySide and `.mxpr` v2 remain active.
+
 The owner paused Rust migration and returned development to Python/PySide. This branch, `codex/python-return`, starts from `origin/main` (`1b5b2f8386dbb6ccce0d6dcfa3f089a79119748c`), not from the unfinished native app. It does not migrate the Python save format.
 
 ## Preserved Rust work and workspace cleanup
@@ -47,3 +49,9 @@ These are source-backed candidates for measurement, not measured Python bottlene
 The native auxiliary-table transaction improvement (224.22s to 4.62s in its six-case Rust roundtrip group) was measured on the Rust converter. **It is not a Python speedup**: Python already has its own transaction scopes. Do not copy the native workaround blindly.
 
 Keep Python v2 `.mxpr` as the active save format. Do not assume a native v3 save is editable in the legacy desktop app; use the original v1/v2 save or an independently verified copy. Owner Kiwi input remains immutable. A v3 reader/format migration, new inference providers, removing Webtoon, and broad save/pipeline refactoring are deferred until the owner requests them and there is a failing correctness test or measured bottleneck.
+
+Direction update, 24 October 2026: the owner requested a [combined page-only architecture plan](plans/PAGE_ONLY_ARCHITECTURE_PLAN_2026-10-24.md), including complete Webtoon removal because their workflow uses separate manga pages. They require no compatibility with old Webtoon projects. This supersedes the Webtoon deferral above; the plan also scopes the source-backed duplication findings for later focused changes. It does not resume Rust, migrate the save format, or mean implementation has started.
+
+Implementation update, 24 October 2026: the page-only plan is now implemented in source, including Webtoon removal and ZIP/current-page-only export. Shared translation and save policies remain inside the existing modules. See [the implementation results](research/PAGE_ONLY_ARCHITECTURE_RESULTS_2026-10-24.md) for actual validation and limits. Rust and the save format are unchanged.
+
+Implementation update, 25 October 2026: pending text commits, origin-bound Undo, page lifetimes and asynchronous result admission now protect the page workflow. Save adds transaction-level reference checks and retains full snapshots; the measurement gate did not justify incremental snapshots or a new asset allocator. See [Text State and Save results](research/TEXT_STATE_AND_SAVE_RESULTS_2026-10-25.md) for the generated and owner-copy measurements, automated/native acceptance, and remaining limits.

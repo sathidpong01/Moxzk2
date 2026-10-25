@@ -173,14 +173,15 @@ class ScriptDetector:
         if self.session is not None:
             return
 
-        model_path = ModelDownloader.get_file_path(ModelID.OSD_SCRIPT_DETECTOR_ONNX, "osd_lstm.onnx")
+        paths = ModelDownloader.file_path_map(ModelID.OSD_SCRIPT_DETECTOR_ONNX)
+        model_path = paths["osd_lstm.onnx"]
         self.session = ort.InferenceSession(
             model_path,
             sess_options=_make_session_options(),
             providers=["CPUExecutionProvider"],
         )
 
-        labels_path = ModelDownloader.get_file_path(ModelID.OSD_SCRIPT_DETECTOR_ONNX, "osd_labels.json")
+        labels_path = paths["osd_labels.json"]
         self.labels = json.loads(Path(labels_path).read_text("utf-8"))
 
     def detect_block_script(self, image: np.ndarray, blk: TextBlock) -> str:

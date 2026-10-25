@@ -2,15 +2,14 @@ from __future__ import annotations
 
 import logging
 import json
-from typing import Any, Callable, Sequence
-import numpy as np
+from typing import Any, Callable
 
 from modules.utils.textblock import TextBlock
-from modules.utils.translator_utils import set_upper_case
+from modules.utils.translator_utils import set_upper_case, has_translatable_content
 from modules.translation.config import TranslationConfig, TranslationRequest, TranslationResult
 from modules.translation.factory import TranslationFactory
-from modules.translation.project_context import matching_glossary, parse_glossary, user_translation_context
-from modules.translation.story_context import build_story_continuity_context
+from modules.translation.base import LLMTranslation
+from modules.translation.project_context import build_context
 from modules.translation.story_memory import translated_page_lines, _summarize
 from pipeline.cache_manager import CacheManager
 from app.projects.session import ProjectSession
@@ -29,93 +28,27 @@ class TranslationService:
     def __init__(self, cache_manager: CacheManager | None = None) -> None:
         self.cache_manager = cache_manager or CacheManager()
 
-    def build_continuity_context(
-        self,
-        current_path: str,
-        session_or_pages: Any,
-        config: TranslationConfig,
-        blocks: list[TextBlock],
-        is_llm: bool = True,
-        include_nearby_pages: bool = True,
-    ) -> str:
-        """
-        Build LLM prompt context using ProjectSession or legacy page states,
-        glossary matching, and story memory. Pure function with zero GUI coupling.
-        """
+    def build_continuity_context(self, current_path, session_or_pages, config, blocks,
+                                 is_llm=True, include_nearby_pages=True):
         if not is_llm:
             return ""
-
-        manual = config.extra_context.strip()
-        story = ""
-
-        # Extract page metadata from ProjectSession or legacy dicts
-        image_files: list[str] = []
-        image_states: dict[str, Any] = {}
-        session_story_memory = ""
-
         if isinstance(session_or_pages, ProjectSession):
-            image_files = session_or_pages.page_paths
-            for page in session_or_pages.pages:
-                image_states[page.file_path] = page.to_dict()
-            session_story_memory = session_or_pages.story_memory
-        elif hasattr(session_or_pages, "image_files") and hasattr(session_or_pages, "image_states"):
-            image_files = session_or_pages.image_files
-            image_states = session_or_pages.image_states
-            session_story_memory = getattr(session_or_pages, "auto_story_memory", "")
-            if any(state.get("story_facts") for state in image_states.values()):
-                from .story_facts import memory_text
-                session_story_memory = memory_text(image_files, image_states)
-
-        if include_nearby_pages and current_path and image_files:
-            max_chars = max(
-                1000,
-                min(12000, int(config.ollama_settings.get("num_ctx", 8192)) * 3 // 4),
-            )
-            llm_settings = config.get_llm_settings()
-            story = build_story_continuity_context(
-                current_path,
-                image_files,
-                image_states,
-                llm_settings,
-                max_chars=max_chars,
-            )
-
-        # Glossary matching
-        if any(state.get("story_facts") for state in image_states.values()):
-            from .story_facts import memory_text
-            session_story_memory = memory_text(image_files, image_states)
-        terms = ""
-        if config.project_glossary.strip():
-            try:
-                entries = parse_glossary(config.project_glossary)
-                source_corpus = "\n".join(str(getattr(b, "text", "") or "") for b in blocks)
-                terms = matching_glossary(entries, source_corpus)
-            except Exception as e:
-                logger.warning("Error parsing glossary in TranslationService: %s", e)
-
-        automatic_memory = session_story_memory.strip()
-        from .story_facts import memory_context
-        automatic_memory = memory_context(automatic_memory, blocks)
-        user_memory = config.project_memory.strip()
-
-        parts = []
-        if automatic_memory:
-            parts.append("Automatic story memory (context only; do not translate it):\n" + automatic_memory)
-        if story:
-            parts.append(story)
-        if terms:
-            parts.append(terms)
-        user_context = user_translation_context(config.general_translation_rules, user_memory, manual)
-        if user_context:
-            parts.append(user_context)
-
-        return "\n\n".join(parts)
+            paths = session_or_pages.page_paths
+            states = {page.file_path: page.to_dict() for page in session_or_pages.pages}
+            memory = session_or_pages.story_memory
+        else:
+            paths = getattr(session_or_pages, "image_files", [])
+            states = getattr(session_or_pages, "image_states", {})
+            memory = getattr(session_or_pages, "auto_story_memory", "")
+        return build_context(config.get_llm_settings(), current_path, blocks, paths, states, memory,
+                             include_nearby_pages=include_nearby_pages)
 
     def translate_blocks(
         self,
         request: TranslationRequest,
         config: TranslationConfig,
         cancel_token: Callable[[], bool] | None = None,
+        *, engine: Any = None,
     ) -> TranslationResult:
         """
         Execute translation for requested blocks with caching and cancellation.
@@ -126,12 +59,12 @@ class TranslationService:
         if not request.blocks:
             return TranslationResult(blocks=[], success=True)
 
-        engine = TranslationFactory.create_engine(
-            settings=config,
-            source_lang=config.source_lang,
-            target_lang=config.target_lang,
-            translator_key=config.translator_key,
-        )
+        if engine is None:
+            engine = TranslationFactory.create_engine(
+                settings=config, source_lang=config.source_lang,
+                target_lang=config.target_lang, translator_key=config.translator_key)
+        if isinstance(engine, LLMTranslation) and hasattr(engine, "begin_operation"):
+            engine.begin_operation(cancel_token or (lambda: False))
 
         is_llm = getattr(engine, "is_llm_engine", False) or any(
             ident in config.translator_key for ident in TranslationFactory.LLM_ENGINE_IDENTIFIERS
@@ -162,13 +95,16 @@ class TranslationService:
             idx = request.single_block_index
             if 0 <= idx < len(request.blocks):
                 target_blk = request.blocks[idx]
+                if not has_translatable_content(getattr(target_blk, "text", "")):
+                    target_blk.translation = ""
+                    return TranslationResult(blocks=request.blocks, success=True)
                 if not request.force_retranslate and getattr(target_blk, "translation", "").strip():
                     return TranslationResult(blocks=request.blocks, success=True, from_cache=True)
 
                 if cache_key and not request.force_retranslate:
                     cached = self.cache_manager._get_cached_translation_for_block(cache_key, target_blk)
                     if cached is not None:
-                        target_blk.translation = cached
+                        self.cache_manager._apply_cached_translations_to_blocks(cache_key, [target_blk])
                         set_upper_case([target_blk], config.uppercase)
                         return TranslationResult(blocks=request.blocks, success=True, from_cache=True)
 
@@ -196,13 +132,26 @@ class TranslationService:
         if cancel_token and cancel_token():
             return TranslationResult(blocks=request.blocks, success=False, error="Translation cancelled.")
 
-        # Translate all blocks
+        # Empty OCR regions are not dialogue and must not reach providers.
+        selected, empty = [], []
+        for block in request.blocks:
+            if has_translatable_content(getattr(block, "text", "")):
+                selected.append(block)
+            else:
+                empty.append(block)
         if is_llm:
-            engine.translate(request.blocks, request.image, request.extra_context)
+            if selected:
+                engine.translate(selected, request.image, request.extra_context)
             from .story_facts import mark_generated
-            mark_generated(request.blocks)
+            mark_generated(selected)
         else:
-            engine.translate(request.blocks)
+            if selected:
+                engine.translate(selected)
+            for block in selected:
+                block.emotion = "normal"
+
+        for block in empty:
+            block.translation = ""
 
         if cache_key:
             self.cache_manager._cache_translation_results(cache_key, request.blocks)
@@ -211,81 +160,83 @@ class TranslationService:
         return TranslationResult(blocks=request.blocks, success=True, from_cache=False)
 
     def update_story_memory_if_enabled(
-        self,
-        page_path: str,
-        blocks: list[TextBlock],
-        config: TranslationConfig,
-        session: Any | None = None,
-        engine: Any = None,
-        on_updated: Callable[[str], None] | None = None,
-        on_failed: Callable[[str], None] | None = None,
-    ) -> str | None:
-        """Update story memory through a state with story_memory and summarized_story_pages."""
+        self, page_path, blocks, config, session=None, engine=None,
+        on_updated=None, on_failed=None, *, flush=False, cancel_token=None, on_progress=None,
+    ):
+        """Commit source checkpoints for either desktop or headless page state."""
         if not page_path or not config.auto_story_memory_enabled:
             return None
-
-        # Check if already summarized in session
-        if session is not None and not isinstance(session, ProjectSession) and not hasattr(session, "image_states") and page_path in session.summarized_story_pages:
-            return session.story_memory
-
-        page_lines = translated_page_lines(blocks)
-        if not page_lines:
-            return None
-
         if engine is None:
             engine = TranslationFactory.create_engine(
-                settings=config,
-                source_lang=config.source_lang,
-                target_lang=config.target_lang,
-                translator_key=config.translator_key,
-            )
+                settings=config, source_lang=config.source_lang,
+                target_lang=config.target_lang, translator_key=config.translator_key)
+        memory_attr = "story_memory" if isinstance(session, ProjectSession) or hasattr(session, "story_memory") else "auto_story_memory"
+        if isinstance(session, ProjectSession):
+            paths = tuple(session.page_paths)
+            states = {page.file_path: page for page in session.pages}
+        else:
+            paths = tuple(getattr(session, "image_files", ()))
+            states = getattr(session, "image_states", None)
 
-        if not getattr(engine, "summarize_story", None):
-            return None
+        source_backed = hasattr(engine, "extract_story_facts") and states is not None
 
-        if hasattr(engine, "extract_story_facts") and (hasattr(session, "image_states") or isinstance(session, ProjectSession)):
-            from .story_facts import checkpoint, memory_text
-            paths = session.page_paths if isinstance(session, ProjectSession) else session.image_files
-            states = {page.file_path: page for page in session.pages} if isinstance(session, ProjectSession) else session.image_states
-            processed_paths = paths[:paths.index(page_path) + 1] if page_path in paths else paths
-            def committed(_summary):
-                summary = memory_text(paths, states)
-                if isinstance(session, ProjectSession):
-                    session.story_memory = summary
+        def progress(message, **values):
+            if on_progress:
+                on_progress(message, **values)
+
+        def committed(summary):
+            if session is not None:
+                setattr(session, memory_attr, summary)
+                if source_backed:
+                    session.summarized_story_pages = {p for p in paths if states.get(p, {}).get("story_facts")}
                 else:
-                    session.auto_story_memory = summary
-                session.summarized_story_pages = {p for p in paths if states.get(p, {}).get("story_facts")}
-                if on_updated:
-                    on_updated(summary)
-            try:
-                summary = checkpoint(engine, processed_paths, states, config.project_memory.strip(), on_checkpoint=committed)
-            except Exception as exc:
-                if on_failed:
-                    on_failed(f"Story memory update failed; pending source pages will be retried: {exc}")
-                return None
-            return memory_text(paths, states) if summary is not None else None
+                    session.summarized_story_pages.add(page_path)
+            if on_updated:
+                on_updated(summary)
 
-        if session is not None and page_path in session.summarized_story_pages:
-            return getattr(session, "story_memory", getattr(session, "auto_story_memory", ""))
-        previous_memory = getattr(session, "story_memory", getattr(session, "auto_story_memory", "")) if session is not None else ""
+        if source_backed:
+            from .story_facts import checkpoint, memory_text, source_lines, digest, VERSION, INTERVAL
+            processed = paths[:paths.index(page_path) + 1] if page_path in paths else paths
+            pending = sum(bool(source_lines(states.get(path, {}).get("blk_list", []))) and (
+                states.get(path, {}).get("story_facts", {}).get("version") != VERSION or
+                states.get(path, {}).get("story_facts", {}).get("digest") != digest(source_lines(states.get(path, {}).get("blk_list", []))))
+                for path in processed)
+            if pending and (flush or pending >= INTERVAL):
+                progress("Updating story memory: {count} source pages pending...", count=pending)
+            elif pending:
+                progress("Story memory waiting: {count}/{total} source pages for the next checkpoint.", count=pending, total=INTERVAL)
+            def checkpoint_committed(_summary):
+                committed(memory_text(paths, states))
+                progress("Story memory updated: {count} source pages.", count=len(session.summarized_story_pages))
+            try:
+                summary = checkpoint(engine, processed, states, config.project_memory.strip(),
+                                     flush=flush, on_checkpoint=checkpoint_committed, is_cancelled=cancel_token)
+                return memory_text(paths, states) if summary is not None else None
+            except InterruptedError:
+                progress("Story memory update cancelled. Completed checkpoints were kept.")
+                return None
+            except Exception:
+                logger.exception("Could not update source-backed story memory")
+                if on_failed:
+                    on_failed("Story memory update failed. Completed translations were kept; pending source pages will be retried.")
+                return None
+
+        summarized = getattr(session, "summarized_story_pages", set())
+        if page_path in summarized:
+            return getattr(session, memory_attr, "")
+        page_lines = translated_page_lines(blocks)
+        if not page_lines or not callable(getattr(engine, "summarize_story", None)):
+            return None
         try:
-            summary = _summarize(
-                engine,
-                previous_memory,
-                page_lines,
-                config.project_memory.strip(),
-            )
-        except Exception as e:
+            if cancel_token and cancel_token():
+                return None
+            summary = _summarize(engine, getattr(session, memory_attr, ""), page_lines, config.project_memory.strip())
+            if cancel_token and cancel_token():
+                return None
+        except Exception:
             logger.exception("Could not update story memory for %s", page_path)
             if on_failed:
-                on_failed(f"Automatic story memory update failed: {e}")
+                on_failed("Automatic story memory could not be updated. Translation was saved; see the log.")
             return None
-
-        if session is not None:
-            session.story_memory = summary
-            session.summarized_story_pages.add(page_path)
-
-        if on_updated:
-            on_updated(summary)
-
+        committed(summary)
         return summary

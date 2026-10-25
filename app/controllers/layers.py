@@ -70,7 +70,6 @@ class TextLayersController(QtCore.QObject):
         main.right_tabs.currentChanged.connect(self._on_tab_changed)
         main.page_list.currentItemChanged.connect(lambda *_: QtCore.QTimer.singleShot(0, self, self.refresh_if_visible))
         main.image_viewer.connect_text_item.connect(self._track_item)
-        main.webtoon_toggle.toggled.connect(lambda checked: main.add_text_button.setEnabled(not checked))
 
     def _track_item(self, item):
         item.text_changed.connect(lambda *_: QtCore.QTimer.singleShot(0, self, self.refresh_if_visible))
@@ -90,8 +89,7 @@ class TextLayersController(QtCore.QObject):
 
     def refresh(self):
         path = self._current_path()
-        self.main.layers_panel.set_webtoon_mode(self.main.webtoon_mode)
-        if path and not self.main.webtoon_mode:
+        if path:
             self.main.image_ctrl.save_current_image_state()
         self.main.layers_panel.set_pages(self.main.image_files, self.main.image_states, path)
 
@@ -111,7 +109,7 @@ class TextLayersController(QtCore.QObject):
             self.main.text_ctrl.on_text_item_selected(item)
 
     def reorder(self, path, order):
-        if path not in self.main.image_files or self.main.webtoon_mode:
+        if path not in self.main.image_files:
             return
         self.refresh()
         state = (self.main.image_states.get(path) or {}).get("viewer_state") or {}
@@ -131,7 +129,7 @@ class TextLayersController(QtCore.QObject):
         state = self.main.image_states[path]["viewer_state"]
         previous_data = list(state.get("text_items_state", []))
         live_by_data = {}
-        if path == self._current_path() and not self.main.webtoon_mode:
+        if path == self._current_path():
             live = [item for item in self.main.image_viewer._scene.items() if isinstance(item, TextBlockItem)]
             live_by_data = {id(data): item for data, item in zip(previous_data, live)}
         for index, data in enumerate(ordered):
@@ -145,7 +143,7 @@ class TextLayersController(QtCore.QObject):
 
     def add_text(self, source_text: str | None = None):
         path = self._current_path()
-        if path is None or self.main.webtoon_mode:
+        if path is None:
             return
         if not isinstance(source_text, str):
             source_text = None

@@ -59,6 +59,15 @@ class ExportChaptersDialog(QtWidgets.QDialog):
         folder_row.addWidget(self.browse_folder_button)
         layout.addLayout(folder_row)
 
+        format_row = QtWidgets.QHBoxLayout()
+        format_row.addWidget(QtWidgets.QLabel(self.tr("Image format inside ZIP"), self))
+        self.image_format_combo = QtWidgets.QComboBox(self)
+        for label, image_format in (("PNG", "png"), ("JPG", "jpg"), ("WebP", "webp")):
+            self.image_format_combo.addItem(label, image_format)
+        format_row.addWidget(self.image_format_combo)
+        format_row.addStretch(1)
+        layout.addLayout(format_row)
+
         bulk_row = QtWidgets.QHBoxLayout()
         bulk_row.addWidget(QtWidgets.QLabel(self.tr("Selected pages"), self))
         self.bulk_group_edit = QtWidgets.QLineEdit(self)
@@ -215,3 +224,6 @@ class ExportChaptersDialog(QtWidgets.QDialog):
 
     def selected_output_dir(self) -> str:
         return self.output_dir_edit.text().strip()
+
+    def selected_image_format(self) -> str:
+        return self.image_format_combo.currentData()

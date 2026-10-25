@@ -1,10 +1,7 @@
-import logging
 from modules.ocr.processor import OCRProcessor
 from modules.utils.device import resolve_device
 from modules.utils.language_utils import to_canonical_language_name
-from pipeline.webtoon_utils import filter_and_convert_visible_blocks, restore_original_block_coordinates
 
-logger = logging.getLogger(__name__)
 
 
 class OCRHandler:
@@ -59,24 +56,3 @@ class OCRHandler:
             viewer.get_image_array(include_patches=False), blocks, source_lang,
             context_blocks=self.main_page.blk_list,
         )
-
-    def OCR_webtoon_visible_area(self, single_block: bool = False):
-        """Fill missing OCR in visible blocks, restoring scene coordinates on failure."""
-        source_lang = to_canonical_language_name(
-            self.main_page.s_combo.currentText(), self.main_page.lang_mapping,
-        )
-        if not (self.main_page.image_viewer.hasPhoto() and self.main_page.webtoon_mode):
-            logger.warning("OCR_webtoon_visible_area called but not in webtoon mode")
-            return
-        visible_image, mappings = self.main_page.image_viewer.get_visible_area_image(include_patches=False)
-        if visible_image is None or not mappings:
-            return
-        visible_blocks = filter_and_convert_visible_blocks(
-            self.main_page, self.pipeline, mappings, single_block,
-        )
-        if not visible_blocks:
-            return
-        try:
-            self.recognize_missing(visible_image, visible_blocks, source_lang)
-        finally:
-            restore_original_block_coordinates(visible_blocks)

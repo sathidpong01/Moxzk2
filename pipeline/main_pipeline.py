@@ -8,9 +8,7 @@ from pipeline.block_detection import BlockDetectionHandler
 from pipeline.inpainting import InpaintingHandler
 from pipeline.ocr_handler import OCRHandler
 from pipeline.translation_handler import TranslationHandler
-from pipeline.segmentation_handler import SegmentationHandler
 from pipeline.batch_processor import BatchProcessor
-from pipeline.webtoon_batch import WebtoonBatchProcessor
 from pipeline.engine import PipelineEngine
 
 logger = logging.getLogger(__name__)
@@ -36,7 +34,6 @@ class MoxzkPipeline:
         self.inpainting = InpaintingHandler(main_page)
         self.ocr_handler = OCRHandler(main_page, self.cache_manager, self)
         self.translation_handler = TranslationHandler(main_page, self.cache_manager, self)
-        self.segmentation_handler = SegmentationHandler(main_page, self)
         
         # Pass shared handlers to the BatchProcessor to ensure state/cache is shared
         self.batch_processor = BatchProcessor(
@@ -47,15 +44,6 @@ class MoxzkPipeline:
             self.ocr_handler
         )
         
-        # Pass shared handlers to the WebtoonBatchProcessor
-        self.webtoon_batch_processor = WebtoonBatchProcessor(
-            main_page,
-            self.cache_manager,
-            self.block_detection,
-            self.inpainting,
-            self.ocr_handler
-        )
-
     @contextmanager
     def model_operation(self):
         """Keep release/config eviction outside active desktop inference."""
@@ -165,31 +153,14 @@ class MoxzkPipeline:
         """Perform OCR on image or single block."""
         self.ocr_handler.OCR_image(single_block)
 
-    def OCR_webtoon_visible_area(self, single_block=False):
-        """Perform OCR on visible area in webtoon mode."""
-        self.ocr_handler.OCR_webtoon_visible_area(single_block)
 
     # Translation methods (delegate to translation_handler)
     def translate_image(self, single_block=False, force_retranslate=False):
         """Translate image or single block."""
         self.translation_handler.translate_image(single_block, force_retranslate)
 
-    def translate_webtoon_visible_area(self, single_block=False, force_retranslate=False):
-        """Translate visible area in webtoon mode."""
-        self.translation_handler.translate_webtoon_visible_area(
-            single_block, force_retranslate
-        )
     
     # Batch processing methods
     def batch_process(self, selected_paths=None, use_existing_regions=False):
         """Regular batch processing."""
         return self.batch_processor.batch_process(selected_paths, use_existing_regions)
-    
-    def webtoon_batch_process(self, selected_paths=None, use_existing_regions=False):
-        """Webtoon batch processing with seam-aware virtual-page streaming."""
-        return self.webtoon_batch_processor.webtoon_batch_process(selected_paths, use_existing_regions)
-
-    # Segmentation methods (delegate to segmentation_handler)
-    def segment_webtoon_visible_area(self):
-        """Perform segmentation on visible area in webtoon mode."""
-        return self.segmentation_handler.segment_webtoon_visible_area()

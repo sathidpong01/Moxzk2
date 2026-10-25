@@ -43,13 +43,6 @@ def _make_pororo_session_options():
 class PororoOCREngineONNX(OCREngine):
     """Runs Pororo OCR fully with ONNXRuntime."""
 
-    def __init__(self):
-        opt_file = ModelDownloader.get_file_path(ModelID.PORORO_ONNX, "ocr-opt.txt")
-        self.opt2val = Reader.parse_options(opt_file)
-        self.opt2val["vocab"] = Reader.build_vocab(self.opt2val["character"])  # type: ignore
-        self.opt2val["vocab_size"] = len(self.opt2val["vocab"])
-        self.converter = CTCLabelConverter(self.opt2val["vocab"])  # type: ignore
-
     def initialize(
         self,
         lang: str = 'ko',
@@ -61,7 +54,11 @@ class PororoOCREngineONNX(OCREngine):
 
         device: optional device hint (e.g. 'cpu' or 'cuda') that controls ONNX provider selection.
         """
-        ModelDownloader.get(ModelID.PORORO_ONNX)
+        paths = ModelDownloader.file_path_map(ModelID.PORORO_ONNX)
+        self.opt2val = Reader.parse_options(paths["ocr-opt.txt"])
+        self.opt2val["vocab"] = Reader.build_vocab(self.opt2val["character"])
+        self.opt2val["vocab_size"] = len(self.opt2val["vocab"])
+        self.converter = CTCLabelConverter(self.opt2val["vocab"])
         self.lang = lang
         self.expansion_percentage = expansion_percentage
         self.use_text_lines = use_text_lines
@@ -71,8 +68,8 @@ class PororoOCREngineONNX(OCREngine):
 
         sess_opts = _make_pororo_session_options()
         providers = get_providers(self.opt2val.get("device"))
-        self.det_path = ModelDownloader.get_file_path(ModelID.PORORO_ONNX, "craft.onnx")
-        self.rec_path = ModelDownloader.get_file_path(ModelID.PORORO_ONNX, "brainocr.onnx")
+        self.det_path = paths["craft.onnx"]
+        self.rec_path = paths["brainocr.onnx"]
         self.det_sess = None if use_text_lines else make_session(self.det_path, sess_options=sess_opts, providers=providers)
         self.rec_sess = make_session(self.rec_path, sess_options=sess_opts, providers=providers)
         return None

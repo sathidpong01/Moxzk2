@@ -34,7 +34,8 @@ class LayoutWarningTests(unittest.TestCase):
         item.set_layout_overflow(True)
         self.assertEqual(len(item.childItems()), 1)
         item.set_layout_overflow(False)
-        self.assertEqual(len(item.childItems()), 0)
+        self.assertFalse(item._overflow_badge.isVisible())
+        self.assertFalse(item.layout_overflow)
 
         renderer = ImageSaveRenderer(np.zeros((80, 80, 3), dtype=np.uint8))
         renderer.add_state_to_image({"text_items_state": [props.to_dict()]})

@@ -277,7 +277,7 @@ def main():
             for obj, attribute, name in (
                 (imk, 'read_image', 'ImageDecode'), (imk, 'write_image', 'ImageWrite'),
                 (TextBlockDetector, 'detect', 'Detect'), (OCRProcessor, 'process', 'OCR'),
-                (Translator, 'translate', 'Translate'), (batch, 'call_inpaint_image', 'Clean'),
+                (Translator, 'translate', 'Translate'), (batch.InpaintingHandler, 'inpaint_image', 'Clean'),
                 (Translator, '__init__', 'TranslatorInit'),
                 (settings_page.SettingsPage, 'is_gpu_enabled', 'GPUProbe'),
                 (settings_page.SettingsPage, 'get_ollama_settings', 'OllamaSettings'),
@@ -422,7 +422,7 @@ def main():
                     if window.pipeline.block_detection.block_detector_cache is None:
                         window.pipeline.block_detection.block_detector_cache = TextBlockDetector(window.settings_page)
                     window.pipeline.block_detection.block_detector_cache.detect(image)
-                    cleaned = batch.call_inpaint_image(window.pipeline.inpainting, image, mask, get_config(window.settings_page), blk_list=blocks)
+                    cleaned = window.pipeline.inpainting.inpaint_image(image, mask, get_config(window.settings_page), blk_list=blocks)
                     if baseline is None:
                         baseline = cleaned.copy()
                     metadata['cache_checks'].append({'phase': phase, 'output_shape': list(cleaned.shape),

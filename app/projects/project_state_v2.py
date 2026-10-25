@@ -270,7 +270,7 @@ def _snapshot_project_state(moxzk):
     values = {name: getattr(moxzk, name) for name in (
         "curr_img_idx", "image_files", "image_states", "image_history",
         "current_history_index", "image_patches", "displayed_images", "loaded_images",
-        "auto_story_memory", "summarized_story_pages", "webtoon_mode",
+        "auto_story_memory", "summarized_story_pages",
     )}
     values["displayed_images"] = list(values["displayed_images"])
     values["summarized_story_pages"] = list(values["summarized_story_pages"])
@@ -278,14 +278,12 @@ def _snapshot_project_state(moxzk):
     values["in_memory_history"] = {path: [None] * len(history)
                                    for path, history in moxzk.in_memory_history.items()}
     values["settings"] = moxzk.settings_page.get_llm_settings()
-    values["webtoon_view_state"] = moxzk.image_viewer.webtoon_view_state
     values["batch_report"] = getattr(getattr(moxzk, "batch_report_ctrl", None), "_latest_batch_report", None)
     # Reuse the save codec: Qt painter paths cannot be copied with deepcopy.
     values = msgpack.unpackb(msgpack.packb(values, default=ProjectEncoder().encode, use_bin_type=True),
                             object_hook=ProjectDecoder().decode, strict_map_key=True)
     settings = values.pop("settings")
     values["settings_page"] = SimpleNamespace(get_llm_settings=lambda: settings)
-    values["image_viewer"] = SimpleNamespace(webtoon_view_state=values.pop("webtoon_view_state"))
     values["batch_report_ctrl"] = SimpleNamespace(_latest_batch_report=values.pop("batch_report"))
     return SimpleNamespace(**values)
 
@@ -311,6 +309,15 @@ def save_state_to_proj_file_v2(moxzk: "Moxzk", file_name: str) -> None:
 
 def _save_state_to_proj_file_v2(moxzk: "Moxzk", file_name: str) -> None:
     encoder = ProjectEncoder()
+
+    page_paths = [os.path.normcase(os.path.abspath(path)) for path in moxzk.image_files]
+    if len(page_paths) != len(set(page_paths)):
+        raise ValueError("Duplicate page path in project order")
+    for path in moxzk.image_files:
+        history = moxzk.image_history.get(path, [])
+        index = moxzk.current_history_index.get(path, 0)
+        if history and not 0 <= index < len(history):
+            raise ValueError(f"Invalid image history index for {path}: {index}")
 
     target_dir = os.path.dirname(os.path.abspath(file_name))
     if target_dir:
@@ -471,7 +478,17 @@ def _save_state_to_proj_file_v2(moxzk: "Moxzk", file_name: str) -> None:
                     "in_memory_history_refs": in_memory_history_references.get(page_path, []),
                     "patches": image_patches_references.get(page_path, []),
                 }
+                refs = [row_payload['image_file_ref'], row_payload['image_data_ref'],
+                        *row_payload['image_history_refs'], *row_payload['in_memory_history_refs']]
+                if any(ref is not None and ref not in unique_images for ref in refs):
+                    raise ValueError(f"Invalid image reference for {page_path}")
                 page_rows[page_path] = msgpack.packb(row_payload, default=encoder.encode, use_bin_type=True)
+
+            required_blobs = {image['hash'] for image in unique_images.values()}
+            required_blobs.update(patch['png_hash'] for patches in image_patches_references.values() for patch in patches)
+            stored_blobs = {row[0] for row in conn.execute('SELECT hash FROM blobs')}
+            if required_blobs - stored_blobs:
+                raise ValueError("Project image or patch references a missing blob")
 
             manifest = {
                 "current_image_index": moxzk.curr_img_idx,
@@ -496,8 +513,6 @@ def _save_state_to_proj_file_v2(moxzk: "Moxzk", file_name: str) -> None:
                         "skip_sfx_only_context_pages",
                     }
                 },
-                "webtoon_mode": moxzk.webtoon_mode,
-                "webtoon_view_state": moxzk.image_viewer.webtoon_view_state,
                 "unique_images": ensure_string_keys(unique_images),
             }
             manifest_blob = msgpack.packb(manifest, default=encoder.encode, use_bin_type=True)
@@ -658,8 +673,6 @@ def _materialize_from_manifest_and_pages(
                 history[idx] = img_disk_path
 
     moxzk.curr_img_idx = manifest.get("current_image_index", 0)
-    moxzk.webtoon_mode = manifest.get("webtoon_mode", False)
-    moxzk.image_viewer.webtoon_view_state = manifest.get("webtoon_view_state", {})
 
     original_image_files = manifest.get("original_image_files", [])
     moxzk.image_files = [original_to_temp.get(file, file) for file in original_image_files]
@@ -803,8 +816,6 @@ def _load_from_legacy_state_blob(
         "loaded_images": state.get("loaded_images", []),
         "llm_extra_context": state.get("llm_extra_context", ""),
         "llm_story_continuity": state.get("llm_story_continuity", {}),
-        "webtoon_mode": state.get("webtoon_mode", False),
-        "webtoon_view_state": state.get("webtoon_view_state", {}),
         "unique_images": state.get("unique_images", {}),
     }
 

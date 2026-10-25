@@ -257,14 +257,8 @@ class PatchCommandBase:
         pix  = QtGui.QPixmap.fromImage(qimg)
         item = QtWidgets.QGraphicsPixmapItem(pix)
         
-        # Handle webtoon mode with scene coordinates
-        if 'scene_pos' in properties and viewer.webtoon_mode:
-            scene_x, scene_y = properties['scene_pos']
-            item.setPos(scene_x, scene_y)
-            item.setZValue(0.5)  # Above images but below text
-        else:
-            item.setPos(x, y)
-            item.setZValue(0.5)
+        item.setPos(x, y)
+        item.setZValue(0.5)
         item.setData(PatchCommandBase.HASH_KEY, properties['hash'])
         viewer._scene.addItem(item)
         viewer._scene.update()
@@ -275,12 +269,6 @@ class PatchCommandBase:
         x, y, w, h = properties['bbox']
         want_hash = properties['hash']
         
-        # Check if we have scene position (webtoon mode)
-        if 'scene_pos' in properties:
-            scene_x, scene_y = properties['scene_pos']
-        else:
-            scene_x, scene_y = x, y
-
         for itm in scene.items():
             if not isinstance(itm, QtWidgets.QGraphicsPixmapItem):
                 continue
@@ -294,10 +282,8 @@ class PatchCommandBase:
             if (itm.pixmap().width() != w or itm.pixmap().height() != h):
                 continue
                 
-            # Check position (try both scene and bbox coordinates)
             item_x, item_y = int(itm.pos().x()), int(itm.pos().y())
-            if ((item_x == int(scene_x) and item_y == int(scene_y)) or 
-                (item_x == x and item_y == y)):
+            if item_x == x and item_y == y:
                 return itm
                 
         return None

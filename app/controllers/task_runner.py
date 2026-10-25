@@ -46,6 +46,7 @@ class TaskRunnerController:
         **kwargs,
     ):
         operation = {
+            "generation": getattr(self.main, '_project_generation', 0),
             "callback": callback,
             "result_callback": result_callback,
             "error_callback": error_callback,
@@ -59,6 +60,8 @@ class TaskRunnerController:
             self._process_next_operation()
 
     def _process_next_operation(self):
+        while self.operation_queue and self.operation_queue[0]['generation'] != getattr(self.main, '_project_generation', 0):
+            self.operation_queue.popleft()
         if not self.operation_queue:
             self.is_processing_queue = False
             return
@@ -67,16 +70,16 @@ class TaskRunnerController:
         operation = self.operation_queue.popleft()
 
         def enhanced_finished_callback():
-            if operation["finished_callback"]:
+            if operation['generation'] == getattr(self.main, '_project_generation', 0) and operation["finished_callback"]:
                 operation["finished_callback"]()
             QtCore.QTimer.singleShot(0, self.main, self._process_next_operation)
 
         def enhanced_error_callback(error_tuple):
-            if operation["error_callback"]:
+            if operation['generation'] == getattr(self.main, '_project_generation', 0) and operation["error_callback"]:
                 operation["error_callback"](error_tuple)
 
         def enhanced_result_callback(result):
-            if operation["result_callback"]:
+            if operation['generation'] == getattr(self.main, '_project_generation', 0) and operation["result_callback"]:
                 operation["result_callback"](result)
 
         self._execute_single_operation(
@@ -119,23 +122,6 @@ class TaskRunnerController:
         self.main.current_worker = worker
         self.main.threadpool.start(worker)
 
-    def run_threaded_immediate(
-        self,
-        callback: Callable,
-        result_callback: Callable = None,
-        error_callback: Callable = None,
-        finished_callback: Callable = None,
-        *args,
-        **kwargs,
-    ):
-        return self._execute_single_operation(
-            callback,
-            result_callback,
-            error_callback,
-            finished_callback,
-            *args,
-            **kwargs,
-        )
 
     def clear_operation_queue(self):
         self.operation_queue.clear()

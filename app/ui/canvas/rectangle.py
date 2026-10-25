@@ -102,7 +102,7 @@ class MoveableRectItem(QGraphicsRectItem):
         if self.parentItem():
             parent_rect = self.parentItem().boundingRect()
         else:
-            # In webtoon mode or when no parent, use scene bounds
+            # Without a parent, constrain movement to the page scene.
             scene_rect = self.scene().sceneRect()
             parent_rect = scene_rect
         

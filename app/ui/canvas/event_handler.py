@@ -14,17 +14,19 @@ class EventHandler:
         self.viewer = viewer
         self.dragged_item = None
         self.last_scene_pos = None
+        self.marquee = None
+        self.marquee_start = None
+        self.marquee_additive = False
+        self.group_drag = []
     
     # Main Event Handlers
 
     def handle_mouse_press(self, event: QtGui.QMouseEvent):
         scene_pos = self.viewer.mapToScene(event.position().toPoint())
-        clicked_item = self._resolve_top_level_item(self.viewer.itemAt(event.pos()))
+        clicked_item = self._resolve_top_level_item(self.viewer.itemAt(event.position().toPoint()))
         ctrl_pressed = bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier)
         
         # Delegate page change detection to the appropriate manager
-        if self.viewer.webtoon_mode:
-            self.viewer.webtoon_manager.update_page_on_click(scene_pos)
 
         if event.button() == Qt.MiddleButton:
             self._press_handle_pan(event)
@@ -77,15 +79,11 @@ class EventHandler:
                         clicked_item.last_selection = None
                     if not clicked_item.editing_mode:
                         clicked_item.item_selected.emit(clicked_item)
-                elif (
-                    clicked_item.selected
-                    and len(self.viewer.get_selected_text_items()) > 1
-                    and not clicked_item.editing_mode
-                ):
-                    for item in self.viewer.get_selected_text_items():
-                        if item is not clicked_item:
-                            item.handleDeselection()
+                elif not clicked_item.editing_mode:
                     clicked_item.item_selected.emit(clicked_item)
+                if ctrl_pressed and not clicked_item.editing_mode:
+                    event.accept()
+                    return
             elif isinstance(clicked_item, MoveableRectItem):
                 if ctrl_pressed:
                     if clicked_item.selected:
@@ -101,6 +99,26 @@ class EventHandler:
                 elif not clicked_item.selected:
                     self.viewer.select_rectangle(clicked_item)
         
+        if event.button() == Qt.LeftButton and self.viewer.current_tool is None:
+            if not isinstance(clicked_item, (TextBlockItem, MoveableRectItem)):
+                if not ctrl_pressed and not (event.modifiers() & Qt.ShiftModifier):
+                    if self._press_handle_resize(event, scene_pos) or self._press_handle_rotation(event, scene_pos):
+                        return
+                self.marquee_start = scene_pos
+                self.marquee_additive = bool(event.modifiers() & (Qt.ControlModifier | Qt.ShiftModifier))
+                self.marquee = QtWidgets.QGraphicsRectItem(QtCore.QRectF(scene_pos, scene_pos))
+                pen = QtGui.QPen(QtGui.QColor("#4aa3ff"), 1, Qt.DashLine)
+                pen.setCosmetic(True)
+                self.marquee.setPen(pen)
+                self.marquee.setBrush(QtGui.QColor(74, 163, 255, 35))
+                self.marquee.setZValue(1000000)
+                self.viewer._scene.addItem(self.marquee)
+                event.accept()
+                return
+            if isinstance(clicked_item, TextBlockItem) and len(self.viewer.get_selected_text_items()) > 1:
+                if self._press_handle_drag(event, scene_pos, clicked_item):
+                    return
+
         if event.button() == Qt.LeftButton:
             # Order is important: check for handles, then drag, then general deselection
             if self._press_handle_resize(event, scene_pos): return
@@ -140,6 +158,11 @@ class EventHandler:
             elif self.viewer.drawing_manager.current_path and self._is_on_image(scene_pos):
                 self.viewer.drawing_manager.continue_stroke(scene_pos)
             self.last_scene_pos = scene_pos
+            return
+
+        if self.marquee is not None:
+            self.marquee.setRect(QtCore.QRectF(self.marquee_start, scene_pos).normalized())
+            event.accept()
             return
 
         # Explicitly handle dragging our items first
@@ -182,6 +205,33 @@ class EventHandler:
                     and bool(event.modifiers() & Qt.KeyboardModifier.AltModifier)
                 )
             )
+            return
+
+        if event.button() == Qt.LeftButton and self.marquee is not None:
+            area = self.marquee.rect()
+            self.viewer._scene.removeItem(self.marquee)
+            self.marquee = None
+            self.marquee_start = None
+            if not self.marquee_additive:
+                self.viewer.deselect_all()
+            for item in self.viewer.text_items:
+                if area.width() > 2 and area.height() > 2 and area.intersects(item.sceneBoundingRect()):
+                    item.selected = True
+                    item.setSelected(True)
+                    item.item_selected.emit(item)
+            event.accept()
+            return
+        if event.button() == Qt.LeftButton and self.group_drag:
+            states = [(before, TextBlockState.from_item(item)) for item, before in self.group_drag
+                      if before != TextBlockState.from_item(item)]
+            for item, _before in self.group_drag:
+                item.old_state = None
+            self.group_drag = []
+            self.dragged_item = None
+            self.viewer.viewport().unsetCursor()
+            if states:
+                self.viewer.text_group_moved.emit(states)
+            event.accept()
             return
 
         interaction_finished = False # Flag to track if we handled the event
@@ -231,9 +281,6 @@ class EventHandler:
             # Call QGraphicsView's wheelEvent directly
             QtWidgets.QGraphicsView.wheelEvent(self.viewer, event)
             
-            # Handle lazy webtoon manager scroll events
-            if self.viewer.webtoon_mode:
-                self.viewer.webtoon_manager.on_scroll()
 
     def handle_viewport_event(self, event: QtCore.QEvent):
         if event.type() in (QEvent.Type.TouchBegin, QEvent.Type.TouchUpdate, QEvent.Type.TouchEnd):
@@ -272,14 +319,12 @@ class EventHandler:
         return cur
 
     def _is_on_image(self, scene_pos: QPointF) -> bool:
-        if self.viewer.webtoon_mode:
-            return any(item.contains(item.mapFromScene(scene_pos)) for item in self.viewer.webtoon_manager.image_items.values())
         return self.viewer.photo.contains(scene_pos)
     
-    def _press_handle_drag(self, event: QtGui.QMouseEvent, scene_pos: QPointF) -> bool:
+    def _press_handle_drag(self, event: QtGui.QMouseEvent, scene_pos: QPointF, clicked_item=None) -> bool:
         """Checks if a drag should be initiated on a custom item."""
         blk_item, rect_item = self.viewer.sel_rot_item()
-        sel_item = blk_item or rect_item
+        sel_item = clicked_item or blk_item or rect_item
 
         if isinstance(sel_item, TextBlockItem) and sel_item.editing_mode:
             return False
@@ -295,6 +340,9 @@ class EventHandler:
             # Record state for undo purposes (instead of calling mousePressEvent which expects QGraphicsSceneMouseEvent)
             if isinstance(sel_item, TextBlockItem):
                 sel_item.old_state = TextBlockState.from_item(sel_item)
+                selected = self.viewer.get_selected_text_items()
+                if len(selected) > 1:
+                    self.group_drag = [(item, TextBlockState.from_item(item)) for item in selected]
             elif isinstance(sel_item, MoveableRectItem):
                 sel_item.old_state = RectState.from_item(sel_item)
             # Set cursor for drag operation
@@ -376,6 +424,37 @@ class EventHandler:
                     else: 
                         self.viewer.deselect_rect(item)
 
+    def cancel_interaction(self):
+        if self.marquee is not None:
+            self.viewer._scene.removeItem(self.marquee)
+            self.marquee = None
+            self.marquee_start = None
+        pending = dict(self.group_drag)
+        if self.dragged_item is not None:
+            pending.setdefault(self.dragged_item, self.dragged_item.old_state)
+        for item in self.viewer._scene.items():
+            if isinstance(item, (TextBlockItem, MoveableRectItem)) and (item.resizing or item.rotating):
+                pending.setdefault(item, item.old_state)
+        for item, before in pending.items():
+            if before is not None:
+                if isinstance(item, TextBlockItem):
+                    from ..commands.textformat import TextGeometryCommand
+                    TextGeometryCommand(self.viewer.window(), before, before)._apply(before, mark_dirty=False)
+                else:
+                    x1, y1, x2, y2 = before.rect
+                    padding = item.boundingRect().size() - item.rect().size()
+                    item.setRect(0, 0, x2 - x1 - padding.width(), y2 - y1 - padding.height())
+                    item.setPos(x1, y1)
+                    item.setRotation(before.rotation)
+                    item.setTransformOriginPoint(before.transform_origin)
+            item.resizing = item.rotating = False
+            item.resize_handle = item.resize_start = item.rot_handle = item.center_scene_pos = None
+            item.old_state = None
+        self.group_drag = []
+        self.dragged_item = None
+        self.last_scene_pos = None
+        self.viewer.viewport().unsetCursor()
+
     def _press_handle_pan(self, event):
         self.viewer.panning = True
         self.viewer.pan_start_pos = event.position()
@@ -391,6 +470,19 @@ class EventHandler:
         """Performs a drag by calling the item's specific move method."""
         if not self.dragged_item:
             return False
+
+        if self.group_drag:
+            delta = scene_pos - self.last_scene_pos
+            bounds = self.group_drag[0][0].sceneBoundingRect()
+            for item, _state in self.group_drag[1:]:
+                bounds = bounds.united(item.sceneBoundingRect())
+            limit = self.viewer._scene.sceneRect()
+            dx = max(limit.left() - bounds.left(), min(delta.x(), limit.right() - bounds.right()))
+            dy = max(limit.top() - bounds.top(), min(delta.y(), limit.bottom() - bounds.bottom()))
+            for item, _state in self.group_drag:
+                item.setPos(item.pos() + QPointF(dx, dy))
+            event.accept()
+            return True
 
         sel_item = self.dragged_item
 
@@ -496,6 +588,7 @@ class EventHandler:
                 if new_state != sel_item.old_state:
                     sel_item.signals.change_undo.emit(sel_item.old_state, new_state)
 
+            sel_item.old_state = None
             # Reset cursor after resize/rotate operation
             self.viewer.viewport().setCursor(Qt.CursorShape.ArrowCursor)
             return True 
@@ -534,14 +627,3 @@ class EventHandler:
         if gesture.state() == Qt.GestureState.GestureFinished:
             self.viewer._pinch_center = QPointF()
         return True
-        
-    def _enable_page_detection(self):
-        self.viewer._programmatic_scroll = False
-
-    def _enable_page_detection_after_delay(self):
-        self.viewer._programmatic_scroll = True
-        if not hasattr(self.viewer, '_programmatic_scroll_timer'):
-            self.viewer._programmatic_scroll_timer = QtCore.QTimer()
-            self.viewer._programmatic_scroll_timer.setSingleShot(True)
-            self.viewer._programmatic_scroll_timer.timeout.connect(self._enable_page_detection)
-        self.viewer._programmatic_scroll_timer.start(200)

@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import msgpack
 import os
@@ -179,8 +179,6 @@ def load_state_from_proj_file(moxzk: Moxzk, file_name: str):
 
     # Finalize loading by updating moxzk attributes
     moxzk.curr_img_idx = state.get('current_image_index', 0)
-    moxzk.webtoon_mode = state.get('webtoon_mode', False)
-    moxzk.image_viewer.webtoon_view_state = state.get('webtoon_view_state', {})
 
     original_image_files = state.get('original_image_files', [])
     moxzk.image_files = [

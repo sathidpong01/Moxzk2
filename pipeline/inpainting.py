@@ -1,10 +1,9 @@
 import numpy as np
 import time
 import logging
-import inspect
 import imkit as imk
 
-from PySide6.QtCore import Qt, QRectF
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QImage, QPainter, QPen, QBrush
 
 from modules.utils.device import resolve_device
@@ -12,29 +11,12 @@ from modules.utils.image_utils import build_block_mask_data, build_bubble_clip_m
 from modules.utils.pipeline_config import inpaint_map, get_config, get_inpainter_backend
 from modules.utils.textblock import adjust_text_line_coordinates
 from pipeline.inpainting_boxes import merge_overlapping_padded_boxes
-from pipeline.webtoon_utils import filter_and_convert_visible_blocks, restore_original_block_coordinates
 
 logger = logging.getLogger(__name__)
 
 FAST_FILL_BUBBLE_INSET = 7
 FAST_FILL_UNIFORM_COLOR_TOLERANCE = 12
 FAST_FILL_MIN_UNIFORM_COVERAGE = 0.94
-
-
-def call_inpaint_image(inpainting_handler, image: np.ndarray, mask: np.ndarray, config, blk_list: list | None = None):
-    inpaint_image = inpainting_handler.inpaint_image
-    try:
-        parameters = inspect.signature(inpaint_image).parameters
-        accepts_blk_list = (
-            "blk_list" in parameters
-            or any(param.kind == inspect.Parameter.VAR_KEYWORD for param in parameters.values())
-        )
-    except (TypeError, ValueError):
-        accepts_blk_list = True
-
-    if accepts_blk_list:
-        return inpaint_image(image, mask, config, blk_list=blk_list)
-    return inpaint_image(image, mask, config)
 
 
 class InpaintingHandler:
@@ -65,20 +47,13 @@ class InpaintingHandler:
         settings_page = self.main_page.settings_page
         mask = image_viewer.get_mask_for_inpainting()
         
-        # Handle webtoon mode vs regular mode differently
-        mappings = None
-        if self.main_page.webtoon_mode:
-            # In webtoon mode, use visible area image for inpainting
-            image, mappings = image_viewer.get_visible_area_image()
-        else:
-            # Regular mode - get the full image
-            image = image_viewer.get_image_array()
+        image = image_viewer.get_image_array()
 
         if image is None or mask is None:
             return None
 
         config = get_config(settings_page)
-        inpaint_blocks = self._get_manual_fast_fill_blocks(mappings)
+        inpaint_blocks = self.main_page.blk_list
         inpaint_input_img = self.inpaint_image(image, mask, config, blk_list=inpaint_blocks or None)
         inpaint_input_img = imk.convert_scale_abs(inpaint_input_img) 
 
@@ -146,29 +121,6 @@ class InpaintingHandler:
             return None
         return mask
 
-    def _get_manual_fast_fill_blocks(self, mappings: list[dict] | None = None) -> list:
-        blocks = getattr(self.main_page, "blk_list", None) or []
-        if not blocks:
-            return []
-        if not getattr(self.main_page, "webtoon_mode", False):
-            return blocks
-        if not mappings:
-            return []
-
-        visible_blocks = []
-        try:
-            visible_blocks = filter_and_convert_visible_blocks(
-                self.main_page,
-                self.main_page.pipeline,
-                mappings,
-                single_block=False,
-            )
-            return [
-                block.deep_copy() if hasattr(block, "deep_copy") else block
-                for block in visible_blocks
-            ]
-        finally:
-            restore_original_block_coordinates(visible_blocks)
 
     def _get_regular_patches(self, mask: np.ndarray, inpainted_image: np.ndarray):
         contours, _ = imk.find_contours(mask)
@@ -671,6 +623,16 @@ class InpaintingHandler:
         if cleaned_blocks:
             bubble_scope = np.zeros(mask.shape, dtype=bool)
             bubble_allowed = np.zeros(mask.shape, dtype=bool)
+            for block in blk_list:
+                if any(block is cleaned for cleaned in cleaned_bubble_blocks):
+                    continue
+                block_mask, block_bounds = build_block_mask_data(
+                    image, block, require_text_or_translation=False, clip_to_bubble=True,
+                )
+                if block_mask is not None and block_bounds is not None:
+                    x1, y1, x2, y2 = block_bounds
+                    # A neighbouring block still needs NN cleanup even inside a filled bubble's bounds.
+                    bubble_allowed[y1:y2, x1:x2] |= block_mask > 0
             for bubble_block in cleaned_bubble_blocks:
                 if getattr(bubble_block, "text_class", None) != "text_bubble" or getattr(bubble_block, "bubble_xyxy", None) is None:
                     continue
@@ -915,118 +877,15 @@ class InpaintingHandler:
         return self._get_regular_patches(mask, inpainted)
 
     def inpaint_complete(self, patch_list):
-        # Handle webtoon mode vs regular mode
-        if self.main_page.webtoon_mode:
-            # In webtoon mode, group patches by page and apply them
-            patches_by_page = {}
-            for patch in patch_list:
-                if 'page_index' in patch and 'file_path' in patch:
-                    file_path = patch['file_path']
-                    
-                    if file_path not in patches_by_page:
-                        patches_by_page[file_path] = []
-                    
-                    # Remove page-specific keys for the patch command but keep scene_pos for webtoon mode
-                    clean_patch = {
-                        'bbox': patch['bbox'],
-                        'image': patch['image']
-                    }
-                    # Add scene position info for webtoon mode positioning
-                    if 'scene_pos' in patch:
-                        clean_patch['scene_pos'] = patch['scene_pos']
-                        clean_patch['page_index'] = patch['page_index']
-                    patches_by_page[file_path].append(clean_patch)
-            
-            # Apply patches to each page
-            for file_path, patches in patches_by_page.items():
-                self.main_page.image_ctrl.on_inpaint_patches_processed(patches, file_path)
-        else:
-            # Regular mode - original behavior
-            self.main_page.apply_inpaint_patches(patch_list)
+        self.main_page.apply_inpaint_patches(patch_list)
         
-        if self.main_page.webtoon_mode:
-            # Lazy loading keeps paths from neighbouring pages in the scene.
-            # Clearing them all also persists an empty state when those pages
-            # unload, losing segmentation that was never inpainted.
-            painted_rects = []
-            for patch in patch_list:
-                scene_pos = patch.get('scene_pos')
-                bbox = patch.get('bbox')
-                if scene_pos is not None and bbox is not None:
-                    painted_rects.append(QRectF(scene_pos[0], scene_pos[1], bbox[2], bbox[3]))
-            self.main_page.image_viewer.drawing_manager.clear_brush_strokes_in_scene_rects(painted_rects)
-        else:
-            self.main_page.image_viewer.clear_brush_strokes()
+        self.main_page.image_viewer.clear_brush_strokes()
         self.main_page.undo_group.activeStack().endMacro()  
         # get_best_render_area(self.main_page.blk_list, original_image, inpainted)    
 
     def get_inpainted_patches(self, mask: np.ndarray, inpainted_image: np.ndarray):
-        # slice mask into bounding boxes
-        contours, _ = imk.find_contours(mask)
-        patches = []
-        # Handle webtoon mode vs regular mode
-        if self.main_page.webtoon_mode:
-            # In webtoon mode, we need to map patches back to their respective pages
-            visible_image, mappings = self.main_page.image_viewer.get_visible_area_image()
-            if visible_image is None or not mappings:
-                return patches
-                
-            for i, c in enumerate(contours):
-                x, y, w, h = imk.bounding_rect(c)
-                patch_bottom = y + h
+        return self._get_regular_patches(mask, inpainted_image)
 
-                # Find all pages that this patch overlaps with
-                overlapping_mappings = []
-                for mapping in mappings:
-                    if (y < mapping['combined_y_end'] and patch_bottom > mapping['combined_y_start']):
-                        overlapping_mappings.append(mapping)
-                
-                if not overlapping_mappings:
-                    continue
-                    
-                # If patch spans multiple pages, clip and redistribute
-                for mapping in overlapping_mappings:
-                    # Calculate the intersection with this page
-                    clip_top = max(y, mapping['combined_y_start'])
-                    clip_bottom = min(patch_bottom, mapping['combined_y_end'])
-                    
-                    if clip_bottom <= clip_top:
-                        continue
-                        
-                    # Extract the portion of the patch for this page
-                    clipped_patch = inpainted_image[clip_top:clip_bottom, x:x+w]
-                    
-                    # Convert coordinates back to page-local coordinates
-                    page_local_y = clip_top - mapping['combined_y_start'] + mapping['page_crop_top']
-                    clipped_height = clip_bottom - clip_top
-                    
-                    # Calculate the correct scene position by converting from visible area coordinates to scene coordinates
-                    scene_y = mapping['scene_y_start'] + (clip_top - mapping['combined_y_start'])
-                    
-                    patches.append({
-                        'bbox': [x, int(page_local_y), w, clipped_height],
-                        'image': clipped_patch.copy(),
-                        'page_index': mapping['page_index'],
-                        'file_path': self.main_page.image_files[mapping['page_index']],
-                        'scene_pos': [x, scene_y]  # Store correct scene position for webtoon mode
-                    })
-        else:
-            # Regular mode - original behavior
-            boxes = [imk.bounding_rect(c) for c in contours]
-            merged_boxes = merge_overlapping_padded_boxes(boxes, inpainted_image.shape, pad=8)
-            if len(merged_boxes) < len(boxes):
-                logger.info("Inpaint hybrid: merged %d mask contours into %d output patches", len(boxes), len(merged_boxes))
-            for x1, y1, x2, y2 in merged_boxes:
-                w = x2 - x1
-                h = y2 - y1
-                patch = inpainted_image[y1:y2, x1:x2]
-                patches.append({
-                    'bbox': [x1, y1, w, h],
-                    'image': patch.copy(),
-                })
-                
-        return patches
-    
     def inpaint(self):
         mask = self.main_page.image_viewer.get_mask_for_inpainting()
         painted = self.manual_inpaint()              

@@ -4,7 +4,7 @@ import logging
 from typing import Any, Sequence
 import numpy as np
 
-from PySide6.QtCore import Qt, QPointF
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QBrush, QColor, QImage, QPainter, QPen
 from PySide6.QtWidgets import QGraphicsPathItem, QGraphicsScene
 
@@ -46,7 +46,6 @@ class StrokeRasterizer:
         strokes: Sequence[StrokeData],
         width: int,
         height: int,
-        offset: QPointF | None = None,
     ) -> np.ndarray | None:
         """
         Rasterize mask and segmentation strokes to a binary uint8 mask (0 or 255).
@@ -75,17 +74,12 @@ class StrokeRasterizer:
         gen_painter.setPen(gen_pen)
         gen_painter.setBrush(fill_brush)
 
-        dx = offset.x() if offset else 0.0
-        dy = offset.y() if offset else 0.0
-
         for stroke in mask_strokes:
             painter = gen_painter if stroke.kind == StrokeKind.SEGMENTATION else human_painter
             painter.save()
             if stroke.kind != StrokeKind.SEGMENTATION:
                 painter.setPen(QPen(QColor(255, 255, 255), stroke.width,
                                     stroke.style, stroke.cap, stroke.join))
-            if dx != 0.0 or dy != 0.0:
-                painter.translate(dx, dy)
             painter.drawPath(stroke.path)
             painter.restore()
 
@@ -114,7 +108,6 @@ class StrokeRasterizer:
         strokes: Sequence[StrokeData],
         width: int,
         height: int,
-        offset: QPointF | None = None,
     ) -> np.ndarray:
         """
         Rasterize repair strokes into a transparent RGBA numpy array.
@@ -129,16 +122,12 @@ class StrokeRasterizer:
 
         painter = QPainter(image)
         painter.setRenderHint(QPainter.Antialiasing, True)
-        dx = offset.x() if offset else 0.0
-        dy = offset.y() if offset else 0.0
 
         try:
             for stroke in reversed(repair_strokes):
                 pen = QPen(stroke.color, stroke.width, stroke.style, stroke.cap, stroke.join)
                 painter.setPen(pen)
                 painter.save()
-                if dx != 0.0 or dy != 0.0:
-                    painter.translate(dx, dy)
                 painter.drawPath(stroke.path)
                 painter.restore()
         finally:

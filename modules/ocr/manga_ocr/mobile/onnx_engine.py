@@ -94,11 +94,11 @@ class MangaOCRMobileONNXEngine(OCREngine):
 
 class MangaOCRMobileONNX:
     def __init__(self):
-        ModelDownloader.get(ModelID.MANGA_OCR_MOBILE_ONNX)
-        encoder_path = ModelDownloader.get_file_path(ModelID.MANGA_OCR_MOBILE_ONNX, "encoder.onnx")
-        decoder_init_path = ModelDownloader.get_file_path(ModelID.MANGA_OCR_MOBILE_ONNX, "decoder_init.onnx")
-        decoder_step_path = ModelDownloader.get_file_path(ModelID.MANGA_OCR_MOBILE_ONNX, "decoder_step.onnx")
-        vocab_path = ModelDownloader.get_file_path(ModelID.MANGA_OCR_MOBILE_ONNX, "vocab.txt")
+        paths = ModelDownloader.file_path_map(ModelID.MANGA_OCR_MOBILE_ONNX)
+        encoder_path = paths["encoder.onnx"]
+        decoder_init_path = paths["decoder_init.onnx"]
+        decoder_step_path = paths["decoder_step.onnx"]
+        vocab_path = paths["vocab.txt"]
 
         self.encoder = _create_session(encoder_path)
         self.decoder_init = _create_session(decoder_init_path)

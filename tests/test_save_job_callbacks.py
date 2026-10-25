@@ -126,6 +126,64 @@ def test_explicit_save_as_other_destination_still_writes(saves):
         assert [call.args[1] for call in writer.call_args_list] == ['second.mxpr', 'first.mxpr']
         assert all(job[5]._save_ticket.status == 'saved' for job in jobs)
 
+
+@pytest.mark.parametrize('mode', ['manual', 'realtime', 'batch'])
+@pytest.mark.parametrize('edited_during_save', [False, True])
+def test_success_publishes_current_save_without_cleaning_later_edits(saves, mode, edited_during_save):
+    ctrl, main, jobs, workers = saves
+    after_save = Mock()
+    target = main.project_file
+    if mode == 'manual':
+        target = 'save-as.mxpr'
+        ctrl.run_save_proj(target, after_save)
+    elif mode == 'realtime':
+        ctrl.autosave_project()
+    else:
+        ctrl._on_batch_page_done('page.png')
+        assert not jobs  # Batch autosave must not wait behind the active batch queue.
+        assert len(ctrl._active_save_workers) == 1
+    if edited_during_save:
+        main._dirty_revision += 1
+    with patch('app.controllers.projects.close_state_store') as close_previous:
+        if mode == 'batch':
+            with patch('app.controllers.projects.QtCore.QTimer.singleShot',
+                       side_effect=lambda delay, context, callback: callback()), \
+                    patch.object(store, '_save_state_to_proj_file_v2'):
+                worker = workers[0]
+                worker.fn(*worker.args)
+                worker.signals.finished.emit()
+            assert not ctrl._active_save_workers
+        else:
+            complete(jobs[0])
+        if mode == 'manual':
+            close_previous.assert_called_once_with('original.mxpr')
+            after_save.assert_called_once()
+        else:
+            close_previous.assert_not_called()
+    ctrl.clear_recovery_checkpoint.assert_called_once()
+    ctrl.add_recent_project.assert_called_once_with(target)
+    ctrl._refresh_home_screen.assert_called_once()
+    if edited_during_save:
+        main.set_project_clean.assert_not_called()
+    else:
+        main.set_project_clean.assert_called_once()
+    if mode != 'manual':
+        assert not ctrl._autosave_save_pending
+
+
+def test_successful_recovery_checkpoint_does_not_publish_a_project_save(saves):
+    ctrl, main, jobs, _ = saves
+    ctrl._recovery_project_path = Mock(return_value='recovery.mxpr')
+    ctrl.autosave_project(prefer_project_file=False)
+    assert jobs[0][4] == 'recovery.mxpr'
+    complete(jobs[0])
+    assert not ctrl._autosave_save_pending
+    assert main.project_file == 'original.mxpr'
+    main.set_project_clean.assert_not_called()
+    ctrl.clear_recovery_checkpoint.assert_not_called()
+    ctrl.add_recent_project.assert_not_called()
+    ctrl._refresh_home_screen.assert_not_called()
+
 @pytest.mark.parametrize('transition', ['reset', 'new', 'open'])
 def test_document_lifecycle_invalidates_jobs_before_reusing_filename(tmp_path, transition):
     from unittest.mock import MagicMock
@@ -136,7 +194,6 @@ def test_document_lifecycle_invalidates_jobs_before_reusing_filename(tmp_path, t
     main._project_generation = 0
     main.project_file = str(tmp_path / 'same.mxpr')
     main._confirm_start_new_project.return_value = True
-    main.webtoon_mode = False
     ctrl = ProjectController.__new__(ProjectController)
     ctrl.main = main
     ctrl._save_order = store.SaveOrder()

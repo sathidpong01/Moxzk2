@@ -69,43 +69,21 @@ def user_translation_context(general_rules: str, story_notes: str, story_rules: 
     return "\n\n".join(parts)
 
 
-def build_request_context(
-    main_page,
-    current_path: str,
-    blocks: list,
-    *,
-    include_nearby_pages: bool = True,
-    is_llm: bool = True,
-) -> str:
-    """Build the LLM prompt context for any page translation entry point."""
-    if not is_llm:
-        return ""
-    settings = main_page.settings_page.get_llm_settings()
-    from .story_facts import memory_text
-    if any(state.get("story_facts") for state in main_page.image_states.values()):
-        main_page.auto_story_memory = memory_text(main_page.image_files, main_page.image_states)
-    manual = settings.get("extra_context", "")
+def build_context(settings, current_path, blocks, image_files, image_states,
+                  automatic_memory="", *, include_nearby_pages=True):
+    """Compose the shared prompt context from page data and translation settings."""
+    from .story_facts import memory_text, memory_context
+    if any(state.get("story_facts") for state in image_states.values()):
+        automatic_memory = memory_text(image_files, image_states)
+    automatic_memory = memory_context(automatic_memory.strip(), blocks)
     story = ""
-    if include_nearby_pages and current_path:
-        max_chars = max(
-            1000,
-            min(12000, int(settings.get("ollama", {}).get("num_ctx", 8192)) * 3 // 4),
-        )
+    if include_nearby_pages and current_path and image_files:
+        max_chars = max(1000, min(12000, int(settings.get("ollama", {}).get("num_ctx", 8192)) * 3 // 4))
         story = build_story_continuity_context(
-            current_path,
-            main_page.image_files,
-            main_page.image_states,
-            settings,
-            max_chars=max_chars,
-        )
+            current_path, image_files, image_states, settings, max_chars=max_chars)
     terms = matching_glossary(
         parse_glossary(settings.get("project_glossary", "")),
-        "\n".join(str(getattr(block, "text", "") or "") for block in blocks),
-    )
-    memory = settings.get("project_memory", "").strip()
-    automatic_memory = getattr(main_page, "auto_story_memory", "").strip()
-    from .story_facts import memory_context
-    automatic_memory = memory_context(automatic_memory, blocks)
+        "\n".join(str(getattr(block, "text", "") or "") for block in blocks))
     parts = []
     if automatic_memory:
         parts.append("Automatic story memory (context only; do not translate it):\n" + automatic_memory)
@@ -113,7 +91,19 @@ def build_request_context(
         parts.append(story)
     if terms:
         parts.append(terms)
-    user_context = user_translation_context(settings.get("general_translation_rules", ""), memory, manual)
+    user_context = user_translation_context(
+        settings.get("general_translation_rules", ""), settings.get("project_memory", ""),
+        settings.get("extra_context", ""))
     if user_context:
         parts.append(user_context)
     return "\n\n".join(parts)
+
+
+def build_request_context(main_page, current_path, blocks, *, include_nearby_pages=True, is_llm=True):
+    """Adapt desktop page state to the shared prompt composition."""
+    if not is_llm:
+        return ""
+    return build_context(
+        main_page.settings_page.get_llm_settings(), current_path, blocks,
+        main_page.image_files, main_page.image_states,
+        getattr(main_page, "auto_story_memory", ""), include_nearby_pages=include_nearby_pages)

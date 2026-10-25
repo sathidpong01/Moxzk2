@@ -92,30 +92,6 @@ class ManualOCRTests(unittest.TestCase):
         self.assertEqual(cache._get_cached_text_for_block(key, cached), "Cached source")
         self.assertEqual(cache._get_cached_text_for_block(key, new), "New source")
 
-    def test_webtoon_preserves_existing_source_and_restores_new_box_coordinates(self):
-        for single in (False, True):
-            with self.subTest(single=single):
-                old = TextBlock(text_bbox=np.array([0, 100, 20, 120]), text="Existing source", translation="Old translation")
-                new = TextBlock(text_bbox=np.array([30, 100, 50, 120]))
-                original = new.xyxy.copy()
-                image = np.zeros((60, 60, 3), dtype=np.uint8)
-                mappings = [dict(page_index=1, page_crop_top=0, page_crop_bottom=60, combined_y_start=0)]
-                getter = Mock(return_value=(image, mappings))
-                manager = NS(image_positions=[0, 100], image_heights=[60, 60],
-                             image_data={0: image, 1: image}, webtoon_width=60)
-                main = NS(s_combo=NS(currentText=lambda: "English"), lang_mapping={}, webtoon_mode=True,
-                          settings_page=NS(get_tool_selection=lambda _: "Default", is_gpu_enabled=lambda: False),
-                          image_viewer=NS(hasPhoto=lambda: True, get_visible_area_image=getter, webtoon_manager=manager),
-                          blk_list=[old, new])
-                handler = OCRHandler(main, CacheManager(), NS(get_selected_block=lambda: new))
-                handler.ocr = Mock()
-                handler.ocr.process.side_effect = lambda _image, blocks, **kwargs: setattr(blocks[0], "text", "New source")
-                handler.OCR_webtoon_visible_area(single_block=single)
-                getter.assert_called_once_with(include_patches=False)
-                self.assertEqual(handler.ocr.process.call_args.args[1], [new])
-                self.assertEqual((old.text, old.translation, new.text), ("Existing source", "Old translation", "New source"))
-                np.testing.assert_array_equal(new.xyxy, original)
-                self.assertFalse(hasattr(new, "_original_xyxy"))
 
     def test_selected_pages_keep_saved_source_and_translation(self):
         image = np.zeros((60, 60, 3), dtype=np.uint8)
@@ -125,12 +101,12 @@ class ManualOCRTests(unittest.TestCase):
                 TextBlock(text_bbox=np.array([0, 0, 20, 20]), text="Existing " + path, translation="Old " + path),
                 TextBlock(text_bbox=np.array([30, 0, 50, 20])),
             ]}
-        main = NS(image_files=list(states), curr_img_idx=0, image_states=states,
-                  image_data={path: image for path in states}, webtoon_mode=False,
+        main = NS(image_files=list(states), curr_img_idx=0, image_states=states, blk_list=states["page1"]["blk_list"],
+                  image_data={path: image for path in states},
                   get_selected_page_paths=lambda: list(states),
                   s_combo=NS(currentText=lambda: "English"), lang_mapping={},
                   settings_page=NS(get_tool_selection=lambda _: "Default", is_gpu_enabled=lambda: False),
-                  image_ctrl=Mock(), loading=Mock(), disable_hbutton_group=Mock(),
+                  image_ctrl=Mock(), text_ctrl=NS(_commit_pending_text_command=Mock()), loading=Mock(), disable_hbutton_group=Mock(),
                   mark_project_dirty=Mock(), default_error_handler=Mock())
         main.pipeline = NS(ocr_handler=OCRHandler(main, CacheManager(), NS()))
         main.pipeline.ocr_handler.ocr = Mock()

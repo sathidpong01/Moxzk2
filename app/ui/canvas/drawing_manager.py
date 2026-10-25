@@ -426,11 +426,6 @@ class DrawingManager:
             command = ClearBrushStrokesCommand(self.viewer)
             self.viewer.command_emitted.emit(command)
             
-    def clear_brush_strokes_in_scene_rects(self, scene_rects):
-        """Clear only strokes covered by completed webtoon inpainting patches."""
-        if not scene_rects:
-            return
-        self.viewer.command_emitted.emit(ClearBrushStrokesCommand(self.viewer, scene_rects))
     def has_drawn_elements(self):
         for item in self._scene.items():
             if (
@@ -449,19 +444,8 @@ class DrawingManager:
         if not self.has_drawn_elements():
             return None
 
-        # Handle webtoon mode vs regular mode for getting dimensions
-        is_webtoon_mode = self.viewer.webtoon_mode
-        offset = None
-        if is_webtoon_mode:
-            visible_image, mappings = self.viewer.get_visible_area_image()
-            if visible_image is None or not mappings:
-                return None
-            height, width = visible_image.shape[:2]
-            visible_scene_top = mappings[0].get('scene_y_start', 0)
-            offset = QPointF(0, -visible_scene_top)
-        else:
-            image_rect = self.viewer.photo.boundingRect()
-            width, height = int(image_rect.width()), int(image_rect.height())
+        image_rect = self.viewer.photo.boundingRect()
+        width, height = int(image_rect.width()), int(image_rect.height())
 
         strokes = StrokeRasterizer.extract_strokes_from_scene(
             self._scene, exclude_item=getattr(self.viewer, 'photo', None)
@@ -470,7 +454,6 @@ class DrawingManager:
             strokes=strokes,
             width=width,
             height=height,
-            offset=offset,
         )
 
     def rasterize_repair_layer(self, width: int, height: int) -> np.ndarray:
@@ -507,37 +490,14 @@ class DrawingManager:
         min_x, min_y, max_x, max_y = [int(v) for v in bbox]
         w, h = max_x - min_x + 1, max_y - min_y + 1
 
-        # 2) Get the image
-        visible_scene_top = 0
-        visible_scene_left = 0
         if image is None:
-            if self.viewer.webtoon_mode:
-                visible_image, mappings = self.viewer.get_visible_area_image()
-                if visible_image is not None and mappings:
-                    image = visible_image
-                    visible_scene_top = mappings[0]['scene_y_start']
-                    visible_scene_left = 0
-                    img_min_x = int(min_x - visible_scene_left)
-                    img_min_y = int(min_y - visible_scene_top)
-                    img_max_x = int(max_x - visible_scene_left)
-                    img_max_y = int(max_y - visible_scene_top)
-                else:
-                    image = None
-            else:
-                image = self.viewer.get_image_array()
-        else:
-            # Image is provided directly (e.g. from background or multi-page worker)
-            if self.viewer.webtoon_mode:
-                img_min_x = min_x
-                img_min_y = min_y
-                img_max_x = max_x
-                img_max_y = max_y
+            image = self.viewer.get_image_array()
 
         crop_mask = None
         cx1, cy1 = 0, 0
         if image is not None:
             try:
-                if blk is not None and not self.viewer.webtoon_mode:
+                if blk is not None:
                     crop_mask, bounds = build_block_mask_data(
                         image,
                         blk,
@@ -548,10 +508,7 @@ class DrawingManager:
                     if crop_mask is not None and bounds is not None:
                         cx1, cy1, _cx2, _cy2 = [int(v) for v in bounds]
                 else:
-                    if self.viewer.webtoon_mode:
-                        crop_bbox = [img_min_x, img_min_y, img_max_x, img_max_y]
-                    else:
-                        crop_bbox = [min_x, min_y, max_x, max_y]
+                    crop_bbox = [min_x, min_y, max_x, max_y]
 
                     cx1, cy1, cx2, cy2 = adjust_text_line_coordinates(crop_bbox, 10, 10, image)
                     crop = image[cy1:cy2, cx1:cx2]
@@ -575,8 +532,8 @@ class DrawingManager:
                 if pts.ndim != 2 or pts.shape[0] < 3:
                     continue
                 x0, y0 = pts[0]
-                offset_x = cx1 + visible_scene_left
-                offset_y = cy1 + visible_scene_top
+                offset_x = cx1
+                offset_y = cy1
                 path.moveTo(x0 + offset_x, y0 + offset_y)
                 for x, y in pts[1:]:
                     path.lineTo(x + offset_x, y + offset_y)
@@ -596,34 +553,3 @@ class DrawingManager:
             'width': 2,
         }
         return stroke
-
-    # def draw_segmentation_lines(self, bboxes, layers: int = 1, scale_factor: float = 1.0):
-    #     if not self.viewer.hasPhoto() or not bboxes: return
-        
-    #     all_points = np.array(bboxes).reshape(-1, 2)
-    #     centroid = np.mean(all_points, axis=0)
-
-    #     scaled_segments = []
-    #     for x1, y1, x2, y2 in bboxes:
-    #         p1 = (np.array([x1, y1]) - centroid) * scale_factor + centroid
-    #         p2 = (np.array([x2, y2]) - centroid) * scale_factor + centroid
-    #         scaled_segments.append((*p1, *p2))
-            
-    #     fill_color = QColor(255, 0, 0, 128)
-    #     outline_color = QColor(255, 0, 0)
-    #     pen = QPen(outline_color, 2, Qt.SolidLine)
-    #     brush = QBrush(fill_color)
-
-    #     items = []
-    #     for _ in range(layers):
-    #         for x1, y1, x2, y2 in scaled_segments:
-    #             path = QPainterPath()
-    #             path.addRect(QtCore.QRectF(x1, y1, x2 - x1, y2 - y1))
-    #             path_item = QGraphicsPathItem(path)
-    #             path_item.setPen(pen)
-    #             path_item.setBrush(brush)
-    #             items.append(path_item)
-        
-    #     if items:
-    #         command = SegmentBoxesCommand(self.viewer, items)
-    #         self.viewer.command_emitted.emit(command)

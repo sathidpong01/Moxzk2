@@ -66,25 +66,10 @@ class RetranslatePageCommand(QUndoCommand):
         if state is None or self.path not in main.image_files:
             return
         page_index = main.image_files.index(self.path)
-        scene_manager = None
-        if main.webtoon_mode:
-            manager = main.image_viewer.webtoon_manager
-            if page_index in manager.loaded_pages:
-                scene_manager = manager.scene_item_manager
-                page_y = manager.layout_manager.image_positions[page_index]
-                page_bottom = page_y + manager.layout_manager.image_heights[page_index]
-                scene_manager.text_block_manager.unload_text_blocks(page_index, page_y, page_bottom, self.path)
-                scene_manager.text_item_manager.unload_text_items(page_index, page_y, page_bottom, self.path)
         blocks, items = deepcopy(snapshot)
         state["blk_list"] = blocks
         state.setdefault("viewer_state", {})["text_items_state"] = items
-        if scene_manager is not None:
-            scene_blocks = deepcopy(blocks)
-            for block in scene_blocks:
-                scene_manager.text_block_manager._convert_textblock_coordinates(block, page_index, to_scene=True)
-            main.blk_list.extend(scene_blocks)
-            scene_manager.text_item_manager.load_text_items(state, page_index)
-        elif not main.webtoon_mode and main.curr_img_idx == page_index:
+        if main.curr_img_idx == page_index:
             main.manual_workflow_ctrl._set_current_blocks_from_page_state(blocks)
             main.image_ctrl.on_render_state_ready(self.path)
             if not items:
@@ -115,20 +100,11 @@ class RestoreTextItemCommand(QUndoCommand):
         if state is None or self.path not in main.image_files:
             return
         page = main.image_files.index(self.path)
-        text_manager = None
-        if main.webtoon_mode:
-            manager = main.image_viewer.webtoon_manager
-            if page in manager.loaded_pages:
-                text_manager = manager.scene_item_manager.text_item_manager
-                top = manager.layout_manager.image_positions[page]
-                text_manager.unload_text_items(page, top, top + manager.layout_manager.image_heights[page], self.path)
         items = state.setdefault("viewer_state", {}).setdefault("text_items_state", [])
         items[:] = [data for data in items if data.get("object_id") != self.props.object_id]
         if restore:
             items.append(self.props.to_dict())
-        if text_manager is not None:
-            text_manager.load_text_items(state, page)
-        elif not main.webtoon_mode and main.curr_img_idx == page:
+        if main.curr_img_idx == page:
             viewer = main.image_viewer
             item = next((item for item in viewer.text_items if item.object_id == self.props.object_id), None)
             if restore and item is None:

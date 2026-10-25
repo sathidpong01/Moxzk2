@@ -9,13 +9,14 @@ from typing import TYPE_CHECKING
 from PySide6 import QtCore
 from PySide6.QtGui import QColor, QTextCursor
 
-from app.ui.commands.textformat import TextFormatCommand, TextRotationCommand
+from app.ui.commands.textformat import TextFormatCommand, TextRotationCommand, TextGeometryCommand
 from app.ui.commands.box import AddTextItemCommand, ResizeBlocksCommand
 from app.ui.commands.text_edit import TextEditCommand
 from app.ui.canvas.text_item import TextBlockItem
 from app.ui.canvas.text.text_item_properties import TextItemProperties
 
 from modules.utils.textblock import TextBlock
+from modules.utils.document_state import capture_page_target, page_target_is_current
 from modules.rendering.render import TextRenderingSettings, manual_wrap, is_vertical_block, pyside_word_wrap
 from modules.utils.pipeline_config import font_selected
 from modules.utils.language_utils import get_language_code, get_layout_direction, is_no_space_lang
@@ -33,9 +34,39 @@ if TYPE_CHECKING:
 from modules.utils.textblock_matching import find_text_block_for_rendered_item
 
 
+def apply_text_delta_to_document(doc, new_text: str) -> bool:
+    old_text = doc.toPlainText()
+    new_text = new_text.replace("\r\n", "\n").replace("\r", "\n").replace("\u2029", "\n")
+    if old_text == new_text:
+        return False
+    prefix = 0
+    while prefix < min(len(old_text), len(new_text)) and old_text[prefix] == new_text[prefix]:
+        prefix += 1
+    suffix = 0
+    while (suffix < min(len(old_text) - prefix, len(new_text) - prefix)
+           and old_text[-suffix - 1] == new_text[-suffix - 1]):
+        suffix += 1
+    old_end, new_end = len(old_text) - suffix, len(new_text) - suffix
+    # QTextCursor offsets count UTF-16 code units, unlike Python string indexes.
+    start = len(old_text[:prefix].encode("utf-16-le")) // 2
+    end = len(old_text[:old_end].encode("utf-16-le")) // 2
+    cursor = QTextCursor(doc)
+    cursor.setPosition(start)
+    if prefix < len(old_text):
+        cursor.movePosition(QTextCursor.NextCharacter, QTextCursor.KeepAnchor)
+    insert_format = cursor.charFormat()
+    cursor.beginEditBlock()
+    cursor.setPosition(start)
+    cursor.setPosition(end, QTextCursor.KeepAnchor)
+    cursor.insertText(new_text[prefix:new_end], insert_format)
+    cursor.endEditBlock()
+    return True
+
+
 class TextController:
     def __init__(self, main: Moxzk):
         self.main = main
+        self.main.image_viewer.text_group_moved.connect(self._on_group_moved)
 
         # List of widgets to block signals for during manual rendering
         self.widgets_to_block = [
@@ -112,7 +143,12 @@ class TextController:
         self._last_item_text[text_item] = text_item.toPlainText()
         self._last_item_html[text_item] = text_item.document().toHtml()
         text_item._ct_signals_connected = True
-        self._find_text_block_for_item(text_item)
+        block = self._find_text_block_for_item(text_item)
+        if text_item.layout_target_size is None:
+            height = float(block.xywh[3]) if block is not None else text_item.boundingRect().height()
+            width = float(block.xywh[2]) if block is not None else text_item.boundingRect().width()
+            text_item.layout_target_size = (width, height)
+        text_item.refresh_layout_overflow()
 
     def retranslate_text_item(self, text_item: TextBlockItem) -> None:
         self.on_text_item_selected(text_item)
@@ -124,7 +160,7 @@ class TextController:
         if item is None or item not in self.main.image_viewer.text_items:
             return None
         block = self._find_text_block_for_item(item)
-        if block is None or not str(block.text or "").strip():
+        if block is None or not str(block.text).strip():
             return None
         before = getattr(block, "story_generated_translation", None)
         if before is None:
@@ -151,12 +187,11 @@ class TextController:
         self._refresh_correction_action()
 
     def on_blk_rendered(self, text: str, font_size: int, blk: TextBlock, image_path: str):
-        if not self.main.webtoon_mode:
-            if self.main.curr_img_idx < 0 or self.main.curr_img_idx >= len(self.main.image_files):
-                return
-            current_file = self.main.image_files[self.main.curr_img_idx]
-            if os.path.normcase(current_file) != os.path.normcase(image_path):
-                return
+        if self.main.curr_img_idx < 0 or self.main.curr_img_idx >= len(self.main.image_files):
+            return
+        current_file = self.main.image_files[self.main.curr_img_idx]
+        if os.path.normcase(current_file) != os.path.normcase(image_path):
+            return
 
         if not self.main.image_viewer.hasPhoto():
             print("No main image to add to.")
@@ -203,6 +238,7 @@ class TextController:
             rotation=blk.angle,
             vertical=vertical,
             layout_overflow=bool(getattr(blk, "layout_overflow", False)),
+            layout_target_size=(float(blk.xywh[2]), float(blk.xywh[3])),
         )
         
         text_item = self.main.image_viewer.add_text_item(properties)
@@ -281,6 +317,10 @@ class TextController:
         commands = []
         for item in items:
             command = TextFormatCommand(self.main.image_viewer, item)
+            if len(items) > 1:
+                cursor = item.textCursor()
+                cursor.clearSelection()
+                item.setTextCursor(cursor)
             apply_fn(item)
             command.finalize_new_state()
             commands.append(command)
@@ -300,6 +340,70 @@ class TextController:
 
         if self.main.curr_tblock_item in items:
             self.set_values_for_blk_item(self.main.curr_tblock_item)
+
+    def _on_group_moved(self, states):
+        stack = self.main.undo_group.activeStack()
+        if stack is None or not states:
+            return
+        stack.beginMacro("Move selected text")
+        try:
+            for before, after in states:
+                stack.push(TextGeometryCommand(self.main, before, after))
+        finally:
+            stack.endMacro()
+
+    def make_tools_widget(self):
+        from app.ui.canvas.text_tools import TextTools
+        return TextTools(self)
+
+    def refit_selected(self):
+        items = self._selected_text_items()
+        if not items:
+            return 0
+        self._commit_pending_text_command()
+        minimum = max(1, self.main.settings_page.get_min_font_size())
+        maximum = max(minimum, self.main.settings_page.get_max_font_size())
+
+        def fit(item):
+            cursor = item.textCursor()
+            cursor.clearSelection()
+            item.setTextCursor(cursor)
+            if item.layout_target_size is not None:
+                item.setTextWidth(item.layout_target_size[0])
+            low, high = minimum, maximum
+            best = minimum
+            while low <= high:
+                size = (low + high) // 2
+                item.set_font_size(size)
+                if item.layout and item.layout_target_size is not None:
+                    item.layout.set_max_size(*item.layout_target_size)
+                item.refresh_layout_overflow()
+                if item.layout_overflow:
+                    high = size - 1
+                else:
+                    best = size
+                    low = size + 1
+            item.set_font_size(best)
+            if item.layout and item.layout_target_size is not None:
+                item.layout.set_max_size(*item.layout_target_size)
+            item.refresh_layout_overflow()
+
+        suspended = self._suspend_text_command
+        self._suspend_text_command = True
+        try:
+            self._apply_format_to_selected("Fit selected text", fit)
+        finally:
+            self._suspend_text_command = suspended
+        return sum(item.layout_overflow for item in items)
+
+    def expand_selected_text_area(self):
+        self._commit_pending_text_command()
+        def expand(item):
+            content_width, content_height = item.layout_content_size()
+            width, height = item.layout_target_size or (content_width, content_height)
+            item.layout_target_size = (max(width, content_width), max(height, content_height))
+            item.refresh_layout_overflow()
+        self._apply_format_to_selected("Expand selected text areas", expand)
 
     def update_text_block(self):
         if self.main.curr_tblock:
@@ -321,7 +425,7 @@ class TextController:
             if self.main.curr_tblock_item and self.main.curr_tblock_item in self.main.image_viewer._scene.items():
                 old_item_text = self.main.curr_tblock_item.toPlainText()
                 cursor_position = self.main.t_text_edit.textCursor().position()
-                self._apply_text_item_text_delta(self.main.curr_tblock_item, new_text)
+                apply_text_delta_to_document(self.main.curr_tblock_item.document(), new_text)
 
                 # Restore cursor position
                 cursor = self.main.t_text_edit.textCursor()
@@ -354,49 +458,6 @@ class TextController:
 
         self._schedule_text_change_command(text_item, new_text, blk)
 
-    def _apply_text_item_text_delta(self, text_item: TextBlockItem, new_text: str):
-        old_text = text_item.toPlainText()
-        if old_text == new_text:
-            return
-
-        prefix = 0
-        max_prefix = min(len(old_text), len(new_text))
-        while prefix < max_prefix and old_text[prefix] == new_text[prefix]:
-            prefix += 1
-
-        suffix = 0
-        max_suffix = min(len(old_text) - prefix, len(new_text) - prefix)
-        while suffix < max_suffix and old_text[-(suffix + 1)] == new_text[-(suffix + 1)]:
-            suffix += 1
-
-        old_mid_end = len(old_text) - suffix
-        new_mid_end = len(new_text) - suffix
-        old_mid = old_text[prefix:old_mid_end]
-        new_mid = new_text[prefix:new_mid_end]
-
-        doc = text_item.document()
-        cursor = QTextCursor(doc)
-        insert_format = None
-
-        if old_text:
-            if prefix < len(old_text):
-                cursor.setPosition(prefix)
-                insert_format = cursor.charFormat()
-            elif prefix > 0:
-                cursor.setPosition(prefix - 1)
-                insert_format = cursor.charFormat()
-
-        cursor.beginEditBlock()
-        if old_mid:
-            cursor.setPosition(prefix)
-            cursor.setPosition(prefix + len(old_mid), QTextCursor.KeepAnchor)
-            cursor.removeSelectedText()
-        if new_mid:
-            cursor.setPosition(prefix)
-            if insert_format is not None:
-                cursor.setCharFormat(insert_format)
-            cursor.insertText(new_mid)
-        cursor.endEditBlock()
 
     def save_src_trg(self):
         source_lang = to_canonical_language_name(self.main.s_combo.currentText(), self.main.lang_mapping)
@@ -488,6 +549,10 @@ class TextController:
                 self._last_item_text[text_item] = new_text
                 self._last_item_html[text_item] = new_html
                 return
+            paths, index = self.main.image_files, self.main.curr_img_idx
+            target = capture_page_target(self.main, paths[index] if 0 <= index < len(paths) else None)
+            if target is None:
+                return
             pending = {
                 'item': text_item,
                 'old_text': old_text,
@@ -495,6 +560,8 @@ class TextController:
                 'old_html': old_html,
                 'new_html': new_html,
                 'blk': blk,
+                'target': target,
+                'stack': self.main.undo_group.activeStack(),
             }
             self._pending_text_command = pending
             if blk is not None:
@@ -522,7 +589,8 @@ class TextController:
         pending = self._pending_text_command
         self._pending_text_command = None
 
-        if pending['old_text'] == pending['new_text']:
+        if (pending['old_text'] == pending['new_text'] or
+                not page_target_is_current(self.main, pending['target'])):
             return
 
         command = TextEditCommand(
@@ -532,9 +600,10 @@ class TextController:
             pending['new_text'],
             old_html=pending.get('old_html'),
             new_html=pending.get('new_html'),
-            blk=pending['blk']
+            blk=pending['blk'],
+            page_target=pending['target'],
         )
-        stack = self.main.undo_group.activeStack()
+        stack = pending['stack']
         if stack:
             stack.push(command)
         else:
@@ -542,8 +611,21 @@ class TextController:
             self.main.mark_project_dirty()
 
     def apply_text_from_command(self, text_item: TextBlockItem, text: str,
-                                html: str | None = None, blk: TextBlock | None = None):
+                                html: str | None = None, blk: TextBlock | None = None,
+                                page_path: str | None = None):
         object_id = getattr(text_item, "object_id", "")
+        paths = self.main.image_files
+        index = self.main.curr_img_idx
+        current_path = paths[index] if 0 <= index < len(paths) else None
+        if page_path is not None and page_path != current_path:
+            state = self.main.image_states.get(page_path, {})
+            for saved_block in state.get("blk_list", []):
+                if getattr(saved_block, "object_id", "") == object_id:
+                    saved_block.translation = text
+            for saved_item in state.get("viewer_state", {}).get("text_items_state", []):
+                if saved_item.get("object_id") == object_id:
+                    saved_item["text"] = html if html is not None else text
+            return
         if object_id:
             text_item = next((item for item in self.main.image_viewer.text_items
                               if getattr(item, "object_id", "") == object_id), None)
@@ -653,12 +735,19 @@ class TextController:
                 stack.endMacro()
 
     def on_line_spacing_change(self, line_spacing: float):
-        if self.main.curr_tblock_item:
-            item = self.main.curr_tblock_item
-            command = TextFormatCommand(self.main.image_viewer, item)
-            item.set_line_spacing(float(line_spacing))
-            command.finalize_new_state()
-            self.main.push_command(command)
+        self._apply_format_to_selected(
+            "Change line spacing", lambda item: item.set_line_spacing(float(line_spacing)))
+
+    @staticmethod
+    def _set_user_color(item, color):
+        if item.textCursor().hasSelection():
+            item.set_color(color)
+            return
+        cursor = item.textCursor()
+        cursor.select(QTextCursor.Document)
+        item.setTextCursor(cursor)
+        item.set_color(color)
+        item.text_color = color
 
     def on_font_color_change(self):
         font_color = self.main.get_color(self.main.block_font_color_button, self.main.tr("Text color"))
@@ -670,59 +759,29 @@ class TextController:
             if self._selected_text_items():
                 self._apply_format_to_selected(
                     "change_text_color",
-                    lambda item: item.set_color(font_color),
+                    lambda item: self._set_user_color(item, font_color),
                 )
 
     def left_align(self):
-        if self.main.curr_tblock_item:
-            item = self.main.curr_tblock_item
-            command = TextFormatCommand(self.main.image_viewer, item)
-            item.set_alignment(QtCore.Qt.AlignmentFlag.AlignLeft)
-            command.finalize_new_state()
-            self.main.push_command(command)
+        self._apply_format_to_selected("Align text left", lambda item: item.set_alignment(QtCore.Qt.AlignLeft))
 
     def center_align(self):
-        if self.main.curr_tblock_item:
-            item = self.main.curr_tblock_item
-            command = TextFormatCommand(self.main.image_viewer, item)
-            item.set_alignment(QtCore.Qt.AlignmentFlag.AlignCenter)
-            command.finalize_new_state()
-            self.main.push_command(command)
+        self._apply_format_to_selected("Center text", lambda item: item.set_alignment(QtCore.Qt.AlignCenter))
 
     def right_align(self):
-        if self.main.curr_tblock_item:
-            item = self.main.curr_tblock_item
-            command = TextFormatCommand(self.main.image_viewer, item)
-            item.set_alignment(QtCore.Qt.AlignmentFlag.AlignRight)
-            command.finalize_new_state()
-            self.main.push_command(command)
+        self._apply_format_to_selected("Align text right", lambda item: item.set_alignment(QtCore.Qt.AlignRight))
 
     def bold(self):
-        if self.main.curr_tblock_item:
-            item = self.main.curr_tblock_item
-            command = TextFormatCommand(self.main.image_viewer, item)
-            state = self.main.bold_button.isChecked()
-            item.set_bold(state)
-            command.finalize_new_state()
-            self.main.push_command(command)
+        state = self.main.bold_button.isChecked()
+        self._apply_format_to_selected("Bold text", lambda item: item.set_bold(state))
 
     def italic(self):
-        if self.main.curr_tblock_item:
-            item = self.main.curr_tblock_item
-            command = TextFormatCommand(self.main.image_viewer, item)
-            state = self.main.italic_button.isChecked()
-            item.set_italic(state)
-            command.finalize_new_state()
-            self.main.push_command(command)
+        state = self.main.italic_button.isChecked()
+        self._apply_format_to_selected("Italic text", lambda item: item.set_italic(state))
 
     def underline(self):
-        if self.main.curr_tblock_item:
-            item = self.main.curr_tblock_item
-            command = TextFormatCommand(self.main.image_viewer, item)
-            state = self.main.underline_button.isChecked()
-            item.set_underline(state)
-            command.finalize_new_state()
-            self.main.push_command(command)
+        state = self.main.underline_button.isChecked()
+        self._apply_format_to_selected("Underline text", lambda item: item.set_underline(state))
 
     def on_outline_color_change(self):
         outline_color = self.main.get_color(self.main.outline_font_color_button, self.main.tr("Outline color"))
@@ -733,38 +792,21 @@ class TextController:
             self.main.outline_font_color_button.setProperty('selected_color', outline_color.name())
             outline_width = self.main.outline_width_dropdown.value()
 
-            if self.main.curr_tblock_item and self.main.outline_checkbox.isChecked():
-                item = self.main.curr_tblock_item
-                command = TextFormatCommand(self.main.image_viewer, item)
-                item.set_outline(outline_color, outline_width)
-                command.finalize_new_state()
-                self.main.push_command(command)
+            if self.main.outline_checkbox.isChecked():
+                self._apply_format_to_selected(
+                    "Change outline color", lambda item: item.set_outline(outline_color, outline_width))
 
     def on_outline_width_change(self, outline_width):
-        if self.main.curr_tblock_item and self.main.outline_checkbox.isChecked():
-            item = self.main.curr_tblock_item
-            command = TextFormatCommand(self.main.image_viewer, item)
-            outline_width = float(outline_width)
-            color_str = self.main.outline_font_color_button.property('selected_color')
-            color = QColor(color_str)
-            item.set_outline(color, outline_width)
-            command.finalize_new_state()
-            self.main.push_command(command)
+        if self.main.outline_checkbox.isChecked():
+            color = QColor(self.main.outline_font_color_button.property('selected_color'))
+            self._apply_format_to_selected(
+                "Change outline width", lambda item: item.set_outline(color, float(outline_width)))
 
     def toggle_outline_settings(self, state):
-        enabled = True if state == 2 else False
-        if self.main.curr_tblock_item:
-            item = self.main.curr_tblock_item
-            command = TextFormatCommand(self.main.image_viewer, item)
-            if not enabled:
-                item.set_outline(None, None)
-            else:
-                outline_width = self.main.outline_width_dropdown.value()
-                color_str = self.main.outline_font_color_button.property('selected_color')
-                color = QColor(color_str)
-                item.set_outline(color, outline_width)
-            command.finalize_new_state()
-            self.main.push_command(command)
+        enabled = state == 2
+        color = QColor(self.main.outline_font_color_button.property('selected_color')) if enabled else None
+        width = self.main.outline_width_dropdown.value() if enabled else None
+        self._apply_format_to_selected("Toggle text outline", lambda item: item.set_outline(color, width))
 
     # Widget helpers
     def block_text_item_widgets(self, widgets):
@@ -1054,6 +1096,7 @@ class TextController:
                             height=rendered_height,
                             vertical=vertical,
                             layout_overflow=layout_overflow,
+                            layout_target_size=(float(block_width), float(block_height)),
                         )
                         new_text_items_state.append(text_props.to_dict())
 
@@ -1071,14 +1114,8 @@ class TextController:
 
                 current_file = context["current_file"]
                 if current_file in updated_paths:
-                    if self.main.webtoon_mode:
-                        self.main.manual_workflow_ctrl._set_current_blocks_from_page_state(
-                            self.main.image_states.get(current_file, {}).get("blk_list", []),
-                            current_page_unloaded=context["current_page_unloaded"],
-                        )
-                    else:
-                        self.main.blk_list = self.main.image_states.get(current_file, {}).get("blk_list", []).copy()
-                        self.main.image_ctrl.on_render_state_ready(current_file)
+                    self.main.blk_list = self.main.image_states.get(current_file, {}).get("blk_list", []).copy()
+                    self.main.image_ctrl.on_render_state_ready(current_file)
 
                 self.main.mark_project_dirty()
 

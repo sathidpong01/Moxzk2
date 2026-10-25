@@ -270,33 +270,9 @@
             <source>Each page must belong to a non-empty chapter.</source>
             <translation>แต่ละหน้าจะต้องอยู่ในบทที่ไม่ว่างเปล่า</translation>
         </message>
-    </context>
-    <context>
-        <name>ExportPage</name>
         <message>
-            <location filename="../../app/ui/settings/export_page.py" line="11" />
-            <source>Automatic Mode</source>
-            <translation>โหมดอัตโนมัติ</translation>
-        </message>
-        <message>
-            <location filename="../../app/ui/settings/export_page.py" line="14" />
-            <source>Selected exports are saved to moxzk_&lt;timestamp&gt; in the same directory as the input file/archive.</source>
-            <translation>การส่งออกที่เลือกจะถูกบันทึกไว้ใน moxzk_&lt;timestamp&gt; ในไดเรกทอรีเดียวกับไฟล์อินพุต/ที่เก็บถาวร</translation>
-        </message>
-        <message>
-            <location filename="../../app/ui/settings/export_page.py" line="18" />
-            <source>Export Raw Text</source>
-            <translation>ส่งออกข้อความดิบ</translation>
-        </message>
-        <message>
-            <location filename="../../app/ui/settings/export_page.py" line="19" />
-            <source>Export Translated text</source>
-            <translation>ส่งออกข้อความที่แปลแล้ว</translation>
-        </message>
-        <message>
-            <location filename="../../app/ui/settings/export_page.py" line="20" />
-            <source>Export Inpainted Image</source>
-            <translation>ส่งออกรูปภาพที่ลบข้อความแล้ว</translation>
+            <source>Image format inside ZIP</source>
+            <translation>ชนิดภาพภายใน ZIP</translation>
         </message>
     </context>
     <context>
@@ -306,11 +282,11 @@
             <source>Extra Context:</source>
             <translation>บริบทเพิ่มเติม:</translation>
         </message>
-            <message>
+        <message>
             <source>Keep source-backed memory and review batch translations automatically</source>
             <translation>เก็บ memory จากหลักฐานต้นฉบับ และตรวจคำแปลย้อนหลังอัตโนมัติเมื่อจบงานทั้งชุด</translation>
         </message>
-</context>
+    </context>
     <context>
         <name>MBigView</name>
         <message>
@@ -357,6 +333,14 @@
             <location filename="../../app/ui/dayu_widgets/browser.py" line="227" />
             <source>Click to save file</source>
             <translation>คลิกเพื่อบันทึกไฟล์</translation>
+        </message>
+        <message>
+            <source>Replace File?</source>
+            <translation>แทนที่ไฟล์หรือไม่?</translation>
+        </message>
+        <message>
+            <source>{path} already exists. Replace it?</source>
+            <translation>มีไฟล์ {path} อยู่แล้ว ต้องการแทนที่หรือไม่?</translation>
         </message>
     </context>
     <context>
@@ -503,7 +487,6 @@
             <translation>กำลังสร้างไฟล์:</translation>
         </message>
         <message>
-            <location filename="../../pipeline/webtoon_batch/chunk.py" line="92" />
             <location filename="../../pipeline/batch_processor.py" line="173" />
             <location filename="../../pipeline/batch_processor.py" line="227" />
             <location filename="../../app/ui/messages.py" line="211" />
@@ -780,8 +763,14 @@ Open Batch Report to see all skipped images and reasons.</source>
             <source>Gemini connection</source>
             <translation>การเชื่อมต่อ Gemini</translation>
         </message>
-        <message><source>Text color</source><translation>สีข้อความ</translation></message>
-        <message><source>Outline color</source><translation>สีเส้นขอบ</translation></message>
+        <message>
+            <source>Text color</source>
+            <translation>สีข้อความ</translation>
+        </message>
+        <message>
+            <source>Outline color</source>
+            <translation>สีเส้นขอบ</translation>
+        </message>
         <message>
             <location filename="../../controller.py" line="565" />
             <location filename="../../controller.py" line="575" />
@@ -827,7 +816,7 @@ Open Batch Report to see all skipped images and reasons.</source>
             <source>Cancel</source>
             <translation>ยกเลิก</translation>
         </message>
-            <message>
+        <message>
             <source>Reviewing earlier translations: {current}/{total} pages</source>
             <translation>กำลังตรวจคำแปลย้อนหลัง: {current}/{total} หน้า</translation>
         </message>
@@ -847,7 +836,31 @@ Open Batch Report to see all skipped images and reasons.</source>
             <source>Memory rebuilt from {count} source pages. Review earlier translations to apply later evidence.</source>
             <translation>สร้าง memory ใหม่จากต้นฉบับ {count} หน้าแล้ว ใช้การตรวจคำแปลย้อนหลังเพื่อปรับตามหลักฐานที่พบภายหลัง</translation>
         </message>
-</context>
+        <message>
+            <source>ZIP with PNG images (*.zip)</source>
+            <translation>ZIP ที่มีภาพ PNG (*.zip)</translation>
+        </message>
+        <message>
+            <source>ZIP with JPG images (*.zip)</source>
+            <translation>ZIP ที่มีภาพ JPG (*.zip)</translation>
+        </message>
+        <message>
+            <source>ZIP with WebP images (*.zip)</source>
+            <translation>ZIP ที่มีภาพ WebP (*.zip)</translation>
+        </message>
+        <message>
+            <source>Export ZIP</source>
+            <translation>ส่งออก ZIP</translation>
+        </message>
+        <message>
+            <source>Replace File?</source>
+            <translation>แทนที่ไฟล์หรือไม่?</translation>
+        </message>
+        <message>
+            <source>{path} already exists. Replace it?</source>
+            <translation>มีไฟล์ {path} อยู่แล้ว ต้องการแทนที่หรือไม่?</translation>
+        </message>
+    </context>
     <context>
         <name>MoxzkUI</name>
         <message>
@@ -2087,11 +2100,6 @@ then do inpainting on the resized image.</source>
             <translation>ใช้กรอบข้อความที่แก้แล้วในแต่ละหน้า จากนั้นรู้จำและแปลต่อ หน้าที่ไม่มีกรอบจะตรวจจับอัตโนมัติ</translation>
         </message>
         <message>
-            <location filename="../../app/ui/main_window/builders/workspace.py" line="71" />
-            <source>Toggle Webtoon Mode. For comics that are read in long vertical strips</source>
-            <translation>สลับโหมด Webtoon สำหรับการ์ตูนที่อ่านเป็นแถบแนวตั้งยาวๆ</translation>
-        </message>
-        <message>
             <location filename="../../app/ui/main_window/builders/workspace.py" line="75" />
             <source>Translate All</source>
             <translation>แปลทั้งหมด</translation>
@@ -2706,16 +2714,6 @@ It may have been moved, renamed, or deleted.
             <translation>การแปลล้มเหลว</translation>
         </message>
         <message>
-            <location filename="../../app/controllers/batch_report.py" line="216" />
-            <source>Webtoon text recognition chunk failed</source>
-            <translation>ชิ้นส่วนการจดจำข้อความ Webtoon ล้มเหลว</translation>
-        </message>
-        <message>
-            <location filename="../../app/controllers/batch_report.py" line="218" />
-            <source>Webtoon translation chunk failed</source>
-            <translation>ชิ้นส่วนคำแปลของ Webtoon ล้มเหลว</translation>
-        </message>
-        <message>
             <location filename="../../app/controllers/batch_report.py" line="221" />
             <source>Page processing failed</source>
             <translation>ประมวลผลหน้าล้มเหลว</translation>
@@ -2983,8 +2981,9 @@ It may have been moved, renamed, or deleted.
             <translation>แปล</translation>
         </message>
     </context>
-
-    <context><name>LlmsPage</name><message>
+    <context>
+        <name>LlmsPage</name>
+        <message>
             <source>Provide Image as Input to AI</source>
             <translation>ส่งรูปภาพเป็นข้อมูลให้ AI</translation>
         </message>
@@ -3072,17 +3071,60 @@ It may have been moved, renamed, or deleted.
             <source>Model pull completed.</source>
             <translation>ดาวน์โหลดโมเดลเสร็จแล้ว</translation>
         </message>
-    <message><source>Story Continuity</source><translation>ความต่อเนื่องของเนื้อเรื่อง</translation></message><message><source>Use context from nearby pages</source><translation>ใช้บริบทจากหน้าใกล้เคียง</translation></message><message><source>Previous meaningful pages</source><translation>หน้าก่อนหน้าที่มีบริบทสำคัญ</translation></message><message><source>Next-page previews</source><translation>ตัวอย่างหน้าถัดไป</translation></message><message><source>Skip pages with no text</source><translation>ข้ามหน้าที่ไม่มีข้อความ</translation></message><message><source>Skip likely sound-effect-only pages</source><translation>ข้ามหน้าที่น่าจะมีเฉพาะเสียงเอฟเฟกต์</translation></message><message><source>Uses existing detector classes; text outside bubbles may include narration.</source><translation>ใช้คลาสจากตัวตรวจจับเดิม; ข้อความนอกบอลลูนอาจรวมคำบรรยายด้วย</translation></message></context>
-    <context><name>Messages</name><message>
+        <message>
+            <source>Story Continuity</source>
+            <translation>ความต่อเนื่องของเนื้อเรื่อง</translation>
+        </message>
+        <message>
+            <source>Use context from nearby pages</source>
+            <translation>ใช้บริบทจากหน้าใกล้เคียง</translation>
+        </message>
+        <message>
+            <source>Previous meaningful pages</source>
+            <translation>หน้าก่อนหน้าที่มีบริบทสำคัญ</translation>
+        </message>
+        <message>
+            <source>Next-page previews</source>
+            <translation>ตัวอย่างหน้าถัดไป</translation>
+        </message>
+        <message>
+            <source>Skip pages with no text</source>
+            <translation>ข้ามหน้าที่ไม่มีข้อความ</translation>
+        </message>
+        <message>
+            <source>Skip likely sound-effect-only pages</source>
+            <translation>ข้ามหน้าที่น่าจะมีเฉพาะเสียงเอฟเฟกต์</translation>
+        </message>
+        <message>
+            <source>Uses existing detector classes; text outside bubbles may include narration.</source>
+            <translation>ใช้คลาสจากตัวตรวจจับเดิม; ข้อความนอกบอลลูนอาจรวมคำบรรยายด้วย</translation>
+        </message>
+    </context>
+    <context>
+        <name>Messages</name>
+        <message>
             <source>Custom requires an API URL and model. Configure them in Settings &gt; Advanced.</source>
             <translation>Custom ต้องระบุ API URL และโมเดล โปรดตั้งค่าใน การตั้งค่า &gt; ขั้นสูง</translation>
         </message>
-        </context>
-    <context><name>SettingsPage</name>
-        <message><source>NVIDIA GPU runtime</source><translation>ชุดทำงาน NVIDIA GPU</translation></message>
-        <message><source>Download the NVIDIA runtime now? This requires about 1.1 GB of internet data and is needed only once.</source><translation>ดาวน์โหลดชุดทำงาน NVIDIA ตอนนี้หรือไม่? ใช้ข้อมูลอินเทอร์เน็ตประมาณ 1.1 GB และดาวน์โหลดเพียงครั้งเดียว</translation></message>
-        <message><source>Downloading NVIDIA runtime...</source><translation>กำลังดาวน์โหลดชุดทำงาน NVIDIA...</translation></message>
-        <message><source>The GPU runtime was installed but this GPU is not available. CPU mode remains active.</source><translation>ติดตั้งชุดทำงาน GPU แล้ว แต่ยังใช้งาน GPU นี้ไม่ได้ ระบบจะใช้ CPU ต่อไป</translation></message>
+    </context>
+    <context>
+        <name>SettingsPage</name>
+        <message>
+            <source>NVIDIA GPU runtime</source>
+            <translation>ชุดทำงาน NVIDIA GPU</translation>
+        </message>
+        <message>
+            <source>Download the NVIDIA runtime now? This requires about 1.1 GB of internet data and is needed only once.</source>
+            <translation>ดาวน์โหลดชุดทำงาน NVIDIA ตอนนี้หรือไม่? ใช้ข้อมูลอินเทอร์เน็ตประมาณ 1.1 GB และดาวน์โหลดเพียงครั้งเดียว</translation>
+        </message>
+        <message>
+            <source>Downloading NVIDIA runtime...</source>
+            <translation>กำลังดาวน์โหลดชุดทำงาน NVIDIA...</translation>
+        </message>
+        <message>
+            <source>The GPU runtime was installed but this GPU is not available. CPU mode remains active.</source>
+            <translation>ติดตั้งชุดทำงาน GPU แล้ว แต่ยังใช้งาน GPU นี้ไม่ได้ ระบบจะใช้ CPU ต่อไป</translation>
+        </message>
         <message>
             <source>Installed from Snipping Tool {0}</source>
             <translation>ติดตั้งจาก Snipping Tool {0} แล้ว</translation>
@@ -3105,15 +3147,21 @@ It may have been moved, renamed, or deleted.
             <translation>ติดตั้ง Windows OneOCR จาก Snipping Tool แล้ว
     {0}</translation>
         </message>
-        </context>
-    <context><name>ToolsPage</name>
-        <message><source>NVIDIA runtime downloads when GPU is enabled for the first time.</source><translation>จะดาวน์โหลดชุดทำงาน NVIDIA เมื่อเปิดใช้ GPU ครั้งแรก</translation></message>
+    </context>
+    <context>
+        <name>ToolsPage</name>
+        <message>
+            <source>NVIDIA runtime downloads when GPU is enabled for the first time.</source>
+            <translation>จะดาวน์โหลดชุดทำงาน NVIDIA เมื่อเปิดใช้ GPU ครั้งแรก</translation>
+        </message>
         <message>
             <source>Install from Snipping Tool</source>
             <translation>ติดตั้งจาก Snipping Tool</translation>
         </message>
     </context>
-    <context><name>WorkspaceMixin</name><message>
+    <context>
+        <name>WorkspaceMixin</name>
+        <message>
             <source>Clean Masked Area</source>
             <translation>ล้างพื้นที่ที่ระบาย</translation>
         </message>
@@ -3125,7 +3173,7 @@ It may have been moved, renamed, or deleted.
             <source>Repair Brush (Alt+click to sample color)</source>
             <translation>แปรงซ่อมภาพ (Alt+คลิกเพื่อดูดสี)</translation>
         </message>
-        </context>
+    </context>
     <context>
         <name>WorkspaceMixin</name>
         <message>
@@ -3193,45 +3241,145 @@ It may have been moved, renamed, or deleted.
             <translation>แปลใหม่</translation>
         </message>
     </context>
-    <context><name>WorkspaceMixin</name>
-        <message><source>Add text</source><translation>เพิ่มข้อความ</translation></message>
-        <message><source>Place a new text object on the current image</source><translation>วางข้อความใหม่บนภาพปัจจุบัน</translation></message>
-        <message><source>Text layers</source><translation>เลเยอร์ข้อความ</translation></message>
-        <message><source>Search</source><translation>ค้นหา</translation></message>
+    <context>
+        <name>WorkspaceMixin</name>
+        <message>
+            <source>Add text</source>
+            <translation>เพิ่มข้อความ</translation>
+        </message>
+        <message>
+            <source>Place a new text object on the current image</source>
+            <translation>วางข้อความใหม่บนภาพปัจจุบัน</translation>
+        </message>
+        <message>
+            <source>Text layers</source>
+            <translation>เลเยอร์ข้อความ</translation>
+        </message>
+        <message>
+            <source>Search</source>
+            <translation>ค้นหา</translation>
+        </message>
     </context>
-    <context><name>TextLayersPanel</name>
-        <message><source>Refresh</source><translation>รีเฟรช</translation></message>
-        <message><source>Drag text within its image to change which text appears on top.</source><translation>ลากข้อความภายในภาพเดียวกันเพื่อเปลี่ยนลำดับการซ้อน</translation></message>
-        <message><source>Switch to regular page mode to add text or reorder layers.</source><translation>เปลี่ยนเป็นโหมดหน้าปกติเพื่อเพิ่มข้อความหรือจัดลำดับเลเยอร์</translation></message>
-        <message><source>(empty text)</source><translation>(ไม่มีข้อความ)</translation></message>
+    <context>
+        <name>TextLayersPanel</name>
+        <message>
+            <source>Refresh</source>
+            <translation>รีเฟรช</translation>
+        </message>
+        <message>
+            <source>Drag text within its image to change which text appears on top.</source>
+            <translation>ลากข้อความภายในภาพเดียวกันเพื่อเปลี่ยนลำดับการซ้อน</translation>
+        </message>
+        <message>
+            <source>Switch to regular page mode to add text or reorder layers.</source>
+            <translation>เปลี่ยนเป็นโหมดหน้าปกติเพื่อเพิ่มข้อความหรือจัดลำดับเลเยอร์</translation>
+        </message>
+        <message>
+            <source>(empty text)</source>
+            <translation>(ไม่มีข้อความ)</translation>
+        </message>
     </context>
-    <context><name>Moxzk</name>
-        <message><source>Add text</source><translation>เพิ่มข้อความ</translation></message>
-        <message><source>Reorder text layers</source><translation>จัดลำดับเลเยอร์ข้อความ</translation></message>
-        <message><source>Text to place on this image:</source><translation>ข้อความที่จะวางบนภาพนี้:</translation></message>
+    <context>
+        <name>Moxzk</name>
+        <message>
+            <source>Add text</source>
+            <translation>เพิ่มข้อความ</translation>
+        </message>
+        <message>
+            <source>Reorder text layers</source>
+            <translation>จัดลำดับเลเยอร์ข้อความ</translation>
+        </message>
+        <message>
+            <source>Text to place on this image:</source>
+            <translation>ข้อความที่จะวางบนภาพนี้:</translation>
+        </message>
     </context>
-    <context><name>OCRReviewPanel</name>
-        <message><source>Different OCR</source><translation>OCR ต่างกัน</translation></message>
-        <message><source>Missing text</source><translation>ข้อความตกหล่น</translation></message>
-        <message><source>Selected</source><translation>รายการที่เลือก</translation></message>
-        <message><source>Click a row to locate it on the image.</source><translation>คลิกแถวเพื่อดูตำแหน่งบนภาพ</translation></message>
-        <message><source>Read this page with Ollama</source><translation>ให้ Ollama อ่านภาพนี้ใหม่</translation></message>
-        <message><source>Check selected text</source><translation>ตรวจข้อความที่เลือก</translation></message>
-        <message><source>Run a review when this page's OCR looks wrong.</source><translation>ตรวจด้วย AI เมื่อผล OCR ของหน้านี้ดูผิดพลาด</translation></message>
-        <message><source>Block</source><translation>กล่อง</translation></message>
-        <message><source>Current OCR</source><translation>OCR เดิม</translation></message>
-        <message><source>Ollama read</source><translation>Ollama อ่านได้</translation></message>
-        <message><source>Yellow: different OCR · Blue: missing text · Pink: selected. Click a row to locate it.</source><translation>เหลือง: OCR อ่านต่างกัน · ฟ้า: ข้อความตกหล่น · ชมพู: รายการที่เลือก คลิกแถวเพื่อดูตำแหน่งบนภาพ</translation></message>
-        <message><source>Different OCR reading. Click to locate it on the image.</source><translation>OCR อ่านต่างกัน คลิกเพื่อดูตำแหน่งบนภาพ</translation></message>
-        <message><source>AI positions are approximate. Click to locate it on the image.</source><translation>ตำแหน่งจาก AI เป็นค่าประมาณ คลิกเพื่อดูตำแหน่งบนภาพ</translation></message>
-        <message><source>Accept selected</source><translation>ยอมรับรายการที่เลือก</translation></message>
-        <message><source>Accept all differences</source><translation>ยอมรับทั้งหมดที่ต่าง</translation></message>
-        <message><source>Add missing text</source><translation>เพิ่มข้อความที่ตกหล่น</translation></message>
-        <message><source>Translate corrected text</source><translation>แปลข้อความที่แก้</translation></message>
-        <message><source>Ollama is reading the image…</source><translation>Ollama กำลังอ่านภาพ…</translation></message>
-        <message><source>Missing</source><translation>ข้อความที่ตกหล่น</translation></message>
-        <message><source>Double-click to create a text object; place it on the image.</source><translation>ดับเบิลคลิกเพื่อสร้างกล่องข้อความ แล้วลากไปวางบนภาพ</translation></message>
-        <message><source>{count} differences, {missing} possible missing texts. Review before accepting.</source><translation>พบ {count} จุดที่ต่าง และข้อความที่อาจตกหล่น {missing} รายการ ตรวจสอบก่อนยอมรับ</translation></message>
+    <context>
+        <name>OCRReviewPanel</name>
+        <message>
+            <source>Different OCR</source>
+            <translation>OCR ต่างกัน</translation>
+        </message>
+        <message>
+            <source>Missing text</source>
+            <translation>ข้อความตกหล่น</translation>
+        </message>
+        <message>
+            <source>Selected</source>
+            <translation>รายการที่เลือก</translation>
+        </message>
+        <message>
+            <source>Click a row to locate it on the image.</source>
+            <translation>คลิกแถวเพื่อดูตำแหน่งบนภาพ</translation>
+        </message>
+        <message>
+            <source>Read this page with Ollama</source>
+            <translation>ให้ Ollama อ่านภาพนี้ใหม่</translation>
+        </message>
+        <message>
+            <source>Check selected text</source>
+            <translation>ตรวจข้อความที่เลือก</translation>
+        </message>
+        <message>
+            <source>Run a review when this page's OCR looks wrong.</source>
+            <translation>ตรวจด้วย AI เมื่อผล OCR ของหน้านี้ดูผิดพลาด</translation>
+        </message>
+        <message>
+            <source>Block</source>
+            <translation>กล่อง</translation>
+        </message>
+        <message>
+            <source>Current OCR</source>
+            <translation>OCR เดิม</translation>
+        </message>
+        <message>
+            <source>Ollama read</source>
+            <translation>Ollama อ่านได้</translation>
+        </message>
+        <message>
+            <source>Yellow: different OCR · Blue: missing text · Pink: selected. Click a row to locate it.</source>
+            <translation>เหลือง: OCR อ่านต่างกัน · ฟ้า: ข้อความตกหล่น · ชมพู: รายการที่เลือก คลิกแถวเพื่อดูตำแหน่งบนภาพ</translation>
+        </message>
+        <message>
+            <source>Different OCR reading. Click to locate it on the image.</source>
+            <translation>OCR อ่านต่างกัน คลิกเพื่อดูตำแหน่งบนภาพ</translation>
+        </message>
+        <message>
+            <source>AI positions are approximate. Click to locate it on the image.</source>
+            <translation>ตำแหน่งจาก AI เป็นค่าประมาณ คลิกเพื่อดูตำแหน่งบนภาพ</translation>
+        </message>
+        <message>
+            <source>Accept selected</source>
+            <translation>ยอมรับรายการที่เลือก</translation>
+        </message>
+        <message>
+            <source>Accept all differences</source>
+            <translation>ยอมรับทั้งหมดที่ต่าง</translation>
+        </message>
+        <message>
+            <source>Add missing text</source>
+            <translation>เพิ่มข้อความที่ตกหล่น</translation>
+        </message>
+        <message>
+            <source>Translate corrected text</source>
+            <translation>แปลข้อความที่แก้</translation>
+        </message>
+        <message>
+            <source>Ollama is reading the image…</source>
+            <translation>Ollama กำลังอ่านภาพ…</translation>
+        </message>
+        <message>
+            <source>Missing</source>
+            <translation>ข้อความที่ตกหล่น</translation>
+        </message>
+        <message>
+            <source>Double-click to create a text object; place it on the image.</source>
+            <translation>ดับเบิลคลิกเพื่อสร้างกล่องข้อความ แล้วลากไปวางบนภาพ</translation>
+        </message>
+        <message>
+            <source>{count} differences, {missing} possible missing texts. Review before accepting.</source>
+            <translation>พบ {count} จุดที่ต่าง และข้อความที่อาจตกหล่น {missing} รายการ ตรวจสอบก่อนยอมรับ</translation>
+        </message>
         <message>
             <source>No reading returned</source>
             <translation>ยังไม่ได้รับข้อความ</translation>
@@ -3245,27 +3393,88 @@ It may have been moved, renamed, or deleted.
             <translation>ยังหาตำแหน่งไม่ได้ โปรดตรวจตำแหน่งข้อความบนภาพต้นฉบับ</translation>
         </message>
     </context>
-    <context><name>OCRReviewController</name>
-        <message><source>Create missing translation box</source><translation>สร้างกรอบคำแปลที่หายไป</translation></message>
-        <message><source>Translate and create box</source><translation>แปลและสร้างกรอบคำแปล</translation></message>
-        <message><source>This OCR block has no translation box on the image.</source><translation>รายการนี้มีข้อมูล OCR แต่ไม่มีกรอบคำแปลบนภาพ</translation></message>
-        <message><source>Created a box from the saved translation. Source text is unchanged.</source><translation>สร้างกรอบจากคำแปลที่บันทึกไว้แล้ว โดยเก็บข้อความต้นฉบับเดิมไว้</translation></message>
-        <message><source>Open an image first.</source><translation>เปิดภาพก่อน</translation></message>
-        <message><source>Switch to page view to review OCR for this image.</source><translation>เปลี่ยนเป็นมุมมองภาพทีละหน้าเพื่อตรวจ OCR</translation></message>
-        <message><source>Could not load the image.</source><translation>โหลดภาพไม่ได้</translation></message>
-        <message><source>Select a text block first.</source><translation>เลือกกล่องข้อความก่อน</translation></message>
-        <message><source>The selected text block is outside the image.</source><translation>กล่องข้อความที่เลือกอยู่นอกภาพ</translation></message>
-        <message><source>Run OCR review again for the current page.</source><translation>ตรวจ OCR ของหน้าปัจจุบันอีกครั้ง</translation></message>
-        <message><source>Ollama did not return a position for this text. Locate it on the original image.</source><translation>Ollama ไม่ได้ส่งตำแหน่งข้อความนี้ กรุณาหาตำแหน่งจากภาพต้นฉบับ</translation></message>
-        <message><source>Highlighted on image. Review before accepting.</source><translation>ไฮไลต์ตำแหน่งบนภาพแล้ว ตรวจสอบก่อนยอมรับ</translation></message>
-        <message><source>No new OCR corrections to accept.</source><translation>ไม่มีข้อความ OCR ใหม่ให้ยอมรับ</translation></message>
-        <message><source>Accept Ollama OCR reading</source><translation>ยอมรับผลอ่าน OCR จาก Ollama</translation></message>
-        <message><source>Accepted {count} corrections. Translate corrected text when ready.</source><translation>ยอมรับการแก้ไข {count} จุดแล้ว กดแปลข้อความที่แก้เมื่อต้องการ</translation></message>
-        <message><source>Text object added. Move it into place, then translate corrected text.</source><translation>เพิ่มกล่องข้อความแล้ว ลากไปยังตำแหน่งที่ต้องการแล้วกดแปลข้อความที่แก้</translation></message>
-        <message><source>Accept an OCR correction first.</source><translation>ยอมรับการแก้ OCR ก่อน</translation></message>
-        <message><source>Translating corrected text…</source><translation>กำลังแปลข้อความที่แก้…</translation></message>
-        <message><source>Translate corrected OCR</source><translation>แปล OCR ที่แก้ไข</translation></message>
-        <message><source>Updated {count} translations.</source><translation>อัปเดตคำแปล {count} จุด</translation></message>
+    <context>
+        <name>OCRReviewController</name>
+        <message>
+            <source>Create missing translation box</source>
+            <translation>สร้างกรอบคำแปลที่หายไป</translation>
+        </message>
+        <message>
+            <source>Translate and create box</source>
+            <translation>แปลและสร้างกรอบคำแปล</translation>
+        </message>
+        <message>
+            <source>This OCR block has no translation box on the image.</source>
+            <translation>รายการนี้มีข้อมูล OCR แต่ไม่มีกรอบคำแปลบนภาพ</translation>
+        </message>
+        <message>
+            <source>Created a box from the saved translation. Source text is unchanged.</source>
+            <translation>สร้างกรอบจากคำแปลที่บันทึกไว้แล้ว โดยเก็บข้อความต้นฉบับเดิมไว้</translation>
+        </message>
+        <message>
+            <source>Open an image first.</source>
+            <translation>เปิดภาพก่อน</translation>
+        </message>
+        <message>
+            <source>Switch to page view to review OCR for this image.</source>
+            <translation>เปลี่ยนเป็นมุมมองภาพทีละหน้าเพื่อตรวจ OCR</translation>
+        </message>
+        <message>
+            <source>Could not load the image.</source>
+            <translation>โหลดภาพไม่ได้</translation>
+        </message>
+        <message>
+            <source>Select a text block first.</source>
+            <translation>เลือกกล่องข้อความก่อน</translation>
+        </message>
+        <message>
+            <source>The selected text block is outside the image.</source>
+            <translation>กล่องข้อความที่เลือกอยู่นอกภาพ</translation>
+        </message>
+        <message>
+            <source>Run OCR review again for the current page.</source>
+            <translation>ตรวจ OCR ของหน้าปัจจุบันอีกครั้ง</translation>
+        </message>
+        <message>
+            <source>Ollama did not return a position for this text. Locate it on the original image.</source>
+            <translation>Ollama ไม่ได้ส่งตำแหน่งข้อความนี้ กรุณาหาตำแหน่งจากภาพต้นฉบับ</translation>
+        </message>
+        <message>
+            <source>Highlighted on image. Review before accepting.</source>
+            <translation>ไฮไลต์ตำแหน่งบนภาพแล้ว ตรวจสอบก่อนยอมรับ</translation>
+        </message>
+        <message>
+            <source>No new OCR corrections to accept.</source>
+            <translation>ไม่มีข้อความ OCR ใหม่ให้ยอมรับ</translation>
+        </message>
+        <message>
+            <source>Accept Ollama OCR reading</source>
+            <translation>ยอมรับผลอ่าน OCR จาก Ollama</translation>
+        </message>
+        <message>
+            <source>Accepted {count} corrections. Translate corrected text when ready.</source>
+            <translation>ยอมรับการแก้ไข {count} จุดแล้ว กดแปลข้อความที่แก้เมื่อต้องการ</translation>
+        </message>
+        <message>
+            <source>Text object added. Move it into place, then translate corrected text.</source>
+            <translation>เพิ่มกล่องข้อความแล้ว ลากไปยังตำแหน่งที่ต้องการแล้วกดแปลข้อความที่แก้</translation>
+        </message>
+        <message>
+            <source>Accept an OCR correction first.</source>
+            <translation>ยอมรับการแก้ OCR ก่อน</translation>
+        </message>
+        <message>
+            <source>Translating corrected text…</source>
+            <translation>กำลังแปลข้อความที่แก้…</translation>
+        </message>
+        <message>
+            <source>Translate corrected OCR</source>
+            <translation>แปล OCR ที่แก้ไข</translation>
+        </message>
+        <message>
+            <source>Updated {count} translations.</source>
+            <translation>อัปเดตคำแปล {count} จุด</translation>
+        </message>
         <message>
             <source>No position found. Locate this text on the original image.</source>
             <translation>ยังหาตำแหน่งไม่ได้ โปรดตรวจตำแหน่งข้อความบนภาพต้นฉบับ</translation>
@@ -3291,11 +3500,19 @@ It may have been moved, renamed, or deleted.
             <translation>Ollama ใช้เวลาตอบนานเกินกำหนด</translation>
         </message>
     </context>
-    <context><name>WorkspaceMixin</name>
-        <message><source>OCR review</source><translation>ตรวจ OCR</translation></message>
+    <context>
+        <name>WorkspaceMixin</name>
+        <message>
+            <source>OCR review</source>
+            <translation>ตรวจ OCR</translation>
+        </message>
     </context>
-    <context><name>Moxzk</name>
-        <message><source>Create missing translation box</source><translation>สร้างกรอบคำแปลที่หายไป</translation></message>
+    <context>
+        <name>Moxzk</name>
+        <message>
+            <source>Create missing translation box</source>
+            <translation>สร้างกรอบคำแปลที่หายไป</translation>
+        </message>
     </context>
     <context>
         <name>TranslationContextPanel</name>
@@ -3318,90 +3535,234 @@ It may have been moved, renamed, or deleted.
     </context>
     <context>
         <name>ColorPickerPopup</name>
-        <message><source>Original → New</source><translation>สีเดิม → สีใหม่</translation></message>
-        <message><source>Restore original color</source><translation>คืนสีเดิม</translation></message>
-        <message><source>New color</source><translation>สีใหม่</translation></message>
-        <message><source>Hue</source><translation>เฉดสี</translation></message>
-        <message><source>Basic colors</source><translation>สีพื้นฐาน</translation></message>
-        <message><source>Recent colors</source><translation>สีล่าสุด</translation></message>
-        <message><source>Cancel</source><translation>ยกเลิก</translation></message>
-        <message><source>Apply</source><translation>ใช้สี</translation></message>
-        <message><source>Use 6 HEX digits or RGB values from 0 to 255.</source><translation>ใช้ HEX 6 หลัก หรือค่า RGB ตั้งแต่ 0 ถึง 255</translation></message>
-        <message><source>Pick color from page</source><translation>ดูดสีจากหน้าการ์ตูน</translation></message>
-        <message><source>Sample artwork and cleaned patches. Esc cancels sampling.</source><translation>ดูดสีจากภาพและพื้นซ่อม กด Esc เพื่อยกเลิกการดูดสี</translation></message>
-        <message><source>Click inside the page</source><translation>คลิกภายในภาพ</translation></message>
-        <message><source>Esc cancels sampling</source><translation>Esc ยกเลิกการดูดสี</translation></message>
-        <message><source>Saturation %1%, brightness %2%</source><translation>ความอิ่มตัว %1% ความสว่าง %2%</translation></message>
+        <message>
+            <source>Original → New</source>
+            <translation>สีเดิม → สีใหม่</translation>
+        </message>
+        <message>
+            <source>Restore original color</source>
+            <translation>คืนสีเดิม</translation>
+        </message>
+        <message>
+            <source>New color</source>
+            <translation>สีใหม่</translation>
+        </message>
+        <message>
+            <source>Hue</source>
+            <translation>เฉดสี</translation>
+        </message>
+        <message>
+            <source>Basic colors</source>
+            <translation>สีพื้นฐาน</translation>
+        </message>
+        <message>
+            <source>Recent colors</source>
+            <translation>สีล่าสุด</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>ยกเลิก</translation>
+        </message>
+        <message>
+            <source>Apply</source>
+            <translation>ใช้สี</translation>
+        </message>
+        <message>
+            <source>Use 6 HEX digits or RGB values from 0 to 255.</source>
+            <translation>ใช้ HEX 6 หลัก หรือค่า RGB ตั้งแต่ 0 ถึง 255</translation>
+        </message>
+        <message>
+            <source>Pick color from page</source>
+            <translation>ดูดสีจากหน้าการ์ตูน</translation>
+        </message>
+        <message>
+            <source>Sample artwork and cleaned patches. Esc cancels sampling.</source>
+            <translation>ดูดสีจากภาพและพื้นซ่อม กด Esc เพื่อยกเลิกการดูดสี</translation>
+        </message>
+        <message>
+            <source>Click inside the page</source>
+            <translation>คลิกภายในภาพ</translation>
+        </message>
+        <message>
+            <source>Esc cancels sampling</source>
+            <translation>Esc ยกเลิกการดูดสี</translation>
+        </message>
+        <message>
+            <source>Saturation %1%, brightness %2%</source>
+            <translation>ความอิ่มตัว %1% ความสว่าง %2%</translation>
+        </message>
     </context>
     <context>
         <name>SaturationValuePicker</name>
-        <message><source>Saturation and brightness</source><translation>ความอิ่มตัวและความสว่าง</translation></message>
-        <message><source>Drag to choose a color; arrow keys adjust it.</source><translation>ลากเพื่อเลือกสี หรือใช้ปุ่มลูกศรปรับสี</translation></message>
+        <message>
+            <source>Saturation and brightness</source>
+            <translation>ความอิ่มตัวและความสว่าง</translation>
+        </message>
+        <message>
+            <source>Drag to choose a color; arrow keys adjust it.</source>
+            <translation>ลากเพื่อเลือกสี หรือใช้ปุ่มลูกศรปรับสี</translation>
+        </message>
     </context>
     <context>
         <name>LlmsPage</name>
-        <message><source>General translation preferences (all stories):</source><translation>แนวทางการแปลทั่วไป (ทุกเรื่อง):</translation></message>
-        <message><source>Optional. Default translation instructions already apply. Add preferences shared by all stories, e.g. concise natural Thai. Put character details in Story notes.</source><translation>เว้นว่างได้ ระบบใช้คำสั่งแปลเริ่มต้นอยู่แล้ว เพิ่มความชอบที่ใช้ทุกเรื่อง เช่น ภาษาไทยกระชับเป็นธรรมชาติ ส่วนข้อมูลตัวละครใส่ในโน้ตเนื้อเรื่อง</translation></message>
-        <message><source>Additional translation rules for this story only. Cleared for a new project.</source><translation>กฎการแปลเพิ่มเติมสำหรับเรื่องนี้เท่านั้น ล้างเมื่อเริ่มโปรเจกต์ใหม่</translation></message>
-        <message><source>Rules for this story</source><translation>กฎสำหรับเรื่องนี้</translation></message>
-        <message><source>Confirmed: A uses ฉัน–นาย with B in private, but polite speech with the boss.
+        <message>
+            <source>General translation preferences (all stories):</source>
+            <translation>แนวทางการแปลทั่วไป (ทุกเรื่อง):</translation>
+        </message>
+        <message>
+            <source>Optional. Default translation instructions already apply. Add preferences shared by all stories, e.g. concise natural Thai. Put character details in Story notes.</source>
+            <translation>เว้นว่างได้ ระบบใช้คำสั่งแปลเริ่มต้นอยู่แล้ว เพิ่มความชอบที่ใช้ทุกเรื่อง เช่น ภาษาไทยกระชับเป็นธรรมชาติ ส่วนข้อมูลตัวละครใส่ในโน้ตเนื้อเรื่อง</translation>
+        </message>
+        <message>
+            <source>Additional translation rules for this story only. Cleared for a new project.</source>
+            <translation>กฎการแปลเพิ่มเติมสำหรับเรื่องนี้เท่านั้น ล้างเมื่อเริ่มโปรเจกต์ใหม่</translation>
+        </message>
+        <message>
+            <source>Rules for this story</source>
+            <translation>กฎสำหรับเรื่องนี้</translation>
+        </message>
+        <message>
+            <source>Confirmed: A uses ฉัน–นาย with B in private, but polite speech with the boss.
 Period: A and B are only friends in chapter 1.
-Uncertain: the current speaker may be A. Label guesses explicitly.</source><translation>ยืนยันแล้ว: A ใช้ ฉัน–นาย กับ B เมื่อคุยส่วนตัว แต่พูดสุภาพกับหัวหน้า
+Uncertain: the current speaker may be A. Label guesses explicitly.</source>
+            <translation>ยืนยันแล้ว: A ใช้ ฉัน–นาย กับ B เมื่อคุยส่วนตัว แต่พูดสุภาพกับหัวหน้า
 ช่วงเรื่อง: A และ B ยังเป็นเพื่อนกันในบทที่ 1
-ยังไม่แน่ใจ: ผู้พูดตอนนี้อาจเป็น A ระบุข้อสันนิษฐานให้ชัดเจน</translation></message>
+ยังไม่แน่ใจ: ผู้พูดตอนนี้อาจเป็น A ระบุข้อสันนิษฐานให้ชัดเจน</translation>
+        </message>
     </context>
     <context>
         <name>TranslationContextPanel</name>
-        <message><source>Additional translation rules for this story only.</source><translation>กฎการแปลเพิ่มเติมสำหรับเรื่องนี้เท่านั้น</translation></message>
-        <message><source>Rules for this story</source><translation>กฎสำหรับเรื่องนี้</translation></message>
-        <message><source>Confirmed: A uses ฉัน–นาย with B in private, but polite speech with the boss.
+        <message>
+            <source>Additional translation rules for this story only.</source>
+            <translation>กฎการแปลเพิ่มเติมสำหรับเรื่องนี้เท่านั้น</translation>
+        </message>
+        <message>
+            <source>Rules for this story</source>
+            <translation>กฎสำหรับเรื่องนี้</translation>
+        </message>
+        <message>
+            <source>Confirmed: A uses ฉัน–นาย with B in private, but polite speech with the boss.
 Period: A and B are only friends in chapter 1.
-Uncertain: the speaker may be A. Label guesses explicitly.</source><translation>ยืนยันแล้ว: A ใช้ ฉัน–นาย กับ B เมื่อคุยส่วนตัว แต่พูดสุภาพกับหัวหน้า
+Uncertain: the speaker may be A. Label guesses explicitly.</source>
+            <translation>ยืนยันแล้ว: A ใช้ ฉัน–นาย กับ B เมื่อคุยส่วนตัว แต่พูดสุภาพกับหัวหน้า
 ช่วงเรื่อง: A และ B ยังเป็นเพื่อนกันในบทที่ 1
-ยังไม่แน่ใจ: ผู้พูดอาจเป็น A ระบุข้อสันนิษฐานให้ชัดเจน</translation></message>
-        <message><source>Remember this correction for this story</source><translation>จำข้อแก้นี้สำหรับเรื่องนี้</translation></message>
-        <message><source>Project translation context</source><translation>บริบทการแปลของโปรเจกต์</translation></message>
-        <message><source>Story notes</source><translation>โน้ตเนื้อเรื่อง</translation></message>
-        <message><source>Glossary</source><translation>อภิธานศัพท์</translation></message>
-        <message><source>Select a corrected text object. The selected AI model suggests a note or glossary entry for you to review before saving. Online models use API quota only when you click.</source><translation>เลือกกล่องข้อความที่แก้คำแปลแล้ว โมเดล AI ที่เลือกจะเสนอโน้ตหรือคำศัพท์ให้ตรวจสอบก่อนบันทึก โมเดลออนไลน์ใช้โควต้า API เฉพาะเมื่อกดปุ่มนี้</translation></message>
+ยังไม่แน่ใจ: ผู้พูดอาจเป็น A ระบุข้อสันนิษฐานให้ชัดเจน</translation>
+        </message>
+        <message>
+            <source>Remember this correction for this story</source>
+            <translation>จำข้อแก้นี้สำหรับเรื่องนี้</translation>
+        </message>
+        <message>
+            <source>Project translation context</source>
+            <translation>บริบทการแปลของโปรเจกต์</translation>
+        </message>
+        <message>
+            <source>Story notes</source>
+            <translation>โน้ตเนื้อเรื่อง</translation>
+        </message>
+        <message>
+            <source>Glossary</source>
+            <translation>อภิธานศัพท์</translation>
+        </message>
+        <message>
+            <source>Select a corrected text object. The selected AI model suggests a note or glossary entry for you to review before saving. Online models use API quota only when you click.</source>
+            <translation>เลือกกล่องข้อความที่แก้คำแปลแล้ว โมเดล AI ที่เลือกจะเสนอโน้ตหรือคำศัพท์ให้ตรวจสอบก่อนบันทึก โมเดลออนไลน์ใช้โควต้า API เฉพาะเมื่อกดปุ่มนี้</translation>
+        </message>
     </context>
     <context>
         <name>TranslationRuleDialog</name>
-        <message><source>Enter one story note or glossary entry (at most 1000 characters).</source><translation>กรอกโน้ตหรือคำศัพท์หนึ่งรายการ ไม่เกิน 1,000 ตัวอักษร</translation></message>
-        <message><source>Enter exactly one glossary entry: source -&gt; translation # optional note.</source><translation>กรอกคำศัพท์หนึ่งรายการในรูปแบบ: ต้นฉบับ -&gt; คำแปล # โน้ต (ไม่จำเป็น)</translation></message>
-        <message><source>Remember correction for this story</source><translation>จำข้อแก้สำหรับเรื่องนี้</translation></message>
-        <message><source>Source:
+        <message>
+            <source>Enter one story note or glossary entry (at most 1000 characters).</source>
+            <translation>กรอกโน้ตหรือคำศัพท์หนึ่งรายการ ไม่เกิน 1,000 ตัวอักษร</translation>
+        </message>
+        <message>
+            <source>Enter exactly one glossary entry: source -&gt; translation # optional note.</source>
+            <translation>กรอกคำศัพท์หนึ่งรายการในรูปแบบ: ต้นฉบับ -&gt; คำแปล # โน้ต (ไม่จำเป็น)</translation>
+        </message>
+        <message>
+            <source>Remember correction for this story</source>
+            <translation>จำข้อแก้สำหรับเรื่องนี้</translation>
+        </message>
+        <message>
+            <source>Source:
 {source}
 
 Previous translation:
 {before}
 
 Your correction:
-{after}</source><translation>ต้นฉบับ:
+{after}</source>
+            <translation>ต้นฉบับ:
 {source}
 
 คำแปลก่อนแก้:
 {before}
 
 คำแปลที่คุณแก้:
-{after}</translation></message>
-        <message><source>Check who is speaking to whom and when this applies. Keep unknown details uncertain. Only the reviewed guideline is saved; translations and general preferences stay as they are.</source><translation>ตรวจว่าใครพูดกับใครและใช้ในช่วงใด ข้อมูลที่ยังไม่แน่ใจให้ระบุไว้ บันทึกเฉพาะแนวทางที่ตรวจแล้ว โดยคงคำแปลและแนวทางทั่วไปไว้</translation></message>
-        <message><source>Story notes</source><translation>โน้ตเนื้อเรื่อง</translation></message>
-        <message><source>Glossary</source><translation>อภิธานศัพท์</translation></message>
+{after}</translation>
+        </message>
+        <message>
+            <source>Check who is speaking to whom and when this applies. Keep unknown details uncertain. Only the reviewed guideline is saved; translations and general preferences stay as they are.</source>
+            <translation>ตรวจว่าใครพูดกับใครและใช้ในช่วงใด ข้อมูลที่ยังไม่แน่ใจให้ระบุไว้ บันทึกเฉพาะแนวทางที่ตรวจแล้ว โดยคงคำแปลและแนวทางทั่วไปไว้</translation>
+        </message>
+        <message>
+            <source>Story notes</source>
+            <translation>โน้ตเนื้อเรื่อง</translation>
+        </message>
+        <message>
+            <source>Glossary</source>
+            <translation>อภิธานศัพท์</translation>
+        </message>
     </context>
     <context>
         <name>TranslationRuleController</name>
-        <message><source>Enter one story note or glossary entry (at most 1000 characters).</source><translation>กรอกโน้ตหรือคำศัพท์หนึ่งรายการ ไม่เกิน 1,000 ตัวอักษร</translation></message>
-        <message><source>Enter exactly one glossary entry: source -&gt; translation # optional note.</source><translation>กรอกคำศัพท์หนึ่งรายการในรูปแบบ: ต้นฉบับ -&gt; คำแปล # โน้ต (ไม่จำเป็น)</translation></message>
-        <message><source>The AI response did not contain a valid correction guideline.</source><translation>คำตอบจาก AI ไม่มีแนวทางข้อแก้ในรูปแบบที่ถูกต้อง</translation></message>
-        <message><source>Select a text object whose translation you corrected first.</source><translation>เลือกกล่องข้อความที่แก้คำแปลแล้วก่อน</translation></message>
-        <message><source>Select an AI translator to suggest a correction guideline.</source><translation>เลือกตัวแปล AI เพื่อเสนอแนวทางจากข้อแก้</translation></message>
-        <message><source>Selection or project changed. Select the corrected text and try again.</source><translation>เปลี่ยนข้อความที่เลือกหรือโปรเจกต์แล้ว เลือกข้อความที่แก้และลองใหม่</translation></message>
-        <message><source>Suggestion cancelled. Nothing was saved.</source><translation>ยกเลิกคำแนะนำแล้ว ยังไม่ได้บันทึกข้อมูล</translation></message>
-        <message><source>Selection or project changed. Nothing was saved.</source><translation>เปลี่ยนข้อความที่เลือกหรือโปรเจกต์แล้ว ยังไม่ได้บันทึกข้อมูล</translation></message>
-        <message><source>This guideline is already saved.</source><translation>บันทึกแนวทางนี้ไว้แล้ว</translation></message>
-        <message><source>Saved for this story. It will be used on the next translation.</source><translation>บันทึกสำหรับเรื่องนี้แล้ว จะใช้ในการแปลครั้งถัดไป</translation></message>
-        <message><source>Could not suggest a guideline: {error}</source><translation>เสนอแนวทางไม่สำเร็จ: {error}</translation></message>
-        <message><source>Suggesting a guideline with the selected AI model...</source><translation>กำลังใช้โมเดล AI ที่เลือกเสนอแนวทาง...</translation></message>
+        <message>
+            <source>Enter one story note or glossary entry (at most 1000 characters).</source>
+            <translation>กรอกโน้ตหรือคำศัพท์หนึ่งรายการ ไม่เกิน 1,000 ตัวอักษร</translation>
+        </message>
+        <message>
+            <source>Enter exactly one glossary entry: source -&gt; translation # optional note.</source>
+            <translation>กรอกคำศัพท์หนึ่งรายการในรูปแบบ: ต้นฉบับ -&gt; คำแปล # โน้ต (ไม่จำเป็น)</translation>
+        </message>
+        <message>
+            <source>The AI response did not contain a valid correction guideline.</source>
+            <translation>คำตอบจาก AI ไม่มีแนวทางข้อแก้ในรูปแบบที่ถูกต้อง</translation>
+        </message>
+        <message>
+            <source>Select a text object whose translation you corrected first.</source>
+            <translation>เลือกกล่องข้อความที่แก้คำแปลแล้วก่อน</translation>
+        </message>
+        <message>
+            <source>Select an AI translator to suggest a correction guideline.</source>
+            <translation>เลือกตัวแปล AI เพื่อเสนอแนวทางจากข้อแก้</translation>
+        </message>
+        <message>
+            <source>Selection or project changed. Select the corrected text and try again.</source>
+            <translation>เปลี่ยนข้อความที่เลือกหรือโปรเจกต์แล้ว เลือกข้อความที่แก้และลองใหม่</translation>
+        </message>
+        <message>
+            <source>Suggestion cancelled. Nothing was saved.</source>
+            <translation>ยกเลิกคำแนะนำแล้ว ยังไม่ได้บันทึกข้อมูล</translation>
+        </message>
+        <message>
+            <source>Selection or project changed. Nothing was saved.</source>
+            <translation>เปลี่ยนข้อความที่เลือกหรือโปรเจกต์แล้ว ยังไม่ได้บันทึกข้อมูล</translation>
+        </message>
+        <message>
+            <source>This guideline is already saved.</source>
+            <translation>บันทึกแนวทางนี้ไว้แล้ว</translation>
+        </message>
+        <message>
+            <source>Saved for this story. It will be used on the next translation.</source>
+            <translation>บันทึกสำหรับเรื่องนี้แล้ว จะใช้ในการแปลครั้งถัดไป</translation>
+        </message>
+        <message>
+            <source>Could not suggest a guideline: {error}</source>
+            <translation>เสนอแนวทางไม่สำเร็จ: {error}</translation>
+        </message>
+        <message>
+            <source>Suggesting a guideline with the selected AI model...</source>
+            <translation>กำลังใช้โมเดล AI ที่เลือกเสนอแนวทาง...</translation>
+        </message>
     </context>
 </TS>

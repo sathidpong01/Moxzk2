@@ -9,7 +9,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from PySide6.QtGui import QTextCursor
 
 from modules.utils.common_utils import is_close
-from app.controllers.text import find_text_block_for_rendered_item
+from app.controllers.text import apply_text_delta_to_document, find_text_block_for_rendered_item
 from app.ui.commands.search_replace import ReplaceBlocksCommand, ReplaceChange
 
 if TYPE_CHECKING:
@@ -147,7 +147,6 @@ def _looks_like_html(text: str) -> bool:
 
 
 def _to_qt_plain(text: str) -> str:
-    # QTextDocument uses U+2029 (paragraph separator) for line breaks in toPlainText().
     t = (text or "").replace("\r\n", "\n").replace("\r", "\n")
     return t.replace("\n", "\u2029")
 
@@ -187,7 +186,8 @@ def _apply_replacements_to_html(
     py_repl = _vscode_regex_replacement_to_python(replacement) if regex_mode else replacement
 
     for m in reversed(matches):
-        start, end = m.start(), m.end()
+        start = len(old_plain[:m.start()].encode("utf-16-le")) // 2
+        end = len(old_plain[:m.end()].encode("utf-16-le")) // 2
         try:
             repl_text = m.expand(py_repl) if regex_mode else py_repl
         except Exception:
@@ -195,7 +195,7 @@ def _apply_replacements_to_html(
         
         # Apply preserve case if enabled
         if preserve_case:
-            matched_text = old_plain[start:end]
+            matched_text = m.group(0)
             repl_text = _apply_preserve_case(matched_text, repl_text)
 
         fmt_cur = QTextCursor(doc)
@@ -217,51 +217,6 @@ def _apply_replacements_to_html(
 
 def _rect_area(r: QtCore.QRectF) -> float:
     return max(0.0, float(r.width())) * max(0.0, float(r.height()))
-
-
-def _apply_text_delta_to_document(doc: QtGui.QTextDocument, new_text: str) -> bool:
-    old_text = doc.toPlainText()
-    new_text_qt = _to_qt_plain(new_text)
-    if old_text == new_text_qt:
-        return False
-
-    prefix = 0
-    max_prefix = min(len(old_text), len(new_text_qt))
-    while prefix < max_prefix and old_text[prefix] == new_text_qt[prefix]:
-        prefix += 1
-
-    suffix = 0
-    max_suffix = min(len(old_text) - prefix, len(new_text_qt) - prefix)
-    while suffix < max_suffix and old_text[-(suffix + 1)] == new_text_qt[-(suffix + 1)]:
-        suffix += 1
-
-    old_mid_end = len(old_text) - suffix
-    new_mid_end = len(new_text_qt) - suffix
-    old_mid = old_text[prefix:old_mid_end]
-    new_mid = new_text_qt[prefix:new_mid_end]
-
-    cursor = QTextCursor(doc)
-    insert_format = None
-    if old_text:
-        if prefix < len(old_text):
-            cursor.setPosition(prefix)
-            insert_format = cursor.charFormat()
-        elif prefix > 0:
-            cursor.setPosition(prefix - 1)
-            insert_format = cursor.charFormat()
-
-    cursor.beginEditBlock()
-    if old_mid:
-        cursor.setPosition(prefix)
-        cursor.setPosition(prefix + len(old_mid), QTextCursor.KeepAnchor)
-        cursor.removeSelectedText()
-    if new_mid:
-        cursor.setPosition(prefix)
-        if insert_format is not None:
-            cursor.setCharFormat(insert_format)
-        cursor.insertText(new_mid)
-    cursor.endEditBlock()
-    return True
 
 
 def replace_nth_match(
@@ -453,7 +408,7 @@ class SearchReplaceController(QtCore.QObject):
         panel = getattr(self.main, "search_panel", None)
         if panel is None:
             return
-        if not (panel.find_input.text() or "").strip():
+        if not panel.find_input.text().strip():
             return
         self.search(jump_to_first=False)
 
@@ -465,42 +420,6 @@ class SearchReplaceController(QtCore.QObject):
             return
 
         if not opts.scope_all_images:
-            # Webtoon mode "Current image" means visible area.
-            if getattr(self.main, "webtoon_mode", False):
-                viewer = getattr(self.main, "image_viewer", None)
-                webtoon_manager = getattr(viewer, "webtoon_manager", None) if viewer is not None else None
-                layout_manager = getattr(webtoon_manager, "layout_manager", None) if webtoon_manager is not None else None
-                if layout_manager is not None:
-                    try:
-                        visible_pages = set()
-                        # Use get_pages_for_scene_bounds with actual viewport rect (no buffer)
-                        if (
-                            viewer is not None
-                            and hasattr(layout_manager, "get_pages_for_scene_bounds")
-                            and hasattr(viewer, "viewport")
-                            and viewer.viewport() is not None
-                        ):
-                            viewport_rect = viewer.mapToScene(viewer.viewport().rect()).boundingRect()
-                            visible_pages |= set(layout_manager.get_pages_for_scene_bounds(viewport_rect) or set())
-                        elif hasattr(layout_manager, "get_visible_pages"):
-                            # Fallback to get_visible_pages (includes buffer, but better than nothing)
-                            visible_pages |= set(layout_manager.get_visible_pages() or set())
-                    except Exception:
-                        visible_pages = set()
-
-                    # If we can't determine visibility, fall back to current page.
-                    if not visible_pages and self.main.curr_img_idx >= 0:
-                        visible_pages = {self.main.curr_img_idx}
-
-                    for page_idx in sorted(visible_pages):
-                        if not (0 <= page_idx < len(self.main.image_files)):
-                            continue
-                        file_path = self.main.image_files[page_idx]
-                        state = self.main.image_states.get(file_path) or {}
-                        blks = state.get("blk_list") or []
-                        for idx, blk in enumerate(blks):
-                            yield file_path, blks, idx, blk
-                    return
 
             if self.main.curr_img_idx < 0:
                 return
@@ -510,13 +429,10 @@ class SearchReplaceController(QtCore.QObject):
             return
 
         # Ensure current image edits are persisted into image_states.viewer_state when possible.
-        # In webtoon mode, blocks are managed differently via the scene item manager,
-        # so skip this to avoid incorrectly assigning all visible blocks to a single file.
-        if not getattr(self.main, "webtoon_mode", False):
-            try:
-                self.main.image_ctrl.save_current_image_state()
-            except Exception:
-                pass
+        try:
+            self.main.image_ctrl.save_current_image_state()
+        except Exception:
+            pass
 
         for file_path in self.main.image_files:
             state = self.main.image_states.get(file_path) or {}
@@ -661,53 +577,10 @@ class SearchReplaceController(QtCore.QObject):
         if key.object_id:
             return next((blk for blk in self.main.blk_list
                          if getattr(blk, "object_id", "") == key.object_id), None)
-
-        def _key_xyxy_to_scene() -> tuple[float, float, float, float] | None:
-            if not getattr(self.main, "webtoon_mode", False):
-                return None
-            viewer = getattr(self.main, "image_viewer", None)
-            webtoon_manager = getattr(viewer, "webtoon_manager", None) if viewer is not None else None
-            converter = getattr(webtoon_manager, "coordinate_converter", None) if webtoon_manager is not None else None
-            if converter is None:
-                return None
-            try:
-                page_idx = self.main.image_files.index(key.file_path)
-            except ValueError:
-                return None
-            try:
-                tl = QtCore.QPointF(float(key.xyxy[0]), float(key.xyxy[1]))
-                br = QtCore.QPointF(float(key.xyxy[2]), float(key.xyxy[3]))
-                stl = converter.page_local_to_scene_position(tl, page_idx)
-                sbr = converter.page_local_to_scene_position(br, page_idx)
-                return (float(stl.x()), float(stl.y()), float(sbr.x()), float(sbr.y()))
-            except Exception:
-                return None
-
-        scene_xyxy = _key_xyxy_to_scene()
         for blk in self.main.blk_list or []:
             angle = float(getattr(blk, "angle", 0.0) or 0.0)
-            try:
-                bxyxy = (float(blk.xyxy[0]), float(blk.xyxy[1]), float(blk.xyxy[2]), float(blk.xyxy[3]))
-            except Exception:
-                continue
-
-            # Exact match (regular mode / already-scene keys)
-            if (
-                (int(bxyxy[0]), int(bxyxy[1]), int(bxyxy[2]), int(bxyxy[3])) == key.xyxy
-                and is_close(angle, key.angle, 0.5)
-            ):
+            if tuple(map(int, blk.xyxy[:4])) == key.xyxy and is_close(angle, key.angle, 0.5):
                 return blk
-
-            # Webtoon mode: keys commonly come from per-page stored state (page-local coords),
-            # while loaded blocks in main.blk_list use scene coords.
-            if scene_xyxy is not None and is_close(angle, key.angle, 0.5):
-                if (
-                    is_close(bxyxy[0], scene_xyxy[0], 5)
-                    and is_close(bxyxy[1], scene_xyxy[1], 5)
-                    and is_close(bxyxy[2], scene_xyxy[2], 5)
-                    and is_close(bxyxy[3], scene_xyxy[3], 5)
-                ):
-                    return blk
         return None
 
     def _find_text_item_for_block(self, blk: object):
@@ -853,58 +726,6 @@ class SearchReplaceController(QtCore.QObject):
         if preserve_focus_state is not None and not focus:
             self._restore_focus_state(preserve_focus_state)
 
-    def _apply_webtoon_fallback_selection(self, m: SearchMatch, focus: bool, preserve_focus_state=None):
-        # Webtoon mode: if the page hasn't loaded into the scene yet, fall back to the
-        # page's stored blk_list to at least populate the MTPE edits.
-        state = self.main.image_states.get(m.key.file_path) or {}
-        blks = state.get("blk_list") or []
-        blk = next(
-            (
-                b
-                for b in blks
-                if (int(b.xyxy[0]), int(b.xyxy[1]), int(b.xyxy[2]), int(b.xyxy[3])) == m.key.xyxy
-                and is_close(float(getattr(b, "angle", 0.0) or 0.0), m.key.angle, 0.5)
-            ),
-            None,
-        )
-        if blk is None:
-            return
-        self._apply_match_selection(m, blk, focus, preserve_focus_state)
-
-    def _wait_for_webtoon_match_loaded(
-        self,
-        match_index: int,
-        focus: bool,
-        *,
-        attempt_load: int,
-        preserve_focus_state=None,
-        nonce: int | None = None,
-    ):
-        if nonce is not None and nonce != self._jump_nonce:
-            return
-        if match_index < 0 or match_index >= len(self._matches):
-            return
-        m = self._matches[match_index]
-
-        blk = self._find_block_in_current_image(m.key)
-        if blk is not None:
-            self._apply_match_selection(m, blk, focus, preserve_focus_state)
-            return
-
-        if attempt_load >= 35:  # ~2s (35 * 60ms)
-            self._apply_webtoon_fallback_selection(m, focus, preserve_focus_state)
-            return
-
-        QtCore.QTimer.singleShot(
-            60,
-            lambda: self._wait_for_webtoon_match_loaded(
-                match_index,
-                focus,
-                attempt_load=attempt_load + 1,
-                preserve_focus_state=preserve_focus_state,
-                nonce=nonce,
-            ),
-        )
 
     def _jump_to_match_when_ready(
         self, match_index: int, focus: bool, attempt: int = 0, preserve_focus_state=None, nonce: int | None = None
@@ -938,12 +759,6 @@ class SearchReplaceController(QtCore.QObject):
 
         blk = self._find_block_in_current_image(m.key)
         if blk is None:
-            if getattr(self.main, "webtoon_mode", False):
-                # Wait for the target page's scene items (text/rectangles/blocks) to load, then select.
-                self._wait_for_webtoon_match_loaded(
-                    match_index, focus, attempt_load=0, preserve_focus_state=preserve_focus_state, nonce=nonce
-                )
-                return
 
             if attempt > 50:
                 return
@@ -1071,7 +886,7 @@ class SearchReplaceController(QtCore.QObject):
                             try:
                                 doc = QtGui.QTextDocument()
                                 doc.setHtml(existing)
-                                if _apply_text_delta_to_document(doc, new_text):
+                                if apply_text_delta_to_document(doc, new_text):
                                     ti["text"] = doc.toHtml()
                             except Exception:
                                 pass
@@ -1098,7 +913,7 @@ class SearchReplaceController(QtCore.QObject):
                     if _looks_like_html(existing):
                         doc = QtGui.QTextDocument()
                         doc.setHtml(existing)
-                        if _apply_text_delta_to_document(doc, new_text):
+                        if apply_text_delta_to_document(doc, new_text):
                             html = doc.toHtml()
                     self.main.text_ctrl.apply_text_from_command(live_item, new_text, html=html, blk=blk)
 
@@ -1139,6 +954,7 @@ class SearchReplaceController(QtCore.QObject):
     def replace_current(self):
         if not self._matches or self._active_match_index < 0:
             return
+        self.main.text_ctrl._commit_pending_text_command()
         panel = self.main.search_panel
         opts = self._gather_options()
         try:
@@ -1226,6 +1042,7 @@ class SearchReplaceController(QtCore.QObject):
         self.search(resume_from=(m.key.file_path, m.block_index_hint, m.end + len(new_text) - len(old_text)))
 
     def replace_all(self):
+        self.main.text_ctrl._commit_pending_text_command()
         panel = self.main.search_panel
         opts = self._gather_options()
         try:

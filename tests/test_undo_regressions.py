@@ -68,7 +68,6 @@ class UndoRegressionTests(unittest.TestCase):
         window.tr = lambda text: text
         window.image_data = {}
         window.undo_stacks = {}
-        window.webtoon_mode = False
         window.refresh_retranslate_page_button = Mock()
         window.batch_report_ctrl = Mock()
         window.rect_item_ctrl = RectItemController(window)
@@ -158,63 +157,47 @@ class UndoRegressionTests(unittest.TestCase):
 
     def test_page_retranslation_restores_visible_text_without_touching_artwork(self):
         properties = TextItemProperties.from_text_item(self.item)
-        for webtoon in (False, True):
-            with self.subTest(webtoon=webtoon):
-                window = self.make_window()
-                try:
-                    path = "undo-page.png"
-                    window.image_files = [path]
-                    window.curr_img_idx = 0
-                    window.image_data[path] = np.full((600, 600, 3), 255, dtype=np.uint8)
-                    window.image_viewer.display_image_array(window.image_data[path])
-                    window.blk_list = [self.block.deep_copy()]
-                    item = window.image_viewer.add_text_item(properties)
-                    self.save_text_state(window, path)
-                    state = window.image_states[path]
-                    before = RetranslatePageCommand.snapshot(state)
-                    window.text_ctrl._suspend_text_command = True
-                    item.set_plain_text("New dialogue")
-                    window.text_ctrl._suspend_text_command = False
-                    window.blk_list[0].translation = "New dialogue"
-                    self.save_text_state(window, path)
-                    state = window.image_states[path]
-                    after = RetranslatePageCommand.snapshot(state)
-                    artwork = window.image_viewer._scene.addRect(5, 5, 10, 10)
-                    if webtoon:
-                        window.webtoon_mode = True
-                        manager = window.image_viewer.webtoon_manager
-                        manager.loaded_pages.add(0)
-                        manager.layout_manager.image_positions = [1000]
-                        manager.layout_manager.image_heights = [600]
-                        manager.layout_manager.webtoon_width = 600
-                        manager.image_loader.image_file_paths = [path]
-                        manager.image_loader.image_data = {0: window.image_data[path]}
-                        manager.scene_item_manager.set_main_controller(window)
-                        window.blk_list = deepcopy(after[0])
-                        for block in window.blk_list:
-                            manager.scene_item_manager.text_block_manager._convert_textblock_coordinates(block, 0)
-                        item.setY(item.y() + 1000)
-                    stack = QtGui.QUndoStack(window.image_viewer)
-                    window.undo_stacks[path] = stack
-                    window.undo_group.addStack(stack)
-                    window.undo_group.setActiveStack(stack)
-                    stack.push(RetranslatePageCommand(window, path, before, after))
-                    for undo, expected in ((True, "Old dialogue"), (False, "New dialogue"), (True, "Old dialogue")):
-                        stack.undo() if undo else stack.redo()
-                        restored = window.image_viewer.text_items[0]
-                        self.assertEqual(restored.toPlainText(), expected)
-                        self.assertEqual(restored.pos(), QtCore.QPointF(50.25, 1070.5 if webtoon else 70.5))
-                        self.assertEqual(restored.font_size, 12)
-                        self.assertEqual(state["blk_list"][0].translation, expected)
-                        np.testing.assert_array_equal(state["blk_list"][0].xyxy, self.block.xyxy)
-                        self.assertIn(artwork, window.image_viewer._scene.items())
-                    QtTest.QTest.qWait(450)
-                    self.assertEqual(stack.count(), 1)
-                    self.assertTrue(stack.canRedo())
-                finally:
-                    if window.undo_group.activeStack() is not None:
-                        window.undo_group.activeStack().clear()
-                    window.undo_group.setActiveStack(None)
+        window = self.make_window()
+        try:
+            path = "undo-page.png"
+            window.image_files = [path]
+            window.curr_img_idx = 0
+            window.image_data[path] = np.full((600, 600, 3), 255, dtype=np.uint8)
+            window.image_viewer.display_image_array(window.image_data[path])
+            window.blk_list = [self.block.deep_copy()]
+            item = window.image_viewer.add_text_item(properties)
+            self.save_text_state(window, path)
+            state = window.image_states[path]
+            before = RetranslatePageCommand.snapshot(state)
+            window.text_ctrl._suspend_text_command = True
+            item.set_plain_text("New dialogue")
+            window.text_ctrl._suspend_text_command = False
+            window.blk_list[0].translation = "New dialogue"
+            self.save_text_state(window, path)
+            state = window.image_states[path]
+            after = RetranslatePageCommand.snapshot(state)
+            artwork = window.image_viewer._scene.addRect(5, 5, 10, 10)
+            stack = QtGui.QUndoStack(window.image_viewer)
+            window.undo_stacks[path] = stack
+            window.undo_group.addStack(stack)
+            window.undo_group.setActiveStack(stack)
+            stack.push(RetranslatePageCommand(window, path, before, after))
+            for undo, expected in ((True, "Old dialogue"), (False, "New dialogue"), (True, "Old dialogue")):
+                stack.undo() if undo else stack.redo()
+                restored = window.image_viewer.text_items[0]
+                self.assertEqual(restored.toPlainText(), expected)
+                self.assertEqual(restored.pos(), QtCore.QPointF(50.25, 70.5))
+                self.assertEqual(restored.font_size, 12)
+                self.assertEqual(state["blk_list"][0].translation, expected)
+                np.testing.assert_array_equal(state["blk_list"][0].xyxy, self.block.xyxy)
+                self.assertIn(artwork, window.image_viewer._scene.items())
+            QtTest.QTest.qWait(450)
+            self.assertEqual(stack.count(), 1)
+            self.assertTrue(stack.canRedo())
+        finally:
+            if window.undo_group.activeStack() is not None:
+                window.undo_group.activeStack().clear()
+            window.undo_group.setActiveStack(None)
 
     def test_single_retranslation_undo_after_reload_keeps_redo(self):
         properties = TextItemProperties.from_text_item(self.item)

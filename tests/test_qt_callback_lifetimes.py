@@ -38,7 +38,6 @@ def test_pending_callbacks_expire_when_owner_is_deleted(monkeypatch, component):
         parent.right_tabs = QtWidgets.QTabWidget(parent)
         parent.page_list = QtWidgets.QListWidget(parent)
         parent.image_viewer = Mock()
-        parent.webtoon_toggle = Mock()
         controller = TextLayersController(parent)
         parent.page_list.addItem('page')
         parent.page_list.setCurrentRow(0)

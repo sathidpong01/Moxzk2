@@ -52,19 +52,18 @@ class ExportProgressTests(unittest.TestCase):
             image_files=image_files,
             image_patches={},
             load_image=lambda _path: np.zeros((8, 8, 3), dtype=np.uint8),
-            webtoon_mode=False,
         )
         controller = ProjectController.__new__(ProjectController)
         controller.main = main
         controller._build_export_page_name = (
-            lambda page_number, _file_path: f"{page_number:03d}.png"
+            lambda page_number, _file_path, image_format: f"{page_number:03d}.{image_format}"
         )
         states = {path: {"viewer_state": {}} for path in image_files}
         progress = []
 
         with tempfile.TemporaryDirectory() as output_dir, patch(
             "app.controllers.projects.ImageSaveRenderer", _FakeRenderer
-        ), patch("app.controllers.projects.make", return_value=None):
+        ), patch("app.controllers.projects.make_zip", return_value=None):
             controller.save_and_make_worker(
                 [{"page_indices": [0, 1, 2], "output_path": os.path.join(output_dir, "out.zip")}],
                 states,

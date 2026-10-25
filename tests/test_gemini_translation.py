@@ -169,9 +169,10 @@ class GeminiTranslationTests(unittest.TestCase):
 
     def test_blocked_page_preserves_all_blocks_including_punctuation(self):
         from modules.translation.processor import Translator
-        translator = Translator.__new__(Translator)
-        translator.is_llm_engine = True
-        translator.engine = self.engine()
+        engine = self.engine()
+        settings = SimpleNamespace(get_tool_selection=lambda _kind: 'Gemini-3.8-Flash')
+        with patch('modules.translation.factory.TranslationFactory.create_engine', return_value=engine):
+            translator = Translator(SimpleNamespace(settings_page=settings, lang_mapping={}), 'English', 'Thai')
         blocks = [SimpleNamespace(text="hello", translation="old dialogue", xyxy=[0, 0, 10, 10]),
                   SimpleNamespace(text="!!!", translation="old sound", xyxy=[0, 0, 10, 10])]
         with patch("modules.translation.llm.gemini.requests.post", return_value=response({"promptFeedback": {"blockReason": "SAFETY"}})), patch.object(translator.engine, "get_page_layout_context", return_value=""):

@@ -1,14 +1,13 @@
 from __future__ import annotations
 
 from typing import Any, List
-from PySide6.QtCore import QRectF
 from PySide6.QtGui import QUndoCommand
 from PySide6.QtWidgets import QGraphicsPathItem, QGraphicsScene
 from .base import PathCommandBase, PathProperties
 
 
 def _resolve_scene_and_viewer(scene_or_viewer: Any) -> tuple[QGraphicsScene, Any]:
-    """Resolve QGraphicsScene and optional viewer from scene, viewer, or CanvasContext."""
+    """Resolve the scene and optional viewer used by brush commands."""
     if hasattr(scene_or_viewer, "_scene"):
         return scene_or_viewer._scene, scene_or_viewer
     elif hasattr(scene_or_viewer, "scene"):
@@ -61,11 +60,10 @@ class SegmentBoxesCommand(QUndoCommand, PathCommandBase):
 
 
 class ClearBrushStrokesCommand(QUndoCommand, PathCommandBase):
-    def __init__(self, scene_or_viewer, scene_rects: List[QRectF] | None = None):
+    def __init__(self, scene_or_viewer):
         super().__init__()
         self.scene, self.viewer = _resolve_scene_and_viewer(scene_or_viewer)
         self.properties_list = []
-        self.scene_rects = scene_rects or []
 
     def redo(self):
         self.properties_list = []
@@ -74,10 +72,6 @@ class ClearBrushStrokesCommand(QUndoCommand, PathCommandBase):
             if isinstance(item, QGraphicsPathItem) and item != photo_item:
                 if item.data(1) == "repair":
                     continue
-                if self.scene_rects:
-                    item_rect = item.mapRectToScene(item.boundingRect())
-                    if not any(item_rect.intersects(rect) for rect in self.scene_rects):
-                        continue
                 self.properties_list.append(self.save_path_properties(item))
                 self.scene.removeItem(item)
         self.scene.update()

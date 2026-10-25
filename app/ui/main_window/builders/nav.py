@@ -76,7 +76,7 @@ class NavRailMixin:
         psd_action.triggered.connect(self.psd_browser_button.clicked)
 
         self.save_browser = MClickSaveFileToolButton()
-        save_file_types = [("Images", ["png", "jpg", "jpeg", "webp", "bmp"])]
+        save_file_types = [("PNG", "png"), ("JPG", "jpg"), ("WebP", "webp")]
         self.save_browser.set_file_types(save_file_types)
         self.save_browser.set_dayu_svg("save.svg")
         self.save_browser.setToolTip(self.tr("Save Currently Loaded Image"))
@@ -89,47 +89,10 @@ class NavRailMixin:
         self.save_as_project_button.set_dayu_svg("fluent--save-as-24-regular.svg")
         self.save_as_project_button.setToolTip(self.tr("Save as"))
 
-        save_all_file_types = [
-            ("ZIP files", "zip"),
-            ("CBZ files", "cbz"),
-            ("CB7 files", "cb7"),
-            ("PDF files", "pdf"),
-        ]
-
         self.save_all_button = MToolButton()
         self.save_all_button.set_dayu_svg("tabler--file-export.svg")
         self.save_all_button.setToolTip(self.tr("Export all Images"))
-        self.save_all_button.clicked.connect(self.show_export_menu)
-
-        self.save_all_browser = MClickSaveFileToolButton()
-        self.save_all_browser.set_file_types(save_all_file_types)
-        self.export_psd_folder_browser = MClickBrowserFolderToolButton(multiple=False)
-
-        self.export_menu = MMenu(parent=self)
-        self.export_menu.setMinimumWidth(80)
-        export_archive_action = self.export_menu.addAction(
-            MIcon("flowbite--file-zip-outline.svg"),
-            self.tr("ZIP"),
-        )
-        export_archive_action.triggered.connect(lambda: self._export_all_as("zip"))
-
-        export_comic_action = self.export_menu.addAction(
-            MIcon("mdi--comic-thought-bubble-outline.svg"),
-            self.tr("CBZ"),
-        )
-        export_comic_action.triggered.connect(lambda: self._export_all_as("cbz"))
-
-        export_document_action = self.export_menu.addAction(
-            MIcon("mingcute--document-line.svg"),
-            self.tr("PDF"),
-        )
-        export_document_action.triggered.connect(lambda: self._export_all_as("pdf"))
-
-        export_psd_action = self.export_menu.addAction(
-            MIcon("psd-file.svg"),
-            self.tr("PSD"),
-        )
-        export_psd_action.triggered.connect(self._on_export_psd_requested)
+        self.save_all_button.clicked.connect(self._export_zip)
 
         nav_tool_group = MToolButtonGroup(orientation=QtCore.Qt.Vertical, exclusive=True)
         nav_tools = [
@@ -269,22 +232,8 @@ class NavRailMixin:
             return
         self.tool_menu.exec_(self.tool_browser.mapToGlobal(self.tool_browser.rect().bottomLeft()))
 
-    def show_export_menu(self):
-        self.export_menu.exec_(self.save_all_button.mapToGlobal(self.save_all_button.rect().bottomLeft()))
 
-    def _export_all_as(self, extension: str):
-        extension = (extension or "").lower().lstrip(".")
-        project_ctrl = getattr(self, "project_ctrl", None)
-        if project_ctrl is None or not hasattr(project_ctrl, "start_export_as"):
-            return
-        project_ctrl.start_export_as(extension)
 
-    def _on_export_psd_requested(self):
-        project_ctrl = getattr(self, "project_ctrl", None)
-        if project_ctrl is not None and hasattr(project_ctrl, "export_to_psd_dialog"):
-            project_ctrl.export_to_psd_dialog()
-            return
-        self.export_psd_folder_browser.click()
 
     def create_push_button(self, text: str, clicked=None):
         button = MPushButton(text)
@@ -295,3 +244,6 @@ class NavRailMixin:
             button.clicked.connect(clicked)
 
         return button
+
+    def _export_zip(self):
+        self.project_ctrl.export_zip()

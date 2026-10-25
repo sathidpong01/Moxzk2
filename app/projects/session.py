@@ -61,8 +61,6 @@ class ProjectSession:
         self.project_glossary: str = ""
         self.project_memory: str = ""
         self.auto_story_memory_enabled: bool = False
-        self.webtoon_mode: bool = False
-        self.webtoon_view_state: dict[str, Any] = {}
 
         # LRU image array cache
         self._max_cached_images: int = 5
@@ -336,10 +334,7 @@ class ProjectSession:
 
         shim.auto_story_memory = self.story_memory
         shim.summarized_story_pages = set(self.summarized_story_pages)
-        shim.webtoon_mode = self.webtoon_mode
 
-        class _ImageViewerShim:
-            webtoon_view_state = dict(self.webtoon_view_state)
 
         class _SettingsShim:
             def __init__(self, parent_session):
@@ -353,7 +348,6 @@ class ProjectSession:
                     "extra_context": "",
                 }
 
-        shim.image_viewer = _ImageViewerShim()
         shim.settings_page = _SettingsShim(self)
         return shim
 
@@ -386,7 +380,6 @@ class ProjectSession:
 
         self.story_memory = getattr(shim, "auto_story_memory", "")
         self.summarized_story_pages = set(getattr(shim, "summarized_story_pages", set()))
-        self.webtoon_mode = bool(getattr(shim, "webtoon_mode", False))
 
         self.project_glossary = project_glossary
         self.project_memory = project_memory

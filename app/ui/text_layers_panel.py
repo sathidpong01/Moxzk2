@@ -58,12 +58,6 @@ class TextLayersPanel(QtWidgets.QWidget):
         self.tree.itemClicked.connect(self._activate)
         layout.addWidget(self.tree)
 
-    def set_webtoon_mode(self, enabled):
-        self.tree.setDragEnabled(not enabled)
-        self.hint.setText(
-            self.tr("Switch to regular page mode to add text or reorder layers.")
-            if enabled else self.tr("Drag text within its image to change which text appears on top.")
-        )
 
     def _activate(self, item, *_):
         parent = item.parent()

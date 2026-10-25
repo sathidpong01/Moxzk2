@@ -21,8 +21,6 @@ from app.ui.canvas.text_item import TextBlockItem
 from app.ui.canvas.text.text_item_properties import TextItemProperties
 from app.ui.canvas.save_renderer import ImageSaveRenderer
 from app.ui.export_chapters_dialog import ExportChaptersDialog, ExportChapterRow
-from app.controllers.psd_exporter import PsdPageData, export_psd_pages
-from app.controllers.psd_support import require_photoshopapi
 from app.projects.project_state import (
     close_state_store,
     load_state_from_proj_file,
@@ -30,7 +28,7 @@ from app.projects.project_state import (
     save_state_to_proj_file,
 )
 from app.projects.project_state_v2 import SaveOrder, snapshot_project_state
-from modules.utils.archives import make
+from modules.utils.archives import make_zip
 from modules.utils.paths import get_user_data_dir, get_default_project_autosave_dir
 from modules.utils.language_utils import to_canonical_language_name
 
@@ -53,10 +51,20 @@ class ProjectController:
         self._autosave_save_pending = False
         self._autosave_retrigger_requested = False
 
-    def _save_is_current(self, snapshot):
+    def _complete_project_save(self, snapshot, target_file, start_revision, previous_file=None):
         ticket = snapshot._save_ticket
-        return (ticket.current() and ticket.status == "saved" and
-                ticket.sequence == ticket.order.sequence)
+        if not (ticket.current() and ticket.status == "saved" and
+                ticket.sequence == ticket.order.sequence):
+            return False
+        # Save As may still read lazy blobs from the previous project's connection.
+        if previous_file and previous_file != target_file:
+            close_state_store(previous_file)
+        if self.main._dirty_revision == start_revision:
+            self.main.set_project_clean()
+        self.clear_recovery_checkpoint()
+        self.add_recent_project(target_file)
+        self._refresh_home_screen()
+        return True
 
     def __init__(self, main: Moxzk):
         self.main = main
@@ -372,12 +380,7 @@ class ProjectController:
             if not snapshot._save_ticket.current():
                 return
             self._autosave_save_pending = False
-            if self._save_is_current(snapshot):
-                self.clear_recovery_checkpoint()
-                self.add_recent_project(target_file)
-                self._refresh_home_screen()
-                if self.main._dirty_revision == autosave_start_revision:
-                    self.main.set_project_clean()
+            self._complete_project_save(snapshot, target_file, autosave_start_revision)
             if self._autosave_retrigger_requested:
                 self._autosave_retrigger_requested = False
                 self._on_batch_page_done(image_path)
@@ -456,12 +459,8 @@ class ProjectController:
             if not snapshot._save_ticket.current():
                 return
             self._autosave_save_pending = False
-            if is_regular_project_save and self._save_is_current(snapshot):
-                self.clear_recovery_checkpoint()
-                self.add_recent_project(target_file)
-                self._refresh_home_screen()
-                if self.main._dirty_revision == autosave_start_revision:
-                    self.main.set_project_clean()
+            if is_regular_project_save:
+                self._complete_project_save(snapshot, target_file, autosave_start_revision)
             if self._autosave_retrigger_requested or (
                 is_regular_project_save and self.main.has_unsaved_changes()
             ):
@@ -536,16 +535,17 @@ class ProjectController:
     def save_and_make(self, output_path: str):
         self._save_and_make_internal(output_path)
 
-    def start_export_as(self, extension: str) -> None:
-        extension = (extension or "").lower().lstrip(".")
+    def export_zip(self) -> None:
+        extension = "zip"
         if not self.main.image_files:
             return
 
         export_rows = self._build_export_rows()
         if not self._should_show_partition_dialog(export_rows):
-            output_path = self._launch_export_file_dialog(extension)
-            if output_path:
-                self._save_and_make_internal(output_path, skip_partition_dialog=True)
+            selection = self._launch_export_file_dialog(extension)
+            if selection:
+                output_path, image_format = selection
+                self._save_and_make_internal(output_path, skip_partition_dialog=True, image_format=image_format)
             return
 
         partition_result = self._prompt_for_partition(
@@ -554,33 +554,37 @@ class ProjectController:
         )
         if partition_result is None:
             return
-        chapter_names_by_path, output_dir = partition_result
+        chapter_names_by_path, output_dir, image_format = partition_result
 
         groups = self._group_page_indices(chapter_names_by_path)
         if len(groups) == 1:
             only_group_name = next(iter(groups.keys()))
             suggested_name = self._build_export_filename(only_group_name, f".{extension}", set())
-            output_path = self._launch_export_file_dialog(
+            selection = self._launch_export_file_dialog(
                 extension,
                 suggested_name=suggested_name,
                 initial_dir=output_dir,
+                image_format=image_format,
             )
-            if output_path:
+            if selection:
+                output_path, image_format = selection
                 self._save_and_make_internal(
                     output_path,
                     chapter_names_by_path=chapter_names_by_path,
                     skip_partition_dialog=True,
+                    image_format=image_format,
                 )
             return
 
         export_plan = self._build_export_plan_for_directory(output_dir, f".{extension}", chapter_names_by_path)
-        self._run_export_plan(export_plan)
+        self._run_export_plan(export_plan, image_format)
 
     def _save_and_make_internal(
         self,
         output_path: str,
         chapter_names_by_path: dict[str, str] | None = None,
         skip_partition_dialog: bool = False,
+        image_format: str = "png",
     ) -> None:
         if not self.main.image_files:
             return
@@ -593,12 +597,13 @@ class ProjectController:
             partition_result = self._prompt_for_partition(export_rows, output_path)
             if partition_result is None:
                 return
-            resolved_chapter_names = partition_result[0]
+            resolved_chapter_names, _, image_format = partition_result
 
         export_plan = self._build_export_plan(output_path, resolved_chapter_names)
-        self._run_export_plan(export_plan)
+        self._run_export_plan(export_plan, image_format)
 
-    def _run_export_plan(self, export_plan: list[dict]) -> None:
+    def _run_export_plan(self, export_plan: list[dict], image_format: str = "png") -> None:
+        self.main.text_ctrl._commit_pending_text_command()
         self.main.image_ctrl.save_current_image_state()
         all_pages_current_state = self._build_all_pages_current_state()
         total_pages = sum(len(group.get("page_indices", [])) for group in export_plan)
@@ -627,6 +632,7 @@ class ProjectController:
             export_plan,
             all_pages_current_state,
             progress_callback=report_progress,
+            image_format=image_format,
         )
 
     def _update_export_progress(
@@ -654,7 +660,7 @@ class ProjectController:
         self,
         export_rows: list[ExportChapterRow],
         output_path_hint: str,
-    ) -> tuple[dict[str, str], str] | None:
+    ) -> tuple[dict[str, str], str, str] | None:
         dialog = ExportChaptersDialog(
             export_rows,
             os.path.dirname(output_path_hint) or os.path.expanduser("~"),
@@ -666,7 +672,7 @@ class ProjectController:
             return None
         chapter_names_by_path = dialog.chapter_names_by_path()
         self._persist_export_group_names(chapter_names_by_path)
-        return chapter_names_by_path, dialog.selected_output_dir()
+        return chapter_names_by_path, dialog.selected_output_dir(), dialog.selected_image_format()
 
     def _persist_export_group_names(self, chapter_names_by_path: dict[str, str]) -> None:
         changed = False
@@ -683,180 +689,36 @@ class ProjectController:
         extension: str,
         suggested_name: str | None = None,
         initial_dir: str | None = None,
-    ) -> str:
-        export_types = {
-            "zip": "ZIP files (*.zip)",
-            "cbz": "CBZ files (*.cbz)",
-            "cb7": "CB7 files (*.cb7)",
-            "pdf": "PDF files (*.pdf)",
+        image_format: str = "png",
+    ) -> tuple[str, str] | None:
+        if extension.lower().lstrip(".") != "zip":
+            return None
+        filters = {
+            self.main.tr("ZIP with PNG images (*.zip)"): "png",
+            self.main.tr("ZIP with JPG images (*.zip)"): "jpg",
+            self.main.tr("ZIP with WebP images (*.zip)"): "webp",
         }
-        normalized_ext = (extension or "").lower().lstrip(".")
-        if normalized_ext not in export_types:
-            return ""
-        default_name = suggested_name or f"untitled.{normalized_ext}"
-        selected_path, _ = QtWidgets.QFileDialog.getSaveFileName(
+        initial_filter = next(label for label, fmt in filters.items() if fmt == image_format)
+        selected_path, selected_filter = QtWidgets.QFileDialog.getSaveFileName(
             self.main,
-            "Save File",
-            os.path.join(initial_dir or self._get_default_export_dir(), default_name),
-            export_types[normalized_ext],
+            self.main.tr("Export ZIP"),
+            os.path.join(initial_dir or self._get_default_export_dir(), suggested_name or "untitled.zip"),
+            ";;".join(filters),
+            initial_filter,
         )
         if not selected_path:
-            return ""
-        if not selected_path.lower().endswith(f".{normalized_ext}"):
-            selected_path = f"{selected_path}.{normalized_ext}"
-        return selected_path
-
-    def _launch_export_folder_dialog(
-        self,
-        title: str,
-        suggested_name: str | None = None,
-        initial_dir: str | None = None,
-    ) -> str:
-        default_dir = initial_dir or self._get_default_export_dir()
-        default_name = self._sanitize_export_stem(suggested_name or self._get_export_bundle_name())
-        selected_path, _ = QtWidgets.QFileDialog.getSaveFileName(
-            self.main,
-            title,
-            os.path.join(default_dir, default_name),
-            "Folders (*)",
-        )
-        selected_path = str(selected_path or "").strip()
-        if not selected_path:
-            return ""
-        if os.path.isfile(selected_path):
-            QtWidgets.QMessageBox.warning(
-                self.main,
-                self.main.tr("Export Folder"),
-                self.main.tr("Choose a folder path, not an existing file."),
-            )
-            return ""
-        try:
-            os.makedirs(selected_path, exist_ok=True)
-        except OSError as exc:
-            QtWidgets.QMessageBox.warning(
-                self.main,
-                self.main.tr("Export Folder"),
-                self.main.tr(
-                    "Could not create the selected export folder.\n\n{error}"
-                ).format(error=str(exc)),
-            )
-            return ""
-        return selected_path
-
-    def export_to_psd_dialog(self):
-        if not self.main.image_files:
-            return
-
-        default_dir = self._get_default_export_dir()
-        if len(self.main.image_files) == 1:
-            default_name = f"{os.path.splitext(os.path.basename(self.main.image_files[0]))[0]}.psd"
-            selected_path, _ = QtWidgets.QFileDialog.getSaveFileName(
-                self.main,
-                "Export PSD As",
-                os.path.join(default_dir, default_name),
-                "PSD Files (*.psd);;All Files (*)",
-            )
-            if not selected_path:
-                return
-            if not selected_path.lower().endswith(".psd"):
-                selected_path = f"{selected_path}.psd"
-            self.export_to_psd(os.path.dirname(selected_path), single_file_path=selected_path)
-            return
-
-        export_rows = self._build_export_rows()
-        if self._should_show_partition_dialog(export_rows):
-            partition_result = self._prompt_for_partition(
-                export_rows,
-                os.path.join(default_dir, "untitled"),
-            )
-            if partition_result is None:
-                return
-            chapter_names_by_path, output_dir = partition_result
-            export_plan = self._build_export_plan_for_directory(output_dir, "", chapter_names_by_path)
-            self.export_psd_plan(export_plan)
-            return
-
-        selected_folder = self._launch_export_folder_dialog(
-            "Export PSD",
-            suggested_name=self._get_export_bundle_name(),
-            initial_dir=default_dir,
-        )
-        if selected_folder:
-            self.export_to_psd(selected_folder)
-
-    def export_to_psd(self, output_folder: str, single_file_path: str | None = None):
-        try:
-            require_photoshopapi()
-        except Exception as exc:
-            self.main.default_error_handler((type(exc), exc, ''))
-            return
-        self.main.image_ctrl.save_current_image_state()
-        all_pages_current_state = self._build_all_pages_current_state()
-        bundle_name = self._get_export_bundle_name()
-        self.main.loading.setVisible(True)
-        self.main.run_threaded(
-            self._write_psd_worker, None, self.main.default_error_handler, lambda: self.main.loading.setVisible(False),
-            output_folder, all_pages_current_state, bundle_name, single_file_path,
-        )
-
-    def export_psd_plan(self, export_plan: list[dict]) -> None:
-        try:
-            require_photoshopapi()
-        except Exception as exc:
-            self.main.default_error_handler((type(exc), exc, ''))
-            return
-        self.main.image_ctrl.save_current_image_state()
-        all_pages_current_state = self._build_all_pages_current_state()
-        bundle_name = self._get_export_bundle_name()
-        self.main.loading.setVisible(True)
-        self.main.run_threaded(
-            self._write_psd_plan_worker,
-            None,
-            self.main.default_error_handler,
-            lambda: self.main.loading.setVisible(False),
-            export_plan,
-            all_pages_current_state,
-            bundle_name,
-        )
-
-    def _write_psd_worker(
-        self,
-        output_folder: str,
-        all_pages_current_state: dict[str, dict],
-        bundle_name: str,
-        single_file_path: str | None = None,
-    ):
-        pages = self._gather_psd_pages(all_pages_current_state)
-        export_psd_pages(
-            output_folder=output_folder,
-            pages=pages,
-            bundle_name=bundle_name,
-            single_file_path=single_file_path,
-        )
-
-    def _write_psd_plan_worker(
-        self,
-        export_plan: list[dict],
-        all_pages_current_state: dict[str, dict],
-        default_bundle_name: str,
-    ) -> None:
-        pages = self._gather_psd_pages(all_pages_current_state)
-        for group in export_plan:
-            group_pages = [
-                pages[page_idx]
-                for page_idx in group.get("page_indices", [])
-                if 0 <= int(page_idx) < len(pages)
-            ]
-            if not group_pages:
-                continue
-            output_path = str(group.get("output_path") or "").strip()
-            if not output_path:
-                continue
-            export_psd_pages(
-                output_folder=output_path,
-                pages=group_pages,
-                bundle_name=str(group.get("group_name") or default_bundle_name),
-            )
+            return None
+        if not selected_path.lower().endswith(".zip"):
+            normalized_path = f"{selected_path}.zip"
+            if os.path.exists(normalized_path) and QtWidgets.QMessageBox.question(
+                self.main, self.main.tr("Replace File?"),
+                self.main.tr("{path} already exists. Replace it?").format(path=normalized_path),
+                QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No,
+                QtWidgets.QMessageBox.No,
+            ) != QtWidgets.QMessageBox.Yes:
+                return None
+            selected_path = normalized_path
+        return selected_path, filters.get(selected_filter, image_format)
 
     @staticmethod
     def _sanitize_export_stem(value: str) -> str:
@@ -913,12 +775,11 @@ class ProjectController:
         return candidate
 
     @staticmethod
-    def _build_export_page_name(page_number: int, file_path: str) -> str:
-        # Use the original filename directly
+    def _build_export_page_name(page_number: int, file_path: str, image_format: str) -> str:
         basename = os.path.basename(file_path)
         # Sanitize the filename to remove any problematic characters
         stem = os.path.splitext(basename)[0]
-        ext = os.path.splitext(basename)[1].lower() or ".png"
+        ext = f".{image_format}"
         stem = re.sub(r"[^A-Za-z0-9._-]+", "_", stem).strip("._-")
         if not stem:
             stem = f"page_{page_number:04d}"
@@ -975,7 +836,14 @@ class ProjectController:
         export_plan: list[dict],
         all_pages_current_state: dict[str, dict],
         progress_callback=None,
+        image_format: str = "png",
     ):
+        if image_format not in {"png", "jpg", "webp"}:
+            raise ValueError(f"Unsupported export image format: {image_format}")
+        worker = getattr(self.main, 'current_worker', None)
+        cancelled = lambda: bool(worker and worker.is_cancelled)
+        if cancelled():
+            return
         try:
             if self.main.file_handler.should_pre_materialize(self.main.image_files):
                 count = self.main.file_handler.pre_materialize(self.main.image_files)
@@ -983,20 +851,17 @@ class ProjectController:
         except Exception:
             logger.debug("Export pre-materialization failed; continuing lazily.", exc_info=True)
         temp_dir = tempfile.mkdtemp(prefix="moxzk_export_")
-        try:            
-            temp_main_page_context = None
-            if self.main.webtoon_mode:
-                temp_main_page_context = type('TempMainPage', (object,), {
-                    'image_files': self.main.image_files,
-                    'image_states': all_pages_current_state
-                })()
-
+        try:
             total_pages = sum(len(group.get("page_indices", [])) for group in export_plan)
             current_page = 0
             for group_index, group in enumerate(export_plan, start=1):
                 group_dir = os.path.join(temp_dir, f"group_{group_index:03d}")
                 os.makedirs(group_dir, exist_ok=True)
+                rendered_paths = []
+                used_names = set()
                 for page_number, page_idx in enumerate(group["page_indices"], start=1):
+                    if cancelled():
+                        return
                     file_path = self.main.image_files[page_idx]
                     current_page += 1
                     if progress_callback is not None:
@@ -1006,93 +871,38 @@ class ProjectController:
                     try:
                         rgb_img = self.main.load_image(file_path)
                     except Exception as e:
-                        print(f"Warning: Could not load image for page {page_idx} ({file_path}): {e}")
-                        print(f"  Skipping this page in export")
-                        continue
+                        raise RuntimeError(f"Could not export page {page_idx + 1} ({file_path}): {e}") from e
                     
                     renderer = ImageSaveRenderer(rgb_img)
                     viewer_state = all_pages_current_state[file_path]['viewer_state']
 
                     renderer.apply_patches(self.main.image_patches.get(file_path, []))
-                    if self.main.webtoon_mode and temp_main_page_context is not None:
-                        renderer.add_state_to_image(viewer_state, page_idx, temp_main_page_context)
-                    else:
-                        renderer.add_state_to_image(viewer_state)
+                    renderer.add_state_to_image(viewer_state)
 
-                    sv_pth = os.path.join(group_dir, self._build_export_page_name(page_number, file_path))
+                    name = self._build_export_page_name(page_number, file_path, image_format)
+                    if name.lower() in used_names:
+                        stem, extension = os.path.splitext(name)
+                        name = f"{stem}_{page_number:04d}{extension}"
+                        while name.lower() in used_names:
+                            name = '_' + name
+                    used_names.add(name.lower())
+                    sv_pth = os.path.join(group_dir, name)
                     renderer.save_image(sv_pth)
+                    rendered_paths.append(sv_pth)
 
                 os.makedirs(os.path.dirname(group["output_path"]) or ".", exist_ok=True)
                 if progress_callback is not None:
                     progress_callback(current_page, total_pages, None)
-                make(group_dir, group["output_path"])
+                make_zip(rendered_paths, group["output_path"], cancelled)
+        except InterruptedError:
+            return
         finally:
             # Clean up temp directory
             shutil.rmtree(temp_dir)
 
-    def _gather_psd_pages(self, all_pages_current_state: dict[str, dict]) -> list[PsdPageData]:
-        """Collect PSD page data from the captured viewer state."""
-        try:
-            if self.main.file_handler.should_pre_materialize(self.main.image_files):
-                count = self.main.file_handler.pre_materialize(self.main.image_files)
-                logger.info("PSD export pre-materialized %d paths before writing.", count)
-        except Exception:
-            logger.debug("PSD export pre-materialization failed; continuing lazily.", exc_info=True)
-
-        temp_main_page_context = None
-        if self.main.webtoon_mode:
-            temp_main_page_context = type('TempMainPage', (object,), {
-                'image_files': self.main.image_files,
-                'image_states': all_pages_current_state
-            })()
-
-        pages: list[PsdPageData] = []
-        for page_idx, file_path in enumerate(self.main.image_files):
-            rgb_img = self.main.load_image(file_path)
-            viewer_state = all_pages_current_state[file_path].get('viewer_state', {}).copy()
-
-            if self.main.webtoon_mode and temp_main_page_context is not None:
-                renderer = ImageSaveRenderer(rgb_img)
-                renderer.add_spanning_text_items(viewer_state, page_idx, temp_main_page_context)
-
-            patch_list = copy.deepcopy(self.main.image_patches.get(file_path, []))
-            text_items = viewer_state.get('text_items_state', [])
-            logger.info(
-                "PSD page %d (%s): patches=%d, text_items=%d, viewer_state_keys=%s",
-                page_idx, os.path.basename(file_path),
-                len(patch_list), len(text_items) if text_items else 0,
-                list(viewer_state.keys()),
-            )
-
-            pages.append(
-                PsdPageData(
-                    file_path=file_path,
-                    rgb_image=rgb_img,
-                    viewer_state=viewer_state,
-                    patches=patch_list,
-                )
-            )
-
-        return pages
 
     def _build_all_pages_current_state(self) -> dict[str, dict]:
         all_pages_current_state: dict[str, dict] = {}
-
-        if self.main.webtoon_mode:
-            loaded_pages = self.main.image_viewer.webtoon_manager.loaded_pages
-            for page_idx, file_path in enumerate(self.main.image_files):
-                if page_idx in loaded_pages:
-                    viewer_state = self._create_text_items_state_from_scene(page_idx)
-                else:
-                    state = self.main.image_states.get(file_path, {})
-                    viewer_state = state.get('viewer_state', {}).copy()
-                    viewer_state['brush_strokes'] = [
-                        dict(stroke, path=QtGui.QPainterPath(stroke['path']))
-                        for stroke in state.get('brush_strokes', [])
-                        if stroke.get('kind') == 'repair'
-                    ]
-                all_pages_current_state[file_path] = {'viewer_state': viewer_state}
-            return all_pages_current_state
 
         for file_path in self.main.image_files:
             state = self.main.image_states.get(file_path, {})
@@ -1120,70 +930,6 @@ class ProjectController:
             return os.path.dirname(self.main.image_files[0])
         return os.path.expanduser("~")
 
-    def _create_text_items_state_from_scene(self, page_idx: int) -> dict:
-        """
-        Create text items state from current scene items for a loaded page in webtoon mode.
-        An item "belongs" to a page if its origin point is within that page's vertical bounds.
-        """
-        
-        webtoon_manager = self.main.image_viewer.webtoon_manager
-        page_y_start = webtoon_manager.image_positions[page_idx]
-        page_image = webtoon_manager.image_data.get(page_idx)
-        if page_image is None:
-            page_image = self.main.load_image(self.main.image_files[page_idx])
-        page_x_offset = (webtoon_manager.webtoon_width - page_image.shape[1]) / 2
-        page_rect = QtCore.QRectF(page_x_offset, page_y_start, page_image.shape[1], page_image.shape[0])
-        
-        # Calculate page bottom boundary
-        if page_idx < len(webtoon_manager.image_positions) - 1:
-            page_y_end = webtoon_manager.image_positions[page_idx + 1]
-        else:
-            # For the last page, calculate its end based on its image height
-            file_path = self.main.image_files[page_idx]
-            rgb_img = self.main.load_image(file_path)
-            page_y_end = page_y_start + rgb_img.shape[0]
-        
-        text_items_data = []
-        repair_strokes = []
-        
-        # Find all text items that BELONG to this page
-        for item in self.main.image_viewer._scene.items():
-            if (isinstance(item, QtWidgets.QGraphicsPathItem)
-                    and item.data(1) == 'repair'
-                    and item.sceneBoundingRect().intersects(page_rect)):
-                # Keep complete curves and clip only at render time. A stroke
-                # crossing a page boundary must appear on both exported pages.
-                path = item.mapToScene(item.path()).translated(-page_x_offset, -page_y_start)
-                repair_strokes.append({
-                    'path': path,
-                    'pen': item.pen().color().name(QtGui.QColor.HexArgb),
-                    'width': item.pen().widthF(),
-                    'kind': 'repair',
-                })
-            if isinstance(item, TextBlockItem):
-                text_item = item
-                text_y = text_item.pos().y()
-                
-                # Check if the text item's origin is on this page
-                if text_y >= page_y_start and text_y < page_y_end:
-                    # Convert to page-local coordinates
-                    scene_pos = text_item.pos()
-                    page_local_x = scene_pos.x() - page_x_offset
-                    page_local_y = scene_pos.y() - page_y_start
-                    
-                    # Use TextItemProperties for consistent serialization
-                    text_props = TextItemProperties.from_text_item(text_item)
-                    # Override position to use page-local coordinates
-                    text_props.position = (page_local_x, page_local_y)
-                    
-                    text_items_data.append(text_props.to_dict())
-        
-        # Return viewer state with the collected text items
-        return {
-            'text_items_state': text_items_data,
-            'brush_strokes': repair_strokes,
-            'push_to_stack': False  # Don't push to undo stack during save
-        }
 
     def launch_save_proj_dialog(self):
         file_dialog = QtWidgets.QFileDialog()
@@ -1233,16 +979,8 @@ class ProjectController:
             if not snapshot._save_ticket.current():
                 return
             self.main.on_manual_finished()
-            if not save_failed['value'] and self._save_is_current(snapshot):
-                # Close the old project's DB connection only after the save
-                # has completed, so that lazy blobs can be read from it.
-                if prev_project_file and prev_project_file != file_name:
-                    close_state_store(prev_project_file)
-                if self.main._dirty_revision == save_start_revision:
-                    self.main.set_project_clean()
-                self.clear_recovery_checkpoint()
-                self.add_recent_project(file_name)
-                self._refresh_home_screen()
+            if not save_failed['value'] and self._complete_project_save(
+                    snapshot, file_name, save_start_revision, prev_project_file):
                 if post_save_callback:
                     post_save_callback()
 
@@ -1376,17 +1114,8 @@ class ProjectController:
         return drive_a == drive_b
         
     def save_current_state(self):
-        if self.main.webtoon_mode:
-            webtoon_manager = self.main.image_viewer.webtoon_manager
-            webtoon_manager.scene_item_manager.save_all_scene_items_to_states()
-            saved_view_state = webtoon_manager.save_view_state()
-            saved_page_index = saved_view_state.get("current_page_index")
-            if isinstance(saved_page_index, int):
-                self.main.curr_img_idx = saved_page_index
-            else:
-                self.main.curr_img_idx = webtoon_manager.layout_manager.current_page_index
-        else:
-            self.main.image_ctrl.save_current_image_state()
+        self.main.text_ctrl._commit_pending_text_command()
+        self.main.image_ctrl.save_current_image_state()
 
     def thread_save_project(self, post_save_callback=None) -> bool:
         file_name = ""
@@ -1433,12 +1162,7 @@ class ProjectController:
             return
 
         index = self.main.curr_img_idx
-        if self.main.webtoon_mode:
-            saved_view_state = getattr(self.main.image_viewer, "webtoon_view_state", {}) or {}
-            saved_page_index = saved_view_state.get("current_page_index")
-            if isinstance(saved_page_index, int):
-                index = saved_page_index
-                self.main.curr_img_idx = saved_page_index
+        pass
         if not (0 <= index < len(self.main.image_files)):
             index = 0
             self.main.curr_img_idx = 0
@@ -1448,7 +1172,7 @@ class ProjectController:
         for file in self.main.image_files:
             stack = QUndoStack(self.main)
             stack.cleanChanged.connect(self.main._update_window_modified)
-            stack.indexChanged.connect(self.main._bump_dirty_revision)
+            stack.indexChanged.connect(lambda _index, path=file: self.main._bump_dirty_revision(page_path=path))
             self.main.undo_stacks[file] = stack
             self.main.undo_group.addStack(stack)
 
@@ -1463,12 +1187,7 @@ class ProjectController:
         # First display the image normally
         self.main.image_ctrl.display_image_from_loaded(rgb_image, index, switch_page=False)
         
-        # Now that the UI is ready, activate webtoon mode
-        if self.main.webtoon_mode:
-            self.main.webtoon_toggle.setChecked(True)
-            self.main.webtoon_ctrl.switch_to_webtoon_mode()
-            QtCore.QTimer.singleShot(0, self.main.image_viewer.webtoon_manager.restore_view_state)
-            QtCore.QTimer.singleShot(150, self.main.image_viewer.webtoon_manager.restore_view_state)
+        pass
         self.main.set_project_clean()
 
     def _refresh_home_screen(self) -> None:

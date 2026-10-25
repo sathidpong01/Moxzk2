@@ -34,15 +34,6 @@ def get_raw_text(blk_list: list[TextBlock]):
     
     return raw_texts_json
 
-def get_raw_translation(blk_list: list[TextBlock]):
-    rw_translations_dict = {}
-    for idx, blk in enumerate(blk_list):
-        block_key = f"block_{idx}"
-        rw_translations_dict[block_key] = blk.translation
-    
-    raw_translations_json = json.dumps(rw_translations_dict, ensure_ascii=False, indent=4)
-    
-    return raw_translations_json
 
 def set_texts_from_json(blk_list: list[TextBlock], json_string: str):
     match = re.search(r"\{[\s\S]*\}", json_string)

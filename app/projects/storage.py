@@ -56,8 +56,6 @@ class InMemoryProjectStorage(ProjectStorage):
             "summarized_story_pages": set(session.summarized_story_pages),
             "project_glossary": session.project_glossary,
             "project_memory": session.project_memory,
-            "webtoon_mode": session.webtoon_mode,
-            "webtoon_view_state": copy.deepcopy(session.webtoon_view_state),
             "dirty_revision": session.dirty_revision,
         }
 
@@ -71,8 +69,6 @@ class InMemoryProjectStorage(ProjectStorage):
         session.summarized_story_pages = set(data.get("summarized_story_pages", set()))
         session.project_glossary = data.get("project_glossary", "")
         session.project_memory = data.get("project_memory", "")
-        session.webtoon_mode = bool(data.get("webtoon_mode", False))
-        session.webtoon_view_state = dict(data.get("webtoon_view_state", {}))
         session.project_file = file_path
 
         for page_dict in data.get("pages", []):

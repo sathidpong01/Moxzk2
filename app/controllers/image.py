@@ -18,6 +18,7 @@ from app.path_materialization import ensure_path_materialized
 from app.controllers.psd_importer import ImportedPsdPage, import_psd_files, prepare_psd_font_catalog
 from app.controllers.psd_support import require_photoshopapi
 from modules.utils.language_utils import to_canonical_language_name, to_ui_language_label
+from modules.utils.document_state import capture_page_target, page_target_is_current
 
 if TYPE_CHECKING:
     from controller import Moxzk
@@ -137,8 +138,6 @@ class ImageStateController:
             "Text Blocks": t("Messages", "No Text Blocks Detected.\nSkipping:"),
             "OCR": t("Messages", "Could not recognize detected text.\nSkipping:"),
             "Translator": t("Messages", "Could not get translations.\nSkipping:"),
-            "OCR Chunk Failed": t("Messages", "Could not recognize webtoon chunk.\nSkipping:"),
-            "Translation Chunk Failed": t("Messages", "Could not translate webtoon chunk.\nSkipping:"),
         }
 
         base = message_map.get(
@@ -228,16 +227,6 @@ class ImageStateController:
         self._active_page_error_message = message
         self._active_page_error_path = file_path
 
-    def handle_webtoon_page_focus(self, file_path: str, explicit_navigation: bool):
-        """Apply page-skip popup policy for webtoon navigation.
-
-        explicit_navigation=True means deliberate jump (page list/report),
-        False means passive scroll-driven page change.
-        """
-        if explicit_navigation:
-            self._show_page_skip_error_for_file(file_path)
-        else:
-            self._hide_active_page_skip_error()
 
     def _clear_page_skip_error(self, file_path: str):
         self._page_skip_errors.pop(file_path, None)
@@ -253,8 +242,19 @@ class ImageStateController:
             return self.main.image_files[self.main.curr_img_idx]
         return None
 
+    @staticmethod
+    def _new_page_paths(paths, existing=()):
+        seen = {os.path.normcase(os.path.realpath(path)) for path in existing}
+        result = []
+        for path in paths:
+            key = os.path.normcase(os.path.realpath(path))
+            if key not in seen:
+                seen.add(key)
+                result.append(path)
+        return result
+
     def load_initial_image(self, file_paths: List[str]):
-        file_paths = self.main.file_handler.prepare_files(file_paths)
+        file_paths = self._new_page_paths(self.main.file_handler.prepare_files(file_paths))
         self.main.image_files = file_paths
 
         if file_paths:
@@ -304,6 +304,8 @@ class ImageStateController:
         self.main.batch_report_ctrl.clear_latest_batch_report()
         self.main.image_files = []
         self.main.image_states.clear()
+        self.main._page_lifetimes = {}
+        self.main._page_undo_revisions = {}
         self.main.image_data.clear()
         self.main.image_history.clear()
         self.main.current_history_index.clear()
@@ -423,7 +425,7 @@ class ImageStateController:
 
             stack = QtGui.QUndoStack(self.main)
             stack.cleanChanged.connect(self.main._update_window_modified)
-            stack.indexChanged.connect(self.main._bump_dirty_revision)
+            stack.indexChanged.connect(lambda _index, path=file_path: self.main._bump_dirty_revision(page_path=path))
             try:
                 if hasattr(self.main, "search_ctrl") and self.main.search_ctrl is not None:
                     stack.indexChanged.connect(self.main.search_ctrl.on_undo_redo)
@@ -447,10 +449,13 @@ class ImageStateController:
     def thread_insert(self, paths: List[str], insert_position: int | None = None):
         if self.main.image_files:
             def on_files_prepared(prepared_files):
+                prepared_files = self._new_page_paths(prepared_files, self.main.image_files)
                 if not prepared_files:
                     return
                 # Save current state and determine insert position
+                self.main.text_ctrl._commit_pending_text_command()
                 self.save_current_image_state()
+                self._nav_request_id = getattr(self, "_nav_request_id", 0) + 1
                 
                 position = len(self.main.image_files) if insert_position is None else max(
                     0, min(insert_position, len(self.main.image_files))
@@ -479,38 +484,18 @@ class ImageStateController:
                     # Create undo stack for new file
                     stack = QtGui.QUndoStack(self.main)
                     stack.cleanChanged.connect(self.main._update_window_modified)
-                    stack.indexChanged.connect(self.main._bump_dirty_revision)
+                    stack.indexChanged.connect(lambda _index, path=file_path: self.main._bump_dirty_revision(page_path=path))
                     self.main.undo_stacks[file_path] = stack
                     self.main.undo_group.addStack(stack)
                 
-                # Handle webtoon mode specific updates
-                if self.main.webtoon_mode:
-                    # Use the insert_pages method for webtoon mode
-                    success = self.main.image_viewer.webtoon_manager.insert_pages(prepared_files, position)
-                    
-                    if success:
-                        # Refresh the page list and select the first inserted image.
-                        self.refresh_page_list()
-                        self.set_page_list_current_row(position, emit_signal=False)
-                        
-                        # Update current index to the first inserted image
-                        self.main.curr_img_idx = position
-                    else:
-                        # Fallback to full reload if insert failed
-                        current_page = max(0, self.main.curr_img_idx)
-                        self.main.image_viewer.webtoon_manager.load_images_lazy(self.main.image_files, current_page)
-                        self.refresh_page_list()
-                        self.set_page_list_current_row(current_page, emit_signal=False)
-                else:
-                    # Handle normal mode
-                    self.refresh_page_list()
-                    self.main.page_list.setCurrentRow(position)
-                    
-                    # Load and display the first inserted image
-                    path = prepared_files[0]
-                    new_index = self.main.image_files.index(path)
-                    im = self.load_image(path)
-                    self.display_image_from_loaded(im, new_index, False)
+                self.refresh_page_list()
+                self.set_page_list_current_row(position, emit_signal=False)
+
+                # Load and display the first inserted image
+                path = prepared_files[0]
+                new_index = self.main.image_files.index(path)
+                im = self.load_image(path)
+                self.display_image_from_loaded(im, new_index, False)
                 self.main.mark_project_dirty()
 
             self.main.run_threaded(
@@ -532,7 +517,7 @@ class ImageStateController:
             self.save_image_state(file)
             stack = QtGui.QUndoStack(self.main)
             stack.cleanChanged.connect(self.main._update_window_modified)
-            stack.indexChanged.connect(self.main._bump_dirty_revision)
+            stack.indexChanged.connect(lambda _index, path=file: self.main._bump_dirty_revision(page_path=path))
             try:
                 if hasattr(self.main, "search_ctrl") and self.main.search_ctrl is not None:
                     stack.indexChanged.connect(self.main.search_ctrl.on_undo_redo)
@@ -646,9 +631,11 @@ class ImageStateController:
 
         current_file = self._current_file_path()
         if current_file:
+            self.main.text_ctrl._commit_pending_text_command()
             self.save_current_image_state()
 
         self.main.image_files = new_order
+        self._nav_request_id = getattr(self, "_nav_request_id", 0) + 1
 
         if current_file in self.main.image_files:
             self.main.curr_img_idx = self.main.image_files.index(current_file)
@@ -657,14 +644,7 @@ class ImageStateController:
         else:
             self.main.curr_img_idx = -1
 
-        if self.main.webtoon_mode and hasattr(self.main.image_viewer, "webtoon_manager"):
-            manager = self.main.image_viewer.webtoon_manager
-            try:
-                manager.scene_item_manager.save_loaded_scene_items_to_states()
-            except Exception:
-                pass
-            current_page = max(0, self.main.curr_img_idx)
-            manager.load_images_lazy(self.main.image_files, current_page)
+        pass
 
         self.main.page_list.blockSignals(True)
         self.refresh_page_list()
@@ -698,42 +678,7 @@ class ImageStateController:
         self.page_list_loader.force_load_image(index)
         self._hide_active_page_skip_error()
 
-        # Avoid circular calls when in webtoon mode
-        if getattr(self.main, '_processing_page_change', False):
-            self._show_page_skip_error_for_file(file_path)
-            return
-        
-        if self.main.webtoon_mode:
-            # In webtoon mode, just scroll to the page using the unified image viewer
-            if self.main.image_viewer.hasPhoto():
-                print(f"Card selected: scrolling to page {index}")
-                
-                # Set the current index immediately to avoid confusion
-                self.main.curr_img_idx = index
-                
-                # Scroll to the page (this will set _programmatic_scroll = True)
-                self.main.image_viewer.scroll_to_page(index)
-                
-                # Load minimal page state without interfering with the webtoon view
-                if file_path in self.main.image_states:
-                    state = self.main.image_states[file_path]
-                    # Only load language settings in webtoon mode
-                    # Block signals to prevent triggering save when loading state
-                    self.main.s_combo.blockSignals(True)
-                    self.main.t_combo.blockSignals(True)
-                    self.main.s_combo.setCurrentText(state.get('source_lang', ''))
-                    self.main.t_combo.setCurrentText(state.get('target_lang', ''))
-                    self.main.s_combo.blockSignals(False)
-                    self.main.t_combo.blockSignals(False)
-                    
-                # Clear text edits
-                self.main.text_ctrl.clear_text_edits()
-            else:
-                # Webtoon viewer not ready, fall back to regular mode
-                self._run_async_nav_load(index)
-        else:
-            # Regular mode - load and display the image
-            self._run_async_nav_load(index)
+        self._run_async_nav_load(index)
 
         self._show_page_skip_error_for_file(file_path)
 
@@ -755,6 +700,7 @@ class ImageStateController:
         self._nav_request_id += 1
         req_id = self._nav_request_id
         file_path = self.main.image_files[index]
+        target = capture_page_target(self.main, file_path)
 
         def _bg_load():
             img = self.load_image(file_path)
@@ -768,7 +714,8 @@ class ImageStateController:
 
         def _on_result(result):
             # Ignore stale loads when user switched pages rapidly.
-            if (req_id != self._nav_request_id
+            if (not page_target_is_current(self.main, target)
+                    or req_id != self._nav_request_id
                     or not (0 <= index < len(self.main.image_files))
                     or self.main.image_files[index] != file_path
                     or result is None):
@@ -780,7 +727,7 @@ class ImageStateController:
         )
         worker.signals.error.connect(
             lambda error: QtCore.QTimer.singleShot(
-                0, self.main, lambda: self.main.default_error_handler(error)
+                0, self.main, lambda: self.main.default_error_handler(error) if page_target_is_current(self.main, target) else None
             )
         )
         self._nav_worker = worker
@@ -834,7 +781,9 @@ class ImageStateController:
     def handle_image_deletion(self, file_names: list[str]):
         """Handles the deletion of images based on the provided file names."""
 
+        self.main.text_ctrl._commit_pending_text_command()
         self.save_current_image_state()
+        self._nav_request_id = getattr(self, "_nav_request_id", 0) + 1
         removed_any = False
         removed_file_paths: list[str] = []
         path_to_index = {path: idx for idx, path in enumerate(self.main.image_files)}
@@ -842,10 +791,8 @@ class ImageStateController:
         
         # Delete the files first.
         for file_name in file_names:
-            file_path = file_name if file_name in path_to_index else next(
-                (f for f in self.main.image_files if os.path.basename(f) == file_name),
-                None,
-            )
+            matches = [path for path in self.main.image_files if os.path.basename(path) == file_name]
+            file_path = file_name if file_name in path_to_index else (matches[0] if len(matches) == 1 else None)
             
             if file_path:
                 # Remove from the image_files list
@@ -853,6 +800,8 @@ class ImageStateController:
                 if file_path in path_to_index:
                     removed_indices.append(path_to_index[file_path])
                 self.main.image_files.remove(file_path)
+                getattr(self.main, "_page_lifetimes", {}).pop(file_path, None)
+                getattr(self.main, "_page_undo_revisions", {}).pop(file_path, None)
                 removed_any = True
                 self._clear_page_skip_error(file_path)
                 
@@ -878,59 +827,25 @@ class ImageStateController:
                 if file_path in self.main.loaded_images:
                     self.main.loaded_images.remove(file_path)
 
-        # Handle webtoon mode specific updates
-        if self.main.webtoon_mode:
-            # Use non-destructive page removal in webtoon mode
-            if self.main.image_files:
-                # Remove pages non-destructively from webtoon manager
-                success = self.main.image_viewer.webtoon_manager.remove_pages(removed_file_paths)
-                
-                if success:
-                    # Adjust current index if necessary
-                    if self.main.curr_img_idx >= len(self.main.image_files):
-                        self.main.curr_img_idx = len(self.main.image_files) - 1
-                    
-                    current_page = max(0, self.main.curr_img_idx)
-                    self.remove_page_list_rows(removed_indices)
-                    self.set_page_list_current_row(current_page, emit_signal=False)
-                else:
-                    # Fallback to full reload if non-destructive removal failed
-                    current_page = max(0, self.main.curr_img_idx)
-                    self.main.image_viewer.webtoon_manager.load_images_lazy(self.main.image_files, current_page)
-                    self.refresh_page_list()
-                    self.set_page_list_current_row(current_page, emit_signal=False)
-            else:
-                # If no images remain, exit webtoon mode and reset to drag browser
-                self.main.webtoon_mode = False
-                self.main.image_viewer.webtoon_manager.clear()
-                self.main.curr_img_idx = -1
-                self.main.central_stack.setCurrentWidget(self.main.drag_browser)
-                try:
-                    self.main.show_home_screen()
-                except Exception:
-                    pass
-                self.refresh_page_list()
-        else:
-            # Handle normal mode
-            if self.main.image_files:
-                if self.main.curr_img_idx >= len(self.main.image_files):
-                    self.main.curr_img_idx = len(self.main.image_files) - 1
+        if self.main.image_files:
+            if self.main.curr_img_idx >= len(self.main.image_files):
+                self.main.curr_img_idx = len(self.main.image_files) - 1
 
-                new_index = max(0, self.main.curr_img_idx - 1)
-                file = self.main.image_files[new_index]
-                im = self.load_image(file)
-                self.display_image_from_loaded(im, new_index, False)
-                self.remove_page_list_rows(removed_indices)
-                self.set_page_list_current_row(new_index, emit_signal=False)
-            else:
-                # If no images remain, reset the view to the drag browser.
-                self.main.curr_img_idx = -1
-                self.main.central_stack.setCurrentWidget(self.main.drag_browser)
-                try:
-                    self.main.show_home_screen()
-                except Exception:
-                    pass
-                self.refresh_page_list()
+            new_index = max(0, self.main.curr_img_idx - 1)
+            file = self.main.image_files[new_index]
+            im = self.load_image(file)
+            self.display_image_from_loaded(im, new_index, False)
+            self.remove_page_list_rows(removed_indices)
+            self.set_page_list_current_row(new_index, emit_signal=False)
+        else:
+            # If no images remain, reset the view to the drag browser.
+            self.main.curr_img_idx = -1
+            self.main.central_stack.setCurrentWidget(self.main.drag_browser)
+            try:
+                self.main.show_home_screen()
+            except Exception:
+                pass
+            self.refresh_page_list()
 
         # If the project has been emptied via deletion, drop stale crash recovery data.
         if not self.main.image_files:
@@ -1048,12 +963,9 @@ class ImageStateController:
                 PatchCommandBase.create_patch_item(prop, self.main.image_viewer)
 
     def save_current_image(self, file_path: str):
-        if self.main.webtoon_mode:
-            # In webtoon mode, get the visible area image which combines all visible pages
-            final_rgb, _ = self.main.image_viewer.get_visible_area_image(paint_all=True)
-        else:
-            # In regular mode, get the current single image
-            final_rgb = self.main.image_viewer.get_image_array(paint_all=True)
+        self.main.text_ctrl._commit_pending_text_command()
+        self.save_current_image_state()
+        final_rgb = self.main.image_viewer.get_image_array(paint_all=True)
 
         imk.write_image(file_path, final_rgb)
 
@@ -1179,6 +1091,7 @@ class ImageStateController:
     def display_image(self, index: int, switch_page: bool = True):
         if 0 <= index < len(self.main.image_files):
             if switch_page:
+                self.main.text_ctrl._commit_pending_text_command()
                 self.save_current_image_state()
             file_path = self.main.image_files[index]
             if self.main.image_data.get(file_path) is None:
@@ -1199,14 +1112,7 @@ class ImageStateController:
             self.load_image_state(file_path)
             self._remember_loaded_image(file_path)
             
-            # Handle webtoon mode vs regular mode
-            if self.main.webtoon_mode:
-                # In webtoon mode, scroll to the specific page using the unified viewer
-                self.main.image_viewer.scroll_to_page(index)
-                self.main.central_stack.setCurrentWidget(self.main.image_viewer)
-            else:
-                # Regular mode - display single image
-                self.main.central_stack.setCurrentWidget(self.main.image_viewer)
+            self.main.central_stack.setCurrentWidget(self.main.image_viewer)
 
             # If the outer stack is still on the home screen, transition to the editor
             try:
@@ -1217,8 +1123,7 @@ class ImageStateController:
 
             self.main.central_stack.layout().activate()
             
-            # Fit in view only if it's the first time displaying this image and not in webtoon mode
-            if first_time_display and not self.main.webtoon_mode:
+            if first_time_display:
                 self.main.image_viewer.fitInView()
                 self.main.displayed_images.add(file_path)  # Mark this image as displayed
 
@@ -1252,22 +1157,7 @@ class ImageStateController:
         viewer_state = state.setdefault('viewer_state', {})
         viewer_state['rectangles'] = []
 
-        if self.main.webtoon_mode:
-            if file_path not in self.main.image_files:
-                return
-            page_index = self.main.image_files.index(file_path)
-            viewer = self.main.image_viewer
-            manager = viewer.webtoon_manager
-            if page_index in manager.loaded_pages:
-                layout = manager.layout_manager
-                for rect in list(viewer.rectangles):
-                    if page_index in layout.get_pages_for_scene_bounds(rect.sceneBoundingRect()):
-                        viewer._scene.removeItem(rect)
-                        viewer.rectangles.remove(rect)
-                        if viewer.selected_rect is rect:
-                            viewer.selected_rect = None
-                viewer.viewport().update()
-            return
+        pass
         if self.main.curr_img_idx < 0 or self.main.curr_img_idx >= len(self.main.image_files):
             return
         current_file = self.main.image_files[self.main.curr_img_idx]
@@ -1347,40 +1237,29 @@ class ImageStateController:
             self._hide_active_page_skip_error()
             self._show_page_skip_error_for_file(image_path)
 
-    def on_inpaint_patches_processed(self, patches: list, file_path: str):
-        target_stack = self.main.undo_stacks[file_path]
+    def on_inpaint_patches_processed(self, patches: list, file_path: str, target=None):
+        if target is not None and not page_target_is_current(self.main, target):
+            return
+        target_stack = self.main.undo_stacks.get(file_path)
+        if target_stack is None:
+            return
 
         # Decide visibility against the viewer's *actual* mode state.
-        # During webtoon->regular transitions, main.webtoon_mode may flip
         # before the viewer scene is fully switched.
         should_display = False
-        if self.main.image_viewer.webtoon_mode:
-            # In webtoon mode, display patches for pages that are currently loaded/visible
-            loaded_pages = self.main.image_viewer.webtoon_manager.loaded_pages
-            page_index = None
-            # Find the page index for this file path
-            if file_path in self.main.image_files:
-                page_index = self.main.image_files.index(file_path)
-            if page_index is not None and page_index in loaded_pages:
-                should_display = True
-        else:
-            # Regular mode: only draw when page navigation is stable.
-            # If user clicks pages rapidly, currentRow can point to a page
-            # that hasn't finished async loading yet; drawing during that
-            # transition can place patches on the wrong scene/page.
-            current_row = self.main.page_list.currentRow()
-            nav_stable = current_row == self.main.curr_img_idx
-            file_on_display = (
-                self.main.image_files[self.main.curr_img_idx]
-                if (0 <= self.main.curr_img_idx < len(self.main.image_files))
-                else None
-            )
-            should_display = (
-                nav_stable and
-                file_path == file_on_display and
-                self.main.central_stack.currentWidget() == self.main.image_viewer and
-                self.main.image_viewer.hasPhoto()
-            )
+        current_row = self.main.page_list.currentRow()
+        nav_stable = current_row == self.main.curr_img_idx
+        file_on_display = (
+            self.main.image_files[self.main.curr_img_idx]
+            if (0 <= self.main.curr_img_idx < len(self.main.image_files))
+            else None
+        )
+        should_display = (
+            nav_stable and
+            file_path == file_on_display and
+            self.main.central_stack.currentWidget() == self.main.image_viewer and
+            self.main.image_viewer.hasPhoto()
+        )
 
         # Create the command for the specific page
         command = PatchInsertCommand(self.main, patches, file_path, display=should_display)

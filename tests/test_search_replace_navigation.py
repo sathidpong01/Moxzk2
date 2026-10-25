@@ -19,11 +19,11 @@ def search_window():
     main.search_panel = SearchReplacePanel(main)
     main.image_files = ["page1.png"]
     main.curr_img_idx = 0
-    main.webtoon_mode = False
     main.blk_list = [TextBlock([0, i * 50, 100, i * 50 + 40], text="ฉัน", translation="ฉัน", object_id=f"b{i}")
                      for i in range(6)]
     main.image_states = {"page1.png": {"blk_list": main.blk_list}}
     main.image_ctrl = SimpleNamespace(save_current_image_state=Mock())
+    main.text_ctrl = SimpleNamespace(_commit_pending_text_command=Mock())
     main.image_viewer = SimpleNamespace(text_items=[])
     main.curr_tblock = None
     main.mark_project_dirty = Mock()
@@ -95,18 +95,12 @@ def test_replacement_at_end_wraps_only_after_reaching_last_result(search_window)
     assert controller._matches[controller._active_match_index].key.object_id == "b0"
 
 
-@pytest.mark.parametrize("webtoon", [False, True])
-def test_replacement_continues_on_next_page(search_window, webtoon):
+def test_replacement_continues_on_next_page(search_window):
     main, controller = search_window
     second_page = main.blk_list[4:]
     main.blk_list = main.blk_list[:4]
     main.image_files.append("page2.png")
     main.image_states = {"page1.png": {"blk_list": main.blk_list}, "page2.png": {"blk_list": second_page}}
-    if webtoon:
-        main.webtoon_mode = True
-        main.search_panel.scope_combo.setCurrentIndex(main.search_panel.scope_combo.findData("current"))
-        main.image_viewer.webtoon_manager = SimpleNamespace(
-            layout_manager=SimpleNamespace(get_visible_pages=lambda: {0, 1}))
     controller.search(jump_to_first=False)
     main.search_panel.result_activated.emit(controller._matches[3])
     controller.replace_current()

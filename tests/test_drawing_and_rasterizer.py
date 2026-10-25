@@ -9,7 +9,6 @@ from PySide6.QtWidgets import QApplication, QGraphicsPathItem, QGraphicsScene
 
 from app.ui.canvas.stroke_data import StrokeData, StrokeKind
 from app.ui.canvas.stroke_rasterizer import StrokeRasterizer
-from app.ui.canvas.canvas_context import CanvasContext
 from app.ui.commands.brush import BrushStrokeCommand, EraseUndoCommand
 
 

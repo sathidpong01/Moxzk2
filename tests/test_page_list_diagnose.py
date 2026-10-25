@@ -131,7 +131,6 @@ class TestPageListDiagnose(unittest.TestCase):
         main = MagicMock()
         main.image_files = ["first.webp", "second.webp"]
         main.image_states = {path: {} for path in main.image_files}
-        main.webtoon_mode = False
         main.page_list = PageListView()
         main.file_handler.prepare_files.return_value = ["new.webp"]
         main.run_threaded.side_effect = lambda task, on_ready, *_args: on_ready(task())
@@ -219,7 +218,6 @@ class TestPageListDiagnose(unittest.TestCase):
         main.image_files = [f"D:/comics/page_{i:02d}.webp" for i in range(5)]
         main.image_states = {p: {} for p in main.image_files}
         main.curr_img_idx = 0
-        main.webtoon_mode = False
         main.undo_stacks = {}
         main.undo_group = MagicMock()
 

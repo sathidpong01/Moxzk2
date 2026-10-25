@@ -143,8 +143,8 @@ def test_explicit_release_closes_factory_workers_and_drops_handler_refs():
     assert pipeline.engine._translation_service is None
 
 
-@pytest.mark.parametrize("method", ["run_threaded", "run_threaded_immediate"])
-def test_controller_guards_worker_execution_without_locking_queued_work(pipeline, method):
+def test_controller_guards_worker_execution_without_locking_queued_work(pipeline):
+    method = "run_threaded"
     from controller import Moxzk
 
     runner = Mock()

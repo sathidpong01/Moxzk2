@@ -9,7 +9,7 @@ The headless in-memory document model for independent processing and tests. The 
 _Avoid_: ProjectController, StateStore, DocumentService, MoxzkState
 
 **PageState**:
-The complete domain state of an individual page, containing its source path, detected/translated text blocks, inpainting patches, and language settings.
+The complete domain state of an individual page, containing its source path, detected/translated text blocks, inpainting patches, and language settings. Editing and processing use page-local coordinates; there is no combined multi-page canvas mode.
 _Avoid_: ImageState, PageData, ImageDict
 
 **PageId**:
@@ -19,6 +19,16 @@ _Avoid_: PageIndex, FilePathKey
 **Dirty Revision**:
 A monotonic revision counter tracked by the project session, incremented upon any structural or content change to determine unsaved state.
 _Avoid_: ManualDirty, IsModifiedFlag
+
+**Page lifetime**:
+The identity of one page occurrence in an open document. Reordering keeps its lifetime.
+Removing a page and importing the same source again creates a different lifetime.
+It is separate from a page's position, source path, image bytes and TextBlock identities.
+
+**Page target**:
+The originating document and page lifetime to which a command or processing result belongs.
+A content-sensitive target also records the page inputs against which the result was computed.
+An obsolete target cannot publish into a replacement page or overwrite later edits.
 
 **TextBlock**:
 A localized region of text on a page, tracking bounding polygon, detected source text, translation, rendering style, and reading direction.
@@ -33,6 +43,12 @@ or translate the current source first, retaining the original TextBlock.
 **InpaintPatch**:
 A raster patch representing inpainting or clean artwork generated to cover original text bubbles.
 _Avoid_: PatchDict, InpaintResult
+
+**Layout target**:
+The intended width and height available to a text object, saved as optional `layout_target_size`. This differs from its rendered glyph bounds. Current document metrics determine `layout_overflow`; fitting changes font size, while explicit area expansion changes the target. Older projects can derive the target from their TextBlock.
+
+**Clean preview**:
+A temporary snapshot of source artwork, current patches, copied TextBlocks and an editable mask. Region selection and mask edits invalidate the generated result. Applying a current preview creates InpaintPatch commands only while the originating page and undo state still match. The preview and mask are not a second persistent page model.
 
 **OCR review suggestion**:
 An on-demand AI reading compared with an existing TextBlock's source, or a
@@ -131,6 +147,5 @@ _Avoid_: StrokeTypeString, PathTag
 The specialized rendering component responsible for rasterizing vector canvas strokes into binary mask arrays or composite RGB artwork patches.
 _Avoid_: MaskRenderer, DrawingRasterizer, CanvasBake
 
-**CanvasContext**:
-A lightweight interface protocol providing access to canvas scene items, active drawing tool, and image bounds without coupling to `ImageViewer`.
-_Avoid_: ViewerAdapter, SceneOwner
+**Page export**:
+Rendered page artwork, with Text objects, InpaintPatch content and Repair strokes, excluding temporary editor overlays. The supported outputs are an ordered ZIP of pages and an image of the currently open page. Saving an editable `.mxpr` project is a separate operation.

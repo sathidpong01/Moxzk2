@@ -5,7 +5,6 @@ from PySide6.QtCore import QRectF, QPointF
 from .base import RectCommandBase
 from ..canvas.rectangle import MoveableRectItem
 from ..canvas.text_item import TextBlockItem
-from pipeline.webtoon_utils import get_first_visible_block
 
 
 class AddRectangleCommand(QUndoCommand, RectCommandBase):
@@ -117,10 +116,7 @@ class ResizeBlocksCommand(QUndoCommand):
 
     def _refresh_rectangles(self):
         viewer = self.main.image_viewer
-        if self.main.webtoon_mode:
-            viewer.clear_rectangles_in_visible_area()
-        else:
-            viewer.clear_rectangles(page_switch=True)
+        viewer.clear_rectangles(page_switch=True)
 
         if not viewer.hasPhoto() or not self.main.blk_list:
             return
@@ -132,12 +128,7 @@ class ResizeBlocksCommand(QUndoCommand):
             rect_item = viewer.add_rectangle(rect, QPointF(x1, y1), blk.angle, transform_origin)
             self.main.connect_rect_item_signals(rect_item)
 
-        if self.main.webtoon_mode:
-            first_block = get_first_visible_block(self.main.blk_list, viewer)
-            if first_block is None:
-                first_block = self.main.blk_list[0]
-        else:
-            first_block = self.main.blk_list[0]
+        first_block = self.main.blk_list[0]
 
         rect = self.main.rect_item_ctrl.find_corresponding_rect(first_block, 0.5)
         viewer.select_rectangle(rect)

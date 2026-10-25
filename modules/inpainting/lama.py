@@ -26,13 +26,11 @@ class LaMa(TorchAutocastMixin, InpaintModel):
     def init_model(self, device, **kwargs):
         self.backend = kwargs.get("backend")
         if self.backend == "onnx":
-            ModelDownloader.get(ModelID.LAMA_ONNX)
             onnx_path = ModelDownloader.primary_path(ModelID.LAMA_ONNX)
             providers = get_providers(device)
             self.session = make_session(onnx_path, providers=providers)
         else:
             import torch
-            ModelDownloader.get(ModelID.LAMA_JIT)
             local_path = ModelDownloader.primary_path(ModelID.LAMA_JIT) 
             self.model = load_jit_model(local_path, device)
             self.setup_torch_autocast(torch, device)

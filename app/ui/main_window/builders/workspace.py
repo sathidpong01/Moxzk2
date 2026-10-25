@@ -110,14 +110,7 @@ class WorkspaceMixin:
         )
         self.use_existing_regions_checkbox.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
 
-        self.webtoon_toggle = MToolButton()
-        self.webtoon_toggle.set_dayu_svg("webtoon-toggle.svg")
-        self.webtoon_toggle.huge()
-        self.webtoon_toggle.setCheckable(True)
-        self.webtoon_toggle.setToolTip(
-            self.tr("Toggle Webtoon Mode. " "For comics that are read in long vertical strips")
-        )
-        self.webtoon_toggle.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
+
 
         self.translate_button = MPushButton(self.tr("Translate All"))
         self.translate_button.setEnabled(True)
@@ -161,7 +154,6 @@ class WorkspaceMixin:
         header_layout.addWidget(self.ollama_model_toolbar_label)
         header_layout.addWidget(self.ollama_model_toolbar_combo)
         header_layout.addWidget(self.gemini_connection_indicator)
-        header_layout.addWidget(self.webtoon_toggle)
         header_layout.addWidget(self.manual_radio)
         header_layout.addWidget(self.automatic_radio)
         header_layout.addWidget(self.use_existing_regions_checkbox)
@@ -251,7 +243,7 @@ class WorkspaceMixin:
         arrow_label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
 
         self.t_combo = MComboBox().small()
-        self.t_combo.addItems([self.tr(lang) for lang in supported_target_languages])
+        self.t_combo.addItems([item["label"] for item in self.settings_page.catalog["target_languages"]])
         self.t_combo.setToolTip(self.tr("Target Language"))
 
         lang_layout.addWidget(self.s_combo, 1)
@@ -418,6 +410,7 @@ class WorkspaceMixin:
         typo_card_lay.addLayout(outline_spacing_layout)
         typo_card_lay.addLayout(rotation_layout)
         typo_card_lay.addLayout(emotion_layout)
+        self.text_tools_layout = typo_card_lay
 
         # ─── SECTION 3: TEXT BOXES ─────────────────────────────────────
         box_card, box_card_lay = self._create_tools_card(
@@ -567,6 +560,13 @@ class WorkspaceMixin:
         inp_card_lay.addLayout(inp_tools_lay)
         inp_card_lay.addLayout(size_lay)
         inp_card_lay.addLayout(action_lay)
+        self.preview_text_clean_button = MPushButton(
+            text=self.tr("Preview text clean…"), icon=MPixmap("pipeline_clean.svg")
+        ).small()
+        self.preview_text_clean_button.setToolTip(
+            self.tr("Choose text, inspect or edit its mask, and preview Clean before applying")
+        )
+        inp_card_lay.addWidget(self.preview_text_clean_button)
 
         # ─── TOOLS WRAPPER & SCROLL AREA ───────────────────────────────
         tools_widget = QtWidgets.QWidget()

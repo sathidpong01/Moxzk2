@@ -32,13 +32,11 @@ class MIGAN(TorchAutocastMixin, InpaintModel):
         self.backend = kwargs.get("backend")
         if self.backend == "onnx":
             model_id = ModelID.MIGAN_PIPELINE_ONNX if self.use_pipeline_for_onnx else ModelID.MIGAN_ONNX
-            ModelDownloader.get(model_id)
             onnx_path = ModelDownloader.primary_path(model_id)
             providers = get_providers(device)
             self.session = make_session(onnx_path, providers=providers)
         else:
             import torch
-            ModelDownloader.get(ModelID.MIGAN_JIT)
             local_path = ModelDownloader.primary_path(ModelID.MIGAN_JIT)
             self.model = load_jit_model(local_path, device)
             self.setup_torch_autocast(torch, device)

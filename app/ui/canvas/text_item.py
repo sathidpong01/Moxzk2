@@ -17,6 +17,7 @@ class TextBlockState:
     object_id: str
     font_size: float
     html: str
+    layout_target_size: tuple | None = None
 
     @classmethod
     def from_item(cls, item: QGraphicsTextItem):
@@ -29,6 +30,7 @@ class TextBlockState:
             object_id=getattr(item, "object_id", ""),
             font_size=item.font_size,
             html=item.toHtml(),
+            layout_target_size=getattr(item, "layout_target_size", None),
         )
     
 class OutlineType(Enum):
@@ -81,6 +83,8 @@ class TextBlockItem(QGraphicsTextItem):
         self.font_manual = False
         self.layout_overflow = False
         self._overflow_badge = None
+        self.layout_target_size = None
+        self._checking_overflow = False
         self.direction = direction
 
         self.layout = None
@@ -113,6 +117,7 @@ class TextBlockItem(QGraphicsTextItem):
         self.setFlag(QGraphicsTextItem.GraphicsItemFlag.ItemIsSelectable, True)
         self.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.document().contentsChanged.connect(self._on_text_changed)
+        self.document().documentLayout().documentSizeChanged.connect(self.refresh_layout_overflow)
         self.setTransformOriginPoint(self.boundingRect().center())
         self.setCacheMode(QGraphicsItem.CacheMode.DeviceCoordinateCache)
         self.setZValue(1)
@@ -170,6 +175,7 @@ class TextBlockItem(QGraphicsTextItem):
             # Connect signals for the new layout
             layout.size_enlarged.connect(self.on_document_enlarged)
             layout.documentSizeChanged.connect(self.setCenterTransform)
+            layout.documentSizeChanged.connect(self.refresh_layout_overflow)
             
             # Initialize layout with the item's current size.
             # set_max_size enforces the dimensions, but a text item with no 
@@ -181,6 +187,7 @@ class TextBlockItem(QGraphicsTextItem):
         else:  # Switching back to horizontal
             self.layout = None
             doc.setDocumentLayout(None)  # Qt will restore the default layout.
+            doc.documentLayout().documentSizeChanged.connect(self.refresh_layout_overflow)
             self.setTextWidth(current_rect.width())
         
         # After setting the new layout, update the item's state
@@ -214,6 +221,10 @@ class TextBlockItem(QGraphicsTextItem):
             self.set_plain_text(text)
         if width is not None:
             self.setTextWidth(width)
+
+    def setTextWidth(self, width):
+        super().setTextWidth(width)
+        self.refresh_layout_overflow()
 
     def set_plain_text(self, text):
         self.setPlainText(text)
@@ -423,6 +434,7 @@ class TextBlockItem(QGraphicsTextItem):
                 OutlineInfo(start, end, outline_color, outline_width, type)
             )
         
+        self.refresh_layout_overflow()
         self.update()
 
     def paint(   
@@ -670,8 +682,7 @@ class TextBlockItem(QGraphicsTextItem):
 
     def _on_text_changed(self):
         self.set_search_highlights([])
-        if self.editing_mode and self.layout_overflow:
-            self.set_layout_overflow(False)
+        self.refresh_layout_overflow()
         new_text = self.toPlainText()
         self.text_changed.emit(new_text)
         self.update_outlines()
@@ -679,22 +690,50 @@ class TextBlockItem(QGraphicsTextItem):
     def set_layout_overflow(self, overflow: bool):
         """Show an editor-only marker when automatic fitting could not fit text."""
         self.layout_overflow = bool(overflow)
-        if self._overflow_badge is not None:
-            self._overflow_badge.setParentItem(None)
-            if self.scene() is not None:
-                self.scene().removeItem(self._overflow_badge)
-            self._overflow_badge = None
         self.setToolTip(
             self.tr("Text exceeds its detected area; resize the box or edit the text.")
             if overflow else ""
         )
-        if overflow:
+        if overflow and self._overflow_badge is None:
             badge = QGraphicsSimpleTextItem("!", self)
             badge.setBrush(QColor("#ff9b21"))
             badge.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations, True)
             badge.setPos(-8, -18)
             badge.setToolTip(self.toolTip())
             self._overflow_badge = badge
+        if self._overflow_badge is not None:
+            self._overflow_badge.setVisible(bool(overflow))
+
+    def refresh_layout_overflow(self, *_args):
+        if getattr(self, 'layout_target_size', None) is None or self._checking_overflow:
+            return
+        self._checking_overflow = True
+        try:
+            width, height = self.layout_target_size
+            content_width, content_height = self.layout_content_size()
+            self.set_layout_overflow(bool(self.toPlainText()) and (
+                content_width > width + 0.5 or content_height > height + 0.5))
+        finally:
+            self._checking_overflow = False
+
+    def layout_content_size(self):
+        size = self.document().size()
+        margin = 2 * self.document().documentMargin()
+        if self.vertical and self.layout:
+            content_height, content_width = self.layout.min_size()
+            content_width += margin
+            content_height += margin
+        else:
+            widths = []
+            block = self.document().firstBlock()
+            while block.isValid():
+                layout = block.layout()
+                widths.extend(layout.lineAt(i).naturalTextWidth() for i in range(layout.lineCount()))
+                block = block.next()
+            content_width = max(widths, default=0) + margin
+            content_height = size.height()
+        outline = max((part.width for part in self.selection_outlines), default=0)
+        return content_width + 2 * outline, content_height + 2 * outline
 
     def mouseMoveEvent(self, event):
         # Resize/rotate/move logic is now handled by EventHandler and QGraphicsView
@@ -772,7 +811,6 @@ class TextBlockItem(QGraphicsTextItem):
         # Get constraint bounds
         parent_rect = None
         
-        # Check if we're in webtoon mode by looking for the lazy webtoon manager
         scene = self.scene()
         if scene and scene.views():
             parent_rect = scene.sceneRect()
@@ -890,6 +928,11 @@ class TextBlockItem(QGraphicsTextItem):
                         return
 
         self.resize_start = scene_pos
+        if self.layout_target_size is not None:
+            target_height = self.layout_target_size[1]
+            ratio = new_rect.height() / original_height if original_height > 0 else 1
+            self.layout_target_size = (new_rect.width(), target_height * ratio)
+            self.refresh_layout_overflow()
 
     def on_selection_changed(self):
         cursor = self.textCursor()
@@ -996,6 +1039,8 @@ class TextBlockItem(QGraphicsTextItem):
         )
         
         new_instance.set_text(self.toHtml(), self.boundingRect().width())
+        new_instance.layout_target_size = self.layout_target_size
+        new_instance.refresh_layout_overflow()
         new_instance.setTransformOriginPoint(self.transformOriginPoint())
         new_instance.setPos(self.pos())
         new_instance.setRotation(self.rotation())

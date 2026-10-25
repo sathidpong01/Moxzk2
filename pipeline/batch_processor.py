@@ -1,16 +1,13 @@
 from __future__ import annotations
 
-import os
 import json
 import requests
 import logging
-import traceback
 import imkit as imk
 import time
 import hashlib
 from uuid import uuid4
 from typing import TYPE_CHECKING
-from datetime import datetime
 from typing import List
 from PySide6.QtCore import QCoreApplication
 from PySide6.QtGui import QColor, QTextDocument
@@ -20,11 +17,11 @@ from modules.translation.processor import Translator
 from modules.translation.project_context import build_request_context
 from modules.utils.textblock import sort_blk_list
 from modules.utils.textblock_matching import find_text_block_for_rendered_item
-from modules.utils.document_state import PROJECT_STATE_LOCK
+from modules.utils.document_state import PROJECT_STATE_LOCK, capture_page_target, page_target_is_current
 from modules.utils.pipeline_config import get_config
 from modules.utils.image_utils import generate_mask, get_smart_text_color
 from modules.utils.language_utils import get_language_code, is_no_space_lang
-from modules.utils.translator_utils import get_raw_translation, get_raw_text, set_upper_case, is_renderable_translation
+from modules.utils.translator_utils import set_upper_case, is_renderable_translation
 from modules.rendering.render import get_best_render_area, pyside_word_wrap, is_vertical_block
 from modules.rendering.emotion_fonts import font_for_block
 from modules.utils.device import resolve_device
@@ -34,7 +31,7 @@ from app.ui.canvas.text.text_item_properties import TextItemProperties
 from app.ui.messages import Messages
 from .cache_manager import CacheManager
 from .block_detection import BlockDetectionHandler
-from .inpainting import InpaintingHandler, call_inpaint_image
+from .inpainting import InpaintingHandler
 from .ocr_handler import OCRHandler
 
 if TYPE_CHECKING:
@@ -61,14 +58,11 @@ class BatchProcessor:
         self.block_detection = block_detection_handler
         self.inpainting = inpainting_handler
         self.ocr_handler = ocr_handler
-        self._translation_exports = {}
         self._progress_stage = None
         self._progress_started = None
         self._reviewed_inputs = {}
         self._review_generation = None
 
-    def skip_save(self, directory, timestamp, base_name, extension, archive_bname, image):
-        logger.info("Skipping fallback translated image save for '%s'.", base_name)
 
     def emit_progress(self, index, total, step, steps, change_name):
         """Wrapper around main_page.progress_update.emit that logs a human-readable stage."""
@@ -94,9 +88,6 @@ class BatchProcessor:
         logger.info(f"Progress: image_index={index}/{total} step={step}/{steps} ({stage_name}) change_name={change_name}")
         self.main_page.progress_update.emit(index, total, step, steps, change_name)
 
-    def log_skipped_image(self, directory, timestamp, image_path, reason="", full_traceback=""):
-        # Deprecated: skip details are captured by batch reporting/UI signals.
-        return
 
     def _is_cancelled(self) -> bool:
         worker = getattr(self, '_batch_worker', getattr(self.main_page, "current_worker", None))
@@ -223,6 +214,9 @@ class BatchProcessor:
                         _, _, width, height = block.xywh
                         width = props.width or width
                         height = max(height, props.height or 0)
+                        if props.layout_target_size is not None:
+                            width, height = props.layout_target_size
+                        props.layout_target_size = (width, height)
                         language_code = get_language_code(state['target_lang'])
                         wrapped, size, rw, rh = pyside_word_wrap(
                             translation, props.font_family, width, height, props.line_spacing,
@@ -238,10 +232,6 @@ class BatchProcessor:
                         block.story_generated_translation = translation
                         changed += 1
                 if changed:
-                    export_path = self._translation_exports.get(path)
-                    if export_path:
-                        with open(export_path, 'w', encoding='UTF-8') as stream:
-                            stream.write(get_raw_translation(blocks))
                     state['viewer_state']['push_to_stack'] = True
                     main.render_state_ready.emit(path)
                 if changed == len(changes):
@@ -263,8 +253,6 @@ class BatchProcessor:
         self._batch_worker = getattr(self.main_page, 'current_worker', None)
         self._batch_document = (getattr(self.main_page, '_project_generation', 0),
                                 tuple(self.main_page.image_files))
-        self._translation_exports = {}
-        timestamp = datetime.now().strftime("%b-%d-%Y_%I-%M-%S%p")
         image_list = selected_paths if selected_paths is not None else self.main_page.image_files
         total_images = len(image_list)
         try:
@@ -274,6 +262,7 @@ class BatchProcessor:
         except Exception:
             logger.debug("Batch pre-materialization failed; continuing lazily.", exc_info=True)
 
+        targets = {path: capture_page_target(self.main_page, path, content=True) for path in image_list}
         for index, image_path in enumerate(image_list):
             if self._is_cancelled():
                 return
@@ -289,28 +278,12 @@ class BatchProcessor:
 
             trg_lng_cd = get_language_code(target_lang)
             
-            base_name = os.path.splitext(os.path.basename(image_path))[0].strip()
-            extension = os.path.splitext(image_path)[1]
-            directory = os.path.dirname(image_path)
-
-            archive_bname = ""
-            for archive in self.main_page.file_handler.archive_info:
-                images = archive['extracted_images']
-                archive_path = archive['archive_path']
-
-                for img_pth in images:
-                    if img_pth == image_path:
-                        directory = os.path.dirname(archive_path)
-                        archive_bname = os.path.splitext(os.path.basename(archive_path))[0].strip()
-
             ensure_path_materialized(image_path)
             image = imk.read_image(image_path)
 
             # skip UI-skipped images
             state = self.main_page.image_states.get(image_path, {})
             if state.get('skip', False):
-                self.skip_save(directory, timestamp, base_name, extension, archive_bname, image)
-                self.log_skipped_image(directory, timestamp, image_path, "User-skipped")
                 continue
 
             # Text Block Detection
@@ -373,50 +346,25 @@ class BatchProcessor:
                         err_msg = str(e)
 
                     logger.exception(f"OCR processing failed: {err_msg}")
-                    reason = f"OCR: {err_msg}"
-                    full_traceback = traceback.format_exc()
-                    self.skip_save(directory, timestamp, base_name, extension, archive_bname, image)
                     self.main_page.image_skipped.emit(image_path, "OCR", err_msg)
-                    self.log_skipped_image(directory, timestamp, image_path, reason, full_traceback)
                     continue
             else:
-                self.skip_save(directory, timestamp, base_name, extension, archive_bname, image)
                 self.main_page.image_skipped.emit(image_path, "Text Blocks", "")
-                self.log_skipped_image(directory, timestamp, image_path, "No text blocks detected")
                 continue
 
             self.emit_progress(index, total_images, 3, 10, False)
             if self._is_cancelled():
                 return
 
-            # Get Translations/ Export if selected
-            translator_key = settings_page.get_tool_selection('translator')
+            # Translate the page
             translator = Translator(self.main_page, source_lang, target_lang)
             request_context = build_request_context(
                 self.main_page, image_path, blk_list, is_llm=translator.is_llm_engine
             )
             
-            # Get translation cache key for batch processing
-            model_key = (
-                settings_page.get_ollama_settings().get("model", "")
-                if translator_key == "Ollama"
-                else ""
-            )
-            translation_cache_key = self.cache_manager._get_translation_cache_key(
-                image,
-                source_lang,
-                target_lang,
-                translator_key,
-                request_context,
-                model_key,
-                image_input_enabled=settings_page.get_llm_settings().get("image_input_enabled", False),
-            )
-            
             try:
                 # Publish blocks and their layout together after this page succeeds.
                 translator.translate(blk_list, image, request_context)
-                # Cache the translation results for potential future use
-                self.cache_manager._cache_translation_results(translation_cache_key, blk_list)
             except InterruptedError:
                 return
             except Exception as e:
@@ -441,64 +389,11 @@ class BatchProcessor:
                     err_msg = str(e)
 
                 logger.exception(f"Translation failed: {err_msg}")
-                reason = f"Translator: {err_msg}"
-                full_traceback = traceback.format_exc()
-                self.skip_save(directory, timestamp, base_name, extension, archive_bname, image)
                 self.main_page.image_skipped.emit(image_path, "Translator", err_msg)
-                self.log_skipped_image(directory, timestamp, image_path, reason, full_traceback)
                 continue
 
             if self._is_cancelled():
                 return
-
-            entire_raw_text = get_raw_text(blk_list)
-            entire_translated_text = get_raw_translation(blk_list)
-
-            # Parse JSON strings and check if they're empty objects or invalid
-            try:
-                raw_text_obj = json.loads(entire_raw_text)
-                translated_text_obj = json.loads(entire_translated_text)
-                
-                if (not raw_text_obj) or (not translated_text_obj):
-                    self.skip_save(directory, timestamp, base_name, extension, archive_bname, image)
-                    self.main_page.image_skipped.emit(image_path, "Translator", "")
-                    self.log_skipped_image(directory, timestamp, image_path, "Translator: empty JSON")
-                    continue
-            except json.JSONDecodeError as e:
-                # Handle invalid JSON
-                error_message = str(e)
-                reason = f"Translator: JSONDecodeError: {error_message}"
-                logger.exception(reason)
-                full_traceback = traceback.format_exc()
-                self.skip_save(directory, timestamp, base_name, extension, archive_bname, image)
-                self.main_page.image_skipped.emit(image_path, "Translator", error_message)
-                self.log_skipped_image(directory, timestamp, image_path, reason, full_traceback)
-                continue
-
-            export_settings = settings_page.get_export_settings()
-
-            if export_settings['export_raw_text']:
-                path = os.path.join(directory, f"moxzk_{timestamp}", "raw_texts", archive_bname)
-                if not os.path.exists(path):
-                    os.makedirs(path, exist_ok=True)
-                with open(
-                    os.path.join(path, os.path.splitext(os.path.basename(image_path))[0] + "_raw.json"),
-                    'w',
-                    encoding='UTF-8',
-                ) as file:
-                    file.write(entire_raw_text)
-
-            if export_settings['export_translated_text']:
-                path = os.path.join(directory, f"moxzk_{timestamp}", "translated_texts", archive_bname)
-                if not os.path.exists(path):
-                    os.makedirs(path, exist_ok=True)
-                self._translation_exports[image_path] = os.path.join(path, os.path.splitext(os.path.basename(image_path))[0] + "_translated.json")
-                with open(
-                    os.path.join(path, os.path.splitext(os.path.basename(image_path))[0] + "_translated.json"),
-                    'w',
-                    encoding='UTF-8',
-                ) as file:
-                    file.write(entire_translated_text)
 
             self.emit_progress(index, total_images, 5, 10, False)
             if self._is_cancelled():
@@ -526,17 +421,11 @@ class BatchProcessor:
             if self._is_cancelled():
                 return
 
-            inpaint_input_img = call_inpaint_image(self.inpainting, image, mask, config, blk_list=inpaint_blk_list)
+            inpaint_input_img = self.inpainting.inpaint_image(image, mask, config, blk_list=inpaint_blk_list)
             inpaint_input_img = imk.convert_scale_abs(inpaint_input_img)
 
-            # Saving cleaned image
+            # Extract cleaned patches
             patches = self.inpainting.get_inpainted_patches(mask, inpaint_input_img)
-
-            if export_settings['export_inpainted_image']:
-                path = os.path.join(directory, f"moxzk_{timestamp}", "cleaned_images", archive_bname)
-                if not os.path.exists(path):
-                    os.makedirs(path, exist_ok=True)
-                imk.write_image(os.path.join(path, f"{base_name}_cleaned{extension}"), inpaint_input_img)
 
             self.emit_progress(index, total_images, 9, 10, False)
             if self._is_cancelled():
@@ -636,6 +525,7 @@ class BatchProcessor:
                     direction=direction,
                     vertical=vertical,
                     layout_overflow=layout_overflow,
+                    layout_target_size=(float(block_width), float(block_height)),
                     selection_outlines=[
                         OutlineInfo(0, len(translation), 
                         outline_color, 
@@ -654,18 +544,21 @@ class BatchProcessor:
             with PROJECT_STATE_LOCK:
                 if self._is_cancelled():
                     return
+                if not page_target_is_current(self.main_page, targets[image_path]):
+                    continue
                 state = self.main_page.image_states[image_path]
                 state.update(blk_list=blk_list, viewer_state={**state.get('viewer_state', {}),
                     'text_items_state': text_items_state, 'push_to_stack': True})
-            self.main_page.patches_processed.emit(patches, image_path)
+            if (0 <= self.main_page.curr_img_idx < len(self.main_page.image_files)
+                    and self.main_page.image_files[self.main_page.curr_img_idx] == image_path):
+                self.main_page.blk_list = blk_list
+            patch_target = capture_page_target(self.main_page, image_path, content=True)
+            self.main_page.patches_processed.emit(patches, image_path, patch_target)
 
             # Notify UI that this page's render state is finalized.
             # This enables a deterministic refresh when the user navigates to this page
             # during processing and misses live blk_rendered events.
             self.main_page.render_state_ready.emit(image_path)
-
-            if image_path == file_on_display:
-                self.main_page.blk_list = blk_list
 
             from modules.translation.story_memory import update_story_memory
             update_story_memory(self.main_page, translator, image_path, blk_list)

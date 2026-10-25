@@ -127,7 +127,6 @@ class TestPipelineEngine(unittest.TestCase):
         from app.controllers.manual_workflow import ManualWorkflowController
 
         mock_main = MagicMock()
-        mock_main.webtoon_mode = False
         mock_main.blk_list = []
         mock_main.s_combo.currentText.return_value = "Japanese"
         mock_main.lang_mapping = {"Japanese": "Japanese"}
@@ -138,8 +137,8 @@ class TestPipelineEngine(unittest.TestCase):
             TextBlock([10, 10, 50, 50], "Right block"),
             TextBlock([100, 10, 150, 50], "Left block"),
         ]
-        # result: (blk_list, load_rects, current_page)
-        ctrl.on_blk_detect_complete((blocks, False, "test.png"))
+        # result: (blk_list, load_rects)
+        ctrl.on_blk_detect_complete((blocks, False))
 
         self.assertEqual(len(mock_main.blk_list), 2)
         mock_main.pipeline.block_detection._sync_current_page_blocks.assert_called_once()
@@ -151,8 +150,14 @@ class TestPipelineEngine(unittest.TestCase):
         main = MagicMock()
         main.image_files = ["first.png", "second.png"]
         main.image_states = {path: {} for path in main.image_files}
+        main.blk_list = []
+        main.image_history = {}
+        main.current_history_index = {}
+        main.image_patches = {}
+        main._page_lifetimes = {}
+        main._page_undo_revisions = {}
+        main._project_generation = 0
         main.curr_img_idx = 0
-        main.webtoon_mode = False
         main.get_selected_page_paths.return_value = main.image_files
         main.s_combo.currentText.return_value = "English"
         main.lang_mapping = {"English": "English"}
