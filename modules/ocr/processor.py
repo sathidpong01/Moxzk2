@@ -128,6 +128,8 @@ class OCRProcessor:
         return get_dominant_page_script(blk_list)
 
     def _get_ocr_key(self, localized_ocr: str) -> str:
+        if not hasattr(self.settings, "ui"):
+            return localized_ocr
         translator_map = {
             self.settings.ui.tr('GPT-4.1-mini'): 'GPT-4.1-mini',
             self.settings.ui.tr('Microsoft OCR'): 'Microsoft OCR',

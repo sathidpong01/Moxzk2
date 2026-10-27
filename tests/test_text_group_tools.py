@@ -60,6 +60,19 @@ def select(window, items):
     window.text_ctrl.on_text_item_selected(items[0])
 
 
+def test_font_presets_start_collapsed_and_can_be_opened(text_window):
+    window, _items, _stack = text_window
+    tools = TextTools(window.text_ctrl)
+    assert tools.presets_panel.isHidden()
+    assert not tools.refit_button.isHidden()
+    assert not tools.expand_button.isHidden()
+    tools.presets_toggle.click()
+    assert not tools.presets_panel.isHidden()
+    assert tools.names.parentWidget() is tools.presets_panel
+    tools.presets_toggle.click()
+    assert tools.presets_panel.isHidden()
+
+
 def test_group_formatting_undo_reloaded_objects_and_partial_text(text_window, monkeypatch):
     window, items, stack = text_window
     select(window, items[:2])

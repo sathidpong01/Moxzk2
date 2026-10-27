@@ -1,7 +1,3 @@
-param(
-    [string]$Version = "2.8.15"
-)
-
 $ErrorActionPreference = "Stop"
 $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $python = Join-Path $projectRoot ".venv\Scripts\python.exe"
@@ -25,6 +21,10 @@ if (-not (Test-Path -LiteralPath $inno)) {
 
 Push-Location $projectRoot
 try {
+    $Version = & $python -c "from pathlib import Path; from app.version import VERSION, revision_build; print(f'{VERSION}+build.{revision_build(Path.cwd()):04d}')"
+    if ($LASTEXITCODE -ne 0) { throw "Could not determine Moxzk version." }
+    $NumericVersion = & $python -c "from pathlib import Path; from app.version import VERSION, revision_build; print(f'{VERSION}.{revision_build(Path.cwd())}')"
+    if ($LASTEXITCODE -ne 0) { throw "Could not determine numeric Windows version." }
     & $python -m PyInstaller --clean --noconfirm --distpath dist --workpath build $spec
     if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed." }
 
@@ -33,7 +33,7 @@ try {
 
     & (Join-Path $PSScriptRoot "smoke_bundle.ps1") -Executable $bundle
 
-    & $inno "/DAppVersion=$Version" (Join-Path $PSScriptRoot "Moxzk.iss")
+    & $inno "/DAppVersion=$Version" "/DAppNumericVersion=$NumericVersion" (Join-Path $PSScriptRoot "Moxzk.iss")
     if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed." }
 
     $installer = Join-Path $projectRoot "release\Moxzk-Setup-$Version.exe"

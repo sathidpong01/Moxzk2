@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 import numpy as np
 
 from pipeline.engine import (
@@ -16,6 +16,35 @@ from modules.translation.config import TranslationResult
 
 
 class TestPipelineEngine(unittest.TestCase):
+    def test_detection_constructs_real_processor_and_reuses_model(self):
+        image = np.full((80, 80, 3), 255, dtype=np.uint8)
+        model = MagicMock()
+        model.detect.return_value = [TextBlock([5, 5, 60, 60])]
+        engine = PipelineEngine()
+        with patch("modules.detection.processor.DetectionEngineFactory.create_engine", return_value=model) as factory:
+            self.assertEqual(len(engine.detect_blocks_pure(image)), 1)
+            self.assertEqual(len(engine.detect_blocks_pure(image)), 1)
+            self.assertEqual(len(engine.detect_blocks_pure(image, PipelineConfig(detector_key="RT-DETR-v2", device="gpu"))), 1)
+        self.assertTrue(factory.call_args.args[0].is_gpu_enabled())
+        self.assertEqual(factory.call_args.args[1], "RT-DETR-v2")
+        self.assertEqual(model.detect.call_count, 3)
+
+    def test_ocr_uses_real_processor_and_selected_language(self):
+        model = MagicMock()
+        def recognize(_image, blocks):
+            blocks[0].text = "Hello"
+            return blocks
+        model.process_image.side_effect = recognize
+        task = PageTask(image=np.zeros((80, 80, 3), np.uint8),
+                        blk_list=[TextBlock([5, 5, 60, 60])], stages=PipelineStage.OCR,
+                        config=PipelineConfig(source_lang="English", ocr_key="Windows OneOCR"))
+        with patch("modules.ocr.processor.OCRFactory.create_engine", return_value=model) as factory:
+            result = PipelineEngine().process_page(task)
+        self.assertTrue(result.success, result.error)
+        self.assertEqual(result.blk_list[0].text, "Hello")
+        self.assertEqual(result.blk_list[0].source_lang, "en")
+        self.assertEqual(factory.call_args.args[1:], ("English", "Windows OneOCR"))
+
     def test_pipeline_stage_flags(self):
         """Verify PipelineStage enum bitwise operations."""
         stage = PipelineStage.DETECT | PipelineStage.OCR

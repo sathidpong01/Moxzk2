@@ -2,12 +2,31 @@
 """Windows onedir bundle. Build with packaging/build.ps1."""
 
 from pathlib import Path
+import json
+import runpy
 
 from PyInstaller.utils.hooks import collect_data_files
+from PyInstaller.utils.win32.versioninfo import FixedFileInfo, StringFileInfo, StringStruct, StringTable, VSVersionInfo
 
 
 root = Path(SPECPATH).resolve().parent
+release = runpy.run_path(str(root / "app" / "version.py"))
+release["__build__"] = release["revision_build"](root)
+release["__version__"] = f'{release["VERSION"]}+build.{release["__build__"]:04d}'
+numeric_version = tuple(map(int, release["VERSION"].split("."))) + (release["__build__"],)
+version_info = VSVersionInfo(
+    ffi=FixedFileInfo(filevers=numeric_version, prodvers=numeric_version),
+    kids=[StringFileInfo([StringTable("040904B0", [
+        StringStruct("ProductName", "Moxzk"),
+        StringStruct("FileVersion", release["__version__"]),
+        StringStruct("ProductVersion", release["__version__"]),
+    ])])],
+)
+metadata = root / "build" / "moxzk-version.json"
+metadata.parent.mkdir(exist_ok=True)
+metadata.write_text(json.dumps({"build": release["__build__"]}), encoding="utf-8")
 datas = [(str(root / "resources"), "resources")]
+datas.append((str(metadata), "."))
 datas += collect_data_files("modules")
 datas += collect_data_files("pythainlp")
 binaries = []
@@ -42,6 +61,7 @@ exe = EXE(
     [],
     exclude_binaries=True,
     name="Moxzk",
+    version=version_info,
     icon=str(root / "resources" / "icons" / "icon.ico"),
     console=False,
     debug=False,

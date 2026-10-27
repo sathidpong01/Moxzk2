@@ -4,6 +4,7 @@ import enum
 import gc
 import logging
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 from typing import Any, Callable, Iterator, Sequence
 import numpy as np
 
@@ -37,6 +38,15 @@ class PipelineConfig:
     target_lang: str = "English"
     device: str = "cpu"
     extra_options: dict[str, Any] = field(default_factory=dict)
+
+    def get_tool_selection(self, tool_type):
+        return {"detector": self.detector_key, "ocr": self.ocr_key}.get(tool_type)
+
+    def is_gpu_enabled(self):
+        return self.device != "cpu"
+
+    def get_credentials(self, service):
+        return self.extra_options.get("credentials", {}).get(service, {})
 
 
 @dataclass
@@ -74,8 +84,8 @@ class PipelineEngine:
 
     def __init__(self) -> None:
         self._script_detector_cache: ScriptDetector | None = None
-        self._detector_cache: dict[str, Any] = {}
-        self._ocr_cache: dict[str, Any] = {}
+        self._detector_cache: dict[tuple[str, str], TextBlockDetector] = {}
+        self._ocr_cache: dict[tuple[str, str, str], OCRProcessor] = {}
         self._translation_service = None
 
     def __enter__(self) -> PipelineEngine:
@@ -137,11 +147,11 @@ class PipelineEngine:
 
         # Use detector cache key
         cfg = config or PipelineConfig()
-        detector_key = cfg.detector_key
+        detector_key = (cfg.detector_key, cfg.device)
 
         detector = self._detector_cache.get(detector_key)
         if detector is None:
-            detector = TextBlockDetector()
+            detector = TextBlockDetector(cfg)
             self._detector_cache.clear()
             self._detector_cache[detector_key] = detector
 
@@ -152,7 +162,7 @@ class PipelineEngine:
                 self.get_script_detector().annotate_blocks(image, blk_list)
 
         rtl = (source_lang.lower() == "japanese")
-        return sort_blk_list(blk_list, rtl=rtl)
+        return sort_blk_list(blk_list, rtl)
 
     def process_page(
         self,
@@ -186,13 +196,14 @@ class PipelineEngine:
             # 2. OCR Stage
             if (active_stages & PipelineStage.OCR) and task.image is not None and current_blocks:
                 # OCRProcessor requires settings or uses factory
-                ocr_key = task.config.ocr_key
+                ocr_key = (task.config.ocr_key, task.config.source_lang, task.config.device)
                 ocr = self._ocr_cache.get(ocr_key)
                 if ocr is None:
                     ocr = OCRProcessor()
                     self._ocr_cache.clear()
                     self._ocr_cache[ocr_key] = ocr
-                current_blocks = ocr.ocr(task.image, current_blocks)
+                ocr.initialize(SimpleNamespace(settings_page=task.config, lang_mapping={}), task.config.source_lang)
+                current_blocks = ocr.process(task.image, current_blocks)
                 completed_stages |= PipelineStage.OCR
 
             # 3. Translation Stage

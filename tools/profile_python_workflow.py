@@ -67,6 +67,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--cpu', action='store_true')
+    parser.add_argument('--manual', action='store_true', help='Exercise all six manual toolbar signals on the first copied page')
     parser.add_argument('--cache-only-from', type=Path, help='Local model lifetime check from a generated profile save; no AI')
     parser.add_argument('--init-only', action='store_true', help='Verify host/settings isolation without models or AI')
     parser.add_argument('--all-pages', action='store_true')
@@ -402,6 +403,46 @@ def main():
                 return
             if args.init_only:
                 metadata.update(status='PASS', scope='host/settings isolation only; no inference or AI')
+                return
+            if args.manual:
+                wait_idle()
+                window.image_viewer.display_image_array(imk.read_image(paths[0]))
+                window.manual_radio.click()
+                for combo, language in ((window.s_combo, 'English'), (window.t_combo, 'Thai')):
+                    combo.setCurrentText(next((key for key, value in window.lang_mapping.items()
+                                               if value == language), language))
+                buttons = window.hbutton_group.get_button_group().buttons()
+                metadata['manual_checks'] = []
+                if len(paths) > 1:
+                    window.page_list.selectAll()
+                    with trace.span('ManualMultiPageDetect'):
+                        buttons[0].click()
+                        wait_idle(timeout=600)
+                    assert all(window.image_states[path].get('blk_list') for path in paths), 'Missing detected page'
+                    metadata['manual_multi_page_detect'] = len(paths)
+                    window.page_list.clearSelection()
+                    window.page_list.setCurrentRow(0)
+                    wait_idle()
+                for index, name in enumerate(('Detect', 'OCR', 'Translate', 'Segment', 'Clean', 'Render')):
+                    trace.phase = 'manual-' + name.lower()
+                    assert buttons[index].isEnabled(), f'{name} button disabled'
+                    with trace.span('Manual' + name):
+                        buttons[index].click()
+                        wait_idle(timeout=600)
+                    assert window.blk_list, f'{name}: no blocks'
+                    if name == 'OCR':
+                        assert any(block.text.strip() for block in window.blk_list), 'OCR produced no text'
+                    if name == 'Translate':
+                        assert any(block.translation.strip() for block in window.blk_list), 'No translation'
+                    if name == 'Segment':
+                        assert window.image_viewer.drawing_manager.save_brush_strokes(), 'No segmentation strokes'
+                    if name == 'Clean':
+                        assert window.image_patches.get(window.image_files[window.curr_img_idx]), 'No clean patches'
+                    if name == 'Render':
+                        assert window.image_viewer.text_items, 'No rendered text'
+                    metadata['manual_checks'].append({'button': name, 'blocks': len(window.blk_list), 'status': 'PASS'})
+                editor_lane('manual')
+                metadata.update(status='PASS', scope='six manual toolbar buttons, edit, undo/redo, save/reopen and export; offscreen Qt')
                 return
             if args.cache_only_from:
                 import sqlite3

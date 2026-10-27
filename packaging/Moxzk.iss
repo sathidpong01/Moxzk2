@@ -1,11 +1,15 @@
 #ifndef AppVersion
-  #define AppVersion "2.8.15"
+  #error AppVersion must be supplied by build.ps1
+#endif
+#ifndef AppNumericVersion
+  #error AppNumericVersion must be supplied by build.ps1
 #endif
 
 [Setup]
 AppId={{74FE278D-74B3-4E79-A439-94BC0141324F}
 AppName=Moxzk
 AppVersion={#AppVersion}
+VersionInfoVersion={#AppNumericVersion}
 AppPublisher=Moxzk
 DefaultDirName={localappdata}\Programs\Moxzk
 DefaultGroupName=Moxzk

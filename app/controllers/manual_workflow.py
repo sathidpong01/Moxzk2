@@ -100,6 +100,11 @@ class ManualWorkflowController:
 
     def block_detect(self, load_rects: bool = True) -> None:
         self.main.text_ctrl._commit_pending_text_command()
+        settings = self.main.settings_page
+        detection_config = PipelineConfig(
+            detector_key=settings.get_tool_selection("detector") or "RT-DETR-v2",
+            device="gpu" if settings.is_gpu_enabled() else "cpu",
+        )
         selected_paths = self._selected_page_paths()
         if len(selected_paths) > 1:
             self.main.loading.setVisible(True)
@@ -127,7 +132,8 @@ class ManualWorkflowController:
                             file_path=file_path,
                             image=image,
                             stages=PipelineStage.DETECT,
-                            config=PipelineConfig(source_lang=source_lang),
+                            config=PipelineConfig(detector_key=detection_config.detector_key,
+                                                  device=detection_config.device, source_lang=source_lang),
                         )
                     )
                 results: dict[str, list[TextBlock]] = {}
@@ -180,7 +186,8 @@ class ManualWorkflowController:
 
         def detect_page():
             with self.main.pipeline.model_operation():
-                return self.main.pipeline.engine.detect_blocks_pure(image, source_lang=source_lang)
+                return self.main.pipeline.engine.detect_blocks_pure(
+                    image, config=detection_config, source_lang=source_lang)
 
         def publish_detection(blocks):
             with PROJECT_STATE_LOCK:
