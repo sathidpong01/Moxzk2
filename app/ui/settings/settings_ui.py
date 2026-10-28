@@ -157,7 +157,10 @@ class SettingsPageUI(QtWidgets.QWidget):
     def _select_provider(self):
         provider = self.provider_combo.currentData()
         value = self._gemini_selection if provider == "Gemini" else provider
-        self.translator_combo.setCurrentText(self.reverse_mappings.get(value, value))
+        self._select_translator(value)
+
+    def _select_translator(self, translator_id):
+        self.translator_combo.setCurrentIndex(self.translator_combo.findData(translator_id))
 
     def _sync_provider_controls(self):
         provider = self.value_mappings.get(self.translator_combo.currentText(), self.translator_combo.currentText())
@@ -253,7 +256,7 @@ class SettingsPageUI(QtWidgets.QWidget):
         self.gemini_model_combo = QtWidgets.QComboBox()
         self.gemini_model_combo.setAccessibleName(self.tr("Gemini model"))
         self.gemini_model_combo.addItems([name for name in self.supported_translators if name.startswith("Gemini-")])
-        self.gemini_model_combo.currentTextChanged.connect(self.translator_combo.setCurrentText)
+        self.gemini_model_combo.currentTextChanged.connect(self._select_translator)
         translation_layout.insertWidget(2, self.gemini_model_combo)
         self.provider_combo.currentIndexChanged.connect(self._select_provider)
         translation_layout.insertWidget(3, self.credentials_page)

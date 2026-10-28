@@ -10,6 +10,38 @@ from app.ui.settings.settings_ui import SettingsPageUI
 from app.ui.translation_context_panel import TranslationContextPanel
 
 
+def test_visible_provider_selection_is_used_by_translation_config(monkeypatch):
+    from app.ui.settings.settings_page import SettingsPage
+    from modules.translation.config import TranslationConfig
+
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    page = SettingsPage()
+    try:
+        ui = page.ui
+        ui.provider_combo.setCurrentIndex(ui.provider_combo.findData("Gemini"))
+        assert page.get_tool_selection("translator") == "Gemini-3.8-Flash"
+        ui.credential_widgets["Google Gemini_api_key"].setText("synthetic-key")
+        config = TranslationConfig.from_settings(page)
+        assert config.translator_key == "Gemini-3.8-Flash"
+        from modules.translation.factory import TranslationFactory
+        from modules.translation.llm.gemini import GeminiTranslation
+        post = Mock(return_value=Mock(status_code=200, headers={}, json=Mock(return_value={
+            "candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": "OK"}]}}],
+        })))
+        monkeypatch.setattr("modules.translation.llm.gemini.requests.post", post)
+        engine = TranslationFactory.create_engine_from_config(config)
+        assert isinstance(engine, GeminiTranslation)
+        assert engine._perform_translation("Reply OK", "", None) == "OK"
+        assert post.call_args.args[0] == "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"
+        ui.gemini_model_combo.setCurrentText("Gemini-3.5-Flash-Lite")
+        assert page.get_tool_selection("translator") == "Gemini-3.5-Flash-Lite"
+        ui.provider_combo.setCurrentIndex(ui.provider_combo.findData("Ollama"))
+        assert page.get_tool_selection("translator") == "Ollama"
+    finally:
+        page.deleteLater()
+        app.processEvents()
+
+
 def test_provider_fields_and_model_selection_survive_switching():
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
     ui = SettingsPageUI()
@@ -27,7 +59,7 @@ def test_provider_fields_and_model_selection_survive_switching():
     custom_key = ui.credential_widgets["Custom_api_key"]
     assert custom_key.echoMode() == QtWidgets.QLineEdit.Password
     ui.provider_combo.setCurrentIndex(ui.provider_combo.findData("Gemini"))
-    ui.translator_combo.setCurrentText("Gemini-3.5-Flash-Lite")
+    ui.gemini_model_combo.setCurrentText("Gemini-3.5-Flash-Lite")
     assert not ui.credentials_page.provider_sections["Google Gemini"].isHidden()
     assert ui.llms_page.ollama_group.isHidden()
     ui.provider_combo.setCurrentIndex(ui.provider_combo.findData("Ollama"))
@@ -104,6 +136,13 @@ def test_workspace_context_shortcut_and_shared_dirty_state(monkeypatch, tmp_path
     window = Moxzk()
     try:
         window.image_files = [str(tmp_path / "synthetic.png")]
+        ui = window.settings_page.ui
+        ui.provider_combo.setCurrentIndex(ui.provider_combo.findData("Gemini"))
+        assert window.settings_page.get_tool_selection("translator") == "Gemini-3.8-Flash"
+        assert window.ollama_model_toolbar_combo.currentText() == "Gemini-3.8-Flash"
+        ui.gemini_model_combo.setCurrentText("Gemini-3.5-Flash-Lite")
+        assert window.ollama_model_toolbar_combo.currentText() == "Gemini-3.5-Flash-Lite"
+        ui.provider_combo.setCurrentIndex(ui.provider_combo.findData("Ollama"))
         window.show_main_page()
         window.resize(1366, 768)
         window.show()

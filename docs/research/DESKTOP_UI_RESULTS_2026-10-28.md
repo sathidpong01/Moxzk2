@@ -56,3 +56,11 @@ The relevant settings/search/callback/theme suite passed 29 tests. Final Windows
 The final owner-requested toolbar alignment keeps manual stages, model/configuration and mode options on the left. Only Translate All, Retranslate, Cancel, Retry Failed and Report are right-aligned, using an expanding spacer before that group. Regression assertions check the right edge and content-sized buttons at 1920 pixels. [Final layout captures](../plans/ui-audit-2026-10-28/renders-release-layout/manifest.json) use Windows Qt, Thai labels, and the existing theme colors. The compatible provider/settings capabilities and desktop controls are released as 2.2.0; the build counter is derived from the release commit.
 
 Release gate: `.venv/Scripts/python.exe -m pytest tests -q` passed **621 tests and 81 subtests** in 388.24 seconds, with 25 existing QFontDatabase deprecation warnings. `tools.check_version --base origin/main` passed for release 2.2.0. The installer is built from the release commit using packaging/build.ps1 so its Git-derived build identity matches the committed application.
+
+## Provider routing correction before publication
+
+The owner reproduced Gemini settings with an Ollama toolbar/error. A regression test reproduced it: choosing the visible Gemini provider left `SettingsPage.get_tool_selection("translator")` equal to `Ollama`. MComboBox is editable internally even when its line edit is read-only; `setCurrentText` changed display text without changing the selected item/protocol ID. Translation correctly read that stale ID.
+
+Provider and Gemini-model selection now resolve the catalog ID with `findData` and select the corresponding index. The regression covers the actual SettingsPage -> TranslationConfig -> GeminiTranslation -> mocked Google HTTP endpoint, model changes, switching back to Ollama and toolbar synchronization. The focused suite passed 48 tests and 23 subtests. No real credentials or hosted requests were used. The earlier build 0041 predates this fix and is superseded by the subsequent release commit/build; it was not pushed.
+
+Final provider-fix release gate: the complete suite passed **622 tests and 81 subtests** in 393.64 seconds, with the same 25 QFontDatabase deprecation warnings. The subsequent build supersedes 0041.
