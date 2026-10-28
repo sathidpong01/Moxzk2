@@ -44,7 +44,7 @@ class OCRReviewController(QtCore.QObject):
         self.panel.restore_selected_requested.connect(self.restore_selected)
         self.panel.result_selected.connect(self.highlight)
         main.page_list.currentItemChanged.connect(self._page_changed)
-        main.right_tabs.currentChanged.connect(self._refresh_highlights)
+        main.inspector_stack.currentChanged.connect(self._refresh_highlights)
         main.undo_group.indexChanged.connect(self._update_restore_action)
 
     def _page_changed(self, *_args):
@@ -135,7 +135,7 @@ class OCRReviewController(QtCore.QObject):
         settings = dict(self.main.settings_page.get_ollama_settings())
         gpu_enabled = self.main.settings_page.is_gpu_enabled()
         self.panel.set_busy(True)
-        self.main.right_tabs.setCurrentWidget(self.panel)
+        self.main.inspector_stack.setCurrentWidget(self.panel)
 
         def work():
             missing_boxes = []
@@ -239,7 +239,7 @@ class OCRReviewController(QtCore.QObject):
 
     def _refresh_highlights(self, *_args):
         regions = {}
-        if self._review_current() and self.main.right_tabs.currentWidget() is self.panel:
+        if self._review_current() and self.main.inspector_stack.currentWidget() is self.panel:
             indices = {index for index, (_block, old) in self._snapshot.items()
                        if self._suggestions.get(index) and self._suggestions[index] != old}
             indices.update(self._missing)

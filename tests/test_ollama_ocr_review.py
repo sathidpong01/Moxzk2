@@ -255,9 +255,9 @@ def test_review_marks_differences_and_missing_text_without_existing_rectangles(m
         assert panel.status.text() == window.ocr_review_ctrl.tr(
             "This OCR block has no translation box on the image.")
         assert (different.text, different.translation, same.text, same.translation) == ("wrong", "old", "same", "kept")
-        window.right_tabs.setCurrentIndex(0)
+        window.inspector_stack.setCurrentIndex(0)
         assert not viewer._ocr_review_regions
-        window.right_tabs.setCurrentWidget(panel)
+        window.inspector_stack.setCurrentWidget(panel)
         assert set(viewer._ocr_review_regions) == {0, -1, -2}
         window.ocr_review_ctrl._page_changed()
         assert not viewer._ocr_review_regions

@@ -154,6 +154,25 @@ class SettingsPageUI(QtWidgets.QWidget):
             self.credentials_page.set_gemini_model(model)
 
 
+    def _select_provider(self):
+        provider = self.provider_combo.currentData()
+        value = self._gemini_selection if provider == "Gemini" else provider
+        self.translator_combo.setCurrentText(self.reverse_mappings.get(value, value))
+
+    def _sync_provider_controls(self):
+        provider = self.value_mappings.get(self.translator_combo.currentText(), self.translator_combo.currentText())
+        selected = "Gemini" if provider.startswith("Gemini-") else provider
+        if selected == "Gemini":
+            self._gemini_selection = provider
+        with QtCore.QSignalBlocker(self.provider_combo):
+            self.provider_combo.setCurrentIndex(self.provider_combo.findData(selected))
+        self.tools_page.translator_widget.hide()
+        self.gemini_model_combo.setVisible(selected == "Gemini")
+        with QtCore.QSignalBlocker(self.gemini_model_combo):
+            self.gemini_model_combo.setCurrentText(self._gemini_selection)
+        self.llms_page.ollama_group.setVisible(provider == "Ollama")
+        self.credentials_page.show_provider(provider)
+
     def _init_ui(self):
         self.stacked_widget = CurrentPageStack()
         # Keep every settings page in the same readable content column.
@@ -223,30 +242,42 @@ class SettingsPageUI(QtWidgets.QWidget):
         self.project_autosave_interval_spinbox = self.project_page.project_autosave_interval_spinbox
         self.project_autosave_folder_input = self.project_page.project_autosave_folder_input
 
-        # Add pages to stacked widget (order must match navbar order)
-        self.stacked_widget.addWidget(self.personalization_page)
-        self.stacked_widget.addWidget(self.tools_page)
-        self.stacked_widget.addWidget(self.llms_page)
-        self.stacked_widget.addWidget(self.text_rendering_page)
-        self.stacked_widget.addWidget(self.project_page)
-        self.stacked_widget.addWidget(self.shortcuts_page)
-        self.stacked_widget.addWidget(self.credentials_page)
-        self.stacked_widget.addWidget(self.about_page)
-
+        translation_layout = self.llms_page.layout()
+        self.provider_combo = QtWidgets.QComboBox()
+        for label, value in (("Ollama", "Ollama"), ("Google Gemini", "Gemini"), ("Custom API", "Custom")):
+            self.provider_combo.addItem(label, value)
+        self._gemini_selection = next((name for name in self.supported_translators if name.startswith("Gemini-")), "")
+        translation_layout.insertWidget(0, QtWidgets.QLabel(self.tr("Translation service")))
+        translation_layout.insertWidget(1, self.provider_combo)
+        self.tools_page.translator_widget.hide()
+        self.gemini_model_combo = QtWidgets.QComboBox()
+        self.gemini_model_combo.setAccessibleName(self.tr("Gemini model"))
+        self.gemini_model_combo.addItems([name for name in self.supported_translators if name.startswith("Gemini-")])
+        self.gemini_model_combo.currentTextChanged.connect(self.translator_combo.setCurrentText)
+        translation_layout.insertWidget(2, self.gemini_model_combo)
+        self.provider_combo.currentIndexChanged.connect(self._select_provider)
+        translation_layout.insertWidget(3, self.credentials_page)
+        self.translator_combo.currentTextChanged.connect(self._sync_provider_controls)
+        self._sync_provider_controls()
+        pages = (
+            self.llms_page, self.tools_page, self.text_rendering_page,
+            self.project_page, self.personalization_page, self.shortcuts_page, self.about_page,
+        )
         self._page_titles = [
-            self.tr("Personalization"), self.tr("Tools"), self.tr("LLMs"),
-            self.tr("Text Rendering"), self.tr("Project"),
-            self.tr("Shortcuts"), self.tr("Advanced"), self.tr("About"),
+            self.tr("Translation"), self.tr("Image Processing"), self.tr("Text & Fonts"),
+            self.tr("Saving & Recovery"), self.tr("Appearance & Language"),
+            self.tr("Shortcuts"), self.tr("About"),
         ]
-        for page in (
-            self.personalization_page, self.tools_page, self.llms_page,
-            self.text_rendering_page, self.project_page,
-            self.shortcuts_page, self.credentials_page, self.about_page,
-        ):
+        for page in pages:
+            self.stacked_widget.addWidget(page)
             page.layout().setContentsMargins(0, 0, 0, 0)
             page.layout().setSpacing(14)
             page.installEventFilter(self)
 
+        for field in self.findChildren(QtWidgets.QAbstractSpinBox):
+            field.ensurePolished()
+            field.setMaximumWidth(16777215)
+            field.setMinimumWidth(max(96, field.fontMetrics().horizontalAdvance("999999") + 36))
         settings_layout = QtWidgets.QHBoxLayout()
         
         # Create a separate scroll area for the left navbar

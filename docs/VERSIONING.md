@@ -26,7 +26,8 @@ retrospective Moxzk identities, not previously published release names.
 | `78198d97` | 1.8.0 | Restored Python workflows, cancellation and model reuse |
 | `ac0e3cc1` | 2.0.0 | Page-only editor, removing supported Webtoon workflow |
 | `45d99120` | 2.1.0 | Translation choices and retry; old 2.8.15 |
-| This fix | 2.1.1 | Repair manual detection/OCR and collapse font presets |
+| Manual/OCR fix | 2.1.1 | Repair manual detection/OCR and collapse font presets |
+| This release | 2.2.0 | Consolidated provider settings, cloud request compatibility and desktop UI |
 
 Build number counts first-parent commits from `5d503136`, inclusive:
 

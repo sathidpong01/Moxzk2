@@ -12,6 +12,8 @@ class CredentialsPage(QtWidgets.QWidget):
 
     def __init__(self, services: list[str], value_mappings: dict[str, str], parent=None):
         super().__init__(parent)
+        self.provider_sections = {}
+        self.key_visibility_controls = {}
         self.services = services
         self.value_mappings = value_mappings
         self.credential_widgets: dict[str, MLineEdit] = {}
@@ -23,11 +25,10 @@ class CredentialsPage(QtWidgets.QWidget):
         main_layout = QtWidgets.QVBoxLayout(self)
         content_layout = QtWidgets.QVBoxLayout()
 
-        self.save_keys_checkbox = MCheckBox(self.tr("Save Keys"))
+        self.save_keys_checkbox = MCheckBox(self.tr("Remember API keys on this computer"))
 
         info_label = MLabel(self.tr(
-            "Enter a Google Gemini API key here, or configure a Custom API endpoint for translation. "
-            "Ollama connection settings are on the LLMs page."
+            "Connection settings for the selected translation service."
         )).secondary()
         info_label.setWordWrap(True)
         
@@ -62,7 +63,7 @@ class CredentialsPage(QtWidgets.QWidget):
 
                 ocr_api_key_input = MLineEdit()
                 ocr_api_key_input.setEchoMode(QtWidgets.QLineEdit.Password)
-                ocr_api_key_input.setFixedWidth(400)
+                ocr_api_key_input.setMinimumWidth(160)
                 ocr_api_key_prefix = MLabel(self.tr("API Key")).border()
                 set_label_width(ocr_api_key_prefix)
                 ocr_api_key_prefix.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
@@ -71,7 +72,7 @@ class CredentialsPage(QtWidgets.QWidget):
                 self.credential_widgets["Microsoft Azure_api_key_ocr"] = ocr_api_key_input
 
                 endpoint_input = MLineEdit()
-                endpoint_input.setFixedWidth(400)
+                endpoint_input.setMinimumWidth(160)
                 endpoint_prefix = MLabel(self.tr("Endpoint URL")).border()
                 set_label_width(endpoint_prefix)
                 endpoint_prefix.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
@@ -86,7 +87,7 @@ class CredentialsPage(QtWidgets.QWidget):
 
                 # translator_api_key_input = MLineEdit()
                 # translator_api_key_input.setEchoMode(QtWidgets.QLineEdit.Password)
-                # translator_api_key_input.setFixedWidth(400)
+                # translator_api_key_input.setMinimumWidth(160)
                 # translator_api_key_prefix = MLabel(self.tr("API Key")).border()
                 # set_label_width(translator_api_key_prefix)
                 # translator_api_key_prefix.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
@@ -95,7 +96,7 @@ class CredentialsPage(QtWidgets.QWidget):
                 # self.credential_widgets["Microsoft Azure_api_key_translator"] = translator_api_key_input
 
                 # region_input = MLineEdit()
-                # region_input.setFixedWidth(400)
+                # region_input.setMinimumWidth(160)
                 # region_prefix = MLabel(self.tr("Region")).border()
                 # set_label_width(region_prefix)
                 # region_prefix.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
@@ -106,16 +107,23 @@ class CredentialsPage(QtWidgets.QWidget):
             elif normalized == "Custom":
                 api_key_input = MLineEdit()
                 api_key_input.setEchoMode(QtWidgets.QLineEdit.Password)
-                api_key_input.setFixedWidth(400)
+                api_key_input.setMinimumWidth(160)
                 api_key_prefix = MLabel(self.tr("API Key")).border()
                 set_label_width(api_key_prefix)
                 api_key_prefix.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
                 api_key_input.set_prefix_widget(api_key_prefix)
-                service_layout.addWidget(api_key_input)
+                key_row = QtWidgets.QHBoxLayout()
+                key_row.addWidget(api_key_input, 1)
+                show_key = QtWidgets.QCheckBox(self.tr("Show API keys"))
+                show_key.toggled.connect(lambda visible, field=api_key_input: field.setEchoMode(
+                    QtWidgets.QLineEdit.Normal if visible else QtWidgets.QLineEdit.Password))
+                key_row.addWidget(show_key)
+                service_layout.addLayout(key_row)
+                self.key_visibility_controls[normalized] = show_key
                 self.credential_widgets[f"{normalized}_api_key"] = api_key_input
 
                 endpoint_input = MLineEdit()
-                endpoint_input.setFixedWidth(400)
+                endpoint_input.setMinimumWidth(160)
                 endpoint_prefix = MLabel(self.tr("Endpoint URL")).border()
                 set_label_width(endpoint_prefix)
                 endpoint_prefix.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
@@ -124,7 +132,7 @@ class CredentialsPage(QtWidgets.QWidget):
                 self.credential_widgets[f"{normalized}_api_url"] = endpoint_input
 
                 model_input = MLineEdit()
-                model_input.setFixedWidth(400)
+                model_input.setMinimumWidth(160)
                 model_prefix = MLabel(self.tr("Model")).border()
                 set_label_width(model_prefix)
                 model_prefix.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
@@ -135,16 +143,23 @@ class CredentialsPage(QtWidgets.QWidget):
             elif normalized == "Yandex":
                 api_key_input = MLineEdit()
                 api_key_input.setEchoMode(QtWidgets.QLineEdit.Password)
-                api_key_input.setFixedWidth(400)
+                api_key_input.setMinimumWidth(160)
                 api_key_prefix = MLabel(self.tr("Secret Key")).border()
                 set_label_width(api_key_prefix)
                 api_key_prefix.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
                 api_key_input.set_prefix_widget(api_key_prefix)
-                service_layout.addWidget(api_key_input)
+                key_row = QtWidgets.QHBoxLayout()
+                key_row.addWidget(api_key_input, 1)
+                show_key = QtWidgets.QCheckBox(self.tr("Show API keys"))
+                show_key.toggled.connect(lambda visible, field=api_key_input: field.setEchoMode(
+                    QtWidgets.QLineEdit.Normal if visible else QtWidgets.QLineEdit.Password))
+                key_row.addWidget(show_key)
+                service_layout.addLayout(key_row)
+                self.key_visibility_controls[normalized] = show_key
                 self.credential_widgets[f"{normalized}_api_key"] = api_key_input
 
                 folder_id_input = MLineEdit()
-                folder_id_input.setFixedWidth(400)
+                folder_id_input.setMinimumWidth(160)
                 folder_id_prefix = MLabel(self.tr("Folder ID")).border()
                 set_label_width(folder_id_prefix)
                 folder_id_prefix.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
@@ -155,12 +170,19 @@ class CredentialsPage(QtWidgets.QWidget):
             else:
                 api_key_input = MLineEdit()
                 api_key_input.setEchoMode(QtWidgets.QLineEdit.Password)
-                api_key_input.setFixedWidth(400)
+                api_key_input.setMinimumWidth(160)
                 api_key_prefix = MLabel(self.tr("API Key")).border()
                 set_label_width(api_key_prefix)
                 api_key_prefix.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
                 api_key_input.set_prefix_widget(api_key_prefix)
-                service_layout.addWidget(api_key_input)
+                key_row = QtWidgets.QHBoxLayout()
+                key_row.addWidget(api_key_input, 1)
+                show_key = QtWidgets.QCheckBox(self.tr("Show API keys"))
+                show_key.toggled.connect(lambda visible, field=api_key_input: field.setEchoMode(
+                    QtWidgets.QLineEdit.Normal if visible else QtWidgets.QLineEdit.Password))
+                key_row.addWidget(show_key)
+                service_layout.addLayout(key_row)
+                self.key_visibility_controls[normalized] = show_key
                 self.credential_widgets[f"{normalized}_api_key"] = api_key_input
 
             if normalized == "Google Gemini":
@@ -178,11 +200,19 @@ class CredentialsPage(QtWidgets.QWidget):
                 api_key_input.textChanged.connect(self._restore_gemini_test)
                 self.set_gemini_model(self.gemini_model_name)
 
-            content_layout.addLayout(service_layout)
+            section = QtWidgets.QWidget()
+            section.setLayout(service_layout)
+            self.provider_sections[normalized] = section
+            content_layout.addWidget(section)
             content_layout.addSpacing(20)
 
-        content_layout.addStretch(1)
         main_layout.addLayout(content_layout)
+        self.setSizePolicy(QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Maximum)
+
+    def show_provider(self, provider):
+        selected = "Google Gemini" if provider.startswith("Gemini-") else provider
+        for name, section in self.provider_sections.items():
+            section.setVisible(name == selected)
 
     def set_gemini_model(self, model_name):
         self.gemini_model_name = model_name

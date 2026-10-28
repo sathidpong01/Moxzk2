@@ -69,7 +69,7 @@ class LlmsPage(QtWidgets.QWidget):
     ollama_vision_changed = QtCore.Signal(bool)
     ollama_models_changed = QtCore.Signal()
     DEFAULT_EXTRA_CONTEXT_LIMIT = 1000
-    FREE_CLOUD_MODELS = (
+    CLOUD_MODEL_SUGGESTIONS = (
         "gemma4:31b",
         "gpt-oss:120b",
         "gpt-oss:20b",
@@ -123,50 +123,17 @@ class LlmsPage(QtWidgets.QWidget):
         )
         continuity_form.addRow(self.skip_sfx_only_context_pages)
 
-        project_context_group = QtWidgets.QGroupBox(self.tr("Project translation context"))
-        project_context_form = QtWidgets.QFormLayout(project_context_group)
-        project_context_form.setRowWrapPolicy(QtWidgets.QFormLayout.RowWrapPolicy.WrapLongRows)
-        project_context_form.addRow(self.tr("Rules for this story"), self.extra_context)
+        # These controls move into the workspace story panel; callers share their identities.
         self.project_glossary = QtWidgets.QPlainTextEdit()
-        self.project_glossary.setPlaceholderText(
-            self.tr("One term per line, e.g. Sakura -> ซากุระ # character name")
-        )
-        self.project_glossary.setMinimumHeight(100)
-        project_context_form.addRow(self.tr("Glossary"), self.project_glossary)
-        self.glossary_status = QtWidgets.QLabel("")
-        self.glossary_status.setWordWrap(True)
-        project_context_form.addRow(self.glossary_status)
+        self.glossary_status = QtWidgets.QLabel()
         self.project_memory = QtWidgets.QPlainTextEdit()
-        self.project_memory.setPlaceholderText(
-            self.tr("Confirmed: A uses ฉัน–นาย with B in private, but polite speech with the boss.\n"
-                    "Period: A and B are only friends in chapter 1.\n"
-                    "Uncertain: the current speaker may be A. Label guesses explicitly.")
-        )
-        self.project_memory.setMinimumHeight(100)
-        project_context_form.addRow(self.tr("Story notes"), self.project_memory)
-        self.auto_story_memory_enabled = MCheckBox()
+        self.auto_story_memory_enabled = QtWidgets.QCheckBox(self.tr("Auto summarize pages"))
         self.auto_story_memory_enabled.setChecked(True)
-        auto_memory_row = QtWidgets.QWidget()
-        auto_memory_layout = QtWidgets.QHBoxLayout(auto_memory_row)
-        auto_memory_layout.setContentsMargins(0, 0, 0, 0)
-        auto_memory_label = QtWidgets.QLabel(
-            self.tr("Keep source-backed memory and review batch translations automatically")
-        )
-        auto_memory_label.setWordWrap(True)
-        auto_memory_label.setBuddy(self.auto_story_memory_enabled)
-        auto_memory_layout.addWidget(self.auto_story_memory_enabled)
-        auto_memory_layout.addWidget(auto_memory_label, 1)
-        project_context_form.addRow(auto_memory_row)
         self.auto_story_memory = QtWidgets.QPlainTextEdit()
         self.auto_story_memory.setReadOnly(True)
-        self.auto_story_memory.setMinimumHeight(90)
-        project_context_form.addRow(self.tr("Automatic story memory"), self.auto_story_memory)
         self.clear_auto_story_memory = QtWidgets.QPushButton(self.tr("Clear automatic memory"))
-        project_context_form.addRow(self.clear_auto_story_memory)
-        self.story_memory_status = QtWidgets.QLabel("")
-        self.story_memory_status.setWordWrap(True)
-        project_context_form.addRow(self.story_memory_status)
-        ollama_group = QtWidgets.QGroupBox(self.tr("Ollama"))
+        self.story_memory_status = QtWidgets.QLabel()
+        self.ollama_group = ollama_group = QtWidgets.QGroupBox(self.tr("Ollama"))
         ollama_form = QtWidgets.QFormLayout(ollama_group)
         ollama_form.setRowWrapPolicy(QtWidgets.QFormLayout.RowWrapPolicy.WrapLongRows)
         ollama_form.setFieldGrowthPolicy(
@@ -174,8 +141,8 @@ class LlmsPage(QtWidgets.QWidget):
         )
 
         self.ollama_mode_combo = QtWidgets.QComboBox()
-        self.ollama_mode_combo.addItem(self.tr("This computer"), "local")
-        self.ollama_mode_combo.addItem(self.tr("Direct Ollama Cloud"), "cloud")
+        self.ollama_mode_combo.addItem(self.tr("This computer (requires Ollama)"), "local")
+        self.ollama_mode_combo.addItem(self.tr("Ollama Cloud (API key, no installation)"), "cloud")
         self.ollama_mode_combo.addItem(self.tr("Remote Ollama"), "remote")
         ollama_form.addRow(self.tr("Connection"), self.ollama_mode_combo)
 
@@ -184,9 +151,17 @@ class LlmsPage(QtWidgets.QWidget):
 
         self.ollama_api_key_input = QtWidgets.QLineEdit()
         self.ollama_api_key_input.setEchoMode(QtWidgets.QLineEdit.Password)
-        self.ollama_api_key_input.setPlaceholderText(self.tr("Optional; OLLAMA_API_KEY is also supported"))
+        self.ollama_api_key_input.setPlaceholderText(self.tr("API key or OLLAMA_API_KEY"))
         self.ollama_api_key_label = QtWidgets.QLabel(self.tr("API Key"))
-        ollama_form.addRow(self.ollama_api_key_label, self.ollama_api_key_input)
+        self.ollama_api_key_row = QtWidgets.QWidget()
+        key_layout = QtWidgets.QHBoxLayout(self.ollama_api_key_row)
+        key_layout.setContentsMargins(0, 0, 0, 0)
+        key_layout.addWidget(self.ollama_api_key_input, 1)
+        self.ollama_show_key = QtWidgets.QCheckBox(self.tr("Show API keys"))
+        self.ollama_show_key.toggled.connect(lambda visible: self.ollama_api_key_input.setEchoMode(
+            QtWidgets.QLineEdit.Normal if visible else QtWidgets.QLineEdit.Password))
+        key_layout.addWidget(self.ollama_show_key)
+        ollama_form.addRow(self.ollama_api_key_label, self.ollama_api_key_row)
 
         model_row = QtWidgets.QHBoxLayout()
         self.ollama_model_combo = QtWidgets.QComboBox()
@@ -203,12 +178,29 @@ class LlmsPage(QtWidgets.QWidget):
         )
         self.ollama_status_label.setWordWrap(True)
         ollama_form.addRow(self.ollama_status_label)
+        self.ollama_test_button = QtWidgets.QPushButton(self.tr("Test connection (uses API quota)"))
+        self.ollama_test_status = QtWidgets.QLabel(self.tr("Not tested with this model"))
+        self.ollama_test_status.setWordWrap(True)
+        ollama_form.addRow(self.ollama_test_button)
+        ollama_form.addRow(self.ollama_test_status)
+        key_link = QtWidgets.QLabel(self.tr('<a href="https://ollama.com/settings/keys">Create an API key</a>'))
+        key_link.setOpenExternalLinks(True)
+        ollama_form.addRow(key_link)
+        self.ollama_key_link = key_link
 
         self.ollama_temperature = QtWidgets.QDoubleSpinBox()
         self.ollama_temperature.setRange(0.0, 2.0)
         self.ollama_temperature.setSingleStep(0.1)
         self.ollama_temperature.setValue(0.2)
-        ollama_form.addRow(self.tr("Temperature"), self.ollama_temperature)
+        advanced = QtWidgets.QGroupBox(self.tr("Advanced options"))
+        advanced_layout = QtWidgets.QFormLayout(advanced)
+        advanced_layout.setRowWrapPolicy(QtWidgets.QFormLayout.WrapLongRows)
+        advanced_toggle = QtWidgets.QCheckBox(self.tr("Show advanced options"))
+        advanced_toggle.toggled.connect(advanced.setVisible)
+        ollama_form.addRow(advanced_toggle)
+        ollama_form.addRow(advanced)
+        advanced.hide()
+        advanced_layout.addRow(self.tr("Temperature"), self.ollama_temperature)
 
         self.ollama_context = QtWidgets.QSpinBox()
         self.ollama_context.setRange(512, 1048576)
@@ -217,17 +209,17 @@ class LlmsPage(QtWidgets.QWidget):
             "Limits the context Moxzk sends per request. For models on this computer, "
             "it also sets model context. Ollama manages cloud model context separately."
         ))
-        ollama_form.addRow(self.tr("Request Context Budget / งบบริบทต่อคำขอ"), self.ollama_context)
+        advanced_layout.addRow(self.tr("Request Context Budget / งบบริบทต่อคำขอ"), self.ollama_context)
 
         self.ollama_max_tokens = QtWidgets.QSpinBox()
         self.ollama_max_tokens.setRange(128, 1048576)
         self.ollama_max_tokens.setValue(5000)
-        ollama_form.addRow(self.tr("Maximum Output Tokens"), self.ollama_max_tokens)
+        advanced_layout.addRow(self.tr("Maximum Output Tokens"), self.ollama_max_tokens)
 
         self.ollama_timeout = QtWidgets.QSpinBox()
         self.ollama_timeout.setRange(10, 3600)
         self.ollama_timeout.setValue(300)
-        ollama_form.addRow(self.tr("Timeout (seconds)"), self.ollama_timeout)
+        advanced_layout.addRow(self.tr("Timeout (seconds)"), self.ollama_timeout)
 
         # Keep numeric settings readable regardless of the UI/system locale.
         # Thai QLocale renders native Thai digits in spin boxes by default.
@@ -242,13 +234,15 @@ class LlmsPage(QtWidgets.QWidget):
         ):
             numeric_input.setLocale(latin_number_locale)
 
+        v.addWidget(ollama_group)
+        self.open_story_context = QtWidgets.QPushButton(self.tr("Open story context"))
+        v.addWidget(self.open_story_context)
         v.addWidget(prompt_label)
         v.addWidget(self.general_translation_rules)
         v.addWidget(self.image_checkbox)
         v.addWidget(continuity_group)
-        v.addWidget(project_context_group)
+
         v.addSpacing(12)
-        v.addWidget(ollama_group)
         v.addStretch(1)
 
         self.extra_context.textChanged.connect(self._limit_extra_context)
@@ -258,9 +252,62 @@ class LlmsPage(QtWidgets.QWidget):
         self.ollama_refresh_button.clicked.connect(self.refresh_ollama_models)
         self.ollama_pull_button.clicked.connect(self.pull_ollama_model)
         self._ollama_worker = None
+        self._test_worker = None
+        self._test_generation = 0
+        self.ollama_test_button.clicked.connect(self.test_ollama_connection)
+        for signal in (self.ollama_api_key_input.textChanged, self.ollama_host_input.textChanged,
+                       self.ollama_model_combo.currentTextChanged, self.ollama_mode_combo.currentIndexChanged):
+            signal.connect(self._invalidate_test)
         self._refresh_after_pull = False
+        self.ollama_mode_combo.setCurrentIndex(self.ollama_mode_combo.findData("cloud"))
         self._on_ollama_mode_changed()
         self._sync_continuity_controls(True)
+
+    def _invalidate_test(self, *_):
+        self._test_generation += 1
+        self.ollama_test_status.setText(self.tr("Not tested with this model"))
+
+    def test_ollama_connection(self):
+        if not self.ollama_test_button.isEnabled():
+            return
+        from app.thread_worker import GenericWorker
+        from modules.translation.llm.ollama_provider import OllamaConfig, create_client, map_error
+        config = OllamaConfig.from_mapping({**self.get_ollama_settings(), "timeout": 30})
+        if not config.model or (config.mode == "cloud" and not config.api_key):
+            self.ollama_test_status.setText(self.tr("Enter an API key and select a model first."))
+            return
+        generation = self._test_generation
+        def request():
+            try:
+                client = create_client(config)
+                response = client.chat(model=config.model, messages=[{"role": "user", "content": "Reply OK."}], stream=False, options={"num_predict": 64})
+                content = response.get("message", {}).get("content") if isinstance(response, dict) else response.message.content
+                if not content:
+                    raise ValueError("Empty response")
+                return generation, ""
+            except Exception as exc:
+                return generation, str(map_error(exc))
+            finally:
+                if "client" in locals():
+                    close = getattr(client, "close", None)
+                    if close:
+                        close()
+        self._test_worker = GenericWorker(request)
+        self._test_worker.signals.result.connect(self._on_test_result)
+        self._test_worker.signals.finished.connect(self._on_test_finished)
+        self.ollama_test_button.setEnabled(False)
+        self.ollama_test_status.setText(self.tr("Testing connection…"))
+        QtCore.QThreadPool.globalInstance().start(self._test_worker)
+
+    @QtCore.Slot(object)
+    def _on_test_result(self, result):
+        generation, error = result
+        if generation == self._test_generation:
+            self.ollama_test_status.setText(error or self.tr("Last test passed. The selected model responded."))
+
+    @QtCore.Slot()
+    def _on_test_finished(self):
+        self.ollama_test_button.setEnabled(True)
 
     def _validate_glossary(self) -> None:
         from modules.translation.project_context import parse_glossary
@@ -292,7 +339,7 @@ class LlmsPage(QtWidgets.QWidget):
         }
 
     def load_ollama_settings(self, values: dict) -> None:
-        mode_index = self.ollama_mode_combo.findData(values.get("mode", "local"))
+        mode_index = self.ollama_mode_combo.findData(values.get("mode", "cloud"))
         self.ollama_mode_combo.setCurrentIndex(max(mode_index, 0))
         self.ollama_host_input.setText(values.get("host") or "http://localhost:11434")
         self.ollama_api_key_input.setText(values.get("api_key") or "")
@@ -306,15 +353,17 @@ class LlmsPage(QtWidgets.QWidget):
     def _on_ollama_mode_changed(self) -> None:
         mode = self.ollama_mode_combo.currentData()
         current = self.ollama_host_input.text().strip()
-        if mode == "cloud" and current in {"", "http://localhost:11434"}:
+        if mode == "cloud":
             self.ollama_host_input.setText("https://ollama.com")
-        elif mode == "local" and current in {"", "https://ollama.com"}:
+        elif mode == "local":
             self.ollama_host_input.setText("http://localhost:11434")
         self.ollama_host_input.setReadOnly(mode != "remote")
         needs_key = mode in {"cloud", "remote"}
         self.ollama_api_key_label.setVisible(needs_key)
-        self.ollama_api_key_input.setVisible(needs_key)
+        self.ollama_api_key_row.setVisible(needs_key)
         self.ollama_pull_button.setVisible(mode != "cloud")
+        self.ollama_key_link.setVisible(mode == "cloud")
+        self.ollama_status_label.setText(self.tr("No Ollama installation required. Enter an API key and refresh models.") if mode == "cloud" else self.tr("This connection requires an Ollama server."))
         self._sync_cloud_model_suggestions()
 
     def _sync_cloud_model_suggestions(self) -> None:
@@ -322,13 +371,13 @@ class LlmsPage(QtWidgets.QWidget):
         selected = combo.currentText()
         for index in range(combo.count() - 1, -1, -1):
             data = combo.itemData(index)
-            if isinstance(data, dict) and data.get("free_cloud_suggestion"):
+            if isinstance(data, dict) and data.get("cloud_suggestion"):
                 combo.removeItem(index)
         if self.ollama_mode_combo.currentData() == "cloud":
             existing = {combo.itemText(index) for index in range(combo.count())}
-            for name in self.FREE_CLOUD_MODELS:
+            for name in self.CLOUD_MODEL_SUGGESTIONS:
                 if name not in existing:
-                    combo.addItem(name, {"free_cloud_suggestion": True})
+                    combo.addItem(name, {"cloud_suggestion": True})
         if selected:
             combo.setCurrentText(selected)
         self.ollama_models_changed.emit()

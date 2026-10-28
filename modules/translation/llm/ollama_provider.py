@@ -281,6 +281,10 @@ def map_error(exc: Exception) -> OllamaProviderError:
     status = getattr(exc, "status_code", None)
     if status in (401, 403):
         return OllamaProviderError("Ollama authentication failed. Sign in locally or check the API key.")
+    if status == 429:
+        return OllamaProviderError("Ollama usage limit reached. Check your account quota and try again later.")
+    if status == 502:
+        return OllamaProviderError("Ollama cloud model is temporarily unavailable. Try again later.")
     if status == 404:
         return OllamaProviderError("The selected Ollama model was not found.")
     name = type(exc).__name__.lower()

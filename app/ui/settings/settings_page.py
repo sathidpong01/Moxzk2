@@ -530,7 +530,7 @@ class SettingsPage(QtWidgets.QWidget):
         )
         settings.beginGroup('ollama')
         ollama_values = {
-            "mode": settings.value('mode', 'local', type=str),
+            "mode": settings.value('mode', 'cloud', type=str),
             "host": settings.value('host', 'http://localhost:11434', type=str),
             "model": settings.value('model', '', type=str),
             "temperature": settings.value('temperature', 0.2, type=float),

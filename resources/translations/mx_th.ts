@@ -169,7 +169,19 @@
             <source>Folder ID</source>
             <translation>ID โฟลเดอร์</translation>
         </message>
-    </context>
+        <message>
+        <source>Remember API keys on this computer</source>
+        <translation>จำ API key บนเครื่องนี้</translation>
+    </message>
+    <message>
+        <source>Connection settings for the selected translation service.</source>
+        <translation>ตั้งค่าการเชื่อมต่อสำหรับบริการแปลที่เลือก</translation>
+    </message>
+    <message>
+        <source>Show API keys</source>
+        <translation>แสดง API key</translation>
+    </message>
+</context>
     <context>
         <name>CustomTitleBar</name>
         <message>
@@ -274,7 +286,11 @@
             <source>Image format inside ZIP</source>
             <translation>ชนิดภาพภายใน ZIP</translation>
         </message>
-    </context>
+        <message>
+        <source>Export</source>
+        <translation>ส่งออก</translation>
+    </message>
+</context>
     <context>
         <name>LlmsPage</name>
         <message>
@@ -286,7 +302,72 @@
             <source>Keep source-backed memory and review batch translations automatically</source>
             <translation>เก็บ memory จากหลักฐานต้นฉบับ และตรวจคำแปลย้อนหลังอัตโนมัติเมื่อจบงานทั้งชุด</translation>
         </message>
-    </context>
+        <message>
+        <source>Open story context</source>
+        <translation>เปิดบริบทของเรื่อง</translation>
+    </message>
+    <message>
+        <source>Advanced options</source>
+        <translation>ตัวเลือกขั้นสูง</translation>
+    </message>
+    <message>
+        <source>Show advanced options</source>
+        <translation>แสดงตัวเลือกขั้นสูง</translation>
+    </message>
+    <message>
+        <source>This computer (requires Ollama)</source>
+        <translation>เครื่องนี้ (ต้องติดตั้ง Ollama)</translation>
+    </message>
+    <message>
+        <source>Ollama Cloud (API key, no installation)</source>
+        <translation>Ollama Cloud (ใช้ API key ไม่ต้องติดตั้ง)</translation>
+    </message>
+    <message>
+        <source>No Ollama installation required. Enter an API key and refresh models.</source>
+        <translation>ไม่ต้องติดตั้ง Ollama กรอก API key แล้วรีเฟรชโมเดล</translation>
+    </message>
+    <message>
+        <source>This connection requires an Ollama server.</source>
+        <translation>การเชื่อมต่อนี้ต้องมีเซิร์ฟเวอร์ Ollama</translation>
+    </message>
+    <message>
+        <source>Test connection (uses API quota)</source>
+        <translation>ทดสอบการเชื่อมต่อ (ใช้โควตา API)</translation>
+    </message>
+    <message>
+        <source>Not tested with this model</source>
+        <translation>ยังไม่ได้ทดสอบกับโมเดลนี้</translation>
+    </message>
+    <message>
+        <source>Enter an API key and select a model first.</source>
+        <translation>กรอก API key และเลือกโมเดลก่อน</translation>
+    </message>
+    <message>
+        <source>Last test passed. The selected model responded.</source>
+        <translation>การทดสอบล่าสุดผ่าน โมเดลที่เลือกตอบกลับแล้ว</translation>
+    </message>
+    <message>
+        <source>Testing connection…</source>
+        <translation>กำลังทดสอบการเชื่อมต่อ…</translation>
+    </message>
+    <message>
+        <source>&lt;a href="https://ollama.com/settings/keys"&gt;Create an API key&lt;/a&gt;</source>
+        <translation>&lt;a href="https://ollama.com/settings/keys"&gt;สร้าง API key&lt;/a&gt;</translation>
+    </message>
+    <message>
+        <source>Auto summarize pages</source>
+        <translation>สรุปเนื้อเรื่องอัตโนมัติ</translation>
+    </message>
+    <message>
+        <source>API key or OLLAMA_API_KEY</source>
+        <translation>API key หรือ OLLAMA_API_KEY</translation>
+    </message>
+<message>
+        <source>Show API keys</source>
+        <translation>แสดง API key</translation>
+    </message>
+
+</context>
     <context>
         <name>MBigView</name>
         <message>
@@ -860,7 +941,11 @@ Open Batch Report to see all skipped images and reasons.</source>
             <source>{path} already exists. Replace it?</source>
             <translation>มีไฟล์ {path} อยู่แล้ว ต้องการแทนที่หรือไม่?</translation>
         </message>
-    </context>
+        <message>
+        <source>Tools</source>
+        <translation>เครื่องมือ</translation>
+    </message>
+</context>
     <context>
         <name>MoxzkUI</name>
         <message>
@@ -1016,7 +1101,19 @@ Open Batch Report to see all skipped images and reasons.</source>
             <source>Text rotation: type an angle, use arrows, or scroll; 0 resets it</source>
             <translation>หมุนข้อความ: กรอกองศา ใช้ลูกศร หรือล้อเมาส์; ตั้งเป็น 0 เพื่อคืนแนวตรง</translation>
         </message>
-    </context>
+        <message>
+        <source>Story context</source>
+        <translation>บริบทของเรื่อง</translation>
+    </message>
+    <message>
+        <source>Open a project to edit story context.</source>
+        <translation>เปิดโปรเจกต์เพื่อแก้ไขบริบทของเรื่อง</translation>
+    </message>
+    <message>
+        <source>Tools</source>
+        <translation>เครื่องมือ</translation>
+    </message>
+</context>
     <context>
         <name>NavRailMixin</name>
         <message>
@@ -1762,7 +1859,35 @@ Restart now?</source>
             <source>About</source>
             <translation>เกี่ยวกับ</translation>
         </message>
-    </context>
+        <message>
+        <source>Translation</source>
+        <translation>การแปล</translation>
+    </message>
+    <message>
+        <source>Image Processing</source>
+        <translation>ประมวลผลภาพ</translation>
+    </message>
+    <message>
+        <source>Text &amp; Fonts</source>
+        <translation>ข้อความและฟอนต์</translation>
+    </message>
+    <message>
+        <source>Saving &amp; Recovery</source>
+        <translation>การบันทึกและกู้คืน</translation>
+    </message>
+    <message>
+        <source>Appearance &amp; Language</source>
+        <translation>หน้าตาและภาษา</translation>
+    </message>
+    <message>
+        <source>Translation service</source>
+        <translation>บริการแปล</translation>
+    </message>
+    <message>
+        <source>Gemini model</source>
+        <translation>โมเดล Gemini</translation>
+    </message>
+</context>
     <context>
         <name>ShortcutDefinitions</name>
         <message>
@@ -2296,7 +2421,19 @@ back on the Image (for further editing)</source>
             <source>Add new text box</source>
             <translation>เพิ่มกล่องข้อความใหม่</translation>
         </message>
-    </context>
+        <message>
+        <source>Configure translation</source>
+        <translation>ตั้งค่าการแปล</translation>
+    </message>
+    <message>
+        <source>Panel</source>
+        <translation>แผงเครื่องมือ</translation>
+    </message>
+    <message>
+        <source>Tools</source>
+        <translation>เครื่องมือ</translation>
+    </message>
+</context>
     <context>
         <name>_ProjectDetailsPopup</name>
         <message>

@@ -51,7 +51,7 @@ project or starting a new one, an app-styled confirmation offers **Cancel**
 
 ### Installer
 
-Run an appropriate `release/Moxzk-Setup-<version>.exe` from this checkout. The installer includes the application and its Python runtime. OCR and inpainting models may download on first use. Ollama is installed separately if you choose local model translation. NVIDIA CUDA and cuDNN libraries are downloaded when you enable GPU in Settings > Tools on a compatible system.
+Run an appropriate `release/Moxzk-Setup-<version>.exe` from this checkout. The installer includes the application and its Python runtime. OCR and inpainting models may download on first use. Ollama is installed separately if you choose local model translation. NVIDIA CUDA and cuDNN libraries are downloaded when you enable GPU in Settings > Image Processing on a compatible system.
 
 To build an installer, install PyInstaller in `.venv` and Inno Setup 6, then run:
 
@@ -112,7 +112,7 @@ Drag supported page files from Windows Explorer into the page list to insert the
 
 To add missed text to an already translated page, draw its region in Manual mode, then use Recognize, Translate, Segment, Clean, and Render. Segment keeps existing text objects and prepares the newly added regions for cleaning.
 
-Use the right-side **Search** tab (or Ctrl+F) to find translated text across all images and replace one or all matches. The **Text layers** tab lists text objects under each image. Drag objects within an image to change their front-to-back order; click one to jump to it. Use **Add text** at the top of the **Tools** tab to place text manually near the center of the visible area of the current image. The new text can be moved and edited like other text objects. Layer order and manual text are saved in `.mxpr` projects. Layer dragging and manual text creation are available in regular page mode.
+Use the right-side **Search** panel (or Ctrl+F) to find translated text across all images and replace one or all matches. The **Text layers** panel lists text objects under each image. Drag objects within an image to change their front-to-back order; click one to jump to it. Use **Add text** at the top of the **Tools** tab to place text manually near the center of the visible area of the current image. The new text can be moved and edited like other text objects. Layer order and manual text are saved in `.mxpr` projects. Layer dragging and manual text creation are available in regular page mode.
 
 With the selection tool active, drag across empty canvas to select several text objects. Ctrl-click toggles an object; Ctrl or Shift adds a marquee selection. Drag a selected group to move it together. Typography controls apply to the selected group, and each action can be undone together. Save named typography presets in Tools, then apply the saved size or apply and fit. Presets belong to application preferences.
 
@@ -151,13 +151,13 @@ These temporary highlights are excluded from saved text and exported images.
 
 ## Project terminology and story memory
 
-In Settings > LLMs, **Project translation context** keeps terminology and story notes
+In the workspace **Story context** panel, project translation context keeps terminology and story notes
 inside the `.mxpr` project. Add one glossary entry per line, for example
 `Sakura -> ซากุระ # character name`. Only terms found in the current page's source
 text are sent to the LLM. Duplicate or incomplete entries are flagged before
 translation. The nearby-page context applies to manual translation, selected pages, and regular Batch processing.
 
-**General translation preferences (all stories)** in Settings > LLMs are saved
+**General translation preferences (all stories)** in Settings > Translation are saved
 with the application, for example “use concise, natural Thai.” Leave this blank
 to use the existing default translation instructions. Character names, voices
 and relationships belong in the project instead: **Rules for this story**
@@ -183,7 +183,7 @@ request only when clicked, using API quota for online models. It does not learn
 from every edit automatically. For legacy text without a saved AI draft, only
 corrections made during the current session have a comparison baseline.
 
-**ภาษาไทย:** ช่อง **แนวทางการแปลทั่วไป (ทุกเรื่อง)** ใน Settings > LLMs เก็บ
+**ภาษาไทย:** ช่อง **แนวทางการแปลทั่วไป (ทุกเรื่อง)** ใน Settings > Translation เก็บ
 ความชอบที่ใช้ร่วมกัน เช่น ภาษาไทยกระชับเป็นธรรมชาติ เว้นว่างได้เพื่อใช้คำสั่งเริ่มต้น
 ส่วน **กฎสำหรับเรื่องนี้**, **โน้ตเนื้อเรื่อง** และ **อภิธานศัพท์** เก็บในไฟล์ `.mxpr`
 และล้างเมื่อเริ่มโปรเจกต์ใหม่ Extra context ในโปรเจกต์เดิมยังเปิดได้ และค่าจาก
@@ -198,7 +198,7 @@ corrections made during the current session have a comparison baseline.
 สำหรับโปรเจกต์เก่าที่ไม่มีร่างคำแปล AI เก็บไว้ ปุ่มนี้ใช้เปรียบเทียบได้กับข้อความที่
 แก้ในรอบการใช้งานปัจจุบัน
 
-**Provide Image as Input to AI** in Settings > LLMs adds the page image to a supported AI translation request after Moxzk has detected and recognized the text. It gives the translator visual context, but does not rerun OCR or automatically correct recognized text. The setting is off by default, and a model without image support receives text only.
+**Provide Image as Input to AI** in Settings > Translation adds the page image to a supported AI translation request after Moxzk has detected and recognized the text. It gives the translator visual context, but does not rerun OCR or automatically correct recognized text. The setting is off by default, and a model without image support receives text only.
 
 When translating with an Ollama vision model, this option also supplies the text
 box positions and a labelled image of enlarged text crops in the same translation
@@ -210,7 +210,7 @@ over literal idioms. Single-box translation also uses the other source dialogue
 on that page as context without changing the other translations. These aids do
 not guarantee that the model reads or interprets every line correctly.
 
-For pages where OCR looks wrong, open the **OCR review** tab and choose **Read this page with Ollama**. Moxzk sends the original page and its current text boxes to the configured Ollama vision model. **Check selected text** sends a closer crop of one selected box. Compare the suggested readings with the current OCR, then accept individual corrections or all differences; accepting changes the source text and supports Undo. Use **Translate corrected text** to update only the accepted blocks. Possible missing text appears in the list; select an entry and choose **Add missing text** to create a movable text object, then translate it. OCR review is available in page view and runs only when requested, independently of **Provide Image as Input to AI**.
+For pages where OCR looks wrong, open the **OCR review** panel and choose **Read this page with Ollama**. Moxzk sends the original page and its current text boxes to the configured Ollama vision model. **Check selected text** sends a closer crop of one selected box. Compare the suggested readings with the current OCR, then accept individual corrections or all differences; accepting changes the source text and supports Undo. Use **Translate corrected text** to update only the accepted blocks. Possible missing text appears in the list; select an entry and choose **Add missing text** to create a movable text object, then translate it. OCR review is available in page view and runs only when requested, independently of **Provide Image as Input to AI**.
 
 While this tab is open, yellow numbered markers show differing OCR readings and
 blue M1, M2… markers show possible missing text in regions found by the local text detector. Click a row
@@ -340,9 +340,9 @@ to the selected base font.
 ## Gemini translation
 
 1. Create a Gemini API key in [Google AI Studio](https://aistudio.google.com/apikey).
-2. In **Settings > Advanced > Google Gemini**, paste the key. Enable **Save Keys** only if you want it retained in the application's local settings; otherwise enter it again after restarting.
-3. Choose **Gemini-3.8-Flash**, **Gemini-3.5-Flash-Lite**, or **Gemini-3.1-Flash-Lite** in **Settings > Tools > Translator**. Then click **Test Connection** below the key to verify that the selected model can respond. This sends a short text request using API quota; the result appears below the button. Ollama remains the default for new installations.
-4. For text-only translation, leave **Settings > LLMs > Provide Image as Input to AI** off. Turn it on when you want the page image to help interpret speakers or artwork; images add input tokens and do not replace OCR.
+2. In **Settings > Translation > Google Gemini**, paste the key. Enable **Remember API keys on this computer** only if you want it retained in the application's local settings; otherwise enter it again after restarting.
+3. Choose **Gemini-3.8-Flash**, **Gemini-3.5-Flash-Lite**, or **Gemini-3.1-Flash-Lite** in **Settings > Translation**. Then click **Test Connection** below the key to verify that the selected model can respond. This sends a short text request using API quota; the result appears below the button. Ollama remains the default for new installations.
+4. For text-only translation, leave **Settings > Translation > Provide Image as Input to AI** off. Turn it on when you want the page image to help interpret speakers or artwork; images add input tokens and do not replace OCR.
 5. Try a few pages first, check the translation and story memory, then translate the rest. Previously completed pages remain in the project when a request fails.
 
 The top model selector follows the selected translator: Gemini shows the selected Gemini model, while Ollama restores its selectable models. Translation and automatic story memory both use the selected model. Flash-Lite models use minimal thinking; 3.8 Flash uses low thinking. Try a few pages to compare translation quality before translating a full story. Switching models does not guarantee that a blocked prompt will succeed.
@@ -383,8 +383,20 @@ this diagnostic does not send another API request.
 
 ## Ollama connections
 
-Direct Ollama Cloud offers the six model names shown in the account's Free usage
-credits list as suggestions. The list is still refreshed from the connected account.
+Open **Settings > Translation** (or **Configure translation** beside the toolbar model
+selector). Choose **Ollama**, then **Ollama Cloud (API key, no installation)**, enter
+an API key and refresh/select a model. No Ollama installation is required for this
+connection. **Test connection** sends a short inference request and uses API quota;
+refreshing the model list does not prove that inference is available. Changing the
+key, connection, host or model invalidates the displayed test result. Enable
+**Remember API keys on this computer** to retain credentials across restarts.
+
+Fresh configuration leads with Cloud; saved local/remote choices are retained.
+Model suggestions are examples, not a promise of free access. Refresh the list
+from the connected service. Generation controls are under **Show advanced options**.
+Use the workspace **Story context** panel for story rules, glossary, notes and automatic
+memory. Global translation preferences stay in Settings. Saving/recovery, image
+processing and font defaults have their own settings categories.
 When using Ollama on this computer, Moxzk starts the local Ollama service automatically
 if it is stopped, then retries the model request. Cloud and remote connections are
 never started as local processes.
@@ -394,3 +406,15 @@ never started as local processes.
 Moxzk is derived from [Comic Translate](https://github.com/ogkalu2/comic-translate). The `upstream` Git remote points to that project; review upstream changes before applying them because Moxzk's behavior and priorities differ.
 
 The application also uses work from [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR), [RapidOCR](https://github.com/RapidAI/RapidOCR), [manga-ocr](https://github.com/kha-white/manga-ocr), [Pororo OCR](https://github.com/yunwoong7/korean_ocr_using_pororo), [lama-cleaner](https://github.com/Sanster/lama-cleaner), and [dayu_widgets](https://github.com/phenom-films/dayu_widgets), among other dependencies. See [LICENSE](LICENSE) and dependency files for repository and package details.
+
+
+## Desktop layout
+
+The right inspector uses vertical tabs with icons along its right edge for Tools, Text layers, Search,
+OCR review and Story context. Ctrl+F opens Search directly. Translation/batch
+commands and manual page stages share a compact single toolbar row, with the
+standard overflow menu on narrower windows. Panels remain
+resizable so the page canvas can keep most of the workspace. Settings and
+confirmation windows use normal dialog frames and standard action buttons;
+closing Settings retains its existing save behavior. The dark/light color themes
+remain, with shared readable UI typography independent of comic text formatting.

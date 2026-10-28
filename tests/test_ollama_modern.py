@@ -105,7 +105,10 @@ def test_cloud_schema_is_in_prompt_and_context_budget_remains_conservative(mode,
     assert ("num_ctx" not in request["options"]) is is_cloud
     assert ("output schema" in request["messages"][0]["content"]) is is_cloud
     assert ("close its quote, then write a colon" in request["messages"][0]["content"]) is is_cloud
-    assert request["format"]["required"] == ["block_0"]
+    if is_cloud:
+        assert "format" not in request
+    else:
+        assert request["format"]["required"] == ["block_0"]
     assert request["think"] is False
 
 

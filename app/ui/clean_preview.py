@@ -191,6 +191,7 @@ class CleanPreviewDialog(QtWidgets.QDialog):
         mode.addItems([self.tr("Pan"), self.tr("Add mask"), self.tr("Erase mask")])
         mode.currentIndexChanged.connect(lambda index: self.view.set_mode(("pan", "add", "erase")[index]))
         size = QtWidgets.QSpinBox()
+        size.setLocale(QtCore.QLocale.c())
         size.setRange(1, 200)
         size.setValue(20)
         size.setSuffix(self.tr(" px"))
@@ -208,7 +209,8 @@ class CleanPreviewDialog(QtWidgets.QDialog):
         undo_button.setDefaultAction(undo)
         controls = QtWidgets.QHBoxLayout()
         for widget in (mode, size, undo_button, fit, self.show_mask, self.show_result):
-            controls.addWidget(widget)
+            controls.addWidget(widget, 0)
+        controls.addStretch()
         all_button = QtWidgets.QPushButton(self.tr("Select all"))
         none_button = QtWidgets.QPushButton(self.tr("Select none"))
         self.all_button, self.none_button = all_button, none_button

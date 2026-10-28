@@ -11,21 +11,23 @@ def create_title_and_combo(title: str, options: list[str], h4: bool = True) -> t
     Returns (widget, combo_box).
     """
     w = QtWidgets.QWidget()
-    v = QtWidgets.QVBoxLayout(w)
+    v = QtWidgets.QFormLayout(w)
     v.setContentsMargins(0, 0, 0, 0)
-    v.setSpacing(6)
-    label = MLabel(title).h4() if h4 else MLabel(title)
+    v.setSpacing(8)
+    v.setRowWrapPolicy(QtWidgets.QFormLayout.WrapLongRows)
+    label = MLabel(title)
     combo = MComboBox().small()
     combo.addItems(options)
-    v.addWidget(label)
-    v.addWidget(combo)
+    label.setBuddy(combo)
+    v.addRow(label, combo)
     return w, combo
 
 def set_combo_box_width(combo_box: MComboBox, items: list[str], padding: int = 40) -> None:
     """Keep settings selectors aligned while accommodating long option names."""
     metrics = QFontMetrics(combo_box.font())
     max_width = max((metrics.horizontalAdvance(i) for i in items), default=100)
-    combo_box.setFixedWidth(max(220, max_width + padding))
+    combo_box.setMinimumWidth(220)
+    combo_box.setMaximumWidth(max(320, max_width + padding))
 
 def set_label_width(label: MLabel, padding: int = 20) -> None:
     """Set a fixed width on a label based on its text."""

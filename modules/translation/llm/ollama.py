@@ -107,6 +107,8 @@ class OllamaTranslation(BaseLLMTranslation):
                 + json.dumps(kwargs["format"], ensure_ascii=False, separators=(",", ":"))
                 + "\n" + JSON_SYNTAX_INSTRUCTION
             )
+        if self.config.is_cloud:
+            kwargs.pop("format", None)
         request = OllamaRequest(self.config, self.client)
         with self._operation_lock:
             self._check_cancelled(generation)

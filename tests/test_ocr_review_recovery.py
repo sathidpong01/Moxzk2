@@ -40,7 +40,9 @@ def test_missing_markers_use_detector_boxes_and_never_ai_coordinates(monkeypatch
     })], missing_boxes=[(700, 1200, 950, 1300)])
     assert result.unmatched == [review.MissingText("THRUST", (700, 1200, 950, 1300)),
                                 review.MissingText("PLAP")]
-    assert calls[0]["format"]["properties"]["missing_0"] == {"type": "string"}
+    assert "format" not in calls[0]
+    assert "num_ctx" not in calls[0]["options"]
+    assert '"missing_0": {"type": "string"}' in calls[0]["messages"][0]["content"]
     import imkit as imk
     images = calls[0]["messages"][1]["images"]
     assert imk.decode_image(images[0]).shape[:2] == (1817, 1280)

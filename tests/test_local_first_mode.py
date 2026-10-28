@@ -60,7 +60,7 @@ class LocalFirstModeTests(unittest.TestCase):
         ui = SettingsPageUI()
         self.assertEqual(ui.value_mappings.get(ui.translator_combo.currentText()), "Ollama")
         self.assertEqual(ui.ocr_combo.currentText(), ui.tr("Default"))
-        self.assertEqual(len(ui.nav_cards), 8)
+        self.assertEqual(len(ui.nav_cards), 7)
         self.assertFalse(hasattr(ui, "account_page"))
         self.assertEqual(ui.image_checkbox.text(), ui.tr("Provide Image as Input to AI"))
         self.assertFalse(ui.tools_page.oneocr_widget.isVisible())

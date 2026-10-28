@@ -162,10 +162,6 @@ class MoxzkUI(
 
         self.main_layout.addWidget(self._center_stack)
 
-        self._settings_scrim = QtWidgets.QWidget(outer_widget)
-        self._settings_scrim.setStyleSheet("background-color: rgba(0, 0, 0, 90);")
-        self._settings_scrim.setAttribute(QtCore.Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-        self._settings_scrim.hide()
 
 
     def _set_document_tools_visible(self, visible: bool) -> None:
@@ -212,6 +208,20 @@ class MoxzkUI(
             return
         self.show_home_screen()
 
+    def _open_translation_settings(self):
+        ui = self.settings_page.ui
+        ui.on_nav_clicked(0, ui.nav_cards[0])
+        self.show_settings_page()
+
+    def _open_story_context(self):
+        if not self.image_files:
+            QtWidgets.QMessageBox.information(self, self.tr("Story context"), self.tr("Open a project to edit story context."))
+            return
+        self.settings_dialog.accept()
+        self.show_main_page()
+        self.inspector_stack.setCurrentWidget(self.inspector_panels["story"])
+        self.context_panel.story_rules.setFocus()
+
     def show_settings_page(self):
         dialog = self.settings_dialog
         if dialog.isVisible():
@@ -224,14 +234,10 @@ class MoxzkUI(
             min(760, max(480, self.height() - 100), screen.height() - 40),
         )
         dialog.move(self.mapToGlobal(self.rect().center()) - QtCore.QPoint(dialog.width() // 2, dialog.height() // 2))
-        self._settings_scrim.setGeometry(self.centralWidget().rect())
-        self._settings_scrim.show()
-        self._settings_scrim.raise_()
         self._set_active_nav_button("settings")
         try:
             dialog.exec()
         finally:
-            self._settings_scrim.hide()
             active = "home" if self._center_stack.currentWidget() is self.main_content_widget else "startup"
             self._set_active_nav_button(active)
             self.settings_page.save_settings()
@@ -242,6 +248,13 @@ class MoxzkUI(
             self._set_document_tools_visible(True)
             self._center_stack.setCurrentWidget(self.main_content_widget)
             self._set_active_nav_button("home")
+
+    def eventFilter(self, watched, event):
+        if watched is getattr(self, "_tools_content", None) and event.type() in (
+            QtCore.QEvent.LayoutRequest, QtCore.QEvent.FontChange, QtCore.QEvent.StyleChange,
+        ):
+            self._sync_tools_minimum_width()
+        return super().eventFilter(watched, event)
 
     def changeEvent(self, event: QtCore.QEvent) -> None:  # type: ignore[override]
         super().changeEvent(event)
@@ -390,7 +403,7 @@ class MoxzkUI(
         dayu_theme.apply(self)
         dayu_theme.apply(self.settings_dialog)
         self.image_viewer.apply_theme(is_dark)
-        self._style_right_tabs()
+        self._refresh_inspector_icons()
         self._apply_title_bar_style(theme)
 
         if self.startup_home:

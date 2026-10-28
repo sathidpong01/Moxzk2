@@ -118,7 +118,7 @@ class ToolsPage(QtWidgets.QWidget):
             self.use_gpu_checkbox.setVisible(False)
 
 
-        layout.addWidget(translator_widget)
+        self.translator_widget = translator_widget
         layout.addSpacing(10)
         layout.addWidget(detector_widget)
         layout.addSpacing(10)

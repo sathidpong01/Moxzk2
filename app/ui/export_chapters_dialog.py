@@ -113,6 +113,7 @@ class ExportChaptersDialog(QtWidgets.QDialog):
             QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel,
             parent=self,
         )
+        buttons.button(QtWidgets.QDialogButtonBox.Ok).setText(self.tr("Export"))
         buttons.accepted.connect(self._accept_if_valid)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)

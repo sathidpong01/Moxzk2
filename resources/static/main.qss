@@ -10,7 +10,7 @@
 QMainWindow {
     background-color: @app_background_color;
 }
-QDialog {
+QDialog, QWidget#settingsContentHost, QWidget#settingsNavContent {
     background-color: @background_color;
     color: @primary_text_color;
 }
@@ -85,50 +85,6 @@ QMenu::item {
 }
 QMenu::item:selected {
     background-color: @hover_color;
-}
-QDialog#settingsDialog,
-QDialog#unsavedChangesDialog {
-    background: transparent;
-}
-QFrame#settingsDialogFrame,
-QFrame#unsavedDialogFrame {
-    background-color: @background_color;
-    border: 1px solid @border_color;
-    border-radius: @border_radius_dialog@unit;
-}
-QWidget#settingsDialogHeader {
-    background: transparent;
-    border-bottom: 1px solid @divider_color;
-}
-QLabel#settingsDialogTitle,
-QLabel#unsavedDialogTitle {
-    background: transparent;
-    color: @title_color;
-    font-size: @h2_size@font_unit;
-    font-weight: 600;
-    padding: 2px 0;
-}
-QPushButton#settingsDialogClose,
-QPushButton#unsavedDialogClose {
-    background-color: @background_out_color;
-    color: @secondary_text_color;
-    border: none;
-    border-radius: @border_radius_base@unit;
-    min-width: 32px;
-    max-width: 32px;
-    min-height: 32px;
-    max-height: 32px;
-    font-size: 16pt;
-}
-QPushButton#settingsDialogClose:hover,
-QPushButton#unsavedDialogClose:hover {
-    background-color: @hover_color;
-    color: @title_color;
-}
-QPushButton#unsavedDialogSave {
-    background-color: @primary_color;
-    color: @text_color_inverse;
-    border: 1px solid @primary_color;
 }
 QWidget#workspaceLeftPanel,
 QWidget#workspaceSearchPanel,
@@ -1685,3 +1641,42 @@ MSizeGrip {
     background-color: transparent;
     image: url(@icon_size_grip);
 }
+
+/* Shared desktop states; preserve the theme palette. */
+QPushButton:focus, QToolButton:focus, QCheckBox:focus, QComboBox:focus {
+    border: 1px solid @primary_color;
+}
+QPushButton:default { border-color: @primary_color; }
+QPushButton:disabled { color: @secondary_text_color; }
+QDialogButtonBox QPushButton { min-width: 64px; }
+QMenu { font-size: @font_size_base@font_unit; }
+QToolTip { font-size: @font_size_small@font_unit; }
+
+QTabBar#inspectorPanelTabs::tab {
+    background: @sidebar_color;
+    color: @primary_text_color;
+    border: 1px solid @panel_border_color;
+    padding: 10px 8px;
+}
+QTabBar#inspectorPanelTabs::tab:selected {
+    background: @background_selected_color;
+    color: @primary_color;
+    border-left: 3px solid @primary_color;
+}
+QTabBar#inspectorPanelTabs::tab:hover:!selected {
+    background: @hover_color;
+}
+
+QFrame#workspaceInspectorFrame {
+    background-color: @sidebar_color;
+    border: 1px solid @panel_border_color;
+    border-radius: @border_radius_large@unit;
+}
+QTabBar#inspectorPanelTabs::tab {
+    margin-bottom: 3px;
+    border-top-right-radius: @border_radius_small@unit;
+    border-bottom-right-radius: @border_radius_small@unit;
+}
+
+QToolBar#workspaceToolbar { spacing: 4px; padding: 4px 6px; }
+QToolBar#workspaceToolbar::separator { width: 6px; }

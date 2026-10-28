@@ -90,7 +90,7 @@ class ColorPickerPopup(QtWidgets.QFrame):
         self._pending_sample = None
         self._loop = QtCore.QEventLoop(self)
         self.setObjectName("colorPickerPopup")
-        self.setFixedWidth(340)
+        self.setMinimumWidth(340)
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(14, 12, 14, 12)
         layout.setSpacing(9)

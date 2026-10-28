@@ -67,7 +67,7 @@ class TextLayersController(QtCore.QObject):
         panel.refresh_requested.connect(self.refresh)
         panel.object_activated.connect(self.activate)
         panel.order_changed.connect(self.reorder)
-        main.right_tabs.currentChanged.connect(self._on_tab_changed)
+        main.inspector_stack.currentChanged.connect(self._on_tab_changed)
         main.page_list.currentItemChanged.connect(lambda *_: QtCore.QTimer.singleShot(0, self, self.refresh_if_visible))
         main.image_viewer.connect_text_item.connect(self._track_item)
 
@@ -78,7 +78,7 @@ class TextLayersController(QtCore.QObject):
         self.refresh_if_visible()
 
     def refresh_if_visible(self):
-        if self.main.right_tabs.currentWidget() is self.main.layers_panel:
+        if self.main.inspector_stack.currentWidget() is self.main.layers_panel:
             self.refresh()
 
     def _current_path(self):

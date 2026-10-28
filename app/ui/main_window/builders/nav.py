@@ -169,9 +169,9 @@ class NavRailMixin:
         return nav_rail_layout
 
     def _set_search_sidebar_visible(self, visible: bool):
-        if not hasattr(self, "search_panel") or not hasattr(self, "right_tabs"):
+        if not hasattr(self, "search_panel") or not hasattr(self, "inspector_stack"):
             return
-        self.right_tabs.setCurrentWidget(self.search_panel if visible else self.right_tabs.widget(0))
+        self.inspector_stack.setCurrentWidget(self.search_panel if visible else self.inspector_panels["tools"])
 
         if visible:
             try:
@@ -184,7 +184,7 @@ class NavRailMixin:
         button = getattr(self, "search_sidebar_button", None)
         if button is not None:
             with QtCore.QSignalBlocker(button):
-                button.setChecked(self.right_tabs.currentWidget() is self.search_panel)
+                button.setChecked(self.inspector_stack.currentWidget() is self.search_panel)
 
     def show_search_sidebar(self, focus: str = "find"):
         btn = getattr(self, "search_sidebar_button", None)

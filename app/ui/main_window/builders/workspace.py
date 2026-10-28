@@ -17,7 +17,7 @@ from app.ui.dayu_widgets.slider import MSlider
 from app.ui.dayu_widgets.spin_box import MDoubleSpinBox
 from app.ui.dayu_widgets.text_edit import MTextEdit
 from app.ui.dayu_widgets.tool_button import MToolButton
-from app.ui.dayu_widgets.qt import MPixmap
+from app.ui.dayu_widgets.qt import MPixmap, MIcon
 from app.ui.search_replace_panel import SearchReplacePanel
 from app.ui.text_layers_panel import TextLayersPanel
 from app.ui.ocr_review_panel import OCRReviewPanel
@@ -63,9 +63,6 @@ class WorkspaceMixin:
         content_widget = QtWidgets.QWidget()
         content_widget.setObjectName("workspaceRoot")
 
-        header_layout = QtWidgets.QHBoxLayout()
-        header_layout.setContentsMargins(12, 8, 12, 8)
-        header_layout.setSpacing(6)
 
         self.undo_tool_group = MToolButtonGroup(orientation=QtCore.Qt.Horizontal, exclusive=True)
         undo_tools = [
@@ -112,10 +109,10 @@ class WorkspaceMixin:
 
 
 
-        self.translate_button = MPushButton(self.tr("Translate All"))
+        self.translate_button = MPushButton(self.tr("Translate All")).small()
         self.translate_button.setEnabled(True)
         self.translate_button.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
-        self.retranslate_page_button = MPushButton(self.tr("Retranslate"))
+        self.retranslate_page_button = MPushButton(self.tr("Retranslate")).small()
         self.retranslate_page_button.setEnabled(False)
         retranslate_menu = QtWidgets.QMenu(self.retranslate_page_button)
         self.retranslate_current_page_action = retranslate_menu.addAction(self.tr("Retranslate current page"))
@@ -125,13 +122,13 @@ class WorkspaceMixin:
             self.tr("Translate existing source text again with the selected AI model")
         )
         self.retranslate_page_button.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
-        self.cancel_button = MPushButton(self.tr("Cancel"))
-        self.cancel_button.setEnabled(True)
+        self.cancel_button = MPushButton(self.tr("Cancel")).small()
+        self.cancel_button.setEnabled(False)
         self.cancel_button.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
-        self.batch_report_button = MPushButton(self.tr("Report"))
+        self.batch_report_button = MPushButton(self.tr("Report")).small()
         self.batch_report_button.setEnabled(False)
         self.batch_report_button.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
-        self.retry_failed_button = MPushButton(self.tr("Retry Failed"))
+        self.retry_failed_button = MPushButton(self.tr("Retry Failed")).small()
         self.retry_failed_button.setProperty("base_text", self.retry_failed_button.text())
         self.retry_failed_button.setEnabled(False)
         self.retry_failed_button.setToolTip(self.tr("Retry pages that failed in the latest batch"))
@@ -139,34 +136,42 @@ class WorkspaceMixin:
 
         self.ollama_model_toolbar_label = QtWidgets.QLabel(self.tr("AI Model"))
         self.ollama_model_toolbar_combo = QtWidgets.QComboBox()
-        self.ollama_model_toolbar_combo.setMinimumWidth(170)
+        self.ollama_model_toolbar_combo.setMinimumWidth(140)
         self.ollama_model_toolbar_combo.setMaximumWidth(260)
         self.ollama_model_toolbar_combo.setToolTip(
             self.tr("Model used for the next translation")
         )
-        self.ollama_model_toolbar_combo.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
+        self.ollama_model_toolbar_combo.setFocusPolicy(QtCore.Qt.FocusPolicy.StrongFocus)
         self.gemini_connection_indicator = QtWidgets.QLabel()
         self.gemini_connection_indicator.setVisible(False)
 
-        header_layout.addWidget(self.hbutton_group)
-        header_layout.addWidget(self.loading)
-        header_layout.addStretch()
-        header_layout.addWidget(self.ollama_model_toolbar_label)
-        header_layout.addWidget(self.ollama_model_toolbar_combo)
-        header_layout.addWidget(self.gemini_connection_indicator)
-        header_layout.addWidget(self.manual_radio)
-        header_layout.addWidget(self.automatic_radio)
-        header_layout.addWidget(self.use_existing_regions_checkbox)
-        header_layout.addWidget(self.translate_button)
-        header_layout.addWidget(self.retranslate_page_button)
-        header_layout.addWidget(self.cancel_button)
-        header_layout.addWidget(self.retry_failed_button)
-        header_layout.addWidget(self.batch_report_button)
+        self.translation_settings_button = QtWidgets.QPushButton(self.tr("Configure translation"))
+        self.translation_settings_button.clicked.connect(self._open_translation_settings)
 
-        toolbar = QtWidgets.QWidget(content_widget)
+        toolbar = QtWidgets.QToolBar(content_widget)
         toolbar.setObjectName("workspaceToolbar")
-        toolbar.setAttribute(QtCore.Qt.WidgetAttribute.WA_StyledBackground, True)
-        toolbar.setLayout(header_layout)
+        toolbar.setMovable(False)
+        toolbar.setFloatable(False)
+        toolbar.setContentsMargins(8, 4, 8, 4)
+        for widget in (
+            self.hbutton_group, self.loading, self.ollama_model_toolbar_label,
+            self.ollama_model_toolbar_combo, self.translation_settings_button,
+            self.gemini_connection_indicator, self.manual_radio, self.automatic_radio,
+            self.use_existing_regions_checkbox, self.translate_button,
+            self.retranslate_page_button, self.cancel_button, self.retry_failed_button,
+            self.batch_report_button,
+        ):
+            if widget is self.translate_button:
+                spacer = QtWidgets.QWidget()
+                spacer.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Preferred)
+                toolbar.addWidget(spacer)
+            if widget in (self.ollama_model_toolbar_label, self.manual_radio, self.translate_button, self.retry_failed_button):
+                toolbar.addSeparator()
+            widget.setSizePolicy(QtWidgets.QSizePolicy.Maximum, QtWidgets.QSizePolicy.Fixed)
+            toolbar.addWidget(widget)
+        self._workspace_toolbar = toolbar
+        extension = toolbar.findChild(QtWidgets.QToolButton, "qt_toolbar_ext_button")
+        extension.menu().aboutToShow.connect(self._populate_toolbar_overflow)
 
         self.search_panel = SearchReplacePanel(self)
         self.search_panel.setObjectName("workspaceSearchPanel")
@@ -288,7 +293,7 @@ class WorkspaceMixin:
         self.font_size_dropdown.setRange(1.0, 2147483647.0)
         self.font_size_dropdown.setSingleStep(1.0)
         self.font_size_dropdown.setValue(12.0)
-        self.font_size_dropdown.setFixedWidth(84)
+        self.font_size_dropdown.setFixedWidth(112)
 
         font_settings_layout.addWidget(self.font_dropdown, 1)
         font_settings_layout.addWidget(self.font_size_dropdown)
@@ -348,7 +353,7 @@ class WorkspaceMixin:
         self.outline_font_color_button.setProperty("selected_color", "#ffffff")
 
         self.outline_width_dropdown = MDoubleSpinBox().small()
-        self.outline_width_dropdown.setFixedWidth(64)
+        self.outline_width_dropdown.setFixedWidth(96)
         self.outline_width_dropdown.setToolTip(
             self.tr("Outline width: use arrows, type a value, or scroll")
         )
@@ -367,14 +372,16 @@ class WorkspaceMixin:
         self.line_spacing_spinbox.setSingleStep(0.1)
         self.line_spacing_spinbox.setDecimals(2)
         self.line_spacing_spinbox.setValue(1.0)
-        self.line_spacing_spinbox.setFixedWidth(64)
+        self.line_spacing_spinbox.setFixedWidth(96)
 
         outline_spacing_layout.addWidget(self.outline_checkbox)
         outline_spacing_layout.addWidget(self.outline_font_color_button)
         outline_spacing_layout.addWidget(self.outline_width_dropdown)
         outline_spacing_layout.addStretch()
-        outline_spacing_layout.addWidget(line_spacing_label)
-        outline_spacing_layout.addWidget(self.line_spacing_spinbox)
+        line_spacing_layout = QtWidgets.QHBoxLayout()
+        line_spacing_layout.addWidget(line_spacing_label)
+        line_spacing_layout.addWidget(self.line_spacing_spinbox)
+        line_spacing_layout.addStretch()
 
         rotation_layout = QtWidgets.QHBoxLayout()
         rotation_label = QtWidgets.QLabel(self.tr("Rotation:"))
@@ -408,6 +415,7 @@ class WorkspaceMixin:
         typo_card_lay.addLayout(font_settings_layout)
         typo_card_lay.addLayout(main_text_settings_layout)
         typo_card_lay.addLayout(outline_spacing_layout)
+        typo_card_lay.addLayout(line_spacing_layout)
         typo_card_lay.addLayout(rotation_layout)
         typo_card_lay.addLayout(emotion_layout)
         self.text_tools_layout = typo_card_lay
@@ -463,7 +471,7 @@ class WorkspaceMixin:
         self.change_all_blocks_size_dec.setToolTip(self.tr("Reduce the size of all blocks"))
 
         self.change_all_blocks_size_diff = MLineEdit()
-        self.change_all_blocks_size_diff.setFixedWidth(34)
+        self.change_all_blocks_size_diff.setFixedWidth(64)
         self.change_all_blocks_size_diff.setText("3")
         int_validator = QIntValidator()
         self.change_all_blocks_size_diff.setValidator(int_validator)
@@ -610,6 +618,7 @@ class WorkspaceMixin:
         right_widget_layout.addWidget(tools_scroll)
 
         self.context_panel = TranslationContextPanel(self.settings_page.ui.llms_page)
+        self.settings_page.ui.llms_page.open_story_context.clicked.connect(self._open_story_context)
         context_scroll = QtWidgets.QScrollArea()
         context_scroll.setWidgetResizable(True)
         context_scroll.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
@@ -617,28 +626,62 @@ class WorkspaceMixin:
         context_scroll.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.layers_panel = TextLayersPanel()
         self.ocr_review_panel = OCRReviewPanel()
-        self.right_tabs = QtWidgets.QTabWidget()
-        self.right_tabs.setObjectName("workspaceRightTabs")
-        self.right_tabs.addTab(right_widget, self.tr("Tools"))
-        self.right_tabs.addTab(self.layers_panel, self.tr("Text layers"))
-        self.right_tabs.addTab(self.search_panel, self.tr("Search"))
-        self.right_tabs.addTab(self.ocr_review_panel, self.tr("OCR review"))
-        self.right_tabs.addTab(context_scroll, self.tr("Story context"))
-        self.right_tabs.currentChanged.connect(self._sync_search_tab_button)
-        self.right_tabs.setMinimumWidth(320)
-        self.right_tabs.tabBar().setExpanding(True)
-        self._style_right_tabs()
+        self.inspector_stack = QtWidgets.QStackedWidget()
+        self.inspector_tabs = QtWidgets.QTabBar()
+        self.inspector_tabs.setObjectName("inspectorPanelTabs")
+        self.inspector_tabs.setAccessibleName(self.tr("Panel"))
+        self.inspector_tabs.setShape(QtWidgets.QTabBar.RoundedEast)
+        self.inspector_tabs.setExpanding(False)
+        self.inspector_tabs.setDrawBase(False)
+        self.inspector_tabs.setIconSize(QtCore.QSize(20, 20))
+        self.inspector_panels = {
+            "tools": right_widget, "layers": self.layers_panel, "search": self.search_panel,
+            "ocr": self.ocr_review_panel, "story": context_scroll,
+        }
+        self.inspector_panel_icons = {}
+        for key, label, icon in (
+            ("tools", "Tools", "settings.svg"),
+            ("layers", "Text layers", "tree_view.svg"),
+            ("search", "Search", "search_line.svg"),
+            ("ocr", "OCR review", "pipeline_translate.svg"),
+            ("story", "Story context", "mdi--comic-thought-bubble-outline.svg"),
+        ):
+            self.inspector_stack.addWidget(self.inspector_panels[key])
+            index = self.inspector_tabs.addTab(self.tr(label))
+            self.inspector_tabs.setTabData(index, key)
+            self.inspector_tabs.setTabToolTip(index, self.tr(label))
+            self.inspector_panel_icons[key] = icon
+        self._refresh_inspector_icons()
+        self.inspector_tabs.currentChanged.connect(self.inspector_stack.setCurrentIndex)
+        self.inspector_stack.currentChanged.connect(self.inspector_tabs.setCurrentIndex)
+        self.inspector_stack.currentChanged.connect(self._sync_search_tab_button)
+        inspector = QtWidgets.QFrame()
+        inspector.setObjectName("workspaceInspectorFrame")
+        inspector_layout = QtWidgets.QHBoxLayout(inspector)
+        inspector_layout.setContentsMargins(8, 8, 4, 8)
+        inspector_layout.setSpacing(4)
+        inspector_layout.addWidget(self.inspector_stack, 1)
+        inspector_layout.addWidget(self.inspector_tabs, 0, QtCore.Qt.AlignTop)
+        self._tools_scroll = tools_scroll
+        self._tools_content = tools_widget
+        self._inspector_frame = inspector
+        tools_widget.installEventFilter(self)
+        self._sync_tools_minimum_width()
 
         splitter = QtWidgets.QSplitter()
+        splitter.setChildrenCollapsible(False)
         splitter.addWidget(left_widget)
         splitter.addWidget(central_widget)
-        splitter.addWidget(self.right_tabs)
+        splitter.addWidget(inspector)
 
         right_widget.setMinimumWidth(280)
+        self.page_list.setMinimumWidth(150)
+        self.page_list.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
+        splitter.setSizes([240, 1000, 440])
 
-        splitter.setStretchFactor(0, 40)
-        splitter.setStretchFactor(1, 80)
-        splitter.setStretchFactor(2, 10)
+        splitter.setStretchFactor(0, 0)
+        splitter.setStretchFactor(1, 1)
+        splitter.setStretchFactor(2, 0)
 
         content_layout = QtWidgets.QVBoxLayout()
         content_layout.setContentsMargins(8, 8, 8, 8)
@@ -654,31 +697,45 @@ class WorkspaceMixin:
 
         return content_widget
 
-    def _style_right_tabs(self):
-        """Keep the active right-side tab legible in both app themes."""
-        self.right_tabs.tabBar().setStyleSheet(
-            f"""
-            QTabBar::tab {{
-                color: {dayu_theme.primary_text_color};
-                background: {dayu_theme.background_in_color};
-                border: 1px solid {dayu_theme.border_color};
-                border-bottom: 2px solid {dayu_theme.border_color};
-                border-top-left-radius: {dayu_theme.border_radius_base}px;
-                border-top-right-radius: {dayu_theme.border_radius_base}px;
-                padding: 8px 12px;
-                margin-right: 4px;
-            }}
-            QTabBar::tab:selected {{
-                color: {dayu_theme.primary_color};
-                background: {dayu_theme.background_out_color};
-                border-bottom: 2px solid {dayu_theme.primary_color};
-                font-weight: 600;
-            }}
-            QTabBar::tab:hover:!selected {{
-                background: {dayu_theme.background_out_color};
-            }}
-            """
-        )
+    def _populate_toolbar_overflow(self):
+        # Qt omits default-widget actions from overflow outside QMainWindow toolbars.
+        toolbar = self._workspace_toolbar
+        menu = toolbar.findChild(QtWidgets.QToolButton, "qt_toolbar_ext_button").menu()
+        menu.clear()
+        for action in toolbar.actions():
+            widget = toolbar.widgetForAction(action)
+            if widget is None or widget.isVisibleTo(toolbar):
+                continue
+            if isinstance(widget, QtWidgets.QAbstractButton):
+                buttons = [widget]
+            elif isinstance(widget, QtWidgets.QComboBox):
+                choices = menu.addMenu(widget.toolTip() or widget.accessibleName() or self.tr("AI Model"))
+                for index in range(widget.count()):
+                    choice = choices.addAction(widget.itemText(index))
+                    choice.setCheckable(True)
+                    choice.setChecked(index == widget.currentIndex())
+                    choice.triggered.connect(lambda _checked=False, combo=widget, i=index: combo.setCurrentIndex(i))
+                continue
+            else:
+                buttons = widget.findChildren(QtWidgets.QAbstractButton)
+            for button in buttons:
+                item = menu.addAction(button.icon(), button.text())
+                item.setEnabled(button.isEnabled())
+                item.setCheckable(button.isCheckable())
+                item.setChecked(button.isChecked())
+                item.triggered.connect(button.click)
+
+    def _sync_tools_minimum_width(self):
+        self._tools_content.ensurePolished()
+        minimum = self._tools_content.minimumSizeHint().width()
+        scrollbar = self._tools_scroll.style().pixelMetric(QtWidgets.QStyle.PM_ScrollBarExtent)
+        self._tools_scroll.setMinimumWidth(minimum + scrollbar + 2)
+        self._inspector_frame.setMinimumWidth(max(420, minimum + scrollbar + self.inspector_tabs.sizeHint().width() + 18))
+
+    def _refresh_inspector_icons(self):
+        for index in range(self.inspector_tabs.count()):
+            key = self.inspector_tabs.tabData(index)
+            self.inspector_tabs.setTabIcon(index, MIcon(self.inspector_panel_icons[key]))
 
     def create_tool_button(self, text: str = "", svg: str = "", checkable: bool = False):
         if text:

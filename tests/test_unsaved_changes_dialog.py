@@ -30,11 +30,11 @@ class UnsavedChangesDialogTests(unittest.TestCase):
                                  choice == UnsavedChangesDialog.DISCARD)
                 dialog_type.assert_called_once_with(owner, discard_only=True)
 
-    def test_replacement_dialog_defaults_to_cancel_and_has_no_native_frame(self):
+    def test_replacement_dialog_defaults_to_cancel_with_native_frame(self):
         parent = QtWidgets.QWidget()
         dialog = UnsavedChangesDialog(parent, discard_only=True)
         try:
-            self.assertTrue(dialog.windowFlags() & QtCore.Qt.FramelessWindowHint)
+            self.assertFalse(dialog.windowFlags() & QtCore.Qt.FramelessWindowHint)
             self.assertTrue(dialog.save_button.isHidden())
             self.assertTrue(dialog.cancel_button.isDefault())
             dialog.show()

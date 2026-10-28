@@ -12,6 +12,7 @@ from __future__ import print_function
 
 # Import built-in modules
 import string
+from PySide6.QtGui import QColor, QPalette
 
 # Import local modules
 from . import DEFAULT_STATIC_FOLDER
@@ -266,13 +267,13 @@ class MTheme(object):
             'BlinkMacSystemFont,"Segoe UI","Leelawadee UI",Tahoma,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",'
             '"Helvetica Neue",Helvetica,Arial,sans-serif'
         )
-        self.font_size_base = 9
+        self.font_size_base = 10
         self.font_size_large = self.font_size_base + 2
-        self.font_size_small = self.font_size_base - 2
-        self.h1_size = int(self.font_size_base * 2.71)
-        self.h2_size = int(self.font_size_base * 2.12)
-        self.h3_size = int(self.font_size_base * 1.71)
-        self.h4_size = int(self.font_size_base * 1.41)
+        self.font_size_small = self.font_size_base - 1
+        self.h1_size = 16
+        self.h2_size = 14
+        self.h3_size = 12
+        self.h4_size = 11
 
     def __getattribute__(self, item):
         try:
@@ -351,6 +352,16 @@ class MTheme(object):
         self.canvas_color = self.background_color
 
     def apply(self, widget):
+        palette = widget.palette()
+        for role, color in (
+            (QPalette.Window, self.background_color), (QPalette.WindowText, self.primary_text_color),
+            (QPalette.Base, self.background_in_color), (QPalette.AlternateBase, self.background_color),
+            (QPalette.Text, self.primary_text_color), (QPalette.Button, self.background_out_color),
+            (QPalette.ButtonText, self.primary_text_color), (QPalette.Highlight, self.primary_color),
+            (QPalette.HighlightedText, self.text_color_inverse),
+        ):
+            palette.setColor(role, QColor(color))
+        widget.setPalette(palette)
         size_dict = get_theme_size()
         size_dict.update(vars(self))
         widget.setStyleSheet(self.default_qss.substitute(size_dict))

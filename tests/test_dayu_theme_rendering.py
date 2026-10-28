@@ -140,7 +140,7 @@ class DayuThemeRenderingTests(unittest.TestCase):
             combo = MComboBox().small()
             combo.addItems(["4", "6", "12", "72", "100"])
             combo.set_editable(True)
-            combo.setFixedWidth(84)
+            combo.setFixedWidth(112)
             combo.setCurrentText(val)
             combo.show()
             self.app.processEvents()
@@ -154,6 +154,21 @@ class DayuThemeRenderingTests(unittest.TestCase):
             finally:
                 combo.close()
                 self.app.processEvents()
+
+
+    def test_startup_action_card_accepts_keyboard_activation(self):
+        from PySide6 import QtCore, QtTest
+        from app.ui.startup_home import _NewCard
+        card = _NewCard("+", "Open")
+        clicks = []
+        card.clicked.connect(lambda: clicks.append(True))
+        card.show()
+        try:
+            QtTest.QTest.keyClick(card, QtCore.Qt.Key_Return)
+            QtTest.QTest.keyClick(card, QtCore.Qt.Key_Space)
+            self.assertEqual(clicks, [True, True])
+        finally:
+            card.close()
 
 
 if __name__ == "__main__":

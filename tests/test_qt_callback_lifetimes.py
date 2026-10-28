@@ -35,7 +35,7 @@ def test_pending_callbacks_expire_when_owner_is_deleted(monkeypatch, component):
         QtWidgets.QApplication.sendEvent(widget, QtCore.QEvent(QtCore.QEvent.LayoutRequest))
     else:
         parent.layers_panel = Mock()
-        parent.right_tabs = QtWidgets.QTabWidget(parent)
+        parent.inspector_stack = QtWidgets.QTabWidget(parent)
         parent.page_list = QtWidgets.QListWidget(parent)
         parent.image_viewer = Mock()
         controller = TextLayersController(parent)

@@ -454,19 +454,19 @@ class _ProjectDetailsPopup(QtWidgets.QFrame):
         self.setStyleSheet(f"""
             QLabel#projectPopupSectionLabel {{
                 color: {fg};
-                font-size: 12px;
+                font-size: 10pt;
                 font-weight: 600;
                 background: transparent;
             }}
             QLabel#projectPopupSuffix {{
                 color: {muted};
-                font-size: 12px;
+                font-size: 10pt;
                 background: transparent;
                 min-width: 34px;
             }}
             QLabel#projectPopupHint {{
                 color: {muted};
-                font-size: 11px;
+                font-size: 9pt;
                 background: transparent;
             }}
             QLineEdit#projectPopupLineEdit {{
@@ -880,7 +880,7 @@ class CustomTitleBar(QtWidgets.QWidget):
             }}
             QLabel#autosaveLabel {{
                 color: {fg};
-                font-size: 12px;
+                font-size: 10pt;
                 background: transparent;
             }}
             MSwitch#titleBarAutosaveSwitch {{

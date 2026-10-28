@@ -32,7 +32,9 @@ class _NewCard(QtWidgets.QFrame):
     def __init__(self, icon_text: str, label: str, parent=None):
         super().__init__(parent)
         self.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
-        self.setFixedSize(140, 150)
+        self.setFixedSize(160, 112)
+        self.setFocusPolicy(QtCore.Qt.StrongFocus)
+        self.setAccessibleName(label)
         self.setObjectName("NewCard")
 
         lay = QtWidgets.QVBoxLayout(self)
@@ -43,8 +45,9 @@ class _NewCard(QtWidgets.QFrame):
         self._preview = QtWidgets.QLabel(icon_text)
         self._preview.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         self._preview.setObjectName("CardPreview")
-        self._preview.setFixedHeight(110)
-        self._preview.setStyleSheet("font-size: 36px;")
+        self._preview.setFixedHeight(72)
+        icon = self.style().standardIcon(QtWidgets.QStyle.SP_FileIcon if icon_text == "＋" else QtWidgets.QStyle.SP_DirOpenIcon)
+        self._preview.setPixmap(icon.pixmap(32, 32))
 
         # Label bar
         self._label = QtWidgets.QLabel(label)
@@ -55,6 +58,13 @@ class _NewCard(QtWidgets.QFrame):
 
         lay.addWidget(self._preview)
         lay.addWidget(self._label)
+
+    def keyPressEvent(self, event):
+        if event.key() in (QtCore.Qt.Key_Return, QtCore.Qt.Key_Space):
+            self.clicked.emit()
+            event.accept()
+            return
+        super().keyPressEvent(event)
 
     def mousePressEvent(self, event):
         if event.button() == QtCore.Qt.MouseButton.LeftButton:
@@ -97,7 +107,7 @@ class _NewCard(QtWidgets.QFrame):
             QLabel#CardLabel {{
                 background: {bg_lbl};
                 color: {fg_lbl};
-                font-size: 11px;
+                font-size: 9pt;
                 font-weight: 500;
                 border-bottom-left-radius: {radius}px;
                 border-bottom-right-radius: {radius}px;
@@ -153,12 +163,12 @@ class _RecentRow(QtWidgets.QFrame):
 
         self._name_lbl = QtWidgets.QLabel(name)
         self._name_lbl.setStyleSheet(
-            "font-size: 13px; font-weight: 500; background: transparent; border: none;"
+            "font-size: 10pt; font-weight: 500; background: transparent; border: none;"
         )
 
         self._path_lbl = QtWidgets.QLabel(breadcrumb)
         self._path_lbl.setStyleSheet(
-            "font-size: 10px; background: transparent; border: none;"
+            "font-size: 9pt; background: transparent; border: none;"
         )
 
         txt_col.addWidget(self._name_lbl)
@@ -173,7 +183,7 @@ class _RecentRow(QtWidgets.QFrame):
             QtCore.Qt.AlignmentFlag.AlignRight | QtCore.Qt.AlignmentFlag.AlignVCenter
         )
         self._date_lbl.setStyleSheet(
-            "font-size: 11px; background: transparent; border: none;"
+            "font-size: 9pt; background: transparent; border: none;"
         )
         lay.addWidget(self._date_lbl)
 
@@ -223,14 +233,14 @@ class _RecentRow(QtWidgets.QFrame):
             }}
         """)
         self._name_lbl.setStyleSheet(
-            f"font-size: 13px; font-weight: 500; color: {self._fg}; "
+            f"font-size: 10pt; font-weight: 500; color: {self._fg}; "
             "background: transparent; border: none;"
         )
         self._path_lbl.setStyleSheet(
-            f"font-size: 10px; color: {self._fg_sub}; background: transparent; border: none;"
+            f"font-size: 9pt; color: {self._fg_sub}; background: transparent; border: none;"
         )
         self._date_lbl.setStyleSheet(
-            f"font-size: 11px; color: {self._date_fg}; background: transparent; border: none;"
+            f"font-size: 9pt; color: {self._date_fg}; background: transparent; border: none;"
         )
 
     def _set_hovered(self):
@@ -408,7 +418,7 @@ class _PillButton(QtWidgets.QPushButton):
                 border: none;
                 border-radius: 14px;
                 padding: 4px 16px;
-                font-size: 12px;
+                font-size: 10pt;
                 font-weight: 500;
             }}
             QPushButton:hover {{
@@ -457,7 +467,7 @@ class StartupHomeScreen(QtWidgets.QWidget):
         content = QtWidgets.QWidget()
         content.setStyleSheet("background: transparent;")
         vlay = QtWidgets.QVBoxLayout(content)
-        vlay.setContentsMargins(52, 40, 52, 40)
+        vlay.setContentsMargins(32, 24, 32, 24)
         vlay.setSpacing(0)
         scroll.setWidget(content)
         self._vlay = vlay
@@ -465,7 +475,7 @@ class StartupHomeScreen(QtWidgets.QWidget):
         # "New" section
         new_hdr = QtWidgets.QLabel(self.tr("New"))
         new_hdr.setStyleSheet(
-            "font-size: 15px; font-weight: 600; background: transparent; border: none;"
+            "font-size: 12pt; font-weight: 600; background: transparent; border: none;"
         )
         vlay.addWidget(new_hdr)
         vlay.addSpacing(10)
@@ -489,7 +499,7 @@ class StartupHomeScreen(QtWidgets.QWidget):
             self.tr("Drag and drop files anywhere on this page to open them.")
         )
         self._drop_hint.setStyleSheet(
-            "font-size: 11px; background: transparent; border: none;"
+            "font-size: 9pt; background: transparent; border: none;"
         )
         vlay.addSpacing(8)
         vlay.addWidget(self._drop_hint)
@@ -565,7 +575,7 @@ class StartupHomeScreen(QtWidgets.QWidget):
         )
         self._empty.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         self._empty.setStyleSheet(
-            "font-size: 12px; background: transparent; border: none; padding: 32px;"
+            "font-size: 10pt; background: transparent; border: none; padding: 32px;"
         )
         vlay.addWidget(self._empty)
         vlay.addStretch()
@@ -685,22 +695,22 @@ class StartupHomeScreen(QtWidgets.QWidget):
             sb_brd   = "#d0d0d0"
 
         self._new_hdr.setStyleSheet(
-            f"font-size: 15px; font-weight: 600; color: {fg}; "
+            f"font-size: 12pt; font-weight: 600; color: {fg}; "
             "background: transparent; border: none;"
         )
         self._drop_hint.setStyleSheet(
-            f"font-size: 11px; color: {fg_sub}; background: transparent; border: none;"
+            f"font-size: 9pt; color: {fg_sub}; background: transparent; border: none;"
         )
         self._div1.setStyleSheet(f"background: {div}; border: none;")
         self._div2.setStyleSheet(f"background: {div}; border: none;")
         self._col_name.setStyleSheet(
-            f"font-size: 10px; color: {hdr_fg}; background: transparent; border: none;"
+            f"font-size: 9pt; color: {hdr_fg}; background: transparent; border: none;"
         )
         self._col_date.setStyleSheet(
-            f"font-size: 10px; color: {hdr_fg}; background: transparent; border: none;"
+            f"font-size: 9pt; color: {hdr_fg}; background: transparent; border: none;"
         )
         self._empty.setStyleSheet(
-            f"font-size: 12px; color: {fg_sub}; background: transparent; border: none; padding: 32px;"
+            f"font-size: 10pt; color: {fg_sub}; background: transparent; border: none; padding: 32px;"
         )
         self._search_box.setStyleSheet(f"""
             QLineEdit {{
@@ -709,7 +719,7 @@ class StartupHomeScreen(QtWidgets.QWidget):
                 border: 1px solid {sb_brd};
                 border-radius: 14px;
                 padding: 0 12px;
-                font-size: 12px;
+                font-size: 10pt;
             }}
             QLineEdit::placeholder {{
                 color: {sb_ph};

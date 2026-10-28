@@ -149,7 +149,8 @@ def read_with_ollama(
     config = OllamaConfig.from_mapping(settings)
     if not config.model:
         raise OllamaProviderError("Select an Ollama model in Settings > LLMs.")
-    if "vision" not in show_model(config).get("capabilities", []):
+    metadata = show_model(config)
+    if "vision" not in metadata.get("capabilities", []):
         raise OllamaProviderError("The selected Ollama model cannot read images.")
     if image is None or image.size == 0:
         raise ValueError("No page image is available for OCR review.")
@@ -206,6 +207,17 @@ def read_with_ollama(
             prompt += (" The first image is the original page. The second image contains detector crops "
                        "labelled missing_0, missing_1, etc. Read each missing_ key from its labelled crop, "
                        "not from the label itself. Return an empty string if that crop contains no text.")
+        request_options = {"temperature": 0, "num_predict": config.num_predict}
+        request_kwargs = {"format": schema, "think": False}
+        if config.is_cloud:
+            system_prompt += " Return JSON matching this schema: " + json.dumps(schema, ensure_ascii=False)
+            request_kwargs.pop("format")
+        else:
+            request_options["num_ctx"] = config.num_ctx
+        thinking = metadata.get("thinking")
+        if isinstance(thinking, dict) and isinstance(thinking.get("values"), list):
+            if not any(value is False for value in thinking["values"]):
+                request_kwargs.pop("think", None)
         client = create_client(config)
         for attempt in range(2):
             try:
@@ -213,8 +225,8 @@ def read_with_ollama(
                     model=config.model,
                     messages=[{"role": "system", "content": system_prompt},
                               {"role": "user", "content": prompt, "images": images}],
-                    format=schema, stream=False, think=False,
-                    options={"temperature": 0, "num_ctx": config.num_ctx, "num_predict": config.num_predict},
+                    stream=False, **request_kwargs,
+                    options=request_options,
                     keep_alive=config.keep_alive,
                 )
             except Exception as exc:
