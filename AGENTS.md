@@ -33,4 +33,8 @@ Moxzk is a personal comic translation tool. The owner's current workflow decides
 3. Check the behavior at the level the change affects, including the owner's actual workflow and existing project data when relevant. Run relevant tests or a focused manual check, and report what was checked and any remaining uncertainty.
 4. Update user-facing text and `README.md` when the way the owner uses the app changes.
 
+## Version and release
+
+Before changing version numbers, packaging, or CI, read [docs/VERSIONING.md](docs/VERSIONING.md). Keep the release number in `app/version.py`; select its SemVer change from the delivered behavior and let Git determine the build number. Before publishing a package, require the version check and tests to pass, then build with `packaging/build.ps1` so the app, Windows metadata, and installer use the same identity.
+
 When several reasonable approaches remain, prefer the one that is easier for the owner to use and for the next change to modify. Ask the owner only when the tradeoff depends on a personal preference that the task and existing project cannot establish.

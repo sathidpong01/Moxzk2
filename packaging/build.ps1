@@ -21,7 +21,7 @@ if (-not (Test-Path -LiteralPath $inno)) {
 
 Push-Location $projectRoot
 try {
-    $Version = & $python -c "from pathlib import Path; from app.version import VERSION, revision_build; print(f'{VERSION}+build.{revision_build(Path.cwd()):04d}')"
+    $Version = & $python -m tools.check_version
     if ($LASTEXITCODE -ne 0) { throw "Could not determine Moxzk version." }
     $NumericVersion = & $python -c "from pathlib import Path; from app.version import VERSION, revision_build; print(f'{VERSION}.{revision_build(Path.cwd())}')"
     if ($LASTEXITCODE -ne 0) { throw "Could not determine numeric Windows version." }

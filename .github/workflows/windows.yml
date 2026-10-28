@@ -1,0 +1,63 @@
+name: Windows checks and installer
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONUTF8: '1'
+      VERSION_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Check release and build identity
+        run: python -m tools.check_version
+      - name: Install application and test dependencies
+        shell: pwsh
+        run: |
+          python -m venv .venv
+          .venv/Scripts/python.exe -m pip install -r requirements.txt pytest pytest-subtests psutil pyinstaller
+      - name: Run tests
+        run: .venv/Scripts/python.exe -m pytest tests -q --junitxml=build/test-results.xml
+      - name: Install Inno Setup
+        if: github.event_name != 'pull_request'
+        run: choco install innosetup --yes --no-progress
+      - name: Build and smoke-test installer
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        run: |
+          Remove-Item Env:QT_QPA_PLATFORM
+          ./packaging/build.ps1
+      - name: Upload installer
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Moxzk-Windows-${{ github.sha }}
+          path: release/Moxzk-Setup-*.exe
+          if-no-files-found: error
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Windows-tests-${{ github.sha }}
+          path: build/test-results.xml
+          if-no-files-found: ignore

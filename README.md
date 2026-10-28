@@ -61,6 +61,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\packaging\build.ps1
 
 The build script reads the version from `app/version.py`, runs a bundle smoke check and places the installer in `release/`. See [Moxzk version history](docs/VERSIONING.md) for the independent release numbers and reproducible build count since the Moxzk rename. Rebuilding or pushing the same commit keeps its build number.
 
+GitHub Actions checks version policy and runs the tests on pushes to `main` and pull requests. Successful main/manual runs also build an installer, available as an artifact under **Actions → Windows checks and installer**. Release numbers remain deliberate changes in `app/version.py`.
+
 Font presets start collapsed behind **ชุดรูปแบบข้อความ / Font presets** in the text panel. Expand it to select, save, delete or apply a preset. Fit and expand-area actions remain visible. ชุดฟอนต์ที่บันทึกไว้ซ่อนอยู่หลังปุ่มกาง เพื่อลดความรก โดยยังใช้ปุ่มจัดข้อความให้พอดีได้ทันที
 
 ### From source

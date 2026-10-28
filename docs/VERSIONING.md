@@ -45,3 +45,23 @@ Source checkouts read Git. Source archives without Git show build 0000 (unknown)
 PyInstaller embeds the build identity, so installed About pages need no Git.
 The installer uses that same complete version. Installer AppId, settings,
 `.mxpr` v2 format, and existing project data are unchanged.
+
+## Enforcement
+
+`AGENTS.md` directs agents here before changing versions, packaging or CI.
+`python -m tools.check_version` (also run by `packaging/build.ps1`) validates the stable release syntax, a known
+revision count, and Windows version-resource capacity. Set `VERSION_BASE` or
+pass `--base <commit>` to also reject a release number lower than the previous
+push or PR base. Keeping the same release is valid for documentation, tests,
+and CI changes; choose a SemVer increment deliberately when delivering app changes.
+
+The **Windows checks and installer** GitHub Actions workflow runs this check and
+the test suite for pushes to `main`, pull requests, and manual dispatches. It
+fetches complete history so build numbering remains reproducible. After tests
+pass, pushes and manual runs build/smoke-test the Windows installer and upload it
+as an Actions artifact. PRs run checks/tests only. The workflow reads the release
+from code and does not commit automatic version bumps or publish GitHub Releases.
+
+For a release: choose `VERSION`, commit it with its changes, wait for successful
+CI, and use that commit's installer artifact. A source build with missing history
+fails the CI/package check rather than using the desktop's unknown-build fallback.
