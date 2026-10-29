@@ -288,6 +288,7 @@ class Moxzk(MoxzkUI):
 
         # Connect text edit widgets
         self.s_text_edit.textChanged.connect(self.text_ctrl.update_text_block)
+        self.s_text_edit.textChanged.connect(self.ocr_review_ctrl._refresh_highlights)
         self.t_text_edit.textChanged.connect(self.text_ctrl.update_text_block_from_edit)
 
         self.s_combo.currentTextChanged.connect(self.text_ctrl.save_src_trg)
@@ -670,7 +671,16 @@ class Moxzk(MoxzkUI):
             pass
 
     def _finish_close_after_save(self):
-        self._skip_close_prompt = True
+        self._skip_close_prompt = not self.has_unsaved_changes()
+        self.close()
+
+    def _retry_close_after_save(self):
+        if getattr(self, "_is_shutting_down", False):
+            return
+        if self.project_ctrl.has_pending_saves():
+            QtCore.QTimer.singleShot(100, self, self._retry_close_after_save)
+            return
+        self._waiting_for_save_close = False
         self.close()
 
     def push_command(self, command):
@@ -1137,6 +1147,13 @@ class Moxzk(MoxzkUI):
             self.text_ctrl._commit_pending_text_command()
         except Exception:
             pass
+        if self.project_ctrl.has_pending_saves():
+            event.ignore()
+            if not getattr(self, "_waiting_for_save_close", False):
+                self._waiting_for_save_close = True
+                MMessage.info(self.tr("Waiting for the project save to finish before closing…"), parent=self, duration=3)
+                QtCore.QTimer.singleShot(100, self, self._retry_close_after_save)
+            return
         if not getattr(self, "_skip_close_prompt", False):
             if self.has_unsaved_changes():
                 choice = UnsavedChangesDialog(self).exec()

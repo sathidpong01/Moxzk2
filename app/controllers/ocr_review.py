@@ -13,7 +13,7 @@ from app.path_materialization import ensure_path_materialized
 from app.ui.commands.translation import RestoreTextItemCommand
 from app.ui.canvas.text.text_item_properties import TextItemProperties
 from app.ui.commands.search_replace import ReplaceBlocksCommand, ReplaceChange
-from modules.ocr.ollama_review import MissingText, detect_missing_boxes, read_with_ollama
+from modules.ocr.ollama_review import MissingText, detect_missing_boxes, read_with_ollama, same_ocr_text
 from modules.translation.processor import Translator
 from modules.translation.project_context import build_request_context
 from modules.utils.document_state import capture_page_target, page_target_is_current
@@ -46,6 +46,7 @@ class OCRReviewController(QtCore.QObject):
         main.page_list.currentItemChanged.connect(self._page_changed)
         main.inspector_stack.currentChanged.connect(self._refresh_highlights)
         main.undo_group.indexChanged.connect(self._update_restore_action)
+        main.undo_group.indexChanged.connect(self._refresh_highlights)
 
     def _page_changed(self, *_args):
         self._path = None
@@ -58,6 +59,7 @@ class OCRReviewController(QtCore.QObject):
         self._selected = None
         self.main.image_viewer.set_ocr_review_regions({})
         self.panel.results.clear()
+        self.panel.location_hint.setText(self.panel.tr("Click a row to locate it on the image."))
         self.panel.add_missing_button.setEnabled(False)
         self.panel.status.setText(self.tr("Run a review when this page's OCR looks wrong."))
 
@@ -99,7 +101,8 @@ class OCRReviewController(QtCore.QObject):
             return
         blocks = list(self.main.blk_list)
         if selected:
-            block = self.main.curr_tblock
+            entry = self._snapshot.get(self.panel.selected_index()) if self._review_current() else None
+            block = entry[0] if entry else self.main.curr_tblock
             if block not in blocks:
                 self.panel.status.setText(self.tr("Select a text block first."))
                 return
@@ -133,6 +136,9 @@ class OCRReviewController(QtCore.QObject):
             self.main.s_combo.currentText(), self.main.lang_mapping
         )
         settings = dict(self.main.settings_page.get_ollama_settings())
+        self.panel.provider.setText(self.tr("OCR: Ollama / {model}\nTranslation: {provider}").format(
+            model=settings.get("model") or self.tr("No model selected"),
+            provider=self.main.settings_page.get_tool_selection("translator")))
         gpu_enabled = self.main.settings_page.is_gpu_enabled()
         self.panel.set_busy(True)
         self.main.inspector_stack.setCurrentWidget(self.panel)
@@ -186,25 +192,39 @@ class OCRReviewController(QtCore.QObject):
             self.panel.status.setText(self.tr("Run OCR review again for the current page."))
             return
         changes = []
+        already_matches = False
+        source_changed = False
         for index in indices:
             entry = self._snapshot.get(index)
             candidate = self._suggestions.get(index, "")
             if not entry or not candidate:
                 continue
             block, original = entry
-            if block not in self.main.blk_list or block.text != original or candidate == original:
+            if block not in self.main.blk_list:
+                continue
+            if same_ocr_text(block.text, candidate):
+                already_matches = True
+                continue
+            if not same_ocr_text(block.text, original):
+                source_changed = True
                 continue
             changes.append(ReplaceChange(
                 file_path=self._path,
                 xyxy=tuple(int(v) for v in block.xyxy),
                 angle=float(getattr(block, "angle", 0) or 0),
                 object_id=getattr(block, "object_id", ""),
-                old_text=original,
+                old_text=block.text,
                 new_text=candidate,
             ))
             self._changed[index] = candidate
         if not changes:
-            self.panel.status.setText(self.tr("No new OCR corrections to accept."))
+            self._refresh_highlights()
+            unread = any(index in self._snapshot and not self._snapshot[index][0].text.strip()
+                         and not self._suggestions.get(index) for index in indices)
+            self.panel.status.setText(self.tr("Source text changed since this review. Check selected text again before accepting.") if source_changed
+                                      else self.tr("The current text already matches the Ollama reading.") if already_matches
+                                      else self.tr("No reading returned. Check selected text with Ollama again.") if unread
+                                      else self.tr("No new OCR corrections to accept."))
             return
         command = ReplaceBlocksCommand(
             self.main.search_ctrl, in_target=False, changes=changes,
@@ -215,6 +235,7 @@ class OCRReviewController(QtCore.QObject):
             stack.push(command)
         else:
             command.redo()
+        self._refresh_highlights()
         self.panel.status.setText(self.tr("Accepted {count} corrections. Translate corrected text when ready.").format(count=len(changes)))
 
     def accept_selected(self):
@@ -239,9 +260,14 @@ class OCRReviewController(QtCore.QObject):
 
     def _refresh_highlights(self, *_args):
         regions = {}
+        if self._review_current():
+            self.panel.update_current_texts({
+                index: (block.text, original, self._suggestions.get(index))
+                for index, (block, original) in self._snapshot.items() if block in self.main.blk_list})
         if self._review_current() and self.main.inspector_stack.currentWidget() is self.panel:
-            indices = {index for index, (_block, old) in self._snapshot.items()
-                       if self._suggestions.get(index) and self._suggestions[index] != old}
+            indices = {index for index, (block, _old) in self._snapshot.items()
+                       if block in self.main.blk_list and self._suggestions.get(index)
+                       and not same_ocr_text(self._suggestions[index], block.text)}
             indices.update(self._missing)
             if self._selected is not None:
                 indices.add(self._selected)
@@ -260,7 +286,10 @@ class OCRReviewController(QtCore.QObject):
         if region is None:
             if index in self._missing:
                 self.panel.status.setText(self.tr("No position found. Locate this text on the original image."))
+                self.panel.location_hint.setText(self.tr(
+                    "Ollama returned text without a position. It may repeat existing text. No box can be highlighted; add it manually only if it is missing."))
             return
+        self.panel.location_hint.setText(self.panel.tr("Click a row to locate it on the image."))
         entry = self._snapshot.get(index)
         if entry:
             rect = self.main.rect_item_ctrl.find_corresponding_rect(entry[0], 0.5)
@@ -282,6 +311,8 @@ class OCRReviewController(QtCore.QObject):
         has_translation = entry is not None and is_renderable_translation(entry[0].translation)
         self.panel.add_missing_button.setText(self.tr("Create missing translation box") if has_translation
                                               else self.tr("Translate and create box"))
+        if entry and not entry[0].text.strip() and not has_translation:
+            self.panel.add_missing_button.setText(self.tr("Check selected text"))
         self.panel.add_missing_button.setEnabled(missing and not self._translation_busy)
 
     def _restore_boxes(self, blocks):
@@ -312,6 +343,9 @@ class OCRReviewController(QtCore.QObject):
         if entry is None or entry[0] not in self.main.text_ctrl.unrendered_blocks():
             return
         block = entry[0]
+        if not block.text.strip() and not is_renderable_translation(block.translation):
+            self.read_selected()
+            return
         if is_renderable_translation(block.translation):
             self._restore_boxes([block])
             self.panel.status.setText(self.tr("Created a box from the saved translation. Source text is unchanged."))
@@ -339,7 +373,7 @@ class OCRReviewController(QtCore.QObject):
         blocks = self.main.blk_list
         changed = [index for index in sorted(self._changed if indices is None else indices)
                    if index < len(blocks) and self._snapshot.get(index, (None,))[0] is blocks[index]
-                   and blocks[index].text == self._changed.get(index)]
+                   and same_ocr_text(blocks[index].text, self._changed.get(index, ""))]
         if not changed:
             self.panel.status.setText(self.tr("Accept an OCR correction first."))
             return

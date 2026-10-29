@@ -945,6 +945,10 @@ Open Batch Report to see all skipped images and reasons.</source>
         <source>Tools</source>
         <translation>เครื่องมือ</translation>
     </message>
+        <message>
+            <source>Waiting for the project save to finish before closing…</source>
+            <translation>กำลังรอให้บันทึกโปรเจกต์เสร็จก่อนปิดโปรแกรม…</translation>
+        </message>
 </context>
     <context>
         <name>MoxzkUI</name>
@@ -3467,7 +3471,7 @@ It may have been moved, renamed, or deleted.
         </message>
         <message>
             <source>Current OCR</source>
-            <translation>OCR เดิม</translation>
+            <translation>OCR ปัจจุบัน</translation>
         </message>
         <message>
             <source>Ollama read</source>
@@ -3528,6 +3532,26 @@ It may have been moved, renamed, or deleted.
         <message>
             <source>No position found. Locate this text on the original image.</source>
             <translation>ยังหาตำแหน่งไม่ได้ โปรดตรวจตำแหน่งข้อความบนภาพต้นฉบับ</translation>
+        </message>
+        <message>
+            <source>OCR uses Ollama. Translation uses the selected translation provider.</source>
+            <translation>ตรวจ OCR ด้วย Ollama ส่วนการแปลใช้ผู้ให้บริการที่เลือกไว้ในตั้งค่า</translation>
+        </message>
+        <message>
+            <source>Located missing text</source>
+            <translation>ข้อความตกหล่นที่มีตำแหน่ง</translation>
+        </message>
+        <message>
+            <source>Unlocated suggestion</source>
+            <translation>ยังไม่ทราบตำแหน่ง</translation>
+        </message>
+        <message>
+            <source>OCR when reviewed: {text}</source>
+            <translation>OCR ตอนเริ่มตรวจ: {text}</translation>
+        </message>
+        <message>
+            <source>The current text already matches the Ollama reading.</source>
+            <translation>ข้อความปัจจุบันตรงกับที่ Ollama อ่านได้แล้ว</translation>
         </message>
     </context>
     <context>
@@ -3635,6 +3659,36 @@ It may have been moved, renamed, or deleted.
         <message>
             <source>Ollama took too long to respond.</source>
             <translation>Ollama ใช้เวลาตอบนานเกินกำหนด</translation>
+        </message>
+        <message>
+            <source>OCR: Ollama / {model}
+Translation: {provider}</source>
+            <translation>ตรวจ OCR: Ollama / {model}
+แปลด้วย: {provider}</translation>
+        </message>
+        <message>
+            <source>No model selected</source>
+            <translation>ยังไม่ได้เลือกโมเดล</translation>
+        </message>
+        <message>
+            <source>Check selected text</source>
+            <translation>อ่านกรอบที่เลือกซ้ำด้วย Ollama</translation>
+        </message>
+        <message>
+            <source>No reading returned. Check selected text with Ollama again.</source>
+            <translation>ยังอ่านไม่พบข้อความ ให้ลองอ่านกรอบที่เลือกซ้ำด้วย Ollama</translation>
+        </message>
+        <message>
+            <source>The current text already matches the Ollama reading.</source>
+            <translation>ข้อความปัจจุบันตรงกับที่ Ollama อ่านได้แล้ว</translation>
+        </message>
+        <message>
+            <source>Source text changed since this review. Check selected text again before accepting.</source>
+            <translation>ข้อความต้นฉบับเปลี่ยนหลังเริ่มตรวจ โปรดอ่านกรอบที่เลือกซ้ำก่อนยอมรับ</translation>
+        </message>
+        <message>
+            <source>Ollama returned text without a position. It may repeat existing text. No box can be highlighted; add it manually only if it is missing.</source>
+            <translation>Ollama ส่งข้อความมาโดยไม่ระบุตำแหน่ง และอาจซ้ำกับข้อความที่มีอยู่ จึงไม่มีกรอบให้ไฮไลต์ โปรดเพิ่มเองเฉพาะเมื่อเป็นข้อความที่ตกหล่นจริง</translation>
         </message>
     </context>
     <context>
@@ -3939,6 +3993,25 @@ Your correction:
         <message>
             <source>Could not translate again: {error}</source>
             <translation>แปลอีกครั้งไม่สำเร็จ: {error}</translation>
+        </message>
+    </context>
+    <context>
+        <name>ProjectController</name>
+        <message>
+            <source>Saving project…</source>
+            <translation>กำลังบันทึกโปรเจกต์…</translation>
+        </message>
+        <message>
+            <source>Project saved.</source>
+            <translation>บันทึกโปรเจกต์เสร็จแล้ว</translation>
+        </message>
+        <message>
+            <source>Project saved. Newer changes still need saving.</source>
+            <translation>บันทึกโปรเจกต์แล้ว แต่มีการแก้ไขเพิ่มเติมที่ยังไม่ได้บันทึก</translation>
+        </message>
+        <message>
+            <source>Project save cancelled. Changes are not saved.</source>
+            <translation>ยกเลิกการบันทึกโปรเจกต์ การแก้ไขยังไม่ได้บันทึก</translation>
         </message>
     </context>
 </TS>

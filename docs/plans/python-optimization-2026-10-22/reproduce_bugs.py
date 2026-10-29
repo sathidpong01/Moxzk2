@@ -63,7 +63,8 @@ def cancelled_checkpoint():
             'correct': actual == 0}
 
 
-def late_older_save():
+@patch('app.controllers.projects.MMessage')
+def late_older_save(_messages):
     directory = Path('build/python-plan/save-order')
     directory.mkdir(exist_ok=True)
     image = directory / 'page.png'

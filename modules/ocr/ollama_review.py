@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from types import SimpleNamespace
 
@@ -12,6 +13,14 @@ import numpy as np
 from modules.translation.llm.ollama_provider import (
     OllamaConfig, OllamaProviderError, create_client, map_error, show_model,
 )
+
+
+_OCR_TOKENS = re.compile(r"[^\W\u3040-\u30ff\u3400-\u9fff]+|[^\s]")
+
+
+def same_ocr_text(left: str, right: str) -> bool:
+    """Ignore CJK layout whitespace while keeping word boundaries and punctuation."""
+    return _OCR_TOKENS.findall(left) == _OCR_TOKENS.findall(right)
 
 
 @dataclass(frozen=True)
@@ -276,5 +285,20 @@ def read_with_ollama(
         raise
     except Exception as exc:
         raise map_error(exc) from exc
+    if not selected_block:
+        for index, (x1, y1, x2, y2), old in blocks:
+            if old.strip() or readings.get(f"block_{index}", "").strip():
+                continue
+            x1, y1, x2, y2 = max(0, x1), max(0, y1), min(width, x2), min(height, y2)
+            if x2 <= x1 or y2 <= y1:
+                continue
+            try:
+                retry = read_with_ollama(
+                    image[y1:y2, x1:x2].copy(), [(index, (0, 0, x2 - x1, y2 - y1), "")],
+                    source_language, settings, selected_block=True)
+                readings.update({f"block_{key}": value for key, value in retry.readings.items()})
+                warnings.extend(retry.warnings)
+            except OllamaProviderError as exc:
+                warnings.append(str(exc))
     return OCRReview({index: readings[f"block_{index}"].strip() for index, _, _ in blocks
                       if f"block_{index}" in readings}, missing, tuple(warnings))

@@ -6,6 +6,21 @@ import pytest
 from modules.ocr import ollama_review as review
 
 
+@pytest.mark.parametrize("left,right,equal", [
+    ("嗯哈", "嗯\n哈", True),
+    ("我…又快要射了…！！", " 我… 又快要\n射了…！！\t", True),
+    ("hello world", "hello\r\n  world", True),
+    ("ice cream", "icecream", False),
+    ("café au lait", "café\nau lait", True),
+    ("รักเธอ", "รัก เธอ", False),
+    ("40", "哈", False),
+    ("哈！", "哈？", False),
+    ("哈", "啊", False),
+])
+def test_ocr_comparison_ignores_layout_but_preserves_text(left, right, equal):
+    assert review.same_ocr_text(left, right) is equal
+
+
 def read_replies(monkeypatch, replies, **kwargs):
     responses = iter(replies)
     calls = []
@@ -31,6 +46,27 @@ def read_replies(monkeypatch, replies, **kwargs):
 
 def response(payload, reason="stop"):
     return {"message": {"content": json.dumps(payload)}, "done_reason": reason}
+
+
+@pytest.mark.parametrize("retry_fails", [False, True])
+def test_empty_crop_retry_is_bounded_and_preserves_page_results(monkeypatch, retry_fails):
+    calls = []
+    class Client:
+        def chat(self, **kwargs):
+            calls.append(kwargs)
+            if len(calls) == 2 and retry_fails:
+                raise RuntimeError("crop request failed")
+            return response({"block_0": "kept", "block_1": "", "unmatched": ["extra"]})
+    monkeypatch.setattr(review, "show_model", lambda _: {"capabilities": ["vision"]})
+    monkeypatch.setattr(review, "create_client", lambda _: Client())
+    result = review.read_with_ollama(
+        np.zeros((100, 100, 3), dtype=np.uint8),
+        [(0, (0, 0, 20, 20), "old"), (1, (30, 30, 50, 50), "")],
+        "Chinese", {"model": "vision-test"})
+    assert len(calls) == 2
+    assert result.readings == {0: "kept", 1: ""}
+    assert result.unmatched == [review.MissingText("extra")]
+    assert bool(result.warnings) == retry_fails
 
 
 def test_missing_markers_use_detector_boxes_and_never_ai_coordinates(monkeypatch):

@@ -144,6 +144,106 @@ def test_ocr_review_error_status_omits_worker_traceback():
     assert review_controller_module.OCRReviewController._error_text(error) == "Check one selected text box."
 
 
+def test_empty_ocr_block_is_retried_from_its_pixels(monkeypatch):
+    requests = []
+    class Client:
+        def chat(self, **kwargs):
+            requests.append(kwargs)
+            return {"message": {"content": json.dumps({
+                "block_1": "" if len(requests) == 1 else "嗯哈", "unmatched": [],
+            })}}
+    monkeypatch.setattr(ollama_review, "show_model", lambda _: {"capabilities": ["vision"]})
+    monkeypatch.setattr(ollama_review, "create_client", lambda _: Client())
+    result = ollama_review.read_with_ollama(
+        np.full((2880, 2037, 3), 255, dtype=np.uint8),
+        [(1, (316, 388, 428, 590), "")], "Auto", {"model": "vision-test"})
+    assert result.readings == {1: "嗯哈"}
+    assert len(requests) == 2
+    assert imk.decode_image(requests[1]["messages"][1]["images"][0]).shape[:2] == (202, 112)
+
+
+def test_review_selected_empty_block_without_canvas_rectangle(monkeypatch, tmp_path):
+    global _qt_app
+    _qt_app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    window = Moxzk()
+    try:
+        path = str(tmp_path / "empty.png")
+        image = np.full((400, 300, 3), 255, dtype=np.uint8)
+        imk.write_image(path, image)
+        window.image_files = [path]
+        window.curr_img_idx = 0
+        window.image_viewer.display_image_array(image)
+        block = TextBlock(text_bbox=np.array([30, 40, 70, 100]), text="", translation="")
+        window.blk_list = [block]
+        window.image_ctrl.save_current_image_state()
+        stack = QtGui.QUndoStack(window)
+        window.undo_stacks[path] = stack
+        window.undo_group.addStack(stack)
+        window.undo_group.setActiveStack(stack)
+        get_tool = window.settings_page.get_tool_selection
+        monkeypatch.setattr(window.settings_page, "get_tool_selection",
+                            lambda name: "Gemini" if name == "translator" else get_tool(name))
+        calls = []
+        def read(_image, blocks, *_a, **kwargs):
+            calls.append(kwargs["selected_block"])
+            return ollama_review.OCRReview({0: "嗯哈" if kwargs["selected_block"] else ""}, [])
+        monkeypatch.setattr(review_controller_module, "read_with_ollama", read)
+        monkeypatch.setattr(window, "run_threaded", lambda work, done, failed, finished: (done(work()), finished()))
+        ctrl, panel = window.ocr_review_ctrl, window.ocr_review_panel
+        ctrl.read_page()
+        block.text = "\n \t"
+        panel.results.setCurrentItem(panel.results.topLevelItem(0))
+        assert panel.results.topLevelItem(0).text(2) == panel.tr("No reading returned")
+        panel.add_missing_button.click()
+        assert calls == [False, True]
+        panel.results.setCurrentItem(panel.results.topLevelItem(0))
+        ctrl.accept_selected()
+        assert block.text == "嗯哈"
+        block.text = "嗯\n哈"
+        ctrl.accept_selected()
+        assert block.text == "嗯\n哈"
+        assert panel.status.text() == ctrl.tr("The current text already matches the Ollama reading.")
+        class Translator:
+            def __init__(self, *_a): pass
+            def translate(self, blocks, *_a):
+                assert blocks[0].text == "嗯\n哈"
+                blocks[0].translation = "อืม"
+        monkeypatch.setattr(review_controller_module, "Translator", Translator)
+        monkeypatch.setattr(review_controller_module, "build_request_context", lambda *_a, **_kw: "")
+        panel.add_missing_button.click()
+        assert len(window.image_viewer.text_items) == 1
+        assert block.translation == "อืม"
+        assert window.image_viewer.text_items[0].pos() == QtCore.QPointF(30, 40)
+        assert "Ollama" in panel.provider.text()
+        assert "Gemini" in panel.provider.text()
+        stack.undo()
+        assert not window.image_viewer.text_items
+        assert block.translation == ""
+        stack.redo()
+        assert len(window.image_viewer.text_items) == 1
+    finally:
+        window._skip_close_prompt = True
+        window.close()
+        window.deleteLater()
+        _qt_app.processEvents()
+
+
+def test_layout_only_reading_is_not_counted_or_colored_as_a_difference():
+    global _qt_app
+    _qt_app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    from app.ui.ocr_review_panel import OCRReviewPanel
+    panel = OCRReviewPanel()
+    panel.show_review([(0, "嗯哈", "嗯\n哈")], [])
+    assert panel.status.text() == panel.tr(
+        "{count} differences, {missing} possible missing texts. Review before accepting.").format(count=0, missing=0)
+    row = panel.results.topLevelItem(0)
+    assert row.foreground(0).color() != QtGui.QColor("#f6c344")
+    panel.update_current_texts({0: ("嗯 哈", "嗯哈", "嗯\n哈")})
+    assert row.text(1) == "嗯 哈"
+    assert row.foreground(0).color() != QtGui.QColor("#f6c344")
+    panel.deleteLater()
+
+
 def test_accept_ollama_reading_updates_source_with_undo_and_translates_only_changed(monkeypatch, tmp_path):
     global _qt_app
     _qt_app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
@@ -174,14 +274,34 @@ def test_accept_ollama_reading_updates_source_with_undo_and_translates_only_chan
                             (done(work()) if done else work(), finished() if finished else None))
         window.ocr_review_ctrl.read_page()
         assert block.text == "誤字"
+        block.text = "誤\n字"
         assert block.translation == "เก่า"
         window.ocr_review_ctrl.accept_all()
         assert block.text == "正しい文字"
+        assert window.ocr_review_panel.results.topLevelItem(0).text(1) == "正しい文字"
+        assert 0 not in window.image_viewer._ocr_review_regions
+        window.ocr_review_panel.results.setCurrentItem(window.ocr_review_panel.results.topLevelItem(0))
+        window.ocr_review_ctrl.accept_selected()
+        assert window.ocr_review_panel.status.text() == window.ocr_review_ctrl.tr(
+            "The current text already matches the Ollama reading.")
         assert untouched.text == "別"
         assert block.translation == "เก่า"
         stack.undo()
-        assert block.text == "誤字"
+        assert block.text == "誤\n字"
+        assert window.ocr_review_panel.results.topLevelItem(0).text(1) == "誤\n字"
         stack.redo()
+
+        window.curr_tblock = untouched
+        with QtCore.QSignalBlocker(window.t_text_edit):
+            window.t_text_edit.setPlainText(untouched.translation)
+        window.s_text_edit.setPlainText("manual edit")
+        assert window.ocr_review_panel.results.topLevelItem(1).text(1) == "manual edit"
+        window.ocr_review_ctrl.accept_all()
+        assert untouched.text == "manual edit"
+        assert window.ocr_review_panel.results.topLevelItem(1).text(1) == "manual edit"
+        assert window.ocr_review_panel.status.text() == window.ocr_review_ctrl.tr(
+            "Source text changed since this review. Check selected text again before accepting.")
+        untouched.text = "別"
 
         class FakeTranslator:
             def __init__(self, *_args):
@@ -249,6 +369,10 @@ def test_review_marks_differences_and_missing_text_without_existing_rectangles(m
         assert viewer._ocr_review_selected == -2
         panel.results.setCurrentItem(panel.results.topLevelItem(4))
         assert -3 not in viewer._ocr_review_regions
+        assert panel.tr("Unlocated suggestion") in panel.results.topLevelItem(4).text(0)
+        assert panel.results.topLevelItem(4).foreground(0).color() != QtGui.QColor("#41b9ff")
+        assert panel.location_hint.text() == window.ocr_review_ctrl.tr(
+            "Ollama returned text without a position. It may repeat existing text. No box can be highlighted; add it manually only if it is missing.")
         assert panel.status.text() == window.ocr_review_ctrl.tr(
             "No position found. Locate this text on the original image.")
         panel.results.setCurrentItem(panel.results.topLevelItem(0))

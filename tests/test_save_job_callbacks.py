@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
+from PySide6.QtCore import QCoreApplication
 
 from app.controllers.projects import ProjectController
 from app.projects import project_state_v2 as store
@@ -10,7 +11,9 @@ from app.projects.session import ProjectSession
 
 
 @pytest.fixture
-def saves():
+def saves(monkeypatch):
+    for name in ("loading", "success", "warning"):
+        monkeypatch.setattr(f'app.controllers.projects.MMessage.{name}', Mock())
     main = ProjectSession().to_moxzk_shim()
     main.image_files = ['page.png']
     main.image_states = {'page.png': {'revision': 1}}
@@ -103,6 +106,17 @@ def test_older_failure_cannot_revert_newer_success(saves):
     ctrl.clear_recovery_checkpoint.assert_called_once()
 
 
+@pytest.mark.parametrize('error', [False, True])
+def test_save_is_pending_while_queued_and_stops_being_pending_after_completion(saves, error):
+    ctrl, _main, jobs, _workers = saves
+    ctrl.run_save_proj('pending.mxpr')
+    assert ctrl.has_pending_saves()
+    jobs[0][5]._save_ticket.status = 'failed' if error else 'saved'
+    assert ctrl.has_pending_saves(), 'Close must wait for UI completion/error handling too'
+    complete(jobs[0], error=error)
+    assert not ctrl.has_pending_saves()
+
+
 def test_newer_failure_does_not_make_older_success_clean(saves):
     ctrl, main, jobs, _ = saves
     ctrl.run_save_proj('first.mxpr')
@@ -158,9 +172,15 @@ def test_success_publishes_current_save_without_cleaning_later_edits(saves, mode
         if mode == 'manual':
             close_previous.assert_called_once_with('original.mxpr')
             after_save.assert_called_once()
+            from app.controllers.projects import MMessage
+            assert MMessage.success.call_args.args[0] == QCoreApplication.translate(
+                'ProjectController', 'Project saved. Newer changes still need saving.' if edited_during_save else 'Project saved.')
         else:
             close_previous.assert_not_called()
-    ctrl.clear_recovery_checkpoint.assert_called_once()
+    if edited_during_save:
+        ctrl.clear_recovery_checkpoint.assert_not_called()
+    else:
+        ctrl.clear_recovery_checkpoint.assert_called_once()
     ctrl.add_recent_project.assert_called_once_with(target)
     ctrl._refresh_home_screen.assert_called_once()
     if edited_during_save:

@@ -66,7 +66,7 @@ class UnsavedChangesDialogTests(unittest.TestCase):
                     text_ctrl=SimpleNamespace(_commit_pending_text_command=Mock()),
                     _skip_close_prompt=False,
                     has_unsaved_changes=lambda: True,
-                    project_ctrl=SimpleNamespace(thread_save_project=Mock()),
+                    project_ctrl=SimpleNamespace(thread_save_project=Mock(), has_pending_saves=lambda: False),
                     _finish_close_after_save=Mock(),
                 )
                 event = QtGui.QCloseEvent()

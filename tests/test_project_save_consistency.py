@@ -125,7 +125,8 @@ def test_autosave_error_then_finished_keeps_dirty_and_recovery(batch):
     controller.clear_recovery_checkpoint.assert_not_called()
 
 
-def test_manual_save_queues_snapshot_before_later_edits():
+def test_manual_save_queues_snapshot_before_later_edits(monkeypatch):
+    monkeypatch.setattr('app.controllers.projects.MMessage.loading', Mock())
     from app.controllers.projects import ProjectController
 
     main = ProjectSession().to_moxzk_shim()

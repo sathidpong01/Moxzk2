@@ -42,7 +42,19 @@ class ProjectController:
     def _capture_save(self, destination):
         if not hasattr(self, "_save_order"):
             self._save_order = SaveOrder()
-        return self._save_order.capture(snapshot_project_state(self.main), destination)
+        snapshot = self._save_order.capture(snapshot_project_state(self.main), destination)
+        self.has_pending_saves()
+        self._pending_save_tickets.append(snapshot._save_ticket)
+        return snapshot
+
+    def has_pending_saves(self):
+        self._pending_save_tickets = [ticket for ticket in getattr(self, "_pending_save_tickets", [])
+                                      if ticket.current()]
+        return bool(self._pending_save_tickets)
+
+    def _finish_save(self, snapshot):
+        self._pending_save_tickets = [ticket for ticket in getattr(self, "_pending_save_tickets", [])
+                                      if ticket is not snapshot._save_ticket]
 
     def invalidate_document_jobs(self):
         if hasattr(self, "_save_order"):
@@ -61,7 +73,7 @@ class ProjectController:
             close_state_store(previous_file)
         if self.main._dirty_revision == start_revision:
             self.main.set_project_clean()
-        self.clear_recovery_checkpoint()
+            self.clear_recovery_checkpoint()
         self.add_recent_project(target_file)
         self._refresh_home_screen()
         return True
@@ -371,6 +383,7 @@ class ProjectController:
                 self._on_batch_page_done(image_path)
 
         def on_finished():
+            self._finish_save(snapshot)
             if save_failed:
                 return
             try:
@@ -454,6 +467,7 @@ class ProjectController:
                 self._realtime_autosave_timer.start()
 
         def on_finished():
+            self._finish_save(snapshot)
             if save_failed:
                 return
             if not snapshot._save_ticket.current():
@@ -963,6 +977,8 @@ class ProjectController:
         self.main.setWindowTitle(f"{os.path.basename(file_name)}[*]")
         self.main.loading.setVisible(True)
         self.main.disable_hbutton_group()
+        save_message = MMessage.loading(
+            QtCore.QCoreApplication.translate("ProjectController", "Saving project…"), parent=self.main)
         save_failed = {'value': False}
         save_start_revision = self.main._dirty_revision
 
@@ -976,11 +992,20 @@ class ProjectController:
             self.main.default_error_handler(error_tuple)
 
         def on_finished():
+            self._finish_save(snapshot)
+            save_message.close()
             if not snapshot._save_ticket.current():
                 return
             self.main.on_manual_finished()
+            if snapshot._save_ticket.status == "cancelled":
+                MMessage.warning(QtCore.QCoreApplication.translate(
+                    "ProjectController", "Project save cancelled. Changes are not saved."), parent=self.main, duration=3)
+                return
             if not save_failed['value'] and self._complete_project_save(
                     snapshot, file_name, save_start_revision, prev_project_file):
+                text = ("Project saved. Newer changes still need saving." if self.main._dirty_revision != save_start_revision
+                        else "Project saved.")
+                MMessage.success(QtCore.QCoreApplication.translate("ProjectController", text), parent=self.main, duration=3)
                 if post_save_callback:
                     post_save_callback()
 

@@ -1,7 +1,7 @@
 """Review Ollama OCR suggestions before changing page text."""
 
 from PySide6 import QtCore, QtGui, QtWidgets
-from modules.ocr.ollama_review import MissingText
+from modules.ocr.ollama_review import MissingText, same_ocr_text
 
 
 class OCRReviewPanel(QtWidgets.QWidget):
@@ -21,6 +21,9 @@ class OCRReviewPanel(QtWidgets.QWidget):
         self.read_selected_button = QtWidgets.QPushButton(self.tr("Check selected text"))
         layout.addWidget(self.read_page_button, 0, QtCore.Qt.AlignLeft)
         layout.addWidget(self.read_selected_button, 0, QtCore.Qt.AlignLeft)
+        self.provider = QtWidgets.QLabel(self.tr("OCR uses Ollama. Translation uses the selected translation provider."))
+        self.provider.setWordWrap(True)
+        layout.addWidget(self.provider)
         self.status = QtWidgets.QLabel(self.tr("Run a review when this page's OCR looks wrong."))
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
@@ -29,7 +32,7 @@ class OCRReviewPanel(QtWidgets.QWidget):
         legend_layout.setContentsMargins(0, 0, 0, 0)
         legend_layout.setSpacing(12)
         for color, text in (("#f6c344", self.tr("Different OCR")),
-                            ("#41b9ff", self.tr("Missing text")),
+                            ("#41b9ff", self.tr("Located missing text")),
                             ("#ff5d8f", self.tr("Selected"))):
             entry = QtWidgets.QHBoxLayout()
             entry.setSpacing(5)
@@ -79,23 +82,25 @@ class OCRReviewPanel(QtWidgets.QWidget):
 
     def show_review(self, rows: list[tuple[int, str, str | None]], unmatched: list[MissingText]):
         self.results.clear()
+        self.location_hint.setText(self.tr("Click a row to locate it on the image."))
         self.add_missing_button.setEnabled(False)
         differences = 0
         for index, old, candidate in rows:
-            displayed = candidate if candidate is not None else self.tr("No reading returned")
+            displayed = candidate if candidate else self.tr("No reading returned")
             item = QtWidgets.QTreeWidgetItem([str(index + 1), old, displayed])
             item.setData(0, QtCore.Qt.ItemDataRole.UserRole, index)
             item.setToolTip(1, old)
             item.setToolTip(2, displayed)
             self.results.addTopLevelItem(item)
-            if candidate and candidate != old:
+            if candidate and not same_ocr_text(candidate, old):
                 differences += 1
                 item.setForeground(0, QtGui.QColor("#f6c344"))
                 item.setToolTip(0, self.tr("Different OCR reading. Click to locate it on the image."))
         for number, missing in enumerate(unmatched, 1):
-            item = QtWidgets.QTreeWidgetItem([f"M{number} " + self.tr("Missing"), "", missing.text])
+            located = missing.box_xyxy is not None
+            item = QtWidgets.QTreeWidgetItem([f"M{number} " + self.tr("Missing" if located else "Unlocated suggestion"), "", missing.text])
             item.setData(0, QtCore.Qt.ItemDataRole.UserRole, -number)
-            item.setForeground(0, QtGui.QColor("#41b9ff"))
+            item.setForeground(0, QtGui.QColor("#41b9ff" if located else "#aaaaaa"))
             item.setToolTip(0, self.tr("Detected text region. Review before accepting.") if missing.box_xyxy is not None
                             else self.tr("No position found. Locate this text on the original image."))
             item.setToolTip(2, self.tr("Double-click to create a text object; place it on the image."))
@@ -111,6 +116,20 @@ class OCRReviewPanel(QtWidgets.QWidget):
         if item is None:
             return None
         return int(item.data(0, QtCore.Qt.ItemDataRole.UserRole))
+
+    def update_current_texts(self, rows):
+        for row in range(self.results.topLevelItemCount()):
+            item = self.results.topLevelItem(row)
+            values = rows.get(item.data(0, QtCore.Qt.ItemDataRole.UserRole))
+            if values is None:
+                continue
+            current, original, candidate = values
+            item.setText(1, current)
+            item.setToolTip(1, self.tr("OCR when reviewed: {text}").format(text=original))
+            different = bool(candidate and not same_ocr_text(candidate, current))
+            item.setForeground(0, QtGui.QBrush(QtGui.QColor("#f6c344")) if different else QtGui.QBrush())
+            item.setToolTip(0, self.tr("Different OCR reading. Click to locate it on the image.") if different
+                            else self.tr("The current text already matches the Ollama reading.") if candidate else "")
 
     def _selected(self, item, _old):
         self.add_missing_button.setText(self.tr("Add missing text"))

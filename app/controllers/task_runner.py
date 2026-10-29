@@ -124,6 +124,14 @@ class TaskRunnerController:
 
 
     def clear_operation_queue(self):
+        for operation in self.operation_queue:
+            for argument in operation["args"]:
+                ticket = getattr(argument, "_save_ticket", None)
+                if ticket is not None and ticket.status == "pending":
+                    ticket.status = "cancelled"
+            if any(getattr(argument, "_save_ticket", None) is not None for argument in operation["args"]):
+                if operation["finished_callback"]:
+                    operation["finished_callback"]()
         self.operation_queue.clear()
 
     def cancel_current_task(self):
