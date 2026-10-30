@@ -21,6 +21,7 @@ class RetranslationTests(unittest.TestCase):
         rect = MagicMock()
         mapped = rect.mapRectToScene.return_value
         main = MagicMock()
+        main.tr.side_effect = lambda text: text
         main.loading.isVisible.return_value = False
         main.image_files = ["page"]
         main.curr_img_idx = 0
@@ -50,7 +51,7 @@ class RetranslationTests(unittest.TestCase):
             workflow.translate_image(single_block=True)
         main.rect_item_ctrl.handle_rectangle_selection.assert_called_once_with(mapped)
 
-    def test_retranslate_page_button_requires_translation_on_current_page(self):
+    def test_retranslate_page_button_requires_source_on_current_page(self):
         button = SimpleNamespace(enabled=None)
         button.setEnabled = lambda value: setattr(button, "enabled", value)
         owner = SimpleNamespace(
@@ -69,10 +70,13 @@ class RetranslationTests(unittest.TestCase):
         self.assertFalse(button.enabled)
 
         owner.image_states["page.png"]["blk_list"] = [
-            SimpleNamespace(translation="คำแปล")
+            SimpleNamespace(text="Source", translation="คำแปล")
         ]
         Moxzk.refresh_retranslate_page_button(owner)
         self.assertTrue(button.enabled)
+        owner.image_states["page.png"]["blk_list"][0].text = ""
+        Moxzk.refresh_retranslate_page_button(owner)
+        self.assertFalse(button.enabled)
 
     def test_story_action_works_when_current_page_has_no_translation(self):
         owner = SimpleNamespace(

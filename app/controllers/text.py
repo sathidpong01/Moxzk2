@@ -407,6 +407,9 @@ class TextController:
 
     def update_text_block(self):
         if self.main.curr_tblock:
+            from modules.utils.workflow_state import remember_translation_input
+            target = to_canonical_language_name(self.main.t_combo.currentText(), self.main.lang_mapping)
+            remember_translation_input(self.main.curr_tblock, target)
             self.main.curr_tblock.text = self.main.s_text_edit.toPlainText()
             self.main.curr_tblock.translation = self.main.t_text_edit.toPlainText()
             self.main.refresh_retranslate_page_button()

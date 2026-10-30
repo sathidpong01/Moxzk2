@@ -1,6 +1,7 @@
 """Reopening a project must not replay the previous selection's cleared editor."""
 import os
 import sys
+import traceback
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -23,7 +24,7 @@ _app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
 def test_same_project_reopen_preserves_text_then_saves_new_edit(monkeypatch, tmp_path, pending_edit):
     monkeypatch.setattr(LlmsPage, "refresh_ollama_models", lambda self: None)
     errors = []
-    monkeypatch.setattr(sys, "excepthook", lambda kind, error, traceback: errors.append(error))
+    monkeypatch.setattr(sys, "excepthook", lambda *error: errors.append("".join(traceback.format_exception(*error))))
     window = Moxzk()
     saved = str(tmp_path / "project.mxpr")
 

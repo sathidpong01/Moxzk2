@@ -163,6 +163,9 @@ def test_choice_publication_and_undo(mode):
     main.t_combo = NS(currentText=lambda: 'English')
     main.lang_mapping = {}
     main.image_viewer = NS(get_image_array=lambda: main.image_data['page'], selected_rect=None)
+    main.image_viewer.clear_text_items = Mock()
+    main.image_viewer.load_state = Mock()
+    main.render_settings = lambda: None
     main.disable_hbutton_group = Mock()
     main.mark_project_dirty, main.on_manual_finished, main.default_error_handler = Mock(), Mock(), Mock()
     main.get_selected_page_paths = lambda: ['page']
@@ -181,6 +184,7 @@ def test_choice_publication_and_undo(mode):
     workflow = ManualWorkflowController(main)
     main.manual_workflow_ctrl = workflow
     workflow.update_translated_text_items = Mock()
+    workflow.restore_missing_text = Mock()
     workflow._update_saved_translation_layout = Mock()
     dialog = Mock()
     dialog.DialogCode.Accepted = 1

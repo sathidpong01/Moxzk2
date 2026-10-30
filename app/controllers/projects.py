@@ -1279,6 +1279,15 @@ class ProjectController:
         return res
     
     def load_state_to_ui(self, saved_ctx: str):
+        workflow = getattr(self.main, "workflow_settings", {})
+        if workflow:
+            with QtCore.QSignalBlocker(self.main.use_existing_regions_checkbox):
+                self.main.use_existing_regions_checkbox.setChecked(bool(workflow.get("use_existing_regions", False)))
+            self.main.manual_radio.setChecked(workflow.get("mode") == "manual")
+            self.main.automatic_radio.setChecked(workflow.get("mode") != "manual")
+            self.main.manual_mode_selected() if self.main.manual_radio.isChecked() else self.main.batch_mode_selected()
+        else:
+            self.main._remember_workflow()
         self.main.text_ctrl._correction_baselines.clear()
         self.main.settings_page.ui.extra_context.setPlainText(saved_ctx)
         page = self.main.settings_page.ui.llms_page

@@ -274,6 +274,7 @@ class CorrectionRuleFlowTests(unittest.TestCase):
 
     def test_existing_project_context_loads_without_overwriting_general_preferences(self):
         main = MagicMock()
+        main.workflow_settings = {}
         main.settings_page = self.main.settings_page
         main._loaded_project_glossary = "A -> เอ"
         main._loaded_project_memory = "Existing story notes"

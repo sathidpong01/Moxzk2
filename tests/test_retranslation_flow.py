@@ -30,21 +30,25 @@ class FlowWindow(MoxzkUI):
     render_state_ready = QtCore.Signal(str)
     _display_page_translation_progress = Moxzk._display_page_translation_progress
     _display_auto_story_memory = Moxzk._display_auto_story_memory
+    refresh_retranslate_page_button = Moxzk.refresh_retranslate_page_button
 
     def __init__(self):
         from app.ui.settings.llms_page import LlmsPage
         with patch.object(LlmsPage, "refresh_ollama_models", lambda self: None):
             super().__init__()
         self._project_generation = 0
+        self._batch_active = False
         self._page_lifetimes = {}
         self._page_undo_revisions = {}
         self.image_history = {}
         self.current_history_index = {}
         self.image_patches = {}
+        self.undo_stacks = {}
         self.project_file = None
         self.text_ctrl = MagicMock()
         self.image_ctrl = ImageStateController.__new__(ImageStateController)
         self.image_ctrl.main = self
+        self.image_ctrl._nav_request_id = 0
         self.on_manual_finished = lambda: self.loading.setVisible(False)
 
 
@@ -302,10 +306,12 @@ class RetranslationFlowTests(unittest.TestCase):
                                 workflow.translate_image(single_block=scope == "single", force_retranslate=True, current_page_only=True)
                             self.assertEqual(stack.count(), 1)
                             stack.undo()
+                            item = next(i for i in window.image_viewer.text_items if i.object_id == "bubble")
                             self.assertEqual(" ".join(item.toPlainText().split()), "Old dialogue")
                             self.assertEqual(item.font_size, before["font_size"])
                             self.assertEqual(item.mapToScene(QtCore.QPointF(0, 0)), scene_origin)
                             stack.redo()
+                            item = next(i for i in window.image_viewer.text_items if i.object_id == "bubble")
                             after = TextItemProperties.from_text_item(item).to_dict()
                             self.assertEqual(item.mapToScene(QtCore.QPointF(0, 0)), scene_origin)
                         for key in ("font_size", "font_family", "position", "rotation", "scale", "width", "transform_origin", "object_id", "bold"):

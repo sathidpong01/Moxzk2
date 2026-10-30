@@ -81,6 +81,14 @@ class MoveableRectItem(QGraphicsRectItem):
             ocr = menu.addAction(view.tr('OCR'))
             translate = menu.addAction(view.tr('Translate'))
             retranslate = menu.addAction(view.tr('Retranslate'))
+            if hasattr(self, "_ct_action_state"):
+                availability = self._ct_action_state()
+                menu.setToolTipsVisible(True)
+                for action, name in ((ocr, "ocr"), (translate, "translate"), (retranslate, "retranslate")):
+                    state = availability[name]
+                    action.setEnabled(state.enabled)
+                    action.setToolTip(view.tr("Ready: {count}").format(count=state.count)
+                                      if state.enabled else view.tr(state.reason))
 
             ocr.triggered.connect(self.signals.ocr_block.emit)
             translate.triggered.connect(self.signals.translate_block.emit)

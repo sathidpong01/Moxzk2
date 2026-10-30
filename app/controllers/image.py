@@ -290,6 +290,7 @@ class ImageStateController:
         self.main.text_ctrl._commit_pending_text_command()
         self.main.text_ctrl.clear_text_edits()
         self.main.project_ctrl.invalidate_document_jobs()
+        self.main.ocr_review_ctrl.reset_document()
         from modules.translation.factory import TranslationFactory
         TranslationFactory.cancel_active()
         self.main.pipeline.reset_model_state()
@@ -303,6 +304,7 @@ class ImageStateController:
         self._suppress_dismiss_message_ids.clear()
         self.main.batch_report_ctrl.clear_latest_batch_report()
         self.main.image_files = []
+        self.main._remember_workflow()
         self.main.image_states.clear()
         self.main._page_lifetimes = {}
         self.main._page_undo_revisions = {}

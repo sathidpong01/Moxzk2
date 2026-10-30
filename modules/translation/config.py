@@ -170,6 +170,7 @@ class TranslationRequest:
     extra_context: str = ""
     single_block_index: int | None = None
     force_retranslate: bool = False
+    only_pending: bool = False
 
 
 @dataclass

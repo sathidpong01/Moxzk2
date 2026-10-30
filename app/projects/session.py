@@ -61,6 +61,7 @@ class ProjectSession:
         self.project_glossary: str = ""
         self.project_memory: str = ""
         self.auto_story_memory_enabled: bool = False
+        self.workflow_settings: dict = {}
 
         # LRU image array cache
         self._max_cached_images: int = 5
@@ -117,6 +118,7 @@ class ProjectSession:
         self.summarized_story_pages.clear()
         self.project_glossary = ""
         self.project_memory = ""
+        self.workflow_settings = {}
         self.mark_clean()
         self._notify(SessionEventType.CLEARED)
 
@@ -333,6 +335,7 @@ class ProjectSession:
             shim.image_patches[p.file_path] = p.patches
 
         shim.auto_story_memory = self.story_memory
+        shim.workflow_settings = dict(self.workflow_settings)
         shim.summarized_story_pages = set(self.summarized_story_pages)
 
 
@@ -359,6 +362,7 @@ class ProjectSession:
         project_glossary = getattr(shim, "_loaded_project_glossary", llm_settings.get("project_glossary", ""))
         project_memory = getattr(shim, "_loaded_project_memory", llm_settings.get("project_memory", ""))
         auto_memory_enabled = getattr(shim, "_loaded_auto_story_memory_enabled", llm_settings.get("auto_story_memory_enabled", False))
+        workflow_settings = dict(getattr(shim, "workflow_settings", {}))
         self.clear()
         self.project_file = file_path
         self.curr_page_idx = getattr(shim, "curr_img_idx", 0)
@@ -384,5 +388,6 @@ class ProjectSession:
         self.project_glossary = project_glossary
         self.project_memory = project_memory
         self.auto_story_memory_enabled = auto_memory_enabled
+        self.workflow_settings = workflow_settings
 
         self.mark_clean()

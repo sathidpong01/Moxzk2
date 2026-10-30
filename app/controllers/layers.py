@@ -7,15 +7,17 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from app.ui.canvas.text.text_item_properties import TextItemProperties
 from app.ui.canvas.text_item import TextBlockItem
 from modules.utils.textblock import TextBlock
+from modules.utils.document_state import capture_page_target, page_target_is_current
 
 
 class AddManualTextCommand(QtGui.QUndoCommand):
     def __init__(self, main, block, item):
         super().__init__(main.tr("Add text"))
         self.main = main
-        self.block = block
+        self.block = block.deep_copy()
         self.props = TextItemProperties.from_text_item(item)
         self.path = main.image_files[main.curr_img_idx]
+        self.target = capture_page_target(main, self.path)
 
     def _item(self):
         if not (0 <= self.main.curr_img_idx < len(self.main.image_files)) or self.main.image_files[self.main.curr_img_idx] != self.path:
@@ -23,21 +25,38 @@ class AddManualTextCommand(QtGui.QUndoCommand):
         return next((item for item in self.main.image_viewer.text_items
                      if getattr(item, "object_id", None) == self.props.object_id), None)
 
-    def redo(self):
-        if self.block not in self.main.blk_list:
-            self.main.blk_list.append(self.block)
-        if self._item() is None:
-            self.main.image_viewer.add_text_item(self.props)
-
-    def undo(self):
-        if self.block in self.main.blk_list:
-            self.main.blk_list.remove(self.block)
+    def _apply(self, restore):
+        if not page_target_is_current(self.main, self.target):
+            return
+        state = self.main.image_states.setdefault(self.path, {})
+        current = (0 <= self.main.curr_img_idx < len(self.main.image_files)
+                   and self.main.image_files[self.main.curr_img_idx] == self.path)
+        blocks = self.main.blk_list if current else state.setdefault("blk_list", [])
+        matching = next((block for block in blocks if block.object_id == self.props.object_id), None)
+        if restore and matching is None:
+            blocks.append(self.block.deep_copy())
+        elif not restore and matching is not None:
+            blocks.remove(matching)
+        state["blk_list"] = blocks
+        items = state.setdefault("viewer_state", {}).setdefault("text_items_state", [])
+        items[:] = [data for data in items if data.get("object_id") != self.props.object_id]
+        if restore:
+            items.append(self.props.to_dict())
         item = self._item()
-        if item is not None:
+        if current and restore and item is None:
+            self.main.image_viewer.add_text_item(self.props)
+        elif current and not restore and item is not None:
             self.main.image_viewer._scene.removeItem(item)
             self.main.image_viewer.text_items.remove(item)
-        if self.main.curr_tblock_item is item:
+        if current and not restore and self.main.curr_tblock_item is item:
             self.main.text_ctrl.clear_text_edits()
+        self.main.mark_project_dirty()
+
+    def redo(self):
+        self._apply(True)
+
+    def undo(self):
+        self._apply(False)
 
 
 class ReorderTextLayersCommand(QtGui.QUndoCommand):
@@ -166,7 +185,7 @@ class TextLayersController(QtCore.QObject):
         block = TextBlock(
             text_bbox=np.array([x, y, x + 240, y + 80]),
             text=text if source_text is not None else "",
-            translation=text,
+            translation=text if source_text is None else "",
             object_id=item.object_id,
         )
         self.main.blk_list.append(block)

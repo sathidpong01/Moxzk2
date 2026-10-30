@@ -39,6 +39,8 @@ An editable piece of rendered text on one page. Its persistent `object_id` ident
 An OCR TextBlock may exist without a rendered text object, including in older
 projects. OCR review can restore that object's layout from the saved translation
 or translate the current source first, retaining the original TextBlock.
+A placed OCR source preview is not a completed translation, even though it has
+an editable text object on the page.
 
 **InpaintPatch**:
 A raster patch representing inpainting or clean artwork generated to cover original text bubbles.
@@ -58,6 +60,18 @@ crops and stable candidate keys. Model-proposed coordinates are not used. Valid
 readings survive partial responses; unlocated suggestions remain reviewable.
 Text and positions need human review. Coloured, numbered markers are temporary
 editor aids; they are not text objects and are not saved or exported.
+
+**Pending translation**:
+Accepted page source that has no usable translation, or differs from the source
+and target language associated with its last translation. It belongs to the
+TextBlock and survives page changes and project saves. An unaccepted OCR
+suggestion does not change accepted source. Legacy translations without a
+recorded input remain usable until the source is edited or retranslation is requested.
+
+**Project workflow preferences**:
+The project's Manual/Automatic mode and preference to reuse existing text regions.
+They restore the editing context without restarting processing. Readiness of an
+action follows the page's content, rather than a single sequential step for the page.
 
 **ProjectStorage**:
 An adapter for serializing and deserializing a project session to persistent media such as SQLite `.mxpr` containers or in-memory stores.

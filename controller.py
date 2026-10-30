@@ -19,6 +19,8 @@ from app.ui.canvas.text_item import TextBlockItem
 from app.ui.commands.box import DeleteBoxesCommand
 
 from modules.utils.textblock import TextBlock
+from modules.utils.workflow_state import evaluate_actions, needs_translation
+from modules.utils.translator_utils import has_translatable_content, is_renderable_translation
 from modules.translation.processor import Translator
 from modules.translation.story_memory import rebuild_story_memory, translated_page_lines
 from modules.utils.language_utils import to_canonical_language_name
@@ -62,6 +64,7 @@ class Moxzk(MoxzkUI):
     story_memory_rebuild_progress = QtCore.Signal(int, int)
     page_translation_progress = QtCore.Signal(int, int, str)
     story_memory_progress = QtCore.Signal(str)
+    workflow_state_changed = QtCore.Signal()
 
     def __init__(self, parent=None):
         super(Moxzk, self).__init__(parent)
@@ -128,6 +131,7 @@ class Moxzk(MoxzkUI):
         self._batch_active = False
         self._retranslation_active = False
         self._batch_cancel_requested = False
+        self.workflow_settings = {}
 
         self.image_ctrl = ImageStateController(self)
         self.rect_item_ctrl = RectItemController(self)
@@ -142,6 +146,12 @@ class Moxzk(MoxzkUI):
         self.batch_report_ctrl = BatchReportController(self)
         self.manual_workflow_ctrl = ManualWorkflowController(self)
         self.clean_preview_ctrl = CleanPreviewController(self)
+        self._workflow_refresh = QtCore.QTimer(self)
+        self._workflow_refresh.setSingleShot(True)
+        self._workflow_refresh.setInterval(40)
+        self._workflow_refresh.timeout.connect(self.refresh_workflow_actions)
+        self.workflow_state_changed.connect(self._schedule_workflow_refresh)
+        self.undo_group.indexChanged.connect(self._schedule_workflow_refresh)
         self.text_tools_widget = self.text_ctrl.make_tools_widget()
         self.text_tools_layout.addWidget(self.text_tools_widget)
         try:
@@ -233,6 +243,9 @@ class Moxzk(MoxzkUI):
        
         self.manual_radio.clicked.connect(self.manual_mode_selected)
         self.automatic_radio.clicked.connect(self.batch_mode_selected)
+        self.use_existing_regions_checkbox.toggled.connect(self._remember_workflow)
+        self.page_list.itemSelectionChanged.connect(self.workflow_state_changed.emit)
+        self.image_viewer._scene.changed.connect(lambda *_: self.workflow_state_changed.emit())
         
 
         # Connect buttons from button_groups
@@ -241,7 +254,7 @@ class Moxzk(MoxzkUI):
         self.hbutton_group.get_button_group().buttons()[2].clicked.connect(self.translate_image)
         self.hbutton_group.get_button_group().buttons()[3].clicked.connect(self.load_segmentation_points)
         self.hbutton_group.get_button_group().buttons()[4].clicked.connect(self.inpaint_and_set)
-        self.hbutton_group.get_button_group().buttons()[5].clicked.connect(self.text_ctrl.render_text)
+        self.hbutton_group.get_button_group().buttons()[5].clicked.connect(self.manual_workflow_ctrl.render_missing_text)
 
         self.undo_tool_group.get_button_group().buttons()[0].clicked.connect(self.undo_group.undo)
         self.undo_tool_group.get_button_group().buttons()[1].clicked.connect(self.undo_group.redo)
@@ -504,6 +517,7 @@ class Moxzk(MoxzkUI):
         self._bump_dirty_revision()
         self._manual_dirty = True
         self._update_window_modified()
+        self.workflow_state_changed.emit()
 
     def _on_auto_story_memory_edited(self):
         self.auto_story_memory = self.settings_page.ui.llms_page.auto_story_memory.toPlainText()
@@ -752,21 +766,27 @@ class Moxzk(MoxzkUI):
     def batch_mode_selected(self):
         self.disable_hbutton_group()
         self.translate_button.setEnabled(True)
-        self.cancel_button.setEnabled(True)
+        self.cancel_button.setEnabled(False)
+        self._remember_workflow()
 
     def manual_mode_selected(self):
         self.enable_hbutton_group()
         self.translate_button.setEnabled(False)
         self.cancel_button.setEnabled(False)
+        self._remember_workflow()
+
+    def _remember_workflow(self, *_args):
+        values = {"mode": "manual" if self.manual_radio.isChecked() else "automatic",
+                  "use_existing_regions": self.use_existing_regions_checkbox.isChecked()}
+        changed = values != self.workflow_settings
+        self.workflow_settings = values
+        if changed and self.image_files:
+            self.mark_project_dirty()
+        self.workflow_state_changed.emit()
 
     def on_manual_finished(self):
         self.loading.setVisible(False)
-        self.refresh_retranslate_page_button()
-        if self.manual_radio.isChecked():
-            self.enable_hbutton_group()
-        else:
-            self.disable_hbutton_group()
-        self.clean_mask_button.setEnabled(True)
+        self.refresh_workflow_actions()
 
     def run_threaded(self, callback: Callable, result_callback: Callable=None,
                     error_callback: Callable=None, finished_callback: Callable=None,
@@ -977,22 +997,90 @@ class Moxzk(MoxzkUI):
             button.setEnabled(False)
 
     def enable_hbutton_group(self):
-        for button in self.hbutton_group.get_button_group().buttons():
-            button.setEnabled(True)
+        self.refresh_workflow_actions()
+
+    @QtCore.Slot()
+    def _schedule_workflow_refresh(self):
+        self._workflow_refresh.start()
+
+    def refresh_workflow_actions(self):
+        paths = self.get_selected_page_paths()
+        if not paths and 0 <= self.curr_img_idx < len(self.image_files):
+            paths = [self.image_files[self.curr_img_idx]]
+        busy = (not self.loading.isHidden() or self._batch_active or self._retranslation_active
+                or self.ocr_review_ctrl._reading or self.ocr_review_ctrl._translation_busy)
+        self.translate_button.setEnabled(bool(self.image_files) and self.automatic_radio.isChecked() and not busy)
+        states = []
+        for path in paths:
+            state = dict(self.image_states.get(path, {}))
+            rendered = None
+            if path == self.manual_workflow_ctrl._current_file_path():
+                state["blk_list"] = self.blk_list
+                state["brush_strokes"] = self.image_viewer.save_brush_strokes()
+                state["target_lang"] = to_canonical_language_name(self.t_combo.currentText(), self.lang_mapping)
+                rendered = {block.object_id or id(block) for item in self.image_viewer.text_items
+                            if (block := self.text_ctrl._find_text_block_for_item(item)) is not None}
+            has_image = path != self.manual_workflow_ctrl._current_file_path() or self.image_viewer.hasPhoto()
+            states.append(evaluate_actions(state, rendered_ids=rendered, busy=busy, has_image=has_image))
+        scope = self.tr("Current page") if len(paths) == 1 else self.tr("Selected pages: {count}").format(count=len(paths))
+        names = ("detect", "ocr", "translate", "segment", "clean", "render")
+        for button, name in zip(self.hbutton_group.get_button_group().buttons(), names):
+            ready = [state[name] for state in states if state[name].enabled]
+            button.setEnabled(self.manual_radio.isChecked() and bool(ready))
+            reason = (self.tr("Ready: {count}").format(count=sum(state.count for state in ready)) if ready
+                      else self.tr(states[0][name].reason) if states else self.tr("Open an image first."))
+            if ready and not self.manual_radio.isChecked():
+                reason = self.tr("Switch to Manual mode.")
+            button.setToolTip(scope + ": " + reason)
+        clean = any(state["clean"].enabled for state in states)
+        self.clean_mask_button.setEnabled(clean)
+        if hasattr(self, "workflow_status"):
+            blocks = self.blk_list
+            target = to_canonical_language_name(self.t_combo.currentText(), self.lang_mapping)
+            missing = len([block for block in self.text_ctrl.unrendered_blocks() if is_renderable_translation(block.translation)])
+            self.workflow_status.setText(self.tr(
+                "{scope} · {regions} regions · {pending} pending translations · {missing} missing boxes").format(
+                    scope=scope, regions=len(blocks), pending=sum(needs_translation(block, target) for block in blocks), missing=missing))
+        self.ocr_review_ctrl.refresh_actions()
+        self.refresh_retranslate_page_button()
+        if busy:
+            self.retranslate_page_button.setEnabled(False)
+            self.retranslate_current_page_action.setEnabled(False)
+            self.retranslate_all_pages_action.setEnabled(False)
 
     def block_detect(self, load_rects: bool = True):
+        if not self._manual_action_allowed(0):
+            return
         self.manual_workflow_ctrl.block_detect(load_rects)
 
     def finish_ocr_translate(self, single_block=False):
         self.manual_workflow_ctrl.finish_ocr_translate(single_block)
 
     def ocr(self, single_block=False):
+        if not self._manual_action_allowed(1, single_block):
+            return
         self.manual_workflow_ctrl.ocr(single_block)
 
     def translate_image(self, single_block=False, force_retranslate=False, *, suggest_alternatives=False):
+        if not force_retranslate and not self._manual_action_allowed(2, single_block):
+            return
         self.manual_workflow_ctrl.translate_image(
             single_block, force_retranslate=force_retranslate, suggest_alternatives=suggest_alternatives
         )
+
+    def _manual_action_allowed(self, index, single_block=False):
+        names = ("detect", "ocr", "translate", "segment", "clean", "render")
+        if single_block:
+            rect = self.image_viewer.selected_rect
+            availability = self.rect_item_ctrl._block_actions(rect)[names[index]]
+            ready, reason = availability.enabled, self.tr(availability.reason)
+        else:
+            self.refresh_workflow_actions()
+            button = self.hbutton_group.get_button_group().buttons()[index]
+            ready, reason = button.isEnabled(), button.toolTip()
+        if not ready:
+            self.workflow_status.setText(reason)
+        return ready
 
     def retranslate_current_page(self):
         self.manual_workflow_ctrl.translate_image(
@@ -1007,7 +1095,7 @@ class Moxzk(MoxzkUI):
         )
 
     def refresh_retranslate_page_button(self) -> None:
-        """Enable retranslation only when the current page has translated text."""
+        """Enable explicit retranslation only for scopes containing source text."""
         blocks = []
         if 0 <= self.curr_img_idx < len(self.image_files):
             current_path = self.image_files[self.curr_img_idx]
@@ -1015,19 +1103,16 @@ class Moxzk(MoxzkUI):
         else:
             blocks = self.blk_list
 
-        has_translation = any(
-            bool((getattr(block, "translation", "") or "").strip())
-            for block in blocks
-        )
+        has_source = any(has_translatable_content(getattr(block, "text", "")) for block in blocks)
         busy = bool(self.loading.isVisible() or self._batch_active)
         has_story_text = any(
-            bool((getattr(block, "text", "") or "").strip())
+            has_translatable_content(getattr(block, "text", ""))
             for path in self.image_files
             for block in self.image_states.get(path, {}).get("blk_list", [])
         )
-        self.retranslate_current_page_action.setEnabled(has_translation and not busy)
+        self.retranslate_current_page_action.setEnabled(has_source and not busy)
         self.retranslate_all_pages_action.setEnabled(has_story_text and not busy)
-        self.retranslate_page_button.setEnabled((has_translation or has_story_text) and not busy)
+        self.retranslate_page_button.setEnabled((has_source or has_story_text) and not busy)
         rule_controller = getattr(self, "translation_rule_ctrl", None)
         if rule_controller is not None:
             rule_controller.refresh()

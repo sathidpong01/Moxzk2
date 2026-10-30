@@ -11,6 +11,7 @@ from app.ui.canvas.text_item import TextBlockState
 
 from modules.detection.utils.geometry import do_rectangles_overlap
 from modules.utils.textblock import TextBlock
+from modules.utils.workflow_state import evaluate_actions
 
 if TYPE_CHECKING:
     from controller import Moxzk
@@ -61,6 +62,19 @@ class RectItemController:
         rect_item.signals.translate_block.connect(rect_item._ct_translate_slot)
         rect_item.signals.retranslate_block.connect(rect_item._ct_retranslate_slot)
         rect_item._ct_signals_connected = True
+        rect_item._ct_action_state = lambda: self._block_actions(rect_item)
+
+    def _block_actions(self, rect_item):
+        block = (self.find_corresponding_text_block(rect_item.mapRectToScene(rect_item.rect()).getCoords())
+                 if rect_item is not None else self.main.curr_tblock)
+        path = self.main.manual_workflow_ctrl._current_file_path()
+        state = dict(self.main.image_states.get(path, {}))
+        state["blk_list"] = [block] if block is not None else []
+        missing = self.main.text_ctrl.unrendered_blocks()
+        rendered = {block.object_id or id(block)} if block is not None and block not in missing else set()
+        busy = (not self.main.loading.isHidden() or self.main._batch_active
+                or self.main.ocr_review_ctrl._reading or self.main.ocr_review_ctrl._translation_busy)
+        return evaluate_actions(state, rendered_ids=rendered, busy=busy)
 
     def handle_rectangle_selection(self, rect: QRectF):
         rect = rect.getCoords()

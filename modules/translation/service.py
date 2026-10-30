@@ -7,6 +7,7 @@ from typing import Any, Callable
 
 from modules.utils.textblock import TextBlock
 from modules.utils.translator_utils import set_upper_case, has_translatable_content
+from modules.utils.workflow_state import needs_translation, translation_input
 from modules.translation.config import TranslationConfig, TranslationRequest, TranslationResult
 from modules.translation.factory import TranslationFactory
 from modules.translation.base import LLMTranslation
@@ -60,6 +61,18 @@ class TranslationService:
         if not request.blocks:
             return TranslationResult(blocks=[], success=True)
 
+        candidates = (request.blocks if request.single_block_index is None
+                      else request.blocks[request.single_block_index:request.single_block_index + 1])
+        if request.only_pending and not request.force_retranslate:
+            candidates = [block for block in candidates if needs_translation(block, config.target_lang)]
+            if not candidates:
+                return TranslationResult(blocks=request.blocks, success=True, from_cache=True)
+
+        def record_inputs(blocks):
+            for block in blocks:
+                if block.translation:
+                    block.translation_input = translation_input(block, config.target_lang)
+
         if engine is None:
             engine = TranslationFactory.create_engine(
                 settings=config, source_lang=config.source_lang,
@@ -99,7 +112,7 @@ class TranslationService:
                 if not has_translatable_content(getattr(target_blk, "text", "")):
                     target_blk.translation = ""
                     return TranslationResult(blocks=request.blocks, success=True)
-                if not request.force_retranslate and getattr(target_blk, "translation", "").strip():
+                if not request.force_retranslate and not needs_translation(target_blk, config.target_lang):
                     return TranslationResult(blocks=request.blocks, success=True, from_cache=True)
 
                 if cache_key and not request.force_retranslate:
@@ -107,6 +120,7 @@ class TranslationService:
                     if cached is not None:
                         self.cache_manager._apply_cached_translations_to_blocks(cache_key, [target_blk])
                         set_upper_case([target_blk], config.uppercase)
+                        record_inputs([target_blk])
                         return TranslationResult(blocks=request.blocks, success=True, from_cache=True)
 
                 # Execute translation for single block
@@ -121,13 +135,15 @@ class TranslationService:
                     self.cache_manager.update_translation_cache_for_block(cache_key, target_blk)
 
                 set_upper_case([target_blk], config.uppercase)
+                record_inputs([target_blk])
                 return TranslationResult(blocks=request.blocks, success=True, from_cache=False)
 
         # Full page mode
         if cache_key and not request.force_retranslate:
-            if self.cache_manager._can_serve_all_blocks_from_translation_cache(cache_key, request.blocks):
-                self.cache_manager._apply_cached_translations_to_blocks(cache_key, request.blocks)
-                set_upper_case(request.blocks, config.uppercase)
+            if self.cache_manager._can_serve_all_blocks_from_translation_cache(cache_key, candidates):
+                self.cache_manager._apply_cached_translations_to_blocks(cache_key, candidates)
+                set_upper_case(candidates, config.uppercase)
+                record_inputs(candidates)
                 return TranslationResult(blocks=request.blocks, success=True, from_cache=True)
 
         if cancel_token and cancel_token():
@@ -135,7 +151,7 @@ class TranslationService:
 
         # Empty OCR regions are not dialogue and must not reach providers.
         selected, empty = [], []
-        for block in request.blocks:
+        for block in candidates:
             if has_translatable_content(getattr(block, "text", "")):
                 selected.append(block)
             else:
@@ -155,9 +171,10 @@ class TranslationService:
             block.translation = ""
 
         if cache_key:
-            self.cache_manager._cache_translation_results(cache_key, request.blocks)
+            self.cache_manager._cache_translation_results(cache_key, candidates)
 
-        set_upper_case(request.blocks, config.uppercase)
+        set_upper_case(candidates, config.uppercase)
+        record_inputs(selected)
         return TranslationResult(blocks=request.blocks, success=True, from_cache=False)
 
     def suggest_translations(self, request, config, cancel_token=None, *, previous_translations=()):

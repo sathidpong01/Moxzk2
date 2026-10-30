@@ -28,7 +28,8 @@ retrospective Moxzk identities, not previously published release names.
 | `45d99120` | 2.1.0 | Translation choices and retry; old 2.8.15 |
 | Manual/OCR fix | 2.1.1 | Repair manual detection/OCR and collapse font presets |
 | Provider/UI release | 2.2.0 | Consolidated provider settings, cloud request compatibility and desktop UI |
-| This release | 2.2.1 | Recover empty OCR readings, synchronize review state and protect Save/close |
+| Save/OCR release | 2.2.1 | Recover empty OCR readings, synchronize review state and protect Save/close |
+| This release | 2.2.2 | Resume manual translation, restore missing text objects and persist project workflow |
 
 Build number counts first-parent commits from `5d503136`, inclusive:
 

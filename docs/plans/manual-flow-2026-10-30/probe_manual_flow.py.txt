@@ -1,0 +1,91 @@
+"""Planning probes, intentionally red before implementation; see PROBE_RESULTS.md."""
+import os
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import imkit as imk
+import numpy as np
+import pytest
+from PySide6 import QtGui, QtWidgets
+from controller import Moxzk
+from app.controllers import ocr_review as review_module
+from app.controllers import manual_workflow as manual_module
+from modules.ocr.ollama_review import OCRReview
+from modules.translation.config import TranslationResult
+from modules.utils.textblock import TextBlock
+
+
+@pytest.fixture
+def page(monkeypatch, tmp_path):
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    from app.ui.settings.llms_page import LlmsPage
+    monkeypatch.setattr(LlmsPage, "refresh_ollama_models", lambda self: None)
+    window = Moxzk()
+    image = np.full((100, 100, 3), 255, dtype=np.uint8)
+    path = str(tmp_path / "page.png")
+    imk.write_image(path, image)
+    window.image_files = [path]
+    window.curr_img_idx = 0
+    window.image_data[path] = image
+    window.image_viewer.display_image_array(image)
+    window.blk_list = [TextBlock(text_bbox=np.array([10, 10, 60, 60]), text="same source")]
+    window.image_ctrl.save_current_image_state()
+    stack = QtGui.QUndoStack(window)
+    window.undo_stacks[path] = stack
+    window.undo_group.addStack(stack)
+    window.undo_group.setActiveStack(stack)
+    monkeypatch.setattr(window, "get_selected_page_paths", lambda: [path])
+    def run(work, done=None, failed=None, finished=None, *args):
+        result = work(*args)
+        if done:
+            done(result)
+        if finished:
+            finished()
+    monkeypatch.setattr(window, "run_threaded", run)
+    yield window
+    window._skip_close_prompt = True
+    window.close()
+    window.deleteLater()
+    app.processEvents()
+
+
+def test_accept_matching_ocr_with_missing_translation_can_proceed(page, monkeypatch):
+    monkeypatch.setattr(review_module, "detect_missing_boxes", lambda *a, **kw: [])
+    monkeypatch.setattr(review_module, "read_with_ollama", lambda *a, **kw: OCRReview({0: "same source"}, []))
+    calls = []
+    class Translator:
+        def __init__(self, *a):
+            pass
+        def translate(self, blocks, *a):
+            calls.append(len(blocks))
+            blocks[0].translation = "translated"
+    monkeypatch.setattr(review_module, "Translator", Translator)
+    monkeypatch.setattr(review_module, "build_request_context", lambda *a, **kw: "")
+    page.ocr_review_ctrl.read_page()
+    page.ocr_review_panel.results.setCurrentItem(page.ocr_review_panel.results.topLevelItem(0))
+    page.ocr_review_panel.accept_selected_button.click()
+    page.ocr_review_panel.retranslate_button.click()
+    assert calls == [1], page.ocr_review_panel.status.text()
+
+
+def test_manual_translation_creates_missing_visible_text(page, monkeypatch):
+    monkeypatch.setattr(manual_module, "validate_translator", lambda *a: True)
+    def translate(request, *a):
+        request.blocks[0].translation = "translated"
+        return TranslationResult(blocks=request.blocks, success=True)
+    monkeypatch.setattr(page.pipeline.translation_handler.service, "translate_blocks", translate)
+    monkeypatch.setattr(page.pipeline.translation_handler.service, "build_continuity_context", lambda **kw: "")
+    page.manual_workflow_ctrl.translate_image(current_page_only=True)
+    assert page.blk_list[0].translation == "translated"
+    assert page.image_viewer.text_items, "Translation succeeded but no text object was created"
+
+
+def test_current_page_action_accepts_saved_source_without_prior_translation(page):
+    page.refresh_retranslate_page_button()
+    assert page.retranslate_current_page_action.isEnabled(), "Current-page action disabled despite saved source text"
+
+
+def test_manual_buttons_reflect_absent_source(page):
+    page.blk_list = []
+    page.enable_hbutton_group()
+    buttons = page.hbutton_group.get_button_group().buttons()
+    assert not buttons[2].isEnabled(), "Manual Translate remains enabled with no source text"

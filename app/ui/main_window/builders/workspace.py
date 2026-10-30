@@ -687,6 +687,10 @@ class WorkspaceMixin:
         content_layout.setContentsMargins(8, 8, 8, 8)
         content_layout.setSpacing(8)
         content_layout.addWidget(toolbar)
+        self.workflow_status = QtWidgets.QLabel()
+        self.workflow_status.setWordWrap(True)
+        self.workflow_status.setContentsMargins(12, 0, 12, 0)
+        content_layout.addWidget(self.workflow_status)
         content_layout.addWidget(self.progress_bar)
         content_layout.addWidget(splitter)
 

@@ -15,6 +15,8 @@ class ReplaceChange:
     new_text: str
     old_html: str | None = None
     new_html: str | None = None
+    old_metadata: dict | None = None
+    new_metadata: dict | None = None
 
 
 class ReplaceBlocksCommand(QUndoCommand):
@@ -45,6 +47,7 @@ class ReplaceBlocksCommand(QUndoCommand):
                 object_id=ch.object_id,
                 new_text=ch.new_text if use_new else ch.old_text,
                 html_override=ch.new_html if use_new else ch.old_html,
+                metadata=ch.new_metadata if use_new else ch.old_metadata,
             )
 
     def redo(self):

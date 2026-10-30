@@ -843,7 +843,8 @@ class SearchReplaceController(QtCore.QObject):
         return None
 
     def _apply_block_text_with_html(
-        self, opts: SearchOptions, key: BlockKey, new_text: str, *, html_override: str | None
+        self, opts: SearchOptions, key: BlockKey, new_text: str, *, html_override: str | None,
+        metadata: dict | None = None,
     ):
         # Resolve the live canvas object before changing the block's translation:
         # the old translation helps identify centred/repositioned text.
@@ -863,15 +864,19 @@ class SearchReplaceController(QtCore.QObject):
         state = self.main.image_states.get(key.file_path)
         if state:
             blks = state.get("blk_list") or []
-            for blk in blks:
-                xyxy = (int(blk.xyxy[0]), int(blk.xyxy[1]), int(blk.xyxy[2]), int(blk.xyxy[3]))
-                angle = float(getattr(blk, "angle", 0.0) or 0.0)
-                if ((key.object_id and getattr(blk, "object_id", "") == key.object_id)
+            for saved_block in blks:
+                xyxy = tuple(int(value) for value in saved_block.xyxy)
+                angle = float(getattr(saved_block, "angle", 0.0) or 0.0)
+                if ((key.object_id and getattr(saved_block, "object_id", "") == key.object_id)
                     or (not key.object_id and xyxy == key.xyxy and is_close(angle, key.angle, 0.5))):
                     if opts.in_target:
-                        blk.translation = new_text
+                        saved_block.translation = new_text
                     else:
-                        blk.text = new_text
+                        from modules.utils.workflow_state import remember_translation_input
+                        remember_translation_input(saved_block, state.get("target_lang", "Thai"))
+                        saved_block.text = new_text
+                    if metadata is not None:
+                        saved_block.__dict__.update(metadata)
                     break
 
             # Keep persisted rendered text items in sync so switching pages doesn't resurrect old text.
@@ -900,7 +905,11 @@ class SearchReplaceController(QtCore.QObject):
         if opts.in_target:
             blk.translation = new_text
         else:
+            from modules.utils.workflow_state import remember_translation_input
+            remember_translation_input(blk, (state or {}).get("target_lang", "Thai"))
             blk.text = new_text
+        if metadata is not None:
+            blk.__dict__.update(metadata)
 
         if opts.in_target:
             # If there's a rendered TextBlockItem corresponding to this block, keep it in sync.
@@ -946,10 +955,11 @@ class SearchReplaceController(QtCore.QObject):
         object_id: str = "",
         new_text: str,
         html_override: str | None = None,
+        metadata: dict | None = None,
     ):
         key = BlockKey(file_path=file_path, xyxy=xyxy, angle=angle, object_id=object_id)
         opts = SearchOptions(query="", replace="", in_target=bool(in_target))
-        self._apply_block_text_with_html(opts, key, new_text, html_override=html_override)
+        self._apply_block_text_with_html(opts, key, new_text, html_override=html_override, metadata=metadata)
 
     def replace_current(self):
         if not self._matches or self._active_match_index < 0:

@@ -949,6 +949,62 @@ Open Batch Report to see all skipped images and reasons.</source>
             <source>Waiting for the project save to finish before closing…</source>
             <translation>กำลังรอให้บันทึกโปรเจกต์เสร็จก่อนปิดโปรแกรม…</translation>
         </message>
+        <message>
+            <source>Text regions already exist.</source>
+            <translation>มีกรอบข้อความแล้ว</translation>
+        </message>
+        <message>
+            <source>All text regions already have source text.</source>
+            <translation>ทุกกรอบมีข้อความต้นฉบับแล้ว</translation>
+        </message>
+        <message>
+            <source>All source text is translated and displayed.</source>
+            <translation>แปลและแสดงข้อความครบแล้ว</translation>
+        </message>
+        <message>
+            <source>No source text to translate.</source>
+            <translation>ไม่มีข้อความต้นฉบับให้แปล</translation>
+        </message>
+        <message>
+            <source>Create text regions first, or use the current mask.</source>
+            <translation>สร้างกรอบข้อความก่อน หรือใช้มาสก์ที่มีอยู่</translation>
+        </message>
+        <message>
+            <source>Draw or generate a mask first.</source>
+            <translation>ระบายหรือสร้างมาสก์ก่อน</translation>
+        </message>
+        <message>
+            <source>No missing translation boxes to create.</source>
+            <translation>ไม่มีกรอบคำแปลที่ต้องสร้างเพิ่ม</translation>
+        </message>
+        <message>
+            <source>An operation is running.</source>
+            <translation>กำลังทำงานอยู่</translation>
+        </message>
+        <message>
+            <source>Open an image first.</source>
+            <translation>เปิดภาพก่อน</translation>
+        </message>
+        <message>
+            <source>Ready: {count}</source>
+            <translation>พร้อมทำงาน: {count} รายการ</translation>
+        </message>
+        <message>
+            <source>Current page</source>
+            <translation>หน้าปัจจุบัน</translation>
+        </message>
+        <message>
+            <source>Selected pages: {count}</source>
+            <translation>หน้าที่เลือก: {count}</translation>
+        </message>
+        <message>
+            <source>Switch to Manual mode.</source>
+            <translation>เปลี่ยนเป็นโหมดปรับเองก่อน</translation>
+        </message>
+        <message>
+            <source>{scope} · {regions} regions · {pending} pending translations · {missing} missing boxes</source>
+            <translation>{scope} · {regions} กรอบ · รอแปล {pending} · ขาดข้อความบนภาพ {missing}</translation>
+        </message>
 </context>
     <context>
         <name>MoxzkUI</name>
@@ -3352,6 +3408,46 @@ It may have been moved, renamed, or deleted.
             <source>Retranslate</source>
             <translation>แปลใหม่</translation>
         </message>
+        <message>
+            <source>Text regions already exist.</source>
+            <translation>มีกรอบข้อความแล้ว</translation>
+        </message>
+        <message>
+            <source>All text regions already have source text.</source>
+            <translation>ทุกกรอบมีข้อความต้นฉบับแล้ว</translation>
+        </message>
+        <message>
+            <source>All source text is translated and displayed.</source>
+            <translation>แปลและแสดงข้อความครบแล้ว</translation>
+        </message>
+        <message>
+            <source>No source text to translate.</source>
+            <translation>ไม่มีข้อความต้นฉบับให้แปล</translation>
+        </message>
+        <message>
+            <source>Create text regions first, or use the current mask.</source>
+            <translation>สร้างกรอบข้อความก่อน หรือใช้มาสก์ที่มีอยู่</translation>
+        </message>
+        <message>
+            <source>Draw or generate a mask first.</source>
+            <translation>ระบายหรือสร้างมาสก์ก่อน</translation>
+        </message>
+        <message>
+            <source>No missing translation boxes to create.</source>
+            <translation>ไม่มีกรอบคำแปลที่ต้องสร้างเพิ่ม</translation>
+        </message>
+        <message>
+            <source>An operation is running.</source>
+            <translation>กำลังทำงานอยู่</translation>
+        </message>
+        <message>
+            <source>Open an image first.</source>
+            <translation>เปิดภาพก่อน</translation>
+        </message>
+        <message>
+            <source>Ready: {count}</source>
+            <translation>พร้อมทำงาน: {count} รายการ</translation>
+        </message>
     </context>
     <context>
         <name>TextBlockItem</name>
@@ -3689,6 +3785,26 @@ Translation: {provider}</source>
         <message>
             <source>Ollama returned text without a position. It may repeat existing text. No box can be highlighted; add it manually only if it is missing.</source>
             <translation>Ollama ส่งข้อความมาโดยไม่ระบุตำแหน่ง และอาจซ้ำกับข้อความที่มีอยู่ จึงไม่มีกรอบให้ไฮไลต์ โปรดเพิ่มเองเฉพาะเมื่อเป็นข้อความที่ตกหล่นจริง</translation>
+        </message>
+        <message>
+            <source>An operation is running.</source>
+            <translation>กำลังทำงานอยู่</translation>
+        </message>
+        <message>
+            <source>No accepted source text is waiting for translation.</source>
+            <translation>ไม่มีข้อความต้นฉบับที่ยอมรับแล้วรอแปล</translation>
+        </message>
+        <message>
+            <source>Translate pending source text: {count}</source>
+            <translation>แปลข้อความต้นฉบับที่รออยู่: {count} รายการ</translation>
+        </message>
+        <message>
+            <source>No translations were applied. Pending source text was kept.</source>
+            <translation>ยังไม่มีคำแปลที่นำมาใช้ได้ ข้อความที่รอแปลยังคงอยู่</translation>
+        </message>
+        <message>
+            <source>Review before accepting.</source>
+            <translation>ตรวจทานก่อนยอมรับ</translation>
         </message>
     </context>
     <context>

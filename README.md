@@ -35,6 +35,25 @@ source text first.
 หรือแก้ด้วยมือ รวมถึงคำแปลเดิมไว้ ใช้ได้ทั้งหน้าปัจจุบันและการเลือกหลายหน้า
 หากต้องการตรวจกรอบเดิมใหม่ ให้ล้างข้อความต้นฉบับของกรอบนั้นก่อน
 
+Manual **Translate** processes source that is missing a translation or has changed
+since its last translation. It preserves existing translations and text styles,
+and creates missing text objects. When a saved translation has no text object,
+Translate or **Render** restores it without an AI request. Use **Retranslate
+current page** to explicitly replace that page's translations; this also works
+on pages that only have source text. The toolbar status and disabled-action
+tooltips describe the current scope and remaining work.
+
+Projects also save Manual/Automatic mode, **Use existing text regions**, and the
+source associated with a completed translation. Accepted OCR changes stay pending
+through another review, page changes and Save/reopen. Matching OCR needs no second
+acceptance. Unaccepted suggestions remain temporary; reopening never starts AI work.
+
+**ภาษาไทย:** ปุ่ม **แปล** ในโหมดปรับเองจะทำเฉพาะข้อความที่ยังไม่มีคำแปลหรือเปลี่ยนต้นฉบับ
+และเติมข้อความบนภาพที่ขาด ถ้ามีคำแปลเซฟอยู่แล้วจะคืนข้อความโดยไม่เรียก AI ซ้ำ
+ใช้ **แปลใหม่หน้าปัจจุบัน** เมื่อต้องการแปลแทนของเดิมเฉพาะหน้านั้น รวมถึงหน้าที่ยังมีแต่ต้นฉบับ
+แถบสถานะและคำอธิบายปุ่มบอกขอบเขตและงานที่เหลือ โปรเจ็กต์จำโหมดและตัวเลือกใช้กรอบเดิม
+ข้อความ OCR ที่ยอมรับแล้วทำต่อได้หลังเซฟและเปิดใหม่ โดยไม่ต้องเริ่มทั้งเรื่องใหม่
+
 The main window uses Windows' native shadow and rounded corners on Windows 11. Maximized and snapped windows follow the system's square-edge behavior. Windows 10 keeps its native square corners. หน้าต่างหลักใช้เงาและมุมโค้งของ Windows 11 เมื่อขยายเต็มจอหรือจัดชิดขอบจอจะใช้ขอบตามระบบ ส่วน Windows 10 ใช้มุมเหลี่ยมตามปกติ
 
 Starting the app and opening a saved project restore a clean baseline; loading
@@ -102,7 +121,7 @@ Save and export commit the current typing group before capturing the page. Text 
 
 **ภาษาไทย:** Save และ Export ปิดกลุ่มการพิมพ์ที่ค้างก่อนเก็บหน้าล่าสุด Undo ของข้อความและประวัติภาพผูกกับหน้าต้นทาง การนำเข้า path เดิมซ้ำไม่ล้างงานเดิม ส่วนชื่อไฟล์เหมือนกันคนละโฟลเดอร์ยังแยกกัน การเอาหน้าออกจากโปรเจกต์ไม่ลบภาพต้นฉบับ และตรวจหน้าต้นทางก่อนใช้ผล OCR/แปล/Clean ที่กลับมาจากงานเบื้องหลัง การ Save โปรเจกต์ยังเก็บ snapshot ครบชุดใน `.mxpr`
 
-Import pages or an existing `.mxpr` project, select the processing options, and use Automatic mode to process pages. Use Manual mode to correct detection, OCR, cleaning, translation, or lettering. After correcting text regions, switch to Automatic and select **Use existing text regions** before **Translate All** to continue from those regions; pages without regions are detected automatically. Save the project to keep editable work; export images or chapters when ready.
+Import pages or an existing `.mxpr` project, select the processing options, and use Automatic mode to process pages. Use Manual mode to correct detection, OCR, cleaning, translation, or lettering on the current page. Manual Translate continues pending source without restarting the chapter. Choose **Retranslate current page** to replace only that page's translations. **Translate All** and **Retranslate entire story** are explicit chapter-wide operations. Save the project to keep editable work and its workflow preferences; export images or chapters when ready.
 
 Use **Export ZIP** to export the chapter's rendered pages in project order. Existing chapter grouping remains available when the inputs contain separate groups. Use **Save Currently Loaded Image** and select PNG, JPG, or WebP under **Save as type**. ZIP export offers the same three image formats in its type selector; the archive stays `.zip`, and every page inside uses the chosen format. When partitioning chapters, choose **Image format inside ZIP** in the partition dialog. PNG is the default. Both outputs include current text, Clean patches, and Repair artwork, with editor masks and selection markers excluded. ZIP is published only after writing succeeds; cancelling leaves the previous destination intact. CBZ, CB7, PDF, PSD, raw-text, translated-text, and separate cleaned-image exports have been removed. Supported import formats and editable `.mxpr` saves remain available.
 
@@ -110,7 +129,7 @@ Use **Export ZIP** to export the chapter's rendered pages in project order. Exis
 
 Drag supported page files from Windows Explorer into the page list to insert them between existing pages. A blue line shows the insertion point while dragging; drop above or below a page to choose its order. Dragging pages already in the list changes their order. Select pages in the list and press Delete to remove them from the project. When Windows OneOCR is selected, the recognized lines within a text region follow their positions on the image.
 
-To add missed text to an already translated page, draw its region in Manual mode, then use Recognize, Translate, Segment, Clean, and Render. Segment keeps existing text objects and prepares the newly added regions for cleaning.
+To add missed text to an already translated page, draw its region in Manual mode and use Recognize. If original lettering needs removal, use Segment and Clean before Translate, or preview Clean for the selected region. Translate fills pending source and creates its text object. Render is available when a usable translation has no text object. Segment keeps existing text objects; Clean applies the current mask.
 
 Use the right-side **Search** panel (or Ctrl+F) to find translated text across all images and replace one or all matches. The **Text layers** panel lists text objects under each image. Drag objects within an image to change their front-to-back order; click one to jump to it. Use **Add text** at the top of the **Tools** tab to place text manually near the center of the visible area of the current image. The new text can be moved and edited like other text objects. Layer order and manual text are saved in `.mxpr` projects. Layer dragging and manual text creation are available in regular page mode.
 

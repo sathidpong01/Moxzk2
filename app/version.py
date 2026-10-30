@@ -4,7 +4,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-VERSION = "2.2.1"
+VERSION = "2.2.2"
 REBRAND_COMMIT = "5d503136"
 
 

@@ -7,6 +7,12 @@ from moxzk import load_translation
 
 
 class ThaiQtTranslationTests(unittest.TestCase):
+    def test_manual_workflow_status_uses_thai(self):
+        load_translation(self.app, "ภาษาไทย")
+        self.assertEqual(QCoreApplication.translate("Moxzk", "Current page"), "หน้าปัจจุบัน")
+        self.assertEqual(QCoreApplication.translate("Moxzk", "Draw or generate a mask first."), "ระบายหรือสร้างมาสก์ก่อน")
+        self.assertEqual(QCoreApplication.translate("OCRReviewController", "Translate pending source text: {count}").format(count=2),
+                         "แปลข้อความต้นฉบับที่รออยู่: 2 รายการ")
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])

@@ -1,5 +1,6 @@
 from PySide6.QtGui import QUndoCommand
 from copy import deepcopy
+from modules.utils.document_state import capture_page_target, page_target_is_current
 
 
 class RetranslateBlocksCommand(QUndoCommand):
@@ -53,28 +54,33 @@ class RetranslatePageCommand(QUndoCommand):
         self.path = path
         self.before = before
         self.after = after
+        self.target = capture_page_target(main, path)
         self._first_redo = True
 
     @staticmethod
     def snapshot(state):
         return deepcopy((state.get("blk_list", []),
-                         state.get("viewer_state", {}).get("text_items_state", [])))
+                         state.get("viewer_state", {}).get("text_items_state", []),
+                         state.get("viewer_state", {}).get("rectangles", [])))
 
     def _apply(self, snapshot):
         main = self.main
         state = main.image_states.get(self.path)
-        if state is None or self.path not in main.image_files:
+        if state is None or not page_target_is_current(main, self.target):
             return
         page_index = main.image_files.index(self.path)
-        blocks, items = deepcopy(snapshot)
+        blocks, items, rectangles = deepcopy(snapshot)
         state["blk_list"] = blocks
         state.setdefault("viewer_state", {})["text_items_state"] = items
+        state["viewer_state"]["rectangles"] = rectangles
         if main.curr_img_idx == page_index:
             main.manual_workflow_ctrl._set_current_blocks_from_page_state(blocks)
             main.image_ctrl.on_render_state_ready(self.path)
             if not items:
                 main.image_viewer.clear_text_items()
                 main.text_ctrl.clear_text_edits()
+            state["viewer_state"]["rectangles"] = rectangles
+            main.image_viewer.load_state({"rectangles": rectangles})
         main.mark_project_dirty()
 
     def redo(self):
@@ -93,11 +99,12 @@ class RestoreTextItemCommand(QUndoCommand):
     def __init__(self, main, path, props):
         super().__init__(main.tr("Create missing translation box"))
         self.main, self.path, self.props = main, path, props
+        self.target = capture_page_target(main, path)
 
     def _apply(self, restore):
         main = self.main
         state = main.image_states.get(self.path)
-        if state is None or self.path not in main.image_files:
+        if state is None or not page_target_is_current(main, self.target):
             return
         page = main.image_files.index(self.path)
         items = state.setdefault("viewer_state", {}).setdefault("text_items_state", [])

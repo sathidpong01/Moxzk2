@@ -36,6 +36,7 @@ class TextBlock(object):
                  object_id: str = "",
                  story_generated_translation: str | None = None,
                  story_previous_translation: str | None = None,
+                 translation_input: str = "",
                  **kwargs) -> None:
         
         self.xyxy = text_bbox
@@ -67,6 +68,7 @@ class TextBlock(object):
         self.object_id = object_id
         self.story_generated_translation = story_generated_translation
         self.story_previous_translation = story_previous_translation
+        self.translation_input = translation_input
 
     @property
     def xywh(self):
@@ -121,6 +123,8 @@ class TextBlock(object):
         new_block.layout_overflow = getattr(self, "layout_overflow", False)
         new_block.object_id = getattr(self, "object_id", "")
         new_block.direction = self.direction
+        for name in ("translation_input", "story_generated_translation", "story_previous_translation"):
+            setattr(new_block, name, getattr(self, name, "" if name == "translation_input" else None))
         
         return new_block
 

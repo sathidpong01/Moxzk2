@@ -278,6 +278,7 @@ def _snapshot_project_state(moxzk):
     values["in_memory_history"] = {path: [None] * len(history)
                                    for path, history in moxzk.in_memory_history.items()}
     values["settings"] = moxzk.settings_page.get_llm_settings()
+    values["workflow_settings"] = getattr(moxzk, "workflow_settings", {})
     values["batch_report"] = getattr(getattr(moxzk, "batch_report_ctrl", None), "_latest_batch_report", None)
     # Reuse the save codec: Qt painter paths cannot be copied with deepcopy.
     values = msgpack.unpackb(msgpack.packb(values, default=ProjectEncoder().encode, use_bin_type=True),
@@ -491,6 +492,7 @@ def _save_state_to_proj_file_v2(moxzk: "Moxzk", file_name: str) -> None:
                 raise ValueError("Project image or patch references a missing blob")
 
             manifest = {
+                "workflow": getattr(moxzk, "workflow_settings", {}),
                 "current_image_index": moxzk.curr_img_idx,
                 "original_image_files": moxzk.image_files,
                 "current_history_index": moxzk.current_history_index,
@@ -736,6 +738,8 @@ def _materialize_from_manifest_and_pages(
     }
 
     moxzk._loaded_story_continuity = manifest.get("llm_story_continuity", {}) or {}
+    workflow = manifest.get("workflow", {})
+    moxzk.workflow_settings = workflow if isinstance(workflow, dict) else {}
     moxzk._loaded_project_glossary = manifest.get("project_glossary", "")
     moxzk._loaded_project_memory = manifest.get("project_memory", "")
     moxzk._loaded_auto_story_memory_enabled = bool(manifest.get("auto_story_memory_enabled", False))

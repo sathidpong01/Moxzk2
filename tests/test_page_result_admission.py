@@ -68,6 +68,7 @@ def test_single_translation_uses_copy_and_rejects_later_manual_edit():
     main.text_ctrl = NS(_commit_pending_text_command=Mock())
     main.retranslate_page_button = Mock()
     main.pipeline.model_operation = nullcontext
+    main.render_settings = lambda: None
     main.pipeline.get_selected_block = lambda: main.blk_list[0]
 
     def translate(request, *args):
