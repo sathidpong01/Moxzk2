@@ -1,7 +1,7 @@
 import hashlib
 import logging
 
-from modules.utils.translator_utils import has_translatable_content
+from modules.utils.translator_utils import has_translatable_content, is_renderable_translation
 
 logger = logging.getLogger(__name__)
 
@@ -319,14 +319,17 @@ class CacheManager:
                 current_source_text = getattr(block, 'text', '') or ''
                 
                 if cached_source_text == current_source_text:
-                    return result.get('translation', '')
+                    translation = result.get('translation', '')
+                    if has_translatable_content(current_source_text) and not is_renderable_translation(translation):
+                        return None
+                    return translation
                 else:
                     # Source text has changed, cache is invalid for this block
                     logger.debug(f"Cache invalid: source text changed from '{cached_source_text}' to '{current_source_text}'")
                     return None  # Indicate cache is invalid, needs reprocessing
             else:
                 # Block was processed but had no content (empty result)
-                return ''
+                return None if has_translatable_content(getattr(block, 'text', '')) else ''
         else:
             # Block not found in cache at all
             # Debug logging to help identify cache issues (only log when not found)

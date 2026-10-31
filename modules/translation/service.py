@@ -6,7 +6,7 @@ from copy import deepcopy
 from typing import Any, Callable
 
 from modules.utils.textblock import TextBlock
-from modules.utils.translator_utils import set_upper_case, has_translatable_content
+from modules.utils.translator_utils import set_upper_case, has_translatable_content, is_renderable_translation
 from modules.utils.workflow_state import needs_translation, translation_input
 from modules.translation.config import TranslationConfig, TranslationRequest, TranslationResult
 from modules.translation.factory import TranslationFactory
@@ -69,6 +69,10 @@ class TranslationService:
                 return TranslationResult(blocks=request.blocks, success=True, from_cache=True)
 
         def record_inputs(blocks):
+            if any(has_translatable_content(block.text) and not is_renderable_translation(block.translation)
+                   for block in blocks):
+                raise RuntimeError("The translator returned no usable translation for one or more text regions. "
+                                   "Try again or choose another model.")
             for block in blocks:
                 if block.translation:
                     block.translation_input = translation_input(block, config.target_lang)
@@ -131,11 +135,10 @@ class TranslationService:
                 else:
                     engine.translate([target_blk])
 
-                if cache_key:
-                    self.cache_manager.update_translation_cache_for_block(cache_key, target_blk)
-
                 set_upper_case([target_blk], config.uppercase)
                 record_inputs([target_blk])
+                if cache_key:
+                    self.cache_manager.update_translation_cache_for_block(cache_key, target_blk)
                 return TranslationResult(blocks=request.blocks, success=True, from_cache=False)
 
         # Full page mode
@@ -170,11 +173,10 @@ class TranslationService:
         for block in empty:
             block.translation = ""
 
-        if cache_key:
-            self.cache_manager._cache_translation_results(cache_key, candidates)
-
         set_upper_case(candidates, config.uppercase)
         record_inputs(selected)
+        if cache_key:
+            self.cache_manager._cache_translation_results(cache_key, candidates)
         return TranslationResult(blocks=request.blocks, success=True, from_cache=False)
 
     def suggest_translations(self, request, config, cancel_token=None, *, previous_translations=()):

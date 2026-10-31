@@ -42,6 +42,9 @@ Translate or **Render** restores it without an AI request. Use **Retranslate
 current page** to explicitly replace that page's translations; this also works
 on pages that only have source text. The toolbar status and disabled-action
 tooltips describe the current scope and remaining work.
+Translate, including the rectangle's right-click command, retries cached empty
+or punctuation-only results. If the provider still returns no usable text for
+dialogue, the app reports an error and leaves the region pending for retry.
 
 Projects also save Manual/Automatic mode, **Use existing text regions**, and the
 source associated with a completed translation. Accepted OCR changes stay pending
@@ -53,6 +56,8 @@ acceptance. Unaccepted suggestions remain temporary; reopening never starts AI w
 ใช้ **แปลใหม่หน้าปัจจุบัน** เมื่อต้องการแปลแทนของเดิมเฉพาะหน้านั้น รวมถึงหน้าที่ยังมีแต่ต้นฉบับ
 แถบสถานะและคำอธิบายปุ่มบอกขอบเขตและงานที่เหลือ โปรเจ็กต์จำโหมดและตัวเลือกใช้กรอบเดิม
 ข้อความ OCR ที่ยอมรับแล้วทำต่อได้หลังเซฟและเปิดใหม่ โดยไม่ต้องเริ่มทั้งเรื่องใหม่
+ผลแปลว่างหรือมีแค่เครื่องหมาย เช่น `...` จะไม่ถือว่าแปลสำเร็จ ปุ่มแปลและเมนูคลิกขวา
+จะไม่ใช้แคชนั้นซ้ำ ถ้าโมเดลยังไม่ส่งคำแปลที่ใช้ได้ โปรแกรมจะแจ้งข้อผิดพลาดให้ลองใหม่หรือเปลี่ยนโมเดล
 
 The main window uses Windows' native shadow and rounded corners on Windows 11. Maximized and snapped windows follow the system's square-edge behavior. Windows 10 keeps its native square corners. หน้าต่างหลักใช้เงาและมุมโค้งของ Windows 11 เมื่อขยายเต็มจอหรือจัดชิดขอบจอจะใช้ขอบตามระบบ ส่วน Windows 10 ใช้มุมเหลี่ยมตามปกติ
 

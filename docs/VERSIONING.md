@@ -29,7 +29,8 @@ retrospective Moxzk identities, not previously published release names.
 | Manual/OCR fix | 2.1.1 | Repair manual detection/OCR and collapse font presets |
 | Provider/UI release | 2.2.0 | Consolidated provider settings, cloud request compatibility and desktop UI |
 | Save/OCR release | 2.2.1 | Recover empty OCR readings, synchronize review state and protect Save/close |
-| This release | 2.2.2 | Resume manual translation, restore missing text objects and persist project workflow |
+| Manual workflow release | 2.2.2 | Resume manual translation, restore missing text objects and persist project workflow |
+| This release | 2.2.3 | Retry unusable translation cache entries and report unusable provider output |
 
 Build number counts first-parent commits from `5d503136`, inclusive:
 

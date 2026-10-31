@@ -12,6 +12,45 @@ from pipeline.cache_manager import CacheManager
 
 
 @pytest.mark.parametrize('single_block', [False, True])
+@pytest.mark.parametrize('cached', ['', '...', None])
+def test_unusable_cached_output_retries_provider(single_block, cached):
+    block = TextBlock([0, 0, 10, 10], text='Hello')
+    service = TranslationService()
+    image = np.zeros((20, 20, 3), np.uint8)
+    config = TranslationConfig(translator_key='Ollama', target_lang='Thai')
+    cache = service.cache_manager
+    key = cache._get_translation_cache_key(image, config.source_lang, config.target_lang,
+        config.translator_key, '', '', config.image_input_enabled)
+    cache.translation_cache[key] = {cache._get_block_id(block):
+        {'source_text': block.text, 'translation': cached} if cached is not None else {}}
+    calls = []
+    def translate(blocks, *args):
+        calls.append(len(blocks))
+        blocks[0].translation = 'สวัสดี'
+    engine = SimpleNamespace(is_llm_engine=True, translate=translate)
+    result = service.translate_blocks(TranslationRequest([block], image,
+        single_block_index=0 if single_block else None, only_pending=True), config, engine=engine)
+    assert result.success and not result.from_cache
+    assert calls == [1]
+    assert block.translation == 'สวัสดี'
+
+
+@pytest.mark.parametrize('single_block', [False, True])
+@pytest.mark.parametrize('output', ['', '...', '!?'])
+def test_unusable_provider_output_reports_failure_without_caching(single_block, output):
+    block = TextBlock([0, 0, 10, 10], text='Hello')
+    service = TranslationService()
+    engine = SimpleNamespace(is_llm_engine=True,
+        translate=lambda blocks, *args: setattr(blocks[0], 'translation', output))
+    request = TranslationRequest([block], np.zeros((20, 20, 3), np.uint8),
+        single_block_index=0 if single_block else None, only_pending=True)
+    with pytest.raises(RuntimeError, match='no usable translation'):
+        service.translate_blocks(request, TranslationConfig(translator_key='Ollama'), engine=engine)
+    assert not service.cache_manager.translation_cache
+    assert not block.translation_input
+
+
+@pytest.mark.parametrize('single_block', [False, True])
 def test_fresh_cached_ai_translation_is_reviewable_and_later_manual_edit_is_not(single_block):
     calls = []
 

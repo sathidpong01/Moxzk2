@@ -87,9 +87,84 @@ def test_manual_translation_creates_missing_visible_text(page, monkeypatch):
     assert page.image_viewer.text_items, "Translation succeeded but no text object was created"
 
 
+@pytest.mark.parametrize("cached_translation", [None, "...", ""])
+def test_rectangle_context_translate_creates_missing_layer(page, monkeypatch, cached_translation):
+    from app.ui.canvas.rectangle import MoveableRectItem
+    from app.ui.dayu_widgets.menu import MMenu
+    calls = []
+    monkeypatch.setattr(manual_module, "validate_translator", lambda *a: True)
+    monkeypatch.setattr(page.pipeline.translation_handler.service, "build_continuity_context", lambda **kw: "")
+    class Engine:
+        def translate(self, blocks, *args):
+            calls.extend(block.text for block in blocks)
+            blocks[0].translation = "translated"
+    service = page.pipeline.translation_handler.service
+    translate = service.translate_blocks
+    monkeypatch.setattr(service, "translate_blocks", lambda *a, **kw: translate(*a, **kw, engine=Engine()))
+    if cached_translation is not None:
+        cache = service.cache_manager
+        monkeypatch.setattr(cache, "_get_translation_cache_key", lambda **kw: "test-cache")
+        cache.translation_cache["test-cache"] = {cache._get_block_id(page.blk_list[0]): {
+            "source_text": page.blk_list[0].text, "translation": cached_translation}}
+    rect = MoveableRectItem(QtCore.QRectF(10, 10, 50, 50))
+    page.image_viewer._scene.addItem(rect)
+    page.image_viewer.rectangles.append(rect)
+    page.rect_item_ctrl.connect_rect_item_signals(rect)
+    page.loading.hide()
+    event = QtWidgets.QGraphicsSceneContextMenuEvent()
+    event.setScenePos(QtCore.QPointF(30, 30))
+    def choose(menu, *args):
+        action = menu.actions()[1]
+        assert action.isEnabled(), action.toolTip()
+        action.trigger()
+    monkeypatch.setattr(MMenu, "exec_", choose)
+    rect.contextMenuEvent(event)
+    assert calls == ["same source"], page.workflow_status.text()
+    assert len(page.image_viewer.text_items) == 1
+
+
 def test_current_page_action_accepts_saved_source_without_prior_translation(page):
     page.refresh_retranslate_page_button()
     assert page.retranslate_current_page_action.isEnabled(), "Current-page action disabled despite saved source text"
+
+
+def test_unusable_translation_shows_error_and_can_be_retried(page, monkeypatch):
+    from app.ui.messages import Messages
+    monkeypatch.setattr(manual_module, "validate_translator", lambda *a: True)
+    service = page.pipeline.translation_handler.service
+    monkeypatch.setattr(service, "build_continuity_context", lambda **kw: "")
+    output = ["..."]
+    class Engine:
+        def translate(self, blocks, *args):
+            blocks[0].translation = output[0]
+    translate = service.translate_blocks
+    monkeypatch.setattr(service, "translate_blocks", lambda *a, **kw: translate(*a, **kw, engine=Engine()))
+    errors = []
+    monkeypatch.setattr(Messages, "show_error_with_copy", lambda parent, title, text, detail: errors.append(text))
+    def run(work, done=None, failed=None, finished=None):
+        try:
+            result = work()
+            if done:
+                done(result)
+        except Exception as exc:
+            failed((type(exc), exc, ""))
+        finally:
+            if finished:
+                finished()
+    monkeypatch.setattr(page, "run_threaded", run)
+    rect = page.image_viewer.add_rectangle(QtCore.QRectF(0, 0, 50, 50), QtCore.QPointF(10, 10))
+    page.rect_item_ctrl.connect_rect_item_signals(rect)
+    page.image_viewer.select_rectangle(rect)
+    page.loading.hide()
+    page.translate_image(True)
+    assert len(errors) == 1 and "no usable translation" in errors[0]
+    assert not page.image_viewer.text_items
+    assert not page.blk_list[0].translation
+    assert page.loading.isHidden()
+    output[0] = "คำแปลที่ใช้ได้"
+    page.translate_image(True)
+    assert len(errors) == 1
+    assert len(page.image_viewer.text_items) == 1
 
 
 def test_manual_buttons_reflect_absent_source(page):
