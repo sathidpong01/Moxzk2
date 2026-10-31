@@ -379,7 +379,7 @@ class ManualWorkflowController:
         page_paths: Sequence[str] | None = None,
         *, suggest_alternatives: bool = False,
     ) -> None:
-        if self.main.loading.isVisible() or getattr(self.main, "_retranslation_active", False) is True:
+        if not self.main.loading.isHidden() or getattr(self.main, "_retranslation_active", False) is True:
             return
         self.main.text_ctrl._commit_pending_text_command()
         selected_paths = list(page_paths) if page_paths is not None else self._selected_page_paths()

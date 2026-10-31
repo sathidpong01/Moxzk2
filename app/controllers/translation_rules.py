@@ -21,12 +21,12 @@ class TranslationRuleController(QtCore.QObject):
 
     def refresh(self):
         self.panel.remember_correction.setEnabled(
-            not self._busy and not self.main.loading.isVisible()
+            not self._busy and self.main.loading.isHidden()
             and not getattr(self.main, "_batch_active", False)
             and self.main.text_ctrl.selected_correction() is not None)
 
     def remember(self):
-        if self._busy or self.main.loading.isVisible() or getattr(self.main, "_batch_active", False):
+        if self._busy or not self.main.loading.isHidden() or getattr(self.main, "_batch_active", False):
             return
         self.main.text_ctrl._commit_pending_text_command()
         correction = self.main.text_ctrl.selected_correction()

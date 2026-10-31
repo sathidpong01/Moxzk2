@@ -177,7 +177,7 @@ class RetranslationFlowTests(unittest.TestCase):
                                 window.curr_img_idx = 1
                                 window.blk_list = [b.deep_copy() for b in window.image_states["page2"]["blk_list"]]
                             engine.release.set()
-                        self.wait_for(lambda: not window._retranslation_active and not window.loading.isVisible())
+                        self.wait_for(lambda: not window._retranslation_active and window.loading.isHidden())
                         self.wait_for(lambda: not window.task_runner_ctrl.is_processing_queue)
                     if mode == "failure":
                         self.assertEqual(window.progress_bar.value(), 40)

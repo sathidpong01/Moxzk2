@@ -1,0 +1,43 @@
+from pathlib import Path
+from PySide6 import QtCore, QtTest
+from controller import Moxzk
+from modules.utils.workflow_state import needs_translation
+from app.controllers import manual_workflow
+from app.projects.project_state import close_state_store
+from test_manual_workflow_resume import page
+
+def test_latest_top(page, monkeypatch):
+    source = str(Path(__file__).parents[1] / 'release/validation/context-2026-10-31/owner-live-copy.mxpr')
+    page.project_ctrl.thread_load_project(source)
+    path = page.image_files[page.curr_img_idx]
+    page.image_ctrl.display_image_from_loaded(page.image_ctrl.load_image(path), page.curr_img_idx, switch_page=False)
+    page.settings_page.ui.llms_page.auto_story_memory_enabled.setChecked(False)
+    page.manual_radio.setChecked(True)
+    page.loading.hide()
+    monkeypatch.setattr(page, 'get_selected_page_paths', lambda: [path])
+    monkeypatch.setattr(manual_workflow, 'validate_translator', lambda *a: True)
+    monkeypatch.setattr(page, 'run_threaded', Moxzk.run_threaded.__get__(page))
+    calls, errors = [], []
+    class Engine:
+        def translate(self, blocks, *args):
+            calls.append(len(blocks))
+            for block in blocks:
+                block.translation = 'คำแปลทดสอบ'
+    service = page.pipeline.translation_handler.service
+    translate = service.translate_blocks
+    monkeypatch.setattr(service, 'translate_blocks', lambda *a, **kw: translate(*a, **kw, engine=Engine()))
+    monkeypatch.setattr(page, 'default_error_handler', errors.append)
+    page.refresh_workflow_actions()
+    button = page.hbutton_group.get_button_group().buttons()[2]
+    print('before', len(page.blk_list), len(page.image_viewer.text_items), sum(needs_translation(b, 'Thai') for b in page.blk_list))
+    assert button.isEnabled(), button.toolTip()
+    QtTest.QTest.mouseClick(button, QtCore.Qt.LeftButton)
+    for _ in range(100):
+        QtTest.QTest.qWait(30)
+        if page.loading.isHidden() and calls:
+            break
+    print('after', len(page.image_viewer.text_items), calls, [e[0].__name__ for e in errors], 'busy', not page.loading.isHidden())
+    assert calls == [1]
+    assert not errors
+    assert len(page.image_viewer.text_items) == 7
+    close_state_store(source)

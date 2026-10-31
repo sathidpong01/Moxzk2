@@ -30,7 +30,8 @@ retrospective Moxzk identities, not previously published release names.
 | Provider/UI release | 2.2.0 | Consolidated provider settings, cloud request compatibility and desktop UI |
 | Save/OCR release | 2.2.1 | Recover empty OCR readings, synchronize review state and protect Save/close |
 | Manual workflow release | 2.2.2 | Resume manual translation, restore missing text objects and persist project workflow |
-| This release | 2.2.3 | Retry unusable translation cache entries and report unusable provider output |
+| Cache retry release | 2.2.3 | Retry unusable translation cache entries and report unusable provider output |
+| This release | 2.2.4 | Match translation busy guards to toolbar readiness for explicitly hidden loading widgets |
 
 Build number counts first-parent commits from `5d503136`, inclusive:
 

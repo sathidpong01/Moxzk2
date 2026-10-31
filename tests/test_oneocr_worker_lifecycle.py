@@ -70,7 +70,8 @@ def test_failure_stops_child_and_next_request_restarts(engine, action, error):
     with pytest.raises(error):
         recognize(engine, 62)
     assert worker.poll() is not None
-    assert all(not child.is_running() for child in children)
+    _, alive = psutil.wait_procs(children, timeout=2)
+    assert not alive
     command.unlink()
     engine.timeout = 10
     assert recognize(engine, 93) == "93"
@@ -92,7 +93,8 @@ def test_cancel_discards_inflight_result_and_can_retry(engine):
         with pytest.raises(InterruptedError):
             job.result(timeout=5)
     assert worker.poll() is not None
-    assert all(not child.is_running() for child in children)
+    _, alive = psutil.wait_procs(children, timeout=2)
+    assert not alive
     (engine.runtime_dir / "command").unlink()
     assert recognize(engine, 93) == "93"
 
@@ -150,7 +152,8 @@ def test_close_reaps_idle_worker_and_rejects_new_work(engine):
     engine.close()
     engine.close()
     assert worker.poll() is not None
-    assert all(not child.is_running() for child in children)
+    _, alive = psutil.wait_procs(children, timeout=2)
+    assert not alive
     assert engine._worker is None
     with pytest.raises(RuntimeError, match="closed"):
         recognize(engine, 62)

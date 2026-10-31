@@ -45,6 +45,8 @@ tooltips describe the current scope and remaining work.
 Translate, including the rectangle's right-click command, retries cached empty
 or punctuation-only results. If the provider still returns no usable text for
 dialogue, the app reports an error and leaves the region pending for retry.
+Manual translation and its readiness checks use the loading widget's explicit
+hidden state, so a toolbar visibility report cannot silently block an idle page.
 
 Projects also save Manual/Automatic mode, **Use existing text regions**, and the
 source associated with a completed translation. Accepted OCR changes stay pending

@@ -543,7 +543,7 @@ class Moxzk(MoxzkUI):
         self.mark_project_dirty()
 
     def review_previous_translations(self):
-        if self.loading.isVisible() or self._batch_active or self.task_runner_ctrl.is_processing_queue:
+        if not self.loading.isHidden() or self._batch_active or self.task_runner_ctrl.is_processing_queue:
             return
         if not self.settings_page.get_llm_settings().get("auto_story_memory_enabled", False):
             self.context_panel.story_memory_status.setText(self.tr("Enable automatic story memory before reviewing translations."))
@@ -568,7 +568,7 @@ class Moxzk(MoxzkUI):
             self.context_panel.story_memory_status.setText(self.tr("No project pages to summarize."))
             return
         if (
-            self.loading.isVisible()
+            not self.loading.isHidden()
             or self._batch_active
             or getattr(self.task_runner_ctrl, "is_processing_queue", False)
         ):
@@ -1104,7 +1104,7 @@ class Moxzk(MoxzkUI):
             blocks = self.blk_list
 
         has_source = any(has_translatable_content(getattr(block, "text", "")) for block in blocks)
-        busy = bool(self.loading.isVisible() or self._batch_active)
+        busy = bool(not self.loading.isHidden() or self._batch_active)
         has_story_text = any(
             has_translatable_content(getattr(block, "text", ""))
             for path in self.image_files

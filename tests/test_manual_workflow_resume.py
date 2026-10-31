@@ -167,6 +167,47 @@ def test_unusable_translation_shows_error_and_can_be_retried(page, monkeypatch):
     assert len(page.image_viewer.text_items) == 1
 
 
+@pytest.mark.parametrize('reported_visible', [False, True])
+def test_toolbar_translate_runs_real_worker_and_creates_layer(page, monkeypatch, reported_visible):
+    monkeypatch.setattr(manual_module, "validate_translator", lambda *a: True)
+    service = page.pipeline.translation_handler.service
+    monkeypatch.setattr(service, "build_continuity_context", lambda **kw: "")
+    calls = []
+    class Engine:
+        def translate(self, blocks, *args):
+            calls.append(len(blocks))
+            blocks[0].translation = "คำแปลทดสอบ"
+    translate = service.translate_blocks
+    monkeypatch.setattr(service, "translate_blocks", lambda *a, **kw: translate(*a, **kw, engine=Engine()))
+    monkeypatch.setattr(page, "run_threaded", Moxzk.run_threaded.__get__(page))
+    page.manual_radio.setChecked(True)
+    page.loading.hide()
+    # The installed toolbar reported visible=True while explicitly hidden.
+    monkeypatch.setattr(page.loading, 'isVisible', lambda: reported_visible)
+    page.refresh_workflow_actions()
+    button = page.hbutton_group.get_button_group().buttons()[2]
+    assert button.isEnabled(), button.toolTip()
+    QtTest.QTest.mouseClick(button, QtCore.Qt.LeftButton)
+    for _ in range(100):
+        QtTest.QTest.qWait(20)
+        if page.image_viewer.text_items:
+            break
+    assert calls == [1]
+    assert len(page.image_viewer.text_items) == 1
+    assert page.loading.isHidden()
+
+
+def test_explicitly_shown_loading_blocks_a_second_translation(page, monkeypatch):
+    page.manual_radio.setChecked(True)
+    page.loading.show()
+    monkeypatch.setattr(page.loading, 'isVisible', lambda: False)
+    monkeypatch.setattr(manual_module, 'validate_translator', lambda *a: True)
+    monkeypatch.setattr(page, 'run_threaded', lambda *a, **kw: pytest.fail('A second translation was queued'))
+    page.refresh_workflow_actions()
+    assert not page.hbutton_group.get_button_group().buttons()[2].isEnabled()
+    page.manual_workflow_ctrl.translate_image(current_page_only=True)
+
+
 def test_manual_buttons_reflect_absent_source(page):
     page.blk_list = []
     page.enable_hbutton_group()

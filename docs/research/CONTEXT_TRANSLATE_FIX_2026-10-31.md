@@ -1,5 +1,10 @@
 # Rectangle Translate follow-up — 31 October 2026
 
+The later [installed-toolbar investigation](HIDDEN_LOADING_TRANSLATE_FIX_2026-10-31.md)
+identifies the immediate pre-provider guard that still blocked the owner's
+session after this cache fix. The cache and output-validation repairs below
+remain valid but are not the complete explanation of the installed no-op.
+
 The owner reported that 2.2.2 still left one source bubble untranslated on
 `21.webp`: seven regions, one pending translation, and six text objects.
 
@@ -68,3 +73,20 @@ only punctuation and finish without a visible error.
 These observations reproduce the reported symptom and close the demonstrated
 cache/provider-output paths. They do not inspect the installed application's
 in-memory cache or establish what its last Gemini response contained.
+
+## CI follow-up
+
+The first release CI run passed all new translation tests but failed one existing
+OneOCR timeout test: an interpreter child still appeared running immediately
+after the launcher exited. The full OneOCR lifecycle group passed locally
+(20 tests, 6.41s), as did the exact timeout case (1.34s). Windows process
+termination is asynchronous; waiting for the launcher alone does not guarantee
+that its children have finished exiting at the instant the test checks them.
+See Microsoft's [TerminateProcess contract](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-terminateprocess).
+
+The three lifecycle assertions now wait for the already-captured children with
+`psutil.wait_procs(children, timeout=2)` before asserting none remain. No sleep,
+additional process killing, suppressed failure, or application behavior change
+was added. A real surviving child still fails the tests after the bounded wait.
+The installer is rebuilt from the follow-up commit so its Git build number
+matches the source tested by CI.

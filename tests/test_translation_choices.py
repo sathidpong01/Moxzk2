@@ -158,7 +158,7 @@ def test_choice_publication_and_undo(mode):
     main.image_data = {'page': np.zeros((24, 24, 3), np.uint8)}
     main.image_ctrl, main.text_ctrl = Mock(), Mock()
     main.loading = Mock()
-    main.loading.isVisible.return_value = False
+    main.loading.isHidden.return_value = True
     main.retranslate_page_button = Mock()
     main.t_combo = NS(currentText=lambda: 'English')
     main.lang_mapping = {}

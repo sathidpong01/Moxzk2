@@ -22,7 +22,7 @@ class RetranslationTests(unittest.TestCase):
         mapped = rect.mapRectToScene.return_value
         main = MagicMock()
         main.tr.side_effect = lambda text: text
-        main.loading.isVisible.return_value = False
+        main.loading.isHidden.return_value = True
         main.image_files = ["page"]
         main.curr_img_idx = 0
         main._project_generation = 0
@@ -59,7 +59,7 @@ class RetranslationTests(unittest.TestCase):
             image_files=["page.png"],
             image_states={"page.png": {"blk_list": []}},
             blk_list=[SimpleNamespace(translation="stale previous page")],
-            loading=SimpleNamespace(isVisible=lambda: False),
+            loading=SimpleNamespace(isHidden=lambda: True),
             _batch_active=False,
             retranslate_page_button=button,
             retranslate_current_page_action=MagicMock(),
@@ -82,7 +82,7 @@ class RetranslationTests(unittest.TestCase):
         owner = SimpleNamespace(
             curr_img_idx=0, image_files=["blank", "text"], blk_list=[],
             image_states={"blank": {"blk_list": []}, "text": {"blk_list": [SimpleNamespace(text="Hello")]}},
-            loading=SimpleNamespace(isVisible=lambda: False), _batch_active=False,
+            loading=SimpleNamespace(isHidden=lambda: True), _batch_active=False,
             retranslate_page_button=MagicMock(), retranslate_current_page_action=MagicMock(),
             retranslate_all_pages_action=MagicMock(), manual_workflow_ctrl=MagicMock(),
         )
@@ -98,7 +98,7 @@ class RetranslationTests(unittest.TestCase):
             with self.subTest(fail_second=fail_second):
                 main = MagicMock()
                 main.tr.side_effect = lambda text: text
-                main.loading.isVisible.return_value = False
+                main.loading.isHidden.return_value = True
                 main.current_worker = None
                 main.image_files = ["first", "second", "blank"]
                 main.curr_img_idx = 2

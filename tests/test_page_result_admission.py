@@ -61,7 +61,7 @@ def test_single_translation_uses_copy_and_rejects_later_manual_edit():
     main = host()
     main.blk_list[0].text = 'Source'
     main.get_selected_page_paths = lambda: ['A']
-    main.loading.isVisible.return_value = False
+    main.loading.isHidden.return_value = True
     main.t_combo = NS(currentText=lambda: 'Thai')
     main.curr_tblock = main.blk_list[0]
     main.image_viewer = NS(get_image_array=lambda **kwargs: main.image_data['A'], selected_rect=None)
