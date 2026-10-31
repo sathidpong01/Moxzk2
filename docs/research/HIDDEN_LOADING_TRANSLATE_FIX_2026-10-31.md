@@ -81,3 +81,8 @@ The final build must use the same commit as the fresh release CI run.
 The focused final checks passed **95 tests and 29 subtests in 60.62s**, covering
 Manual resume and toolbar clicks, explicit retranslation, page-result admission,
 translation choices/rules, OneOCR process cleanup and version identity.
+The subsequent local full run passed **674 tests and 81 subtests** and exposed
+one remaining test double in `test_story_memory_rebuild.py` that still exposed
+only `isVisible`. That double now implements the `isHidden` contract used by the
+application. This follow-up changes tests/documentation only; the real-app fix
+and release number remain 2.2.4, with a new Git build identity.

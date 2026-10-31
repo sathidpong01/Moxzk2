@@ -73,8 +73,8 @@ class StoryMemoryRebuildTests(unittest.TestCase):
         class Loading:
             visible = False
 
-            def isVisible(self):
-                return self.visible
+            def isHidden(self):
+                return not self.visible
 
             def setVisible(self, value):
                 self.visible = value
