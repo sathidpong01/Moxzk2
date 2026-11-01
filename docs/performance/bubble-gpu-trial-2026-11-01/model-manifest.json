@@ -1,0 +1,79 @@
+[
+  {
+    "key": "current",
+    "variant": "cpu",
+    "path": "C:\\Users\\ZAYHIII\\AppData\\Local\\Moxzk\\models\\detection\\detector-v4-s_int8.onnx",
+    "sha256": "5fe9e4f576e49d4e7e8b0e029d6d3cdc252abd4694113e1cae120e62c931ea79",
+    "bytes": 11120765
+  },
+  {
+    "key": "current",
+    "variant": "cuda-int8",
+    "path": "C:\\Users\\ZAYHIII\\AppData\\Local\\Moxzk\\models\\detection\\detector-v4-s_int8.onnx",
+    "sha256": "5fe9e4f576e49d4e7e8b0e029d6d3cdc252abd4694113e1cae120e62c931ea79",
+    "bytes": 11120765
+  },
+  {
+    "key": "x",
+    "variant": "cpu",
+    "path": "D:\\Project\\Moxzk V2\\build\\bubble-model-trial-2026-11-01\\tori29umai-model.onnx",
+    "sha256": "5a5c27646a2ae2e9c85671a1db30504debc9b0b816dc585235435c5e86c2c2b9",
+    "bytes": 250159393
+  },
+  {
+    "key": "x",
+    "variant": "cuda-fp32",
+    "path": "D:\\Project\\Moxzk V2\\build\\bubble-model-trial-2026-11-01\\tori29umai-model.onnx",
+    "sha256": "5a5c27646a2ae2e9c85671a1db30504debc9b0b816dc585235435c5e86c2c2b9",
+    "bytes": 250159393
+  },
+  {
+    "key": "x",
+    "variant": "cuda-fp16",
+    "path": "D:\\Project\\Moxzk V2\\build\\bubble-gpu-trial-2026-11-01\\x-mixed-fp16.onnx",
+    "sha256": "0f455cc257bb027813f50b57f39910633d4aa7c43a7066abf3dff0fa2b3f9210",
+    "bytes": 125683389
+  },
+  {
+    "key": "og",
+    "variant": "cpu",
+    "path": "D:\\Project\\Moxzk V2\\build\\bubble-model-trial-2026-11-01\\ogkalu-comic-speech-bubble-detector.onnx",
+    "sha256": "cb203944c5d5fc038ad5c9479bacfd1bf0e119ab1536bce0503e6ae84a7fa9f2",
+    "bytes": 103854523
+  },
+  {
+    "key": "og",
+    "variant": "cuda-fp32",
+    "path": "D:\\Project\\Moxzk V2\\build\\bubble-model-trial-2026-11-01\\ogkalu-comic-speech-bubble-detector.onnx",
+    "sha256": "cb203944c5d5fc038ad5c9479bacfd1bf0e119ab1536bce0503e6ae84a7fa9f2",
+    "bytes": 103854523
+  },
+  {
+    "key": "og",
+    "variant": "cuda-fp16",
+    "path": "D:\\Project\\Moxzk V2\\build\\bubble-gpu-trial-2026-11-01\\og-fp16.onnx",
+    "sha256": "a6e153ec84d587844defae34ceb947dd894bb7da7fac69ce57ac3379c05f77aa",
+    "bytes": 51979257
+  },
+  {
+    "key": "kit",
+    "variant": "cpu",
+    "path": "D:\\Project\\Moxzk V2\\build\\bubble-model-trial-2026-11-01\\kitsumed-model_dynamic.onnx",
+    "sha256": "36c26bdefe150226acd9669772e9ff5a011fa0dd4622469b49d3d5e359f3251c",
+    "bytes": 108982949
+  },
+  {
+    "key": "kit",
+    "variant": "cuda-fp32",
+    "path": "D:\\Project\\Moxzk V2\\build\\bubble-model-trial-2026-11-01\\kitsumed-model_dynamic.onnx",
+    "sha256": "36c26bdefe150226acd9669772e9ff5a011fa0dd4622469b49d3d5e359f3251c",
+    "bytes": 108982949
+  },
+  {
+    "key": "kit",
+    "variant": "cuda-fp16",
+    "path": "D:\\Project\\Moxzk V2\\build\\bubble-gpu-trial-2026-11-01\\kit-ort-fp16.onnx",
+    "sha256": "6cf86215bd92f2f3ab9082ab0aae8e2eed4e70bfb13c00b7149e4ab267a0d858",
+    "bytes": 54581988
+  }
+]

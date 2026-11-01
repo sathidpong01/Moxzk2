@@ -1,0 +1,32 @@
+{
+  "python": "3.12.14",
+  "numpy": "2.5.3",
+  "pillow": "12.3.0",
+  "onnxruntime": "1.30.0",
+  "verified_saved_outputs": 12,
+  "saved_settings": {
+    "inpainter": "LaMa",
+    "strategy": "Resize",
+    "resize_limit": 960,
+    "use_gpu": true,
+    "ocr": "Windows OneOCR",
+    "detector_ui": "RT-DETR-v2"
+  },
+  "models": [
+    {
+      "path": "C:\\Users\\ZAYHIII\\AppData\\Local\\Moxzk\\models\\inpainting\\lama-manga-dynamic.onnx",
+      "bytes": 206291843,
+      "sha256": "de31ffa5ba26916b8ea35319f6c12151ff9654d4261bccf0583a69bb095315f9"
+    },
+    {
+      "path": "C:\\Users\\ZAYHIII\\AppData\\Local\\Moxzk\\models\\detection\\detector-v4-s_int8.onnx",
+      "bytes": 11120765,
+      "sha256": "5fe9e4f576e49d4e7e8b0e029d6d3cdc252abd4694113e1cae120e62c931ea79"
+    },
+    {
+      "path": "C:\\Users\\ZAYHIII\\AppData\\Local\\Moxzk\\models\\detection\\comictextdetector.pt.onnx",
+      "bytes": 94669756,
+      "sha256": "1a86ace74961413cbd650002e7bb4dcec4980ffa21b2f19b86933372071d718f"
+    }
+  ]
+}

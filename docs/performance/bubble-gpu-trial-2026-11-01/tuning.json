@@ -1,0 +1,190 @@
+[
+  {
+    "key": "x",
+    "precision": "fp32",
+    "search": "HEURISTIC",
+    "times": [
+      0.23447479999958887,
+      0.234752500000468,
+      0.23615459999928134
+    ],
+    "outputs": [
+      [
+        1,
+        300
+      ],
+      [
+        1,
+        300,
+        4
+      ],
+      [
+        1,
+        300
+      ]
+    ]
+  },
+  {
+    "key": "x",
+    "precision": "fp32",
+    "search": "EXHAUSTIVE",
+    "times": [
+      0.2245574000007764,
+      0.22226020000016433,
+      0.2229275999998208
+    ],
+    "outputs": [
+      [
+        1,
+        300
+      ],
+      [
+        1,
+        300,
+        4
+      ],
+      [
+        1,
+        300
+      ]
+    ]
+  },
+  {
+    "key": "x",
+    "precision": "fp16",
+    "search": "HEURISTIC",
+    "error": "[ONNXRuntimeError] : 1 : FAIL : Load model from D:\\Project\\Moxzk V2\\build\\bubble-gpu-trial-2026-11-01\\x-fp16.onnx failed:Type Error: Type (tensor(float16)) of output arg (/model/decoder/decoder/Cast_output_0) of node (/model/decoder/decoder/Cast) does not match expected type (tensor(float))."
+  },
+  {
+    "key": "x",
+    "precision": "fp16",
+    "search": "EXHAUSTIVE",
+    "error": "[ONNXRuntimeError] : 1 : FAIL : Load model from D:\\Project\\Moxzk V2\\build\\bubble-gpu-trial-2026-11-01\\x-fp16.onnx failed:Type Error: Type (tensor(float16)) of output arg (/model/decoder/decoder/Cast_output_0) of node (/model/decoder/decoder/Cast) does not match expected type (tensor(float))."
+  },
+  {
+    "key": "og",
+    "precision": "fp32",
+    "search": "HEURISTIC",
+    "times": [
+      0.06747470000118483,
+      0.0666163999994751,
+      0.0678684999984398
+    ],
+    "outputs": [
+      [
+        1,
+        6,
+        21504
+      ]
+    ]
+  },
+  {
+    "key": "og",
+    "precision": "fp32",
+    "search": "EXHAUSTIVE",
+    "times": [
+      0.06789439999920432,
+      0.06746689999999944,
+      0.06689280000136932
+    ],
+    "outputs": [
+      [
+        1,
+        6,
+        21504
+      ]
+    ]
+  },
+  {
+    "key": "og",
+    "precision": "fp16",
+    "search": "HEURISTIC",
+    "times": [
+      0.042918099999951664,
+      0.04298759999801405,
+      0.04444080000030226
+    ],
+    "outputs": [
+      [
+        1,
+        6,
+        21504
+      ]
+    ]
+  },
+  {
+    "key": "og",
+    "precision": "fp16",
+    "search": "EXHAUSTIVE",
+    "times": [
+      0.042124100000364706,
+      0.04367400000046473,
+      0.042723900001874426
+    ],
+    "outputs": [
+      [
+        1,
+        6,
+        21504
+      ]
+    ]
+  },
+  {
+    "key": "kit",
+    "precision": "fp32",
+    "search": "HEURISTIC",
+    "times": [
+      0.035015999997995095,
+      0.03540889999931096,
+      0.03540910000083386
+    ],
+    "outputs": [
+      [
+        1,
+        37,
+        8400
+      ],
+      [
+        1,
+        32,
+        160,
+        160
+      ]
+    ]
+  },
+  {
+    "key": "kit",
+    "precision": "fp32",
+    "search": "EXHAUSTIVE",
+    "times": [
+      0.03431579999960377,
+      0.034362599999440135,
+      0.03548239999872749
+    ],
+    "outputs": [
+      [
+        1,
+        37,
+        8400
+      ],
+      [
+        1,
+        32,
+        160,
+        160
+      ]
+    ]
+  },
+  {
+    "key": "kit",
+    "precision": "fp16",
+    "search": "HEURISTIC",
+    "error": "[ONNXRuntimeError] : 1 : FAIL : Load model from D:\\Project\\Moxzk V2\\build\\bubble-gpu-trial-2026-11-01\\kit-fp16.onnx failed:Type Error: Type (tensor(float16)) of output arg (/model.22/Cast_5_output_0) of node (/model.22/Cast_5) does not match expected type (tensor(float))."
+  },
+  {
+    "key": "kit",
+    "precision": "fp16",
+    "search": "EXHAUSTIVE",
+    "error": "[ONNXRuntimeError] : 1 : FAIL : Load model from D:\\Project\\Moxzk V2\\build\\bubble-gpu-trial-2026-11-01\\kit-fp16.onnx failed:Type Error: Type (tensor(float16)) of output arg (/model.22/Cast_5_output_0) of node (/model.22/Cast_5) does not match expected type (tensor(float))."
+  }
+]

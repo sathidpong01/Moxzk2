@@ -1,0 +1,10 @@
+{
+  "python": "3.12.14 (main, Sep  1 2026, 14:17:39) [MSC v.1944 64 bit (AMD64)]",
+  "numpy": "2.5.3",
+  "Pillow": "12.3.0",
+  "onnxruntime": "1.30.0",
+  "torch": "2.15.0+cpu",
+  "onnx": "1.23.2",
+  "ultralytics": "8.4.197",
+  "NVIDIA_driver": "616.56"
+}

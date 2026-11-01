@@ -11,6 +11,8 @@ from modules.utils.image_utils import build_block_mask_data, build_bubble_clip_m
 from modules.utils.pipeline_config import inpaint_map, get_config, get_inpainter_backend
 from modules.utils.textblock import adjust_text_line_coordinates
 from pipeline.inpainting_boxes import merge_overlapping_padded_boxes
+from modules.detection.clean_mask import is_large_free_text, OUTLINE_KERNEL_SIZE
+from modules.inpainting.schema import Config
 
 logger = logging.getLogger(__name__)
 
@@ -143,7 +145,8 @@ class InpaintingHandler:
             return None
         if mask is None or not np.any(mask):
             return image.copy()
-        return self.inpainter_cache(image, mask, config)
+        result = self.inpainter_cache(image, mask, config)
+        return np.clip(np.rint(result), 0, 255).astype(np.uint8)
 
     def _inpaint_by_patches(self, image: np.ndarray, mask: np.ndarray, config):
         inpainted_image = image.copy()
@@ -774,6 +777,30 @@ class InpaintingHandler:
         h = int(stats[label, imk.CC_STAT_HEIGHT])
         return num_labels - 1, int(stats[label, imk.CC_STAT_AREA]), (x, y, w, h)
 
+    def _inpaint_large_free_text(self, image, mask, blocks):
+        output, residual = image.copy(), mask.copy()
+        height, width = mask.shape
+        for block in blocks or []:
+            if not is_large_free_text(block, image.shape):
+                continue
+            x1, y1, x2, y2 = [int(v) for v in block.xyxy]
+            radius = OUTLINE_KERNEL_SIZE // 2
+            mx1, my1 = max(0, x1 - radius), max(0, y1 - radius)
+            mx2, my2 = min(width, x2 + radius), min(height, y2 + radius)
+            if not np.any(residual[my1:my2, mx1:mx2]):
+                continue
+            # Match the reviewed crop; cap larger scans to bound neural inference memory.
+            left, top = max(0, x1 - 64), max(0, y1 - 64)
+            right, bottom = min(width, x2 + 160), min(height, y2 + 160)
+            local_mask = np.zeros((bottom - top, right - left), np.uint8)
+            local_mask[my1-top:my2-top, mx1-left:mx2-left] = residual[my1:my2, mx1:mx2]
+            crop = output[top:bottom, left:right].copy()
+            logger.info("Inpaint outlined text: local crop=%s, resize cap=1536", crop.shape)
+            filled = self.inpainter_cache(crop, local_mask, Config(hd_strategy="Resize", hd_strategy_resize_limit=1536))
+            output[top:bottom, left:right] = np.where(local_mask[:, :, None] > 0, filled, crop)
+            residual[my1:my2, mx1:mx2] = 0
+        return output, residual
+
     def inpaint_image(self, image: np.ndarray, mask: np.ndarray, config, blk_list: list | None = None) -> np.ndarray:
         """
         Intelligently chooses between full-image and patch-based inpainting
@@ -808,6 +835,12 @@ class InpaintingHandler:
 
         if getattr(self, "main_page", None) is not None or getattr(self, "inpainter_cache", None) is None:
             self._ensure_inpainter()
+
+        if getattr(self.inpainter_cache, "name", None) == "lama":
+            working_image, working_mask = self._inpaint_large_free_text(working_image, working_mask, blk_list)
+            if not np.any(working_mask):
+                return working_image
+            contours, _ = imk.find_contours(working_mask)
 
         if getattr(self.inpainter_cache, "force_full_image_inpainting", False):
             logger.info("Inpaint hybrid: FULL-IMAGE forced by inpainter")

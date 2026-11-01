@@ -9,17 +9,13 @@ from PySide6 import QtCore
 from app.ui.clean_preview import CleanPreviewDialog
 from app.ui.commands.inpaint import PatchInsertCommand
 from modules.utils.device import resolve_device
-from modules.utils.image_utils import collect_block_mask_data
+from modules.detection.clean_mask import generate_clean_mask
 from modules.utils.pipeline_config import get_config, get_inpainter_backend, inpaint_map
 from pipeline.inpainting import InpaintingHandler
 
 
 def standard_mask(image, blocks):
-    mask = np.zeros(image.shape[:2], np.uint8)
-    for entry in collect_block_mask_data(image, blocks, require_text_or_translation=False, clip_to_bubble=True):
-        x1, y1, x2, y2 = entry["bounds"]
-        mask[y1:y2, x1:x2] |= entry["mask"]
-    return mask
+    return generate_clean_mask(image, blocks)
 
 
 class CleanPreviewController(QtCore.QObject):
@@ -119,8 +115,7 @@ class CleanPreviewController(QtCore.QObject):
                     return CTDMaskGenerator().generate_mask(source, blocks_to_clean)
                 return standard_mask(source, blocks_to_clean)
 
-            run(work, dialog.set_mask, self.tr("Generating mask… CTD may download its model on first use.")
-                if detailed else self.tr("Generating mask…"))
+            run(work, dialog.set_mask, self.tr("Generating mask… CTD may download its model on first use."))
 
         def preview():
             dialog.invalidate_result()

@@ -16,6 +16,7 @@ import imkit as imk
 from modules.utils.image_utils import build_block_mask_data, clip_mask_to_bubble, clip_mask_components_to_bubble
 from modules.utils.textblock import adjust_text_line_coordinates
 from modules.detection.utils.content import detect_content_mask_in_bbox
+from modules.detection.clean_mask import is_large_free_text, generate_clean_mask
 from app.ui.dayu_widgets import utils as dayu_utils
 
 
@@ -498,13 +499,17 @@ class DrawingManager:
         if image is not None:
             try:
                 if blk is not None:
-                    crop_mask, bounds = build_block_mask_data(
-                        image,
-                        blk,
-                        default_padding=5,
-                        require_text_or_translation=False,
-                        clip_to_bubble=True,
-                    )
+                    if is_large_free_text(blk, image.shape):
+                        crop_mask = generate_clean_mask(image, [blk])
+                        bounds = (0, 0, image.shape[1], image.shape[0])
+                    else:
+                        crop_mask, bounds = build_block_mask_data(
+                            image,
+                            blk,
+                            default_padding=5,
+                            require_text_or_translation=False,
+                            clip_to_bubble=True,
+                        )
                     if crop_mask is not None and bounds is not None:
                         cx1, cy1, _cx2, _cy2 = [int(v) for v in bounds]
                 else:
@@ -520,6 +525,8 @@ class DrawingManager:
                         dil_kernel = np.ones((5, 5), np.uint8)
                         crop_mask = imk.dilate(crop_mask, dil_kernel, iterations=1)
             except Exception as e:
+                if blk is not None and is_large_free_text(blk, image.shape):
+                    raise
                 print(f"Failed to generate pixel-accurate mask in make_segmentation_stroke_data: {e}")
                 crop_mask = None
 

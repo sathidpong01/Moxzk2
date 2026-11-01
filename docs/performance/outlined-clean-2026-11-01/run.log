@@ -1,0 +1,11 @@
+INFO:modules.inpainting.base:hd_strategy: Original
+INFO:modules.inpainting.base:final forward pad size: (1104, 856, 3)
+INFO:modules.inpainting.base:hd_strategy: Original
+INFO:modules.inpainting.base:final forward pad size: (1104, 856, 3)
+INFO:modules.inpainting.base:hd_strategy: Original
+INFO:modules.inpainting.base:final forward pad size: (1104, 856, 3)
+INFO:modules.inpainting.base:hd_strategy: Resize
+INFO:modules.inpainting.base:Run resize strategy, origin size: (1100, 856, 3) forward size: (960, 747, 3)
+INFO:modules.inpainting.base:final forward pad size: (960, 752, 3)
+INFO:modules.inpainting.base:hd_strategy: Original
+INFO:modules.inpainting.base:final forward pad size: (1104, 856, 3)

@@ -571,7 +571,7 @@ class SettingsPage(QtWidgets.QWidget):
         else:
             self.ui.ocr_combo.setCurrentIndex(0)
 
-        inpainter = settings.value('inpainter', 'AOT')
+        inpainter = settings.value('inpainter', 'LaMa')
         translated_inpainter = self.ui.reverse_mappings.get(inpainter, inpainter)
         if self.ui.inpainter_combo.findText(translated_inpainter) != -1:
             self.ui.inpainter_combo.setCurrentText(translated_inpainter)

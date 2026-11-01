@@ -58,7 +58,8 @@ def test_install_button_cancel_retry_and_ready_status(monkeypatch):
         state['retry'] = True
         page.install_xiaomi()
         pump_until(app, lambda: page._xiaomi_worker is None)
-        assert 'Ready' in page.ui.tools_page.xiaomi_status_label.text()
+        assert page.ui.tools_page.xiaomi_status_label.text() == page.tr(
+            'Ready for offline OCR. Xiaomi always uses an NVIDIA GPU with BF16 support.')
         assert not page.ui.tools_page.xiaomi_install_button.isEnabled()
         assert page.cancel_xiaomi_installation()
     finally:

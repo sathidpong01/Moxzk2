@@ -32,7 +32,8 @@ retrospective Moxzk identities, not previously published release names.
 | Manual workflow release | 2.2.2 | Resume manual translation, restore missing text objects and persist project workflow |
 | Cache retry release | 2.2.3 | Retry unusable translation cache entries and report unusable provider output |
 | Busy-state fix | 2.2.4 | Match translation busy guards to toolbar readiness for explicitly hidden loading widgets |
-| This release | 2.3.0 | Optional Xiaomi-OCR-0 with verified first-use installation and isolated local inference |
+| Xiaomi OCR release | 2.3.0 | Optional Xiaomi-OCR-0 with verified first-use installation and isolated local inference |
+| This release | 2.4.0 | Automatic k49 masks and local LaMa reconstruction for large free text |
 
 Build number counts first-parent commits from `5d503136`, inclusive:
 

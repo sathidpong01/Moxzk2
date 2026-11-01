@@ -1,0 +1,26 @@
+[
+  {
+    "repo": "tori29umai/rtdetrv4-x-manga109s_v2",
+    "revision": "864c3bfb837a03ecc62557d5152a5ade5566489b",
+    "file": "model.onnx",
+    "path": "D:\\Project\\Moxzk V2\\build\\bubble-model-trial-2026-11-01\\tori29umai-model.onnx",
+    "sha256": "5a5c27646a2ae2e9c85671a1db30504debc9b0b816dc585235435c5e86c2c2b9",
+    "bytes": 250159393
+  },
+  {
+    "repo": "ogkalu/comic-speech-bubble-detector-yolov8m",
+    "revision": "21d5af0a9c69bb522b9968d6cc915f898d71a264",
+    "file": "comic-speech-bubble-detector.pt",
+    "path": "D:\\Project\\Moxzk V2\\build\\bubble-model-trial-2026-11-01\\ogkalu-comic-speech-bubble-detector.pt",
+    "sha256": "10bc9f702698148e079fb4462a6b910fcd69753e04838b54087ef91d5633097b",
+    "bytes": 52079361
+  },
+  {
+    "repo": "kitsumed/yolov8m_seg-speech-bubble",
+    "revision": "72da69887f170d64734b14f3f0fc9e41762d01e0",
+    "file": "model_dynamic.onnx",
+    "path": "D:\\Project\\Moxzk V2\\build\\bubble-model-trial-2026-11-01\\kitsumed-model_dynamic.onnx",
+    "sha256": "36c26bdefe150226acd9669772e9ff5a011fa0dd4622469b49d3d5e359f3251c",
+    "bytes": 108982949
+  }
+]

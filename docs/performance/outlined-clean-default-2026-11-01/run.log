@@ -1,0 +1,27 @@
+INFO:pipeline.inpainting:Inpaint fast-fill: block[0] cleaned overlap=34407 remaining=4218 bounds=(1435, 205, 1784, 662) class=text_bubble text=(1497, 267, 1731, 598) bubble=(1450, 225, 1769, 642) reason=ok:count=39787,coverage=0.978,brightness=255.0,spread=1.0
+INFO:pipeline.inpainting:Inpaint fast-fill: block[1] cleaned overlap=33501 remaining=0 bounds=(147, 194, 472, 584) class=text_bubble text=(209, 241, 426, 533) bubble=(161, 211, 458, 567) reason=ok:count=26416,coverage=0.950,brightness=255.0,spread=1.0
+INFO:pipeline.inpainting:Inpaint fast-fill: block[2] cleaned overlap=38398 remaining=0 bounds=(1448, 1334, 1811, 1767) class=text_bubble text=(1516, 1379, 1746, 1718) bubble=(1464, 1353, 1795, 1748) reason=ok:count=36515,coverage=0.986,brightness=255.0,spread=1.0
+INFO:pipeline.inpainting:Inpaint fast-fill: block[3] cleaned overlap=7048 remaining=0 bounds=(624, 218, 807, 586) class=text_bubble text=(665, 281, 766, 523) bubble=(632, 234, 799, 570) reason=ok:count=16796,coverage=1.000,brightness=255.0,spread=1.0
+INFO:pipeline.inpainting:Inpaint fast-fill: block[4] cleaned overlap=11508 remaining=0 bounds=(433, 188, 676, 572) class=text_bubble text=(470, 274, 620, 496) bubble=(444, 205, 665, 555) reason=ok:count=20891,coverage=1.000,brightness=255.0,spread=1.0
+INFO:pipeline.inpainting:Inpaint fast-fill: block[5] cleaned overlap=15222 remaining=0 bounds=(826, 1287, 1100, 1590) class=text_bubble text=(867, 1316, 1038, 1554) bubble=(838, 1300, 1088, 1577) reason=ok:count=23971,coverage=0.983,brightness=255.0,spread=1.0
+INFO:pipeline.inpainting:Inpaint fast-fill: block[6] routed to NN (bubble-background-nonuniform:coverage=0.758)
+INFO:pipeline.inpainting:Inpaint fast-fill: block[7] cleaned overlap=11589 remaining=765 bounds=(805, 735, 1106, 1028) class=text_bubble text=(876, 814, 1035, 984) bubble=(818, 748, 1093, 1015) reason=ok:count=14324,coverage=0.963,brightness=255.0,spread=1.0
+INFO:pipeline.inpainting:Inpaint fast-fill: block[8] cleaned overlap=3007 remaining=0 bounds=(168, 2309, 401, 2618) class=text_bubble text=(238, 2412, 332, 2523) bubble=(178, 2323, 391, 2604) reason=ok:count=7076,coverage=1.000,brightness=255.0,spread=0.0
+INFO:pipeline.inpainting:Inpaint fast-fill: block[10] cleaned overlap=10024 remaining=0 bounds=(908, 963, 1168, 1205) class=text_bubble text=(958, 1010, 1085, 1176) bubble=(919, 974, 1157, 1194) reason=ok:count=9524,coverage=0.922,brightness=255.0,spread=0.0
+INFO:pipeline.inpainting:Inpaint hybrid: fast-cleaned 9 bubble blocks
+INFO:pipeline.inpainting:Inpaint hybrid: residual mask remains after fast cleanup; running NN inpainting (components=28, largest_area=100636, largest_bbox=(193, 1396, 455, 380), overlaps=['block[0] overlap=4218 bounds=(1435, 205, 1784, 662) class=text_bubble text=(1497, 267, 1731, 598) bubble=(1450, 225, 1769, 642)', 'block[6] overlap=33620 bounds=(1421, 1731, 1804, 2063) class=text_bubble text=(1477, 1770, 1750, 2018) bubble=(1438, 1746, 1787, 2048)', 'block[7] overlap=401 bounds=(805, 735, 1106, 1028) class=text_bubble text=(876, 814, 1035, 984) bubble=(818, 748, 1093, 1015)', 'block[9] overlap=73552 bounds=(1331, 2044, 1780, 2431) class=text_free text=(1351, 2061, 1760, 2414) bubble=None', 'block[11] overlap=108157 bounds=(193, 1396, 648, 1801) class=text_free text=(213, 1414, 628, 1783) bubble=None'])
+INFO:pipeline.inpainting:Inpaint hybrid: FULL-IMAGE (patches=3, ratio=16.84%, size=2037x2880)
+INFO:modules.inpainting.base:hd_strategy: Resize
+INFO:modules.inpainting.base:Run resize strategy, origin size: (2880, 2037, 3) forward size: (960, 679, 3)
+INFO:modules.inpainting.base:final forward pad size: (960, 680, 3)
+INFO:pipeline.inpainting:Inpaint fast-fill: block[3] cleaned overlap=2814 remaining=0 bounds=(190, 2431, 492, 2823) class=text_bubble text=(290, 2568, 383, 2697) bubble=(203, 2448, 479, 2806) reason=ok:count=8880,coverage=1.000,brightness=255.0,spread=0.0
+INFO:pipeline.inpainting:Inpaint hybrid: fast-cleaned 1 bubble blocks
+INFO:pipeline.inpainting:Inpaint hybrid: residual mask remains after fast cleanup; running NN inpainting (components=5, largest_area=342821, largest_bbox=(158, 91, 645, 855), overlaps=['block[0] overlap=48866 bounds=(978, 1898, 1289, 2219) class=text_free text=(992, 1912, 1275, 2205) bubble=None', 'block[1] overlap=10869 bounds=(1635, 1859, 1845, 2038) class=text_free text=(1644, 1867, 1836, 2030) bubble=None', 'block[2] overlap=342821 bounds=(127, 59, 821, 1021) class=text_free text=(158, 102, 790, 978) bubble=None'])
+INFO:pipeline.inpainting:Inpaint outlined text: local crop=(1100, 856, 3), resize cap=1536
+INFO:modules.inpainting.base:hd_strategy: Resize
+INFO:modules.inpainting.base:final forward pad size: (1104, 856, 3)
+INFO:pipeline.inpainting:Inpaint hybrid: PATCH-BASED (patches=2, ratio=2.82%, size=2030x2880)
+INFO:modules.inpainting.base:hd_strategy: Resize
+INFO:modules.inpainting.base:final forward pad size: (192, 224, 3)
+INFO:modules.inpainting.base:hd_strategy: Resize
+INFO:modules.inpainting.base:final forward pad size: (392, 328, 3)

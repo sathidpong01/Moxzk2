@@ -4182,4 +4182,15 @@ Your correction:
             <translation>Xiaomi-OCR-0 (ในเครื่อง)</translation>
         </message>
     </context>
+    <context>
+        <name>CleanPreviewDialog</name>
+        <message>
+            <source>Automatic mask</source>
+            <translation>พื้นที่ลบอัตโนมัติ</translation>
+        </message>
+        <message>
+            <source>Automatic includes outlines around large free text. CTD downloads about 95 MB on first use. Inspect the mask before cleaning.</source>
+            <translation>โหมดอัตโนมัติครอบคลุมขอบตัวอักษรของข้อความลอยขนาดใหญ่ CTD จะดาวน์โหลดประมาณ 95 MB เมื่อใช้ครั้งแรก โปรดตรวจพื้นที่ลบก่อน clean</translation>
+        </message>
+    </context>
 </TS>

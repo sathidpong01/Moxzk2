@@ -19,7 +19,8 @@ from modules.utils.textblock import sort_blk_list
 from modules.utils.textblock_matching import find_text_block_for_rendered_item
 from modules.utils.document_state import PROJECT_STATE_LOCK, capture_page_target, page_target_is_current
 from modules.utils.pipeline_config import get_config
-from modules.utils.image_utils import generate_mask, get_smart_text_color
+from modules.utils.image_utils import get_smart_text_color
+from modules.detection.clean_mask import generate_clean_mask
 from modules.utils.language_utils import get_language_code, is_no_space_lang
 from modules.utils.translator_utils import set_upper_case, is_renderable_translation
 from modules.rendering.render import get_best_render_area, pyside_word_wrap, is_vertical_block
@@ -413,7 +414,7 @@ class BatchProcessor:
             
             logger.info("pre-inpaint: generating mask (inpaint_blk_list=%d blocks out of %d)", len(inpaint_blk_list), len(blk_list))
             t0 = time.time()
-            mask = generate_mask(image, inpaint_blk_list)
+            mask = generate_clean_mask(image, inpaint_blk_list)
             t1 = time.time()
             logger.info("pre-inpaint: mask generated in %.2fs (mask shape=%s)", t1 - t0, getattr(mask, 'shape', None))
 
