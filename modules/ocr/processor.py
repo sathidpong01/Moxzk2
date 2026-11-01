@@ -131,6 +131,7 @@ class OCRProcessor:
         if not hasattr(self.settings, "ui"):
             return localized_ocr
         translator_map = {
+            self.settings.ui.tr('Xiaomi-OCR-0 (Local)'): 'Xiaomi-OCR-0',
             self.settings.ui.tr('GPT-4.1-mini'): 'GPT-4.1-mini',
             self.settings.ui.tr('Microsoft OCR'): 'Microsoft OCR',
             self.settings.ui.tr('Google Cloud Vision'): 'Google Cloud Vision',

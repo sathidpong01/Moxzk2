@@ -56,6 +56,12 @@ def validate_ocr(main: Moxzk):
         if active_runtime_dir() is None:
             Messages.show_oneocr_not_installed_error(main)
             return False
+    if ocr_tool == "Xiaomi-OCR-0":
+        from modules.ocr.xiaomi.runtime import is_installed
+
+        if not is_installed():
+            Messages.show_xiaomi_not_installed_error(main)
+            return False
     
     return True
 

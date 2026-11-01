@@ -4130,4 +4130,56 @@ Your correction:
             <translation>ยกเลิกการบันทึกโปรเจกต์ การแก้ไขยังไม่ได้บันทึก</translation>
         </message>
     </context>
+    <context>
+        <name>SettingsPage</name>
+        <message>
+            <source>Ready for offline OCR. Xiaomi always uses an NVIDIA GPU with BF16 support.</source>
+            <translation>พร้อมใช้แบบออฟไลน์ Xiaomi ใช้การ์ด NVIDIA ที่รองรับ BF16 เสมอ</translation>
+        </message>
+        <message>
+            <source>Not installed. Requires 64-bit Windows and an NVIDIA GPU with BF16 support. First installation downloads about 4.6 GB and needs 12 GiB of free disk space.</source>
+            <translation>ยังไม่ได้ติดตั้ง ต้องใช้ Windows 64 บิตและการ์ด NVIDIA ที่รองรับ BF16 ครั้งแรกดาวน์โหลดประมาณ 4.6 GB และต้องมีพื้นที่ว่าง 12 GiB</translation>
+        </message>
+        <message>
+            <source>Xiaomi-OCR-0 installation</source>
+            <translation>ติดตั้ง Xiaomi-OCR-0</translation>
+        </message>
+        <message>
+            <source>Checking downloaded files...</source>
+            <translation>กำลังตรวจสอบไฟล์ที่ดาวน์โหลดไว้...</translation>
+        </message>
+        <message>
+            <source>Downloading Xiaomi files...</source>
+            <translation>กำลังดาวน์โหลดไฟล์ Xiaomi...</translation>
+        </message>
+        <message>
+            <source>Installing Xiaomi runtime...</source>
+            <translation>กำลังติดตั้งชุดรัน Xiaomi...</translation>
+        </message>
+        <message>
+            <source>Checking Xiaomi on this GPU...</source>
+            <translation>กำลังทดสอบ Xiaomi บน GPU เครื่องนี้...</translation>
+        </message>
+    </context>
+    <context>
+        <name>ToolsPage</name>
+        <message>
+            <source>Download and install</source>
+            <translation>ดาวน์โหลดและติดตั้ง</translation>
+        </message>
+    </context>
+    <context>
+        <name>Messages</name>
+        <message>
+            <source>Xiaomi-OCR-0 is not installed. Download and install it in Settings &gt; Tools.</source>
+            <translation>ยังไม่ได้ติดตั้ง Xiaomi-OCR-0 ไปที่ ตั้งค่า &gt; เครื่องมือ เพื่อดาวน์โหลดและติดตั้ง</translation>
+        </message>
+    </context>
+    <context>
+        <name>SettingsPageUI</name>
+        <message>
+            <source>Xiaomi-OCR-0 (Local)</source>
+            <translation>Xiaomi-OCR-0 (ในเครื่อง)</translation>
+        </message>
+    </context>
 </TS>

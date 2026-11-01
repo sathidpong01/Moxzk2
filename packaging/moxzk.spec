@@ -28,6 +28,7 @@ metadata.write_text(json.dumps({"build": release["__build__"]}), encoding="utf-8
 datas = [(str(root / "resources"), "resources")]
 datas.append((str(metadata), "."))
 datas += collect_data_files("modules")
+datas.append((str(root / "modules/ocr/xiaomi/worker.py"), "xiaomi"))
 datas += collect_data_files("pythainlp")
 binaries = []
 

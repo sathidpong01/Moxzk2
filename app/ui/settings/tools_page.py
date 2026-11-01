@@ -41,6 +41,17 @@ class ToolsPage(QtWidgets.QWidget):
         self.ocr_combo.currentIndexChanged.connect(self._update_oneocr_widget)
         self._update_oneocr_widget()
 
+        self.xiaomi_widget = QtWidgets.QWidget()
+        xiaomi_layout = QtWidgets.QVBoxLayout(self.xiaomi_widget)
+        xiaomi_layout.setContentsMargins(0, 0, 0, 0)
+        self.xiaomi_status_label = MLabel().secondary()
+        self.xiaomi_status_label.setWordWrap(True)
+        self.xiaomi_install_button = QtWidgets.QPushButton(self.tr("Download and install"))
+        xiaomi_layout.addWidget(self.xiaomi_status_label)
+        xiaomi_layout.addWidget(self.xiaomi_install_button)
+        self.ocr_combo.currentIndexChanged.connect(self._update_xiaomi_widget)
+        self._update_xiaomi_widget()
+
         detector_widget, self.detector_combo = create_title_and_combo(self.tr("Text Detector"), self.detectors, h4=True)
         set_combo_box_width(self.detector_combo, self.detectors)
 
@@ -124,6 +135,7 @@ class ToolsPage(QtWidgets.QWidget):
         layout.addSpacing(10)
         layout.addWidget(ocr_widget)
         layout.addWidget(self.oneocr_widget)
+        layout.addWidget(self.xiaomi_widget)
         layout.addSpacing(10)
         layout.addWidget(inpainting_label)
         layout.addWidget(inpainter_widget)
@@ -149,3 +161,7 @@ class ToolsPage(QtWidgets.QWidget):
         self.oneocr_widget.setVisible(
             platform.system() == "Windows" and "Windows OneOCR" in selected
         )
+
+    def _update_xiaomi_widget(self, _index: int = -1):
+        selected = self.ocr_combo.currentData() or self.ocr_combo.currentText()
+        self.xiaomi_widget.setVisible('Xiaomi-OCR-0' in selected)

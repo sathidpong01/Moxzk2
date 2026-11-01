@@ -23,7 +23,8 @@ import time
 import urllib.error
 import urllib.request
 from contextlib import contextmanager
-from typing import Optional
+from typing import Callable, Optional
+from threading import Event
 
 CHUNK_SIZE = 64 * 1024  # 64KB per read
 
@@ -84,6 +85,8 @@ def download_url_to_file(
     base_delay: float = 0.75,
     timeout: float | None = 30.0,
     resume: bool = True,
+    on_progress: Callable[[int, int | None], None] | None = None,
+    cancel: Event | None = None,
 ):  # noqa: D401
     """Download a URL to a local file with optional retries and resume.
 
@@ -123,6 +126,8 @@ def download_url_to_file(
 
     attempt = 0
     while attempt < max_retries:
+        if cancel and cancel.is_set():
+            raise InterruptedError("Download cancelled.")
         attempt += 1
         partial_size = 0
         headers = {}
@@ -155,6 +160,8 @@ def download_url_to_file(
                 total_str = response.headers.get("Content-Length")
                 content_range = response.headers.get("Content-Range")
                 if content_range:
+                    if partial_size and not content_range.startswith(f"bytes {partial_size}-"):
+                        raise RuntimeError("Download server returned an unexpected byte range.")
                     # Format: bytes start-end/total
                     try:
                         total = int(content_range.split("/")[-1])
@@ -169,7 +176,11 @@ def download_url_to_file(
                     try:
                         with open(tmp_dst, 'rb') as existing:
                             for chunk in iter(lambda: existing.read(CHUNK_SIZE), b""):
+                                if cancel and cancel.is_set():
+                                    raise InterruptedError("Download cancelled.")
                                 sha256.update(chunk)
+                    except InterruptedError:
+                        raise
                     except Exception:
                         # If we fail to read partial, start over
                         sha256 = hashlib.sha256() if hash_prefix else None
@@ -177,8 +188,12 @@ def download_url_to_file(
                         downloaded = 0
 
                 mode = 'ab' if partial_size else 'wb'
+                if on_progress:
+                    on_progress(downloaded, total)
                 with open(tmp_dst, mode) as f:
                     while True:
+                        if cancel and cancel.is_set():
+                            raise InterruptedError("Download cancelled.")
                         chunk = response.read(CHUNK_SIZE)
                         if not chunk:
                             break
@@ -186,6 +201,8 @@ def download_url_to_file(
                         downloaded += len(chunk)
                         if sha256:
                             sha256.update(chunk)
+                        if on_progress:
+                            on_progress(downloaded, total)
                         if progress:
                             if total:
                                 pct = min(downloaded / total * 100, 100)
@@ -223,6 +240,8 @@ def download_url_to_file(
             if total is not None and downloaded < total:
                 raise http.client.IncompleteRead(partial=downloaded)
 
+            if cancel and cancel.is_set():
+                raise InterruptedError("Download cancelled.")
             os.replace(tmp_dst, dst)
             return  # Success
 
@@ -238,7 +257,11 @@ def download_url_to_file(
             # Backoff with jitter
             delay = base_delay * (2 ** (attempt - 1))
             jitter = random.uniform(0.5, 1.0)
-            time.sleep(delay * jitter)
+            if cancel:
+                if cancel.wait(delay * jitter):
+                    raise InterruptedError("Download cancelled.")
+            else:
+                time.sleep(delay * jitter)
 
     # If loop exits without return, raise generic error (should be unreachable)
     raise RuntimeError("Failed to download file after retries without specific exception.")

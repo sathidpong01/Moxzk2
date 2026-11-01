@@ -45,6 +45,39 @@ class _GpuRuntimeWorker(QtCore.QThread):
             self.failed.emit(str(exc))
 
 
+class _XiaomiInstallWorker(QtCore.QThread):
+    progress = Signal(int)
+    phase = Signal(str)
+    succeeded = Signal()
+    failed = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        from threading import Event
+        self._cancel = Event()
+        self._percent = -1
+
+    def cancel(self):
+        self._cancel.set()
+
+    def _progress(self, received, total):
+        percent = min(100, received * 100 // total)
+        if percent != self._percent:
+            self._percent = percent
+            self.progress.emit(percent)
+
+    def run(self):
+        from modules.ocr.xiaomi.runtime import install
+
+        try:
+            install(progress=self._progress, phase=self.phase.emit, cancel=self._cancel)
+            self.succeeded.emit()
+        except InterruptedError:
+            self.failed.emit('')
+        except Exception as exc:  # noqa: BLE001 - keep installation failures on the UI error path.
+            self.failed.emit(str(exc))
+
+
 class SettingsPage(QtWidgets.QWidget):
     theme_changed = Signal(str)
     font_imported = Signal(str)
@@ -57,6 +90,8 @@ class SettingsPage(QtWidgets.QWidget):
         self._loading_settings = False
         self._gpu_worker = None
         self._gpu_progress = None
+        self._xiaomi_worker = None
+        self._xiaomi_progress = None
         self._setup_connections()
         self._current_language = None  # Track current language for revert
 
@@ -77,11 +112,76 @@ class SettingsPage(QtWidgets.QWidget):
         self.ui.translator_combo.currentTextChanged.connect(self._sync_extra_context_limit)
         self.ui.llms_page.ollama_vision_changed.connect(self._set_ollama_vision_support)
         self.ui.tools_page.oneocr_install_button.clicked.connect(self.install_windows_oneocr)
+        self.ui.tools_page.xiaomi_install_button.clicked.connect(self.install_xiaomi)
         self.ui.use_gpu_checkbox.toggled.connect(self._on_gpu_toggled)
         self.ui.font_browser.sig_files_changed.connect(self.import_font)
         self.ui.shortcuts_page.shortcut_changed.connect(self.on_shortcut_changed)
         self._sync_extra_context_limit(self.ui.translator_combo.currentText())
         self._update_oneocr_status()
+        self._update_xiaomi_status()
+
+    def _update_xiaomi_status(self):
+        from modules.ocr.xiaomi.runtime import is_installed
+
+        ready = is_installed()
+        self.ui.tools_page.xiaomi_status_label.setText(
+            self.tr("Ready for offline OCR. Xiaomi always uses an NVIDIA GPU with BF16 support.") if ready else
+            self.tr("Not installed. Requires 64-bit Windows and an NVIDIA GPU with BF16 support. First installation downloads about 4.6 GB and needs 12 GiB of free disk space.")
+        )
+        self.ui.tools_page.xiaomi_install_button.setEnabled(not ready and self._xiaomi_worker is None)
+
+    def install_xiaomi(self):
+        if self._xiaomi_worker is not None:
+            return
+        self.ui.tools_page.xiaomi_install_button.setEnabled(False)
+        dialog = QtWidgets.QProgressDialog(self.tr("Checking downloaded files..."), self.tr("Cancel"), 0, 0, self)
+        dialog.setWindowTitle(self.tr("Xiaomi-OCR-0 installation"))
+        dialog.setWindowModality(QtCore.Qt.WindowModality.ApplicationModal)
+        dialog.setMinimumDuration(0)
+        dialog.setAutoClose(False)
+        dialog.setAutoReset(False)
+        self._xiaomi_progress = dialog
+        worker = self._xiaomi_worker = _XiaomiInstallWorker(self)
+        worker.progress.connect(self._xiaomi_install_progress)
+        worker.phase.connect(self._xiaomi_install_phase)
+        dialog.canceled.connect(worker.cancel)
+        worker.succeeded.connect(self._xiaomi_install_succeeded)
+        worker.failed.connect(self._xiaomi_install_failed)
+        worker.finished.connect(self._xiaomi_install_finished)
+        worker.finished.connect(worker.deleteLater)
+        worker.start()
+
+    def _xiaomi_install_phase(self, message):
+        self._xiaomi_progress.setLabelText(self.tr(message))
+        self._xiaomi_progress.setRange(0, 0)
+
+    def _xiaomi_install_progress(self, percent):
+        self._xiaomi_progress.setRange(0, 100)
+        self._xiaomi_progress.setValue(percent)
+
+    def _xiaomi_install_succeeded(self):
+        from modules.ocr.factory import OCRFactory
+
+        OCRFactory.clear_cache()
+        self._xiaomi_progress.close()
+        self._update_xiaomi_status()
+
+    def _xiaomi_install_failed(self, message):
+        self._xiaomi_progress.close()
+        if message:
+            QtWidgets.QMessageBox.warning(self, self.tr("Xiaomi-OCR-0 installation"), message)
+
+    def _xiaomi_install_finished(self):
+        self._xiaomi_worker = None
+        self._xiaomi_progress.deleteLater()
+        self._xiaomi_progress = None
+        self._update_xiaomi_status()
+
+    def cancel_xiaomi_installation(self):
+        if self._xiaomi_worker is not None and self._xiaomi_worker.isRunning():
+            self._xiaomi_worker.cancel()
+            return False
+        return True
 
     def _set_gpu_checkbox(self, checked: bool) -> None:
         with QtCore.QSignalBlocker(self.ui.use_gpu_checkbox):

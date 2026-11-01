@@ -24,6 +24,10 @@ Ollama discovers the selected model's image and thinking capabilities. Cloud mod
 
 The Python app reuses the active models between adjacent batches and releases them on project change, application close or after two minutes idle. Source-Python OneOCR also reuses an isolated worker; packaged builds retain the one-shot fallback until that worker mode is validated there. [Implementation and verification notes](docs/plans/PYTHON_OPTIMIZATION_PLAN_2026-10-22.md) record the measured scope and remaining checks.
 
+**Xiaomi-OCR-0 (Local)** is an optional OCR choice in **Settings > Tools > Text Recognition**. Select it and click **Download and install** once. The first installation downloads about 4.6 GB (the official 1.75 GB model plus a pinned Python/PyTorch runtime) and requires 12 GiB of free disk space. It supports 64-bit Windows and an NVIDIA GPU with BF16 support; installation loads the checkpoint on the GPU before marking it ready. Xiaomi always uses that GPU independently of the ONNX **Use GPU** switch. Files stay under `%LOCALAPPDATA%\Moxzk`; later use works offline. Cancelled downloads resume on retry, verified cached files are reused, and the app never silently switches to another OCR engine. Xiaomi reads existing text regions and retains their positions. Check short vertical phrases and stylized effects before translating; recognition is not guaranteed to be correct. The worker stays loaded between pages and follows the application's model-release lifecycle.
+
+**ภาษาไทย:** เลือก **Xiaomi-OCR-0 (Local)** ใน **ตั้งค่า > เครื่องมือ > การรู้จำข้อความ** แล้วกด **ดาวน์โหลดและติดตั้ง** ครั้งแรกใช้เน็ตประมาณ 4.6 GB และพื้นที่ว่าง 12 GiB รองรับ Windows 64 บิตและการ์ด NVIDIA ที่รองรับ BF16 โดยตรวจโหลดโมเดลบน GPU ก่อนขึ้นสถานะพร้อมใช้ Xiaomi ใช้ GPU เสมอ แยกจากตัวเลือก Use GPU ของโมเดล ONNX เมื่อติดตั้งแล้วใช้แบบออฟไลน์ได้ หากดาวน์โหลดขาดให้กดติดตั้งอีกครั้งเพื่อดาวน์โหลดต่อ แอปใช้กรอบข้อความเดิมและไม่เปลี่ยนไปใช้ OCR ตัวอื่นเอง ควรตรวจลำดับคำสั้นแนวตั้งและเอฟเฟกต์ก่อนแปล
+
 Manual **Recognize text (OCR)** fills only boxes with empty source text and reads
 the original image before text removal. Adding a missed box on a translated page
 keeps existing source text, manual corrections, and translations. This also applies
@@ -431,7 +435,7 @@ never started as local processes.
 
 Moxzk is derived from [Comic Translate](https://github.com/ogkalu2/comic-translate). The `upstream` Git remote points to that project; review upstream changes before applying them because Moxzk's behavior and priorities differ.
 
-The application also uses work from [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR), [RapidOCR](https://github.com/RapidAI/RapidOCR), [manga-ocr](https://github.com/kha-white/manga-ocr), [Pororo OCR](https://github.com/yunwoong7/korean_ocr_using_pororo), [lama-cleaner](https://github.com/Sanster/lama-cleaner), and [dayu_widgets](https://github.com/phenom-films/dayu_widgets), among other dependencies. See [LICENSE](LICENSE) and dependency files for repository and package details.
+The application also uses work from [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR), [RapidOCR](https://github.com/RapidAI/RapidOCR), [manga-ocr](https://github.com/kha-white/manga-ocr), [Pororo OCR](https://github.com/yunwoong7/korean_ocr_using_pororo), [Xiaomi-OCR-0](https://huggingface.co/xiaomi-research/Xiaomi-OCR-0) (Apache-2.0), [lama-cleaner](https://github.com/Sanster/lama-cleaner), and [dayu_widgets](https://github.com/phenom-films/dayu_widgets), among other dependencies. The optional Xiaomi runtime includes [Python Build Standalone](https://github.com/astral-sh/python-build-standalone), PyTorch and Transformers; their license metadata remains in the installed runtime. See [LICENSE](LICENSE) and dependency files for repository and package details.
 
 
 ## Desktop layout

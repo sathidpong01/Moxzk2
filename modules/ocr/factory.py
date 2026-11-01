@@ -70,7 +70,7 @@ class OCRFactory:
         Returns:
             Appropriate OCR engine instance
         """
-        effective_backend = cls._resolve_backend(backend)
+        effective_backend = 'isolated' if ocr_model == 'Xiaomi-OCR-0' else cls._resolve_backend(backend)
 
         # build cache key
         cache_key = cls._create_cache_key(
@@ -112,6 +112,8 @@ class OCRFactory:
         - If no dynamic values are found, falls back to a simple key
           based on ocr and source language.
         """
+        if ocr_key == 'Xiaomi-OCR-0':
+            return 'Xiaomi-OCR-0-cuda'
         effective_backend = backend or cls._DEFAULT_BACKEND
         base = f"{ocr_key}_{source_lang}_{effective_backend}"
 
@@ -166,6 +168,8 @@ class OCRFactory:
         backend: str | None = None
     ) -> OCREngine:
         """Create a new OCR engine instance based on model and language."""
+        if ocr_model == 'Xiaomi-OCR-0':
+            return cls._create_xiaomi()
         effective_backend = cls._resolve_backend(backend)
         
         # Model-specific factory functions
@@ -222,6 +226,14 @@ class OCRFactory:
             return language_factories[source_lang_english](settings)
         
         return 
+
+    @staticmethod
+    def _create_xiaomi() -> OCREngine:
+        from .xiaomi.engine import XiaomiOCREngine
+
+        engine = XiaomiOCREngine()
+        engine.initialize()
+        return engine
 
     @staticmethod
     def _create_windows_oneocr() -> OCREngine:

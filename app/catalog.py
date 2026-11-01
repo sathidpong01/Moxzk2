@@ -48,6 +48,7 @@ class ClientCatalog:
             ],
         }
         if platform.system() == "Windows":
+            catalog["ocr_models"].append({"id": "Xiaomi-OCR-0", "label": "Xiaomi-OCR-0 (Local)"})
             catalog["ocr_models"].append({
                 "id": "Windows OneOCR",
                 "label": "Windows OneOCR (Experimental)",

@@ -107,6 +107,7 @@ class SettingsPageUI(QtWidgets.QWidget):
             self.tr("Microsoft OCR"): "Microsoft OCR",
             self.tr("Google Cloud Vision"): "Google Cloud Vision",
             self.tr("Windows OneOCR (Experimental)"): "Windows OneOCR",
+            self.tr("Xiaomi-OCR-0 (Local)"): "Xiaomi-OCR-0",
 
             # Inpainter mappings
             "LaMa": "LaMa",

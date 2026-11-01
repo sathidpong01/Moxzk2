@@ -31,6 +31,20 @@ def _cuda_device_available() -> bool:
         return False
 
 
+def nvidia_compute_capability() -> tuple[int, int] | None:
+    """Inspect the first CUDA device without loading optional Torch/ORT runtimes."""
+    if os.name != 'nt':
+        return None
+    try:
+        driver = ctypes.WinDLL('nvcuda.dll')
+        major, minor = ctypes.c_int(), ctypes.c_int()
+        if driver.cuInit(0) == 0 and driver.cuDeviceComputeCapability(ctypes.byref(major), ctypes.byref(minor), 0) == 0:
+            return major.value, minor.value
+    except (OSError, AttributeError):
+        pass
+    return None
+
+
 def _usable_onnx_providers() -> list[str]:
     """Return providers whose native runtime dependencies can actually load.
 

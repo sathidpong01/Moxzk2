@@ -1254,6 +1254,12 @@ class Moxzk(MoxzkUI):
         else:
             self._skip_close_prompt = False
 
+        if not self.settings_page.cancel_xiaomi_installation():
+            self._skip_close_prompt = True
+            event.ignore()
+            QtCore.QTimer.singleShot(100, self, self.close)
+            return
+
         self.project_ctrl.shutdown_autosave(clear_recovery=True)
         self.shutdown()
 

@@ -94,6 +94,13 @@ class Messages:
         )
 
     @staticmethod
+    def show_xiaomi_not_installed_error(parent):
+        MMessage.error(
+            text=QCoreApplication.translate("Messages", "Xiaomi-OCR-0 is not installed. Download and install it in Settings > Tools."),
+            parent=parent, duration=None, closable=True,
+        )
+
+    @staticmethod
     def show_error_with_copy(parent, title: str, text: str, detailed_text: str | None = None):
         """
         Show a critical error dialog where the main text is selectable and the

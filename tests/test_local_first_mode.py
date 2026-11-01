@@ -43,7 +43,7 @@ class LocalFirstModeTests(unittest.TestCase):
         self.assertEqual(MODEL_MAP["Gemini-3.8-Flash"], "gemini-3.8-flash")
         self.assertEqual(
             [item["id"] for item in catalog["ocr_models"]],
-            ["Default", "Windows OneOCR"],
+            ["Default", "Xiaomi-OCR-0", "Windows OneOCR"],
         )
         self.assertNotIn("image_context_credits", catalog)
 
