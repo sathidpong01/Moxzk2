@@ -167,9 +167,13 @@ QTreeWidget#searchResults::item:selected {
     background-color: @background_selected_color;
 }
 QFrame#toolsCard {
-    background-color: @background_in_color;
-    border: 1px solid @panel_border_color;
+    background-color: transparent;
+    border: 1px solid transparent;
     border-radius: @border_radius_base@unit;
+}
+QTextEdit > QWidget#qt_scrollarea_viewport,
+QPlainTextEdit > QWidget#qt_scrollarea_viewport {
+    background: transparent;
 }
 QLabel#toolsCardTitle {
     color: @title_color;
@@ -193,8 +197,8 @@ QLabel#brushSizeBadge {
 }
 QLabel#emotionStatusBadge {
     color: @secondary_text_color;
-    background-color: @background_out_color;
-    border: 1px solid @border_color;
+    background-color: transparent;
+    border: 1px solid transparent;
     border-radius: @border_radius_small@unit;
     padding: 2px 6px;
     font-size: @font_size_small@font_unit;
@@ -467,6 +471,8 @@ QAbstractSpinBox:focus{
 }
 
 QAbstractSpinBox::up-button {
+    width: @spin_box_small@unit;
+    border-top-right-radius: @border_radius_small@unit;
     subcontrol-origin: border;
     subcontrol-position: top right;
     margin-top: 1px;
@@ -476,6 +482,8 @@ QAbstractSpinBox::up-button {
 }
 
 QAbstractSpinBox::down-button {
+    width: @spin_box_small@unit;
+    border-bottom-right-radius: @border_radius_small@unit;
     subcontrol-origin: border;
     subcontrol-position: bottom right;
     margin-bottom: 1px;
@@ -492,15 +500,19 @@ QAbstractSpinBox::down-button:hover {
 
 QAbstractSpinBox::up-arrow {
     image: url(@icon_up);
+    width: @spin_box_icon_small@unit;
+    height: @spin_box_icon_small@unit;
 }
 QAbstractSpinBox::down-arrow {
     image: url(@icon_down);
+    width: @spin_box_icon_small@unit;
+    height: @spin_box_icon_small@unit;
 }
 QAbstractSpinBox::up-arrow:disabled,
 QAbstractSpinBox::up-arrow:off,
 QAbstractSpinBox::down-arrow:disabled,
 QAbstractSpinBox::down-arrow:off {
-    background-color: @disable_color;
+    background-color: transparent;
 }
 QAbstractSpinBox[dayu_size="@huge"]::up-button{
     width: @spin_box_huge@unit;
@@ -1650,12 +1662,19 @@ QPushButton:default { border-color: @primary_color; }
 QPushButton:disabled { color: @secondary_text_color; }
 QDialogButtonBox QPushButton { min-width: 64px; }
 QMenu { font-size: @font_size_base@font_unit; }
-QToolTip { font-size: @font_size_small@font_unit; }
+QToolTip {
+    font-size: @font_size_small@font_unit;
+    color: @primary_text_color;
+    background: @background_out_color;
+    border: 1px solid @border_color;
+    border-radius: @border_radius_small@unit;
+    padding: 6px 8px;
+}
 
 QTabBar#inspectorPanelTabs::tab {
     background: @sidebar_color;
     color: @primary_text_color;
-    border: 1px solid @panel_border_color;
+    border: 1px solid transparent;
     padding: 10px 8px;
 }
 QTabBar#inspectorPanelTabs::tab:selected {
@@ -1674,9 +1693,60 @@ QFrame#workspaceInspectorFrame {
 }
 QTabBar#inspectorPanelTabs::tab {
     margin-bottom: 3px;
-    border-top-right-radius: @border_radius_small@unit;
-    border-bottom-right-radius: @border_radius_small@unit;
+    border-radius: @border_radius_small@unit;
 }
 
 QToolBar#workspaceToolbar { spacing: 4px; padding: 4px 6px; }
 QToolBar#workspaceToolbar::separator { width: 6px; }
+
+QFrame#floatingTextToolbar,
+QFrame#canvasZoomControl {
+    background: @background_out_color;
+    border: 1px solid @border_color;
+    border-radius: @border_radius_base@unit;
+}
+QFrame#workspaceInspectorFrame QToolButton,
+QFrame#floatingTextToolbar QToolButton,
+QFrame#canvasZoomControl QToolButton {
+    color: @primary_text_color;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: @border_radius_small@unit;
+    padding: 3px;
+}
+QFrame#workspaceInspectorFrame QToolButton:hover,
+QFrame#floatingTextToolbar QToolButton:hover,
+QFrame#canvasZoomControl QToolButton:hover {
+    background: @hover_color;
+    border-color: @primary_color;
+}
+QFrame#workspaceInspectorFrame QToolButton:checked,
+QFrame#floatingTextToolbar QToolButton:checked {
+    background: @background_selected_color;
+    color: @primary_color;
+    border-color: @primary_color;
+}
+QFrame#workspaceInspectorFrame QToolButton:focus,
+QFrame#floatingTextToolbar QToolButton:focus {
+    border-color: @primary_color;
+}
+QFrame#workspaceInspectorFrame QAbstractButton[formatControl="true"] {
+    min-height: 30px;
+    max-height: 30px;
+    background: @background_out_color;
+    border: 1px solid @border_color;
+    border-radius: @border_radius_small@unit;
+    padding: 0;
+}
+QFrame#workspaceInspectorFrame QAbstractButton[formatControl="true"]:hover,
+QFrame#workspaceInspectorFrame QAbstractButton[formatControl="true"]:focus {
+    border-color: @primary_color;
+}
+QFrame#workspaceInspectorFrame QAbstractButton[formatControl="true"]:checked {
+    background: @background_selected_color;
+    border-color: @primary_color;
+}
+QFrame#workspaceInspectorFrame *[mixed="true"],
+QFrame#floatingTextToolbar *[mixed="true"] {
+    border: 1px dashed @secondary_text_color;
+}

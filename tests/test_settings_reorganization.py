@@ -174,7 +174,8 @@ def test_workspace_context_shortcut_and_shared_dirty_state(monkeypatch, tmp_path
         toolbar.removeAction(toolbar.actions()[-1])
         window.resize(1920, 1080)
         app.processEvents()
-        assert window.inspector_tabs.geometry().top() <= 12
+        assert 0 <= (window.inspector_tabs.geometry().top()
+                     - window.editor_tool_row.geometry().bottom()) <= 12
         tools_scroll = window.findChild(QtWidgets.QScrollArea, "workspaceToolsScroll")
         inspector = window.inspector_stack.parentWidget()
         splitter = inspector.parentWidget()

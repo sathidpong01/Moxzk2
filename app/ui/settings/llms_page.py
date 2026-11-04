@@ -3,6 +3,7 @@ from ..dayu_widgets.label import MLabel
 from ..dayu_widgets.text_edit import MTextEdit
 from ..dayu_widgets.check_box import MCheckBox
 from ..dayu_widgets.collapse import MCollapse
+from ..dayu_widgets.spin_box import MDoubleSpinBox
 
 
 class _OllamaModelsWorker(QtCore.QThread):
@@ -188,7 +189,7 @@ class LlmsPage(QtWidgets.QWidget):
         ollama_form.addRow(key_link)
         self.ollama_key_link = key_link
 
-        self.ollama_temperature = QtWidgets.QDoubleSpinBox()
+        self.ollama_temperature = MDoubleSpinBox()
         self.ollama_temperature.setRange(0.0, 2.0)
         self.ollama_temperature.setSingleStep(0.1)
         self.ollama_temperature.setValue(0.2)

@@ -46,6 +46,8 @@ class ShortcutsPage(QtWidgets.QWidget):
             label_layout.addWidget(description)
 
             editor = QtWidgets.QKeySequenceEdit()
+            editor.setAccessibleName(self._translate_definition(definition.label))
+            editor.setToolTip(self._translate_definition(definition.description))
             editor.setClearButtonEnabled(True)
             editor.setKeySequence(QtGui.QKeySequence(defaults[definition.id]))
             editor.keySequenceChanged.connect(

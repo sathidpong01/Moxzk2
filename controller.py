@@ -154,6 +154,11 @@ class Moxzk(MoxzkUI):
         self.undo_group.indexChanged.connect(self._schedule_workflow_refresh)
         self.text_tools_widget = self.text_ctrl.make_tools_widget()
         self.text_tools_layout.addWidget(self.text_tools_widget)
+        from app.ui.canvas.floating_text_toolbar import FloatingTextToolbar
+        from app.ui.compact_controls import ApplicationHelp
+        self.floating_text_toolbar = FloatingTextToolbar(self)
+        self._application_help = ApplicationHelp(self)
+        self.undo_group.indexChanged.connect(lambda _index: self.text_ctrl.refresh_format_controls())
         try:
             if self._memlogger is not None:
                 self._memlogger.emit("after_controllers_init")
@@ -213,6 +218,7 @@ class Moxzk(MoxzkUI):
         project_llms.auto_story_memory_enabled.toggled.connect(self.mark_project_dirty)
         project_llms.clear_auto_story_memory.clicked.connect(self.clear_story_memory)
         self.context_panel.rebuild_memory.clicked.connect(self.rebuild_project_story_memory)
+        self.page_list.itemSelectionChanged.connect(self.context_panel.refresh_translation_scope)
         self.context_panel.review_translations.clicked.connect(self.review_previous_translations)
         self.story_memory_review_progress.connect(
             lambda path, current, total: self.context_panel.story_memory_status.setText(
@@ -1260,6 +1266,7 @@ class Moxzk(MoxzkUI):
             QtCore.QTimer.singleShot(100, self, self.close)
             return
 
+        self.floating_text_toolbar.dispose()
         self.project_ctrl.shutdown_autosave(clear_recovery=True)
         self.shutdown()
 

@@ -15,6 +15,18 @@ class ShortcutDefinition:
 
 SHORTCUT_DEFINITIONS: tuple[ShortcutDefinition, ...] = (
     ShortcutDefinition(
+        id="zoom_in",
+        label=QT_TRANSLATE_NOOP("ShortcutDefinitions", "Zoom In"),
+        description=QT_TRANSLATE_NOOP("ShortcutDefinitions", "Increase image zoom."),
+        default="Ctrl++",
+    ),
+    ShortcutDefinition(
+        id="zoom_out",
+        label=QT_TRANSLATE_NOOP("ShortcutDefinitions", "Zoom Out"),
+        description=QT_TRANSLATE_NOOP("ShortcutDefinitions", "Decrease image zoom."),
+        default="Ctrl+-",
+    ),
+    ShortcutDefinition(
         id="save_project",
         label=QT_TRANSLATE_NOOP("ShortcutDefinitions", "Save Project"),
         description=QT_TRANSLATE_NOOP("ShortcutDefinitions", "Save the current project file."),

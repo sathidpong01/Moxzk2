@@ -184,6 +184,7 @@ class TextController:
         self.main.rotation_spinbox.setEnabled(False)
         self.main.s_text_edit.clear()
         self.main.t_text_edit.clear()
+        self.show_mixed_controls()
         self._refresh_correction_action()
 
     def on_blk_rendered(self, text: str, font_size: int, blk: TextBlock, image_path: str):
@@ -310,9 +311,26 @@ class TextController:
         return [self.main.curr_tblock_item] if self.main.curr_tblock_item else []
 
     def _apply_format_to_selected(self, macro_name: str, apply_fn):
+        bar = getattr(self.main, "floating_text_toolbar", None)
+        if bar is not None and bar.interacting:
+            if not self.restore_format_target(bar.context):
+                bar.interacting = False
+                bar.sync()
+                return
+            bar.interacting = False
         items = self._selected_text_items()
-        if not items:
+        stack = self.main.undo_group.activeStack()
+        if not items or stack is None:
             return
+        paths, index = self.main.image_files, self.main.curr_img_idx
+        if (0 <= index < len(paths)
+                and self.main.undo_stacks.get(paths[index]) is not stack):
+            return
+        self._commit_pending_text_command()
+        cursor_range = None
+        if len(items) == 1 and items[0].textCursor().hasSelection():
+            cursor = items[0].textCursor()
+            cursor_range = (cursor.anchor(), cursor.position())
 
         commands = []
         for item in items:
@@ -323,11 +341,8 @@ class TextController:
                 item.setTextCursor(cursor)
             apply_fn(item)
             command.finalize_new_state()
-            commands.append(command)
-
-        stack = self.main.undo_group.activeStack()
-        if stack is None:
-            return
+            if command.old_item_prp != command.new_item_prp:
+                commands.append(command)
 
         if len(commands) > 1:
             stack.beginMacro(macro_name)
@@ -338,8 +353,129 @@ class TextController:
             if len(commands) > 1:
                 stack.endMacro()
 
+        if cursor_range is not None:
+            cursor = items[0].textCursor()
+            cursor.setPosition(cursor_range[0])
+            cursor.setPosition(cursor_range[1], QTextCursor.KeepAnchor)
+            items[0].setTextCursor(cursor)
+
         if self.main.curr_tblock_item in items:
             self.set_values_for_blk_item(self.main.curr_tblock_item)
+
+    def refresh_format_controls(self):
+        items = self._selected_text_items()
+        bar = getattr(self.main, "floating_text_toolbar", None)
+        context = bar.context if bar is not None else None
+        if (context is not None and context["cursor"] is not None and len(items) == 1
+                and items[0].object_id in context["objects"]
+                and page_target_is_current(self.main, context["page"])
+                and items[0].toPlainText() == context.get("text")):
+            cursor = items[0].textCursor()
+            cursor.setPosition(context["cursor"][0])
+            cursor.setPosition(context["cursor"][1], QTextCursor.KeepAnchor)
+            items[0].setTextCursor(cursor)
+        if items and items[0] in self.main.image_viewer.text_items:
+            self.set_values_for_blk_item(self.main.curr_tblock_item if self.main.curr_tblock_item in items else items[0])
+        else:
+            self.show_mixed_controls()
+        bar = getattr(self.main, "floating_text_toolbar", None)
+        if bar is not None:
+            bar.schedule()
+
+    def capture_format_target(self):
+        paths, index = self.main.image_files, self.main.curr_img_idx
+        path = paths[index] if 0 <= index < len(paths) else None
+        items = self._selected_text_items()
+        cursor = items[0].textCursor() if len(items) == 1 else None
+        return {
+            "path": path, "page": capture_page_target(self.main, path),
+            "generation": getattr(self.main, "_project_generation", 0),
+            "objects": tuple(sorted(item.object_id for item in items)),
+            "revisions": {item.object_id: item.document().revision() for item in items},
+            "cursor": (cursor.anchor(), cursor.position()) if cursor is not None else None,
+            "text": items[0].toPlainText() if len(items) == 1 else None,
+        }
+
+    def format_target_is_current(self, target):
+        if target is None or target["generation"] != getattr(self.main, "_project_generation", 0):
+            return False
+        paths, index = self.main.image_files, self.main.curr_img_idx
+        path = paths[index] if 0 <= index < len(paths) else None
+        items = self._selected_text_items()
+        return (path == target["path"]
+                and (path is None or page_target_is_current(self.main, target["page"]))
+                and tuple(sorted(item.object_id for item in items)) == target["objects"]
+                and all(item.document().revision() == target["revisions"].get(item.object_id) for item in items))
+
+    def restore_format_target(self, target):
+        if not self.format_target_is_current(target):
+            return False
+        items = self._selected_text_items()
+        if len(items) == 1 and target["cursor"] is not None:
+            cursor = items[0].textCursor()
+            cursor.setPosition(target["cursor"][0])
+            cursor.setPosition(target["cursor"][1], QTextCursor.KeepAnchor)
+            items[0].setTextCursor(cursor)
+        return True
+
+    def format_state(self):
+        items = self._selected_text_items()
+        names = ("font_family", "font_size", "text_color", "bold", "italic", "underline", "alignment",
+                 "line_spacing", "outline", "outline_color", "outline_width", "rotation")
+        if not items:
+            return {name: None for name in names}
+        if len(items) == 1 and items[0].textCursor().hasSelection():
+            state = {name: items[0].rotation() if name == "rotation" else getattr(items[0], name) for name in names}
+            state.update(items[0].get_selected_text_properties(items[0].textCursor()))
+            for name in ("text_color", "outline_color"):
+                if isinstance(state.get(name), str):
+                    state[name] = QColor(state[name])
+            return state
+        def value(item, name):
+            return item.rotation() if name == "rotation" else getattr(item, name)
+        return {name: value(items[0], name) if all(value(item, name) == value(items[0], name)
+                                                for item in items) else None for name in names}
+
+    def show_mixed_controls(self, state=None):
+        from app.ui.compact_controls import set_mixed
+        state = state or self.format_state()
+        items = self._selected_text_items()
+        mixed_selection = len(items) > 1
+        has_selection = bool(items)
+        for name, widget in (("font_family", self.main.font_dropdown), ("font_size", self.main.font_size_dropdown),
+                             ("bold", self.main.bold_button), ("italic", self.main.italic_button),
+                             ("underline", self.main.underline_button), ("line_spacing", self.main.line_spacing_spinbox),
+                             ("rotation", self.main.rotation_spinbox), ("outline", self.main.outline_checkbox),
+                             ("outline_width", self.main.outline_width_dropdown)):
+            mixed = has_selection and state[name] is None
+            if name == "outline_width" and state["outline"] is False:
+                mixed = False
+            set_mixed(widget, mixed)
+        for widget in self.main.alignment_tool_group.get_button_group().buttons():
+            set_mixed(widget, has_selection and state["alignment"] is None)
+        for name, widget in (("text_color", self.main.block_font_color_button),
+                             ("outline_color", self.main.outline_font_color_button)):
+            mixed = has_selection and state[name] is None
+            if name == "outline_color" and state["outline"] is False:
+                mixed = False
+            set_mixed(widget, mixed)
+            widget.setText("—" if mixed else "")
+        for editor in (self.main.s_text_edit, self.main.t_text_edit):
+            editor.setReadOnly(mixed_selection)
+        manual_fonts = {bool(item.font_manual) for item in items}
+        mode = self.main.tr("Mixed") if len(manual_fonts) > 1 else (
+            self.main.tr("Manual") if True in manual_fonts else self.main.tr("Auto"))
+        self.main.emotion_fonts_status.setText(self.main.tr("Font: {mode}").format(mode=mode))
+        roles = {EMOTIONS[normalize_emotion(getattr(item, "emotion", "normal"))] for item in items}
+        self.main.emotion_fonts_status.setToolTip("\n".join(sorted(roles)))
+        summary = getattr(self.main, "selection_summary", None)
+        if summary is not None:
+            count = len(self._selected_text_items())
+            summary.setText(self.main.tr("Selected text: {count}").format(count=count) if count else
+                            self.main.tr("Select text to edit"))
+        refresh = getattr(self.main, "_refresh_property_summaries", None)
+        if refresh:
+            refresh()
 
     def _on_group_moved(self, states):
         stack = self.main.undo_group.activeStack()
@@ -670,6 +806,8 @@ class TextController:
 
     # Formatting actions
     def on_font_dropdown_change(self, font_family: str):
+        with QtCore.QSignalBlocker(self.main.font_dropdown):
+            self.main.font_dropdown.setCurrentText(font_family)
         if self._selected_text_items() and font_family:
             font_size = self.main.font_size_dropdown.value()
             def choose_font(item):
@@ -705,6 +843,8 @@ class TextController:
         self._update_font_auto_button()
 
     def on_font_size_change(self, font_size: float):
+        with QtCore.QSignalBlocker(self.main.font_size_dropdown):
+            self.main.font_size_dropdown.setValue(float(font_size))
         if self._selected_text_items() and font_size:
             font_size = float(font_size)
             self._apply_format_to_selected(
@@ -753,8 +893,13 @@ class TextController:
         item.text_color = color
 
     def on_font_color_change(self):
+        target = self.capture_format_target()
         font_color = self.main.get_color(self.main.block_font_color_button, self.main.tr("Text color"))
-        if font_color and font_color.isValid():
+        if font_color and font_color.isValid() and self.restore_format_target(target):
+            self.set_font_color(font_color)
+
+    def set_font_color(self, font_color):
+        if font_color.isValid():
             self.main.block_font_color_button.setStyleSheet(
                 f"background-color: {font_color.name()}; border: none; border-radius: 5px;"
             )
@@ -766,78 +911,91 @@ class TextController:
                 )
 
     def left_align(self):
-        self._apply_format_to_selected("Align text left", lambda item: item.set_alignment(QtCore.Qt.AlignLeft))
+        self.set_alignment(QtCore.Qt.AlignLeft)
 
     def center_align(self):
-        self._apply_format_to_selected("Center text", lambda item: item.set_alignment(QtCore.Qt.AlignCenter))
+        self.set_alignment(QtCore.Qt.AlignCenter)
 
     def right_align(self):
-        self._apply_format_to_selected("Align text right", lambda item: item.set_alignment(QtCore.Qt.AlignRight))
+        self.set_alignment(QtCore.Qt.AlignRight)
 
-    def bold(self):
-        state = self.main.bold_button.isChecked()
+    def set_alignment(self, value):
+        for button, alignment in zip(self.main.alignment_tool_group.get_button_group().buttons(),
+                                     (QtCore.Qt.AlignLeft, QtCore.Qt.AlignCenter, QtCore.Qt.AlignRight)):
+            with QtCore.QSignalBlocker(button):
+                button.setChecked(value == alignment)
+        self._apply_format_to_selected("Align text", lambda item: item.set_alignment(value))
+
+    def bold(self, state=None):
+        state = self.main.bold_button.isChecked() if state is None else state
+        with QtCore.QSignalBlocker(self.main.bold_button):
+            self.main.bold_button.setChecked(state)
         self._apply_format_to_selected("Bold text", lambda item: item.set_bold(state))
 
-    def italic(self):
-        state = self.main.italic_button.isChecked()
+    def italic(self, state=None):
+        state = self.main.italic_button.isChecked() if state is None else state
+        with QtCore.QSignalBlocker(self.main.italic_button):
+            self.main.italic_button.setChecked(state)
         self._apply_format_to_selected("Italic text", lambda item: item.set_italic(state))
 
-    def underline(self):
-        state = self.main.underline_button.isChecked()
+    def underline(self, state=None):
+        state = self.main.underline_button.isChecked() if state is None else state
+        with QtCore.QSignalBlocker(self.main.underline_button):
+            self.main.underline_button.setChecked(state)
         self._apply_format_to_selected("Underline text", lambda item: item.set_underline(state))
 
     def on_outline_color_change(self):
+        target = self.capture_format_target()
         outline_color = self.main.get_color(self.main.outline_font_color_button, self.main.tr("Outline color"))
-        if outline_color and outline_color.isValid():
+        if outline_color and outline_color.isValid() and self.restore_format_target(target):
+            self.set_outline_color(outline_color)
+
+    def set_outline_color(self, outline_color):
+        if outline_color.isValid():
             self.main.outline_font_color_button.setStyleSheet(
                 f"background-color: {outline_color.name()}; border: none; border-radius: 5px;"
             )
             self.main.outline_font_color_button.setProperty('selected_color', outline_color.name())
             outline_width = self.main.outline_width_dropdown.value()
 
-            if self.main.outline_checkbox.isChecked():
+            if self.main.outline_checkbox.isChecked() or self.main.outline_checkbox.property("mixed"):
+                multiple = len(self._selected_text_items()) > 1
                 self._apply_format_to_selected(
-                    "Change outline color", lambda item: item.set_outline(outline_color, outline_width))
+                    "Change outline color", lambda item: item.set_outline(
+                        outline_color, item.outline_width if multiple else outline_width)
+                    if not multiple or item.outline else None)
 
     def on_outline_width_change(self, outline_width):
-        if self.main.outline_checkbox.isChecked():
+        if self.main.outline_checkbox.isChecked() or self.main.outline_checkbox.property("mixed"):
             color = QColor(self.main.outline_font_color_button.property('selected_color'))
+            multiple = len(self._selected_text_items()) > 1
             self._apply_format_to_selected(
-                "Change outline width", lambda item: item.set_outline(color, float(outline_width)))
+                "Change outline width", lambda item: item.set_outline(
+                    item.outline_color if multiple else color, float(outline_width))
+                if not multiple or item.outline else None)
 
     def toggle_outline_settings(self, state):
         enabled = state == 2
         color = QColor(self.main.outline_font_color_button.property('selected_color')) if enabled else None
         width = self.main.outline_width_dropdown.value() if enabled else None
-        self._apply_format_to_selected("Toggle text outline", lambda item: item.set_outline(color, width))
+        multiple = len(self._selected_text_items()) > 1
+        self._apply_format_to_selected("Toggle text outline", lambda item: item.set_outline(
+            item.outline_color or color if enabled and multiple else color,
+            item.outline_width if enabled and multiple else width))
 
     # Widget helpers
     def block_text_item_widgets(self, widgets):
-        # Block signals
-        for widget in widgets:
-            widget.blockSignals(True)
-
-        # Block Signals is buggy for these, so use disconnect/connect
-        self.main.bold_button.clicked.disconnect(self.bold)
-        self.main.italic_button.clicked.disconnect(self.italic)
-        self.main.underline_button.clicked.disconnect(self.underline)
-
-        self.main.alignment_tool_group.get_button_group().buttons()[0].clicked.disconnect(self.left_align)
-        self.main.alignment_tool_group.get_button_group().buttons()[1].clicked.disconnect(self.center_align)
-        self.main.alignment_tool_group.get_button_group().buttons()[2].clicked.disconnect(self.right_align)
+        controls = list(widgets) + [self.main.bold_button, self.main.italic_button,
+                                    self.main.underline_button]
+        controls += self.main.alignment_tool_group.get_button_group().buttons()
+        self._format_blockers = [QtCore.QSignalBlocker(widget) for widget in controls]
 
     def unblock_text_item_widgets(self, widgets):
-        # Unblock signals
-        for widget in widgets:
-            widget.blockSignals(False)
-
-        self.main.bold_button.clicked.connect(self.bold)
-        self.main.italic_button.clicked.connect(self.italic)
-        self.main.underline_button.clicked.connect(self.underline)
-
-        self.main.alignment_tool_group.get_button_group().buttons()[0].clicked.connect(self.left_align)
-        self.main.alignment_tool_group.get_button_group().buttons()[1].clicked.connect(self.center_align)
-        self.main.alignment_tool_group.get_button_group().buttons()[2].clicked.connect(self.right_align)
+        self._format_blockers = []
+        self.show_mixed_controls()
+        bar = getattr(self.main, "floating_text_toolbar", None)
+        if bar is not None:
+            bar.schedule()
 
     def set_values_for_blk_item(self, text_item: TextBlockItem):
 
@@ -847,8 +1005,6 @@ class TextController:
             # Set values
             self.sync_rotation_control(text_item)
             self.main.set_font(text_item.font_family)
-            emotion_name = EMOTIONS[normalize_emotion(getattr(text_item, "emotion", "normal"))]
-            manual_suffix = self.main.tr(" (เลือกฟอนต์เอง)") if getattr(text_item, "font_manual", False) else ""
             self.main.font_size_dropdown.setValue(float(text_item.font_size))
 
             self.main.line_spacing_spinbox.setValue(float(text_item.line_spacing))
@@ -891,6 +1047,9 @@ class TextController:
 
         finally:
             self.unblock_text_item_widgets(self.widgets_to_block)
+
+        if len(self._selected_text_items()) == 1 and text_item.textCursor().hasSelection():
+            self.set_values_from_highlight(text_item.get_selected_text_properties(text_item.textCursor()))
 
     def set_values_from_highlight(self, item_highlighted = None):
 
@@ -935,11 +1094,13 @@ class TextController:
                 self.main.outline_font_color_button.setProperty('selected_color', '#ffffff')
 
             self.main.outline_width_dropdown.setValue(float(outline_width)) if outline_width else None
-            self.main.outline_checkbox.setChecked(outline)
+            if outline is not None:
+                self.main.outline_checkbox.setChecked(outline)
 
-            self.main.bold_button.setChecked(bold)
-            self.main.italic_button.setChecked(italic)
-            self.main.underline_button.setChecked(underline)
+            for control, value in ((self.main.bold_button, bold), (self.main.italic_button, italic),
+                                   (self.main.underline_button, underline)):
+                if value is not None:
+                    control.setChecked(value)
 
             alignment_to_button = {
                 QtCore.Qt.AlignmentFlag.AlignLeft: 0,

@@ -1,7 +1,7 @@
 from PySide6.QtWidgets import QGraphicsTextItem, QGraphicsItem, QGraphicsSimpleTextItem, \
      QApplication, QWidget, QStyleOptionGraphicsItem, QMenu
 from PySide6.QtGui import QFont, QCursor, QColor, \
-     QTextCharFormat, QTextBlockFormat, QTextCursor, QPainter, QPen, QBrush
+     QTextCharFormat, QTextBlockFormat, QTextCursor, QPainter, QPen, QBrush, QPainterPath
 from PySide6.QtCore import Qt, QRectF, Signal, QPointF
 import math, copy
 from dataclasses import dataclass
@@ -336,7 +336,33 @@ class TextBlockItem(QGraphicsTextItem):
         self.setTextCursor(cursor)
         self.update()
 
+    def boundingRect(self):
+        rect = super().boundingRect()
+        if getattr(self, "vertical", False) or getattr(self, "line_spacing", 1) >= 1:
+            return rect
+        # Qt's proportional document height can exclude the last line's glyphs below 100%.
+        block = self.document().begin()
+        while block.isValid():
+            layout = block.layout()
+            if layout is not None:
+                rect = rect.united(layout.boundingRect().translated(layout.position()))
+            block = block.next()
+        return rect
+
+    def shape(self):
+        if not getattr(self, "vertical", False) and getattr(self, "line_spacing", 1) < 1:
+            path = QPainterPath()
+            path.addRect(self.boundingRect())
+            return path
+        return super().shape()
+
+    def contains(self, point):
+        if not getattr(self, "vertical", False) and getattr(self, "line_spacing", 1) < 1:
+            return self.shape().contains(point)
+        return super().contains(point)
+
     def set_line_spacing(self, spacing):
+        self.prepareGeometryChange()
         self.line_spacing = spacing
         if self.vertical and self.layout:
             self.layout.set_line_spacing(spacing)
@@ -731,7 +757,7 @@ class TextBlockItem(QGraphicsTextItem):
                 widths.extend(layout.lineAt(i).naturalTextWidth() for i in range(layout.lineCount()))
                 block = block.next()
             content_width = max(widths, default=0) + margin
-            content_height = size.height()
+            content_height = max(size.height(), self.boundingRect().height())
         outline = max((part.width for part in self.selection_outlines), default=0)
         return content_width + 2 * outline, content_height + 2 * outline
 

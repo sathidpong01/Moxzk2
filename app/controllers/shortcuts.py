@@ -66,7 +66,32 @@ class ShortcutController(QtCore.QObject):
     def apply_shortcuts(self) -> None:
         current_shortcuts = self.get_current_shortcuts()
         for shortcut_id, shortcut in self._shortcuts.items():
-            shortcut.setKey(QtGui.QKeySequence(current_shortcuts.get(shortcut_id, "")))
+            binding = current_shortcuts.get(shortcut_id, "")
+            if shortcut_id == "zoom_in" and binding == "Ctrl++":
+                shortcut.setKeys([QtGui.QKeySequence("Ctrl++"), QtGui.QKeySequence("Ctrl+=")])
+            else:
+                shortcut.setKey(QtGui.QKeySequence(binding))
+        controls = {
+            "save_project": getattr(self.main, "save_project_button", None),
+            "delete_selected_box": getattr(self.main, "delete_button", None),
+            "restore_text_blocks": getattr(self.main, "draw_blklist_blks", None),
+        }
+        zoom_control = getattr(self.main.image_viewer, "zoom_control", None)
+        if zoom_control is not None:
+            controls.update(zoom_in=zoom_control.plus, zoom_out=zoom_control.minus)
+        undo_tools = getattr(self.main, "undo_tool_group", None)
+        if undo_tools is not None:
+            undo_buttons = undo_tools.get_button_group().buttons()
+            controls.update(undo=undo_buttons[0], redo=undo_buttons[1])
+        for definition in get_shortcut_definitions():
+            control = controls.get(definition.id)
+            if control is None:
+                continue
+            title = QtCore.QCoreApplication.translate("ShortcutDefinitions", definition.label)
+            detail = QtCore.QCoreApplication.translate("ShortcutDefinitions", definition.description)
+            key = QtGui.QKeySequence(current_shortcuts[definition.id]).toString(QtGui.QKeySequence.NativeText)
+            control.setToolTip(f"{title} ({key})\n{detail}" if key else f"{title}\n{detail}")
+            control.setAccessibleName(title)
 
     def get_current_shortcuts(self) -> dict[str, str]:
         shortcuts = get_default_shortcuts()
@@ -83,6 +108,8 @@ class ShortcutController(QtCore.QObject):
 
     def _activate_shortcut(self, shortcut_id: str) -> None:
         handlers = {
+            "zoom_in": lambda: self._zoom(True),
+            "zoom_out": lambda: self._zoom(False),
             "save_project": self._save_project,
             "save_current_image": self._save_current_image,
             "undo": self._undo,
@@ -100,6 +127,14 @@ class ShortcutController(QtCore.QObject):
             return self.main._center_stack.currentWidget() is self.main.main_content_widget
         except Exception:
             return False
+
+    def _zoom(self, increase: bool):
+        if not self._workspace_is_active() or self._is_text_input_focused():
+            return
+        if increase:
+            self.main.image_viewer.zoom_in()
+        else:
+            self.main.image_viewer.zoom_out()
 
     def _is_text_input_focused(self) -> bool:
         focus_widget = QtWidgets.QApplication.focusWidget()

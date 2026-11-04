@@ -31,6 +31,7 @@ def text_fit():
     controller = TextController.__new__(TextController)
     controller.main = SimpleNamespace(
         image_viewer=viewer, curr_tblock_item=None,
+        image_files=["fit-test.png"], curr_img_idx=0, undo_stacks={"fit-test.png": stack},
         undo_group=SimpleNamespace(activeStack=lambda: stack),
         settings_page=SimpleNamespace(get_min_font_size=lambda: 10, get_max_font_size=lambda: 36))
     controller._suspend_text_command = False

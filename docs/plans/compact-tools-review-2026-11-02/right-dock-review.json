@@ -1,0 +1,40 @@
+{
+  "date": "2026-11-02",
+  "revision": "Owner correction: all persistent editing tools in right dock",
+  "kind": "Browser prototype review, not native Qt acceptance",
+  "viewport": {
+    "width": 1366,
+    "height": 900
+  },
+  "layouts": [
+    {
+      "allToolsInsideRightDock": true,
+      "dockHasHorizontalOverflow": false,
+      "floatingVisible": true,
+      "separateCanvasToolbar": false,
+      "toolCount": 6,
+      "variant": "A"
+    },
+    {
+      "allToolsInsideRightDock": true,
+      "dockHasHorizontalOverflow": false,
+      "floatingVisible": true,
+      "separateCanvasToolbar": false,
+      "toolCount": 6,
+      "variant": "B"
+    },
+    {
+      "allToolsInsideRightDock": true,
+      "dockHasHorizontalOverflow": false,
+      "floatingVisible": true,
+      "separateCanvasToolbar": false,
+      "toolCount": 6,
+      "variant": "C"
+    }
+  ],
+  "toolsVisibleInSearch": true,
+  "brushHidesBar": true,
+  "brushPropertiesShown": true,
+  "selectionShowsBar": true,
+  "consoleErrors": []
+}

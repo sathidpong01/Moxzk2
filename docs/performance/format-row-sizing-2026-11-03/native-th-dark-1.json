@@ -1,0 +1,82 @@
+{
+  "qt": "6.11.2",
+  "platform": "offscreen",
+  "device_pixel_ratio": 1.0,
+  "font_families": [
+    "Tahoma"
+  ],
+  "git_head": "3649c5b3bb243c8b1cee140a45015809a0c2bf08",
+  "source": "working tree",
+  "kind": "Geometry only; synthetic project, no provider or timing benchmark",
+  "panels": {
+    "tools": {
+      "window": [
+        1366,
+        768
+      ],
+      "dock": [
+        360,
+        610
+      ],
+      "dock_minimum": 357,
+      "viewport": [
+        655,
+        590
+      ],
+      "active_labels": [
+        "คุณสมบัติ",
+        "",
+        "",
+        "",
+        ""
+      ],
+      "properties_scroll_maximum": 0
+    },
+    "ocr": {
+      "window": [
+        1366,
+        768
+      ],
+      "dock": [
+        360,
+        610
+      ],
+      "dock_minimum": 357,
+      "viewport": [
+        655,
+        590
+      ],
+      "active_labels": [
+        "",
+        "",
+        "",
+        "ตรวจ OCR",
+        ""
+      ],
+      "properties_scroll_maximum": 0
+    },
+    "story": {
+      "window": [
+        1366,
+        768
+      ],
+      "dock": [
+        360,
+        610
+      ],
+      "dock_minimum": 357,
+      "viewport": [
+        655,
+        590
+      ],
+      "active_labels": [
+        "",
+        "",
+        "",
+        "",
+        "บริบทของเรื่อง"
+      ],
+      "properties_scroll_maximum": 0
+    }
+  }
+}

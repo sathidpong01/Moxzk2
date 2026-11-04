@@ -1,0 +1,31 @@
+{
+  "junit_suites": {
+    "compact-tools-final-tests": {
+      "tests": "80",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0",
+      "time": "86.941"
+    },
+    "compact-tools-persistence-tests": {
+      "tests": "38",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0",
+      "time": "17.856"
+    },
+    "compact-tools-popup-final": {
+      "tests": "17",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0",
+      "time": "23.554"
+    }
+  },
+  "pytest_main_cases": {
+    "main": 80,
+    "persistence": 30
+  },
+  "persistence_subtests": 8,
+  "note": "The final popup suite overlaps the main run and adds the outline-off/defaults regression."
+}

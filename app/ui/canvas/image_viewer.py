@@ -19,6 +19,7 @@ from .event_handler import EventHandler
 
 class ImageViewer(QGraphicsView):
     # Signals
+    transform_changed = Signal()
     rectangle_created = Signal(MoveableRectItem)
     rectangle_selected = Signal(QRectF)
     rectangle_deleted = Signal(QRectF)
@@ -78,6 +79,24 @@ class ImageViewer(QGraphicsView):
         self.current_rect: MoveableRectItem = None
         self._ocr_review_regions = {}
         self._ocr_review_selected = None
+        from .zoom_control import ZoomControl
+        self.zoom_control = ZoomControl(self)
+
+    def zoom_in(self):
+        self.zoom_by(1.25)
+
+    def zoom_out(self):
+        self.zoom_by(1 / 1.25)
+
+    def zoom_by(self, factor):
+        if not self.hasPhoto():
+            return
+        anchor = self.transformationAnchor()
+        self.setTransformationAnchor(QGraphicsView.AnchorViewCenter)
+        try:
+            self.scale(factor, factor)
+        finally:
+            self.setTransformationAnchor(anchor)
 
     def set_ocr_review_regions(self, regions: dict[int, QRectF], selected: int | None = None):
         self._ocr_review_regions = regions
@@ -146,6 +165,7 @@ class ImageViewer(QGraphicsView):
             self.viewport().setCursor(Qt.CursorShape.OpenHandCursor)
             return
         self.current_tool = tool
+        self.transform_changed.emit()
         self.setInteractive(tool not in {'brush', 'eraser', 'repair'})
         if tool == 'pan':
             self.setDragMode(QGraphicsView.ScrollHandDrag)
@@ -174,14 +194,17 @@ class ImageViewer(QGraphicsView):
 
     def scale(self, sx, sy):
         super().scale(sx, sy)
+        self.transform_changed.emit()
         self.drawing_manager.update_cursor()
 
     def setTransform(self, matrix, combine=False):
         super().setTransform(matrix, combine)
+        self.transform_changed.emit()
         self.drawing_manager.update_cursor()
 
     def resetTransform(self):
         super().resetTransform()
+        self.transform_changed.emit()
         self.drawing_manager.update_cursor()
 
     # Event Handler Methods (Delegated to EventHandler)
@@ -237,6 +260,7 @@ class ImageViewer(QGraphicsView):
         self._space_pan_previous_tool = self.current_tool
         self.set_tool('pan')
         self._space_pan_active = True
+        self.transform_changed.emit()
 
     def end_temporary_pan(self):
         if not self._space_pan_active:
@@ -343,6 +367,8 @@ class ImageViewer(QGraphicsView):
         self.photo = QGraphicsPixmapItem()
         self.photo.setShapeMode(QGraphicsPixmapItem.BoundingRectShape)
         self._scene.addItem(self.photo)
+        self.empty = True
+        self.transform_changed.emit()
 
     def setPhoto(self, pixmap: QtGui.QPixmap = None, fit: bool = True):
         self.event_handler.cancel_interaction()
@@ -360,6 +386,8 @@ class ImageViewer(QGraphicsView):
             self.empty = True
             self.photo.setPixmap(QtGui.QPixmap())
         self.zoom = 0
+
+        self.transform_changed.emit()
 
     def get_mask_for_inpainting(self):
         mask = self.drawing_manager.generate_mask_from_strokes()

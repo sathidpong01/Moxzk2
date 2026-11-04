@@ -328,6 +328,7 @@ class OCRReviewController(QtCore.QObject):
         if entry and not entry[0].text.strip() and not has_translation:
             self.panel.add_missing_button.setText(self.tr("Check selected text"))
         self.panel.add_missing_button.setEnabled(missing and not self._translation_busy)
+        self.panel.add_missing_button.setVisible(bool(missing))
 
     def _pending_indices(self):
         path = self._current_path()
@@ -357,7 +358,9 @@ class OCRReviewController(QtCore.QObject):
             and same_ocr_text(self._snapshot[selected][0].text, self._suggestions[selected])
             else self.tr("Review before accepting."))
         self.panel.accept_all_button.setEnabled(not busy and bool(differences))
+        self.panel.accept_all_button.setText(self.tr("Accept differences in this page ({count})").format(count=len(differences)))
         self.panel.retranslate_button.setEnabled(not busy and bool(pending))
+        self.panel.retranslate_button.setText(self.tr("Translate pending text ({count})").format(count=len(pending)))
         self.panel.retranslate_button.setToolTip(self.tr("Translate pending source text: {count}").format(count=len(pending)))
         if not pending:
             self.panel.retranslate_button.setToolTip(self.tr("Accept an OCR correction first.") if differences

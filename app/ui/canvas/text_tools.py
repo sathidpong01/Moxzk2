@@ -2,6 +2,8 @@ import json
 import math
 
 from PySide6 import QtCore, QtGui, QtWidgets
+from app.ui.dayu_widgets.qt import MIcon
+from app.ui.dayu_widgets.combo_box import MComboBox
 
 
 class TextTools(QtWidgets.QWidget):
@@ -12,44 +14,43 @@ class TextTools(QtWidgets.QWidget):
         self.presets = self._read_presets()
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        hint = QtWidgets.QLabel(self.tr("ลากพื้นที่ว่างเพื่อเลือกหลายข้อความ · Ctrl คลิกเพื่อเลือกเพิ่ม"))
-        hint.setWordWrap(True)
-        layout.addWidget(hint)
-        self.presets_toggle = QtWidgets.QToolButton()
-        self.presets_toggle.setText(self.tr("ชุดรูปแบบข้อความ / Font presets"))
-        self.presets_toggle.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
-        self.presets_toggle.setArrowType(QtCore.Qt.RightArrow)
-        self.presets_toggle.setCheckable(True)
-        layout.addWidget(self.presets_toggle)
-        self.presets_panel = QtWidgets.QWidget()
-        preset_layout = QtWidgets.QVBoxLayout(self.presets_panel)
-        preset_layout.setContentsMargins(0, 0, 0, 0)
-        self.presets_panel.setVisible(False)
-        self.presets_toggle.toggled.connect(self.presets_panel.setVisible)
-        self.presets_toggle.toggled.connect(lambda opened: self.presets_toggle.setArrowType(
-            QtCore.Qt.DownArrow if opened else QtCore.Qt.RightArrow))
-        layout.addWidget(self.presets_panel)
-        self.names = QtWidgets.QComboBox()
+        self.names = MComboBox().small()
+        self.names.set_placeholder(self.tr("Text style"))
         self.names.setAccessibleName(self.tr("ชุดรูปแบบข้อความ"))
-        preset_layout.addWidget(self.names)
+        self.names.setMinimumContentsLength(6)
+        self.names.setSizeAdjustPolicy(QtWidgets.QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.names.setToolTip(self.tr("Named text style; use the menu to apply or manage it"))
         row = QtWidgets.QHBoxLayout()
-        for label, callback in (("บันทึกรูปแบบ…", self.save_named), ("ลบรูปแบบ", self.delete_named)):
-            button = QtWidgets.QPushButton(self.tr(label))
-            button.clicked.connect(callback)
-            row.addWidget(button)
-        preset_layout.addLayout(row)
-        row = QtWidgets.QHBoxLayout()
-        for label, fit in (("ใช้ขนาดที่บันทึก", False), ("ใช้และจัดให้พอดี", True)):
-            button = QtWidgets.QPushButton(self.tr(label))
-            button.clicked.connect(lambda _checked=False, fit=fit: self.apply_named(fit))
-            row.addWidget(button)
-        preset_layout.addLayout(row)
-        self.refit_button = QtWidgets.QPushButton(self.tr("จัดข้อความที่เลือกให้พอดี"))
+        row.addWidget(self.names, 1)
+        self.presets_toggle = QtWidgets.QToolButton()
+        self.presets_toggle.setText("…")
+        self.presets_toggle.setToolTip(self.tr("Manage text styles"))
+        self.presets_toggle.setFixedSize(32, 32)
+        menu = QtWidgets.QMenu(self.presets_toggle)
+        menu.addAction(self.tr("Use saved size"), lambda: self.apply_named(False))
+        menu.addAction(self.tr("Apply and fit"), lambda: self.apply_named(True))
+        menu.addSeparator()
+        menu.addAction(self.tr("Save style…"), self.save_named)
+        menu.addAction(self.tr("Delete style"), self.delete_named)
+        menu.addSeparator()
+        menu.addAction(self.tr("Automatic font roles (all projects)…"),
+                       controller.main.settings_page.ui.text_rendering_page._edit_emotion_fonts)
+        self.presets_toggle.setMenu(menu)
+        self.presets_toggle.setPopupMode(QtWidgets.QToolButton.InstantPopup)
+        row.addWidget(self.presets_toggle)
+        self.refit_button = QtWidgets.QToolButton()
+        self.refit_button.setText("T↔")
+        self.refit_button.setToolTip(self.tr("Fit selected text: change font size and keep its text area"))
+        self.refit_button.setFixedSize(32, 32)
         self.refit_button.clicked.connect(self.refit_selected)
-        layout.addWidget(self.refit_button)
-        self.expand_button = QtWidgets.QPushButton(self.tr("ขยายพื้นที่ให้พอดีข้อความที่เลือก"))
+        row.addWidget(self.refit_button)
+        self.expand_button = QtWidgets.QToolButton()
+        self.expand_button.setIcon(MIcon("gridicons--create.svg"))
+        self.expand_button.setToolTip(self.tr("Expand selected text area: keep the font size"))
+        self.expand_button.setFixedSize(32, 32)
         self.expand_button.clicked.connect(self.expand_selected)
-        layout.addWidget(self.expand_button)
+        row.addWidget(self.expand_button)
+        layout.addLayout(row)
         self.status = QtWidgets.QLabel()
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
@@ -99,6 +100,8 @@ class TextTools(QtWidgets.QWidget):
         self.names.addItems(sorted(self.presets))
         if selected:
             self.names.setCurrentText(selected)
+        elif self.names.count():
+            self.names.setCurrentIndex(0)
 
     def save_style(self, name):
         items = self.controller._selected_text_items()

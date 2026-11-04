@@ -54,6 +54,8 @@ class ToolStateMixin:
         self.image_viewer.unsetCursor()
         self.image_viewer.viewport().unsetCursor()
         self.image_viewer.set_tool(tool_name)
+        if hasattr(self, "_paint_property_card"):
+            self._update_property_context()
 
         for name, button in self.tool_buttons.items():
             if name != tool_name:

@@ -1,0 +1,50 @@
+{
+  "workspace/tools": {
+    "visible_icon_buttons": 27,
+    "missing_help": []
+  },
+  "workspace/layers": {
+    "visible_icon_buttons": 18,
+    "missing_help": []
+  },
+  "workspace/search": {
+    "visible_icon_buttons": 23,
+    "missing_help": []
+  },
+  "workspace/ocr": {
+    "visible_icon_buttons": 18,
+    "missing_help": []
+  },
+  "workspace/story": {
+    "visible_icon_buttons": 18,
+    "missing_help": []
+  },
+  "settings/0": {
+    "visible_icon_buttons": 0,
+    "missing_help": []
+  },
+  "settings/1": {
+    "visible_icon_buttons": 0,
+    "missing_help": []
+  },
+  "settings/2": {
+    "visible_icon_buttons": 0,
+    "missing_help": []
+  },
+  "settings/3": {
+    "visible_icon_buttons": 0,
+    "missing_help": []
+  },
+  "settings/4": {
+    "visible_icon_buttons": 0,
+    "missing_help": []
+  },
+  "settings/5": {
+    "visible_icon_buttons": 7,
+    "missing_help": []
+  },
+  "settings/6": {
+    "visible_icon_buttons": 0,
+    "missing_help": []
+  }
+}

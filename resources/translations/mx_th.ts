@@ -4193,4 +4193,464 @@ Your correction:
             <translation>โหมดอัตโนมัติครอบคลุมขอบตัวอักษรของข้อความลอยขนาดใหญ่ CTD จะดาวน์โหลดประมาณ 95 MB เมื่อใช้ครั้งแรก โปรดตรวจพื้นที่ลบก่อน clean</translation>
         </message>
     </context>
+    <context>
+        <name>Moxzk</name>
+        <message>
+            <source>Select text to edit</source>
+            <translation>เลือกข้อความเพื่อแก้ไข</translation>
+        </message>
+        <message>
+            <source>Selected text: {count}</source>
+            <translation>ข้อความที่เลือก: {count}</translation>
+        </message>
+        <message>
+            <source>Font: {mode}</source>
+            <translation>ฟอนต์: {mode}</translation>
+        </message>
+        <message>
+            <source>Auto</source>
+            <translation>อัตโนมัติ</translation>
+        </message>
+        <message>
+            <source>Mixed</source>
+            <translation>หลายค่า</translation>
+        </message>
+    </context>
+    <context>
+        <name>WorkspaceMixin</name>
+        <message>
+            <source>Choose text, inspect or edit its mask, and preview Clean before applying</source>
+            <translation>เลือกข้อความ ตรวจหรือแก้มาสก์ และดูตัวอย่างการล้างก่อนนำไปใช้</translation>
+        </message>
+        <message>
+            <source>Current page: text regions</source>
+            <translation>บริเวณข้อความในหน้าปัจจุบัน</translation>
+        </message>
+        <message>
+            <source>Increase or decrease the size of all text boxes</source>
+            <translation>เพิ่มหรือลดขนาดกรอบข้อความทั้งหมด</translation>
+        </message>
+        <message>
+            <source>Line spacing and text rotation</source>
+            <translation>ระยะบรรทัดและมุมหมุนข้อความ</translation>
+        </message>
+        <message>
+            <source>Line spacing: use arrows, type a value, or scroll</source>
+            <translation>ระยะบรรทัด: ใช้ลูกศร พิมพ์ค่า หรือหมุนล้อเมาส์</translation>
+        </message>
+        <message>
+            <source>Model used for the next translation</source>
+            <translation>โมเดลที่จะใช้แปลครั้งถัดไป</translation>
+        </message>
+        <message>
+            <source>More workspace actions</source>
+            <translation>คำสั่งพื้นที่ทำงานเพิ่มเติม</translation>
+        </message>
+        <message>
+            <source>Off</source>
+            <translation>ปิด</translation>
+        </message>
+        <message>
+            <source>Outline width</source>
+            <translation>ความหนาเส้นขอบ</translation>
+        </message>
+        <message>
+            <source>Outline width: use arrows, type a value, or scroll</source>
+            <translation>ความหนาเส้นขอบ: ใช้ลูกศร พิมพ์ค่า หรือหมุนล้อเมาส์</translation>
+        </message>
+        <message>
+            <source>Outline: enabled, color and width</source>
+            <translation>เส้นขอบ: เปิดใช้ สี และความหนา</translation>
+        </message>
+        <message>
+            <source>Outline: {value}</source>
+            <translation>ขอบ: {value}</translation>
+        </message>
+        <message>
+            <source>Preview text clean…</source>
+            <translation>ดูตัวอย่างล้างข้อความ…</translation>
+        </message>
+        <message>
+            <source>Retranslate current page</source>
+            <translation>แปลใหม่หน้าปัจจุบัน</translation>
+        </message>
+        <message>
+            <source>Retranslate entire story</source>
+            <translation>แปลใหม่ทั้งเรื่อง</translation>
+        </message>
+        <message>
+            <source>Rotation:</source>
+            <translation>มุมหมุน:</translation>
+        </message>
+        <message>
+            <source>Select text to edit</source>
+            <translation>เลือกข้อความเพื่อแก้ไข</translation>
+        </message>
+        <message>
+            <source>Selected text: {count}</source>
+            <translation>ข้อความที่เลือก: {count}</translation>
+        </message>
+        <message>
+            <source>Set languages for all pages</source>
+            <translation>ใช้ภาษานี้กับทุกหน้า</translation>
+        </message>
+        <message>
+            <source>Spacing and rotation</source>
+            <translation>ระยะบรรทัดและมุมหมุน</translation>
+        </message>
+        <message>
+            <source>Story context</source>
+            <translation>บริบทของเรื่อง</translation>
+        </message>
+        <message>
+            <source>Text rotation: type an angle, use arrows, or scroll; 0 resets it</source>
+            <translation>มุมข้อความ: พิมพ์องศา ใช้ลูกศร หรือหมุนล้อเมาส์ ตั้ง 0 เพื่อคืนมุมเดิม</translation>
+        </message>
+        <message>
+            <source>Translate existing source text again with the selected AI model</source>
+            <translation>แปลต้นฉบับที่มีอยู่อีกครั้งด้วยโมเดล AI ที่เลือก</translation>
+        </message>
+        <message>
+            <source>Align Center</source>
+            <translation>จัดกึ่งกลาง</translation>
+        </message>
+        <message>
+            <source>Align Left</source>
+            <translation>จัดชิดซ้าย</translation>
+        </message>
+        <message>
+            <source>Align Right</source>
+            <translation>จัดชิดขวา</translation>
+        </message>
+        <message>
+            <source>Properties</source>
+            <translation>คุณสมบัติ</translation>
+        </message>
+    </context>
+    <context>
+        <name>OCRReviewPanel</name>
+        <message>
+            <source>Accept differences in the current page</source>
+            <translation>ยอมรับส่วนที่ต่างในหน้าปัจจุบัน</translation>
+        </message>
+        <message>
+            <source>Check selection</source>
+            <translation>ตรวจข้อความที่เลือก</translation>
+        </message>
+        <message>
+            <source>Different OCR: yellow. Located missing text: blue. Selection: pink.</source>
+            <translation>OCR ต่างกัน: สีเหลือง ข้อความตกหล่นที่พบตำแหน่ง: สีฟ้า รายการที่เลือก: สีชมพู</translation>
+        </message>
+        <message>
+            <source>Expand comparison…</source>
+            <translation>ขยายดูผลเปรียบเทียบ…</translation>
+        </message>
+        <message>
+            <source>OCR comparison — snapshot</source>
+            <translation>ผลเปรียบเทียบ OCR — ณ เวลาที่เปิด</translation>
+        </message>
+        <message>
+            <source>OCR review results</source>
+            <translation>ผลตรวจ OCR</translation>
+        </message>
+        <message>
+            <source>Read page</source>
+            <translation>อ่านหน้านี้</translation>
+        </message>
+        <message>
+            <source>Read the current page with Ollama; review suggestions before accepting.</source>
+            <translation>อ่านหน้าปัจจุบันด้วย Ollama ตรวจผลที่แนะนำก่อนยอมรับ</translation>
+        </message>
+        <message>
+            <source>Read the full comparison in a larger window. This does not accept the suggestion.</source>
+            <translation>อ่านผลเปรียบเทียบฉบับเต็มในหน้าต่างใหญ่ การเปิดดูยังไม่ยอมรับผลที่แนะนำ</translation>
+        </message>
+        <message>
+            <source>Read the selected text region from the original image with Ollama.</source>
+            <translation>อ่านบริเวณข้อความที่เลือกจากภาพต้นฉบับด้วย Ollama</translation>
+        </message>
+        <message>
+            <source>Translate pending source in the current page with the selected translation provider.</source>
+            <translation>แปลต้นฉบับที่รออยู่ในหน้าปัจจุบันด้วยผู้ให้บริการแปลที่เลือก</translation>
+        </message>
+    </context>
+    <context>
+        <name>OCRReviewController</name>
+        <message>
+            <source>Accept differences in this page ({count})</source>
+            <translation>ยอมรับส่วนที่ต่างในหน้านี้ ({count})</translation>
+        </message>
+        <message>
+            <source>Click a row to locate it on the image.</source>
+            <translation>คลิกแถวเพื่อดูตำแหน่งบนภาพ</translation>
+        </message>
+        <message>
+            <source>Run a review when this page's OCR looks wrong.</source>
+            <translation>ตรวจด้วย AI เมื่อผล OCR ของหน้านี้ดูผิดพลาด</translation>
+        </message>
+        <message>
+            <source>Translate pending text ({count})</source>
+            <translation>แปลข้อความที่รออยู่ ({count})</translation>
+        </message>
+    </context>
+    <context>
+        <name>TranslationContextPanel</name>
+        <message>
+            <source>AI-generated memory is available. Review before using.</source>
+            <translation>มีความจำที่ AI สร้างแล้ว ควรตรวจสอบก่อนใช้</translation>
+        </message>
+        <message>
+            <source>Clear AI memory</source>
+            <translation>ล้างความจำ AI</translation>
+        </message>
+        <message>
+            <source>Clear AI memory…</source>
+            <translation>ล้างความจำ AI…</translation>
+        </message>
+        <message>
+            <source>Clear generated memory and source-backed facts for this project? Your rules, glossary, story notes and translations are kept.</source>
+            <translation>ล้างความจำที่สร้างและข้อเท็จจริงจากต้นฉบับของโปรเจกต์นี้หรือไม่? กฎ อภิธานศัพท์ โน้ตเนื้อเรื่อง และคำแปลของคุณจะยังอยู่</translation>
+        </message>
+        <message>
+            <source>Expand editor: {field}</source>
+            <translation>ขยายช่องแก้ไข: {field}</translation>
+        </message>
+        <message>
+            <source>Manage AI memory</source>
+            <translation>จัดการความจำ AI</translation>
+        </message>
+        <message>
+            <source>No automatic memory yet.</source>
+            <translation>ยังไม่มีความจำอัตโนมัติ</translation>
+        </message>
+        <message>
+            <source>Read AI-generated memory. Opening this window does not call an AI model.</source>
+            <translation>อ่านความจำที่ AI สร้าง การเปิดหน้าต่างนี้ไม่เรียกโมเดล AI</translation>
+        </message>
+        <message>
+            <source>Remember correction…</source>
+            <translation>จำข้อแก้นี้…</translation>
+        </message>
+        <message>
+            <source>Retranslation scope: current page</source>
+            <translation>ขอบเขตการแปลใหม่: หน้าปัจจุบัน</translation>
+        </message>
+        <message>
+            <source>Retranslation scope: {count} selected pages</source>
+            <translation>ขอบเขตการแปลใหม่: {count} หน้าที่เลือก</translation>
+        </message>
+        <message>
+            <source>Select affected pages in the left list, or use the current page. If memory is wrong, rebuild it before and after retranslation.</source>
+            <translation>เลือกหน้าที่ต้องการในรายการด้านซ้าย หรือใช้หน้าปัจจุบัน หากความจำผิด ให้สร้างใหม่ก่อนและหลังแปลใหม่</translation>
+        </message>
+        <message>
+            <source>This project</source>
+            <translation>โปรเจกต์นี้</translation>
+        </message>
+        <message>
+            <source>View memory…</source>
+            <translation>ดูความจำ…</translation>
+        </message>
+        <message>
+            <source>Your story context</source>
+            <translation>บริบทที่คุณกำหนด</translation>
+        </message>
+        <message>
+            <source>Automatic story memory</source>
+            <translation>ความจำเนื้อเรื่องอัตโนมัติ</translation>
+        </message>
+        <message>
+            <source>Rebuild memory</source>
+            <translation>สร้างความจำใหม่</translation>
+        </message>
+        <message>
+            <source>Retranslate selected pages</source>
+            <translation>แปลหน้าที่เลือกใหม่</translation>
+        </message>
+    </context>
+    <context>
+        <name>ApplicationHelp</name>
+        <message>
+            <source>Clear field</source>
+            <translation>ล้างช่องนี้</translation>
+        </message>
+    </context>
+    <context>
+        <name>ExpandedTextDialog</name>
+        <message>
+            <source>The project or field changed. Your draft is kept; reopen the current field to continue.</source>
+            <translation>โปรเจกต์หรือข้อมูลช่องนี้เปลี่ยนไปแล้ว ร่างของคุณยังอยู่ ให้เปิดช่องปัจจุบันใหม่เพื่อแก้ไขต่อ</translation>
+        </message>
+    </context>
+    <context>
+        <name>FloatingTextToolbar</name>
+        <message>
+            <source>Bold</source>
+            <translation>หนา</translation>
+        </message>
+        <message>
+            <source>Expand text area</source>
+            <translation>ขยายพื้นที่ข้อความ</translation>
+        </message>
+        <message>
+            <source>Fit selected text</source>
+            <translation>จัดข้อความที่เลือกให้พอดี</translation>
+        </message>
+        <message>
+            <source>Font</source>
+            <translation>ฟอนต์</translation>
+        </message>
+        <message>
+            <source>Font size</source>
+            <translation>ขนาดตัวอักษร</translation>
+        </message>
+        <message>
+            <source>Italic</source>
+            <translation>ตัวอักษรเอียง</translation>
+        </message>
+        <message>
+            <source>More text properties</source>
+            <translation>คุณสมบัติข้อความเพิ่มเติม</translation>
+        </message>
+        <message>
+            <source>Outline…</source>
+            <translation>เส้นขอบ…</translation>
+        </message>
+        <message>
+            <source>Selected text formatting</source>
+            <translation>จัดรูปแบบข้อความที่เลือก</translation>
+        </message>
+        <message>
+            <source>Spacing and rotation…</source>
+            <translation>ระยะบรรทัดและมุมหมุน…</translation>
+        </message>
+        <message>
+            <source>Text alignment</source>
+            <translation>การจัดแนวข้อความ</translation>
+        </message>
+        <message>
+            <source>Text color</source>
+            <translation>สีข้อความ</translation>
+        </message>
+        <message>
+            <source>Underline</source>
+            <translation>ขีดเส้นใต้</translation>
+        </message>
+        <message>
+            <source>Align Center</source>
+            <translation>จัดกึ่งกลาง</translation>
+        </message>
+        <message>
+            <source>Align Left</source>
+            <translation>จัดชิดซ้าย</translation>
+        </message>
+        <message>
+            <source>Align Right</source>
+            <translation>จัดชิดขวา</translation>
+        </message>
+    </context>
+    <context>
+        <name>ReviewRowDelegate</name>
+        <message>
+            <source>Matches</source>
+            <translation>ตรงกัน</translation>
+        </message>
+        <message>
+            <source>Missing</source>
+            <translation>ข้อความที่ตกหล่น</translation>
+        </message>
+        <message>
+            <source>No reading</source>
+            <translation>อ่านไม่ได้</translation>
+        </message>
+        <message>
+            <source>Review</source>
+            <translation>ตรวจสอบ</translation>
+        </message>
+    </context>
+    <context>
+        <name>TextTools</name>
+        <message>
+            <source>Apply and fit</source>
+            <translation>ใช้รูปแบบและจัดให้พอดี</translation>
+        </message>
+        <message>
+            <source>Delete style</source>
+            <translation>ลบรูปแบบ</translation>
+        </message>
+        <message>
+            <source>Expand selected text area: keep the font size</source>
+            <translation>ขยายพื้นที่ข้อความที่เลือก โดยคงขนาดฟอนต์เดิม</translation>
+        </message>
+        <message>
+            <source>Fit selected text: change font size and keep its text area</source>
+            <translation>จัดข้อความที่เลือกให้พอดี โดยเปลี่ยนขนาดฟอนต์และคงพื้นที่ข้อความเดิม</translation>
+        </message>
+        <message>
+            <source>Manage text styles</source>
+            <translation>จัดการชุดรูปแบบข้อความ</translation>
+        </message>
+        <message>
+            <source>Named text style; use the menu to apply or manage it</source>
+            <translation>ชุดรูปแบบข้อความ ใช้เมนูเพื่อนำไปใช้หรือจัดการ</translation>
+        </message>
+        <message>
+            <source>Save style…</source>
+            <translation>บันทึกรูปแบบ…</translation>
+        </message>
+        <message>
+            <source>Use saved size</source>
+            <translation>ใช้ขนาดที่บันทึก</translation>
+        </message>
+        <message>
+            <source>Text style</source>
+            <translation>ชุดรูปแบบข้อความ</translation>
+        </message>
+        <message>
+            <source>Automatic font roles (all projects)…</source>
+            <translation>ตั้งค่าฟอนต์ตามคำพูด (ทุกโปรเจกต์)…</translation>
+        </message>
+    </context>
+    <context>
+        <name>ZoomControl</name>
+        <message>
+            <source>Image zoom</source>
+            <translation>ซูมภาพ</translation>
+        </message>
+        <message>
+            <source>Zoom out</source>
+            <translation>ลดการซูม</translation>
+        </message>
+        <message>
+            <source>Zoom in</source>
+            <translation>เพิ่มการซูม</translation>
+        </message>
+        <message>
+            <source>Zoom percentage</source>
+            <translation>อัตราซูม (%)</translation>
+        </message>
+        <message>
+            <source>100% is the original image size.</source>
+            <translation>100% คือขนาดภาพต้นฉบับ</translation>
+        </message>
+    </context>
+    <context>
+        <name>ShortcutDefinitions</name>
+        <message>
+            <source>Zoom In</source>
+            <translation>เพิ่มการซูม</translation>
+        </message>
+        <message>
+            <source>Zoom Out</source>
+            <translation>ลดการซูม</translation>
+        </message>
+        <message>
+            <source>Increase image zoom.</source>
+            <translation>เพิ่มอัตราซูมของภาพ</translation>
+        </message>
+        <message>
+            <source>Decrease image zoom.</source>
+            <translation>ลดอัตราซูมของภาพ</translation>
+        </message>
+    </context>
 </TS>

@@ -388,7 +388,7 @@ class SettingsPageUI(QtWidgets.QWidget):
             event.type() == QtCore.QEvent.Type.LayoutRequest
             and watched is self.stacked_widget.currentWidget()
         ):
-            QtCore.QTimer.singleShot(0, self._sync_current_page_height)
+            QtCore.QTimer.singleShot(0, self.stacked_widget, self._sync_current_page_height)
         return super().eventFilter(watched, event)
 
     def _sync_current_page_height(self):

@@ -16,6 +16,7 @@ class ThaiQtTranslationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
+        cls.existing_translators = set(cls.app.findChildren(QTranslator))
         catalog = (
             Path(__file__).parents[1]
             / "resources"
@@ -27,6 +28,21 @@ class ThaiQtTranslationTests(unittest.TestCase):
         if not cls.translator.load(str(catalog)):
             raise AssertionError(f"Could not load {catalog}")
         cls.app.installTranslator(cls.translator)
+
+    @classmethod
+    def tearDownClass(cls):
+        for translator in cls.app.findChildren(QTranslator):
+            if translator not in cls.existing_translators:
+                cls.app.removeTranslator(translator)
+                translator.deleteLater()
+
+    def test_compact_controls_use_thai(self):
+        load_translation(self.app, "ภาษาไทย")
+        self.assertEqual(QCoreApplication.translate("WorkspaceMixin", "Properties"), "คุณสมบัติ")
+        self.assertEqual(QCoreApplication.translate("FloatingTextToolbar", "Text alignment"), "การจัดแนวข้อความ")
+        self.assertEqual(QCoreApplication.translate("TextTools", "Text style"), "ชุดรูปแบบข้อความ")
+        self.assertEqual(QCoreApplication.translate("ShortcutDefinitions", "Zoom In"), "เพิ่มการซูม")
+        self.assertEqual(QCoreApplication.translate("ZoomControl", "Zoom percentage"), "อัตราซูม (%)")
 
     def test_standard_qt_strings_are_translated(self):
         self.assertEqual(QCoreApplication.translate("QPlatformTheme", "Cancel"), "ยกเลิก")

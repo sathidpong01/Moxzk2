@@ -1,0 +1,90 @@
+{
+  "date": "2026-11-02",
+  "kind": "Browser wireframe checks; not native Qt acceptance or performance measurements",
+  "viewport": {
+    "width": 1366,
+    "height": 900
+  },
+  "geometry": [
+    {
+      "barBelowSelection": false,
+      "barVisible": true,
+      "barWidth": 392,
+      "insideCanvas": true,
+      "position": "normal",
+      "selection": "one",
+      "variant": "A",
+      "zoom": "1"
+    },
+    {
+      "barBelowSelection": true,
+      "barVisible": true,
+      "barWidth": 392,
+      "insideCanvas": true,
+      "position": "top",
+      "selection": "one",
+      "variant": "A",
+      "zoom": "1"
+    },
+    {
+      "barBelowSelection": false,
+      "barVisible": true,
+      "barWidth": 392,
+      "insideCanvas": true,
+      "position": "right",
+      "selection": "one",
+      "variant": "A",
+      "zoom": "1.25"
+    },
+    {
+      "barBelowSelection": false,
+      "barVisible": false,
+      "barWidth": 0,
+      "insideCanvas": false,
+      "position": "right",
+      "selection": "none",
+      "variant": "A",
+      "zoom": "1.25"
+    },
+    {
+      "barBelowSelection": false,
+      "barVisible": true,
+      "barWidth": 392,
+      "insideCanvas": true,
+      "position": "normal",
+      "selection": "one",
+      "variant": "B",
+      "zoom": "1"
+    },
+    {
+      "barBelowSelection": false,
+      "barVisible": true,
+      "barWidth": 392,
+      "insideCanvas": true,
+      "position": "normal",
+      "selection": "one",
+      "variant": "C",
+      "zoom": "1"
+    }
+  ],
+  "interactions": {
+    "boldMirroredOnBothSurfaces": true,
+    "mixedValuesShown": true,
+    "bulkTextEditorsDisabled": true,
+    "searchPanelRetained": "ค้นหา",
+    "brushHidesBar": true,
+    "secondaryMenuOpened": true,
+    "escapeOnlyMenu": {
+      "menuClosed": true,
+      "barStillVisible": true
+    },
+    "variantCPanelCanOpen": true
+  },
+  "consoleErrors": [],
+  "limitations": [
+    "No native Qt hover/focus/disabled tests",
+    "No real project save/export/Undo tests",
+    "No measured performance improvement",
+    "Not a usability study"
+  ]
+}

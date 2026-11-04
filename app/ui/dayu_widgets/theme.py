@@ -23,9 +23,9 @@ from .qt import get_scale_factor
 def get_theme_size():
     scale_factor_x, scale_factor_y = get_scale_factor()
     return {
-        "border_radius_large": int(6 * scale_factor_x),
-        "border_radius_base": int(4 * scale_factor_x),
-        "border_radius_small": int(2 * scale_factor_x),
+        "border_radius_large": int(12 * scale_factor_x),
+        "border_radius_base": int(8 * scale_factor_x),
+        "border_radius_small": int(5 * scale_factor_x),
         "border_radius_dialog": int(16 * scale_factor_x),
         "huge": int(48 * scale_factor_x),
         "large": int(40 * scale_factor_x),
@@ -58,7 +58,7 @@ def get_theme_size():
         "spin_box_icon_small": int(8 * scale_factor_x),
         "spin_box_icon_tiny": int(6 * scale_factor_x),
         "drag_border": int(2 * scale_factor_x),
-        "drag_border_radius": int(10 * scale_factor_x),
+        "drag_border_radius": int(12 * scale_factor_x),
         "drag_padding_x": int(20 * scale_factor_x),
         "drag_padding_y": int(40 * scale_factor_x),
         "drag_size": int(60 * scale_factor_x),
@@ -283,10 +283,11 @@ class MTheme(object):
 
     def _dark(self):
         # Shared shape tokens for the settings dialog and the rest of the UI.
-        self.border_radius_large = 12
-        self.border_radius_base = 8
-        self.border_radius_small = 5
-        self.drag_border_radius = 12
+        sizes = get_theme_size()
+        self.border_radius_large = sizes["border_radius_large"]
+        self.border_radius_base = sizes["border_radius_base"]
+        self.border_radius_small = sizes["border_radius_small"]
+        self.drag_border_radius = sizes["drag_border_radius"]
         self.title_color = "#f5f5f5"
         self.primary_text_color = "#f5f5f5"
         self.secondary_text_color = "#a3a3a3"
@@ -334,15 +335,15 @@ class MTheme(object):
         self.icon_color = "#8c8c8c"
 
         self.background_color = "#f8f8f9"
-        self.background_selected_color = "#bfbfbf"
+        self.background_selected_color = "#e8f0fc"
         self.background_in_color = "#ffffff"
         self.background_out_color = "#eeeeee"
         self.sidebar_color = self.background_color
         self.rail_color = self.background_color
         self.hover_color = "#eeeeee"
-        self.tool_checked_background_color = "transparent"
+        self.tool_checked_background_color = self.background_selected_color
         self.button_padding = "1% 10%"
-        self.disabled_button_border = "2px dashed #e5e5e5"
+        self.disabled_button_border = "1px solid #e5e5e5"
         self.disabled_button_background = self.background_color
         self.placeholder_color = "#8c8c8c"
         self.mask_color = utils.fade_color(self.background_color, "90%")

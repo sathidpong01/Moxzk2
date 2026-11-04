@@ -2,6 +2,42 @@
 
 from PySide6 import QtCore, QtGui, QtWidgets
 from modules.ocr.ollama_review import MissingText, same_ocr_text
+from app.ui.compact_controls import ExpandedTextDialog
+
+
+class ReviewRowDelegate(QtWidgets.QStyledItemDelegate):
+    def initStyleOption(self, option, index):
+        super().initStyleOption(option, index)
+        current = index.siblingAtColumn(1).data() or ""
+        candidate = index.siblingAtColumn(2).data() or ""
+        key = index.data(QtCore.Qt.UserRole)
+        status = self.tr("Missing") if key is not None and key < 0 else (
+            self.tr("No reading") if not index.data(QtCore.Qt.UserRole + 1) else
+            self.tr("Matches") if same_ocr_text(current, candidate) else self.tr("Review"))
+        option.text = f"{index.data()} · {status}\n{candidate.replace(chr(10), ' ')}"
+        option.features |= QtWidgets.QStyleOptionViewItem.WrapText
+
+    def sizeHint(self, option, index):
+        return QtCore.QSize(160, option.fontMetrics.height() * 2 + 12)
+
+    def paint(self, painter, option, index):
+        option = QtWidgets.QStyleOptionViewItem(option)
+        self.initStyleOption(option, index)
+        title, preview = option.text.split("\n", 1)
+        option.text = ""
+        style = option.widget.style() if option.widget else QtWidgets.QApplication.style()
+        style.drawControl(QtWidgets.QStyle.CE_ItemViewItem, option, painter, option.widget)
+        painter.save()
+        painter.setFont(option.font)
+        selected = bool(option.state & QtWidgets.QStyle.State_Selected)
+        painter.setPen(option.palette.color(QtGui.QPalette.HighlightedText if selected else QtGui.QPalette.Text))
+        rect = option.rect.adjusted(6, 4, -6, -4)
+        rect.setHeight(option.fontMetrics.height())
+        for text in (title, preview):
+            painter.drawText(rect, QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter,
+                             option.fontMetrics.elidedText(text, QtCore.Qt.ElideRight, rect.width()))
+            rect.translate(0, option.fontMetrics.height() + 2)
+        painter.restore()
 
 
 class OCRReviewPanel(QtWidgets.QWidget):
@@ -19,8 +55,14 @@ class OCRReviewPanel(QtWidgets.QWidget):
         layout = QtWidgets.QVBoxLayout(self)
         self.read_page_button = QtWidgets.QPushButton(self.tr("Read this page with Ollama"))
         self.read_selected_button = QtWidgets.QPushButton(self.tr("Check selected text"))
-        layout.addWidget(self.read_page_button, 0, QtCore.Qt.AlignLeft)
-        layout.addWidget(self.read_selected_button, 0, QtCore.Qt.AlignLeft)
+        self.read_page_button.setText(self.tr("Read page"))
+        self.read_page_button.setToolTip(self.tr("Read the current page with Ollama; review suggestions before accepting."))
+        self.read_selected_button.setText(self.tr("Check selection"))
+        self.read_selected_button.setToolTip(self.tr("Read the selected text region from the original image with Ollama."))
+        read_row = QtWidgets.QHBoxLayout()
+        read_row.addWidget(self.read_page_button)
+        read_row.addWidget(self.read_selected_button)
+        layout.addLayout(read_row)
         self.provider = QtWidgets.QLabel(self.tr("OCR uses Ollama. Translation uses the selected translation provider."))
         self.provider.setWordWrap(True)
         layout.addWidget(self.provider)
@@ -44,26 +86,72 @@ class OCRReviewPanel(QtWidgets.QWidget):
             entry.addWidget(sample)
             entry.addWidget(label, 1)
             legend_layout.addLayout(entry, 1)
-        layout.addWidget(self.legend)
+        self.legend.setParent(self)
+        self.legend.hide()
         self.location_hint = QtWidgets.QLabel(self.tr("Click a row to locate it on the image."))
         self.location_hint.setWordWrap(True)
+        self.location_hint.setToolTip(self.tr("Different OCR: yellow. Located missing text: blue. Selection: pink."))
         layout.addWidget(self.location_hint)
         self.results = QtWidgets.QTreeWidget()
         self.results.setHeaderLabels([self.tr("Block"), self.tr("Current OCR"), self.tr("Ollama read")])
         self.results.setRootIsDecorated(False)
+        self.results.setAccessibleName(self.tr("OCR review results"))
         self.results.setAlternatingRowColors(True)
         self.results.header().setStretchLastSection(True)
+        self.results.setHeaderHidden(True)
+        self.results.setColumnHidden(1, True)
+        self.results.setColumnHidden(2, True)
+        self.results.header().setSectionResizeMode(0, QtWidgets.QHeaderView.Stretch)
+        self.results.setItemDelegateForColumn(0, ReviewRowDelegate(self.results))
+        self.results.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
+        self.results.setMinimumHeight(90)
+        self.results.setMaximumHeight(190)
         layout.addWidget(self.results, 1)
-        actions = QtWidgets.QVBoxLayout()
+        self.comparison = QtWidgets.QWidget()
+        details = QtWidgets.QVBoxLayout(self.comparison)
+        details.setContentsMargins(0, 0, 0, 0)
+        self.current_detail = QtWidgets.QPlainTextEdit()
+        self.candidate_detail = QtWidgets.QPlainTextEdit()
+        for title, editor in ((self.tr("Current OCR"), self.current_detail),
+                              (self.tr("Ollama read"), self.candidate_detail)):
+            editor.setReadOnly(True)
+            editor.setAccessibleName(title)
+            editor.setMinimumWidth(0)
+            editor.setFixedHeight(65)
+            details.addWidget(QtWidgets.QLabel(title))
+            details.addWidget(editor)
+        self.expand_comparison = QtWidgets.QToolButton()
+        self.expand_comparison.setText(self.tr("Expand comparison…"))
+        self.expand_comparison.setToolTip(self.tr("Read the full comparison in a larger window. This does not accept the suggestion."))
+        self.expand_comparison.clicked.connect(self._expand_comparison)
+        details.addWidget(self.expand_comparison)
+        layout.addWidget(self.comparison)
+        self.comparison.hide()
+        actions = QtWidgets.QHBoxLayout()
         self.accept_selected_button = QtWidgets.QPushButton(self.tr("Accept selected"))
         self.accept_all_button = QtWidgets.QPushButton(self.tr("Accept all differences"))
         actions.addWidget(self.accept_selected_button)
-        actions.addWidget(self.accept_all_button)
+        self.accept_all_button.setParent(self)
+        self.accept_all_button.hide()
+        more = QtWidgets.QToolButton()
+        more.setText("…")
+        more.setToolTip(self.tr("Accept differences in the current page"))
+        menu = QtWidgets.QMenu(more)
+        action = QtWidgets.QWidgetAction(menu)
+        action.setDefaultWidget(self.accept_all_button)
+        self.accept_all_button.show()
+        menu.addAction(action)
+        self.accept_all_button.clicked.connect(menu.close)
+        more.setMenu(menu)
+        more.setPopupMode(QtWidgets.QToolButton.InstantPopup)
+        actions.addWidget(more)
         layout.addLayout(actions)
         self.add_missing_button = QtWidgets.QPushButton(self.tr("Add missing text"))
         self.add_missing_button.setEnabled(False)
+        self.add_missing_button.hide()
         layout.addWidget(self.add_missing_button)
         self.retranslate_button = QtWidgets.QPushButton(self.tr("Translate corrected text"))
+        self.retranslate_button.setToolTip(self.tr("Translate pending source in the current page with the selected translation provider."))
         layout.addWidget(self.retranslate_button)
 
         self.read_page_button.clicked.connect(self.read_page_requested)
@@ -74,6 +162,26 @@ class OCRReviewPanel(QtWidgets.QWidget):
         self.retranslate_button.clicked.connect(self.retranslate_requested)
         self.results.currentItemChanged.connect(self._selected)
         self.results.itemDoubleClicked.connect(self._double_clicked)
+
+    def _sync_detail(self):
+        item = self.results.currentItem()
+        self.current_detail.setPlainText(item.text(1) if item is not None else "")
+        self.candidate_detail.setPlainText(item.text(2) if item is not None else "")
+        self.expand_comparison.setEnabled(item is not None)
+        self.comparison.setVisible(item is not None)
+
+    def _expand_comparison(self):
+        item = self.results.currentItem()
+        if item is None:
+            return
+        source = QtWidgets.QPlainTextEdit()
+        source.setPlainText(self.tr("Current OCR") + "\n" + item.text(1) + "\n\n" +
+                            self.tr("Ollama read") + "\n" + item.text(2))
+        dialog = ExpandedTextDialog(source, self.tr("OCR comparison — snapshot"), self.window(), read_only=True)
+        source.setParent(dialog)
+        source.hide()
+        dialog.exec()
+        dialog.deleteLater()
 
     def set_busy(self, busy: bool):
         self.read_page_button.setEnabled(not busy)
@@ -89,6 +197,7 @@ class OCRReviewPanel(QtWidgets.QWidget):
             displayed = candidate if candidate else self.tr("No reading returned")
             item = QtWidgets.QTreeWidgetItem([str(index + 1), old, displayed])
             item.setData(0, QtCore.Qt.ItemDataRole.UserRole, index)
+            item.setData(0, QtCore.Qt.UserRole + 1, bool(candidate))
             item.setToolTip(1, old)
             item.setToolTip(2, displayed)
             self.results.addTopLevelItem(item)
@@ -110,6 +219,7 @@ class OCRReviewPanel(QtWidgets.QWidget):
                 count=differences, missing=len(unmatched)
             )
         )
+        self._sync_detail()
 
     def selected_index(self) -> int | None:
         item = self.results.currentItem()
@@ -130,12 +240,16 @@ class OCRReviewPanel(QtWidgets.QWidget):
             item.setForeground(0, QtGui.QBrush(QtGui.QColor("#f6c344")) if different else QtGui.QBrush())
             item.setToolTip(0, self.tr("Different OCR reading. Click to locate it on the image.") if different
                             else self.tr("The current text already matches the Ollama reading.") if candidate else "")
+        self._sync_detail()
 
     def _selected(self, item, _old):
+        self._sync_detail()
         self.add_missing_button.setText(self.tr("Add missing text"))
         self.add_missing_button.setEnabled(
             item is not None and item.data(0, QtCore.Qt.ItemDataRole.UserRole) < 0
         )
+        self.add_missing_button.setVisible(
+            item is not None and item.data(0, QtCore.Qt.ItemDataRole.UserRole) < 0)
         self.result_selected.emit(self.selected_index())
 
     def _double_clicked(self, item, _column):

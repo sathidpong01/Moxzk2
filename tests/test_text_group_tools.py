@@ -16,6 +16,9 @@ from app.ui.canvas.text_item import TextBlockState
 def text_window(monkeypatch):
     monkeypatch.setattr(LlmsPage, "refresh_ollama_models", lambda self: None)
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    if app.platformName() == "offscreen" and not QtGui.QFontDatabase.families():
+        QtGui.QFontDatabase.addApplicationFont("C:/Windows/Fonts/tahoma.ttf")
+        QtGui.QFontDatabase.addApplicationFont("C:/Windows/Fonts/tahomabd.ttf")
     window = Moxzk()
     path = "text-group-test.png"
     window.image_files = [path]
@@ -60,17 +63,15 @@ def select(window, items):
     window.text_ctrl.on_text_item_selected(items[0])
 
 
-def test_font_presets_start_collapsed_and_can_be_opened(text_window):
+def test_font_presets_are_available_without_expanding_a_panel(text_window):
     window, _items, _stack = text_window
     tools = TextTools(window.text_ctrl)
-    assert tools.presets_panel.isHidden()
+    assert not tools.names.isHidden()
     assert not tools.refit_button.isHidden()
     assert not tools.expand_button.isHidden()
-    tools.presets_toggle.click()
-    assert not tools.presets_panel.isHidden()
-    assert tools.names.parentWidget() is tools.presets_panel
-    tools.presets_toggle.click()
-    assert tools.presets_panel.isHidden()
+    actions = [action for action in tools.presets_toggle.menu().actions() if not action.isSeparator()]
+    assert len(actions) == 5
+    assert all(action.isEnabled() for action in actions)
 
 
 def test_group_formatting_undo_reloaded_objects_and_partial_text(text_window, monkeypatch):

@@ -84,7 +84,7 @@ class MSpinBox(QtWidgets.QSpinBox):
 @cursor_mixin
 class MDoubleSpinBox(QtWidgets.QDoubleSpinBox):
     """
-    MDoubleSpinBox just use stylesheet and add dayu_size. No more extend.
+    Themed decimal input with insignificant trailing zeros hidden.
     Property:
         dayu_size: The height of MDoubleSpinBox
     """
@@ -93,6 +93,13 @@ class MDoubleSpinBox(QtWidgets.QDoubleSpinBox):
         super(MDoubleSpinBox, self).__init__(parent=parent)
         self.setLocale(QtCore.QLocale(QtCore.QLocale.Language.English))
         self._dayu_size = dayu_theme.default_size
+
+    def textFromValue(self, value):
+        text = super().textFromValue(value)
+        point = self.locale().decimalPoint()
+        if point in text:
+            text = text.rstrip(self.locale().zeroDigit()).removesuffix(point)
+        return text
 
     def get_dayu_size(self):
         """

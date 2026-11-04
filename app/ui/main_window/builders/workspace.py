@@ -22,6 +22,7 @@ from app.ui.search_replace_panel import SearchReplacePanel
 from app.ui.text_layers_panel import TextLayersPanel
 from app.ui.ocr_review_panel import OCRReviewPanel
 from app.ui.translation_context_panel import TranslationContextPanel
+from app.ui.compact_controls import properties_popup
 from app.ui.main_window.constants import supported_source_languages, supported_target_languages
 
 
@@ -171,6 +172,7 @@ class WorkspaceMixin:
             toolbar.addWidget(widget)
         self._workspace_toolbar = toolbar
         extension = toolbar.findChild(QtWidgets.QToolButton, "qt_toolbar_ext_button")
+        extension.setToolTip(self.tr("More workspace actions"))
         extension.menu().aboutToShow.connect(self._populate_toolbar_overflow)
 
         self.search_panel = SearchReplacePanel(self)
@@ -228,6 +230,10 @@ class WorkspaceMixin:
             self.tr("Sets the Source and Target Language on the current page for all pages")
         )
         self.set_all_button.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
+        self.set_all_button.setAccessibleName(self.tr("Set languages for all pages"))
+        self.set_all_button.setText("")
+        self.set_all_button.setIcon(MIcon("check.svg"))
+        self.set_all_button.setFixedSize(28, 28)
 
         trans_card, trans_card_lay = self._create_tools_card(
             self.tr("Text & Translation"),
@@ -250,25 +256,30 @@ class WorkspaceMixin:
         self.t_combo = MComboBox().small()
         self.t_combo.addItems([item["label"] for item in self.settings_page.catalog["target_languages"]])
         self.t_combo.setToolTip(self.tr("Target Language"))
+        for combo in (self.s_combo, self.t_combo):
+            combo.setMinimumContentsLength(5)
+            combo.setSizeAdjustPolicy(QtWidgets.QComboBox.AdjustToMinimumContentsLengthWithIcon)
 
         lang_layout.addWidget(self.s_combo, 1)
         lang_layout.addWidget(arrow_label)
         lang_layout.addWidget(self.t_combo, 1)
 
-        text_layout = QtWidgets.QHBoxLayout()
+        text_layout = QtWidgets.QVBoxLayout()
         text_layout.setSpacing(6)
 
         self.s_text_edit = MTextEdit()
-        self.s_text_edit.setFixedHeight(105)
+        self.s_text_edit.setFixedHeight(100)
         self.s_text_edit.setMinimumWidth(60)
         self.s_text_edit.setPlaceholderText(self.tr("Source text (OCR)"))
 
         self.t_text_edit = MTextEdit()
-        self.t_text_edit.setFixedHeight(105)
+        self.t_text_edit.setFixedHeight(100)
         self.t_text_edit.setMinimumWidth(60)
         self.t_text_edit.setPlaceholderText(self.tr("Translation"))
 
+        text_layout.addWidget(QtWidgets.QLabel(self.tr("Source text (OCR)")))
         text_layout.addWidget(self.s_text_edit, 1)
+        text_layout.addWidget(QtWidgets.QLabel(self.tr("Translation")))
         text_layout.addWidget(self.t_text_edit, 1)
 
         trans_card_lay.addLayout(lang_layout)
@@ -293,7 +304,7 @@ class WorkspaceMixin:
         self.font_size_dropdown.setRange(1.0, 2147483647.0)
         self.font_size_dropdown.setSingleStep(1.0)
         self.font_size_dropdown.setValue(12.0)
-        self.font_size_dropdown.setFixedWidth(112)
+        self.font_size_dropdown.setFixedWidth(74)
 
         font_settings_layout.addWidget(self.font_dropdown, 1)
         font_settings_layout.addWidget(self.font_size_dropdown)
@@ -336,7 +347,6 @@ class WorkspaceMixin:
         main_text_settings_layout.addWidget(self.bold_button)
         main_text_settings_layout.addWidget(self.italic_button)
         main_text_settings_layout.addWidget(self.underline_button)
-        main_text_settings_layout.addStretch()
 
         outline_spacing_layout = QtWidgets.QHBoxLayout()
         outline_spacing_layout.setSpacing(6)
@@ -357,7 +367,7 @@ class WorkspaceMixin:
         self.outline_width_dropdown.setToolTip(
             self.tr("Outline width: use arrows, type a value, or scroll")
         )
-        self.outline_width_dropdown.setRange(0.1, 5.0)
+        self.outline_width_dropdown.setRange(0.1, 100.0)
         self.outline_width_dropdown.setSingleStep(0.05)
         self.outline_width_dropdown.setDecimals(2)
         self.outline_width_dropdown.setValue(1.0)
@@ -408,15 +418,49 @@ class WorkspaceMixin:
         self.font_auto_button.setToolTip(self.tr("ยกเลิกการเลือกฟอนต์เองสำหรับกล่องข้อความที่เลือก"))
         self.font_auto_button.setEnabled(False)
 
-        emotion_layout.addWidget(self.emotion_fonts_status)
+        emotion_layout.addWidget(self.emotion_fonts_status, 1)
         emotion_layout.addWidget(self.font_auto_button)
-        emotion_layout.addStretch()
 
         typo_card_lay.addLayout(font_settings_layout)
         typo_card_lay.addLayout(main_text_settings_layout)
-        typo_card_lay.addLayout(outline_spacing_layout)
-        typo_card_lay.addLayout(line_spacing_layout)
-        typo_card_lay.addLayout(rotation_layout)
+        self.outline_popup_button = QtWidgets.QToolButton()
+        self.spacing_popup_button = QtWidgets.QToolButton()
+        for button in (self.outline_popup_button, self.spacing_popup_button):
+            button.setToolButtonStyle(QtCore.Qt.ToolButtonIconOnly)
+        main_text_settings_layout.insertWidget(1, self.outline_popup_button)
+        main_text_settings_layout.addWidget(self.spacing_popup_button)
+        for button in self.alignment_tool_group.get_button_group().buttons():
+            button.set_dayu_size(dayu_theme.small)
+        for button in (self.block_font_color_button, self.bold_button, self.italic_button, self.underline_button,
+                       self.outline_popup_button, self.spacing_popup_button,
+                       *self.alignment_tool_group.get_button_group().buttons()):
+            button.setFixedHeight(32)
+            button.setMaximumWidth(16777215)
+            button.setMinimumWidth(24)
+            button.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed)
+            button.setIconSize(QtCore.QSize(16, 16))
+            if button is not self.block_font_color_button:
+                button.setProperty("formatControl", True)
+            main_text_settings_layout.setStretchFactor(button, 1)
+        self.alignment_tool_group.setFixedHeight(32)
+        self.alignment_tool_group.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed)
+        main_text_settings_layout.setStretchFactor(self.alignment_tool_group, 3)
+        main_text_settings_layout.setSpacing(3)
+        self.outline_popup_button.setToolTip(self.tr("Outline: enabled, color and width"))
+        self.spacing_popup_button.setToolTip(self.tr("Line spacing and text rotation"))
+        self.outline_popup_button.clicked.connect(lambda: properties_popup(
+            self.outline_popup_button, self, self.tr("Outline"), [
+                (self.tr("Outline"), self.outline_checkbox),
+                (self.tr("Outline Color"), self.outline_font_color_button),
+                (self.tr("Outline width"), self.outline_width_dropdown)]))
+        self.spacing_popup_button.clicked.connect(lambda: properties_popup(
+            self.spacing_popup_button, self, self.tr("Spacing and rotation"), [
+                (self.tr("Line spacing:"), self.line_spacing_spinbox),
+                (self.tr("Rotation:"), self.rotation_spinbox)]))
+        for control in (self.outline_checkbox, self.outline_font_color_button, self.outline_width_dropdown,
+                        self.line_spacing_spinbox, self.rotation_spinbox):
+            control.setParent(self)
+            control.hide()
         typo_card_lay.addLayout(emotion_layout)
         self.text_tools_layout = typo_card_lay
 
@@ -584,10 +628,13 @@ class WorkspaceMixin:
         tools_layout.setContentsMargins(8, 8, 8, 8)
         tools_layout.setSpacing(8)
 
-        tools_layout.addWidget(trans_card)
+        self.selection_summary = QtWidgets.QLabel(self.tr("Select text to edit"))
+        tools_layout.addWidget(self.selection_summary)
         tools_layout.addWidget(typo_card)
-        tools_layout.addWidget(box_card)
+        tools_layout.addWidget(trans_card)
         tools_layout.addWidget(inp_card)
+        self._text_property_cards = (typo_card, trans_card)
+        self._paint_property_card = inp_card
         tools_layout.addStretch()
 
         tools_scroll = QtWidgets.QScrollArea()
@@ -614,7 +661,7 @@ class WorkspaceMixin:
         tools_header = QtWidgets.QHBoxLayout()
         tools_header.setContentsMargins(8, 8, 8, 0)
         tools_header.addWidget(self.add_text_button)
-        right_widget_layout.addLayout(tools_header)
+
         right_widget_layout.addWidget(tools_scroll)
 
         self.context_panel = TranslationContextPanel(self.settings_page.ui.llms_page)
@@ -657,11 +704,50 @@ class WorkspaceMixin:
         self.inspector_stack.currentChanged.connect(self._sync_search_tab_button)
         inspector = QtWidgets.QFrame()
         inspector.setObjectName("workspaceInspectorFrame")
-        inspector_layout = QtWidgets.QHBoxLayout(inspector)
+        inspector_layout = QtWidgets.QVBoxLayout(inspector)
         inspector_layout.setContentsMargins(8, 8, 4, 8)
         inspector_layout.setSpacing(4)
-        inspector_layout.addWidget(self.inspector_stack, 1)
-        inspector_layout.addWidget(self.inspector_tabs, 0, QtCore.Qt.AlignTop)
+        self.editor_tool_row = QtWidgets.QWidget()
+        tool_row = QtWidgets.QHBoxLayout(self.editor_tool_row)
+        tool_row.setContentsMargins(0, 0, 0, 4)
+        tool_row.setSpacing(3)
+        self.add_text_button.setText("")
+        for button in (self.box_button, self.pan_button, self.add_text_button,
+                       self.brush_button, self.eraser_button, self.repair_button):
+            button.setFixedSize(32, 32)
+            button.setAccessibleName(button.toolTip().split("\n")[0])
+            tool_row.addWidget(button)
+        tool_row.addStretch()
+        page_tools = QtWidgets.QToolButton()
+        page_tools.setIcon(MIcon("more.svg"))
+        page_tools.setFixedSize(32, 32)
+        page_tools.setToolTip(self.tr("Current page: text regions"))
+        page_menu = QtWidgets.QMenu(page_tools)
+        page_action = QtWidgets.QWidgetAction(page_menu)
+        page_action.setDefaultWidget(box_card)
+        page_menu.addAction(page_action)
+        page_tools.setMenu(page_menu)
+        page_tools.setPopupMode(QtWidgets.QToolButton.InstantPopup)
+        tool_row.addWidget(page_tools)
+        inspector_layout.addWidget(self.editor_tool_row)
+        panel_row = QtWidgets.QHBoxLayout()
+        panel_row.setContentsMargins(0, 0, 0, 0)
+        panel_row.addWidget(self.inspector_stack, 1)
+        panel_row.addWidget(self.inspector_tabs, 0, QtCore.Qt.AlignTop)
+        inspector_layout.addLayout(panel_row, 1)
+        self.inspector_tabs.currentChanged.connect(self._sync_inspector_tab_names)
+        self.inspector_stack.currentChanged.connect(self._sync_inspector_tab_names)
+        self._sync_inspector_tab_names()
+        self.emotion_fonts_status.setWordWrap(True)
+        self.emotion_fonts_status.setMinimumWidth(40)
+        self.emotion_fonts_status.setSizePolicy(QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Preferred)
+        self.font_auto_button.setText("")
+        self.font_auto_button.setIcon(MIcon("rotate-arrow-top.svg"))
+        self.font_auto_button.setFixedSize(32, 32)
+        self.font_dropdown.setMinimumContentsLength(8)
+        self.font_dropdown.setSizeAdjustPolicy(QtWidgets.QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self._refresh_property_summaries()
+        self._update_property_context()
         self._tools_scroll = tools_scroll
         self._tools_content = tools_widget
         self._inspector_frame = inspector
@@ -677,7 +763,7 @@ class WorkspaceMixin:
         right_widget.setMinimumWidth(280)
         self.page_list.setMinimumWidth(150)
         self.page_list.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
-        splitter.setSizes([240, 1000, 440])
+        splitter.setSizes([240, 1000, 360])
 
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
@@ -701,6 +787,37 @@ class WorkspaceMixin:
 
         return content_widget
 
+    def _sync_inspector_tab_names(self, *_args):
+        labels = {"tools": "Properties", "layers": "Text layers", "search": "Search",
+                  "ocr": "OCR review", "story": "Story context"}
+        active = self.inspector_stack.currentIndex()
+        for index in range(self.inspector_tabs.count()):
+            label = self.tr(labels[self.inspector_tabs.tabData(index)])
+            self.inspector_tabs.setTabText(index, label if index == active else "")
+            self.inspector_tabs.setAccessibleTabName(index, label)
+            self.inspector_tabs.setTabToolTip(index, label)
+
+    def _update_property_context(self):
+        painting = self.image_viewer.current_tool in {"brush", "eraser", "repair"}
+        for card in self._text_property_cards:
+            card.setVisible(not painting)
+        self._paint_property_card.setVisible(painting)
+        self.selection_summary.setVisible(not painting)
+
+    def _refresh_property_summaries(self):
+        width = "—" if self.outline_checkbox.property("mixed") else self.tr("Off") if not self.outline_checkbox.isChecked() else (
+            "—" if self.outline_width_dropdown.property("mixed") else self.outline_width_dropdown.textFromValue(self.outline_width_dropdown.value()))
+        outline_help = self.tr("Outline: enabled, color and width") + "\n" + self.tr("Outline: {value}").format(value=width)
+        self.outline_popup_button.setToolTip(outline_help)
+        self.outline_popup_button.setAccessibleName(self.tr("Outline"))
+        self.outline_popup_button.setAccessibleDescription(outline_help)
+        spacing = "—" if self.line_spacing_spinbox.property("mixed") else f"{self.line_spacing_spinbox.value() * 100:g}%"
+        angle = "—" if self.rotation_spinbox.property("mixed") else self.rotation_spinbox.textFromValue(self.rotation_spinbox.value()) + "°"
+        spacing_help = self.tr("Line spacing and text rotation") + f"\n↕ {spacing} · {angle}"
+        self.spacing_popup_button.setToolTip(spacing_help)
+        self.spacing_popup_button.setAccessibleName(self.tr("Spacing and rotation"))
+        self.spacing_popup_button.setAccessibleDescription(spacing_help)
+
     def _populate_toolbar_overflow(self):
         # Qt omits default-widget actions from overflow outside QMainWindow toolbars.
         toolbar = self._workspace_toolbar
@@ -723,7 +840,8 @@ class WorkspaceMixin:
             else:
                 buttons = widget.findChildren(QtWidgets.QAbstractButton)
             for button in buttons:
-                item = menu.addAction(button.icon(), button.text())
+                item = menu.addAction(button.icon(), button.text() or button.accessibleName() or button.toolTip().split("\n")[0])
+                item.setToolTip(button.toolTip())
                 item.setEnabled(button.isEnabled())
                 item.setCheckable(button.isCheckable())
                 item.setChecked(button.isChecked())
@@ -734,9 +852,11 @@ class WorkspaceMixin:
         minimum = self._tools_content.minimumSizeHint().width()
         scrollbar = self._tools_scroll.style().pixelMetric(QtWidgets.QStyle.PM_ScrollBarExtent)
         self._tools_scroll.setMinimumWidth(minimum + scrollbar + 2)
-        self._inspector_frame.setMinimumWidth(max(420, minimum + scrollbar + self.inspector_tabs.sizeHint().width() + 18))
+        self._inspector_frame.setMinimumWidth(max(340, minimum + scrollbar + self.inspector_tabs.sizeHint().width() + 18))
 
     def _refresh_inspector_icons(self):
+        self.outline_popup_button.setIcon(MIcon("text-outline.svg"))
+        self.spacing_popup_button.setIcon(MIcon("line-spacing.svg"))
         for index in range(self.inspector_tabs.count()):
             key = self.inspector_tabs.tabData(index)
             self.inspector_tabs.setTabIcon(index, MIcon(self.inspector_panel_icons[key]))
