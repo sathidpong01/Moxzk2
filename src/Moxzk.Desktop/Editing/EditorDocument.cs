@@ -1,0 +1,167 @@
+using System.Collections.Immutable;
+
+namespace Moxzk.Desktop.Editing;
+
+public enum ParagraphAlignment { Left, Center, Right }
+
+public sealed record TextObject(Guid Id, double X, double Y, double Width, double Height,
+    string Source = "", string Text = "ข้อความใหม่", string FontFamily = "Segoe UI",
+    double FontSize = 32, double LineSpacing = 120, bool Bold = false,
+    ParagraphAlignment Alignment = ParagraphAlignment.Center, uint Color = 0xFF000000);
+
+public sealed record PageDocument(Guid Id, string Name, ReadOnlyMemory<byte> Artwork,
+    int PixelWidth, int PixelHeight, ImmutableArray<TextObject> Texts);
+
+// History stores immutable document snapshots; artwork is shared, not copied on each edit.
+public sealed class EditorDocument
+{
+    private sealed record History(ImmutableArray<PageDocument> Before, ImmutableArray<PageDocument> After,
+        Guid? PageId, Guid? TextId);
+
+    private readonly Stack<History> _undo = new();
+    private readonly Stack<History> _redo = new();
+    private ImmutableArray<PageDocument>? _editStart;
+    private Guid? _editPage;
+    private Guid? _editText;
+
+    public ImmutableArray<PageDocument> Pages { get; private set; } = [];
+    public Guid? SelectedPageId { get; private set; }
+    public Guid? SelectedTextId { get; private set; }
+    public PageDocument? SelectedPage => Pages.FirstOrDefault(p => p.Id == SelectedPageId);
+    public TextObject? SelectedText => SelectedPage?.Texts.FirstOrDefault(t => t.Id == SelectedTextId);
+    public long Revision { get; private set; }
+    public bool CanUndo => _undo.Count > 0 || _editStart is { } start && start != Pages;
+    public bool CanRedo => _redo.Count > 0;
+    public event Action? Changed;
+
+    public void AddPages(IEnumerable<PageDocument> pages)
+    {
+        EndEdit();
+        var added = pages.ToImmutableArray();
+        if (added.IsEmpty) return;
+        if (added.Any(p => p.PixelWidth <= 0 || p.PixelHeight <= 0 || p.Artwork.IsEmpty) ||
+            Pages.Select(p => p.Id).Concat(added.Select(p => p.Id)).Distinct().Count() != Pages.Length + added.Length)
+            throw new ArgumentException("Pages must have valid artwork, dimensions and unique identities.", nameof(pages));
+        Apply(Pages.AddRange(added));
+        SelectPage(added[0].Id);
+    }
+
+    public void SelectPage(Guid id)
+    {
+        if (id == SelectedPageId || !Pages.Any(p => p.Id == id)) return;
+        EndEdit();
+        SelectedPageId = id;
+        SelectedTextId = null;
+        Changed?.Invoke();
+    }
+
+    public void SelectText(Guid? id)
+    {
+        if (id == SelectedTextId) return;
+        if (id is not null && SelectedPage?.Texts.Any(t => t.Id == id) != true) return;
+        EndEdit();
+        SelectedTextId = id;
+        Changed?.Invoke();
+    }
+
+    public void AddText(double x, double y)
+    {
+        if (SelectedPage is not { } page) return;
+        EndEdit();
+        var width = Math.Min(260, page.PixelWidth);
+        var height = Math.Min(140, page.PixelHeight);
+        var text = new TextObject(Guid.NewGuid(), Math.Clamp(x, 0, page.PixelWidth - width),
+            Math.Clamp(y, 0, page.PixelHeight - height), width, height,
+            FontSize: Math.Clamp(page.PixelWidth / 30.0, 12, 64));
+        SelectedTextId = text.Id;
+        ReplacePage(page with { Texts = page.Texts.Add(text) });
+    }
+
+    public void UpdateText(TextObject text)
+    {
+        if (SelectedPage is not { } page || SelectedText is not { } previous || previous.Id != text.Id || previous == text)
+            return;
+        if (!double.IsFinite(text.X) || !double.IsFinite(text.Y) || !double.IsFinite(text.Width) ||
+            !double.IsFinite(text.Height) || !double.IsFinite(text.FontSize) || !double.IsFinite(text.LineSpacing) ||
+            text.Width <= 0 || text.Height <= 0 || text.X < 0 || text.Y < 0 ||
+            text.X + text.Width > page.PixelWidth + .001 || text.Y + text.Height > page.PixelHeight + .001 ||
+            text.FontSize is < 1 or > 999 || text.LineSpacing is < 50 or > 300)
+            throw new ArgumentOutOfRangeException(nameof(text));
+        ReplacePage(page with { Texts = page.Texts.Replace(previous, text) });
+    }
+
+    public void DeleteText()
+    {
+        EndEdit();
+        if (SelectedPage is not { } page || SelectedText is not { } text) return;
+        ReplacePage(page with { Texts = page.Texts.Remove(text) });
+        SelectedTextId = null;
+        Changed?.Invoke();
+    }
+
+    public void BeginEdit()
+    {
+        if (_editStart is not null) return;
+        _editStart = Pages;
+        _editPage = SelectedPageId;
+        _editText = SelectedTextId;
+    }
+
+    public void EndEdit()
+    {
+        if (_editStart is not { } before) return;
+        _editStart = null;
+        if (before != Pages && !SameContent(before, Pages)) _undo.Push(new(before, Pages, _editPage, _editText));
+    }
+
+    public void Undo()
+    {
+        EndEdit();
+        if (!_undo.TryPop(out var edit)) return;
+        _redo.Push(edit);
+        Restore(edit.Before, edit);
+    }
+
+    public void Redo()
+    {
+        EndEdit();
+        if (!_redo.TryPop(out var edit)) return;
+        _undo.Push(edit);
+        Restore(edit.After, edit);
+    }
+
+    private void ReplacePage(PageDocument page) => Apply(Pages.Replace(SelectedPage!, page));
+
+    private static bool SameContent(ImmutableArray<PageDocument> before, ImmutableArray<PageDocument> after)
+    {
+        if (before.Length != after.Length) return false;
+        for (var i = 0; i < before.Length; i++)
+        {
+            var previous = before[i];
+            var current = after[i];
+            if (previous == current) continue;
+            // ImmutableArray equality uses backing storage; history needs the final text values.
+            if ((previous with { Texts = current.Texts }) != current || !previous.Texts.SequenceEqual(current.Texts))
+                return false;
+        }
+        return true;
+    }
+
+    private void Apply(ImmutableArray<PageDocument> next)
+    {
+        if (_editStart is null) _undo.Push(new(Pages, next, SelectedPageId, SelectedTextId));
+        _redo.Clear();
+        Pages = next;
+        Revision++;
+        Changed?.Invoke();
+    }
+
+    private void Restore(ImmutableArray<PageDocument> pages, History edit)
+    {
+        Pages = pages;
+        SelectedPageId = pages.Any(p => p.Id == edit.PageId) ? edit.PageId : pages.FirstOrDefault()?.Id;
+        SelectedTextId = SelectedPage?.Texts.Any(t => t.Id == edit.TextId) == true ? edit.TextId : null;
+        Revision++;
+        Changed?.Invoke();
+    }
+}

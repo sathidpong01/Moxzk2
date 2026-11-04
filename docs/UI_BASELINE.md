@@ -2,6 +2,8 @@
 
 The owner's current Moxzk Python UI is the starting reference. Preserve its useful layout and interactions before restyling individual controls.
 
+The owner waived old project/settings compatibility on 4 November 2026. This document is a visual and interaction reference, not a requirement to reproduce the Python implementation. `APP_FLOW.md` describes the new application's proposed flow.
+
 ![Current Moxzk UI](reference/current-ui.png)
 
 ## Workspace
@@ -11,7 +13,21 @@ The owner's current Moxzk Python UI is the starting reference. Preserve its usef
 3. Center: one page on a neutral dark canvas, with selection/editing overlays and a stable zoom control.
 4. Right: six editing tools above the contextual inspector, typography, OCR source and translation. Keep panels resizable and useful at desktop density.
 
-The initial Avalonia shell establishes these broad regions only. Its disabled controls are placeholders, not working migration features.
+The first Avalonia editing slice implements these broad regions with image import, page switching, a text canvas and a shared inspector/history. Processing controls remain disabled placeholders.
+
+## Tool icons
+
+The owner prefers icons or familiar symbols over function labels in toolbars. Use a consistent vector icon set for recognizable tools. Every icon button needs a tooltip with its action and available shortcut, an accessible name, and visible active/disabled states. Keep short text beside icons when the action would otherwise be ambiguous; confirmation choices and input labels remain readable text.
+
+The first slice uses selected Lucide geometries with licenses retained in `../THIRD_PARTY_NOTICES.md`. Do not substitute unrelated Unicode/emoji glyphs for toolbar icons.
+
+## Workspace UI pass
+
+The 4 November 2026 pass covers the whole current workspace: document header and history; six processing slots, model/mode/batch controls; application rail; thumbnail list and import actions; canvas/zoom/floating tools; six editor tools; Properties/Layers and reserved inspector tabs; compact formatting popovers; empty/error/loading states and close confirmation. See `verification/ui-workspace-polish.md` for coverage and source locations.
+
+Toolbars use icon-only commands. Standard B/I/U glyphs, document/page identity, field labels, values, onboarding actions and confirmation choices remain readable text. Editing tools stay above inspector tabs. Font and size share a row; formatting follows color → outline → alignment → B/I/U → spacing. Color, spacing and geometry use popovers, preserving live edits on close/Escape. Active formatting state is shared with the floating toolbar.
+
+Use `EditorIcon` for the shared 24-unit vector viewport and `Resources/EditorTheme.axaml` for tool sizing, hover/press/focus/checked/disabled states. Reuse the brushes in `App.axaml`. Current tools are Windows-focused; native IME, Narrator, DPI and animation feel still require hardware acceptance.
 
 ## Interaction to retain when implemented
 

@@ -1,38 +1,462 @@
+using System.Globalization;
 using Avalonia;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Moxzk.Desktop;
+using Moxzk.Desktop.Controls;
+using Moxzk.Desktop.Editing;
+using Moxzk.Desktop.Imaging;
 
 AppBuilder.Configure<App>()
     .UseSkia()
     .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
     .SetupWithoutStarting();
 
+static void Check(bool condition, string message)
+{
+    if (!condition) throw new InvalidOperationException(message);
+}
+static void Settle() => Dispatcher.UIThread.RunJobs();
+void SaveFrame(TopLevel root, string name)
+{
+    if (args.Length != 1) return;
+    var directory = Path.GetDirectoryName(Path.GetFullPath(args[0]))!;
+    Directory.CreateDirectory(directory);
+    using var snapshot = root.CaptureRenderedFrame() ?? throw new InvalidOperationException($"No frame: {name}");
+    snapshot.Save(Path.Combine(directory, name + ".png"), PngBitmapEncoderOptions.Default);
+}
+
+using var artwork = new RenderTargetBitmap(new PixelSize(900, 1200));
+var fixture = new ComicFixture { Width = 900, Height = 1200 };
+fixture.Measure(new Size(900, 1200));
+fixture.Arrange(new Rect(0, 0, 900, 1200));
+artwork.Render(fixture);
+using var png = new MemoryStream();
+artwork.Save(png, PngBitmapEncoderOptions.Default);
+png.Position = 0;
+var first = ImageImport.ReadAsync("01 — test.png", png).GetAwaiter().GetResult();
+png.Position = 0;
+var second = ImageImport.ReadAsync("02 — test.png", png).GetAwaiter().GetResult();
+try
+{
+    using var broken = new MemoryStream([1, 2, 3, 4]);
+    using var unexpected = ImageImport.ReadAsync("broken.png", broken).GetAwaiter().GetResult();
+    throw new InvalidOperationException("Corrupt image import unexpectedly succeeded.");
+}
+catch (ArgumentException) { }
+
 var window = new MainWindow();
 window.Show();
-Dispatcher.UIThread.RunJobs();
-
+Settle();
 foreach (var name in new[] { "PipelineToolbar", "PagesPanel", "CanvasWorkspace", "InspectorPanel" })
-    if (window.FindControl<Control>(name) is null)
-        throw new InvalidOperationException($"Missing workspace region: {name}");
+    Check(window.FindControl<Control>(name) is not null, $"Missing workspace region: {name}");
+Check(!window.FindControl<Control>("TypographyControls")!.IsEffectivelyEnabled, "Empty selection must disable typography.");
+Check(!window.FindControl<Button>("HandTool")!.IsEnabled, "Pan tool must be disabled without a page.");
+SaveFrame(window, "ui-empty");
+window.AddImages([first, second]);
+Settle();
+var document = window.Document;
+var canvas = window.FindControl<PageCanvas>("Canvas")!;
+var pageList = window.FindControl<ListBox>("PageList")!;
+var input = window.FindControl<TextBox>("TranslationText")!;
+var source = window.FindControl<TextBox>("SourceText")!;
+Check(document.Pages.Length == 2 && document.SelectedPageId == first.Document.Id, "Import did not select first added page.");
 
-if (window.FindControl<TextBox>("SourceText")?.IsEffectivelyEnabled != false ||
-    window.FindControl<TextBox>("TranslationText")?.IsEffectivelyEnabled != false)
-    throw new InvalidOperationException("Unimplemented document editing must remain disabled.");
+Point At(Control control, Point point) => control.TranslatePoint(point, window)!.Value;
+void Click(Control control, Point? position = null)
+{
+    Settle();
+    var root = TopLevel.GetTopLevel(control) ?? throw new InvalidOperationException("Detached click target.");
+    var at = control.TranslatePoint(position ?? new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), root)!.Value;
+    root.MouseDown(at, MouseButton.Left);
+    root.MouseUp(at, MouseButton.Left);
+    Settle();
+}
+void Shortcut(Key key, RawInputModifiers modifiers = RawInputModifiers.Control)
+{
+    window.KeyPress(key, modifiers, PhysicalKey.None, null);
+    window.KeyRelease(key, modifiers, PhysicalKey.None, null);
+    Settle();
+}
 
-using var frame = window.CaptureRenderedFrame()
-    ?? throw new InvalidOperationException("The workspace did not render.");
-if (frame.PixelSize.Width < 1000 || frame.PixelSize.Height < 650)
-    throw new InvalidOperationException("Unexpected workspace render size.");
+// Place through the actual tool and pointer path, then type through Avalonia's input pipeline.
+Click(window.FindControl<Button>("TextTool")!);
+Click(canvas, canvas.PageToScreen(new Point(170, 180)));
+Check(document.SelectedText is not null && input.IsFocused, "Placing text must focus its editor.");
+var textId = document.SelectedText!.Id;
+window.KeyTextInput("สวัสดีครับ\nHello, Avalonia");
+window.KeyTextInput("!");
+Check(document.SelectedText.Text == "สวัสดีครับ\nHello, Avalonia!", "Live text did not reach document synchronously.");
+var typed = document.SelectedText;
+Shortcut(Key.Z);
+Check(document.SelectedText?.Text == "ข้อความใหม่", "Typing session should undo as one edit.");
+Shortcut(Key.Z, RawInputModifiers.Control | RawInputModifiers.Shift);
+Check(document.SelectedText?.Text == typed.Text && input.Text == typed.Text, "Redo did not restore live text and inspector.");
 
+// No dispatcher turn between typing and switching: pending input must never land on the next page.
+source.Focus();
+window.KeyTextInput("ต้นฉบับ ทดสอบวรรณยุกต์ น้ำ กิ๊ง");
+pageList.SelectedIndex = 1;
+Check(document.Pages[0].Texts[0].Source == "ต้นฉบับ ทดสอบวรรณยุกต์ น้ำ กิ๊ง", "Switching page lost pending source input.");
+Check(document.SelectedPageId == second.Document.Id && document.SelectedText is null, "Page switch kept stale selection.");
+Shortcut(Key.Z);
+Check(document.SelectedPageId == first.Document.Id && document.SelectedText?.Source == "", "Undo must reveal its originating page.");
+Shortcut(Key.Y);
+Check(document.SelectedText?.Source == "ต้นฉบับ ทดสอบวรรณยุกต์ น้ำ กิ๊ง", "Redo source failed.");
+
+var revision = document.Revision;
+var anchor = canvas.PageToScreen(new Point(240, 290));
+var before = canvas.ScreenToPage(anchor);
+window.MouseWheel(At(canvas, anchor), new Vector(0, 2), RawInputModifiers.Control);
+Settle();
+var after = canvas.ScreenToPage(anchor);
+Check(Math.Abs(before.X - after.X) < .001 && Math.Abs(before.Y - after.Y) < .001, "Zoom anchor drifted.");
+var zoom = canvas.Scale;
+canvas.Focus();
+window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);
+window.MouseDown(At(canvas, anchor), MouseButton.Left);
+window.MouseMove(At(canvas, anchor + new Vector(55, 35)), RawInputModifiers.LeftMouseButton);
+window.MouseUp(At(canvas, anchor + new Vector(55, 35)), MouseButton.Left);
+window.KeyReleaseQwerty(PhysicalKey.Space, RawInputModifiers.None);
+Settle();
+Check(Math.Abs(canvas.PageToScreen(before).X - anchor.X - 55) < .001 && document.Revision == revision, "Pan must move viewport without editing document.");
+
+// Drag is one undo step; toolbar and inspector share that same history.
+var start = document.SelectedText!;
+var grab = canvas.PageToScreen(new Point(start.X + 30, start.Y + 30));
+window.MouseDown(At(canvas, grab), MouseButton.Left);
+window.MouseMove(At(canvas, grab + new Vector(42, 24)), RawInputModifiers.LeftMouseButton);
+window.MouseUp(At(canvas, grab + new Vector(42, 24)), MouseButton.Left);
+Settle();
+var moved = document.SelectedText!;
+Check(moved.X > start.X && moved.Y > start.Y, "Dragging did not move text.");
+Shortcut(Key.Z);
+Check(document.SelectedText == start, "Drag did not undo in one step.");
+Shortcut(Key.Y);
+Check(document.SelectedText == moved, "Drag redo failed.");
+var corner = canvas.PageToScreen(new Point(moved.X + moved.Width, moved.Y + moved.Height));
+window.MouseDown(At(canvas, corner), MouseButton.Left);
+window.MouseMove(At(canvas, corner + new Vector(40, 28)), RawInputModifiers.LeftMouseButton);
+window.MouseUp(At(canvas, corner + new Vector(40, 28)), MouseButton.Left);
+Settle();
+Check(document.SelectedText!.Width > moved.Width && document.SelectedText.Height > moved.Height, "Resize handle failed.");
+Click(window.FindControl<Button>("BoldButton")!);
+Check(document.SelectedText.Bold, "Inspector bold failed.");
+Shortcut(Key.Z);
+Check(!document.SelectedText!.Bold, "Typography did not use document history.");
+Shortcut(Key.Y);
+var sizeInput = window.FindControl<NumericUpDown>("FontSizeInput")!;
+sizeInput.Value = 36;
+var spacing = window.FindControl<NumericUpDown>("LineSpacingInput")!;
+spacing.Value = 135;
+document.EndEdit();
+Check(document.SelectedText.FontSize == 36 && document.SelectedText.LineSpacing == 135, "Typography values did not reach model.");
+
+var preserved = document.SelectedText;
+var preservedView = canvas.PageToScreen(new Point(0, 0));
+var selectionRevision = document.Revision;
+pageList.SelectedIndex = 1;
+pageList.SelectedIndex = 0;
+Check(document.Pages[0].Texts.Single() == preserved && document.Revision == selectionRevision, "Page navigation changed document state.");
+Check(canvas.Scale == zoom && canvas.PageToScreen(new Point(0, 0)) == preservedView, "Page viewport was not restored.");
+Click(canvas, canvas.PageToScreen(new Point(preserved.X + 20, preserved.Y + 20)));
+Check(document.SelectedTextId == textId && input.Text == preserved.Text, "Reselecting did not restore inspector.");
+input.Focus();
+input.CaretIndex = input.Text!.Length;
+window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);
+window.KeyTextInput(" ");
+window.KeyReleaseQwerty(PhysicalKey.Space, RawInputModifiers.None);
+window.KeyPressQwerty(PhysicalKey.Delete, RawInputModifiers.None);
+window.KeyReleaseQwerty(PhysicalKey.Delete, RawInputModifiers.None);
+Check(document.SelectedText is not null && document.SelectedText.Text.EndsWith(' '), "Typing Space/Delete triggered canvas shortcuts.");
+canvas.Focus();
+window.KeyPressQwerty(PhysicalKey.Delete, RawInputModifiers.None);
+window.KeyReleaseQwerty(PhysicalKey.Delete, RawInputModifiers.None);
+Check(document.SelectedText is null && document.SelectedPage!.Texts.IsEmpty, "Canvas delete failed.");
+Shortcut(Key.Z);
+Check(document.SelectedTextId == textId, "Delete undo did not restore selection.");
+Shortcut(Key.Z);
+Check(!document.SelectedText!.Text.EndsWith(' '), "Typing undo was not separate from deletion.");
+Shortcut(Key.Y);
+// A new edit after Undo must discard the previous redo branch.
+document.Undo();
+document.UpdateText(document.SelectedText! with { Text = preserved.Text + "\nเริ่มใหม่" });
+Check(!document.CanRedo, "New edit retained stale redo history.");
+
+// Keyboard-only placement and object selection expose the same editing flow as the canvas.
+pageList.SelectedIndex = 1;
+canvas.Focus();
+window.KeyPressQwerty(PhysicalKey.T, RawInputModifiers.None);
+window.KeyReleaseQwerty(PhysicalKey.T, RawInputModifiers.None);
+window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+window.KeyReleaseQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+Check(document.SelectedText is not null && input.IsFocused, "Keyboard text placement failed.");
+var keyboardText = document.SelectedText!.Id;
+window.FindControl<NumericUpDown>("PositionX")!.Value = 25;
+window.FindControl<NumericUpDown>("PositionY")!.Value = 35;
+window.FindControl<NumericUpDown>("BoxWidth")!.Value = 220;
+window.FindControl<NumericUpDown>("BoxHeight")!.Value = 160;
+document.EndEdit();
+Check(document.SelectedText is { X: 25, Y: 35, Width: 220, Height: 160 }, "Keyboard geometry controls failed.");
+document.AddText(300, 500);
+window.FindControl<ListBox>("ObjectPicker")!.SelectedIndex = 0;
+Check(document.SelectedTextId == keyboardText, "Accessible object picker did not select the requested object.");
+pageList.SelectedIndex = 0;
+document.SelectText(textId);
+canvas.Focus();
+var dragBeforeUndo = document.SelectedText!;
+var undoGrab = canvas.PageToScreen(new Point(dragBeforeUndo.X + 30, dragBeforeUndo.Y + 30));
+window.MouseDown(At(canvas, undoGrab), MouseButton.Left);
+window.MouseMove(At(canvas, undoGrab + new Vector(20, 15)), RawInputModifiers.LeftMouseButton);
+Shortcut(Key.Z);
+window.MouseMove(At(canvas, undoGrab + new Vector(40, 30)), RawInputModifiers.LeftMouseButton);
+window.MouseUp(At(canvas, undoGrab + new Vector(40, 30)), MouseButton.Left);
+Check(document.SelectedText == dragBeforeUndo, "Undo during drag allowed a later pointer event to overwrite history.");
+foreach (var name in new[] { "UndoButton", "RedoButton", "SelectTool", "TextTool", "DeleteButton", "BoldButton" })
+{
+    var button = window.FindControl<Button>(name)!;
+    Check(ToolTip.GetTip(button) is not null && !string.IsNullOrWhiteSpace(ControlAutomationPeer.CreatePeerForElement(button)?.GetName()),
+        $"Icon button lacks tooltip or accessible name: {name}");
+}
+Settle();
+
+// Workspace polish must retain real editing behavior and expose honest command states.
+var uiRevision = document.Revision;
+Click(window.FindControl<Button>("LayersTab")!);
+Check(window.FindControl<Grid>("LayersPane")!.IsVisible && !window.FindControl<ScrollViewer>("PropertiesPane")!.IsVisible,
+    "Layers tab did not switch panels.");
+SaveFrame(window, "ui-layers");
+Click(window.FindControl<Button>("PropertiesTab")!);
+Check(document.Revision == uiRevision, "Inspector navigation modified the document.");
+var alignCenter = window.FindControl<ToggleButton>("Align1")!;
+Click(alignCenter);
+Check(alignCenter.IsChecked == true && window.FindControl<ToggleButton>("FloatingAlign1")!.IsChecked == true,
+    "Reselecting current alignment unchecked an active tool.");
+Check(window.FindControl<ToggleButton>("BoldButton")!.IsChecked == window.FindControl<ToggleButton>("FloatingBoldButton")!.IsChecked,
+    "Floating and inspector formatting states disagree.");
+
+Click(window.FindControl<Button>("HandTool")!);
+var viewportOrigin = canvas.PageToScreen(new Point());
+var panGrab = new Point(60, canvas.Bounds.Height / 2);
+window.MouseDown(At(canvas, panGrab), MouseButton.Left);
+window.MouseMove(At(canvas, panGrab + new Vector(20, 15)), RawInputModifiers.LeftMouseButton);
+window.MouseUp(At(canvas, panGrab + new Vector(20, 15)), MouseButton.Left);
+Check(canvas.PanMode && Math.Abs(canvas.PageToScreen(new Point()).X - viewportOrigin.X - 20) < .001,
+    "Persistent hand tool did not pan.");
+window.MouseDown(At(canvas, panGrab + new Vector(20, 15)), MouseButton.Left);
+window.MouseMove(At(canvas, panGrab), RawInputModifiers.LeftMouseButton);
+window.MouseUp(At(canvas, panGrab), MouseButton.Left);
+window.KeyPressQwerty(PhysicalKey.V, RawInputModifiers.None);
+window.KeyReleaseQwerty(PhysicalKey.V, RawInputModifiers.None);
+Check(!canvas.PanMode && document.Revision == uiRevision, "Switching tools changed the document.");
+window.KeyPressQwerty(PhysicalKey.H, RawInputModifiers.None);
+window.KeyReleaseQwerty(PhysicalKey.H, RawInputModifiers.None);
+Check(canvas.PanMode && window.FindControl<Button>("HandTool")!.Classes.Contains("active"), "H did not activate the hand tool.");
+window.KeyPressQwerty(PhysicalKey.V, RawInputModifiers.None);
+window.KeyReleaseQwerty(PhysicalKey.V, RawInputModifiers.None);
+
+var spacingButton = window.FindControl<Button>("SpacingButton")!;
+Click(spacingButton);
+Check(spacingButton.Flyout!.IsOpen, "Line spacing popover did not open.");
+var spacingRoot = TopLevel.GetTopLevel(spacing)!;
+spacing.Value = 145;
+Check(document.SelectedText!.LineSpacing == 145, "Popover did not apply line spacing live.");
+Check(spacing.GetVisualDescendants().OfType<TextBox>().Single().Focus(), "Cannot focus the spacing editor.");
+spacingRoot.KeyPress(Key.Z, RawInputModifiers.Control, PhysicalKey.None, null);
+spacingRoot.KeyRelease(Key.Z, RawInputModifiers.Control, PhysicalKey.None, null);
+Settle();
+Check(document.SelectedText.LineSpacing == 135, "Undo inside the formatting popover did not reach document history.");
+spacing.Value = 145;
+Settle();
+SaveFrame(spacingRoot, "ui-spacing-popover");
+spacingButton.Flyout.Hide();
+Check(document.SelectedText.LineSpacing == 145, "Closing the popover discarded its live edit.");
+Shortcut(Key.Z);
+Check(document.SelectedText.LineSpacing == 135, "Popover edit did not undo as one operation.");
+
+var colorButton = window.FindControl<Button>("ColorButton")!;
+Click(colorButton);
+Click(window.FindControl<Button>("WhiteColorButton")!);
+Check(document.SelectedText.Color == 0xFFFFFFFF && window.FindControl<Button>("WhiteColorButton")!.Classes.Contains("active"),
+    "Color swatch selection did not update the document and active state.");
+colorButton.Flyout!.Hide();
+Shortcut(Key.Z);
+Check(document.SelectedText.Color == 0xFF000000, "Color choice did not share document history.");
+
+var geometryButton = window.FindControl<Button>("GeometryButton")!;
+Click(geometryButton);
+var beforeGeometry = document.SelectedText;
+window.FindControl<NumericUpDown>("PositionX")!.Value = (decimal)beforeGeometry.X + 10;
+var geometryRoot = TopLevel.GetTopLevel(window.FindControl<NumericUpDown>("PositionX")!)!;
+window.FindControl<NumericUpDown>("PositionX")!.GetVisualDescendants().OfType<TextBox>().Single().Focus();
+geometryRoot.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+geometryRoot.KeyReleaseQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+Settle();
+Check(!geometryButton.Flyout!.IsOpen && Math.Abs(document.SelectedText.X - beforeGeometry.X - 10) < .001,
+    $"Escape must close geometry without reverting its live edit (open={geometryButton.Flyout.IsOpen}, x={document.SelectedText?.X}).");
+Shortcut(Key.Z);
+Check(document.SelectedText == beforeGeometry, "Geometry popover did not commit one undoable edit.");
+
+window.KeyPress(Key.F1, RawInputModifiers.None, PhysicalKey.F1, null);
+window.KeyRelease(Key.F1, RawInputModifiers.None, PhysicalKey.F1, null);
+Settle();
+var help = window.FindControl<Button>("HelpButton")!.Flyout!;
+Check(help.IsOpen, "F1 did not open shortcut help.");
+window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+window.KeyReleaseQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+Settle();
+Check(!help.IsOpen && document.SelectedTextId == textId, "Closing help with Escape changed document selection.");
+foreach (var button in window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("icon")))
+    Check(ToolTip.GetTip(button) is not null && !string.IsNullOrWhiteSpace(ControlAutomationPeer.CreatePeerForElement(button)?.GetName()),
+        $"Unlabeled icon command: {button.Name}");
+foreach (var glyph in window.GetVisualDescendants().OfType<EditorIcon>())
+{
+    var bounds = glyph.Data?.Bounds ?? throw new InvalidOperationException("Icon has no geometry.");
+    Check(bounds.Left >= -.01 && bounds.Top >= -.01 && bounds.Right <= 24.01 && bounds.Bottom <= 24.01,
+        $"Icon paths extend outside the 24px drawing box ({glyph.GetVisualAncestors().OfType<Button>().FirstOrDefault()?.Name}): {bounds}");
+}
+foreach (var name in new[] { "DetectButton", "OcrButton", "TranslateButton", "SegmentButton", "CleanButton", "RenderButton",
+    "RunAllButton", "SaveButton", "ExportButton", "BrushTool", "EraserTool", "RepairTool", "SearchTab", "ReviewTab", "StoryTab", "OutlineButton", "ItalicButton", "UnderlineButton" })
+    Check(!window.FindControl<Button>(name)!.IsEffectivelyEnabled, $"Unimplemented command is enabled: {name}");
+Settle();
+var errorRevision = document.Revision;
+window.FindControl<SelectableTextBlock>("ImportErrors")!.Text = "broken-page.png: อ่านภาพไม่ได้\nmissing-page.webp: ไม่พบไฟล์";
+window.FindControl<Border>("ImportReport")!.IsVisible = true;
+Settle();
+SaveFrame(window, "ui-import-error");
+Click(window.FindControl<Button>("DismissErrorButton")!);
+Check(!window.FindControl<Border>("ImportReport")!.IsVisible && document.Revision == errorRevision,
+    "Dismissing an import error changed current work.");
+var workspaceColumns = window.FindControl<Grid>("WorkspaceColumns")!;
+var splitter = window.FindControl<GridSplitter>("InspectorSplitter")!;
+var splitterPoint = At(splitter, new Point(splitter.Bounds.Width / 2, splitter.Bounds.Height / 2));
+window.MouseDown(splitterPoint, MouseButton.Left);
+window.MouseMove(splitterPoint + new Vector(1000, 0), RawInputModifiers.LeftMouseButton);
+window.MouseUp(splitterPoint + new Vector(1000, 0), MouseButton.Left);
+Settle();
+Check(workspaceColumns.ColumnDefinitions[5].ActualWidth >= 348,
+    "Inspector splitter allowed its formatting icons to collapse.");
+workspaceColumns.ColumnDefinitions[3].Width = new GridLength(1, GridUnitType.Star);
+workspaceColumns.ColumnDefinitions[5].Width = new GridLength(360);
+Settle();
+
+// Closeout: type into the actual numeric editor, then navigate without waiting for a render.
+var fontBeforeNavigation = document.SelectedText!;
+var fontEditor = sizeInput.GetVisualDescendants().OfType<TextBox>().Single();
+Check(fontEditor.Focus(), "Cannot focus the font-size input.");
+fontEditor.SelectAll();
+window.KeyTextInput("42");
+pageList.SelectedIndex = 1;
+Check(document.Pages[0].Texts.Single().FontSize == 42, "Page change lost a typed font size.");
+Shortcut(Key.Z);
+Check(document.SelectedPageId == first.Document.Id && document.SelectedText == fontBeforeNavigation,
+    "Typed numeric edit did not undo on its originating page.");
+fontEditor.Focus();
+fontEditor.SelectAll();
+window.KeyPressQwerty(PhysicalKey.Delete, RawInputModifiers.None);
+window.KeyReleaseQwerty(PhysicalKey.Delete, RawInputModifiers.None);
+canvas.Focus();
+Settle();
+Check(sizeInput.Value == (decimal)document.SelectedText!.FontSize,
+    "Leaving an empty font-size field left it inconsistent with the document.");
+
+// View/tool transitions must finish a captured edit, so later pointer events cannot move it again.
+var beforeFitDrag = document.SelectedText!;
+var fitGrab = canvas.PageToScreen(new Point(beforeFitDrag.X + 20, beforeFitDrag.Y + 20));
+window.MouseDown(At(canvas, fitGrab), MouseButton.Left);
+window.MouseMove(At(canvas, fitGrab + new Vector(15, 10)), RawInputModifiers.LeftMouseButton);
+var committedAtFit = document.SelectedText!;
+Shortcut(Key.D0);
+window.MouseMove(At(canvas, fitGrab + new Vector(100, 80)), RawInputModifiers.LeftMouseButton);
+window.MouseUp(At(canvas, fitGrab + new Vector(100, 80)), MouseButton.Left);
+Check(document.SelectedText == committedAtFit, "Fit page left a captured text drag active.");
+Shortcut(Key.Z);
+Check(document.SelectedText == beforeFitDrag, "Fit interrupted the drag's undo grouping.");
+var toolGrab = canvas.PageToScreen(new Point(beforeFitDrag.X + 20, beforeFitDrag.Y + 20));
+window.MouseDown(At(canvas, toolGrab), MouseButton.Left);
+window.MouseMove(At(canvas, toolGrab + new Vector(12, 8)), RawInputModifiers.LeftMouseButton);
+var committedAtToolChange = document.SelectedText!;
+window.KeyPressQwerty(PhysicalKey.H, RawInputModifiers.None);
+window.KeyReleaseQwerty(PhysicalKey.H, RawInputModifiers.None);
+window.MouseMove(At(canvas, toolGrab + new Vector(75, 60)), RawInputModifiers.LeftMouseButton);
+window.MouseUp(At(canvas, toolGrab + new Vector(75, 60)), MouseButton.Left);
+Check(document.SelectedText == committedAtToolChange, "Changing tool left a captured text drag active.");
+Shortcut(Key.Z);
+window.KeyPressQwerty(PhysicalKey.V, RawInputModifiers.None);
+window.KeyReleaseQwerty(PhysicalKey.V, RawInputModifiers.None);
+Check(document.SelectedText == beforeFitDrag, "Tool change broke the last drag's undo.");
+
+var noOpDocument = new EditorDocument();
+noOpDocument.AddPages([first.Document]);
+noOpDocument.AddText(10, 10);
+var noOpText = noOpDocument.SelectedText!;
+noOpDocument.BeginEdit();
+noOpDocument.UpdateText(noOpText with { Bold = true });
+noOpDocument.UpdateText(noOpText);
+noOpDocument.EndEdit();
+noOpDocument.Undo();
+Check(noOpDocument.SelectedPage!.Texts.IsEmpty, "Returning to the starting value left an empty Undo step.");
+noOpDocument.Undo();
+Check(noOpDocument.Pages.IsEmpty, "Undo import did not restore an empty project.");
+noOpDocument.Redo();
+noOpDocument.Redo();
+Check(noOpDocument.SelectedText == noOpText, "Redo after a no-op edit did not restore the text.");
+
+using var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("Workspace did not render.");
+Check(frame.PixelSize.Width >= 1100 && frame.PixelSize.Height >= 650, "Unexpected render size.");
 if (args.Length == 1)
 {
     var output = Path.GetFullPath(args[0]);
     Directory.CreateDirectory(Path.GetDirectoryName(output)!);
     frame.Save(output, PngBitmapEncoderOptions.Default);
 }
-
+var centeredPagePoint = canvas.ScreenToPage(new Point(canvas.Bounds.Width / 2, canvas.Bounds.Height / 2));
+window.Width = 1100;
+window.Height = 650;
+Settle();
+Check(canvas.Bounds.Width > 300, "Minimum window size leaves no usable canvas.");
+var resizedPagePoint = canvas.ScreenToPage(new Point(canvas.Bounds.Width / 2, canvas.Bounds.Height / 2));
+Check(Math.Abs(centeredPagePoint.X - resizedPagePoint.X) < .001 && Math.Abs(centeredPagePoint.Y - resizedPagePoint.Y) < .001,
+    "Resizing the workspace lost its viewport center.");
+var inspector = window.FindControl<Border>("InspectorPanel")!;
+Check(At(inspector, new Point(inspector.Bounds.Width, 0)).X <= window.ClientSize.Width,
+    "Inspector extends outside the minimum window size.");
+using var compact = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("Compact workspace did not render.");
+if (args.Length == 1)
+    compact.Save(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[0]))!, "editor-compact.png"), PngBitmapEncoderOptions.Default);
 window.Close();
-Console.WriteLine($"PASS: workspace XAML, disabled editing, and rendered frame {frame.PixelSize}.");
+Check(window.IsVisible && window.FindControl<Border>("ClosePrompt")!.IsVisible, "Unsaved preview must guard close.");
+SaveFrame(window, "ui-close-confirmation");
+window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+window.KeyReleaseQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+Check(window.IsVisible && !window.FindControl<Border>("ClosePrompt")!.IsVisible, "Cancel close lost workspace.");
+window.Close();
+Click(window.FindControl<Button>("DiscardButton")!);
+Check(!window.IsVisible, "Explicit discard did not close.");
+Console.WriteLine($"PASS: editing flow, toolbar/panel states, popover Undo/Escape, hand tool, help, icon names/bounds, error/close states and compact layout; rendered {frame.PixelSize}.");
+
+sealed class ComicFixture : Control
+{
+    public override void Render(DrawingContext context)
+    {
+        context.FillRectangle(Brushes.White, new Rect(0, 0, 900, 1200));
+        var ink = new Pen(Brushes.Black, 3);
+        context.DrawRectangle(new SolidColorBrush(Color.Parse("#EEEEEE")), ink, new Rect(38, 38, 824, 530));
+        context.DrawRectangle(new SolidColorBrush(Color.Parse("#E2E2E2")), ink, new Rect(38, 590, 400, 570));
+        context.DrawRectangle(new SolidColorBrush(Color.Parse("#F4F4F4")), ink, new Rect(460, 590, 402, 570));
+        for (var i = 0; i < 8; i++)
+            context.DrawLine(new Pen(Brushes.LightGray, 2), new Point(40, 410 + i * 18), new Point(860, 320 + i * 18));
+        context.DrawEllipse(Brushes.White, ink, new Rect(120, 125, 370, 240));
+        context.DrawEllipse(Brushes.White, ink, new Rect(535, 665, 250, 290));
+        var label = new FormattedText("MOXZK / LETTERING WORKSPACE", CultureInfo.InvariantCulture,
+            FlowDirection.LeftToRight, new Typeface("Segoe UI"), 18, Brushes.DimGray);
+        context.DrawText(label, new Point(55, 63));
+    }
+}

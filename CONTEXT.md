@@ -1,6 +1,6 @@
 # Moxzk domain
 
-These terms describe the existing workflow to preserve as features are implemented. They do not claim those features exist in the Avalonia shell.
+These terms guide the new application's workflow. The first editing slice implements ordered pages with stable IDs, artwork, text objects, typography, selection, monotonically increasing revisions and grouped Undo/Redo in `EditorDocument`. Processing, persistence and the other terms below remain design concepts.
 
 - **Project**: an ordered collection of comic pages with translation context and workflow preferences.
 - **PageId**: a stable identity independent of filename and page position.
@@ -17,4 +17,4 @@ These terms describe the existing workflow to preserve as features are implement
 - **Story notes / glossary / story memory**: project context supporting translation. User-reviewed context has priority over generated observations.
 - **Page export**: artwork plus patches and text, excluding selection handles and other editor overlays. Export and editable project saving are separate operations.
 
-Existing Python `.mxpr` v2 files are SQLite containers with MessagePack page/project payloads and image blobs. Compatibility requires explicit reader/writer tests; the Avalonia foundation does not open or write them.
+Project persistence will use a format chosen for the new app's actual data model. The owner waived compatibility with old `.mxpr` files and Python settings on 4 November 2026. The file extension, encoding and storage implementation are undecided; no legacy reader or conversion path is required.

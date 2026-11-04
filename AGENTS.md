@@ -2,7 +2,7 @@
 
 Develop this branch in C# and Avalonia for Windows, with English/Thai UI. The owner selected Avalonia and requested a clean branch using the existing Moxzk interface as the initial reference.
 
-Read `docs/UI_BASELINE.md` before changing workspace layout or editor interactions. Start with the current app's workflow; the Lunacy examples guide polish, not feature scope.
+Read `docs/APP_FLOW.md` before designing behavior and `docs/UI_BASELINE.md` before changing workspace layout or editor interactions. The existing UI is a starting reference; simplify or reshape its workflow for the new app when that helps the owner.
 
 ## Implementation
 
@@ -10,7 +10,7 @@ Read `docs/UI_BASELINE.md` before changing workspace layout or editor interactio
 - Prefer Avalonia controls, templates, styles and .NET APIs. Add a library or custom rendering only for a concrete missing capability.
 - Keep document data independent of controls. Keep pointer handling, focus and visual state in the UI layer. Use the terms in `CONTEXT.md`.
 - Keep processing off the UI thread; return results to their originating page and revision. Preserve cancellation, manual edits and Undo ownership.
-- Preserve owner projects and application settings. `.mxpr` reading/writing is not implemented here; establish tested compatibility before enabling either.
+- Design project persistence for the new app's data and workflow. The owner explicitly waived compatibility with old `.mxpr` files and Python settings; legacy readers, converters and migration adapters are outside scope. Keep saves of new work reliable.
 - Implement the smallest complete user flow. Check real interaction and rendering when changing UI; report headless checks separately from hardware acceptance.
 
 ## Skills

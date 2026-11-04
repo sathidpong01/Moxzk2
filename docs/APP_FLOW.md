@@ -1,0 +1,82 @@
+# New application flow
+
+Design direction, 4 November 2026: build a fresh Avalonia application around the owner's workflow. Use the current Moxzk UI as the initial visual reference. Old `.mxpr` files, the Python data model's serialization details and Python settings do not need compatibility or migration.
+
+These flows describe the target application. The first editing slice below is implemented; saving, export, processing, page reordering/removal and the other flows remain planned. This document does not claim the whole application works yet.
+
+## 1. Start a project
+
+Open the app → import page images → create a Project with ordered PageIds → select the first page. Starting image work does not require AI configuration. Reopening saved work will use the new app's own format after persistence is implemented.
+
+If input cannot be read, identify the failing file and keep the current workspace usable. Replacing an open Project with unsaved edits offers Save, Discard or Cancel.
+
+## 2. Manage pages
+
+Add images at an insertion position → select/switch pages → reorder or remove pages. Commit pending typing before leaving a page. Selection and viewport changes do not dirty the document. PageState uses source-image coordinates; page identity is independent of position.
+
+Removing a page removes it from the Project, not the original file. A background result targeting a removed page cannot publish into a subsequently imported page.
+
+## 3. Edit text and typography
+
+Display page → zoom/pan → select or add a Text object → type/move/resize → adjust typography → inspect overflow. Canvas, inspector and floating toolbar act on the same document edits and Undo history. Focus and text input decide whether a key belongs to typing or a shortcut.
+
+Typography previews update live; Undo reverses document changes. Mixed values are presentation state. Check Thai glyph positioning, caret/selection, wrapping, outlines and screen/export agreement before treating text layout as complete.
+
+## 4. Process a page manually
+
+Choose a region or whole page → detect/draw TextBlocks as needed → OCR or edit source → translate pending source → place/edit Text objects. Cleanup is available when needed, not a mandatory step for every page.
+
+Readiness follows the selected content. Retranslating a page and processing a whole Project have explicit scopes. Failed or empty results retain existing work and allow a scoped retry. User edits keep ownership.
+
+## 5. Process multiple pages
+
+Choose pages and processing options → validate required configuration → queue work → show progress per page → apply valid results → summarize success/failure/cancellation.
+
+Keep navigation responsive. Apply a result only to its original Page target and compatible input revision. Cancellation stops pending work and prevents late results from being applied. Retain completed work; retry targets failed/pending work. Select the processing implementation when the first real processing flow is built.
+
+## 6. Review OCR and story context
+
+Request a suggestion → compare against accepted source → accept/reject → translate the resulting pending source → review output. Suggestions do not edit the Project before acceptance.
+
+Project notes/glossary provide context. Generated observations remain distinguishable from user-reviewed context. Application preferences, font presets and credentials are separate from story content; old Python settings do not need importing.
+
+## 7. Preview cleanup and repair
+
+Choose a region → edit a temporary mask → generate preview → compare → Apply or Cancel. A changed mask invalidates the previous preview. Apply checks the original Page target and current inputs, then creates an undoable document edit.
+
+Cancel leaves artwork unchanged. Failure returns to an editable preview state. Temporary masks and selection visuals do not appear in saved artwork or export.
+
+## 8. Find, replace and arrange text
+
+Search within the Project → select a result and reveal its Text object → replace one/all matching occurrences → review and Undo if necessary. Arrange text front-to-back through the same editing rules.
+
+Search results refer to stable object/page identities. Deleted or changed results must be refreshed rather than redirected to a different object.
+
+## 9. Save, export and close
+
+Commit pending typing → capture a consistent Project revision → save an editable project in the new format, or export rendered pages. Export current page or an ordered ZIP; editable project saving is a separate action.
+
+Choose the file extension, encoding and storage only after the first implemented editing flow establishes the necessary data. New-project round trips must preserve text, styles, positions, page order and artwork. Keep save failure/cancellation recoverable, and do not clear newer edits' dirty state when an older snapshot finishes saving.
+
+On close or Project replacement: Save succeeds with no newer edits → continue; Discard → continue; Cancel or failed Save → keep the current Project open. No legacy reader, converter, `.mxpr` adapter or old-project fixture suite is needed.
+
+## Ownership before implementation details
+
+- Project editing owns document mutations, PageState, revisions and Undo invariants; document data stays independent of Avalonia controls.
+- Canvas owns viewport, pointer interaction, hit testing and drawing, while document edits follow the same rules as the inspector.
+- Background work captures its Page target and input revision; it returns results rather than writing directly into controls or arbitrary current pages.
+- Persistence will encode the new application's document model. It is not a copy of the Python storage schema.
+
+Keep these responsibilities together where they share invariants. The first slice uses `EditorDocument` for plain immutable page/text data and grouped history, `PageCanvas` for viewport/drawing/pointer input, and `MainWindow` for controls and file-picker coordination. `ImageImport` decodes images off the UI thread. These remain in one desktop project; no processing or storage interfaces have been introduced.
+
+## First implementation slice
+
+Import images → choose/switch page → pointer-anchored zoom and temporary pan → add/edit/move a Text object → change typography → Undo/Redo → switch away and return with edits intact.
+
+Implemented on 4 November 2026, with focused checks driving the actual window through Avalonia Headless. Native hardware acceptance remains pending; see `verification/editor-first-slice.md`. The editor also supports resize and keyboard alternatives to pointer placement/selection/geometry.
+
+The owner requested a complete workspace UI pass before persistence. That pass now covers icon commands, dense inspector layout, shared format states, live popover keyboard behavior, layer navigation, empty/error/close states and compact rendering; see `verification/ui-workspace-polish.md`.
+
+The commit checkpoint is the workspace and local manual-editing prototype. Detailed Settings/Search/OCR review/Story screens and processing/repair dialogs remain open UI work; their disabled entry points are not completed screens. This checkpoint does not close the entire application's UI scope.
+
+After UI work: new-format save/reopen and export, followed by manual processing and multi-page orchestration. Until persistence lands, the preview labels work as temporary and guards close with explicit Discard or Continue editing. This sequence does not require recreating all historical features.

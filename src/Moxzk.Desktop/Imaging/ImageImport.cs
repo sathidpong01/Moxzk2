@@ -1,0 +1,42 @@
+using Avalonia.Media.Imaging;
+using Moxzk.Desktop.Editing;
+
+namespace Moxzk.Desktop.Imaging;
+
+public sealed record ImportedPage(PageDocument Document, Bitmap Image, Bitmap Thumbnail) : IDisposable
+{
+    public void Dispose() { Image.Dispose(); Thumbnail.Dispose(); }
+}
+
+public static class ImageImport
+{
+    public static async Task<ImportedPage> ReadAsync(string name, Stream input)
+    {
+        // Bound compressed input before invoking the native image decoder.
+        const int maxBytes = 64 * 1024 * 1024;
+        using var bytes = new MemoryStream();
+        var buffer = new byte[81920];
+        int read;
+        while ((read = await input.ReadAsync(buffer).ConfigureAwait(false)) > 0)
+        {
+            if (bytes.Length + read > maxBytes) throw new InvalidDataException("ภาพมีขนาดเกิน 64 MB");
+            bytes.Write(buffer, 0, read);
+        }
+        var data = bytes.ToArray();
+        return await Task.Run(() =>
+        {
+            using var stream = new MemoryStream(data, writable: false);
+            var image = new Bitmap(stream);
+            try
+            {
+                if ((long)image.PixelSize.Width * image.PixelSize.Height > 32_000_000)
+                    throw new InvalidDataException("ภาพมีความละเอียดเกิน 32 ล้านพิกเซล");
+                stream.Position = 0;
+                var thumbnail = Bitmap.DecodeToWidth(stream, 120);
+                var page = new PageDocument(Guid.NewGuid(), name, data, image.PixelSize.Width, image.PixelSize.Height, []);
+                return new ImportedPage(page, image, thumbnail);
+            }
+            catch { image.Dispose(); throw; }
+        }).ConfigureAwait(false);
+    }
+}
