@@ -1,40 +1,24 @@
-# Working direction for Moxzk
+# Moxzk Avalonia
 
-Develop the Python/PySide application. The owner ended the Rust migration and requested removal of its local artifacts. Read `docs/PYTHON_RETURN.md` for the restored Python fixes and save performance evidence.
+Develop this branch in C# and Avalonia for Windows, with English/Thai UI. The owner selected Avalonia and requested a clean branch using the existing Moxzk interface as the initial reference.
 
-Moxzk is a personal comic translation tool. The owner's current workflow decides which features are useful. There is no fixed feature roadmap: the owner may add, change, or remove features as their needs change.
+Read `docs/UI_BASELINE.md` before changing workspace layout or editor interactions. Start with the current app's workflow; the Lunacy examples guide polish, not feature scope.
 
-## Decide what to change
+## Implementation
 
-- Start from the owner's concrete task and the current user flow. A feature earns its place when it makes that flow easier, more reliable, or gives the owner useful control.
-- Prefer a focused solution that fits the existing application over a general framework built for hypothetical users or future platforms.
-- Treat removal and simplification as valid improvements when a feature no longer helps the owner's workflow. Clean up the affected UI, settings, code, and documentation together.
-- Preserve existing projects and user data across changes unless the owner explicitly chooses a breaking change. Make migrations or compatibility handling part of a format change.
-- Keep the product's current Windows focus and English/Thai interface direction described in `README.md`. Broaden either when the owner asks.
+- Use the versions pinned in `Directory.Build.props` and `global.json`. The installed community skills contain Avalonia 11 examples; match APIs to this project's Avalonia 12 packages and official documentation. Read `.agents/references/68-avalonia-12-migration-guide.md` when an example uses an older API.
+- Prefer Avalonia controls, templates, styles and .NET APIs. Add a library or custom rendering only for a concrete missing capability.
+- Keep document data independent of controls. Keep pointer handling, focus and visual state in the UI layer. Use the terms in `CONTEXT.md`.
+- Keep processing off the UI thread; return results to their originating page and revision. Preserve cancellation, manual edits and Undo ownership.
+- Preserve owner projects and application settings. `.mxpr` reading/writing is not implemented here; establish tested compatibility before enabling either.
+- Implement the smallest complete user flow. Check real interaction and rendering when changing UI; report headless checks separately from hardware acceptance.
 
-## Choose implementations
+## Skills
 
-- Prefer Python's standard library, PySide6/Qt controls and APIs, Windows facilities, and dependencies already in this project when they solve the task. Keep the interface consistent with the existing app.
-- For a capability those tools do not provide well, consider an established library before writing a substitute. Verify that the library exists, supports this project's Python and Windows runtime, has a suitable license, and is actively maintained. Weigh its size and maintenance cost against the problem it solves.
-- Write a custom component or abstraction when the application's behavior really requires it. Keep its interface small and its purpose explicit; avoid wrappers that merely rename a library API.
-- Check actual APIs and behavior in the installed version, source, or official documentation before relying on them. Investigate uncertain behavior with a focused reproduction. State uncertainty instead of presenting a guess as fact.
+Branch-local skills live in `.agents/skills`; their shared documents live in `.agents/references`. Use the focused skill matching the task, particularly design systems, styling, rendering, input, threading and diagnostics. `.agents/SOURCES.md` records provenance and version caveats.
 
-## Shape the code
+## Validation and release
 
-- Keep related behavior and its invariants in one module behind a small, clear interface. A module should simplify its callers, not just pass their calls through another layer.
-- Keep Qt widgets, events, and undo commands in the UI layer. Pass plain project or page data into processing and translation code, and return results for the UI to apply. This keeps core behavior usable and testable without launching the GUI.
-- When several flows perform the same work, put the shared behavior in one place and remove the duplicated path. Use domain terms and stable identities from `CONTEXT.md` across those flows.
-- Add an adapter or another seam when a real integration or variation needs it, such as local and online translation providers. Judge a refactor by the complexity and coupling it removes, not by the number of new classes it creates.
+Build the solution and run the smoke executable using the commands in `README.md`. For behavior changes, add focused checks at the affected boundary. Check the current screenshot and English/Thai text when changing layout.
 
-## Make changes
-
-1. Trace the affected flow through the UI, project state, processing pipeline, and persistence as relevant. Identify the actual source of behavior before editing.
-2. Make the smallest coherent change that solves the task. Reuse existing concepts from `CONTEXT.md` where they fit; update that file when the domain model changes.
-3. Check the behavior at the level the change affects, including the owner's actual workflow and existing project data when relevant. Run relevant tests or a focused manual check, and report what was checked and any remaining uncertainty.
-4. Update user-facing text and `README.md` when the way the owner uses the app changes.
-
-## Version and release
-
-Before changing version numbers, packaging, or CI, read [docs/VERSIONING.md](docs/VERSIONING.md). Keep the release number in `app/version.py`; select its SemVer change from the delivered behavior and let Git determine the build number. Before publishing a package, require the version check and tests to pass, then build with `packaging/build.ps1` so the app, Windows metadata, and installer use the same identity.
-
-When several reasonable approaches remain, prefer the one that is easier for the owner to use and for the next change to modify. Ask the owner only when the tradeoff depends on a personal preference that the task and existing project cannot establish.
+This is a development foundation, not a replacement release. Before changing release identity, packaging or CI, read `docs/VERSIONING.md`. Keep legacy implementations in Git history and the separate Python worktree rather than restoring their dependencies into this branch.

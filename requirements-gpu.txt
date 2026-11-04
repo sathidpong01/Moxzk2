@@ -1,2 +1,0 @@
--r requirements-base.txt
-onnxruntime-gpu[cuda,cudnn]==1.30.0

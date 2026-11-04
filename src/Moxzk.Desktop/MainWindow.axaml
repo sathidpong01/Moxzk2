@@ -1,0 +1,69 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Moxzk.Desktop.MainWindow"
+        Title="Moxzk — Avalonia development"
+        Icon="/Assets/icon.ico"
+        Width="1440" Height="900" MinWidth="1000" MinHeight="650"
+        FontFamily="Segoe UI" FontSize="13"
+        Background="{DynamicResource WorkspaceBrush}">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="8">
+    <Border Grid.Row="0" Background="{DynamicResource PanelBrush}"
+            CornerRadius="8" Padding="10" Margin="0,0,0,8">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <TextBlock Text="MOXZK" FontWeight="Bold" VerticalAlignment="Center" Margin="4,0,20,0" />
+        <StackPanel Grid.Column="1" Name="PipelineToolbar" Orientation="Horizontal" Spacing="6" IsEnabled="False"
+                    AutomationProperties.Name="Processing tools">
+          <Button Content="ตรวจจับ" /><Button Content="รู้จำข้อความ" />
+          <Button Content="แปล" /><Button Content="แบ่งส่วน" />
+          <Button Content="ทำความสะอาด" /><Button Content="แสดง" />
+        </StackPanel>
+        <TextBlock Grid.Column="2" Text="Avalonia · UI foundation" VerticalAlignment="Center" Opacity="0.6" />
+      </Grid>
+    </Border>
+    <Grid Grid.Row="1" ColumnDefinitions="44,220,5,*,5,320">
+      <Border Background="{DynamicResource PanelBrush}" CornerRadius="6" Margin="0,0,8,0">
+        <StackPanel Margin="4,8" Spacing="8" IsEnabled="False">
+          <Button Content="＋" Padding="0" AutomationProperties.Name="New project" />
+          <Button Content="↶" Padding="0" AutomationProperties.Name="Undo" />
+          <Button Content="↷" Padding="0" AutomationProperties.Name="Redo" />
+        </StackPanel>
+      </Border>
+      <Border Grid.Column="1" Name="PagesPanel" Background="{DynamicResource PanelBrush}" CornerRadius="8" Padding="12">
+        <StackPanel Spacing="8">
+          <TextBlock Text="หน้า / Pages" Classes="section" />
+          <TextBlock Text="ยังไม่มีหน้า" Opacity="0.5" />
+        </StackPanel>
+      </Border>
+      <GridSplitter Grid.Column="2" ResizeDirection="Columns" Background="Transparent" />
+      <Grid Grid.Column="3" Name="CanvasWorkspace" Background="{DynamicResource WorkspaceBrush}">
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" MaxWidth="390">
+          <TextBlock Text="พื้นที่แก้ไขหน้า" FontSize="23" HorizontalAlignment="Center" />
+          <TextBlock Text="โครง UI สำหรับพัฒนา Avalonia โดยอ้างอิงแอปปัจจุบัน"
+                     TextWrapping="Wrap" TextAlignment="Center" Opacity="0.6" />
+        </StackPanel>
+      </Grid>
+      <GridSplitter Grid.Column="4" ResizeDirection="Columns" Background="Transparent" />
+      <Border Grid.Column="5" Name="InspectorPanel" Background="{DynamicResource PanelBrush}" CornerRadius="8" Padding="16">
+        <StackPanel Spacing="12">
+          <TextBlock Text="เครื่องมือ / Inspector" Classes="section" />
+          <StackPanel Name="TypographyControls" Spacing="8" IsEnabled="False">
+            <TextBlock Text="รูปแบบตัวอักษร" />
+            <TextBox PlaceholderText="Font family" AutomationProperties.Name="Font family" />
+            <Grid ColumnDefinitions="*,8,*">
+              <NumericUpDown Value="12" Minimum="1" Maximum="999" AutomationProperties.Name="Font size" />
+              <NumericUpDown Grid.Column="2" Value="100" Minimum="1" Maximum="999" AutomationProperties.Name="Line spacing percent" />
+            </Grid>
+            <TextBlock Text="ข้อความต้นฉบับ (OCR)" Margin="0,12,0,0" />
+            <TextBox Name="SourceText" Height="110" AcceptsReturn="True" TextWrapping="Wrap"
+                     AutomationProperties.Name="Source text" />
+            <TextBlock Text="คำแปล" />
+            <TextBox Name="TranslationText" Height="110" AcceptsReturn="True" TextWrapping="Wrap"
+                     AutomationProperties.Name="Translation" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Grid>
+    <TextBlock Grid.Row="2" Text="Development shell · processing and project editing are not connected yet"
+               Margin="8,8,8,0" FontSize="11" Opacity="0.5" />
+  </Grid>
+</Window>
