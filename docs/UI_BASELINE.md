@@ -1,5 +1,7 @@
 # Initial UI baseline
 
+5 November processing update: selected-text translation, cloud model/settings and cancellation are now connected. Detection/OCR/cleanup and batch commands remain disabled. See `verification/selected-translation.md`; earlier UI checkpoint descriptions below are historical.
+
 The owner's current Moxzk Python UI is the starting reference. Preserve its useful layout and interactions before restyling individual controls.
 
 The owner waived old project/settings compatibility on 4 November 2026. This document is a visual and interaction reference, not a requirement to reproduce the Python implementation. `APP_FLOW.md` describes the new application's proposed flow.

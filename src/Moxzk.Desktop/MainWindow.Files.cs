@@ -68,6 +68,8 @@ public sealed partial class MainWindow
 
     private void ReplaceProject(ImmutableArray<PageDocument> pages, IReadOnlyList<ImportedPage> images, string? path)
     {
+        CancelTranslation();
+        TranslationStatus.Text = "";
         CommitPendingEdits();
         var previousImages = _images.Values.ToArray();
         _images.Clear();
@@ -146,7 +148,7 @@ public sealed partial class MainWindow
         {
             _fileCancellation = null;
             _fileOperation = false;
-            ImportProgress.IsVisible = false;
+            ImportProgress.IsVisible = _translationCancellation is not null;
             RefreshFileState();
         }
     }
@@ -180,6 +182,7 @@ public sealed partial class MainWindow
 
     private async void OnClosing(object? sender, WindowClosingEventArgs e)
     {
+        if (TranslationPrompt.IsVisible) { e.Cancel = true; CancelCloudSettingsClicked(null, new RoutedEventArgs()); return; }
         if (_allowClose) return;
         CommitPendingEdits();
         if (_fileOperation || _importing)
@@ -241,5 +244,6 @@ public sealed partial class MainWindow
         DocumentIdentity.Text = name + (Document.IsDirty ? " *" : "");
         ToolTip.SetTip(DocumentIdentity, _projectPath ?? name);
         Title = $"Moxzk — {name}{(Document.IsDirty ? " *" : "")}";
+        RefreshTranslationState();
     }
 }

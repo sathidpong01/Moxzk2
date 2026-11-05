@@ -12,6 +12,7 @@ public sealed record TextObject(Guid Id, double X, double Y, double Width, doubl
 public sealed record PageDocument(Guid Id, string Name, ReadOnlyMemory<byte> Artwork,
     int PixelWidth, int PixelHeight, ImmutableArray<TextObject> Texts);
 public sealed record ProjectSnapshot(Guid DocumentId, long Revision, ImmutableArray<PageDocument> Pages);
+public sealed record TranslationTarget(Guid DocumentId, Guid PageId, Guid TextId, string Source, string Text);
 
 // History stores immutable document snapshots; artwork is shared, not copied on each edit.
 public sealed class EditorDocument
@@ -128,6 +129,26 @@ public sealed class EditorDocument
         ReplacePage(page with { Texts = page.Texts.Remove(text) });
         SelectedTextId = null;
         Changed?.Invoke();
+    }
+
+    public TranslationTarget? CaptureTranslationTarget() => SelectedPage is { } page && SelectedText is { } text &&
+        !string.IsNullOrWhiteSpace(text.Source) ? new(DocumentId, page.Id, text.Id, text.Source, text.Text) : null;
+
+    public bool TryApplyTranslation(TranslationTarget target, string translation)
+    {
+        if (target.DocumentId != DocumentId || string.IsNullOrWhiteSpace(translation)) return false;
+        var page = Pages.FirstOrDefault(p => p.Id == target.PageId);
+        var text = page?.Texts.FirstOrDefault(t => t.Id == target.TextId);
+        if (page is null || text is null || text.Source != target.Source || text.Text != target.Text) return false;
+        EndEdit();
+        if (text.Text == translation) return true;
+        var next = Pages.Replace(page, page with { Texts = page.Texts.Replace(text, text with { Text = translation }) });
+        _undo.Push(new(Pages, next, page.Id, text.Id));
+        _redo.Clear();
+        Pages = next;
+        Revision++;
+        Changed?.Invoke();
+        return true;
     }
 
     public void BeginEdit()

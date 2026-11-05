@@ -1,12 +1,13 @@
 # Moxzk domain
 
-These terms guide the new application's workflow. Implemented: ordered pages with stable IDs, artwork, text objects, typography, selection, revisions, grouped Undo/Redo, `.moxzk` persistence and PNG/ZIP export. Processing and the other terms below remain design concepts.
+These terms guide the new application's workflow. Implemented: ordered pages with stable IDs, artwork, text objects, typography, selection, revisions, grouped Undo/Redo, `.moxzk` persistence, PNG/ZIP export and selected-source translation through Ollama Cloud. OCR, cleanup, batch processing and the other terms below remain design concepts.
 
 - **Project**: an ordered collection of comic pages with translation context and workflow preferences.
 - **PageId**: a stable identity independent of filename and page position.
 - **PageState**: source artwork, text blocks, rendered text objects, cleanup patches and page-local settings. Coordinates belong to the source page.
 - **Page lifetime**: one page occurrence in one open document. Removing and reimporting a source creates a new lifetime.
 - **Page target**: originating document, page lifetime and relevant input revision. Stale processing results cannot overwrite replacement pages or later edits.
+- **Translation target**: the original text object together with the source dialogue and existing output chosen for translation. Changing either text makes a pending result outdated; moving or formatting the object does not. Choosing another object does not redirect the request.
 - **TextBlock**: a detected or manually added text region with source text, translation, geometry and language information. It can exist without a rendered text object.
 - **Text object**: editable text on a page with stable identity, typography and front-to-back order. Editing and export use the same layout semantics.
 - **Layout target**: available text width/height, distinct from glyph bounds. Line spacing is a percentage; 100% means a multiplier of one.

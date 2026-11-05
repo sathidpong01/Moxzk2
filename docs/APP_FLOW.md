@@ -2,7 +2,7 @@
 
 Design direction, 4 November 2026: build a fresh Avalonia application around the owner's workflow. Use the current Moxzk UI as the initial visual reference. Old `.mxpr` files, the Python data model's serialization details and Python settings do not need compatibility or migration.
 
-These flows describe the target application. Manual editing, new/open/save project and PNG/ZIP export are implemented. Processing, page reordering/removal and the other flows remain planned. This document does not claim the whole application works yet.
+These flows describe the target application. Manual editing, new/open/save project, PNG/ZIP export and the selected-source translation integration are implemented. The owner reports a successful translation using a real API key. OCR, cleanup, batch processing, page reordering/removal and the other flows remain planned. This document does not claim the whole application works yet.
 
 ## 1. Start a project
 
@@ -80,3 +80,5 @@ The owner requested a complete workspace UI pass before persistence. That pass n
 The commit checkpoint is the workspace and local manual-editing prototype. Detailed Settings/Search/OCR review/Story screens and processing/repair dialogs remain open UI work; their disabled entry points are not completed screens. This checkpoint does not close the entire application's UI scope.
 
 Implemented on 5 November 2026: new/open/save/save-as `.moxzk`, dirty-content tracking, Save/Discard/Cancel for replacement/close, and source-size PNG/ordered ZIP export. See `verification/projects-and-export.md`. Next: manual processing and its detailed configuration/review UI, then multi-page orchestration. This sequence does not require recreating all historical features.
+
+The next-step design is recorded in `MANUAL_PROCESSING.md`. The first checkpoint now connects selected-source translation to the direct Ollama Cloud API, adds configuration/model discovery and cancellation, and applies accepted results through document history. Controlled-response and headless interaction checks pass; the owner also reports receiving a translation after entering a real key. See `verification/selected-translation.md` for the remaining acceptance scope. Next introduce independently positioned source regions and validate a C# OCR implementation.

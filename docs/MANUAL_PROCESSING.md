@@ -1,0 +1,73 @@
+# Manual processing: next implementation
+
+Design and implementation checkpoint, 5 November 2026, after `ec97455b`. The first checkpoint below is implemented with controlled-response/headless checks; the owner also reports entering a real API key and receiving a translation. The second checkpoint remains proposed. See `verification/selected-translation.md` for remaining acceptance scope. The owner reports that their short manual persistence/export check passed; preceding automated evidence remains in `verification/projects-and-export.md`.
+
+## First checkpoint: translate selected source
+
+Add/edit a text object → enter source in the existing inspector → configure Ollama Cloud if needed → explicitly translate the selected text → edit the translation on the page → Undo/Redo → save/reopen/export.
+
+Start here because `TextObject` already stores `Source` and `Text`, and the inspector, rendering, history and persistence already use them. This proves real processing without first introducing OCR models, a new page schema or an abstract processing framework. It is an intermediate checkpoint on the way to the full one-page OCR/translation flow.
+
+Use Ollama Cloud as the initial translation implementation, following the owner's earlier preference. Configure it independently of imported pages. Use the direct cloud API from C#; no Python process, local Ollama installation or localhost server is needed for this flow. Do not pin a model from an old screenshot or assume a `-cloud` suffix works with the direct cloud endpoint.
+
+## User interaction
+
+- Enable a clearly scoped translate action for one selected object with nonblank source. Keep page/project batch actions disabled until they exist. Selecting a text object is sufficient; no mandatory OCR step.
+- Add only the required settings: API key, available cloud model and output language. Default output to Thai. Reuse the existing icon, tooltip, accessible-name and dialog styles. Save the secret in Windows Credential Manager, separately from ordinary application preferences and project content.
+- Fetch model names from the cloud API. Preserve the selected name, show failures explicitly and allow retry; do not silently substitute a different model. A model listing alone does not prove inference entitlement or translation quality.
+- Send source text and the chosen output language. Do not upload the page image for this text-only checkpoint. Do not log credentials, source dialogue or full request/response bodies.
+- Show progress and Cancel while keeping navigation, zoom and editing responsive. Use the existing footer/status conventions without shifting the canvas. No automatic retry that could duplicate a metered inference.
+- A deliberate Translate action may replace the captured translation as one undoable edit. Source edits never launch translation automatically. Empty, failed, cancelled or stale results leave existing text intact. The result is committed when complete; streamed partial text does not mutate the document.
+
+## State and ownership
+
+Capture document lifetime, page ID, text ID, source, existing output and language/model settings before starting. Publish by these identities, never by whichever object is selected when the reply arrives.
+
+Compare the relevant captured inputs and existing output before applying. Changed source/output, a missing target, a replaced document or a cancelled operation rejects the result. Navigation and unrelated typography edits should not invalidate useful work. Apply only the returned output to the current target record, retaining its current geometry and style.
+
+Wait for an active text drag to finish before publishing, then end active typing groups. Keep the result as a separate Undo step, and preserve the user's current selection when updating an off-screen target. Undo/Redo must not trigger network requests. A late response after cancellation cannot publish even if the transport finishes successfully.
+
+Start with one translation request at a time. File operations and translation need coordinated status/cancellation ownership: do not reuse the file-operation flag as a document-edit lock. Saving during translation captures current completed content; a result arriving later makes it dirty. Successful New/Open/Close invalidates the old operation. Cancelling a project-replacement decision retains current work.
+
+The existing document-wide `Revision` is too broad as the sole acceptance check: editing a different object would reject the result. Compare the relevant captured content at the document mutation point. Do not add stored processing revisions or a pending-translation state until a flow actually needs them.
+
+## Places the first checkpoint must reach
+
+| Place | Change |
+| --- | --- |
+| `Editing/EditorDocument.cs` | Update an explicitly identified target with expected input/output checks, one history edit and no selection redirection. Keep mutations independent of controls/network. |
+| New focused translation module | Direct `HttpClient` request, bounded response parsing, timeout/cancellation and sanitized failures. Return translated text; never mutate the window/document. No provider factory. |
+| Application preferences and credential storage | Selected model/output language outside `.moxzk`; API key in Windows Credential Manager. No Python settings import. |
+| `MainWindow.axaml` and a processing partial | Minimal settings, selected-object command, readiness, progress/cancel and result application on the UI thread. Coordinate with `MainWindow.Files.cs`. |
+| Smoke checks | Contract failures and actual window/document lifecycle, using controlled responses without consuming cloud quota. |
+| README and flow documentation | Actual configuration/use, data sent to cloud, implemented scope and remaining disabled actions. |
+
+Keep the existing single desktop project. `.moxzk` version 1 needs no change for this checkpoint: source and output already persist. Existing canvas/export rendering remains the consumer of the output.
+
+## Acceptance checks
+
+- A real configured request returns a usable Thai translation; the displayed result survives save/reopen and appears in export. Record the tested model and outcome without recording secrets or private dialogue.
+- Missing credentials/model/source, authentication errors, quota/rate limits, network failure, timeout, oversized/malformed/empty replies and cancellation retain existing work and explain how to recover.
+- Switching page/selection during a reply updates its original target. Editing its source/output prevents replacement. Editing style or a different object remains intact. New/Open/Close and late cancellation cannot publish into replacement work.
+- One Undo removes the applied translation; Redo restores it without another request. Failed requests create no history edit. A save completed before a later translation does not clear its dirty state.
+- Build/smoke checks pass, followed by a native check of typing focus, progress, Cancel and the configuration dialog. Controlled-response tests do not count as live cloud verification.
+
+## Second checkpoint: read a source region
+
+Introduce a source region that can exist without visible lettering. Its source-image geometry must be independent of the translated text layout: moving lettering must not change the crop OCR reads. Persist and test that data before connecting OCR, with an explicit format decision for already-created `.moxzk` files. The legacy `.mxpr` waiver does not authorize silently losing new Avalonia projects.
+
+Then draw/select a source region → OCR → review/edit source → run the first checkpoint's translation → create/update a linked text object. Regions are editing overlays and do not appear in export. Do not add placeholder text over the source just to make a region selectable.
+
+The Python reference uses local ONNX OCR with preprocessing, language dictionaries and CTC decoding; running an ONNX file alone is not equivalent to that OCR flow. Its detector implementation loads `detector-v4-s_int8.onnx` despite RT-DETR-v2 class names. Use these as behavior/model references, not Python dependencies.
+
+ONNX Runtime has an official C# API. Before choosing the first OCR implementation, test the actual model, preprocessing/decoder, language coverage, license and runtime on representative owner pages, including vertical Japanese/Chinese where relevant. No OCR engine has been selected or shown to work in this Avalonia application by this inspection.
+
+Full-page detection, cleanup, multi-page queues, story memory, automatic retranslation and additional providers remain later work. Each earns its own usable checkpoint.
+
+## Sources checked
+
+- Local reference: `D:/Project/Moxzk V2/app/controllers/manual_workflow.py`, `modules/translation/service.py`, `modules/translation/llm/ollama_provider.py`, `modules/ocr/ppocr/engine.py`, `modules/ocr/ppocr/preprocessing.py`, `modules/detection/rtdetr_v2_onnx.py`. Inspected read-only; Python worktree remains separate.
+- [Ollama Cloud](https://docs.ollama.com/cloud): direct authenticated chat, cloud model discovery and no local installation requirement.
+- [Ollama chat API](https://docs.ollama.com/api/chat): message response and non-streaming request option.
+- [ONNX Runtime C#](https://onnxruntime.ai/docs/get-started/with-csharp.html): managed inference entry point; this does not validate any particular OCR model.
+- [Windows CredWriteW](https://learn.microsoft.com/en-us/windows/win32/api/wincred/nf-wincred-credwritew): per-user credential storage entry point; isolated native roundtrip/rollback checks are recorded in the verification document.

@@ -38,6 +38,8 @@ public sealed class PageCanvas : Control
     }
 
     public double Scale { get; private set; } = 1;
+    public bool IsEditingText => _dragStart is not null;
+    public event Action? TextGestureEnded;
     public bool SelectedTextOverflows => _document?.SelectedText is { } text && GetLayout(text).Height > text.Height;
     public bool AddMode
     {
@@ -251,7 +253,11 @@ public sealed class PageCanvas : Control
         _dragStart = null;
         _panning = false;
         _resizing = false;
-        if (wasDragging) _document?.EndEdit();
+        if (wasDragging)
+        {
+            _document?.EndEdit();
+            TextGestureEnded?.Invoke();
+        }
         UpdateCursor();
     }
 

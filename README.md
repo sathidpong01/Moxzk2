@@ -6,11 +6,23 @@ This is a fresh application. It saves editable `.moxzk` projects containing page
 
 The first working editor flow imports PNG/JPEG/WebP/BMP pages, shows thumbnails, switches pages, zooms at the pointer and pans with Space+drag. Place text, edit source/page text, move or resize its frame, and change font, size, black/white color, alignment, bold and line spacing. Canvas, inspector and floating toolbar share document history with Undo/Redo. Text and viewport survive page switches.
 
-Editing runs locally in C# with document data independent of Avalonia controls. There is no Python bridge or processing API. OCR, translation and cleanup remain disabled; their implementation is undecided.
+Editing runs locally in C# with document data independent of Avalonia controls. Selected source text can be translated through a direct Ollama Cloud request from C#; there is no Python bridge or localhost server. OCR, detection and cleanup remain disabled.
 
 Project save/reopen and source-resolution PNG/ordered ZIP export are implemented. The document header shows unsaved changes; New, Open and Close offer Save / Discard / Cancel. A failed write keeps the existing file and unsaved work. Image import accepts files up to 64 MB and decoded pages up to 32 million pixels.
 
-**ภาษาไทย:** นำเข้าภาพ แก้ข้อความ บันทึก/เปิดโปรเจกต์ `.moxzk` และส่งออก PNG/ZIP ได้แล้ว ส่วน OCR/แปล/Clean ยังไม่ได้เชื่อม
+**ภาษาไทย:** นำเข้าภาพ แก้ข้อความ บันทึก/เปิด `.moxzk` ส่งออก PNG/ZIP และสั่งแปลต้นฉบับของข้อความที่เลือกผ่าน Ollama Cloud ได้แล้ว เจ้าของทดสอบใส่ key จริงและได้รับคำแปลกลับมาแล้ว ส่วน OCR/ตรวจจับ/Clean ยังไม่ได้เชื่อม
+
+## Translate selected text
+
+1. Open the translation-settings gear beside the model selector. Enter an [Ollama Cloud API key](https://ollama.com/settings/keys), load the model list using the refresh icon, choose a model/output language and save. Thai is the initial output language. Model availability and inference quota depend on the account; listing a model is not an inference test.
+2. Add/select a text object and enter its source dialogue in the inspector. Click the translation icon in the top toolbar. The command applies to that one object, including when its existing output is nonempty; it does not process every page.
+3. Edit the result normally. Undo/Redo restores the previous/resulting text without making another request. Source edits do not automatically launch translation.
+
+Only the selected source dialogue and translation instructions are sent to `https://ollama.com/api/chat`; page images are not uploaded. Requests do not retry automatically. Use the stop icon to cancel; empty, failed, truncated, cancelled or stale replies retain existing work. A reply targets its original document/page/object. Changes to its source/output prevent replacement, while navigation and unrelated geometry/style edits remain usable. A reply arriving during a text drag waits for release and becomes a separate history edit.
+
+API keys are stored in the current user's Windows Credential Manager, under `Moxzk.Avalonia.OllamaCloud`, and are not shown again in the settings field. Leave that field blank to keep the key; the trash icon explicitly forgets it. Model/output-language preferences are saved in `%LOCALAPPDATA%/Moxzk/Avalonia/translation.json`. Neither preferences nor credentials are embedded in `.moxzk`. This does not import Python settings. The toolbar model selector switches among names loaded during the current session; refresh the list in settings when needed.
+
+The integration is covered with controlled HTTP responses and real Windows credential-storage checks. On 5 November 2026 the owner reported entering a real API key and receiving a translation. This confirms the live success path; translation quality across representative pages and real quota/error handling remain unverified. See [selected translation verification](docs/verification/selected-translation.md).
 
 ## Projects and export
 
@@ -33,9 +45,9 @@ See [project format and limits](docs/PROJECT_FORMAT.md) and [save/open/export ve
 - Zoom/pan: **Ctrl+wheel**, **Space+drag**, middle drag, the hand tool (**H**), or the zoom bar. **V** returns to selection. **Ctrl+0** fits the page. A regular wheel scrolls the canvas.
 - History: **Ctrl+Z**, **Ctrl+Shift+Z** or **Ctrl+Y**. Typing and dragging are grouped edits. Undo reveals the originating page. Space and Delete keep normal text-editing behavior inside the inspector.
 - A red frame and an inspector message indicate text exceeding its frame height. Outlines/italic/underline remain later work; export currently matches the implemented typography.
-- **F1** or the question-mark icon opens shortcut help. Toolbar commands use icons with bilingual tooltips and accessible names. Disabled tools explicitly say they are unavailable; model/language controls are placeholders, not configured processing settings.
+- **F1** or the question-mark icon opens shortcut help. Toolbar commands use icons with bilingual tooltips and accessible names. Disabled tools explicitly say they are unavailable. Model/output language reflect the translation preferences; input language is automatic.
 
-The workspace UI pass follows the original Python toolbar/inspector/nav code. This is a workspace/manual-editor checkpoint: detailed Settings, Search, OCR review and Story context screens are not implemented. See the [UI coverage, closeout fixes and commit boundary](docs/verification/ui-workspace-polish.md) for what is ready and what remains.
+The workspace UI pass follows the original Python toolbar/inspector/nav code. Translation settings are implemented; broader application settings, Search, OCR review and Story context screens remain open work. See the [UI coverage, closeout fixes and commit boundary](docs/verification/ui-workspace-polish.md) for the preceding UI checkpoint.
 
 ## Run
 
@@ -55,7 +67,7 @@ The SDK prepared on this machine is `C:\Users\ZAYHIII\.dotnet\dotnet.exe`. If `d
 dotnet run --project tests/Moxzk.Smoke -c Release
 ```
 
-The smoke executable checks project round-trips, failed/cancelled writes, dirty snapshots, malformed archives and pixel-identical canvas/export layouts, then drives the actual editor through Avalonia Headless. It also covers page switching during typing, Thai/English text, history, zoom/pan, move/resize, popovers and close protection. Pass a PNG path to save frames and generated sample project/exports:
+The smoke executable checks project round-trips, failed/cancelled writes, dirty snapshots, malformed archives and pixel-identical canvas/export layouts, then drives the actual editor through Avalonia Headless. It also covers page switching during typing, Thai/English text, history, zoom/pan, move/resize, popovers, close protection, translation response contracts, cancellation/conflicts, settings and isolated Windows credential roundtrips. Cloud responses are controlled test data and do not consume inference quota. Pass a PNG path to save frames and generated sample project/exports:
 
 ```powershell
 dotnet run --project tests/Moxzk.Smoke -c Release -- artifacts/smoke/projects-and-export.png

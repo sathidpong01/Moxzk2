@@ -1,6 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:Moxzk.Desktop" xmlns:ui="using:Moxzk.Desktop.Controls" x:Class="Moxzk.Desktop.MainWindow" Title="Moxzk" Icon="/Assets/icon.ico" Width="1440" Height="900" MinWidth="1100" MinHeight="650" FontFamily="Segoe UI" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" Background="{DynamicResource WorkspaceBrush}">
   <Grid>
-    <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="8">
+    <Grid Name="WorkspaceSurface" RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="8">
       <Grid ColumnDefinitions="Auto,Auto,*,Auto" Margin="8,0,8,8" Height="32">
         <TextBlock Text="MOXZK" FontSize="14" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,20,0" />
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3">
@@ -20,14 +20,14 @@
       <Border Grid.Row="1" Classes="panel" Padding="8,6" Margin="0,0,0,8">
         <Grid RowDefinitions="Auto,2">
           <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto">
-            <StackPanel Name="PipelineToolbar" Orientation="Horizontal" Spacing="3" IsEnabled="False" AutomationProperties.Name="Processing tools, not connected yet">
+            <StackPanel Name="PipelineToolbar" Orientation="Horizontal" Spacing="3" AutomationProperties.Name="Processing tools">
               <Button Name="DetectButton" Classes="icon" ToolTip.Tip="ตรวจจับข้อความ / Detect · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="ตรวจจับข้อความ / Detect · ยังไม่พร้อมใช้งาน" IsEnabled="False">
                 <ui:EditorIcon Data="{StaticResource IconDetect}" />
               </Button>
               <Button Name="OcrButton" Classes="icon" ToolTip.Tip="รู้จำข้อความ / OCR · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="รู้จำข้อความ / OCR · ยังไม่พร้อมใช้งาน" IsEnabled="False">
                 <ui:EditorIcon Data="{StaticResource IconOcr}" />
               </Button>
-              <Button Name="TranslateButton" Classes="icon" ToolTip.Tip="แปลข้อความ / Translate · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="แปลข้อความ / Translate · ยังไม่พร้อมใช้งาน" IsEnabled="False">
+              <Button Name="TranslateButton" Classes="icon" ToolTip.Tip="แปลข้อความที่เลือก / Translate selected text" AutomationProperties.Name="แปลข้อความที่เลือก / Translate selected text" IsEnabled="False" Click="TranslateClicked">
                 <ui:EditorIcon Data="{StaticResource IconTranslate}" />
               </Button>
               <Button Name="SegmentButton" Classes="icon" ToolTip.Tip="แบ่งส่วนข้อความ / Segment · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="แบ่งส่วนข้อความ / Segment · ยังไม่พร้อมใช้งาน" IsEnabled="False">
@@ -42,8 +42,8 @@
             </StackPanel>
             <Border Grid.Column="1" Classes="separator" />
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5">
-              <ComboBox Name="ModelPicker" Width="148" PlaceholderText="โมเดล AI" IsEnabled="False" ToolTip.Tip="โมเดลสำหรับการแปล · ยังไม่พร้อมใช้งาน" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="Translation model, unavailable" />
-              <Button Name="TranslationSettingsButton" Classes="icon" ToolTip.Tip="ตั้งค่าการแปล / Translation settings · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="ตั้งค่าการแปล / Translation settings · ยังไม่พร้อมใช้งาน" IsEnabled="False">
+              <ComboBox Name="ModelPicker" Width="148" PlaceholderText="ตั้งค่า Ollama Cloud" IsEnabled="False" ToolTip.Tip="โมเดลแปล · โหลดรายชื่อเพิ่มในตั้งค่าการแปล" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="Translation model" />
+              <Button Name="TranslationSettingsButton" Classes="icon" ToolTip.Tip="ตั้งค่าการแปล / Translation settings" AutomationProperties.Name="ตั้งค่าการแปล / Translation settings" Click="TranslationSettingsClicked">
                 <ui:EditorIcon Data="{StaticResource IconSettings}" />
               </Button>
               <Border Classes="separator" />
@@ -57,6 +57,7 @@
                 <ui:EditorIcon Data="{StaticResource IconLayers}" />
               </Button>
             </StackPanel>
+            <TextBlock Grid.Column="3" Name="TranslationStatus" Classes="meta" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="12,0" ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}" AutomationProperties.Name="Translation status" />
             <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="3" Name="BatchToolbar">
               <Button Name="RunAllButton" Classes="icon" ToolTip.Tip="ประมวลผลทุกหน้า / Process all pages · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="ประมวลผลทุกหน้า / Process all pages · ยังไม่พร้อมใช้งาน" IsEnabled="False">
                 <ui:EditorIcon Data="{StaticResource IconRun}" />
@@ -64,7 +65,7 @@
               <Button Name="RetranslateButton" Classes="icon" ToolTip.Tip="แปลใหม่ / Retranslate · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="แปลใหม่ / Retranslate · ยังไม่พร้อมใช้งาน" IsEnabled="False">
                 <ui:EditorIcon Data="{StaticResource IconRefresh}" />
               </Button>
-              <Button Name="CancelProcessingButton" Classes="icon" ToolTip.Tip="หยุดประมวลผล / Stop processing · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="หยุดประมวลผล / Stop processing · ยังไม่พร้อมใช้งาน" IsEnabled="False">
+              <Button Name="CancelProcessingButton" Classes="icon" ToolTip.Tip="ยกเลิกการแปล / Cancel translation" AutomationProperties.Name="ยกเลิกการแปล / Cancel translation" IsEnabled="False" Click="CancelTranslationClicked">
                 <ui:EditorIcon Data="{StaticResource IconStop}" />
               </Button>
               <Button Name="RetryButton" Classes="icon" ToolTip.Tip="ลองหน้าที่ล้มเหลวอีกครั้ง / Retry failed pages · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="ลองหน้าที่ล้มเหลวอีกครั้ง / Retry failed pages · ยังไม่พร้อมใช้งาน" IsEnabled="False">
@@ -382,15 +383,13 @@
                         </Button>
                       </Grid>
                       <Grid ColumnDefinitions="*,24,*">
-                        <ComboBox SelectedIndex="0" IsEnabled="False" HorizontalAlignment="Stretch" ToolTip.Tip="ภาษาต้นฉบับ · ยังไม่พร้อมใช้งาน" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="Source language, unavailable">
+                        <ComboBox SelectedIndex="0" IsEnabled="False" HorizontalAlignment="Stretch" ToolTip.Tip="ระบบแปลอ่านภาษาต้นฉบับอัตโนมัติ" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="Automatic source language">
                           <ComboBoxItem Content="อัตโนมัติ" />
                         </ComboBox>
                         <ui:EditorIcon Data="{StaticResource IconArrowRight}" Grid.Column="1" Width="14" Height="14" VerticalAlignment="Center" />
-                        <ComboBox Grid.Column="2" SelectedIndex="0" IsEnabled="False" HorizontalAlignment="Stretch" ToolTip.Tip="ภาษาแปล · ยังไม่พร้อมใช้งาน" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="Target language, unavailable">
-                          <ComboBoxItem Content="ไทย" />
-                        </ComboBox>
+                        <ComboBox Name="OutputLanguage" Grid.Column="2" IsEnabled="False" HorizontalAlignment="Stretch" ToolTip.Tip="ภาษาแปล · เปลี่ยนในตั้งค่าการแปล" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="Current output language" />
                       </Grid>
-                      <TextBlock Text="ต้นฉบับ (OCR)" Classes="meta" Margin="0,5,0,0" />
+                      <TextBlock Text="ต้นฉบับ" Classes="meta" Margin="0,5,0,0" />
                       <TextBox Name="SourceText" Classes="editor-field" MinHeight="110" AcceptsReturn="True" TextWrapping="Wrap" IsUndoEnabled="False" PlaceholderText="พิมพ์ข้อความต้นฉบับ" TextChanging="DocumentTextChanged" AutomationProperties.Name="Source text" />
                       <TextBlock Text="ข้อความบนหน้า" Classes="meta" Margin="0,5,0,0" />
                       <TextBox Name="TranslationText" Classes="editor-field" MinHeight="140" AcceptsReturn="True" TextWrapping="Wrap" IsUndoEnabled="False" PlaceholderText="พิมพ์ข้อความที่จะแสดงบนหน้า" TextChanging="DocumentTextChanged" AutomationProperties.Name="Page text" />
@@ -459,6 +458,36 @@
             <Button Name="KeepEditingButton" Content="ยกเลิก" Click="KeepEditingClicked" />
             <Button Name="DiscardButton" Classes="danger" Content="ไม่บันทึก" Click="DiscardClicked" />
             <Button Name="SaveBeforeContinueButton" Classes="primary" Content="บันทึก" Click="SaveBeforeContinueClicked" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Border>
+    <Border Name="TranslationPrompt" IsVisible="False" KeyboardNavigation.TabNavigation="Cycle" Background="#B8000000">
+      <Border Classes="panel" Padding="24" Width="520" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <StackPanel Spacing="14">
+          <TextBlock Text="ตั้งค่าการแปล · Ollama Cloud" FontSize="19" />
+          <TextBlock Text="ส่งเฉพาะต้นฉบับที่เลือกเพื่อแปล ไม่ส่งภาพหน้านี้" TextWrapping="Wrap" Classes="meta" />
+          <TextBlock Text="API key" />
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBox Name="CloudKeyInput" PasswordChar="●" MaxLength="1024" PlaceholderText="วาง API key ของ Ollama Cloud" AutomationProperties.Name="Ollama Cloud API key" />
+            <Button Name="DeleteCloudKeyButton" Grid.Column="1" Classes="icon" Margin="8,0,0,0" ToolTip.Tip="ลบ API key ที่บันทึกไว้ / Forget saved key" AutomationProperties.Name="ลบ API key ที่บันทึกไว้ / Forget saved key" Click="DeleteCloudKeyClicked">
+              <ui:EditorIcon Data="{StaticResource IconDelete}" />
+            </Button>
+          </Grid>
+          <TextBlock Name="CloudKeyState" Classes="meta" TextWrapping="Wrap" />
+          <TextBlock Text="โมเดล" />
+          <Grid ColumnDefinitions="*,Auto">
+            <ComboBox Name="CloudModelInput" HorizontalAlignment="Stretch" PlaceholderText="โหลดรายชื่อแล้วเลือกโมเดล" AutomationProperties.Name="Ollama Cloud model" />
+            <Button Name="LoadCloudModelsButton" Grid.Column="1" Classes="icon" Margin="8,0,0,0" ToolTip.Tip="โหลดรายชื่อโมเดล / Load cloud models" AutomationProperties.Name="โหลดรายชื่อโมเดล / Load cloud models" Click="LoadCloudModelsClicked">
+              <ui:EditorIcon Data="{StaticResource IconRefresh}" />
+            </Button>
+          </Grid>
+          <TextBlock Text="ภาษาแปล" />
+          <ComboBox Name="CloudLanguageInput" HorizontalAlignment="Stretch" AutomationProperties.Name="Output language" />
+          <TextBlock Name="CloudSettingsStatus" Classes="meta" TextWrapping="Wrap" MinHeight="36" />
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+            <Button Name="CancelCloudSettingsButton" Content="ยกเลิก" Click="CancelCloudSettingsClicked" />
+            <Button Name="SaveCloudSettingsButton" Classes="primary" Content="บันทึกการตั้งค่า" Click="SaveCloudSettingsClicked" />
           </StackPanel>
         </StackPanel>
       </Border>

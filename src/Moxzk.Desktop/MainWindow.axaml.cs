@@ -8,6 +8,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Imaging;
+using Moxzk.Desktop.Translation;
 
 namespace Moxzk.Desktop;
 
@@ -25,9 +26,14 @@ public sealed partial class MainWindow : Window
     private bool _importing;
     public EditorDocument Document { get; } = new();
 
-    public MainWindow()
+    public MainWindow() : this(new TranslationSettingsStore(), new OllamaCloudClient(CloudHttp)) { }
+
+    public MainWindow(TranslationSettingsStore settingsStore, OllamaCloudClient cloud)
     {
+        _translationStore = settingsStore;
+        _cloud = cloud;
         InitializeComponent();
+        InitializeTranslation();
         FontFamilyInput.ItemsSource = FontManager.Current.SystemFonts.Select(f => f.Name).Order().ToArray();
         Document.Changed += RefreshDocument;
         Canvas.ViewChanged += UpdateZoomLabel;
@@ -52,6 +58,8 @@ public sealed partial class MainWindow : Window
         Closed += (_, _) =>
         {
             _closed = true;
+            CancelTranslation();
+            _settingsCancellation?.Cancel();
             Document.Changed -= RefreshDocument;
             Canvas.ClearLayouts();
             foreach (var image in _images.Values) image.Dispose();
@@ -122,7 +130,7 @@ public sealed partial class MainWindow : Window
     {
         _importing = busy;
         RefreshFileState();
-        if (!busy) ImportProgress.IsVisible = false;
+        if (!busy) ImportProgress.IsVisible = _translationCancellation is not null;
     }
 
     private void RefreshDocument()
@@ -315,6 +323,11 @@ public sealed partial class MainWindow : Window
 
     private void HandleShortcut(object? sender, KeyEventArgs e)
     {
+        if (TranslationPrompt.IsVisible)
+        {
+            if (e.Key == Key.Escape) { CancelCloudSettingsClicked(null, e); e.Handled = true; }
+            return;
+        }
         if (ClosePrompt.IsVisible)
         {
             if (e.Key == Key.Escape) { KeepEditingClicked(null, e); e.Handled = true; }
