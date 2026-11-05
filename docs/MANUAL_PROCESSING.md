@@ -1,6 +1,6 @@
 # Manual processing: next implementation
 
-Design and implementation checkpoint, 5 November 2026, after `ec97455b`. The first checkpoint below is implemented with controlled-response/headless checks; the owner also reports entering a real API key and receiving a translation. The second checkpoint remains proposed. See `verification/selected-translation.md` for remaining acceptance scope. The owner reports that their short manual persistence/export check passed; preceding automated evidence remains in `verification/projects-and-export.md`.
+Design and implementation checkpoint, 5 November 2026. The first checkpoint below is implemented with controlled-response/headless checks; the owner also reports entering a real API key and receiving a translation. The source-region data/editing portion of the second checkpoint is now implemented and checked; OCR integration remains next. See `verification/selected-translation.md` and `verification/source-regions.md` for acceptance scope. The owner reports that their short manual persistence/export check passed; preceding automated evidence remains in `verification/projects-and-export.md`.
 
 ## First checkpoint: translate selected source
 
@@ -54,9 +54,11 @@ Keep the existing single desktop project. `.moxzk` version 1 needs no change for
 
 ## Second checkpoint: read a source region
 
-Introduce a source region that can exist without visible lettering. Its source-image geometry must be independent of the translated text layout: moving lettering must not change the crop OCR reads. Persist and test that data before connecting OCR, with an explicit format decision for already-created `.moxzk` files. The legacy `.mxpr` waiver does not authorize silently losing new Avalonia projects.
+Implemented foundation: draw/select/move/resize an independent source region, enter accepted source, translate it into linked lettering, and save/reopen/export. Regions have no placeholder output. The Layers list selects both kinds; the inspector edits their shared source and the selected frame's geometry. Deleting a crop retains lettering/source as standalone content; deleting lettering retains the crop for another translation. Both undo. In-flight results validate the original region/link and wait for active crop gestures before applying.
 
-Then draw/select a source region → OCR → review/edit source → run the first checkpoint's translation → create/update a linked text object. Regions are editing overlays and do not appear in export. Do not add placeholder text over the source just to make a region selectable.
+The format decision is `.moxzk` version 2, with strict region/link validation. Version 1 opens with existing artwork/text/style intact and no guessed crops, and saves as version 2. An old version 1-only build cannot open newly saved version 2 files; Save As can retain the earlier copy. See `PROJECT_FORMAT.md`. The legacy `.mxpr` waiver does not authorize silently losing new Avalonia projects.
+
+Next connect OCR to this existing flow: draw/select a source region → OCR → review/edit source → translate → create/update linked lettering. Regions remain editing overlays and do not appear in export. The source entry and controlled-response fixture in current checks are manually transcribed, not OCR results.
 
 The Python reference uses local ONNX OCR with preprocessing, language dictionaries and CTC decoding; running an ONNX file alone is not equivalent to that OCR flow. Its detector implementation loads `detector-v4-s_int8.onnx` despite RT-DETR-v2 class names. Use these as behavior/model references, not Python dependencies.
 

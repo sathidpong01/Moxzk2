@@ -13,7 +13,7 @@ using Moxzk.Desktop.Translation;
 namespace Moxzk.Desktop;
 
 public sealed record PageListEntry(Guid Id, string Name, string Dimensions, Bitmap Thumbnail);
-public sealed record TextListEntry(Guid Id, string Label);
+public sealed record TextListEntry(Guid Id, string Label, bool IsRegion = false);
 
 public sealed partial class MainWindow : Window
 {
@@ -38,6 +38,7 @@ public sealed partial class MainWindow : Window
         Document.Changed += RefreshDocument;
         Canvas.ViewChanged += UpdateZoomLabel;
         Canvas.EditTextRequested += FocusTextEditor;
+        Canvas.EditSourceRequested += FocusSourceEditor;
         AddHandler(KeyDownEvent, HandleShortcut, RoutingStrategies.Tunnel);
         foreach (var button in new[] { ColorButton, SpacingButton, GeometryButton, HelpButton })
             ((Control)((Flyout)button.Flyout!).Content!).AddHandler(KeyDownEvent, (sender, e) =>
@@ -52,7 +53,7 @@ public sealed partial class MainWindow : Window
         var helpContent = (Control)((Flyout)HelpButton.Flyout!).Content!;
         helpContent.Focusable = true;
         HelpButton.Flyout.Opened += (_, _) => helpContent.Focus();
-        TypographyControls.AddHandler(LostFocusEvent, (_, _) => EndInspectorEdit(), RoutingStrategies.Bubble);
+        InspectorControls.AddHandler(LostFocusEvent, (_, _) => EndInspectorEdit(), RoutingStrategies.Bubble);
         ShowProperties();
         Closing += OnClosing;
         Closed += (_, _) =>
@@ -152,21 +153,29 @@ public sealed partial class MainWindow : Window
             Canvas.ShowPage(Document, Document.SelectedPageId is { } pageId ? _images[pageId].Image : null);
             EmptyCanvas.IsVisible = Document.SelectedPage is null;
             ZoomBar.IsVisible = Document.SelectedPage is not null;
-            TextTool.IsEnabled = SelectTool.IsEnabled = HandTool.IsEnabled = Document.SelectedPage is not null;
+            TextTool.IsEnabled = SelectTool.IsEnabled = HandTool.IsEnabled = SourceRegionTool.IsEnabled = Document.SelectedPage is not null;
             var text = Document.SelectedText;
-            var textIds = Document.SelectedPage?.Texts.Select(t => t.Id).ToArray() ?? [];
+            var region = Document.SelectedRegion;
+            var entries = (Document.SelectedPage?.Regions.Select((r, i) => new TextListEntry(r.Id, $"ต้นฉบับ {i + 1}", true)) ?? [])
+                .Concat(Document.SelectedPage?.Texts.Select((t, i) => new TextListEntry(t.Id, $"ข้อความ {i + 1}")) ?? []).ToArray();
+            var textIds = entries.Select(e => e.Id).ToArray();
             if (!_listedTexts.SequenceEqual(textIds))
             {
                 _listedTexts = textIds;
-                ObjectPicker.ItemsSource = textIds.Select((id, index) => new TextListEntry(id, $"ข้อความ {index + 1}")).ToArray();
+                ObjectPicker.ItemsSource = entries;
             }
-            ObjectPicker.SelectedItem = ObjectPicker.Items.OfType<TextListEntry>().FirstOrDefault(item => item.Id == Document.SelectedTextId);
+            ObjectPicker.SelectedItem = ObjectPicker.Items.OfType<TextListEntry>().FirstOrDefault(item => item.Id == (Document.SelectedRegionId ?? Document.SelectedTextId));
             ObjectPicker.IsEnabled = textIds.Length > 0;
             EmptyLayers.IsVisible = textIds.Length == 0;
-            TypographyControls.IsEnabled = DeleteButton.IsEnabled = text is not null;
-            GeometryButton.IsEnabled = text is not null;
-            FloatingToolbar.IsVisible = text is not null;
-            SourceText.Text = text?.Source ?? "";
+            TypographyControls.IsEnabled = TranslationText.IsEnabled = text is not null;
+            GeometryButton.IsEnabled = DeleteButton.IsEnabled = SourceText.IsEnabled = text is not null || region is not null;
+            var deleteLabel = region is not null ? "ลบกรอบต้นฉบับ เก็บคำแปลไว้ / Delete source region, keep lettering · Del"
+                : Document.SourceOfSelection is not null ? "ลบข้อความ เก็บต้นฉบับไว้ / Delete lettering, keep source · Del" : "ลบข้อความ / Delete text · Del";
+            ToolTip.SetTip(DeleteButton, deleteLabel);
+            Avalonia.Automation.AutomationProperties.SetName(DeleteButton, deleteLabel);
+            ToolTip.SetTip(GeometryButton, region is not null ? "ตำแหน่งและขนาดกรอบต้นฉบับ / Source region geometry" : "ตำแหน่งและขนาดข้อความ / Lettering geometry");
+            FloatingToolbar.IsVisible = text is not null && region is null;
+            SourceText.Text = Document.SelectedSource;
             TranslationText.Text = text?.Text ?? "";
             BoldButton.IsChecked = FloatingBoldButton.IsChecked = text?.Bold == true;
             foreach (var button in new[] { Align0, Align1, Align2, FloatingAlign0, FloatingAlign1, FloatingAlign2 })
@@ -183,18 +192,26 @@ public sealed partial class MainWindow : Window
                 FontFamilyInput.SelectedItem = text.FontFamily;
                 FontSizeInput.Value = (decimal)text.FontSize;
                 LineSpacingInput.Value = (decimal)text.LineSpacing;
-                SelectedObjectName.Text = $"ข้อความ {Document.SelectedPage!.Texts.IndexOf(text) + 1}";
                 ToolTip.SetTip(SpacingButton, $"ระยะบรรทัด {text.LineSpacing:0.##}% / Line spacing");
-                PositionX.Maximum = (decimal)(Document.SelectedPage!.PixelWidth - text.Width);
-                PositionY.Maximum = (decimal)(Document.SelectedPage.PixelHeight - text.Height);
-                BoxWidth.Maximum = (decimal)(Document.SelectedPage.PixelWidth - text.X);
-                BoxHeight.Maximum = (decimal)(Document.SelectedPage.PixelHeight - text.Y);
-                PositionX.Value = (decimal)text.X;
-                PositionY.Value = (decimal)text.Y;
-                BoxWidth.Value = (decimal)text.Width;
-                BoxHeight.Value = (decimal)text.Height;
-                SelectionHint.Text = $"กรอบ {text.Width:0} × {text.Height:0} px · X {text.X:0} / Y {text.Y:0}" +
-                    (Canvas.SelectedTextOverflows ? "\nข้อความล้นกรอบ · ขยายกรอบหรือลดขนาดอักษร" : "");
+            }
+            if (text is not null || region is not null)
+            {
+                var (x, y, width, height) = region is not null ? (region.X, region.Y, region.Width, region.Height)
+                    : (text!.X, text.Y, text.Width, text.Height);
+                SelectedObjectName.Text = region is not null ? $"ต้นฉบับ {Document.SelectedPage!.Regions.IndexOf(region) + 1}"
+                    : $"ข้อความ {Document.SelectedPage!.Texts.IndexOf(text!) + 1}";
+                PositionX.Maximum = (decimal)(Document.SelectedPage!.PixelWidth - width);
+                PositionY.Maximum = (decimal)(Document.SelectedPage.PixelHeight - height);
+                BoxWidth.Maximum = (decimal)(Document.SelectedPage.PixelWidth - x);
+                BoxHeight.Maximum = (decimal)(Document.SelectedPage.PixelHeight - y);
+                PositionX.Value = (decimal)x;
+                PositionY.Value = (decimal)y;
+                BoxWidth.Value = (decimal)width;
+                BoxHeight.Value = (decimal)height;
+                SelectionHint.Text = $"{(region is not null ? "กรอบต้นฉบับ" : "กรอบข้อความ")} {width:0} × {height:0} px · X {x:0} / Y {y:0}" +
+                    (region is not null ? "\nกรอบสีทองใช้ระบุพื้นที่ต้นฉบับ · ไม่ปรากฏในภาพส่งออก" : "") +
+                    (region is not null && text is null ? "\nใส่ต้นฉบับแล้วกดแปลเพื่อสร้างข้อความบนหน้า · OCR ยังไม่เปิดใช้" : "") +
+                    (text is not null && Canvas.SelectedTextOverflows ? "\nข้อความล้นกรอบ · ขยายกรอบคำแปลหรือลดขนาดอักษร" : "");
             }
             else
             {
@@ -204,6 +221,7 @@ public sealed partial class MainWindow : Window
                 SpacingButton.Flyout?.Hide();
                 GeometryButton.Flyout?.Hide();
             }
+            if (text is null) { ColorButton.Flyout?.Hide(); SpacingButton.Flyout?.Hide(); }
             RefreshFileState();
         }
         finally { _refreshing = false; }
@@ -216,12 +234,26 @@ public sealed partial class MainWindow : Window
 
     private void ObjectSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (!_refreshing && ObjectPicker.SelectedItem is TextListEntry text) Document.SelectText(text.Id);
+        if (!_refreshing && ObjectPicker.SelectedItem is TextListEntry item)
+        {
+            Canvas.EndInteraction();
+            if (item.IsRegion) { Canvas.RegionMode = true; Document.SelectRegion(item.Id); }
+            else { Canvas.RegionMode = false; Document.SelectText(item.Id); }
+        }
     }
 
     private void GeometryChanged(object? sender, NumericUpDownValueChangedEventArgs e)
     {
-        if (_refreshing || Document.SelectedText is not { } text || e.NewValue is not { } value) return;
+        if (_refreshing || e.NewValue is not { } value) return;
+        if (Document.SelectedRegion is { } region)
+        {
+            var nextRegion = sender == PositionX ? region with { X = (double)value }
+                : sender == PositionY ? region with { Y = (double)value }
+                : sender == BoxWidth ? region with { Width = (double)value } : region with { Height = (double)value };
+            if (nextRegion != region) { Document.BeginEdit(); Document.UpdateRegion(nextRegion); }
+            return;
+        }
+        if (Document.SelectedText is not { } text) return;
         var next = sender == PositionX ? text with { X = (double)value }
             : sender == PositionY ? text with { Y = (double)value }
             : sender == BoxWidth ? text with { Width = (double)value }
@@ -233,8 +265,16 @@ public sealed partial class MainWindow : Window
 
     private void DocumentTextChanged(object? sender, TextChangingEventArgs e)
     {
-        if (_refreshing || Document.SelectedText is not { } text) return;
-        var next = sender == SourceText ? text with { Source = SourceText.Text ?? "" } : text with { Text = TranslationText.Text ?? "" };
+        if (_refreshing) return;
+        if (sender == SourceText)
+        {
+            if ((Document.SelectedText is null && Document.SelectedRegion is null) || SourceText.Text == Document.SelectedSource) return;
+            Document.BeginEdit();
+            Document.UpdateSource(SourceText.Text ?? "");
+            return;
+        }
+        if (Document.SelectedText is not { } text) return;
+        var next = text with { Text = TranslationText.Text ?? "" };
         if (next == text) return;
         Document.BeginEdit();
         Document.UpdateText(next);
@@ -270,8 +310,15 @@ public sealed partial class MainWindow : Window
     }
     private void UndoClicked(object? sender, RoutedEventArgs e) { Canvas.EndInteraction(); Document.Undo(); }
     private void RedoClicked(object? sender, RoutedEventArgs e) { Canvas.EndInteraction(); Document.Redo(); }
-    private void DeleteClicked(object? sender, RoutedEventArgs e) => Document.DeleteText();
-    private void SelectClicked(object? sender, RoutedEventArgs e) { Canvas.AddMode = false; Canvas.PanMode = false; Canvas.Focus(); }
+    private void DeleteClicked(object? sender, RoutedEventArgs e) { Canvas.EndInteraction(); Document.DeleteSelection(); }
+    private void SelectClicked(object? sender, RoutedEventArgs e)
+    { Canvas.AddMode = false; Canvas.PanMode = false; Canvas.RegionMode = false; Document.SelectText(Document.SelectedTextId); Canvas.Focus(); }
+    private void SourceRegionClicked(object? sender, RoutedEventArgs e)
+    {
+        Canvas.RegionMode = true;
+        Canvas.Focus();
+        StatusText.Text = "ลากกรอบต้นฉบับบนภาพ · R, Enter เพิ่มด้วยคีย์บอร์ด · V กลับไปเลือกคำแปล · Esc ยกเลิก";
+    }
     private void PanClicked(object? sender, RoutedEventArgs e) { Canvas.PanMode = true; Canvas.Focus(); }
     private void AddTextClicked(object? sender, RoutedEventArgs e)
     {
@@ -285,7 +332,8 @@ public sealed partial class MainWindow : Window
     private void UpdateZoomLabel()
     {
         ZoomLabel.Text = $"{Canvas.Scale:P0}";
-        SelectTool.Classes.Set("active", Document.SelectedPage is not null && !Canvas.AddMode && !Canvas.IsPanActive);
+        SelectTool.Classes.Set("active", Document.SelectedPage is not null && !Canvas.AddMode && !Canvas.IsPanActive && !Canvas.RegionMode);
+        SourceRegionTool.Classes.Set("active", Document.SelectedPage is not null && Canvas.RegionMode && !Canvas.IsPanActive);
         TextTool.Classes.Set("active", Document.SelectedPage is not null && Canvas.AddMode);
         HandTool.Classes.Set("active", Document.SelectedPage is not null && Canvas.IsPanActive);
     }
@@ -295,6 +343,13 @@ public sealed partial class MainWindow : Window
         TranslationText.Focus();
         TranslationText.SelectAll();
         StatusText.Text = "พิมพ์ข้อความใน inspector · เปลี่ยนหน้าได้โดยไม่เสียการแก้ไข";
+    }
+    private void FocusSourceEditor()
+    {
+        ShowProperties();
+        SourceText.Focus();
+        SourceText.SelectAll();
+        StatusText.Text = "กรอกหรือแก้ต้นฉบับ แล้วแปลได้ · กรอบต้นฉบับแยกจากตำแหน่งคำแปล";
     }
     private void DismissImportReport(object? sender, RoutedEventArgs e) => ImportReport.IsVisible = false;
     private void FormattingFlyoutClosed(object? sender, EventArgs e) => EndInspectorEdit();

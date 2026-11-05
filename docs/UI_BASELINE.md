@@ -1,6 +1,6 @@
 # Initial UI baseline
 
-5 November processing update: selected-text translation, cloud model/settings and cancellation are now connected. Detection/OCR/cleanup and batch commands remain disabled. See `verification/selected-translation.md`; earlier UI checkpoint descriptions below are historical.
+5 November processing update: selected-source translation, cloud model/settings and cancellation are connected. The source-region tool (framed-lines icon, R) now draws/selects/moves/resizes independent gold crop frames; Layers lists crops and lettering, and their shared source uses the existing inspector. Lettering is created only after a successful translation and retains independent geometry. Detection/OCR/cleanup and batch commands remain disabled. See `verification/selected-translation.md` and `verification/source-regions.md`; earlier UI checkpoint descriptions below are historical.
 
 The owner's current Moxzk Python UI is the starting reference. Preserve its useful layout and interactions before restyling individual controls.
 

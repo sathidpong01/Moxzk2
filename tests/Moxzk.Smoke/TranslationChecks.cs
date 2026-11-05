@@ -169,7 +169,7 @@ internal static class TranslationChecks
         var start = canvas.TranslatePoint(canvas.PageToScreen(new Point(beforeDrag.X + 70, beforeDrag.Y + 70)), window)!.Value;
         window.MouseDown(start, MouseButton.Left);
         window.MouseMove(start + new Vector(15, 10), RawInputModifiers.LeftMouseButton);
-        Check(canvas.IsEditingText, "The active-gesture translation check did not start a drag.");
+        Check(canvas.IsEditingSelection, "The active-gesture translation check did not start a drag.");
         response.SetResult(Translated("after drag"));
         UiPump.Until(() => window.FindControl<TextBlock>("TranslationStatus")!.Text!.Contains("รอให้ปล่อย", StringComparison.Ordinal));
         Check(!translating.IsCompleted && document.SelectedText!.Text == beforeDrag.Text, "Reply interrupted an active pointer edit.");

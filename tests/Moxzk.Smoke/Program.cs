@@ -48,6 +48,7 @@ png.Position = 0;
 var second = ImageImport.ReadAsync("02 — test.png", png).GetAwaiter().GetResult();
 ProjectChecks.Run(first, second, args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 TranslationChecks.Run(first, args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
+SourceRegionChecks.Run(first, args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 try
 {
     using var broken = new MemoryStream([1, 2, 3, 4]);

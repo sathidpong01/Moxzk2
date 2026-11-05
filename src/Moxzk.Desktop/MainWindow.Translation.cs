@@ -130,7 +130,7 @@ public sealed partial class MainWindow
             _translationSettingsError = null;
             RefreshTranslationPreferences();
             HideTranslationSettings();
-            StatusText.Text = "บันทึกการตั้งค่าการแปลแล้ว · เลือกข้อความและใส่ต้นฉบับเพื่อแปล";
+            StatusText.Text = "บันทึกการตั้งค่าการแปลแล้ว · เลือกกรอบและใส่ต้นฉบับเพื่อแปล";
         }
         catch (Exception ex) when (ex is TranslationException || IsSettingsError(ex)) { CloudSettingsStatus.Text = SafeSettingsMessage(ex); }
         finally { _settingsSaving = false; if (!_closed) { SetSettingsBusy(false); RefreshTranslationState(); } }
@@ -177,7 +177,7 @@ public sealed partial class MainWindow
         if (_translationCancellation is not null || _settingsSaving || _fileOperation || _importing || _closed || ClosePrompt.IsVisible || TranslationPrompt.IsVisible) return;
         CommitPendingEdits();
         var target = Document.CaptureTranslationTarget();
-        if (target is null) { TranslationStatus.Text = "เลือกข้อความและใส่ต้นฉบับก่อนแปล"; return; }
+        if (target is null) { TranslationStatus.Text = "เลือกกรอบต้นฉบับหรือข้อความ แล้วใส่ต้นฉบับก่อนแปล"; return; }
         string? key;
         try { key = _translationStore.ReadKey(); }
         catch (Exception ex) when (IsSettingsError(ex)) { ShowTranslationError(SafeSettingsMessage(ex)); return; }
@@ -192,10 +192,10 @@ public sealed partial class MainWindow
         try
         {
             var result = await _cloud.TranslateAsync(key, _translationPreferences.Model, target.Source, _translationPreferences.Language, cancellation.Token);
-            if (Canvas.IsEditingText)
+            if (Canvas.IsEditingSelection)
             {
-                TranslationStatus.Text = "ได้รับผลแปลแล้ว · รอให้ปล่อยกรอบข้อความก่อนใช้ผล";
-                await WaitForTextGestureAsync(cancellation.Token);
+                TranslationStatus.Text = "ได้รับผลแปลแล้ว · รอให้ปล่อยกรอบก่อนใช้ผล";
+                await WaitForEditGestureAsync(cancellation.Token);
             }
             cancellation.Token.ThrowIfCancellationRequested();
             if (_closed || target.DocumentId != Document.DocumentId) return;
@@ -224,17 +224,17 @@ public sealed partial class MainWindow
         ImportReport.IsVisible = true;
         TranslationStatus.Text = "แปลไม่สำเร็จ · งานเดิมยังอยู่";
     }
-    private async Task WaitForTextGestureAsync(CancellationToken cancellationToken)
+    private async Task WaitForEditGestureAsync(CancellationToken cancellationToken)
     {
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         void Ended() => finished.TrySetResult();
-        Canvas.TextGestureEnded += Ended;
+        Canvas.EditGestureEnded += Ended;
         try
         {
             using var registration = cancellationToken.Register(() => finished.TrySetCanceled(cancellationToken));
             await finished.Task;
         }
-        finally { Canvas.TextGestureEnded -= Ended; }
+        finally { Canvas.EditGestureEnded -= Ended; }
     }
     private void CancelTranslationClicked(object? sender, RoutedEventArgs e) => CancelTranslation();
     private void CancelTranslation() => _translationCancellation?.Cancel();

@@ -15,6 +15,7 @@ public sealed class PageCanvas : Control
     private readonly Dictionary<Guid, (double Scale, Vector Offset, Size Size)> _viewports = new();
     private readonly Dictionary<Guid, (TextObject Key, TextLayout Layout)> _layouts = new();
     private static readonly IBrush SelectionBrush = new SolidColorBrush(Color.Parse("#6D9FFF"));
+    private static readonly IBrush RegionBrush = new SolidColorBrush(Color.Parse("#E8B75D"));
     private EditorDocument? _document;
     private Guid _documentId;
     private PageDocument? _page;
@@ -23,33 +24,43 @@ public sealed class PageCanvas : Control
     private Point _pointerStart;
     private Vector _panStart;
     private TextObject? _dragStart;
+    private SourceRegion? _regionDrag;
+    private Point? _regionAnchor;
+    private Rect? _regionPreview;
     private bool _panning;
     private bool _resizing;
     private bool _space;
     private bool _addMode;
     private bool _panMode;
+    private bool _regionMode;
     private IPointer? _capturedPointer;
 
     public PageCanvas()
     {
         Focusable = true;
         ClipToBounds = true;
-        AutomationProperties.SetName(this, "Page canvas: V select, T add text, Space drag to pan");
+        AutomationProperties.SetName(this, "Page canvas: V select text, R source regions, T add text, Space drag to pan");
     }
 
     public double Scale { get; private set; } = 1;
-    public bool IsEditingText => _dragStart is not null;
-    public event Action? TextGestureEnded;
+    public bool IsEditingSelection => _dragStart is not null || _regionDrag is not null || _regionAnchor is not null;
+    public event Action? EditGestureEnded;
+    public event Action? EditSourceRequested;
     public bool SelectedTextOverflows => _document?.SelectedText is { } text && GetLayout(text).Height > text.Height;
     public bool AddMode
     {
         get => _addMode;
-        set { EndInteraction(); _addMode = value; if (value) _panMode = false; UpdateCursor(); }
+        set { EndInteraction(); _addMode = value; if (value) _panMode = _regionMode = false; UpdateCursor(); }
     }
     public bool PanMode
     {
         get => _panMode;
-        set { EndInteraction(); _panMode = value; if (value) _addMode = false; UpdateCursor(); }
+        set { EndInteraction(); _panMode = value; if (value) _addMode = _regionMode = false; UpdateCursor(); }
+    }
+    public bool RegionMode
+    {
+        get => _regionMode;
+        set { EndInteraction(); _regionMode = value; if (value) _addMode = _panMode = false; UpdateCursor(); InvalidateVisual(); }
     }
     public bool IsPanActive => _panMode || _space || _panning;
     public event Action? ViewChanged;
@@ -66,7 +77,7 @@ public sealed class PageCanvas : Control
             _documentId = document.DocumentId;
             _page = null;
             _image = null;
-            _space = _panMode = _addMode = false;
+            _space = _panMode = _addMode = _regionMode = false;
         }
         var page = document.SelectedPage;
         if (page?.Id != _page?.Id)
@@ -122,7 +133,7 @@ public sealed class PageCanvas : Control
 
     public void ZoomAt(Point anchor, double factor)
     {
-        if (_page is null || _dragStart is not null || _panning) return;
+        if (_page is null || IsEditingSelection || _panning) return;
         var pagePoint = ScreenToPage(anchor);
         Scale = Math.Clamp(Scale * factor, 0.02, 8);
         _offset = new(anchor.X - pagePoint.X * Scale, anchor.Y - pagePoint.Y * Scale);
@@ -139,13 +150,22 @@ public sealed class PageCanvas : Control
         {
             PageDrawing.Draw(context, _page, _image, GetLayout,
                 new Rect(ScreenToPage(new Point()), ScreenToPage(new Point(Bounds.Width, Bounds.Height))));
-            if (_document?.SelectedText is { } selected)
+            foreach (var region in _page.Regions)
+            {
+                if (!RegionMode && region.Id != _document?.SourceOfSelection?.Id) continue;
+                var bounds = RegionBounds(region);
+                context.DrawRectangle(null, new Pen(RegionBrush, (region.Id == _document?.SelectedRegionId ? 2 : 1) / Scale), bounds);
+                if (region.Id == _document?.SelectedRegionId)
+                    context.DrawRectangle(RegionBrush, null, HandleBounds(bounds));
+            }
+            if (_regionPreview is { } preview) context.DrawRectangle(null, new Pen(RegionBrush, 2 / Scale), preview);
+            if (_document?.SelectedText is { } selected && _document.SelectedRegionId is null)
             {
                 var bounds = TextBounds(selected);
                 var overflow = SelectedTextOverflows;
                 var pen = new Pen(overflow ? Brushes.OrangeRed : SelectionBrush, 1.5 / Scale);
                 context.DrawRectangle(null, pen, bounds);
-                context.DrawRectangle(SelectionBrush, null, new Rect(bounds.BottomRight - new Vector(4 / Scale, 4 / Scale), new Size(8 / Scale, 8 / Scale)));
+                context.DrawRectangle(SelectionBrush, null, HandleBounds(bounds));
             }
         }
     }
@@ -178,7 +198,26 @@ public sealed class PageCanvas : Control
         else if (point.Properties.IsLeftButtonPressed)
         {
             var position = ScreenToPage(point.Position);
-            if (AddMode)
+            if (RegionMode)
+            {
+                var selectedRegion = _document.SelectedRegion;
+                _resizing = selectedRegion is not null && ((Vector)(PageToScreen(RegionBounds(selectedRegion).BottomRight) - point.Position)).Length <= 10;
+                var region = _resizing ? selectedRegion : _page.Regions.LastOrDefault(r => RegionBounds(r).Contains(position));
+                if (region is not null)
+                {
+                    _document.SelectRegion(region.Id);
+                    if (e.ClickCount == 2) { EditSourceRequested?.Invoke(); e.Handled = true; return; }
+                    _regionDrag = region;
+                    _document.BeginEdit();
+                }
+                else
+                {
+                    if (!new Rect(0, 0, _page.PixelWidth, _page.PixelHeight).Contains(position)) return;
+                    _document.SelectText(null);
+                    _regionAnchor = position;
+                }
+            }
+            else if (AddMode)
             {
                 if (!new Rect(0, 0, _page.PixelWidth, _page.PixelHeight).Contains(position)) return;
                 _document.AddText(position.X, position.Y);
@@ -187,18 +226,21 @@ public sealed class PageCanvas : Control
                 e.Handled = true;
                 return;
             }
-            var selected = _document.SelectedText;
-            _resizing = selected is not null && ((Vector)(PageToScreen(TextBounds(selected).BottomRight) - point.Position)).Length <= 10;
-            var hit = _resizing ? selected : _page.Texts.LastOrDefault(t => TextBounds(t).Contains(position));
-            _document.SelectText(hit?.Id);
-            if (e.ClickCount == 2 && hit is not null)
+            else
             {
-                EditTextRequested?.Invoke();
-                e.Handled = true;
-                return;
+                var selected = _document.SelectedText;
+                _resizing = selected is not null && ((Vector)(PageToScreen(TextBounds(selected).BottomRight) - point.Position)).Length <= 10;
+                var hit = _resizing ? selected : _page.Texts.LastOrDefault(t => TextBounds(t).Contains(position));
+                _document.SelectText(hit?.Id);
+                if (e.ClickCount == 2 && hit is not null)
+                {
+                    EditTextRequested?.Invoke();
+                    e.Handled = true;
+                    return;
+                }
+                _dragStart = hit;
+                if (hit is not null) _document.BeginEdit();
             }
-            _dragStart = hit;
-            if (hit is not null) _document.BeginEdit();
         }
         else return;
         e.Pointer.Capture(this);
@@ -216,6 +258,21 @@ public sealed class PageCanvas : Control
             _offset = _panStart + delta;
             InvalidateVisual();
         }
+        else if (_regionAnchor is { } anchor && _page is not null)
+        {
+            var position = ScreenToPage(e.GetPosition(this));
+            position = new Point(Math.Clamp(position.X, 0, _page.PixelWidth), Math.Clamp(position.Y, 0, _page.PixelHeight));
+            _regionPreview = new Rect(anchor, position).Normalize();
+            InvalidateVisual();
+        }
+        else if (_regionDrag is { } region && _document is not null && _page is not null)
+        {
+            _document.UpdateRegion(_resizing
+                ? region with { Width = Math.Clamp(region.Width + delta.X / Scale, 1, _page.PixelWidth - region.X),
+                    Height = Math.Clamp(region.Height + delta.Y / Scale, 1, _page.PixelHeight - region.Y) }
+                : region with { X = Math.Clamp(region.X + delta.X / Scale, 0, _page.PixelWidth - region.Width),
+                    Y = Math.Clamp(region.Y + delta.Y / Scale, 0, _page.PixelHeight - region.Height) });
+        }
         else if (_dragStart is { } text && _document is not null && _page is not null)
         {
             _document.UpdateText(_resizing
@@ -229,7 +286,14 @@ public sealed class PageCanvas : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        var preview = _regionPreview;
+        var create = _regionAnchor is not null && preview is { Width: >= 1, Height: >= 1 } bounds && bounds.Width * Scale >= 4 && bounds.Height * Scale >= 4;
         EndInteraction();
+        if (create && preview is { } region)
+        {
+            _document?.AddRegion(region.X, region.Y, region.Width, region.Height);
+            EditSourceRequested?.Invoke();
+        }
     }
 
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
@@ -249,22 +313,26 @@ public sealed class PageCanvas : Control
 
     private void FinishGesture()
     {
-        var wasDragging = _dragStart is not null;
+        var wasDragging = IsEditingSelection;
         _dragStart = null;
+        _regionDrag = null;
+        _regionAnchor = null;
+        _regionPreview = null;
         _panning = false;
         _resizing = false;
         if (wasDragging)
         {
             _document?.EndEdit();
-            TextGestureEnded?.Invoke();
+            EditGestureEnded?.Invoke();
         }
+        InvalidateVisual();
         UpdateCursor();
     }
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
         base.OnPointerWheelChanged(e);
-        if (_page is null || _dragStart is not null || _panning) return;
+        if (_page is null || IsEditingSelection || _panning) return;
         if (e.KeyModifiers.HasFlag(KeyModifiers.Control)) ZoomAt(e.GetPosition(this), Math.Pow(1.15, e.Delta.Y));
         else { _offset += new Vector(e.Delta.X * 48, e.Delta.Y * 48); InvalidateVisual(); }
         e.Handled = true;
@@ -275,11 +343,24 @@ public sealed class PageCanvas : Control
         base.OnKeyDown(e);
         if (e.KeyModifiers != KeyModifiers.None && e.KeyModifiers != KeyModifiers.Shift) return;
         if (e.Key == Key.Space) { _space = true; UpdateCursor(); e.Handled = true; }
-        else if (e.Key == Key.Escape) { AddMode = false; _document?.SelectText(null); e.Handled = true; }
+        else if (e.Key == Key.Escape) { AddMode = false; RegionMode = false; _document?.SelectText(null); e.Handled = true; }
         else if (e.Key == Key.T) { AddMode = true; e.Handled = true; }
-        else if (e.Key == Key.V) { AddMode = false; PanMode = false; e.Handled = true; }
+        else if (e.Key == Key.R) { RegionMode = true; e.Handled = true; }
+        else if (e.Key == Key.V) { AddMode = false; PanMode = false; RegionMode = false; _document?.SelectText(_document.SelectedTextId); e.Handled = true; }
         else if (e.Key == Key.H) { PanMode = true; e.Handled = true; }
-        else if (e.Key == Key.Delete) { _document?.DeleteText(); e.Handled = true; }
+        else if (e.Key == Key.Delete) { EndInteraction(); _document?.DeleteSelection(); e.Handled = true; }
+        else if (e.Key == Key.Enter && RegionMode && _document?.SelectedRegion is not null)
+        { EditSourceRequested?.Invoke(); e.Handled = true; }
+        else if (e.Key == Key.Enter && RegionMode && _page is not null)
+        {
+            var center = ScreenToPage(new Point(Bounds.Width / 2, Bounds.Height / 2));
+            var width = Math.Min(260, _page.PixelWidth);
+            var height = Math.Min(140, _page.PixelHeight);
+            _document?.AddRegion(Math.Clamp(center.X - width / 2, 0, _page.PixelWidth - width),
+                Math.Clamp(center.Y - height / 2, 0, _page.PixelHeight - height), width, height);
+            EditSourceRequested?.Invoke();
+            e.Handled = true;
+        }
         else if (e.Key == Key.Enter && AddMode && _page is not null)
         {
             var center = ScreenToPage(new Point(Bounds.Width / 2, Bounds.Height / 2));
@@ -306,10 +387,12 @@ public sealed class PageCanvas : Control
 
     private void UpdateCursor()
     {
-        Cursor = new Cursor(IsPanActive ? StandardCursorType.Hand : AddMode ? StandardCursorType.Ibeam : StandardCursorType.Arrow);
+        Cursor = new Cursor(IsPanActive ? StandardCursorType.Hand : RegionMode ? StandardCursorType.Cross : AddMode ? StandardCursorType.Ibeam : StandardCursorType.Arrow);
         ViewChanged?.Invoke();
     }
     private static Rect TextBounds(TextObject text) => new(text.X, text.Y, text.Width, text.Height);
+    private static Rect RegionBounds(SourceRegion region) => new(region.X, region.Y, region.Width, region.Height);
+    private Rect HandleBounds(Rect bounds) => new(bounds.BottomRight - new Vector(4 / Scale, 4 / Scale), new Size(8 / Scale, 8 / Scale));
     public void ClearLayouts()
     {
         foreach (var entry in _layouts.Values) entry.Layout.Dispose();

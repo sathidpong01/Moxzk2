@@ -8,7 +8,8 @@ namespace Moxzk.Desktop.Persistence;
 
 public static class ProjectFile
 {
-    private sealed record StoredPage(Guid Id, string Name, int PixelWidth, int PixelHeight, ImmutableArray<TextObject> Texts);
+    private sealed record StoredPage(Guid Id, string Name, int PixelWidth, int PixelHeight, ImmutableArray<TextObject> Texts,
+        ImmutableArray<SourceRegion>? Regions = null);
     private sealed record Manifest(string Format, int Version, ImmutableArray<StoredPage> Pages);
     private const int MaxManifestBytes = 16 * 1024 * 1024;
     private const int MaxImageBytes = 64 * 1024 * 1024;
@@ -29,7 +30,7 @@ public static class ProjectFile
         return Task.Run(async () =>
         {
             Validate(pages);
-            var manifest = new Manifest("moxzk", 1, pages.Select(p => new StoredPage(p.Id, p.Name, p.PixelWidth, p.PixelHeight, p.Texts)).ToImmutableArray());
+            var manifest = new Manifest("moxzk", 2, pages.Select(p => new StoredPage(p.Id, p.Name, p.PixelWidth, p.PixelHeight, p.Texts, p.Regions)).ToImmutableArray());
             var json = JsonSerializer.SerializeToUtf8Bytes(manifest, JsonOptions);
             if (json.Length > MaxManifestBytes) throw new InvalidDataException("ข้อมูลข้อความในโปรเจกต์ใหญ่เกิน 16 MB");
             await AtomicFile.WriteAsync(path, async (stream, token) =>
@@ -58,7 +59,7 @@ public static class ProjectFile
         Manifest manifest;
         try { manifest = JsonSerializer.Deserialize<Manifest>(json, JsonOptions) ?? throw new JsonException("Empty manifest"); }
         catch (JsonException ex) { throw new InvalidDataException("ข้อมูลโปรเจกต์ไม่ถูกต้อง", ex); }
-        if (manifest.Format != "moxzk" || manifest.Version != 1)
+        if (manifest.Format != "moxzk" || manifest.Version is not (1 or 2))
             throw new InvalidDataException("ไม่รองรับรูปแบบหรือเวอร์ชันโปรเจกต์นี้");
         if (manifest.Pages.IsDefault || manifest.Pages.Length > 1000 || archive.Entries.Count != manifest.Pages.Length + 1)
             throw new InvalidDataException("รายการหน้าไม่ตรงกับไฟล์ภาพในโปรเจกต์");
@@ -72,7 +73,10 @@ public static class ProjectFile
             total += entry.Length;
             if (total > MaxArtworkBytes) throw new InvalidDataException("ภาพรวมในโปรเจกต์ใหญ่เกิน 512 MB");
             var artwork = await ReadEntryAsync(entry, MaxImageBytes, cancellationToken).ConfigureAwait(false);
-            result.Add(new(page.Id, page.Name, artwork, page.PixelWidth, page.PixelHeight, page.Texts));
+            if (manifest.Version == 2 && page.Regions is null || manifest.Version == 1 && page.Regions is not null)
+                throw new InvalidDataException("รายการกรอบต้นฉบับไม่ตรงกับเวอร์ชันโปรเจกต์");
+            result.Add(new(page.Id, page.Name, artwork, page.PixelWidth, page.PixelHeight, page.Texts)
+                { Regions = page.Regions ?? [] });
         }
         var pages = result.MoveToImmutable();
         Validate(pages);
@@ -102,20 +106,21 @@ public static class ProjectFile
     {
         if (pages.IsDefault || pages.Length > 1000) throw new InvalidDataException("โปรเจกต์รองรับไม่เกิน 1,000 หน้า");
         var pageIds = new HashSet<Guid>();
-        var textIds = new HashSet<Guid>();
+        var objectIds = new HashSet<Guid>();
         long total = 0;
         long characters = 0;
         foreach (var page in pages)
         {
             if (page is null || page.Id == Guid.Empty || !pageIds.Add(page.Id) || string.IsNullOrWhiteSpace(page.Name) || page.Name.Length > 1024 ||
                 page.PixelWidth <= 0 || page.PixelHeight <= 0 || (long)page.PixelWidth * page.PixelHeight > 32_000_000 ||
-                page.Artwork.Length is < 1 or > MaxImageBytes || page.Texts.IsDefault || page.Texts.Length > 1000)
+                page.Artwork.Length is < 1 or > MaxImageBytes || page.Texts.IsDefault || page.Texts.Length > 1000 ||
+                page.Regions.IsDefault || page.Regions.Length > 1000)
                 throw new InvalidDataException("ข้อมูลหน้า ภาพ หรือรหัสหน้าไม่ถูกต้อง");
             total += page.Artwork.Length;
             if (total > MaxArtworkBytes) throw new InvalidDataException("ภาพรวมในโปรเจกต์ใหญ่เกิน 512 MB");
             foreach (var text in page.Texts)
             {
-                if (text is null || text.Id == Guid.Empty || !textIds.Add(text.Id) || text.Source is null || text.Text is null ||
+                if (text is null || text.Id == Guid.Empty || !objectIds.Add(text.Id) || text.Source is null || text.Text is null ||
                     text.Source.Length > 1_000_000 || text.Text.Length > 1_000_000 || string.IsNullOrWhiteSpace(text.FontFamily) || text.FontFamily.Length > 512 ||
                     !double.IsFinite(text.X) || !double.IsFinite(text.Y) || !double.IsFinite(text.Width) || !double.IsFinite(text.Height) ||
                     !double.IsFinite(text.FontSize) || !double.IsFinite(text.LineSpacing) || text.X < 0 || text.Y < 0 || text.Width <= 0 || text.Height <= 0 ||
@@ -123,6 +128,18 @@ public static class ProjectFile
                     text.FontSize is < 1 or > 999 || text.LineSpacing is < 50 or > 300 || !Enum.IsDefined(text.Alignment))
                     throw new InvalidDataException("ข้อมูลข้อความหรือรูปแบบตัวอักษรไม่ถูกต้อง");
                 characters += text.Source.Length + text.Text.Length + text.FontFamily.Length;
+                if (characters > MaxManifestBytes) throw new InvalidDataException("ข้อความรวมในโปรเจกต์ใหญ่เกินที่กำหนด");
+            }
+            var links = new HashSet<Guid>();
+            foreach (var region in page.Regions)
+            {
+                if (region is null || region.Id == Guid.Empty || !objectIds.Add(region.Id) || region.Source is null || region.Source.Length > 1_000_000 ||
+                    !double.IsFinite(region.X) || !double.IsFinite(region.Y) || !double.IsFinite(region.Width) || !double.IsFinite(region.Height) ||
+                    region.X < 0 || region.Y < 0 || region.Width < 1 || region.Height < 1 ||
+                    region.X + region.Width > page.PixelWidth + .001 || region.Y + region.Height > page.PixelHeight + .001 ||
+                    region.TextId is { } textId && (!links.Add(textId) || !page.Texts.Any(t => t.Id == textId && t.Source == "")))
+                    throw new InvalidDataException("ข้อมูลกรอบต้นฉบับหรือการเชื่อมข้อความไม่ถูกต้อง");
+                characters += region.Source.Length;
                 if (characters > MaxManifestBytes) throw new InvalidDataException("ข้อความรวมในโปรเจกต์ใหญ่เกินที่กำหนด");
             }
         }

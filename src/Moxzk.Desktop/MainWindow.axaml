@@ -27,7 +27,7 @@
               <Button Name="OcrButton" Classes="icon" ToolTip.Tip="รู้จำข้อความ / OCR · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="รู้จำข้อความ / OCR · ยังไม่พร้อมใช้งาน" IsEnabled="False">
                 <ui:EditorIcon Data="{StaticResource IconOcr}" />
               </Button>
-              <Button Name="TranslateButton" Classes="icon" ToolTip.Tip="แปลข้อความที่เลือก / Translate selected text" AutomationProperties.Name="แปลข้อความที่เลือก / Translate selected text" IsEnabled="False" Click="TranslateClicked">
+              <Button Name="TranslateButton" Classes="icon" ToolTip.Tip="แปลต้นฉบับที่เลือก / Translate selected source" AutomationProperties.Name="แปลต้นฉบับที่เลือก / Translate selected source" IsEnabled="False" Click="TranslateClicked">
                 <ui:EditorIcon Data="{StaticResource IconTranslate}" />
               </Button>
               <Button Name="SegmentButton" Classes="icon" ToolTip.Tip="แบ่งส่วนข้อความ / Segment · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="แบ่งส่วนข้อความ / Segment · ยังไม่พร้อมใช้งาน" IsEnabled="False">
@@ -145,10 +145,10 @@
                         <TextBlock Grid.Row="3" Grid.Column="1" Text="Ctrl+S" Classes="meta" />
                         <TextBlock Grid.Row="4" Grid.Column="0" Text="บันทึกเป็น" />
                         <TextBlock Grid.Row="4" Grid.Column="1" Text="Ctrl+Shift+S" Classes="meta" />
-                        <TextBlock Grid.Row="5" Grid.Column="0" Text="เลือก / เลื่อน / เพิ่มข้อความ" />
-                        <TextBlock Grid.Row="5" Grid.Column="1" Text="V / H / T" Classes="meta" />
-                        <TextBlock Grid.Row="6" Grid.Column="0" Text="วางข้อความด้วยคีย์บอร์ด" />
-                        <TextBlock Grid.Row="6" Grid.Column="1" Text="T → Enter" Classes="meta" />
+                        <TextBlock Grid.Row="5" Grid.Column="0" Text="เลือก / เลื่อน / ข้อความ / ต้นฉบับ" />
+                        <TextBlock Grid.Row="5" Grid.Column="1" Text="V / H / T / R" Classes="meta" />
+                        <TextBlock Grid.Row="6" Grid.Column="0" Text="เพิ่มข้อความ / ต้นฉบับด้วยคีย์บอร์ด" />
+                        <TextBlock Grid.Row="6" Grid.Column="1" Text="T / R → Enter" Classes="meta" />
                         <TextBlock Grid.Row="7" Grid.Column="0" Text="ซูมตามเมาส์" />
                         <TextBlock Grid.Row="7" Grid.Column="1" Text="Ctrl+Wheel" Classes="meta" />
                         <TextBlock Grid.Row="8" Grid.Column="0" Text="เลื่อนชั่วคราว" />
@@ -157,7 +157,7 @@
                         <TextBlock Grid.Row="9" Grid.Column="1" Text="Ctrl+0" Classes="meta" />
                         <TextBlock Grid.Row="10" Grid.Column="0" Text="เลิกทำ / ทำซ้ำ" />
                         <TextBlock Grid.Row="10" Grid.Column="1" Text="Ctrl+Z / Ctrl+Y" Classes="meta" />
-                        <TextBlock Grid.Row="11" Grid.Column="0" Text="ลบข้อความที่เลือก" />
+                        <TextBlock Grid.Row="11" Grid.Column="0" Text="ลบกรอบที่เลือก" />
                         <TextBlock Grid.Row="11" Grid.Column="1" Text="Delete" Classes="meta" />
                       </Grid>
                       <TextBlock Text="Space และ Delete ใช้แก้ตัวอักษรตามปกติเมื่ออยู่ในช่องข้อความ" TextWrapping="Wrap" Classes="meta" />
@@ -273,8 +273,8 @@
                   <ui:EditorIcon Data="{StaticResource IconRepair}" />
                 </Button>
               </StackPanel>
-              <Button Name="PageToolsButton" Grid.Column="1" Classes="icon" ToolTip.Tip="จัดการกรอบข้อความ / Page regions · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="จัดการกรอบข้อความ / Page regions · ยังไม่พร้อมใช้งาน" IsEnabled="False">
-                <ui:EditorIcon Data="{StaticResource IconMore}" />
+              <Button Name="SourceRegionTool" Grid.Column="1" Classes="icon" ToolTip.Tip="กรอบต้นฉบับ / Source region · R, ลากเพื่อสร้าง · Enter เพิ่มกลางมุมมอง" AutomationProperties.Name="กรอบต้นฉบับ / Source region · R" IsEnabled="False" Click="SourceRegionClicked">
+                <ui:EditorIcon Data="{StaticResource IconOcr}" />
               </Button>
             </Grid>
             <Grid Grid.Row="1" ColumnDefinitions="*,36">
@@ -294,12 +294,12 @@
                               <Grid ColumnDefinitions="*,8,*" RowDefinitions="Auto,Auto,Auto,Auto">
                                 <TextBlock Text="X" Classes="meta" />
                                 <TextBlock Grid.Column="2" Text="Y" Classes="meta" />
-                                <NumericUpDown Grid.Row="1" Name="PositionX" Minimum="0" ValueChanged="GeometryChanged" AutomationProperties.Name="Text X position" />
-                                <NumericUpDown Grid.Row="1" Grid.Column="2" Name="PositionY" Minimum="0" ValueChanged="GeometryChanged" AutomationProperties.Name="Text Y position" />
+                                <NumericUpDown Grid.Row="1" Name="PositionX" Minimum="0" ValueChanged="GeometryChanged" AutomationProperties.Name="Selected frame X position" />
+                                <NumericUpDown Grid.Row="1" Grid.Column="2" Name="PositionY" Minimum="0" ValueChanged="GeometryChanged" AutomationProperties.Name="Selected frame Y position" />
                                 <TextBlock Grid.Row="2" Text="W" Classes="meta" />
                                 <TextBlock Grid.Row="2" Grid.Column="2" Text="H" Classes="meta" />
-                                <NumericUpDown Grid.Row="3" Name="BoxWidth" Minimum="1" ValueChanged="GeometryChanged" AutomationProperties.Name="Text box width" />
-                                <NumericUpDown Grid.Row="3" Grid.Column="2" Name="BoxHeight" Minimum="1" ValueChanged="GeometryChanged" AutomationProperties.Name="Text box height" />
+                                <NumericUpDown Grid.Row="3" Name="BoxWidth" Minimum="1" ValueChanged="GeometryChanged" AutomationProperties.Name="Selected frame width" />
+                                <NumericUpDown Grid.Row="3" Grid.Column="2" Name="BoxHeight" Minimum="1" ValueChanged="GeometryChanged" AutomationProperties.Name="Selected frame height" />
                               </Grid>
                             </StackPanel>
                           </Flyout>
@@ -311,8 +311,8 @@
                       </Button>
                     </StackPanel>
                   </Grid>
-                  <StackPanel Name="TypographyControls" Spacing="16" IsEnabled="False">
-                    <StackPanel Spacing="8">
+                  <StackPanel Name="InspectorControls" Spacing="16">
+                    <StackPanel Name="TypographyControls" Spacing="8" IsEnabled="False">
                       <Grid ColumnDefinitions="*,6,66">
                         <ComboBox Name="FontFamilyInput" PlaceholderText="ฟอนต์" HorizontalAlignment="Stretch" SelectionChanged="FontFamilyChanged" ToolTip.Tip="ฟอนต์ / Font family" AutomationProperties.Name="Font family" />
                         <NumericUpDown Grid.Column="2" Name="FontSizeInput" Value="32" Minimum="1" Maximum="999" Increment="1" ValueChanged="TypographyChanged" ToolTip.Tip="ขนาดตัวอักษร / Font size · ↑↓" AutomationProperties.Name="Font size" />
@@ -399,18 +399,18 @@
                 </StackPanel>
               </ScrollViewer>
               <Grid Name="LayersPane" IsVisible="False" RowDefinitions="Auto,*,Auto" Margin="0,0,8,0">
-                <TextBlock Text="ชั้นข้อความ" Classes="section" Margin="6,4,0,12" />
-                <ListBox Grid.Row="1" Name="ObjectPicker" Background="Transparent" SelectionChanged="ObjectSelectionChanged" AutomationProperties.Name="Text objects on this page">
+                <TextBlock Text="ต้นฉบับและชั้นข้อความ" Classes="section" Margin="6,4,0,12" />
+                <ListBox Grid.Row="1" Name="ObjectPicker" Background="Transparent" SelectionChanged="ObjectSelectionChanged" AutomationProperties.Name="Source regions and text objects on this page">
                   <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="local:TextListEntry">
                       <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,6">
-                        <ui:EditorIcon Data="{StaticResource IconText}" />
+                        <ui:EditorIcon Data="{StaticResource IconLayers}" />
                         <TextBlock Text="{CompiledBinding Label}" />
                       </StackPanel>
                     </DataTemplate>
                   </ListBox.ItemTemplate>
                 </ListBox>
-                <TextBlock Grid.Row="1" Name="EmptyLayers" Text="ยังไม่มีข้อความบนหน้านี้" Classes="meta" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
+                <TextBlock Grid.Row="1" Name="EmptyLayers" Text="ยังไม่มีกรอบต้นฉบับหรือข้อความ" Classes="meta" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
                 <TextBlock Grid.Row="2" Text="เลือกชั้น แล้วเปิดคุณสมบัติเพื่อแก้ไข" Classes="meta" TextWrapping="Wrap" Margin="6,10" />
               </Grid>
               <Border Grid.Column="1" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1,0,0,0" Padding="3,0,0,0">
@@ -418,7 +418,7 @@
                   <Button Name="PropertiesTab" Classes="icon" ToolTip.Tip="คุณสมบัติ / Properties" AutomationProperties.Name="คุณสมบัติ / Properties" Click="PropertiesClicked">
                     <ui:EditorIcon Data="{StaticResource IconProperties}" />
                   </Button>
-                  <Button Name="LayersTab" Classes="icon" ToolTip.Tip="ชั้นข้อความ / Text layers" AutomationProperties.Name="ชั้นข้อความ / Text layers" Click="LayersClicked">
+                  <Button Name="LayersTab" Classes="icon" ToolTip.Tip="ต้นฉบับและชั้นข้อความ / Source regions and text layers" AutomationProperties.Name="ต้นฉบับและชั้นข้อความ / Source regions and text layers" Click="LayersClicked">
                     <ui:EditorIcon Data="{StaticResource IconLayers}" />
                   </Button>
                   <Button Name="SearchTab" Classes="icon" ToolTip.Tip="ค้นหาและแทนที่ / Find and replace · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="ค้นหาและแทนที่ / Find and replace · ยังไม่พร้อมใช้งาน" IsEnabled="False">

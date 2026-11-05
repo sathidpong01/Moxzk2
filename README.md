@@ -8,6 +8,8 @@ The first working editor flow imports PNG/JPEG/WebP/BMP pages, shows thumbnails,
 
 Editing runs locally in C# with document data independent of Avalonia controls. Selected source text can be translated through a direct Ollama Cloud request from C#; there is no Python bridge or localhost server. OCR, detection and cleanup remain disabled.
 
+Source regions now have their own image coordinates, separate from lettering. Draw a crop without adding placeholder text, enter its source, then translate to create linked lettering. Moving or resizing either frame leaves the other intact. This prepares the manual OCR flow; no OCR engine is connected yet.
+
 Project save/reopen and source-resolution PNG/ordered ZIP export are implemented. The document header shows unsaved changes; New, Open and Close offer Save / Discard / Cancel. A failed write keeps the existing file and unsaved work. Image import accepts files up to 64 MB and decoded pages up to 32 million pixels.
 
 **ภาษาไทย:** นำเข้าภาพ แก้ข้อความ บันทึก/เปิด `.moxzk` ส่งออก PNG/ZIP และสั่งแปลต้นฉบับของข้อความที่เลือกผ่าน Ollama Cloud ได้แล้ว เจ้าของทดสอบใส่ key จริงและได้รับคำแปลกลับมาแล้ว ส่วน OCR/ตรวจจับ/Clean ยังไม่ได้เชื่อม
@@ -15,10 +17,10 @@ Project save/reopen and source-resolution PNG/ordered ZIP export are implemented
 ## Translate selected text
 
 1. Open the translation-settings gear beside the model selector. Enter an [Ollama Cloud API key](https://ollama.com/settings/keys), load the model list using the refresh icon, choose a model/output language and save. Thai is the initial output language. Model availability and inference quota depend on the account; listing a model is not an inference test.
-2. Add/select a text object and enter its source dialogue in the inspector. Click the translation icon in the top toolbar. The command applies to that one object, including when its existing output is nonempty; it does not process every page.
+2. Draw/select a source region (**R**, then drag), or add/select a standalone text object. Enter its source dialogue in the inspector and click the translation icon in the top toolbar. A region's first successful translation creates linked lettering; later translations update that output while preserving its layout/style. The command applies to the one captured selection, including when output is nonempty.
 3. Edit the result normally. Undo/Redo restores the previous/resulting text without making another request. Source edits do not automatically launch translation.
 
-Only the selected source dialogue and translation instructions are sent to `https://ollama.com/api/chat`; page images are not uploaded. Requests do not retry automatically. Use the stop icon to cancel; empty, failed, truncated, cancelled or stale replies retain existing work. A reply targets its original document/page/object. Changes to its source/output prevent replacement, while navigation and unrelated geometry/style edits remain usable. A reply arriving during a text drag waits for release and becomes a separate history edit.
+Only the selected source dialogue and translation instructions are sent to `https://ollama.com/api/chat`; page images are not uploaded. Requests do not retry automatically. Use the stop icon to cancel; empty, failed, truncated, cancelled or stale replies retain existing work. A reply targets its original document/page/object and source-to-lettering link. Changes to its source/output or removal of that link prevent replacement, while navigation and unrelated geometry/style edits remain usable. A reply arriving during a lettering/region gesture waits for release and becomes a separate history edit.
 
 API keys are stored in the current user's Windows Credential Manager, under `Moxzk.Avalonia.OllamaCloud`, and are not shown again in the settings field. Leave that field blank to keep the key; the trash icon explicitly forgets it. Model/output-language preferences are saved in `%LOCALAPPDATA%/Moxzk/Avalonia/translation.json`. Neither preferences nor credentials are embedded in `.moxzk`. This does not import Python settings. The toolbar model selector switches among names loaded during the current session; refresh the list in settings when needed.
 
@@ -29,6 +31,7 @@ The integration is covered with controlled HTTP responses and real Windows crede
 - **Ctrl+N** creates an empty project. **Ctrl+Shift+O** opens `.moxzk`; the folder icon does the same.
 - **Ctrl+S** saves; **Ctrl+Shift+S** saves a separate copy. The first save asks for a location. Saves are manual; there is no autosave yet.
 - Each `.moxzk` is a ZIP containing a versioned JSON manifest and embedded original image bytes. Text identities, source/page text, positions, frame sizes, typography and page order survive reopening. Source image files are not needed after saving the project.
+- Saves now use format **version 2**, including independent source regions and lettering links. Existing version 1 projects open with all their content intact and no inferred crops. Their next save writes version 2; an earlier build that only supports version 1 cannot reopen that file. Use Save As to retain a version 1 copy when needed.
 - Opening validates the whole project and image dimensions before replacing current work. Unsaved changes require Save, Discard or Cancel. Cancelling or failing a save keeps the current project open. New edits made during a save remain marked unsaved.
 - The export icon opens **Current page · PNG** or **All pages · ZIP**. Output uses source pixel dimensions and the canvas text layout, without selection handles or editor controls. ZIP filenames are numbered in page order, including duplicate source filenames.
 - Exporting does not save the editable project or clear its unsaved marker. A small footer cancel control stops active file operations; failed/cancelled writes retain the previous destination.
@@ -39,6 +42,8 @@ See [project format and limits](docs/PROJECT_FORMAT.md) and [save/open/export ve
 
 - Import: image-plus icon in the left rail, add-images icon above the page list, the empty-workspace action, or **Ctrl+O**. Choose multiple page images; import adds them to the current workspace.
 - Add text: **T**, then click the page. **Enter** places it in the viewport without a mouse. Type in the right inspector.
+- Source regions: the framed-lines icon at the right of the editing tools, or **R**. Drag in either direction to create a gold frame; source entry receives focus. In this mode drag an existing region to move it, its bottom-right handle to resize it, or double-click/Enter to edit source. With no region selected, **Enter** creates one in the viewport. **Esc** cancels a draft and clears selection. **V** selects/moves lettering instead. The Layers tab lists both regions and text, including overlapping items; geometry inputs edit the selected frame.
+- Linked content: selecting either frame shows the same source. The output field/typography become available after a successful translation creates lettering. Deleting a source region retains its lettering and transfers accepted source to it; deleting linked lettering retains the source region for another translation. Both actions undo. Source frames never appear in exported artwork.
 - Select/move: **V**, then click/drag a text frame. Double-click or **Enter** edits its text. **Delete** removes the selected object when the canvas has focus.
 - Resize: drag the bottom-right corner, or open the geometry icon beside the selected object's name. The Layers tab selects overlapping text; the Properties tab returns to editing.
 - Formatting: font and size share one row. Color, alignment, bold and line-spacing controls use icons; color, line spacing and geometry open live popovers. Closing or Escape retains edits; Undo reverses them. Inspector and floating-toolbar active states stay synchronized.
@@ -67,13 +72,15 @@ The SDK prepared on this machine is `C:\Users\ZAYHIII\.dotnet\dotnet.exe`. If `d
 dotnet run --project tests/Moxzk.Smoke -c Release
 ```
 
-The smoke executable checks project round-trips, failed/cancelled writes, dirty snapshots, malformed archives and pixel-identical canvas/export layouts, then drives the actual editor through Avalonia Headless. It also covers page switching during typing, Thai/English text, history, zoom/pan, move/resize, popovers, close protection, translation response contracts, cancellation/conflicts, settings and isolated Windows credential roundtrips. Cloud responses are controlled test data and do not consume inference quota. Pass a PNG path to save frames and generated sample project/exports:
+The smoke executable checks project round-trips, v1→v2 preservation, source-region links/export exclusion, failed/cancelled writes, dirty snapshots, malformed archives and pixel-identical canvas/export layouts, then drives the actual editor through Avalonia Headless. It also covers page switching during typing, Thai/English text, history, zoom/pan, move/resize, popovers, close protection, translation response contracts, cancellation/conflicts, settings and isolated Windows credential roundtrips. Cloud responses are controlled test data and do not consume inference quota. Pass a PNG path to save frames and generated sample project/exports:
 
 ```powershell
 dotnet run --project tests/Moxzk.Smoke -c Release -- artifacts/smoke/projects-and-export.png
 ```
 
 This does not measure native input latency, mixed-DPI behavior, Windows file-picker interaction, Narrator or Thai IME composition. Current checks are documented in [projects and export verification](docs/verification/projects-and-export.md); earlier [editing](docs/verification/editor-first-slice.md) and [UI](docs/verification/ui-workspace-polish.md) records describe the preceding checkpoint.
+
+See [source-region verification](docs/verification/source-regions.md) for this checkpoint and the separate build path used while the previous executable was open.
 
 ## Working references
 
