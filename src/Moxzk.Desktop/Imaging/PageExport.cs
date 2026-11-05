@@ -1,0 +1,75 @@
+using System.Collections.Immutable;
+using System.IO.Compression;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using Moxzk.Desktop.Editing;
+using Moxzk.Desktop.Persistence;
+
+namespace Moxzk.Desktop.Imaging;
+
+public static class PageExport
+{
+    private sealed class ExportSurface(PageDocument page, Bitmap artwork) : Control, IDisposable
+    {
+        private readonly Dictionary<Guid, Avalonia.Media.TextFormatting.TextLayout> _layouts =
+            page.Texts.ToDictionary(t => t.Id, PageDrawing.CreateTextLayout);
+        public override void Render(DrawingContext context) => PageDrawing.Draw(context, page, artwork, t => _layouts[t.Id]);
+        public void Dispose() { foreach (var layout in _layouts.Values) layout.Dispose(); }
+    }
+
+    public static RenderTargetBitmap Render(PageDocument page, Bitmap artwork)
+    {
+        Dispatcher.UIThread.VerifyAccess();
+        using var surface = new ExportSurface(page, artwork) { Width = page.PixelWidth, Height = page.PixelHeight };
+        surface.Measure(new Size(page.PixelWidth, page.PixelHeight));
+        surface.Arrange(new Rect(0, 0, page.PixelWidth, page.PixelHeight));
+        var result = new RenderTargetBitmap(new PixelSize(page.PixelWidth, page.PixelHeight), new Vector(96, 96));
+        try { result.Render(surface); return result; }
+        catch { result.Dispose(); throw; }
+    }
+
+    public static async Task PngAsync(string path, PageDocument page, Bitmap artwork, CancellationToken cancellationToken = default)
+    {
+        CheckExtension(path, ".png");
+        cancellationToken.ThrowIfCancellationRequested();
+        using var bitmap = await Dispatcher.UIThread.InvokeAsync(() => Render(page, artwork));
+        await Task.Run(() => AtomicFile.WriteAsync(path, (stream, token) =>
+        {
+            token.ThrowIfCancellationRequested();
+            bitmap.Save(stream, PngBitmapEncoderOptions.Default);
+            return Task.CompletedTask;
+        }, cancellationToken), cancellationToken).ConfigureAwait(false);
+    }
+
+    public static Task ZipAsync(string path, ImmutableArray<PageDocument> pages, IReadOnlyDictionary<Guid, Bitmap> artwork,
+        CancellationToken cancellationToken = default)
+    {
+        CheckExtension(path, ".zip");
+        return Task.Run(() => AtomicFile.WriteAsync(path, async (stream, token) =>
+        {
+            using var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true);
+            for (var i = 0; i < pages.Length; i++)
+            {
+                token.ThrowIfCancellationRequested();
+                var page = pages[i];
+                using var bitmap = await Dispatcher.UIThread.InvokeAsync(() => Render(page, artwork[page.Id]));
+                var name = Path.GetFileNameWithoutExtension(page.Name);
+                var invalid = Path.GetInvalidFileNameChars();
+                name = string.Concat(name.Where(c => !invalid.Contains(c) && c is not '/' and not '\\')).Trim(' ', '.');
+                if (name.Length > 80) name = name[..(char.IsHighSurrogate(name[79]) ? 79 : 80)];
+                using var entry = archive.CreateEntry($"{i + 1:D4}-{(name.Length == 0 ? "page" : name)}.png", CompressionLevel.NoCompression).Open();
+                token.ThrowIfCancellationRequested();
+                bitmap.Save(entry, PngBitmapEncoderOptions.Default);
+            }
+        }, cancellationToken), cancellationToken);
+    }
+
+    private static void CheckExtension(string path, string extension)
+    {
+        if (!Path.GetExtension(path).Equals(extension, StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException($"ไฟล์ส่งออกต้องใช้นามสกุล {extension}", nameof(path));
+    }
+}

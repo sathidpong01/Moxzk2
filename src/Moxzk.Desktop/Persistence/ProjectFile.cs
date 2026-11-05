@@ -1,0 +1,130 @@
+using System.Collections.Immutable;
+using System.IO.Compression;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Moxzk.Desktop.Editing;
+
+namespace Moxzk.Desktop.Persistence;
+
+public static class ProjectFile
+{
+    private sealed record StoredPage(Guid Id, string Name, int PixelWidth, int PixelHeight, ImmutableArray<TextObject> Texts);
+    private sealed record Manifest(string Format, int Version, ImmutableArray<StoredPage> Pages);
+    private const int MaxManifestBytes = 16 * 1024 * 1024;
+    private const int MaxImageBytes = 64 * 1024 * 1024;
+    private const long MaxArtworkBytes = 512L * 1024 * 1024;
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        RespectNullableAnnotations = true,
+        RespectRequiredConstructorParameters = true,
+        MaxDepth = 32
+    };
+
+    public static Task SaveAsync(string path, ImmutableArray<PageDocument> pages, CancellationToken cancellationToken = default)
+    {
+        if (!Path.GetExtension(path).Equals(".moxzk", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("โปรเจกต์ต้องใช้นามสกุล .moxzk", nameof(path));
+        return Task.Run(async () =>
+        {
+            Validate(pages);
+            var manifest = new Manifest("moxzk", 1, pages.Select(p => new StoredPage(p.Id, p.Name, p.PixelWidth, p.PixelHeight, p.Texts)).ToImmutableArray());
+            var json = JsonSerializer.SerializeToUtf8Bytes(manifest, JsonOptions);
+            if (json.Length > MaxManifestBytes) throw new InvalidDataException("ข้อมูลข้อความในโปรเจกต์ใหญ่เกิน 16 MB");
+            await AtomicFile.WriteAsync(path, async (stream, token) =>
+            {
+                using var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true);
+                await using (var entry = archive.CreateEntry("project.json", CompressionLevel.Optimal).Open())
+                    await entry.WriteAsync(json, token).ConfigureAwait(false);
+                foreach (var page in pages)
+                {
+                    token.ThrowIfCancellationRequested();
+                    await using var entry = archive.CreateEntry(ArtworkName(page.Id), CompressionLevel.NoCompression).Open();
+                    await entry.WriteAsync(page.Artwork, token).ConfigureAwait(false);
+                }
+            }, cancellationToken).ConfigureAwait(false);
+        }, cancellationToken);
+    }
+
+    public static Task<ImmutableArray<PageDocument>> LoadAsync(string path, CancellationToken cancellationToken = default) => Task.Run(async () =>
+    {
+        await using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous);
+        using var archive = new ZipArchive(input, ZipArchiveMode.Read);
+        if (archive.Entries.Count is < 1 or > 1001 || archive.Entries.Select(e => e.FullName).Distinct(StringComparer.Ordinal).Count() != archive.Entries.Count)
+            throw new InvalidDataException("จำนวนไฟล์ในโปรเจกต์ไม่ถูกต้องหรือมีชื่อซ้ำ");
+        var manifestEntry = archive.GetEntry("project.json") ?? throw new InvalidDataException("ไม่พบ project.json");
+        var json = await ReadEntryAsync(manifestEntry, MaxManifestBytes, cancellationToken).ConfigureAwait(false);
+        Manifest manifest;
+        try { manifest = JsonSerializer.Deserialize<Manifest>(json, JsonOptions) ?? throw new JsonException("Empty manifest"); }
+        catch (JsonException ex) { throw new InvalidDataException("ข้อมูลโปรเจกต์ไม่ถูกต้อง", ex); }
+        if (manifest.Format != "moxzk" || manifest.Version != 1)
+            throw new InvalidDataException("ไม่รองรับรูปแบบหรือเวอร์ชันโปรเจกต์นี้");
+        if (manifest.Pages.IsDefault || manifest.Pages.Length > 1000 || archive.Entries.Count != manifest.Pages.Length + 1)
+            throw new InvalidDataException("รายการหน้าไม่ตรงกับไฟล์ภาพในโปรเจกต์");
+        var result = ImmutableArray.CreateBuilder<PageDocument>(manifest.Pages.Length);
+        long total = 0;
+        foreach (var page in manifest.Pages)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (page is null) throw new InvalidDataException("ข้อมูลหน้าว่าง");
+            var entry = archive.GetEntry(ArtworkName(page.Id)) ?? throw new InvalidDataException($"ไม่พบภาพของหน้า {page.Name}");
+            total += entry.Length;
+            if (total > MaxArtworkBytes) throw new InvalidDataException("ภาพรวมในโปรเจกต์ใหญ่เกิน 512 MB");
+            var artwork = await ReadEntryAsync(entry, MaxImageBytes, cancellationToken).ConfigureAwait(false);
+            result.Add(new(page.Id, page.Name, artwork, page.PixelWidth, page.PixelHeight, page.Texts));
+        }
+        var pages = result.MoveToImmutable();
+        Validate(pages);
+        return pages;
+    }, cancellationToken);
+
+    private static string ArtworkName(Guid id) => $"artwork/{id:N}.image";
+
+    private static async Task<byte[]> ReadEntryAsync(ZipArchiveEntry entry, int maximum, CancellationToken cancellationToken)
+    {
+        if (entry.Length < 1 || entry.Length > maximum) throw new InvalidDataException($"ขนาดไฟล์ไม่ถูกต้อง: {entry.FullName}");
+        await using var stream = entry.Open();
+        using var bytes = new MemoryStream();
+        var buffer = new byte[81920];
+        int count;
+        while ((count = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+        {
+            if (bytes.Length + count > maximum || bytes.Length + count > entry.Length)
+                throw new InvalidDataException($"ไฟล์ในโปรเจกต์ใหญ่เกินที่กำหนด: {entry.FullName}");
+            bytes.Write(buffer, 0, count);
+        }
+        if (bytes.Length != entry.Length) throw new InvalidDataException($"ไฟล์ในโปรเจกต์ไม่ครบ: {entry.FullName}");
+        return bytes.ToArray();
+    }
+
+    private static void Validate(ImmutableArray<PageDocument> pages)
+    {
+        if (pages.IsDefault || pages.Length > 1000) throw new InvalidDataException("โปรเจกต์รองรับไม่เกิน 1,000 หน้า");
+        var pageIds = new HashSet<Guid>();
+        var textIds = new HashSet<Guid>();
+        long total = 0;
+        long characters = 0;
+        foreach (var page in pages)
+        {
+            if (page is null || page.Id == Guid.Empty || !pageIds.Add(page.Id) || string.IsNullOrWhiteSpace(page.Name) || page.Name.Length > 1024 ||
+                page.PixelWidth <= 0 || page.PixelHeight <= 0 || (long)page.PixelWidth * page.PixelHeight > 32_000_000 ||
+                page.Artwork.Length is < 1 or > MaxImageBytes || page.Texts.IsDefault || page.Texts.Length > 1000)
+                throw new InvalidDataException("ข้อมูลหน้า ภาพ หรือรหัสหน้าไม่ถูกต้อง");
+            total += page.Artwork.Length;
+            if (total > MaxArtworkBytes) throw new InvalidDataException("ภาพรวมในโปรเจกต์ใหญ่เกิน 512 MB");
+            foreach (var text in page.Texts)
+            {
+                if (text is null || text.Id == Guid.Empty || !textIds.Add(text.Id) || text.Source is null || text.Text is null ||
+                    text.Source.Length > 1_000_000 || text.Text.Length > 1_000_000 || string.IsNullOrWhiteSpace(text.FontFamily) || text.FontFamily.Length > 512 ||
+                    !double.IsFinite(text.X) || !double.IsFinite(text.Y) || !double.IsFinite(text.Width) || !double.IsFinite(text.Height) ||
+                    !double.IsFinite(text.FontSize) || !double.IsFinite(text.LineSpacing) || text.X < 0 || text.Y < 0 || text.Width <= 0 || text.Height <= 0 ||
+                    text.X + text.Width > page.PixelWidth + .001 || text.Y + text.Height > page.PixelHeight + .001 ||
+                    text.FontSize is < 1 or > 999 || text.LineSpacing is < 50 or > 300 || !Enum.IsDefined(text.Alignment))
+                    throw new InvalidDataException("ข้อมูลข้อความหรือรูปแบบตัวอักษรไม่ถูกต้อง");
+                characters += text.Source.Length + text.Text.Length + text.FontFamily.Length;
+                if (characters > MaxManifestBytes) throw new InvalidDataException("ข้อความรวมในโปรเจกต์ใหญ่เกินที่กำหนด");
+            }
+        }
+    }
+}

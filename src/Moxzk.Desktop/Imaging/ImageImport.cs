@@ -23,20 +23,27 @@ public static class ImageImport
             bytes.Write(buffer, 0, read);
         }
         var data = bytes.ToArray();
-        return await Task.Run(() =>
+        return await Task.Run(() => Decode(data, name, null)).ConfigureAwait(false);
+    }
+
+    public static Task<ImportedPage> DecodeAsync(PageDocument page, CancellationToken cancellationToken = default) =>
+        Task.Run(() => Decode(page.Artwork.ToArray(), page.Name, page), cancellationToken);
+
+    private static ImportedPage Decode(byte[] data, string name, PageDocument? stored)
+    {
+        using var stream = new MemoryStream(data, writable: false);
+        var image = new Bitmap(stream);
+        try
         {
-            using var stream = new MemoryStream(data, writable: false);
-            var image = new Bitmap(stream);
-            try
-            {
-                if ((long)image.PixelSize.Width * image.PixelSize.Height > 32_000_000)
-                    throw new InvalidDataException("ภาพมีความละเอียดเกิน 32 ล้านพิกเซล");
-                stream.Position = 0;
-                var thumbnail = Bitmap.DecodeToWidth(stream, 120);
-                var page = new PageDocument(Guid.NewGuid(), name, data, image.PixelSize.Width, image.PixelSize.Height, []);
-                return new ImportedPage(page, image, thumbnail);
-            }
-            catch { image.Dispose(); throw; }
-        }).ConfigureAwait(false);
+            if ((long)image.PixelSize.Width * image.PixelSize.Height > 32_000_000)
+                throw new InvalidDataException("ภาพมีความละเอียดเกิน 32 ล้านพิกเซล");
+            if (stored is not null && (image.PixelSize.Width != stored.PixelWidth || image.PixelSize.Height != stored.PixelHeight))
+                throw new InvalidDataException($"ขนาดภาพไม่ตรงกับข้อมูลของหน้า {name}");
+            stream.Position = 0;
+            var thumbnail = Bitmap.DecodeToWidth(stream, 120);
+            var page = stored ?? new PageDocument(Guid.NewGuid(), name, data, image.PixelSize.Width, image.PixelSize.Height, []);
+            return new ImportedPage(page, image, thumbnail);
+        }
+        catch { image.Dispose(); throw; }
     }
 }

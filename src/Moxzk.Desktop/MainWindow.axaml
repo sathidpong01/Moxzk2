@@ -13,12 +13,12 @@
         </StackPanel>
         <TextBlock Grid.Column="2" Name="DocumentIdentity" Text="โปรเจกต์ใหม่" HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="400" />
         <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-          <ui:EditorIcon Data="{StaticResource IconWarning}" Width="14" Height="14" Foreground="{DynamicResource WarningBrush}" />
-          <TextBlock Text="งานชั่วคราว" Classes="meta" Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Center" />
+          <ui:EditorIcon Name="WorkStateIcon" Data="{StaticResource IconWarning}" Width="14" Height="14" Foreground="{DynamicResource WarningBrush}" />
+          <TextBlock Name="HeaderSaveState" Text="โปรเจกต์ใหม่" Classes="meta" VerticalAlignment="Center" />
         </StackPanel>
       </Grid>
       <Border Grid.Row="1" Classes="panel" Padding="8,6" Margin="0,0,0,8">
-        <Grid RowDefinitions="Auto,Auto">
+        <Grid RowDefinitions="Auto,2">
           <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto">
             <StackPanel Name="PipelineToolbar" Orientation="Horizontal" Spacing="3" IsEnabled="False" AutomationProperties.Name="Processing tools, not connected yet">
               <Button Name="DetectButton" Classes="icon" ToolTip.Tip="ตรวจจับข้อความ / Detect · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="ตรวจจับข้อความ / Detect · ยังไม่พร้อมใช้งาน" IsEnabled="False">
@@ -75,7 +75,7 @@
               </Button>
             </StackPanel>
           </Grid>
-          <ProgressBar Grid.Row="1" Name="ImportProgress" IsIndeterminate="True" IsVisible="False" Height="2" Margin="4,6,4,0" AutomationProperties.Name="Importing images" />
+          <ProgressBar Grid.Row="1" Name="ImportProgress" IsIndeterminate="True" IsVisible="False" Height="2" Margin="4,0,4,0" AutomationProperties.Name="File operation progress" />
         </Grid>
       </Border>
       <Border Grid.Row="2" Name="ImportReport" IsVisible="False" Background="#30271E" BorderBrush="#665037" BorderThickness="1" CornerRadius="7" Padding="10" Margin="0,0,0,8">
@@ -101,17 +101,29 @@
         <Border Classes="panel" Margin="0,0,6,0">
           <Grid RowDefinitions="Auto,*,Auto" Margin="2,6">
             <StackPanel Spacing="5">
-              <Button Name="NewProjectButton" Classes="icon" ToolTip.Tip="โปรเจกต์ใหม่ / New project · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="โปรเจกต์ใหม่ / New project · ยังไม่พร้อมใช้งาน" IsEnabled="False">
+              <Button Name="NewProjectButton" Classes="icon" ToolTip.Tip="โปรเจกต์ใหม่ / New project · Ctrl+N" AutomationProperties.Name="โปรเจกต์ใหม่ / New project" Click="NewProjectClicked">
                 <ui:EditorIcon Data="{StaticResource IconNew}" />
               </Button>
-              <Button Name="ImportButton" Classes="icon" ToolTip.Tip="นำเข้าภาพ / Import images · Ctrl+O" AutomationProperties.Name="นำเข้าภาพ / Import images · Ctrl+O" Click="ImportClicked">
+              <Button Name="OpenProjectButton" Classes="icon" ToolTip.Tip="เปิดโปรเจกต์ / Open project · Ctrl+Shift+O" AutomationProperties.Name="เปิดโปรเจกต์ / Open project" Click="OpenProjectClicked">
                 <ui:EditorIcon Data="{StaticResource IconOpen}" />
               </Button>
+              <Button Name="ImportButton" Classes="icon" ToolTip.Tip="นำเข้าภาพ / Import images · Ctrl+O" AutomationProperties.Name="นำเข้าภาพ / Import images · Ctrl+O" Click="ImportClicked">
+                <ui:EditorIcon Data="{StaticResource IconImport}" />
+              </Button>
               <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="4,5" />
-              <Button Name="SaveButton" Classes="icon" ToolTip.Tip="บันทึกโปรเจกต์ / Save project · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="บันทึกโปรเจกต์ / Save project · ยังไม่พร้อมใช้งาน" IsEnabled="False">
+              <Button Name="SaveButton" Classes="icon" ToolTip.Tip="บันทึกโปรเจกต์ / Save project · Ctrl+S" AutomationProperties.Name="บันทึกโปรเจกต์ / Save project" Click="SaveProjectClicked">
                 <ui:EditorIcon Data="{StaticResource IconSave}" />
               </Button>
-              <Button Name="ExportButton" Classes="icon" ToolTip.Tip="ส่งออกภาพ / Export pages · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="ส่งออกภาพ / Export pages · ยังไม่พร้อมใช้งาน" IsEnabled="False">
+              <Button Name="SaveAsButton" Classes="icon" ToolTip.Tip="บันทึกเป็น / Save as · Ctrl+Shift+S" AutomationProperties.Name="บันทึกเป็น / Save as" Click="SaveAsClicked">
+                <ui:EditorIcon Data="{StaticResource IconSaveAs}" />
+              </Button>
+              <Button Name="ExportButton" Classes="icon" ToolTip.Tip="ส่งออกภาพ / Export pages" AutomationProperties.Name="ส่งออกภาพ / Export pages">
+                <Button.Flyout>
+                  <MenuFlyout>
+                    <MenuItem Header="หน้านี้ · PNG" Click="ExportCurrentClicked" />
+                    <MenuItem Header="ทุกหน้า · ZIP" Click="ExportAllClicked" />
+                  </MenuFlyout>
+                </Button.Flyout>
                 <ui:EditorIcon Data="{StaticResource IconExport}" />
               </Button>
             </StackPanel>
@@ -121,23 +133,31 @@
                   <Flyout Placement="Right">
                     <StackPanel Spacing="12" Width="270">
                       <TextBlock Text="คีย์ลัด" FontWeight="SemiBold" FontSize="15" />
-                      <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
-                        <TextBlock Text="นำเข้าภาพ" />
-                        <TextBlock Grid.Column="1" Text="Ctrl+O" Classes="meta" />
-                        <TextBlock Grid.Row="1" Text="เลือก / เลื่อน / เพิ่มข้อความ" />
-                        <TextBlock Grid.Row="1" Grid.Column="1" Text="V / H / T" Classes="meta" />
-                        <TextBlock Grid.Row="2" Text="วางข้อความด้วยคีย์บอร์ด" />
-                        <TextBlock Grid.Row="2" Grid.Column="1" Text="T → Enter" Classes="meta" />
-                        <TextBlock Grid.Row="3" Text="ซูมตามเมาส์" />
-                        <TextBlock Grid.Row="3" Grid.Column="1" Text="Ctrl+Wheel" Classes="meta" />
-                        <TextBlock Grid.Row="4" Text="เลื่อนชั่วคราว" />
-                        <TextBlock Grid.Row="4" Grid.Column="1" Text="Space+Drag" Classes="meta" />
-                        <TextBlock Grid.Row="5" Text="พอดีหน้า" />
-                        <TextBlock Grid.Row="5" Grid.Column="1" Text="Ctrl+0" Classes="meta" />
-                        <TextBlock Grid.Row="6" Text="เลิกทำ / ทำซ้ำ" />
-                        <TextBlock Grid.Row="6" Grid.Column="1" Text="Ctrl+Z / Ctrl+Y" Classes="meta" />
-                        <TextBlock Grid.Row="7" Text="ลบข้อความที่เลือก" />
-                        <TextBlock Grid.Row="7" Grid.Column="1" Text="Delete" Classes="meta" />
+                      <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="โปรเจกต์ใหม่" />
+                        <TextBlock Grid.Row="0" Grid.Column="1" Text="Ctrl+N" Classes="meta" />
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="เปิดโปรเจกต์" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="Ctrl+Shift+O" Classes="meta" />
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="นำเข้าภาพ" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Text="Ctrl+O" Classes="meta" />
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="บันทึก" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" Text="Ctrl+S" Classes="meta" />
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="บันทึกเป็น" />
+                        <TextBlock Grid.Row="4" Grid.Column="1" Text="Ctrl+Shift+S" Classes="meta" />
+                        <TextBlock Grid.Row="5" Grid.Column="0" Text="เลือก / เลื่อน / เพิ่มข้อความ" />
+                        <TextBlock Grid.Row="5" Grid.Column="1" Text="V / H / T" Classes="meta" />
+                        <TextBlock Grid.Row="6" Grid.Column="0" Text="วางข้อความด้วยคีย์บอร์ด" />
+                        <TextBlock Grid.Row="6" Grid.Column="1" Text="T → Enter" Classes="meta" />
+                        <TextBlock Grid.Row="7" Grid.Column="0" Text="ซูมตามเมาส์" />
+                        <TextBlock Grid.Row="7" Grid.Column="1" Text="Ctrl+Wheel" Classes="meta" />
+                        <TextBlock Grid.Row="8" Grid.Column="0" Text="เลื่อนชั่วคราว" />
+                        <TextBlock Grid.Row="8" Grid.Column="1" Text="Space+Drag" Classes="meta" />
+                        <TextBlock Grid.Row="9" Grid.Column="0" Text="พอดีหน้า" />
+                        <TextBlock Grid.Row="9" Grid.Column="1" Text="Ctrl+0" Classes="meta" />
+                        <TextBlock Grid.Row="10" Grid.Column="0" Text="เลิกทำ / ทำซ้ำ" />
+                        <TextBlock Grid.Row="10" Grid.Column="1" Text="Ctrl+Z / Ctrl+Y" Classes="meta" />
+                        <TextBlock Grid.Row="11" Grid.Column="0" Text="ลบข้อความที่เลือก" />
+                        <TextBlock Grid.Row="11" Grid.Column="1" Text="Delete" Classes="meta" />
                       </Grid>
                       <TextBlock Text="Space และ Delete ใช้แก้ตัวอักษรตามปกติเมื่ออยู่ในช่องข้อความ" TextWrapping="Wrap" Classes="meta" />
                     </StackPanel>
@@ -417,22 +437,28 @@
           </Grid>
         </Border>
       </Grid>
-      <Grid Grid.Row="4" ColumnDefinitions="*,Auto" Margin="6,8,6,0">
+      <Grid Grid.Row="4" ColumnDefinitions="*,Auto" Margin="6,8,6,0" Height="28">
         <TextBlock Name="StatusText" Text="พร้อมนำเข้าภาพ" Classes="meta" TextTrimming="CharacterEllipsis" />
-        <TextBlock Grid.Column="1" Text="ยังบันทึกไม่ได้ · งานอยู่ในหน่วยความจำ" FontSize="11" Foreground="{DynamicResource WarningBrush}" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+          <TextBlock Name="FileSaveState" Text="พร้อมเริ่มงาน" FontSize="11" VerticalAlignment="Center" MaxWidth="320" TextTrimming="CharacterEllipsis" />
+          <Button Name="CancelFileButton" Classes="icon" Width="24" Height="24" Padding="3" IsVisible="False" Click="CancelFileOperationClicked" ToolTip.Tip="ยกเลิกการอ่าน/เขียนไฟล์ / Cancel file operation" AutomationProperties.Name="ยกเลิกการอ่าน/เขียนไฟล์">
+            <ui:EditorIcon Data="{StaticResource IconClose}" />
+          </Button>
+        </StackPanel>
       </Grid>
     </Grid>
     <Border Name="ClosePrompt" IsVisible="False" KeyboardNavigation.TabNavigation="Cycle" Background="#B8000000">
-      <Border Classes="panel" Padding="24" Width="440" HorizontalAlignment="Center" VerticalAlignment="Center">
+      <Border Classes="panel" Padding="24" Width="480" HorizontalAlignment="Center" VerticalAlignment="Center">
         <StackPanel Spacing="18">
           <Grid ColumnDefinitions="Auto,*">
             <ui:EditorIcon Data="{StaticResource IconWarning}" Foreground="{DynamicResource WarningBrush}" Width="24" Height="24" Margin="0,2,12,0" />
-            <TextBlock Grid.Column="1" Text="ปิดแล้วงานรอบนี้จะหาย" FontSize="20" />
+            <TextBlock Grid.Column="1" Name="ClosePromptTitle" Text="บันทึกการแก้ไขก่อนดำเนินการต่อ?" FontSize="19" TextWrapping="Wrap" />
           </Grid>
-          <TextBlock Text="ตอนนี้ยังบันทึกโปรเจกต์ไม่ได้ ข้อความที่ทำไว้ในแอปจะไม่ถูกเก็บเมื่อปิด ภาพต้นฉบับของคุณยังอยู่เหมือนเดิม" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" />
+          <TextBlock Name="ClosePromptMessage" Text="มีการแก้ไขที่ยังไม่ได้บันทึก" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" />
           <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-            <Button Name="DiscardButton" Classes="danger" Content="ทิ้งงานแล้วปิด" Click="DiscardClicked" />
-            <Button Name="KeepEditingButton" Classes="primary" Content="แก้ไขต่อ" Click="KeepEditingClicked" />
+            <Button Name="KeepEditingButton" Content="ยกเลิก" Click="KeepEditingClicked" />
+            <Button Name="DiscardButton" Classes="danger" Content="ไม่บันทึก" Click="DiscardClicked" />
+            <Button Name="SaveBeforeContinueButton" Classes="primary" Content="บันทึก" Click="SaveBeforeContinueClicked" />
           </StackPanel>
         </StackPanel>
       </Border>

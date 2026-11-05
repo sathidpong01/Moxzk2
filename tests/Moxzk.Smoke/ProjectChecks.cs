@@ -1,0 +1,310 @@
+using System.Collections.Immutable;
+using System.Diagnostics;
+using System.IO.Compression;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json.Nodes;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using Moxzk.Desktop;
+using Moxzk.Desktop.Controls;
+using Moxzk.Desktop.Editing;
+using Moxzk.Desktop.Imaging;
+using Moxzk.Desktop.Persistence;
+
+namespace Moxzk.Smoke;
+
+internal static class UiPump
+{
+    public static void Wait(Task task)
+    {
+        var timer = Stopwatch.StartNew();
+        while (!task.IsCompleted)
+        {
+            Dispatcher.UIThread.RunJobs();
+            if (timer.Elapsed > TimeSpan.FromSeconds(30)) throw new TimeoutException("Async UI check exceeded 30 seconds.");
+            Thread.Sleep(1);
+        }
+        task.GetAwaiter().GetResult();
+        Dispatcher.UIThread.RunJobs();
+    }
+    public static T Wait<T>(Task<T> task) { Wait((Task)task); return task.GetAwaiter().GetResult(); }
+    public static void Until(Func<bool> condition)
+    {
+        var timer = Stopwatch.StartNew();
+        while (!condition())
+        {
+            Dispatcher.UIThread.RunJobs();
+            if (timer.Elapsed > TimeSpan.FromSeconds(30)) throw new TimeoutException("UI state did not arrive.");
+            Thread.Sleep(1);
+        }
+    }
+}
+
+internal static class ProjectChecks
+{
+    private static void Check(bool condition, string message)
+    {
+        if (!condition) throw new InvalidOperationException(message);
+    }
+    private static void Reject<T>(Action action) where T : Exception
+    {
+        try { action(); }
+        catch (T) { return; }
+        throw new InvalidOperationException($"Expected {typeof(T).Name}.");
+    }
+    private static void RejectWrite(Action action)
+    {
+        try { action(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return; }
+        throw new InvalidOperationException("Expected the destination lock to reject replacement.");
+    }
+
+    public static void Run(ImportedPage first, ImportedPage second, string? artifacts = null)
+    {
+        var tempParent = Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar);
+        var directory = Path.Combine(tempParent, "moxzk-project-checks-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var originalArtwork = first.Document.Artwork.ToArray();
+            var a = first.Document with { Name = "ภาพซ้ำ.png", Texts = [new TextObject(Guid.NewGuid(), 140.5, 180, 260, 160,
+                "ต้นฉบับ น้ำ กิ๊ง", "สวัสดีครับ\nHello", "Segoe UI", 36.25, 135, true, ParagraphAlignment.Center, 0xFF27465A)] };
+            var b = second.Document with { Name = "ภาพซ้ำ.png", Texts = [new TextObject(Guid.NewGuid(), 20, 30, 180, 130,
+                "source", "หน้าแรก", "Moxzk Missing Test Font", 28, 115, false, ParagraphAlignment.Right)] };
+            ImmutableArray<PageDocument> pages = [b, a];
+            var file = Path.Combine(directory, "งานทดสอบ.moxzk");
+            UiPump.Wait(ProjectFile.SaveAsync(file, pages));
+            var savedBytes = File.ReadAllBytes(file);
+            var emptyFile = Path.Combine(directory, "empty.moxzk");
+            UiPump.Wait(ProjectFile.SaveAsync(emptyFile, []));
+            Check(UiPump.Wait(ProjectFile.LoadAsync(emptyFile)).IsEmpty, "Empty project did not round-trip.");
+            var loaded = UiPump.Wait(ProjectFile.LoadAsync(file));
+            Check(loaded.Length == 2 && loaded[0].Id == b.Id && loaded[1].Id == a.Id, "Page identity/order did not round-trip.");
+            for (var i = 0; i < pages.Length; i++)
+                Check(loaded[i].Texts.SequenceEqual(pages[i].Texts) && loaded[i].Artwork.Span.SequenceEqual(pages[i].Artwork.Span) &&
+                    loaded[i].Name == pages[i].Name && loaded[i].PixelWidth == pages[i].PixelWidth && loaded[i].PixelHeight == pages[i].PixelHeight,
+                    "Project round-trip lost artwork, text, geometry, style or filename.");
+            using (var decoded = UiPump.Wait(ImageImport.DecodeAsync(loaded[0])))
+                Check(decoded.Document.Id == b.Id && decoded.Document.Texts.SequenceEqual(b.Texts), "Decode replaced stored identities or text.");
+
+            var model = new EditorDocument();
+            model.LoadProject(loaded);
+            Check(!model.IsDirty && !model.CanUndo, "Opening a project should establish a clean history baseline.");
+            model.SelectText(b.Texts[0].Id);
+            var snapshot = model.CaptureSnapshot();
+            model.UpdateText(model.SelectedText! with { Text = "newer manual edit" });
+            model.MarkSaved(snapshot);
+            Check(model.IsDirty, "Completing an older save cleared a newer edit.");
+            model.Undo();
+            Check(!model.IsDirty, "Undo to the saved content should become clean.");
+            model.LoadProject([]);
+            Check(!model.MarkSaved(snapshot) && !model.IsDirty, "An old document's save published into a replacement document.");
+
+            using (var locked = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None))
+                RejectWrite(() => UiPump.Wait(ProjectFile.SaveAsync(file, pages)));
+            Check(savedBytes.SequenceEqual(File.ReadAllBytes(file)), "A failed overwrite damaged the previous project.");
+            Check(Directory.GetFiles(directory, "*.tmp").Length == 0, "A failed save left a temporary file.");
+            using (var cancelled = new CancellationTokenSource())
+            {
+                cancelled.Cancel();
+                Reject<OperationCanceledException>(() => UiPump.Wait(ProjectFile.SaveAsync(file, pages, cancelled.Token)));
+            }
+            Check(savedBytes.SequenceEqual(File.ReadAllBytes(file)), "Cancelled save changed the old file.");
+            Reject<ArgumentException>(() => UiPump.Wait(ProjectFile.SaveAsync(Path.Combine(directory, "original.png"), pages)));
+            var future = Variant(file, directory, "future", root => root["version"] = 999);
+            Reject<InvalidDataException>(() => UiPump.Wait(ProjectFile.LoadAsync(future)));
+            var invalid = Variant(file, directory, "invalid", root => root["pages"]![0]!["texts"]![0]!["width"] = -1);
+            Reject<InvalidDataException>(() => UiPump.Wait(ProjectFile.LoadAsync(invalid)));
+            var duplicate = Variant(file, directory, "duplicate", _ => { }, duplicate: true);
+            Reject<InvalidDataException>(() => UiPump.Wait(ProjectFile.LoadAsync(duplicate)));
+            var missing = Variant(file, directory, "missing", _ => { }, omitArtwork: true);
+            Reject<InvalidDataException>(() => UiPump.Wait(ProjectFile.LoadAsync(missing)));
+            var huge = Path.Combine(directory, "oversized.moxzk");
+            using (var archive = ZipFile.Open(huge, ZipArchiveMode.Create))
+            using (var entry = archive.CreateEntry("project.json").Open())
+            {
+                var block = new byte[1024 * 1024];
+                for (var i = 0; i < 17; i++) entry.Write(block);
+            }
+            Reject<InvalidDataException>(() => UiPump.Wait(ProjectFile.LoadAsync(huge)));
+
+            var png = Path.Combine(directory, "page.png");
+            UiPump.Wait(PageExport.PngAsync(png, a, first.Image));
+            using (var exported = new Bitmap(png))
+            using (var expected = PageExport.Render(a, first.Image))
+                Check(exported.PixelSize == new PixelSize(a.PixelWidth, a.PixelHeight) && Pixels(exported).SequenceEqual(Pixels(expected)),
+                    "PNG encoding lost source-size page pixels.");
+            CheckCanvasParity(a, first.Image);
+            var zip = Path.Combine(directory, "pages.zip");
+            UiPump.Wait(PageExport.ZipAsync(zip, pages, new Dictionary<Guid, Bitmap> { [a.Id] = first.Image, [b.Id] = second.Image }));
+            using (var archive = ZipFile.OpenRead(zip))
+            {
+                Check(archive.Entries.Select(e => e.Name).SequenceEqual(new[] { "0001-ภาพซ้ำ.png", "0002-ภาพซ้ำ.png" }),
+                    "ZIP order, safe unique names or Thai filenames were lost.");
+                using var stream = archive.Entries[0].Open();
+                using var bytes = new MemoryStream();
+                stream.CopyTo(bytes);
+                bytes.Position = 0;
+                using var exported = new Bitmap(bytes);
+                using var expected = PageExport.Render(b, second.Image);
+                Check(Pixels(exported).SequenceEqual(Pixels(expected)), "ZIP page rendered the wrong snapshot/order.");
+            }
+            Check(first.Document.Artwork.Span.SequenceEqual(originalArtwork), "Export changed source artwork.");
+            CheckWindowFlow(file, loaded, Variant(file, directory, "dimensions", root => root["pages"]![1]!["pixelWidth"] = 901), directory, artifacts);
+            if (artifacts is not null)
+            {
+                Directory.CreateDirectory(artifacts);
+                File.Copy(file, Path.Combine(artifacts, "sample-project.moxzk"), overwrite: true);
+                File.Copy(png, Path.Combine(artifacts, "sample-page.png"), overwrite: true);
+                File.Copy(zip, Path.Combine(artifacts, "sample-pages.zip"), overwrite: true);
+            }
+            Console.WriteLine("PASS: .moxzk round-trip, dirty snapshots, failed/cancelled save, invalid archives, PNG/ZIP pixel parity and project-window lifecycle.");
+        }
+        finally
+        {
+            if (Path.GetDirectoryName(directory) != tempParent || !Path.GetFileName(directory).StartsWith("moxzk-project-checks-", StringComparison.Ordinal))
+                throw new InvalidOperationException("Unsafe test cleanup path.");
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    private static string Variant(string source, string directory, string name, Action<JsonObject> change, bool duplicate = false, bool omitArtwork = false)
+    {
+        var path = Path.Combine(directory, name + ".moxzk");
+        using var input = ZipFile.OpenRead(source);
+        using var reader = new StreamReader(input.GetEntry("project.json")!.Open());
+        var root = JsonNode.Parse(reader.ReadToEnd())!.AsObject();
+        change(root);
+        using var output = ZipFile.Open(path, ZipArchiveMode.Create);
+        using (var writer = new StreamWriter(output.CreateEntry("project.json").Open(), new UTF8Encoding(false))) writer.Write(root.ToJsonString());
+        foreach (var entry in input.Entries.Where(e => e.Name != "project.json"))
+        {
+            if (omitArtwork) continue;
+            using (var stream = output.CreateEntry(entry.FullName).Open())
+            using (var original = entry.Open()) original.CopyTo(stream);
+            if (duplicate) { using var stream = output.CreateEntry(entry.FullName).Open(); using var original = entry.Open(); original.CopyTo(stream); }
+        }
+        return path;
+    }
+
+    private static byte[] Pixels(Bitmap bitmap, PixelRect? area = null)
+    {
+        var rectangle = area ?? new PixelRect(bitmap.PixelSize);
+        var bytes = new byte[rectangle.Width * rectangle.Height * 4];
+        var pinned = GCHandle.Alloc(bytes, GCHandleType.Pinned);
+        try { bitmap.CopyPixels(rectangle, pinned.AddrOfPinnedObject(), bytes.Length, rectangle.Width * 4); }
+        finally { pinned.Free(); }
+        return bytes;
+    }
+
+    private static void CheckCanvasParity(PageDocument page, Bitmap artwork)
+    {
+        var model = new EditorDocument();
+        model.LoadProject([page]);
+        var canvas = new PageCanvas { Width = page.PixelWidth + 64, Height = page.PixelHeight + 64 };
+        canvas.Measure(new Size(canvas.Width, canvas.Height));
+        canvas.Arrange(new Rect(0, 0, canvas.Width, canvas.Height));
+        canvas.ShowPage(model, artwork);
+        using var frame = new RenderTargetBitmap(new PixelSize(page.PixelWidth + 64, page.PixelHeight + 64));
+        frame.Render(canvas);
+        var crop = new PixelRect(32, 32, page.PixelWidth, page.PixelHeight);
+        using var exported = PageExport.Render(page, artwork);
+        var expected = Pixels(exported);
+        Check(Pixels(frame, crop).SequenceEqual(expected), "Canvas and export do not use identical text/artwork layout.");
+        model.SelectText(page.Texts[0].Id);
+        using var selected = new RenderTargetBitmap(frame.PixelSize);
+        selected.Render(canvas);
+        Check(!Pixels(selected, crop).SequenceEqual(expected), "Selection-overlay exclusion check did not exercise an overlay.");
+        canvas.ClearLayouts();
+    }
+
+    private static void CheckWindowFlow(string source, ImmutableArray<PageDocument> pages, string badDimensions, string directory, string? artifacts)
+    {
+        var window = new MainWindow();
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        Check(UiPump.Wait(window.OpenProjectFromAsync(source)), "Window could not open a valid project.");
+        if (artifacts is not null)
+        {
+            Directory.CreateDirectory(artifacts);
+            using var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("Loaded project did not render.");
+            frame.Save(Path.Combine(artifacts, "project-opened.png"), PngBitmapEncoderOptions.Default);
+        }
+        var document = window.Document;
+        Check(!document.IsDirty && document.Pages.Length == pages.Length, "Open did not establish the correct clean document.");
+        document.SelectText(document.SelectedPage!.Texts[0].Id);
+        Check(window.FindControl<ComboBox>("FontFamilyInput")!.SelectedItem?.ToString() == document.SelectedText!.FontFamily,
+            "A stored font missing from this machine disappeared from the inspector.");
+        document.UpdateText(document.SelectedText! with { Text = "งานแก้ไขใหม่" });
+        var local = Path.Combine(directory, "window.moxzk");
+        var saving = window.SaveProjectToAsync(local);
+        document.UpdateText(document.SelectedText! with { Text = "new edit while saving" });
+        Check(UiPump.Wait(saving) && document.IsDirty, "Saving an older snapshot lost the window's new edits.");
+        Check(UiPump.Wait(ProjectFile.LoadAsync(local))[0].Texts[0].Text == "งานแก้ไขใหม่", "Save did not capture a consistent snapshot.");
+        var lifetime = document.DocumentId;
+        Reject<InvalidDataException>(() => UiPump.Wait(window.OpenProjectFromAsync(badDimensions)));
+        Check(document.DocumentId == lifetime && document.SelectedText!.Text == "new edit while saving", "A failed open replaced current work.");
+
+        void Click(string name)
+        {
+            Dispatcher.UIThread.RunJobs();
+            var button = window.FindControl<Button>(name)!;
+            var point = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(point, MouseButton.Left);
+            window.MouseUp(point, MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+        }
+        var editor = window.FindControl<TextBox>("TranslationText")!;
+        editor.Focus();
+        window.KeyPress(Key.N, RawInputModifiers.Control, PhysicalKey.None, null);
+        window.KeyRelease(Key.N, RawInputModifiers.Control, PhysicalKey.None, null);
+        UiPump.Until(() => window.FindControl<Border>("ClosePrompt")!.IsVisible);
+        Click("KeepEditingButton");
+        UiPump.Until(() => window.FindControl<Button>("NewProjectButton")!.IsEnabled);
+        Check(document.DocumentId == lifetime && document.IsDirty && editor.IsFocused, "Cancelling New discarded current edits or lost editing focus.");
+        Click("NewProjectButton");
+        UiPump.Until(() => window.FindControl<Border>("ClosePrompt")!.IsVisible);
+        Click("SaveBeforeContinueButton");
+        UiPump.Until(() => document.DocumentId != lifetime);
+        Check(document.Pages.IsEmpty && window.FindControl<ListBox>("PageList")!.ItemCount == 0 && !document.IsDirty,
+            "Save-before-New did not clear the old page UI safely.");
+        var stored = UiPump.Wait(ProjectFile.LoadAsync(local));
+        Check(stored[0].Texts[0].Text == "new edit while saving", "Save-before-New missed the latest edit.");
+        UiPump.Until(() => window.FindControl<Button>("NewProjectButton")!.IsEnabled);
+        Check(UiPump.Wait(window.OpenProjectFromAsync(local)), "Reopen after New failed.");
+        var beforeDiscard = File.ReadAllBytes(local);
+        document.SelectText(document.SelectedPage!.Texts[0].Id);
+        document.UpdateText(document.SelectedText! with { Text = "discard this edit" });
+        Click("NewProjectButton");
+        UiPump.Until(() => window.FindControl<Border>("ClosePrompt")!.IsVisible);
+        Click("DiscardButton");
+        UiPump.Until(() => window.FindControl<Button>("NewProjectButton")!.IsEnabled);
+        Check(document.Pages.IsEmpty && !document.IsDirty && beforeDiscard.SequenceEqual(File.ReadAllBytes(local)),
+            "Discard-before-New changed the saved file or left old document content.");
+        Check(UiPump.Wait(window.OpenProjectFromAsync(local)), "Open after explicit discard failed.");
+        Check(UiPump.Wait(window.OpenProjectFromAsync(local)), "Reopening the same PageIds failed.");
+        using (var frame = window.CaptureRenderedFrame()) Check(frame is not null, "Reopen left stale/disposed artwork on the canvas.");
+        document.SelectText(document.SelectedPage!.Texts[0].Id);
+        document.UpdateText(document.SelectedText! with { Text = "unsaved before failed close" });
+        using (var locked = new FileStream(local, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            window.Close();
+            UiPump.Until(() => window.FindControl<Border>("ClosePrompt")!.IsVisible);
+            Click("SaveBeforeContinueButton");
+            UiPump.Until(() => window.FindControl<Button>("NewProjectButton")!.IsEnabled);
+            Check(window.IsVisible && document.IsDirty && window.FindControl<Border>("ImportReport")!.IsVisible,
+                "Failed save-and-close lost work or closed the window.");
+        }
+        window.Close();
+        UiPump.Until(() => window.FindControl<Border>("ClosePrompt")!.IsVisible);
+        Click("SaveBeforeContinueButton");
+        UiPump.Until(() => !window.IsVisible);
+        Check(UiPump.Wait(ProjectFile.LoadAsync(local))[0].Texts[0].Text == "unsaved before failed close",
+            "Successful save-and-close missed the last edit.");
+    }
+}

@@ -1,5 +1,7 @@
 # Workspace UI pass
 
+Historical UI checkpoint committed as `99ba1f03`. New/Open/Save/Export slots described as unavailable below were subsequently implemented on 5 November 2026; see [projects-and-export.md](projects-and-export.md).
+
 4 November 2026. Scope: finish the current Avalonia workspace UI before project persistence or processing integration. This is a UI coverage record, not a claim that disabled features work.
 
 ## Original source consulted

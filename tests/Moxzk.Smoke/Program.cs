@@ -13,11 +13,13 @@ using Moxzk.Desktop;
 using Moxzk.Desktop.Controls;
 using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Imaging;
+using Moxzk.Smoke;
 
 AppBuilder.Configure<App>()
     .UseSkia()
     .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
     .SetupWithoutStarting();
+SynchronizationContext.SetSynchronizationContext(new AvaloniaSynchronizationContext());
 
 static void Check(bool condition, string message)
 {
@@ -44,6 +46,7 @@ png.Position = 0;
 var first = ImageImport.ReadAsync("01 — test.png", png).GetAwaiter().GetResult();
 png.Position = 0;
 var second = ImageImport.ReadAsync("02 — test.png", png).GetAwaiter().GetResult();
+ProjectChecks.Run(first, second, args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 try
 {
     using var broken = new MemoryStream([1, 2, 3, 4]);
@@ -323,7 +326,7 @@ foreach (var glyph in window.GetVisualDescendants().OfType<EditorIcon>())
         $"Icon paths extend outside the 24px drawing box ({glyph.GetVisualAncestors().OfType<Button>().FirstOrDefault()?.Name}): {bounds}");
 }
 foreach (var name in new[] { "DetectButton", "OcrButton", "TranslateButton", "SegmentButton", "CleanButton", "RenderButton",
-    "RunAllButton", "SaveButton", "ExportButton", "BrushTool", "EraserTool", "RepairTool", "SearchTab", "ReviewTab", "StoryTab", "OutlineButton", "ItalicButton", "UnderlineButton" })
+    "RunAllButton", "BrushTool", "EraserTool", "RepairTool", "SearchTab", "ReviewTab", "StoryTab", "OutlineButton", "ItalicButton", "UnderlineButton" })
     Check(!window.FindControl<Button>(name)!.IsEffectivelyEnabled, $"Unimplemented command is enabled: {name}");
 Settle();
 var errorRevision = document.Revision;
@@ -436,6 +439,7 @@ Check(window.IsVisible && window.FindControl<Border>("ClosePrompt")!.IsVisible, 
 SaveFrame(window, "ui-close-confirmation");
 window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
 window.KeyReleaseQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+Settle();
 Check(window.IsVisible && !window.FindControl<Border>("ClosePrompt")!.IsVisible, "Cancel close lost workspace.");
 window.Close();
 Click(window.FindControl<Button>("DiscardButton")!);

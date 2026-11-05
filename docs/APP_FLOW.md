@@ -2,11 +2,11 @@
 
 Design direction, 4 November 2026: build a fresh Avalonia application around the owner's workflow. Use the current Moxzk UI as the initial visual reference. Old `.mxpr` files, the Python data model's serialization details and Python settings do not need compatibility or migration.
 
-These flows describe the target application. The first editing slice below is implemented; saving, export, processing, page reordering/removal and the other flows remain planned. This document does not claim the whole application works yet.
+These flows describe the target application. Manual editing, new/open/save project and PNG/ZIP export are implemented. Processing, page reordering/removal and the other flows remain planned. This document does not claim the whole application works yet.
 
 ## 1. Start a project
 
-Open the app → import page images → create a Project with ordered PageIds → select the first page. Starting image work does not require AI configuration. Reopening saved work will use the new app's own format after persistence is implemented.
+Open the app → import page images → create a Project with ordered PageIds → select the first page. Starting image work does not require AI configuration. Reopening saved work uses the app's `.moxzk` format.
 
 If input cannot be read, identify the failing file and keep the current workspace usable. Replacing an open Project with unsaved edits offers Save, Discard or Cancel.
 
@@ -56,7 +56,7 @@ Search results refer to stable object/page identities. Deleted or changed result
 
 Commit pending typing → capture a consistent Project revision → save an editable project in the new format, or export rendered pages. Export current page or an ordered ZIP; editable project saving is a separate action.
 
-Choose the file extension, encoding and storage only after the first implemented editing flow establishes the necessary data. New-project round trips must preserve text, styles, positions, page order and artwork. Keep save failure/cancellation recoverable, and do not clear newer edits' dirty state when an older snapshot finishes saving.
+The new format is `.moxzk` version 1, using JSON and embedded image bytes in ZIP. Project round trips preserve text, styles, positions, page order and artwork. Save failure/cancellation remains recoverable; completing an older snapshot does not clear newer edits' dirty state. See `PROJECT_FORMAT.md`.
 
 On close or Project replacement: Save succeeds with no newer edits → continue; Discard → continue; Cancel or failed Save → keep the current Project open. No legacy reader, converter, `.mxpr` adapter or old-project fixture suite is needed.
 
@@ -65,9 +65,9 @@ On close or Project replacement: Save succeeds with no newer edits → continue;
 - Project editing owns document mutations, PageState, revisions and Undo invariants; document data stays independent of Avalonia controls.
 - Canvas owns viewport, pointer interaction, hit testing and drawing, while document edits follow the same rules as the inspector.
 - Background work captures its Page target and input revision; it returns results rather than writing directly into controls or arbitrary current pages.
-- Persistence will encode the new application's document model. It is not a copy of the Python storage schema.
+- Persistence encodes the new application's document model and writes a complete temporary sibling before replacing the destination. Canvas and export share page drawing and text-layout semantics.
 
-Keep these responsibilities together where they share invariants. The first slice uses `EditorDocument` for plain immutable page/text data and grouped history, `PageCanvas` for viewport/drawing/pointer input, and `MainWindow` for controls and file-picker coordination. `ImageImport` decodes images off the UI thread. These remain in one desktop project; no processing or storage interfaces have been introduced.
+Keep these responsibilities together where they share invariants. `EditorDocument` owns immutable state, saved snapshots and history. `PageCanvas` owns viewport/input, `PageDrawing` shares document rendering with `PageExport`, and `MainWindow.Files` coordinates file pickers and unsaved-change decisions. `ProjectFile` reads/writes the new data format; `ImageImport` decodes images off the UI thread. These remain in one desktop project; no speculative provider/storage interfaces have been introduced.
 
 ## First implementation slice
 
@@ -79,4 +79,4 @@ The owner requested a complete workspace UI pass before persistence. That pass n
 
 The commit checkpoint is the workspace and local manual-editing prototype. Detailed Settings/Search/OCR review/Story screens and processing/repair dialogs remain open UI work; their disabled entry points are not completed screens. This checkpoint does not close the entire application's UI scope.
 
-After UI work: new-format save/reopen and export, followed by manual processing and multi-page orchestration. Until persistence lands, the preview labels work as temporary and guards close with explicit Discard or Continue editing. This sequence does not require recreating all historical features.
+Implemented on 5 November 2026: new/open/save/save-as `.moxzk`, dirty-content tracking, Save/Discard/Cancel for replacement/close, and source-size PNG/ordered ZIP export. See `verification/projects-and-export.md`. Next: manual processing and its detailed configuration/review UI, then multi-page orchestration. This sequence does not require recreating all historical features.

@@ -1,0 +1,245 @@
+using System.Collections.Immutable;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
+using Avalonia.Media;
+using Moxzk.Desktop.Editing;
+using Moxzk.Desktop.Imaging;
+using Moxzk.Desktop.Persistence;
+using Avalonia.Platform.Storage;
+
+namespace Moxzk.Desktop;
+
+public sealed partial class MainWindow
+{
+    private enum UnsavedChoice { Save, Discard, Cancel }
+    private string? _projectPath;
+    private bool _fileOperation;
+    private CancellationTokenSource? _fileCancellation;
+    private TaskCompletionSource<UnsavedChoice>? _unsavedChoice;
+    private static readonly FilePickerFileType ProjectType = new("Moxzk project") { Patterns = ["*.moxzk"] };
+
+    private void CommitPendingEdits()
+    {
+        Canvas.EndInteraction();
+        ColorButton.Flyout?.Hide();
+        SpacingButton.Flyout?.Hide();
+        GeometryButton.Flyout?.Hide();
+        HelpButton.Flyout?.Hide();
+        EndInspectorEdit();
+    }
+
+    public async Task<bool> SaveProjectToAsync(string path, CancellationToken cancellationToken = default)
+    {
+        CommitPendingEdits();
+        var snapshot = Document.CaptureSnapshot();
+        await ProjectFile.SaveAsync(path, snapshot.Pages, cancellationToken);
+        if (!Document.MarkSaved(snapshot)) return false;
+        _projectPath = Path.GetFullPath(path);
+        RefreshFileState();
+        StatusText.Text = Document.IsDirty ? "บันทึกแล้ว · ยังมีการแก้ไขใหม่ที่ไม่ได้บันทึก" : "บันทึกโปรเจกต์แล้ว";
+        return true;
+    }
+
+    public async Task<bool> OpenProjectFromAsync(string path, CancellationToken cancellationToken = default)
+    {
+        var pages = await ProjectFile.LoadAsync(path, cancellationToken);
+        var staged = new List<ImportedPage>();
+        try
+        {
+            foreach (var page in pages)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                staged.Add(await ImageImport.DecodeAsync(page, cancellationToken));
+                // Validate font/layout input before replacing the owner's current project.
+                foreach (var text in page.Texts) { using var layout = PageDrawing.CreateTextLayout(text); }
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!await ConfirmUnsavedAsync("เปิดโปรเจกต์อื่น")) return false;
+            cancellationToken.ThrowIfCancellationRequested();
+            ReplaceProject(pages, staged, Path.GetFullPath(path));
+            staged.Clear();
+            StatusText.Text = $"เปิดโปรเจกต์แล้ว · {pages.Length} หน้า";
+            return true;
+        }
+        finally { foreach (var image in staged) image.Dispose(); }
+    }
+
+    private void ReplaceProject(ImmutableArray<PageDocument> pages, IReadOnlyList<ImportedPage> images, string? path)
+    {
+        CommitPendingEdits();
+        var previousImages = _images.Values.ToArray();
+        _images.Clear();
+        foreach (var image in images) _images.Add(image.Document.Id, image);
+        PageList.ItemsSource = null;
+        ObjectPicker.ItemsSource = null;
+        _listedPages = [];
+        _listedTexts = [];
+        _projectPath = path;
+        Document.LoadProject(pages);
+        foreach (var image in previousImages) image.Dispose();
+        ShowProperties();
+    }
+
+    private async Task<bool> SaveCoreAsync(bool saveAs, CancellationToken cancellationToken)
+    {
+        var path = _projectPath;
+        if (saveAs || path is null)
+        {
+            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "บันทึกโปรเจกต์ / Save project", DefaultExtension = "moxzk", ShowOverwritePrompt = true,
+                SuggestedFileName = path is null ? "Untitled.moxzk" : Path.GetFileName(path), FileTypeChoices = [ProjectType]
+            });
+            if (file is null) { StatusText.Text = "ยกเลิกบันทึก · งานยังอยู่"; return false; }
+            using (file) path = file.TryGetLocalPath() ?? throw new NotSupportedException("กรุณาเลือกไฟล์บนเครื่องสำหรับบันทึกโปรเจกต์");
+        }
+        return await SaveProjectToAsync(path, cancellationToken);
+    }
+
+    private async Task<bool> ConfirmUnsavedAsync(string action)
+    {
+        CommitPendingEdits();
+        if (!Document.IsDirty) return true;
+        ClosePromptTitle.Text = "บันทึกการแก้ไขก่อนดำเนินการต่อ?";
+        ClosePromptMessage.Text = $"มีการแก้ไขที่ยังไม่ได้บันทึก ต้องการบันทึกก่อน{action}หรือไม่?";
+        var previousFocus = FocusManager?.GetFocusedElement() as Control;
+        _unsavedChoice = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        ClosePrompt.IsVisible = true;
+        RefreshFileState();
+        SaveBeforeContinueButton.Focus();
+        var choice = await _unsavedChoice.Task;
+        _unsavedChoice = null;
+        ClosePrompt.IsVisible = false;
+        if (previousFocus?.Focus() != true) Canvas.Focus();
+        RefreshFileState();
+        if (choice == UnsavedChoice.Discard) return true;
+        if (choice == UnsavedChoice.Cancel)
+        {
+            StatusText.Text = "ยกเลิก · งานปัจจุบันยังอยู่";
+            return false;
+        }
+        var saved = await SaveCoreAsync(false, _fileCancellation?.Token ?? CancellationToken.None);
+        if (saved && Document.IsDirty) StatusText.Text = "มีการแก้ไขใหม่ระหว่างบันทึก · งานปัจจุบันยังเปิดอยู่";
+        return saved && !Document.IsDirty;
+    }
+
+    private async Task RunFileOperationAsync(Func<CancellationToken, Task> operation)
+    {
+        if (_fileOperation || _importing || _closed) return;
+        _fileOperation = true;
+        using var cancellation = new CancellationTokenSource();
+        _fileCancellation = cancellation;
+        ImportReport.IsVisible = false;
+        ImportProgress.IsVisible = true;
+        RefreshFileState();
+        try { await operation(cancellation.Token); }
+        catch (OperationCanceledException) { StatusText.Text = "ยกเลิกแล้ว · งานปัจจุบันยังอยู่"; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or InvalidOperationException or FormatException)
+        {
+            ImportErrors.Text = $"ดำเนินการกับไฟล์ไม่สำเร็จ: {ex.Message}";
+            ImportReport.IsVisible = true;
+            StatusText.Text = "ดำเนินการไม่สำเร็จ · งานปัจจุบันยังอยู่";
+        }
+        finally
+        {
+            _fileCancellation = null;
+            _fileOperation = false;
+            ImportProgress.IsVisible = false;
+            RefreshFileState();
+        }
+    }
+
+    private async void OpenProjectClicked(object? sender, RoutedEventArgs e) => await RunFileOperationAsync(async token =>
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "เปิดโปรเจกต์ / Open project", AllowMultiple = false, FileTypeFilter = [ProjectType]
+        });
+        if (files.Count == 0) return;
+        using var file = files[0];
+        var path = file.TryGetLocalPath() ?? throw new NotSupportedException("กรุณาเลือกโปรเจกต์บนเครื่อง");
+        StatusText.Text = "กำลังเปิดและตรวจโปรเจกต์…";
+        await OpenProjectFromAsync(path, token);
+    });
+
+    private async void NewProjectClicked(object? sender, RoutedEventArgs e) => await RunFileOperationAsync(async _ =>
+    {
+        if (!await ConfirmUnsavedAsync("สร้างโปรเจกต์ใหม่")) return;
+        ReplaceProject([], [], null);
+        StatusText.Text = "พร้อมนำเข้าภาพในโปรเจกต์ใหม่";
+    });
+
+    private async void SaveProjectClicked(object? sender, RoutedEventArgs e) =>
+        await RunFileOperationAsync(async token => { await SaveCoreAsync(false, token); });
+    private async void SaveAsClicked(object? sender, RoutedEventArgs e) =>
+        await RunFileOperationAsync(async token => { await SaveCoreAsync(true, token); });
+    private void CancelFileOperationClicked(object? sender, RoutedEventArgs e) => _fileCancellation?.Cancel();
+    private void SaveBeforeContinueClicked(object? sender, RoutedEventArgs e) => _unsavedChoice?.TrySetResult(UnsavedChoice.Save);
+
+    private async void OnClosing(object? sender, WindowClosingEventArgs e)
+    {
+        if (_allowClose) return;
+        CommitPendingEdits();
+        if (_fileOperation || _importing)
+        {
+            e.Cancel = true;
+            StatusText.Text = "กำลังทำงานกับไฟล์ · รอให้เสร็จหรือยกเลิกก่อนปิด";
+            return;
+        }
+        if (!Document.IsDirty) return;
+        e.Cancel = true;
+        await RunFileOperationAsync(async _ =>
+        {
+            if (!await ConfirmUnsavedAsync("ปิดแอป")) return;
+            _allowClose = true;
+            Close();
+        });
+    }
+
+    private async void ExportCurrentClicked(object? sender, RoutedEventArgs e) => await ExportAsync(false);
+    private async void ExportAllClicked(object? sender, RoutedEventArgs e) => await ExportAsync(true);
+
+    private async Task ExportAsync(bool allPages) => await RunFileOperationAsync(async token =>
+    {
+        CommitPendingEdits();
+        var snapshot = Document.CaptureSnapshot();
+        var current = Document.SelectedPage;
+        if (snapshot.Pages.IsEmpty || current is null) return;
+        var extension = allPages ? "zip" : "png";
+        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = allPages ? "ส่งออกทุกหน้า / Export all pages" : "ส่งออกหน้านี้ / Export current page",
+            DefaultExtension = extension, ShowOverwritePrompt = true,
+            SuggestedFileName = allPages ? "Moxzk-pages.zip" : Path.GetFileNameWithoutExtension(current.Name) + "-translated.png",
+            FileTypeChoices = [new FilePickerFileType(extension.ToUpperInvariant()) { Patterns = [$"*.{extension}"] }]
+        });
+        if (file is null) return;
+        string path;
+        using (file) path = file.TryGetLocalPath() ?? throw new NotSupportedException("กรุณาเลือกตำแหน่งส่งออกบนเครื่อง");
+        StatusText.Text = "กำลังส่งออกภาพ…";
+        if (allPages) await PageExport.ZipAsync(path, snapshot.Pages, _images.ToDictionary(pair => pair.Key, pair => pair.Value.Image), token);
+        else await PageExport.PngAsync(path, current, _images[current.Id].Image, token);
+        StatusText.Text = "ส่งออกภาพแล้ว · การส่งออกไม่ใช่การบันทึกโปรเจกต์";
+    });
+
+    private void RefreshFileState()
+    {
+        var available = !_fileOperation && !_importing;
+        NewProjectButton.IsEnabled = OpenProjectButton.IsEnabled = available;
+        ImportButton.IsEnabled = AddPagesButton.IsEnabled = EmptyImportButton.IsEnabled = available;
+        SaveButton.IsEnabled = SaveAsButton.IsEnabled = available && (Document.Pages.Length > 0 || _projectPath is not null);
+        ExportButton.IsEnabled = available && !Document.Pages.IsEmpty;
+        CancelFileButton.IsVisible = _fileOperation && !ClosePrompt.IsVisible;
+        WorkStateIcon.IsVisible = Document.IsDirty;
+        HeaderSaveState.Text = Document.IsDirty ? "ยังไม่บันทึก" : _projectPath is null ? "โปรเจกต์ใหม่" : "บันทึกแล้ว";
+        FileSaveState.Text = Document.IsDirty ? "มีการแก้ไข · Ctrl+S เพื่อบันทึก" : _projectPath is null ? "พร้อมเริ่มงาน" : Path.GetFileName(_projectPath);
+        FileSaveState.Foreground = Document.IsDirty ? (IBrush)this.FindResource("WarningBrush")! : (IBrush)this.FindResource("TextSecondaryBrush")!;
+        ToolTip.SetTip(FileSaveState, _projectPath ?? "ยังไม่มีตำแหน่งบันทึกโปรเจกต์");
+        var name = _projectPath is null ? "โปรเจกต์ใหม่" : Path.GetFileNameWithoutExtension(_projectPath);
+        DocumentIdentity.Text = name + (Document.IsDirty ? " *" : "");
+        ToolTip.SetTip(DocumentIdentity, _projectPath ?? name);
+        Title = $"Moxzk — {name}{(Document.IsDirty ? " *" : "")}";
+    }
+}

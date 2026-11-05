@@ -1,5 +1,7 @@
 # First Avalonia editing slice
 
+Historical checkpoint from 4 November 2026. Saving/export limitations below describe that checkpoint; current persistence/export evidence is in [projects-and-export.md](projects-and-export.md).
+
 Checked on Windows, 4 November 2026, using .NET SDK 10.0.403 and Avalonia 12.1.5. This is an editor preview, not a release.
 
 ## Scope

@@ -6,6 +6,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Media.TextFormatting;
 using Moxzk.Desktop.Editing;
+using Moxzk.Desktop.Imaging;
 
 namespace Moxzk.Desktop.Controls;
 
@@ -15,6 +16,7 @@ public sealed class PageCanvas : Control
     private readonly Dictionary<Guid, (TextObject Key, TextLayout Layout)> _layouts = new();
     private static readonly IBrush SelectionBrush = new SolidColorBrush(Color.Parse("#6D9FFF"));
     private EditorDocument? _document;
+    private Guid _documentId;
     private PageDocument? _page;
     private Bitmap? _image;
     private Vector _offset;
@@ -54,6 +56,16 @@ public sealed class PageCanvas : Control
     public void ShowPage(EditorDocument document, Bitmap? image)
     {
         _document = document;
+        if (_documentId != document.DocumentId)
+        {
+            EndInteraction();
+            ClearLayouts();
+            _viewports.Clear();
+            _documentId = document.DocumentId;
+            _page = null;
+            _image = null;
+            _space = _panMode = _addMode = false;
+        }
         var page = document.SelectedPage;
         if (page?.Id != _page?.Id)
         {
@@ -70,7 +82,7 @@ public sealed class PageCanvas : Control
             else FitPage();
             ViewChanged?.Invoke();
         }
-        else _page = page;
+        else { _page = page; _image = image; }
         if (_page is not null)
             foreach (var id in _layouts.Keys.Where(id => !_page.Texts.Any(t => t.Id == id)).ToArray())
             {
@@ -123,17 +135,8 @@ public sealed class PageCanvas : Control
         if (_page is null || _image is null) return;
         using (context.PushTransform(new Matrix(Scale, 0, 0, Scale, _offset.X, _offset.Y)))
         {
-            var pageBounds = new Rect(0, 0, _page.PixelWidth, _page.PixelHeight);
-            context.FillRectangle(Brushes.White, pageBounds);
-            context.DrawImage(_image, new Rect(_image.Size), pageBounds);
-            using (context.PushClip(pageBounds))
-                foreach (var text in _page.Texts)
-                {
-                    var bounds = TextBounds(text);
-                    if (!new Rect(Bounds.Size).Intersects(new Rect(PageToScreen(bounds.TopLeft), bounds.Size * Scale)))
-                        continue;
-                    using (context.PushClip(bounds)) GetLayout(text).Draw(context, bounds.TopLeft);
-                }
+            PageDrawing.Draw(context, _page, _image, GetLayout,
+                new Rect(ScreenToPage(new Point()), ScreenToPage(new Point(Bounds.Width, Bounds.Height))));
             if (_document?.SelectedText is { } selected)
             {
                 var bounds = TextBounds(selected);
@@ -153,10 +156,7 @@ public sealed class PageCanvas : Control
             if (cached.Key == key) return cached.Layout;
             cached.Layout.Dispose();
         }
-        var layout = new TextLayout(text.Text, new Typeface(text.FontFamily, weight: text.Bold ? FontWeight.Bold : FontWeight.Normal),
-            text.FontSize, new SolidColorBrush(Color.FromUInt32(text.Color)),
-            textAlignment: (TextAlignment)text.Alignment, textWrapping: TextWrapping.Wrap,
-            maxWidth: text.Width, lineHeight: text.FontSize * text.LineSpacing / 100);
+        var layout = PageDrawing.CreateTextLayout(text);
         _layouts[text.Id] = (key, layout);
         return layout;
     }

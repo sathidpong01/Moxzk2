@@ -15,6 +15,8 @@ The owner waived old project/settings compatibility on 4 November 2026. This doc
 
 The first Avalonia editing slice implements these broad regions with image import, page switching, a text canvas and a shared inspector/history. Processing controls remain disabled placeholders.
 
+As of 5 November 2026, New/Open/Save/Save As and PNG/ZIP export are active. Project state uses a dirty marker rather than a temporary-work warning, and close/replacement offers Save/Discard/Cancel. See `PROJECT_FORMAT.md` and `verification/projects-and-export.md`; the UI-pass record below describes the earlier checkpoint.
+
 ## Tool icons
 
 The owner prefers icons or familiar symbols over function labels in toolbars. Use a consistent vector icon set for recognizable tools. Every icon button needs a tooltip with its action and available shortcut, an accessible name, and visible active/disabled states. Keep short text beside icons when the action would otherwise be ambiguous; confirmation choices and input labels remain readable text.

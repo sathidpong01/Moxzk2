@@ -11,6 +11,7 @@ public sealed record TextObject(Guid Id, double X, double Y, double Width, doubl
 
 public sealed record PageDocument(Guid Id, string Name, ReadOnlyMemory<byte> Artwork,
     int PixelWidth, int PixelHeight, ImmutableArray<TextObject> Texts);
+public sealed record ProjectSnapshot(Guid DocumentId, long Revision, ImmutableArray<PageDocument> Pages);
 
 // History stores immutable document snapshots; artwork is shared, not copied on each edit.
 public sealed class EditorDocument
@@ -23,8 +24,11 @@ public sealed class EditorDocument
     private ImmutableArray<PageDocument>? _editStart;
     private Guid? _editPage;
     private Guid? _editText;
+    private ImmutableArray<PageDocument> _savedPages = [];
 
     public ImmutableArray<PageDocument> Pages { get; private set; } = [];
+    public Guid DocumentId { get; private set; } = Guid.NewGuid();
+    public bool IsDirty => Pages != _savedPages && !SameContent(Pages, _savedPages);
     public Guid? SelectedPageId { get; private set; }
     public Guid? SelectedTextId { get; private set; }
     public PageDocument? SelectedPage => Pages.FirstOrDefault(p => p.Id == SelectedPageId);
@@ -33,6 +37,33 @@ public sealed class EditorDocument
     public bool CanUndo => _undo.Count > 0 || _editStart is { } start && start != Pages;
     public bool CanRedo => _redo.Count > 0;
     public event Action? Changed;
+
+    public ProjectSnapshot CaptureSnapshot()
+    {
+        EndEdit();
+        return new(DocumentId, Revision, Pages);
+    }
+
+    public bool MarkSaved(ProjectSnapshot snapshot)
+    {
+        if (snapshot.DocumentId != DocumentId) return false;
+        _savedPages = snapshot.Pages;
+        Changed?.Invoke();
+        return true;
+    }
+
+    public void LoadProject(ImmutableArray<PageDocument> pages)
+    {
+        _editStart = null;
+        _undo.Clear();
+        _redo.Clear();
+        Pages = _savedPages = pages;
+        DocumentId = Guid.NewGuid();
+        Revision = 0;
+        SelectedPageId = pages.FirstOrDefault()?.Id;
+        SelectedTextId = null;
+        Changed?.Invoke();
+    }
 
     public void AddPages(IEnumerable<PageDocument> pages)
     {

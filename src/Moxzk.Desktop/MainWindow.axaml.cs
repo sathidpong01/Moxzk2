@@ -21,7 +21,7 @@ public sealed partial class MainWindow : Window
     private Guid[] _listedTexts = [];
     private bool _refreshing;
     private bool _closed;
-    private bool _discardOnClose;
+    private bool _allowClose;
     private bool _importing;
     public EditorDocument Document { get; } = new();
 
@@ -48,21 +48,7 @@ public sealed partial class MainWindow : Window
         HelpButton.Flyout.Opened += (_, _) => helpContent.Focus();
         TypographyControls.AddHandler(LostFocusEvent, (_, _) => EndInspectorEdit(), RoutingStrategies.Bubble);
         ShowProperties();
-        Closing += (_, e) =>
-        {
-            Canvas.EndInteraction();
-            Document.EndEdit();
-            ColorButton.Flyout?.Hide();
-            SpacingButton.Flyout?.Hide();
-            GeometryButton.Flyout?.Hide();
-            HelpButton.Flyout?.Hide();
-            if (!_discardOnClose && Document.Pages.Length > 0)
-            {
-                e.Cancel = true;
-                ClosePrompt.IsVisible = true;
-                KeepEditingButton.Focus();
-            }
-        };
+        Closing += OnClosing;
         Closed += (_, _) =>
         {
             _closed = true;
@@ -82,7 +68,7 @@ public sealed partial class MainWindow : Window
 
     private async void ImportClicked(object? sender, RoutedEventArgs e)
     {
-        if (_importing) return;
+        if (_importing || _fileOperation) return;
         SetImportBusy(true);
         ImportReport.IsVisible = false;
         var imported = new List<ImportedPage>();
@@ -135,7 +121,7 @@ public sealed partial class MainWindow : Window
     private void SetImportBusy(bool busy)
     {
         _importing = busy;
-        ImportButton.IsEnabled = AddPagesButton.IsEnabled = EmptyImportButton.IsEnabled = !busy;
+        RefreshFileState();
         if (!busy) ImportProgress.IsVisible = false;
     }
 
@@ -179,9 +165,13 @@ public sealed partial class MainWindow : Window
                 button.IsChecked = text is not null && int.Parse(button.Tag!.ToString()!) == (int)text.Alignment;
             BlackColorButton.Classes.Set("active", text?.Color == 0xFF000000);
             WhiteColorButton.Classes.Set("active", text?.Color == 0xFFFFFFFF);
-            ColorSwatch.Background = text?.Color == 0xFFFFFFFF ? Brushes.White : Brushes.Black;
+            var color = Color.FromUInt32(text?.Color ?? 0xFF000000);
+            if (ColorSwatch.Background is not ISolidColorBrush swatch || swatch.Color != color)
+                ColorSwatch.Background = new SolidColorBrush(color);
             if (text is not null)
             {
+                if (!FontFamilyInput.Items.Contains(text.FontFamily))
+                    FontFamilyInput.ItemsSource = FontFamilyInput.Items.OfType<string>().Append(text.FontFamily).ToArray();
                 FontFamilyInput.SelectedItem = text.FontFamily;
                 FontSizeInput.Value = (decimal)text.FontSize;
                 LineSpacingInput.Value = (decimal)text.LineSpacing;
@@ -206,8 +196,7 @@ public sealed partial class MainWindow : Window
                 SpacingButton.Flyout?.Hide();
                 GeometryButton.Flyout?.Hide();
             }
-            DocumentIdentity.Text = Document.SelectedPage?.Name ?? "โปรเจกต์ใหม่";
-            Title = $"Moxzk — {Document.SelectedPage?.Name ?? "โปรเจกต์ใหม่"}{(Document.Pages.Length > 0 ? " · ยังไม่บันทึก" : "")}";
+            RefreshFileState();
         }
         finally { _refreshing = false; }
     }
@@ -321,8 +310,8 @@ public sealed partial class MainWindow : Window
         PropertiesTab.Classes.Set("active", true);
         LayersTab.Classes.Set("active", false);
     }
-    private void KeepEditingClicked(object? sender, RoutedEventArgs e) { ClosePrompt.IsVisible = false; Canvas.Focus(); }
-    private void DiscardClicked(object? sender, RoutedEventArgs e) { _discardOnClose = true; Close(); }
+    private void KeepEditingClicked(object? sender, RoutedEventArgs e) => _unsavedChoice?.TrySetResult(UnsavedChoice.Cancel);
+    private void DiscardClicked(object? sender, RoutedEventArgs e) => _unsavedChoice?.TrySetResult(UnsavedChoice.Discard);
 
     private void HandleShortcut(object? sender, KeyEventArgs e)
     {
@@ -332,6 +321,10 @@ public sealed partial class MainWindow : Window
             return;
         }
         if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.O && ImportButton.IsEnabled) ImportClicked(null, e);
+        else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.N && NewProjectButton.IsEnabled) NewProjectClicked(null, e);
+        else if (e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift) && e.Key == Key.O && OpenProjectButton.IsEnabled) OpenProjectClicked(null, e);
+        else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.S && SaveButton.IsEnabled) SaveProjectClicked(null, e);
+        else if (e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift) && e.Key == Key.S && SaveAsButton.IsEnabled) SaveAsClicked(null, e);
         else if (e.KeyModifiers == KeyModifiers.None && e.Key == Key.F1) HelpButton.Flyout?.ShowAt(HelpButton);
         else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.Z) UndoClicked(null, e);
         else if (e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift) && e.Key == Key.Z ||
