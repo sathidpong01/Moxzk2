@@ -24,7 +24,7 @@
               <Button Name="DetectButton" Classes="icon" ToolTip.Tip="ตรวจจับข้อความ / Detect · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="ตรวจจับข้อความ / Detect · ยังไม่พร้อมใช้งาน" IsEnabled="False">
                 <ui:EditorIcon Data="{StaticResource IconDetect}" />
               </Button>
-              <Button Name="OcrButton" Classes="icon" ToolTip.Tip="รู้จำข้อความ / OCR · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="รู้จำข้อความ / OCR · ยังไม่พร้อมใช้งาน" IsEnabled="False">
+              <Button Name="OcrButton" Classes="icon" ToolTip.Tip="อ่านกรอบต้นฉบับ / OCR · English/Latin · ทำงานในเครื่อง" AutomationProperties.Name="อ่านกรอบต้นฉบับ / OCR English and Latin" IsEnabled="False" Click="OcrClicked">
                 <ui:EditorIcon Data="{StaticResource IconOcr}" />
               </Button>
               <Button Name="TranslateButton" Classes="icon" ToolTip.Tip="แปลต้นฉบับที่เลือก / Translate selected source" AutomationProperties.Name="แปลต้นฉบับที่เลือก / Translate selected source" IsEnabled="False" Click="TranslateClicked">
@@ -65,7 +65,7 @@
               <Button Name="RetranslateButton" Classes="icon" ToolTip.Tip="แปลใหม่ / Retranslate · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="แปลใหม่ / Retranslate · ยังไม่พร้อมใช้งาน" IsEnabled="False">
                 <ui:EditorIcon Data="{StaticResource IconRefresh}" />
               </Button>
-              <Button Name="CancelProcessingButton" Classes="icon" ToolTip.Tip="ยกเลิกการแปล / Cancel translation" AutomationProperties.Name="ยกเลิกการแปล / Cancel translation" IsEnabled="False" Click="CancelTranslationClicked">
+              <Button Name="CancelProcessingButton" Classes="icon" ToolTip.Tip="ยกเลิก OCR หรือการแปล / Cancel OCR or translation" AutomationProperties.Name="ยกเลิก OCR หรือการแปล / Cancel OCR or translation" IsEnabled="False" Click="CancelTranslationClicked">
                 <ui:EditorIcon Data="{StaticResource IconStop}" />
               </Button>
               <Button Name="RetryButton" Classes="icon" ToolTip.Tip="ลองหน้าที่ล้มเหลวอีกครั้ง / Retry failed pages · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="ลองหน้าที่ล้มเหลวอีกครั้ง / Retry failed pages · ยังไม่พร้อมใช้งาน" IsEnabled="False">
@@ -488,6 +488,31 @@
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
             <Button Name="CancelCloudSettingsButton" Content="ยกเลิก" Click="CancelCloudSettingsClicked" />
             <Button Name="SaveCloudSettingsButton" Classes="primary" Content="บันทึกการตั้งค่า" Click="SaveCloudSettingsClicked" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Border>
+    <Border Name="OcrPrompt" IsVisible="False" KeyboardNavigation.TabNavigation="Cycle" Background="#B8000000">
+      <Border Classes="panel" Padding="24" Width="650" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <StackPanel Spacing="14">
+          <TextBlock Text="ตรวจต้นฉบับจากภาพ · OCR English/Latin" FontSize="19" />
+          <TextBlock Name="OcrPageLabel" Classes="meta" TextWrapping="Wrap" />
+          <Grid ColumnDefinitions="210,16,*">
+            <StackPanel Spacing="8">
+              <TextBlock Text="พื้นที่ต้นฉบับ" Classes="meta" />
+              <Border Background="White" MinHeight="100" MaxHeight="180"><Image Name="OcrPreviewImage" Stretch="Uniform" MaxHeight="180" AutomationProperties.Name="Original source crop" /></Border>
+              <TextBlock Text="ต้นฉบับที่ใช้อยู่" Classes="meta" />
+              <TextBox Name="OcrPreviousSource" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="100" MinHeight="60" AutomationProperties.Name="Current accepted source" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Spacing="8">
+              <TextBlock Text="ข้อความที่อ่านได้ · แก้ไขได้ก่อนยืนยัน" Classes="meta" TextWrapping="Wrap" />
+              <TextBox Name="OcrReviewText" Classes="editor-field" MinHeight="270" MaxHeight="270" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="20000" TextChanged="OcrReviewTextChanged" AutomationProperties.Name="Review and edit recognized source" />
+            </StackPanel>
+          </Grid>
+          <TextBlock Name="OcrReviewStatus" Classes="meta" TextWrapping="Wrap" MinHeight="36" />
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+            <Button Name="CancelOcrReviewButton" Content="ยกเลิก" Click="CancelOcrReviewClicked" />
+            <Button Name="ApplyOcrButton" Classes="primary" Content="ใช้เป็นต้นฉบับ" Click="ApplyOcrClicked" />
           </StackPanel>
         </StackPanel>
       </Border>

@@ -1,6 +1,6 @@
 # Moxzk domain
 
-These terms guide the new application's workflow. Implemented: ordered pages with stable IDs, artwork, independent source regions, linked/standalone text objects, typography, selection, revisions, grouped Undo/Redo, `.moxzk` persistence, PNG/ZIP export and selected-source translation through Ollama Cloud. OCR, cleanup, batch processing and the other terms below remain design concepts.
+These terms guide the new application's workflow. Implemented: ordered pages with stable IDs, artwork, independent source regions, linked/standalone text objects, typography, selection, revisions, grouped Undo/Redo, `.moxzk` persistence, PNG/ZIP export, selected-region local English/Latin OCR with review and selected-source translation through Ollama Cloud. Cleanup, batch processing and the other terms below remain design concepts.
 
 - **Project**: an ordered collection of comic pages with translation context and workflow preferences.
 - **PageId**: a stable identity independent of filename and page position.
@@ -8,6 +8,7 @@ These terms guide the new application's workflow. Implemented: ordered pages wit
 - **Page lifetime**: one page occurrence in one open document. Removing and reimporting a source creates a new lifetime.
 - **Page target**: originating document, page lifetime and relevant input revision. Stale processing results cannot overwrite replacement pages or later edits.
 - **Translation target**: the original source region or standalone text object together with the source dialogue, linked lettering and existing output chosen for translation. Changing either text or removing the region/link makes a pending result outdated; moving or formatting a frame does not. Choosing another object does not redirect the request.
+- **OCR target / suggestion**: the originating document, page, region, crop geometry and accepted source captured before reading. Source/crop changes or deletion invalidate the suggestion. Reading original artwork returns temporary recognized text and a crop preview; only explicit acceptance updates source, as one history edit. Lettering changes and navigation do not redirect or invalidate the crop. Suggestions are not project content and are never saved/exported.
 - **Source region (TextBlock)**: a detected or manually drawn area of source artwork with accepted source text. Its crop geometry is independent of lettering. It can exist without a rendered text object and does not appear in export.
 - **Lettering link**: a source region's optional association with one text object on the same page. Both selections refer to the region's accepted source. Deleting a region keeps the lettering and accepted source; deleting lettering leaves the source region available for another translation.
 - **Text object**: editable text on a page with stable identity, typography and front-to-back order. Editing and export use the same layout semantics.

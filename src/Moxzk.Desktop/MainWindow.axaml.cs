@@ -60,6 +60,7 @@ public sealed partial class MainWindow : Window
         {
             _closed = true;
             CancelTranslation();
+            CancelOcr();
             _settingsCancellation?.Cancel();
             Document.Changed -= RefreshDocument;
             Canvas.ClearLayouts();
@@ -131,7 +132,7 @@ public sealed partial class MainWindow : Window
     {
         _importing = busy;
         RefreshFileState();
-        if (!busy) ImportProgress.IsVisible = _translationCancellation is not null;
+        if (!busy) ImportProgress.IsVisible = IsProcessing;
     }
 
     private void RefreshDocument()
@@ -210,7 +211,7 @@ public sealed partial class MainWindow : Window
                 BoxHeight.Value = (decimal)height;
                 SelectionHint.Text = $"{(region is not null ? "กรอบต้นฉบับ" : "กรอบข้อความ")} {width:0} × {height:0} px · X {x:0} / Y {y:0}" +
                     (region is not null ? "\nกรอบสีทองใช้ระบุพื้นที่ต้นฉบับ · ไม่ปรากฏในภาพส่งออก" : "") +
-                    (region is not null && text is null ? "\nใส่ต้นฉบับแล้วกดแปลเพื่อสร้างข้อความบนหน้า · OCR ยังไม่เปิดใช้" : "") +
+                    (region is not null && text is null ? "\nอ่าน OCR English/Latin หรือใส่ต้นฉบับ แล้วกดแปลเพื่อสร้างข้อความบนหน้า" : "") +
                     (text is not null && Canvas.SelectedTextOverflows ? "\nข้อความล้นกรอบ · ขยายกรอบคำแปลหรือลดขนาดอักษร" : "");
             }
             else
@@ -378,6 +379,11 @@ public sealed partial class MainWindow : Window
 
     private void HandleShortcut(object? sender, KeyEventArgs e)
     {
+        if (OcrPrompt.IsVisible)
+        {
+            if (e.Key == Key.Escape) { CancelOcrReviewClicked(null, e); e.Handled = true; }
+            return;
+        }
         if (TranslationPrompt.IsVisible)
         {
             if (e.Key == Key.Escape) { CancelCloudSettingsClicked(null, e); e.Handled = true; }

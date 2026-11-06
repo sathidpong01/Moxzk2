@@ -42,11 +42,12 @@ public sealed partial class MainWindow
 
     private void RefreshTranslationState()
     {
-        var busy = _translationCancellation is not null;
-        TranslateButton.IsEnabled = !busy && !_settingsSaving && !_fileOperation && !_importing && !ClosePrompt.IsVisible && Document.CaptureTranslationTarget() is not null;
+        var busy = IsProcessing;
+        TranslateButton.IsEnabled = !busy && _reviewOcrTarget is null && !_settingsSaving && !_fileOperation && !_importing && !ClosePrompt.IsVisible && Document.CaptureTranslationTarget() is not null;
         CancelProcessingButton.IsEnabled = busy;
-        TranslationSettingsButton.IsEnabled = !busy && !_settingsSaving && !_fileOperation && !_importing && !ClosePrompt.IsVisible;
+        TranslationSettingsButton.IsEnabled = !busy && _reviewOcrTarget is null && !_settingsSaving && !_fileOperation && !_importing && !ClosePrompt.IsVisible;
         ModelPicker.IsEnabled = TranslationSettingsButton.IsEnabled && ModelPicker.ItemCount > 0;
+        RefreshOcrState();
     }
 
     private async void CloudModelChanged(object? sender, SelectionChangedEventArgs e)
@@ -66,7 +67,7 @@ public sealed partial class MainWindow
 
     private void TranslationSettingsClicked(object? sender, RoutedEventArgs e)
     {
-        if (_translationCancellation is not null || _settingsSaving || _fileOperation || _importing || TranslationPrompt.IsVisible) return;
+        if (IsProcessing || _reviewOcrTarget is not null || _settingsSaving || _fileOperation || _importing || TranslationPrompt.IsVisible) return;
         CommitPendingEdits();
         _settingsPreviousFocus = FocusManager?.GetFocusedElement() as Control;
         CloudKeyInput.Text = "";
@@ -174,7 +175,7 @@ public sealed partial class MainWindow
 
     public async Task TranslateSelectedAsync(CancellationToken cancellationToken = default)
     {
-        if (_translationCancellation is not null || _settingsSaving || _fileOperation || _importing || _closed || ClosePrompt.IsVisible || TranslationPrompt.IsVisible) return;
+        if (IsProcessing || _reviewOcrTarget is not null || _settingsSaving || _fileOperation || _importing || _closed || ClosePrompt.IsVisible || TranslationPrompt.IsVisible) return;
         CommitPendingEdits();
         var target = Document.CaptureTranslationTarget();
         if (target is null) { TranslationStatus.Text = "เลือกกรอบต้นฉบับหรือข้อความ แล้วใส่ต้นฉบับก่อนแปล"; return; }
@@ -236,7 +237,7 @@ public sealed partial class MainWindow
         }
         finally { Canvas.EditGestureEnded -= Ended; }
     }
-    private void CancelTranslationClicked(object? sender, RoutedEventArgs e) => CancelTranslation();
+    private void CancelTranslationClicked(object? sender, RoutedEventArgs e) { CancelTranslation(); CancelOcr(); }
     private void CancelTranslation() => _translationCancellation?.Cancel();
     private static bool IsSettingsError(Exception ex) => ex is IOException or UnauthorizedAccessException or JsonException or Win32Exception or NotSupportedException;
     private static string SafeSettingsMessage(Exception ex) => ex is TranslationException ? ex.Message : "อ่านหรือบันทึกการตั้งค่าไม่สำเร็จ · ตรวจสิทธิ์ไฟล์และ Windows Credential Manager";

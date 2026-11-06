@@ -18,6 +18,7 @@ public sealed record SourceRegion(Guid Id, double X, double Y, double Width, dou
     string Source = "", Guid? TextId = null);
 public sealed record ProjectSnapshot(Guid DocumentId, long Revision, ImmutableArray<PageDocument> Pages);
 public sealed record TranslationTarget(Guid DocumentId, Guid PageId, Guid? TextId, string Source, string Text, Guid? RegionId = null);
+public sealed record OcrTarget(Guid DocumentId, Guid PageId, Guid RegionId, double X, double Y, double Width, double Height, string Source);
 
 // History stores immutable document snapshots; artwork is shared, not copied on each edit.
 public sealed class EditorDocument
@@ -210,6 +211,29 @@ public sealed class EditorDocument
     public TranslationTarget? CaptureTranslationTarget() => SelectedPage is { } page &&
         (SelectedText is not null || SelectedRegion is not null) && !string.IsNullOrWhiteSpace(SelectedSource)
         ? new(DocumentId, page.Id, SelectedTextId, SelectedSource, SelectedText?.Text ?? "", SourceOfSelection?.Id) : null;
+
+    public OcrTarget? CaptureOcrTarget() => SelectedPage is { } page && SourceOfSelection is { } region
+        ? new(DocumentId, page.Id, region.Id, region.X, region.Y, region.Width, region.Height, region.Source) : null;
+
+    public bool IsCurrentOcrTarget(OcrTarget target) => target.DocumentId == DocumentId &&
+        Pages.FirstOrDefault(p => p.Id == target.PageId)?.Regions.FirstOrDefault(r => r.Id == target.RegionId) is { } region &&
+        region.X == target.X && region.Y == target.Y && region.Width == target.Width && region.Height == target.Height && region.Source == target.Source;
+
+    public bool TryApplyOcr(OcrTarget target, string source)
+    {
+        if (string.IsNullOrWhiteSpace(source) || source.Length > 20_000 || !IsCurrentOcrTarget(target)) return false;
+        EndEdit();
+        var page = Pages.First(p => p.Id == target.PageId);
+        var region = page.Regions.First(r => r.Id == target.RegionId);
+        if (region.Source == source) return true;
+        var next = Pages.Replace(page, page with { Regions = page.Regions.Replace(region, region with { Source = source }) });
+        _undo.Push(new(Pages, next, page.Id, region.TextId, region.Id));
+        _redo.Clear();
+        Pages = next;
+        Revision++;
+        Changed?.Invoke();
+        return true;
+    }
 
     public bool TryApplyTranslation(TranslationTarget target, string translation)
     {

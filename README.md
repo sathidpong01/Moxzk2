@@ -6,13 +6,22 @@ This is a fresh application. It saves editable `.moxzk` projects containing page
 
 The first working editor flow imports PNG/JPEG/WebP/BMP pages, shows thumbnails, switches pages, zooms at the pointer and pans with Space+drag. Place text, edit source/page text, move or resize its frame, and change font, size, black/white color, alignment, bold and line spacing. Canvas, inspector and floating toolbar share document history with Undo/Redo. Text and viewport survive page switches.
 
-Editing runs locally in C# with document data independent of Avalonia controls. Selected source text can be translated through a direct Ollama Cloud request from C#; there is no Python bridge or localhost server. OCR, detection and cleanup remain disabled.
+Editing and selected-region OCR run locally in C# with document data independent of Avalonia controls. Selected source text can be translated through a direct Ollama Cloud request from C#; there is no Python bridge or localhost server. Full-page detection and cleanup remain disabled.
 
-Source regions now have their own image coordinates, separate from lettering. Draw a crop without adding placeholder text, enter its source, then translate to create linked lettering. Moving or resizing either frame leaves the other intact. This prepares the manual OCR flow; no OCR engine is connected yet.
+Source regions have their own image coordinates, separate from lettering. Draw a crop without adding placeholder text, read/review its English/Latin source or enter it manually, then translate to create linked lettering. Moving or resizing either frame leaves the other intact.
 
 Project save/reopen and source-resolution PNG/ordered ZIP export are implemented. The document header shows unsaved changes; New, Open and Close offer Save / Discard / Cancel. A failed write keeps the existing file and unsaved work. Image import accepts files up to 64 MB and decoded pages up to 32 million pixels.
 
-**ภาษาไทย:** นำเข้าภาพ แก้ข้อความ บันทึก/เปิด `.moxzk` ส่งออก PNG/ZIP และสั่งแปลต้นฉบับของข้อความที่เลือกผ่าน Ollama Cloud ได้แล้ว เจ้าของทดสอบใส่ key จริงและได้รับคำแปลกลับมาแล้ว ส่วน OCR/ตรวจจับ/Clean ยังไม่ได้เชื่อม
+**ภาษาไทย:** นำเข้าภาพ อ่าน OCR English/Latin จากกรอบที่เลือก ตรวจแก้และยืนยันต้นฉบับ สั่งแปลผ่าน Ollama Cloud แก้ข้อความ บันทึก/เปิด `.moxzk` และส่งออก PNG/ZIP ได้แล้ว เจ้าของเคยทดสอบ key จริงและได้รับคำแปลกลับมาแล้ว ส่วนตรวจจับทั้งหน้า/Clean ยังไม่ได้เชื่อม
+
+## Read a selected source region
+
+1. Draw/select a gold source frame with **R**. Click the OCR icon in the top toolbar. Linked lettering can also be selected to read its associated source crop; standalone lettering needs a source region first.
+2. OCR reads the original artwork inside that crop locally. The bundled PP-OCRv5 recognizer supports **English/Latin** for this checkpoint; Japanese, Chinese, Korean and Thai OCR are not implemented. It needs no API key, image upload, Python or model download at app startup.
+3. Compare the crop with the current accepted source, edit recognition mistakes, then choose **ใช้เป็นต้นฉบับ**. Cancel or **Esc** discards the suggestion. Reading alone changes no document content. Accepting changes only source in one Undo step; it neither erases existing output nor translates automatically.
+4. Click Translate to create/update linked lettering, then edit and export normally. Draw the crop close to dialogue: balloon borders and artwork can produce stray characters, so check each result.
+
+Use the stop icon to cancel OCR. Navigation remains available during reading; review identifies the originating page/crop. Source/crop changes, removed regions and replaced documents invalidate old results. A save made before acceptance keeps its captured content, and a later accepted source remains unsaved. The two-minute deadline and failures retain existing work. The model files in `models/v5` must stay beside the built app; the locked dependency copies them during build. See [OCR verification and limits](docs/verification/selected-ocr.md).
 
 ## Translate selected text
 
@@ -52,7 +61,7 @@ See [project format and limits](docs/PROJECT_FORMAT.md) and [save/open/export ve
 - A red frame and an inspector message indicate text exceeding its frame height. Outlines/italic/underline remain later work; export currently matches the implemented typography.
 - **F1** or the question-mark icon opens shortcut help. Toolbar commands use icons with bilingual tooltips and accessible names. Disabled tools explicitly say they are unavailable. Model/output language reflect the translation preferences; input language is automatic.
 
-The workspace UI pass follows the original Python toolbar/inspector/nav code. Translation settings are implemented; broader application settings, Search, OCR review and Story context screens remain open work. See the [UI coverage, closeout fixes and commit boundary](docs/verification/ui-workspace-polish.md) for the preceding UI checkpoint.
+The workspace UI pass follows the original Python toolbar/inspector/nav code. Translation settings and selected-region OCR review are implemented; broader application settings, Search and Story context screens remain open work. See the [UI coverage, closeout fixes and commit boundary](docs/verification/ui-workspace-polish.md) for the preceding UI checkpoint.
 
 ## Run
 
@@ -72,7 +81,7 @@ The SDK prepared on this machine is `C:\Users\ZAYHIII\.dotnet\dotnet.exe`. If `d
 dotnet run --project tests/Moxzk.Smoke -c Release
 ```
 
-The smoke executable checks project round-trips, v1→v2 preservation, source-region links/export exclusion, failed/cancelled writes, dirty snapshots, malformed archives and pixel-identical canvas/export layouts, then drives the actual editor through Avalonia Headless. It also covers page switching during typing, Thai/English text, history, zoom/pan, move/resize, popovers, close protection, translation response contracts, cancellation/conflicts, settings and isolated Windows credential roundtrips. Cloud responses are controlled test data and do not consume inference quota. Pass a PNG path to save frames and generated sample project/exports:
+The smoke executable checks project round-trips, v1→v2 preservation, source-region links/export exclusion, failed/cancelled writes, dirty snapshots, malformed archives and pixel-identical canvas/export layouts, then drives the actual editor through Avalonia Headless. It also covers real local OCR on generated English dialogue, review/accept/cancel and stale-result ownership, page switching during typing, Thai/English text, history, zoom/pan, move/resize, popovers, close protection, translation response contracts, cancellation/conflicts, settings and isolated Windows credential roundtrips. Cloud responses are controlled test data and do not consume inference quota. Pass a PNG path to save frames and generated sample project/exports:
 
 ```powershell
 dotnet run --project tests/Moxzk.Smoke -c Release -- artifacts/smoke/projects-and-export.png

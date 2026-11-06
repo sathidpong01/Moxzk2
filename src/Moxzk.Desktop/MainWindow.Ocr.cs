@@ -1,0 +1,125 @@
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Media.Imaging;
+using Moxzk.Desktop.Editing;
+using Moxzk.Desktop.Ocr;
+
+namespace Moxzk.Desktop;
+
+public sealed partial class MainWindow
+{
+    private CancellationTokenSource? _ocrCancellation;
+    private OcrTarget? _reviewOcrTarget;
+    private OcrSuggestion? _pendingOcrSuggestion;
+    private Bitmap? _ocrPreview;
+    private Control? _ocrPreviousFocus;
+    private bool IsProcessing => _translationCancellation is not null || _ocrCancellation is not null;
+
+    private void RefreshOcrState()
+    {
+        OcrButton.IsEnabled = !IsProcessing && _reviewOcrTarget is null && !_settingsSaving && !_fileOperation && !_importing &&
+            !ClosePrompt.IsVisible && !TranslationPrompt.IsVisible && Document.CaptureOcrTarget() is not null;
+        ApplyOcrButton.IsEnabled = _reviewOcrTarget is { } target && Document.IsCurrentOcrTarget(target) &&
+            !string.IsNullOrWhiteSpace(OcrReviewText.Text) && OcrReviewText.Text.Length <= 20_000;
+        if (OcrPrompt.IsVisible && _reviewOcrTarget is { } review && !Document.IsCurrentOcrTarget(review))
+            OcrReviewStatus.Text = "กรอบหรือต้นฉบับเปลี่ยนไปแล้ว · ยกเลิกแล้วอ่านใหม่ งานที่แก้ไว้ยังอยู่";
+        TryShowOcrReview();
+    }
+
+    private async void OcrClicked(object? sender, RoutedEventArgs e) => await ReadSelectedAsync();
+
+    public async Task ReadSelectedAsync(CancellationToken cancellationToken = default)
+    {
+        if (IsProcessing || _reviewOcrTarget is not null || _settingsSaving || _fileOperation || _importing || _closed ||
+            ClosePrompt.IsVisible || TranslationPrompt.IsVisible) return;
+        CommitPendingEdits();
+        var target = Document.CaptureOcrTarget();
+        if (target is null || Document.SelectedPage is not { } page || Document.SourceOfSelection is not { } region)
+        { TranslationStatus.Text = "เลือกกรอบต้นฉบับก่อนอ่าน OCR · R เพื่อลากกรอบ"; return; }
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        cancellation.CancelAfter(TimeSpan.FromMinutes(2));
+        _ocrCancellation = cancellation;
+        ImportReport.IsVisible = false;
+        ImportProgress.IsVisible = true;
+        TranslationStatus.Text = "กำลังอ่านกรอบต้นฉบับ · OCR English/Latin ทำงานในเครื่อง · ยกเลิกได้";
+        RefreshTranslationState();
+        try
+        {
+            var suggestion = await LocalOcr.ReadAsync(page, region, cancellation.Token);
+            if (Canvas.IsEditingSelection) await WaitForEditGestureAsync(cancellation.Token);
+            cancellation.Token.ThrowIfCancellationRequested();
+            if (_closed || target.DocumentId != Document.DocumentId) return;
+            if (!Document.IsCurrentOcrTarget(target))
+            { TranslationStatus.Text = "ไม่ได้ใช้ผล OCR · กรอบหรือต้นฉบับเปลี่ยนไปแล้ว งานที่แก้ไว้ยังอยู่"; return; }
+            _reviewOcrTarget = target;
+            _pendingOcrSuggestion = suggestion;
+            TranslationStatus.Text = "อ่าน OCR แล้ว · ตรวจและยืนยันข้อความก่อนใช้เป็นต้นฉบับ";
+        }
+        catch (OperationCanceledException)
+        { if (!_closed && target.DocumentId == Document.DocumentId) TranslationStatus.Text = "หยุดอ่าน OCR แล้ว · งานเดิมยังอยู่ · ลองใหม่ได้"; }
+        catch (OcrException ex)
+        {
+            if (!_closed && target.DocumentId == Document.DocumentId)
+            { ImportErrors.Text = ex.Message; ImportReport.IsVisible = true; TranslationStatus.Text = "อ่าน OCR ไม่สำเร็จ · งานเดิมยังอยู่"; }
+        }
+        finally
+        {
+            _ocrCancellation = null;
+            if (!_closed) { ImportProgress.IsVisible = _fileOperation || _importing; RefreshTranslationState(); }
+        }
+    }
+
+    private void TryShowOcrReview()
+    {
+        if (_closed || _pendingOcrSuggestion is not { } suggestion || _reviewOcrTarget is not { } target || IsProcessing ||
+            _fileOperation || _importing || ClosePrompt.IsVisible || TranslationPrompt.IsVisible || OcrPrompt.IsVisible) return;
+        if (!Document.IsCurrentOcrTarget(target)) { HideOcrReview(); TranslationStatus.Text = "ไม่ได้ใช้ผล OCR · กรอบหรือต้นฉบับเปลี่ยนไปแล้ว"; return; }
+        _pendingOcrSuggestion = null;
+        _ocrPreviousFocus = FocusManager?.GetFocusedElement() as Control;
+        using var input = new MemoryStream(suggestion.Preview, writable: false);
+        _ocrPreview = new Bitmap(input);
+        OcrPreviewImage.Source = _ocrPreview;
+        OcrPageLabel.Text = $"{Document.Pages.First(p => p.Id == target.PageId).Name} · X {target.X:0} / Y {target.Y:0} · {target.Width:0} × {target.Height:0} px";
+        OcrPreviousSource.Text = target.Source;
+        OcrReviewStatus.Text = "แก้ข้อความที่อ่านผิดได้ · ยืนยันเพื่อใช้เป็นต้นฉบับ · คำแปลเดิมยังอยู่จนกว่าจะสั่งแปลใหม่";
+        OcrPrompt.IsVisible = true;
+        WorkspaceSurface.IsEnabled = false;
+        OcrReviewText.Text = suggestion.Text;
+        OcrReviewText.Focus();
+        OcrReviewText.SelectAll();
+    }
+
+    private void OcrReviewTextChanged(object? sender, TextChangedEventArgs e) => RefreshOcrState();
+
+    private void ApplyOcrClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_reviewOcrTarget is not { } target) return;
+        if (!Document.TryApplyOcr(target, OcrReviewText.Text?.Trim() ?? ""))
+        { OcrReviewStatus.Text = "ใช้ผล OCR ไม่ได้ · กรอบหรือต้นฉบับเปลี่ยนไป หรือข้อความว่าง · ยกเลิกแล้วอ่านใหม่"; return; }
+        HideOcrReview();
+        TranslationStatus.Text = "ใช้ต้นฉบับจาก OCR แล้ว · ตรวจแก้หรือกดแปลได้ · Ctrl+Z เพื่อเลิกทำ";
+    }
+
+    private void CancelOcrReviewClicked(object? sender, RoutedEventArgs e)
+    { HideOcrReview(); TranslationStatus.Text = "ยกเลิกผล OCR · ต้นฉบับและคำแปลเดิมยังอยู่"; }
+
+    private void HideOcrReview()
+    {
+        var visible = OcrPrompt.IsVisible;
+        _reviewOcrTarget = null;
+        _pendingOcrSuggestion = null;
+        OcrPrompt.IsVisible = false;
+        OcrPreviewImage.Source = null;
+        _ocrPreview?.Dispose();
+        _ocrPreview = null;
+        OcrReviewText.Text = "";
+        OcrPreviousSource.Text = "";
+        WorkspaceSurface.IsEnabled = !TranslationPrompt.IsVisible;
+        if (visible && !_closed && _ocrPreviousFocus?.Focus() != true) Canvas.Focus();
+        _ocrPreviousFocus = null;
+        if (!_closed) RefreshTranslationState();
+    }
+
+    private void CancelOcr()
+    { _ocrCancellation?.Cancel(); if (_reviewOcrTarget is not null) HideOcrReview(); }
+}

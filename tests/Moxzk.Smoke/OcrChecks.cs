@@ -1,0 +1,234 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Media.Imaging;
+using Moxzk.Desktop;
+using Moxzk.Desktop.Editing;
+using Moxzk.Desktop.Imaging;
+using Moxzk.Desktop.Ocr;
+using Moxzk.Desktop.Persistence;
+using Moxzk.Desktop.Translation;
+using SkiaSharp;
+
+namespace Moxzk.Smoke;
+
+internal static class OcrChecks
+{
+    private static void Check(bool condition, string message)
+    { if (!condition) throw new InvalidOperationException(message); }
+
+    public static void Run(string? artifacts)
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "moxzk-ocr-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            using var bitmap = new SKBitmap(600, 400);
+            using (var canvas = new SKCanvas(bitmap))
+            using (var font = new SKFont(SKTypeface.FromFamilyName("Arial"), 48))
+            using (var paint = new SKPaint { Color = SKColors.Black, IsAntialias = true })
+            {
+                canvas.Clear(SKColors.White);
+                canvas.DrawText("ARE YOU AWAKE?", 40, 100, font, paint);
+            }
+            using var encoded = bitmap.Encode(SKEncodedImageFormat.Png, 100);
+            var page = new PageDocument(Guid.NewGuid(), "OCR fixture.png", encoded.ToArray(), 600, 400, []);
+            var region = new SourceRegion(Guid.NewGuid(), 20, 40, 550, 100);
+            var result = UiPump.Wait(LocalOcr.ReadAsync(page, region));
+            Check(Normalize(result.Text) == "ARE YOU AWAKE?" && result.Preview.Length > 0, "Real local OCR did not read the generated dialogue.");
+            using var cancelled = new CancellationTokenSource();
+            cancelled.Cancel();
+            Reject<OperationCanceledException>(() => UiPump.Wait(LocalOcr.ReadAsync(page, region, cancelled.Token)));
+            Reject<OcrException>(() => UiPump.Wait(LocalOcr.ReadAsync(page, region with { X = double.NaN })));
+            Reject<OcrException>(() => UiPump.Wait(LocalOcr.ReadAsync(page, region with { X = 590 })));
+            Reject<OcrException>(() => UiPump.Wait(LocalOcr.ReadAsync(page with { Artwork = new byte[] { 1, 2, 3 } }, region)));
+            Reject<OcrException>(() => UiPump.Wait(LocalOcr.ReadAsync(page with { PixelWidth = 601 }, region)));
+            Reject<OcrException>(() => UiPump.Wait(LocalOcr.ReadAsync(page, region with { Y = 250 })));
+            Reject<OcrException>(() => UiPump.Wait(LocalOcr.ReadAsync(page, region with { Width = 1, Height = 1 })));
+            var model = Path.Combine(AppContext.BaseDirectory, "models", "v5", "latin_PP-OCRv5_rec_mobile_infer.onnx");
+            var missing = model + ".ocr-check";
+            File.Move(model, missing);
+            try { Reject<OcrException>(() => UiPump.Wait(LocalOcr.ReadAsync(page, region))); }
+            finally { File.Move(missing, model); }
+            Model(page, region);
+            Window(page, region, directory, artifacts);
+            OwnerPage(directory, artifacts);
+            Console.WriteLine("PASS: real local Latin OCR, crop validation, review/edit/accept/cancel, stale source/crops, navigation, history, save/reopen and document lifetime.");
+        }
+        finally
+        {
+            new TranslationSettingsStore(directory).DeleteKey();
+            if (Path.GetDirectoryName(Path.GetFullPath(directory)) != Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar) ||
+                !Path.GetFileName(directory).StartsWith("moxzk-ocr-", StringComparison.Ordinal))
+                throw new InvalidOperationException("Unsafe OCR check cleanup path.");
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    private static string Normalize(string value) => string.Join(" ", value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    private static void Reject<T>(Action action) where T : Exception
+    {
+        try { action(); }
+        catch (T) { return; }
+        throw new InvalidOperationException("Expected " + typeof(T).Name);
+    }
+
+    private static void Model(PageDocument page, SourceRegion region)
+    {
+        var document = new EditorDocument();
+        document.LoadProject([page with { Regions = [region] }, page with { Id = Guid.NewGuid() }]);
+        document.SelectRegion(region.Id);
+        var target = document.CaptureOcrTarget()!;
+        var revision = document.Revision;
+        Check(!document.TryApplyOcr(target, " ") && !document.TryApplyOcr(target, new string('x', 20_001)) && document.Revision == revision, "Invalid OCR changed history.");
+        document.UpdateRegion(region with { X = 30 });
+        Check(!document.TryApplyOcr(target, "stale"), "A changed crop accepted OCR.");
+        document.Undo(); document.SelectRegion(region.Id);
+        document.UpdateSource("manual correction");
+        Check(!document.TryApplyOcr(target, "stale"), "OCR replaced manually edited source.");
+        target = document.CaptureOcrTarget()!;
+        Check(document.TryApplyTranslation(document.CaptureTranslationTarget()!, "คำแปลเดิม"), "Fixture lettering failed.");
+        document.SelectText(document.SelectedText!.Id);
+        document.UpdateText(document.SelectedText! with { X = 30, FontSize = 50, Bold = true });
+        var lettering = document.SelectedText!;
+        document.MarkSaved(document.CaptureSnapshot());
+        var other = document.Pages[1].Id;
+        document.SelectPage(other);
+        Check(document.TryApplyOcr(target, "recognized"), "Lettering creation/formatting or navigation invalidated source OCR.");
+        Check(document.SelectedPageId == other && document.Pages[0].Texts[0] == lettering && document.IsDirty, "OCR redirected selection or altered output/style.");
+        document.Undo();
+        Check(document.SelectedSource == "manual correction" && !document.IsDirty, "OCR was not one independent undo edit.");
+        document.Redo();
+        Check(document.SelectedSource == "recognized" && document.SelectedText == lettering, "OCR redo lost output.");
+        target = document.CaptureOcrTarget()!;
+        revision = document.Revision;
+        Check(document.TryApplyOcr(target, "recognized") && document.Revision == revision, "Identical source added history.");
+        document.SelectRegion(region.Id); document.DeleteSelection();
+        Check(!document.TryApplyOcr(target, "stale"), "Deleted crop accepted OCR.");
+        document.LoadProject([page with { Regions = [region] }]);
+        Check(!document.TryApplyOcr(target, "stale"), "OCR escaped its document lifetime.");
+    }
+
+    private static void Window(PageDocument page, SourceRegion region, string directory, string? artifacts)
+    {
+        using var http = new HttpClient();
+        var window = new MainWindow(new TranslationSettingsStore(directory), new OllamaCloudClient(http));
+        window.Show();
+        window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(page)), UiPump.Wait(ImageImport.DecodeAsync(page with { Id = Guid.NewGuid(), Name = "Other page.png" }))]);
+        var document = window.Document;
+        document.AddRegion(region.X, region.Y, region.Width, region.Height);
+        document.UpdateSource("accepted source");
+        region = document.SelectedRegion!;
+        document.MarkSaved(document.CaptureSnapshot());
+        var prompt = window.FindControl<Border>("OcrPrompt")!;
+        var review = window.FindControl<TextBox>("OcrReviewText")!;
+        void Click(string name) => window.FindControl<Button>(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var pending = window.ReadSelectedAsync();
+        Check(window.FindControl<Button>("CancelProcessingButton")!.IsEnabled && !window.FindControl<Button>("OcrButton")!.IsEnabled, "OCR busy/cancel state was not immediate.");
+        document.SelectPage(document.Pages[1].Id);
+        UiPump.Wait(pending);
+        Check(prompt.IsVisible && !document.IsDirty && document.Pages[0].Regions[0].Source == "accepted source" && document.Pages[0].Texts.IsEmpty, "Reading OCR edited source/output before acceptance.");
+        Check(window.FindControl<TextBlock>("OcrPageLabel")!.Text!.Contains(page.Name) && Normalize(review.Text!) == "ARE YOU AWAKE?", "Review lost original page or recognition.");
+        Check(window.FindControl<Image>("OcrPreviewImage")!.Source is not null && !window.FindControl<Control>("WorkspaceSurface")!.IsEnabled, "Review did not isolate focus and show crop.");
+        SaveReview(window, artifacts, "ocr-review");
+        window.Width = 1100; window.Height = 650;
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        var apply = window.FindControl<Button>("ApplyOcrButton")!;
+        var position = apply.TranslatePoint(default, window)!.Value;
+        Check(position.Y >= 0 && position.Y + apply.Bounds.Height <= window.Bounds.Height, "OCR confirmation clipped in compact window.");
+        SaveReview(window, artifacts, "ocr-review-compact");
+        review.Text = " "; Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Check(!apply.IsEnabled, "Empty OCR review could be accepted.");
+        review.Text = "ARE YOU AWAKE? (reviewed)";
+        Click("ApplyOcrButton");
+        Check(!prompt.IsVisible && document.Pages[0].Regions[0].Source.EndsWith("(reviewed)") && document.SelectedPageId == document.Pages[1].Id && document.IsDirty, "Review acceptance lost edits or redirected selection.");
+        document.Undo(); Check(!document.IsDirty, "Review acceptance was not one history step.");
+        document.SelectPage(page.Id); document.SelectRegion(region.Id);
+        UiPump.Wait(window.ReadSelectedAsync());
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        window.KeyRelease(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        Check(!prompt.IsVisible && !document.IsDirty, "Escape changed source or failed to dismiss OCR.");
+        pending = window.ReadSelectedAsync(); document.UpdateSource("edited during OCR"); UiPump.Wait(pending);
+        Check(!prompt.IsVisible && document.SelectedSource == "edited during OCR", "OCR overwrote a newer source edit.");
+        pending = window.ReadSelectedAsync(); document.UpdateRegion(document.SelectedRegion! with { X = 25 }); UiPump.Wait(pending);
+        Check(!prompt.IsVisible, "A moved crop showed an obsolete review.");
+        using (var cancellation = new CancellationTokenSource())
+        { pending = window.ReadSelectedAsync(cancellation.Token); cancellation.Cancel(); UiPump.Wait(pending); }
+        Check(!prompt.IsVisible, "Cancelled OCR showed a late review.");
+        var project = Path.Combine(directory, "ocr.moxzk");
+        pending = window.ReadSelectedAsync();
+        UiPump.Wait(window.SaveProjectToAsync(project));
+        UiPump.Wait(pending);
+        Check(prompt.IsVisible && !document.IsDirty, "Save during OCR lost review or changed dirty state.");
+        review.Text = "accepted after save"; Click("ApplyOcrButton");
+        Check(document.IsDirty, "Later accepted OCR was incorrectly marked saved.");
+        document.Undo();
+        pending = window.ReadSelectedAsync();
+        UiPump.Wait(window.OpenProjectFromAsync(project)); UiPump.Wait(pending);
+        Check(!prompt.IsVisible && document.SelectedPage!.Regions[0].Source == "edited during OCR", "Old OCR escaped project replacement.");
+        document.SelectRegion(region.Id); document.UpdateSource("unsaved");
+        pending = window.ReadSelectedAsync(); window.Close();
+        UiPump.Until(() => window.FindControl<Border>("ClosePrompt")!.IsVisible);
+        UiPump.Wait(pending);
+        Check(!prompt.IsVisible, "OCR covered an unsaved-work decision.");
+        Click("KeepEditingButton"); UiPump.Until(() => prompt.IsVisible);
+        window.Close();
+        Check(window.IsVisible && !prompt.IsVisible, "Closing OCR review closed the document.");
+        document.MarkSaved(document.CaptureSnapshot());
+        pending = window.ReadSelectedAsync(); window.Close(); UiPump.Wait(pending);
+        Check(!window.IsVisible && !prompt.IsVisible, "OCR published after window close.");
+    }
+
+    private static void OwnerPage(string directory, string? artifacts)
+    {
+        var path = Environment.GetEnvironmentVariable("MOXZK_TRANSLATION_TEST_IMAGE");
+        if (string.IsNullOrWhiteSpace(path)) return;
+        using var input = File.OpenRead(path);
+        using var page = UiPump.Wait(ImageImport.ReadAsync(Path.GetFileName(path), input));
+        var store = new TranslationSettingsStore(directory);
+        UiPump.Wait(store.SaveAsync(new("test-model", "th"), "isolated-ocr-test"));
+        using var handler = new TranslationHandler();
+        using var http = new HttpClient(handler);
+        var window = new MainWindow(store, new OllamaCloudClient(http));
+        window.Show(); window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(page.Document))]);
+        window.Document.AddRegion(700, 230, 230, 240);
+        UiPump.Wait(window.ReadSelectedAsync());
+        Check(window.FindControl<Border>("OcrPrompt")!.IsVisible && Normalize(window.FindControl<TextBox>("OcrReviewText")!.Text!) == "ARE YOU AWAKE ?", "Owner crop OCR did not preserve expected dialogue and punctuation.");
+        SaveReview(window, artifacts, "ocr-owner-review");
+        window.FindControl<Button>("ApplyOcrButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var accepted = window.Document.SelectedSource;
+        UiPump.Wait(window.TranslateSelectedAsync());
+        Check(handler.Source == accepted && window.Document.SelectedText?.Text == "ตื่นอยู่หรือเปล่า?", "Translation did not consume accepted real OCR.");
+        var project = Path.Combine(directory, "owner-ocr.moxzk");
+        UiPump.Wait(window.SaveProjectToAsync(project)); UiPump.Wait(window.OpenProjectFromAsync(project));
+        Check(Normalize(window.Document.SelectedPage!.Regions[0].Source) == "ARE YOU AWAKE ?" && window.Document.SelectedPage.Texts[0].Text == "ตื่นอยู่หรือเปล่า?" &&
+            window.Document.SelectedPage.Artwork.Span.SequenceEqual(page.Document.Artwork.Span), "OCR-to-translation roundtrip lost accepted source/output or original artwork.");
+        if (artifacts is not null) File.Copy(project, Path.Combine(artifacts, "ocr-owner.moxzk"), true);
+        using var artwork = UiPump.Wait(ImageImport.DecodeAsync(window.Document.SelectedPage));
+        UiPump.Wait(PageExport.PngAsync(Path.Combine(artifacts ?? directory, "ocr-owner.png"), window.Document.SelectedPage, artwork.Image));
+        window.Close();
+    }
+
+    private sealed class TranslationHandler : HttpMessageHandler
+    {
+        public string? Source { get; private set; }
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            using var body = System.Text.Json.JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
+            Source = body.RootElement.GetProperty("messages")[1].GetProperty("content").GetString();
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            { Content = new StringContent("{\"done\":true,\"message\":{\"role\":\"assistant\",\"content\":\"ตื่นอยู่หรือเปล่า?\"}}") };
+        }
+    }
+
+    private static void SaveReview(MainWindow window, string? directory, string name)
+    {
+        if (directory is null) return;
+        Directory.CreateDirectory(directory);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        using var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("Missing OCR review frame.");
+        frame.Save(Path.Combine(directory, name + ".png"), PngBitmapEncoderOptions.Default);
+    }
+}

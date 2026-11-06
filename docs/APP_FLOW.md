@@ -2,7 +2,7 @@
 
 Design direction, 4 November 2026: build a fresh Avalonia application around the owner's workflow. Use the current Moxzk UI as the initial visual reference. Old `.mxpr` files, the Python data model's serialization details and Python settings do not need compatibility or migration.
 
-These flows describe the target application. Manual editing, independent source regions, new/open/save project, PNG/ZIP export and the selected-source translation integration are implemented. The owner reports a successful translation using a real API key. OCR, cleanup, batch processing, page reordering/removal and the other flows remain planned. This document does not claim the whole application works yet.
+These flows describe the target application. Manual editing, independent source regions, new/open/save project, PNG/ZIP export, selected-region English/Latin OCR with review and the selected-source translation integration are implemented. The owner reports a successful translation using a real API key. Cleanup, batch processing, page reordering/removal and the other flows remain planned. This document does not claim the whole application works yet.
 
 ## 1. Start a project
 
@@ -36,7 +36,7 @@ Keep navigation responsive. Apply a result only to its original Page target and 
 
 ## 6. Review OCR and story context
 
-Request a suggestion → compare against accepted source → accept/reject → translate the resulting pending source → review output. Suggestions do not edit the Project before acceptance.
+Request a suggestion → compare against accepted source → accept/reject → translate the resulting pending source → review output. Suggestions do not edit the Project before acceptance. Implemented for a selected source crop using local English/Latin OCR: original crop preview, editable recognition, previous source and explicit acceptance/cancel. Acceptance preserves existing lettering and does not launch translation. Changed crop/source, deletion or project replacement reject old suggestions. Navigation and independent lettering edits remain usable; review names the original page. Review waits until active gestures and file/unsaved decisions finish.
 
 Project notes/glossary provide context. Generated observations remain distinguishable from user-reviewed context. Application preferences, font presets and credentials are separate from story content; old Python settings do not need importing.
 
@@ -77,8 +77,8 @@ Implemented on 4 November 2026, with focused checks driving the actual window th
 
 The owner requested a complete workspace UI pass before persistence. That pass now covers icon commands, dense inspector layout, shared format states, live popover keyboard behavior, layer navigation, empty/error/close states and compact rendering; see `verification/ui-workspace-polish.md`.
 
-The commit checkpoint is the workspace and local manual-editing prototype. Detailed Settings/Search/OCR review/Story screens and processing/repair dialogs remain open UI work; their disabled entry points are not completed screens. This checkpoint does not close the entire application's UI scope.
+The initial commit checkpoint was the workspace and local manual-editing prototype. Translation settings and selected-region OCR review have since been connected. Detailed application Settings/Search/Story screens and repair dialogs remain open UI work; their disabled entry points are not completed screens. This checkpoint does not close the entire application's UI scope.
 
 Implemented on 5 November 2026: new/open/save/save-as `.moxzk`, dirty-content tracking, Save/Discard/Cancel for replacement/close, and source-size PNG/ordered ZIP export. See `verification/projects-and-export.md`. Next: manual processing and its detailed configuration/review UI, then multi-page orchestration. This sequence does not require recreating all historical features.
 
-The next-step design is recorded in `MANUAL_PROCESSING.md`. The first checkpoint connects selected-source translation to the direct Ollama Cloud API, adds configuration/model discovery and cancellation, and applies accepted results through document history. Controlled-response and headless interaction checks pass; the owner also reports receiving a translation after entering a real key. Independently positioned source regions and lettering links are now implemented, persisted and checked through the actual headless window. See `verification/selected-translation.md` and `verification/source-regions.md`. Next validate and connect a C# OCR implementation to those crops.
+The manual-processing design is recorded in `MANUAL_PROCESSING.md`. Selected-source translation connects directly to Ollama Cloud with configuration/model discovery, cancellation and document history. Controlled-response and headless interaction checks pass; the owner also reports receiving a translation after entering a real key. Independent source regions and lettering links are implemented and persisted. C# local OCR now reads those crops with explicit review/acceptance, tested on generated English dialogue and the owner's WebP. On 6 November the owner reported completing the basic per-region flow in the native app, with sequential OCR/translation, missing Clean and missing whole-page translation recorded as current limits. These observations do not set the next implementation task. See `verification/selected-translation.md`, `verification/source-regions.md` and `verification/selected-ocr.md`. Comprehensive native acceptance and broader language/model evaluation remain separate work.
