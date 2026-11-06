@@ -50,6 +50,7 @@ public sealed partial class MainWindow
         RefreshOcrState();
         RefreshCleanState();
         RefreshPageCommands();
+        RefreshBatchState();
     }
 
     private async void CloudModelChanged(object? sender, SelectionChangedEventArgs e)
@@ -69,7 +70,7 @@ public sealed partial class MainWindow
 
     private void TranslationSettingsClicked(object? sender, RoutedEventArgs e)
     {
-        if (IsProcessing || _cleanTarget is not null || _reviewOcrTarget is not null || _settingsSaving || _fileOperation || _importing || TranslationPrompt.IsVisible) return;
+        if (IsProcessing || _cleanTarget is not null || _reviewOcrTarget is not null || _settingsSaving || _fileOperation || _importing || TranslationPrompt.IsVisible || BatchPrompt.IsVisible) return;
         CommitPendingEdits();
         _settingsPreviousFocus = FocusManager?.GetFocusedElement() as Control;
         CloudKeyInput.Text = "";
@@ -177,7 +178,7 @@ public sealed partial class MainWindow
 
     public async Task TranslateSelectedAsync(CancellationToken cancellationToken = default)
     {
-        if (IsProcessing || _cleanTarget is not null || _reviewOcrTarget is not null || _settingsSaving || _fileOperation || _importing || _closed || ClosePrompt.IsVisible || TranslationPrompt.IsVisible) return;
+        if (IsProcessing || _cleanTarget is not null || _reviewOcrTarget is not null || _settingsSaving || _fileOperation || _importing || _closed || ClosePrompt.IsVisible || TranslationPrompt.IsVisible || BatchPrompt.IsVisible) return;
         CommitPendingEdits();
         var target = Document.CaptureTranslationTarget();
         if (target is null) { TranslationStatus.Text = "เลือกกรอบต้นฉบับหรือข้อความ แล้วใส่ต้นฉบับก่อนแปล"; return; }
@@ -204,8 +205,9 @@ public sealed partial class MainWindow
             }
             cancellation.Token.ThrowIfCancellationRequested();
             if (_closed || target.DocumentId != Document.DocumentId) return;
-            if (Document.TryApplyTranslation(target, result))
-                TranslationStatus.Text = "แปลแล้ว · แก้คำแปลได้ · Ctrl+Z เพื่อเลิกทำ";
+            if (ApplyTranslation(target, result, out var overflows))
+                TranslationStatus.Text = overflows ? "แปลแล้ว · ข้อความยังล้นกรอบ · ขยายกรอบคำแปลหรือปรับขนาดอักษรก่อนส่งออก"
+                    : "แปลแล้ว · แก้คำแปลได้ · Ctrl+Z เพื่อเลิกทำ";
             else TranslationStatus.Text = "ไม่ได้ใช้ผลแปล · ข้อความต้นทางเปลี่ยนไปแล้ว งานที่แก้ไว้ยังอยู่";
         }
         catch (OperationCanceledException)
@@ -243,7 +245,7 @@ public sealed partial class MainWindow
         finally { Canvas.EditGestureEnded -= Ended; }
     }
     private void CancelTranslationClicked(object? sender, RoutedEventArgs e) { CancelTranslation(); CancelOcr(); _cleanCancellation?.Cancel(); }
-    private void CancelTranslation() => _translationCancellation?.Cancel();
+    private void CancelTranslation() { _translationCancellation?.Cancel(); _batchCancellation?.Cancel(); }
     private static bool IsSettingsError(Exception ex) => ex is IOException or UnauthorizedAccessException or JsonException or Win32Exception or NotSupportedException;
     private static string SafeSettingsMessage(Exception ex) => ex is TranslationException ? ex.Message : "อ่านหรือบันทึกการตั้งค่าไม่สำเร็จ · ตรวจสิทธิ์ไฟล์และ Windows Credential Manager";
 }

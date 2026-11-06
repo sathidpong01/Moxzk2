@@ -26,7 +26,8 @@ internal static class PageDrawing
             {
                 var bounds = new Rect(text.X, text.Y, text.Width, text.Height);
                 if (visibleArea is { } visible && !visible.Intersects(bounds)) continue;
-                using (context.PushClip(bounds)) layout(text).Draw(context, bounds.TopLeft);
+                var shaped = layout(text);
+                using (context.PushClip(bounds)) shaped.Draw(context, bounds.TopLeft + TextFitting.DrawingOffset(text, shaped));
             }
     }
 }

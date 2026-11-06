@@ -71,6 +71,7 @@ public sealed partial class MainWindow
         CancelTranslation();
         CancelOcr();
         CancelClean();
+        _batchRun = null;
         TranslationStatus.Text = "";
         CommitPendingEdits();
         var previousImages = _images.Values.ToArray();
@@ -184,6 +185,7 @@ public sealed partial class MainWindow
 
     private async void OnClosing(object? sender, WindowClosingEventArgs e)
     {
+        if (BatchPrompt.IsVisible) { e.Cancel = true; CloseBatchClicked(null, new RoutedEventArgs()); return; }
         if (CleanPrompt.IsVisible) { e.Cancel = true; CleanCancelClicked(null, new RoutedEventArgs()); return; }
         if (OcrPrompt.IsVisible) { e.Cancel = true; CancelOcrReviewClicked(null, new RoutedEventArgs()); return; }
         if (TranslationPrompt.IsVisible) { e.Cancel = true; CancelCloudSettingsClicked(null, new RoutedEventArgs()); return; }
@@ -214,6 +216,16 @@ public sealed partial class MainWindow
         var snapshot = Document.CaptureSnapshot();
         var current = Document.SelectedPage;
         if (snapshot.Pages.IsEmpty || current is null) return;
+        var overflow = TextFitting.FirstOverflow(allPages ? snapshot.Pages : [current]);
+        if (overflow is { } clipped)
+        {
+            Document.SelectPage(clipped.Page.Id); Document.SelectText(clipped.Text.Id);
+            Canvas.RegionMode = false; ShowProperties(); FitTextButton.Focus();
+            ImportErrors.Text = $"ยังไม่ส่งออก · หน้า {Document.Pages.IndexOf(clipped.Page) + 1}: {clipped.Page.Name} · กรอบคำแปลลำดับที่ {clipped.Page.Texts.IndexOf(clipped.Text) + 1} ล้น\nกดย่ออักษรให้พอดี หรือขยายกรอบคำแปล แล้วส่งออกอีกครั้ง";
+            ImportReport.IsVisible = true;
+            StatusText.Text = "พบข้อความล้นกรอบ · เลือกกรอบที่ต้องแก้ให้แล้ว · งานยังอยู่ครบ";
+            return;
+        }
         var extension = allPages ? "zip" : "png";
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {

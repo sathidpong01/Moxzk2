@@ -2,7 +2,7 @@
 
 Design direction, 4 November 2026: build a fresh Avalonia application around the owner's workflow. Use the current Moxzk UI as the initial visual reference. Old `.mxpr` files, the Python data model's serialization details and Python settings do not need compatibility or migration.
 
-These flows describe the target application. Manual editing, independent source regions, new/open/save project, PNG/ZIP export, selected-region English/Latin OCR with review, selected-source translation, manual mask/preview/accept Clean and page insertion/reordering/removal are implemented. The owner reports a successful translation using a real API key. Batch processing and the other flows remain planned. This document does not claim the whole application works yet.
+These flows describe the target application. Manual editing, independent source regions, new/open/save project, PNG/ZIP export, selected-region English/Latin OCR with review, selected-source translation, manual mask/preview/accept Clean, page insertion/reordering/removal and a chosen-page queue translating existing source into blank output are implemented. The owner reports a successful selected translation using a real API key. Batch OCR/Clean, automatic detection and the other flows remain planned. This document does not claim the whole application works yet.
 
 ## 1. Start a project
 
@@ -26,6 +26,8 @@ Display page → zoom/pan → select or add a Text object → type/move/resize �
 
 Typography previews update live; Undo reverses document changes. Mixed values are presentation state. Check Thai glyph positioning, caret/selection, wrapping, outlines and screen/export agreement before treating text layout as complete.
 
+Following the owner's clipped-Thai export report, new linked lettering uses shaped-text fitting within its initial crop-sized frame. Existing lettering has an explicit shrink-to-fit icon with one-step Undo. Font reduction stops at 12 source pixels (or the user's already smaller font). Manual geometry/typography and OCR crops remain independent. Shared glyph-ink measurement/placement protects marks/bold edges. Export rejects remaining overflow and reveals the first offending frame; project saving still retains unfinished work. This does not calculate balloon boundaries or auto-expand frames. See `verification/lettering-fit.md`.
+
 ## 4. Process a page manually
 
 Choose a region or whole page → detect/draw TextBlocks as needed → OCR or edit source → translate pending source → place/edit Text objects. Cleanup is available when needed, not a mandatory step for every page.
@@ -37,6 +39,8 @@ Readiness follows the selected content. Retranslating a page and processing a wh
 Choose pages and processing options → validate required configuration → queue work → show progress per page → apply valid results → summarize success/failure/cancellation.
 
 Keep navigation responsive. Apply a result only to its original Page target and compatible input revision. Cancellation stops pending work and prevents late results from being applied. Retain completed work; retry targets failed/pending work. Select the processing implementation when the first real processing flow is built.
+
+First implemented operation after page management: choose pages → count existing source with blank output → explicit sequential Ollama Cloud translation → per-frame/page report → deliberate retry of compatible unfinished items. Existing nonblank translations are retained, not retranslated. Capture original target/content and model/language; later page insertion/reorder cannot redirect replies or add work to the run. Page removal cancels/invalidates its work even across Undo, while other pages continue. Stop keeps completed results; the first request failure stops the remaining queue. Reports/queues are session state. See `BATCH_TRANSLATION.md` and `verification/batch-translation.md`. This does not run OCR, detection, Clean or automatic whole-page processing.
 
 ## 6. Review OCR and story context
 

@@ -37,7 +37,7 @@ public static class PageExport
     {
         CheckExtension(path, ".png");
         cancellationToken.ThrowIfCancellationRequested();
-        using var bitmap = await Dispatcher.UIThread.InvokeAsync(() => Render(page, artwork));
+        using var bitmap = await Dispatcher.UIThread.InvokeAsync(() => RenderForExport(page, artwork));
         await Task.Run(() => AtomicFile.WriteAsync(path, (stream, token) =>
         {
             token.ThrowIfCancellationRequested();
@@ -57,7 +57,7 @@ public static class PageExport
             {
                 token.ThrowIfCancellationRequested();
                 var page = pages[i];
-                using var bitmap = await Dispatcher.UIThread.InvokeAsync(() => Render(page, artwork[page.Id]));
+                using var bitmap = await Dispatcher.UIThread.InvokeAsync(() => RenderForExport(page, artwork[page.Id]));
                 var name = Path.GetFileNameWithoutExtension(page.Name);
                 var invalid = Path.GetInvalidFileNameChars();
                 name = string.Concat(name.Where(c => !invalid.Contains(c) && c is not '/' and not '\\')).Trim(' ', '.');
@@ -67,6 +67,13 @@ public static class PageExport
                 bitmap.Save(entry, PngBitmapEncoderOptions.Default);
             }
         }, cancellationToken), cancellationToken);
+    }
+
+    private static RenderTargetBitmap RenderForExport(PageDocument page, Bitmap artwork)
+    {
+        if (TextFitting.FirstOverflow([page]) is { } clipped)
+            throw new InvalidOperationException($"ยังไม่ส่งออก · {page.Name} · กรอบคำแปลลำดับที่ {page.Texts.IndexOf(clipped.Text) + 1} ล้นกรอบ · ย่ออักษรให้พอดีหรือขยายกรอบคำแปลก่อน");
+        return Render(page, artwork);
     }
 
     private static void CheckExtension(string path, string extension)

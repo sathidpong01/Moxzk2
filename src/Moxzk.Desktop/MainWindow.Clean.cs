@@ -46,7 +46,7 @@ public sealed partial class MainWindow
     private async void CleanClicked(object? sender, RoutedEventArgs e) => await OpenCleanAsync();
     public async Task OpenCleanAsync(CancellationToken token = default)
     {
-        if (IsProcessing || _cleanTarget is not null || _reviewOcrTarget is not null || _settingsSaving || _fileOperation || _importing || _closed || ClosePrompt.IsVisible || TranslationPrompt.IsVisible) return;
+        if (IsProcessing || _cleanTarget is not null || _reviewOcrTarget is not null || _settingsSaving || _fileOperation || _importing || _closed || ClosePrompt.IsVisible || TranslationPrompt.IsVisible || BatchPrompt.IsVisible) return;
         CommitPendingEdits();
         if (Document.CaptureCleanTarget() is not { } target) return;
         _cleanTarget = target;

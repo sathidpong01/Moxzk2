@@ -59,7 +59,7 @@
             </StackPanel>
             <TextBlock Grid.Column="3" Name="TranslationStatus" Classes="meta" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="12,0" ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}" AutomationProperties.Name="Translation status" />
             <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="3" Name="BatchToolbar">
-              <Button Name="RunAllButton" Classes="icon" ToolTip.Tip="ประมวลผลทุกหน้า / Process all pages · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="ประมวลผลทุกหน้า / Process all pages · ยังไม่พร้อมใช้งาน" IsEnabled="False">
+              <Button Name="RunAllButton" Classes="icon" ToolTip.Tip="เลือกหน้าเพื่อแปลกรอบที่ยังไม่มีคำแปล / Translate untranslated frames" AutomationProperties.Name="เลือกหน้าเพื่อแปลกรอบที่ยังไม่มีคำแปล / Translate untranslated frames" IsEnabled="False" Click="OpenBatchClicked">
                 <ui:EditorIcon Data="{StaticResource IconRun}" />
               </Button>
               <Button Name="RetranslateButton" Classes="icon" ToolTip.Tip="แปลใหม่ / Retranslate · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="แปลใหม่ / Retranslate · ยังไม่พร้อมใช้งาน" IsEnabled="False">
@@ -68,10 +68,10 @@
               <Button Name="CancelProcessingButton" Classes="icon" ToolTip.Tip="ยกเลิกงานประมวลผล / Cancel processing" AutomationProperties.Name="ยกเลิกงานประมวลผล / Cancel processing" IsEnabled="False" Click="CancelTranslationClicked">
                 <ui:EditorIcon Data="{StaticResource IconStop}" />
               </Button>
-              <Button Name="RetryButton" Classes="icon" ToolTip.Tip="ลองหน้าที่ล้มเหลวอีกครั้ง / Retry failed pages · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="ลองหน้าที่ล้มเหลวอีกครั้ง / Retry failed pages · ยังไม่พร้อมใช้งาน" IsEnabled="False">
+              <Button Name="RetryButton" Classes="icon" ToolTip.Tip="ลองงานแปลที่ไม่สำเร็จหรือยังไม่เสร็จ / Retry unfinished translations" AutomationProperties.Name="ลองงานแปลที่ยังไม่เสร็จ / Retry unfinished translations" IsEnabled="False" Click="RetryBatchClicked">
                 <ui:EditorIcon Data="{StaticResource IconRetry}" />
               </Button>
-              <Button Name="ReportButton" Classes="icon" ToolTip.Tip="รายงานการประมวลผล / Processing report · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="รายงานการประมวลผล / Processing report · ยังไม่พร้อมใช้งาน" IsEnabled="False">
+              <Button Name="ReportButton" Classes="icon" ToolTip.Tip="ผลการแปลหลายกรอบ / Translation queue report" AutomationProperties.Name="ผลการแปลหลายกรอบ / Translation queue report" IsEnabled="False" Click="ShowBatchReportClicked">
                 <ui:EditorIcon Data="{StaticResource IconReport}" />
               </Button>
             </StackPanel>
@@ -121,8 +121,8 @@
               <Button Name="ExportButton" Classes="icon" ToolTip.Tip="ส่งออกภาพ / Export pages" AutomationProperties.Name="ส่งออกภาพ / Export pages">
                 <Button.Flyout>
                   <MenuFlyout>
-                    <MenuItem Header="หน้านี้ · PNG" Click="ExportCurrentClicked" />
-                    <MenuItem Header="ทุกหน้า · ZIP" Click="ExportAllClicked" />
+                    <MenuItem Name="ExportCurrentMenuItem" Header="หน้านี้ · PNG" Click="ExportCurrentClicked" />
+                    <MenuItem Name="ExportAllMenuItem" Header="ทุกหน้า · ZIP" Click="ExportAllClicked" />
                   </MenuFlyout>
                 </Button.Flyout>
                 <ui:EditorIcon Data="{StaticResource IconExport}" />
@@ -247,6 +247,9 @@
                 <ui:EditorIcon Data="{StaticResource IconAlignRight}" />
               </ToggleButton>
               <Border Classes="separator" />
+              <Button Name="FloatingFitTextButton" Classes="icon format" ToolTip.Tip="ย่ออักษรให้พอดีกรอบ / Fit text to frame" AutomationProperties.Name="ย่ออักษรให้พอดีกรอบ / Fit text to frame" Click="FitTextClicked">
+                <ui:EditorIcon Data="{StaticResource IconTextFit}" />
+              </Button>
               <Button Name="FloatingDeleteButton" Classes="icon format" ToolTip.Tip="ลบข้อความ / Delete" AutomationProperties.Name="ลบข้อความ / Delete" Click="DeleteClicked">
                 <ui:EditorIcon Data="{StaticResource IconDelete}" />
               </Button>
@@ -305,6 +308,9 @@
                       <TextBlock Name="SelectedObjectName" Text="ยังไม่ได้เลือกข้อความ" Classes="meta" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+                      <Button Name="FitTextButton" Classes="icon" ToolTip.Tip="ย่ออักษรให้พอดีกรอบ · ไม่ต่ำกว่า 12 px อัตโนมัติ / Fit text to frame" AutomationProperties.Name="ย่ออักษรให้พอดีกรอบ / Fit text to frame" Click="FitTextClicked" IsEnabled="False">
+                        <ui:EditorIcon Data="{StaticResource IconTextFit}" />
+                      </Button>
                       <Button Name="GeometryButton" Classes="icon" ToolTip.Tip="ตำแหน่งและขนาด / Geometry" AutomationProperties.Name="ตำแหน่งและขนาด / Geometry">
                         <Button.Flyout>
                           <Flyout Closed="FormattingFlyoutClosed">
@@ -465,6 +471,40 @@
         </StackPanel>
       </Grid>
     </Grid>
+    <Border Name="BatchPrompt" IsVisible="False" KeyboardNavigation.TabNavigation="Cycle" Background="#B8000000">
+      <Border Classes="panel" Padding="24" Width="620" MaxHeight="590" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
+          <TextBlock Name="BatchTitle" Text="เลือกหน้าเพื่อแปลหลายกรอบ" FontSize="19" Margin="0,0,0,12" />
+          <TextBlock Grid.Row="1" Text="แปลเฉพาะต้นฉบับที่มีแล้วและยังไม่มีคำแปล · เก็บคำแปลเดิมไว้ · ส่งเฉพาะข้อความไป Ollama Cloud" TextWrapping="Wrap" Classes="meta" Margin="0,0,0,12" />
+          <Grid Grid.Row="2" Name="BatchConfigPanel" RowDefinitions="Auto,*">
+            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,8">
+              <Button Name="BatchCurrentPageButton" Content="หน้านี้" Click="SelectCurrentBatchPageClicked" />
+              <Button Name="BatchAllPagesButton" Content="ทุกหน้า" Click="SelectAllBatchPagesClicked" />
+              <TextBlock Text="คลิกเพื่อเลือก/ยกเลิกแต่ละหน้า" Classes="meta" VerticalAlignment="Center" />
+            </StackPanel>
+            <ListBox Grid.Row="1" Name="BatchPageList" SelectionMode="Multiple,Toggle" MaxHeight="250" MinHeight="80" SelectionChanged="BatchSelectionChanged" AutomationProperties.Name="เลือกหน้าสำหรับคิวแปล / Pages to translate">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="local:BatchPageEntry">
+                  <TextBlock Text="{CompiledBinding Label}" TextWrapping="Wrap" />
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Grid>
+          <ListBox Grid.Row="2" Name="BatchReportList" IsVisible="False" MaxHeight="250" MinHeight="80" AutomationProperties.Name="ผลแปลแยกหน้าและกรอบ / Translation results by page and frame">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="x:String"><TextBlock Text="{CompiledBinding}" TextWrapping="Wrap" /></DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <TextBlock Grid.Row="3" Name="BatchSummary" TextWrapping="Wrap" Margin="0,14,0,14" AutomationProperties.Name="สรุปคิวแปล / Translation queue summary" />
+          <StackPanel Grid.Row="4" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+            <Button Name="BatchStopButton" Content="หยุดคิว" IsVisible="False" Click="CancelTranslationClicked" />
+            <Button Name="BatchCloseButton" Content="กลับไปแก้งาน" Click="CloseBatchClicked" />
+            <Button Name="BatchRetryButton" Content="ลองงานที่เหลือ" IsVisible="False" Click="RetryBatchClicked" />
+            <Button Name="BatchStartButton" Content="เริ่มแปล" Classes="primary" Click="StartBatchClicked" />
+          </StackPanel>
+        </Grid>
+      </Border>
+    </Border>
     <Border Name="ClosePrompt" IsVisible="False" KeyboardNavigation.TabNavigation="Cycle" Background="#B8000000">
       <Border Classes="panel" Padding="24" Width="480" HorizontalAlignment="Center" VerticalAlignment="Center">
         <StackPanel Spacing="18">

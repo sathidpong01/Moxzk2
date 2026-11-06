@@ -47,7 +47,7 @@ public sealed class PageCanvas : Control
     public bool IsEditingSelection => _dragStart is not null || _regionDrag is not null || _regionAnchor is not null;
     public event Action? EditGestureEnded;
     public event Action? EditSourceRequested;
-    public bool SelectedTextOverflows => _document?.SelectedText is { } text && GetLayout(text).Height > text.Height;
+    public bool SelectedTextOverflows => _document?.SelectedText is { } text && TextFitting.Overflows(text, GetLayout(text));
     public bool AddMode
     {
         get => _addMode;
@@ -150,8 +150,8 @@ public sealed class PageCanvas : Control
         if (_page is null || _image is null) return;
         using (context.PushTransform(new Matrix(Scale, 0, 0, Scale, _offset.X, _offset.Y)))
         {
-            PageDrawing.Draw(context, _page, _image, GetLayout, _patches,
-                new Rect(ScreenToPage(new Point()), ScreenToPage(new Point(Bounds.Width, Bounds.Height))));
+            var visible = new Rect(ScreenToPage(new Point()), ScreenToPage(new Point(Bounds.Width, Bounds.Height)));
+            PageDrawing.Draw(context, _page, _image, GetLayout, _patches, visible);
             foreach (var region in _page.Regions)
             {
                 if (!RegionMode && region.Id != _document?.SourceOfSelection?.Id) continue;
@@ -161,6 +161,13 @@ public sealed class PageCanvas : Control
                     context.DrawRectangle(RegionBrush, null, HandleBounds(bounds));
             }
             if (_regionPreview is { } preview) context.DrawRectangle(null, new Pen(RegionBrush, 2 / Scale), preview);
+            foreach (var text in _page.Texts)
+            {
+                var bounds = TextBounds(text);
+                if (!visible.Intersects(bounds) || text.Id == _document?.SelectedTextId && _document.SelectedRegionId is null) continue;
+                if (TextFitting.Overflows(text, GetLayout(text)))
+                    context.DrawRectangle(null, new Pen(Brushes.OrangeRed, 1.5 / Scale), bounds);
+            }
             if (_document?.SelectedText is { } selected && _document.SelectedRegionId is null)
             {
                 var bounds = TextBounds(selected);

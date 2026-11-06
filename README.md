@@ -6,13 +6,13 @@ This is a fresh application. It saves editable `.moxzk` projects containing page
 
 The first working editor flow imports PNG/JPEG/WebP/BMP pages, shows thumbnails, switches pages, zooms at the pointer and pans with Space+drag. Place text, edit source/page text, move or resize its frame, and change font, size, black/white color, alignment, bold and line spacing. Canvas, inspector and floating toolbar share document history with Undo/Redo. Text and viewport survive page switches.
 
-Editing, selected-region OCR and manual Clean run locally in C# with document data independent of Avalonia controls. Selected source text can be translated through a direct Ollama Cloud request from C#; there is no Python bridge or localhost server. Full-page detection and page/project batch processing remain disabled.
+Editing, selected-region OCR and manual Clean run locally in C# with document data independent of Avalonia controls. Selected source text and explicitly chosen pages' untranslated frames can be translated through direct Ollama Cloud requests from C#; there is no Python bridge or localhost server. Full-page detection, batch OCR/Clean and automatic page processing remain disabled.
 
 Source regions have their own image coordinates, separate from lettering. Draw a crop without adding placeholder text, read/review its English/Latin source or enter it manually, then translate to create linked lettering. Moving or resizing either frame leaves the other intact.
 
 Project save/reopen and source-resolution PNG/ordered ZIP export are implemented. The document header shows unsaved changes; New, Open and Close offer Save / Discard / Cancel. A failed write keeps the existing file and unsaved work. Image import accepts files up to 64 MB and decoded pages up to 32 million pixels.
 
-**ภาษาไทย:** นำเข้าภาพ อ่าน OCR English/Latin จากกรอบที่เลือก ตรวจแก้และยืนยันต้นฉบับ สั่งแปลผ่าน Ollama Cloud ระบาย mask เพื่อ Clean แบบดูตัวอย่างก่อนใช้ผล แก้ข้อความ บันทึก/เปิด `.moxzk` และส่งออก PNG/ZIP ได้แล้ว เจ้าของเคยทดสอบ key จริงและได้รับคำแปลกลับมาแล้ว ส่วนตรวจจับและประมวลผลทั้งหน้ายังไม่ได้เชื่อม
+**ภาษาไทย:** นำเข้าภาพ อ่าน OCR English/Latin จากกรอบที่เลือก ตรวจแก้และยืนยันต้นฉบับ สั่งแปลผ่าน Ollama Cloud ระบาย mask เพื่อ Clean แบบดูตัวอย่างก่อนใช้ผล แก้ข้อความ บันทึก/เปิด `.moxzk` และส่งออก PNG/ZIP ได้แล้ว มีคิวเลือกหลายหน้าเพื่อแปลกรอบที่มีต้นฉบับแต่ยังไม่มีคำแปล พร้อมหยุด รายงาน และลองงานที่เหลือ เจ้าของรายงานว่าแปลสองหน้าจริง เปลี่ยนหน้าระหว่างแปล และ export ได้แล้ว กรอบคำแปลที่สร้างใหม่จะย่ออักษรให้พอดีพื้นที่เดิม มีปุ่มย่ออักษรสำหรับงานเดิม และตรวจข้อความล้นก่อนส่งออก ยังไม่มีการตรวจจับ/OCR/Clean ทั้งหน้าอัตโนมัติ
 
 ## Clean a selected area
 
@@ -44,6 +44,28 @@ Only the selected source dialogue and translation instructions are sent to `http
 API keys are stored in the current user's Windows Credential Manager, under `Moxzk.Avalonia.OllamaCloud`, and are not shown again in the settings field. Leave that field blank to keep the key; the trash icon explicitly forgets it. Model/output-language preferences are saved in `%LOCALAPPDATA%/Moxzk/Avalonia/translation.json`. Neither preferences nor credentials are embedded in `.moxzk`. This does not import Python settings. The toolbar model selector switches among names loaded during the current session; refresh the list in settings when needed.
 
 The integration is covered with controlled HTTP responses and real Windows credential-storage checks. On 5 November 2026 the owner reported entering a real API key and receiving a translation. This confirms the live success path; translation quality across representative pages and real quota/error handling remain unverified. See [selected translation verification](docs/verification/selected-translation.md).
+
+## Translate untranslated frames across pages
+
+1. Draw source regions and enter or review/accept their source text first. Configure the cloud model/key through the gear icon. This queue translates existing source; it does not detect regions, run OCR or Clean images.
+2. Click the play icon on the right of the processing toolbar. The dialog defaults to the current page; choose **หน้านี้**, **ทุกหน้า**, or click individual rows to toggle them. It shows each page's eligible count, the selected total and current model/language before **เริ่มแปล**.
+3. Only frames with nonblank source and blank output are queued. Regions without lettering create it after a successful response. Linked frames are queued once. Any existing nonblank translation, including manual work, is skipped; source changes do not automatically mark old translations for replacement.
+4. Requests run one at a time in captured project/frame order. Continue editing, navigating or reordering/inserting pages. Output returns to its original compatible target and retains current typography/geometry. New pages/frames do not join the current run. The stop icon retains completed work and prevents late output.
+5. Use the report icon for per-page/frame results, even while running; **กลับไปแก้งาน** or Escape closes the report without stopping the queue. A service/response error stops further requests and leaves remaining items waiting. **ลองงานที่เหลือ** or the retry icon deliberately retries failed/stopped/waiting compatible items, retaining successes. No automatic retries consume cloud quota.
+6. Each applied output is a separate Undo step. Undo/Redo sends no requests; undoing successful output does not automatically requeue it. Removing a page invalidates its active/waiting requests even if Undo restores it. New/Open/Close cancel the old document's run/report. Save/export include completed content; subsequent output remains unsaved. Queue/report state is temporary and is not resumed from `.moxzk`.
+
+See [queue design](docs/BATCH_TRANSLATION.md) and [verification](docs/verification/batch-translation.md). Automated checks use controlled responses; the owner reports successful native translation/navigation/export on two real pages. New linked lettering now fits its initial font to the source crop's dimensions; existing manual typography is retained. See the fitting behavior below.
+
+## Fit lettering to its frame
+
+- When translation creates new linked lettering, it measures the actual shaped/wrapped output and reduces the initial font if needed. This applies to both selected translation and the page queue. Source-region coordinates, original artwork and Clean patches are unchanged. It does not detect balloon boundaries or expand the frame into surrounding artwork.
+- For existing projects, select the lettering or its linked source region and click the **T inside corners** icon beside Geometry/Delete. The same command is in the floating lettering toolbar. It shrinks the current font only, keeping content, frame, font family, alignment, bold and spacing. One Undo restores the previous size. Opening a project and retranslating existing lettering do not silently resize user typography.
+- Automatic fitting does not reduce below 12 source-image pixels. A manually chosen smaller font is retained as its own lower bound. If the frame cannot fit at that size, enlarge the lettering frame or adjust typography. The complete translation is retained; selected status/queue reports flag unresolved overflow.
+- Text drawing accounts for actual glyph ink overhang so Thai marks/bold edges do not get clipped just because their advance measurements fit. Canvas, fitting and export share this measurement/placement behavior.
+- PNG/ZIP export checks its current-page/all-pages scope before opening the picker. On overflow it selects the first offending page/text and reports how to fix it. The export service also rejects overflow and preserves any existing destination file. Project saving still accepts unfinished layout. Previously exported PNGs must be exported again from the editable project after correction.
+- Overflowing lettering keeps a red outline on the visible canvas even when unselected. It disappears after correction and never appears in exported artwork. Export warnings identify a **กรอบคำแปลลำดับที่ N** (lettering frame number), not a total count of problems. The owner confirmed native Fit/Undo/Redo and export rejection; Thai word breaking still needs layout-quality work.
+
+See [lettering fitting verification](docs/verification/lettering-fit.md). Matching fonts are still needed on other machines; fitting does not guarantee aesthetic balloon layout or readability at every zoom.
 
 ## Projects and export
 

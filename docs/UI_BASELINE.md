@@ -1,6 +1,6 @@
 # Initial UI baseline
 
-6 November processing update: selected-source translation, cloud model/settings and cancellation are connected. The source-region tool (framed-lines icon, R) draws/selects/moves/resizes independent gold crop frames; Layers lists crops and lettering, and their shared source uses the existing inspector. Lettering is created only after a successful translation and retains independent geometry. The OCR toolbar icon reads one selected crop locally with English/Latin recognition, then opens a focused review panel showing the crop, current source, editable suggestion and explicit accept/cancel. The Clean toolbar icon opens a separate mask editor: original/current artwork on the left, generated preview on the right, brush diameter, erase/clear icons, before comparison, Generate, Stop, Apply and Cancel. Keyboard painting is available; editing mask invalidates preview. Escape discards either review/editor session. Full-page detection and batch commands remain disabled. See `verification/selected-translation.md`, `verification/source-regions.md`, `verification/selected-ocr.md` and `verification/manual-clean.md`; earlier UI checkpoint descriptions below are historical.
+6 November processing update: selected-source translation, cloud model/settings, cancellation, independent source regions, reviewed local English/Latin OCR and manual mask/preview/accept Clean are connected. The subsequent chosen-page translation queue adds page selection, report, Stop and deliberate retry for existing source with blank output. Full-page detection, batch OCR/Clean and automatic retranslation remain disabled. See `verification/selected-translation.md`, `verification/source-regions.md`, `verification/selected-ocr.md`, `verification/manual-clean.md` and `verification/batch-translation.md`; earlier UI checkpoint descriptions below are historical.
 
 The owner's current Moxzk Python UI is the starting reference. Preserve its useful layout and interactions before restyling individual controls.
 
@@ -9,6 +9,8 @@ The owner waived old project/settings compatibility on 4 November 2026. This doc
 ![Current Moxzk UI](reference/current-ui.png)
 
 ## Workspace
+
+The right processing toolbar now opens a page-selection dialog for translating existing source into blank output. It exposes current/all/individual page selection and eligible counts before Start. Stop shares processing cancellation; report/retry icons show per-page/frame outcomes and retry compatible unfinished work. The report can close while the queue keeps running. Modal dialogs trap focus and block workspace shortcuts; OCR review waits until the queue dialog closes. Existing translated frames remain untouched. Detection, batch OCR/Clean and automatic retranslation remain disabled.
 
 1. Top: document identity, autosave and Undo/Redo; compact processing toolbar with Detect, OCR, Translate, Segment, Clean and Render, model selection and workflow mode.
 2. Left: application actions and a scrollable list of page thumbnails with filenames and a visible current-page state.
@@ -20,6 +22,8 @@ The first Avalonia editing slice implements these broad regions with image impor
 As of 5 November 2026, New/Open/Save/Save As and PNG/ZIP export are active. Project state uses a dirty marker rather than a temporary-work warning, and close/replacement offers Save/Discard/Cancel. See `PROJECT_FORMAT.md` and `verification/projects-and-export.md`; the UI-pass record below describes the earlier checkpoint.
 
 ## Tool icons
+
+Lettering fitting adds a T-in-corners icon beside Geometry/Delete and in the floating lettering toolbar. It reduces font size within the existing frame, with bilingual tooltip/accessibility name and one-step Undo. It works when lettering or its linked source region is selected. Initial translations fit newly created lettering automatically; existing manual typography does not resize on load/retranslation. Every visible overflowing text frame keeps a red warning outline independently of selection. PNG/ZIP export reveals the first offending page/text before the picker rather than silently clipping the file, with explicit frame-ordinal wording. Glyph ink offsets are shared by canvas/export to protect Thai marks and bold edges. Warning outlines remain editor-only.
 
 Page management adds four icon commands below the thumbnail list: insert before the selected page, move up, move down and remove from the project. Existing image-import commands still append. Each row shows its current ordinal separately from the original filename. Alt+Up/Down and Delete act on pages only when the list has focus; editing a text field or using the canvas retains its existing keyboard behavior. Commands expose bilingual tooltips/accessibility names and boundary/empty/modal states.
 

@@ -182,6 +182,7 @@ public sealed partial class MainWindow : Window
             ObjectPicker.IsEnabled = textIds.Length > 0;
             EmptyLayers.IsVisible = textIds.Length == 0;
             TypographyControls.IsEnabled = TranslationText.IsEnabled = text is not null;
+            FitTextButton.IsEnabled = text is not null;
             GeometryButton.IsEnabled = DeleteButton.IsEnabled = SourceText.IsEnabled = text is not null || region is not null;
             var deleteLabel = region is not null ? "ลบกรอบต้นฉบับ เก็บคำแปลไว้ / Delete source region, keep lettering · Del"
                 : Document.SourceOfSelection is not null ? "ลบข้อความ เก็บต้นฉบับไว้ / Delete lettering, keep source · Del" : "ลบข้อความ / Delete text · Del";
@@ -225,7 +226,7 @@ public sealed partial class MainWindow : Window
                 SelectionHint.Text = $"{(region is not null ? "กรอบต้นฉบับ" : "กรอบข้อความ")} {width:0} × {height:0} px · X {x:0} / Y {y:0}" +
                     (region is not null ? "\nกรอบสีทองใช้ระบุพื้นที่ต้นฉบับ · ไม่ปรากฏในภาพส่งออก" : "") +
                     (region is not null && text is null ? "\nอ่าน OCR English/Latin หรือใส่ต้นฉบับ แล้วกดแปลเพื่อสร้างข้อความบนหน้า" : "") +
-                    (text is not null && Canvas.SelectedTextOverflows ? "\nข้อความล้นกรอบ · ขยายกรอบคำแปลหรือลดขนาดอักษร" : "");
+                    (text is not null && Canvas.SelectedTextOverflows ? "\nข้อความล้นกรอบ · กดย่ออักษรให้พอดี หรือขยายกรอบคำแปลก่อนส่งออก" : "");
             }
             else
             {
@@ -393,6 +394,11 @@ public sealed partial class MainWindow : Window
 
     private void HandleShortcut(object? sender, KeyEventArgs e)
     {
+        if (BatchPrompt.IsVisible)
+        {
+            if (e.Key == Key.Escape) { CloseBatchClicked(null, e); e.Handled = true; }
+            return;
+        }
         if (CleanPrompt.IsVisible)
         {
             if (e.Key == Key.Escape) { CleanCancelClicked(null, e); e.Handled = true; }

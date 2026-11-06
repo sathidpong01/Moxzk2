@@ -13,7 +13,7 @@ public sealed partial class MainWindow
     private OcrSuggestion? _pendingOcrSuggestion;
     private Bitmap? _ocrPreview;
     private Control? _ocrPreviousFocus;
-    private bool IsProcessing => _translationCancellation is not null || _ocrCancellation is not null || _cleanCancellation is not null;
+    private bool IsProcessing => _translationCancellation is not null || _ocrCancellation is not null || _cleanCancellation is not null || _batchCancellation is not null;
 
     private void RefreshOcrState()
     {
@@ -31,7 +31,7 @@ public sealed partial class MainWindow
     public async Task ReadSelectedAsync(CancellationToken cancellationToken = default)
     {
         if (IsProcessing || _cleanTarget is not null || _reviewOcrTarget is not null || _settingsSaving || _fileOperation || _importing || _closed ||
-            ClosePrompt.IsVisible || TranslationPrompt.IsVisible) return;
+            ClosePrompt.IsVisible || TranslationPrompt.IsVisible || BatchPrompt.IsVisible) return;
         CommitPendingEdits();
         var target = Document.CaptureOcrTarget();
         if (target is null || Document.SelectedPage is not { } page || Document.SourceOfSelection is not { } region)
@@ -75,7 +75,7 @@ public sealed partial class MainWindow
     private void TryShowOcrReview()
     {
         if (_closed || _pendingOcrSuggestion is not { } suggestion || _reviewOcrTarget is not { } target || IsProcessing ||
-            _fileOperation || _importing || ClosePrompt.IsVisible || TranslationPrompt.IsVisible || OcrPrompt.IsVisible) return;
+            _fileOperation || _importing || ClosePrompt.IsVisible || TranslationPrompt.IsVisible || BatchPrompt.IsVisible || OcrPrompt.IsVisible) return;
         if (!Document.IsCurrentOcrTarget(target)) { HideOcrReview(); TranslationStatus.Text = "ไม่ได้ใช้ผล OCR · กรอบหรือต้นฉบับเปลี่ยนไปแล้ว"; return; }
         _pendingOcrSuggestion = null;
         _ocrPreviousFocus = FocusManager?.GetFocusedElement() as Control;
@@ -117,7 +117,7 @@ public sealed partial class MainWindow
         _ocrPreview = null;
         OcrReviewText.Text = "";
         OcrPreviousSource.Text = "";
-        WorkspaceSurface.IsEnabled = !TranslationPrompt.IsVisible;
+        WorkspaceSurface.IsEnabled = !TranslationPrompt.IsVisible && !BatchPrompt.IsVisible;
         if (visible && !_closed && _ocrPreviousFocus?.Focus() != true) Canvas.Focus();
         _ocrPreviousFocus = null;
         if (!_closed) RefreshTranslationState();

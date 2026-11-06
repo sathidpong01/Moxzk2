@@ -46,8 +46,10 @@ png.Position = 0;
 var first = ImageImport.ReadAsync("01 — test.png", png).GetAwaiter().GetResult();
 png.Position = 0;
 var second = ImageImport.ReadAsync("02 — test.png", png).GetAwaiter().GetResult();
+LetteringChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 ProjectChecks.Run(first, second, args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 TranslationChecks.Run(first, args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
+BatchChecks.Run(first, args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 SourceRegionChecks.Run(first, args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 OcrChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 CleanChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
@@ -331,7 +333,7 @@ foreach (var glyph in window.GetVisualDescendants().OfType<EditorIcon>())
         $"Icon paths extend outside the 24px drawing box ({glyph.GetVisualAncestors().OfType<Button>().FirstOrDefault()?.Name}): {bounds}");
 }
 foreach (var name in new[] { "DetectButton", "OcrButton", "SegmentButton", "CleanButton", "RenderButton",
-    "RunAllButton", "BrushTool", "EraserTool", "RepairTool", "SearchTab", "ReviewTab", "StoryTab", "OutlineButton", "ItalicButton", "UnderlineButton" })
+    "BrushTool", "EraserTool", "RepairTool", "SearchTab", "ReviewTab", "StoryTab", "OutlineButton", "ItalicButton", "UnderlineButton" })
     Check(!window.FindControl<Button>(name)!.IsEffectivelyEnabled, $"Unimplemented command is enabled: {name}");
 Settle();
 var errorRevision = document.Revision;

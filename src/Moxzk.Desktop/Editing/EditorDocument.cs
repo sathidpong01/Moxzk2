@@ -7,7 +7,10 @@ public enum ParagraphAlignment { Left, Center, Right }
 public sealed record TextObject(Guid Id, double X, double Y, double Width, double Height,
     string Source = "", string Text = "ข้อความใหม่", string FontFamily = "Segoe UI",
     double FontSize = 32, double LineSpacing = 120, bool Bold = false,
-    ParagraphAlignment Alignment = ParagraphAlignment.Center, uint Color = 0xFF000000);
+    ParagraphAlignment Alignment = ParagraphAlignment.Center, uint Color = 0xFF000000)
+{
+    public static double InitialFontSize(int pageWidth) => Math.Clamp(pageWidth / 30.0, 12, 64);
+}
 
 public sealed record PageDocument(Guid Id, string Name, ReadOnlyMemory<byte> Artwork,
     int PixelWidth, int PixelHeight, ImmutableArray<TextObject> Texts)
@@ -199,7 +202,7 @@ public sealed class EditorDocument
         var height = Math.Min(140, page.PixelHeight);
         var text = new TextObject(Guid.NewGuid(), Math.Clamp(x, 0, page.PixelWidth - width),
             Math.Clamp(y, 0, page.PixelHeight - height), width, height,
-            FontSize: Math.Clamp(page.PixelWidth / 30.0, 12, 64));
+            FontSize: TextObject.InitialFontSize(page.PixelWidth));
         SelectedTextId = text.Id;
         SelectedRegionId = null;
         ReplacePage(page with { Texts = page.Texts.Add(text) });
@@ -236,6 +239,34 @@ public sealed class EditorDocument
     public TranslationTarget? CaptureTranslationTarget() => SelectedPage is { } page &&
         (SelectedText is not null || SelectedRegion is not null) && !string.IsNullOrWhiteSpace(SelectedSource)
         ? new(DocumentId, page.Id, SelectedTextId, SelectedSource, SelectedText?.Text ?? "", SourceOfSelection?.Id) : null;
+
+    public ImmutableArray<TranslationTarget> CaptureUntranslatedTargets(IReadOnlySet<Guid> pageIds)
+    {
+        var targets = ImmutableArray.CreateBuilder<TranslationTarget>();
+        foreach (var page in Pages.Where(p => pageIds.Contains(p.Id)))
+        {
+            foreach (var region in page.Regions)
+            {
+                var text = page.Texts.FirstOrDefault(t => t.Id == region.TextId);
+                if (!string.IsNullOrWhiteSpace(region.Source) && string.IsNullOrWhiteSpace(text?.Text))
+                    targets.Add(new(DocumentId, page.Id, text?.Id, region.Source, text?.Text ?? "", region.Id));
+            }
+            foreach (var text in page.Texts.Where(t => !page.Regions.Any(r => r.TextId == t.Id)))
+                if (!string.IsNullOrWhiteSpace(text.Source) && string.IsNullOrWhiteSpace(text.Text))
+                    targets.Add(new(DocumentId, page.Id, text.Id, text.Source, text.Text));
+        }
+        return targets.ToImmutable();
+    }
+
+    public bool IsCurrentTranslationTarget(TranslationTarget target)
+    {
+        if (target.DocumentId != DocumentId) return false;
+        var page = Pages.FirstOrDefault(p => p.Id == target.PageId);
+        var text = page?.Texts.FirstOrDefault(t => t.Id == target.TextId);
+        var region = page?.Regions.FirstOrDefault(r => r.Id == target.RegionId);
+        return page is not null && (target.RegionId is null || region is not null && region.TextId == target.TextId) &&
+            (target.TextId is null || text is not null) && (region?.Source ?? text?.Source) == target.Source && (text?.Text ?? "") == target.Text;
+    }
 
     public OcrTarget? CaptureOcrTarget() => SelectedPage is { } page && SourceOfSelection is { } region
         ? new(DocumentId, page.Id, region.Id, region.X, region.Y, region.Width, region.Height, region.Source) : null;
@@ -280,15 +311,14 @@ public sealed class EditorDocument
         return true;
     }
 
-    public bool TryApplyTranslation(TranslationTarget target, string translation)
+    public bool TryApplyTranslation(TranslationTarget target, string translation, double? initialFontSize = null)
     {
-        if (target.DocumentId != DocumentId || string.IsNullOrWhiteSpace(translation)) return false;
-        var page = Pages.FirstOrDefault(p => p.Id == target.PageId);
-        var text = page?.Texts.FirstOrDefault(t => t.Id == target.TextId);
-        var region = page?.Regions.FirstOrDefault(r => r.Id == target.RegionId);
-        if (page is null || (target.RegionId is not null && (region is null || region.TextId != target.TextId)) ||
-            (target.TextId is not null && text is null) || (region?.Source ?? text?.Source) != target.Source ||
-            (text?.Text ?? "") != target.Text) return false;
+        if (string.IsNullOrWhiteSpace(translation) || !IsCurrentTranslationTarget(target)) return false;
+        if (initialFontSize is { } size && (!double.IsFinite(size) || size is < 1 or > 999))
+            throw new ArgumentOutOfRangeException(nameof(initialFontSize));
+        var page = Pages.First(p => p.Id == target.PageId);
+        var text = page.Texts.FirstOrDefault(t => t.Id == target.TextId);
+        var region = page.Regions.FirstOrDefault(r => r.Id == target.RegionId);
         EndEdit();
         if (text?.Text == translation) return true;
         PageDocument updated;
@@ -296,7 +326,7 @@ public sealed class EditorDocument
         else if (region is not null)
         {
             var output = new TextObject(Guid.NewGuid(), region.X, region.Y, region.Width, region.Height,
-                Text: translation, FontSize: Math.Clamp(page.PixelWidth / 30.0, 12, 64));
+                Text: translation, FontSize: initialFontSize ?? TextObject.InitialFontSize(page.PixelWidth));
             updated = page with { Texts = page.Texts.Add(output), Regions = page.Regions.Replace(region, region with { TextId = output.Id }) };
             if (SelectedPageId == page.Id && SelectedRegionId == region.Id) SelectedTextId = output.Id;
         }

@@ -1,0 +1,17 @@
+# Selected-page translation queue
+
+Implemented bounded checkpoint after page management, 6 November 2026. `APP_FLOW.md` places multi-page orchestration after the manual tools. Its first operation translates existing accepted source that has no nonblank lettering, across explicitly chosen pages. See `verification/batch-translation.md` for evidence and limits.
+
+The run dialog lists pages in current project order with eligible-frame counts, current-page/all-page selection, model/language and an explicit Start action. A region with source but no lettering is eligible; an existing linked/standalone text is eligible only when its output is blank. Linked text is never queued twice. Nonblank translations are retained, even if their source changed; outdated-translation tracking and explicit replacement are separate work.
+
+Capture document/page/region/text identities, source, expected output and model/language at Start. Process sequentially through the existing Ollama Cloud client. Do not auto-detect regions, read/accept OCR, upload images or generate Clean masks. Capture only chosen pages and existing eligible frames; later imports/new frames do not join a running queue.
+
+Progress/report identifies each originating page/frame and success, failure, skipped stale input, cancellation or waiting work. Navigation/editing and page insertion/reordering remain usable. Removing a page invalidates its queued items and cancels its current request; Undo cannot revive them. New/Open/Close cancel the old document's run and clear its report.
+
+Validate each target before requesting and before applying. End typing groups and wait for active gestures; apply each result with the existing one-step Undo document mutation. Existing manual text, geometry, typography and original artwork/patches remain owned by the user. Save captures completed content; later output remains dirty. Undo/Redo sends no requests and does not requeue successful work.
+
+Stop retains completed work and prevents late output. On the first service/response failure, stop sending remaining requests to avoid repeatedly using an unavailable service. Report the failed item and leave the remaining work waiting. Explicit Retry retries only failed/cancelled/waiting items with compatible captured inputs, retaining successes and excluding removed/stale targets. Each retry is a new deliberate cloud request; no automatic retry/backoff/resume or persisted queue.
+
+Verification must cover real window controls, multiple pages/frames, correct scopes and ordering, partial completion/failure/retry, cancellation with a late reply, manual edits/gestures, page removal/Undo/reimport, document replacement, save/open/export and compact rendering. Use isolated Windows credentials and controlled responses; do not consume the owner's cloud quota. Existing OCR/Clean/page-management checks remain part of the smoke run.
+
+The owner has since reported native translation across two real pages, navigation while results arrive sequentially, and successful exports. The same report identified clipped Thai lettering requiring manual frame enlargement, and the owner explicitly authorized fixing layout before further features. New linked lettering now measures/fits its initial font in both selected and queued translation; existing manual typography is retained. Unresolved overflow appears in the report and blocks export until corrected. See `verification/lettering-fit.md`. Batch OCR/Clean and automatic detection remain unavailable, as planned.
