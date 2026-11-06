@@ -39,6 +39,14 @@ public sealed partial class MainWindow : Window
         Canvas.ViewChanged += UpdateZoomLabel;
         Canvas.EditTextRequested += FocusTextEditor;
         Canvas.EditSourceRequested += FocusSourceEditor;
+        Canvas.EditGestureEnded += RefreshOcrBatchState;
+        Canvas.EditGestureEnded += RefreshDetectionState;
+        DetectionImage.CandidateClicked += index =>
+        {
+            if (_detectionChoices is not { } choices || index < 0 || index >= choices.Count) return;
+            choices[index].Included = !choices[index].Included;
+            RefreshDetectionChoices(); DetectionResults.SelectedIndex = index;
+        };
         CleanMask.MaskChanged += CleanMaskChanged;
         AddHandler(KeyDownEvent, HandleShortcut, RoutingStrategies.Tunnel);
         PageList.AddHandler(KeyDownEvent, PageListKeyDown, RoutingStrategies.Tunnel);
@@ -66,6 +74,7 @@ public sealed partial class MainWindow : Window
             CancelTranslation();
             CancelOcr();
             CancelClean();
+            CancelDetection();
             _settingsCancellation?.Cancel();
             Document.Changed -= RefreshDocument;
             Canvas.ClearLayouts();
@@ -394,6 +403,11 @@ public sealed partial class MainWindow : Window
 
     private void HandleShortcut(object? sender, KeyEventArgs e)
     {
+        if (DetectionPrompt.IsVisible)
+        {
+            if (e.Key == Key.Escape) { DetectionCancelClicked(null, e); e.Handled = true; }
+            return;
+        }
         if (BatchPrompt.IsVisible)
         {
             if (e.Key == Key.Escape) { CloseBatchClicked(null, e); e.Handled = true; }

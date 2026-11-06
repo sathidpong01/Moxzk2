@@ -71,7 +71,9 @@ public sealed partial class MainWindow
         CancelTranslation();
         CancelOcr();
         CancelClean();
+        CancelDetection();
         _batchRun = null;
+        _ocrBatch = null; _pendingOcrBatchReview = false;
         TranslationStatus.Text = "";
         CommitPendingEdits();
         var previousImages = _images.Values.ToArray();
@@ -185,6 +187,7 @@ public sealed partial class MainWindow
 
     private async void OnClosing(object? sender, WindowClosingEventArgs e)
     {
+        if (DetectionPrompt.IsVisible) { e.Cancel = true; DetectionCancelClicked(null, new RoutedEventArgs()); return; }
         if (BatchPrompt.IsVisible) { e.Cancel = true; CloseBatchClicked(null, new RoutedEventArgs()); return; }
         if (CleanPrompt.IsVisible) { e.Cancel = true; CleanCancelClicked(null, new RoutedEventArgs()); return; }
         if (OcrPrompt.IsVisible) { e.Cancel = true; CancelOcrReviewClicked(null, new RoutedEventArgs()); return; }

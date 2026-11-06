@@ -25,6 +25,7 @@ public sealed record SourceRegion(Guid Id, double X, double Y, double Width, dou
 public sealed record ProjectSnapshot(Guid DocumentId, long Revision, ImmutableArray<PageDocument> Pages);
 public sealed record TranslationTarget(Guid DocumentId, Guid PageId, Guid? TextId, string Source, string Text, Guid? RegionId = null);
 public sealed record OcrTarget(Guid DocumentId, Guid PageId, Guid RegionId, double X, double Y, double Width, double Height, string Source);
+public sealed record DetectionTarget(Guid DocumentId, PageDocument Page);
 
 // History stores immutable document snapshots; artwork is shared, not copied on each edit.
 public sealed class EditorDocument
@@ -167,6 +168,26 @@ public sealed class EditorDocument
         ReplacePage(page with { Regions = page.Regions.Replace(previous, region) });
     }
 
+    public bool IsCurrentDetectionTarget(DetectionTarget target) => target.DocumentId == DocumentId &&
+        Pages.FirstOrDefault(p => p.Id == target.Page.Id) is { } page && page.Artwork.Equals(target.Page.Artwork) &&
+        page.PixelWidth == target.Page.PixelWidth && page.PixelHeight == target.Page.PixelHeight &&
+        page.Regions.Select(r => (r.Id, r.X, r.Y, r.Width, r.Height)).SequenceEqual(target.Page.Regions.Select(r => (r.Id, r.X, r.Y, r.Width, r.Height)));
+
+    public bool TryAddDetectedRegions(DetectionTarget target, ImmutableArray<SourceRegion> regions)
+    {
+        if (!IsCurrentDetectionTarget(target) || regions.IsDefaultOrEmpty || regions.Length > 256 ||
+            regions.Any(r => r.Id == Guid.Empty || r.Source != "" || r.TextId is not null) || regions.Select(r => r.Id).Distinct().Count() != regions.Length) return false;
+        var ids = Pages.SelectMany(p => p.Texts.Select(t => t.Id).Concat(p.Regions.Select(r => r.Id)).Concat(p.Patches.Select(v => v.Id)).Append(p.Id)).ToHashSet();
+        if (regions.Any(r => ids.Contains(r.Id))) return false;
+        var page = Pages.First(p => p.Id == target.Page.Id);
+        try { foreach (var region in regions) ValidateRegionBounds(page, region.X, region.Y, region.Width, region.Height); }
+        catch (ArgumentOutOfRangeException) { return false; }
+        EndEdit();
+        var next = Pages.Replace(page, page with { Regions = page.Regions.AddRange(regions) });
+        _undo.Push(new(Pages, next, page.Id, null, regions[0].Id));
+        _redo.Clear(); Pages = next; Revision++; Changed?.Invoke(); return true;
+    }
+
     public void UpdateSource(string source)
     {
         if (SelectedPage is not { } page || source == SelectedSource) return;
@@ -270,6 +291,10 @@ public sealed class EditorDocument
 
     public OcrTarget? CaptureOcrTarget() => SelectedPage is { } page && SourceOfSelection is { } region
         ? new(DocumentId, page.Id, region.Id, region.X, region.Y, region.Width, region.Height, region.Source) : null;
+
+    public ImmutableArray<OcrTarget> CaptureUnreadTargets(IReadOnlySet<Guid> pageIds) => Pages.Where(p => pageIds.Contains(p.Id))
+        .SelectMany(page => page.Regions.Where(region => string.IsNullOrWhiteSpace(region.Source))
+            .Select(region => new OcrTarget(DocumentId, page.Id, region.Id, region.X, region.Y, region.Width, region.Height, region.Source))).ToImmutableArray();
 
     public CleanTarget? CaptureCleanTarget() => SelectedPage is { } page && SourceOfSelection is { } region ? new(DocumentId, page, region) : null;
 

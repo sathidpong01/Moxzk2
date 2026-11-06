@@ -1,0 +1,180 @@
+using System.Collections.Immutable;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
+using Moxzk.Desktop.Detection;
+using Moxzk.Desktop.Editing;
+
+namespace Moxzk.Desktop;
+
+public sealed class DetectionChoice(DetectedRegion box)
+{
+    public DetectedRegion Box { get; } = box;
+    public bool Included { get; set; } = true;
+    public int Number { get; set; }
+    public string Label => $"{Number} · {Box.Confidence:P0} · {Box.Width:0} × {Box.Height:0} px";
+}
+
+public sealed partial class MainWindow
+{
+    private DetectionTarget? _detectionTarget;
+    private CancellationTokenSource? _detectionCancellation;
+    private List<DetectionChoice>? _detectionChoices;
+    private bool _detectionInvalidated, _pendingDetectionReview;
+    private Control? _detectionPreviousFocus;
+
+    private bool DetectionAvailable => BatchAvailable && !IsProcessing && !BatchPrompt.IsVisible && _detectionTarget is null && Document.SelectedPage is not null;
+    private void RefreshDetectionState()
+    {
+        DetectButton.IsEnabled = DetectionAvailable;
+        if (_detectionTarget is not { } target) return;
+        if (target.DocumentId != Document.DocumentId) { CancelDetection(); return; }
+        if (!Document.IsCurrentDetectionTarget(target)) { _detectionInvalidated = true; _detectionCancellation?.Cancel(); }
+        if (_pendingDetectionReview && !IsProcessing && !_fileOperation && !_importing && !ClosePrompt.IsVisible && !TranslationPrompt.IsVisible &&
+            !BatchPrompt.IsVisible && !OcrPrompt.IsVisible && !CleanPrompt.IsVisible && !Canvas.IsEditingSelection && !_closed)
+        {
+            _pendingDetectionReview = false;
+            if (_detectionInvalidated) { CancelDetection(); TranslationStatus.Text = "ไม่ได้ใช้ผลตรวจจับ · หน้าหรือกรอบเปลี่ยนไปแล้ว งานเดิมยังอยู่"; return; }
+            ShowDetection();
+        }
+        DetectionApplyButton.IsEnabled = _detectionCancellation is null && !_detectionInvalidated && _detectionChoices?.Any(c => c.Included) == true;
+        DetectionStartButton.IsVisible = _detectionChoices is null;
+        DetectionStartButton.IsEnabled = _detectionCancellation is null && !_detectionInvalidated;
+        DetectionStartButton.Content = File.Exists(LocalDetection.ModelPath) ? "ตรวจจับหน้านี้" : "ดาวน์โหลดโมเดล 11 MB และตรวจจับ";
+        DetectionInstallButton.IsEnabled = _detectionCancellation is null && !_detectionInvalidated;
+        DetectionAllButton.IsEnabled = DetectionNoneButton.IsEnabled = _detectionChoices is { Count: > 0 };
+        DetectionUpButton.IsEnabled = DetectionResults.SelectedIndex > 0;
+        DetectionDownButton.IsEnabled = _detectionChoices is { } choices && DetectionResults.SelectedIndex >= 0 && DetectionResults.SelectedIndex < choices.Count - 1;
+        if (_detectionInvalidated) DetectionStatus.Text = "หน้าหรือกรอบเปลี่ยนไปแล้ว · ยกเลิกแล้วตรวจจับใหม่ งานเดิมยังอยู่";
+    }
+
+    private void DetectClicked(object? sender, RoutedEventArgs e)
+    {
+        if (!DetectionAvailable) return;
+        CommitPendingEdits();
+        _detectionTarget = new(Document.DocumentId, Document.SelectedPage!);
+        _detectionInvalidated = false; _detectionChoices = null;
+        _detectionPreviousFocus = FocusManager?.GetFocusedElement() as Control;
+        DetectionImage.SetPage(_detectionTarget.Page);
+        DetectionResults.ItemsSource = null;
+        DetectionStatus.Text = "ตรวจจับเฉพาะข้อความบนภาพต้นฉบับในเครื่อง · ไม่อ่าน OCR หรือแปลอัตโนมัติ · ภาพยาวรองรับสัดส่วนไม่เกิน 3.5:1";
+        ShowDetection();
+    }
+
+    private void ShowDetection()
+    {
+        CommitPendingEdits();
+        DetectionPageLabel.Text = $"{_detectionTarget!.Page.Name} · กรอบทองคืองานเดิม · กรอบน้ำเงินคือผลที่เลือกเพิ่ม";
+        DetectionPrompt.IsVisible = true; WorkspaceSurface.IsEnabled = false;
+        UpdateDetectionPreview();
+        if (_detectionChoices is null) DetectionStartButton.Focus(); else DetectionResults.Focus();
+    }
+
+    private async void DetectionStartClicked(object? sender, RoutedEventArgs e) => await DetectCurrentPageAsync();
+    public async Task DetectCurrentPageAsync(CancellationToken token = default)
+    {
+        if (IsProcessing || _detectionTarget is not { } target || _detectionInvalidated || _detectionChoices is not null) return;
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
+        cancellation.CancelAfter(TimeSpan.FromMinutes(5)); _detectionCancellation = cancellation;
+        DetectionPrompt.IsVisible = false; WorkspaceSurface.IsEnabled = true;
+        ImportProgress.IsVisible = true;
+        TranslationStatus.Text = File.Exists(LocalDetection.ModelPath) ? "กำลังตรวจจับกรอบต้นฉบับในเครื่อง · หยุดได้" : "กำลังดาวน์โหลดโมเดลตรวจจับ 11 MB · หยุดได้";
+        RefreshTranslationState();
+        try
+        {
+            await LocalDetection.EnsureModelAsync(cancellation.Token);
+            var results = await LocalDetection.DetectAsync(target.Page, cancellation.Token);
+            cancellation.Token.ThrowIfCancellationRequested();
+            if (_closed || _detectionTarget != target || _detectionInvalidated || !Document.IsCurrentDetectionTarget(target)) return;
+            _detectionChoices = results.Select(r => new DetectionChoice(r)).ToList();
+            RefreshDetectionChoices();
+            DetectionStatus.Text = results.IsEmpty ? "ไม่พบกรอบใหม่ · อาจตรวจไม่พบหรือซ้ำกรอบเดิม · กลับไปลากกรอบเองได้ งานเดิมยังอยู่" : "เลือกกรอบที่จะเพิ่ม · เลือกรายการแล้วใช้ลูกศรจัดลำดับการอ่าน · ตรวจลำดับก่อนยืนยัน";
+            _pendingDetectionReview = true;
+            TranslationStatus.Text = $"ตรวจจับพบ {results.Length} กรอบใหม่ · ตรวจผลก่อนเพิ่มลงหน้า";
+        }
+        catch (OperationCanceledException)
+        { if (!_closed && target.DocumentId == Document.DocumentId) TranslationStatus.Text = "หยุดตรวจจับแล้ว · งานเดิมยังอยู่ · เริ่มใหม่ได้"; }
+        catch (Exception ex) when (ex is DetectionException or IOException or UnauthorizedAccessException or HttpRequestException)
+        {
+            if (!_closed && target.DocumentId == Document.DocumentId)
+            { ImportErrors.Text = ex is DetectionException ? ex.Message : "ดาวน์โหลดหรือตรวจจับไม่สำเร็จ · ตรวจการเชื่อมต่อ/โมเดลแล้วลองใหม่ งานเดิมยังอยู่"; ImportReport.IsVisible = true; TranslationStatus.Text = "ตรวจจับไม่สำเร็จ · งานเดิมยังอยู่"; }
+        }
+        finally
+        {
+            _detectionCancellation = null;
+            if (!_pendingDetectionReview && _detectionTarget == target) CancelDetection();
+            if (!_closed) { ImportProgress.IsVisible = _fileOperation || _importing; RefreshTranslationState(); }
+        }
+    }
+
+    private async void DetectionInstallClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_detectionCancellation is not null || _detectionTarget is not { } target) return;
+        using var cancellation = new CancellationTokenSource(); _detectionCancellation = cancellation; RefreshTranslationState();
+        try
+        {
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "ติดตั้งโมเดลตรวจจับจากไฟล์", AllowMultiple = false, FileTypeFilter = [new FilePickerFileType("Detector ONNX") { Patterns = ["*.onnx"] }] });
+            cancellation.Token.ThrowIfCancellationRequested();
+            if (files.Count == 0) return;
+            using var file = files[0]; await using var input = await file.OpenReadAsync();
+            await LocalDetection.InstallModelAsync(input, cancellation.Token);
+            if (!_closed && _detectionTarget == target) DetectionStatus.Text = "โมเดลพร้อมแล้ว · กดตรวจจับหน้านี้ได้";
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) when (ex is DetectionException or IOException or UnauthorizedAccessException or NotSupportedException)
+        { if (!_closed && _detectionTarget == target) DetectionStatus.Text = ex is DetectionException ? ex.Message : "ติดตั้งโมเดลไม่สำเร็จ · งานเดิมยังอยู่ · เลือกไฟล์แล้วลองใหม่ได้"; }
+        finally { _detectionCancellation = null; if (!_closed) RefreshTranslationState(); }
+    }
+
+    private void RefreshDetectionChoices()
+    {
+        var selected = DetectionResults.SelectedItem;
+        if (_detectionChoices is { } choices)
+            for (var i = 0; i < choices.Count; i++) choices[i].Number = i + 1;
+        DetectionResults.ItemsSource = null; DetectionResults.ItemsSource = _detectionChoices;
+        DetectionResults.SelectedItem = selected;
+        UpdateDetectionPreview();
+    }
+    private void UpdateDetectionPreview()
+    {
+        DetectionImage.SetCandidates(_detectionChoices?.Select(c => (c.Box, c.Included)).ToArray() ?? [], DetectionResults.SelectedIndex);
+        DetectionCount.Text = $"เลือก {_detectionChoices?.Count(c => c.Included) ?? 0}/{_detectionChoices?.Count ?? 0} กรอบใหม่ · สูงสุด {LocalDetection.MaximumCandidates} กรอบ · เพิ่มต่อท้ายกรอบเดิมตามลำดับนี้";
+        RefreshDetectionState();
+    }
+    private void DetectionSelectionChanged(object? sender, SelectionChangedEventArgs e) => UpdateDetectionPreview();
+    private void DetectionIncludedClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is CheckBox { DataContext: DetectionChoice choice } box) choice.Included = box.IsChecked == true;
+        UpdateDetectionPreview();
+    }
+    private void DetectionAllClicked(object? sender, RoutedEventArgs e) => SelectDetectionChoices(true);
+    private void DetectionNoneClicked(object? sender, RoutedEventArgs e) => SelectDetectionChoices(false);
+    private void SelectDetectionChoices(bool included)
+    { if (_detectionChoices is { } choices) foreach (var c in choices) c.Included = included; RefreshDetectionChoices(); }
+    private void MoveDetectionClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_detectionChoices is not { } choices || DetectionResults.SelectedItem is not DetectionChoice selected) return;
+        var index = choices.IndexOf(selected); var next = index + (sender == DetectionUpButton ? -1 : 1);
+        if (next < 0 || next >= choices.Count) return;
+        choices.RemoveAt(index); choices.Insert(next, selected); RefreshDetectionChoices();
+    }
+    private void DetectionApplyClicked(object? sender, RoutedEventArgs e)
+    {
+        if (!DetectionApplyButton.IsEnabled || _detectionTarget is not { } target || _detectionChoices is not { } choices) return;
+        var regions = choices.Where(c => c.Included).Select(c => new SourceRegion(Guid.NewGuid(), c.Box.X, c.Box.Y, c.Box.Width, c.Box.Height)).ToImmutableArray();
+        if (!Document.TryAddDetectedRegions(target, regions)) { _detectionInvalidated = true; RefreshDetectionState(); return; }
+        CancelDetection(); TranslationStatus.Text = $"เพิ่มกรอบต้นฉบับ {regions.Length} กรอบแล้ว · Ctrl+Z เพื่อเลิกทำ · เลือก OCR หลายกรอบเพื่อตรวจข้อความต่อได้";
+    }
+    private void DetectionCancelClicked(object? sender, RoutedEventArgs e) { CancelDetection(); TranslationStatus.Text = "ยกเลิกผลตรวจจับ · งานเดิมยังอยู่"; }
+    private void CancelDetection()
+    {
+        _detectionCancellation?.Cancel();
+        var visible = DetectionPrompt.IsVisible;
+        _detectionTarget = null; _detectionChoices = null; _pendingDetectionReview = false;
+        DetectionPrompt.IsVisible = false; DetectionImage.Dispose(); DetectionResults.ItemsSource = null;
+        WorkspaceSurface.IsEnabled = !OcrPrompt.IsVisible && !TranslationPrompt.IsVisible && !BatchPrompt.IsVisible && !CleanPrompt.IsVisible;
+        if (visible && !_closed && _detectionPreviousFocus?.Focus() != true) Canvas.Focus();
+        _detectionPreviousFocus = null;
+        if (!_closed) RefreshTranslationState();
+    }
+}

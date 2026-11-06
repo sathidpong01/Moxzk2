@@ -21,7 +21,7 @@
         <Grid RowDefinitions="Auto,2">
           <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto">
             <StackPanel Name="PipelineToolbar" Orientation="Horizontal" Spacing="3" AutomationProperties.Name="Processing tools">
-              <Button Name="DetectButton" Classes="icon" ToolTip.Tip="ตรวจจับข้อความ / Detect · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="ตรวจจับข้อความ / Detect · ยังไม่พร้อมใช้งาน" IsEnabled="False">
+              <Button Name="DetectButton" Classes="icon" ToolTip.Tip="ตรวจจับกรอบต้นฉบับหน้านี้ / Detect source regions · ตรวจผลก่อนเพิ่ม" AutomationProperties.Name="ตรวจจับกรอบต้นฉบับหน้านี้ / Detect source regions" IsEnabled="False" Click="DetectClicked">
                 <ui:EditorIcon Data="{StaticResource IconDetect}" />
               </Button>
               <Button Name="OcrButton" Classes="icon" ToolTip.Tip="อ่านกรอบต้นฉบับ / OCR · English/Latin · ทำงานในเครื่อง" AutomationProperties.Name="อ่านกรอบต้นฉบับ / OCR English and Latin" IsEnabled="False" Click="OcrClicked">
@@ -59,7 +59,7 @@
             </StackPanel>
             <TextBlock Grid.Column="3" Name="TranslationStatus" Classes="meta" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="12,0" ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}" AutomationProperties.Name="Translation status" />
             <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="3" Name="BatchToolbar">
-              <Button Name="RunAllButton" Classes="icon" ToolTip.Tip="เลือกหน้าเพื่อแปลกรอบที่ยังไม่มีคำแปล / Translate untranslated frames" AutomationProperties.Name="เลือกหน้าเพื่อแปลกรอบที่ยังไม่มีคำแปล / Translate untranslated frames" IsEnabled="False" Click="OpenBatchClicked">
+              <Button Name="RunAllButton" Classes="icon" ToolTip.Tip="เลือกหน้าเพื่อ OCR หรือแปลหลายกรอบ / Process selected pages" AutomationProperties.Name="เลือกหน้าเพื่อ OCR หรือแปลหลายกรอบ / Process selected pages" IsEnabled="False" Click="OpenBatchClicked">
                 <ui:EditorIcon Data="{StaticResource IconRun}" />
               </Button>
               <Button Name="RetranslateButton" Classes="icon" ToolTip.Tip="แปลใหม่ / Retranslate · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="แปลใหม่ / Retranslate · ยังไม่พร้อมใช้งาน" IsEnabled="False">
@@ -471,18 +471,54 @@
         </StackPanel>
       </Grid>
     </Grid>
+    <Border Name="DetectionPrompt" IsVisible="False" KeyboardNavigation.TabNavigation="Cycle" Background="#B8000000">
+      <Border Name="DetectionPanel" Classes="panel" Padding="20" Width="960" MaxHeight="590" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <Grid RowDefinitions="Auto,Auto,*,Auto,Auto,Auto">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="ตรวจจับกรอบต้นฉบับ · หน้านี้" FontSize="19" />
+            <Button Grid.Column="1" Name="DetectionInstallButton" Content="ติดตั้งโมเดลจากไฟล์" Click="DetectionInstallClicked" />
+          </Grid>
+          <TextBlock Grid.Row="1" Name="DetectionPageLabel" Classes="meta" TextWrapping="Wrap" Margin="0,8" />
+          <Grid Grid.Row="2" ColumnDefinitions="*,12,270" MinHeight="180" MaxHeight="340">
+            <ui:DetectionPreview Name="DetectionImage" Focusable="True" ClipToBounds="True" AutomationProperties.Name="ภาพต้นฉบับและกรอบที่ตรวจพบ / Detection preview · +/- zoom, arrows pan, Ctrl+0 fit" ToolTip.Tip="ล้อเมาส์หรือ +/- ซูม · คลิกขวาลากหรือลูกศรเลื่อนภาพ · Ctrl+0 พอดีหน้า" />
+            <Grid Grid.Column="2" RowDefinitions="Auto,*">
+              <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,0,6">
+                <Button Name="DetectionAllButton" Content="เลือกทั้งหมด" Click="DetectionAllClicked" />
+                <Button Name="DetectionNoneButton" Content="ไม่เลือก" Click="DetectionNoneClicked" />
+                <Button Name="DetectionUpButton" Classes="icon" Click="MoveDetectionClicked" ToolTip.Tip="เลื่อนกรอบขึ้นในลำดับอ่าน / Move earlier" AutomationProperties.Name="เลื่อนกรอบขึ้นในลำดับอ่าน / Move earlier"><ui:EditorIcon Data="{StaticResource IconArrowUp}" /></Button>
+                <Button Name="DetectionDownButton" Classes="icon" Click="MoveDetectionClicked" ToolTip.Tip="เลื่อนกรอบลงในลำดับอ่าน / Move later" AutomationProperties.Name="เลื่อนกรอบลงในลำดับอ่าน / Move later"><ui:EditorIcon Data="{StaticResource IconArrowDown}" /></Button>
+              </StackPanel>
+              <ListBox Grid.Row="1" Name="DetectionResults" SelectionChanged="DetectionSelectionChanged" AutomationProperties.Name="ลำดับกรอบต้นฉบับที่ตรวจพบ / Detected reading order">
+                <ListBox.ItemTemplate><DataTemplate x:DataType="local:DetectionChoice"><CheckBox Content="{CompiledBinding Label}" IsChecked="{CompiledBinding Included, Mode=OneWay}" Click="DetectionIncludedClicked" ToolTip.Tip="เลือกเพื่อเพิ่มกรอบนี้ / Include region" /></DataTemplate></ListBox.ItemTemplate>
+              </ListBox>
+            </Grid>
+          </Grid>
+          <TextBlock Grid.Row="3" Name="DetectionCount" Classes="meta" TextWrapping="Wrap" Margin="0,8,0,0" />
+          <TextBlock Grid.Row="4" Name="DetectionStatus" Classes="meta" TextWrapping="Wrap" Margin="0,8" />
+          <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+            <Button Name="DetectionCancelButton" Content="ยกเลิก" Click="DetectionCancelClicked" />
+            <Button Name="DetectionStartButton" Content="ตรวจจับหน้านี้" Classes="primary" Click="DetectionStartClicked" />
+            <Button Name="DetectionApplyButton" Content="เพิ่มกรอบที่เลือก" Classes="primary" Click="DetectionApplyClicked" />
+          </StackPanel>
+        </Grid>
+      </Border>
+    </Border>
     <Border Name="BatchPrompt" IsVisible="False" KeyboardNavigation.TabNavigation="Cycle" Background="#B8000000">
       <Border Classes="panel" Padding="24" Width="620" MaxHeight="590" HorizontalAlignment="Center" VerticalAlignment="Center">
         <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
           <TextBlock Name="BatchTitle" Text="เลือกหน้าเพื่อแปลหลายกรอบ" FontSize="19" Margin="0,0,0,12" />
-          <TextBlock Grid.Row="1" Text="แปลเฉพาะต้นฉบับที่มีแล้วและยังไม่มีคำแปล · เก็บคำแปลเดิมไว้ · ส่งเฉพาะข้อความไป Ollama Cloud" TextWrapping="Wrap" Classes="meta" Margin="0,0,0,12" />
-          <Grid Grid.Row="2" Name="BatchConfigPanel" RowDefinitions="Auto,*">
-            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,8">
+          <TextBlock Grid.Row="1" Name="BatchDescription" Text="แปลเฉพาะต้นฉบับที่มีแล้วและยังไม่มีคำแปล · เก็บคำแปลเดิมไว้ · ส่งเฉพาะข้อความไป Ollama Cloud" TextWrapping="Wrap" Classes="meta" Margin="0,0,0,12" />
+          <Grid Grid.Row="2" Name="BatchConfigPanel" RowDefinitions="Auto,Auto,*">
+            <ComboBox Name="BatchOperationInput" SelectedIndex="0" HorizontalAlignment="Stretch" SelectionChanged="BatchOperationChanged" Margin="0,0,0,10" AutomationProperties.Name="การทำงานกับหน้าที่เลือก / Page operation">
+              <ComboBoxItem Content="แปลกรอบที่ยังไม่มีคำแปล · Ollama Cloud" />
+              <ComboBoxItem Content="อ่าน OCR กรอบที่ต้นฉบับว่าง · English/Latin · ในเครื่อง" />
+            </ComboBox>
+            <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" Margin="0,0,0,8">
               <Button Name="BatchCurrentPageButton" Content="หน้านี้" Click="SelectCurrentBatchPageClicked" />
               <Button Name="BatchAllPagesButton" Content="ทุกหน้า" Click="SelectAllBatchPagesClicked" />
               <TextBlock Text="คลิกเพื่อเลือก/ยกเลิกแต่ละหน้า" Classes="meta" VerticalAlignment="Center" />
             </StackPanel>
-            <ListBox Grid.Row="1" Name="BatchPageList" SelectionMode="Multiple,Toggle" MaxHeight="250" MinHeight="80" SelectionChanged="BatchSelectionChanged" AutomationProperties.Name="เลือกหน้าสำหรับคิวแปล / Pages to translate">
+            <ListBox Grid.Row="2" Name="BatchPageList" SelectionMode="Multiple,Toggle" MaxHeight="250" MinHeight="80" SelectionChanged="BatchSelectionChanged" AutomationProperties.Name="เลือกหน้าสำหรับประมวลผล / Pages to process">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="local:BatchPageEntry">
                   <TextBlock Text="{CompiledBinding Label}" TextWrapping="Wrap" />
@@ -583,8 +619,15 @@
       </Border>
     </Border>
     <Border Name="OcrPrompt" IsVisible="False" KeyboardNavigation.TabNavigation="Cycle" Background="#B8000000">
-      <Border Classes="panel" Padding="24" Width="650" HorizontalAlignment="Center" VerticalAlignment="Center">
-        <StackPanel Spacing="14">
+      <Border Name="OcrReviewPanel" Classes="panel" Padding="24" Width="650" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <Grid Name="OcrReviewColumns" ColumnDefinitions="0,0,*">
+          <Grid Name="OcrBatchPanel" IsVisible="False" RowDefinitions="*,Auto">
+            <ListBox Name="OcrBatchResults" MaxHeight="430" MinHeight="80" SelectionChanged="OcrBatchSelectionChanged" AutomationProperties.Name="ผล OCR แต่ละกรอบ / OCR suggestions">
+              <ListBox.ItemTemplate><DataTemplate x:DataType="local:OcrBatchRow"><TextBlock Text="{CompiledBinding Label}" TextWrapping="Wrap" /></DataTemplate></ListBox.ItemTemplate>
+            </ListBox>
+            <Button Grid.Row="1" Name="RetryOcrBatchButton" Content="อ่านงานที่เหลือ" Click="RetryOcrBatchClicked" Margin="0,8,0,0" />
+          </Grid>
+        <StackPanel Grid.Column="2" Spacing="14">
           <TextBlock Text="ตรวจต้นฉบับจากภาพ · OCR English/Latin" FontSize="19" />
           <TextBlock Name="OcrPageLabel" Classes="meta" TextWrapping="Wrap" />
           <Grid ColumnDefinitions="210,16,*">
@@ -602,9 +645,11 @@
           <TextBlock Name="OcrReviewStatus" Classes="meta" TextWrapping="Wrap" MinHeight="36" />
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
             <Button Name="CancelOcrReviewButton" Content="ยกเลิก" Click="CancelOcrReviewClicked" />
+            <Button Name="ApplyAllOcrButton" Content="ใช้ผลที่พร้อมทั้งหมด" IsVisible="False" Click="ApplyAllOcrClicked" />
             <Button Name="ApplyOcrButton" Classes="primary" Content="ใช้เป็นต้นฉบับ" Click="ApplyOcrClicked" />
           </StackPanel>
         </StackPanel>
+        </Grid>
       </Border>
     </Border>
   </Grid>

@@ -72,7 +72,7 @@ Following the Clean checkpoint, the owner approved completing page management be
 
 After page management, the owner requested starting the next plan phase. Its first bounded operation is the selected-page translation queue described in `BATCH_TRANSLATION.md`: existing accepted source with blank output, explicit page selection, sequential requests, safe result ownership, progress/report, Stop and deliberate retry. Nonblank output is retained. This implements one multi-page operation, not automatic OCR/translation/Clean chaining.
 
-Full-page detection, automatic masks, batch OCR/Clean, story memory, automatic retranslation and additional providers remain later work. Each earns its own usable checkpoint; the translation queue does not select its next feature.
+Subsequent checkpoints added reviewed batch OCR (`BATCH_OCR.md`, owner accepted) and reviewed current-page detection (`DETECTION.md`). Automatic masks, batch detection/Clean, story memory, automatic retranslation and additional providers remain later work. Each earns its own usable checkpoint; earlier missing-feature observations do not authorize all subsequent features.
 
 ## Sources checked
 

@@ -21,6 +21,12 @@ AppBuilder.Configure<App>()
     .SetupWithoutStarting();
 SynchronizationContext.SetSynchronizationContext(new AvaloniaSynchronizationContext());
 
+if (args is ["--detection", var detectionArtifacts])
+{
+    DetectionChecks.Run(Path.GetFullPath(detectionArtifacts));
+    return;
+}
+
 static void Check(bool condition, string message)
 {
     if (!condition) throw new InvalidOperationException(message);
@@ -52,6 +58,8 @@ TranslationChecks.Run(first, args.Length == 1 ? Path.GetDirectoryName(Path.GetFu
 BatchChecks.Run(first, args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 SourceRegionChecks.Run(first, args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 OcrChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
+OcrBatchChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
+DetectionChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 CleanChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 PageManagementChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 try
@@ -332,7 +340,8 @@ foreach (var glyph in window.GetVisualDescendants().OfType<EditorIcon>())
     Check(bounds.Left >= -.01 && bounds.Top >= -.01 && bounds.Right <= 24.01 && bounds.Bottom <= 24.01,
         $"Icon paths extend outside the 24px drawing box ({glyph.GetVisualAncestors().OfType<Button>().FirstOrDefault()?.Name}): {bounds}");
 }
-foreach (var name in new[] { "DetectButton", "OcrButton", "SegmentButton", "CleanButton", "RenderButton",
+Check(window.FindControl<Button>("DetectButton")!.IsEffectivelyEnabled, "Current-page detection must be available with artwork and no modal work.");
+foreach (var name in new[] { "OcrButton", "SegmentButton", "CleanButton", "RenderButton",
     "BrushTool", "EraserTool", "RepairTool", "SearchTab", "ReviewTab", "StoryTab", "OutlineButton", "ItalicButton", "UnderlineButton" })
     Check(!window.FindControl<Button>(name)!.IsEffectivelyEnabled, $"Unimplemented command is enabled: {name}");
 Settle();

@@ -6,13 +6,24 @@ This is a fresh application. It saves editable `.moxzk` projects containing page
 
 The first working editor flow imports PNG/JPEG/WebP/BMP pages, shows thumbnails, switches pages, zooms at the pointer and pans with Space+drag. Place text, edit source/page text, move or resize its frame, and change font, size, black/white color, alignment, bold and line spacing. Canvas, inspector and floating toolbar share document history with Undo/Redo. Text and viewport survive page switches.
 
-Editing, selected-region OCR and manual Clean run locally in C# with document data independent of Avalonia controls. Selected source text and explicitly chosen pages' untranslated frames can be translated through direct Ollama Cloud requests from C#; there is no Python bridge or localhost server. Full-page detection, batch OCR/Clean and automatic page processing remain disabled.
+Editing, reviewed current-page detection, selected-region/chosen-page OCR and manual Clean run locally in C# with document data independent of Avalonia controls. Selected source text and explicitly chosen pages' untranslated frames can be translated through direct Ollama Cloud requests from C#; there is no Python bridge or localhost server. Batch detection/Clean and automatic page processing remain unavailable.
 
 Source regions have their own image coordinates, separate from lettering. Draw a crop without adding placeholder text, read/review its English/Latin source or enter it manually, then translate to create linked lettering. Moving or resizing either frame leaves the other intact.
 
 Project save/reopen and source-resolution PNG/ordered ZIP export are implemented. The document header shows unsaved changes; New, Open and Close offer Save / Discard / Cancel. A failed write keeps the existing file and unsaved work. Image import accepts files up to 64 MB and decoded pages up to 32 million pixels.
 
-**ภาษาไทย:** นำเข้าภาพ อ่าน OCR English/Latin จากกรอบที่เลือก ตรวจแก้และยืนยันต้นฉบับ สั่งแปลผ่าน Ollama Cloud ระบาย mask เพื่อ Clean แบบดูตัวอย่างก่อนใช้ผล แก้ข้อความ บันทึก/เปิด `.moxzk` และส่งออก PNG/ZIP ได้แล้ว มีคิวเลือกหลายหน้าเพื่อแปลกรอบที่มีต้นฉบับแต่ยังไม่มีคำแปล พร้อมหยุด รายงาน และลองงานที่เหลือ เจ้าของรายงานว่าแปลสองหน้าจริง เปลี่ยนหน้าระหว่างแปล และ export ได้แล้ว กรอบคำแปลที่สร้างใหม่จะย่ออักษรให้พอดีพื้นที่เดิม มีปุ่มย่ออักษรสำหรับงานเดิม และตรวจข้อความล้นก่อนส่งออก ยังไม่มีการตรวจจับ/OCR/Clean ทั้งหน้าอัตโนมัติ
+**ภาษาไทย:** นำเข้าภาพ อ่าน OCR English/Latin จากกรอบที่เลือก ตรวจแก้และยืนยันต้นฉบับ สั่งแปลผ่าน Ollama Cloud ระบาย mask เพื่อ Clean แบบดูตัวอย่างก่อนใช้ผล แก้ข้อความ บันทึก/เปิด `.moxzk` และส่งออก PNG/ZIP ได้แล้ว มีคิวเลือกหลายหน้าเพื่อแปลกรอบที่มีต้นฉบับแต่ยังไม่มีคำแปล พร้อมหยุด รายงาน และลองงานที่เหลือ เจ้าของรายงานว่าแปลสองหน้าจริง เปลี่ยนหน้าระหว่างแปล และ export ได้แล้ว กรอบคำแปลที่สร้างใหม่จะย่ออักษรให้พอดีพื้นที่เดิม มีปุ่มย่ออักษรสำหรับงานเดิม และตรวจข้อความล้นก่อนส่งออก ตรวจจับกรอบหน้านี้ได้โดยตรวจผลก่อนเพิ่ม แต่ยังไม่มีการสั่ง OCR/แปล/Clean ต่อเนื่องอัตโนมัติ
+
+เพิ่มคิว OCR หลายกรอบแล้ว: กด ▶ เลือก **อ่าน OCR กรอบที่ต้นฉบับว่าง** เลือกหน้า แล้วเริ่มอ่านในเครื่อง ตรวจแก้ผลและยืนยันทีละกรอบหรือใช้ผลที่พร้อมทั้งหมดได้ ปิดหน้าตรวจแล้วเปิดรายงานกลับมาต่อได้โดยฉบับแก้ยังอยู่ อ่านได้สูงสุด 256 กรอบต่อคิว รองรับ English/Latin ใช้กรอบที่ลากเองหรือยืนยันจากการตรวจจับหน้านี้ได้ การแปลยังเป็นคำสั่งแยกหลังยืนยัน OCR
+
+## Detect source regions on the current page
+
+1. Select a page and click the first processing icon, **ตรวจจับกรอบต้นฉบับหน้านี้**. First use offers an explicit **ดาวน์โหลดโมเดล 11 MB และตรวจจับ**, or **ติดตั้งโมเดลจากไฟล์** using the supported [publisher model](https://huggingface.co/ogkalu/comic-text-and-bubble-detector/blob/16e8a622f91fabc6b5b65c96d32d1183f8843546/detector-v4-s_int8.onnx). Size and SHA-256 must match the pinned version. Models are cached outside projects; page artwork never leaves the computer.
+2. Detection reads original artwork locally. Navigate and edit while it runs; the toolbar Stop cancels without changing content. This checkpoint supports page aspect ratios up to **3.5:1**, at most 32 million pixels, and **256** new candidates. Long strips need manual regions or prior image splitting.
+3. Review the numbered boxes. Blue boxes are included, gray boxes excluded, and gold boxes are existing source regions. Substantial overlaps with existing regions are excluded automatically. Use checkboxes or click a box to change inclusion. Mouse wheel or +/- zooms the preview; right/middle drag or arrow keys pans, and Ctrl+0 fits the page while the image has focus.
+4. The initial list sorts by top edge then left edge; it does not infer story reading order. Select a row and use the up/down icons to arrange the desired OCR/translation order. Existing source-region order stays unchanged; new regions append in this chosen order.
+5. Choose **เพิ่มกรอบที่เลือก**. All included crops are added to their original page as one Undo edit, without source/output placeholders. Cancel/Escape adds nothing. Existing source, lettering and Clean patches remain intact. Region geometry changes, page removal (even followed by Undo) or project replacement invalidate pending results.
+6. Run selected/batch OCR separately, review/accept its source, then translate as before. Detection does not accept OCR, translate or create Clean masks. Accepted regions save/reopen in the existing `.moxzk` format; detection overlays never export. See [scope](docs/DETECTION.md) and [checks](docs/verification/detection.md).
 
 ## Clean a selected area
 
@@ -33,6 +44,17 @@ Projects allow at most 128 patches per page. Clean is manual and preview-first; 
 
 Use the stop icon to cancel OCR. Navigation remains available during reading; review identifies the originating page/crop. Source/crop changes, removed regions and replaced documents invalidate old results. A save made before acceptance keeps its captured content, and a later accepted source remains unsaved. The two-minute deadline and failures retain existing work. The model files in `models/v5` must stay beside the built app; the locked dependency copies them during build. See [OCR verification and limits](docs/verification/selected-ocr.md).
 
+## Read existing source regions across pages
+
+1. Draw or detect/confirm gold source regions first. Click the processing toolbar's play icon, choose **อ่าน OCR กรอบที่ต้นฉบับว่าง**, then choose current/all/individual pages. The dialog shows eligible counts before Start. This uses the same local **English/Latin** models as selected OCR, with no key or upload.
+2. Start reads existing regions whose accepted source is blank, sequentially in captured project/region order. Each run holds at most **256** results with bounded crop previews. Larger selections read their first 256 eligible regions; after accepting those, start another run for remaining blank source. Existing source, lettering and Clean patches stay intact.
+3. Continue navigating/editing during reading. Stop keeps completed suggestions; failed or unread items can be explicitly retried. Inserted/reordered pages never redirect results or add work to that run. Removed regions/pages and changed source/crop geometry invalidate their items, including across Undo.
+4. Review opens after reading. Select each result, compare its crop, edit recognition mistakes and choose **ใช้เป็นต้นฉบับ** for one result or **ใช้ผลที่พร้อมทั้งหมด** for all currently valid, nonempty suggestions. Inspect results before accepting all. Each acceptance changes only source in its own Undo step; nothing translates automatically.
+5. **กลับไปแก้งาน** or Escape retains review drafts. The report icon reopens the latest batch operation; retry reads only compatible failed/unread items. Starting a new OCR run replaces the old run's unaccepted drafts, as indicated before Start. New/Open/Close clears this temporary session. Only accepted source enters saves; suggestions and preview images never enter `.moxzk` or exports.
+6. After accepting source, reopen play, choose the translation operation and select pages to translate their blank output. OCR and translation are separate explicit actions.
+
+See [batch OCR scope](docs/BATCH_OCR.md) and [verification](docs/verification/batch-ocr.md). OCR needs existing accepted regions, drawn manually or confirmed from current-page detection. Batch Clean is not implemented.
+
 ## Translate selected text
 
 1. Open the translation-settings gear beside the model selector. Enter an [Ollama Cloud API key](https://ollama.com/settings/keys), load the model list using the refresh icon, choose a model/output language and save. Thai is the initial output language. Model availability and inference quota depend on the account; listing a model is not an inference test.
@@ -48,7 +70,7 @@ The integration is covered with controlled HTTP responses and real Windows crede
 ## Translate untranslated frames across pages
 
 1. Draw source regions and enter or review/accept their source text first. Configure the cloud model/key through the gear icon. This queue translates existing source; it does not detect regions, run OCR or Clean images.
-2. Click the play icon on the right of the processing toolbar. The dialog defaults to the current page; choose **หน้านี้**, **ทุกหน้า**, or click individual rows to toggle them. It shows each page's eligible count, the selected total and current model/language before **เริ่มแปล**.
+2. Click the play icon on the right of the processing toolbar and choose the translation operation. The dialog defaults to the current page; choose **หน้านี้**, **ทุกหน้า**, or click individual rows to toggle them. It shows each page's eligible count, the selected total and current model/language before **เริ่มแปล**.
 3. Only frames with nonblank source and blank output are queued. Regions without lettering create it after a successful response. Linked frames are queued once. Any existing nonblank translation, including manual work, is skipped; source changes do not automatically mark old translations for replacement.
 4. Requests run one at a time in captured project/frame order. Continue editing, navigating or reordering/inserting pages. Output returns to its original compatible target and retains current typography/geometry. New pages/frames do not join the current run. The stop icon retains completed work and prevents late output.
 5. Use the report icon for per-page/frame results, even while running; **กลับไปแก้งาน** or Escape closes the report without stopping the queue. A service/response error stops further requests and leaves remaining items waiting. **ลองงานที่เหลือ** or the retry icon deliberately retries failed/stopped/waiting compatible items, retaining successes. No automatic retries consume cloud quota.

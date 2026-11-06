@@ -13,25 +13,26 @@ public sealed partial class MainWindow
     private OcrSuggestion? _pendingOcrSuggestion;
     private Bitmap? _ocrPreview;
     private Control? _ocrPreviousFocus;
-    private bool IsProcessing => _translationCancellation is not null || _ocrCancellation is not null || _cleanCancellation is not null || _batchCancellation is not null;
+    private bool IsProcessing => _translationCancellation is not null || _ocrCancellation is not null || _cleanCancellation is not null || _batchCancellation is not null || _ocrBatchCancellation is not null || _detectionCancellation is not null;
 
     private void RefreshOcrState()
     {
-        OcrButton.IsEnabled = !IsProcessing && _cleanTarget is null && _reviewOcrTarget is null && !_settingsSaving && !_fileOperation && !_importing &&
+        OcrButton.IsEnabled = !IsProcessing && _detectionTarget is null && _cleanTarget is null && _reviewOcrTarget is null && !_settingsSaving && !_fileOperation && !_importing &&
             !ClosePrompt.IsVisible && !TranslationPrompt.IsVisible && Document.CaptureOcrTarget() is not null;
         ApplyOcrButton.IsEnabled = _reviewOcrTarget is { } target && Document.IsCurrentOcrTarget(target) &&
             !string.IsNullOrWhiteSpace(OcrReviewText.Text) && OcrReviewText.Text.Length <= 20_000;
         if (OcrPrompt.IsVisible && _reviewOcrTarget is { } review && !Document.IsCurrentOcrTarget(review))
             OcrReviewStatus.Text = "กรอบหรือต้นฉบับเปลี่ยนไปแล้ว · ยกเลิกแล้วอ่านใหม่ งานที่แก้ไว้ยังอยู่";
         TryShowOcrReview();
+        RefreshOcrBatchState();
     }
 
     private async void OcrClicked(object? sender, RoutedEventArgs e) => await ReadSelectedAsync();
 
     public async Task ReadSelectedAsync(CancellationToken cancellationToken = default)
     {
-        if (IsProcessing || _cleanTarget is not null || _reviewOcrTarget is not null || _settingsSaving || _fileOperation || _importing || _closed ||
-            ClosePrompt.IsVisible || TranslationPrompt.IsVisible || BatchPrompt.IsVisible) return;
+        if (IsProcessing || _detectionTarget is not null || _cleanTarget is not null || _reviewOcrTarget is not null || _settingsSaving || _fileOperation || _importing || _closed ||
+            ClosePrompt.IsVisible || TranslationPrompt.IsVisible || BatchPrompt.IsVisible || OcrPrompt.IsVisible) return;
         CommitPendingEdits();
         var target = Document.CaptureOcrTarget();
         if (target is null || Document.SelectedPage is not { } page || Document.SourceOfSelection is not { } region)
@@ -92,10 +93,16 @@ public sealed partial class MainWindow
         OcrReviewText.SelectAll();
     }
 
-    private void OcrReviewTextChanged(object? sender, TextChangedEventArgs e) => RefreshOcrState();
+    private void OcrReviewTextChanged(object? sender, TextChangedEventArgs e) { UpdateOcrBatchDraft(); RefreshOcrState(); }
 
     private void ApplyOcrClicked(object? sender, RoutedEventArgs e)
     {
+        if (CurrentOcrBatchItem is { } item)
+        {
+            UpdateOcrBatchDraft(); AcceptOcrBatchItem(item); RefreshOcrBatchRows(); ShowOcrBatchItem();
+            if (_ocrBatch is { } run) TranslationStatus.Text = OcrBatchSummary(run);
+            return;
+        }
         if (_reviewOcrTarget is not { } target) return;
         if (!Document.TryApplyOcr(target, OcrReviewText.Text?.Trim() ?? ""))
         { OcrReviewStatus.Text = "ใช้ผล OCR ไม่ได้ · กรอบหรือต้นฉบับเปลี่ยนไป หรือข้อความว่าง · ยกเลิกแล้วอ่านใหม่"; return; }
@@ -104,11 +111,20 @@ public sealed partial class MainWindow
     }
 
     private void CancelOcrReviewClicked(object? sender, RoutedEventArgs e)
-    { HideOcrReview(); TranslationStatus.Text = "ยกเลิกผล OCR · ต้นฉบับและคำแปลเดิมยังอยู่"; }
+    {
+        var batch = _reviewingOcrBatch ? _ocrBatch : null;
+        HideOcrReview();
+        TranslationStatus.Text = batch is not null ? OcrBatchSummary(batch) + " · เปิดรายงานเพื่อตรวจต่อได้" : "ยกเลิกผล OCR · ต้นฉบับและคำแปลเดิมยังอยู่";
+    }
 
     private void HideOcrReview()
     {
         var visible = OcrPrompt.IsVisible;
+        UpdateOcrBatchDraft(); _displayedOcrBatchItem = null;
+        _reviewingOcrBatch = _pendingOcrBatchReview = false;
+        OcrBatchPanel.IsVisible = ApplyAllOcrButton.IsVisible = false;
+        OcrReviewPanel.Width = 650; OcrReviewColumns.ColumnDefinitions[0].Width = new GridLength(0); OcrReviewColumns.ColumnDefinitions[1].Width = new GridLength(0);
+        CancelOcrReviewButton.Content = "ยกเลิก"; OcrReviewText.IsReadOnly = false;
         _reviewOcrTarget = null;
         _pendingOcrSuggestion = null;
         OcrPrompt.IsVisible = false;
@@ -124,5 +140,5 @@ public sealed partial class MainWindow
     }
 
     private void CancelOcr()
-    { _ocrCancellation?.Cancel(); if (_reviewOcrTarget is not null) HideOcrReview(); }
+    { _ocrCancellation?.Cancel(); _ocrBatchCancellation?.Cancel(); if (_reviewOcrTarget is not null || _reviewingOcrBatch) HideOcrReview(); }
 }
