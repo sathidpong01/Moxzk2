@@ -26,6 +26,11 @@ if (args is ["--detection", var detectionArtifacts])
     DetectionChecks.Run(Path.GetFullPath(detectionArtifacts));
     return;
 }
+if (args is ["--clean-mask", var maskArtifacts])
+{
+    CleanMaskChecks.Run(Path.GetFullPath(maskArtifacts));
+    return;
+}
 
 static void Check(bool condition, string message)
 {
@@ -61,6 +66,7 @@ OcrChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])
 OcrBatchChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 DetectionChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 CleanChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
+CleanMaskChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 PageManagementChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 try
 {

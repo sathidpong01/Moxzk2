@@ -22,6 +22,7 @@ public sealed partial class MainWindow
         CleanButton.IsEnabled = !IsProcessing && _detectionTarget is null && _cleanTarget is null && _reviewOcrTarget is null && !_settingsSaving && !_fileOperation && !_importing &&
             !ClosePrompt.IsVisible && !TranslationPrompt.IsVisible && Document.CaptureCleanTarget() is not null;
         CleanGenerateButton.IsEnabled = _cleanCancellation is null && _cleanArea is not null && CleanMask.HasMask && _cleanTarget is { } target && Document.IsCurrentCleanTarget(target);
+        CleanSuggestMaskButton.IsEnabled = _cleanCancellation is null && _cleanArea is not null && _cleanTarget is { } maskTarget && Document.IsCurrentCleanTarget(maskTarget);
         CleanGenerateButton.Content = File.Exists(LocalClean.ModelPath) ? "สร้างตัวอย่าง" : "ดาวน์โหลดโมเดล 206 MB และสร้างตัวอย่าง";
         CleanApplyButton.IsEnabled = _cleanCancellation is null && _cleanResult is not null && _cleanResultRevision == CleanMask.Revision &&
             _cleanTarget is { } current && Document.IsCurrentCleanTarget(current);
@@ -37,7 +38,7 @@ public sealed partial class MainWindow
             _cleanPreviousFocus = FocusManager?.GetFocusedElement() as Control;
             CleanMask.SetArea(_cleanArea);
             CleanPageLabel.Text = $"{pending.Page.Name} · พื้นที่ {_cleanArea.Width} × {_cleanArea.Height} px · ภาพเดิมและชั้น Clean ที่ยืนยันแล้ว";
-            CleanStatus.Text = "ระบายเฉพาะส่วนที่ต้องการลบ · คลิกขวาเพื่อลบ mask · ตรวจผลก่อนยืนยัน";
+            CleanStatus.Text = "ใช้ปุ่มเตรียม mask ข้อความ หรือระบายเอง · คลิกขวาลบส่วนที่เกิน · ตรวจพื้นที่สีแดงก่อนสร้างตัวอย่าง";
             CleanPreviewImage.Source = CleanMask.Original;
             CleanPrompt.IsVisible = true; WorkspaceSurface.IsEnabled = false; CleanMask.Focus();
         }
@@ -76,6 +77,35 @@ public sealed partial class MainWindow
     }
 
     private async void CleanGenerateClicked(object? sender, RoutedEventArgs e) => await GenerateCleanAsync();
+    private async void CleanSuggestMaskClicked(object? sender, RoutedEventArgs e) => await SuggestCleanMaskAsync();
+    public async Task SuggestCleanMaskAsync(CancellationToken token = default)
+    {
+        if (_cleanCancellation is not null || _cleanTarget is not { } target || _cleanArea is not { } area || !Document.IsCurrentCleanTarget(target)) return;
+        var revision = CleanMask.Revision;
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
+        cancellation.CancelAfter(TimeSpan.FromMinutes(2)); _cleanCancellation = cancellation;
+        var invalidated = false;
+        void TargetChanged()
+        { if (!Document.IsCurrentCleanTarget(target)) { invalidated = true; cancellation.Cancel(); } }
+        Document.Changed += TargetChanged;
+        CleanStatus.Text = "กำลังเตรียม mask ข้อความในเครื่อง · หยุดได้ · ยังไม่สร้างภาพ Clean";
+        RefreshTranslationState();
+        try
+        {
+            var suggestion = await CleanMaskSuggestion.CreateAsync(area, target.Region, cancellation.Token);
+            cancellation.Token.ThrowIfCancellationRequested();
+            if (_closed || _cleanTarget != target || invalidated || !Document.IsCurrentCleanTarget(target) || CleanMask.Revision != revision) return;
+            var changed = CleanMask.AddMask(suggestion);
+            CleanStatus.Text = changed ? "เติม mask ข้อความแล้ว · เก็บส่วนที่ระบายไว้ · ตรวจสีแดงและลบส่วนเกินก่อนสร้างตัวอย่าง"
+                : "ไม่มีพื้นที่ข้อความใหม่ให้เติม · mask เดิมยังอยู่ · ระบายเพิ่มเองหรือปรับกรอบแล้วลองใหม่ได้";
+        }
+        catch (OperationCanceledException)
+        { if (!_closed && _cleanTarget == target) CleanStatus.Text = "หยุดเตรียม mask แล้ว · mask และงานเดิมยังอยู่ · ลองใหม่ได้"; }
+        catch (CleanException ex)
+        { if (!_closed && _cleanTarget == target) CleanStatus.Text = ex.Message; }
+        finally
+        { Document.Changed -= TargetChanged; _cleanCancellation = null; if (!_closed) RefreshTranslationState(); }
+    }
     private async void CleanInstallClicked(object? sender, RoutedEventArgs e)
     {
         if (_cleanCancellation is not null || _cleanTarget is not { } target) return;

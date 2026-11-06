@@ -1,0 +1,186 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using Avalonia.Automation.Peers;
+using Moxzk.Desktop;
+using Moxzk.Desktop.Cleaning;
+using Moxzk.Desktop.Controls;
+using Moxzk.Desktop.Editing;
+using Moxzk.Desktop.Imaging;
+using Moxzk.Desktop.Persistence;
+using Moxzk.Desktop.Translation;
+using RapidOcr = RapidOcrNet.RapidOcr;
+using SkiaSharp;
+
+namespace Moxzk.Smoke;
+
+internal static class CleanMaskChecks
+{
+    private static void Check(bool condition, string message)
+    { if (!condition) throw new InvalidOperationException(message); }
+    private static void Reject<T>(Action action) where T : Exception
+    { try { action(); } catch (T) { return; } throw new InvalidOperationException("Expected " + typeof(T).Name); }
+    private sealed class NoCloud : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token) => throw new InvalidOperationException("Mask assistance sent a cloud request.");
+    }
+    private static void Click(MainWindow window, string name)
+    {
+        var button = window.FindControl<Button>(name)!; Check(button.IsEffectivelyEnabled, "Disabled mask action: " + name);
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Dispatcher.UIThread.RunJobs();
+    }
+    private static void Frame(MainWindow window, string? directory, string name)
+    {
+        if (directory is null) return; Directory.CreateDirectory(directory); Dispatcher.UIThread.RunJobs();
+        using var frame = window.CaptureRenderedFrame()!; frame.Save(Path.Combine(directory, name + ".png"), PngBitmapEncoderOptions.Default);
+    }
+
+    public static void Run(string? artifacts)
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "moxzk-clean-mask-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(directory);
+        try
+        {
+            using var image = new SKBitmap(800, 600);
+            using (var canvas = new SKCanvas(image))
+            using (var font = new SKFont(SKTypeface.FromFamilyName("Arial"), 44))
+            using (var paint = new SKPaint { Color = SKColors.Black, IsAntialias = true })
+            {
+                canvas.Clear(SKColors.White); canvas.DrawText("ARE YOU AWAKE?", 140, 165, font, paint);
+                canvas.DrawText("KEEP THIS TEXT", 140, 280, font, paint);
+                paint.IsStroke = true; paint.StrokeWidth = 3; canvas.DrawRect(110, 90, 500, 120, paint);
+            }
+            using var png = image.Encode(SKEncodedImageFormat.Png, 100);
+            var page = new PageDocument(Guid.NewGuid(), "Mask fixture.png", png.ToArray(), 800, 600, [])
+            { Regions = [new(Guid.NewGuid(), 120, 100, 480, 100, "accepted source")] };
+            var region = page.Regions[0]; var area = UiPump.Wait(LocalClean.PrepareAsync(page, region));
+            var suggestion = UiPump.Wait(CleanMaskSuggestion.CreateAsync(area, region));
+            Check(suggestion.Any(v => v != 0), "Real text detector did not propose a mask on synthetic dialogue.");
+            for (var y = 0; y < area.Height; y++)
+            for (var x = 0; x < area.Width; x++)
+                if (area.X + x < region.X || area.X + x >= region.X + region.Width || area.Y + y < region.Y || area.Y + y >= region.Y + region.Height)
+                    Check(suggestion[y * area.Width + x] == 0, "Suggested mask leaked outside the selected source region.");
+            using (var editor = new CleanMaskCanvas())
+            {
+                editor.SetArea(area); var manual = new byte[suggestion.Length]; manual[5 * area.Width + 5] = 255;
+                editor.AddMask(manual); var revision = editor.Revision;
+                Check(editor.AddMask(suggestion) && editor.CaptureMask()[5 * area.Width + 5] == 255 && editor.Revision == revision + 1, "Suggested mask erased manual work or lost revision ownership.");
+                var merged = editor.CaptureMask(); revision = editor.Revision;
+                Check(!editor.AddMask(suggestion) && editor.Revision == revision && editor.CaptureMask().SequenceEqual(merged), "Repeated mask suggestion changed an identical draft.");
+                Reject<ArgumentException>(() => editor.AddMask([255])); Check(editor.CaptureMask().SequenceEqual(merged), "Invalid mask changed the draft.");
+            }
+            using (var blank = new SKBitmap(area.Width, area.Height))
+            {
+                blank.Erase(SKColors.White); using var bytes = blank.Encode(SKEncodedImageFormat.Png, 100);
+                Check(UiPump.Wait(CleanMaskSuggestion.CreateAsync(area with { Image = bytes.ToArray() }, region)).All(v => v == 0), "Blank crop invented a mask.");
+            }
+            using (var cancelled = new CancellationTokenSource())
+            { cancelled.Cancel(); Reject<OperationCanceledException>(() => UiPump.Wait(CleanMaskSuggestion.CreateAsync(area, region, cancelled.Token))); }
+            Reject<CleanException>(() => UiPump.Wait(CleanMaskSuggestion.CreateAsync(area, region with { X = double.NaN })));
+            Reject<CleanException>(() => UiPump.Wait(CleanMaskSuggestion.CreateAsync(area, region with { X = 0 })));
+            Reject<CleanException>(() => UiPump.Wait(CleanMaskSuggestion.CreateAsync(area with { Width = 1025 }, region)));
+            Reject<CleanException>(() => UiPump.Wait(CleanMaskSuggestion.CreateAsync(area with { Image = [1, 2, 3] }, region)));
+            Reject<CleanException>(() => UiPump.Wait(CleanMaskSuggestion.CreateAsync(area with { Width = area.Width + 1 }, region)));
+            Window(page, directory, artifacts);
+            OwnerPage(directory, artifacts);
+            Console.WriteLine("PASS: real text-mask suggestions, selected-crop clipping, manual union/idempotence, no-result/error/Stop/stale paths, edit/preview ownership and compact helper controls.");
+        }
+        finally
+        {
+            if (Path.GetDirectoryName(Path.GetFullPath(directory)) != Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar) || !Path.GetFileName(directory).StartsWith("moxzk-clean-mask-", StringComparison.Ordinal)) throw new InvalidOperationException("Unsafe mask-check cleanup.");
+            Directory.Delete(directory, true);
+        }
+    }
+
+    private static void Window(PageDocument page, string directory, string? artifacts)
+    {
+        using var http = new HttpClient(new NoCloud());
+        var window = new MainWindow(new TranslationSettingsStore(directory), new OllamaCloudClient(http)); window.Show();
+        window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(page))]);
+        var doc = window.Document; doc.SelectRegion(page.Regions[0].Id); doc.MarkSaved(doc.CaptureSnapshot());
+        UiPump.Wait(window.OpenCleanAsync());
+        var editor = window.FindControl<CleanMaskCanvas>("CleanMask")!; var prompt = window.FindControl<Border>("CleanPrompt")!;
+        var suggest = window.FindControl<Button>("CleanSuggestMaskButton")!;
+        Check(suggest.IsEnabled && ToolTip.GetTip(suggest) is not null && ControlAutomationPeer.CreatePeerForElement(suggest)!.GetName().Contains("mask", StringComparison.Ordinal), "Mask helper lacks readiness or an accessible action name.");
+        Check(!editor.HasMask && !doc.IsDirty, "Opening Clean silently prepared or accepted a mask.");
+        editor.Focus(); window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.None, null); window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.None, null);
+        var manual = editor.CaptureMask(); var initialRevision = editor.Revision;
+        Click(window, "CleanSuggestMaskButton");
+        UiPump.Until(() => suggest.IsEnabled);
+        var merged = editor.CaptureMask();
+        Check(merged.Where((v, i) => manual[i] != 0).All(v => v == 255) && editor.Revision == initialRevision + 1 && !doc.IsDirty, "UI suggestion replaced manual strokes or edited project content.");
+        Frame(window, artifacts, "mask-assist-suggested");
+        var revision = editor.Revision;
+        UiPump.Wait(window.SuggestCleanMaskAsync()); Check(editor.Revision == revision, "Identical suggestion invalidated the draft.");
+        var pending = window.SuggestCleanMaskAsync(); Click(window, "CleanStopButton"); UiPump.Wait(pending);
+        Check(editor.CaptureMask().SequenceEqual(merged) && prompt.IsVisible && !doc.IsDirty, "Stopping suggestion lost the draft.");
+        pending = window.SuggestCleanMaskAsync(); Click(window, "CleanClearButton"); UiPump.Wait(pending);
+        Check(!editor.HasMask && !window.FindControl<Button>("CleanGenerateButton")!.IsEnabled, "A late suggestion repainted an edited mask.");
+        pending = window.SuggestCleanMaskAsync(); doc.UpdateRegion(doc.SelectedRegion! with { X = 121 }); doc.Undo(); UiPump.Wait(pending);
+        Check(!editor.HasMask, "Undo revived an invalidated mask request.");
+        var model = Path.Combine(AppContext.BaseDirectory, "models", "v5", RapidOcr.DefaultDetModelPath); var missing = model + ".mask-check";
+        File.Move(model, missing);
+        try { UiPump.Wait(window.SuggestCleanMaskAsync()); Check(!editor.HasMask && window.FindControl<TextBlock>("CleanStatus")!.Text!.Contains("models/v5", StringComparison.Ordinal), "Missing detector did not retain a usable manual editor."); }
+        finally { File.Move(missing, model); }
+        UiPump.Wait(window.SuggestCleanMaskAsync());
+        if (Environment.GetEnvironmentVariable("MOXZK_CLEAN_TEST_MODEL") == "1")
+        {
+            UiPump.Wait(window.GenerateCleanAsync()); Check(window.FindControl<Button>("CleanApplyButton")!.IsEnabled, "Suggested mask did not enter real LaMa preview.");
+            var oldPreview = window.FindControl<Image>("CleanPreviewImage")!.Source;
+            UiPump.Wait(window.SuggestCleanMaskAsync());
+            Check(ReferenceEquals(oldPreview, window.FindControl<Image>("CleanPreviewImage")!.Source) && window.FindControl<Button>("CleanApplyButton")!.IsEnabled, "No new mask pixels invalidated an otherwise compatible preview.");
+            editor.Focus(); window.KeyPress(Key.Delete, RawInputModifiers.None, PhysicalKey.None, null); window.KeyRelease(Key.Delete, RawInputModifiers.None, PhysicalKey.None, null);
+            Check(!window.FindControl<Button>("CleanApplyButton")!.IsEnabled, "Erasing a suggested mask retained an obsolete Clean preview.");
+        }
+        window.Width = 1100; window.Height = 650; Dispatcher.UIThread.RunJobs(); Frame(window, artifacts, "mask-assist-compact");
+        foreach (var name in new[] { "CleanSuggestMaskButton", "CleanInstallButton", "CleanGenerateButton", "CleanApplyButton", "CleanMask" })
+        {
+            var control = window.FindControl<Control>(name)!; var at = control.TranslatePoint(default, window)!.Value;
+            Check(at.X >= 0 && at.Y >= 0 && at.X + control.Bounds.Width <= window.Bounds.Width && at.Y + control.Bounds.Height <= window.Bounds.Height, "Compact helper clipped: " + name);
+        }
+        pending = window.SuggestCleanMaskAsync(); Click(window, "CleanCancelButton"); UiPump.Wait(pending);
+        Check(!prompt.IsVisible && !doc.IsDirty, "Cancel accepted a pending mask.");
+        UiPump.Wait(window.OpenCleanAsync()); pending = window.SuggestCleanMaskAsync(); doc.LoadProject([page]); UiPump.Wait(pending);
+        Check(!doc.IsDirty && !window.FindControl<Button>("CleanApplyButton")!.IsEnabled, "Old suggestion entered a new document.");
+        Click(window, "CleanCancelButton"); doc.MarkSaved(doc.CaptureSnapshot()); window.Close();
+    }
+
+    private static void OwnerPage(string directory, string? artifacts)
+    {
+        var path = Environment.GetEnvironmentVariable("MOXZK_TRANSLATION_TEST_IMAGE");
+        if (string.IsNullOrEmpty(path) || Environment.GetEnvironmentVariable("MOXZK_CLEAN_TEST_MODEL") != "1") return;
+        using var input = File.OpenRead(path); using var imported = UiPump.Wait(ImageImport.ReadAsync("Owner mask.webp", input));
+        var lettering = new TextObject(Guid.NewGuid(), 700, 230, 230, 240, Text: "ตื่นอยู่ไหม?", FontSize: 40);
+        var region = new SourceRegion(Guid.NewGuid(), 700, 230, 230, 240, "accepted dialogue", lettering.Id);
+        var page = imported.Document with { Regions = [region], Texts = [lettering] };
+        using var http = new HttpClient(new NoCloud()); var window = new MainWindow(new TranslationSettingsStore(directory), new OllamaCloudClient(http)); window.Show();
+        window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(page))]); var doc = window.Document;
+        doc.SelectRegion(region.Id); doc.MarkSaved(doc.CaptureSnapshot()); UiPump.Wait(window.OpenCleanAsync());
+        UiPump.Wait(window.SuggestCleanMaskAsync()); var mask = window.FindControl<CleanMaskCanvas>("CleanMask")!.CaptureMask();
+        Check(mask.Any(v => v != 0) && !doc.IsDirty, "Owner-page helper failed to suggest a temporary mask.");
+        Frame(window, artifacts, "mask-assist-owner-mask"); UiPump.Wait(window.GenerateCleanAsync());
+        Check(window.FindControl<Button>("CleanApplyButton")!.IsEnabled, "Owner suggested mask failed to generate a Clean preview.");
+        var area = UiPump.Wait(LocalClean.PrepareAsync(page, region));
+        using var before = SKBitmap.Decode(area.Image);
+        using var previewBytes = new MemoryStream(); ((Bitmap)window.FindControl<Image>("CleanPreviewImage")!.Source!).Save(previewBytes, PngBitmapEncoderOptions.Default);
+        using var after = SKBitmap.Decode(previewBytes.ToArray());
+        var darkBefore = 0; var darkAfter = 0;
+        for (var y = 230 - area.Y; y < 470 - area.Y; y++)
+        for (var x = 700 - area.X; x < 930 - area.X; x++)
+        { if (before.GetPixel(x, y).Red < 100) darkBefore++; if (after.GetPixel(x, y).Red < 100) darkAfter++; }
+        Check(darkBefore > 100 && darkAfter < darkBefore / 10, "Proposed owner-page mask left the original dialogue uncleared.");
+        Frame(window, artifacts, "mask-assist-owner-preview");
+        Click(window, "CleanApplyButton");
+        Check(doc.SelectedPage!.Patches.Length == 1 && doc.SelectedPage.Artwork.Equals(page.Artwork) && doc.SelectedRegion == region && doc.SelectedText == lettering, "Mask-assisted Clean changed source, lettering or original artwork.");
+        doc.Undo(); Check(doc.SelectedPage!.Patches.IsEmpty && !doc.IsDirty, "Assisted Clean did not undo as one patch."); doc.Redo();
+        var save = Path.Combine(directory, "assisted.moxzk"); UiPump.Wait(window.SaveProjectToAsync(save)); UiPump.Wait(window.OpenProjectFromAsync(save));
+        var loaded = doc.SelectedPage!; Check(loaded.Patches.Length == 1 && loaded.Regions[0] == region && loaded.Texts[0] == lettering, "Assisted Clean failed project roundtrip.");
+        if (artifacts is not null)
+        { File.WriteAllBytes(Path.Combine(artifacts, "mask-assist-owner-crop.png"), previewBytes.ToArray()); UiPump.Wait(PageExport.PngAsync(Path.Combine(artifacts, "mask-assist-owner-export.png"), loaded, imported.Image)); }
+        doc.MarkSaved(doc.CaptureSnapshot()); window.Close();
+        Console.WriteLine("PASS: supplied owner page suggested mask → real LaMa cleanup without manual painting, retained source/lettering, patch Undo/Redo, save/open and PNG export.");
+    }
+}

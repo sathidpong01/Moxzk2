@@ -597,6 +597,7 @@
             <NumericUpDown Name="CleanBrushSize" Minimum="1" Maximum="150" Value="24" Width="100" ValueChanged="CleanBrushChanged" AutomationProperties.Name="Mask brush diameter in image pixels" />
             <Button Name="CleanInstallButton" Content="ติดตั้งโมเดลจากไฟล์…" Click="CleanInstallClicked" ToolTip.Tip="ใช้ไฟล์ LaMa รุ่นที่รองรับ เมื่อดาวน์โหลดไม่สำเร็จ / Install supported LaMa model from file" />
             <ToggleButton Name="CleanEraserButton" Classes="icon" Click="CleanEraserClicked" ToolTip.Tip="ลบ mask / Erase mask · หรือคลิกขวาลาก" AutomationProperties.Name="Erase mask"><ui:EditorIcon Data="{StaticResource IconClean}" /></ToggleButton>
+            <Button Name="CleanSuggestMaskButton" Classes="icon" Click="CleanSuggestMaskClicked" ToolTip.Tip="เตรียม mask ข้อความ / Suggest text mask · เติมเฉพาะในกรอบต้นฉบับ เก็บส่วนที่ระบายไว้ และตรวจแก้ก่อนสร้างตัวอย่าง" AutomationProperties.Name="เตรียม mask ข้อความ / Suggest text mask"><ui:EditorIcon Data="{StaticResource IconOcr}" /></Button>
             <Button Name="CleanClearButton" Classes="icon" Click="CleanClearClicked" ToolTip.Tip="ล้าง mask ทั้งหมด / Clear mask" AutomationProperties.Name="Clear mask"><ui:EditorIcon Data="{StaticResource IconDelete}" /></Button>
           </StackPanel>
           <Grid Grid.Row="3" ColumnDefinitions="*,12,*" RowDefinitions="Auto,*">

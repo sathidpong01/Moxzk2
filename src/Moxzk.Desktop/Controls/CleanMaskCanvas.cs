@@ -45,6 +45,16 @@ public sealed class CleanMaskCanvas : Control, IDisposable
     public void ClearMask()
     { Array.Clear(_mask); Array.Clear(_pixels); Changed(); }
 
+    public bool AddMask(ReadOnlySpan<byte> mask)
+    {
+        if (_image is null || mask.Length != _mask.Length) throw new ArgumentException("Mask must match the current Clean area.", nameof(mask));
+        var changed = false;
+        for (var i = 0; i < mask.Length; i++)
+            if (mask[i] != 0 && _mask[i] == 0) { SetPixel(i, false); changed = true; }
+        if (changed) Changed();
+        return changed;
+    }
+
     private (double Scale, Point Offset) View()
     {
         var scale = Math.Min(Bounds.Width / Math.Max(1, _width), Bounds.Height / Math.Max(1, _height));
@@ -76,9 +86,13 @@ public sealed class CleanMaskCanvas : Control, IDisposable
         for (var x = Math.Max(0, (int)Math.Floor(point.X - radius)); x < Math.Min(_width, (int)Math.Ceiling(point.X + radius)); x++)
             if ((x + .5 - point.X) * (x + .5 - point.X) + (y + .5 - point.Y) * (y + .5 - point.Y) <= radius * radius)
             {
-                var i = y * _width + x; _mask[i] = erase ? (byte)0 : (byte)255;
-                _pixels[i * 4] = 255; _pixels[i * 4 + 1] = 60; _pixels[i * 4 + 2] = 80; _pixels[i * 4 + 3] = erase ? (byte)0 : (byte)110;
+                SetPixel(y * _width + x, erase);
             }
+    }
+    private void SetPixel(int index, bool erase)
+    {
+        _mask[index] = erase ? (byte)0 : (byte)255;
+        _pixels[index * 4] = 255; _pixels[index * 4 + 1] = 60; _pixels[index * 4 + 2] = 80; _pixels[index * 4 + 3] = erase ? (byte)0 : (byte)110;
     }
     private void Changed() { Revision++; _overlayDirty = true; InvalidateVisual(); MaskChanged?.Invoke(); }
     protected override void OnPointerPressed(PointerPressedEventArgs e)
