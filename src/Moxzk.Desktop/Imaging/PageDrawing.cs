@@ -15,11 +15,12 @@ internal static class PageDrawing
         maxWidth: text.Width, lineHeight: text.FontSize * text.LineSpacing / 100);
 
     public static void Draw(DrawingContext context, PageDocument page, Bitmap artwork,
-        Func<TextObject, TextLayout> layout, Rect? visibleArea = null)
+        Func<TextObject, TextLayout> layout, PatchDrawing patches, Rect? visibleArea = null)
     {
         var pageBounds = new Rect(0, 0, page.PixelWidth, page.PixelHeight);
         context.FillRectangle(Brushes.White, pageBounds);
         context.DrawImage(artwork, new Rect(artwork.Size), pageBounds);
+        patches.Draw(context, page);
         using (context.PushClip(pageBounds))
             foreach (var text in page.Texts)
             {

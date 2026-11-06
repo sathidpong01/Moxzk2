@@ -6,13 +6,23 @@ This is a fresh application. It saves editable `.moxzk` projects containing page
 
 The first working editor flow imports PNG/JPEG/WebP/BMP pages, shows thumbnails, switches pages, zooms at the pointer and pans with Space+drag. Place text, edit source/page text, move or resize its frame, and change font, size, black/white color, alignment, bold and line spacing. Canvas, inspector and floating toolbar share document history with Undo/Redo. Text and viewport survive page switches.
 
-Editing and selected-region OCR run locally in C# with document data independent of Avalonia controls. Selected source text can be translated through a direct Ollama Cloud request from C#; there is no Python bridge or localhost server. Full-page detection and cleanup remain disabled.
+Editing, selected-region OCR and manual Clean run locally in C# with document data independent of Avalonia controls. Selected source text can be translated through a direct Ollama Cloud request from C#; there is no Python bridge or localhost server. Full-page detection and page/project batch processing remain disabled.
 
 Source regions have their own image coordinates, separate from lettering. Draw a crop without adding placeholder text, read/review its English/Latin source or enter it manually, then translate to create linked lettering. Moving or resizing either frame leaves the other intact.
 
 Project save/reopen and source-resolution PNG/ordered ZIP export are implemented. The document header shows unsaved changes; New, Open and Close offer Save / Discard / Cancel. A failed write keeps the existing file and unsaved work. Image import accepts files up to 64 MB and decoded pages up to 32 million pixels.
 
-**ภาษาไทย:** นำเข้าภาพ อ่าน OCR English/Latin จากกรอบที่เลือก ตรวจแก้และยืนยันต้นฉบับ สั่งแปลผ่าน Ollama Cloud แก้ข้อความ บันทึก/เปิด `.moxzk` และส่งออก PNG/ZIP ได้แล้ว เจ้าของเคยทดสอบ key จริงและได้รับคำแปลกลับมาแล้ว ส่วนตรวจจับทั้งหน้า/Clean ยังไม่ได้เชื่อม
+**ภาษาไทย:** นำเข้าภาพ อ่าน OCR English/Latin จากกรอบที่เลือก ตรวจแก้และยืนยันต้นฉบับ สั่งแปลผ่าน Ollama Cloud ระบาย mask เพื่อ Clean แบบดูตัวอย่างก่อนใช้ผล แก้ข้อความ บันทึก/เปิด `.moxzk` และส่งออก PNG/ZIP ได้แล้ว เจ้าของเคยทดสอบ key จริงและได้รับคำแปลกลับมาแล้ว ส่วนตรวจจับและประมวลผลทั้งหน้ายังไม่ได้เชื่อม
+
+## Clean a selected area
+
+1. Select a gold source region or its linked lettering, then click the Clean icon. A separate editor shows the current artwork in that crop with 96 px of context on each side. The area including context must fit within 1024 × 1024 source pixels; split larger jobs into smaller regions.
+2. Paint the parts to remove in the left image. Adjust brush diameter in image pixels; right-drag or the eraser toggle removes mask, and the trash icon clears it. The mask stays temporary. Keyboard on the left image: arrows move the brush, Shift+arrows move 10 px, Space paints, Delete erases.
+3. Choose **สร้างตัวอย่าง**. First use offers **ดาวน์โหลดโมเดล 206 MB และสร้างตัวอย่าง** from the model publisher; progress and Stop are available. If the download host is unavailable, use **ติดตั้งโมเดลจากไฟล์…** with the supported [publisher's LaMa ONNX model](https://huggingface.co/ogkalu/lama-manga-onnx-dynamic). Both paths check the exact supported SHA-256 and cache the model separately from projects. No page images or masks are uploaded; inference uses the CPU in C#.
+4. Compare the right image with the original using **ดูภาพก่อน Clean**. Editing mask invalidates the preview and requires regeneration. Stop retains mask for retry. Cancel/Escape discards the temporary session.
+5. Choose **ใช้ผล Clean** to add one undoable raster patch. Original artwork/source dialogue and lettering remain independent. Only painted pixels change; OCR continues reading original artwork. New Clean previews include previously accepted patches. Save/reopen and PNG/ZIP export include accepted patches, with lettering above them.
+
+Projects allow at most 128 patches per page. Clean is manual and preview-first; output quality on complex texture requires inspection. This checkpoint does not add automatic masks, full-page Clean, queues or GPU selection. See [Clean checks and model details](docs/verification/manual-clean.md).
 
 ## Read a selected source region
 
@@ -40,7 +50,7 @@ The integration is covered with controlled HTTP responses and real Windows crede
 - **Ctrl+N** creates an empty project. **Ctrl+Shift+O** opens `.moxzk`; the folder icon does the same.
 - **Ctrl+S** saves; **Ctrl+Shift+S** saves a separate copy. The first save asks for a location. Saves are manual; there is no autosave yet.
 - Each `.moxzk` is a ZIP containing a versioned JSON manifest and embedded original image bytes. Text identities, source/page text, positions, frame sizes, typography and page order survive reopening. Source image files are not needed after saving the project.
-- Saves now use format **version 2**, including independent source regions and lettering links. Existing version 1 projects open with all their content intact and no inferred crops. Their next save writes version 2; an earlier build that only supports version 1 cannot reopen that file. Use Save As to retain a version 1 copy when needed.
+- Saves now use format **version 3**, including independent source regions, lettering links and accepted Clean patches. Existing version 1 and 2 projects open with their content intact and no inferred patches. Their next save writes version 3; earlier builds supporting only version 1/2 cannot reopen it. Use Save As to retain an older-format copy when needed.
 - Opening validates the whole project and image dimensions before replacing current work. Unsaved changes require Save, Discard or Cancel. Cancelling or failing a save keeps the current project open. New edits made during a save remain marked unsaved.
 - The export icon opens **Current page · PNG** or **All pages · ZIP**. Output uses source pixel dimensions and the canvas text layout, without selection handles or editor controls. ZIP filenames are numbered in page order, including duplicate source filenames.
 - Exporting does not save the editable project or clear its unsaved marker. A small footer cancel control stops active file operations; failed/cancelled writes retain the previous destination.
@@ -86,6 +96,8 @@ The smoke executable checks project round-trips, v1→v2 preservation, source-re
 ```powershell
 dotnet run --project tests/Moxzk.Smoke -c Release -- artifacts/smoke/projects-and-export.png
 ```
+
+Clean patch/history/persistence/export checks run normally. To include actual LaMa inference and Clean-window interaction, provision the pinned model at `%LOCALAPPDATA%/Moxzk/Avalonia/models/lama-manga-dynamic.onnx`, set `$env:MOXZK_CLEAN_TEST_MODEL='1'`, then run smoke. Missing models are never downloaded automatically by the tests. The optional `MOXZK_TRANSLATION_TEST_IMAGE` owner-image fixture also exercises Clean when that model flag is set. See `docs/verification/manual-clean.md` for recorded evidence and the isolated build path.
 
 This does not measure native input latency, mixed-DPI behavior, Windows file-picker interaction, Narrator or Thai IME composition. Current checks are documented in [projects and export verification](docs/verification/projects-and-export.md); earlier [editing](docs/verification/editor-first-slice.md) and [UI](docs/verification/ui-workspace-polish.md) records describe the preceding checkpoint.
 

@@ -13,7 +13,10 @@ public sealed record PageDocument(Guid Id, string Name, ReadOnlyMemory<byte> Art
     int PixelWidth, int PixelHeight, ImmutableArray<TextObject> Texts)
 {
     public ImmutableArray<SourceRegion> Regions { get; init; } = [];
+    public ImmutableArray<CleanPatch> Patches { get; init; } = [];
 }
+public sealed record CleanPatch(Guid Id, int X, int Y, int Width, int Height, ReadOnlyMemory<byte> Image);
+public sealed record CleanTarget(Guid DocumentId, PageDocument Page, SourceRegion Region);
 public sealed record SourceRegion(Guid Id, double X, double Y, double Width, double Height,
     string Source = "", Guid? TextId = null);
 public sealed record ProjectSnapshot(Guid DocumentId, long Revision, ImmutableArray<PageDocument> Pages);
@@ -215,6 +218,26 @@ public sealed class EditorDocument
     public OcrTarget? CaptureOcrTarget() => SelectedPage is { } page && SourceOfSelection is { } region
         ? new(DocumentId, page.Id, region.Id, region.X, region.Y, region.Width, region.Height, region.Source) : null;
 
+    public CleanTarget? CaptureCleanTarget() => SelectedPage is { } page && SourceOfSelection is { } region ? new(DocumentId, page, region) : null;
+
+    public bool IsCurrentCleanTarget(CleanTarget target) => target.DocumentId == DocumentId &&
+        Pages.FirstOrDefault(p => p.Id == target.Page.Id) is { } page && page.Artwork.Equals(target.Page.Artwork) && page.Patches == target.Page.Patches &&
+        page.Regions.FirstOrDefault(r => r.Id == target.Region.Id) is { } region &&
+        region.X == target.Region.X && region.Y == target.Region.Y && region.Width == target.Region.Width && region.Height == target.Region.Height;
+
+    public bool TryApplyClean(CleanTarget target, CleanPatch patch)
+    {
+        if (!IsCurrentCleanTarget(target)) return false;
+        var page = Pages.First(p => p.Id == target.Page.Id);
+        if (page.Patches.Length >= 128 || patch.Id == Guid.Empty || patch.X < 0 || patch.Y < 0 || patch.Width is < 1 or > 1024 || patch.Height is < 1 or > 1024 ||
+            patch.X + (long)patch.Width > page.PixelWidth || patch.Y + (long)patch.Height > page.PixelHeight || patch.Image.IsEmpty || patch.Image.Length > 4 * 1024 * 1024 ||
+            Pages.Any(p => p.Patches.Any(v => v.Id == patch.Id) || p.Texts.Any(v => v.Id == patch.Id) || p.Regions.Any(v => v.Id == patch.Id))) return false;
+        EndEdit();
+        var next = Pages.Replace(page, page with { Patches = page.Patches.Add(patch) });
+        _undo.Push(new(Pages, next, page.Id, null, target.Region.Id));
+        _redo.Clear(); Pages = next; Revision++; Changed?.Invoke(); return true;
+    }
+
     public bool IsCurrentOcrTarget(OcrTarget target) => target.DocumentId == DocumentId &&
         Pages.FirstOrDefault(p => p.Id == target.PageId)?.Regions.FirstOrDefault(r => r.Id == target.RegionId) is { } region &&
         region.X == target.X && region.Y == target.Y && region.Width == target.Width && region.Height == target.Height && region.Source == target.Source;
@@ -308,8 +331,8 @@ public sealed class EditorDocument
             var current = after[i];
             if (previous == current) continue;
             // ImmutableArray equality uses backing storage; history needs the final text values.
-            if ((previous with { Texts = current.Texts, Regions = current.Regions }) != current ||
-                !previous.Texts.SequenceEqual(current.Texts) || !previous.Regions.SequenceEqual(current.Regions))
+            if ((previous with { Texts = current.Texts, Regions = current.Regions, Patches = current.Patches }) != current ||
+                !previous.Texts.SequenceEqual(current.Texts) || !previous.Regions.SequenceEqual(current.Regions) || !previous.Patches.SequenceEqual(current.Patches))
                 return false;
         }
         return true;

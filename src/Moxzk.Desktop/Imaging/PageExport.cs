@@ -16,8 +16,10 @@ public static class PageExport
     {
         private readonly Dictionary<Guid, Avalonia.Media.TextFormatting.TextLayout> _layouts =
             page.Texts.ToDictionary(t => t.Id, PageDrawing.CreateTextLayout);
-        public override void Render(DrawingContext context) => PageDrawing.Draw(context, page, artwork, t => _layouts[t.Id]);
-        public void Dispose() { foreach (var layout in _layouts.Values) layout.Dispose(); }
+        private readonly PatchDrawing _patches = new();
+        public override void Render(DrawingContext context)
+        { _patches.Update(page); PageDrawing.Draw(context, page, artwork, t => _layouts[t.Id], _patches); }
+        public void Dispose() { _patches.Dispose(); foreach (var layout in _layouts.Values) layout.Dispose(); }
     }
 
     public static RenderTargetBitmap Render(PageDocument page, Bitmap artwork)

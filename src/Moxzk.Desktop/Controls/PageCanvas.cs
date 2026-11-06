@@ -14,6 +14,7 @@ public sealed class PageCanvas : Control
 {
     private readonly Dictionary<Guid, (double Scale, Vector Offset, Size Size)> _viewports = new();
     private readonly Dictionary<Guid, (TextObject Key, TextLayout Layout)> _layouts = new();
+    private readonly PatchDrawing _patches = new();
     private static readonly IBrush SelectionBrush = new SolidColorBrush(Color.Parse("#6D9FFF"));
     private static readonly IBrush RegionBrush = new SolidColorBrush(Color.Parse("#E8B75D"));
     private EditorDocument? _document;
@@ -102,6 +103,7 @@ public sealed class PageCanvas : Control
                 _layouts[id].Layout.Dispose();
                 _layouts.Remove(id);
             }
+        _patches.Update(_page);
         InvalidateVisual();
     }
 
@@ -148,7 +150,7 @@ public sealed class PageCanvas : Control
         if (_page is null || _image is null) return;
         using (context.PushTransform(new Matrix(Scale, 0, 0, Scale, _offset.X, _offset.Y)))
         {
-            PageDrawing.Draw(context, _page, _image, GetLayout,
+            PageDrawing.Draw(context, _page, _image, GetLayout, _patches,
                 new Rect(ScreenToPage(new Point()), ScreenToPage(new Point(Bounds.Width, Bounds.Height))));
             foreach (var region in _page.Regions)
             {
@@ -395,6 +397,7 @@ public sealed class PageCanvas : Control
     private Rect HandleBounds(Rect bounds) => new(bounds.BottomRight - new Vector(4 / Scale, 4 / Scale), new Size(8 / Scale, 8 / Scale));
     public void ClearLayouts()
     {
+        _patches.Dispose();
         foreach (var entry in _layouts.Values) entry.Layout.Dispose();
         _layouts.Clear();
     }

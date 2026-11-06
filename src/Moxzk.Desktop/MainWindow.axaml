@@ -33,7 +33,7 @@
               <Button Name="SegmentButton" Classes="icon" ToolTip.Tip="แบ่งส่วนข้อความ / Segment · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="แบ่งส่วนข้อความ / Segment · ยังไม่พร้อมใช้งาน" IsEnabled="False">
                 <ui:EditorIcon Data="{StaticResource IconSegment}" />
               </Button>
-              <Button Name="CleanButton" Classes="icon" ToolTip.Tip="ทำความสะอาด / Clean · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="ทำความสะอาด / Clean · ยังไม่พร้อมใช้งาน" IsEnabled="False">
+              <Button Name="CleanButton" Classes="icon" ToolTip.Tip="ลบข้อความในพื้นที่ที่เลือก / Clean selected area" AutomationProperties.Name="ลบข้อความในพื้นที่ที่เลือก / Clean selected area" IsEnabled="False" Click="CleanClicked">
                 <ui:EditorIcon Data="{StaticResource IconClean}" />
               </Button>
               <Button Name="RenderButton" Classes="icon" ToolTip.Tip="จัดวางข้อความ / Render · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="จัดวางข้อความ / Render · ยังไม่พร้อมใช้งาน" IsEnabled="False">
@@ -65,7 +65,7 @@
               <Button Name="RetranslateButton" Classes="icon" ToolTip.Tip="แปลใหม่ / Retranslate · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="แปลใหม่ / Retranslate · ยังไม่พร้อมใช้งาน" IsEnabled="False">
                 <ui:EditorIcon Data="{StaticResource IconRefresh}" />
               </Button>
-              <Button Name="CancelProcessingButton" Classes="icon" ToolTip.Tip="ยกเลิก OCR หรือการแปล / Cancel OCR or translation" AutomationProperties.Name="ยกเลิก OCR หรือการแปล / Cancel OCR or translation" IsEnabled="False" Click="CancelTranslationClicked">
+              <Button Name="CancelProcessingButton" Classes="icon" ToolTip.Tip="ยกเลิกงานประมวลผล / Cancel processing" AutomationProperties.Name="ยกเลิกงานประมวลผล / Cancel processing" IsEnabled="False" Click="CancelTranslationClicked">
                 <ui:EditorIcon Data="{StaticResource IconStop}" />
               </Button>
               <Button Name="RetryButton" Classes="icon" ToolTip.Tip="ลองหน้าที่ล้มเหลวอีกครั้ง / Retry failed pages · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="ลองหน้าที่ล้มเหลวอีกครั้ง / Retry failed pages · ยังไม่พร้อมใช้งาน" IsEnabled="False">
@@ -490,6 +490,37 @@
             <Button Name="SaveCloudSettingsButton" Classes="primary" Content="บันทึกการตั้งค่า" Click="SaveCloudSettingsClicked" />
           </StackPanel>
         </StackPanel>
+      </Border>
+    </Border>
+    <Border Name="CleanPrompt" IsVisible="False" KeyboardNavigation.TabNavigation="Cycle" Background="#B8000000">
+      <Border Classes="panel" Padding="20" Margin="16" MaxWidth="1080" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+        <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto,Auto" RowSpacing="10">
+          <TextBlock Text="ลบข้อความ · Clean" FontSize="19" />
+          <TextBlock Grid.Row="1" Name="CleanPageLabel" Classes="meta" TextWrapping="Wrap" />
+          <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
+            <TextBlock Text="ขนาดแปรง (px)" VerticalAlignment="Center" />
+            <NumericUpDown Name="CleanBrushSize" Minimum="1" Maximum="150" Value="24" Width="100" ValueChanged="CleanBrushChanged" AutomationProperties.Name="Mask brush diameter in image pixels" />
+            <Button Name="CleanInstallButton" Content="ติดตั้งโมเดลจากไฟล์…" Click="CleanInstallClicked" ToolTip.Tip="ใช้ไฟล์ LaMa รุ่นที่รองรับ เมื่อดาวน์โหลดไม่สำเร็จ / Install supported LaMa model from file" />
+            <ToggleButton Name="CleanEraserButton" Classes="icon" Click="CleanEraserClicked" ToolTip.Tip="ลบ mask / Erase mask · หรือคลิกขวาลาก" AutomationProperties.Name="Erase mask"><ui:EditorIcon Data="{StaticResource IconClean}" /></ToggleButton>
+            <Button Name="CleanClearButton" Classes="icon" Click="CleanClearClicked" ToolTip.Tip="ล้าง mask ทั้งหมด / Clear mask" AutomationProperties.Name="Clear mask"><ui:EditorIcon Data="{StaticResource IconDelete}" /></Button>
+          </StackPanel>
+          <Grid Grid.Row="3" ColumnDefinitions="*,12,*" RowDefinitions="Auto,*">
+            <TextBlock Text="ระบายพื้นที่ที่จะลบ · mask ชั่วคราว" Classes="meta" Margin="0,0,0,8" />
+            <TextBlock Grid.Column="2" Text="ตัวอย่างก่อนยืนยัน" Classes="meta" Margin="0,0,0,8" />
+            <ui:CleanMaskCanvas Name="CleanMask" Grid.Row="1" />
+            <Border Grid.Column="2" Grid.Row="1" Background="Black"><Image Name="CleanPreviewImage" Stretch="Uniform" AutomationProperties.Name="Clean preview" /></Border>
+          </Grid>
+          <TextBlock Grid.Row="4" Text="คีย์บอร์ดบนภาพ: ลูกศรเลื่อนแปรง · Shift+ลูกศรเลื่อน 10 px · Space ระบาย · Delete ลบ mask" Classes="meta" TextWrapping="Wrap" />
+          <TextBlock Grid.Row="5" Name="CleanStatus" Classes="meta" TextWrapping="Wrap" MinHeight="32" />
+          <ProgressBar Grid.Row="6" Name="CleanProgress" IsVisible="False" IsIndeterminate="True" Height="3" />
+          <WrapPanel Grid.Row="7" Orientation="Horizontal">
+            <ToggleButton Name="CleanCompareButton" Content="ดูภาพก่อน Clean" Click="CleanCompareClicked" Margin="0,0,8,0" />
+            <Button Name="CleanGenerateButton" Content="สร้างตัวอย่าง" Click="CleanGenerateClicked" Margin="0,0,8,0" />
+            <Button Name="CleanStopButton" Content="หยุด" Click="CleanStopClicked" Margin="0,0,8,0" />
+            <Button Name="CleanCancelButton" Content="ยกเลิก" Click="CleanCancelClicked" Margin="0,0,8,0" />
+            <Button Name="CleanApplyButton" Classes="primary" Content="ใช้ผล Clean" Click="CleanApplyClicked" />
+          </WrapPanel>
+        </Grid>
       </Border>
     </Border>
     <Border Name="OcrPrompt" IsVisible="False" KeyboardNavigation.TabNavigation="Cycle" Background="#B8000000">

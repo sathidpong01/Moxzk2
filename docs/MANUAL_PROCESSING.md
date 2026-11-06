@@ -1,6 +1,6 @@
 # Manual processing: next implementation
 
-Design and implementation checkpoint, 5 November 2026. The first checkpoint below is implemented with controlled-response/headless checks; the owner also reports entering a real API key and receiving a translation. The source-region data/editing portion of the second checkpoint is now implemented and checked; OCR integration remains next. See `verification/selected-translation.md` and `verification/source-regions.md` for acceptance scope. The owner reports that their short manual persistence/export check passed; preceding automated evidence remains in `verification/projects-and-export.md`.
+Design and implementation checkpoints, updated 6 November 2026. Selected-source translation, source regions and reviewed OCR are implemented; the owner reports completing the basic per-region flow. The owner then approved manual Clean as the next bounded checkpoint. Its mask/preview/accept flow is implemented and automated checks pass; the owner also reports successful manual Clean and export with a supplied white-balloon sample. See `verification/manual-clean.md` for the exact acceptance boundary. The owner reports that their earlier short manual persistence/export check passed; preceding automated evidence remains in `verification/projects-and-export.md`.
 
 ## First checkpoint: translate selected source
 
@@ -56,7 +56,7 @@ Keep the existing single desktop project. `.moxzk` version 1 needs no change for
 
 Implemented foundation: draw/select/move/resize an independent source region, enter accepted source, translate it into linked lettering, and save/reopen/export. Regions have no placeholder output. The Layers list selects both kinds; the inspector edits their shared source and the selected frame's geometry. Deleting a crop retains lettering/source as standalone content; deleting lettering retains the crop for another translation. Both undo. In-flight results validate the original region/link and wait for active crop gestures before applying.
 
-The format decision is `.moxzk` version 2, with strict region/link validation. Version 1 opens with existing artwork/text/style intact and no guessed crops, and saves as version 2. An old version 1-only build cannot open newly saved version 2 files; Save As can retain the earlier copy. See `PROJECT_FORMAT.md`. The legacy `.mxpr` waiver does not authorize silently losing new Avalonia projects.
+The source-region checkpoint introduced `.moxzk` version 2 with strict region/link validation. The subsequent Clean checkpoint now writes version 3 and reads versions 1/2 without inventing crops/patches or losing existing content. Older version 1/2-only builds cannot reopen new saves; Save As can retain the earlier copy. See `PROJECT_FORMAT.md`. The legacy `.mxpr` waiver does not authorize silently losing new Avalonia projects.
 
 Connected on 6 November 2026: draw/select a source region → local OCR → compare crop/current source and review/edit recognized text → accept → translate → create/update linked lettering. RapidOcrNet 4.2.0 runs its bundled PP-OCRv5 Latin pipeline in C# using ONNX Runtime 1.29.0 and existing SkiaSharp. The current recognizer supports English/Latin only; no Japanese/Chinese/Korean/Thai OCR claim is made. Models ship beside the build rather than downloading at runtime. Regions remain editor overlays excluded from export.
 
@@ -64,7 +64,11 @@ The Python reference uses local ONNX OCR with preprocessing, language dictionari
 
 The real C# pipeline reads the owner's `ARE YOU AWAKE?` crop including punctuation; larger crops capturing balloon borders produce stray characters. Explicit review is therefore part of the implemented flow. OCR captures document/page/region/geometry/source, rejects changes to those inputs, waits for active gestures and defers review during file/unsaved decisions. Accepting source creates one Undo step, preserves existing output and does not start a cloud request. Cancel/failure changes nothing. See `verification/selected-ocr.md` for exact evidence and limits; vertical Japanese/Chinese model evaluation remains undone.
 
-Full-page detection, cleanup, multi-page queues, story memory, automatic retranslation and additional providers remain later work. Each earns its own usable checkpoint.
+## Third checkpoint: manual Clean
+
+Approved by the owner after comparing remaining work against the direction to complete manual page processing before automation. Select an existing source region → paint a temporary mask in its context crop → generate a local LaMa preview → compare → Apply/Cancel. Keep original artwork separate from accepted patches and lettering. Mask edits invalidate output; applying validates page/patch/crop ownership and mask revision. A patch creates one Undo step and survives project roundtrip/export. The scope is a context crop up to 1024 × 1024, at most 128 patches per page, CPU inference and the single pinned Apache-2.0 manga LaMa model. See `verification/manual-clean.md`.
+
+Full-page detection, automatic masks, multi-page queues, story memory, automatic retranslation and additional providers remain later work. Each earns its own usable checkpoint; no next task is selected by this implementation.
 
 ## Sources checked
 

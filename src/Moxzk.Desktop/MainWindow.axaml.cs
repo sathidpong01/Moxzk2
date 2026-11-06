@@ -39,6 +39,7 @@ public sealed partial class MainWindow : Window
         Canvas.ViewChanged += UpdateZoomLabel;
         Canvas.EditTextRequested += FocusTextEditor;
         Canvas.EditSourceRequested += FocusSourceEditor;
+        CleanMask.MaskChanged += CleanMaskChanged;
         AddHandler(KeyDownEvent, HandleShortcut, RoutingStrategies.Tunnel);
         foreach (var button in new[] { ColorButton, SpacingButton, GeometryButton, HelpButton })
             ((Control)((Flyout)button.Flyout!).Content!).AddHandler(KeyDownEvent, (sender, e) =>
@@ -61,6 +62,7 @@ public sealed partial class MainWindow : Window
             _closed = true;
             CancelTranslation();
             CancelOcr();
+            CancelClean();
             _settingsCancellation?.Cancel();
             Document.Changed -= RefreshDocument;
             Canvas.ClearLayouts();
@@ -379,6 +381,11 @@ public sealed partial class MainWindow : Window
 
     private void HandleShortcut(object? sender, KeyEventArgs e)
     {
+        if (CleanPrompt.IsVisible)
+        {
+            if (e.Key == Key.Escape) { CleanCancelClicked(null, e); e.Handled = true; }
+            return;
+        }
         if (OcrPrompt.IsVisible)
         {
             if (e.Key == Key.Escape) { CancelOcrReviewClicked(null, e); e.Handled = true; }

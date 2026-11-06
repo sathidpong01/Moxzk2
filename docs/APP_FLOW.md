@@ -2,7 +2,7 @@
 
 Design direction, 4 November 2026: build a fresh Avalonia application around the owner's workflow. Use the current Moxzk UI as the initial visual reference. Old `.mxpr` files, the Python data model's serialization details and Python settings do not need compatibility or migration.
 
-These flows describe the target application. Manual editing, independent source regions, new/open/save project, PNG/ZIP export, selected-region English/Latin OCR with review and the selected-source translation integration are implemented. The owner reports a successful translation using a real API key. Cleanup, batch processing, page reordering/removal and the other flows remain planned. This document does not claim the whole application works yet.
+These flows describe the target application. Manual editing, independent source regions, new/open/save project, PNG/ZIP export, selected-region English/Latin OCR with review, selected-source translation and manual mask/preview/accept Clean are implemented. The owner reports a successful translation using a real API key. Batch processing, page reordering/removal and the other flows remain planned. This document does not claim the whole application works yet.
 
 ## 1. Start a project
 
@@ -46,6 +46,8 @@ Choose a region → edit a temporary mask → generate preview → compare → A
 
 Cancel leaves artwork unchanged. Failure returns to an editable preview state. Temporary masks and selection visuals do not appear in saved artwork or export.
 
+Implemented 6 November after the owner approved this next checkpoint: select a source region → open its artwork/context crop → paint/erase a temporary mask → local LaMa preview → compare before/after → Apply or Cancel. Mask changes invalidate/cancel old previews; Apply validates original document/page/patch state, region geometry and mask revision. One accepted transparent patch is one Undo edit. Original artwork remains for OCR; accepted patches compose in order below lettering and persist/export. First use explicitly downloads the pinned 206 MB model or installs the same verified weights from a user-selected file; later inference is local. The owner has reported successful manual Clean and export for the supplied white-balloon sample; broader native acceptance and texture quality remain open. See `verification/manual-clean.md`. This checkpoint adds no automatic masks or batch processing.
+
 ## 8. Find, replace and arrange text
 
 Search within the Project → select a result and reveal its Text object → replace one/all matching occurrences → review and Undo if necessary. Arrange text front-to-back through the same editing rules.
@@ -56,7 +58,7 @@ Search results refer to stable object/page identities. Deleted or changed result
 
 Commit pending typing → capture a consistent Project revision → save an editable project in the new format, or export rendered pages. Export current page or an ordered ZIP; editable project saving is a separate action.
 
-The new format writes `.moxzk` version 2, using JSON and embedded image bytes in ZIP, and reads existing version 1 files without losing content. Project round trips preserve independent source regions/lettering links, text, styles, positions, page order and artwork. Save failure/cancellation remains recoverable; completing an older snapshot does not clear newer edits' dirty state. See `PROJECT_FORMAT.md` for the one-way save-version change.
+The new format writes `.moxzk` version 3, using JSON, original image bytes and accepted patch PNGs in ZIP, and reads existing versions 1/2 without losing content. Project round trips preserve independent source regions/lettering links, text, styles, positions, page order, original artwork and patches. Save failure/cancellation remains recoverable; completing an older snapshot does not clear newer edits' dirty state. See `PROJECT_FORMAT.md` for the one-way save-version change.
 
 On close or Project replacement: Save succeeds with no newer edits → continue; Discard → continue; Cancel or failed Save → keep the current Project open. No legacy reader, converter, `.mxpr` adapter or old-project fixture suite is needed.
 

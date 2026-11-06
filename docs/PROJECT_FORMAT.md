@@ -1,12 +1,12 @@
-# Moxzk project format, version 2
+# Moxzk project format, version 3
 
-Implemented 5 November 2026. Extension: `.moxzk`. This is the Avalonia editor's own format; it does not read Python `.mxpr` projects or settings.
+Updated 6 November 2026 for accepted Clean patches. Extension: `.moxzk`. This is the Avalonia editor's own format; it does not read Python `.mxpr` projects or settings.
 
 ## Container and data
 
-A standard ZIP contains exactly `project.json` and one `artwork/{pageId:N}.image` entry for each page. Artwork entries store the imported bytes unchanged; their original codec is detected from content. There are no external image paths to resolve and no ZIP entries are extracted into directories.
+A standard ZIP contains exactly `project.json`, one `artwork/{pageId:N}.image` entry for each page and one `patches/{patchId:N}.png` per accepted Clean patch. Artwork entries store imported bytes unchanged; their original codec is detected from content. There are no external image paths to resolve and no ZIP entries are extracted into directories.
 
-`project.json` is UTF-8 JSON with `format: "moxzk"`, `version: 2`, and an ordered `pages` array. Each page contains `id`, display `name`, `pixelWidth`, `pixelHeight`, ordered `texts`, and ordered `regions`. The page ID determines its artwork entry name. Page identity and order are independent of filenames; duplicate filenames are allowed.
+`project.json` is UTF-8 JSON with `format: "moxzk"`, `version: 3`, and an ordered `pages` array. Each page contains `id`, display `name`, `pixelWidth`, `pixelHeight`, ordered `texts`, ordered `regions` and ordered `patches`. The page ID determines its artwork entry name. Page identity and order are independent of filenames; duplicate filenames are allowed.
 
 Text fields: `id`, `x`, `y`, `width`, `height`, `source`, `text`, `fontFamily`, `fontSize`, `lineSpacing`, `bold`, `alignment`, `color`. Coordinates and font size use source-image pixels; geometry is finite and within the page. Alignment values are 0 = left, 1 = center, 2 = right. Color is an unsigned ARGB integer. Line spacing is a percentage of font size: 100 means a line height of one font-size unit.
 
@@ -18,11 +18,13 @@ Region geometry does not follow lettering movement/resize and lettering does not
 
 Selection, viewport, Undo history, application settings and credentials are not stored. Open establishes a new document lifetime, selects the first page and starts a clean history.
 
+Patch metadata: `id`, integer `x`, `y`, `width`, `height`; image bytes live in the corresponding PNG entry. Patches are ordered raster layers with transparency outside the painted area. They compose above original artwork and below lettering, remain after deleting a source region/text, and do not alter original bytes used by OCR. Temporary masks and generated-but-unaccepted previews are never serialized. Each accepted patch is one Undo edit during the current session.
+
 ## Validation and limits
 
 - Version and format are checked; unsupported versions and unknown JSON members are rejected.
-- No more than 1,000 pages, 1,000 text objects per page or 1,000 regions per page. Page IDs are nonempty/unique; all text and region IDs are nonempty and mutually unique. Region links cannot be duplicated, dangling or point across pages.
-- Manifest: at most 16 MiB. Each image: at most 64 MiB and 32 million decoded pixels. Total embedded artwork: at most 512 MiB. Total text/font characters, including region source, are bounded before serialization; individual source/page text fields cannot exceed one million characters.
+- No more than 1,000 pages, 1,000 text objects, 1,000 regions or 128 patches per page. Page IDs are nonempty/unique; all text, region and patch IDs are nonempty and mutually unique. Region links cannot be duplicated, dangling or point across pages.
+- Manifest: at most 16 MiB. Original images: at most 64 MiB and 32 million decoded pixels each. Patches: PNG only, at most 4 MiB and 1024 × 1024 pixels each, integer bounds within the page, actual decoded size matching metadata. Total original and patch bytes: at most 512 MiB. Total text/font characters, including region source, are bounded before serialization; individual source/page text fields cannot exceed one million characters.
 - Entry names must be unique and the entry count must match the manifest. Image entry lengths are bounded before and during decompression.
 - Width/height in metadata must match decoded artwork. Text geometry, finite numeric values, font names, size (1–999), line spacing (50–300) and alignment are validated before replacing the current project.
 
@@ -30,9 +32,9 @@ These are file/data bounds, not a memory or performance promise at their maximum
 
 ## Existing Avalonia projects
 
-Read versions 1 and 2; write only version 2. Version 1 pages lack `regions`; the reader supplies an empty region collection, preserving original text/source, IDs, typography, page order and artwork without inventing crops or links. Merely opening a version 1 file does not rewrite it or mark it dirty. Its next successful Save/Save As uses version 2. A version 1-only build rejects the newer version rather than dropping source-region data. Use Save As to keep a separate version 1 copy if an older build is still needed.
+Read versions 1, 2 and 3; write only version 3. Version 1 pages lack `regions`; the reader supplies an empty region collection, preserving original text/source, IDs, typography, page order and artwork without inventing crops or links. Versions 1/2 lack patches; they open with an empty patch collection. Merely opening an old file does not rewrite it or mark it dirty. Its next successful Save/Save As uses version 3. Older builds supporting only versions 1/2 reject version 3. Use Save As to keep a separate older-format copy when needed.
 
-Version 2 requires the region collection, even for pages with none. A missing/null collection or an invalid region/link rejects the project before replacing current work. No `.mxpr` reader or Python-settings migration is included.
+Versions 2/3 require the region collection, and version 3 requires a patch collection, even when empty. Earlier formats reject later fields. Missing/null collections, invalid links/patches, missing/corrupt/mismatched PNGs, duplicates or extra archive entries reject the project before replacing current work. No `.mxpr` reader or Python-settings migration is included.
 
 ## Save and open behavior
 

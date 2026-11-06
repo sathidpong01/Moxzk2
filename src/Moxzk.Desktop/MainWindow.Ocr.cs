@@ -13,11 +13,11 @@ public sealed partial class MainWindow
     private OcrSuggestion? _pendingOcrSuggestion;
     private Bitmap? _ocrPreview;
     private Control? _ocrPreviousFocus;
-    private bool IsProcessing => _translationCancellation is not null || _ocrCancellation is not null;
+    private bool IsProcessing => _translationCancellation is not null || _ocrCancellation is not null || _cleanCancellation is not null;
 
     private void RefreshOcrState()
     {
-        OcrButton.IsEnabled = !IsProcessing && _reviewOcrTarget is null && !_settingsSaving && !_fileOperation && !_importing &&
+        OcrButton.IsEnabled = !IsProcessing && _cleanTarget is null && _reviewOcrTarget is null && !_settingsSaving && !_fileOperation && !_importing &&
             !ClosePrompt.IsVisible && !TranslationPrompt.IsVisible && Document.CaptureOcrTarget() is not null;
         ApplyOcrButton.IsEnabled = _reviewOcrTarget is { } target && Document.IsCurrentOcrTarget(target) &&
             !string.IsNullOrWhiteSpace(OcrReviewText.Text) && OcrReviewText.Text.Length <= 20_000;
@@ -30,7 +30,7 @@ public sealed partial class MainWindow
 
     public async Task ReadSelectedAsync(CancellationToken cancellationToken = default)
     {
-        if (IsProcessing || _reviewOcrTarget is not null || _settingsSaving || _fileOperation || _importing || _closed ||
+        if (IsProcessing || _cleanTarget is not null || _reviewOcrTarget is not null || _settingsSaving || _fileOperation || _importing || _closed ||
             ClosePrompt.IsVisible || TranslationPrompt.IsVisible) return;
         CommitPendingEdits();
         var target = Document.CaptureOcrTarget();
