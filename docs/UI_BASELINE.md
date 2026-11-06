@@ -21,6 +21,10 @@ As of 5 November 2026, New/Open/Save/Save As and PNG/ZIP export are active. Proj
 
 ## Tool icons
 
+Page management adds four icon commands below the thumbnail list: insert before the selected page, move up, move down and remove from the project. Existing image-import commands still append. Each row shows its current ordinal separately from the original filename. Alt+Up/Down and Delete act on pages only when the list has focus; editing a text field or using the canvas retains its existing keyboard behavior. Commands expose bilingual tooltips/accessibility names and boundary/empty/modal states.
+
+The thumbnail list also accepts image files from Windows and page drags from the current project. A blue horizontal line shows the insertion gap without modifying the document during hover. Upper/lower thumbnail halves choose before/after; empty trailing space appends. Edge hovering scrolls the list. Drop positions resolve to stable following-page IDs before asynchronous decoding. External files use natural filename order; existing-page moves preserve all internal content. The icon commands remain available for keyboard use. The canvas and inspector are not file-drop targets.
+
 The owner prefers icons or familiar symbols over function labels in toolbars. Use a consistent vector icon set for recognizable tools. Every icon button needs a tooltip with its action and available shortcut, an accessible name, and visible active/disabled states. Keep short text beside icons when the action would otherwise be ambiguous; confirmation choices and input labels remain readable text.
 
 The first slice uses selected Lucide geometries with licenses retained in `../THIRD_PARTY_NOTICES.md`. Do not substitute unrelated Unicode/emoji glyphs for toolbar icons.

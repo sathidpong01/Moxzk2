@@ -49,6 +49,7 @@ public sealed partial class MainWindow
         ModelPicker.IsEnabled = TranslationSettingsButton.IsEnabled && ModelPicker.ItemCount > 0;
         RefreshOcrState();
         RefreshCleanState();
+        RefreshPageCommands();
     }
 
     private async void CloudModelChanged(object? sender, SelectionChangedEventArgs e)
@@ -187,6 +188,8 @@ public sealed partial class MainWindow
         { TranslationSettingsClicked(null, new RoutedEventArgs()); return; }
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _translationCancellation = cancellation;
+        void CancelRemovedPage() { if (!Document.Pages.Any(p => p.Id == target.PageId)) cancellation.Cancel(); }
+        Document.Changed += CancelRemovedPage;
         ImportReport.IsVisible = false;
         ImportProgress.IsVisible = true;
         TranslationStatus.Text = "กำลังแปลข้อความที่เลือก · แก้งานหรือเปลี่ยนหน้าได้";
@@ -211,6 +214,7 @@ public sealed partial class MainWindow
         { if (!_closed && target.DocumentId == Document.DocumentId) ShowTranslationError(ex.Message); }
         finally
         {
+            Document.Changed -= CancelRemovedPage;
             _translationCancellation = null;
             if (!_closed)
             {

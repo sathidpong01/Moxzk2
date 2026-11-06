@@ -2,7 +2,7 @@
 
 Design direction, 4 November 2026: build a fresh Avalonia application around the owner's workflow. Use the current Moxzk UI as the initial visual reference. Old `.mxpr` files, the Python data model's serialization details and Python settings do not need compatibility or migration.
 
-These flows describe the target application. Manual editing, independent source regions, new/open/save project, PNG/ZIP export, selected-region English/Latin OCR with review, selected-source translation and manual mask/preview/accept Clean are implemented. The owner reports a successful translation using a real API key. Batch processing, page reordering/removal and the other flows remain planned. This document does not claim the whole application works yet.
+These flows describe the target application. Manual editing, independent source regions, new/open/save project, PNG/ZIP export, selected-region English/Latin OCR with review, selected-source translation, manual mask/preview/accept Clean and page insertion/reordering/removal are implemented. The owner reports a successful translation using a real API key. Batch processing and the other flows remain planned. This document does not claim the whole application works yet.
 
 ## 1. Start a project
 
@@ -15,6 +15,10 @@ If input cannot be read, identify the failing file and keep the current workspac
 Add images at an insertion position → select/switch pages → reorder or remove pages. Commit pending typing before leaving a page. Selection and viewport changes do not dirty the document. PageState uses source-image coordinates; page identity is independent of position.
 
 Removing a page removes it from the Project, not the original file. A background result targeting a removed page cannot publish into a subsequently imported page.
+
+Implemented after manual Clean: append through existing import actions, or insert before a selected page through the bottom page-list toolbar. Insertion captures that page's identity before the picker opens, rather than its current index. Up/down icons and list-scoped Alt+Up/Down move the selected page; the remove icon and list-scoped Delete remove it. Each action is undoable. All page content stays together, and numbering, persistence and ordered ZIP export reflect the current collection. Removing a page cancels its active OCR/translation/Clean preparation; Undo cannot revive that cancelled request. See `verification/page-management.md` for the translated-pages/middle-insertion regression and native-check limits.
+
+Page-list drag/drop extends the management flow: drag files to a visible insertion line, or drag an existing thumbnail to move its page. Multiple external images sort by numeric filename order, while picker imports retain their supplied order. Hovering at either edge scrolls the list. Hover/leave/cancel do not edit the document; an accepted drop is one Undo step. External drops copy image content and never move source files. The same import/validation path handles picker and drop failures.
 
 ## 3. Edit text and typography
 

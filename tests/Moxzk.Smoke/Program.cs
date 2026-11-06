@@ -51,6 +51,7 @@ TranslationChecks.Run(first, args.Length == 1 ? Path.GetDirectoryName(Path.GetFu
 SourceRegionChecks.Run(first, args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 OcrChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 CleanChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
+PageManagementChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 try
 {
     using var broken = new MemoryStream([1, 2, 3, 4]);

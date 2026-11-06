@@ -51,6 +51,8 @@ public sealed partial class MainWindow
         if (Document.CaptureCleanTarget() is not { } target) return;
         _cleanTarget = target;
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
+        void CancelRemovedPage() { if (!Document.Pages.Any(p => p.Id == target.Page.Id)) cancellation.Cancel(); }
+        Document.Changed += CancelRemovedPage;
         _cleanCancellation = cancellation; ImportProgress.IsVisible = true; RefreshTranslationState();
         try
         {
@@ -70,7 +72,7 @@ public sealed partial class MainWindow
                 ImportReport.IsVisible = true; TranslationStatus.Text = "เปิด Clean ไม่สำเร็จ · งานเดิมยังอยู่";
             }
         }
-        finally { _cleanCancellation = null; if (!_closed) { ImportProgress.IsVisible = _fileOperation || _importing; RefreshTranslationState(); } }
+        finally { Document.Changed -= CancelRemovedPage; _cleanCancellation = null; if (!_closed) { ImportProgress.IsVisible = _fileOperation || _importing; RefreshTranslationState(); } }
     }
 
     private async void CleanGenerateClicked(object? sender, RoutedEventArgs e) => await GenerateCleanAsync();

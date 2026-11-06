@@ -81,7 +81,7 @@ public sealed class EditorDocument
         Changed?.Invoke();
     }
 
-    public void AddPages(IEnumerable<PageDocument> pages)
+    public void AddPages(IEnumerable<PageDocument> pages, Guid? beforePageId = null)
     {
         EndEdit();
         var added = pages.ToImmutableArray();
@@ -89,8 +89,30 @@ public sealed class EditorDocument
         if (added.Any(p => p.PixelWidth <= 0 || p.PixelHeight <= 0 || p.Artwork.IsEmpty) ||
             Pages.Select(p => p.Id).Concat(added.Select(p => p.Id)).Distinct().Count() != Pages.Length + added.Length)
             throw new ArgumentException("Pages must have valid artwork, dimensions and unique identities.", nameof(pages));
-        Apply(Pages.AddRange(added));
+        var index = beforePageId is null ? Pages.Length : Pages.IndexOf(Pages.FirstOrDefault(p => p.Id == beforePageId)!);
+        if (index < 0) throw new ArgumentException("The insertion page no longer exists.", nameof(beforePageId));
+        Apply(Pages.InsertRange(index, added));
         SelectPage(added[0].Id);
+    }
+
+    public void MovePage(Guid id, int index)
+    {
+        var previous = Pages.IndexOf(Pages.FirstOrDefault(p => p.Id == id)!);
+        if (previous < 0 || index < 0 || index >= Pages.Length || previous == index) return;
+        EndEdit();
+        Apply(Pages.RemoveAt(previous).Insert(index, Pages[previous]));
+    }
+
+    public void RemovePage(Guid id)
+    {
+        var index = Pages.IndexOf(Pages.FirstOrDefault(p => p.Id == id)!);
+        if (index < 0) return;
+        EndEdit();
+        Apply(Pages.RemoveAt(index));
+        if (SelectedPageId != id) return;
+        SelectedPageId = Pages.IsEmpty ? null : Pages[Math.Min(index, Pages.Length - 1)].Id;
+        SelectedTextId = SelectedRegionId = null;
+        Changed?.Invoke();
     }
 
     public void SelectPage(Guid id)

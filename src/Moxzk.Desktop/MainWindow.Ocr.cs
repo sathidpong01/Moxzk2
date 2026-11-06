@@ -39,6 +39,8 @@ public sealed partial class MainWindow
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         cancellation.CancelAfter(TimeSpan.FromMinutes(2));
         _ocrCancellation = cancellation;
+        void CancelRemovedPage() { if (!Document.Pages.Any(p => p.Id == target.PageId)) cancellation.Cancel(); }
+        Document.Changed += CancelRemovedPage;
         ImportReport.IsVisible = false;
         ImportProgress.IsVisible = true;
         TranslationStatus.Text = "กำลังอ่านกรอบต้นฉบับ · OCR English/Latin ทำงานในเครื่อง · ยกเลิกได้";
@@ -64,6 +66,7 @@ public sealed partial class MainWindow
         }
         finally
         {
+            Document.Changed -= CancelRemovedPage;
             _ocrCancellation = null;
             if (!_closed) { ImportProgress.IsVisible = _fileOperation || _importing; RefreshTranslationState(); }
         }

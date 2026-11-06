@@ -4,6 +4,7 @@ These terms guide the new application's workflow. Implemented: ordered pages wit
 
 - **Project**: an ordered collection of comic pages with translation context and workflow preferences.
 - **PageId**: a stable identity independent of filename and page position.
+- **Page order**: the project's ordered page collection. Insertion captures the following page's ID; movement changes position without changing the page or its internal text/region/patch order. Removing a page is an undoable project edit, never a source-file deletion. Undo retains the same page identity; a new image import creates a new identity. Removing a processing target cancels its in-flight request even if Undo restores the page before the reply arrives. Save and ZIP export consume the captured collection order.
 - **PageState**: source artwork, text blocks, rendered text objects, cleanup patches and page-local settings. Coordinates belong to the source page.
 - **Page lifetime**: one page occurrence in one open document. Removing and reimporting a source creates a new lifetime.
 - **Page target**: originating document, page lifetime and relevant input revision. Stale processing results cannot overwrite replacement pages or later edits.

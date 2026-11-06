@@ -212,6 +212,25 @@ internal static class TranslationChecks
         Check(document.SelectedPage!.Texts.All(t => t.Id != textId), "Reply resurrected a deleted target.");
         document.Undo(); document.SelectText(textId);
 
+        response = Hold(); translating = window.TranslateSelectedAsync();
+        var beforeReorder = document.SelectedText!;
+        var insertion = UiPump.Wait(ImageImport.DecodeAsync(fixture.Document with { Id = Guid.NewGuid() }));
+        window.AddImages([insertion], first.Document.Id);
+        document.MovePage(first.Document.Id, document.Pages.Length - 1);
+        response.SetResult(Translated("reply after middle insertion")); UiPump.Wait(translating);
+        Check(document.SelectedPageId == insertion.Document.Id && document.Pages[^1].Id == first.Document.Id &&
+            document.Pages[^1].Texts.First(t => t.Id == textId).Text == "reply after middle insertion" && document.Pages[0].Texts.IsEmpty,
+            "In-flight reply followed a shifted index after insert/reorder.");
+        document.Undo(); document.Undo(); document.Undo();
+        document.SelectPage(first.Document.Id); document.SelectText(textId);
+        Check(document.SelectedText == beforeReorder, "Undo insert/reorder/translation changed existing content.");
+
+        response = Hold(); translating = window.TranslateSelectedAsync();
+        document.RemovePage(first.Document.Id);
+        document.Undo();
+        response.SetResult(Translated("reply after page was removed")); UiPump.Wait(translating);
+        Check(document.SelectedText == beforeReorder, "Undo removal revived a cancelled page request.");
+
         handler.Next = (_, _) => Task.FromResult(Reply("{}"));
         UiPump.Wait(window.TranslateSelectedAsync());
         Check(document.SelectedText == original && window.FindControl<Border>("ImportReport")!.IsVisible, "Failed translation lost work or hid its error.");

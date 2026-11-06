@@ -68,7 +68,9 @@ The real C# pipeline reads the owner's `ARE YOU AWAKE?` crop including punctuati
 
 Approved by the owner after comparing remaining work against the direction to complete manual page processing before automation. Select an existing source region → paint a temporary mask in its context crop → generate a local LaMa preview → compare → Apply/Cancel. Keep original artwork separate from accepted patches and lettering. Mask edits invalidate output; applying validates page/patch/crop ownership and mask revision. A patch creates one Undo step and survives project roundtrip/export. The scope is a context crop up to 1024 × 1024, at most 128 patches per page, CPU inference and the single pinned Apache-2.0 manga LaMa model. See `verification/manual-clean.md`.
 
-Full-page detection, automatic masks, multi-page queues, story memory, automatic retranslation and additional providers remain later work. Each earns its own usable checkpoint; no next task is selected by this implementation.
+Following the Clean checkpoint, the owner approved completing page management before multi-page orchestration: middle insertion, reordering and removal with history, processing ownership, project persistence and export checks. Existing translations/source regions/Clean patches and their internal order must stay with their original page when new images are inserted. See `verification/page-management.md`.
+
+Full-page detection, automatic masks, multi-page queues, story memory, automatic retranslation and additional providers remain later work. Each earns its own usable checkpoint; page management does not implement a processing queue or select its next feature.
 
 ## Sources checked
 

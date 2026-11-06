@@ -161,6 +161,7 @@
                         <TextBlock Grid.Row="11" Grid.Column="1" Text="Delete" Classes="meta" />
                       </Grid>
                       <TextBlock Text="Space และ Delete ใช้แก้ตัวอักษรตามปกติเมื่ออยู่ในช่องข้อความ" TextWrapping="Wrap" Classes="meta" />
+                      <TextBlock Text="ในรายการหน้า: Alt+↑/↓ ย้ายหน้า · Delete นำหน้าออก · Ctrl+Z คืนหน้า" TextWrapping="Wrap" Classes="meta" />
                     </StackPanel>
                   </Flyout>
                 </Button.Flyout>
@@ -173,14 +174,15 @@
           </Grid>
         </Border>
         <Border Grid.Column="1" Name="PagesPanel" Classes="panel" Padding="6">
-          <Grid RowDefinitions="Auto,*">
+          <Grid RowDefinitions="Auto,*,Auto">
             <Grid ColumnDefinitions="*,Auto" Margin="4,0,0,6">
               <TextBlock Name="PageCount" Text="หน้า · 0" Classes="section" VerticalAlignment="Center" />
-              <Button Name="AddPagesButton" Classes="icon" ToolTip.Tip="เพิ่มภาพในโปรเจกต์ / Add pages · Ctrl+O" AutomationProperties.Name="เพิ่มภาพในโปรเจกต์ / Add pages · Ctrl+O" Click="ImportClicked" Grid.Column="1">
+              <Button Name="AddPagesButton" Classes="icon" ToolTip.Tip="เพิ่มภาพต่อท้ายโปรเจกต์ / Append pages · Ctrl+O" AutomationProperties.Name="เพิ่มภาพต่อท้ายโปรเจกต์ / Append pages · Ctrl+O" Click="ImportClicked" Grid.Column="1">
                 <ui:EditorIcon Data="{StaticResource IconImport}" />
               </Button>
             </Grid>
-            <ListBox Grid.Row="1" Name="PageList" SelectionChanged="PageSelectionChanged" Background="Transparent" Padding="0" AutomationProperties.Name="Project pages">
+            <Grid Grid.Row="1" Name="PageDropSurface" DragDrop.AllowDrop="True" ClipToBounds="True" Background="Transparent">
+            <ListBox Name="PageList" Focusable="True" SelectionChanged="PageSelectionChanged" Background="Transparent" Padding="0" AutomationProperties.Name="Project pages" ToolTip.Tip="ลากไฟล์ภาพมาวางระหว่างหน้า หรือลากภาพย่อเพื่อย้ายหน้า / Drop images or drag a page to reorder">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="local:PageListEntry">
                   <Grid ColumnDefinitions="54,*" Margin="0,4" ToolTip.Tip="{CompiledBinding Name}">
@@ -188,6 +190,7 @@
                       <Image Source="{CompiledBinding Thumbnail}" Stretch="Uniform" AutomationProperties.Name="{CompiledBinding Name}" />
                     </Border>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="5">
+                      <TextBlock Text="{CompiledBinding Position}" Classes="meta" FontSize="10" />
                       <TextBlock Text="{CompiledBinding Name}" TextTrimming="CharacterEllipsis" FontSize="12" />
                       <TextBlock Text="{CompiledBinding Dimensions}" Classes="meta" FontSize="10" />
                     </StackPanel>
@@ -195,6 +198,22 @@
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
+              <Border Name="PageDropMarker" IsVisible="False" IsHitTestVisible="False" Height="3" VerticalAlignment="Top" Background="{DynamicResource AccentBrush}" />
+            </Grid>
+            <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="4" Margin="0,6,0,0">
+              <Button Name="InsertPagesButton" Classes="icon" Click="ImportClicked" ToolTip.Tip="แทรกภาพก่อนหน้าที่เลือก / Insert before selected page" AutomationProperties.Name="แทรกภาพก่อนหน้าที่เลือก / Insert before selected page">
+                <ui:EditorIcon Data="{StaticResource IconInsertPage}" />
+              </Button>
+              <Button Name="MovePageUpButton" Classes="icon" Click="MovePageClicked" ToolTip.Tip="ย้ายหน้าขึ้น / Move page up · Alt+↑ ในรายการหน้า" AutomationProperties.Name="ย้ายหน้าขึ้น / Move page up · Alt+Up">
+                <ui:EditorIcon Data="{StaticResource IconArrowUp}" />
+              </Button>
+              <Button Name="MovePageDownButton" Classes="icon" Click="MovePageClicked" ToolTip.Tip="ย้ายหน้าลง / Move page down · Alt+↓ ในรายการหน้า" AutomationProperties.Name="ย้ายหน้าลง / Move page down · Alt+Down">
+                <ui:EditorIcon Data="{StaticResource IconArrowDown}" />
+              </Button>
+              <Button Name="RemovePageButton" Classes="icon" Click="RemovePageClicked" ToolTip.Tip="นำหน้าออกจากโปรเจกต์ ไม่ลบไฟล์ต้นฉบับ / Remove page · Delete ในรายการหน้า" AutomationProperties.Name="นำหน้าออกจากโปรเจกต์ / Remove page">
+                <ui:EditorIcon Data="{StaticResource IconDelete}" />
+              </Button>
+            </StackPanel>
           </Grid>
         </Border>
         <GridSplitter Grid.Column="2" Name="PageSplitter" ResizeDirection="Columns" Background="Transparent" />

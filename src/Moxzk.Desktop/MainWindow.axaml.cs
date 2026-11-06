@@ -12,7 +12,7 @@ using Moxzk.Desktop.Translation;
 
 namespace Moxzk.Desktop;
 
-public sealed record PageListEntry(Guid Id, string Name, string Dimensions, Bitmap Thumbnail);
+public sealed record PageListEntry(Guid Id, string Name, string Dimensions, Bitmap Thumbnail, string Position);
 public sealed record TextListEntry(Guid Id, string Label, bool IsRegion = false);
 
 public sealed partial class MainWindow : Window
@@ -41,6 +41,8 @@ public sealed partial class MainWindow : Window
         Canvas.EditSourceRequested += FocusSourceEditor;
         CleanMask.MaskChanged += CleanMaskChanged;
         AddHandler(KeyDownEvent, HandleShortcut, RoutingStrategies.Tunnel);
+        PageList.AddHandler(KeyDownEvent, PageListKeyDown, RoutingStrategies.Tunnel);
+        InitializePageDrop();
         foreach (var button in new[] { ColorButton, SpacingButton, GeometryButton, HelpButton })
             ((Control)((Flyout)button.Flyout!).Content!).AddHandler(KeyDownEvent, (sender, e) =>
             {
@@ -60,6 +62,7 @@ public sealed partial class MainWindow : Window
         Closed += (_, _) =>
         {
             _closed = true;
+            ClearPageDrop();
             CancelTranslation();
             CancelOcr();
             CancelClean();
@@ -71,28 +74,47 @@ public sealed partial class MainWindow : Window
         RefreshDocument();
     }
 
-    public void AddImages(IReadOnlyList<ImportedPage> images)
+    public void AddImages(IReadOnlyList<ImportedPage> images, Guid? beforePageId = null)
     {
+        if (beforePageId is not null && !Document.Pages.Any(p => p.Id == beforePageId))
+            throw new ArgumentException("หน้าที่เลือกสำหรับแทรกไม่มีอยู่แล้ว กรุณาเลือกตำแหน่งใหม่", nameof(beforePageId));
+        CommitPendingEdits();
         foreach (var image in images) _images.Add(image.Document.Id, image);
-        Document.AddPages(images.Select(image => image.Document));
+        Document.AddPages(images.Select(image => image.Document), beforePageId);
         StatusText.Text = $"นำเข้า {images.Count} หน้า · T เพื่อวางข้อความ";
     }
 
     private async void ImportClicked(object? sender, RoutedEventArgs e)
     {
         if (_importing || _fileOperation) return;
+        var beforePageId = sender == InsertPagesButton ? Document.SelectedPageId : null;
         SetImportBusy(true);
         ImportReport.IsVisible = false;
+        try
+        {
+            CommitPendingEdits();
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = beforePageId is null ? "นำเข้าภาพต่อท้าย / Append pages" : "แทรกภาพก่อนหน้าที่เลือก / Insert pages", AllowMultiple = true,
+                FileTypeFilter = [new FilePickerFileType("Page images") { Patterns = ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp"] }]
+            });
+            await ImportFilesAsync(files, beforePageId);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+        {
+            ImportErrors.Text = $"นำเข้าภาพไม่สำเร็จ: {ex.Message}";
+            ImportReport.IsVisible = true;
+        }
+        finally { SetImportBusy(false); }
+    }
+
+    private async Task ImportFilesAsync(IReadOnlyList<IStorageFile> files, Guid? beforePageId)
+    {
+        var lifetime = Document.DocumentId;
         var imported = new List<ImportedPage>();
         var failures = new List<string>();
         try
         {
-            Document.EndEdit();
-            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-            {
-                Title = "นำเข้าภาพ / Import pages", AllowMultiple = true,
-                FileTypeFilter = [new FilePickerFileType("Page images") { Patterns = ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp"] }]
-            });
             if (files.Count == 0) StatusText.Text = "ยกเลิกนำเข้าภาพ";
             ImportProgress.IsVisible = files.Count > 0;
             foreach (var file in files)
@@ -102,15 +124,13 @@ public sealed partial class MainWindow : Window
                     StatusText.Text = $"กำลังนำเข้า {file.Name}…";
                     await using var stream = await file.OpenReadAsync();
                     var image = await ImageImport.ReadAsync(file.Name, stream);
-                    if (_closed) { image.Dispose(); break; }
+                    if (_closed || Document.DocumentId != lifetime) { image.Dispose(); return; }
                     imported.Add(image);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or InvalidOperationException)
-                {
-                    failures.Add($"{file.Name}: {ex.Message}");
-                }
+                { failures.Add($"{file.Name}: {ex.Message}"); }
             }
-            if (!_closed && imported.Count > 0) { AddImages(imported); imported.Clear(); }
+            if (!_closed && imported.Count > 0) { AddImages(imported, beforePageId); imported.Clear(); }
             if (!_closed && failures.Count > 0)
             {
                 ImportErrors.Text = string.Join('\n', failures);
@@ -118,16 +138,7 @@ public sealed partial class MainWindow : Window
                 StatusText.Text = $"นำเข้าไม่ได้ {failures.Count} ไฟล์ · หน้าที่นำเข้าได้และงานเดิมยังอยู่";
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
-        {
-            ImportErrors.Text = $"เปิดหน้าต่างนำเข้าไม่ได้: {ex.Message}";
-            ImportReport.IsVisible = true;
-        }
-        finally
-        {
-            foreach (var image in imported) image.Dispose();
-            SetImportBusy(false);
-        }
+        finally { foreach (var image in imported) image.Dispose(); }
     }
 
     private void SetImportBusy(bool busy)
@@ -146,8 +157,8 @@ public sealed partial class MainWindow : Window
             if (!_listedPages.SequenceEqual(ids))
             {
                 _listedPages = ids;
-                PageList.ItemsSource = Document.Pages.Select(p => new PageListEntry(p.Id, p.Name,
-                    $"{p.PixelWidth} × {p.PixelHeight}", _images[p.Id].Thumbnail)).ToArray();
+                PageList.ItemsSource = Document.Pages.Select((p, i) => new PageListEntry(p.Id, p.Name,
+                    $"{p.PixelWidth} × {p.PixelHeight}", _images[p.Id].Thumbnail, $"{i + 1} / {Document.Pages.Length}")).ToArray();
             }
             PageList.SelectedItem = PageList.Items.OfType<PageListEntry>().FirstOrDefault(p => p.Id == Document.SelectedPageId);
             PageCount.Text = $"หน้า · {Document.Pages.Length}";
@@ -232,7 +243,8 @@ public sealed partial class MainWindow : Window
 
     private void PageSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (!_refreshing && PageList.SelectedItem is PageListEntry page) Document.SelectPage(page.Id);
+        if (!_refreshing && PageList.SelectedItem is PageListEntry page)
+        { CommitPendingEdits(); Document.SelectPage(page.Id); }
     }
 
     private void ObjectSelectionChanged(object? sender, SelectionChangedEventArgs e)
