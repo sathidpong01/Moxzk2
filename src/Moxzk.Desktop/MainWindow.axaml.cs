@@ -41,6 +41,7 @@ public sealed partial class MainWindow : Window
         Canvas.EditSourceRequested += FocusSourceEditor;
         Canvas.EditGestureEnded += RefreshOcrBatchState;
         Canvas.EditGestureEnded += RefreshDetectionState;
+        Canvas.EditGestureEnded += RefreshCleanBatchState;
         DetectionImage.CandidateClicked += index =>
         {
             if (_detectionChoices is not { } choices || index < 0 || index >= choices.Count) return;

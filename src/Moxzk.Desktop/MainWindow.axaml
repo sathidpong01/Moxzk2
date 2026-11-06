@@ -59,7 +59,7 @@
             </StackPanel>
             <TextBlock Grid.Column="3" Name="TranslationStatus" Classes="meta" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="12,0" ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}" AutomationProperties.Name="Translation status" />
             <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="3" Name="BatchToolbar">
-              <Button Name="RunAllButton" Classes="icon" ToolTip.Tip="เลือกหน้าเพื่อ OCR หรือแปลหลายกรอบ / Process selected pages" AutomationProperties.Name="เลือกหน้าเพื่อ OCR หรือแปลหลายกรอบ / Process selected pages" IsEnabled="False" Click="OpenBatchClicked">
+              <Button Name="RunAllButton" Classes="icon" ToolTip.Tip="เลือกหน้าเพื่อ OCR แปล หรือ Clean หลายกรอบ / Process selected pages" AutomationProperties.Name="เลือกหน้าเพื่อ OCR แปล หรือ Clean หลายกรอบ / Process selected pages" IsEnabled="False" Click="OpenBatchClicked">
                 <ui:EditorIcon Data="{StaticResource IconRun}" />
               </Button>
               <Button Name="RetranslateButton" Classes="icon" ToolTip.Tip="แปลใหม่ / Retranslate · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="แปลใหม่ / Retranslate · ยังไม่พร้อมใช้งาน" IsEnabled="False">
@@ -512,6 +512,7 @@
             <ComboBox Name="BatchOperationInput" SelectedIndex="0" HorizontalAlignment="Stretch" SelectionChanged="BatchOperationChanged" Margin="0,0,0,10" AutomationProperties.Name="การทำงานกับหน้าที่เลือก / Page operation">
               <ComboBoxItem Content="แปลกรอบที่ยังไม่มีคำแปล · Ollama Cloud" />
               <ComboBoxItem Content="อ่าน OCR กรอบที่ต้นฉบับว่าง · English/Latin · ในเครื่อง" />
+              <ComboBoxItem Content="เตรียม mask และ Clean หลายกรอบ · ตรวจผลก่อนใช้ · ในเครื่อง" />
             </ComboBox>
             <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" Margin="0,0,0,8">
               <Button Name="BatchCurrentPageButton" Content="หน้านี้" Click="SelectCurrentBatchPageClicked" />
@@ -589,7 +590,17 @@
     </Border>
     <Border Name="CleanPrompt" IsVisible="False" KeyboardNavigation.TabNavigation="Cycle" Background="#B8000000">
       <Border Classes="panel" Padding="20" Margin="16" MaxWidth="1080" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
-        <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto,Auto" RowSpacing="10">
+        <Grid Name="CleanReviewColumns" ColumnDefinitions="0,0,*">
+          <Grid Name="CleanBatchPanel" IsVisible="False" RowDefinitions="*,Auto" Margin="0,0,0,4">
+            <ListBox Name="CleanBatchResults" SelectionChanged="CleanBatchSelectionChanged" AutomationProperties.Name="กรอบ Clean และผลตรวจ / Clean drafts and previews">
+              <ListBox.ItemTemplate><DataTemplate x:DataType="local:CleanBatchRow"><Grid ColumnDefinitions="Auto,*">
+                <CheckBox IsChecked="{CompiledBinding Included, Mode=OneWay}" IsEnabled="{CompiledBinding CanInclude}" Click="CleanBatchIncludedClicked" AutomationProperties.Name="{CompiledBinding Label}" ToolTip.Tip="รวมกรอบนี้สำหรับสร้างและยืนยันผล / Include this region" Margin="0,0,6,0" />
+                <TextBlock Grid.Column="1" Text="{CompiledBinding Label}" TextWrapping="Wrap" VerticalAlignment="Center" />
+              </Grid></DataTemplate></ListBox.ItemTemplate>
+            </ListBox>
+            <Button Grid.Row="1" Name="CleanRetryBatchButton" Content="เตรียมงานที่เหลือ" Click="RetryCleanBatchClicked" Margin="0,8,0,0" />
+          </Grid>
+        <Grid Grid.Column="2" RowDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto,Auto" RowSpacing="10">
           <TextBlock Text="ลบข้อความ · Clean" FontSize="19" />
           <TextBlock Grid.Row="1" Name="CleanPageLabel" Classes="meta" TextWrapping="Wrap" />
           <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
@@ -615,7 +626,10 @@
             <Button Name="CleanStopButton" Content="หยุด" Click="CleanStopClicked" Margin="0,0,8,0" />
             <Button Name="CleanCancelButton" Content="ยกเลิก" Click="CleanCancelClicked" Margin="0,0,8,0" />
             <Button Name="CleanApplyButton" Classes="primary" Content="ใช้ผล Clean" Click="CleanApplyClicked" />
+            <Button Name="CleanGenerateBatchButton" Content="สร้างตัวอย่างที่เลือกทั้งคิว" IsVisible="False" Click="GenerateCleanBatchClicked" Margin="8,0,0,0" />
+            <Button Name="CleanApplyBatchButton" Classes="primary" Content="ใช้ผลที่เลือกและจบคิว" IsVisible="False" Click="ApplyCleanBatchClicked" Margin="8,0,0,0" />
           </WrapPanel>
+        </Grid>
         </Grid>
       </Border>
     </Border>

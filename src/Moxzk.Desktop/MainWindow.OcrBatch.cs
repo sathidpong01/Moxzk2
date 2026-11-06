@@ -47,7 +47,7 @@ public sealed partial class MainWindow
     private async Task RunOcrBatchAsync()
     {
         if (!BatchAvailable || IsProcessing || _ocrBatch is not { Count: > 0 } run) return;
-        _latestBatchIsOcr = true;
+        _latestBatchOperation = BatchOperation.Ocr;
         foreach (var item in run.Where(i => i.State == OcrBatchState.Failed)) { item.State = OcrBatchState.Waiting; item.Error = ""; }
         using var cancellation = new CancellationTokenSource();
         _ocrBatchCancellation = cancellation;

@@ -13,7 +13,7 @@ public sealed partial class MainWindow
     private OcrSuggestion? _pendingOcrSuggestion;
     private Bitmap? _ocrPreview;
     private Control? _ocrPreviousFocus;
-    private bool IsProcessing => _translationCancellation is not null || _ocrCancellation is not null || _cleanCancellation is not null || _batchCancellation is not null || _ocrBatchCancellation is not null || _detectionCancellation is not null;
+    private bool IsProcessing => _translationCancellation is not null || _ocrCancellation is not null || _cleanCancellation is not null || _batchCancellation is not null || _ocrBatchCancellation is not null || _detectionCancellation is not null || _cleanBatchCancellation is not null;
 
     private void RefreshOcrState()
     {

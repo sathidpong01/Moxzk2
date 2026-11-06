@@ -6,7 +6,7 @@ This is a fresh application. It saves editable `.moxzk` projects containing page
 
 The first working editor flow imports PNG/JPEG/WebP/BMP pages, shows thumbnails, switches pages, zooms at the pointer and pans with Space+drag. Place text, edit source/page text, move or resize its frame, and change font, size, black/white color, alignment, bold and line spacing. Canvas, inspector and floating toolbar share document history with Undo/Redo. Text and viewport survive page switches.
 
-Editing, reviewed current-page detection, selected-region/chosen-page OCR and manual Clean run locally in C# with document data independent of Avalonia controls. Selected source text and explicitly chosen pages' untranslated frames can be translated through direct Ollama Cloud requests from C#; there is no Python bridge or localhost server. Batch detection/Clean and automatic page processing remain unavailable.
+Editing, reviewed current-page detection, selected-region/chosen-page OCR and reviewed single/multi-region Clean run locally in C# with document data independent of Avalonia controls. Selected source text and explicitly chosen pages' untranslated frames can be translated through direct Ollama Cloud requests from C#; there is no Python bridge or localhost server. Batch detection and automatic processing chains remain unavailable.
 
 Source regions have their own image coordinates, separate from lettering. Draw a crop without adding placeholder text, read/review its English/Latin source or enter it manually, then translate to create linked lettering. Moving or resizing either frame leaves the other intact.
 
@@ -33,9 +33,21 @@ Project save/reopen and source-resolution PNG/ordered ZIP export are implemented
 4. Compare the right image with the original using **ดูภาพก่อน Clean**. Editing mask invalidates the preview and requires regeneration. Stop retains mask for retry. Cancel/Escape discards the temporary session.
 5. Choose **ใช้ผล Clean** to add one undoable raster patch. Original artwork/source dialogue and lettering remain independent. Only painted pixels change; OCR continues reading original artwork. New Clean previews include previously accepted patches. Save/reopen and PNG/ZIP export include accepted patches, with lettering above them.
 
-Projects allow at most 128 patches per page. Mask assistance is an explicit action for one selected region; it does not fill on opening, generate or accept Clean automatically. Stop/error/no new detected pixels retains the draft and any compatible prior preview. Editing the mask while preparation runs cancels the old result. Adding new pixels invalidates the old preview. Clean remains preview-first; output quality on complex texture requires inspection. Full-page Clean, queues and GPU selection remain unavailable. See [manual Clean checks](docs/verification/manual-clean.md) and [mask-assistance checks](docs/verification/clean-mask-assist.md).
+Projects allow at most 128 patches per page. Mask assistance is an explicit action for one selected region; it does not fill on opening, generate or accept Clean automatically. Stop/error/no new detected pixels retains the draft and any compatible prior preview. Editing the mask while preparation runs cancels the old result. Adding new pixels invalidates the old preview. Clean remains preview-first; output quality on complex texture requires inspection. The separate multi-region queue below reuses these tools. Unbounded whole-page inpainting and GPU selection remain unavailable. See [manual Clean checks](docs/verification/manual-clean.md) and [mask-assistance checks](docs/verification/clean-mask-assist.md).
 
 **ช่วยเตรียม mask:** เลือกกรอบ → เปิด Clean → กดไอคอนเตรียม mask ข้อความ → ตรวจพื้นที่สีแดง ระบายเพิ่มหรือลบส่วนเกิน → สร้างตัวอย่าง → เปรียบเทียบ → ใช้ผล Clean ตัวช่วยเก็บส่วนที่ระบายเองไว้ และยังต้องยืนยันผลก่อนภาพในโปรเจกต์จะเปลี่ยน
+
+## Clean multiple regions in one queue
+
+1. Click ▶ in the processing toolbar, choose **เตรียม mask และ Clean หลายกรอบ**, select pages and start preparation. Existing source regions are required; this does not run detection/OCR/translation. The dialog shows counts, a **32-region** first-in-order limit and **64 MiB** retained-draft limit before Start. Choose fewer pages for larger jobs. A single page with more than 32 regions still needs the existing single-region Clean tool for its remaining regions; this checkpoint has no automatic continuation offset.
+2. The Clean editor opens with a left result list. Click a row's text to inspect its mask/preview; its checkbox includes/excludes that region for generation/acceptance. Paint/erase/clear or use mask assistance as before. Switching rows and **กลับไปแก้งาน** retain independent drafts. The report icon reopens the latest queue. Preparation failures remain visible; **เตรียมงานที่เหลือ** retries failed/unread compatible regions. Empty masks can be painted manually or excluded.
+3. Choose **สร้างตัวอย่างที่เลือกทั้งคิว** after inspecting masks. First use explicitly offers the 206 MB LaMa download. Work runs sequentially; navigation, page insertion/reordering and Stop remain available. Completed previews/drafts survive Stop. Generating again handles included nonempty masks without a ready preview. Single-region Generate remains available inside review. Editing one mask invalidates only that preview.
+4. Inspect each preview with Before/After and uncheck unwanted results. Previews depict one region against the captured page baseline; selected patches compose together when accepted. Included masks must not overlap: erase shared pixels or exclude a duplicate region before generation/acceptance.
+5. Choose **ใช้ผลที่เลือกและจบคิว** to apply the selected **ready** previews together as **one Undo step**. Unready/failed/excluded items are not applied, and that run ends. Undo/Redo restores/removes the whole accepted set without inference. Page/source/lettering order and original artwork stay intact; accepted patches persist/export. Closing review alone accepts nothing.
+
+All results target captured document/page/artwork/patch/region geometry. Removing a target or changing relevant inputs invalidates unfinished work even across Undo; newly imported regions/pages do not join a running queue. New/Open/Close clears session drafts, and starting a new Clean queue replaces old drafts with notice in the run dialog. An exhausted draft budget reports the item without discarding existing drafts. See [scope](docs/BATCH_CLEAN.md) and [verification](docs/verification/batch-clean.md).
+
+**Clean หลายกรอบ:** กด ▶ → เลือกเตรียม mask และ Clean หลายกรอบ → เลือกหน้า → ตรวจแก้ mask แต่ละกรอบและติ๊กเฉพาะที่ต้องการ → สร้างตัวอย่างที่เลือกทั้งคิว → ตรวจผล → ใช้ผลที่เลือกและจบคิว Undo จะย้อนทั้งชุดที่ยืนยันพร้อมกัน ปิดหน้าตรวจแล้วเปิดรายงานกลับมาต่อได้โดยร่างยังอยู่
 
 ## Read a selected source region
 
@@ -55,7 +67,7 @@ Use the stop icon to cancel OCR. Navigation remains available during reading; re
 5. **กลับไปแก้งาน** or Escape retains review drafts. The report icon reopens the latest batch operation; retry reads only compatible failed/unread items. Starting a new OCR run replaces the old run's unaccepted drafts, as indicated before Start. New/Open/Close clears this temporary session. Only accepted source enters saves; suggestions and preview images never enter `.moxzk` or exports.
 6. After accepting source, reopen play, choose the translation operation and select pages to translate their blank output. OCR and translation are separate explicit actions.
 
-See [batch OCR scope](docs/BATCH_OCR.md) and [verification](docs/verification/batch-ocr.md). OCR needs existing accepted regions, drawn manually or confirmed from current-page detection. Batch Clean is not implemented.
+See [batch OCR scope](docs/BATCH_OCR.md) and [verification](docs/verification/batch-ocr.md). OCR needs existing accepted regions, drawn manually or confirmed from current-page detection. Clean remains a separate explicit reviewed operation.
 
 ## Translate selected text
 

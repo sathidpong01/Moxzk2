@@ -20,19 +20,20 @@ public sealed partial class MainWindow
     private void RefreshCleanState()
     {
         CleanButton.IsEnabled = !IsProcessing && _detectionTarget is null && _cleanTarget is null && _reviewOcrTarget is null && !_settingsSaving && !_fileOperation && !_importing &&
-            !ClosePrompt.IsVisible && !TranslationPrompt.IsVisible && Document.CaptureCleanTarget() is not null;
-        CleanGenerateButton.IsEnabled = _cleanCancellation is null && _cleanArea is not null && CleanMask.HasMask && _cleanTarget is { } target && Document.IsCurrentCleanTarget(target);
-        CleanSuggestMaskButton.IsEnabled = _cleanCancellation is null && _cleanArea is not null && _cleanTarget is { } maskTarget && Document.IsCurrentCleanTarget(maskTarget);
+            !CleanPrompt.IsVisible && !ClosePrompt.IsVisible && !TranslationPrompt.IsVisible && Document.CaptureCleanTarget() is not null;
+        CleanGenerateButton.IsEnabled = CleanDraftEditable && _cleanCancellation is null && _cleanArea is not null && CleanMask.HasMask && _cleanTarget is { } target && Document.IsCurrentCleanTarget(target);
+        CleanSuggestMaskButton.IsEnabled = CleanDraftEditable && _cleanCancellation is null && _cleanArea is not null && _cleanTarget is { } maskTarget && Document.IsCurrentCleanTarget(maskTarget);
         CleanGenerateButton.Content = File.Exists(LocalClean.ModelPath) ? "สร้างตัวอย่าง" : "ดาวน์โหลดโมเดล 206 MB และสร้างตัวอย่าง";
         CleanApplyButton.IsEnabled = _cleanCancellation is null && _cleanResult is not null && _cleanResultRevision == CleanMask.Revision &&
             _cleanTarget is { } current && Document.IsCurrentCleanTarget(current);
-        CleanStopButton.IsVisible = _cleanCancellation is not null;
-        CleanInstallButton.IsEnabled = _cleanCancellation is null;
-        CleanProgress.IsVisible = _cleanCancellation is not null;
+        CleanStopButton.IsVisible = _cleanCancellation is not null || _cleanBatchCancellation is not null;
+        CleanInstallButton.IsEnabled = _cleanCancellation is null && _cleanBatchCancellation is null && _cleanTarget is not null;
+        CleanEraserButton.IsEnabled = CleanClearButton.IsEnabled = CleanDraftEditable && _cleanArea is not null;
+        CleanProgress.IsVisible = _cleanCancellation is not null || _cleanBatchCancellation is not null;
         CleanCompareButton.IsEnabled = _cleanResult is not null;
         if (CleanPrompt.IsVisible && _cleanTarget is { } old && !Document.IsCurrentCleanTarget(old))
             CleanStatus.Text = "ภาพหรือกรอบเปลี่ยนไปแล้ว · ยกเลิกแล้วเปิด Clean ใหม่ งานเดิมยังอยู่";
-        if (_cleanArea is not null && _cleanTarget is { } pending && !CleanPrompt.IsVisible && !IsProcessing && !_fileOperation && !_importing && !ClosePrompt.IsVisible && !TranslationPrompt.IsVisible)
+        if (!_reviewingCleanBatch && _cleanArea is not null && _cleanTarget is { } pending && !CleanPrompt.IsVisible && !IsProcessing && !_fileOperation && !_importing && !ClosePrompt.IsVisible && !TranslationPrompt.IsVisible)
         {
             if (!Document.IsCurrentCleanTarget(pending)) { HideClean(); return; }
             _cleanPreviousFocus = FocusManager?.GetFocusedElement() as Control;
@@ -42,6 +43,7 @@ public sealed partial class MainWindow
             CleanPreviewImage.Source = CleanMask.Original;
             CleanPrompt.IsVisible = true; WorkspaceSurface.IsEnabled = false; CleanMask.Focus();
         }
+        RefreshCleanBatchState();
     }
 
     private async void CleanClicked(object? sender, RoutedEventArgs e) => await OpenCleanAsync();
@@ -80,7 +82,7 @@ public sealed partial class MainWindow
     private async void CleanSuggestMaskClicked(object? sender, RoutedEventArgs e) => await SuggestCleanMaskAsync();
     public async Task SuggestCleanMaskAsync(CancellationToken token = default)
     {
-        if (_cleanCancellation is not null || _cleanTarget is not { } target || _cleanArea is not { } area || !Document.IsCurrentCleanTarget(target)) return;
+        if (!CleanDraftEditable || _cleanCancellation is not null || _cleanTarget is not { } target || _cleanArea is not { } area || !Document.IsCurrentCleanTarget(target)) return;
         var revision = CleanMask.Revision;
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
         cancellation.CancelAfter(TimeSpan.FromMinutes(2)); _cleanCancellation = cancellation;
@@ -104,7 +106,7 @@ public sealed partial class MainWindow
         catch (CleanException ex)
         { if (!_closed && _cleanTarget == target) CleanStatus.Text = ex.Message; }
         finally
-        { Document.Changed -= TargetChanged; _cleanCancellation = null; if (!_closed) RefreshTranslationState(); }
+        { Document.Changed -= TargetChanged; _cleanCancellation = null; SaveCleanBatchDraft(); if (!_closed) RefreshTranslationState(); }
     }
     private async void CleanInstallClicked(object? sender, RoutedEventArgs e)
     {
@@ -124,11 +126,11 @@ public sealed partial class MainWindow
         catch (OperationCanceledException) { if (!_closed && _cleanTarget == target) CleanStatus.Text = "ยกเลิกติดตั้งโมเดลแล้ว · งานเดิมยังอยู่"; }
         catch (Exception ex) when (ex is CleanException or IOException or UnauthorizedAccessException or NotSupportedException)
         { if (!_closed && _cleanTarget == target) CleanStatus.Text = "ติดตั้งโมเดลไม่สำเร็จ · เลือก lama-manga-dynamic.onnx รุ่นที่รองรับแล้วลองใหม่ งานเดิมยังอยู่"; }
-        finally { _cleanCancellation = null; if (!_closed) RefreshTranslationState(); }
+        finally { _cleanCancellation = null; SaveCleanBatchDraft(); if (!_closed) RefreshTranslationState(); }
     }
     public async Task GenerateCleanAsync(CancellationToken token = default)
     {
-        if (_cleanCancellation is not null || _cleanTarget is not { } target || _cleanArea is not { } area || !CleanMask.HasMask || !Document.IsCurrentCleanTarget(target)) return;
+        if (!CleanDraftEditable || _cleanCancellation is not null || _cleanTarget is not { } target || _cleanArea is not { } area || !CleanMask.HasMask || !Document.IsCurrentCleanTarget(target)) return;
         ClearCleanResult();
         var mask = CleanMask.CaptureMask(); var revision = CleanMask.Revision;
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -155,12 +157,14 @@ public sealed partial class MainWindow
         { if (!_closed && _cleanTarget == target) CleanStatus.Text = "หยุดสร้างตัวอย่างแล้ว · mask และงานเดิมยังอยู่ · ลองใหม่ได้"; }
         catch (Exception ex) when (ex is CleanException or IOException or UnauthorizedAccessException or HttpRequestException)
         { if (!_closed && _cleanTarget == target) CleanStatus.Text = ex is CleanException ? ex.Message : "ดาวน์โหลดหรือสร้างตัวอย่างไม่สำเร็จ · ตรวจอินเทอร์เน็ต/พื้นที่ว่างแล้วลองใหม่ งานเดิมยังอยู่"; }
-        finally { _cleanCancellation = null; if (!_closed) RefreshTranslationState(); }
+        finally { _cleanCancellation = null; SaveCleanBatchDraft(); if (!_closed) RefreshTranslationState(); }
     }
 
     private void CleanMaskChanged()
     {
+        if (_refreshingCleanBatch) return;
         _cleanCancellation?.Cancel(); ClearCleanResult();
+        SaveCleanBatchDraft();
         if (CleanPrompt.IsVisible) CleanStatus.Text = "mask เปลี่ยนแล้ว · สร้างตัวอย่างใหม่ก่อนใช้ผล";
         RefreshTranslationState();
     }
@@ -174,10 +178,15 @@ public sealed partial class MainWindow
     private void CleanEraserClicked(object? sender, RoutedEventArgs e) => CleanMask.Erase = CleanEraserButton.IsChecked == true;
     private void CleanClearClicked(object? sender, RoutedEventArgs e) => CleanMask.ClearMask();
     private void CleanCompareClicked(object? sender, RoutedEventArgs e) => CleanPreviewImage.Source = CleanCompareButton.IsChecked == true ? CleanMask.Original : _cleanPreview ?? CleanMask.Original;
-    private void CleanStopClicked(object? sender, RoutedEventArgs e) => _cleanCancellation?.Cancel();
-    private void CleanCancelClicked(object? sender, RoutedEventArgs e) { CancelClean(); TranslationStatus.Text = "ยกเลิก Clean · ภาพเดิมยังอยู่"; }
+    private void CleanStopClicked(object? sender, RoutedEventArgs e) { _cleanCancellation?.Cancel(); _cleanBatchCancellation?.Cancel(); }
+    private void CleanCancelClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_reviewingCleanBatch) { _cleanCancellation?.Cancel(); _cleanBatchCancellation?.Cancel(); HideClean(); TranslationStatus.Text = "เก็บร่าง Clean แล้ว · เปิดรายงานเพื่อตรวจต่อได้"; }
+        else { _cleanCancellation?.Cancel(); HideClean(); TranslationStatus.Text = "ยกเลิก Clean · ภาพเดิมยังอยู่"; }
+    }
     private void CleanApplyClicked(object? sender, RoutedEventArgs e)
     {
+        if (_reviewingCleanBatch) return;
         if (_cleanCancellation is not null || _cleanResult is not { } result || _cleanTarget is not { } target || _cleanResultRevision != CleanMask.Revision) return;
         if (!Document.TryApplyClean(target, result.Patch)) { CleanStatus.Text = "ใช้ผลไม่ได้ · ภาพเปลี่ยนไปหรือมีชั้น Clean ครบ 128 ชั้นแล้ว · ยกเลิกแล้วตรวจหน้านี้"; return; }
         HideClean(); TranslationStatus.Text = "ใช้ผล Clean แล้ว · Ctrl+Z เพื่อเลิกทำ · ภาพต้นฉบับยังเก็บไว้สำหรับ OCR";
@@ -185,6 +194,10 @@ public sealed partial class MainWindow
     private void HideClean()
     {
         var visible = CleanPrompt.IsVisible;
+        SaveCleanBatchDraft(); _displayedCleanBatchItem = null; _reviewingCleanBatch = _pendingCleanBatchReview = false;
+        CleanReviewColumns.ColumnDefinitions[0].Width = new GridLength(0); CleanReviewColumns.ColumnDefinitions[1].Width = new GridLength(0);
+        CleanBatchPanel.IsVisible = CleanGenerateBatchButton.IsVisible = CleanApplyBatchButton.IsVisible = false; CleanApplyButton.IsVisible = true;
+        CleanCancelButton.Content = "ยกเลิก"; CleanMask.IsEnabled = true;
         _cleanTarget = null; _cleanArea = null; ClearCleanResult();
         CleanPreviewImage.Source = null; CleanMask.Dispose(); CleanPrompt.IsVisible = false;
         WorkspaceSurface.IsEnabled = !TranslationPrompt.IsVisible && !OcrPrompt.IsVisible;
@@ -192,5 +205,5 @@ public sealed partial class MainWindow
         _cleanPreviousFocus = null;
         if (!_closed) RefreshTranslationState();
     }
-    private void CancelClean() { _cleanCancellation?.Cancel(); HideClean(); }
+    private void CancelClean() { _cleanCancellation?.Cancel(); _cleanBatchCancellation?.Cancel(); HideClean(); _cleanBatch = null; _cleanBatchFinished = false; }
 }

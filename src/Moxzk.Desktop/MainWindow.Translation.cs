@@ -245,7 +245,7 @@ public sealed partial class MainWindow
         }
         finally { Canvas.EditGestureEnded -= Ended; }
     }
-    private void CancelTranslationClicked(object? sender, RoutedEventArgs e) { CancelTranslation(); CancelOcr(); _cleanCancellation?.Cancel(); _detectionCancellation?.Cancel(); }
+    private void CancelTranslationClicked(object? sender, RoutedEventArgs e) { CancelTranslation(); CancelOcr(); _cleanCancellation?.Cancel(); _cleanBatchCancellation?.Cancel(); _detectionCancellation?.Cancel(); }
     private void CancelTranslation() { _translationCancellation?.Cancel(); _batchCancellation?.Cancel(); }
     private static bool IsSettingsError(Exception ex) => ex is IOException or UnauthorizedAccessException or JsonException or Win32Exception or NotSupportedException;
     private static string SafeSettingsMessage(Exception ex) => ex is TranslationException ? ex.Message : "อ่านหรือบันทึกการตั้งค่าไม่สำเร็จ · ตรวจสิทธิ์ไฟล์และ Windows Credential Manager";

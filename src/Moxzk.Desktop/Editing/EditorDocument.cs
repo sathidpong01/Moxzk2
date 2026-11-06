@@ -303,16 +303,28 @@ public sealed class EditorDocument
         page.Regions.FirstOrDefault(r => r.Id == target.Region.Id) is { } region &&
         region.X == target.Region.X && region.Y == target.Region.Y && region.Width == target.Region.Width && region.Height == target.Region.Height;
 
-    public bool TryApplyClean(CleanTarget target, CleanPatch patch)
+    public bool TryApplyClean(CleanTarget target, CleanPatch patch) => TryApplyCleanBatch([(target, patch)]);
+
+    public bool TryApplyCleanBatch(IReadOnlyList<(CleanTarget Target, CleanPatch Patch)> results)
     {
-        if (!IsCurrentCleanTarget(target)) return false;
-        var page = Pages.First(p => p.Id == target.Page.Id);
-        if (page.Patches.Length >= 128 || patch.Id == Guid.Empty || patch.X < 0 || patch.Y < 0 || patch.Width is < 1 or > 1024 || patch.Height is < 1 or > 1024 ||
-            patch.X + (long)patch.Width > page.PixelWidth || patch.Y + (long)patch.Height > page.PixelHeight || patch.Image.IsEmpty || patch.Image.Length > 4 * 1024 * 1024 ||
-            Pages.Any(p => p.Patches.Any(v => v.Id == patch.Id) || p.Texts.Any(v => v.Id == patch.Id) || p.Regions.Any(v => v.Id == patch.Id))) return false;
+        if (results.Count is < 1 or > 128) return false;
+        var ids = Pages.SelectMany(p => p.Patches.Select(v => v.Id).Concat(p.Texts.Select(v => v.Id)).Concat(p.Regions.Select(v => v.Id))).ToHashSet();
+        foreach (var (target, patch) in results)
+        {
+            if (!IsCurrentCleanTarget(target)) return false;
+            var page = Pages.First(p => p.Id == target.Page.Id);
+            if (page.Patches.Length + results.Count(r => r.Target.Page.Id == page.Id) > 128 || !ids.Add(patch.Id) || patch.Id == Guid.Empty ||
+                patch.X < 0 || patch.Y < 0 || patch.Width is < 1 or > 1024 || patch.Height is < 1 or > 1024 ||
+                patch.X + (long)patch.Width > page.PixelWidth || patch.Y + (long)patch.Height > page.PixelHeight || patch.Image.IsEmpty || patch.Image.Length > 4 * 1024 * 1024) return false;
+        }
         EndEdit();
-        var next = Pages.Replace(page, page with { Patches = page.Patches.Add(patch) });
-        _undo.Push(new(Pages, next, page.Id, null, target.Region.Id));
+        var next = Pages;
+        foreach (var group in results.GroupBy(r => r.Target.Page.Id))
+        {
+            var page = next.First(p => p.Id == group.Key);
+            next = next.Replace(page, page with { Patches = page.Patches.AddRange(group.Select(r => r.Patch)) });
+        }
+        _undo.Push(new(Pages, next, results[0].Target.Page.Id, null, results[0].Target.Region.Id));
         _redo.Clear(); Pages = next; Revision++; Changed?.Invoke(); return true;
     }
 
