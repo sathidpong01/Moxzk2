@@ -1,6 +1,6 @@
 # Moxzk project format, version 3
 
-Updated 6 November 2026 for accepted Clean patches. Extension: `.moxzk`. This is the Avalonia editor's own format; it does not read Python `.mxpr` projects or settings.
+Version 3 introduced accepted Clean patches. Updated 8 November 2026: layer captions now derive from actual text without stored names/numbers; files from the short-lived numbered version-4 prototype still open. Extension: `.moxzk`. This is the Avalonia editor's own format; it does not read Python `.mxpr` projects or settings.
 
 ## Container and data
 
@@ -9,6 +9,8 @@ A standard ZIP contains exactly `project.json`, one `artwork/{pageId:N}.image` e
 `project.json` is UTF-8 JSON with `format: "moxzk"`, `version: 3`, and an ordered `pages` array. Each page contains `id`, display `name`, `pixelWidth`, `pixelHeight`, ordered `texts`, ordered `regions` and ordered `patches`. The page ID determines its artwork entry name. Page identity and order are independent of filenames; duplicate filenames are allowed.
 
 Text fields: `id`, `x`, `y`, `width`, `height`, `source`, `text`, `fontFamily`, `fontSize`, `lineSpacing`, `bold`, `alignment`, `color`. Coordinates and font size use source-image pixels; geometry is finite and within the page. Alignment values are 0 = left, 1 = center, 2 = right. Color is an unsigned ARGB integer. Line spacing is a percentage of font size: 100 means a line height of one font-size unit.
+
+Layer captions are previews of actual lettering/accepted source and are not stored separately. The ordered `texts` array remains the sole back-to-front drawing order; object IDs retain selection/processing ownership. For files already saved by the numbered prototype, the reader accepts and ignores the exact obsolete integer `layerNumber` field without retaining it in the document or writing it again. Other unknown members remain rejected.
 
 Font names are preserved, but font files are not embedded. Rendering uses available fonts/fallbacks on the current machine. Source artwork, source text and page text remain separate, editable data; saving does not flatten text into the artwork.
 
@@ -32,9 +34,9 @@ These are file/data bounds, not a memory or performance promise at their maximum
 
 ## Existing Avalonia projects
 
-Read versions 1, 2 and 3; write only version 3. Version 1 pages lack `regions`; the reader supplies an empty region collection, preserving original text/source, IDs, typography, page order and artwork without inventing crops or links. Versions 1/2 lack patches; they open with an empty patch collection. Merely opening an old file does not rewrite it or mark it dirty. Its next successful Save/Save As uses version 3. Older builds supporting only versions 1/2 reject version 3. Use Save As to keep a separate older-format copy when needed.
+Read versions 1, 2, 3 and the numbered prototype's 4; write only version 3. Version 1 pages lack `regions`; the reader supplies an empty region collection, preserving original text/source, IDs, typography, page order and artwork without inventing crops or links. Versions 1/2 lack patches; they open with an empty patch collection. Prototype version-4 files retain their actual text/source, identities, geometry, styles, page/layer order, artwork and patches; only obsolete display numbering is ignored. Merely opening a file does not rewrite it or mark it dirty. Its next successful Save/Save As uses version 3. Older builds supporting only versions 1/2 reject version 3. Use Save As to retain an older copy when needed.
 
-Versions 2/3 require the region collection, and version 3 requires a patch collection, even when empty. Earlier formats reject later fields. Missing/null collections, invalid links/patches, missing/corrupt/mismatched PNGs, duplicates or extra archive entries reject the project before replacing current work. No `.mxpr` reader or Python-settings migration is included.
+Versions 2–4 require the region collection, and versions 3/4 require a patch collection, even when empty. Missing/null collections, invalid links/patches, missing/corrupt/mismatched PNGs, duplicates or extra archive entries reject the project before replacing current work. No `.mxpr` reader or Python-settings migration is included.
 
 ## Save and open behavior
 

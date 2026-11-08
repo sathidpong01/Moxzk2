@@ -1,4 +1,4 @@
-<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:Moxzk.Desktop" xmlns:ui="using:Moxzk.Desktop.Controls" x:Class="Moxzk.Desktop.MainWindow" Title="Moxzk" Icon="/Assets/icon.ico" Width="1440" Height="900" MinWidth="1100" MinHeight="650" FontFamily="Segoe UI" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" Background="{DynamicResource WorkspaceBrush}">
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:Moxzk.Desktop" xmlns:editing="using:Moxzk.Desktop.Editing" xmlns:ui="using:Moxzk.Desktop.Controls" x:Class="Moxzk.Desktop.MainWindow" Title="Moxzk" Icon="/Assets/icon.ico" Width="1440" Height="900" MinWidth="1100" MinHeight="650" FontFamily="Segoe UI" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" Background="{DynamicResource WorkspaceBrush}">
   <Grid>
     <Grid Name="WorkspaceSurface" RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="8">
       <Grid ColumnDefinitions="Auto,Auto,*,Auto" Margin="8,0,8,8" Height="32">
@@ -305,7 +305,7 @@
                   <Grid ColumnDefinitions="*,Auto" Margin="2,0,0,0">
                     <StackPanel Spacing="3" VerticalAlignment="Center">
                       <TextBlock Text="คุณสมบัติ" Classes="section" />
-                      <TextBlock Name="SelectedObjectName" Text="ยังไม่ได้เลือกข้อความ" Classes="meta" />
+                      <TextBlock Name="SelectedObjectName" Text="ยังไม่ได้เลือกข้อความ" Classes="meta" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
                       <Button Name="FitTextButton" Classes="icon" ToolTip.Tip="ย่ออักษรให้พอดีกรอบ · ไม่ต่ำกว่า 12 px อัตโนมัติ / Fit text to frame" AutomationProperties.Name="ย่ออักษรให้พอดีกรอบ / Fit text to frame" Click="FitTextClicked" IsEnabled="False">
@@ -425,18 +425,76 @@
               </ScrollViewer>
               <Grid Name="LayersPane" IsVisible="False" RowDefinitions="Auto,*,Auto" Margin="0,0,8,0">
                 <TextBlock Text="ต้นฉบับและชั้นข้อความ" Classes="section" Margin="6,4,0,12" />
-                <ListBox Grid.Row="1" Name="ObjectPicker" Background="Transparent" SelectionChanged="ObjectSelectionChanged" AutomationProperties.Name="Source regions and text objects on this page">
+                <ListBox Grid.Row="1" Name="ObjectPicker" Focusable="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled" Background="Transparent" SelectionChanged="ObjectSelectionChanged" AutomationProperties.Name="Source regions and text objects on this page">
+                  <ListBox.Styles>
+                    <Style Selector="ListBoxItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /></Style>
+                  </ListBox.Styles>
                   <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="local:TextListEntry">
-                      <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,6">
-                        <ui:EditorIcon Data="{StaticResource IconLayers}" />
-                        <TextBlock Text="{CompiledBinding Label}" />
-                      </StackPanel>
+                      <Grid ColumnDefinitions="Auto,*" Margin="0,6" ToolTip.Tip="{CompiledBinding FullText}">
+                        <ui:EditorIcon Data="{StaticResource IconLayers}" Margin="0,0,10,0" />
+                        <TextBlock Grid.Column="1" Text="{CompiledBinding Label}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center" />
+                      </Grid>
                     </DataTemplate>
                   </ListBox.ItemTemplate>
                 </ListBox>
                 <TextBlock Grid.Row="1" Name="EmptyLayers" Text="ยังไม่มีกรอบต้นฉบับหรือข้อความ" Classes="meta" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
-                <TextBlock Grid.Row="2" Text="เลือกชั้น แล้วเปิดคุณสมบัติเพื่อแก้ไข" Classes="meta" TextWrapping="Wrap" Margin="6,10" />
+                <StackPanel Grid.Row="2" Spacing="6" Margin="6,10">
+                  <StackPanel Orientation="Horizontal" Spacing="4" AutomationProperties.Name="จัดชั้นข้อความ / Arrange lettering layers">
+                    <Button Name="BringToFrontButton" Classes="icon" Click="ArrangeTextClicked" IsEnabled="False" ToolTip.Tip="ข้อความไปหน้าสุด / Bring to front · Alt+Shift+↑ ในรายการชั้น" AutomationProperties.Name="ข้อความไปหน้าสุด / Bring to front">
+                      <ui:EditorIcon Data="{StaticResource IconChevronsUp}" />
+                    </Button>
+                    <Button Name="BringForwardButton" Classes="icon" Click="ArrangeTextClicked" IsEnabled="False" ToolTip.Tip="ข้อความขึ้นหนึ่งชั้น / Bring forward · Alt+↑ ในรายการชั้น" AutomationProperties.Name="ข้อความขึ้นหนึ่งชั้น / Bring forward">
+                      <ui:EditorIcon Data="{StaticResource IconArrowUp}" />
+                    </Button>
+                    <Button Name="SendBackwardButton" Classes="icon" Click="ArrangeTextClicked" IsEnabled="False" ToolTip.Tip="ข้อความลงหนึ่งชั้น / Send backward · Alt+↓ ในรายการชั้น" AutomationProperties.Name="ข้อความลงหนึ่งชั้น / Send backward">
+                      <ui:EditorIcon Data="{StaticResource IconArrowDown}" />
+                    </Button>
+                    <Button Name="SendToBackButton" Classes="icon" Click="ArrangeTextClicked" IsEnabled="False" ToolTip.Tip="ข้อความไปหลังสุด / Send to back · Alt+Shift+↓ ในรายการชั้น" AutomationProperties.Name="ข้อความไปหลังสุด / Send to back">
+                      <ui:EditorIcon Data="{StaticResource IconChevronsDown}" />
+                    </Button>
+                  </StackPanel>
+                  <TextBlock Text="เฉพาะข้อความ: แถวบนอยู่ด้านหน้า · กรอบต้นฉบับคงลำดับเดิม" Classes="meta" TextWrapping="Wrap" />
+                  <TextBlock Text="เลือกชั้น แล้วเปิดคุณสมบัติเพื่อแก้ไข" Classes="meta" TextWrapping="Wrap" />
+                </StackPanel>
+              </Grid>
+              <Grid Name="SearchPane" IsVisible="False" RowDefinitions="Auto,Auto,*,Auto" Margin="0,0,8,0">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="ค้นหาและแทนที่" Classes="section" Margin="6,4,0,4" />
+                  <TextBox Name="SearchQuery" PlaceholderText="ค้นหาทั้งโปรเจกต์ / Find in project" MaxLength="2000" TextChanged="SearchOptionsChanged" AutomationProperties.Name="คำค้นหา / Find text" />
+                  <ComboBox Name="SearchFieldInput" SelectedIndex="1" HorizontalAlignment="Stretch" SelectionChanged="SearchOptionsChanged" AutomationProperties.Name="ค้นใน / Search field">
+                    <ComboBoxItem Content="ต้นฉบับ / Source" />
+                    <ComboBoxItem Content="ข้อความบนหน้า / Lettering" />
+                  </ComboBox>
+                  <CheckBox Name="SearchMatchCase" Content="ตรงตัวพิมพ์เล็ก–ใหญ่ / Match case" IsCheckedChanged="SearchOptionsChanged" />
+                  <TextBox Name="SearchReplacement" PlaceholderText="แทนที่ด้วย / Replace with" MaxLength="2000" TextChanged="SearchReplacementChanged" AutomationProperties.Name="ข้อความแทนที่ / Replacement text" />
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Button Name="ReplaceOneButton" Classes="icon" Click="ReplaceOneClicked" IsEnabled="False" ToolTip.Tip="แทนที่ทุกจุดในกรอบที่เลือก / Replace in selected frame · Undo หนึ่งครั้ง" AutomationProperties.Name="แทนที่ในกรอบที่เลือก / Replace selected frame">
+                      <ui:EditorIcon Data="{StaticResource IconArrowRight}" />
+                    </Button>
+                    <Button Name="ReplaceAllButton" Classes="icon" Click="ReplaceAllClicked" IsEnabled="False" ToolTip.Tip="แทนที่ทั้งหมดในโปรเจกต์ / Replace all in project · รวมผลที่ไม่แสดง · Undo ทั้งชุด" AutomationProperties.Name="แทนที่ทั้งหมด / Replace all in project">
+                      <ui:EditorIcon Data="{StaticResource IconLayers}" />
+                    </Button>
+                    <Button Name="SearchPreviousButton" Classes="icon" Click="SearchPreviousClicked" IsEnabled="False" ToolTip.Tip="ผลก่อนหน้า / Previous result · Shift+F3" AutomationProperties.Name="ผลก่อนหน้า / Previous search result">
+                      <ui:EditorIcon Data="{StaticResource IconArrowUp}" />
+                    </Button>
+                    <Button Name="SearchNextButton" Classes="icon" Click="SearchNextClicked" IsEnabled="False" ToolTip.Tip="ผลถัดไป / Next result · F3" AutomationProperties.Name="ผลถัดไป / Next search result">
+                      <ui:EditorIcon Data="{StaticResource IconArrowDown}" />
+                    </Button>
+                  </StackPanel>
+                </StackPanel>
+                <TextBlock Grid.Row="1" Name="SearchStatus" Text="ใส่คำค้นหา · ข้อความธรรมดา ไม่ใช้ regex" Classes="meta" TextWrapping="Wrap" Margin="6,8" />
+                <ListBox Grid.Row="2" Name="SearchResultsList" Background="Transparent" SelectionChanged="SearchResultSelected" AutomationProperties.Name="ผลค้นหาทั้งโปรเจกต์ / Project search results">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="editing:TextMatch">
+                      <StackPanel Spacing="4" Margin="2,5">
+                        <TextBlock Text="{CompiledBinding Label}" Classes="meta" TextWrapping="Wrap" />
+                        <TextBlock Text="{CompiledBinding Preview}" TextWrapping="Wrap" MaxHeight="60" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock Grid.Row="3" Text="เลือกผลเพื่อไปยังกรอบ · เปิดคุณสมบัติเพื่อแก้ไข · Ctrl+Z ย้อนการแทนที่" Classes="meta" TextWrapping="Wrap" Margin="6,8" />
               </Grid>
               <Border Grid.Column="1" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1,0,0,0" Padding="3,0,0,0">
                 <StackPanel Name="InspectorTabs" Spacing="6" AutomationProperties.Name="Inspector panels">
@@ -446,7 +504,7 @@
                   <Button Name="LayersTab" Classes="icon" ToolTip.Tip="ต้นฉบับและชั้นข้อความ / Source regions and text layers" AutomationProperties.Name="ต้นฉบับและชั้นข้อความ / Source regions and text layers" Click="LayersClicked">
                     <ui:EditorIcon Data="{StaticResource IconLayers}" />
                   </Button>
-                  <Button Name="SearchTab" Classes="icon" ToolTip.Tip="ค้นหาและแทนที่ / Find and replace · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="ค้นหาและแทนที่ / Find and replace · ยังไม่พร้อมใช้งาน" IsEnabled="False">
+                  <Button Name="SearchTab" Classes="icon" ToolTip.Tip="ค้นหาและแทนที่ / Find and replace · Ctrl+F" AutomationProperties.Name="ค้นหาและแทนที่ / Find and replace" Click="SearchClicked">
                     <ui:EditorIcon Data="{StaticResource IconSearch}" />
                   </Button>
                   <Button Name="ReviewTab" Classes="icon" ToolTip.Tip="ตรวจทาน OCR / OCR review · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="ตรวจทาน OCR / OCR review · ยังไม่พร้อมใช้งาน" IsEnabled="False">

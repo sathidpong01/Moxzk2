@@ -1,3 +1,5 @@
+using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Imaging;
@@ -6,6 +8,38 @@ namespace Moxzk.Desktop;
 
 public sealed partial class MainWindow
 {
+    private void RefreshLayerCommands()
+    {
+        var index = Document.SelectedText is { } text && Document.SelectedPage is { } page ? page.Texts.IndexOf(text) : -1;
+        var ready = CanManagePages && !Canvas.IsEditingSelection && Document.SelectedRegion is null && index >= 0;
+        BringForwardButton.IsEnabled = BringToFrontButton.IsEnabled = ready && index < Document.SelectedPage!.Texts.Length - 1;
+        SendBackwardButton.IsEnabled = SendToBackButton.IsEnabled = ready && index > 0;
+    }
+
+    private void ArrangeTextClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { IsEnabled: true } button || !CanManagePages || Canvas.IsEditingSelection ||
+            Document.SelectedRegion is not null || Document.SelectedText is not { } text || Document.SelectedPage is not { } page) return;
+        CommitPendingEdits();
+        var index = page.Texts.IndexOf(text);
+        var next = button == BringToFrontButton ? page.Texts.Length - 1 : button == SendToBackButton ? 0
+            : index + (button == BringForwardButton ? 1 : -1);
+        Document.MoveText(text.Id, next);
+        ObjectPicker.ScrollIntoView(ObjectPicker.SelectedItem!);
+        ObjectPicker.Focus();
+        StatusText.Text = "จัดชั้นข้อความแล้ว · แถวข้อความด้านบนอยู่ด้านหน้า · Ctrl+Z เพื่อเลิกทำ";
+    }
+
+    private void LayerListKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key is not (Key.Up or Key.Down) ||
+            e.KeyModifiers != KeyModifiers.Alt && e.KeyModifiers != (KeyModifiers.Alt | KeyModifiers.Shift)) return;
+        var end = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        var button = e.Key == Key.Up ? (end ? BringToFrontButton : BringForwardButton) : (end ? SendToBackButton : SendBackwardButton);
+        ArrangeTextClicked(button, e);
+        e.Handled = true;
+    }
+
     private bool ApplyTranslation(TranslationTarget target, string translation, out bool overflows)
     {
         overflows = false;

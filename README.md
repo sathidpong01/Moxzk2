@@ -103,12 +103,21 @@ See [queue design](docs/BATCH_TRANSLATION.md) and [verification](docs/verificati
 
 See [lettering fitting verification](docs/verification/lettering-fit.md). Matching fonts are still needed on other machines; fitting does not guarantee aesthetic balloon layout or readability at every zoom.
 
+## Find and replace across the project
+
+1. Click the right inspector's magnifier or **Ctrl+F**. Enter literal text, choose **Source** or **Lettering**, and optionally enable Match case. Search is local, with no API key or cloud request. Accepted source on a linked region is counted once; standalone source is included.
+2. Select a result to switch to its original page/frame and center it in the canvas. **F3 / Shift+F3** move forward/back through displayed results. Page/frame numbers follow current order, while stable identities keep duplicate filenames and page moves safe. Open Properties to edit the selected frame normally.
+3. Enter replacement text. The right-arrow icon replaces **all occurrences in the selected frame**; the layers icon replaces **all project matches** in the chosen Source/Lettering field. An empty replacement deletes matches. Each command is one Undo/Redo step, including Replace all. Geometry, typography, artwork, Clean patches, source/lettering links and page order remain intact. Replacement does not retranslate or auto-fit text; existing overflow checks still apply.
+4. Results refresh after document edits and reordering. The summary counts all occurrences/frames; at most the first **500 matching frames** are listed. **Replace all includes undisplayed matches.** Preparation rejects conflicting edits instead of overwriting them. New/Open clears temporary queries/results; accepted changes save/export normally. Search/replacement inputs have local text Undo and never enter the project.
+
+Matching uses literal ordinal text, optionally case-sensitive; no regex or whole-word matching. Inputs allow up to 2,000 characters. Oversized replacements are rejected as a whole; existing project save-size limits remain. See [scope](docs/TEXT_SEARCH.md) and [verification](docs/verification/text-search.md).
+
 ## Projects and export
 
 - **Ctrl+N** creates an empty project. **Ctrl+Shift+O** opens `.moxzk`; the folder icon does the same.
 - **Ctrl+S** saves; **Ctrl+Shift+S** saves a separate copy. The first save asks for a location. Saves are manual; there is no autosave yet.
 - Each `.moxzk` is a ZIP containing a versioned JSON manifest and embedded original image bytes. Text identities, source/page text, positions, frame sizes, typography and page order survive reopening. Source image files are not needed after saving the project.
-- Saves now use format **version 3**, including independent source regions, lettering links and accepted Clean patches. Existing version 1 and 2 projects open with their content intact and no inferred patches. Their next save writes version 3; earlier builds supporting only version 1/2 cannot reopen it. Use Save As to retain an older-format copy when needed.
+- Saves use format **version 3**, retaining source regions, links and Clean patches. Existing versions 1/2 and files from the numbered version-4 prototype open with their actual content intact; obsolete display numbering is ignored. Their next save writes version 3; earlier builds supporting only versions 1/2 cannot reopen it. Use Save As to retain an older-format copy when needed.
 - Opening validates the whole project and image dimensions before replacing current work. Unsaved changes require Save, Discard or Cancel. Cancelling or failing a save keeps the current project open. New edits made during a save remain marked unsaved.
 - The export icon opens **Current page · PNG** or **All pages · ZIP**. Output uses source pixel dimensions and the canvas text layout, without selection handles or editor controls. ZIP filenames are numbered in page order, including duplicate source filenames.
 - Exporting does not save the editable project or clear its unsaved marker. A small footer cancel control stops active file operations; failed/cancelled writes retain the previous destination.
@@ -126,12 +135,14 @@ See [project format and limits](docs/PROJECT_FORMAT.md) and [save/open/export ve
 - Select/move: **V**, then click/drag a text frame. Double-click or **Enter** edits its text. **Delete** removes the selected object when the canvas has focus.
 - Resize: drag the bottom-right corner, or open the geometry icon beside the selected object's name. The Layers tab selects overlapping text; the Properties tab returns to editing.
 - Formatting: font and size share one row. Color, alignment, bold and line-spacing controls use icons; color, line spacing and geometry open live popovers. Closing or Escape retains edits; Undo reverses them. Inspector and floating-toolbar active states stay synchronized.
+- Arrange lettering: open **Layers**, select a lettering row and use the single up/down arrows to move one layer, or double chevrons to go to the front/back. Lettering rows display **frontmost first**, below the source-region rows. Gold source regions retain their order and do not enable these commands. Each move is one Undo/Redo edit and preserves text, style, geometry, links, artwork and Clean patches. While the Layers list has focus, **Alt+↑/↓** moves one layer and **Alt+Shift+↑/↓** moves to the front/back; these are separate from page-list shortcuts and do not act while typing or using the canvas. Overlap selection, save/open and PNG/ZIP use the same layer order. See [scope](docs/LETTERING_LAYERS.md) and [verification](docs/verification/lettering-layers.md).
 - Zoom/pan: **Ctrl+wheel**, **Space+drag**, middle drag, the hand tool (**H**), or the zoom bar. **V** returns to selection. **Ctrl+0** fits the page. A regular wheel scrolls the canvas.
+- Layers show the **actual text content**, with accepted source prefixed **ต้นฉบับ ·**. Long captions stay on one line with **…**; hover to see the complete text. Blank lettering/source has an explicit fallback. Captions update when content changes, and the actual row follows its text during arrangement, retaining selection. The selected-object caption in Properties also uses text content. These are previews, with no separate names or numbering stored in the project.
 - History: **Ctrl+Z**, **Ctrl+Shift+Z** or **Ctrl+Y**. Typing and dragging are grouped edits. Undo reveals the originating page. Space and Delete keep normal text-editing behavior inside the inspector.
 - A red frame and an inspector message indicate text exceeding its frame height. Outlines/italic/underline remain later work; export currently matches the implemented typography.
 - **F1** or the question-mark icon opens shortcut help. Toolbar commands use icons with bilingual tooltips and accessible names. Disabled tools explicitly say they are unavailable. Model/output language reflect the translation preferences; input language is automatic.
 
-The workspace UI pass follows the original Python toolbar/inspector/nav code. Translation settings and selected-region OCR review are implemented; broader application settings, Search and Story context screens remain open work. See the [UI coverage, closeout fixes and commit boundary](docs/verification/ui-workspace-polish.md) for the preceding UI checkpoint.
+The workspace UI pass follows the original Python toolbar/inspector/nav code. Translation settings, selected-region OCR review and project Search are implemented; broader application settings and Story context screens remain open work. See the [UI coverage, closeout fixes and commit boundary](docs/verification/ui-workspace-polish.md) for the preceding UI checkpoint.
 
 ## Run
 

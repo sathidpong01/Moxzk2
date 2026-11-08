@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -13,13 +14,13 @@ using Moxzk.Desktop.Translation;
 namespace Moxzk.Desktop;
 
 public sealed record PageListEntry(Guid Id, string Name, string Dimensions, Bitmap Thumbnail, string Position);
-public sealed record TextListEntry(Guid Id, string Label, bool IsRegion = false);
+public sealed record TextListEntry(Guid Id, string Label, bool IsRegion = false, string FullText = "");
 
 public sealed partial class MainWindow : Window
 {
     private readonly Dictionary<Guid, ImportedPage> _images = new();
     private Guid[] _listedPages = [];
-    private Guid[] _listedTexts = [];
+    private TextListEntry[] _listedTexts = [];
     private bool _refreshing;
     private bool _closed;
     private bool _allowClose;
@@ -42,6 +43,8 @@ public sealed partial class MainWindow : Window
         Canvas.EditGestureEnded += RefreshOcrBatchState;
         Canvas.EditGestureEnded += RefreshDetectionState;
         Canvas.EditGestureEnded += RefreshCleanBatchState;
+        Canvas.EditGestureEnded += RefreshSearchActions;
+        Canvas.EditGestureEnded += RefreshLayerCommands;
         DetectionImage.CandidateClicked += index =>
         {
             if (_detectionChoices is not { } choices || index < 0 || index >= choices.Count) return;
@@ -51,6 +54,7 @@ public sealed partial class MainWindow : Window
         CleanMask.MaskChanged += CleanMaskChanged;
         AddHandler(KeyDownEvent, HandleShortcut, RoutingStrategies.Tunnel);
         PageList.AddHandler(KeyDownEvent, PageListKeyDown, RoutingStrategies.Tunnel);
+        ObjectPicker.AddHandler(KeyDownEvent, LayerListKeyDown, RoutingStrategies.Tunnel);
         InitializePageDrop();
         foreach (var button in new[] { ColorButton, SpacingButton, GeometryButton, HelpButton })
             ((Control)((Flyout)button.Flyout!).Content!).AddHandler(KeyDownEvent, (sender, e) =>
@@ -71,6 +75,7 @@ public sealed partial class MainWindow : Window
         Closed += (_, _) =>
         {
             _closed = true;
+            _searchCancellation?.Cancel();
             ClearPageDrop();
             CancelTranslation();
             CancelOcr();
@@ -81,6 +86,7 @@ public sealed partial class MainWindow : Window
             Canvas.ClearLayouts();
             foreach (var image in _images.Values) image.Dispose();
         };
+        _searchReady = true;
         RefreshDocument();
     }
 
@@ -180,17 +186,16 @@ public sealed partial class MainWindow : Window
             TextTool.IsEnabled = SelectTool.IsEnabled = HandTool.IsEnabled = SourceRegionTool.IsEnabled = Document.SelectedPage is not null;
             var text = Document.SelectedText;
             var region = Document.SelectedRegion;
-            var entries = (Document.SelectedPage?.Regions.Select((r, i) => new TextListEntry(r.Id, $"ต้นฉบับ {i + 1}", true)) ?? [])
-                .Concat(Document.SelectedPage?.Texts.Select((t, i) => new TextListEntry(t.Id, $"ข้อความ {i + 1}")) ?? []).ToArray();
-            var textIds = entries.Select(e => e.Id).ToArray();
-            if (!_listedTexts.SequenceEqual(textIds))
+            var entries = (Document.SelectedPage?.Regions.Select(r => new TextListEntry(r.Id, $"ต้นฉบับ · {LayerCaption(r.Source, "ว่าง")}", true, r.Source)) ?? [])
+                .Concat(Document.SelectedPage?.Texts.Select(t => new TextListEntry(t.Id, LayerCaption(t.Text, "ข้อความว่าง"), FullText: t.Text)).Reverse() ?? []).ToArray();
+            if (!_listedTexts.SequenceEqual(entries))
             {
-                _listedTexts = textIds;
+                _listedTexts = entries;
                 ObjectPicker.ItemsSource = entries;
             }
             ObjectPicker.SelectedItem = ObjectPicker.Items.OfType<TextListEntry>().FirstOrDefault(item => item.Id == (Document.SelectedRegionId ?? Document.SelectedTextId));
-            ObjectPicker.IsEnabled = textIds.Length > 0;
-            EmptyLayers.IsVisible = textIds.Length == 0;
+            ObjectPicker.IsEnabled = entries.Length > 0;
+            EmptyLayers.IsVisible = entries.Length == 0;
             TypographyControls.IsEnabled = TranslationText.IsEnabled = text is not null;
             FitTextButton.IsEnabled = text is not null;
             GeometryButton.IsEnabled = DeleteButton.IsEnabled = SourceText.IsEnabled = text is not null || region is not null;
@@ -223,8 +228,8 @@ public sealed partial class MainWindow : Window
             {
                 var (x, y, width, height) = region is not null ? (region.X, region.Y, region.Width, region.Height)
                     : (text!.X, text.Y, text.Width, text.Height);
-                SelectedObjectName.Text = region is not null ? $"ต้นฉบับ {Document.SelectedPage!.Regions.IndexOf(region) + 1}"
-                    : $"ข้อความ {Document.SelectedPage!.Texts.IndexOf(text!) + 1}";
+                SelectedObjectName.Text = region is not null ? $"ต้นฉบับ · {LayerCaption(region.Source, "ว่าง")}" : LayerCaption(text!.Text, "ข้อความว่าง");
+                ToolTip.SetTip(SelectedObjectName, region?.Source ?? text!.Text);
                 PositionX.Maximum = (decimal)(Document.SelectedPage!.PixelWidth - width);
                 PositionY.Maximum = (decimal)(Document.SelectedPage.PixelHeight - height);
                 BoxWidth.Maximum = (decimal)(Document.SelectedPage.PixelWidth - x);
@@ -241,6 +246,7 @@ public sealed partial class MainWindow : Window
             else
             {
                 SelectedObjectName.Text = "ยังไม่ได้เลือกข้อความ";
+                ToolTip.SetTip(SelectedObjectName, null);
                 SelectionHint.Text = "เลือกข้อความบนหน้าเพื่อแก้ไข";
                 ColorButton.Flyout?.Hide();
                 SpacingButton.Flyout?.Hide();
@@ -250,6 +256,17 @@ public sealed partial class MainWindow : Window
             RefreshFileState();
         }
         finally { _refreshing = false; }
+        RefreshSearchDocument();
+    }
+
+    private static string LayerCaption(string content, string empty)
+    {
+        content = content.Trim();
+        if (content.Length == 0) return empty;
+        var elements = StringInfo.GetTextElementEnumerator(content);
+        var end = 0;
+        for (var count = 0; count < 80 && elements.MoveNext(); count++) end = elements.ElementIndex + elements.GetTextElement().Length;
+        return content[..end].ReplaceLineEndings(" ").Replace('\t', ' ') + (end < content.Length ? "…" : "");
     }
 
     private void PageSelectionChanged(object? sender, SelectionChangedEventArgs e)
@@ -387,6 +404,7 @@ public sealed partial class MainWindow : Window
     private void PropertiesClicked(object? sender, RoutedEventArgs e) => ShowProperties();
     private void LayersClicked(object? sender, RoutedEventArgs e)
     {
+        SearchPane.IsVisible = false; SearchTab.Classes.Set("active", false);
         PropertiesPane.IsVisible = false;
         LayersPane.IsVisible = true;
         PropertiesTab.Classes.Set("active", false);
@@ -394,6 +412,7 @@ public sealed partial class MainWindow : Window
     }
     private void ShowProperties()
     {
+        SearchPane.IsVisible = false; SearchTab.Classes.Set("active", false);
         PropertiesPane.IsVisible = true;
         LayersPane.IsVisible = false;
         PropertiesTab.Classes.Set("active", true);
@@ -434,7 +453,12 @@ public sealed partial class MainWindow : Window
             if (e.Key == Key.Escape) { KeepEditingClicked(null, e); e.Handled = true; }
             return;
         }
-        if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.O && ImportButton.IsEnabled) ImportClicked(null, e);
+        if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.F && WorkspaceSurface.IsEffectivelyEnabled) SearchClicked(null, e);
+        else if (e.Key == Key.F3 && SearchPane.IsVisible && (e.KeyModifiers == KeyModifiers.None || e.KeyModifiers == KeyModifiers.Shift))
+            MoveSearchResult(e.KeyModifiers == KeyModifiers.Shift ? -1 : 1);
+        else if (FocusManager?.GetFocusedElement() is TextBox box && (box == SearchQuery || box == SearchReplacement) &&
+                 (e.Key == Key.Z || e.Key == Key.Y) && e.KeyModifiers.HasFlag(KeyModifiers.Control)) return;
+        else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.O && ImportButton.IsEnabled) ImportClicked(null, e);
         else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.N && NewProjectButton.IsEnabled) NewProjectClicked(null, e);
         else if (e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift) && e.Key == Key.O && OpenProjectButton.IsEnabled) OpenProjectClicked(null, e);
         else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.S && SaveButton.IsEnabled) SaveProjectClicked(null, e);

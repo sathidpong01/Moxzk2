@@ -68,6 +68,7 @@ public sealed partial class MainWindow
 
     private void ReplaceProject(ImmutableArray<PageDocument> pages, IReadOnlyList<ImportedPage> images, string? path)
     {
+        ResetSearch();
         CancelTranslation();
         CancelOcr();
         CancelClean();
@@ -264,5 +265,7 @@ public sealed partial class MainWindow
         ToolTip.SetTip(DocumentIdentity, _projectPath ?? name);
         Title = $"Moxzk — {name}{(Document.IsDirty ? " *" : "")}";
         RefreshTranslationState();
+        RefreshSearchActions();
+        RefreshLayerCommands();
     }
 }

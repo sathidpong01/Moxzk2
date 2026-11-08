@@ -70,11 +70,17 @@ Search within the Project → select a result and reveal its Text object → rep
 
 Search results refer to stable object/page identities. Deleted or changed results must be refreshed rather than redirected to a different object.
 
+After acceptance and commit of the multi-region Clean queue, the next bounded checkpoint implements project-wide literal search/replacement in the existing magnifier tab. Ctrl+F opens Source/Lettering search; results show frame/occurrence counts and reveal stable targets, with F3/Shift+F3 navigation. Source uses accepted region text once plus standalone text source. Replace one changes every occurrence in the selected frame; Replace all includes every project match, including rows beyond the 500-frame display bound. Preparation runs off-thread and requires an unchanged document snapshot before atomic application as one Undo edit. Artwork, patches, geometry, typography, links and order stay intact; search refreshes on edits and clears on project replacement. There is no automatic translation or layout change. Layer arrangement is not part of this checkpoint. See `TEXT_SEARCH.md` and `verification/text-search.md` for bounds and evidence.
+
+The arrangement portion of section 8 is now implemented as the next checkpoint after owner acceptance of Search. In Layers, select lettering and use one-step forward/backward or frontmost/backmost icons; the focused list also accepts Alt+Up/Down and Alt+Shift+Up/Down. Source regions retain their order and have no stacking commands. Lettering rows show frontmost first while document storage, rendering, hit testing, project persistence and export continue sharing the existing back-to-front text array. Each command is one Undo edit, retaining all text fields, source links, patches and other pages. Captured processing targets remain on their original objects. See `LETTERING_LAYERS.md` and `verification/lettering-layers.md`.
+
+Per the owner's clarification, layer captions now show actual lettering/accepted source rather than generated names or numbers. Long text uses a one-line ellipsis and full-text tooltip; edits refresh the caption immediately. The selected-object caption follows the same rule. Moving a row retains its object identity and actual wording; no separate layer-name metadata is stored.
+
 ## 9. Save, export and close
 
 Commit pending typing → capture a consistent Project revision → save an editable project in the new format, or export rendered pages. Export current page or an ordered ZIP; editable project saving is a separate action.
 
-The new format writes `.moxzk` version 3, using JSON, original image bytes and accepted patch PNGs in ZIP, and reads existing versions 1/2 without losing content. Project round trips preserve independent source regions/lettering links, text, styles, positions, page order, original artwork and patches. Save failure/cancellation remains recoverable; completing an older snapshot does not clear newer edits' dirty state. See `PROJECT_FORMAT.md` for the one-way save-version change.
+The new format writes `.moxzk` version 3, using JSON, original image bytes and accepted patch PNGs in ZIP, and reads existing versions 1/2 plus the numbered prototype's version 4 without losing actual content. Project round trips preserve independent source regions/lettering links, text, styles, positions, page/layer order, original artwork and patches; layer captions derive from text and need no separate metadata. Save failure/cancellation remains recoverable; completing an older snapshot does not clear newer edits' dirty state. See `PROJECT_FORMAT.md` for compatibility details.
 
 On close or Project replacement: Save succeeds with no newer edits → continue; Discard → continue; Cancel or failed Save → keep the current Project open. No legacy reader, converter, `.mxpr` adapter or old-project fixture suite is needed.
 
@@ -95,7 +101,7 @@ Implemented on 4 November 2026, with focused checks driving the actual window th
 
 The owner requested a complete workspace UI pass before persistence. That pass now covers icon commands, dense inspector layout, shared format states, live popover keyboard behavior, layer navigation, empty/error/close states and compact rendering; see `verification/ui-workspace-polish.md`.
 
-The initial commit checkpoint was the workspace and local manual-editing prototype. Translation settings and selected-region OCR review have since been connected. Detailed application Settings/Search/Story screens and repair dialogs remain open UI work; their disabled entry points are not completed screens. This checkpoint does not close the entire application's UI scope.
+The initial commit checkpoint was the workspace and local manual-editing prototype. Translation settings, selected-region OCR review and project Search have since been connected. Detailed application Settings/Story screens and repair dialogs remain open UI work; their disabled entry points are not completed screens. This checkpoint does not close the entire application's UI scope.
 
 Implemented on 5 November 2026: new/open/save/save-as `.moxzk`, dirty-content tracking, Save/Discard/Cancel for replacement/close, and source-size PNG/ordered ZIP export. See `verification/projects-and-export.md`. Next: manual processing and its detailed configuration/review UI, then multi-page orchestration. This sequence does not require recreating all historical features.
 

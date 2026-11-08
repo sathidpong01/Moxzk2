@@ -36,6 +36,16 @@ if (args is ["--clean-batch", var cleanArtifacts])
     CleanBatchChecks.Run(Path.GetFullPath(cleanArtifacts));
     return;
 }
+if (args is ["--search", var searchArtifacts])
+{
+    SearchChecks.Run(Path.GetFullPath(searchArtifacts));
+    return;
+}
+if (args is ["--layers", var layerArtifacts])
+{
+    LayerChecks.Run(Path.GetFullPath(layerArtifacts));
+    return;
+}
 
 static void Check(bool condition, string message)
 {
@@ -74,6 +84,8 @@ CleanChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0
 CleanMaskChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 CleanBatchChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 PageManagementChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
+SearchChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
+LayerChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 try
 {
     using var broken = new MemoryStream([1, 2, 3, 4]);
@@ -236,7 +248,8 @@ window.FindControl<NumericUpDown>("BoxHeight")!.Value = 160;
 document.EndEdit();
 Check(document.SelectedText is { X: 25, Y: 35, Width: 220, Height: 160 }, "Keyboard geometry controls failed.");
 document.AddText(300, 500);
-window.FindControl<ListBox>("ObjectPicker")!.SelectedIndex = 0;
+window.FindControl<ListBox>("ObjectPicker")!.SelectedItem = window.FindControl<ListBox>("ObjectPicker")!.Items
+    .OfType<TextListEntry>().Single(item => item.Id == keyboardText);
 Check(document.SelectedTextId == keyboardText, "Accessible object picker did not select the requested object.");
 pageList.SelectedIndex = 0;
 document.SelectText(textId);
@@ -354,7 +367,7 @@ foreach (var glyph in window.GetVisualDescendants().OfType<EditorIcon>())
 }
 Check(window.FindControl<Button>("DetectButton")!.IsEffectivelyEnabled, "Current-page detection must be available with artwork and no modal work.");
 foreach (var name in new[] { "OcrButton", "SegmentButton", "CleanButton", "RenderButton",
-    "BrushTool", "EraserTool", "RepairTool", "SearchTab", "ReviewTab", "StoryTab", "OutlineButton", "ItalicButton", "UnderlineButton" })
+    "BrushTool", "EraserTool", "RepairTool", "ReviewTab", "StoryTab", "OutlineButton", "ItalicButton", "UnderlineButton" })
     Check(!window.FindControl<Button>(name)!.IsEffectivelyEnabled, $"Unimplemented command is enabled: {name}");
 Settle();
 var errorRevision = document.Revision;

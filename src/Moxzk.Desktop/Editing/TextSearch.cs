@@ -1,0 +1,114 @@
+using System.Collections.Immutable;
+
+namespace Moxzk.Desktop.Editing;
+
+public enum SearchField { Source, Lettering }
+public sealed record TextMatch(Guid PageId, Guid ObjectId, bool IsRegion, string Label, string Preview, int Occurrences);
+public sealed record TextSearchResults(ImmutableArray<TextMatch> Matches, int Frames, long Occurrences);
+public sealed record TextReplacement(ProjectSnapshot Before, ImmutableArray<PageDocument> Pages, int Frames, long Occurrences);
+
+public static class TextSearch
+{
+    public const int DisplayLimit = 500;
+
+    public static TextSearchResults Find(ProjectSnapshot snapshot, string query, SearchField field, bool matchCase, CancellationToken token = default)
+    {
+        var matches = ImmutableArray.CreateBuilder<TextMatch>();
+        var frames = 0; long occurrences = 0;
+        if (query.Length == 0) return new([], 0, 0);
+        for (var p = 0; p < snapshot.Pages.Length; p++)
+        {
+            var page = snapshot.Pages[p];
+            foreach (var (id, region, ordinal, value) in Fields(page, field))
+            {
+                token.ThrowIfCancellationRequested();
+                var count = Count(value, query, matchCase, token);
+                if (count == 0) continue;
+                frames++; occurrences += count;
+                if (matches.Count >= DisplayLimit) continue;
+                var offset = value.IndexOf(query, Comparison(matchCase));
+                var start = Math.Max(0, offset - 30);
+                var preview = value.Substring(start, Math.Min(160, value.Length - start)).Replace('\n', ' ').Replace('\r', ' ');
+                matches.Add(new(page.Id, id, region,
+                    $"หน้า {p + 1} · {page.Name} · {(region ? "ต้นฉบับ" : "ข้อความ")} {ordinal} · {count} จุด", preview, count));
+            }
+        }
+        return new(matches.ToImmutable(), frames, occurrences);
+    }
+
+    public static TextReplacement PrepareReplacement(ProjectSnapshot snapshot, string query, string replacement,
+        SearchField field, bool matchCase, TextMatch? only = null, CancellationToken token = default)
+    {
+        if (query.Length == 0) return new(snapshot, snapshot.Pages, 0, 0);
+        var pages = snapshot.Pages.ToBuilder();
+        var frames = 0; long occurrences = 0, changedCharacters = 0;
+        for (var p = 0; p < pages.Count; p++)
+        {
+            var page = pages[p];
+            if (only is not null && only.PageId != page.Id) continue;
+            var texts = page.Texts; var regions = page.Regions;
+            foreach (var (id, region, _, value) in Fields(page, field))
+            {
+                token.ThrowIfCancellationRequested();
+                if (only is not null && (only.ObjectId != id || only.IsRegion != region)) continue;
+                var count = Count(value, query, matchCase, token);
+                if (count == 0) continue;
+                var length = value.Length + (long)count * (replacement.Length - query.Length);
+                if (length > 1_000_000 || (changedCharacters += length) > 16_000_000)
+                    throw new InvalidOperationException("ผลแทนที่ใหญ่เกินขีดจำกัด · ลดข้อความแทนที่หรือแทนที่ทีละกรอบ");
+                var next = value.Replace(query, replacement, Comparison(matchCase));
+                if (next == value) continue;
+                if (region)
+                {
+                    var item = regions.First(r => r.Id == id);
+                    regions = regions.Replace(item, item with { Source = next });
+                }
+                else
+                {
+                    var item = texts.First(t => t.Id == id);
+                    texts = texts.Replace(item, field == SearchField.Source ? item with { Source = next } : item with { Text = next });
+                }
+                frames++; occurrences += count;
+            }
+            if (texts != page.Texts || regions != page.Regions) pages[p] = page with { Texts = texts, Regions = regions };
+        }
+        return new(snapshot, frames == 0 ? snapshot.Pages : pages.ToImmutable(), frames, occurrences);
+    }
+
+    private static StringComparison Comparison(bool matchCase) => matchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+    private static int Count(string value, string query, bool matchCase, CancellationToken token)
+    {
+        var count = 0; var offset = 0;
+        while ((offset = value.IndexOf(query, offset, Comparison(matchCase))) >= 0)
+        { token.ThrowIfCancellationRequested(); count++; offset += query.Length; }
+        return count;
+    }
+
+    private static IEnumerable<(Guid Id, bool Region, int Ordinal, string Value)> Fields(PageDocument page, SearchField field)
+    {
+        var linked = new HashSet<Guid>();
+        if (field == SearchField.Source)
+            for (var i = 0; i < page.Regions.Length; i++)
+            {
+                var region = page.Regions[i];
+                if (region.TextId is { } id) linked.Add(id);
+                yield return (region.Id, true, i + 1, region.Source);
+            }
+        for (var i = 0; i < page.Texts.Length; i++)
+        {
+            var text = page.Texts[i];
+            if (!linked.Contains(text.Id)) yield return (text.Id, false, i + 1, field == SearchField.Source ? text.Source : text.Text);
+        }
+    }
+}
+
+public sealed partial class EditorDocument
+{
+    public bool TryApplyTextReplacement(TextReplacement replacement)
+    {
+        if (replacement.Before.DocumentId != DocumentId || replacement.Before.Pages != Pages || replacement.Frames == 0) return false;
+        EndEdit();
+        Apply(replacement.Pages);
+        return true;
+    }
+}

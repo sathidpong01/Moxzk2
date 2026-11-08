@@ -110,6 +110,14 @@ public sealed class PageCanvas : Control
     public Point ScreenToPage(Point point) => new((point.X - _offset.X) / Scale, (point.Y - _offset.Y) / Scale);
     public Point PageToScreen(Point point) => new(point.X * Scale + _offset.X, point.Y * Scale + _offset.Y);
 
+    public void Reveal(Rect bounds)
+    {
+        EndInteraction();
+        _offset = new Vector(Bounds.Width / 2 - bounds.Center.X * Scale, Bounds.Height / 2 - bounds.Center.Y * Scale);
+        InvalidateVisual();
+        ViewChanged?.Invoke();
+    }
+
     protected override void OnSizeChanged(SizeChangedEventArgs e)
     {
         base.OnSizeChanged(e);

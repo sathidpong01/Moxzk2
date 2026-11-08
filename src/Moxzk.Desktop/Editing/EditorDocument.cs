@@ -28,7 +28,7 @@ public sealed record OcrTarget(Guid DocumentId, Guid PageId, Guid RegionId, doub
 public sealed record DetectionTarget(Guid DocumentId, PageDocument Page);
 
 // History stores immutable document snapshots; artwork is shared, not copied on each edit.
-public sealed class EditorDocument
+public sealed partial class EditorDocument
 {
     private sealed record History(ImmutableArray<PageDocument> Before, ImmutableArray<PageDocument> After,
         Guid? PageId, Guid? TextId, Guid? RegionId);
@@ -246,6 +246,15 @@ public sealed class EditorDocument
             text = text with { Source = "" };
         }
         ReplacePage(page with { Texts = page.Texts.Replace(previous, text), Regions = regions });
+    }
+
+    public void MoveText(Guid id, int index)
+    {
+        if (SelectedPage is not { } page) return;
+        var previous = page.Texts.IndexOf(page.Texts.FirstOrDefault(t => t.Id == id)!);
+        if (previous < 0 || index < 0 || index >= page.Texts.Length || previous == index) return;
+        EndEdit();
+        ReplacePage(page with { Texts = page.Texts.RemoveAt(previous).Insert(index, page.Texts[previous]) });
     }
 
     public void DeleteText()

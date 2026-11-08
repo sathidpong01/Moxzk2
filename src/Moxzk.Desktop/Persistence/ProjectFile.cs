@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.IO.Compression;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using Moxzk.Desktop.Editing;
 using SkiaSharp;
 
@@ -18,6 +19,14 @@ public static class ProjectFile
     private const long MaxArtworkBytes = 512L * 1024 * 1024;
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { info =>
+        {
+            if (info.Type != typeof(TextObject)) return;
+            // Accept the display-only number from the previous prototype without storing or writing it.
+            var legacyNumber = info.CreateJsonPropertyInfo(typeof(int), "layerNumber");
+            legacyNumber.Set = static (_, _) => { };
+            info.Properties.Add(legacyNumber);
+        } } },
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         RespectNullableAnnotations = true,
@@ -68,7 +77,7 @@ public static class ProjectFile
         Manifest manifest;
         try { manifest = JsonSerializer.Deserialize<Manifest>(json, JsonOptions) ?? throw new JsonException("Empty manifest"); }
         catch (JsonException ex) { throw new InvalidDataException("ข้อมูลโปรเจกต์ไม่ถูกต้อง", ex); }
-        if (manifest.Format != "moxzk" || manifest.Version is not (1 or 2 or 3))
+        if (manifest.Format != "moxzk" || manifest.Version is not (1 or 2 or 3 or 4))
             throw new InvalidDataException("ไม่รองรับรูปแบบหรือเวอร์ชันโปรเจกต์นี้");
         if (manifest.Pages.IsDefault || manifest.Pages.Length > 1000 || manifest.Pages.Any(p => p is null || p.Patches is { } patches && (patches.IsDefault || patches.Length > 128)) ||
             archive.Entries.Count != manifest.Pages.Length + 1 + manifest.Pages.Sum(p => p.Patches?.Length ?? 0))
@@ -84,7 +93,7 @@ public static class ProjectFile
             if (total > MaxArtworkBytes) throw new InvalidDataException("ภาพรวมในโปรเจกต์ใหญ่เกิน 512 MB");
             var artwork = await ReadEntryAsync(entry, MaxImageBytes, cancellationToken).ConfigureAwait(false);
             if (manifest.Version >= 2 && page.Regions is null || manifest.Version == 1 && page.Regions is not null ||
-                manifest.Version == 3 && page.Patches is null || manifest.Version < 3 && page.Patches is not null)
+                manifest.Version >= 3 && page.Patches is null || manifest.Version < 3 && page.Patches is not null)
                 throw new InvalidDataException("รายการกรอบต้นฉบับไม่ตรงกับเวอร์ชันโปรเจกต์");
             var patches = ImmutableArray.CreateBuilder<CleanPatch>();
             foreach (var patch in page.Patches ?? [])
