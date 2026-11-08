@@ -97,7 +97,7 @@ internal static class OcrBatchChecks
             Click(window, "CancelOcrReviewButton"); doc.Undo(); Check(doc.Pages.Single(p => p.Id == a.Id).Regions[0].Source == "" && doc.Pages.Single(p => p.Id == b.Id).Regions[0].Source.Length > 0, "OCR acceptance did not have independent history.");
             doc.Redo();
             var path = Path.Combine(directory, "ocr.moxzk"); UiPump.Wait(window.SaveProjectToAsync(path));
-            var loaded = UiPump.Wait(ProjectFile.LoadAsync(path));
+            var loaded = UiPump.Wait(ProjectFile.LoadAsync(path)).Pages;
             Check(loaded.Single(p => p.Id == a.Id).Regions[0].Source == "Reviewed draft" && loaded.Single(p => p.Id == a.Id).Texts.Single() == lettering, "Accepted OCR did not persist independently of lettering.");
             Click(window, "ReportButton"); window.Width = 1100; window.Height = 650; Dispatcher.UIThread.RunJobs(); Frame(window, artifacts, "ocr-batch-compact");
             foreach (var name in new[] { "CancelOcrReviewButton", "ApplyAllOcrButton", "ApplyOcrButton" })

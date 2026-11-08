@@ -1,0 +1,56 @@
+using System.Net;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Moxzk.Desktop.Editing;
+
+namespace Moxzk.Smoke;
+
+internal static class CloudFixture
+{
+    public static HttpResponseMessage TextReply(string text)
+    {
+        var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(text) };
+        response.Headers.Add("X-Moxzk-Text-Fixture", "1");
+        return response;
+    }
+
+    public static JsonElement[] Frames(string body)
+    {
+        using var request = JsonDocument.Parse(body);
+        using var source = JsonDocument.Parse(request.RootElement.GetProperty("messages")[1].GetProperty("content").GetString()!);
+        return source.RootElement.GetProperty("frames").EnumerateArray().Select(f => f.Clone()).ToArray();
+    }
+
+    public static StoryContext Owner(string body)
+    {
+        using var request = JsonDocument.Parse(body);
+        var system = request.RootElement.GetProperty("messages")[0].GetProperty("content").GetString()!;
+        var start = system.IndexOf("Owner reference JSON:\n", StringComparison.Ordinal) + "Owner reference JSON:\n".Length;
+        var end = system.IndexOf("\nAutomatic reference JSON:", start, StringComparison.Ordinal);
+        using var owner = JsonDocument.Parse(system[start..end]);
+        return new(owner.RootElement.GetProperty("notes").GetString()!, owner.RootElement.GetProperty("glossary").GetString()!)
+            { Accumulate = !system.Contains("Automatic reference JSON:\ndisabled", StringComparison.Ordinal) };
+    }
+
+    public static async Task<HttpResponseMessage> AdaptAsync(HttpRequestMessage request, HttpResponseMessage response)
+    {
+        if (!response.Headers.Contains("X-Moxzk-Text-Fixture")) return response;
+        var text = await response.Content.ReadAsStringAsync(); response.Dispose();
+        return Reply(await request.Content!.ReadAsStringAsync(), _ => text);
+    }
+
+    public static HttpResponseMessage Reply(string body, Func<string, string> translate, string summary = "Established events", string? term = null)
+    {
+        var frames = Frames(body);
+        var result = new
+        {
+            translations = frames.Where(f => f.GetProperty("translate").GetBoolean()).Select(f => new
+                { id = f.GetProperty("id").GetString(), text = translate(f.GetProperty("source").GetString()!) }),
+            memory = new { summary, terms = term is null ? Array.Empty<object>() : new object[] { new { source = term, translation = "โรบิน" } } }
+        };
+        return Raw(JsonSerializer.Serialize(result));
+    }
+
+    public static HttpResponseMessage Raw(string content) => new(HttpStatusCode.OK)
+    { Content = new StringContent(JsonSerializer.Serialize(new { done = true, done_reason = "stop", message = new { role = "assistant", content } })) };
+}

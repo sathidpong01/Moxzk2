@@ -23,8 +23,7 @@ internal static class TranslationChecks
     private static void Check(bool condition, string message)
     { if (!condition) throw new InvalidOperationException(message); }
     private static HttpResponseMessage Reply(string json, HttpStatusCode code = HttpStatusCode.OK) => new(code) { Content = new StringContent(json) };
-    private static HttpResponseMessage Translated(string text = "ตื่นแล้วเหรอ?") => Reply(JsonSerializer.Serialize(new
-        { done = true, done_reason = "stop", message = new { role = "assistant", content = text } }));
+    private static HttpResponseMessage Translated(string text = "ตื่นแล้วเหรอ?") => CloudFixture.TextReply(text);
     private sealed class Handler : HttpMessageHandler
     {
         public Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> Next { get; set; } = (_, _) => Task.FromResult(Translated());
@@ -36,7 +35,7 @@ internal static class TranslationChecks
             Check(request.RequestUri?.Host == "ollama.com" && request.RequestUri.Scheme == "https", "Unexpected translation destination.");
             Check(request.Headers.Authorization?.Scheme == "Bearer", "Missing scoped cloud authentication.");
             Body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
-            return await Next(request, cancellationToken);
+            return await CloudFixture.AdaptAsync(request, await Next(request, cancellationToken));
         }
     }
 
@@ -81,14 +80,22 @@ internal static class TranslationChecks
 
     private static void Contracts(OllamaCloudClient cloud, Handler handler)
     {
+        async Task<string> Translate(string key, string model, string source, string language, StoryContext owner, CancellationToken token)
+        {
+            var id = Guid.NewGuid();
+            var frame = new DialogueFrame(id, source, "", true, new(Guid.NewGuid(), Guid.NewGuid(), id, source, ""));
+            var result = await cloud.TranslateAsync(key, model, [frame], language, new(owner, "", [], "", ""), false, token);
+            return result.Translations.Single().Text;
+        }
+
         handler.Next = (_, _) => Task.FromResult(Reply("{\"models\":[{\"name\":\"z-model\"},{\"name\":\"a-model\"},{\"name\":\"a-model\"}]}"));
         Check(UiPump.Wait(cloud.ListModelsAsync("smoke-secret", default)).SequenceEqual(new[] { "a-model", "z-model" }), "Cloud model discovery failed.");
         handler.Next = (_, _) => Task.FromResult(Translated());
-        Check(UiPump.Wait(cloud.TranslateAsync("smoke-secret", "test-model", "ARE YOU AWAKE?", "th", default)) == "ตื่นแล้วเหรอ?", "Non-streamed translation failed.");
+        Check(UiPump.Wait(Translate("smoke-secret", "test-model", "ARE YOU AWAKE?", "th", new(), default)) == "ตื่นแล้วเหรอ?", "Non-streamed translation failed.");
         using (var body = JsonDocument.Parse(handler.Body!))
         {
             Check(body.RootElement.GetProperty("stream").ValueKind == JsonValueKind.False &&
-                body.RootElement.GetProperty("messages")[1].GetProperty("content").GetString() == "ARE YOU AWAKE?" &&
+                CloudFixture.Frames(handler.Body!).Single().GetProperty("source").GetString() == "ARE YOU AWAKE?" &&
                 !handler.Body!.Contains("images", StringComparison.Ordinal), "Cloud request changed source, streamed output or uploaded artwork.");
         }
         void Reject(Action action)
@@ -99,7 +106,7 @@ internal static class TranslationChecks
         foreach (var code in new[] { HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden, HttpStatusCode.TooManyRequests, HttpStatusCode.PaymentRequired, HttpStatusCode.NotFound, HttpStatusCode.InternalServerError })
         {
             handler.Next = (_, _) => Task.FromResult(Reply("private server body smoke-secret", code));
-            Reject(() => UiPump.Wait(cloud.TranslateAsync("smoke-secret", "test-model", "source", "th", default)));
+            Reject(() => UiPump.Wait(Translate("smoke-secret", "test-model", "source", "th", new(), default)));
         }
         foreach (var json in new[] { "[]", "not JSON", "{}", "{\"done\":false}",
             "{\"done\":true,\"message\":{\"role\":\"assistant\",\"content\":\" \"}}",
@@ -107,19 +114,19 @@ internal static class TranslationChecks
             new string('x', 1024 * 1024 + 1) })
         {
             handler.Next = (_, _) => Task.FromResult(Reply(json));
-            Reject(() => UiPump.Wait(cloud.TranslateAsync("smoke-secret", "test-model", "source", "th", default)));
+            Reject(() => UiPump.Wait(Translate("smoke-secret", "test-model", "source", "th", new(), default)));
         }
         handler.Next = (_, _) => throw new HttpRequestException("private transport detail");
-        Reject(() => UiPump.Wait(cloud.TranslateAsync("smoke-secret", "test-model", "source", "th", default)));
+        Reject(() => UiPump.Wait(Translate("smoke-secret", "test-model", "source", "th", new(), default)));
         handler.Next = (_, _) => throw new TaskCanceledException();
-        Reject(() => UiPump.Wait(cloud.TranslateAsync("smoke-secret", "test-model", "source", "th", default)));
+        Reject(() => UiPump.Wait(Translate("smoke-secret", "test-model", "source", "th", new(), default)));
         var calls = handler.Calls;
-        Reject(() => UiPump.Wait(cloud.TranslateAsync("", "test-model", "source", "th", default)));
-        Reject(() => UiPump.Wait(cloud.TranslateAsync("smoke-secret", "test-model", new string('x', 20001), "th", default)));
+        Reject(() => UiPump.Wait(Translate("", "test-model", "source", "th", new(), default)));
+        Reject(() => UiPump.Wait(Translate("smoke-secret", "test-model", new string('x', 20001), "th", new(), default)));
         Check(handler.Calls == calls, "Invalid input reached the network.");
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
-        try { UiPump.Wait(cloud.TranslateAsync("smoke-secret", "test-model", "source", "th", cancelled.Token)); throw new InvalidOperationException("Cancellation was ignored."); }
+        try { UiPump.Wait(Translate("smoke-secret", "test-model", "source", "th", new(), cancelled.Token)); throw new InvalidOperationException("Cancellation was ignored."); }
         catch (OperationCanceledException) { }
     }
 
@@ -212,6 +219,7 @@ internal static class TranslationChecks
         Check(document.SelectedPage!.Texts.All(t => t.Id != textId), "Reply resurrected a deleted target.");
         document.Undo(); document.SelectText(textId);
 
+        document.UpdateStory(document.Story with { Accumulate = false });
         response = Hold(); translating = window.TranslateSelectedAsync();
         var beforeReorder = document.SelectedText!;
         var insertion = UiPump.Wait(ImageImport.DecodeAsync(fixture.Document with { Id = Guid.NewGuid() }));
@@ -224,6 +232,7 @@ internal static class TranslationChecks
         document.Undo(); document.Undo(); document.Undo();
         document.SelectPage(first.Document.Id); document.SelectText(textId);
         Check(document.SelectedText == beforeReorder, "Undo insert/reorder/translation changed existing content.");
+        document.UpdateStory(document.Story with { Accumulate = true });
 
         response = Hold(); translating = window.TranslateSelectedAsync();
         document.RemovePage(first.Document.Id);
@@ -239,7 +248,7 @@ internal static class TranslationChecks
         UiPump.Wait(window.SaveProjectToAsync(path));
         Check(!document.IsDirty, "Snapshot save during inference failed.");
         response.SetResult(Translated("หลังบันทึก")); UiPump.Wait(translating);
-        Check(document.IsDirty && UiPump.Wait(ProjectFile.LoadAsync(path))[0].Texts[0].Text == original.Text, "Late result cleared saved-content ownership.");
+        Check(document.IsDirty && UiPump.Wait(ProjectFile.LoadAsync(path)).Pages[0].Texts[0].Text == original.Text, "Late result cleared saved-content ownership.");
         response = Hold(); translating = window.TranslateSelectedAsync();
         Click(window, "NewProjectButton");
         UiPump.Until(() => window.FindControl<Border>("ClosePrompt")!.IsVisible);
@@ -303,7 +312,7 @@ internal static class TranslationChecks
         Check(window.Document.SelectedText!.Text == "ตื่นแล้วเหรอ?", "Real page did not accept the controlled translation.");
         var project = Path.Combine(artifacts ?? directory, "translation-user-page.moxzk");
         UiPump.Wait(window.SaveProjectToAsync(project));
-        var stored = UiPump.Wait(ProjectFile.LoadAsync(project));
+        var stored = UiPump.Wait(ProjectFile.LoadAsync(project)).Pages;
         Check(stored[0].Artwork.Span.SequenceEqual(bytes) && stored[0].Texts[0].Text == "ตื่นแล้วเหรอ?", "Real page roundtrip altered source artwork or translation.");
         UiPump.Wait(PageExport.PngAsync(Path.Combine(artifacts ?? directory, "translation-user-page.png"), stored[0], image.Image));
         if (artifacts is not null)

@@ -216,10 +216,9 @@ internal static class OcrChecks
         public string? Source { get; private set; }
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            using var body = System.Text.Json.JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
-            Source = body.RootElement.GetProperty("messages")[1].GetProperty("content").GetString();
-            return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
-            { Content = new StringContent("{\"done\":true,\"message\":{\"role\":\"assistant\",\"content\":\"ตื่นอยู่หรือเปล่า?\"}}") };
+            var body = await request.Content!.ReadAsStringAsync(cancellationToken);
+            Source = CloudFixture.Frames(body).Single(f => f.GetProperty("translate").GetBoolean()).GetProperty("source").GetString();
+            return CloudFixture.Reply(body, _ => "ตื่นอยู่หรือเปล่า?");
         }
     }
 

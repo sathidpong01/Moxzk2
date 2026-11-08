@@ -130,13 +130,13 @@ internal static class SourceRegionChecks
             using var image = archive.CreateEntry($"artwork/{page.Id:N}.image").Open();
             image.Write(page.Artwork.Span);
         }
-        var loaded = UiPump.Wait(ProjectFile.LoadAsync(legacy))[0];
+        var loaded = UiPump.Wait(ProjectFile.LoadAsync(legacy)).Pages[0];
         Check(loaded.Regions.IsEmpty && loaded.Texts.SequenceEqual(page.Texts) && loaded.Artwork.Span.SequenceEqual(page.Artwork.Span), "Opening v1 changed existing content.");
         var output = text with { Id = Guid.NewGuid(), Source = "", X = 400 };
         page = loaded with { Texts = loaded.Texts.Add(output), Regions = [new(Guid.NewGuid(), 80, 90, 140, 200, "ต้นฉบับ", output.Id), new(Guid.NewGuid(), 240, 90, 130, 200)] };
         var path = Path.Combine(directory, "v2.moxzk");
-        UiPump.Wait(ProjectFile.SaveAsync(path, [page]));
-        var roundtrip = UiPump.Wait(ProjectFile.LoadAsync(path))[0];
+        UiPump.Wait(ProjectFile.SaveAsync(path, new(Guid.NewGuid(), 0, [page])));
+        var roundtrip = UiPump.Wait(ProjectFile.LoadAsync(path)).Pages[0];
         Check(roundtrip.Regions.SequenceEqual(page.Regions) && roundtrip.Texts.SequenceEqual(page.Texts) && roundtrip.Artwork.Span.SequenceEqual(page.Artwork.Span), "V2 lost geometry/source/link/standalone text.");
         using (var plain = PageExport.Render(page with { Regions = [] }, fixture.Image))
         using (var regions = PageExport.Render(page, fixture.Image))
@@ -151,7 +151,7 @@ internal static class SourceRegionChecks
         var saved = File.ReadAllBytes(path);
         foreach (var bad in badPages)
         {
-            try { UiPump.Wait(ProjectFile.SaveAsync(path, [bad])); throw new InvalidOperationException("Invalid source data saved."); }
+            try { UiPump.Wait(ProjectFile.SaveAsync(path, new(Guid.NewGuid(), 0, [bad]))); throw new InvalidOperationException("Invalid source data saved."); }
             catch (InvalidDataException) { }
             Check(saved.SequenceEqual(File.ReadAllBytes(path)), "Validation failure damaged the existing project.");
         }
@@ -180,10 +180,9 @@ internal static class SourceRegionChecks
     private sealed class Handler : HttpMessageHandler
     {
         public TaskCompletionSource<HttpResponseMessage>? Pending { get; set; }
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Pending?.Task ?? Task.FromResult(Reply());
-        public static HttpResponseMessage Reply() => new(HttpStatusCode.OK) { Content = new StringContent(
-            JsonSerializer.Serialize(new { done = true, done_reason = "stop", message = new { role = "assistant", content = "ตื่นแล้วเหรอ?" } })) };
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            await CloudFixture.AdaptAsync(request, await (Pending?.Task ?? Task.FromResult(Reply())));
+        public static HttpResponseMessage Reply() => CloudFixture.TextReply("ตื่นแล้วเหรอ?");
     }
 
     private static void Window(ImportedPage fixture, TranslationSettingsStore store, string directory, string? artifacts)

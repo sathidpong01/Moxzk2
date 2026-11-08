@@ -22,7 +22,10 @@ public sealed record CleanPatch(Guid Id, int X, int Y, int Width, int Height, Re
 public sealed record CleanTarget(Guid DocumentId, PageDocument Page, SourceRegion Region);
 public sealed record SourceRegion(Guid Id, double X, double Y, double Width, double Height,
     string Source = "", Guid? TextId = null);
-public sealed record ProjectSnapshot(Guid DocumentId, long Revision, ImmutableArray<PageDocument> Pages);
+public sealed record ProjectSnapshot(Guid DocumentId, long Revision, ImmutableArray<PageDocument> Pages)
+{
+    public StoryContext Story { get; init; } = new();
+}
 public sealed record TranslationTarget(Guid DocumentId, Guid PageId, Guid? TextId, string Source, string Text, Guid? RegionId = null);
 public sealed record OcrTarget(Guid DocumentId, Guid PageId, Guid RegionId, double X, double Y, double Width, double Height, string Source);
 public sealed record DetectionTarget(Guid DocumentId, PageDocument Page);
@@ -31,19 +34,22 @@ public sealed record DetectionTarget(Guid DocumentId, PageDocument Page);
 public sealed partial class EditorDocument
 {
     private sealed record History(ImmutableArray<PageDocument> Before, ImmutableArray<PageDocument> After,
-        Guid? PageId, Guid? TextId, Guid? RegionId);
+        Guid? PageId, Guid? TextId, Guid? RegionId, StoryContext BeforeStory, StoryContext AfterStory);
 
     private readonly Stack<History> _undo = new();
     private readonly Stack<History> _redo = new();
     private ImmutableArray<PageDocument>? _editStart;
+    private StoryContext _editStory = new();
     private Guid? _editPage;
     private Guid? _editText;
     private Guid? _editRegion;
     private ImmutableArray<PageDocument> _savedPages = [];
+    private StoryContext _savedStory = new();
 
     public ImmutableArray<PageDocument> Pages { get; private set; } = [];
+    public StoryContext Story { get; private set; } = new();
     public Guid DocumentId { get; private set; } = Guid.NewGuid();
-    public bool IsDirty => Pages != _savedPages && !SameContent(Pages, _savedPages);
+    public bool IsDirty => Story != _savedStory || Pages != _savedPages && !SameContent(Pages, _savedPages);
     public Guid? SelectedPageId { get; private set; }
     public Guid? SelectedTextId { get; private set; }
     public Guid? SelectedRegionId { get; private set; }
@@ -53,36 +59,48 @@ public sealed partial class EditorDocument
     public SourceRegion? SourceOfSelection => SelectedRegion ?? SelectedPage?.Regions.FirstOrDefault(r => SelectedTextId is not null && r.TextId == SelectedTextId);
     public string SelectedSource => SourceOfSelection?.Source ?? SelectedText?.Source ?? "";
     public long Revision { get; private set; }
-    public bool CanUndo => _undo.Count > 0 || _editStart is { } start && start != Pages;
+    public bool CanUndo => _undo.Count > 0 || _editStart is { } start && (start != Pages || _editStory != Story);
     public bool CanRedo => _redo.Count > 0;
     public event Action? Changed;
+    public event Action? HistoryRestored;
 
     public ProjectSnapshot CaptureSnapshot()
     {
         EndEdit();
-        return new(DocumentId, Revision, Pages);
+        return new(DocumentId, Revision, Pages) { Story = Story };
     }
 
     public bool MarkSaved(ProjectSnapshot snapshot)
     {
         if (snapshot.DocumentId != DocumentId) return false;
         _savedPages = snapshot.Pages;
+        _savedStory = snapshot.Story;
         Changed?.Invoke();
         return true;
     }
 
-    public void LoadProject(ImmutableArray<PageDocument> pages)
+    public void LoadProject(ImmutableArray<PageDocument> pages, StoryContext? story = null)
     {
+        story ??= new();
+        story.Validate();
         _editStart = null;
         _undo.Clear();
         _redo.Clear();
         Pages = _savedPages = pages;
+        Story = _savedStory = story;
         DocumentId = Guid.NewGuid();
         Revision = 0;
         SelectedPageId = pages.FirstOrDefault()?.Id;
         SelectedTextId = null;
         SelectedRegionId = null;
         Changed?.Invoke();
+    }
+
+    public void UpdateStory(StoryContext story)
+    {
+        story.Validate();
+        if (story == Story) return;
+        Apply(Pages, story);
     }
 
     public void AddPages(IEnumerable<PageDocument> pages, Guid? beforePageId = null)
@@ -184,7 +202,7 @@ public sealed partial class EditorDocument
         catch (ArgumentOutOfRangeException) { return false; }
         EndEdit();
         var next = Pages.Replace(page, page with { Regions = page.Regions.AddRange(regions) });
-        _undo.Push(new(Pages, next, page.Id, null, regions[0].Id));
+        _undo.Push(new(Pages, next, page.Id, null, regions[0].Id, Story, Story));
         _redo.Clear(); Pages = next; Revision++; Changed?.Invoke(); return true;
     }
 
@@ -246,6 +264,30 @@ public sealed partial class EditorDocument
             text = text with { Source = "" };
         }
         ReplacePage(page with { Texts = page.Texts.Replace(previous, text), Regions = regions });
+    }
+
+    public int ApplySelectedTypography(bool wholeProject)
+    {
+        if (SelectedText is not { } source) return 0;
+        var changed = 0;
+        var pages = Pages.Select(page =>
+        {
+            if (!wholeProject && page.Id != SelectedPageId) return page;
+            var before = changed;
+            var texts = page.Texts.Select(text =>
+            {
+                var next = text with { FontFamily = source.FontFamily, FontSize = source.FontSize,
+                    LineSpacing = source.LineSpacing, Bold = source.Bold, Alignment = source.Alignment, Color = source.Color };
+                if (next == text) return text;
+                changed++;
+                return next;
+            }).ToImmutableArray();
+            return changed == before ? page : page with { Texts = texts };
+        }).ToImmutableArray();
+        if (changed == 0) return 0;
+        EndEdit();
+        Apply(pages);
+        return changed;
     }
 
     public void MoveText(Guid id, int index)
@@ -333,7 +375,7 @@ public sealed partial class EditorDocument
             var page = next.First(p => p.Id == group.Key);
             next = next.Replace(page, page with { Patches = page.Patches.AddRange(group.Select(r => r.Patch)) });
         }
-        _undo.Push(new(Pages, next, results[0].Target.Page.Id, null, results[0].Target.Region.Id));
+        _undo.Push(new(Pages, next, results[0].Target.Page.Id, null, results[0].Target.Region.Id, Story, Story));
         _redo.Clear(); Pages = next; Revision++; Changed?.Invoke(); return true;
     }
 
@@ -349,7 +391,7 @@ public sealed partial class EditorDocument
         var region = page.Regions.First(r => r.Id == target.RegionId);
         if (region.Source == source) return true;
         var next = Pages.Replace(page, page with { Regions = page.Regions.Replace(region, region with { Source = source }) });
-        _undo.Push(new(Pages, next, page.Id, region.TextId, region.Id));
+        _undo.Push(new(Pages, next, page.Id, region.TextId, region.Id, Story, Story));
         _redo.Clear();
         Pages = next;
         Revision++;
@@ -378,7 +420,7 @@ public sealed partial class EditorDocument
         }
         else return false;
         var next = Pages.Replace(page, updated);
-        _undo.Push(new(Pages, next, page.Id, target.TextId, target.RegionId));
+        _undo.Push(new(Pages, next, page.Id, target.TextId, target.RegionId, Story, Story));
         _redo.Clear();
         Pages = next;
         Revision++;
@@ -390,6 +432,7 @@ public sealed partial class EditorDocument
     {
         if (_editStart is not null) return;
         _editStart = Pages;
+        _editStory = Story;
         _editPage = SelectedPageId;
         _editText = SelectedTextId;
         _editRegion = SelectedRegionId;
@@ -399,23 +442,26 @@ public sealed partial class EditorDocument
     {
         if (_editStart is not { } before) return;
         _editStart = null;
-        if (before != Pages && !SameContent(before, Pages)) _undo.Push(new(before, Pages, _editPage, _editText, _editRegion));
+        if (_editStory != Story || before != Pages && !SameContent(before, Pages))
+            _undo.Push(new(before, Pages, _editPage, _editText, _editRegion, _editStory, Story));
     }
 
     public void Undo()
     {
         EndEdit();
         if (!_undo.TryPop(out var edit)) return;
+        HistoryRestored?.Invoke();
         _redo.Push(edit);
-        Restore(edit.Before, edit);
+        Restore(edit.Before, edit.BeforeStory, edit);
     }
 
     public void Redo()
     {
         EndEdit();
         if (!_redo.TryPop(out var edit)) return;
+        HistoryRestored?.Invoke();
         _undo.Push(edit);
-        Restore(edit.After, edit);
+        Restore(edit.After, edit.AfterStory, edit);
     }
 
     private void ReplacePage(PageDocument page) => Apply(Pages.Replace(SelectedPage!, page));
@@ -436,18 +482,23 @@ public sealed partial class EditorDocument
         return true;
     }
 
-    private void Apply(ImmutableArray<PageDocument> next)
+    private void Apply(ImmutableArray<PageDocument> next, StoryContext? story = null)
     {
-        if (_editStart is null) _undo.Push(new(Pages, next, SelectedPageId, SelectedTextId, SelectedRegionId));
+        story ??= Story;
+        if (story.Memories.Any(m => !next.Any(p => p.Id == m.PageId)))
+            story = story with { Memories = [.. story.Memories.Where(m => next.Any(p => p.Id == m.PageId))] };
+        if (_editStart is null) _undo.Push(new(Pages, next, SelectedPageId, SelectedTextId, SelectedRegionId, Story, story));
         _redo.Clear();
         Pages = next;
+        Story = story;
         Revision++;
         Changed?.Invoke();
     }
 
-    private void Restore(ImmutableArray<PageDocument> pages, History edit)
+    private void Restore(ImmutableArray<PageDocument> pages, StoryContext story, History edit)
     {
         Pages = pages;
+        Story = story;
         SelectedPageId = pages.Any(p => p.Id == edit.PageId) ? edit.PageId : pages.FirstOrDefault()?.Id;
         SelectedTextId = SelectedPage?.Texts.Any(t => t.Id == edit.TextId) == true ? edit.TextId : null;
         SelectedRegionId = SelectedPage?.Regions.Any(r => r.Id == edit.RegionId) == true ? edit.RegionId : null;

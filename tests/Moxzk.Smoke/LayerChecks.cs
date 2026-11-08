@@ -89,17 +89,17 @@ internal static class LayerChecks
         try
         {
             var old = first;
-            var legacy = Path.Combine(directory, "old-v3.moxzk"); UiPump.Wait(ProjectFile.SaveAsync(legacy, [old]));
+            var legacy = Path.Combine(directory, "old-v3.moxzk"); UiPump.Wait(ProjectFile.SaveAsync(legacy, new(Guid.NewGuid(), 0, [old])));
             using (var archive = ZipFile.Open(legacy, ZipArchiveMode.Update))
             {
                 var entry = archive.GetEntry("project.json")!;
                 JsonNode root; using (var reader = new StreamReader(entry.Open())) root = JsonNode.Parse(reader.ReadToEnd())!;
-                root["version"] = 4;
+                root["version"] = 4; root.AsObject().Remove("story");
                 for (var i = 0; i < 3; i++) root["pages"]![0]!["texts"]![i]!["layerNumber"] = i + 1;
                 entry.Delete();
                 using var writer = new StreamWriter(archive.CreateEntry("project.json").Open()); writer.Write(root.ToJsonString());
             }
-            var loadedOld = UiPump.Wait(ProjectFile.LoadAsync(legacy));
+            var loadedOld = UiPump.Wait(ProjectFile.LoadAsync(legacy)).Pages;
             Check(loadedOld[0].Texts.SequenceEqual(old.Texts), "Opening the numbered v4 prototype changed actual text fields.");
             var oldDoc = new EditorDocument(); oldDoc.LoadProject(loadedOld); oldDoc.MoveText(blue.Id, 0);
             Check(oldDoc.Pages[0].Texts.Select(t => t.Id).SequenceEqual(new[] { blue.Id, red.Id, green.Id }), "Old v4 text order did not move correctly.");
@@ -143,8 +143,8 @@ internal static class LayerChecks
             Select(blue.Id); Button("SendToBackButton");
             Check(Labels().SequenceEqual(new[] { "ขอบคุณ", "สวัสดีครับ", "แล้วพบกัน" }) && list.SelectedIndex == 4 && doc.SelectedTextId == blue.Id,
                 "Sending a frame to the back did not move its actual content row to the bottom.");
-            var movedPath = Path.Combine(directory, "text3-back.moxzk"); UiPump.Wait(ProjectFile.SaveAsync(movedPath, doc.CaptureSnapshot().Pages));
-            Check(UiPump.Wait(ProjectFile.LoadAsync(movedPath))[0].Texts.Reverse().Select(t => t.Text).SequenceEqual(new[] { "ขอบคุณ", "สวัสดีครับ", "แล้วพบกัน" }),
+            var movedPath = Path.Combine(directory, "text3-back.moxzk"); UiPump.Wait(ProjectFile.SaveAsync(movedPath, doc.CaptureSnapshot()));
+            Check(UiPump.Wait(ProjectFile.LoadAsync(movedPath)).Pages[0].Texts.Reverse().Select(t => t.Text).SequenceEqual(new[] { "ขอบคุณ", "สวัสดีครับ", "แล้วพบกัน" }),
                 "Saving the requested move lost its content row order.");
             if (artifacts is not null)
             {
@@ -216,7 +216,7 @@ internal static class LayerChecks
             var path = Path.Combine(directory, "layers.moxzk"); UiPump.Wait(window.SaveProjectToAsync(path));
             using (var archive = ZipFile.OpenRead(path))
             using (var reader = new StreamReader(archive.GetEntry("project.json")!.Open()))
-            { var json = JsonNode.Parse(reader.ReadToEnd())!; Check(json["version"]!.GetValue<int>() == 3 && !json.ToJsonString().Contains("layerNumber", StringComparison.Ordinal), "Saving still writes unused layer numbering metadata."); }
+            { var json = JsonNode.Parse(reader.ReadToEnd())!; Check(json["version"]!.GetValue<int>() == 6 && !json.ToJsonString().Contains("layerNumber", StringComparison.Ordinal), "Saving still writes unused layer numbering metadata."); }
             UiPump.Wait(window.OpenProjectFromAsync(path));
             Check(doc.Pages[0].Texts.SequenceEqual(arranged.Pages[0].Texts) && doc.Pages[0].Regions.SequenceEqual(first.Regions), "Save/open lost arranged layers or source order.");
             Button("LayersTab");

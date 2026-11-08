@@ -37,6 +37,7 @@ public sealed partial class MainWindow : Window
         InitializeTranslation();
         FontFamilyInput.ItemsSource = FontManager.Current.SystemFonts.Select(f => f.Name).Order().ToArray();
         Document.Changed += RefreshDocument;
+        Document.HistoryRestored += CancelTranslation;
         Canvas.ViewChanged += UpdateZoomLabel;
         Canvas.EditTextRequested += FocusTextEditor;
         Canvas.EditSourceRequested += FocusSourceEditor;
@@ -70,6 +71,7 @@ public sealed partial class MainWindow : Window
         helpContent.Focusable = true;
         HelpButton.Flyout.Opened += (_, _) => helpContent.Focus();
         InspectorControls.AddHandler(LostFocusEvent, (_, _) => EndInspectorEdit(), RoutingStrategies.Bubble);
+        StoryPane.AddHandler(LostFocusEvent, (_, _) => EndInspectorEdit(), RoutingStrategies.Bubble);
         ShowProperties();
         Closing += OnClosing;
         Closed += (_, _) =>
@@ -169,6 +171,7 @@ public sealed partial class MainWindow : Window
         _refreshing = true;
         try
         {
+            RefreshStory();
             var ids = Document.Pages.Select(p => p.Id).ToArray();
             if (!_listedPages.SequenceEqual(ids))
             {
@@ -198,6 +201,7 @@ public sealed partial class MainWindow : Window
             EmptyLayers.IsVisible = entries.Length == 0;
             TypographyControls.IsEnabled = TranslationText.IsEnabled = text is not null;
             FitTextButton.IsEnabled = text is not null;
+            ApplyAllButton.IsEnabled = text is not null && CanManagePages && !Canvas.IsEditingSelection;
             GeometryButton.IsEnabled = DeleteButton.IsEnabled = SourceText.IsEnabled = text is not null || region is not null;
             var deleteLabel = region is not null ? "ลบกรอบต้นฉบับ เก็บคำแปลไว้ / Delete source region, keep lettering · Del"
                 : Document.SourceOfSelection is not null ? "ลบข้อความ เก็บต้นฉบับไว้ / Delete lettering, keep source · Del" : "ลบข้อความ / Delete text · Del";
@@ -404,6 +408,7 @@ public sealed partial class MainWindow : Window
     private void PropertiesClicked(object? sender, RoutedEventArgs e) => ShowProperties();
     private void LayersClicked(object? sender, RoutedEventArgs e)
     {
+        CommitPendingEdits(); HideStory();
         SearchPane.IsVisible = false; SearchTab.Classes.Set("active", false);
         PropertiesPane.IsVisible = false;
         LayersPane.IsVisible = true;
@@ -412,6 +417,7 @@ public sealed partial class MainWindow : Window
     }
     private void ShowProperties()
     {
+        HideStory();
         SearchPane.IsVisible = false; SearchTab.Classes.Set("active", false);
         PropertiesPane.IsVisible = true;
         LayersPane.IsVisible = false;

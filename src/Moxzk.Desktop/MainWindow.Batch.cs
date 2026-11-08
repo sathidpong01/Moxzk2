@@ -10,14 +10,22 @@ public sealed record BatchPageEntry(Guid Id, string Label);
 public sealed partial class MainWindow
 {
     private enum BatchState { Waiting, Running, Applied, Failed, Skipped, Cancelled }
-    private sealed class BatchItem(TranslationTarget target, string label)
+    private sealed class BatchItem(PageTranslationTarget target, string label)
     {
-        public TranslationTarget Target { get; } = target;
+        public PageTranslationTarget Target { get; } = target;
         public string Label { get; } = label;
         public BatchState State { get; set; }
         public string Error { get; set; } = "";
+        public TranslationReference? Reference { get; set; }
+        public List<TranslatedFrame> Staged { get; } = [];
+        public int NextChunk { get; set; }
+        public MemoryUpdate? Memory { get; set; }
+        public bool MemoryComplete { get; set; } = true;
     }
-    private sealed record BatchRun(Guid DocumentId, List<BatchItem> Items);
+    private sealed record BatchRun(Guid DocumentId, List<BatchItem> Items, StoryContext Story, TranslationPreferences Preferences)
+    {
+        public bool Invalidated { get; set; }
+    }
     private BatchRun? _batchRun;
     private CancellationTokenSource? _batchCancellation;
     private Control? _batchPreviousFocus;
@@ -36,7 +44,7 @@ public sealed partial class MainWindow
         var run = _batchRun;
         var current = run is not null && run.DocumentId == Document.DocumentId;
         ReportButton.IsEnabled = BatchAvailable && current;
-        RetryButton.IsEnabled = BatchAvailable && current && !IsProcessing && run!.Items.Any(Retryable);
+        RetryButton.IsEnabled = BatchAvailable && current && !IsProcessing && !run!.Invalidated && run.Story.Accumulate == Document.Story.Accumulate && run.Items.Any(Retryable);
         if (_latestBatchOperation == BatchOperation.Ocr)
         {
             ReportButton.IsEnabled = BatchAvailable && !IsProcessing && _ocrBatch is { Count: > 0 } && _ocrBatch[0].Target.DocumentId == Document.DocumentId;
@@ -56,7 +64,7 @@ public sealed partial class MainWindow
         if (!BatchPrompt.IsVisible) return;
         if (_batchReportMode && current)
         {
-            BatchSummary.Text = Summary(run!);
+            BatchSummary.Text = Summary(run!) + (run!.Story.Accumulate ? "\nบริบทสะสมเปิด · ใช้บริบทจากหน้าที่เสร็จแล้วต่อหน้าถัดไป" : "\nบริบทสะสมปิด · ไม่อ่านหรือเพิ่มข้อมูลอัตโนมัติ");
             BatchReportList.ItemsSource = run!.Items.Select(item => $"{item.Label} · {StateLabel(item.State)}" + (item.Error.Length > 0 ? $"\n{item.Error}" : "")).ToArray();
         }
         else if (!_batchReportMode)
@@ -66,7 +74,9 @@ public sealed partial class MainWindow
             BatchSummary.Text = OcrBatchSelected ? $"เลือก {selected.Count} หน้า · ต้นฉบับว่าง {count} กรอบ · อ่านสูงสุด {MaximumOcrBatch} กรอบแรกต่อคิว\nOCR English/Latin ในเครื่อง · ตรวจผลก่อนใช้ · ไม่ส่งภาพหรือสั่งแปลอัตโนมัติ"
                 : $"เลือก {selected.Count} หน้า · มี {count} กรอบที่มีต้นฉบับและยังไม่มีคำแปล\nโมเดล: {(_translationPreferences.Model.Length == 0 ? "ยังไม่ได้ตั้งค่า" : _translationPreferences.Model)} · ภาษา: {LanguageChoices.First(l => l.Code == _translationPreferences.Language).Label}";
             BatchStartButton.Content = OcrBatchSelected ? "เริ่ม OCR" : "เริ่มแปล";
-            BatchDescription.Text = OcrBatchSelected ? "อ่านเฉพาะกรอบที่ต้นฉบับว่าง · เก็บต้นฉบับและคำแปลเดิม · ตรวจผลก่อนใช้เป็นต้นฉบับ" : "แปลเฉพาะต้นฉบับที่มีแล้วและยังไม่มีคำแปล · เก็บคำแปลเดิมไว้ · ส่งเฉพาะข้อความไป Ollama Cloud";
+            if (!OcrBatchSelected && !CleanBatchSelected)
+                BatchSummary.Text += Document.Story.Accumulate ? "\nบริบทสะสมเปิด · ใช้ผลและ Undo ครั้งละหน้า" : "\nบริบทสะสมปิด · ใช้เฉพาะข้อมูลในหน้าและบริบทที่กรอกเอง";
+            BatchDescription.Text = OcrBatchSelected ? "อ่านเฉพาะกรอบที่ต้นฉบับว่าง · เก็บต้นฉบับและคำแปลเดิม · ตรวจผลก่อนใช้เป็นต้นฉบับ" : "แปลเฉพาะต้นฉบับที่มีแล้วและยังไม่มีคำแปล · เก็บคำแปลเดิมไว้ · ส่งต้นฉบับพร้อมบริบทเรื่องและคลังศัพท์ไป Ollama Cloud";
             if (OcrBatchSelected && _ocrBatch?.Any(i => i.State == OcrBatchState.Review) == true)
             { BatchDescription.Text += " · เริ่มใหม่จะแทนผล OCR ที่ยังไม่ได้ใช้จากคิวเดิม"; BatchStartButton.Content = "เริ่ม OCR ใหม่"; }
             if (CleanBatchSelected)
@@ -84,8 +94,8 @@ public sealed partial class MainWindow
         BatchState.Waiting => "ยังไม่ทำ", BatchState.Running => "กำลังแปล", BatchState.Applied => "ใช้คำแปลแล้ว",
         BatchState.Failed => "ไม่สำเร็จ", BatchState.Skipped => "ข้าม · ข้อมูลเปลี่ยน/หน้าออกจากโปรเจกต์", _ => "หยุดแล้ว"
     };
-    private static string Summary(BatchRun run) => $"คิว {run.Items.Select(i => i.Target.PageId).Distinct().Count()} หน้า · {run.Items.Count} กรอบ\n" +
-        $"สำเร็จ {run.Items.Count(i => i.State == BatchState.Applied)} · ไม่สำเร็จ {run.Items.Count(i => i.State == BatchState.Failed)} · ข้าม {run.Items.Count(i => i.State == BatchState.Skipped)} · ยังไม่เสร็จ {run.Items.Count(Retryable)}";
+    private static string Summary(BatchRun run) => $"คิว {run.Items.Count} หน้า · {run.Items.Sum(i => i.Target.Frames.Count(f => f.Translate))} กรอบ\n" +
+        $"สำเร็จ {run.Items.Count(i => i.State == BatchState.Applied)} หน้า · ไม่สำเร็จ {run.Items.Count(i => i.State == BatchState.Failed)} · ข้าม {run.Items.Count(i => i.State == BatchState.Skipped)} · ยังไม่เสร็จ {run.Items.Count(Retryable)}";
 
     private void OpenBatchClicked(object? sender, RoutedEventArgs e)
     {
@@ -163,40 +173,37 @@ public sealed partial class MainWindow
     {
         if (!BatchAvailable || IsProcessing || BatchPrompt.IsVisible) return Task.CompletedTask;
         CommitPendingEdits();
-        var items = Document.CaptureUntranslatedTargets(pageIds).Select(target =>
-        {
-            var page = Document.Pages.First(p => p.Id == target.PageId);
-            var frame = target.RegionId is { } regionId ? page.Regions.IndexOf(page.Regions.First(r => r.Id == regionId)) : page.Texts.IndexOf(page.Texts.First(t => t.Id == target.TextId));
-            return new BatchItem(target, $"หน้า {Document.Pages.IndexOf(page) + 1} ตอนเริ่มคิว · {page.Name} · {(target.RegionId is null ? "ข้อความ" : "ต้นฉบับ")} {frame + 1}");
-        }).ToList();
+        var items = Document.Pages.Where(p => pageIds.Contains(p.Id)).Select(page =>
+            new BatchItem(PageTranslation.Capture(Document.DocumentId, Document.Pages, page.Id),
+                $"หน้า {Document.Pages.IndexOf(page) + 1} ตอนเริ่มคิว · {page.Name}"))
+            .Where(item => item.Target.Frames.Any(f => f.Translate)).ToList();
         if (items.Count == 0) { TranslationStatus.Text = "ไม่มีกรอบที่มีต้นฉบับและยังไม่มีคำแปลในหน้าที่เลือก"; return Task.CompletedTask; }
-        return RunBatchAsync(new(Document.DocumentId, items), token);
+        return RunBatchAsync(new(Document.DocumentId, items, Document.Story, _translationPreferences), token);
     }
 
-    public Task RetryBatchAsync(CancellationToken token = default) => !BatchAvailable || IsProcessing || BatchPrompt.IsVisible || _batchRun is not { } run || run.DocumentId != Document.DocumentId
+    public Task RetryBatchAsync(CancellationToken token = default) => !BatchAvailable || IsProcessing || BatchPrompt.IsVisible || _batchRun is not { } run || run.Invalidated || run.DocumentId != Document.DocumentId
         ? Task.CompletedTask : RunBatchAsync(run, token);
 
     private async Task RunBatchAsync(BatchRun run, CancellationToken token)
     {
+        if (run.Story.Accumulate != Document.Story.Accumulate) { TranslationStatus.Text = "โหมดบริบทเปลี่ยน · เริ่มคิวใหม่สำหรับงานที่เหลือ"; return; }
         string? key;
         try { key = _translationStore.ReadKey(); }
         catch (Exception ex) when (IsSettingsError(ex)) { ShowTranslationError(SafeSettingsMessage(ex)); return; }
         if (string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(_translationPreferences.Model) || _translationSettingsError is not null)
         { TranslationSettingsClicked(null, new RoutedEventArgs()); return; }
-        var preferences = _translationPreferences;
+        var preferences = run.Preferences;
         _latestBatchOperation = BatchOperation.Translation;
         _batchRun = run;
         foreach (var item in run.Items.Where(Retryable)) { item.State = BatchState.Waiting; item.Error = ""; }
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
         _batchCancellation = cancellation;
-        CancellationTokenSource? request = null;
         BatchItem? active = null;
         void TargetsChanged()
         {
-            if (run.DocumentId != Document.DocumentId) { cancellation.Cancel(); return; }
-            foreach (var item in run.Items.Where(i => i.State is BatchState.Waiting or BatchState.Running))
-                if (!Document.Pages.Any(p => p.Id == item.Target.PageId))
-                { item.State = BatchState.Skipped; if (item == active) request?.Cancel(); }
+            if (run.DocumentId != Document.DocumentId || run.Story.Accumulate != Document.Story.Accumulate) { run.Invalidated = true; cancellation.Cancel(); return; }
+            if (active is not null && !Document.IsCurrentPageTranslation(active.Target, run.Story.Accumulate))
+            { run.Invalidated = true; active.State = BatchState.Skipped; active.Error = "ข้อมูลหรือลำดับหน้าเปลี่ยน · เริ่มคิวใหม่สำหรับงานที่เหลือ"; cancellation.Cancel(); }
         }
         Document.Changed += TargetsChanged;
         ImportProgress.IsVisible = true;
@@ -206,26 +213,47 @@ public sealed partial class MainWindow
             foreach (var item in run.Items.Where(i => i.State == BatchState.Waiting))
             {
                 cancellation.Token.ThrowIfCancellationRequested();
-                if (!Document.IsCurrentTranslationTarget(item.Target)) { item.State = BatchState.Skipped; continue; }
-                active = item;
-                using var itemCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellation.Token);
-                request = itemCancellation; item.State = BatchState.Running;
-                TranslationStatus.Text = $"กำลังแปล {run.Items.IndexOf(item) + 1}/{run.Items.Count} · {item.Label} · หยุดได้";
-                RefreshBatchState();
+                if (!Document.IsCurrentPageTranslation(item.Target, run.Story.Accumulate))
+                { run.Invalidated = true; item.State = BatchState.Skipped; item.Error = "ต้นฉบับ ลำดับหน้า หรือคำแปลเปลี่ยน · เริ่มคิวใหม่สำหรับงานที่เหลือ"; break; }
+                active = item; item.State = BatchState.Running;
+                var reference = PageTranslation.Reference(Document.Pages, run.Story with { Memories = Document.Story.Memories }, item.Target.PageId, preferences.Language);
+                if (item.Reference is { } previous && (previous.PrefixStamp != reference.PrefixStamp || previous.OwnerStamp != reference.OwnerStamp))
+                { run.Invalidated = true; item.State = BatchState.Skipped; item.Error = "บริบทเปลี่ยน · เริ่มคิวใหม่สำหรับงานที่เหลือ"; break; }
+                item.Reference = reference;
                 try
                 {
-                    var result = await _cloud.TranslateAsync(key, preferences.Model, item.Target.Source, preferences.Language, itemCancellation.Token);
-                    while (Canvas.IsEditingSelection) await WaitForEditGestureAsync(itemCancellation.Token);
-                    itemCancellation.Token.ThrowIfCancellationRequested();
+                    var chunks = PageTranslation.Chunks(item.Target.Frames);
+                    for (; item.NextChunk < chunks.Length; item.NextChunk++)
+                    {
+                        cancellation.Token.ThrowIfCancellationRequested();
+                        TranslationStatus.Text = $"กำลังแปล {run.Items.IndexOf(item) + 1}/{run.Items.Count} หน้า · {item.Label} · ชุด {item.NextChunk + 1}/{chunks.Length} · หยุดได้";
+                        RefreshBatchState();
+                        var effective = item.Memory is { } draft ? reference with { Summary = PageTranslation.Summaries([reference.Summary, draft.Summary]), Terms = draft.Terms } : reference;
+                        var result = await _cloud.TranslateAsync(key, preferences.Model, chunks[item.NextChunk], preferences.Language, effective, run.Story.Accumulate, cancellation.Token);
+                        cancellation.Token.ThrowIfCancellationRequested();
+                        if (item.Staged.Sum(f => (long)f.Text.Length) + result.Translations.Sum(f => (long)f.Text.Length) > PageTranslation.PageOutputCharacters) throw new TranslationException("ผลแปลหนึ่งหน้าใหญ่เกินกำหนด · ยังไม่ได้ใช้ผลหน้านี้");
+                        item.Staged.AddRange(result.Translations);
+                        if (result.Memory is not null) item.Memory = result.Memory with
+                        {
+                            Summary = PageTranslation.Summaries([item.Memory?.Summary ?? "", result.Memory.Summary], 2000)
+                        };
+                        else if (run.Story.Accumulate) item.MemoryComplete = false;
+                        if (result.Warning.Length > 0) item.Error = result.Warning;
+                    }
+                    while (Canvas.IsEditingSelection) await WaitForEditGestureAsync(cancellation.Token);
+                    cancellation.Token.ThrowIfCancellationRequested();
                     if (_closed || run.DocumentId != Document.DocumentId) return;
-                    item.State = ApplyTranslation(item.Target, result, out var overflows) ? BatchState.Applied : BatchState.Skipped;
-                    if (item.State == BatchState.Applied && overflows) item.Error = "ข้อความยังล้นกรอบ · ขยายกรอบคำแปลหรือปรับขนาดอักษรก่อนส่งออก";
+                    active = null;
+                    var reply = new PageTranslationReply([.. item.Staged], item.MemoryComplete ? item.Memory : null, item.Error);
+                    item.State = ApplyPageTranslation(item.Target, reply, reference, preferences.Language, true, out var overflows) ? BatchState.Applied : BatchState.Skipped;
+                    if (item.State == BatchState.Skipped) { run.Invalidated = true; item.Error = "ข้อมูลหรือบริบทเปลี่ยน · เริ่มคิวใหม่สำหรับงานที่เหลือ"; break; }
+                    if (overflows) item.Error += " · ข้อความยังล้นกรอบ · ปรับก่อนส่งออก";
                 }
                 catch (OperationCanceledException)
-                { if (item.State != BatchState.Skipped) item.State = BatchState.Cancelled; cancellation.Token.ThrowIfCancellationRequested(); }
-                catch (TranslationException ex)
+                { if (item.State != BatchState.Skipped) item.State = BatchState.Cancelled; throw; }
+                catch (Exception ex) when (ex is TranslationException or InvalidDataException)
                 { item.State = BatchState.Failed; item.Error = ex.Message; break; }
-                finally { request = null; active = null; }
+                finally { active = null; }
                 RefreshBatchState();
             }
         }

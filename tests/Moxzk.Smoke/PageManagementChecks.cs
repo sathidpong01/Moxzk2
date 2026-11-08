@@ -151,8 +151,8 @@ internal static class PageManagementChecks
         Check(!marker.IsVisible && doc.Pages.Select(p => p.Name).SequenceEqual(new[] { "same-name.png", "2.png", "10.png", "same-name.png", "same-name.png" }) &&
             originals.All(p => doc.Pages.Single(v => v.Id == p.Id) == p), "Dropped files were not naturally ordered at the chosen gap, or moved lettering to another page.");
         var droppedPath = Path.Combine(directory, "dropped.moxzk");
-        UiPump.Wait(ProjectFile.SaveAsync(droppedPath, doc.Pages));
-        var reopened = UiPump.Wait(ProjectFile.LoadAsync(droppedPath));
+        UiPump.Wait(ProjectFile.SaveAsync(droppedPath, doc.CaptureSnapshot()));
+        var reopened = UiPump.Wait(ProjectFile.LoadAsync(droppedPath)).Pages;
         Check(reopened.Select(p => p.Id).SequenceEqual(doc.Pages.Select(p => p.Id)) && originals.All(p => reopened.Single(v => v.Id == p.Id).Texts.SequenceEqual(p.Texts)),
             "Saving dropped images lost order or existing translations.");
         doc.Undo(); Check(doc.Pages.SequenceEqual(originals), "File drop was not one Undo step."); doc.Redo(); doc.Undo();
@@ -244,7 +244,7 @@ internal static class PageManagementChecks
         doc.Undo(); doc.SelectPage(inserted.Id); doc.MovePage(originals[2].Id, 0);
         Check(originals.All(p => doc.Pages.Single(v => v.Id == p.Id) == p), "UI page management changed translated content.");
         var path = Path.Combine(directory, "pages.moxzk"); UiPump.Wait(window.SaveProjectToAsync(path));
-        var loaded = UiPump.Wait(ProjectFile.LoadAsync(path));
+        var loaded = UiPump.Wait(ProjectFile.LoadAsync(path)).Pages;
         Check(loaded.Select(p => p.Id).SequenceEqual(doc.Pages.Select(p => p.Id)), "Saved project reordered pages.");
         foreach (var page in loaded.Where(p => expected.ContainsKey(p.Id)))
         {

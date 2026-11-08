@@ -35,8 +35,7 @@ internal static class LetteringChecks
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             Calls++;
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            { Content = new StringContent(JsonSerializer.Serialize(new { done = true, message = new { role = "assistant", content = Thai } })) });
+            return CloudFixture.AdaptAsync(request, CloudFixture.TextReply(Thai));
         }
     }
 
@@ -102,8 +101,8 @@ internal static class LetteringChecks
             using (var input = archive.Entries.Single().Open())
             using (var data = new MemoryStream())
             { input.CopyTo(data); Check(data.ToArray().SequenceEqual(File.ReadAllBytes(png)), "Fitted PNG/ZIP pixels disagree."); }
-            var project = Path.Combine(directory, "font.moxzk"); UiPump.Wait(ProjectFile.SaveAsync(project, [good]));
-            Check(UiPump.Wait(ProjectFile.LoadAsync(project))[0].Texts.Single() == fittedText, "Fitted typography did not survive project roundtrip.");
+            var project = Path.Combine(directory, "font.moxzk"); UiPump.Wait(ProjectFile.SaveAsync(project, new(Guid.NewGuid(), 0, [good])));
+            Check(UiPump.Wait(ProjectFile.LoadAsync(project)).Pages[0].Texts.Single() == fittedText, "Fitted typography did not survive project roundtrip.");
 
             UiPump.Wait(store.SaveAsync(new("fit-test", "th"), "isolated-fit-secret"));
             using var handler = new Handler(); using var http = new HttpClient(handler);

@@ -30,6 +30,8 @@ Following the owner's clipped-Thai export report, new linked lettering uses shap
 
 ## 4. Process a page manually
 
+After the owner accepted the context/translation flow and deferred Clean mask optimization, the next focused addition completes the existing typography propagation control in section 3: select a lettering style → choose current page or whole project → apply the six supported typography fields as one Undo edit. It preserves source/output, frame geometry, links, stacking, artwork and context. There is no fixed expansion roadmap; this removes repeated per-frame formatting in the existing owner flow.
+
 Choose a region or whole page → detect/draw TextBlocks as needed → OCR or edit source → translate pending source → place/edit Text objects. Cleanup is available when needed, not a mandatory step for every page.
 
 After owner acceptance of batch OCR, the next bounded checkpoint fills the missing beginning of this manual-page flow: detect original current-page text locally → review numbered crops → exclude false positives/arrange order → explicitly add included regions as one Undo edit. Existing regions and their source/order/lettering/patches remain intact; the new crops append in reviewed order. OCR and translation stay separate explicit actions. Captured page/artwork/region geometry rejects stale results; navigation/insertion/reorder cannot redirect them, and page removal invalidates even across Undo. Preview offers wheel/keyboard zoom, right/middle-drag/keyboard pan and fit. The pinned 11 MB detector has explicit download/local install, a 256-candidate bound and a 3.5:1 aspect-ratio limit. No automatic Clean mask or semantic reading-order claim is added. See `DETECTION.md` and `verification/detection.md`.
@@ -37,6 +39,8 @@ After owner acceptance of batch OCR, the next bounded checkpoint fills the missi
 Readiness follows the selected content. Retranslating a page and processing a whole Project have explicit scopes. Failed or empty results retain existing work and allow a scoped retry. User edits keep ownership.
 
 ## 5. Process multiple pages
+
+Implemented development checkpoint, 8 November: [page translation with automatic story context](PAGE_TRANSLATION.md), following [the requested plan](PAGE_TRANSLATION_CONTEXT_PLAN.md). Ordinary pages send their accepted dialogue together, retaining nonblank translations as reference-only. A complete page and its compatible automatic memory publish as one Undo edit. Owner guidance/model/language freeze per run; automatic memory advances per page. The saved on/off switch disables reading/writing generated memory without deleting it. Stop/retry, staged large-page chunks, history cancellation and preceding-order dependency checks protect original targets. No pre-analysis/review step is added. The owner subsequently confirmed complete context/translation flow acceptance after the carryover correction; see `verification/story-carryover-fix.md`. Clean mask speed is deferred separately in `KNOWN_ISSUES.md`. The first-operation description below records the earlier per-frame implementation.
 
 Choose pages and processing options → validate required configuration → queue work → show progress per page → apply valid results → summarize success/failure/cancellation.
 
@@ -50,7 +54,7 @@ The next implemented operation extends the same page-selection dialog: choose lo
 
 Request a suggestion → compare against accepted source → accept/reject → translate the resulting pending source → review output. Suggestions do not edit the Project before acceptance. Implemented for a selected source crop using local English/Latin OCR: original crop preview, editable recognition, previous source and explicit acceptance/cancel. Acceptance preserves existing lettering and does not launch translation. Changed crop/source, deletion or project replacement reject old suggestions. Navigation and independent lettering edits remain usable; review names the original page. Review waits until active gestures and file/unsaved decisions finish.
 
-Project notes/glossary provide context. Generated observations remain distinguishable from user-reviewed context. Application preferences, font presets and credentials are separate from story content; old Python settings do not need importing.
+Project notes/glossary provide owner-authored guidance in the existing Story tab, bounded to 8,000 characters per field. Live edits share project Undo/Redo and dirty tracking, including saving before image import. Page translation also generates bounded per-page summaries/terms in the same request, with an explicit saved accumulation switch. Compatible earlier notes and accepted original dialogue are used automatically without confirmation. Missing/invalid model memory uses labeled source context. The preview follows the current page or nearest preceding record; records with changed dependencies remain inspectable and removable. Manual fields stay directly editable and are never overwritten by AI. New/Open restore the appropriate project data; credentials/preferences remain separate. See `STORY_CONTEXT.md` and `verification/story-carryover-fix.md`.
 
 ## 7. Preview cleanup and repair
 
@@ -80,7 +84,7 @@ Per the owner's clarification, layer captions now show actual lettering/accepted
 
 Commit pending typing → capture a consistent Project revision → save an editable project in the new format, or export rendered pages. Export current page or an ordered ZIP; editable project saving is a separate action.
 
-The new format writes `.moxzk` version 3, using JSON, original image bytes and accepted patch PNGs in ZIP, and reads existing versions 1/2 plus the numbered prototype's version 4 without losing actual content. Project round trips preserve independent source regions/lettering links, text, styles, positions, page/layer order, original artwork and patches; layer captions derive from text and need no separate metadata. Save failure/cancellation remains recoverable; completing an older snapshot does not clear newer edits' dirty state. See `PROJECT_FORMAT.md` for compatibility details.
+The new format writes `.moxzk` version 6, using JSON, original image bytes and accepted patch PNGs in ZIP, and reads versions 1–5 without losing actual content (empty automatic memory, preserving format-5 owner context). Project round trips preserve independent source regions/lettering links, text, styles, positions, page/layer order, original artwork, patches, owner/automatic Story context and its accumulation switch; layer captions derive from text and need no separate metadata. Save failure/cancellation remains recoverable; completing an older snapshot does not clear newer edits' dirty state. See `PROJECT_FORMAT.md` for compatibility details.
 
 On close or Project replacement: Save succeeds with no newer edits → continue; Discard → continue; Cancel or failed Save → keep the current Project open. No legacy reader, converter, `.mxpr` adapter or old-project fixture suite is needed.
 
@@ -101,7 +105,7 @@ Implemented on 4 November 2026, with focused checks driving the actual window th
 
 The owner requested a complete workspace UI pass before persistence. That pass now covers icon commands, dense inspector layout, shared format states, live popover keyboard behavior, layer navigation, empty/error/close states and compact rendering; see `verification/ui-workspace-polish.md`.
 
-The initial commit checkpoint was the workspace and local manual-editing prototype. Translation settings, selected-region OCR review and project Search have since been connected. Detailed application Settings/Story screens and repair dialogs remain open UI work; their disabled entry points are not completed screens. This checkpoint does not close the entire application's UI scope.
+The initial commit checkpoint was the workspace and local manual-editing prototype. Translation settings, selected-region OCR review and project Search have since been connected. Detailed application Settings screens and repair dialogs remain open UI work; their disabled entry points are not completed screens. This checkpoint does not close the entire application's UI scope.
 
 Implemented on 5 November 2026: new/open/save/save-as `.moxzk`, dirty-content tracking, Save/Discard/Cancel for replacement/close, and source-size PNG/ordered ZIP export. See `verification/projects-and-export.md`. Next: manual processing and its detailed configuration/review UI, then multi-page orchestration. This sequence does not require recreating all historical features.
 

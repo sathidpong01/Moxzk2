@@ -165,7 +165,7 @@ internal static class DetectionChecks
             accepted.Regions.Skip(1).Select(r => (r.X, r.Y, r.Width, r.Height)).SequenceEqual(choices.Select(c => (c.Box.X, c.Box.Y, c.Box.Width, c.Box.Height))) && doc.SelectedPageId == other.Id, "Acceptance lost selection, checked scope or chosen order.");
         doc.Undo(); Check(doc.Pages.Single(p => p.Id == page.Id).Regions.SequenceEqual(page.Regions), "Detection undo removed older page work.");
         doc.Redo(); Check(doc.Pages.Single(p => p.Id == page.Id).Regions.SequenceEqual(accepted.Regions), "Detection redo changed frame identities.");
-        UiPump.Wait(window.SaveProjectToAsync(path)); var stored = UiPump.Wait(ProjectFile.LoadAsync(path));
+        UiPump.Wait(window.SaveProjectToAsync(path)); var stored = UiPump.Wait(ProjectFile.LoadAsync(path)).Pages;
         Check(stored.Single(p => p.Id == page.Id).Regions.SequenceEqual(accepted.Regions), "Accepted detection did not survive save/open.");
         using (var image = UiPump.Wait(ImageImport.DecodeAsync(accepted)))
         {

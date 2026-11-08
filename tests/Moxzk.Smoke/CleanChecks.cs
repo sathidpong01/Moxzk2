@@ -101,8 +101,8 @@ internal static class CleanChecks
     {
         var cleaned = page with { Patches = [patch] };
         var path = Path.Combine(directory, "clean.moxzk");
-        UiPump.Wait(ProjectFile.SaveAsync(path, [cleaned]));
-        var loaded = UiPump.Wait(ProjectFile.LoadAsync(path))[0];
+        UiPump.Wait(ProjectFile.SaveAsync(path, new(Guid.NewGuid(), 0, [cleaned])));
+        var loaded = UiPump.Wait(ProjectFile.LoadAsync(path)).Pages[0];
         Check(loaded.Artwork.Span.SequenceEqual(page.Artwork.Span) && loaded.Patches.Length == 1 && loaded.Patches[0].Image.Span.SequenceEqual(patch.Image.Span), "Project lost original/patch bytes.");
         using var artwork = UiPump.Wait(ImageImport.DecodeAsync(page));
         using var before = PageExport.Render(page, artwork.Image);
@@ -126,9 +126,9 @@ internal static class CleanChecks
         using (var output = new MemoryStream()) { input.CopyTo(output); Check(output.ToArray().SequenceEqual(afterPng.ToArray()), "ZIP export diverged from PNG."); }
 
         // Build a genuine v2 archive: older projects contain no patch metadata or entries.
-        var plain = Path.Combine(directory, "plain.moxzk"); UiPump.Wait(ProjectFile.SaveAsync(plain, [page]));
-        var v2 = Variant(plain, "v2", root => { root["version"] = 2; root["pages"]![0]!.AsObject().Remove("patches"); });
-        var old = UiPump.Wait(ProjectFile.LoadAsync(v2))[0];
+        var plain = Path.Combine(directory, "plain.moxzk"); UiPump.Wait(ProjectFile.SaveAsync(plain, new(Guid.NewGuid(), 0, [page])));
+        var v2 = Variant(plain, "v2", root => { root["version"] = 2; root.AsObject().Remove("story"); root["pages"]![0]!.AsObject().Remove("patches"); });
+        var old = UiPump.Wait(ProjectFile.LoadAsync(v2)).Pages[0];
         Check(old.Patches.IsEmpty && old.Regions.SequenceEqual(page.Regions) && old.Artwork.Span.SequenceEqual(page.Artwork.Span), "V2 migration lost content.");
         foreach (var corrupt in new[] {
             Variant(path, "outside", root => root["pages"]![0]!["patches"]![0]!["x"] = -1),
@@ -137,7 +137,7 @@ internal static class CleanChecks
             Variant(path, "missing", _ => {}, omitPatch: true), Variant(path, "corrupt", _ => {}, breakPatch: true) })
             Reject<InvalidDataException>(() => UiPump.Wait(ProjectFile.LoadAsync(corrupt)));
         var saved = File.ReadAllBytes(path);
-        Reject<InvalidDataException>(() => UiPump.Wait(ProjectFile.SaveAsync(path, [cleaned with { Patches = [patch with { Width = 1 }] }])));
+        Reject<InvalidDataException>(() => UiPump.Wait(ProjectFile.SaveAsync(path, new(Guid.NewGuid(), 0, [cleaned with { Patches = [patch with { Width = 1 }] }]))));
         Check(saved.SequenceEqual(File.ReadAllBytes(path)), "Invalid Clean save damaged prior file.");
 
         string Variant(string original, string name, Action<JsonNode> edit, bool omitPatch = false, bool breakPatch = false)
@@ -260,8 +260,8 @@ internal static class CleanChecks
         var doc = window.Document;
         Check(doc.SelectedPage!.Patches.Length == 1, "Owner patch could not apply.");
         Check(string.Join(" ", UiPump.Wait(LocalOcr.ReadAsync(doc.SelectedPage!, page.Regions[0])).Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) == "ARE YOU AWAKE ?", "Clean changed OCR's original image.");
-        var save = Path.Combine(directory, "owner-clean.moxzk"); UiPump.Wait(ProjectFile.SaveAsync(save, doc.Pages));
-        var loaded = UiPump.Wait(ProjectFile.LoadAsync(save))[0];
+        var save = Path.Combine(directory, "owner-clean.moxzk"); UiPump.Wait(ProjectFile.SaveAsync(save, doc.CaptureSnapshot()));
+        var loaded = UiPump.Wait(ProjectFile.LoadAsync(save)).Pages[0];
         if (artifacts is not null)
         {
             Directory.CreateDirectory(artifacts); File.WriteAllBytes(Path.Combine(artifacts, "clean-owner-crop.png"), preview.ToArray());

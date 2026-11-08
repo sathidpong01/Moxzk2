@@ -117,7 +117,7 @@ internal static class CleanBatchChecks
                 var accepted = doc.Pages; doc.Undo(); Check(doc.Pages.All(p => p.Patches.IsEmpty) && !doc.IsDirty, "Clean queue was not one atomic Undo.");
                 doc.Redo(); Check(doc.Pages.SequenceEqual(accepted), "Clean queue Redo changed patch identity/order.");
                 var save = Path.Combine(directory, "batch.moxzk"); UiPump.Wait(window.SaveProjectToAsync(save));
-                var loaded = UiPump.Wait(ProjectFile.LoadAsync(save)); Check(loaded.Single(p => p.Id == a.Id).Patches.Length == 2 && loaded.Single(p => p.Id == b.Id).Patches.Length == 1, "Clean batch patches did not persist.");
+                var loaded = UiPump.Wait(ProjectFile.LoadAsync(save)).Pages; Check(loaded.Single(p => p.Id == a.Id).Patches.Length == 2 && loaded.Single(p => p.Id == b.Id).Patches.Length == 1, "Clean batch patches did not persist.");
                 if (artifacts is not null)
                 {
                     using var artworkA = UiPump.Wait(ImageImport.DecodeAsync(a));

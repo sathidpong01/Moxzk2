@@ -26,6 +26,7 @@ public sealed partial class MainWindow
         ColorButton.Flyout?.Hide();
         SpacingButton.Flyout?.Hide();
         GeometryButton.Flyout?.Hide();
+        ApplyAllButton.Flyout?.Hide();
         HelpButton.Flyout?.Hide();
         EndInspectorEdit();
     }
@@ -34,7 +35,7 @@ public sealed partial class MainWindow
     {
         CommitPendingEdits();
         var snapshot = Document.CaptureSnapshot();
-        await ProjectFile.SaveAsync(path, snapshot.Pages, cancellationToken);
+        await ProjectFile.SaveAsync(path, snapshot, cancellationToken);
         if (!Document.MarkSaved(snapshot)) return false;
         _projectPath = Path.GetFullPath(path);
         RefreshFileState();
@@ -44,7 +45,8 @@ public sealed partial class MainWindow
 
     public async Task<bool> OpenProjectFromAsync(string path, CancellationToken cancellationToken = default)
     {
-        var pages = await ProjectFile.LoadAsync(path, cancellationToken);
+        var project = await ProjectFile.LoadAsync(path, cancellationToken);
+        var pages = project.Pages;
         var staged = new List<ImportedPage>();
         try
         {
@@ -58,7 +60,7 @@ public sealed partial class MainWindow
             cancellationToken.ThrowIfCancellationRequested();
             if (!await ConfirmUnsavedAsync("เปิดโปรเจกต์อื่น")) return false;
             cancellationToken.ThrowIfCancellationRequested();
-            ReplaceProject(pages, staged, Path.GetFullPath(path));
+            ReplaceProject(pages, staged, Path.GetFullPath(path), project.Story);
             staged.Clear();
             StatusText.Text = $"เปิดโปรเจกต์แล้ว · {pages.Length} หน้า";
             return true;
@@ -66,7 +68,7 @@ public sealed partial class MainWindow
         finally { foreach (var image in staged) image.Dispose(); }
     }
 
-    private void ReplaceProject(ImmutableArray<PageDocument> pages, IReadOnlyList<ImportedPage> images, string? path)
+    private void ReplaceProject(ImmutableArray<PageDocument> pages, IReadOnlyList<ImportedPage> images, string? path, StoryContext? story = null)
     {
         ResetSearch();
         CancelTranslation();
@@ -85,7 +87,7 @@ public sealed partial class MainWindow
         _listedPages = [];
         _listedTexts = [];
         _projectPath = path;
-        Document.LoadProject(pages);
+        Document.LoadProject(pages, story);
         foreach (var image in previousImages) image.Dispose();
         ShowProperties();
     }
@@ -252,7 +254,7 @@ public sealed partial class MainWindow
         var available = !_fileOperation && !_importing;
         NewProjectButton.IsEnabled = OpenProjectButton.IsEnabled = available;
         ImportButton.IsEnabled = AddPagesButton.IsEnabled = EmptyImportButton.IsEnabled = available;
-        SaveButton.IsEnabled = SaveAsButton.IsEnabled = available && (Document.Pages.Length > 0 || _projectPath is not null);
+        SaveButton.IsEnabled = SaveAsButton.IsEnabled = available && (Document.Pages.Length > 0 || Document.IsDirty || _projectPath is not null);
         ExportButton.IsEnabled = available && !Document.Pages.IsEmpty;
         CancelFileButton.IsVisible = _fileOperation && !ClosePrompt.IsVisible;
         WorkStateIcon.IsVisible = Document.IsDirty;

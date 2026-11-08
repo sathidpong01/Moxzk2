@@ -157,7 +157,7 @@ internal static class SearchChecks
             }
             replacement.Text = "ชา"; Click(window, "ReplaceAllButton"); Ready(0);
             var path = Path.Combine(directory, "search.moxzk"); UiPump.Wait(window.SaveProjectToAsync(path));
-            var saved = UiPump.Wait(ProjectFile.LoadAsync(path));
+            var saved = UiPump.Wait(ProjectFile.LoadAsync(path)).Pages;
             Check(saved[0].Texts[0].Text == "ชา ชา" && saved[1].Texts[0].Text == "ชา", "Replacements were lost in save/open.");
             using var artwork = new Bitmap(new MemoryStream(a.Artwork.ToArray()));
             var export = Path.Combine(directory, "search.png"); UiPump.Wait(PageExport.PngAsync(export, saved[0], artwork));

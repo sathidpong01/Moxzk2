@@ -46,6 +46,26 @@ if (args is ["--layers", var layerArtifacts])
     LayerChecks.Run(Path.GetFullPath(layerArtifacts));
     return;
 }
+if (args is ["--typography", var typographyArtifacts])
+{
+    TypographyChecks.Run(Path.GetFullPath(typographyArtifacts));
+    return;
+}
+if (args is ["--story", var storyArtifacts])
+{
+    StoryChecks.Run(Path.GetFullPath(storyArtifacts));
+    return;
+}
+if (args is ["--story-carryover", var carryoverArtifacts])
+{
+    StoryCarryoverChecks.Run(Path.GetFullPath(carryoverArtifacts));
+    return;
+}
+if (args is ["--story-live", var liveArtifacts, var liveImages])
+{
+    StoryCarryoverChecks.Live(Path.GetFullPath(liveArtifacts), Path.GetFullPath(liveImages));
+    return;
+}
 
 static void Check(bool condition, string message)
 {
@@ -72,6 +92,11 @@ png.Position = 0;
 var first = ImageImport.ReadAsync("01 — test.png", png).GetAwaiter().GetResult();
 png.Position = 0;
 var second = ImageImport.ReadAsync("02 — test.png", png).GetAwaiter().GetResult();
+if (args is ["--pages", var pageArtifacts])
+{
+    BatchChecks.Run(first, Path.GetFullPath(pageArtifacts));
+    return;
+}
 LetteringChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 ProjectChecks.Run(first, second, args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 TranslationChecks.Run(first, args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
@@ -86,6 +111,9 @@ CleanBatchChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(a
 PageManagementChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 SearchChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 LayerChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
+TypographyChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
+StoryChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
+StoryCarryoverChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 try
 {
     using var broken = new MemoryStream([1, 2, 3, 4]);
@@ -367,7 +395,7 @@ foreach (var glyph in window.GetVisualDescendants().OfType<EditorIcon>())
 }
 Check(window.FindControl<Button>("DetectButton")!.IsEffectivelyEnabled, "Current-page detection must be available with artwork and no modal work.");
 foreach (var name in new[] { "OcrButton", "SegmentButton", "CleanButton", "RenderButton",
-    "BrushTool", "EraserTool", "RepairTool", "ReviewTab", "StoryTab", "OutlineButton", "ItalicButton", "UnderlineButton" })
+    "BrushTool", "EraserTool", "RepairTool", "ReviewTab", "OutlineButton", "ItalicButton", "UnderlineButton" })
     Check(!window.FindControl<Button>(name)!.IsEffectivelyEnabled, $"Unimplemented command is enabled: {name}");
 Settle();
 var errorRevision = document.Revision;

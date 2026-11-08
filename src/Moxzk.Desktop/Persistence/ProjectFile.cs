@@ -8,12 +8,14 @@ using SkiaSharp;
 
 namespace Moxzk.Desktop.Persistence;
 
+public sealed record ProjectContent(ImmutableArray<PageDocument> Pages, StoryContext Story);
+
 public static class ProjectFile
 {
     private sealed record StoredPage(Guid Id, string Name, int PixelWidth, int PixelHeight, ImmutableArray<TextObject> Texts,
         ImmutableArray<SourceRegion>? Regions = null, ImmutableArray<StoredPatch>? Patches = null);
     private sealed record StoredPatch(Guid Id, int X, int Y, int Width, int Height);
-    private sealed record Manifest(string Format, int Version, ImmutableArray<StoredPage> Pages);
+    private sealed record Manifest(string Format, int Version, ImmutableArray<StoredPage> Pages, StoryContext? Story = null);
     private const int MaxManifestBytes = 16 * 1024 * 1024;
     private const int MaxImageBytes = 64 * 1024 * 1024;
     private const long MaxArtworkBytes = 512L * 1024 * 1024;
@@ -34,15 +36,18 @@ public static class ProjectFile
         MaxDepth = 32
     };
 
-    public static Task SaveAsync(string path, ImmutableArray<PageDocument> pages, CancellationToken cancellationToken = default)
+    public static Task SaveAsync(string path, ProjectSnapshot snapshot, CancellationToken cancellationToken = default)
     {
         if (!Path.GetExtension(path).Equals(".moxzk", StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("โปรเจกต์ต้องใช้นามสกุล .moxzk", nameof(path));
         return Task.Run(async () =>
         {
+            var pages = snapshot.Pages;
+            snapshot.Story.Validate();
             Validate(pages);
-            var manifest = new Manifest("moxzk", 3, pages.Select(p => new StoredPage(p.Id, p.Name, p.PixelWidth, p.PixelHeight, p.Texts, p.Regions,
-                p.Patches.Select(v => new StoredPatch(v.Id, v.X, v.Y, v.Width, v.Height)).ToImmutableArray())).ToImmutableArray());
+            if (snapshot.Story.Memories.Any(m => !pages.Any(p => p.Id == m.PageId))) throw new InvalidDataException("บริบทสะสมอ้างถึงหน้าที่ไม่มีอยู่");
+            var manifest = new Manifest("moxzk", 6, pages.Select(p => new StoredPage(p.Id, p.Name, p.PixelWidth, p.PixelHeight, p.Texts, p.Regions,
+                p.Patches.Select(v => new StoredPatch(v.Id, v.X, v.Y, v.Width, v.Height)).ToImmutableArray())).ToImmutableArray(), snapshot.Story);
             var json = JsonSerializer.SerializeToUtf8Bytes(manifest, JsonOptions);
             if (json.Length > MaxManifestBytes) throw new InvalidDataException("ข้อมูลข้อความในโปรเจกต์ใหญ่เกิน 16 MB");
             await AtomicFile.WriteAsync(path, async (stream, token) =>
@@ -66,7 +71,7 @@ public static class ProjectFile
         }, cancellationToken);
     }
 
-    public static Task<ImmutableArray<PageDocument>> LoadAsync(string path, CancellationToken cancellationToken = default) => Task.Run(async () =>
+    public static Task<ProjectContent> LoadAsync(string path, CancellationToken cancellationToken = default) => Task.Run(async () =>
     {
         await using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous);
         using var archive = new ZipArchive(input, ZipArchiveMode.Read);
@@ -77,8 +82,12 @@ public static class ProjectFile
         Manifest manifest;
         try { manifest = JsonSerializer.Deserialize<Manifest>(json, JsonOptions) ?? throw new JsonException("Empty manifest"); }
         catch (JsonException ex) { throw new InvalidDataException("ข้อมูลโปรเจกต์ไม่ถูกต้อง", ex); }
-        if (manifest.Format != "moxzk" || manifest.Version is not (1 or 2 or 3 or 4))
+        if (manifest.Format != "moxzk" || manifest.Version is not (1 or 2 or 3 or 4 or 5 or 6))
             throw new InvalidDataException("ไม่รองรับรูปแบบหรือเวอร์ชันโปรเจกต์นี้");
+        if (manifest.Version >= 5 && manifest.Story is null || manifest.Version < 5 && manifest.Story is not null)
+            throw new InvalidDataException("บริบทเรื่องไม่ตรงกับเวอร์ชันโปรเจกต์");
+        var story = manifest.Story ?? new();
+        story.Validate();
         if (manifest.Pages.IsDefault || manifest.Pages.Length > 1000 || manifest.Pages.Any(p => p is null || p.Patches is { } patches && (patches.IsDefault || patches.Length > 128)) ||
             archive.Entries.Count != manifest.Pages.Length + 1 + manifest.Pages.Sum(p => p.Patches?.Length ?? 0))
             throw new InvalidDataException("รายการหน้าไม่ตรงกับไฟล์ภาพในโปรเจกต์");
@@ -109,7 +118,8 @@ public static class ProjectFile
         }
         var pages = result.MoveToImmutable();
         Validate(pages);
-        return pages;
+        if (story.Memories.Any(m => !pages.Any(p => p.Id == m.PageId))) throw new InvalidDataException("บริบทสะสมอ้างถึงหน้าที่ไม่มีอยู่");
+        return new ProjectContent(pages, story);
     }, cancellationToken);
 
     private static string ArtworkName(Guid id) => $"artwork/{id:N}.image";

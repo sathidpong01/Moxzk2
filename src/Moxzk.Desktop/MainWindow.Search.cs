@@ -18,6 +18,7 @@ public sealed partial class MainWindow
     private void SearchClicked(object? sender, RoutedEventArgs e)
     {
         CommitPendingEdits();
+        HideStory();
         PropertiesPane.IsVisible = LayersPane.IsVisible = false;
         PropertiesTab.Classes.Set("active", false); LayersTab.Classes.Set("active", false);
         SearchPane.IsVisible = true; SearchTab.Classes.Set("active", true);
@@ -65,7 +66,7 @@ public sealed partial class MainWindow
         using var cancellation = new CancellationTokenSource();
         _searchCancellation = cancellation;
         var token = cancellation.Token;
-        var snapshot = new ProjectSnapshot(Document.DocumentId, Document.Revision, Document.Pages);
+        var snapshot = new ProjectSnapshot(Document.DocumentId, Document.Revision, Document.Pages) { Story = Document.Story };
         _searchedPages = snapshot.Pages; _searchedDocument = snapshot.DocumentId;
         _searchSnapshot = null; RefreshSearchActions();
         var query = SearchQuery.Text ?? "";

@@ -78,12 +78,12 @@ internal static class ProjectChecks
                 "source", "หน้าแรก", "Moxzk Missing Test Font", 28, 115, false, ParagraphAlignment.Right)] };
             ImmutableArray<PageDocument> pages = [b, a];
             var file = Path.Combine(directory, "งานทดสอบ.moxzk");
-            UiPump.Wait(ProjectFile.SaveAsync(file, pages));
+            UiPump.Wait(ProjectFile.SaveAsync(file, new(Guid.NewGuid(), 0, pages)));
             var savedBytes = File.ReadAllBytes(file);
             var emptyFile = Path.Combine(directory, "empty.moxzk");
-            UiPump.Wait(ProjectFile.SaveAsync(emptyFile, []));
-            Check(UiPump.Wait(ProjectFile.LoadAsync(emptyFile)).IsEmpty, "Empty project did not round-trip.");
-            var loaded = UiPump.Wait(ProjectFile.LoadAsync(file));
+            UiPump.Wait(ProjectFile.SaveAsync(emptyFile, new(Guid.NewGuid(), 0, [])));
+            Check(UiPump.Wait(ProjectFile.LoadAsync(emptyFile)).Pages.IsEmpty, "Empty project did not round-trip.");
+            var loaded = UiPump.Wait(ProjectFile.LoadAsync(file)).Pages;
             Check(loaded.Length == 2 && loaded[0].Id == b.Id && loaded[1].Id == a.Id, "Page identity/order did not round-trip.");
             for (var i = 0; i < pages.Length; i++)
                 Check(loaded[i].Texts.SequenceEqual(pages[i].Texts) && loaded[i].Artwork.Span.SequenceEqual(pages[i].Artwork.Span) &&
@@ -106,16 +106,16 @@ internal static class ProjectChecks
             Check(!model.MarkSaved(snapshot) && !model.IsDirty, "An old document's save published into a replacement document.");
 
             using (var locked = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None))
-                RejectWrite(() => UiPump.Wait(ProjectFile.SaveAsync(file, pages)));
+                RejectWrite(() => UiPump.Wait(ProjectFile.SaveAsync(file, new(Guid.NewGuid(), 0, pages))));
             Check(savedBytes.SequenceEqual(File.ReadAllBytes(file)), "A failed overwrite damaged the previous project.");
             Check(Directory.GetFiles(directory, "*.tmp").Length == 0, "A failed save left a temporary file.");
             using (var cancelled = new CancellationTokenSource())
             {
                 cancelled.Cancel();
-                Reject<OperationCanceledException>(() => UiPump.Wait(ProjectFile.SaveAsync(file, pages, cancelled.Token)));
+                Reject<OperationCanceledException>(() => UiPump.Wait(ProjectFile.SaveAsync(file, new(Guid.NewGuid(), 0, pages), cancelled.Token)));
             }
             Check(savedBytes.SequenceEqual(File.ReadAllBytes(file)), "Cancelled save changed the old file.");
-            Reject<ArgumentException>(() => UiPump.Wait(ProjectFile.SaveAsync(Path.Combine(directory, "original.png"), pages)));
+            Reject<ArgumentException>(() => UiPump.Wait(ProjectFile.SaveAsync(Path.Combine(directory, "original.png"), new(Guid.NewGuid(), 0, pages))));
             var future = Variant(file, directory, "future", root => root["version"] = 999);
             Reject<InvalidDataException>(() => UiPump.Wait(ProjectFile.LoadAsync(future)));
             var invalid = Variant(file, directory, "invalid", root => root["pages"]![0]!["texts"]![0]!["width"] = -1);
@@ -245,7 +245,7 @@ internal static class ProjectChecks
         var saving = window.SaveProjectToAsync(local);
         document.UpdateText(document.SelectedText! with { Text = "new edit while saving" });
         Check(UiPump.Wait(saving) && document.IsDirty, "Saving an older snapshot lost the window's new edits.");
-        Check(UiPump.Wait(ProjectFile.LoadAsync(local))[0].Texts[0].Text == "งานแก้ไขใหม่", "Save did not capture a consistent snapshot.");
+        Check(UiPump.Wait(ProjectFile.LoadAsync(local)).Pages[0].Texts[0].Text == "งานแก้ไขใหม่", "Save did not capture a consistent snapshot.");
         var lifetime = document.DocumentId;
         Reject<InvalidDataException>(() => UiPump.Wait(window.OpenProjectFromAsync(badDimensions)));
         Check(document.DocumentId == lifetime && document.SelectedText!.Text == "new edit while saving", "A failed open replaced current work.");
@@ -273,7 +273,7 @@ internal static class ProjectChecks
         UiPump.Until(() => document.DocumentId != lifetime);
         Check(document.Pages.IsEmpty && window.FindControl<ListBox>("PageList")!.ItemCount == 0 && !document.IsDirty,
             "Save-before-New did not clear the old page UI safely.");
-        var stored = UiPump.Wait(ProjectFile.LoadAsync(local));
+        var stored = UiPump.Wait(ProjectFile.LoadAsync(local)).Pages;
         Check(stored[0].Texts[0].Text == "new edit while saving", "Save-before-New missed the latest edit.");
         UiPump.Until(() => window.FindControl<Button>("NewProjectButton")!.IsEnabled);
         Check(UiPump.Wait(window.OpenProjectFromAsync(local)), "Reopen after New failed.");
@@ -304,7 +304,7 @@ internal static class ProjectChecks
         UiPump.Until(() => window.FindControl<Border>("ClosePrompt")!.IsVisible);
         Click("SaveBeforeContinueButton");
         UiPump.Until(() => !window.IsVisible);
-        Check(UiPump.Wait(ProjectFile.LoadAsync(local))[0].Texts[0].Text == "unsaved before failed close",
+        Check(UiPump.Wait(ProjectFile.LoadAsync(local)).Pages[0].Texts[0].Text == "unsaved before failed close",
             "Successful save-and-close missed the last edit.");
     }
 }

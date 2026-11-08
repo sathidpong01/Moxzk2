@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Text.Json;
 using Avalonia.Controls;
+using Moxzk.Desktop.Editing;
 using Avalonia.Interactivity;
 using Avalonia.Input;
 using Moxzk.Desktop.Translation;
@@ -183,6 +184,10 @@ public sealed partial class MainWindow
         CommitPendingEdits();
         var target = Document.CaptureTranslationTarget();
         if (target is null) { TranslationStatus.Text = "เลือกกรอบต้นฉบับหรือข้อความ แล้วใส่ต้นฉบับก่อนแปล"; return; }
+        var pageTarget = PageTranslation.Capture(Document.DocumentId, Document.Pages, target.PageId, target.RegionId ?? target.TextId);
+        var owner = Document.Story;
+        var preferences = _translationPreferences;
+        var reference = PageTranslation.Reference(Document.Pages, owner, target.PageId, preferences.Language);
         string? key;
         try { key = _translationStore.ReadKey(); }
         catch (Exception ex) when (IsSettingsError(ex)) { ShowTranslationError(SafeSettingsMessage(ex)); return; }
@@ -190,7 +195,7 @@ public sealed partial class MainWindow
         { TranslationSettingsClicked(null, new RoutedEventArgs()); return; }
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _translationCancellation = cancellation;
-        void CancelRemovedPage() { if (!Document.Pages.Any(p => p.Id == target.PageId)) cancellation.Cancel(); }
+        void CancelRemovedPage() { if (Document.Story.Accumulate != owner.Accumulate || !Document.IsCurrentPageTranslation(pageTarget, owner.Accumulate)) cancellation.Cancel(); }
         Document.Changed += CancelRemovedPage;
         ImportReport.IsVisible = false;
         ImportProgress.IsVisible = true;
@@ -198,7 +203,8 @@ public sealed partial class MainWindow
         RefreshTranslationState();
         try
         {
-            var result = await _cloud.TranslateAsync(key, _translationPreferences.Model, target.Source, _translationPreferences.Language, cancellation.Token);
+            var chunk = PageTranslation.Chunks(pageTarget.Frames).Single();
+            var result = await _cloud.TranslateAsync(key, preferences.Model, chunk, preferences.Language, reference, false, cancellation.Token);
             if (Canvas.IsEditingSelection)
             {
                 TranslationStatus.Text = "ได้รับผลแปลแล้ว · รอให้ปล่อยกรอบก่อนใช้ผล";
@@ -206,14 +212,14 @@ public sealed partial class MainWindow
             }
             cancellation.Token.ThrowIfCancellationRequested();
             if (_closed || target.DocumentId != Document.DocumentId) return;
-            if (ApplyTranslation(target, result, out var overflows))
+            if (ApplyPageTranslation(pageTarget, result, reference, preferences.Language, false, out var overflows))
                 TranslationStatus.Text = overflows ? "แปลแล้ว · ข้อความยังล้นกรอบ · ขยายกรอบคำแปลหรือปรับขนาดอักษรก่อนส่งออก"
                     : "แปลแล้ว · แก้คำแปลได้ · Ctrl+Z เพื่อเลิกทำ";
             else TranslationStatus.Text = "ไม่ได้ใช้ผลแปล · ข้อความต้นทางเปลี่ยนไปแล้ว งานที่แก้ไว้ยังอยู่";
         }
         catch (OperationCanceledException)
         { if (!_closed && target.DocumentId == Document.DocumentId) TranslationStatus.Text = "ยกเลิกการแปลแล้ว · งานเดิมยังอยู่"; }
-        catch (TranslationException ex)
+        catch (Exception ex) when (ex is TranslationException or InvalidDataException)
         { if (!_closed && target.DocumentId == Document.DocumentId) ShowTranslationError(ex.Message); }
         finally
         {

@@ -300,7 +300,7 @@
               </Button>
             </Grid>
             <Grid Grid.Row="1" ColumnDefinitions="*,36">
-              <ScrollViewer Name="PropertiesPane" HorizontalScrollBarVisibility="Disabled" Margin="0,0,8,0">
+              <ScrollViewer Name="PropertiesPane" HorizontalScrollBarVisibility="Disabled" Margin="0,0,8,0" Padding="0,0,16,0">
                 <StackPanel Spacing="14">
                   <Grid ColumnDefinitions="*,Auto" Margin="2,0,0,0">
                     <StackPanel Spacing="3" VerticalAlignment="Center">
@@ -403,7 +403,18 @@
                     <StackPanel Spacing="9">
                       <Grid ColumnDefinitions="*,Auto">
                         <TextBlock Text="ข้อความและภาษา" Classes="section" VerticalAlignment="Center" />
-                        <Button Name="ApplyAllButton" Grid.Column="1" Classes="icon" ToolTip.Tip="ใช้รูปแบบกับทุกข้อความ / Apply to all · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="ใช้รูปแบบกับทุกข้อความ / Apply to all · ยังไม่พร้อมใช้งาน" IsEnabled="False">
+                        <Button Name="ApplyAllButton" Grid.Column="1" Classes="icon" ToolTip.Tip="ใช้รูปแบบข้อความที่เลือก / Apply typography · เลือกหน้านี้หรือทั้งโปรเจกต์" AutomationProperties.Name="ใช้รูปแบบข้อความที่เลือก / Apply typography" IsEnabled="False">
+                          <Button.Flyout>
+                            <Flyout>
+                              <StackPanel Spacing="10" Width="250">
+                                <TextBlock Text="ใช้รูปแบบข้อความที่เลือก" Classes="section" />
+                                <TextBlock Text="ฟอนต์ ขนาด สี ตัวหนา การจัดแนว และระยะบรรทัด" TextWrapping="Wrap" />
+                                <Button Name="ApplyStylePageButton" Content="ทุกข้อความในหน้านี้" Click="ApplyTypographyClicked" AutomationProperties.Name="ใช้รูปแบบกับหน้านี้ / Apply typography to current page" />
+                                <Button Name="ApplyStyleProjectButton" Content="ทุกข้อความในโปรเจกต์" Click="ApplyTypographyClicked" AutomationProperties.Name="ใช้รูปแบบกับทั้งโปรเจกต์ / Apply typography to project" />
+                                <TextBlock Text="ตรวจข้อความล้นหลังใช้รูปแบบ · Ctrl+Z ย้อนทั้งชุด" TextWrapping="Wrap" Classes="meta" />
+                              </StackPanel>
+                            </Flyout>
+                          </Button.Flyout>
                           <ui:EditorIcon Data="{StaticResource IconLayers}" />
                         </Button>
                       </Grid>
@@ -496,6 +507,28 @@
                 </ListBox>
                 <TextBlock Grid.Row="3" Text="เลือกผลเพื่อไปยังกรอบ · เปิดคุณสมบัติเพื่อแก้ไข · Ctrl+Z ย้อนการแทนที่" Classes="meta" TextWrapping="Wrap" Margin="6,8" />
               </Grid>
+              <ScrollViewer Name="StoryPane" IsVisible="False" HorizontalScrollBarVisibility="Disabled" Padding="8,0,8,12">
+                <StackPanel Spacing="10">
+                  <TextBlock Text="บริบทเรื่องและคลังคำศัพท์" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock Text="ใช้ทั้งโปรเจกต์ · Ctrl+S บันทึก · Ctrl+Z ย้อนกลับ" Classes="meta" TextWrapping="Wrap" />
+                  <TextBlock Text="ส่งบริบทและคลังศัพท์ไป Ollama Cloud เมื่อกดแปล" Classes="meta" TextWrapping="Wrap" />
+                  <CheckBox Name="AccumulateContext" Content="บริบทสะสมอัตโนมัติ" IsCheckedChanged="AccumulationChanged" AutomationProperties.Name="เปิดหรือปิดบริบทสะสม / Automatic story memory" ToolTip.Tip="ปิดเพื่อไม่อ่านหรือเพิ่มบริบทอัตโนมัติ · เก็บข้อมูลเดิมและยังใช้บริบทที่กรอกเอง · เปลี่ยนระหว่างแปลจะหยุดคิว" />
+                  <TextBlock Name="AccumulationStatus" Classes="meta" TextWrapping="Wrap" />
+                  <TextBlock Text="บริบทสะสม · ใช้ให้อัตโนมัติ" FontWeight="SemiBold" />
+                  <ComboBox Name="MemoryPagePicker" HorizontalAlignment="Stretch" SelectionChanged="MemorySelected" DisplayMemberBinding="{ReflectionBinding Label}" AutomationProperties.Name="หน้าที่มาของบริบทสะสม / Memory page" />
+                  <TextBox Name="AutomaticMemoryText" Classes="editor-field" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="110" MaxHeight="230" AutomationProperties.Name="บริบทที่ AI สะสม / Generated story memory" />
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Button Name="RemoveMemoryButton" Classes="icon" Click="RemoveMemoryClicked" ToolTip.Tip="ลบบริบทสะสมหน้านี้ / Remove page memory · Undo ได้" AutomationProperties.Name="ลบบริบทสะสมหน้านี้ / Remove page memory"><ui:EditorIcon Data="{StaticResource IconDelete}" /></Button>
+                  </StackPanel>
+                  <TextBlock Text="บริบทเรื่อง" />
+                  <TextBox Name="StoryNotes" Classes="editor-field" MinHeight="100" MaxHeight="180" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="8000" IsUndoEnabled="False" TextChanging="StoryTextChanged" PlaceholderText="ตัวละคร ความสัมพันธ์ สรรพนาม และน้ำเสียงที่ต้องการ" AutomationProperties.Name="บริบทเรื่อง / Story notes" />
+                  <TextBlock Text="คลังคำศัพท์" />
+                  <TextBox Name="StoryGlossary" Classes="editor-field" MinHeight="100" MaxHeight="180" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="8000" IsUndoEnabled="False" TextChanging="StoryTextChanged" PlaceholderText="หนึ่งบรรทัดต่อคำ เช่น Robin → โรบิน" AutomationProperties.Name="คลังคำศัพท์ / Project glossary" />
+                  <TextBlock Text="ช่องละไม่เกิน 8,000 ตัวอักษร · คลังศัพท์เป็นแนวทางให้โมเดล ควรตรวจคำแปลก่อนส่งออก" Classes="meta" TextWrapping="Wrap" />
+                  <TextBlock Text="ข้อมูลที่คุณกรอกมีความสำคัญสูงสุด · การแก้ไขมีผลกับงานที่เริ่มใหม่" Classes="meta" TextWrapping="Wrap" />
+
+                </StackPanel>
+              </ScrollViewer>
               <Border Grid.Column="1" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1,0,0,0" Padding="3,0,0,0">
                 <StackPanel Name="InspectorTabs" Spacing="6" AutomationProperties.Name="Inspector panels">
                   <Button Name="PropertiesTab" Classes="icon" ToolTip.Tip="คุณสมบัติ / Properties" AutomationProperties.Name="คุณสมบัติ / Properties" Click="PropertiesClicked">
@@ -510,7 +543,7 @@
                   <Button Name="ReviewTab" Classes="icon" ToolTip.Tip="ตรวจทาน OCR / OCR review · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="ตรวจทาน OCR / OCR review · ยังไม่พร้อมใช้งาน" IsEnabled="False">
                     <ui:EditorIcon Data="{StaticResource IconReview}" />
                   </Button>
-                  <Button Name="StoryTab" Classes="icon" ToolTip.Tip="บริบทเรื่อง / Story context · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="บริบทเรื่อง / Story context · ยังไม่พร้อมใช้งาน" IsEnabled="False">
+                  <Button Name="StoryTab" Classes="icon" ToolTip.Tip="บริบทเรื่องและคลังคำศัพท์ / Story context and glossary" AutomationProperties.Name="บริบทเรื่องและคลังคำศัพท์ / Story context and glossary" Click="StoryClicked">
                     <ui:EditorIcon Data="{StaticResource IconStory}" />
                   </Button>
                 </StackPanel>
@@ -568,7 +601,7 @@
           <TextBlock Grid.Row="1" Name="BatchDescription" Text="แปลเฉพาะต้นฉบับที่มีแล้วและยังไม่มีคำแปล · เก็บคำแปลเดิมไว้ · ส่งเฉพาะข้อความไป Ollama Cloud" TextWrapping="Wrap" Classes="meta" Margin="0,0,0,12" />
           <Grid Grid.Row="2" Name="BatchConfigPanel" RowDefinitions="Auto,Auto,*">
             <ComboBox Name="BatchOperationInput" SelectedIndex="0" HorizontalAlignment="Stretch" SelectionChanged="BatchOperationChanged" Margin="0,0,0,10" AutomationProperties.Name="การทำงานกับหน้าที่เลือก / Page operation">
-              <ComboBoxItem Content="แปลกรอบที่ยังไม่มีคำแปล · Ollama Cloud" />
+              <ComboBoxItem Content="แปลเป็นชุดต่อหน้า · เก็บคำแปลเดิม · Ollama Cloud" />
               <ComboBoxItem Content="อ่าน OCR กรอบที่ต้นฉบับว่าง · English/Latin · ในเครื่อง" />
               <ComboBoxItem Content="เตรียม mask และ Clean หลายกรอบ · ตรวจผลก่อนใช้ · ในเครื่อง" />
             </ComboBox>
