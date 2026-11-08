@@ -46,7 +46,7 @@ public static class ProjectFile
             snapshot.Story.Validate();
             Validate(pages);
             if (snapshot.Story.Memories.Any(m => !pages.Any(p => p.Id == m.PageId))) throw new InvalidDataException("บริบทสะสมอ้างถึงหน้าที่ไม่มีอยู่");
-            var manifest = new Manifest("moxzk", 6, pages.Select(p => new StoredPage(p.Id, p.Name, p.PixelWidth, p.PixelHeight, p.Texts, p.Regions,
+            var manifest = new Manifest("moxzk", 7, pages.Select(p => new StoredPage(p.Id, p.Name, p.PixelWidth, p.PixelHeight, p.Texts, p.Regions,
                 p.Patches.Select(v => new StoredPatch(v.Id, v.X, v.Y, v.Width, v.Height)).ToImmutableArray())).ToImmutableArray(), snapshot.Story);
             var json = JsonSerializer.SerializeToUtf8Bytes(manifest, JsonOptions);
             if (json.Length > MaxManifestBytes) throw new InvalidDataException("ข้อมูลข้อความในโปรเจกต์ใหญ่เกิน 16 MB");
@@ -82,7 +82,7 @@ public static class ProjectFile
         Manifest manifest;
         try { manifest = JsonSerializer.Deserialize<Manifest>(json, JsonOptions) ?? throw new JsonException("Empty manifest"); }
         catch (JsonException ex) { throw new InvalidDataException("ข้อมูลโปรเจกต์ไม่ถูกต้อง", ex); }
-        if (manifest.Format != "moxzk" || manifest.Version is not (1 or 2 or 3 or 4 or 5 or 6))
+        if (manifest.Format != "moxzk" || manifest.Version is not (1 or 2 or 3 or 4 or 5 or 6 or 7))
             throw new InvalidDataException("ไม่รองรับรูปแบบหรือเวอร์ชันโปรเจกต์นี้");
         if (manifest.Version >= 5 && manifest.Story is null || manifest.Version < 5 && manifest.Story is not null)
             throw new InvalidDataException("บริบทเรื่องไม่ตรงกับเวอร์ชันโปรเจกต์");

@@ -1,6 +1,6 @@
 # Initial UI baseline
 
-8 November current checkpoint: page-sized translation and the saved automatic-context switch are implemented in the existing page-selection/Story panels. See `PAGE_TRANSLATION.md` and `verification/page-translation-context.md`. The dated descriptions below retain the preceding UI checkpoints.
+8 November current checkpoint: I/U work in the inspector/floating toolbar and propagate across frames, following accepted page-sized translation/context and bulk typography. See `verification/text-styles.md`, `PAGE_TRANSLATION.md` and `verification/story-carryover-fix.md`. The dated descriptions below retain the preceding UI checkpoints.
 
 6 November processing update: selected-source translation, cloud model/settings, cancellation, independent source regions, reviewed local English/Latin OCR, reviewed current-page detection and manual mask/preview/accept Clean are connected. Chosen-page operations include translation of existing source with blank output and local OCR of existing regions with blank source, with Stop/report/deliberate retry. Batch detection and automatic retranslation remain disabled; reviewed Clean queues are implemented below. See `verification/selected-translation.md`, `verification/source-regions.md`, `verification/selected-ocr.md`, `verification/manual-clean.md`, `verification/batch-translation.md`, `verification/batch-ocr.md` and `verification/detection.md`; earlier UI checkpoint descriptions below are historical.
 
@@ -24,6 +24,8 @@ The first Avalonia editing slice implements these broad regions with image impor
 As of 5 November 2026, New/Open/Save/Save As and PNG/ZIP export are active. Project state uses a dirty marker rather than a temporary-work warning, and close/replacement offers Save/Discard/Cancel. See `PROJECT_FORMAT.md` and `verification/projects-and-export.md`; the UI-pass record below describes the earlier checkpoint.
 
 ## Tool icons
+
+Italic I and underline U are active ToggleButtons beside Bold in both inspector and floating toolbar. Their checked state follows selection and Undo/Redo, including linked lettering. Scope propagation names/copies these flags too. Empty-selection controls remain unavailable. The compact shared tool sizing and accessible bilingual names are retained; no rich-text markup or per-character selection is introduced.
 
 The existing stacked-layers icon beside **ข้อความและภาษา** now opens typography scope choices: current page or whole project. It requires selected lettering (a linked source region can supply its lettering). The compact popover names font, size, color, bold, alignment and line spacing and warns to inspect overflow. Choosing a scope uses one Undo step; Escape/outside close changes nothing. Content, source regions, geometry and layer order stay intact. This is a formatting action, separate from the Layers inspector.
 

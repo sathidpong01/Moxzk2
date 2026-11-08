@@ -69,9 +69,10 @@ internal static class LetteringChecks
             foreach (var spacing in new[] { 50.0, 120, 180 })
             foreach (var phrase in new[] { Thai, "ตื่นอยู่ไหม?", "น้ำ กิ๊ง ผู้ใหญ่\nแล้วตื่นมาที่นี่ได้ยังไง?!", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" })
             {
-                var candidate = original with { Text = phrase, Bold = bold, Alignment = alignment, LineSpacing = spacing };
+                var candidate = original with { Text = phrase, Bold = bold, Italic = alignment != ParagraphAlignment.Left,
+                    Underline = spacing != 120, Alignment = alignment, LineSpacing = spacing };
                 var size = TextFitting.FontSizeToFit(candidate);
-                Check(size is not null, "Representative Thai/Latin text could not fit.");
+                Check(size is not null, $"Representative Thai/Latin text could not fit: {alignment}, bold={bold}, italic={candidate.Italic}, underline={candidate.Underline}, spacing={spacing}: {phrase}");
                 var fitted = candidate with { FontSize = size!.Value };
                 var fittedPage = page with { Texts = [fitted] };
                 using var clipped = PageExport.Render(fittedPage, artwork.Image);
@@ -227,8 +228,10 @@ internal static class LetteringChecks
 
     private sealed class FullText(PageDocument page, Bitmap artwork) : Control
     {
-        public static TextLayout Layout(TextObject text) => new(text.Text, new Typeface(text.FontFamily, weight: text.Bold ? FontWeight.Bold : FontWeight.Normal), text.FontSize,
+        public static TextLayout Layout(TextObject text) => new(text.Text, new Typeface(text.FontFamily,
+            style: text.Italic ? FontStyle.Italic : FontStyle.Normal, weight: text.Bold ? FontWeight.Bold : FontWeight.Normal), text.FontSize,
             new SolidColorBrush(Color.FromUInt32(text.Color)), textAlignment: (TextAlignment)text.Alignment, textWrapping: TextWrapping.Wrap,
+            textDecorations: text.Underline ? TextDecorations.Underline : null,
             maxWidth: text.Width, lineHeight: text.FontSize * text.LineSpacing / 100);
         public override void Render(DrawingContext context)
         {

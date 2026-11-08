@@ -28,9 +28,11 @@ Typography previews update live; Undo reverses document changes. Mixed values ar
 
 Following the owner's clipped-Thai export report, new linked lettering uses shaped-text fitting within its initial crop-sized frame. Existing lettering has an explicit shrink-to-fit icon with one-step Undo. Font reduction stops at 12 source pixels (or the user's already smaller font). Manual geometry/typography and OCR crops remain independent. Shared glyph-ink measurement/placement protects marks/bold edges. Export rejects remaining overflow and reveals the first offending frame; project saving still retains unfinished work. This does not calculate balloon boundaries or auto-expand frames. See `verification/lettering-fit.md`.
 
-## 4. Process a page manually
+Typography follow-up: the previously disabled I/U controls now toggle italic/underline for an entire lettering object. The inspector and floating toolbar share document state/history. Propagation includes these two flags. Shared drawing/fitting measures slanted ink and underline strokes for canvas/PNG/ZIP, while existing project files open with the new flags off. See `verification/text-styles.md`.
 
-After the owner accepted the context/translation flow and deferred Clean mask optimization, the next focused addition completes the existing typography propagation control in section 3: select a lettering style → choose current page or whole project → apply the six supported typography fields as one Undo edit. It preserves source/output, frame geometry, links, stacking, artwork and context. There is no fixed expansion roadmap; this removes repeated per-frame formatting in the existing owner flow.
+After the owner accepted the context/translation flow and deferred Clean mask optimization, typography propagation completed the existing control in section 3: select a lettering style → choose current page or whole project → apply the supported typography fields as one Undo edit, now including italic/underline. It preserves source/output, frame geometry, links, stacking, artwork and context. There is no fixed expansion roadmap; this removes repeated per-frame formatting in the existing owner flow.
+
+## 4. Process a page manually
 
 Choose a region or whole page → detect/draw TextBlocks as needed → OCR or edit source → translate pending source → place/edit Text objects. Cleanup is available when needed, not a mandatory step for every page.
 
@@ -84,7 +86,7 @@ Per the owner's clarification, layer captions now show actual lettering/accepted
 
 Commit pending typing → capture a consistent Project revision → save an editable project in the new format, or export rendered pages. Export current page or an ordered ZIP; editable project saving is a separate action.
 
-The new format writes `.moxzk` version 6, using JSON, original image bytes and accepted patch PNGs in ZIP, and reads versions 1–5 without losing actual content (empty automatic memory, preserving format-5 owner context). Project round trips preserve independent source regions/lettering links, text, styles, positions, page/layer order, original artwork, patches, owner/automatic Story context and its accumulation switch; layer captions derive from text and need no separate metadata. Save failure/cancellation remains recoverable; completing an older snapshot does not clear newer edits' dirty state. See `PROJECT_FORMAT.md` for compatibility details.
+The new format writes `.moxzk` version 7, using JSON, original image bytes and accepted patch PNGs in ZIP, and reads versions 1–6 without losing actual content (preserving format-6 automatic context/switch values and format-5 owner context). Italic/underline default off in older files. Project round trips preserve independent source regions/lettering links, text, styles, positions, page/layer order, original artwork, patches, owner/automatic Story context and its accumulation switch; layer captions derive from text and need no separate metadata. Save failure/cancellation remains recoverable; completing an older snapshot does not clear newer edits' dirty state. See `PROJECT_FORMAT.md` for compatibility details.
 
 On close or Project replacement: Save succeeds with no newer edits → continue; Discard → continue; Cancel or failed Save → keep the current Project open. No legacy reader, converter, `.mxpr` adapter or old-project fixture suite is needed.
 

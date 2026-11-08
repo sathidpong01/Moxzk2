@@ -1,6 +1,9 @@
+using System.IO.Compression;
+using System.Text.Json.Nodes;
 using Avalonia;
 using Avalonia.Automation.Peers;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Media.Imaging;
@@ -24,7 +27,7 @@ internal static class TypographyChecks
         using var encoded = image.Encode(SKEncodedImageFormat.Png, 100);
         var original = encoded.ToArray();
         var source = new TextObject(Guid.NewGuid(), 30, 30, 300, 180, Text: "ต้นแบบ", FontSize: 28,
-            LineSpacing: 140, Bold: true, Alignment: ParagraphAlignment.Right, Color: 0xFF123456);
+            LineSpacing: 140, Bold: true, Alignment: ParagraphAlignment.Right, Color: 0xFF123456, Italic: true, Underline: true);
         var target = new TextObject(Guid.NewGuid(), 360, 80, 320, 200, Text: "สวัสดี", FontSize: 20);
         var region = new SourceRegion(Guid.NewGuid(), 365, 85, 290, 170, "Hello", target.Id);
         var first = new PageDocument(Guid.NewGuid(), "01.png", original, 900, 1200, [source, target]) { Regions = [region] };
@@ -36,7 +39,7 @@ internal static class TypographyChecks
         var contextBefore = PageTranslation.SourceStamp(first);
         Check(doc.ApplySelectedTypography(false) == 1, "Current-page typography count was wrong.");
         var styled = target with { FontFamily = source.FontFamily, FontSize = source.FontSize, LineSpacing = source.LineSpacing,
-            Bold = source.Bold, Alignment = source.Alignment, Color = source.Color };
+            Bold = source.Bold, Italic = source.Italic, Underline = source.Underline, Alignment = source.Alignment, Color = source.Color };
         Check(doc.Pages[0].Texts.SequenceEqual(new[] { source, styled }) && doc.Pages[1] == second &&
             doc.Pages[0].Regions == first.Regions && doc.Pages[0].Patches == first.Patches &&
             doc.Pages[0].Artwork.Equals(first.Artwork) && PageTranslation.SourceStamp(doc.Pages[0]) == contextBefore,
@@ -69,6 +72,20 @@ internal static class TypographyChecks
                 root.MouseMove(point); Dispatcher.UIThread.RunJobs();
                 root.MouseDown(point, MouseButton.Left); root.MouseUp(point, MouseButton.Left); Dispatcher.UIThread.RunJobs();
             }
+            foreach (var name in new[] { "ItalicButton", "UnderlineButton", "FloatingItalicButton", "FloatingUnderlineButton" })
+            {
+                var toggle = window.FindControl<ToggleButton>(name)!;
+                Check(toggle.IsChecked == true, "Style toggle did not reflect selected lettering: " + name);
+                Click(toggle);
+                Check(toggle.IsChecked == false && (name.Contains("Italic") ? !doc.SelectedText!.Italic : !doc.SelectedText!.Underline),
+                    "Style toggle did not change document text: " + name);
+                doc.Undo(); Check(doc.SelectedText == source && toggle.IsChecked == true, "Style toggle was not one Undo step: " + name);
+                doc.Redo(); Check(toggle.IsChecked == false, "Style toggle did not Redo: " + name);
+                doc.Undo();
+            }
+            Check(window.FindControl<ToggleButton>("ItalicButton")!.IsChecked == window.FindControl<ToggleButton>("FloatingItalicButton")!.IsChecked &&
+                window.FindControl<ToggleButton>("UnderlineButton")!.IsChecked == window.FindControl<ToggleButton>("FloatingUnderlineButton")!.IsChecked,
+                "Floating and inspector formatting drifted.");
             Click(command);
             Check(command.Flyout!.IsOpen, "Typography scope popover did not open.");
             var pageButton = window.FindControl<Button>("ApplyStylePageButton")!;
@@ -95,7 +112,7 @@ internal static class TypographyChecks
             popup = TopLevel.GetTopLevel(all)!;
             popup.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.None, null);
             popup.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.None, null); Dispatcher.UIThread.RunJobs();
-            Check(doc.Pages[1].Texts[0].Bold && doc.Pages[1].Texts[0].Color == source.Color,
+            Check(doc.Pages[1].Texts[0] is { Bold: true, Italic: true, Underline: true } && doc.Pages[1].Texts[0].Color == source.Color,
                 "Keyboard project scope failed.");
             if (artifacts is not null)
             {
@@ -104,6 +121,33 @@ internal static class TypographyChecks
                 var loaded = UiPump.Wait(ProjectFile.LoadAsync(project));
                 Check(loaded.Pages[0].Texts.SequenceEqual(doc.Pages[0].Texts) && loaded.Pages[1].Texts.SequenceEqual(doc.Pages[1].Texts),
                     "Saving/reopening lost propagated typography.");
+                for (var version = 1; version <= 6; version++)
+                {
+                    var legacy = Path.Combine(artifacts, $"typography-v{version}.moxzk");
+                    Rewrite(project, legacy, root =>
+                    {
+                        root["version"] = version;
+                        if (version < 5) root.AsObject().Remove("story");
+                        foreach (var page in root["pages"]!.AsArray())
+                        {
+                            if (version < 2) page!.AsObject().Remove("regions");
+                            if (version < 3) page!.AsObject().Remove("patches");
+                            foreach (var text in page!["texts"]!.AsArray())
+                            { text!.AsObject().Remove("italic"); text.AsObject().Remove("underline"); }
+                        }
+                    });
+                    var old = UiPump.Wait(ProjectFile.LoadAsync(legacy));
+                    Check(old.Pages.SelectMany(p => p.Texts).All(t => !t.Italic && !t.Underline) &&
+                        old.Pages[0].Texts.Select(t => t.Text).SequenceEqual(doc.Pages[0].Texts.Select(t => t.Text)),
+                        $"Opening v{version} lost text or invented italic/underline.");
+                }
+                foreach (var field in new[] { "italic", "underline" })
+                {
+                    var invalid = Path.Combine(artifacts, "invalid-" + field + ".moxzk");
+                    Rewrite(project, invalid, root => root["pages"]![0]!["texts"]![0]![field] = "invalid");
+                    try { UiPump.Wait(ProjectFile.LoadAsync(invalid)); throw new InvalidOperationException("Invalid style type accepted."); }
+                    catch (InvalidDataException) { }
+                }
                 using var artwork = new Bitmap(new MemoryStream(original));
                 using var rendered = PageExport.Render(doc.Pages[0], artwork);
                 using var pixels = new MemoryStream(); rendered.Save(pixels, PngBitmapEncoderOptions.Default);
@@ -116,5 +160,15 @@ internal static class TypographyChecks
             Console.WriteLine("PASS: page/project typography scopes, exact content/geometry/context preservation, one-step history, no-op, compact pointer/keyboard and accessible popover.");
         }
         finally { doc.MarkSaved(doc.CaptureSnapshot()); window.Close(); Dispatcher.UIThread.RunJobs(); }
+    }
+
+    private static void Rewrite(string source, string destination, Action<JsonNode> edit)
+    {
+        File.Copy(source, destination, overwrite: true);
+        using var archive = ZipFile.Open(destination, ZipArchiveMode.Update);
+        var entry = archive.GetEntry("project.json")!;
+        JsonNode root; using (var reader = new StreamReader(entry.Open())) root = JsonNode.Parse(reader.ReadToEnd())!;
+        edit(root); entry.Delete();
+        using var writer = new StreamWriter(archive.CreateEntry("project.json").Open()); writer.Write(root.ToJsonString());
     }
 }

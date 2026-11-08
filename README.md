@@ -71,7 +71,9 @@ See [batch OCR scope](docs/BATCH_OCR.md) and [verification](docs/verification/ba
 
 ## Typography across frames
 
-**ใช้รูปแบบหลายกรอบ:** เลือกกรอบคำแปลที่มีรูปแบบตามต้องการ → กดไอคอนรูปชั้นข้าง **ข้อความและภาษา** → เลือกทุกข้อความในหน้านี้หรือทั้งโปรเจกต์ ใช้ฟอนต์ ขนาด สี ตัวหนา การจัดแนว และระยะบรรทัดเดียวกัน Undo ครั้งเดียวจะย้อนทั้งชุด ข้อความ ต้นฉบับ ตำแหน่ง และขนาดกรอบยังอยู่เดิม ควรตรวจกรอบสีแดงหลังใช้รูปแบบ เพราะฟอนต์ที่ใหญ่ขึ้นอาจทำให้ข้อความล้นได้
+**ตัวเอียงและขีดเส้นใต้:** เลือกกรอบคำแปลแล้วกด I หรือ U ในแถบคุณสมบัติหรือแถบลอย ใช้กับข้อความทั้งกรอบ ปุ่มทั้งสองแถบแสดงสถานะเดียวกัน และ Undo/Redo ได้ รูปแบบนี้บันทึกในโปรเจกต์และส่งออก PNG/ZIP ด้วย
+
+**ใช้รูปแบบหลายกรอบ:** เลือกกรอบคำแปลที่มีรูปแบบตามต้องการ → กดไอคอนรูปชั้นข้าง **ข้อความและภาษา** → เลือกทุกข้อความในหน้านี้หรือทั้งโปรเจกต์ ใช้ฟอนต์ ขนาด สี ตัวหนา ตัวเอียง ขีดเส้นใต้ การจัดแนว และระยะบรรทัดเดียวกัน Undo ครั้งเดียวจะย้อนทั้งชุด ข้อความ ต้นฉบับ ตำแหน่ง และขนาดกรอบยังอยู่เดิม ควรตรวจกรอบสีแดงหลังใช้รูปแบบ เพราะฟอนต์ที่ใหญ่ขึ้นอาจทำให้ข้อความล้นได้
 
 ## Story context and glossary
 
@@ -134,7 +136,7 @@ Matching uses literal ordinal text, optionally case-sensitive; no regex or whole
 - **Ctrl+N** creates an empty project. **Ctrl+Shift+O** opens `.moxzk`; the folder icon does the same.
 - **Ctrl+S** saves; **Ctrl+Shift+S** saves a separate copy. The first save asks for a location. Saves are manual; there is no autosave yet.
 - Each `.moxzk` is a ZIP containing a versioned JSON manifest and embedded original image bytes. Text identities, source/page text, positions, frame sizes, typography and page order survive reopening. Source image files are not needed after saving the project.
-- Saves use format **version 6**, retaining source regions, links, Clean patches, owner Story context, the accumulation switch and per-page automatic memory. Versions 1–5 open with their actual content intact; version 5 retains owner notes and older formats supply blank owner context. All old formats supply empty automatic memory and the switch initially on. Obsolete prototype display numbering is ignored. Their next save writes version 6, which previous builds cannot reopen. Use Save As to retain an older-format copy when needed.
+- Saves use format **version 7**, adding italic/underline flags while retaining source regions, links, Clean patches, owner Story context, the accumulation switch and per-page automatic memory. Versions 1–6 open with their actual content intact: version 6 retains automatic context/switch values, version 5 retains owner notes, and earlier formats supply their missing context defaults. Older files without italic/underline open with both off. Obsolete prototype display numbering is ignored. Their next save writes version 7, which previous builds cannot reopen. Use Save As to retain an older-format copy when needed.
 - Opening validates the whole project and image dimensions before replacing current work. Unsaved changes require Save, Discard or Cancel. Cancelling or failing a save keeps the current project open. New edits made during a save remain marked unsaved.
 - The export icon opens **Current page · PNG** or **All pages · ZIP**. Output uses source pixel dimensions and the canvas text layout, without selection handles or editor controls. ZIP filenames are numbered in page order, including duplicate source filenames.
 - Exporting does not save the editable project or clear its unsaved marker. A small footer cancel control stops active file operations; failed/cancelled writes retain the previous destination.

@@ -236,6 +236,12 @@
               <ToggleButton Name="FloatingBoldButton" Classes="icon format" ToolTip.Tip="ตัวหนา / Bold" AutomationProperties.Name="ตัวหนา / Bold" Click="BoldClicked">
                 <TextBlock Text="B" FontWeight="Bold" />
               </ToggleButton>
+              <ToggleButton Name="FloatingItalicButton" Classes="icon format" ToolTip.Tip="ตัวเอียง / Italic" AutomationProperties.Name="ตัวเอียง / Italic" Click="ItalicClicked">
+                <TextBlock Text="I" FontStyle="Italic" />
+              </ToggleButton>
+              <ToggleButton Name="FloatingUnderlineButton" Classes="icon format" ToolTip.Tip="ขีดเส้นใต้ / Underline" AutomationProperties.Name="ขีดเส้นใต้ / Underline" Click="UnderlineClicked">
+                <TextBlock Text="U" TextDecorations="Underline" />
+              </ToggleButton>
               <Border Classes="separator" />
               <ToggleButton Name="FloatingAlign0" Classes="icon format" ToolTip.Tip="ชิดซ้าย / Align left" AutomationProperties.Name="ชิดซ้าย / Align left" Click="AlignmentClicked" Tag="0">
                 <ui:EditorIcon Data="{StaticResource IconAlignLeft}" />
@@ -376,12 +382,12 @@
                         <ToggleButton Name="BoldButton" Classes="icon format" ToolTip.Tip="ตัวหนา / Bold" AutomationProperties.Name="ตัวหนา / Bold" Click="BoldClicked">
                           <TextBlock Text="B" FontWeight="Bold" />
                         </ToggleButton>
-                        <Button Name="ItalicButton" Classes="icon format" ToolTip.Tip="ตัวเอียง / Italic · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="ตัวเอียง / Italic · ยังไม่พร้อมใช้งาน" IsEnabled="False">
+                        <ToggleButton Name="ItalicButton" Classes="icon format" ToolTip.Tip="ตัวเอียง / Italic" AutomationProperties.Name="ตัวเอียง / Italic" Click="ItalicClicked">
                           <TextBlock Text="I" FontStyle="Italic" />
-                        </Button>
-                        <Button Name="UnderlineButton" Classes="icon format" ToolTip.Tip="ขีดเส้นใต้ / Underline · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="ขีดเส้นใต้ / Underline · ยังไม่พร้อมใช้งาน" IsEnabled="False">
+                        </ToggleButton>
+                        <ToggleButton Name="UnderlineButton" Classes="icon format" ToolTip.Tip="ขีดเส้นใต้ / Underline" AutomationProperties.Name="ขีดเส้นใต้ / Underline" Click="UnderlineClicked">
                           <TextBlock Text="U" TextDecorations="Underline" />
-                        </Button>
+                        </ToggleButton>
                         <Button Name="SpacingButton" Classes="icon format" ToolTip.Tip="ระยะบรรทัด / Line spacing" AutomationProperties.Name="ระยะบรรทัด / Line spacing">
                           <Button.Flyout>
                             <Flyout Closed="FormattingFlyoutClosed">
@@ -408,7 +414,7 @@
                             <Flyout>
                               <StackPanel Spacing="10" Width="250">
                                 <TextBlock Text="ใช้รูปแบบข้อความที่เลือก" Classes="section" />
-                                <TextBlock Text="ฟอนต์ ขนาด สี ตัวหนา การจัดแนว และระยะบรรทัด" TextWrapping="Wrap" />
+                                <TextBlock Text="ฟอนต์ ขนาด สี ตัวหนา ตัวเอียง ขีดเส้นใต้ การจัดแนว และระยะบรรทัด" TextWrapping="Wrap" />
                                 <Button Name="ApplyStylePageButton" Content="ทุกข้อความในหน้านี้" Click="ApplyTypographyClicked" AutomationProperties.Name="ใช้รูปแบบกับหน้านี้ / Apply typography to current page" />
                                 <Button Name="ApplyStyleProjectButton" Content="ทุกข้อความในโปรเจกต์" Click="ApplyTypographyClicked" AutomationProperties.Name="ใช้รูปแบบกับทั้งโปรเจกต์ / Apply typography to project" />
                                 <TextBlock Text="ตรวจข้อความล้นหลังใช้รูปแบบ · Ctrl+Z ย้อนทั้งชุด" TextWrapping="Wrap" Classes="meta" />

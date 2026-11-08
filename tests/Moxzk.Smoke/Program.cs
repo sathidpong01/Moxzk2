@@ -51,6 +51,11 @@ if (args is ["--typography", var typographyArtifacts])
     TypographyChecks.Run(Path.GetFullPath(typographyArtifacts));
     return;
 }
+if (args is ["--lettering", var letteringArtifacts])
+{
+    LetteringChecks.Run(Path.GetFullPath(letteringArtifacts));
+    return;
+}
 if (args is ["--story", var storyArtifacts])
 {
     StoryChecks.Run(Path.GetFullPath(storyArtifacts));
@@ -395,7 +400,7 @@ foreach (var glyph in window.GetVisualDescendants().OfType<EditorIcon>())
 }
 Check(window.FindControl<Button>("DetectButton")!.IsEffectivelyEnabled, "Current-page detection must be available with artwork and no modal work.");
 foreach (var name in new[] { "OcrButton", "SegmentButton", "CleanButton", "RenderButton",
-    "BrushTool", "EraserTool", "RepairTool", "ReviewTab", "OutlineButton", "ItalicButton", "UnderlineButton" })
+    "BrushTool", "EraserTool", "RepairTool", "ReviewTab", "OutlineButton" })
     Check(!window.FindControl<Button>(name)!.IsEffectivelyEnabled, $"Unimplemented command is enabled: {name}");
 Settle();
 var errorRevision = document.Revision;

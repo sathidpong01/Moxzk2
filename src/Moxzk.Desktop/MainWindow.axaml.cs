@@ -212,6 +212,8 @@ public sealed partial class MainWindow : Window
             SourceText.Text = Document.SelectedSource;
             TranslationText.Text = text?.Text ?? "";
             BoldButton.IsChecked = FloatingBoldButton.IsChecked = text?.Bold == true;
+            ItalicButton.IsChecked = FloatingItalicButton.IsChecked = text?.Italic == true;
+            UnderlineButton.IsChecked = FloatingUnderlineButton.IsChecked = text?.Underline == true;
             foreach (var button in new[] { Align0, Align1, Align2, FloatingAlign0, FloatingAlign1, FloatingAlign2 })
                 button.IsChecked = text is not null && int.Parse(button.Tag!.ToString()!) == (int)text.Alignment;
             BlackColorButton.Classes.Set("active", text?.Color == 0xFF000000);
@@ -350,6 +352,8 @@ public sealed partial class MainWindow : Window
 
     private void ColorClicked(object? sender, RoutedEventArgs e) => EditSelection(t => t with { Color = (sender as Button)?.Tag?.ToString() == "white" ? 0xFFFFFFFF : 0xFF000000 });
     private void BoldClicked(object? sender, RoutedEventArgs e) => EditSelection(t => t with { Bold = !t.Bold });
+    private void ItalicClicked(object? sender, RoutedEventArgs e) => EditSelection(t => t with { Italic = !t.Italic });
+    private void UnderlineClicked(object? sender, RoutedEventArgs e) => EditSelection(t => t with { Underline = !t.Underline });
     private void AlignmentClicked(object? sender, RoutedEventArgs e)
     {
         EditSelection(t => t with { Alignment = (ParagraphAlignment)int.Parse(((Button)sender!).Tag!.ToString()!) });

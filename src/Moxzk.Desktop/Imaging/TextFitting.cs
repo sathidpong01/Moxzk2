@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Media;
 using Avalonia.Media.TextFormatting;
 using Moxzk.Desktop.Editing;
 
@@ -16,11 +17,27 @@ public static class TextFitting
         {
             if (line.Extent > 0)
             {
-                var left = line.Start - line.OverhangLeading;
-                var right = line.Start + line.Width - line.OverhangTrailing;
+                var left = line.Start + line.OverhangLeading;
+                var right = line.Start + line.WidthIncludingTrailingWhitespace - line.OverhangTrailing;
                 var bottom = y + line.Height + line.OverhangAfter;
                 var ink = new Rect(left, bottom - line.Extent, Math.Max(0, right - left), line.Extent);
                 bounds = bounds?.Union(ink) ?? ink;
+            }
+            // TextLine ink metrics exclude decorations; fitting must also contain native underline strokes.
+            var x = line.Start;
+            foreach (var run in line.TextRuns.OfType<DrawableTextRun>())
+            {
+                if (run is ShapedTextRun shaped && shaped.Properties.TextDecorations?.Any(d => d.Location == TextDecorationLocation.Underline) == true &&
+                    shaped.GlyphRun.GlyphInfos.Count > 0)
+                {
+                    var glyphs = shaped.GlyphRun;
+                    var metrics = shaped.TextMetrics;
+                    var center = y + line.Baseline - shaped.Baseline + glyphs.BaselineOrigin.Y + metrics.UnderlinePosition;
+                    var stroke = new Rect(x + glyphs.BaselineOrigin.X, center - metrics.UnderlineThickness / 2,
+                        glyphs.Bounds.Width, metrics.UnderlineThickness);
+                    bounds = bounds?.Union(stroke) ?? stroke;
+                }
+                x += run.Size.Width;
             }
             y += line.Height;
         }
@@ -52,8 +69,8 @@ public static class TextFitting
     {
         if (!Overflows(text)) return text.FontSize;
         var minimum = Math.Min(MinimumAutomaticFontSize, text.FontSize);
-        if (Overflows(text with { FontSize = minimum })) return null;
-        var fit = minimum;
+        // Font hinting/wrapping can overflow at the minimum while a larger candidate still fits.
+        double? fit = Overflows(text with { FontSize = minimum }) ? null : minimum;
         var low = (int)Math.Ceiling(minimum);
         var high = (int)Math.Floor(text.FontSize);
         while (low <= high)

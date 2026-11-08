@@ -7,7 +7,8 @@ public enum ParagraphAlignment { Left, Center, Right }
 public sealed record TextObject(Guid Id, double X, double Y, double Width, double Height,
     string Source = "", string Text = "ข้อความใหม่", string FontFamily = "Segoe UI",
     double FontSize = 32, double LineSpacing = 120, bool Bold = false,
-    ParagraphAlignment Alignment = ParagraphAlignment.Center, uint Color = 0xFF000000)
+    ParagraphAlignment Alignment = ParagraphAlignment.Center, uint Color = 0xFF000000,
+    bool Italic = false, bool Underline = false)
 {
     public static double InitialFontSize(int pageWidth) => Math.Clamp(pageWidth / 30.0, 12, 64);
 }
@@ -277,7 +278,8 @@ public sealed partial class EditorDocument
             var texts = page.Texts.Select(text =>
             {
                 var next = text with { FontFamily = source.FontFamily, FontSize = source.FontSize,
-                    LineSpacing = source.LineSpacing, Bold = source.Bold, Alignment = source.Alignment, Color = source.Color };
+                    LineSpacing = source.LineSpacing, Bold = source.Bold, Italic = source.Italic, Underline = source.Underline,
+                    Alignment = source.Alignment, Color = source.Color };
                 if (next == text) return text;
                 changed++;
                 return next;

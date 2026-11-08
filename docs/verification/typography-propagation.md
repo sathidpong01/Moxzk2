@@ -1,5 +1,7 @@
 # Typography propagation
 
+Follow-up: [italic/underline completion](text-styles.md) extends these original six fields and changes new saves to format 7. The evidence below records the preceding propagation checkpoint committed in `2ea9a014`.
+
 8 November 2026. After accepting the automatic story context/translation flow, the owner requested deferring Clean mask speed work and developing another part of the existing flow. The formerly disabled formatting propagation button now applies the selected lettering's supported typography to the current page or whole project. This completes repeated formatting in APP_FLOW section 3; it adds no processing chain, settings framework or new dependency.
 
 ## Behavior
