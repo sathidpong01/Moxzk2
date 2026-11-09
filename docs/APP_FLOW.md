@@ -22,6 +22,10 @@ Page-list drag/drop extends the management flow: drag files to a visible inserti
 
 ## 3. Edit text and typography
 
+Owner-requested selection follow-up: drag a rectangle from empty space in Select mode to select intersecting lettering, with live blue preview and Ctrl-drag union. Release selects; Escape/capture loss or changing page cancels without changing the previous selection. This uses the same current-page typography selection and adds no project fields/history. See `verification/multi-typography.md`.
+
+Implemented next owner-approved checkpoint, 9 November: select a current-page lettering subset using canvas Ctrl+click, canvas/Layers Ctrl+A or native Layers Ctrl/Shift selection → open Properties → edit shared typography fields → Undo/Redo the group. Only explicitly edited fields change; mixed values are presentation state. Source crops stay exclusive and ambiguous single-frame actions are unavailable until a plain click selects one frame. Existing whole-page/project style copying remains a separate single-template operation. No batch detection, processing chain or Clean performance work is added. See `verification/multi-typography.md`.
+
 Display page → zoom/pan → select or add a Text object → type/move/resize → adjust typography → inspect overflow. Canvas, inspector and floating toolbar act on the same document edits and Undo history. Focus and text input decide whether a key belongs to typing or a shortcut.
 
 Typography previews update live; Undo reverses document changes. Mixed values are presentation state. Check Thai glyph positioning, caret/selection, wrapping, outlines and screen/export agreement before treating text layout as complete.

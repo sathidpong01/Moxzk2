@@ -16,6 +16,7 @@ public sealed class PageCanvas : Control
     private readonly Dictionary<Guid, (TextObject Key, TextLayout Layout)> _layouts = new();
     private readonly PatchDrawing _patches = new();
     private static readonly IBrush SelectionBrush = new SolidColorBrush(Color.Parse("#6D9FFF"));
+    private static readonly IBrush SelectionFill = new SolidColorBrush(Color.Parse("#206D9FFF"));
     private static readonly IBrush RegionBrush = new SolidColorBrush(Color.Parse("#E8B75D"));
     private EditorDocument? _document;
     private Guid _documentId;
@@ -28,6 +29,9 @@ public sealed class PageCanvas : Control
     private SourceRegion? _regionDrag;
     private Point? _regionAnchor;
     private Rect? _regionPreview;
+    private Point? _selectionAnchor;
+    private Rect? _selectionPreview;
+    private Guid[] _selectionBase = [];
     private bool _panning;
     private bool _resizing;
     private bool _space;
@@ -40,11 +44,11 @@ public sealed class PageCanvas : Control
     {
         Focusable = true;
         ClipToBounds = true;
-        AutomationProperties.SetName(this, "Page canvas: V select text, R source regions, T add text, Space drag to pan");
+        AutomationProperties.SetName(this, "Page canvas: V drag empty space to select lettering, Ctrl+drag add selection, Ctrl+click toggle lettering, Ctrl+A select all lettering, R source regions, T add text, Space drag to pan");
     }
 
     public double Scale { get; private set; } = 1;
-    public bool IsEditingSelection => _dragStart is not null || _regionDrag is not null || _regionAnchor is not null;
+    public bool IsEditingSelection => _dragStart is not null || _regionDrag is not null || _regionAnchor is not null || _selectionAnchor is not null;
     public event Action? EditGestureEnded;
     public event Action? EditSourceRequested;
     public bool SelectedTextOverflows => _document?.SelectedText is { } text && TextFitting.Overflows(text, GetLayout(text));
@@ -169,21 +173,22 @@ public sealed class PageCanvas : Control
                     context.DrawRectangle(RegionBrush, null, HandleBounds(bounds));
             }
             if (_regionPreview is { } preview) context.DrawRectangle(null, new Pen(RegionBrush, 2 / Scale), preview);
+            var selectedIds = _selectionPreview is { } selection
+                ? SelectionIn(selection).ToHashSet()
+                : _document?.SelectedRegionId is null ? _document?.SelectedTexts.Select(t => t.Id).ToHashSet() : null;
             foreach (var text in _page.Texts)
             {
                 var bounds = TextBounds(text);
-                if (!visible.Intersects(bounds) || text.Id == _document?.SelectedTextId && _document.SelectedRegionId is null) continue;
-                if (TextFitting.Overflows(text, GetLayout(text)))
-                    context.DrawRectangle(null, new Pen(Brushes.OrangeRed, 1.5 / Scale), bounds);
+                if (!visible.Intersects(bounds)) continue;
+                var selected = selectedIds?.Contains(text.Id) == true;
+                var overflow = TextFitting.Overflows(text, GetLayout(text));
+                if (selected || overflow)
+                    context.DrawRectangle(null, new Pen(overflow ? Brushes.OrangeRed : SelectionBrush, 1.5 / Scale), bounds);
+                if (selected && _document?.HasMultipleTexts == false && _selectionAnchor is null)
+                    context.DrawRectangle(SelectionBrush, null, HandleBounds(bounds));
             }
-            if (_document?.SelectedText is { } selected && _document.SelectedRegionId is null)
-            {
-                var bounds = TextBounds(selected);
-                var overflow = SelectedTextOverflows;
-                var pen = new Pen(overflow ? Brushes.OrangeRed : SelectionBrush, 1.5 / Scale);
-                context.DrawRectangle(null, pen, bounds);
-                context.DrawRectangle(SelectionBrush, null, HandleBounds(bounds));
-            }
+            if (_selectionPreview is { } marquee)
+                context.DrawRectangle(SelectionFill, new Pen(SelectionBrush, 1 / Scale), marquee);
         }
     }
 
@@ -245,18 +250,35 @@ public sealed class PageCanvas : Control
             }
             else
             {
+                var additive = e.KeyModifiers.HasFlag(KeyModifiers.Control);
                 var selected = _document.SelectedText;
-                _resizing = selected is not null && ((Vector)(PageToScreen(TextBounds(selected).BottomRight) - point.Position)).Length <= 10;
+                _resizing = !additive && !_document.HasMultipleTexts && selected is not null && ((Vector)(PageToScreen(TextBounds(selected).BottomRight) - point.Position)).Length <= 10;
                 var hit = _resizing ? selected : _page.Texts.LastOrDefault(t => TextBounds(t).Contains(position));
-                _document.SelectText(hit?.Id);
-                if (e.ClickCount == 2 && hit is not null)
+                if (additive && hit is not null)
                 {
+                    _document.ToggleTextSelection(hit.Id);
+                    e.Handled = true;
+                    return;
+                }
+                if (hit is null)
+                {
+                    _document.EndEdit();
+                    _selectionAnchor = position;
+                    _selectionBase = additive && _document.SelectedRegionId is null ? _document.SelectedTexts.Select(t => t.Id).ToArray() : [];
+                }
+                else if (e.ClickCount == 2)
+                {
+                    _document.SelectText(hit.Id);
                     EditTextRequested?.Invoke();
                     e.Handled = true;
                     return;
                 }
-                _dragStart = hit;
-                if (hit is not null) _document.BeginEdit();
+                else
+                {
+                    _document.SelectText(hit.Id);
+                    _dragStart = hit;
+                    _document.BeginEdit();
+                }
             }
         }
         else return;
@@ -273,6 +295,11 @@ public sealed class PageCanvas : Control
         if (_panning)
         {
             _offset = _panStart + delta;
+            InvalidateVisual();
+        }
+        else if (_selectionAnchor is { } start)
+        {
+            _selectionPreview = ((Vector)delta).Length >= 4 ? new Rect(start, ScreenToPage(e.GetPosition(this))).Normalize() : null;
             InvalidateVisual();
         }
         else if (_regionAnchor is { } anchor && _page is not null)
@@ -303,6 +330,14 @@ public sealed class PageCanvas : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        if (_selectionAnchor is not null)
+        {
+            if (e.InitialPressMouseButton != MouseButton.Left) return;
+            var ids = _selectionPreview is { } selection ? SelectionIn(selection).ToArray() : _selectionBase;
+            EndInteraction();
+            _document?.SelectTexts(ids);
+            return;
+        }
         var preview = _regionPreview;
         var create = _regionAnchor is not null && preview is { Width: >= 1, Height: >= 1 } bounds && bounds.Width * Scale >= 4 && bounds.Height * Scale >= 4;
         EndInteraction();
@@ -335,6 +370,9 @@ public sealed class PageCanvas : Control
         _regionDrag = null;
         _regionAnchor = null;
         _regionPreview = null;
+        _selectionAnchor = null;
+        _selectionPreview = null;
+        _selectionBase = [];
         _panning = false;
         _resizing = false;
         if (wasDragging)
@@ -358,12 +396,25 @@ public sealed class PageCanvas : Control
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
+        if (e.Key == Key.Escape && _selectionAnchor is not null)
+        {
+            EndInteraction();
+            e.Handled = true;
+            return;
+        }
+        if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.A && !AddMode && !RegionMode && !PanMode)
+        {
+            EndInteraction();
+            _document?.SelectTexts(_page?.Texts.Select(t => t.Id) ?? []);
+            e.Handled = true;
+            return;
+        }
         if (e.KeyModifiers != KeyModifiers.None && e.KeyModifiers != KeyModifiers.Shift) return;
         if (e.Key == Key.Space) { _space = true; UpdateCursor(); e.Handled = true; }
         else if (e.Key == Key.Escape) { AddMode = false; RegionMode = false; _document?.SelectText(null); e.Handled = true; }
         else if (e.Key == Key.T) { AddMode = true; e.Handled = true; }
         else if (e.Key == Key.R) { RegionMode = true; e.Handled = true; }
-        else if (e.Key == Key.V) { AddMode = false; PanMode = false; RegionMode = false; _document?.SelectText(_document.SelectedTextId); e.Handled = true; }
+        else if (e.Key == Key.V) { AddMode = false; PanMode = false; RegionMode = false; if (_document?.SelectedRegionId is not null) _document.SelectText(_document.SelectedTextId); e.Handled = true; }
         else if (e.Key == Key.H) { PanMode = true; e.Handled = true; }
         else if (e.Key == Key.Delete) { EndInteraction(); _document?.DeleteSelection(); e.Handled = true; }
         else if (e.Key == Key.Enter && RegionMode && _document?.SelectedRegion is not null)
@@ -386,7 +437,7 @@ public sealed class PageCanvas : Control
             EditTextRequested?.Invoke();
             e.Handled = true;
         }
-        else if (e.Key == Key.Enter && _document?.SelectedText is not null) { EditTextRequested?.Invoke(); e.Handled = true; }
+        else if (e.Key == Key.Enter && _document?.SelectedText is not null && !_document.HasMultipleTexts) { EditTextRequested?.Invoke(); e.Handled = true; }
     }
 
     protected override void OnKeyUp(KeyEventArgs e)
@@ -408,6 +459,8 @@ public sealed class PageCanvas : Control
         ViewChanged?.Invoke();
     }
     private static Rect TextBounds(TextObject text) => new(text.X, text.Y, text.Width, text.Height);
+    private IEnumerable<Guid> SelectionIn(Rect bounds) => _selectionBase.Concat(
+        _page?.Texts.Where(t => bounds.Intersects(TextBounds(t))).Select(t => t.Id) ?? []);
     private static Rect RegionBounds(SourceRegion region) => new(region.X, region.Y, region.Width, region.Height);
     private Rect HandleBounds(Rect bounds) => new(bounds.BottomRight - new Vector(4 / Scale, 4 / Scale), new Size(8 / Scale, 8 / Scale));
     public void ClearLayouts()

@@ -36,7 +36,8 @@ public sealed record DetectionTarget(Guid DocumentId, PageDocument Page);
 public sealed partial class EditorDocument
 {
     private sealed record History(ImmutableArray<PageDocument> Before, ImmutableArray<PageDocument> After,
-        Guid? PageId, Guid? TextId, Guid? RegionId, StoryContext BeforeStory, StoryContext AfterStory);
+        Guid? PageId, Guid? TextId, Guid? RegionId, StoryContext BeforeStory, StoryContext AfterStory,
+        ImmutableHashSet<Guid>? AdditionalTextIds = null);
 
     private readonly Stack<History> _undo = new();
     private readonly Stack<History> _redo = new();
@@ -45,6 +46,8 @@ public sealed partial class EditorDocument
     private Guid? _editPage;
     private Guid? _editText;
     private Guid? _editRegion;
+    private ImmutableHashSet<Guid> _additionalTextIds = [];
+    private ImmutableHashSet<Guid> _editAdditionalTextIds = [];
     private ImmutableArray<PageDocument> _savedPages = [];
     private StoryContext _savedStory = new();
 
@@ -57,9 +60,11 @@ public sealed partial class EditorDocument
     public Guid? SelectedRegionId { get; private set; }
     public PageDocument? SelectedPage => Pages.FirstOrDefault(p => p.Id == SelectedPageId);
     public TextObject? SelectedText => SelectedPage?.Texts.FirstOrDefault(t => t.Id == SelectedTextId);
+    public bool HasMultipleTexts => !_additionalTextIds.IsEmpty;
+    public IEnumerable<TextObject> SelectedTexts => SelectedPage?.Texts.Where(t => t.Id == SelectedTextId || _additionalTextIds.Contains(t.Id)) ?? [];
     public SourceRegion? SelectedRegion => SelectedPage?.Regions.FirstOrDefault(r => r.Id == SelectedRegionId);
-    public SourceRegion? SourceOfSelection => SelectedRegion ?? SelectedPage?.Regions.FirstOrDefault(r => SelectedTextId is not null && r.TextId == SelectedTextId);
-    public string SelectedSource => SourceOfSelection?.Source ?? SelectedText?.Source ?? "";
+    public SourceRegion? SourceOfSelection => HasMultipleTexts ? null : SelectedRegion ?? SelectedPage?.Regions.FirstOrDefault(r => SelectedTextId is not null && r.TextId == SelectedTextId);
+    public string SelectedSource => HasMultipleTexts ? "" : SourceOfSelection?.Source ?? SelectedText?.Source ?? "";
     public long Revision { get; private set; }
     public bool CanUndo => _undo.Count > 0 || _editStart is { } start && (start != Pages || _editStory != Story);
     public bool CanRedo => _redo.Count > 0;
@@ -95,6 +100,7 @@ public sealed partial class EditorDocument
         SelectedPageId = pages.FirstOrDefault()?.Id;
         SelectedTextId = null;
         SelectedRegionId = null;
+        _additionalTextIds = [];
         Changed?.Invoke();
     }
 
@@ -136,6 +142,7 @@ public sealed partial class EditorDocument
         if (SelectedPageId != id) return;
         SelectedPageId = Pages.IsEmpty ? null : Pages[Math.Min(index, Pages.Length - 1)].Id;
         SelectedTextId = SelectedRegionId = null;
+        _additionalTextIds = [];
         Changed?.Invoke();
     }
 
@@ -146,17 +153,43 @@ public sealed partial class EditorDocument
         SelectedPageId = id;
         SelectedTextId = null;
         SelectedRegionId = null;
+        _additionalTextIds = [];
         Changed?.Invoke();
     }
 
     public void SelectText(Guid? id)
     {
-        if (id == SelectedTextId && SelectedRegionId is null) return;
+        if (id == SelectedTextId && SelectedRegionId is null && !HasMultipleTexts) return;
         if (id is not null && SelectedPage?.Texts.Any(t => t.Id == id) != true) return;
         EndEdit();
         SelectedTextId = id;
         SelectedRegionId = null;
+        _additionalTextIds = [];
         Changed?.Invoke();
+    }
+
+    public void SelectTexts(IEnumerable<Guid> ids, Guid? primary = null)
+    {
+        var requested = ids.ToHashSet();
+        var valid = SelectedPage?.Texts.Where(t => requested.Contains(t.Id)).Select(t => t.Id).ToArray() ?? [];
+        primary = primary is { } id && valid.Contains(id) ? id : valid.Contains(SelectedTextId ?? Guid.Empty) ? SelectedTextId : valid.LastOrDefault();
+        if (valid.Length == 0) primary = null;
+        var additional = valid.Where(id => id != primary).ToImmutableHashSet();
+        if (SelectedRegionId is null && SelectedTextId == primary && _additionalTextIds.SetEquals(additional)) return;
+        EndEdit();
+        SelectedTextId = primary;
+        SelectedRegionId = null;
+        _additionalTextIds = additional;
+        Changed?.Invoke();
+    }
+
+    public void ToggleTextSelection(Guid id)
+    {
+        if (SelectedPage?.Texts.Any(t => t.Id == id) != true) return;
+        var ids = SelectedRegionId is null ? SelectedTexts.Select(t => t.Id).ToHashSet() : [];
+        var added = ids.Add(id);
+        if (!added) ids.Remove(id);
+        SelectTexts(ids, added ? id : SelectedTextId);
     }
 
     public void SelectRegion(Guid id)
@@ -166,6 +199,7 @@ public sealed partial class EditorDocument
         EndEdit();
         SelectedRegionId = id;
         SelectedTextId = region.TextId;
+        _additionalTextIds = [];
         Changed?.Invoke();
     }
 
@@ -177,6 +211,7 @@ public sealed partial class EditorDocument
         var region = new SourceRegion(Guid.NewGuid(), x, y, width, height);
         SelectedRegionId = region.Id;
         SelectedTextId = null;
+        _additionalTextIds = [];
         ReplacePage(page with { Regions = page.Regions.Add(region) });
     }
 
@@ -210,6 +245,7 @@ public sealed partial class EditorDocument
 
     public void UpdateSource(string source)
     {
+        if (HasMultipleTexts) return;
         if (SelectedPage is not { } page || source == SelectedSource) return;
         if (SourceOfSelection is { } region)
             ReplacePage(page with { Regions = page.Regions.Replace(region, region with { Source = source }) });
@@ -225,6 +261,7 @@ public sealed partial class EditorDocument
 
     public void DeleteSelection()
     {
+        if (HasMultipleTexts) return;
         EndEdit();
         if (SelectedPage is not { } page) return;
         if (SelectedRegion is not { } region) { DeleteText(); return; }
@@ -246,20 +283,16 @@ public sealed partial class EditorDocument
             FontSize: TextObject.InitialFontSize(page.PixelWidth));
         SelectedTextId = text.Id;
         SelectedRegionId = null;
+        _additionalTextIds = [];
         ReplacePage(page with { Texts = page.Texts.Add(text) });
     }
 
     public void UpdateText(TextObject text)
     {
+        if (HasMultipleTexts) return;
         if (SelectedPage is not { } page || SelectedText is not { } previous || previous.Id != text.Id || previous == text)
             return;
-        if (!double.IsFinite(text.X) || !double.IsFinite(text.Y) || !double.IsFinite(text.Width) ||
-            !double.IsFinite(text.Height) || !double.IsFinite(text.FontSize) || !double.IsFinite(text.LineSpacing) ||
-            text.Width <= 0 || text.Height <= 0 || text.X < 0 || text.Y < 0 ||
-            text.X + text.Width > page.PixelWidth + .001 || text.Y + text.Height > page.PixelHeight + .001 ||
-            text.FontSize is < 1 or > 999 || text.LineSpacing is < 50 or > 300 ||
-            !double.IsFinite(text.OutlineWidth) || text.OutlineWidth < 0 || text.OutlineWidth > TextObject.MaximumOutlineWidth)
-            throw new ArgumentOutOfRangeException(nameof(text));
+        ValidateText(page, text);
         var regions = page.Regions;
         if (page.Regions.FirstOrDefault(r => r.TextId == text.Id) is { } region && text.Source != previous.Source)
         {
@@ -269,9 +302,20 @@ public sealed partial class EditorDocument
         ReplacePage(page with { Texts = page.Texts.Replace(previous, text), Regions = regions });
     }
 
+    private static void ValidateText(PageDocument page, TextObject text)
+    {
+        if (!double.IsFinite(text.X) || !double.IsFinite(text.Y) || !double.IsFinite(text.Width) ||
+            !double.IsFinite(text.Height) || !double.IsFinite(text.FontSize) || !double.IsFinite(text.LineSpacing) ||
+            text.Width <= 0 || text.Height <= 0 || text.X < 0 || text.Y < 0 ||
+            text.X + text.Width > page.PixelWidth + .001 || text.Y + text.Height > page.PixelHeight + .001 ||
+            text.FontSize is < 1 or > 999 || text.LineSpacing is < 50 or > 300 ||
+            !double.IsFinite(text.OutlineWidth) || text.OutlineWidth < 0 || text.OutlineWidth > TextObject.MaximumOutlineWidth)
+            throw new ArgumentOutOfRangeException(nameof(text));
+    }
+
     public int ApplySelectedTypography(bool wholeProject)
     {
-        if (SelectedText is not { } source) return 0;
+        if (HasMultipleTexts || SelectedText is not { } source) return 0;
         var changed = 0;
         var pages = Pages.Select(page =>
         {
@@ -296,6 +340,7 @@ public sealed partial class EditorDocument
 
     public void MoveText(Guid id, int index)
     {
+        if (HasMultipleTexts) return;
         if (SelectedPage is not { } page) return;
         var previous = page.Texts.IndexOf(page.Texts.FirstOrDefault(t => t.Id == id)!);
         if (previous < 0 || index < 0 || index >= page.Texts.Length || previous == index) return;
@@ -305,6 +350,7 @@ public sealed partial class EditorDocument
 
     public void DeleteText()
     {
+        if (HasMultipleTexts) return;
         EndEdit();
         if (SelectedPage is not { } page || SelectedText is not { } text) return;
         ReplacePage(page with { Texts = page.Texts.Remove(text), Regions = page.Regions.Select(r => r.TextId == text.Id ? r with { TextId = null } : r).ToImmutableArray() });
@@ -312,7 +358,7 @@ public sealed partial class EditorDocument
         Changed?.Invoke();
     }
 
-    public TranslationTarget? CaptureTranslationTarget() => SelectedPage is { } page &&
+    public TranslationTarget? CaptureTranslationTarget() => !HasMultipleTexts && SelectedPage is { } page &&
         (SelectedText is not null || SelectedRegion is not null) && !string.IsNullOrWhiteSpace(SelectedSource)
         ? new(DocumentId, page.Id, SelectedTextId, SelectedSource, SelectedText?.Text ?? "", SourceOfSelection?.Id) : null;
 
@@ -344,14 +390,14 @@ public sealed partial class EditorDocument
             (target.TextId is null || text is not null) && (region?.Source ?? text?.Source) == target.Source && (text?.Text ?? "") == target.Text;
     }
 
-    public OcrTarget? CaptureOcrTarget() => SelectedPage is { } page && SourceOfSelection is { } region
+    public OcrTarget? CaptureOcrTarget() => !HasMultipleTexts && SelectedPage is { } page && SourceOfSelection is { } region
         ? new(DocumentId, page.Id, region.Id, region.X, region.Y, region.Width, region.Height, region.Source) : null;
 
     public ImmutableArray<OcrTarget> CaptureUnreadTargets(IReadOnlySet<Guid> pageIds) => Pages.Where(p => pageIds.Contains(p.Id))
         .SelectMany(page => page.Regions.Where(region => string.IsNullOrWhiteSpace(region.Source))
             .Select(region => new OcrTarget(DocumentId, page.Id, region.Id, region.X, region.Y, region.Width, region.Height, region.Source))).ToImmutableArray();
 
-    public CleanTarget? CaptureCleanTarget() => SelectedPage is { } page && SourceOfSelection is { } region ? new(DocumentId, page, region) : null;
+    public CleanTarget? CaptureCleanTarget() => !HasMultipleTexts && SelectedPage is { } page && SourceOfSelection is { } region ? new(DocumentId, page, region) : null;
 
     public bool IsCurrentCleanTarget(CleanTarget target) => target.DocumentId == DocumentId &&
         Pages.FirstOrDefault(p => p.Id == target.Page.Id) is { } page && page.Artwork.Equals(target.Page.Artwork) && page.Patches == target.Page.Patches &&
@@ -440,6 +486,7 @@ public sealed partial class EditorDocument
         _editPage = SelectedPageId;
         _editText = SelectedTextId;
         _editRegion = SelectedRegionId;
+        _editAdditionalTextIds = _additionalTextIds;
     }
 
     public void EndEdit()
@@ -447,7 +494,7 @@ public sealed partial class EditorDocument
         if (_editStart is not { } before) return;
         _editStart = null;
         if (_editStory != Story || before != Pages && !SameContent(before, Pages))
-            _undo.Push(new(before, Pages, _editPage, _editText, _editRegion, _editStory, Story));
+            _undo.Push(new(before, Pages, _editPage, _editText, _editRegion, _editStory, Story, _editAdditionalTextIds));
     }
 
     public void Undo()
@@ -491,7 +538,7 @@ public sealed partial class EditorDocument
         story ??= Story;
         if (story.Memories.Any(m => !next.Any(p => p.Id == m.PageId)))
             story = story with { Memories = [.. story.Memories.Where(m => next.Any(p => p.Id == m.PageId))] };
-        if (_editStart is null) _undo.Push(new(Pages, next, SelectedPageId, SelectedTextId, SelectedRegionId, Story, story));
+        if (_editStart is null) _undo.Push(new(Pages, next, SelectedPageId, SelectedTextId, SelectedRegionId, Story, story, _additionalTextIds));
         _redo.Clear();
         Pages = next;
         Story = story;
@@ -507,6 +554,8 @@ public sealed partial class EditorDocument
         SelectedTextId = SelectedPage?.Texts.Any(t => t.Id == edit.TextId) == true ? edit.TextId : null;
         SelectedRegionId = SelectedPage?.Regions.Any(r => r.Id == edit.RegionId) == true ? edit.RegionId : null;
         if (SelectedRegion is { } region) SelectedTextId = region.TextId;
+        _additionalTextIds = SelectedRegionId is null && SelectedTextId is not null
+            ? (edit.AdditionalTextIds ?? []).Where(id => id != SelectedTextId && SelectedPage!.Texts.Any(t => t.Id == id)).ToImmutableHashSet() : [];
         Revision++;
         Changed?.Invoke();
     }

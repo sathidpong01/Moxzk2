@@ -51,6 +51,11 @@ if (args is ["--typography", var typographyArtifacts])
     TypographyChecks.Run(Path.GetFullPath(typographyArtifacts));
     return;
 }
+if (args is ["--multi-typography", var multiTypographyArtifacts])
+{
+    MultiTypographyChecks.Run(Path.GetFullPath(multiTypographyArtifacts));
+    return;
+}
 if (args is ["--lettering", var letteringArtifacts])
 {
     LetteringChecks.Run(Path.GetFullPath(letteringArtifacts));
@@ -127,6 +132,7 @@ PageManagementChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPa
 SearchChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 LayerChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 TypographyChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
+MultiTypographyChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0]))! : Path.Combine(Path.GetTempPath(), "moxzk-multi-typography-" + Guid.NewGuid().ToString("N")));
 OutlineChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0]))! : Path.Combine(Path.GetTempPath(), "moxzk-outline-" + Guid.NewGuid().ToString("N")));
 FontControlsChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0]))! : Path.Combine(Path.GetTempPath(), "moxzk-font-controls-" + Guid.NewGuid().ToString("N")));
 StoryChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);

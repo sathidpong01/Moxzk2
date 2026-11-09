@@ -71,6 +71,12 @@ See [batch OCR scope](docs/BATCH_OCR.md) and [verification](docs/verification/ba
 
 ## Typography across frames
 
+To format a chosen group on the current page, use the Select tool (**V**) and **Ctrl+click** lettering frames to add/remove them. **Ctrl+A** selects all lettering when the canvas or Layers list has focus. In Layers, **Ctrl+click** selects individual text rows and **Shift+click** selects a range; open Properties to format the selected group. Source crops remain a single selection. A plain canvas click returns to editing one frame; Escape clears the selection.
+
+You can also **hold the left mouse button on empty canvas space and drag a rectangle** across lettering. Blue preview borders identify frames touched by the rectangle, including partial overlaps; release selects them. Drag in either direction, or hold **Ctrl while starting the drag** to add to the existing selection. Escape during the drag cancels and keeps the previous selection. Hand/Space panning and drawing source crops keep their existing tools. The rectangle is an editor aid and does not change the project or appear in export.
+
+The inspector and floating toolbar apply only the typography field you change to every selected frame: font, size, B/I/U, alignment, color, outline width/color or line spacing. Different values appear as **— / Mixed**, with an indeterminate style button and an empty font query. Outline/spacing sliders and numeric inputs synchronize after editing. Closing a live popover retains its changes; one Undo restores the whole group's original individual values and Redo reapplies them. Selection itself does not dirty the project. Text/source editing, geometry, Fit, delete, layer arrangement and selected-region processing require a single frame. The existing page/project style-copy action also requires one template frame. See [multiple-selection checks](docs/verification/multi-typography.md).
+
 **ตัวเอียงและขีดเส้นใต้:** เลือกกรอบคำแปลแล้วกด I หรือ U ในแถบคุณสมบัติหรือแถบลอย ใช้กับข้อความทั้งกรอบ ปุ่มทั้งสองแถบแสดงสถานะเดียวกัน และ Undo/Redo ได้ รูปแบบนี้บันทึกในโปรเจกต์และส่งออก PNG/ZIP ด้วย
 
 **ใช้รูปแบบหลายกรอบ:** เลือกกรอบคำแปลที่มีรูปแบบตามต้องการ → กดไอคอนรูปชั้นข้าง **ข้อความและภาษา** → เลือกทุกข้อความในหน้านี้หรือทั้งโปรเจกต์ ใช้ฟอนต์ ขนาด สี ตัวหนา ตัวเอียง ขีดเส้นใต้ การจัดแนว และระยะบรรทัดเดียวกัน Undo ครั้งเดียวจะย้อนทั้งชุด ข้อความ ต้นฉบับ ตำแหน่ง และขนาดกรอบยังอยู่เดิม ควรตรวจกรอบสีแดงหลังใช้รูปแบบ เพราะฟอนต์ที่ใหญ่ขึ้นอาจทำให้ข้อความล้นได้

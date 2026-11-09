@@ -282,7 +282,7 @@
           <Grid RowDefinitions="Auto,*">
             <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,10">
               <StackPanel Name="EditorTools" Orientation="Horizontal" Spacing="3" AutomationProperties.Name="Page editing tools">
-                <Button Name="SelectTool" Classes="icon" ToolTip.Tip="เลือกและย้าย / Select · V" AutomationProperties.Name="เลือกและย้าย / Select · V" Click="SelectClicked">
+                <Button Name="SelectTool" Classes="icon" ToolTip.Tip="เลือกและย้าย / Select · V · ลากพื้นที่ว่างคลุมหลายข้อความ · Ctrl+ลากเพิ่ม · Ctrl+คลิกเพิ่ม/เอาออก · Ctrl+A เมื่อโฟกัสหน้า" AutomationProperties.Name="เลือกและย้าย / Select · V · Drag empty space to select multiple lettering" Click="SelectClicked">
                   <ui:EditorIcon Data="{StaticResource IconSelect}" />
                 </Button>
                 <Button Name="HandTool" Classes="icon" ToolTip.Tip="เลื่อนหน้า / Pan · H" AutomationProperties.Name="เลื่อนหน้า / Pan · H" Click="PanClicked">
@@ -344,6 +344,7 @@
                   </Grid>
                   <StackPanel Name="InspectorControls" Spacing="16">
                     <StackPanel Name="TypographyControls" Spacing="8" IsEnabled="False">
+                      <TextBlock Name="TypographyHint" IsVisible="False" Text="หลายค่า = ช่องว่าง/ขีด · ปรับเฉพาะค่าที่เปลี่ยน / Mixed values" TextWrapping="Wrap" Classes="meta" />
                       <Grid ColumnDefinitions="*,6,88">
                         <AutoCompleteBox Name="FontFamilyInput" PlaceholderText="ค้นหาฟอนต์" HorizontalAlignment="Stretch" FilterMode="Contains" MinimumPrefixLength="0" MinimumPopulateDelay="0" IsTextCompletionEnabled="False" MaxDropDownHeight="300" SelectionChanged="FontFamilyChanged" ToolTip.Tip="พิมพ์ค้นหาฟอนต์ · ↑↓ และ Enter เลือก / Search font family" AutomationProperties.Name="ค้นหาฟอนต์ / Font family" />
                         <NumericUpDown Grid.Column="2" Name="FontSizeInput" Classes="typography-spinner" Value="32" Minimum="1" Maximum="999" Increment="1" ShowButtonSpinner="True" ValueChanged="TypographyChanged" ToolTip.Tip="ขนาดตัวอักษร / Font size · ↑↓ · หมุนล้อเมื่อโฟกัส" AutomationProperties.Name="Font size" />
@@ -365,13 +366,15 @@
                               </StackPanel>
                             </Flyout>
                           </Button.Flyout>
-                          <Border Name="ColorSwatch" Width="16" Height="16" CornerRadius="3" BorderBrush="#9DA5B4" BorderThickness="1" Background="Black" />
+                          <Border Name="ColorSwatch" Width="16" Height="16" CornerRadius="3" BorderBrush="#9DA5B4" BorderThickness="1" Background="Black">
+                            <TextBlock Name="ColorMixedMark" IsVisible="False" Text="—" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                          </Border>
                         </Button>
                         <Button Name="OutlineButton" Classes="icon format" ToolTip.Tip="เส้นขอบตัวอักษร / Outline · 0 px = ปิด" AutomationProperties.Name="เส้นขอบตัวอักษร / Outline">
                           <Button.Flyout>
                             <Flyout Closed="FormattingFlyoutClosed">
                               <StackPanel Spacing="10" Width="220">
-                                <TextBlock Text="เส้นขอบตัวอักษร" Classes="section" />
+                                <TextBlock Name="OutlineWidthLabel" Text="เส้นขอบตัวอักษร" Classes="section" />
                                 <Grid ColumnDefinitions="*,Auto">
                                   <NumericUpDown Name="OutlineWidthInput" Classes="typography-spinner" ShowButtonSpinner="True" Value="0" Minimum="0" Increment="0.5" ValueChanged="TypographyChanged" ToolTip.Tip="ความหนาขอบด้านนอก · ขยายออกนอกกรอบข้อความได้ / Outer outline width · source pixels" AutomationProperties.Name="ความหนาเส้นขอบ / Outline width" />
                                   <TextBlock Grid.Column="1" Text="px" VerticalAlignment="Center" Margin="10,0,0,0" />
@@ -413,7 +416,7 @@
                           <Button.Flyout>
                             <Flyout Closed="FormattingFlyoutClosed">
                               <StackPanel Spacing="10" Width="200">
-                                <TextBlock Text="ระยะบรรทัด" Classes="section" />
+                                <TextBlock Name="LineSpacingLabel" Text="ระยะบรรทัด" Classes="section" />
                                 <Grid ColumnDefinitions="*,Auto">
                                   <NumericUpDown Name="LineSpacingInput" Classes="typography-spinner" ShowButtonSpinner="True" Value="120" Minimum="50" Maximum="300" Increment="5" ValueChanged="TypographyChanged" AutomationProperties.Name="Line spacing percent" />
                                   <TextBlock Grid.Column="1" Text="%" VerticalAlignment="Center" Margin="10,0,0,0" />
@@ -464,7 +467,7 @@
               </ScrollViewer>
               <Grid Name="LayersPane" IsVisible="False" RowDefinitions="Auto,*,Auto" Margin="0,0,8,0">
                 <TextBlock Text="ต้นฉบับและชั้นข้อความ" Classes="section" Margin="6,4,0,12" />
-                <ListBox Grid.Row="1" Name="ObjectPicker" Focusable="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled" Background="Transparent" SelectionChanged="ObjectSelectionChanged" AutomationProperties.Name="Source regions and text objects on this page">
+                <ListBox Grid.Row="1" Name="ObjectPicker" Focusable="True" SelectionMode="Multiple" ScrollViewer.HorizontalScrollBarVisibility="Disabled" Background="Transparent" SelectionChanged="ObjectSelectionChanged" ToolTip.Tip="Ctrl+คลิกเพิ่ม/เอาข้อความออก · Shift+คลิกเลือกช่วง · ต้นฉบับเลือกทีละกรอบ / Select multiple lettering" AutomationProperties.Name="Source regions and text objects on this page · Ctrl/Shift select multiple lettering">
                   <ListBox.Styles>
                     <Style Selector="ListBoxItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /></Style>
                   </ListBox.Styles>
@@ -494,7 +497,7 @@
                     </Button>
                   </StackPanel>
                   <TextBlock Text="เฉพาะข้อความ: แถวบนอยู่ด้านหน้า · กรอบต้นฉบับคงลำดับเดิม" Classes="meta" TextWrapping="Wrap" />
-                  <TextBlock Text="เลือกชั้น แล้วเปิดคุณสมบัติเพื่อแก้ไข" Classes="meta" TextWrapping="Wrap" />
+                  <TextBlock Text="Ctrl/Shift+คลิกเลือกหลายข้อความ → คุณสมบัติ · ต้นฉบับเลือกทีละกรอบ" Classes="meta" TextWrapping="Wrap" />
                 </StackPanel>
               </Grid>
               <Grid Name="SearchPane" IsVisible="False" RowDefinitions="Auto,Auto,*,Auto" Margin="0,0,8,0">

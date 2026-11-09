@@ -118,6 +118,10 @@
   <Style Selector=":is(Button).icon.active, ToggleButton.icon:checked">
     <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
   </Style>
+  <Style Selector="ToggleButton.icon:indeterminate /template/ Border#Chrome, Button.icon.mixed /template/ Border#Chrome">
+    <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TextSecondaryBrush}" />
+  </Style>
   <Style Selector="Button.primary">
     <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
@@ -157,6 +161,9 @@
   </Style>
   <Style Selector="NumericUpDown.typography-spinner /template/ ButtonSpinner">
     <Setter Property="Theme" Value="{StaticResource TypographySpinnerTheme}" />
+  </Style>
+  <Style Selector="NumericUpDown.typography-spinner">
+    <Setter Property="PlaceholderText" Value="—" />
   </Style>
   <Style Selector="NumericUpDown.typography-spinner:focus-within">
     <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />

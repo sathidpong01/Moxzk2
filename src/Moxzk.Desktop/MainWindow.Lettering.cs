@@ -11,7 +11,7 @@ public sealed partial class MainWindow
     private void RefreshLayerCommands()
     {
         var index = Document.SelectedText is { } text && Document.SelectedPage is { } page ? page.Texts.IndexOf(text) : -1;
-        var ready = CanManagePages && !Canvas.IsEditingSelection && Document.SelectedRegion is null && index >= 0;
+        var ready = CanManagePages && !Canvas.IsEditingSelection && !Document.HasMultipleTexts && Document.SelectedRegion is null && index >= 0;
         BringForwardButton.IsEnabled = BringToFrontButton.IsEnabled = ready && index < Document.SelectedPage!.Texts.Length - 1;
         SendBackwardButton.IsEnabled = SendToBackButton.IsEnabled = ready && index > 0;
     }
@@ -19,7 +19,7 @@ public sealed partial class MainWindow
     private void ArrangeTextClicked(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button { IsEnabled: true } button || !CanManagePages || Canvas.IsEditingSelection ||
-            Document.SelectedRegion is not null || Document.SelectedText is not { } text || Document.SelectedPage is not { } page) return;
+            Document.HasMultipleTexts || Document.SelectedRegion is not null || Document.SelectedText is not { } text || Document.SelectedPage is not { } page) return;
         CommitPendingEdits();
         var index = page.Texts.IndexOf(text);
         var next = button == BringToFrontButton ? page.Texts.Length - 1 : button == SendToBackButton ? 0
@@ -32,6 +32,14 @@ public sealed partial class MainWindow
 
     private void LayerListKeyDown(object? sender, KeyEventArgs e)
     {
+        if (e.Key == Key.A && e.KeyModifiers == KeyModifiers.Control)
+        {
+            Canvas.EndInteraction();
+            Canvas.RegionMode = false;
+            Document.SelectTexts(Document.SelectedPage?.Texts.Select(t => t.Id) ?? []);
+            e.Handled = true;
+            return;
+        }
         if (e.Key is not (Key.Up or Key.Down) ||
             e.KeyModifiers != KeyModifiers.Alt && e.KeyModifiers != (KeyModifiers.Alt | KeyModifiers.Shift)) return;
         var end = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
@@ -71,7 +79,7 @@ public sealed partial class MainWindow
     private void ApplyTypographyClicked(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button { IsEnabled: true } button || !CanManagePages || Canvas.IsEditingSelection ||
-            Document.SelectedText is null) return;
+            Document.HasMultipleTexts || Document.SelectedText is null) return;
         CommitPendingEdits();
         var wholeProject = button == ApplyStyleProjectButton;
         var changed = Document.ApplySelectedTypography(wholeProject);
@@ -82,7 +90,7 @@ public sealed partial class MainWindow
     private void FitTextClicked(object? sender, RoutedEventArgs e)
     {
         CommitPendingEdits();
-        if (Document.SelectedText is not { } text) return;
+        if (Document.HasMultipleTexts || Document.SelectedText is not { } text) return;
         var size = TextFitting.FontSizeToFit(text);
         if (size is null)
         {

@@ -25,7 +25,7 @@ public sealed partial class MainWindow : Window
     private bool _closed;
     private bool _allowClose;
     private bool _importing;
-    private Guid? _fontTarget;
+    private Guid[] _fontTargets = [];
     public EditorDocument Document { get; } = new();
 
     public MainWindow() : this(new TranslationSettingsStore(), new OllamaCloudClient(CloudHttp)) { }
@@ -198,13 +198,22 @@ public sealed partial class MainWindow : Window
                 _listedTexts = entries;
                 ObjectPicker.ItemsSource = entries;
             }
-            ObjectPicker.SelectedItem = ObjectPicker.Items.OfType<TextListEntry>().FirstOrDefault(item => item.Id == (Document.SelectedRegionId ?? Document.SelectedTextId));
+            var selectedIds = Document.SelectedTexts.Select(t => t.Id).ToHashSet();
+            var picked = entries.Where(item => Document.SelectedRegionId is { } selectedRegion
+                ? item.IsRegion && item.Id == selectedRegion : !item.IsRegion && selectedIds.Contains(item.Id)).ToList();
+            if (ObjectPicker.SelectedItems?.Count != picked.Count ||
+                ObjectPicker.SelectedItems.OfType<TextListEntry>().Any(item => !picked.Contains(item)))
+                ObjectPicker.SelectedItems = picked;
             ObjectPicker.IsEnabled = entries.Length > 0;
             EmptyLayers.IsVisible = entries.Length == 0;
-            TypographyControls.IsEnabled = TranslationText.IsEnabled = text is not null;
-            FitTextButton.IsEnabled = text is not null;
-            ApplyAllButton.IsEnabled = text is not null && CanManagePages && !Canvas.IsEditingSelection;
-            GeometryButton.IsEnabled = DeleteButton.IsEnabled = SourceText.IsEnabled = text is not null || region is not null;
+            var multiple = Document.HasMultipleTexts;
+            TypographyControls.IsEnabled = text is not null;
+            TranslationText.IsEnabled = text is not null && !multiple;
+            FitTextButton.IsEnabled = FloatingFitTextButton.IsEnabled = text is not null && !multiple;
+            FloatingDeleteButton.IsEnabled = text is not null && !multiple;
+            ApplyAllButton.IsEnabled = text is not null && !multiple && CanManagePages && !Canvas.IsEditingSelection;
+            GeometryButton.IsEnabled = DeleteButton.IsEnabled = SourceText.IsEnabled = !multiple && (text is not null || region is not null);
+            if (multiple) { GeometryButton.Flyout?.Hide(); ApplyAllButton.Flyout?.Hide(); }
             var deleteLabel = region is not null ? "ลบกรอบต้นฉบับ เก็บคำแปลไว้ / Delete source region, keep lettering · Del"
                 : Document.SourceOfSelection is not null ? "ลบข้อความ เก็บต้นฉบับไว้ / Delete lettering, keep source · Del" : "ลบข้อความ / Delete text · Del";
             ToolTip.SetTip(DeleteButton, deleteLabel);
@@ -212,41 +221,16 @@ public sealed partial class MainWindow : Window
             ToolTip.SetTip(GeometryButton, region is not null ? "ตำแหน่งและขนาดกรอบต้นฉบับ / Source region geometry" : "ตำแหน่งและขนาดข้อความ / Lettering geometry");
             FloatingToolbar.IsVisible = text is not null && region is null;
             SourceText.Text = Document.SelectedSource;
-            TranslationText.Text = text?.Text ?? "";
-            BoldButton.IsChecked = FloatingBoldButton.IsChecked = text?.Bold == true;
-            ItalicButton.IsChecked = FloatingItalicButton.IsChecked = text?.Italic == true;
-            UnderlineButton.IsChecked = FloatingUnderlineButton.IsChecked = text?.Underline == true;
-            OutlineButton.Classes.Set("active", text?.OutlineWidth > 0);
-            BlackOutlineButton.Classes.Set("active", text?.OutlineColor == 0xFF000000);
-            WhiteOutlineButton.Classes.Set("active", text?.OutlineColor == 0xFFFFFFFF);
-            OutlineWidthInput.Value = (decimal)(text?.OutlineWidth ?? 0);
-            var outlineRange = Math.Max(100, text?.OutlineWidth ?? 0);
-            OutlineWidthSlider.Maximum = OutlineButton.Flyout?.IsOpen == true
-                ? Math.Max(OutlineWidthSlider.Maximum, outlineRange) : outlineRange;
-            OutlineWidthSlider.Value = text?.OutlineWidth ?? 0;
-            LineSpacingSlider.Value = text?.LineSpacing ?? 120;
-            foreach (var button in new[] { Align0, Align1, Align2, FloatingAlign0, FloatingAlign1, FloatingAlign2 })
-                button.IsChecked = text is not null && int.Parse(button.Tag!.ToString()!) == (int)text.Alignment;
-            BlackColorButton.Classes.Set("active", text?.Color == 0xFF000000);
-            WhiteColorButton.Classes.Set("active", text?.Color == 0xFFFFFFFF);
-            var color = Color.FromUInt32(text?.Color ?? 0xFF000000);
-            if (ColorSwatch.Background is not ISolidColorBrush swatch || swatch.Color != color)
-                ColorSwatch.Background = new SolidColorBrush(color);
-            if (text is not null)
+            TranslationText.Text = multiple ? "" : text?.Text ?? "";
+            TranslationText.PlaceholderText = multiple ? "เลือกกรอบเดียวเพื่อแก้ข้อความ / Select one frame" : "ข้อความแปลที่จะแสดงบนหน้า";
+            RefreshTypography();
+            if (multiple)
             {
-                if (!FontFamilyInput.IsKeyboardFocusWithin || _fontTarget != text.Id)
-                {
-                    if (FontFamilyInput.ItemsSource is string[] fonts && !fonts.Contains(text.FontFamily))
-                        FontFamilyInput.ItemsSource = fonts.Append(text.FontFamily).ToArray();
-                    FontFamilyInput.SelectedItem = text.FontFamily;
-                    FontFamilyInput.Text = text.FontFamily;
-                    _fontTarget = text.Id;
-                }
-                FontSizeInput.Value = (decimal)text.FontSize;
-                LineSpacingInput.Value = (decimal)text.LineSpacing;
-                ToolTip.SetTip(SpacingButton, $"ระยะบรรทัด {text.LineSpacing:0.##}% / Line spacing");
+                SelectedObjectName.Text = $"ข้อความ {selectedIds.Count} กรอบ / {selectedIds.Count} text frames";
+                ToolTip.SetTip(SelectedObjectName, "ปรับเฉพาะรูปแบบที่เปลี่ยนให้ทุกกรอบที่เลือก / Edit selected typography fields only");
+                SelectionHint.Text = "ปรับรูปแบบร่วมกัน · ช่องว่าง/ขีดหมายถึงหลายค่า\nลากพื้นที่ว่างคลุมข้อความ · Ctrl+ลากเพิ่ม · Ctrl+คลิกเพิ่ม/เอาออก";
             }
-            if (text is not null || region is not null)
+            else if (text is not null || region is not null)
             {
                 var (x, y, width, height) = region is not null ? (region.X, region.Y, region.Width, region.Height)
                     : (text!.X, text.Y, text.Width, text.Height);
@@ -269,7 +253,7 @@ public sealed partial class MainWindow : Window
             {
                 SelectedObjectName.Text = "ยังไม่ได้เลือกข้อความ";
                 ToolTip.SetTip(SelectedObjectName, null);
-                SelectionHint.Text = "เลือกข้อความบนหน้าเพื่อแก้ไข";
+                SelectionHint.Text = "คลิกข้อความ หรือลากพื้นที่ว่างคลุมหลายข้อความเพื่อปรับรูปแบบ";
                 ColorButton.Flyout?.Hide();
                 SpacingButton.Flyout?.Hide();
                 GeometryButton.Flyout?.Hide();
@@ -299,17 +283,21 @@ public sealed partial class MainWindow : Window
 
     private void ObjectSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (!_refreshing && ObjectPicker.SelectedItem is TextListEntry item)
+        if (!_refreshing)
         {
+            var items = ObjectPicker.SelectedItems?.OfType<TextListEntry>().ToArray() ?? [];
+            var added = e.AddedItems.OfType<TextListEntry>().LastOrDefault();
             Canvas.EndInteraction();
-            if (item.IsRegion) { Canvas.RegionMode = true; Document.SelectRegion(item.Id); }
-            else { Canvas.RegionMode = false; Document.SelectText(item.Id); }
+            if (added is { IsRegion: true } region) { Canvas.RegionMode = true; Document.SelectRegion(region.Id); }
+            else if (items.FirstOrDefault() is { IsRegion: true } only && items.All(i => i.IsRegion))
+            { Canvas.RegionMode = true; Document.SelectRegion(only.Id); }
+            else { Canvas.RegionMode = false; Document.SelectTexts(items.Where(i => !i.IsRegion).Select(i => i.Id), added?.Id); }
         }
     }
 
     private void GeometryChanged(object? sender, NumericUpDownValueChangedEventArgs e)
     {
-        if (_refreshing || e.NewValue is not { } value) return;
+        if (_refreshing || Document.HasMultipleTexts || e.NewValue is not { } value) return;
         if (Document.SelectedRegion is { } region)
         {
             var nextRegion = sender == PositionX ? region with { X = (double)value }
@@ -330,7 +318,7 @@ public sealed partial class MainWindow : Window
 
     private void DocumentTextChanged(object? sender, TextChangingEventArgs e)
     {
-        if (_refreshing) return;
+        if (_refreshing || Document.HasMultipleTexts) return;
         if (sender == SourceText)
         {
             if ((Document.SelectedText is null && Document.SelectedRegion is null) || SourceText.Text == Document.SelectedSource) return;
@@ -347,18 +335,17 @@ public sealed partial class MainWindow : Window
 
     private void TypographyChanged(object? sender, NumericUpDownValueChangedEventArgs e)
     {
-        if (_refreshing || Document.SelectedText is not { } text || e.NewValue is not { } value) return;
-        var next = sender == FontSizeInput ? text with { FontSize = (double)value }
-            : sender == OutlineWidthInput ? text with { OutlineWidth = (double)value } : text with { LineSpacing = (double)value };
-        if (next == text) return;
+        if (_refreshing || Document.SelectedText is null || e.NewValue is not { } value) return;
+        var change = sender == FontSizeInput ? new TypographyChange(FontSize: (double)value)
+            : sender == OutlineWidthInput ? new TypographyChange(OutlineWidth: (double)value) : new TypographyChange(LineSpacing: (double)value);
         Document.BeginEdit();
-        Document.UpdateText(next);
+        Document.UpdateTypography(change);
     }
 
     private void FontFamilyChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (!_refreshing && FontFamilyInput.SelectedItem is string family)
-            EditSelection(t => t with { FontFamily = family });
+            EditSelection(new(FontFamily: family));
     }
 
     private void TypographySliderChanged(object? sender, RangeBaseValueChangedEventArgs e)
@@ -369,27 +356,27 @@ public sealed partial class MainWindow : Window
         if (input.Value is { } value) ((Slider)sender!).Value = (double)value;
     }
 
-    private void EditSelection(Func<TextObject, TextObject> edit)
+    private void EditSelection(TypographyChange change)
     {
         Document.EndEdit();
-        if (Document.SelectedText is { } text) Document.UpdateText(edit(text));
+        Document.UpdateTypography(change);
     }
 
-    private void ColorClicked(object? sender, RoutedEventArgs e) => EditSelection(t => t with { Color = (sender as Button)?.Tag?.ToString() == "white" ? 0xFFFFFFFF : 0xFF000000 });
-    private void OutlineColorClicked(object? sender, RoutedEventArgs e) => EditSelection(t => t with { OutlineColor = (sender as Button)?.Tag?.ToString() == "black" ? 0xFF000000 : 0xFFFFFFFF });
-    private void BoldClicked(object? sender, RoutedEventArgs e) => EditSelection(t => t with { Bold = !t.Bold });
-    private void ItalicClicked(object? sender, RoutedEventArgs e) => EditSelection(t => t with { Italic = !t.Italic });
-    private void UnderlineClicked(object? sender, RoutedEventArgs e) => EditSelection(t => t with { Underline = !t.Underline });
+    private void ColorClicked(object? sender, RoutedEventArgs e) => EditSelection(new(Color: (sender as Button)?.Tag?.ToString() == "white" ? 0xFFFFFFFF : 0xFF000000));
+    private void OutlineColorClicked(object? sender, RoutedEventArgs e) => EditSelection(new(OutlineColor: (sender as Button)?.Tag?.ToString() == "black" ? 0xFF000000 : 0xFFFFFFFF));
+    private void BoldClicked(object? sender, RoutedEventArgs e) => EditSelection(new(Bold: !Document.SelectedTexts.All(t => t.Bold)));
+    private void ItalicClicked(object? sender, RoutedEventArgs e) => EditSelection(new(Italic: !Document.SelectedTexts.All(t => t.Italic)));
+    private void UnderlineClicked(object? sender, RoutedEventArgs e) => EditSelection(new(Underline: !Document.SelectedTexts.All(t => t.Underline)));
     private void AlignmentClicked(object? sender, RoutedEventArgs e)
     {
-        EditSelection(t => t with { Alignment = (ParagraphAlignment)int.Parse(((Button)sender!).Tag!.ToString()!) });
+        EditSelection(new(Alignment: (ParagraphAlignment)int.Parse(((Button)sender!).Tag!.ToString()!)));
         RefreshDocument();
     }
     private void UndoClicked(object? sender, RoutedEventArgs e) { Canvas.EndInteraction(); Document.Undo(); }
     private void RedoClicked(object? sender, RoutedEventArgs e) { Canvas.EndInteraction(); Document.Redo(); }
     private void DeleteClicked(object? sender, RoutedEventArgs e) { Canvas.EndInteraction(); Document.DeleteSelection(); }
     private void SelectClicked(object? sender, RoutedEventArgs e)
-    { Canvas.AddMode = false; Canvas.PanMode = false; Canvas.RegionMode = false; Document.SelectText(Document.SelectedTextId); Canvas.Focus(); }
+    { Canvas.AddMode = false; Canvas.PanMode = false; Canvas.RegionMode = false; if (Document.SelectedRegionId is not null) Document.SelectText(Document.SelectedTextId); Canvas.Focus(); }
     private void SourceRegionClicked(object? sender, RoutedEventArgs e)
     {
         Canvas.RegionMode = true;
