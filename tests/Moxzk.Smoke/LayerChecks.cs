@@ -216,7 +216,7 @@ internal static class LayerChecks
             var path = Path.Combine(directory, "layers.moxzk"); UiPump.Wait(window.SaveProjectToAsync(path));
             using (var archive = ZipFile.OpenRead(path))
             using (var reader = new StreamReader(archive.GetEntry("project.json")!.Open()))
-            { var json = JsonNode.Parse(reader.ReadToEnd())!; Check(json["version"]!.GetValue<int>() == 7 && !json.ToJsonString().Contains("layerNumber", StringComparison.Ordinal), "Saving still writes unused layer numbering metadata."); }
+            { var json = JsonNode.Parse(reader.ReadToEnd())!; Check(json["version"]!.GetValue<int>() == 8 && !json.ToJsonString().Contains("layerNumber", StringComparison.Ordinal), "Saving still writes unused layer numbering metadata."); }
             UiPump.Wait(window.OpenProjectFromAsync(path));
             Check(doc.Pages[0].Texts.SequenceEqual(arranged.Pages[0].Texts) && doc.Pages[0].Regions.SequenceEqual(first.Regions), "Save/open lost arranged layers or source order.");
             Button("LayersTab");

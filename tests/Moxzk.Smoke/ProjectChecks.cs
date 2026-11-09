@@ -238,7 +238,7 @@ internal static class ProjectChecks
         var document = window.Document;
         Check(!document.IsDirty && document.Pages.Length == pages.Length, "Open did not establish the correct clean document.");
         document.SelectText(document.SelectedPage!.Texts[0].Id);
-        Check(window.FindControl<ComboBox>("FontFamilyInput")!.SelectedItem?.ToString() == document.SelectedText!.FontFamily,
+        Check(window.FindControl<AutoCompleteBox>("FontFamilyInput")!.SelectedItem?.ToString() == document.SelectedText!.FontFamily,
             "A stored font missing from this machine disappeared from the inspector.");
         document.UpdateText(document.SelectedText! with { Text = "งานแก้ไขใหม่" });
         var local = Path.Combine(directory, "window.moxzk");

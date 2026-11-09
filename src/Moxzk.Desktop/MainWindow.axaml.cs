@@ -25,6 +25,7 @@ public sealed partial class MainWindow : Window
     private bool _closed;
     private bool _allowClose;
     private bool _importing;
+    private Guid? _fontTarget;
     public EditorDocument Document { get; } = new();
 
     public MainWindow() : this(new TranslationSettingsStore(), new OllamaCloudClient(CloudHttp)) { }
@@ -34,6 +35,7 @@ public sealed partial class MainWindow : Window
         _translationStore = settingsStore;
         _cloud = cloud;
         InitializeComponent();
+        OutlineWidthInput.Maximum = (decimal)TextObject.MaximumOutlineWidth;
         InitializeTranslation();
         FontFamilyInput.ItemsSource = FontManager.Current.SystemFonts.Select(f => f.Name).Order().ToArray();
         Document.Changed += RefreshDocument;
@@ -57,7 +59,7 @@ public sealed partial class MainWindow : Window
         PageList.AddHandler(KeyDownEvent, PageListKeyDown, RoutingStrategies.Tunnel);
         ObjectPicker.AddHandler(KeyDownEvent, LayerListKeyDown, RoutingStrategies.Tunnel);
         InitializePageDrop();
-        foreach (var button in new[] { ColorButton, SpacingButton, GeometryButton, HelpButton })
+        foreach (var button in new[] { ColorButton, OutlineButton, SpacingButton, GeometryButton, HelpButton })
             ((Control)((Flyout)button.Flyout!).Content!).AddHandler(KeyDownEvent, (sender, e) =>
             {
                 if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None)
@@ -214,6 +216,15 @@ public sealed partial class MainWindow : Window
             BoldButton.IsChecked = FloatingBoldButton.IsChecked = text?.Bold == true;
             ItalicButton.IsChecked = FloatingItalicButton.IsChecked = text?.Italic == true;
             UnderlineButton.IsChecked = FloatingUnderlineButton.IsChecked = text?.Underline == true;
+            OutlineButton.Classes.Set("active", text?.OutlineWidth > 0);
+            BlackOutlineButton.Classes.Set("active", text?.OutlineColor == 0xFF000000);
+            WhiteOutlineButton.Classes.Set("active", text?.OutlineColor == 0xFFFFFFFF);
+            OutlineWidthInput.Value = (decimal)(text?.OutlineWidth ?? 0);
+            var outlineRange = Math.Max(100, text?.OutlineWidth ?? 0);
+            OutlineWidthSlider.Maximum = OutlineButton.Flyout?.IsOpen == true
+                ? Math.Max(OutlineWidthSlider.Maximum, outlineRange) : outlineRange;
+            OutlineWidthSlider.Value = text?.OutlineWidth ?? 0;
+            LineSpacingSlider.Value = text?.LineSpacing ?? 120;
             foreach (var button in new[] { Align0, Align1, Align2, FloatingAlign0, FloatingAlign1, FloatingAlign2 })
                 button.IsChecked = text is not null && int.Parse(button.Tag!.ToString()!) == (int)text.Alignment;
             BlackColorButton.Classes.Set("active", text?.Color == 0xFF000000);
@@ -223,9 +234,14 @@ public sealed partial class MainWindow : Window
                 ColorSwatch.Background = new SolidColorBrush(color);
             if (text is not null)
             {
-                if (!FontFamilyInput.Items.Contains(text.FontFamily))
-                    FontFamilyInput.ItemsSource = FontFamilyInput.Items.OfType<string>().Append(text.FontFamily).ToArray();
-                FontFamilyInput.SelectedItem = text.FontFamily;
+                if (!FontFamilyInput.IsKeyboardFocusWithin || _fontTarget != text.Id)
+                {
+                    if (FontFamilyInput.ItemsSource is string[] fonts && !fonts.Contains(text.FontFamily))
+                        FontFamilyInput.ItemsSource = fonts.Append(text.FontFamily).ToArray();
+                    FontFamilyInput.SelectedItem = text.FontFamily;
+                    FontFamilyInput.Text = text.FontFamily;
+                    _fontTarget = text.Id;
+                }
                 FontSizeInput.Value = (decimal)text.FontSize;
                 LineSpacingInput.Value = (decimal)text.LineSpacing;
                 ToolTip.SetTip(SpacingButton, $"ระยะบรรทัด {text.LineSpacing:0.##}% / Line spacing");
@@ -258,7 +274,7 @@ public sealed partial class MainWindow : Window
                 SpacingButton.Flyout?.Hide();
                 GeometryButton.Flyout?.Hide();
             }
-            if (text is null) { ColorButton.Flyout?.Hide(); SpacingButton.Flyout?.Hide(); }
+            if (text is null) { ColorButton.Flyout?.Hide(); OutlineButton.Flyout?.Hide(); SpacingButton.Flyout?.Hide(); }
             RefreshFileState();
         }
         finally { _refreshing = false; }
@@ -332,7 +348,8 @@ public sealed partial class MainWindow : Window
     private void TypographyChanged(object? sender, NumericUpDownValueChangedEventArgs e)
     {
         if (_refreshing || Document.SelectedText is not { } text || e.NewValue is not { } value) return;
-        var next = sender == FontSizeInput ? text with { FontSize = (double)value } : text with { LineSpacing = (double)value };
+        var next = sender == FontSizeInput ? text with { FontSize = (double)value }
+            : sender == OutlineWidthInput ? text with { OutlineWidth = (double)value } : text with { LineSpacing = (double)value };
         if (next == text) return;
         Document.BeginEdit();
         Document.UpdateText(next);
@@ -344,6 +361,14 @@ public sealed partial class MainWindow : Window
             EditSelection(t => t with { FontFamily = family });
     }
 
+    private void TypographySliderChanged(object? sender, RangeBaseValueChangedEventArgs e)
+    {
+        if (_refreshing || Document.SelectedText is null) return;
+        var input = sender == OutlineWidthSlider ? OutlineWidthInput : LineSpacingInput;
+        input.Value = (decimal)Math.Round(e.NewValue, 2);
+        if (input.Value is { } value) ((Slider)sender!).Value = (double)value;
+    }
+
     private void EditSelection(Func<TextObject, TextObject> edit)
     {
         Document.EndEdit();
@@ -351,6 +376,7 @@ public sealed partial class MainWindow : Window
     }
 
     private void ColorClicked(object? sender, RoutedEventArgs e) => EditSelection(t => t with { Color = (sender as Button)?.Tag?.ToString() == "white" ? 0xFFFFFFFF : 0xFF000000 });
+    private void OutlineColorClicked(object? sender, RoutedEventArgs e) => EditSelection(t => t with { OutlineColor = (sender as Button)?.Tag?.ToString() == "black" ? 0xFF000000 : 0xFFFFFFFF });
     private void BoldClicked(object? sender, RoutedEventArgs e) => EditSelection(t => t with { Bold = !t.Bold });
     private void ItalicClicked(object? sender, RoutedEventArgs e) => EditSelection(t => t with { Italic = !t.Italic });
     private void UnderlineClicked(object? sender, RoutedEventArgs e) => EditSelection(t => t with { Underline = !t.Underline });
@@ -466,7 +492,7 @@ public sealed partial class MainWindow : Window
         if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.F && WorkspaceSurface.IsEffectivelyEnabled) SearchClicked(null, e);
         else if (e.Key == Key.F3 && SearchPane.IsVisible && (e.KeyModifiers == KeyModifiers.None || e.KeyModifiers == KeyModifiers.Shift))
             MoveSearchResult(e.KeyModifiers == KeyModifiers.Shift ? -1 : 1);
-        else if (FocusManager?.GetFocusedElement() is TextBox box && (box == SearchQuery || box == SearchReplacement) &&
+        else if (FocusManager?.GetFocusedElement() is TextBox box && (box == SearchQuery || box == SearchReplacement || FontFamilyInput.IsKeyboardFocusWithin) &&
                  (e.Key == Key.Z || e.Key == Key.Y) && e.KeyModifiers.HasFlag(KeyModifiers.Control)) return;
         else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.O && ImportButton.IsEnabled) ImportClicked(null, e);
         else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.N && NewProjectButton.IsEnabled) NewProjectClicked(null, e);

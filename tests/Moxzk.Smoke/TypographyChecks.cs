@@ -27,7 +27,8 @@ internal static class TypographyChecks
         using var encoded = image.Encode(SKEncodedImageFormat.Png, 100);
         var original = encoded.ToArray();
         var source = new TextObject(Guid.NewGuid(), 30, 30, 300, 180, Text: "ต้นแบบ", FontSize: 28,
-            LineSpacing: 140, Bold: true, Alignment: ParagraphAlignment.Right, Color: 0xFF123456, Italic: true, Underline: true);
+            LineSpacing: 140, Bold: true, Alignment: ParagraphAlignment.Right, Color: 0xFF123456, Italic: true, Underline: true,
+            OutlineWidth: 2.5, OutlineColor: 0xFF000000);
         var target = new TextObject(Guid.NewGuid(), 360, 80, 320, 200, Text: "สวัสดี", FontSize: 20);
         var region = new SourceRegion(Guid.NewGuid(), 365, 85, 290, 170, "Hello", target.Id);
         var first = new PageDocument(Guid.NewGuid(), "01.png", original, 900, 1200, [source, target]) { Regions = [region] };
@@ -39,7 +40,8 @@ internal static class TypographyChecks
         var contextBefore = PageTranslation.SourceStamp(first);
         Check(doc.ApplySelectedTypography(false) == 1, "Current-page typography count was wrong.");
         var styled = target with { FontFamily = source.FontFamily, FontSize = source.FontSize, LineSpacing = source.LineSpacing,
-            Bold = source.Bold, Italic = source.Italic, Underline = source.Underline, Alignment = source.Alignment, Color = source.Color };
+            Bold = source.Bold, Italic = source.Italic, Underline = source.Underline, Alignment = source.Alignment, Color = source.Color,
+            OutlineWidth = source.OutlineWidth, OutlineColor = source.OutlineColor };
         Check(doc.Pages[0].Texts.SequenceEqual(new[] { source, styled }) && doc.Pages[1] == second &&
             doc.Pages[0].Regions == first.Regions && doc.Pages[0].Patches == first.Patches &&
             doc.Pages[0].Artwork.Equals(first.Artwork) && PageTranslation.SourceStamp(doc.Pages[0]) == contextBefore,
@@ -121,7 +123,7 @@ internal static class TypographyChecks
                 var loaded = UiPump.Wait(ProjectFile.LoadAsync(project));
                 Check(loaded.Pages[0].Texts.SequenceEqual(doc.Pages[0].Texts) && loaded.Pages[1].Texts.SequenceEqual(doc.Pages[1].Texts),
                     "Saving/reopening lost propagated typography.");
-                for (var version = 1; version <= 6; version++)
+                for (var version = 1; version <= 7; version++)
                 {
                     var legacy = Path.Combine(artifacts, $"typography-v{version}.moxzk");
                     Rewrite(project, legacy, root =>
@@ -133,19 +135,30 @@ internal static class TypographyChecks
                             if (version < 2) page!.AsObject().Remove("regions");
                             if (version < 3) page!.AsObject().Remove("patches");
                             foreach (var text in page!["texts"]!.AsArray())
-                            { text!.AsObject().Remove("italic"); text.AsObject().Remove("underline"); }
+                            {
+                                if (version < 7) { text!.AsObject().Remove("italic"); text.AsObject().Remove("underline"); }
+                                text!.AsObject().Remove("outlineWidth"); text.AsObject().Remove("outlineColor");
+                            }
                         }
                     });
                     var old = UiPump.Wait(ProjectFile.LoadAsync(legacy));
-                    Check(old.Pages.SelectMany(p => p.Texts).All(t => !t.Italic && !t.Underline) &&
+                    Check(old.Pages.SelectMany(p => p.Texts).All(t => t.OutlineWidth == 0 && t.OutlineColor == 0xFFFFFFFF &&
+                            (version == 7 ? t.Italic && t.Underline : !t.Italic && !t.Underline)) &&
                         old.Pages[0].Texts.Select(t => t.Text).SequenceEqual(doc.Pages[0].Texts.Select(t => t.Text)),
-                        $"Opening v{version} lost text or invented italic/underline.");
+                        $"Opening v{version} lost text or misread style defaults.");
                 }
-                foreach (var field in new[] { "italic", "underline" })
+                foreach (var field in new[] { "italic", "underline", "outlineWidth", "outlineColor" })
                 {
                     var invalid = Path.Combine(artifacts, "invalid-" + field + ".moxzk");
                     Rewrite(project, invalid, root => root["pages"]![0]!["texts"]![0]![field] = "invalid");
                     try { UiPump.Wait(ProjectFile.LoadAsync(invalid)); throw new InvalidOperationException("Invalid style type accepted."); }
+                    catch (InvalidDataException) { }
+                }
+                foreach (var value in new double?[] { -1, double.MaxValue, null })
+                {
+                    var invalid = Path.Combine(artifacts, "invalid-outline-range.moxzk");
+                    Rewrite(project, invalid, root => root["pages"]![0]!["texts"]![0]!["outlineWidth"] = value);
+                    try { UiPump.Wait(ProjectFile.LoadAsync(invalid)); throw new InvalidOperationException("Out-of-range/null outline width accepted."); }
                     catch (InvalidDataException) { }
                 }
                 using var artwork = new Bitmap(new MemoryStream(original));

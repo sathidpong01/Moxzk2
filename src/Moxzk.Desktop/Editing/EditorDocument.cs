@@ -8,8 +8,9 @@ public sealed record TextObject(Guid Id, double X, double Y, double Width, doubl
     string Source = "", string Text = "ข้อความใหม่", string FontFamily = "Segoe UI",
     double FontSize = 32, double LineSpacing = 120, bool Bold = false,
     ParagraphAlignment Alignment = ParagraphAlignment.Center, uint Color = 0xFF000000,
-    bool Italic = false, bool Underline = false)
+    bool Italic = false, bool Underline = false, double OutlineWidth = 0, uint OutlineColor = 0xFFFFFFFF)
 {
+    public static readonly double MaximumOutlineWidth = double.BitDecrement((double)decimal.MaxValue);
     public static double InitialFontSize(int pageWidth) => Math.Clamp(pageWidth / 30.0, 12, 64);
 }
 
@@ -256,7 +257,8 @@ public sealed partial class EditorDocument
             !double.IsFinite(text.Height) || !double.IsFinite(text.FontSize) || !double.IsFinite(text.LineSpacing) ||
             text.Width <= 0 || text.Height <= 0 || text.X < 0 || text.Y < 0 ||
             text.X + text.Width > page.PixelWidth + .001 || text.Y + text.Height > page.PixelHeight + .001 ||
-            text.FontSize is < 1 or > 999 || text.LineSpacing is < 50 or > 300)
+            text.FontSize is < 1 or > 999 || text.LineSpacing is < 50 or > 300 ||
+            !double.IsFinite(text.OutlineWidth) || text.OutlineWidth < 0 || text.OutlineWidth > TextObject.MaximumOutlineWidth)
             throw new ArgumentOutOfRangeException(nameof(text));
         var regions = page.Regions;
         if (page.Regions.FirstOrDefault(r => r.TextId == text.Id) is { } region && text.Source != previous.Source)
@@ -279,7 +281,7 @@ public sealed partial class EditorDocument
             {
                 var next = text with { FontFamily = source.FontFamily, FontSize = source.FontSize,
                     LineSpacing = source.LineSpacing, Bold = source.Bold, Italic = source.Italic, Underline = source.Underline,
-                    Alignment = source.Alignment, Color = source.Color };
+                    Alignment = source.Alignment, Color = source.Color, OutlineWidth = source.OutlineWidth, OutlineColor = source.OutlineColor };
                 if (next == text) return text;
                 changed++;
                 return next;

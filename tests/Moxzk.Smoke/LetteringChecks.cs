@@ -70,7 +70,8 @@ internal static class LetteringChecks
             foreach (var phrase in new[] { Thai, "ตื่นอยู่ไหม?", "น้ำ กิ๊ง ผู้ใหญ่\nแล้วตื่นมาที่นี่ได้ยังไง?!", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" })
             {
                 var candidate = original with { Text = phrase, Bold = bold, Italic = alignment != ParagraphAlignment.Left,
-                    Underline = spacing != 120, Alignment = alignment, LineSpacing = spacing };
+                    Underline = spacing != 120, Alignment = alignment, LineSpacing = spacing,
+                    OutlineWidth = spacing == 120 ? 0 : 2.5, OutlineColor = 0xFF993333 };
                 var size = TextFitting.FontSizeToFit(candidate);
                 Check(size is not null, $"Representative Thai/Latin text could not fit: {alignment}, bold={bold}, italic={candidate.Italic}, underline={candidate.Underline}, spacing={spacing}: {phrase}");
                 var fitted = candidate with { FontSize = size!.Value };
@@ -240,7 +241,7 @@ internal static class LetteringChecks
             foreach (var text in page.Texts)
             {
                 using var layout = Layout(text);
-                layout.Draw(context, new Point(text.X, text.Y) + TextFitting.DrawingOffset(text, layout));
+                PageDrawing.DrawText(context, text, layout, new Point(text.X, text.Y) + TextFitting.DrawingOffset(text, layout), new Rect(Bounds.Size));
             }
         }
     }

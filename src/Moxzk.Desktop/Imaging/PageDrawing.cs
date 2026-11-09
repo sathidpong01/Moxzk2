@@ -16,6 +16,29 @@ internal static class PageDrawing
         textDecorations: text.Underline ? TextDecorations.Underline : null,
         maxWidth: text.Width, lineHeight: text.FontSize * text.LineSpacing / 100);
 
+    internal static void DrawText(DrawingContext context, TextObject text, TextLayout layout, Point origin,
+        Rect pageBounds, Rect? fillClip = null)
+    {
+        using (context.PushTransform(Matrix.CreateTranslation(origin)))
+        {
+            if (text.OutlineWidth > 0 && !string.IsNullOrWhiteSpace(text.Text))
+            {
+                var brush = new SolidColorBrush(Color.FromUInt32(text.OutlineColor));
+                var page = pageBounds.Translate(new Vector(-origin.X, -origin.Y));
+                var shape = LetteringOutline.Shape(layout);
+                // Once a circle around any glyph covers the page, avoid expanding geometry at enormous input radii.
+                if (shape.TryGetPointAtDistance(0, out var anchor) &&
+                    new[] { page.TopLeft, page.TopRight, page.BottomLeft, page.BottomRight }.All(p => Point.Distance(p, anchor) <= text.OutlineWidth))
+                    context.FillRectangle(brush, page);
+                else if (shape.Bounds.Width > 0 && shape.Bounds.Height > 0)
+                    context.DrawGeometry(brush, null, LetteringOutline.Expanded(text, layout));
+            }
+        }
+        if (fillClip is { } clip)
+        { using (context.PushClip(clip)) layout.Draw(context, origin); }
+        else layout.Draw(context, origin);
+    }
+
     public static void Draw(DrawingContext context, PageDocument page, Bitmap artwork,
         Func<TextObject, TextLayout> layout, PatchDrawing patches, Rect? visibleArea = null)
     {
@@ -27,9 +50,9 @@ internal static class PageDrawing
             foreach (var text in page.Texts)
             {
                 var bounds = new Rect(text.X, text.Y, text.Width, text.Height);
-                if (visibleArea is { } visible && !visible.Intersects(bounds)) continue;
+                if (visibleArea is { } visible && !visible.Intersects(bounds.Inflate(text.OutlineWidth + 1))) continue;
                 var shaped = layout(text);
-                using (context.PushClip(bounds)) shaped.Draw(context, bounds.TopLeft + TextFitting.DrawingOffset(text, shaped));
+                DrawText(context, text, shaped, bounds.TopLeft + TextFitting.DrawingOffset(text, shaped), pageBounds, bounds);
             }
     }
 }

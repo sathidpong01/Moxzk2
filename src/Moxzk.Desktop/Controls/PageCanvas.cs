@@ -189,7 +189,7 @@ public sealed class PageCanvas : Control
 
     private TextLayout GetLayout(TextObject text)
     {
-        var key = text with { X = 0, Y = 0, Height = 0, Source = "" };
+        var key = text with { X = 0, Y = 0, Height = 0, Source = "", OutlineWidth = 0, OutlineColor = 0 };
         if (_layouts.TryGetValue(text.Id, out var cached))
         {
             if (cached.Key == key) return cached.Layout;

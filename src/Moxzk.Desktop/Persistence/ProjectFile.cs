@@ -46,7 +46,7 @@ public static class ProjectFile
             snapshot.Story.Validate();
             Validate(pages);
             if (snapshot.Story.Memories.Any(m => !pages.Any(p => p.Id == m.PageId))) throw new InvalidDataException("บริบทสะสมอ้างถึงหน้าที่ไม่มีอยู่");
-            var manifest = new Manifest("moxzk", 7, pages.Select(p => new StoredPage(p.Id, p.Name, p.PixelWidth, p.PixelHeight, p.Texts, p.Regions,
+            var manifest = new Manifest("moxzk", 8, pages.Select(p => new StoredPage(p.Id, p.Name, p.PixelWidth, p.PixelHeight, p.Texts, p.Regions,
                 p.Patches.Select(v => new StoredPatch(v.Id, v.X, v.Y, v.Width, v.Height)).ToImmutableArray())).ToImmutableArray(), snapshot.Story);
             var json = JsonSerializer.SerializeToUtf8Bytes(manifest, JsonOptions);
             if (json.Length > MaxManifestBytes) throw new InvalidDataException("ข้อมูลข้อความในโปรเจกต์ใหญ่เกิน 16 MB");
@@ -82,7 +82,7 @@ public static class ProjectFile
         Manifest manifest;
         try { manifest = JsonSerializer.Deserialize<Manifest>(json, JsonOptions) ?? throw new JsonException("Empty manifest"); }
         catch (JsonException ex) { throw new InvalidDataException("ข้อมูลโปรเจกต์ไม่ถูกต้อง", ex); }
-        if (manifest.Format != "moxzk" || manifest.Version is not (1 or 2 or 3 or 4 or 5 or 6 or 7))
+        if (manifest.Format != "moxzk" || manifest.Version is not (1 or 2 or 3 or 4 or 5 or 6 or 7 or 8))
             throw new InvalidDataException("ไม่รองรับรูปแบบหรือเวอร์ชันโปรเจกต์นี้");
         if (manifest.Version >= 5 && manifest.Story is null || manifest.Version < 5 && manifest.Story is not null)
             throw new InvalidDataException("บริบทเรื่องไม่ตรงกับเวอร์ชันโปรเจกต์");
@@ -179,7 +179,8 @@ public static class ProjectFile
                     !double.IsFinite(text.X) || !double.IsFinite(text.Y) || !double.IsFinite(text.Width) || !double.IsFinite(text.Height) ||
                     !double.IsFinite(text.FontSize) || !double.IsFinite(text.LineSpacing) || text.X < 0 || text.Y < 0 || text.Width <= 0 || text.Height <= 0 ||
                     text.X + text.Width > page.PixelWidth + .001 || text.Y + text.Height > page.PixelHeight + .001 ||
-                    text.FontSize is < 1 or > 999 || text.LineSpacing is < 50 or > 300 || !Enum.IsDefined(text.Alignment))
+                    text.FontSize is < 1 or > 999 || text.LineSpacing is < 50 or > 300 || !Enum.IsDefined(text.Alignment) ||
+                    !double.IsFinite(text.OutlineWidth) || text.OutlineWidth < 0 || text.OutlineWidth > TextObject.MaximumOutlineWidth)
                     throw new InvalidDataException("ข้อมูลข้อความหรือรูปแบบตัวอักษรไม่ถูกต้อง");
                 characters += text.Source.Length + text.Text.Length + text.FontFamily.Length;
                 if (characters > MaxManifestBytes) throw new InvalidDataException("ข้อความรวมในโปรเจกต์ใหญ่เกินที่กำหนด");

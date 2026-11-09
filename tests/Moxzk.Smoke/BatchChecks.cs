@@ -114,7 +114,7 @@ internal static class BatchChecks
                 "Reopened automatic records were not compatible with their stored page data.");
             StoredMemory(path, directory, window);
             using (var archive = ZipFile.OpenRead(path)) using (var reader = new StreamReader(archive.GetEntry("project.json")!.Open()))
-                Check(JsonNode.Parse(reader.ReadToEnd())!["version"]!.GetValue<int>() == 7, "Automatic memory did not use the current project format.");
+                Check(JsonNode.Parse(reader.ReadToEnd())!["version"]!.GetValue<int>() == 8, "Automatic memory did not use the current project format.");
             using (var image = UiPump.Wait(ImageImport.DecodeAsync(completed))) UiPump.Wait(PageExport.PngAsync(Path.Combine(directory, "page.png"), completed, image.Image));
             var calls = handler.Bodies.Count; doc.Undo(); Check(doc.Story.Memories.Length == 1 && doc.Pages.Single(p => p.Id == b.Id).Texts.IsEmpty, "Page/memory Undo was not atomic.");
             doc.Undo(); Check(doc.Story.Memories.IsEmpty && doc.Pages.Single(p => p.Id == a.Id).Texts.Length == 3 && doc.Pages.Single(p => p.Id == a.Id).Texts.First(t => t.Id == blank.Id).Text == "", "Second page Undo did not restore prior content.");

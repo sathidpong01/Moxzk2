@@ -23,7 +23,9 @@ public sealed partial class MainWindow
     private void CommitPendingEdits()
     {
         Canvas.EndInteraction();
+        FontFamilyInput.IsDropDownOpen = false;
         ColorButton.Flyout?.Hide();
+        OutlineButton.Flyout?.Hide();
         SpacingButton.Flyout?.Hide();
         GeometryButton.Flyout?.Hide();
         ApplyAllButton.Flyout?.Hide();

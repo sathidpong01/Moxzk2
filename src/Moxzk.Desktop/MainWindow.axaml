@@ -344,9 +344,9 @@
                   </Grid>
                   <StackPanel Name="InspectorControls" Spacing="16">
                     <StackPanel Name="TypographyControls" Spacing="8" IsEnabled="False">
-                      <Grid ColumnDefinitions="*,6,66">
-                        <ComboBox Name="FontFamilyInput" PlaceholderText="ฟอนต์" HorizontalAlignment="Stretch" SelectionChanged="FontFamilyChanged" ToolTip.Tip="ฟอนต์ / Font family" AutomationProperties.Name="Font family" />
-                        <NumericUpDown Grid.Column="2" Name="FontSizeInput" Value="32" Minimum="1" Maximum="999" Increment="1" ValueChanged="TypographyChanged" ToolTip.Tip="ขนาดตัวอักษร / Font size · ↑↓" AutomationProperties.Name="Font size" />
+                      <Grid ColumnDefinitions="*,6,88">
+                        <AutoCompleteBox Name="FontFamilyInput" PlaceholderText="ค้นหาฟอนต์" HorizontalAlignment="Stretch" FilterMode="Contains" MinimumPrefixLength="0" MinimumPopulateDelay="0" IsTextCompletionEnabled="False" MaxDropDownHeight="300" SelectionChanged="FontFamilyChanged" ToolTip.Tip="พิมพ์ค้นหาฟอนต์ · ↑↓ และ Enter เลือก / Search font family" AutomationProperties.Name="ค้นหาฟอนต์ / Font family" />
+                        <NumericUpDown Grid.Column="2" Name="FontSizeInput" Classes="typography-spinner" Value="32" Minimum="1" Maximum="999" Increment="1" ShowButtonSpinner="True" ValueChanged="TypographyChanged" ToolTip.Tip="ขนาดตัวอักษร / Font size · ↑↓ · หมุนล้อเมื่อโฟกัส" AutomationProperties.Name="Font size" />
                       </Grid>
                       <StackPanel Name="FormatToolbar" Orientation="Horizontal" Spacing="2">
                         <Button Name="ColorButton" Classes="icon format" ToolTip.Tip="สีตัวอักษร / Text color" AutomationProperties.Name="สีตัวอักษร / Text color">
@@ -367,7 +367,28 @@
                           </Button.Flyout>
                           <Border Name="ColorSwatch" Width="16" Height="16" CornerRadius="3" BorderBrush="#9DA5B4" BorderThickness="1" Background="Black" />
                         </Button>
-                        <Button Name="OutlineButton" Classes="icon format" ToolTip.Tip="เส้นขอบตัวอักษร / Outline · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="เส้นขอบตัวอักษร / Outline · ยังไม่พร้อมใช้งาน" IsEnabled="False">
+                        <Button Name="OutlineButton" Classes="icon format" ToolTip.Tip="เส้นขอบตัวอักษร / Outline · 0 px = ปิด" AutomationProperties.Name="เส้นขอบตัวอักษร / Outline">
+                          <Button.Flyout>
+                            <Flyout Closed="FormattingFlyoutClosed">
+                              <StackPanel Spacing="10" Width="220">
+                                <TextBlock Text="เส้นขอบตัวอักษร" Classes="section" />
+                                <Grid ColumnDefinitions="*,Auto">
+                                  <NumericUpDown Name="OutlineWidthInput" Classes="typography-spinner" ShowButtonSpinner="True" Value="0" Minimum="0" Increment="0.5" ValueChanged="TypographyChanged" ToolTip.Tip="ความหนาขอบด้านนอก · ขยายออกนอกกรอบข้อความได้ / Outer outline width · source pixels" AutomationProperties.Name="ความหนาเส้นขอบ / Outline width" />
+                                  <TextBlock Grid.Column="1" Text="px" VerticalAlignment="Center" Margin="10,0,0,0" />
+                                </Grid>
+                                <Slider Name="OutlineWidthSlider" Orientation="Horizontal" Minimum="0" Maximum="100" SmallChange="0.5" LargeChange="5" ValueChanged="TypographySliderChanged" ToolTip.Tip="เลื่อนปรับเส้นขอบ · พิมพ์ค่าที่มากกว่าได้ / Adjust outline width" AutomationProperties.Name="เลื่อนความหนาเส้นขอบ / Outline width slider" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                  <Button Name="BlackOutlineButton" Classes="icon" Click="OutlineColorClicked" Tag="black" ToolTip.Tip="เส้นขอบสีดำ / Black outline" AutomationProperties.Name="เส้นขอบสีดำ / Black outline">
+                                    <Border Width="16" Height="16" CornerRadius="3" BorderBrush="#A0A0A0" BorderThickness="1" Background="Black" />
+                                  </Button>
+                                  <Button Name="WhiteOutlineButton" Classes="icon" Click="OutlineColorClicked" Tag="white" ToolTip.Tip="เส้นขอบสีขาว / White outline" AutomationProperties.Name="เส้นขอบสีขาว / White outline">
+                                    <Border Width="16" Height="16" CornerRadius="3" BorderBrush="#A0A0A0" BorderThickness="1" Background="White" />
+                                  </Button>
+                                </StackPanel>
+                                <TextBlock Text="0 px = ปิด · ปรับแล้วเห็นผลทันที · Ctrl+Z เพื่อเลิกทำ" TextWrapping="Wrap" Classes="meta" />
+                              </StackPanel>
+                            </Flyout>
+                          </Button.Flyout>
                           <ui:EditorIcon Data="{StaticResource IconOutline}" />
                         </Button>
                         <ToggleButton Name="Align0" Classes="icon format" ToolTip.Tip="ชิดซ้าย / Align left" AutomationProperties.Name="ชิดซ้าย / Align left" Click="AlignmentClicked" Tag="0">
@@ -394,9 +415,10 @@
                               <StackPanel Spacing="10" Width="200">
                                 <TextBlock Text="ระยะบรรทัด" Classes="section" />
                                 <Grid ColumnDefinitions="*,Auto">
-                                  <NumericUpDown Name="LineSpacingInput" Value="120" Minimum="50" Maximum="300" Increment="5" ValueChanged="TypographyChanged" AutomationProperties.Name="Line spacing percent" />
+                                  <NumericUpDown Name="LineSpacingInput" Classes="typography-spinner" ShowButtonSpinner="True" Value="120" Minimum="50" Maximum="300" Increment="5" ValueChanged="TypographyChanged" AutomationProperties.Name="Line spacing percent" />
                                   <TextBlock Grid.Column="1" Text="%" VerticalAlignment="Center" Margin="10,0,0,0" />
                                 </Grid>
+                                <Slider Name="LineSpacingSlider" Orientation="Horizontal" Minimum="50" Maximum="300" Value="120" SmallChange="5" LargeChange="20" ValueChanged="TypographySliderChanged" ToolTip.Tip="เลื่อนปรับระยะบรรทัด / Adjust line spacing" AutomationProperties.Name="เลื่อนระยะบรรทัด / Line spacing slider" />
                                 <TextBlock Text="ปรับแล้วเห็นผลทันที · Ctrl+Z เพื่อเลิกทำ" TextWrapping="Wrap" Classes="meta" />
                               </StackPanel>
                             </Flyout>
@@ -414,7 +436,7 @@
                             <Flyout>
                               <StackPanel Spacing="10" Width="250">
                                 <TextBlock Text="ใช้รูปแบบข้อความที่เลือก" Classes="section" />
-                                <TextBlock Text="ฟอนต์ ขนาด สี ตัวหนา ตัวเอียง ขีดเส้นใต้ การจัดแนว และระยะบรรทัด" TextWrapping="Wrap" />
+                                <TextBlock Text="ฟอนต์ ขนาด สี เส้นขอบ ตัวหนา ตัวเอียง ขีดเส้นใต้ การจัดแนว และระยะบรรทัด" TextWrapping="Wrap" />
                                 <Button Name="ApplyStylePageButton" Content="ทุกข้อความในหน้านี้" Click="ApplyTypographyClicked" AutomationProperties.Name="ใช้รูปแบบกับหน้านี้ / Apply typography to current page" />
                                 <Button Name="ApplyStyleProjectButton" Content="ทุกข้อความในโปรเจกต์" Click="ApplyTypographyClicked" AutomationProperties.Name="ใช้รูปแบบกับทั้งโปรเจกต์ / Apply typography to project" />
                                 <TextBlock Text="ตรวจข้อความล้นหลังใช้รูปแบบ · Ctrl+Z ย้อนทั้งชุด" TextWrapping="Wrap" Classes="meta" />

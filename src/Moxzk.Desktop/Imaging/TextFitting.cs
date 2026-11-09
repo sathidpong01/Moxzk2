@@ -9,6 +9,17 @@ public static class TextFitting
 {
     public const int MinimumAutomaticFontSize = 12;
 
+    internal static Rect? UnderlineBounds(ShapedTextRun shaped)
+    {
+        if (shaped.Properties.TextDecorations?.Any(d => d.Location == TextDecorationLocation.Underline) != true ||
+            shaped.GlyphRun.GlyphInfos.Count == 0) return null;
+        var glyphs = shaped.GlyphRun;
+        var metrics = shaped.TextMetrics;
+        return new Rect(glyphs.BaselineOrigin.X,
+            glyphs.BaselineOrigin.Y + metrics.UnderlinePosition - metrics.UnderlineThickness / 2,
+            glyphs.Bounds.Width, metrics.UnderlineThickness);
+    }
+
     private static Rect InkBounds(TextLayout layout)
     {
         Rect? bounds = null;
@@ -27,14 +38,9 @@ public static class TextFitting
             var x = line.Start;
             foreach (var run in line.TextRuns.OfType<DrawableTextRun>())
             {
-                if (run is ShapedTextRun shaped && shaped.Properties.TextDecorations?.Any(d => d.Location == TextDecorationLocation.Underline) == true &&
-                    shaped.GlyphRun.GlyphInfos.Count > 0)
+                if (run is ShapedTextRun shaped && UnderlineBounds(shaped) is { } underline)
                 {
-                    var glyphs = shaped.GlyphRun;
-                    var metrics = shaped.TextMetrics;
-                    var center = y + line.Baseline - shaped.Baseline + glyphs.BaselineOrigin.Y + metrics.UnderlinePosition;
-                    var stroke = new Rect(x + glyphs.BaselineOrigin.X, center - metrics.UnderlineThickness / 2,
-                        glyphs.Bounds.Width, metrics.UnderlineThickness);
+                    var stroke = underline.Translate(new Vector(x, y + line.Baseline - shaped.Baseline));
                     bounds = bounds?.Union(stroke) ?? stroke;
                 }
                 x += run.Size.Width;

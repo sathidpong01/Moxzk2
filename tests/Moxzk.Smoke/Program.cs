@@ -56,6 +56,16 @@ if (args is ["--lettering", var letteringArtifacts])
     LetteringChecks.Run(Path.GetFullPath(letteringArtifacts));
     return;
 }
+if (args is ["--outline", var outlineArtifacts])
+{
+    OutlineChecks.Run(Path.GetFullPath(outlineArtifacts));
+    return;
+}
+if (args is ["--font-controls", var fontArtifacts])
+{
+    FontControlsChecks.Run(Path.GetFullPath(fontArtifacts));
+    return;
+}
 if (args is ["--story", var storyArtifacts])
 {
     StoryChecks.Run(Path.GetFullPath(storyArtifacts));
@@ -117,6 +127,8 @@ PageManagementChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPa
 SearchChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 LayerChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 TypographyChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
+OutlineChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0]))! : Path.Combine(Path.GetTempPath(), "moxzk-outline-" + Guid.NewGuid().ToString("N")));
+FontControlsChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0]))! : Path.Combine(Path.GetTempPath(), "moxzk-font-controls-" + Guid.NewGuid().ToString("N")));
 StoryChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 StoryCarryoverChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 try
@@ -400,7 +412,7 @@ foreach (var glyph in window.GetVisualDescendants().OfType<EditorIcon>())
 }
 Check(window.FindControl<Button>("DetectButton")!.IsEffectivelyEnabled, "Current-page detection must be available with artwork and no modal work.");
 foreach (var name in new[] { "OcrButton", "SegmentButton", "CleanButton", "RenderButton",
-    "BrushTool", "EraserTool", "RepairTool", "ReviewTab", "OutlineButton" })
+    "BrushTool", "EraserTool", "RepairTool", "ReviewTab" })
     Check(!window.FindControl<Button>(name)!.IsEffectivelyEnabled, $"Unimplemented command is enabled: {name}");
 Settle();
 var errorRevision = document.Revision;
