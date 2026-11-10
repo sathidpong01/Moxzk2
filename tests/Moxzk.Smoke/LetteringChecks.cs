@@ -255,6 +255,7 @@ internal static class LetteringChecks
     {
         var button = window.FindControl<Button>(name)!; Check(button.IsEffectivelyEnabled, "Disabled fit action: " + name);
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Dispatcher.UIThread.RunJobs();
+        if (name is "FitTextButton" or "FloatingFitTextButton") UiPump.Until(() => button.IsEnabled);
     }
     private static void Frame(MainWindow window, string? directory, string name)
     {

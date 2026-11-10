@@ -261,7 +261,6 @@ public sealed partial class EditorDocument
 
     public void DeleteSelection()
     {
-        if (HasMultipleTexts) return;
         EndEdit();
         if (SelectedPage is not { } page) return;
         if (SelectedRegion is not { } region) { DeleteText(); return; }
@@ -350,11 +349,17 @@ public sealed partial class EditorDocument
 
     public void DeleteText()
     {
-        if (HasMultipleTexts) return;
         EndEdit();
-        if (SelectedPage is not { } page || SelectedText is not { } text) return;
-        ReplacePage(page with { Texts = page.Texts.Remove(text), Regions = page.Regions.Select(r => r.TextId == text.Id ? r with { TextId = null } : r).ToImmutableArray() });
+        if (SelectedPage is not { } page) return;
+        var ids = SelectedTexts.Select(t => t.Id).ToHashSet();
+        if (ids.Count == 0) return;
+        ReplacePage(page with
+        {
+            Texts = page.Texts.Where(t => !ids.Contains(t.Id)).ToImmutableArray(),
+            Regions = page.Regions.Select(r => r.TextId is { } id && ids.Contains(id) ? r with { TextId = null } : r).ToImmutableArray()
+        });
         SelectedTextId = null;
+        _additionalTextIds = [];
         Changed?.Invoke();
     }
 

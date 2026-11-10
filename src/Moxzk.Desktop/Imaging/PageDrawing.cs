@@ -13,7 +13,8 @@ internal static class PageDrawing
             weight: text.Bold ? FontWeight.Bold : FontWeight.Normal),
         text.FontSize, new SolidColorBrush(Color.FromUInt32(text.Color)),
         textAlignment: (TextAlignment)text.Alignment, textWrapping: TextWrapping.Wrap,
-        textDecorations: text.Underline ? TextDecorations.Underline : null,
+        // Native decorations have thread affinity; each layout owns its underline.
+        textDecorations: text.Underline ? new TextDecorationCollection { new() { Location = TextDecorationLocation.Underline } } : null,
         maxWidth: text.Width, lineHeight: text.FontSize * text.LineSpacing / 100);
 
     internal static void DrawText(DrawingContext context, TextObject text, TextLayout layout, Point origin,

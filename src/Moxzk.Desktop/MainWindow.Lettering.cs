@@ -8,6 +8,16 @@ namespace Moxzk.Desktop;
 
 public sealed partial class MainWindow
 {
+    private CancellationTokenSource? _fitCancellation;
+    private void RefreshFitState()
+    {
+        FitTextButton.IsEnabled = FloatingFitTextButton.IsEnabled = Document.SelectedText is not null &&
+            _fitCancellation is null && CanManagePages && !Canvas.IsEditingSelection;
+        var label = Document.HasMultipleTexts ? "ย่ออักษรแต่ละกรอบที่เลือกให้พอดี · Undo ทั้งชุด / Fit selected lettering"
+            : "ย่ออักษรให้พอดีกรอบ · ไม่ต่ำกว่า 12 px อัตโนมัติ / Fit text to frame";
+        foreach (var button in new[] { FitTextButton, FloatingFitTextButton })
+        { ToolTip.SetTip(button, label); Avalonia.Automation.AutomationProperties.SetName(button, label); }
+    }
     private void RefreshLayerCommands()
     {
         var index = Document.SelectedText is { } text && Document.SelectedPage is { } page ? page.Texts.IndexOf(text) : -1;
@@ -32,6 +42,12 @@ public sealed partial class MainWindow
 
     private void LayerListKeyDown(object? sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Delete && e.KeyModifiers == KeyModifiers.None)
+        {
+            DeleteClicked(sender, e);
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Key.A && e.KeyModifiers == KeyModifiers.Control)
         {
             Canvas.EndInteraction();
@@ -87,17 +103,61 @@ public sealed partial class MainWindow
             : $"ใช้รูปแบบกับ {changed} กรอบ{(wholeProject ? "ในโปรเจกต์" : "ในหน้านี้")}แล้ว · ตรวจข้อความล้นก่อนส่งออก · Ctrl+Z ย้อนทั้งชุด";
     }
 
-    private void FitTextClicked(object? sender, RoutedEventArgs e)
+    private async void FitTextClicked(object? sender, RoutedEventArgs e) => await FitSelectedAsync();
+
+    public async Task FitSelectedAsync()
     {
+        if (_fitCancellation is not null || !CanManagePages || Canvas.IsEditingSelection) return;
         CommitPendingEdits();
-        if (Document.HasMultipleTexts || Document.SelectedText is not { } text) return;
-        var size = TextFitting.FontSizeToFit(text);
-        if (size is null)
+        var selected = Document.SelectedTexts.ToArray();
+        if (selected.Length == 0) return;
+        var snapshot = Document.CaptureSnapshot();
+        using var cancellation = new CancellationTokenSource();
+        _fitCancellation = cancellation;
+        void CancelFit() => cancellation.Cancel();
+        Document.Changed += CancelFit;
+        RefreshDocument();
+        StatusText.Text = $"กำลังย่ออักษรให้พอดี {selected.Length} กรอบ · Stop เพื่อยกเลิก";
+        try
         {
-            StatusText.Text = "กรอบยังเล็กเกินไป · ขยายกรอบคำแปลหรือปรับระยะบรรทัด แล้วกดจัดข้อความให้พอดีอีกครั้ง";
-            return;
+            var result = await Task.Run(() =>
+            {
+                var sizes = new Dictionary<Guid, double>();
+                var failed = 0;
+                foreach (var text in selected)
+                {
+                    cancellation.Token.ThrowIfCancellationRequested();
+                    if (TextFitting.FontSizeToFit(text) is { } size) sizes.Add(text.Id, size);
+                    else failed++;
+                }
+                return (Sizes: sizes, Failed: failed);
+            }, cancellation.Token);
+            cancellation.Token.ThrowIfCancellationRequested();
+            if (_closed) return;
+            if (snapshot.DocumentId != Document.DocumentId || snapshot.Revision != Document.Revision || !CanManagePages || Canvas.IsEditingSelection)
+            { StatusText.Text = "ไม่นำผลย่ออักษรมาใช้ · งานหรือการเลือกกำลังเปลี่ยน"; return; }
+            Document.Changed -= CancelFit;
+            var changed = Document.UpdateSelectedFontSizes(result.Sizes);
+            StatusText.Text = result.Failed > 0
+                ? $"ย่ออักษร {changed} กรอบ · ยังไม่พอดี {result.Failed} กรอบ เก็บขนาดเดิมไว้ · ขยายกรอบหรือปรับระยะบรรทัด"
+                : changed == 0 ? "ทุกกรอบที่เลือกพอดีแล้ว · ไม่เปลี่ยนขนาดอักษร"
+                : $"ย่ออักษรให้พอดี {changed} กรอบแล้ว · Ctrl+Z ย้อนทั้งชุด";
         }
-        Document.UpdateText(text with { FontSize = size.Value });
-        StatusText.Text = "จัดข้อความให้พอดีกรอบแล้ว · กรอบต้นฉบับไม่เปลี่ยน · Ctrl+Z เพื่อเลิกทำ";
+        catch (OperationCanceledException)
+        { if (!_closed) StatusText.Text = "ยกเลิกการย่ออักษรแล้ว · ไม่มีผลจากงานนี้ถูกนำมาใช้"; }
+        catch (Exception ex)
+        {
+            if (!_closed)
+            {
+                StatusText.Text = "ย่ออักษรไม่สำเร็จ · งานเดิมยังอยู่";
+                ImportErrors.Text = StatusText.Text + "\n" + ex.Message; ImportReport.IsVisible = true;
+            }
+        }
+        finally
+        {
+            Document.Changed -= CancelFit;
+            _fitCancellation = null;
+            if (!_closed) RefreshDocument();
+        }
     }
 }

@@ -48,6 +48,7 @@ public sealed partial class MainWindow : Window
         Canvas.EditGestureEnded += RefreshCleanBatchState;
         Canvas.EditGestureEnded += RefreshSearchActions;
         Canvas.EditGestureEnded += RefreshLayerCommands;
+        Canvas.EditGestureEnded += RefreshFitState;
         DetectionImage.CandidateClicked += index =>
         {
             if (_detectionChoices is not { } choices || index < 0 || index >= choices.Count) return;
@@ -82,6 +83,7 @@ public sealed partial class MainWindow : Window
             _searchCancellation?.Cancel();
             ClearPageDrop();
             CancelTranslation();
+            _fitCancellation?.Cancel();
             CancelOcr();
             CancelClean();
             CancelDetection();
@@ -209,15 +211,16 @@ public sealed partial class MainWindow : Window
             var multiple = Document.HasMultipleTexts;
             TypographyControls.IsEnabled = text is not null;
             TranslationText.IsEnabled = text is not null && !multiple;
-            FitTextButton.IsEnabled = FloatingFitTextButton.IsEnabled = text is not null && !multiple;
-            FloatingDeleteButton.IsEnabled = text is not null && !multiple;
+            FloatingDeleteButton.IsEnabled = text is not null;
             ApplyAllButton.IsEnabled = text is not null && !multiple && CanManagePages && !Canvas.IsEditingSelection;
-            GeometryButton.IsEnabled = DeleteButton.IsEnabled = SourceText.IsEnabled = !multiple && (text is not null || region is not null);
+            DeleteButton.IsEnabled = text is not null || region is not null;
+            GeometryButton.IsEnabled = SourceText.IsEnabled = !multiple && (text is not null || region is not null);
             if (multiple) { GeometryButton.Flyout?.Hide(); ApplyAllButton.Flyout?.Hide(); }
-            var deleteLabel = region is not null ? "ลบกรอบต้นฉบับ เก็บคำแปลไว้ / Delete source region, keep lettering · Del"
+            var deleteLabel = multiple ? $"ลบข้อความที่เลือก {selectedIds.Count} กรอบ · เก็บกรอบต้นฉบับและ Clean · Undo ทั้งชุด / Delete selected lettering · Del"
+                : region is not null ? "ลบกรอบต้นฉบับ เก็บคำแปลไว้ / Delete source region, keep lettering · Del"
                 : Document.SourceOfSelection is not null ? "ลบข้อความ เก็บต้นฉบับไว้ / Delete lettering, keep source · Del" : "ลบข้อความ / Delete text · Del";
-            ToolTip.SetTip(DeleteButton, deleteLabel);
-            Avalonia.Automation.AutomationProperties.SetName(DeleteButton, deleteLabel);
+            foreach (var button in new[] { DeleteButton, FloatingDeleteButton })
+            { ToolTip.SetTip(button, deleteLabel); Avalonia.Automation.AutomationProperties.SetName(button, deleteLabel); }
             ToolTip.SetTip(GeometryButton, region is not null ? "ตำแหน่งและขนาดกรอบต้นฉบับ / Source region geometry" : "ตำแหน่งและขนาดข้อความ / Lettering geometry");
             FloatingToolbar.IsVisible = text is not null && region is null;
             SourceText.Text = Document.SelectedSource;
@@ -227,8 +230,8 @@ public sealed partial class MainWindow : Window
             if (multiple)
             {
                 SelectedObjectName.Text = $"ข้อความ {selectedIds.Count} กรอบ / {selectedIds.Count} text frames";
-                ToolTip.SetTip(SelectedObjectName, "ปรับเฉพาะรูปแบบที่เปลี่ยนให้ทุกกรอบที่เลือก / Edit selected typography fields only");
-                SelectionHint.Text = "ปรับรูปแบบร่วมกัน · ช่องว่าง/ขีดหมายถึงหลายค่า\nลากพื้นที่ว่างคลุมข้อความ · Ctrl+ลากเพิ่ม · Ctrl+คลิกเพิ่ม/เอาออก";
+                ToolTip.SetTip(SelectedObjectName, "ปรับรูปแบบ ย้าย ย่ออักษร หรือลบข้อความทั้งชุด / Format, move, fit or delete selected lettering");
+                SelectionHint.Text = "ปรับรูปแบบร่วมกัน · ช่องว่าง/ขีดหมายถึงหลายค่า\nลากคลุมเพื่อเลือก · Delete บนภาพ/รายการชั้นลบข้อความทั้งชุด";
             }
             else if (text is not null || region is not null)
             {

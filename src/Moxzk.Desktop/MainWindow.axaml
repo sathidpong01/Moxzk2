@@ -157,10 +157,11 @@
                         <TextBlock Grid.Row="9" Grid.Column="1" Text="Ctrl+0" Classes="meta" />
                         <TextBlock Grid.Row="10" Grid.Column="0" Text="เลิกทำ / ทำซ้ำ" />
                         <TextBlock Grid.Row="10" Grid.Column="1" Text="Ctrl+Z / Ctrl+Y" Classes="meta" />
-                        <TextBlock Grid.Row="11" Grid.Column="0" Text="ลบกรอบที่เลือก" />
+                        <TextBlock Grid.Row="11" Grid.Column="0" Text="ลบสิ่งที่เลือก / ทั้งชุดข้อความ" />
                         <TextBlock Grid.Row="11" Grid.Column="1" Text="Delete" Classes="meta" />
                       </Grid>
                       <TextBlock Text="Space และ Delete ใช้แก้ตัวอักษรตามปกติเมื่ออยู่ในช่องข้อความ" TextWrapping="Wrap" Classes="meta" />
+                      <TextBlock Text="เลือกข้อความแล้ว Delete บนภาพ/รายการชั้น: ลบข้อความทั้งชุด · เก็บกรอบต้นฉบับและ Clean · Ctrl+Z คืนทั้งชุด" TextWrapping="Wrap" Classes="meta" />
                       <TextBlock Text="ในรายการหน้า: Alt+↑/↓ ย้ายหน้า · Delete นำหน้าออก · Ctrl+Z คืนหน้า" TextWrapping="Wrap" Classes="meta" />
                       <TextBlock Text="บนหน้า: ลากข้อความที่เลือกเพื่อย้ายทั้งชุด · ↑↓←→ ขยับ 1 px · Shift ขยับ 10 px · Esc ยกเลิกขณะลากชุด" TextWrapping="Wrap" Classes="meta" />
                     </StackPanel>
@@ -468,7 +469,7 @@
               </ScrollViewer>
               <Grid Name="LayersPane" IsVisible="False" RowDefinitions="Auto,*,Auto" Margin="0,0,8,0">
                 <TextBlock Text="ต้นฉบับและชั้นข้อความ" Classes="section" Margin="6,4,0,12" />
-                <ListBox Grid.Row="1" Name="ObjectPicker" Focusable="True" SelectionMode="Multiple" ScrollViewer.HorizontalScrollBarVisibility="Disabled" Background="Transparent" SelectionChanged="ObjectSelectionChanged" ToolTip.Tip="Ctrl+คลิกเพิ่ม/เอาข้อความออก · Shift+คลิกเลือกช่วง · ต้นฉบับเลือกทีละกรอบ / Select multiple lettering" AutomationProperties.Name="Source regions and text objects on this page · Ctrl/Shift select multiple lettering">
+                <ListBox Grid.Row="1" Name="ObjectPicker" Focusable="True" SelectionMode="Multiple" ScrollViewer.HorizontalScrollBarVisibility="Disabled" Background="Transparent" SelectionChanged="ObjectSelectionChanged" ToolTip.Tip="Ctrl+คลิกเพิ่ม/เอาข้อความออก · Shift+คลิกเลือกช่วง · Delete ลบสิ่งที่เลือก · ต้นฉบับเลือกทีละกรอบ / Select or delete lettering" AutomationProperties.Name="Source regions and text objects on this page · Ctrl/Shift select multiple lettering · Delete selection">
                   <ListBox.Styles>
                     <Style Selector="ListBoxItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /></Style>
                   </ListBox.Styles>

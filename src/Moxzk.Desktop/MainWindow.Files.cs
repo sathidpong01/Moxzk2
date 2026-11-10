@@ -271,5 +271,6 @@ public sealed partial class MainWindow
         RefreshTranslationState();
         RefreshSearchActions();
         RefreshLayerCommands();
+        RefreshFitState();
     }
 }

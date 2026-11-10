@@ -49,7 +49,7 @@ public sealed class PageCanvas : Control
     {
         Focusable = true;
         ClipToBounds = true;
-        AutomationProperties.SetName(this, "Page canvas: V drag empty space to select lettering, drag selected lettering to move the group, arrows move 1 pixel, Shift+arrows 10 pixels, Ctrl+drag add selection, Ctrl+click toggle lettering, Ctrl+A select all lettering, R source regions, T add text, Space drag to pan");
+        AutomationProperties.SetName(this, "Page canvas: V drag empty space to select lettering, drag selected lettering to move the group, arrows move 1 pixel, Shift+arrows 10 pixels, Ctrl+drag add selection, Ctrl+click toggle lettering, Ctrl+A select all lettering, Delete selected lettering, R source regions, T add text, Space drag to pan");
     }
 
     public double Scale { get; private set; } = 1;
