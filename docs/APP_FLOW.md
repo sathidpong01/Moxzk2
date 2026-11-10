@@ -1,130 +1,123 @@
-# New application flow
+# แผนและสถานะ Moxzk Avalonia
 
-Design direction, 4 November 2026: build a fresh Avalonia application around the owner's workflow. Use the current Moxzk UI as the initial visual reference. Old `.mxpr` files, the Python data model's serialization details and Python settings do not need compatibility or migration.
+ตรวจสถานะใหม่ 10 พฤศจิกายน 2026 หลัง commit `9f33b25e` บน `codex/avalonia` โดยเทียบโค้ดใน branch, ชุด smoke และรายงานทดสอบของเจ้าของ เอกสารนี้แทนสรุปสถานะที่สะสมตามลำดับการทำงานเดิม ประวัติรายละเอียดอยู่ใน Git และ `verification/`
 
-These flows describe the target application. Manual editing, independent source regions, reviewed current-page detection, new/open/save project, PNG/ZIP export, selected-region/chosen-page English/Latin OCR with review, selected-source translation, manual mask/preview/accept Clean, page insertion/reordering/removal and a chosen-page queue translating existing source into blank output are implemented. The owner reports a successful selected translation using a real API key. Batch detection and the other flows remain planned. This document does not claim the whole application works yet.
+เป้าหมายคือแอปเดสก์ท็อป Avalonia สำหรับงานแปลการ์ตูนส่วนตัวบน Windows ใช้ UI อังกฤษ/ไทย และ Ollama Cloud สำหรับการแปล แผนปรับตามการใช้งานของเจ้าของได้ ไม่ต้องสร้างทุกปุ่มจากแอปเก่า และไม่มีข้อกำหนดรองรับ `.mxpr` หรือ settings ของ Python
 
-## 1. Start a project
+## อ่านสถานะอย่างไร
 
-Open the app → import page images → create a Project with ordered PageIds → select the first page. Starting image work does not require AI configuration. Reopening saved work uses the app's `.moxzk` format.
+- **ทำแล้ว**: มีโค้ดและหลักฐานตรวจที่ระบุไว้ ไม่ได้แปลว่าผ่านฮาร์ดแวร์/ทุกภาษา/ทุกภาพแล้ว
+- **ยังขาด**: ยังไม่มีความสามารถนั้นใน branch หรือยังมีปุ่ม placeholder
+- **คุณภาพ/ขอบเขตที่เหลือ**: ทำงานได้ภายในขอบเขตปัจจุบัน แต่ยังมีข้อจำกัดหรือยังไม่ได้ประเมินเพียงพอ
+- **พักไว้**: เจ้าของให้เลื่อนงานนั้น ห้ามถือว่าเป็นงานถัดไปโดยอัตโนมัติ
+- **ข้อเสนอ**: ลำดับที่แนะนำหลังการตรวจครั้งนี้ ยังไม่ใช่การอนุมัติให้เริ่มพัฒนาทั้งรายการ
 
-If input cannot be read, identify the failing file and keep the current workspace usable. Replacing an open Project with unsaved edits offers Save, Discard or Cancel.
+## ภาพรวม flow ทั้งแอป
 
-## 2. Manage pages
+นำเข้ารูป/เปิดโปรเจกต์ → จัดหน้า → ตรวจจับหรือลากกรอบต้นฉบับ → OCR และยืนยันต้นฉบับ → แปลเป็นชุดต่อหน้า พร้อมบริบทสะสมที่เปิด/ปิดได้ → เตรียม mask/ตรวจและใช้ผล Clean → จัดข้อความและตรวจล้น → บันทึก `.moxzk` / export PNG หรือ ZIP
 
-Add images at an insertion position → select/switch pages → reorder or remove pages. Commit pending typing before leaving a page. Selection and viewport changes do not dirty the document. PageState uses source-image coordinates; page identity is independent of position.
+แต่ละการประมวลผลยังเป็นคำสั่งแยก ตรวจผลได้ตามชนิดงาน ไม่ได้รัน Detect → OCR → Translate → Clean ต่อกันด้วยคำสั่งเดียว การ Clean ไม่ใช่ขั้นบังคับของทุกหน้า
 
-Removing a page removes it from the Project, not the original file. A background result targeting a removed page cannot publish into a subsequently imported page.
+| ส่วนของแผนเดิม | สิ่งที่ทำแล้ว | ส่วนที่ยังขาด / ขอบเขตที่ต้องรู้ |
+|---|---|---|
+| 1. เริ่มโปรเจกต์ | นำเข้าหลายภาพ, New/Open, ข้อผิดพลาดที่ไม่ทำลายงานเดิม, Save/Discard/Cancel | ยังไม่มี autosave หรือระบบกู้ session หลังแอปล่ม |
+| 2. จัดการหน้า | เพิ่ม/แทรก/ลากไฟล์จาก Windows, ลากจัดหน้า, ย้าย/ลบ, Undo/Redo, ID คงที่แม้แทรกกลาง | คีย์ลัดจัดหน้ายังจำกัดในรายการหน้าตามที่ตกลง; canvas ไม่ใช่พื้นที่ drop ไฟล์ |
+| 3. แก้ข้อความและรูปแบบ | พิมพ์/ย้าย/ย่อขยายกรอบเดี่ยว, ฟอนต์ค้นหาได้, ขนาด/B/I/U/สี/แนว/ขอบ/ระยะบรรทัด, ตัวเลขและ slider ซิงค์, เตือนล้น/ป้องกัน export, ใช้รูปแบบทั้งหน้า/โปรเจกต์ | การจัดคำ/บรรทัดไทยยังต้องพัฒนาเชิงคุณภาพ; ยังไม่มีจัดกรอบตามพื้นที่บอลลูนอัตโนมัติ |
+| 3. เลือกหลายข้อความ | Ctrl/Shift/ลากคลุม, รูปแบบร่วมแบบ mixed, ย้ายทั้งชุด, Fit แยกขนาดแต่ละกรอบ, ลบทั้งชุด, Undo/Redo ทั้งชุด | ขยายกรอบเป็นชุดและแก้เนื้อหาหลายกรอบพร้อมกันยังไม่มี; ยังไม่ได้ตัดสินใจว่าต้องเพิ่มใน workflow นี้ |
+| 4. ทำงานทีละหน้า/กรอบ | ตรวจจับหน้านี้และตรวจผล/ลำดับก่อนเพิ่ม, OCR กรอบที่เลือกและแก้ก่อนยืนยัน, แปลกรอบที่เลือก, Clean แบบตรวจตัวอย่างก่อนใช้ | ตรวจจับยังทำทีละหน้า; OCR English/Latin; ไม่มี semantic reading-order หรือการเข้าใจผู้พูดจากภาพ |
+| 5. ประมวลผลหลายหน้า | เลือกหน้าเพื่อ OCR, แปล, หรือ Clean เป็นคิวแยก; Stop/report/retry; ผลกลับหา ID เดิมและไม่ทับงานแก้เอง | ยังไม่มีคิว Detect หลายหน้า, รันทุกขั้นต่อเนื่อง, หรือคำสั่งแปลทับคำแปลเดิมทั้งหน้า/โปรเจกต์ |
+| 6. ตรวจ OCR และบริบท | ตรวจ/แก้/ยืนยัน OCR หนึ่งหรือหลายผล, เก็บ draft ใน session, คำแปลเป็นชุดต่อหน้า, บริบท/ศัพท์สะสมอัตโนมัติ เปิด/ปิดได้, owner notes/glossary, ประวัติแยกตามงาน | แปลใช้ข้อความต้นฉบับที่ยืนยันแล้ว ไม่ส่งรูปเพื่ออ่านเนื้อเรื่อง; draft/คิวที่ยังไม่ยืนยันไม่ถูกบันทึกในโปรเจกต์ |
+| 7. Clean และซ่อมภาพ | ระบาย/ลบ mask ในหน้าต่าง Clean, ช่วยสร้าง mask, preview/compare/accept, Clean หลายกรอบ, patch บันทึก/export/Undo ได้ | ความเร็ว mask พักไว้; แปรง/ยางลบ/Repair บน workspace หลักยังเป็น placeholder; งานภาพลายซับซ้อนยังต้องตรวจคุณภาพ |
+| 8. ค้นหาและจัดชั้น | ค้น/แทนที่ Source/Lettering ทั้งโปรเจกต์, เลือกผลตาม ID, จัดชั้นเดี่ยวและทั้งชุด, แถวชื่อเป็นข้อความจริงและตามลำดับภาพ | ไม่มีการจัดลำดับ source regions ที่รับเข้าแล้วด้วยเครื่องมือ Layers; การจัดชั้นคำแปลไม่เปลี่ยนลำดับอ่านต้นฉบับ |
+| 9. บันทึก/export/ปิด | `.moxzk` format 8, อ่าน format 1–7, บันทึกแบบ atomic, PNG หน้านี้/ZIP ทุกหน้า, เก็บ source/patch/context/order, ป้องกันข้อความล้นและไฟล์เดิมเสีย | ยังไม่มี autosave/crash recovery, installer หรือ release pipeline ของ Avalonia |
 
-Implemented after manual Clean: append through existing import actions, or insert before a selected page through the bottom page-list toolbar. Insertion captures that page's identity before the picker opens, rather than its current index. Up/down icons and list-scoped Alt+Up/Down move the selected page; the remove icon and list-scoped Delete remove it. Each action is undoable. All page content stays together, and numbering, persistence and ordered ZIP export reflect the current collection. Removing a page cancels its active OCR/translation/Clean preparation; Undo cannot revive that cancelled request. See `verification/page-management.md` for the translated-pages/middle-insertion regression and native-check limits.
+## งานที่ยังขาดจริงและสิ่งที่ยังไม่ควรนับว่าเสร็จ
 
-Page-list drag/drop extends the management flow: drag files to a visible insertion line, or drag an existing thumbnail to move its page. Multiple external images sort by numeric filename order, while picker imports retain their supplied order. Hovering at either edge scrolls the list. Hover/leave/cancel do not edit the document; an accepted drop is one Undo step. External drops copy image content and never move source files. The same import/validation path handles picker and drop failures.
+### A. การจัดข้อความไทย: ช่องว่างด้านคุณภาพที่เจ้าของพบ
 
-## 3. Edit text and typography
+Fit และการเตือนล้นทำแล้ว รวมถึง Fit หลายกรอบ การป้องกันตัดข้อความใน export ไม่เท่ากับการตัดคำหรือแบ่งบรรทัดที่อ่านสวย ตัวอักษรอาจเล็กหรือแบ่งคำไม่เหมาะ แม้พอดีกรอบทางเรขาคณิตแล้ว
 
-Selected-group deletion checkpoint, 10 November: after group Fit, the existing trash icons and canvas-scoped Delete also remove the complete current-page lettering selection. Layers gains the same locally scoped Delete. One history edit restores/removes the entire original set with its links, stacking and selection. Linked accepted source regions and Clean patches remain intact; standalone text source belongs to the deleted object. Source-region deletion retains its separate single-crop behavior, and text/font inputs keep character deletion. No confirmation step, group resize/stacking or Clean optimization is added. See `verification/group-deletion.md`.
+งานที่แนะนำคือเทียบภาพจริง/ฟอนต์จริงและแก้การตัดคำ/จัดบรรทัดไทย โดยรักษาการวางสระวรรณยุกต์ ข้อความครบ ประวัติ และภาพ canvas/PNG/ZIP ให้ตรงกัน ยังไม่เลือกไลบรารี/วิธีแก้ล่วงหน้า และไม่รวมการขยายกรอบตามบอลลูนเองโดยปริยาย ดู [known issues](KNOWN_ISSUES.md) และ [fitting](verification/lettering-fit.md)
 
-Selected-group Fit checkpoint, 10 November: after group movement, the existing T-in-corners action in Properties/floating tools also handles the selected current-page lettering set. It measures each original frame off-thread, keeps already fitting/manual-small fonts, and applies all successful reductions as one history edit. Impossible frames retain their size and are counted explicitly; they still block export. Stop, selection/navigation/document changes and shutdown discard unapplied results. This continues the existing lettering fitting flow without changing its measurement algorithm, source crops, project schema or deferred Clean work. See `verification/group-fit.md`.
+### B. การเริ่มงานหลายหน้า: ยังขาด batch detection
 
-Next section-3 interaction checkpoint, 10 November: move a selected lettering group by dragging any selected frame, previewing the shared displacement before release. One common page-edge limit preserves spacing; accepting is one history edit. Escape/capture loss and tool/page/project/input changes discard the preview. A simple click still returns to individual editing. Canvas-scoped arrows move selected lettering by 1 source pixel, or 10 with Shift. Source crops, content, styles, order and processing targets remain independent. This extends the existing selection/movement flow; group resizing/deletion/stacking and the deferred Clean speed issue remain outside this checkpoint. See `verification/lettering-movement.md` for evidence and acceptance status.
+การวาดกรอบทุกอันเองไม่ใช่ข้อจำกัดปัจจุบันแล้ว: ตรวจจับกรอบหน้านี้ได้ แต่ยังต้องสั่งและตรวจทีละหน้า คิวหลายหน้ามีเฉพาะ OCR/Translation/Clean (`MainWindow.Batch.cs`)
 
-Owner-requested selection follow-up: drag a rectangle from empty space in Select mode to select intersecting lettering, with live blue preview and Ctrl-drag union. Release selects; Escape/capture loss or changing page cancels without changing the previous selection. This uses the same current-page typography selection and adds no project fields/history. See `verification/multi-typography.md`.
+หากทำต่อ ควรต่อยอด Detect เดิมเป็น เลือกหน้า → ตรวจจับ → ตรวจรวม/เลือกผลต่อหน้า → รับผลด้วย ID/Undo ที่ชัดเจน ก่อนเพิ่มการเชื่อมขั้นอัตโนมัติ การตรวจกรอบทีละหน้ายังเป็นขอบเขตที่เจ้าของเคยยอมรับให้ใช้ไปก่อนได้ จึงไม่มีเหตุให้ถือว่าเป็นบัค
 
-Implemented next owner-approved checkpoint, 9 November: select a current-page lettering subset using canvas Ctrl+click, canvas/Layers Ctrl+A or native Layers Ctrl/Shift selection → open Properties → edit shared typography fields → Undo/Redo the group. Only explicitly edited fields change; mixed values are presentation state. Source crops stay exclusive and ambiguous single-frame actions are unavailable until a plain click selects one frame. Existing whole-page/project style copying remains a separate single-template operation. No batch detection, processing chain or Clean performance work is added. See `verification/multi-typography.md`.
+### C. คำสั่ง/UI ที่ยังเป็น placeholder
 
-Display page → zoom/pan → select or add a Text object → type/move/resize → adjust typography → inspect overflow. Canvas, inspector and floating toolbar act on the same document edits and Undo history. Focus and text input decide whether a key belongs to typing or a shortcut.
+ตรวจจาก `MainWindow.axaml`: `SegmentButton`, `RenderButton`, `ManualModeButton`, `AutomaticModeButton`, `ReuseRegionsButton`, `RetranslateButton`, `AppSettingsButton`, `BrushTool`, `EraserTool`, `RepairTool`, `ReviewTab` ยังไม่มี flow ที่เชื่อมใช้งาน
 
-Typography previews update live; Undo reverses document changes. Mixed values are presentation state. Check Thai glyph positioning, caret/selection, wrapping, outlines and screen/export agreement before treating text layout as complete.
+ต้องพิจารณาว่าปุ่มใดช่วยงานจริงก่อนเลือกทำ เชื่อมใหม่ หรือลบออก ไม่ใช่ checklist บังคับให้สร้างทั้งหมด และห้ามนับ `IsEnabled=False` ทุกจุดว่าเป็นฟีเจอร์ขาด: ปุ่มที่ทำแล้วหลายปุ่มเริ่ม disabled แล้วเปิดตาม state
 
-Following the owner's clipped-Thai export report, new linked lettering uses shaped-text fitting within its initial crop-sized frame. Existing lettering has an explicit shrink-to-fit icon with one-step Undo. Font reduction stops at 12 source pixels (or the user's already smaller font). Manual geometry/typography and OCR crops remain independent. Shared glyph-ink measurement/placement protects marks/bold edges. Export rejects remaining overflow and reveals the first offending frame; project saving still retains unfinished work. This does not calculate balloon boundaries or auto-expand frames. See `verification/lettering-fit.md`.
+สิ่งที่มีอยู่แล้วแม้ทางเข้าบางปุ่มยังปิด:
 
-Typography follow-up: the previously disabled I/U controls now toggle italic/underline for an entire lettering object. The inspector and floating toolbar share document state/history. Propagation includes these two flags. Shared drawing/fitting measures slanted ink and underline strokes for canvas/PNG/ZIP, while existing project files open with the new flags off. See `verification/text-styles.md`.
+- OCR review ทำงานผ่านหน้าต่างตรวจผล/รายงานคิว; `ReviewTab` ยังไม่เชื่อม
+- ระบาย/ลบ mask ทำงานใน Clean editor; `BrushTool`/`EraserTool` บน canvas หลักยังไม่เชื่อม
+- วาดข้อความบนภาพและ export ทำแล้ว; `RenderButton` ไม่ใช่หลักฐานว่ายัง render ไม่ได้ ความหมายของคำสั่งจัดวางเพิ่มยังต้องเลือกขอบเขต
+- การประมวลผลทีละคำสั่งและใช้กรอบที่มีอยู่ทำได้; ตัวเลือก mode/reuse ยังไม่เชื่อม
+- การแปลกรอบที่เลือกซ้ำทำได้; ปุ่ม Retranslate และขอบเขตแปลทับทั้งหน้า/โปรเจกต์ยังไม่มี
+- ตั้งค่าการแปล/credential/model ทำแล้ว; Settings ของแอปโดยรวมยังไม่มี
 
-Next completed typography slice: the existing Outline icon opens live outer width/color controls. Zero disables the stroke; nonzero width outlines shaped lettering/underline without changing source crops, text or balloon geometry. The shared canvas/export renderer retains glyph offsets and fallback runs, while the owner-requested exterior outline leaves native text placement/wrapping/fitting unchanged and is clipped only at the page edge. Propagation includes outline width/color as part of its single history edit. Format 8 preserves them; versions 1–7 open with outline off. See `verification/text-outline.md` and `verification/font-controls.md` for automated checks and native acceptance limits. This continues the existing section-3 editing flow; the separate page/context plan is already complete.
+### D. การบันทึกระยะยาวและการส่งมอบ
 
-After the owner accepted the context/translation flow and deferred Clean mask optimization, typography propagation completed the existing control in section 3: select a lettering style → choose current page or whole project → apply the supported typography fields as one Undo edit, now including italic/underline. It preserves source/output, frame geometry, links, stacking, artwork and context. There is no fixed expansion roadmap; this removes repeated per-frame formatting in the existing owner flow.
+Save/Save As และการป้องกันไฟล์เดิมเสียมีแล้ว แต่ยังไม่มี autosave/กู้ session หากเจ้าของต้องการใช้เป็นเครื่องมือหลักต่อเนื่อง ให้พิจารณาขอบเขตการกู้คืนแยกจากการบันทึกปกติ ไม่เพิ่มระบบนี้เพียงเพื่อให้เหมือนแอปเก่า
 
-The owner subsequently accepted the flat font-size stepper appearance and requested its use for outline width/line spacing, with horizontal sliders. Each popover edits the same saved numeric field through the existing live-edit/history path; numeric entry, step buttons, slider dragging/keyboard and Undo/Redo synchronize. Outline slider range expands for larger typed values without adding a width cap or changing text placement. Slider range itself is temporary UI state. This follow-up is included in the requested typography commit.
+ยังไม่มี installer/CI release ของ Avalonia และยังไม่ใช่ production replacement release หากจะส่งมอบแพ็กเกจ ต้องกำหนด identity/version, build/install และตรวจบน Windows ก่อน ตาม [VERSIONING.md](VERSIONING.md) ไม่ต้องทำ packaging เพื่อพัฒนาโปรเจกต์ส่วนตัวในตอนนี้
 
-## 4. Process a page manually
+## ข้อจำกัดปัจจุบันที่ต้องแยกจากฟีเจอร์ขาด
 
-Choose a region or whole page → detect/draw TextBlocks as needed → OCR or edit source → translate pending source → place/edit Text objects. Cleanup is available when needed, not a mandatory step for every page.
+| งาน | ขอบเขตปัจจุบัน |
+|---|---|
+| Detect | หน้าปัจจุบัน, ไม่เกิน 256 candidates, 32 ล้านพิกเซล, สัดส่วนไม่เกิน 3.5:1; ลำดับตั้งต้นบนลงล่าง/ซ้ายไปขวา แก้ก่อนรับผลได้ |
+| OCR | English/Latin ในเครื่อง; คิวรับกรอบต้นฉบับว่างที่มีอยู่ สูงสุด 256 กรอบ; ไม่ตรวจจับ/แปลต่อเอง |
+| Translate | Ollama Cloud, ใช้ accepted source, รักษาคำแปลเดิมในคิวปกติ; หน้าทั่วไปส่งรวม ส่วนหน้าใหญ่แบ่ง chunk แล้วรับทั้งหน้า; ไม่รับรองความถูกต้องเชิงเนื้อเรื่องทุกครั้ง |
+| บริบท | สรุป/ศัพท์อัปเดตร่วมกับการแปลและนำไปใช้ต่ออัตโนมัติ ไม่มีขั้นอนุมัติบริบท; ปิดการสะสมได้; owner guidance ไม่ถูก AI เขียนทับ; ข้อมูลอิงข้อความ ไม่ใช่ visual speaker inference |
+| Clean | คิวสูงสุด 32 กรอบ/64 MiB draft, ไม่มี continuation offset อัตโนมัติ; การยอมรับผลเป็นการกระทำแยก; preview ยังต้องตรวจ texture |
+| Fit | ย่อขนาดในกรอบเดิม ไม่แก้พื้นที่บอลลูน; floor 12 source px หรือขนาดเดิมที่เล็กกว่า; กรอบที่ยังไม่พอดีคงขนาดเดิม/เตือน/บล็อก export |
+| Search | แสดงได้ 500 matching frames แต่ Replace all ครอบคลุมผลทั้งโปรเจกต์; literal search ไม่ใช่ regex |
+| Multi-selection | ชุดข้อความชั่วคราวในหน้าเดียว ไม่รวม source region, ไม่เป็น persistent group; resize/content editing ยังทีละกรอบ |
 
-After owner acceptance of batch OCR, the next bounded checkpoint fills the missing beginning of this manual-page flow: detect original current-page text locally → review numbered crops → exclude false positives/arrange order → explicitly add included regions as one Undo edit. Existing regions and their source/order/lettering/patches remain intact; the new crops append in reviewed order. OCR and translation stay separate explicit actions. Captured page/artwork/region geometry rejects stale results; navigation/insertion/reorder cannot redirect them, and page removal invalidates even across Undo. Preview offers wheel/keyboard zoom, right/middle-drag/keyboard pan and fit. The pinned 11 MB detector has explicit download/local install, a 256-candidate bound and a 3.5:1 aspect-ratio limit. No automatic Clean mask or semantic reading-order claim is added. See `DETECTION.md` and `verification/detection.md`.
+## เรื่องที่พักไว้และขอบเขตที่ไม่ต้องสร้างกลับ
 
-Readiness follows the selected content. Retranslating a page and processing a whole Project have explicit scopes. Failed or empty results retain existing work and allow a scoped retry. User edits keep ownership.
+- **Clean mask responsiveness**: เจ้าของให้จดไว้และไปพัฒนาจุดอื่นก่อน ยังไม่ระบุว่าช้าตอนเตรียม mask, วาด หรือ inference และไม่มี benchmark ดู [KNOWN_ISSUES.md](KNOWN_ISSUES.md)
+- ไม่รื้อแผนแปล/บริบทใหม่: [PAGE_TRANSLATION_CONTEXT_PLAN.md](PAGE_TRANSLATION_CONTEXT_PLAN.md) ทำเสร็จและเจ้าของยืนยันแล้ว รวมการแก้ carryover และตัดปุ่มอนุมัติบริบทออก ดู [หลักฐาน](verification/story-carryover-fix.md)
+- ไม่ย้าย Python/Rust กลับมา ไม่เพิ่มตัวอ่าน `.mxpr` และไม่เพิ่ม provider/local translation โดยไม่มีคำขอ
+- Group resize, rich text, ระบบผู้พูดจากภาพ, อ่านลำดับเรื่องอัตโนมัติ และงานออกแบบอื่นที่ไม่มีขอบเขตตกลง ยังไม่ใช่งานที่ค้างจากการรับปาก
 
-## 5. Process multiple pages
+## ลำดับที่แนะนำหลังการสรุปครั้งนี้
 
-Implemented development checkpoint, 8 November: [page translation with automatic story context](PAGE_TRANSLATION.md), following [the requested plan](PAGE_TRANSLATION_CONTEXT_PLAN.md). Ordinary pages send their accepted dialogue together, retaining nonblank translations as reference-only. A complete page and its compatible automatic memory publish as one Undo edit. Owner guidance/model/language freeze per run; automatic memory advances per page. The saved on/off switch disables reading/writing generated memory without deleting it. Stop/retry, staged large-page chunks, history cancellation and preceding-order dependency checks protect original targets. No pre-analysis/review step is added. The owner subsequently confirmed complete context/translation flow acceptance after the carryover correction; see `verification/story-carryover-fix.md`. Clean mask speed is deferred separately in `KNOWN_ISSUES.md`. The first-operation description below records the earlier per-frame implementation.
+1. **คุณภาพการจัดคำ/บรรทัดภาษาไทย**: ใช้หน้าจริงที่เจ้าของเคยรายงานและหลายขนาดกรอบ/ฟอนต์ ตรวจข้อความครบ อ่านลื่น และ screen/export ตรงกัน งานนี้แก้ผลลัพธ์ที่ต้องใช้ทุกหน้า
+2. **Detect หลายหน้า**: ลดการสั่งซ้ำช่วงเริ่มงาน โดยต่อยอด review เดิม และรักษาลำดับ/ID/การยกเลิก/Undo เมื่อมีรูปมาแทรก
+3. **เก็บทางเข้า UI ที่ซ้ำหรือยังเป็น placeholder**: เลือกเชื่อม/ยุบ/ตัดตาม workflow จริง โดยเฉพาะ Review และคำสั่งที่มีหน้าต่างใช้งานแล้ว ไม่สร้าง Settings หรือ Repair ขนาดใหญ่โดยไม่มีความต้องการชัดเจน
+4. **ค่อยพิจารณา flow ต่อเนื่องและ retranslate ตามขอบเขตที่เลือก**: เมื่อแต่ละขั้นนิ่งแล้ว กำหนดให้ชัดว่าอะไรหยุดให้ตรวจ อะไรทับได้ และ Undo อย่างไร ไม่ถือว่าต้องเพิ่ม confirmation ทุกขั้น
+5. **Autosave/recovery และ packaging**: ยกระดับเมื่อเจ้าของต้องการความสามารถเหล่านี้; งาน release มี gate ของตัวเอง ไม่ใช่เงื่อนไขต้องทำก่อนพัฒนาฟีเจอร์ส่วนตัว
 
-Choose pages and processing options → validate required configuration → queue work → show progress per page → apply valid results → summarize success/failure/cancellation.
+ลำดับนี้เป็นคำแนะนำใหม่จากสถานะปัจจุบัน ไม่ใช่ roadmap ตายตัวหรือการอนุมัติให้เริ่มทำต่อในรอบสรุปเอกสาร Clean performance ยังคงพักไว้
 
-Keep navigation responsive. Apply a result only to its original Page target and compatible input revision. Cancellation stops pending work and prevents late results from being applied. Retain completed work; retry targets failed/pending work. Select the processing implementation when the first real processing flow is built.
+## หลักฐานและงานตรวจที่เหลือ
 
-First implemented operation after page management: choose pages → count existing source with blank output → explicit sequential Ollama Cloud translation → per-frame/page report → deliberate retry of compatible unfinished items. Existing nonblank translations are retained, not retranslated. Capture original target/content and model/language; later page insertion/reorder cannot redirect replies or add work to the run. Page removal cancels/invalidates its work even across Undo, while other pages continue. Stop keeps completed results; the first request failure stops the remaining queue. Reports/queues are session state. See `BATCH_TRANSLATION.md` and `verification/batch-translation.md`. This does not run OCR, detection, Clean or automatic whole-page processing.
+ล่าสุดก่อนสรุปเอกสาร: Release build ผ่าน 0 warnings/errors และ full smoke ผ่าน exit 0 สำหรับ `9f33b25e` ดู [group-layers verification](verification/group-layers.md) และ logs `artifacts/group-layers-*.log` ชุดนี้ตรวจ controlled cloud contracts, local OCR, Clean ownership, UI input/rendering, history, project และ PNG/ZIP แต่ข้าม owner-image detection และ optional actual LaMa inference ที่ไม่ได้เปิด environment switches
 
-## 6. Review OCR and story context
+รอบสรุปแผนเปลี่ยนเฉพาะเอกสาร ตรวจรายการกับ owning source, local links และ diff ไม่รัน AI/inference, benchmark หรือชุดแอปเดิมซ้ำโดยไม่มีการแก้โค้ด
 
-The next implemented operation extends the same page-selection dialog: choose local OCR → select pages → read up to the first 256 existing blank-source regions → compare/edit suggestions → explicitly accept one/all compatible results. Reading and draft review leave project content unchanged. Closing/reopening the report retains drafts; starting a new OCR run replaces them, with notice before Start. Stop retains successful suggestions; deliberate retry reads only failed/unread compatible items. Existing accepted source, lettering and patches remain unchanged. Removal or source/crop changes invalidate unfinished work even across Undo; inserting/reordering pages cannot redirect results. Each acceptance is a separate source-only history edit. Save includes accepted source only; New/Open/Close clears temporary results. Translation remains a separate explicit action after source acceptance. See `BATCH_OCR.md` and `verification/batch-ocr.md`. This does not detect regions, extend OCR language coverage or batch Clean images.
+เจ้าของรายงานการใช้งานจริงของ manual/batch translation, OCR/Clean, page insertion/drop, save/export, Undo/Redo และบริบทตามบันทึกแต่ละช่วง แต่ไม่ได้แทนการตรวจทุก feature ทุกครั้ง การสั่ง commit ไม่ถูกนับเป็นรายงาน native acceptance เพิ่มเติม
 
-Request a suggestion → compare against accepted source → accept/reject → translate the resulting pending source → review output. Suggestions do not edit the Project before acceptance. Implemented for a selected source crop using local English/Latin OCR: original crop preview, editable recognition, previous source and explicit acceptance/cancel. Acceptance preserves existing lettering and does not launch translation. Changed crop/source, deletion or project replacement reject old suggestions. Navigation and independent lettering edits remain usable; review names the original page. Review waits until active gestures and file/unsaved decisions finish.
+งานตรวจที่ยังเหลือ: native acceptance ของงาน Fit/ลบ/จัดชั้นกลุ่มล่าสุด, Thai IME/caret/font fallback หลายแบบ, mixed-DPI, Narrator, ความรู้สึก zoom/pan/motion และคุณภาพ Detect/OCR/Clean บนตัวอย่างหลากหลาย ยังไม่ควรอ้างว่าผ่านครบจาก headless tests
 
-Project notes/glossary provide owner-authored guidance in the existing Story tab, bounded to 8,000 characters per field. Live edits share project Undo/Redo and dirty tracking, including saving before image import. Page translation also generates bounded per-page summaries/terms in the same request, with an explicit saved accumulation switch. Compatible earlier notes and accepted original dialogue are used automatically without confirmation. Missing/invalid model memory uses labeled source context. The preview follows the current page or nearest preceding record; records with changed dependencies remain inspectable and removable. Manual fields stay directly editable and are never overwritten by AI. New/Open restore the appropriate project data; credentials/preferences remain separate. See `STORY_CONTEXT.md` and `verification/story-carryover-fix.md`.
+| ขอบเขต | หลักฐานรายละเอียด |
+|---|---|
+| Workspace และ manual editing | [UI pass](verification/ui-workspace-polish.md), [source regions](verification/source-regions.md), [font controls](verification/font-controls.md), [outline](verification/text-outline.md) |
+| เลือก/แก้ทั้งชุด | [selection/typography](verification/multi-typography.md), [movement](verification/lettering-movement.md), [Fit](verification/group-fit.md), [delete](verification/group-deletion.md), [layers](verification/group-layers.md) |
+| หน้า/ไฟล์ | [page management/drop](verification/page-management.md), [projects/export](verification/projects-and-export.md), [format](PROJECT_FORMAT.md) |
+| Detect/OCR | [detection](verification/detection.md), [selected OCR](verification/selected-ocr.md), [batch OCR](verification/batch-ocr.md) |
+| Translation/Story | [current page translation](PAGE_TRANSLATION.md), [carryover/live evidence](verification/story-carryover-fix.md) |
+| Clean | [manual](verification/manual-clean.md), [mask assistance](verification/clean-mask-assist.md), [batch](verification/batch-clean.md) |
+| Search/Layers | [search](verification/text-search.md), [layers](LETTERING_LAYERS.md), [group layers](verification/group-layers.md) |
 
-## 7. Preview cleanup and repair
+## ขอบเขตความรับผิดชอบที่ต้องรักษา
 
-Choose a region → edit a temporary mask → generate preview → compare → Apply or Cancel. A changed mask invalidates the previous preview. Apply checks the original Page target and current inputs, then creates an undoable document edit.
+`EditorDocument` ถือข้อมูล immutable, identity, selection และ history; `PageCanvas` ถือ viewport/input/preview; `PageDrawing` กับ `TextFitting` ใช้ความหมายเดียวกันบน canvas/export; processing รับ plain captured inputs และส่งผลกลับเป้าหมายเดิม; `MainWindow.Files` ประสานไฟล์/งานค้าง; `ProjectFile` กับ `AtomicFile` รับผิดชอบ persistence
 
-Cancel leaves artwork unchanged. Failure returns to an editable preview state. Temporary masks and selection visuals do not appear in saved artwork or export.
-
-Implemented 6 November after the owner approved this next checkpoint: select a source region → open its artwork/context crop → paint/erase a temporary mask → local LaMa preview → compare before/after → Apply or Cancel. Mask changes invalidate/cancel old previews; Apply validates original document/page/patch state, region geometry and mask revision. One accepted transparent patch is one Undo edit. Original artwork remains for OCR; accepted patches compose in order below lettering and persist/export. First use explicitly downloads the pinned 206 MB model or installs the same verified weights from a user-selected file; later inference is local. The owner has reported successful manual Clean and export for the supplied white-balloon sample; broader native acceptance and texture quality remain open. See `verification/manual-clean.md`. This checkpoint adds no automatic masks or batch processing.
-
-Implemented 7 November after owner authorization of the next plan: an explicit mask-assistance icon finds text-line polygons in the current composed Clean crop using the bundled OCR detector, expands them by two source pixels and clips them to the selected source region. Suggestions add to the temporary mask, retaining manual strokes. The owner can erase/paint before generating the existing LaMa preview, compare and explicitly accept. No recognition, image upload, new model, automatic generation/application or history edit occurs during mask preparation. Stop/failure/no new pixels retains the mask and compatible preview; manual edits cancel pending assistance, while original target and mask revision reject late/stale results. See `CLEAN_MASK_ASSIST.md` and `verification/clean-mask-assist.md`. This single-region loop precedes any future multi-region Clean queue.
-
-After the owner confirmed using mask assistance and authorized the next plan, chosen-page processing gained a separate Clean operation: prepare masks for up to 32 captured existing regions → review independent drafts/inclusion → explicitly generate selected previews sequentially → compare → atomically accept selected ready patches as one Undo edit and end the run. Retained crops/masks/results are bounded to 64 MiB, and limits/replacement notice appear before Start. Closing/reopening report retains drafts; Stop retains completed work; retries prepare failed/unread inputs or generate included masks without a ready preview. Overlapping masks are rejected. Page/artwork/patch/crop changes invalidate unfinished work even across Undo; navigation/insertion/reorder cannot redirect it. Original artwork/source/lettering remain intact, and accepted patches persist/export. No automatic chaining or persistent queue is added. See `BATCH_CLEAN.md` and `verification/batch-clean.md`.
-
-## 8. Find, replace and arrange text
-
-10 November selected-group arrangement follow-up: the existing four layer controls and Layers-scoped Alt shortcuts now act on one or multiple lettering objects. A one-step move crosses one unselected neighbor per selected run; front/back stably gathers the set at that end. Selected and unselected relative orders both remain intact. The list retains all selected identities and follows the same stored canvas/export order. Each operation is one history edit; source regions remain exclusive and cannot be arranged. No group resize, new z-index or schema change is added. See `verification/group-layers.md`.
-
-Search within the Project → select a result and reveal its Text object → replace one/all matching occurrences → review and Undo if necessary. Arrange text front-to-back through the same editing rules.
-
-Search results refer to stable object/page identities. Deleted or changed results must be refreshed rather than redirected to a different object.
-
-After acceptance and commit of the multi-region Clean queue, the next bounded checkpoint implements project-wide literal search/replacement in the existing magnifier tab. Ctrl+F opens Source/Lettering search; results show frame/occurrence counts and reveal stable targets, with F3/Shift+F3 navigation. Source uses accepted region text once plus standalone text source. Replace one changes every occurrence in the selected frame; Replace all includes every project match, including rows beyond the 500-frame display bound. Preparation runs off-thread and requires an unchanged document snapshot before atomic application as one Undo edit. Artwork, patches, geometry, typography, links and order stay intact; search refreshes on edits and clears on project replacement. There is no automatic translation or layout change. Layer arrangement is not part of this checkpoint. See `TEXT_SEARCH.md` and `verification/text-search.md` for bounds and evidence.
-
-The arrangement portion of section 8 is now implemented as the next checkpoint after owner acceptance of Search. In Layers, select lettering and use one-step forward/backward or frontmost/backmost icons; the focused list also accepts Alt+Up/Down and Alt+Shift+Up/Down. Source regions retain their order and have no stacking commands. Lettering rows show frontmost first while document storage, rendering, hit testing, project persistence and export continue sharing the existing back-to-front text array. Each command is one Undo edit, retaining all text fields, source links, patches and other pages. Captured processing targets remain on their original objects. See `LETTERING_LAYERS.md` and `verification/lettering-layers.md`.
-
-Per the owner's clarification, layer captions now show actual lettering/accepted source rather than generated names or numbers. Long text uses a one-line ellipsis and full-text tooltip; edits refresh the caption immediately. The selected-object caption follows the same rule. Moving a row retains its object identity and actual wording; no separate layer-name metadata is stored.
-
-## 9. Save, export and close
-
-Commit pending typing → capture a consistent Project revision → save an editable project in the new format, or export rendered pages. Export current page or an ordered ZIP; editable project saving is a separate action.
-
-The new format writes `.moxzk` version 8, using JSON, original image bytes and accepted patch PNGs in ZIP, and reads versions 1–7 without losing actual content (preserving format-6 automatic context/switch values and format-5 owner context). Italic/underline default off and outline defaults to zero-width white in older files. Project round trips preserve independent source regions/lettering links, text, styles, positions, page/layer order, original artwork, patches, owner/automatic Story context and its accumulation switch; layer captions derive from text and need no separate metadata. Save failure/cancellation remains recoverable; completing an older snapshot does not clear newer edits' dirty state. See `PROJECT_FORMAT.md` for compatibility details.
-
-On close or Project replacement: Save succeeds with no newer edits → continue; Discard → continue; Cancel or failed Save → keep the current Project open. No legacy reader, converter, `.mxpr` adapter or old-project fixture suite is needed.
-
-## Ownership before implementation details
-
-- Project editing owns document mutations, PageState, revisions and Undo invariants; document data stays independent of Avalonia controls.
-- Canvas owns viewport, pointer interaction, hit testing and drawing, while document edits follow the same rules as the inspector.
-- Background work captures its Page target and input revision; it returns results rather than writing directly into controls or arbitrary current pages.
-- Persistence encodes the new application's document model and writes a complete temporary sibling before replacing the destination. Canvas and export share page drawing and text-layout semantics.
-
-Keep these responsibilities together where they share invariants. `EditorDocument` owns immutable state, saved snapshots and history. `PageCanvas` owns viewport/input, `PageDrawing` shares document rendering with `PageExport`, and `MainWindow.Files` coordinates file pickers and unsaved-change decisions. `ProjectFile` reads/writes the new data format; `ImageImport` decodes images off the UI thread. These remain in one desktop project; no speculative provider/storage interfaces have been introduced.
-
-## First implementation slice
-
-Import images → choose/switch page → pointer-anchored zoom and temporary pan → add/edit/move a Text object → change typography → Undo/Redo → switch away and return with edits intact.
-
-Implemented on 4 November 2026, with focused checks driving the actual window through Avalonia Headless. Native hardware acceptance remains pending; see `verification/editor-first-slice.md`. The editor also supports resize and keyboard alternatives to pointer placement/selection/geometry.
-
-The owner requested a complete workspace UI pass before persistence. That pass now covers icon commands, dense inspector layout, shared format states, live popover keyboard behavior, layer navigation, empty/error/close states and compact rendering; see `verification/ui-workspace-polish.md`.
-
-The initial commit checkpoint was the workspace and local manual-editing prototype. Translation settings, selected-region OCR review and project Search have since been connected. Detailed application Settings screens and repair dialogs remain open UI work; their disabled entry points are not completed screens. This checkpoint does not close the entire application's UI scope.
-
-Implemented on 5 November 2026: new/open/save/save-as `.moxzk`, dirty-content tracking, Save/Discard/Cancel for replacement/close, and source-size PNG/ordered ZIP export. See `verification/projects-and-export.md`. Next: manual processing and its detailed configuration/review UI, then multi-page orchestration. This sequence does not require recreating all historical features.
-
-The manual-processing design is recorded in `MANUAL_PROCESSING.md`. Selected-source translation connects directly to Ollama Cloud with configuration/model discovery, cancellation and document history. Controlled-response and headless interaction checks pass; the owner also reports receiving a translation after entering a real key. Independent source regions and lettering links are implemented and persisted. C# local OCR now reads those crops with explicit review/acceptance, tested on generated English dialogue and the owner's WebP. On 6 November the owner reported completing the basic per-region flow in the native app, with sequential OCR/translation, missing Clean and missing whole-page translation recorded as current limits. These observations do not set the next implementation task. See `verification/selected-translation.md`, `verification/source-regions.md` and `verification/selected-ocr.md`. Comprehensive native acceptance and broader language/model evaluation remain separate work.
+ทุกงานใหม่ต้องรักษา manual edits, Undo/Redo, page/context dependencies, Stop และ stale-result rejection อัปเดต [CONTEXT.md](../CONTEXT.md) เมื่อ domain เปลี่ยน และใช้ [UI_BASELINE.md](UI_BASELINE.md) เป็นแนวทางปฏิสัมพันธ์ เอกสาร baseline ที่ลงวันที่เก่าบอกประวัติการออกแบบ ไม่ใช่สถานะฟีเจอร์ล่าสุด

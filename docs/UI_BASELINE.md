@@ -1,5 +1,7 @@
 # Initial UI baseline
 
+Current whole-app status and remaining work are maintained in [APP_FLOW.md](APP_FLOW.md). The dated entries below preserve interaction/design checkpoints; earlier descriptions of unfinished controls are historical, not the latest feature inventory.
+
 10 November selected-group arrangement: the existing four arrow/chevron controls under Layers accept multiple lettering rows, with scope/count and preserved internal order in bilingual tooltips/accessibility. Alt+Up/Down and Alt+Shift+Up/Down stay scoped to Layers. All selected rows remain selected after ordering; the primary row is scrolled into view. Available directions reflect every selected run, including disjoint selections and partially blocked edges. A selection containing every lettering object disables all four no-op actions. Source rows stay exclusive/unarrangeable. See `verification/group-layers.md`.
 
 10 November selected-group deletion: existing Properties/floating trash buttons enable for the selected lettering set and name its count, retained source/Clean and one-step Undo in bilingual tooltips/accessibility. Canvas and Layers Delete use that same document command; text/font inputs retain their own Delete. The existing empty-selection state follows deletion and Undo restores all selected borders/rows. Source-region selection still removes only that crop, retaining its lettering. No extra toolbar, confirmation dialog or persistent selection state is added. See `verification/group-deletion.md`.

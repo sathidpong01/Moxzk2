@@ -2,6 +2,8 @@
 
 Windows desktop development branch for Moxzk, a personal comic translation and lettering editor. This branch uses C#/.NET and Avalonia. The current Python application's UI is the starting reference.
 
+For the current whole-app status, remaining gaps, deferred work and recommended next priorities, read [the revised development plan](docs/APP_FLOW.md) (10 November 2026). Dated verification notes record what each checkpoint actually checked.
+
 This is a fresh application. It saves editable `.moxzk` projects containing page artwork and text. Old `.mxpr` files and Python settings do not need importing or migration.
 
 The first working editor flow imports PNG/JPEG/WebP/BMP pages, shows thumbnails, switches pages, zooms at the pointer and pans with Space+drag. Place text, edit source/page text, move or resize its frame, and change font, size, black/white color, alignment, bold and line spacing. Canvas, inspector and floating toolbar share document history with Undo/Redo. Text and viewport survive page switches.
