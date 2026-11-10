@@ -46,6 +46,11 @@ if (args is ["--layers", var layerArtifacts])
     LayerChecks.Run(Path.GetFullPath(layerArtifacts));
     return;
 }
+if (args is ["--group-layers", var groupLayerArtifacts])
+{
+    GroupLayerChecks.Run(Path.GetFullPath(groupLayerArtifacts));
+    return;
+}
 if (args is ["--typography", var typographyArtifacts])
 {
     TypographyChecks.Run(Path.GetFullPath(typographyArtifacts));
@@ -146,6 +151,7 @@ CleanBatchChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(a
 PageManagementChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 SearchChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 LayerChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
+GroupLayerChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0]))! : Path.Combine(Path.GetTempPath(), "moxzk-group-layers-" + Guid.NewGuid().ToString("N")));
 TypographyChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 MultiTypographyChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0]))! : Path.Combine(Path.GetTempPath(), "moxzk-multi-typography-" + Guid.NewGuid().ToString("N")));
 MovementChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0]))! : Path.Combine(Path.GetTempPath(), "moxzk-movement-" + Guid.NewGuid().ToString("N")));

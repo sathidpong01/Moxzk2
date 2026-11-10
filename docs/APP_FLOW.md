@@ -86,6 +86,8 @@ After the owner confirmed using mask assistance and authorized the next plan, ch
 
 ## 8. Find, replace and arrange text
 
+10 November selected-group arrangement follow-up: the existing four layer controls and Layers-scoped Alt shortcuts now act on one or multiple lettering objects. A one-step move crosses one unselected neighbor per selected run; front/back stably gathers the set at that end. Selected and unselected relative orders both remain intact. The list retains all selected identities and follows the same stored canvas/export order. Each operation is one history edit; source regions remain exclusive and cannot be arranged. No group resize, new z-index or schema change is added. See `verification/group-layers.md`.
+
 Search within the Project → select a result and reveal its Text object → replace one/all matching occurrences → review and Undo if necessary. Arrange text front-to-back through the same editing rules.
 
 Search results refer to stable object/page identities. Deleted or changed results must be refreshed rather than redirected to a different object.

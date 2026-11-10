@@ -20,24 +20,33 @@ public sealed partial class MainWindow
     }
     private void RefreshLayerCommands()
     {
-        var index = Document.SelectedText is { } text && Document.SelectedPage is { } page ? page.Texts.IndexOf(text) : -1;
-        var ready = CanManagePages && !Canvas.IsEditingSelection && !Document.HasMultipleTexts && Document.SelectedRegion is null && index >= 0;
-        BringForwardButton.IsEnabled = BringToFrontButton.IsEnabled = ready && index < Document.SelectedPage!.Texts.Length - 1;
-        SendBackwardButton.IsEnabled = SendToBackButton.IsEnabled = ready && index > 0;
+        var page = Document.SelectedPage;
+        var ids = Document.SelectedTexts.Select(t => t.Id).ToHashSet();
+        var ready = CanManagePages && !Canvas.IsEditingSelection && Document.SelectedRegion is null && page is not null;
+        BringForwardButton.IsEnabled = BringToFrontButton.IsEnabled = ready && LetteringLayers.CanMove(page!, ids, forward: true);
+        SendBackwardButton.IsEnabled = SendToBackButton.IsEnabled = ready && LetteringLayers.CanMove(page!, ids, forward: false);
+        var scope = Document.HasMultipleTexts ? $"ข้อความที่เลือก {ids.Count} กรอบ · คงลำดับภายในชุด · Undo ทั้งชุด / Selected lettering" : "ข้อความ / Lettering";
+        foreach (var (button, action) in new[] { (BringToFrontButton, "ไปหน้าสุด / Bring to front · Alt+Shift+↑"),
+            (BringForwardButton, "ขึ้นหนึ่งชั้น / Bring forward · Alt+↑"), (SendBackwardButton, "ลงหนึ่งชั้น / Send backward · Alt+↓"),
+            (SendToBackButton, "ไปหลังสุด / Send to back · Alt+Shift+↓") })
+        {
+            var label = $"{scope} · {action} · ในรายการชั้น / In Layers";
+            ToolTip.SetTip(button, label); Avalonia.Automation.AutomationProperties.SetName(button, label);
+        }
     }
 
     private void ArrangeTextClicked(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button { IsEnabled: true } button || !CanManagePages || Canvas.IsEditingSelection ||
-            Document.HasMultipleTexts || Document.SelectedRegion is not null || Document.SelectedText is not { } text || Document.SelectedPage is not { } page) return;
+            Document.SelectedRegion is not null || Document.SelectedText is null) return;
         CommitPendingEdits();
-        var index = page.Texts.IndexOf(text);
-        var next = button == BringToFrontButton ? page.Texts.Length - 1 : button == SendToBackButton ? 0
-            : index + (button == BringForwardButton ? 1 : -1);
-        Document.MoveText(text.Id, next);
-        ObjectPicker.ScrollIntoView(ObjectPicker.SelectedItem!);
+        var move = button == BringToFrontButton ? LayerMove.Front : button == SendToBackButton ? LayerMove.Back
+            : button == BringForwardButton ? LayerMove.Forward : LayerMove.Backward;
+        Document.ArrangeSelectedTexts(move);
+        var primary = ObjectPicker.Items.OfType<TextListEntry>().FirstOrDefault(item => !item.IsRegion && item.Id == Document.SelectedTextId);
+        if (primary is not null) ObjectPicker.ScrollIntoView(primary);
         ObjectPicker.Focus();
-        StatusText.Text = "จัดชั้นข้อความแล้ว · แถวข้อความด้านบนอยู่ด้านหน้า · Ctrl+Z เพื่อเลิกทำ";
+        StatusText.Text = "จัดชั้นข้อความที่เลือกแล้ว · คงลำดับภายในชุด · แถวบนอยู่ด้านหน้า · Ctrl+Z ย้อนทั้งชุด";
     }
 
     private void LayerListKeyDown(object? sender, KeyEventArgs e)

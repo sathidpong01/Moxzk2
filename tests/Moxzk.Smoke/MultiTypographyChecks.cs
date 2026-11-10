@@ -39,7 +39,7 @@ internal static class MultiTypographyChecks
             !doc.IsDirty && !doc.CanUndo && doc.Revision == 0, "Selection changed content or admitted duplicate/foreign targets.");
         Check(doc.CaptureTranslationTarget() is null && doc.CaptureOcrTarget() is null && doc.CaptureCleanTarget() is null,
             "A multiple selection created a single-frame processing target.");
-        doc.UpdateText(b with { Text = "wrong" }); doc.UpdateSource("wrong"); doc.MoveText(b.Id, 0);
+        doc.UpdateText(b with { Text = "wrong" }); doc.UpdateSource("wrong");
         Check(doc.Pages[0] == page && doc.ApplySelectedTypography(true) == 0, "Single-target commands altered an ambiguous selection.");
         try { doc.UpdateTypography(new(FontSize: 0)); throw new InvalidOperationException("Invalid typography accepted."); }
         catch (ArgumentOutOfRangeException) { }
@@ -98,7 +98,7 @@ internal static class MultiTypographyChecks
                 "Mixed size/bold and count were not presented.");
             var fonts = window.FindControl<AutoCompleteBox>("FontFamilyInput")!;
             Check(fonts.Text == "" && fonts.PlaceholderText!.Contains("Mixed"), "Mixed fonts displayed one frame's family.");
-            foreach (var name in new[] { "TranslationText", "SourceText", "GeometryButton", "ApplyAllButton", "TranslateButton", "OcrButton", "CleanButton", "BringToFrontButton" })
+            foreach (var name in new[] { "TranslationText", "SourceText", "GeometryButton", "ApplyAllButton", "TranslateButton", "OcrButton", "CleanButton" })
                 Check(!window.FindControl<Control>(name)!.IsEnabled, "Single-frame action remained enabled: " + name);
             window.FindControl<Button>("PropertiesTab")!.Focus(); Dispatcher.UIThread.RunJobs();
             using (var frame = window.CaptureRenderedFrame()!) frame.Save(Path.Combine(directory, "mixed-selection.png"), PngBitmapEncoderOptions.Default);

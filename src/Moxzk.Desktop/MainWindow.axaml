@@ -499,7 +499,7 @@
                     </Button>
                   </StackPanel>
                   <TextBlock Text="เฉพาะข้อความ: แถวบนอยู่ด้านหน้า · กรอบต้นฉบับคงลำดับเดิม" Classes="meta" TextWrapping="Wrap" />
-                  <TextBlock Text="Ctrl/Shift+คลิกเลือกหลายข้อความ → คุณสมบัติ · ต้นฉบับเลือกทีละกรอบ" Classes="meta" TextWrapping="Wrap" />
+                  <TextBlock Text="Ctrl/Shift+คลิกเลือกหลายข้อความ → จัดชั้นทั้งชุด · คงลำดับภายในชุด · ต้นฉบับเลือกทีละกรอบ" Classes="meta" TextWrapping="Wrap" />
                 </StackPanel>
               </Grid>
               <Grid Name="SearchPane" IsVisible="False" RowDefinitions="Auto,Auto,*,Auto" Margin="0,0,8,0">

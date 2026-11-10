@@ -64,14 +64,14 @@ internal static class LayerChecks
         var translation = doc.CaptureTranslationTarget()!; var ocr = doc.CaptureOcrTarget()!;
         var clean = doc.CaptureCleanTarget()!; var detection = new DetectionTarget(doc.DocumentId, first);
         var revision = doc.Revision;
-        doc.MoveText(Guid.NewGuid(), 1); doc.MoveText(red.Id, -1); doc.MoveText(red.Id, 3); doc.MoveText(red.Id, 0);
+        doc.SelectText(Guid.NewGuid()); doc.ArrangeSelectedTexts(LayerMove.Backward); doc.ArrangeSelectedTexts(LayerMove.Back);
         Check(doc.Revision == revision && !doc.CanUndo && !doc.IsDirty, "Invalid/boundary layer movement created history.");
-        doc.BeginEdit(); doc.UpdateText(red with { Text = "typed" }); doc.MoveText(red.Id, 2);
+        doc.BeginEdit(); doc.UpdateText(red with { Text = "typed" }); doc.ArrangeSelectedTexts(LayerMove.Front);
         doc.Undo(); Check(doc.SelectedText?.Text == "typed" && doc.Pages[0].Texts[0].Id == red.Id, "Layer Undo consumed pending typing.");
         doc.Undo(); Check(doc.Pages.SequenceEqual(new[] { first, second }) && !doc.IsDirty, "Typing and layer history were not separate.");
-        doc.MoveText(red.Id, 1);
+        doc.ArrangeSelectedTexts(LayerMove.Forward);
         Check(doc.Pages[0].Texts.Select(t => t.Id).SequenceEqual(new[] { green.Id, red.Id, blue.Id }), "Bring forward skipped a layer.");
-        doc.MoveText(red.Id, 2);
+        doc.ArrangeSelectedTexts(LayerMove.Front);
         Check(doc.SelectedTextId == red.Id && doc.Pages[0].Texts.SequenceEqual(new[] { green, blue, red }) && doc.Pages[1] == second &&
             doc.Pages[0].Regions == first.Regions && doc.Pages[0].Patches == first.Patches && doc.Pages[0].Artwork.Equals(first.Artwork),
             "Layer movement changed source order, content, identities, geometry, patches, artwork or another page.");
@@ -101,7 +101,7 @@ internal static class LayerChecks
             }
             var loadedOld = UiPump.Wait(ProjectFile.LoadAsync(legacy)).Pages;
             Check(loadedOld[0].Texts.SequenceEqual(old.Texts), "Opening the numbered v4 prototype changed actual text fields.");
-            var oldDoc = new EditorDocument(); oldDoc.LoadProject(loadedOld); oldDoc.MoveText(blue.Id, 0);
+            var oldDoc = new EditorDocument(); oldDoc.LoadProject(loadedOld); oldDoc.SelectText(blue.Id); oldDoc.ArrangeSelectedTexts(LayerMove.Back);
             Check(oldDoc.Pages[0].Texts.Select(t => t.Id).SequenceEqual(new[] { blue.Id, red.Id, green.Id }), "Old v4 text order did not move correctly.");
             oldDoc.Undo(); Check(!oldDoc.IsDirty && oldDoc.Pages[0].Texts.SequenceEqual(old.Texts), "Legacy project arrangement could not Undo cleanly.");
             using (var archive = ZipFile.Open(legacy, ZipArchiveMode.Update))
