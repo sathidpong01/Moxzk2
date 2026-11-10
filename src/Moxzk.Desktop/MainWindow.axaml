@@ -162,6 +162,7 @@
                       </Grid>
                       <TextBlock Text="Space และ Delete ใช้แก้ตัวอักษรตามปกติเมื่ออยู่ในช่องข้อความ" TextWrapping="Wrap" Classes="meta" />
                       <TextBlock Text="ในรายการหน้า: Alt+↑/↓ ย้ายหน้า · Delete นำหน้าออก · Ctrl+Z คืนหน้า" TextWrapping="Wrap" Classes="meta" />
+                      <TextBlock Text="บนหน้า: ลากข้อความที่เลือกเพื่อย้ายทั้งชุด · ↑↓←→ ขยับ 1 px · Shift ขยับ 10 px · Esc ยกเลิกขณะลากชุด" TextWrapping="Wrap" Classes="meta" />
                     </StackPanel>
                   </Flyout>
                 </Button.Flyout>
@@ -282,7 +283,7 @@
           <Grid RowDefinitions="Auto,*">
             <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,10">
               <StackPanel Name="EditorTools" Orientation="Horizontal" Spacing="3" AutomationProperties.Name="Page editing tools">
-                <Button Name="SelectTool" Classes="icon" ToolTip.Tip="เลือกและย้าย / Select · V · ลากพื้นที่ว่างคลุมหลายข้อความ · Ctrl+ลากเพิ่ม · Ctrl+คลิกเพิ่ม/เอาออก · Ctrl+A เมื่อโฟกัสหน้า" AutomationProperties.Name="เลือกและย้าย / Select · V · Drag empty space to select multiple lettering" Click="SelectClicked">
+                <Button Name="SelectTool" Classes="icon" ToolTip.Tip="เลือกและย้าย / Select · V · ลากพื้นที่ว่างคลุมหลายข้อความ · ลากข้อความที่เลือกย้ายทั้งชุด · ลูกศร 1 px / Shift 10 px · Ctrl+คลิกเพิ่ม/เอาออก · Ctrl+A เมื่อโฟกัสหน้า" AutomationProperties.Name="เลือกและย้าย / Select · V · Drag empty space to select, drag selected lettering to move group, arrows to nudge" Click="SelectClicked">
                   <ui:EditorIcon Data="{StaticResource IconSelect}" />
                 </Button>
                 <Button Name="HandTool" Classes="icon" ToolTip.Tip="เลื่อนหน้า / Pan · H" AutomationProperties.Name="เลื่อนหน้า / Pan · H" Click="PanClicked">
