@@ -10,9 +10,9 @@ namespace Moxzk.Desktop;
 
 public sealed partial class MainWindow
 {
-    private static readonly HttpClient CloudHttp = OllamaCloudClient.CreateHttpClient();
+    private static readonly HttpClient CloudHttp = GoogleApiClient.CreateHttpClient();
     private readonly TranslationSettingsStore _translationStore;
-    private readonly OllamaCloudClient _cloud;
+    private readonly GoogleApiClient _cloud;
     private TranslationPreferences _translationPreferences = new();
     private string? _translationSettingsError;
     private string[] _cloudModels = [];
@@ -23,6 +23,14 @@ public sealed partial class MainWindow
     { public override string ToString() => Label; }
     private static readonly LanguageChoice[] LanguageChoices = [new("th", "ไทย"), new("en", "English"),
         new("ja", "日本語"), new("zh", "中文"), new("ko", "한국어")];
+    private sealed record ThinkingChoice(string Level)
+    {
+        public override string ToString() => Level switch
+        {
+            "default" => "Default · ตามโมเดล", "minimal" => "Minimal · น้อยที่สุด", "low" => "Low · ต่ำ",
+            "medium" => "Medium · ปานกลาง", "high" => "High · สูง", "xhigh" => "XHigh · สูงมาก", _ => Level
+        };
+    }
 
     private void InitializeTranslation()
     {
@@ -31,6 +39,11 @@ public sealed partial class MainWindow
         CloudLanguageInput.ItemsSource = LanguageChoices;
         RefreshTranslationPreferences();
         ModelPicker.SelectionChanged += CloudModelChanged;
+        CloudModelInput.SelectionChanged += (_, _) =>
+        {
+            if (CloudModelInput.SelectedItem is string model)
+                UpdateThinkingChoices(model, (CloudThinkingInput.SelectedItem as ThinkingChoice)?.Level ?? _translationPreferences.ThinkingLevel);
+        };
     }
 
     private void RefreshTranslationPreferences()
@@ -62,8 +75,12 @@ public sealed partial class MainWindow
         RefreshTranslationState();
         try
         {
-            var next = _translationPreferences with { Model = model };
+            var levels = GoogleApiClient.ThinkingLevels(model);
+            var level = levels.Contains(_translationPreferences.ThinkingLevel) ? _translationPreferences.ThinkingLevel : levels.Contains("low") ? "low" : "default";
+            var next = _translationPreferences with { Model = model, ThinkingLevel = level };
             await _translationStore.SaveAsync(next, null);
+            if (level != _translationPreferences.ThinkingLevel)
+                TranslationStatus.Text = "โมเดลใหม่ไม่รองรับระดับเดิม · ใช้ " + new ThinkingChoice(level);
             _translationPreferences = next;
         }
         catch (Exception ex) when (IsSettingsError(ex)) { ShowTranslationError(SafeSettingsMessage(ex)); }
@@ -80,7 +97,8 @@ public sealed partial class MainWindow
             ? _cloudModels : _cloudModels.Concat(string.IsNullOrEmpty(_translationPreferences.Model) ? [] : new[] { _translationPreferences.Model }).ToArray();
         CloudModelInput.SelectedItem = _translationPreferences.Model;
         CloudLanguageInput.SelectedItem = LanguageChoices.First(l => l.Code == _translationPreferences.Language);
-        CloudSettingsStatus.Text = _translationSettingsError ?? "โหลดรายชื่อโมเดลแล้วเลือกโมเดลที่ต้องการ · ใช้โควตาตามบัญชี Ollama ของคุณ";
+        UpdateThinkingChoices(CloudModelInput.SelectedItem as string, _translationPreferences.ThinkingLevel);
+        CloudSettingsStatus.Text = _translationSettingsError ?? "โหลดรายชื่อโมเดลแล้วเลือกโมเดลที่ต้องการ · ใช้โควตาตาม Google project ของคุณ";
         try { UpdateKeyState(); }
         catch (Exception ex) when (IsSettingsError(ex)) { CloudSettingsStatus.Text = "อ่าน API key ไม่สำเร็จ · ตรวจ Windows Credential Manager"; }
         TranslationPrompt.IsVisible = true;
@@ -92,7 +110,16 @@ public sealed partial class MainWindow
     {
         var saved = !string.IsNullOrEmpty(_translationStore.ReadKey());
         DeleteCloudKeyButton.IsEnabled = saved;
-        CloudKeyState.Text = saved ? "มี API key บันทึกไว้ · เว้นช่องว่างเพื่อใช้ key เดิม" : "API key จะเก็บใน Windows Credential Manager ของผู้ใช้คนนี้";
+        CloudKeyState.Text = saved ? "มี Google API key บันทึกไว้ · เว้นช่องว่างเพื่อใช้ key เดิม" : "ยังไม่มี Google key · เก็บใน Windows Credential Manager แยกจาก key เดิม";
+    }
+
+    private void UpdateThinkingChoices(string? model, string preferred)
+    {
+        ThinkingChoice[] choices = model is null ? [] : GoogleApiClient.ThinkingLevels(model).Select(level => new ThinkingChoice(level)).ToArray();
+        CloudThinkingInput.ItemsSource = choices;
+        CloudThinkingInput.SelectedItem = choices.FirstOrDefault(choice => choice.Level == preferred)
+            ?? choices.FirstOrDefault(choice => choice.Level == "low") ?? choices.FirstOrDefault();
+        CloudThinkingInput.IsEnabled = model is not null && _settingsCancellation is null && !_settingsSaving;
     }
 
     private async void LoadCloudModelsClicked(object? sender, RoutedEventArgs e)
@@ -112,7 +139,7 @@ public sealed partial class MainWindow
             _cloudModels = models;
             CloudModelInput.ItemsSource = models;
             CloudModelInput.SelectedItem = selected is not null && models.Contains(selected, StringComparer.Ordinal) ? selected : null;
-            CloudSettingsStatus.Text = models.Length == 0 ? "บริการไม่ส่งรายชื่อโมเดล · ลองโหลดใหม่ภายหลัง" : "เลือกโมเดลแล้วบันทึก · รายชื่อนี้ยังไม่ใช่การทดสอบแปล";
+            CloudSettingsStatus.Text = models.Length == 0 ? "ไม่พบโมเดลแปลที่รองรับ · ตรวจสิทธิ์ project แล้วลองโหลดใหม่" : "เลือกโมเดลแล้วบันทึก · แนะนำเริ่มทดสอบ gemini-4-hydrogen · รายชื่อไม่ยืนยันสิทธิ์หรือโควตาฟรี";
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) when (ex is TranslationException || IsSettingsError(ex)) { CloudSettingsStatus.Text = SafeSettingsMessage(ex); }
@@ -122,15 +149,16 @@ public sealed partial class MainWindow
     private async void SaveCloudSettingsClicked(object? sender, RoutedEventArgs e)
     {
         if (_settingsCancellation is not null || _settingsSaving) return;
-        if (CloudModelInput.SelectedItem is not string model || CloudLanguageInput.SelectedItem is not LanguageChoice language)
-        { CloudSettingsStatus.Text = "กรุณาเลือกโมเดลและภาษาแปล"; return; }
+        if (CloudModelInput.SelectedItem is not string model || CloudLanguageInput.SelectedItem is not LanguageChoice language ||
+            CloudThinkingInput.SelectedItem is not ThinkingChoice thinking)
+        { CloudSettingsStatus.Text = "กรุณาเลือกโมเดล ภาษา และระดับความคิด"; return; }
         _settingsSaving = true;
         SetSettingsBusy(true);
         try
         {
             if (string.IsNullOrWhiteSpace(CloudKeyInput.Text) && string.IsNullOrWhiteSpace(_translationStore.ReadKey()))
-                throw new TranslationException("กรุณาใส่ API key ของ Ollama Cloud");
-            var preferences = new TranslationPreferences(model, language.Code);
+                throw new TranslationException("กรุณาใส่ API key ของ Google Gemini API");
+            var preferences = new TranslationPreferences(model, language.Code, thinking.Level);
             await _translationStore.SaveAsync(preferences, CloudKeyInput.Text);
             _translationPreferences = preferences;
             _translationSettingsError = null;
@@ -146,6 +174,7 @@ public sealed partial class MainWindow
     {
         LoadCloudModelsButton.IsEnabled = SaveCloudSettingsButton.IsEnabled = CloudKeyInput.IsEnabled =
             CloudModelInput.IsEnabled = CloudLanguageInput.IsEnabled = DeleteCloudKeyButton.IsEnabled = !busy;
+        CloudThinkingInput.IsEnabled = !busy && CloudModelInput.SelectedItem is string;
         CancelCloudSettingsButton.IsEnabled = !_settingsSaving;
         if (!busy && TranslationPrompt.IsVisible)
         {
@@ -204,7 +233,7 @@ public sealed partial class MainWindow
         try
         {
             var chunk = PageTranslation.Chunks(pageTarget.Frames).Single();
-            var result = await _cloud.TranslateAsync(key, preferences.Model, chunk, preferences.Language, reference, false, cancellation.Token);
+            var result = await _cloud.TranslateAsync(key, preferences.Model, chunk, preferences.Language, reference, false, preferences.ThinkingLevel, cancellation.Token);
             if (Canvas.IsEditingSelection)
             {
                 TranslationStatus.Text = "ได้รับผลแปลแล้ว · รอให้ปล่อยกรอบก่อนใช้ผล";

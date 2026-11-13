@@ -59,7 +59,7 @@ internal static class OcrBatchChecks
             using var http = new HttpClient(new NoCloud()); var store = new TranslationSettingsStore(directory);
             MainWindow Open(params PageDocument[] pages)
             {
-                var window = new MainWindow(store, new OllamaCloudClient(http)); window.Show();
+                var window = new MainWindow(store, new GoogleApiClient(http)); window.Show();
                 window.AddImages(pages.Select(p => UiPump.Wait(ImageImport.DecodeAsync(p))).ToArray());
                 window.Document.MarkSaved(window.Document.CaptureSnapshot()); return window;
             }

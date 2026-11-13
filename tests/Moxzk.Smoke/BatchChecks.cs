@@ -29,7 +29,14 @@ internal static class BatchChecks
         {
             var body = await request.Content!.ReadAsStringAsync(token);
             using var json = JsonDocument.Parse(body);
-            Check(json.RootElement.GetProperty("model").GetString() == "batch-test", "Queue changed its captured model.");
+            Check(json.RootElement.GetProperty("model").GetString() == "gemini-4-hydrogen", "Queue changed its captured model.");
+            Check(json.RootElement.GetProperty("generation_config").GetProperty("thinking_level").GetString() == "high", "Queue or retry lost its captured thinking level.");
+            var requested = CloudFixture.Frames(body).Where(f => f.GetProperty("translate").GetBoolean()).Select(f => f.GetProperty("id").GetString()).ToHashSet();
+            var schema = json.RootElement.GetProperty("response_format").GetProperty("schema").GetProperty("properties");
+            var translations = schema.GetProperty("translations");
+            Check(translations.GetProperty("minItems").GetInt32() == requested.Count && translations.GetProperty("maxItems").GetInt32() == requested.Count &&
+                requested.SetEquals(translations.GetProperty("items").GetProperty("properties").GetProperty("id").GetProperty("enum").EnumerateArray().Select(id => id.GetString())) &&
+                schema.TryGetProperty("memory", out _) == CloudFixture.Owner(body).Accumulate, "Page schema changed writable IDs/count or ignored the captured memory switch.");
             Bodies.Add(body); return await Next(Bodies.Count, body);
         }
     }
@@ -52,7 +59,7 @@ internal static class BatchChecks
         window.MouseDown(point, MouseButton.Left); window.MouseUp(point, MouseButton.Left); Dispatcher.UIThread.RunJobs();
     }
     private static string SystemMessage(string body)
-    { using var json = JsonDocument.Parse(body); return json.RootElement.GetProperty("messages")[0].GetProperty("content").GetString()!; }
+    { using var json = JsonDocument.Parse(body); return json.RootElement.GetProperty("system_instruction").GetString()!; }
     private static void Frame(MainWindow window, string? directory, string name)
     {
         if (directory is null) return;
@@ -63,8 +70,8 @@ internal static class BatchChecks
     {
         var directory = Path.Combine(Path.GetTempPath(), "moxzk-page-translation-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(directory);
         var store = new TranslationSettingsStore(directory);
-        UiPump.Wait(store.SaveAsync(new("batch-test", "th"), "isolated-page-secret"));
-        using var handler = new Handler(); using var http = new HttpClient(handler); var cloud = new OllamaCloudClient(http);
+        UiPump.Wait(store.SaveAsync(new("gemini-4-hydrogen", "th", "high"), "isolated-page-secret"));
+        using var handler = new Handler(); using var http = new HttpClient(handler); var cloud = new GoogleApiClient(http);
         var blank = new TextObject(Guid.NewGuid(), 300, 50, 240, 120, Text: "", FontSize: 24);
         var manual = blank with { Id = Guid.NewGuid(), X = 40, Y = 250, Text = "คำแปลที่แก้เอง" };
         var standalone = blank with { Id = Guid.NewGuid(), X = 40, Y = 450, Source = "FOUR", Text = "" };
@@ -130,8 +137,14 @@ internal static class BatchChecks
             var task = window.TranslatePagesAsync(ids); UiPump.Until(() => handler.Bodies.Count == 2);
             Click(window, "CancelProcessingButton"); held.SetResult(Reply(handler.Bodies[1])); UiPump.Wait(task);
             Check(doc.Story.Memories.Length == 1 && doc.Pages.Single(p => p.Id == b.Id).Texts.IsEmpty, "Stop published the active page or erased completed memory.");
+            Click(window, "TranslationSettingsButton");
+            var thinking = window.FindControl<ComboBox>("CloudThinkingInput")!;
+            thinking.SelectedItem = thinking.Items.Cast<object>().Single(item => item.ToString()!.StartsWith("Low", StringComparison.Ordinal));
+            Click(window, "SaveCloudSettingsButton"); UiPump.Until(() => !window.FindControl<Border>("TranslationPrompt")!.IsVisible);
+            Check(store.Load().ThinkingLevel == "low", "The between-runs thinking change was not saved.");
             var retryBody = handler.Bodies[1]; handler.Next = (_, body) => Task.FromResult(Reply(body)); UiPump.Wait(window.RetryBatchAsync());
             Check(handler.Bodies.Count == 3 && handler.Bodies[2] == retryBody && doc.Story.Memories.Length == 2, "Retry repeated completed work or changed effective inputs.");
+            UiPump.Wait(store.SaveAsync(new("gemini-4-hydrogen", "th", "high"), null));
 
             window = Open(); doc = window.Document;
             handler.Next = (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.TooManyRequests)); UiPump.Wait(window.TranslatePagesAsync(ids));
@@ -246,7 +259,7 @@ internal static class BatchChecks
         }
     }
 
-    private static void Protocol(OllamaCloudClient cloud, Handler handler, EditorDocument doc, PageDocument page)
+    private static void Protocol(GoogleApiClient cloud, Handler handler, EditorDocument doc, PageDocument page)
     {
         var target = PageTranslation.Capture(doc.DocumentId, doc.Pages, page.Id);
         var reference = PageTranslation.Reference(doc.Pages, doc.Story, page.Id, "th");
@@ -255,7 +268,7 @@ internal static class BatchChecks
             handler.Next = async (_, body) =>
             {
                 using var response = Reply(body); using var outer = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-                var inner = JsonNode.Parse(outer.RootElement.GetProperty("message").GetProperty("content").GetString()!)!;
+                var inner = JsonNode.Parse(CloudFixture.Output(outer.RootElement))!;
                 var list = inner["translations"]!.AsArray();
                 if (mode == "missing") list.RemoveAt(0);
                 else if (mode == "duplicate") list.Add(list[0]!.DeepClone());
@@ -263,34 +276,34 @@ internal static class BatchChecks
                 else if (mode == "blank") list[0]!["text"] = " ";
                 return CloudFixture.Raw(mode == "markdown" ? "```json\n" + inner.ToJsonString() + "\n```" : inner.ToJsonString());
             };
-            try { UiPump.Wait(cloud.TranslateAsync("isolated-page-secret", "batch-test", target.Frames, "th", reference, true, default)); throw new InvalidOperationException("Invalid page reply accepted: " + mode); }
+            try { UiPump.Wait(cloud.TranslateAsync("isolated-page-secret", "gemini-4-hydrogen", target.Frames, "th", reference, true, "high", default)); throw new InvalidOperationException("Invalid page reply accepted: " + mode); }
             catch (TranslationException) { }
         }
         handler.Next = async (_, body) =>
         {
             using var response = Reply(body); using var outer = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-            return CloudFixture.Raw(outer.RootElement.GetProperty("message").GetProperty("content").GetString()! + "`");
+            return CloudFixture.Raw(CloudFixture.Output(outer.RootElement) + "`");
         };
-        var terminalMarker = UiPump.Wait(cloud.TranslateAsync("isolated-page-secret", "batch-test", target.Frames, "th", reference, true, default));
-        Check(terminalMarker.Translations.Length == 3, "A provider's terminal formatting marker discarded a complete valid page.");
+        try { UiPump.Wait(cloud.TranslateAsync("isolated-page-secret", "gemini-4-hydrogen", target.Frames, "th", reference, true, "high", default)); throw new InvalidOperationException("Structured output with a trailing Markdown marker was accepted."); }
+        catch (TranslationException) { }
         handler.Next = async (_, body) =>
         {
             using var response = Reply(body); using var outer = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-            var validJson = outer.RootElement.GetProperty("message").GetProperty("content").GetString()!;
+            var validJson = CloudFixture.Output(outer.RootElement);
             var prefix = validJson[..validJson.IndexOf(",\"memory\":", StringComparison.Ordinal)];
             return CloudFixture.Raw(prefix + ",\"memory\":{\"summary\":\"page facts\"},{\"terms\":[]}}");
         };
-        var brokenMemory = UiPump.Wait(cloud.TranslateAsync("isolated-page-secret", "batch-test", target.Frames, "th", reference, true, default));
+        var brokenMemory = UiPump.Wait(cloud.TranslateAsync("isolated-page-secret", "gemini-4-hydrogen", target.Frames, "th", reference, true, "high", default));
         Check(brokenMemory.Translations.Length == 3 && brokenMemory.Memory is null && brokenMemory.Warning.Length > 0,
             "Malformed optional memory discarded the complete validated translations.");
         handler.Next = async (_, body) =>
         {
             using var response = Reply(body); using var outer = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-            var inner = JsonNode.Parse(outer.RootElement.GetProperty("message").GetProperty("content").GetString()!)!;
+            var inner = JsonNode.Parse(CloudFixture.Output(outer.RootElement))!;
             var list = inner["translations"]!.AsArray(); var reversed = list.Reverse().Select(n => n!.DeepClone()).ToArray(); list.Clear(); foreach (var item in reversed) list.Add(item);
             inner["memory"] = new JsonObject { ["summary"] = "broken" }; return CloudFixture.Raw(inner.ToJsonString());
         };
-        var valid = UiPump.Wait(cloud.TranslateAsync("isolated-page-secret", "batch-test", target.Frames, "th", reference, true, default));
+        var valid = UiPump.Wait(cloud.TranslateAsync("isolated-page-secret", "gemini-4-hydrogen", target.Frames, "th", reference, true, "high", default));
         Check(valid.Translations.Length == 3 && valid.Memory is null && valid.Warning.Length > 0 && doc.Story.Memories.IsEmpty, "Memory validation rejected good translations or mutated state.");
         var prepared = valid.Translations.Select(t => new PreparedTranslation(target.Frames.First(f => f.Id == t.Id).Target, t.Text, null)).ToArray();
         Check(doc.TryApplyPageTranslation(target, prepared, reference, "th", null, true), "Reordered IDs did not apply correctly.");

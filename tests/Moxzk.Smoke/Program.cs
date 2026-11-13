@@ -137,6 +137,15 @@ if (args is ["--pages", var pageArtifacts])
     BatchChecks.Run(first, Path.GetFullPath(pageArtifacts));
     return;
 }
+if (args is ["--google-api", var googleArtifacts])
+{
+    var directory = Path.GetFullPath(googleArtifacts); Directory.CreateDirectory(directory);
+    TranslationChecks.Run(first, directory);
+    BatchChecks.Run(first, directory);
+    StoryChecks.Run(directory);
+    StoryCarryoverChecks.Run(directory);
+    return;
+}
 LetteringChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 ProjectChecks.Run(first, second, args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 TranslationChecks.Run(first, args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);

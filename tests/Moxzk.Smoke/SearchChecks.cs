@@ -91,7 +91,7 @@ internal static class SearchChecks
         var directory = Path.Combine(Path.GetTempPath(), "moxzk-search-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(directory);
         var store = new TranslationSettingsStore(directory);
         using var http = new HttpClient(new NoCloud());
-        var window = new MainWindow(store, new OllamaCloudClient(http)) { Width = 1100, Height = 650 };
+        var window = new MainWindow(store, new GoogleApiClient(http)) { Width = 1100, Height = 650 };
         try
         {
             window.Show(); window.AddImages(new[] { a, b }.Select(p => UiPump.Wait(ImageImport.DecodeAsync(p))).ToArray());

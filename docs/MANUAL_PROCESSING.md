@@ -1,5 +1,7 @@
 # Manual processing: next implementation
 
+**Historical checkpoints:** the Ollama selection and proposed next steps below record November implementation history, not the current roadmap. Google Gemini Developer API replaced that runtime path on 13 November 2026. [GOOGLE_API_MIGRATION.md](GOOGLE_API_MIGRATION.md) supersedes provider/credential/response-contract decisions here; [APP_FLOW.md](APP_FLOW.md) owns the current order and [Google verification](verification/google-api.md) separates controlled checks from real-account acceptance.
+
 Design and implementation checkpoints, updated 6 November 2026. Selected-source translation, source regions and reviewed OCR are implemented; the owner reports completing the basic per-region flow. The owner then approved manual Clean as the next bounded checkpoint. Its mask/preview/accept flow is implemented and automated checks pass; the owner also reports successful manual Clean and export with a supplied white-balloon sample. See `verification/manual-clean.md` for the exact acceptance boundary. The owner reports that their earlier short manual persistence/export check passed; preceding automated evidence remains in `verification/projects-and-export.md`.
 
 ## First checkpoint: translate selected source

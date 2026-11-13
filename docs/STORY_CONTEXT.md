@@ -1,5 +1,7 @@
 # Story context and glossary
 
+**13 November 2026:** the [Google-only API migration](GOOGLE_API_MIGRATION.md) preserves this context flow, the switch, local dependency checks, automatic carryover and atomic page Undo. Stateless Interactions sends captured context explicitly and creates no server conversation dependency. [Google verification](verification/google-api.md) is separate from the historical Ollama evidence below; owner live-account acceptance remains required.
+
 Implemented development checkpoint, 8 November 2026. The manual-context foundation is now extended by [page translation with optional automatic context](PAGE_TRANSLATION.md), following [the requested plan](PAGE_TRANSLATION_CONTEXT_PLAN.md).
 
 The existing Story tab contains the saved **บริบทสะสมอัตโนมัติ** on/off switch, context page selector/preview and removal icon, then owner notes/glossary. The switch initially turns on; old files start with no automatic records. Off neither reads nor writes automatic memory or preceding-page references, preserves retained records, and still uses owner guidance and current-page dialogue. Changing mode stops unfinished translation so a late reply cannot add data after disabling. Toggle Undo/Redo makes no network request.

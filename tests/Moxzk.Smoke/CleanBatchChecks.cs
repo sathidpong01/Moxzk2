@@ -55,7 +55,7 @@ internal static class CleanBatchChecks
             var c = b with { Id = Guid.NewGuid(), Regions = [] };
             AtomicModel(a, b);
             using var http = new HttpClient(new NoCloud()); var store = new TranslationSettingsStore(directory);
-            var window = new MainWindow(store, new OllamaCloudClient(http)); window.Show();
+            var window = new MainWindow(store, new GoogleApiClient(http)); window.Show();
             window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(a)), UiPump.Wait(ImageImport.DecodeAsync(b)), UiPump.Wait(ImageImport.DecodeAsync(c))]);
             var doc = window.Document; doc.MarkSaved(doc.CaptureSnapshot());
             var prompt = window.FindControl<Border>("CleanPrompt")!;

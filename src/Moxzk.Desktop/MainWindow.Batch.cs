@@ -76,7 +76,7 @@ public sealed partial class MainWindow
             BatchStartButton.Content = OcrBatchSelected ? "เริ่ม OCR" : "เริ่มแปล";
             if (!OcrBatchSelected && !CleanBatchSelected)
                 BatchSummary.Text += Document.Story.Accumulate ? "\nบริบทสะสมเปิด · ใช้ผลและ Undo ครั้งละหน้า" : "\nบริบทสะสมปิด · ใช้เฉพาะข้อมูลในหน้าและบริบทที่กรอกเอง";
-            BatchDescription.Text = OcrBatchSelected ? "อ่านเฉพาะกรอบที่ต้นฉบับว่าง · เก็บต้นฉบับและคำแปลเดิม · ตรวจผลก่อนใช้เป็นต้นฉบับ" : "แปลเฉพาะต้นฉบับที่มีแล้วและยังไม่มีคำแปล · เก็บคำแปลเดิมไว้ · ส่งต้นฉบับพร้อมบริบทเรื่องและคลังศัพท์ไป Ollama Cloud";
+            BatchDescription.Text = OcrBatchSelected ? "อ่านเฉพาะกรอบที่ต้นฉบับว่าง · เก็บต้นฉบับและคำแปลเดิม · ตรวจผลก่อนใช้เป็นต้นฉบับ" : "แปลเฉพาะต้นฉบับที่มีแล้วและยังไม่มีคำแปล · เก็บคำแปลเดิมไว้ · ส่งต้นฉบับพร้อมบริบทเรื่องและคลังศัพท์ไป Google Gemini API";
             if (OcrBatchSelected && _ocrBatch?.Any(i => i.State == OcrBatchState.Review) == true)
             { BatchDescription.Text += " · เริ่มใหม่จะแทนผล OCR ที่ยังไม่ได้ใช้จากคิวเดิม"; BatchStartButton.Content = "เริ่ม OCR ใหม่"; }
             if (CleanBatchSelected)
@@ -229,7 +229,7 @@ public sealed partial class MainWindow
                         TranslationStatus.Text = $"กำลังแปล {run.Items.IndexOf(item) + 1}/{run.Items.Count} หน้า · {item.Label} · ชุด {item.NextChunk + 1}/{chunks.Length} · หยุดได้";
                         RefreshBatchState();
                         var effective = item.Memory is { } draft ? reference with { Summary = PageTranslation.Summaries([reference.Summary, draft.Summary]), Terms = draft.Terms } : reference;
-                        var result = await _cloud.TranslateAsync(key, preferences.Model, chunks[item.NextChunk], preferences.Language, effective, run.Story.Accumulate, cancellation.Token);
+                        var result = await _cloud.TranslateAsync(key, preferences.Model, chunks[item.NextChunk], preferences.Language, effective, run.Story.Accumulate, preferences.ThinkingLevel, cancellation.Token);
                         cancellation.Token.ThrowIfCancellationRequested();
                         if (item.Staged.Sum(f => (long)f.Text.Length) + result.Translations.Sum(f => (long)f.Text.Length) > PageTranslation.PageOutputCharacters) throw new TranslationException("ผลแปลหนึ่งหน้าใหญ่เกินกำหนด · ยังไม่ได้ใช้ผลหน้านี้");
                         item.Staged.AddRange(result.Translations);

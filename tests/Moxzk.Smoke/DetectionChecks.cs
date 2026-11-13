@@ -112,7 +112,7 @@ internal static class DetectionChecks
         page = page with { Regions = [new(Guid.NewGuid(), existing.X, existing.Y, existing.Width, existing.Height, "accepted source")] };
         var other = page with { Id = Guid.NewGuid(), Regions = [] };
         using var http = new HttpClient(new NoCloud()); var store = new TranslationSettingsStore(directory);
-        var window = new MainWindow(store, new OllamaCloudClient(http)); window.Show();
+        var window = new MainWindow(store, new GoogleApiClient(http)); window.Show();
         window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(page)), UiPump.Wait(ImageImport.DecodeAsync(other))]);
         var doc = window.Document; doc.SelectPage(page.Id); doc.MarkSaved(doc.CaptureSnapshot());
         Click(window, "DetectButton");

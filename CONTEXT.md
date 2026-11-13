@@ -1,6 +1,8 @@
 # Moxzk domain
 
-These terms guide the new application's workflow. Implemented: ordered pages with stable IDs, artwork, independent source regions, linked/standalone text objects, typography, selection, revisions, grouped Undo/Redo, `.moxzk` persistence, PNG/ZIP export, selected-region/chosen-page local English/Latin OCR with review, selected-source translation through Ollama Cloud, a chosen-page queue translating existing source with blank output, manual mask/preview/accept Clean and a reviewed multi-region Clean queue. The other unimplemented terms below remain design concepts.
+**Provider update, 13 November 2026:** Google Gemini Developer API is the only translation service. Stateless Interactions returns structured page translations/optional memory; the application owns stable IDs, local context, on/off switch and history. Settings/credentials are Google-specific and external to projects; old Ollama credentials are not read or deleted. See [Google migration](docs/GOOGLE_API_MIGRATION.md), [verification](docs/verification/google-api.md) and [current priorities](docs/APP_FLOW.md). No provider selector, Ollama fallback or local translation is implemented.
+
+These terms guide the new application's workflow. Implemented: ordered pages with stable IDs, artwork, independent source regions, linked/standalone text objects, typography, selection, revisions, grouped Undo/Redo, `.moxzk` persistence, PNG/ZIP export, selected-region/chosen-page local English/Latin OCR with review, selected-source translation through Google Gemini API, a chosen-page queue translating existing source with blank output, manual mask/preview/accept Clean and a reviewed multi-region Clean queue. The other unimplemented terms below remain design concepts.
 
 - **Project**: an ordered collection of comic pages with translation context and workflow preferences.
 - **PageId**: a stable identity independent of filename and page position.

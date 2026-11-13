@@ -42,7 +42,7 @@
             </StackPanel>
             <Border Grid.Column="1" Classes="separator" />
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5">
-              <ComboBox Name="ModelPicker" Width="148" PlaceholderText="ตั้งค่า Ollama Cloud" IsEnabled="False" ToolTip.Tip="โมเดลแปล · โหลดรายชื่อเพิ่มในตั้งค่าการแปล" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="Translation model" />
+              <ComboBox Name="ModelPicker" Width="148" PlaceholderText="ตั้งค่า Google API" IsEnabled="False" ToolTip.Tip="โมเดลแปล Google · โหลดรายชื่อเพิ่มในตั้งค่าการแปล / Google translation model" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="Google translation model" />
               <Button Name="TranslationSettingsButton" Classes="icon" ToolTip.Tip="ตั้งค่าการแปล / Translation settings" AutomationProperties.Name="ตั้งค่าการแปล / Translation settings" Click="TranslationSettingsClicked">
                 <ui:EditorIcon Data="{StaticResource IconSettings}" />
               </Button>
@@ -544,7 +544,7 @@
                 <StackPanel Spacing="10">
                   <TextBlock Text="บริบทเรื่องและคลังคำศัพท์" FontWeight="SemiBold" TextWrapping="Wrap" />
                   <TextBlock Text="ใช้ทั้งโปรเจกต์ · Ctrl+S บันทึก · Ctrl+Z ย้อนกลับ" Classes="meta" TextWrapping="Wrap" />
-                  <TextBlock Text="ส่งบริบทและคลังศัพท์ไป Ollama Cloud เมื่อกดแปล" Classes="meta" TextWrapping="Wrap" />
+                  <TextBlock Text="ส่งบริบทและคลังศัพท์ไป Google Gemini API เมื่อกดแปล" Classes="meta" TextWrapping="Wrap" />
                   <CheckBox Name="AccumulateContext" Content="บริบทสะสมอัตโนมัติ" IsCheckedChanged="AccumulationChanged" AutomationProperties.Name="เปิดหรือปิดบริบทสะสม / Automatic story memory" ToolTip.Tip="ปิดเพื่อไม่อ่านหรือเพิ่มบริบทอัตโนมัติ · เก็บข้อมูลเดิมและยังใช้บริบทที่กรอกเอง · เปลี่ยนระหว่างแปลจะหยุดคิว" />
                   <TextBlock Name="AccumulationStatus" Classes="meta" TextWrapping="Wrap" />
                   <TextBlock Text="บริบทสะสม · ใช้ให้อัตโนมัติ" FontWeight="SemiBold" />
@@ -631,10 +631,10 @@
       <Border Classes="panel" Padding="24" Width="620" MaxHeight="590" HorizontalAlignment="Center" VerticalAlignment="Center">
         <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
           <TextBlock Name="BatchTitle" Text="เลือกหน้าเพื่อแปลหลายกรอบ" FontSize="19" Margin="0,0,0,12" />
-          <TextBlock Grid.Row="1" Name="BatchDescription" Text="แปลเฉพาะต้นฉบับที่มีแล้วและยังไม่มีคำแปล · เก็บคำแปลเดิมไว้ · ส่งเฉพาะข้อความไป Ollama Cloud" TextWrapping="Wrap" Classes="meta" Margin="0,0,0,12" />
+          <TextBlock Grid.Row="1" Name="BatchDescription" Text="แปลเฉพาะต้นฉบับที่มีแล้วและยังไม่มีคำแปล · เก็บคำแปลเดิมไว้ · ส่งเฉพาะข้อความไป Google Gemini API" TextWrapping="Wrap" Classes="meta" Margin="0,0,0,12" />
           <Grid Grid.Row="2" Name="BatchConfigPanel" RowDefinitions="Auto,Auto,*">
             <ComboBox Name="BatchOperationInput" SelectedIndex="0" HorizontalAlignment="Stretch" SelectionChanged="BatchOperationChanged" Margin="0,0,0,10" AutomationProperties.Name="การทำงานกับหน้าที่เลือก / Page operation">
-              <ComboBoxItem Content="แปลเป็นชุดต่อหน้า · เก็บคำแปลเดิม · Ollama Cloud" />
+              <ComboBoxItem Content="แปลเป็นชุดต่อหน้า · เก็บคำแปลเดิม · Google Gemini API" />
               <ComboBoxItem Content="อ่าน OCR กรอบที่ต้นฉบับว่าง · English/Latin · ในเครื่อง" />
               <ComboBoxItem Content="เตรียม mask และ Clean หลายกรอบ · ตรวจผลก่อนใช้ · ในเครื่อง" />
             </ComboBox>
@@ -683,13 +683,20 @@
       </Border>
     </Border>
     <Border Name="TranslationPrompt" IsVisible="False" KeyboardNavigation.TabNavigation="Cycle" Background="#B8000000">
-      <Border Classes="panel" Padding="24" Width="520" HorizontalAlignment="Center" VerticalAlignment="Center">
+      <Border Classes="panel" Padding="24" Width="520" MaxHeight="600" Margin="16" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
         <StackPanel Spacing="14">
-          <TextBlock Text="ตั้งค่าการแปล · Ollama Cloud" FontSize="19" />
-          <TextBlock Text="ส่งเฉพาะต้นฉบับที่เลือกเพื่อแปล ไม่ส่งภาพหน้านี้" TextWrapping="Wrap" Classes="meta" />
+          <TextBlock Text="ตั้งค่าการแปล · Google Gemini API" FontSize="19" />
+          <TextBlock Text="ส่งต้นฉบับและบริบทที่เปิดใช้ไป Google เมื่อสั่งแปล · ไม่ส่งภาพหน้า" TextWrapping="Wrap" Classes="meta" />
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <HyperlinkButton Content="สร้าง Google key" NavigateUri="https://aistudio.google.com/apikey" ToolTip.Tip="สร้าง key ใน Google AI Studio / Create Google API key" AutomationProperties.Name="สร้าง Google API key / Create Google API key" />
+            <HyperlinkButton Content="ดูโควตา" NavigateUri="https://aistudio.google.com/rate-limit" ToolTip.Tip="โควตาของ Google project / Google project limits" AutomationProperties.Name="ดูโควตา Google / Google project limits" />
+            <HyperlinkButton Content="เงื่อนไขข้อมูล" NavigateUri="https://aistudio.google.com/docs/terms" ToolTip.Tip="เงื่อนไขการใช้ข้อมูล / Data terms" AutomationProperties.Name="เงื่อนไขข้อมูล Google / Google data terms" />
+          </StackPanel>
+          <TextBlock Text="Free tier และค่าใช้จ่ายขึ้นกับโมเดลและ billing ของ project · แอปไม่เปิด billing หรือเปลี่ยนโมเดลให้อัตโนมัติ" TextWrapping="Wrap" Classes="meta" />
           <TextBlock Text="API key" />
           <Grid ColumnDefinitions="*,Auto">
-            <TextBox Name="CloudKeyInput" PasswordChar="●" MaxLength="1024" PlaceholderText="วาง API key ของ Ollama Cloud" AutomationProperties.Name="Ollama Cloud API key" />
+            <TextBox Name="CloudKeyInput" PasswordChar="●" MaxLength="1024" PlaceholderText="วาง Google API key" AutomationProperties.Name="API key ของ Google / Google API key" />
             <Button Name="DeleteCloudKeyButton" Grid.Column="1" Classes="icon" Margin="8,0,0,0" ToolTip.Tip="ลบ API key ที่บันทึกไว้ / Forget saved key" AutomationProperties.Name="ลบ API key ที่บันทึกไว้ / Forget saved key" Click="DeleteCloudKeyClicked">
               <ui:EditorIcon Data="{StaticResource IconDelete}" />
             </Button>
@@ -697,19 +704,28 @@
           <TextBlock Name="CloudKeyState" Classes="meta" TextWrapping="Wrap" />
           <TextBlock Text="โมเดล" />
           <Grid ColumnDefinitions="*,Auto">
-            <ComboBox Name="CloudModelInput" HorizontalAlignment="Stretch" PlaceholderText="โหลดรายชื่อแล้วเลือกโมเดล" AutomationProperties.Name="Ollama Cloud model" />
+            <ComboBox Name="CloudModelInput" HorizontalAlignment="Stretch" PlaceholderText="โหลดรายชื่อแล้วเลือกโมเดล" AutomationProperties.Name="Google Gemini API model" />
             <Button Name="LoadCloudModelsButton" Grid.Column="1" Classes="icon" Margin="8,0,0,0" ToolTip.Tip="โหลดรายชื่อโมเดล / Load cloud models" AutomationProperties.Name="โหลดรายชื่อโมเดล / Load cloud models" Click="LoadCloudModelsClicked">
               <ui:EditorIcon Data="{StaticResource IconRefresh}" />
             </Button>
           </Grid>
-          <TextBlock Text="ภาษาแปล" />
-          <ComboBox Name="CloudLanguageInput" HorizontalAlignment="Stretch" AutomationProperties.Name="Output language" />
+          <Grid ColumnDefinitions="*,*">
+            <StackPanel Spacing="8">
+              <TextBlock Text="ภาษาแปล" />
+              <ComboBox Name="CloudLanguageInput" HorizontalAlignment="Stretch" AutomationProperties.Name="Output language" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="8" Margin="12,0,0,0">
+              <TextBlock Text="ระดับความคิด / Thinking level" />
+              <ComboBox Name="CloudThinkingInput" HorizontalAlignment="Stretch" AutomationProperties.Name="ระดับความคิด / Thinking level" ToolTip.Tip="Low เป็นค่าเริ่มต้นของแอป · Default ใช้ค่าของโมเดล · แสดงเฉพาะระดับที่รองรับ / Thinking effort" />
+            </StackPanel>
+          </Grid>
           <TextBlock Name="CloudSettingsStatus" Classes="meta" TextWrapping="Wrap" MinHeight="36" />
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
             <Button Name="CancelCloudSettingsButton" Content="ยกเลิก" Click="CancelCloudSettingsClicked" />
             <Button Name="SaveCloudSettingsButton" Classes="primary" Content="บันทึกการตั้งค่า" Click="SaveCloudSettingsClicked" />
           </StackPanel>
         </StackPanel>
+        </ScrollViewer>
       </Border>
     </Border>
     <Border Name="CleanPrompt" IsVisible="False" KeyboardNavigation.TabNavigation="Cycle" Background="#B8000000">

@@ -106,9 +106,9 @@ internal static class LetteringChecks
             var project = Path.Combine(directory, "font.moxzk"); UiPump.Wait(ProjectFile.SaveAsync(project, new(Guid.NewGuid(), 0, [good])));
             Check(UiPump.Wait(ProjectFile.LoadAsync(project)).Pages[0].Texts.Single() == fittedText, "Fitted typography did not survive project roundtrip.");
 
-            UiPump.Wait(store.SaveAsync(new("fit-test", "th"), "isolated-fit-secret"));
+            UiPump.Wait(store.SaveAsync(new("gemini-4-hydrogen", "th"), "isolated-fit-secret"));
             using var handler = new Handler(); using var http = new HttpClient(handler);
-            var window = new MainWindow(store, new OllamaCloudClient(http)); window.Show();
+            var window = new MainWindow(store, new GoogleApiClient(http)); window.Show();
             window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(page))]);
             window.Document.SelectRegion(region.Id); var crop = window.Document.SelectedRegion!;
             UiPump.Wait(window.TranslateSelectedAsync());

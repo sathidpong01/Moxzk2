@@ -28,9 +28,9 @@ public sealed partial class MainWindow : Window
     private Guid[] _fontTargets = [];
     public EditorDocument Document { get; } = new();
 
-    public MainWindow() : this(new TranslationSettingsStore(), new OllamaCloudClient(CloudHttp)) { }
+    public MainWindow() : this(new TranslationSettingsStore(), new GoogleApiClient(CloudHttp)) { }
 
-    public MainWindow(TranslationSettingsStore settingsStore, OllamaCloudClient cloud)
+    public MainWindow(TranslationSettingsStore settingsStore, GoogleApiClient cloud)
     {
         _translationStore = settingsStore;
         _cloud = cloud;

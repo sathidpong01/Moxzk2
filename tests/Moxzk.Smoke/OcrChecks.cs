@@ -114,7 +114,7 @@ internal static class OcrChecks
     private static void Window(PageDocument page, SourceRegion region, string directory, string? artifacts)
     {
         using var http = new HttpClient();
-        var window = new MainWindow(new TranslationSettingsStore(directory), new OllamaCloudClient(http));
+        var window = new MainWindow(new TranslationSettingsStore(directory), new GoogleApiClient(http));
         window.Show();
         window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(page)), UiPump.Wait(ImageImport.DecodeAsync(page with { Id = Guid.NewGuid(), Name = "Other page.png" }))]);
         var document = window.Document;
@@ -188,10 +188,10 @@ internal static class OcrChecks
         using var input = File.OpenRead(path);
         using var page = UiPump.Wait(ImageImport.ReadAsync(Path.GetFileName(path), input));
         var store = new TranslationSettingsStore(directory);
-        UiPump.Wait(store.SaveAsync(new("test-model", "th"), "isolated-ocr-test"));
+        UiPump.Wait(store.SaveAsync(new("gemini-4-hydrogen", "th"), "isolated-ocr-test"));
         using var handler = new TranslationHandler();
         using var http = new HttpClient(handler);
-        var window = new MainWindow(store, new OllamaCloudClient(http));
+        var window = new MainWindow(store, new GoogleApiClient(http));
         window.Show(); window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(page.Document))]);
         window.Document.AddRegion(700, 230, 230, 240);
         UiPump.Wait(window.ReadSelectedAsync());

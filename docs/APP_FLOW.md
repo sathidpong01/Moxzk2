@@ -1,8 +1,10 @@
 # แผนและสถานะ Moxzk Avalonia
 
-ตรวจสถานะใหม่ 10 พฤศจิกายน 2026 หลัง commit `9f33b25e` บน `codex/avalonia` โดยเทียบโค้ดใน branch, ชุด smoke และรายงานทดสอบของเจ้าของ เอกสารนี้แทนสรุปสถานะที่สะสมตามลำดับการทำงานเดิม ประวัติรายละเอียดอยู่ใน Git และ `verification/`
+ปรับสถานะ 13 พฤศจิกายน 2026: ย้าย runtime จาก Ollama เป็น Google Gemini Developer API เพียงช่องทางเดียว ตามคำขอของเจ้าของ หลักฐาน implementation ใหม่แยกจาก checkpoint Ollama เดิมและการใช้งาน Google key จริง ดู [Google verification](verification/google-api.md) ประวัติรายละเอียดอยู่ใน Git และ `verification/`
 
-เป้าหมายคือแอปเดสก์ท็อป Avalonia สำหรับงานแปลการ์ตูนส่วนตัวบน Windows ใช้ UI อังกฤษ/ไทย และ Ollama Cloud สำหรับการแปล แผนปรับตามการใช้งานของเจ้าของได้ ไม่ต้องสร้างทุกปุ่มจากแอปเก่า และไม่มีข้อกำหนดรองรับ `.mxpr` หรือ settings ของ Python
+เป้าหมายคือแอปเดสก์ท็อป Avalonia สำหรับงานแปลการ์ตูนส่วนตัวบน Windows ใช้ UI อังกฤษ/ไทย และ **Google Gemini Developer API เป็นช่องทางแปลเพียงทางเดียว** แทน Ollama Cloud ตามเงื่อนไขการใช้งานที่เจ้าของแจ้ง ไม่มีตัวเลือก provider หรือ fallback กลับ Ollama/local แผนปรับตามการใช้งานของเจ้าของได้ ไม่ต้องสร้างทุกปุ่มจากแอปเก่า และไม่มีข้อกำหนดรองรับ `.mxpr` หรือ settings ของ Python
+
+**ปิดงาน Google API ก่อนพัฒนาคุณภาพไทย** client/settings/UI ใช้ Google แล้ว เหลือการยืนยันด้วย key/project จริงของเจ้าของ อ่าน [ขอบเขตย้าย Google API และเอกสารโมเดล](GOOGLE_API_MIGRATION.md) สำหรับข้อกำหนดและเกณฑ์รับงาน ข้อมูลที่ว่า Ollama ไม่เหมาะกับช่องทางฟรีของเจ้าของเป็นเหตุผลการตัดสินใจ ไม่ใช่การรับรองนโยบายราคาของ Ollama ทั้งบริการ
 
 ## อ่านสถานะอย่างไร
 
@@ -72,7 +74,7 @@ Save/Save As และการป้องกันไฟล์เดิมเ�
 |---|---|
 | Detect | หน้าปัจจุบัน, ไม่เกิน 256 candidates, 32 ล้านพิกเซล, สัดส่วนไม่เกิน 3.5:1; ลำดับตั้งต้นบนลงล่าง/ซ้ายไปขวา แก้ก่อนรับผลได้ |
 | OCR | English/Latin ในเครื่อง; คิวรับกรอบต้นฉบับว่างที่มีอยู่ สูงสุด 256 กรอบ; ไม่ตรวจจับ/แปลต่อเอง |
-| Translate | Ollama Cloud, ใช้ accepted source, รักษาคำแปลเดิมในคิวปกติ; หน้าทั่วไปส่งรวม ส่วนหน้าใหญ่แบ่ง chunk แล้วรับทั้งหน้า; ไม่รับรองความถูกต้องเชิงเนื้อเรื่องทุกครั้ง |
+| Translate | Google Gemini API เท่านั้น ผ่าน stateless Interactions/JSON schema; ใช้ accepted source, รักษาคำแปลเดิมในคิวปกติ; หน้าทั่วไปส่งรวม ส่วนหน้าใหญ่แบ่ง chunk แล้วรับทั้งหน้า; controlled tests ไม่ยืนยันสิทธิ์/คุณภาพในบัญชีจริง |
 | บริบท | สรุป/ศัพท์อัปเดตร่วมกับการแปลและนำไปใช้ต่ออัตโนมัติ ไม่มีขั้นอนุมัติบริบท; ปิดการสะสมได้; owner guidance ไม่ถูก AI เขียนทับ; ข้อมูลอิงข้อความ ไม่ใช่ visual speaker inference |
 | Clean | คิวสูงสุด 32 กรอบ/64 MiB draft, ไม่มี continuation offset อัตโนมัติ; การยอมรับผลเป็นการกระทำแยก; preview ยังต้องตรวจ texture |
 | Fit | ย่อขนาดในกรอบเดิม ไม่แก้พื้นที่บอลลูน; floor 12 source px หรือขนาดเดิมที่เล็กกว่า; กรอบที่ยังไม่พอดีคงขนาดเดิม/เตือน/บล็อก export |
@@ -82,25 +84,28 @@ Save/Save As และการป้องกันไฟล์เดิมเ�
 ## เรื่องที่พักไว้และขอบเขตที่ไม่ต้องสร้างกลับ
 
 - **Clean mask responsiveness**: เจ้าของให้จดไว้และไปพัฒนาจุดอื่นก่อน ยังไม่ระบุว่าช้าตอนเตรียม mask, วาด หรือ inference และไม่มี benchmark ดู [KNOWN_ISSUES.md](KNOWN_ISSUES.md)
-- ไม่รื้อแผนแปล/บริบทใหม่: [PAGE_TRANSLATION_CONTEXT_PLAN.md](PAGE_TRANSLATION_CONTEXT_PLAN.md) ทำเสร็จและเจ้าของยืนยันแล้ว รวมการแก้ carryover และตัดปุ่มอนุมัติบริบทออก ดู [หลักฐาน](verification/story-carryover-fix.md)
-- ไม่ย้าย Python/Rust กลับมา ไม่เพิ่มตัวอ่าน `.mxpr` และไม่เพิ่ม provider/local translation โดยไม่มีคำขอ
+- รักษา flow แปล/บริบทเดิม: [PAGE_TRANSLATION_CONTEXT_PLAN.md](PAGE_TRANSLATION_CONTEXT_PLAN.md) เป็นแผนประวัติที่ทำเสร็จและเจ้าของยืนยันแล้ว รวม carryover และการตัดปุ่มอนุมัติบริบทออก การเปลี่ยน provider ครั้งนี้แก้ transport/schema/settings โดยไม่เพิ่มหน้าวิเคราะห์หรือขั้นยืนยันบริบท ดู [หลักฐานเดิม](verification/story-carryover-fix.md) ซึ่งไม่ใช่หลักฐาน Google
+- ไม่ย้าย Python/Rust กลับมา ไม่เพิ่มตัวอ่าน `.mxpr`, provider selector, fallback หรือ local translation; Google เป็นการแทนที่ช่องทางเดิมตามคำขอ ไม่ใช่ระบบหลาย provider
 - Group resize, rich text, ระบบผู้พูดจากภาพ, อ่านลำดับเรื่องอัตโนมัติ และงานออกแบบอื่นที่ไม่มีขอบเขตตกลง ยังไม่ใช่งานที่ค้างจากการรับปาก
 
 ## ลำดับที่แนะนำหลังการสรุปครั้งนี้
 
-1. **คุณภาพการจัดคำ/บรรทัดภาษาไทย**: ใช้หน้าจริงที่เจ้าของเคยรายงานและหลายขนาดกรอบ/ฟอนต์ ตรวจข้อความครบ อ่านลื่น และ screen/export ตรงกัน งานนี้แก้ผลลัพธ์ที่ต้องใช้ทุกหน้า
-2. **Detect หลายหน้า**: ลดการสั่งซ้ำช่วงเริ่มงาน โดยต่อยอด review เดิม และรักษาลำดับ/ID/การยกเลิก/Undo เมื่อมีรูปมาแทรก
-3. **เก็บทางเข้า UI ที่ซ้ำหรือยังเป็น placeholder**: เลือกเชื่อม/ยุบ/ตัดตาม workflow จริง โดยเฉพาะ Review และคำสั่งที่มีหน้าต่างใช้งานแล้ว ไม่สร้าง Settings หรือ Repair ขนาดใหญ่โดยไม่มีความต้องการชัดเจน
-4. **ค่อยพิจารณา flow ต่อเนื่องและ retranslate ตามขอบเขตที่เลือก**: เมื่อแต่ละขั้นนิ่งแล้ว กำหนดให้ชัดว่าอะไรหยุดให้ตรวจ อะไรทับได้ และ Undo อย่างไร ไม่ถือว่าต้องเพิ่ม confirmation ทุกขั้น
-5. **Autosave/recovery และ packaging**: ยกระดับเมื่อเจ้าของต้องการความสามารถเหล่านี้; งาน release มี gate ของตัวเอง ไม่ใช่เงื่อนไขต้องทำก่อนพัฒนาฟีเจอร์ส่วนตัว
+1. **ย้ายการแปลเป็น Google API เพียงช่องทางเดียว**: ตั้งค่า Google key/โมเดล → REST client และ structured output → เชื่อมแปลกรอบ/หน้า/คิวพร้อมบริบท → ทดสอบ quota/blocked/cancel/stale/Undo/save/export → ทดสอบจริงกับ key ของเจ้าของ ดู [ลำดับย้ายและเกณฑ์รับงาน](GOOGLE_API_MIGRATION.md) ไม่เพิ่มขั้นตอนกดรับบริบท และไม่ถือว่ารุ่นใหม่หรือ list models ยืนยันสิทธิ์ใช้ฟรี
+2. **คุณภาพการจัดคำ/บรรทัดภาษาไทย**: ใช้หน้าจริงที่เจ้าของเคยรายงานและหลายขนาดกรอบ/ฟอนต์ ตรวจข้อความครบ อ่านลื่น และ screen/export ตรงกัน งานนี้แก้ผลลัพธ์ที่ต้องใช้ทุกหน้า
+3. **Detect หลายหน้า**: ลดการสั่งซ้ำช่วงเริ่มงาน โดยต่อยอด review เดิม และรักษาลำดับ/ID/การยกเลิก/Undo เมื่อมีรูปมาแทรก
+4. **เก็บทางเข้า UI ที่ซ้ำหรือยังเป็น placeholder**: เลือกเชื่อม/ยุบ/ตัดตาม workflow จริง โดยเฉพาะ Review และคำสั่งที่มีหน้าต่างใช้งานแล้ว ไม่สร้าง Settings หรือ Repair ขนาดใหญ่โดยไม่มีความต้องการชัดเจน
+5. **ค่อยพิจารณา flow ต่อเนื่องและ retranslate ตามขอบเขตที่เลือก**: เมื่อแต่ละขั้นนิ่งแล้ว กำหนดให้ชัดว่าอะไรหยุดให้ตรวจ อะไรทับได้ และ Undo อย่างไร ไม่ถือว่าต้องเพิ่ม confirmation ทุกขั้น
+6. **Autosave/recovery และ packaging**: ยกระดับเมื่อเจ้าของต้องการความสามารถเหล่านี้; งาน release มี gate ของตัวเอง ไม่ใช่เงื่อนไขต้องทำก่อนพัฒนาฟีเจอร์ส่วนตัว
 
-ลำดับนี้เป็นคำแนะนำใหม่จากสถานะปัจจุบัน ไม่ใช่ roadmap ตายตัวหรือการอนุมัติให้เริ่มทำต่อในรอบสรุปเอกสาร Clean performance ยังคงพักไว้
+ลำดับนี้แทนลำดับวันที่ 10 พฤศจิกายน: Google API มาก่อนงานไทย เจ้าของให้เริ่มงานย้าย API แล้ว; ข้อ 1 เหลือ live-account acceptance และไม่ได้อนุมัติให้ข้ามไปทำทั้งรายการโดยอัตโนมัติ Clean performance ยังคงพักไว้
 
 ## หลักฐานและงานตรวจที่เหลือ
 
+13 พฤศจิกายน: Google client/settings/callers ย้ายแล้ว ตรวจสัญญา HTTP, migration/credential isolation และ flow แปล/บริบทกับข้อมูลควบคุม ดู [Google verification](verification/google-api.md) การแปลด้วย Google key/project จริงและการประเมินคุณภาพ/ความเร็วยังรอเจ้าของ ไม่ถือว่าผลทดสอบ Ollama เดิมครอบคลุม API ใหม่
+
 ล่าสุดก่อนสรุปเอกสาร: Release build ผ่าน 0 warnings/errors และ full smoke ผ่าน exit 0 สำหรับ `9f33b25e` ดู [group-layers verification](verification/group-layers.md) และ logs `artifacts/group-layers-*.log` ชุดนี้ตรวจ controlled cloud contracts, local OCR, Clean ownership, UI input/rendering, history, project และ PNG/ZIP แต่ข้าม owner-image detection และ optional actual LaMa inference ที่ไม่ได้เปิด environment switches
 
-รอบสรุปแผนเปลี่ยนเฉพาะเอกสาร ตรวจรายการกับ owning source, local links และ diff ไม่รัน AI/inference, benchmark หรือชุดแอปเดิมซ้ำโดยไม่มีการแก้โค้ด
+รอบสรุปแผนวันที่ 10 พฤศจิกายนเปลี่ยนเฉพาะเอกสาร ตรวจรายการกับ owning source, local links และ diff ไม่รัน AI/inference หรือ benchmark หลักฐานรอบย้าย runtime วันที่ 13 พฤศจิกายนแยกไว้ข้างต้น
 
 เจ้าของรายงานการใช้งานจริงของ manual/batch translation, OCR/Clean, page insertion/drop, save/export, Undo/Redo และบริบทตามบันทึกแต่ละช่วง แต่ไม่ได้แทนการตรวจทุก feature ทุกครั้ง การสั่ง commit ไม่ถูกนับเป็นรายงาน native acceptance เพิ่มเติม
 

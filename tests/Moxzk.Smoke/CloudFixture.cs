@@ -17,14 +17,14 @@ internal static class CloudFixture
     public static JsonElement[] Frames(string body)
     {
         using var request = JsonDocument.Parse(body);
-        using var source = JsonDocument.Parse(request.RootElement.GetProperty("messages")[1].GetProperty("content").GetString()!);
+        using var source = JsonDocument.Parse(request.RootElement.GetProperty("input").GetString()!);
         return source.RootElement.GetProperty("frames").EnumerateArray().Select(f => f.Clone()).ToArray();
     }
 
     public static StoryContext Owner(string body)
     {
         using var request = JsonDocument.Parse(body);
-        var system = request.RootElement.GetProperty("messages")[0].GetProperty("content").GetString()!;
+        var system = request.RootElement.GetProperty("system_instruction").GetString()!;
         var start = system.IndexOf("Owner reference JSON:\n", StringComparison.Ordinal) + "Owner reference JSON:\n".Length;
         var end = system.IndexOf("\nAutomatic reference JSON:", start, StringComparison.Ordinal);
         using var owner = JsonDocument.Parse(system[start..end]);
@@ -52,5 +52,10 @@ internal static class CloudFixture
     }
 
     public static HttpResponseMessage Raw(string content) => new(HttpStatusCode.OK)
-    { Content = new StringContent(JsonSerializer.Serialize(new { done = true, done_reason = "stop", message = new { role = "assistant", content } })) };
+    { Content = new StringContent(JsonSerializer.Serialize(new { status = "completed", steps = new[] { new { type = "model_output", content = new[] { new { type = "text", text = content } } } } })) };
+
+    public static string Output(JsonElement interaction) => interaction.GetProperty("steps")[0].GetProperty("content")[0].GetProperty("text").GetString()!;
+
+    public static HttpResponseMessage Models(params string[] names) => new(HttpStatusCode.OK)
+    { Content = new StringContent(JsonSerializer.Serialize(new { models = names.Select(name => new { name = "models/" + name, supportedGenerationMethods = new[] { "generateContent" } }) })) };
 }

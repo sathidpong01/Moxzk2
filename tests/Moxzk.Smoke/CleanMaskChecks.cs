@@ -98,7 +98,7 @@ internal static class CleanMaskChecks
     private static void Window(PageDocument page, string directory, string? artifacts)
     {
         using var http = new HttpClient(new NoCloud());
-        var window = new MainWindow(new TranslationSettingsStore(directory), new OllamaCloudClient(http)); window.Show();
+        var window = new MainWindow(new TranslationSettingsStore(directory), new GoogleApiClient(http)); window.Show();
         window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(page))]);
         var doc = window.Document; doc.SelectRegion(page.Regions[0].Id); doc.MarkSaved(doc.CaptureSnapshot());
         UiPump.Wait(window.OpenCleanAsync());
@@ -156,7 +156,7 @@ internal static class CleanMaskChecks
         var lettering = new TextObject(Guid.NewGuid(), 700, 230, 230, 240, Text: "ตื่นอยู่ไหม?", FontSize: 40);
         var region = new SourceRegion(Guid.NewGuid(), 700, 230, 230, 240, "accepted dialogue", lettering.Id);
         var page = imported.Document with { Regions = [region], Texts = [lettering] };
-        using var http = new HttpClient(new NoCloud()); var window = new MainWindow(new TranslationSettingsStore(directory), new OllamaCloudClient(http)); window.Show();
+        using var http = new HttpClient(new NoCloud()); var window = new MainWindow(new TranslationSettingsStore(directory), new GoogleApiClient(http)); window.Show();
         window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(page))]); var doc = window.Document;
         doc.SelectRegion(region.Id); doc.MarkSaved(doc.CaptureSnapshot()); UiPump.Wait(window.OpenCleanAsync());
         UiPump.Wait(window.SuggestCleanMaskAsync()); var mask = window.FindControl<CleanMaskCanvas>("CleanMask")!.CaptureMask();

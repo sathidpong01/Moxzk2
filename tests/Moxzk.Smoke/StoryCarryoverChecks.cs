@@ -32,9 +32,8 @@ internal static class StoryCarryoverChecks
             {
                 await response.Content.LoadIntoBufferAsync(1024 * 1024, token);
                 using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(token));
-                Replies.Add(new { done = json.RootElement.TryGetProperty("done", out var done) && done.GetBoolean(),
-                    reason = json.RootElement.TryGetProperty("done_reason", out var reason) ? reason.GetString() : null,
-                    content = json.RootElement.GetProperty("message").GetProperty("content").GetString() });
+                Replies.Add(new { status = json.RootElement.GetProperty("status").GetString(),
+                    steps = json.RootElement.TryGetProperty("steps", out var steps) ? steps.Clone() : (JsonElement?)null });
             }
             else Replies.Add(new { status = (int)response.StatusCode });
             return response;
@@ -58,7 +57,7 @@ internal static class StoryCarryoverChecks
             new[] { "This turn of events...", "Just so you know.", "I'm not doing this for free.", "You know that by now, right?" }
         };
         using var handler = new LiveHandler(); using var http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
-        var window = new MainWindow(store, new OllamaCloudClient(http));
+        var window = new MainWindow(store, new GoogleApiClient(http));
         void Wait(Task task)
         {
             var timer = Stopwatch.StartNew();
@@ -130,9 +129,9 @@ internal static class StoryCarryoverChecks
             { Regions = [new(Guid.NewGuid(), 50, 50, 600, 250, source)] }).ToArray();
         var directory = Path.Combine(Path.GetTempPath(), "moxzk-carryover-" + Guid.NewGuid().ToString("N"));
         var store = new TranslationSettingsStore(directory);
-        UiPump.Wait(store.SaveAsync(new("test-model", "th"), "isolated-carryover"));
+        UiPump.Wait(store.SaveAsync(new("gemini-4-hydrogen", "th"), "isolated-carryover"));
         using var handler = new Handler(); using var http = new HttpClient(handler);
-        var window = new MainWindow(store, new OllamaCloudClient(http));
+        var window = new MainWindow(store, new GoogleApiClient(http));
         try
         {
             window.Show(); window.AddImages(pages.Select(p => UiPump.Wait(ImageImport.DecodeAsync(p))).ToArray());

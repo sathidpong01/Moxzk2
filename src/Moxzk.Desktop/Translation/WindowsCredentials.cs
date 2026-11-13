@@ -60,7 +60,7 @@ internal static class WindowsCredentials
         try
         {
             var value = new Credential { Type = 1, TargetName = target, BlobSize = (uint)secret.Length * 2,
-                Blob = pointer, Persist = 2, UserName = "Ollama Cloud" };
+                Blob = pointer, Persist = 2, UserName = "Google Gemini API" };
             if (!Write(ref value, 0)) throw new Win32Exception(Marshal.GetLastWin32Error(), "บันทึก API key ใน Windows Credential Manager ไม่สำเร็จ");
         }
         finally { Marshal.ZeroFreeCoTaskMemUnicode(pointer); }

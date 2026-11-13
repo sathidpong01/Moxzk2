@@ -5,7 +5,7 @@ using Moxzk.Desktop.Persistence;
 
 namespace Moxzk.Desktop.Translation;
 
-public sealed record TranslationPreferences(string Model = "", string Language = "th")
+public sealed record TranslationPreferences(string Model = "", string Language = "th", string ThinkingLevel = "low")
 {
     public static IReadOnlyDictionary<string, string> Languages { get; } = new Dictionary<string, string>
         { ["th"] = "Thai", ["en"] = "English", ["ja"] = "Japanese", ["zh"] = "Chinese", ["ko"] = "Korean" };
@@ -20,15 +20,23 @@ public sealed class TranslationSettingsStore
     public TranslationSettingsStore(string? directory = null)
     {
         _directory = Path.GetFullPath(directory ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Moxzk", "Avalonia"));
-        _target = directory is null ? "Moxzk.Avalonia.OllamaCloud" :
-            "Moxzk.Avalonia.OllamaCloud." + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(_directory.ToUpperInvariant())));
+        _target = directory is null ? "Moxzk.Avalonia.GoogleApi" :
+            "Moxzk.Avalonia.GoogleApi." + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(_directory.ToUpperInvariant())));
     }
 
     public TranslationPreferences Load()
     {
         if (!File.Exists(FilePath)) return new();
         if (new FileInfo(FilePath).Length > 8192) throw new InvalidDataException("ไฟล์ตั้งค่าการแปลมีขนาดไม่ถูกต้อง");
-        var value = JsonSerializer.Deserialize<TranslationPreferences>(File.ReadAllBytes(FilePath)) ?? throw new InvalidDataException("อ่านการตั้งค่าการแปลไม่ได้");
+        using var json = JsonDocument.Parse(File.ReadAllBytes(FilePath));
+        var value = json.RootElement.Deserialize<TranslationPreferences>() ?? throw new InvalidDataException("อ่านการตั้งค่าการแปลไม่ได้");
+        if (value.Language is null || !TranslationPreferences.Languages.ContainsKey(value.Language))
+            throw new InvalidDataException("ภาษาแปลในการตั้งค่าไม่ถูกต้อง");
+        if (!json.RootElement.TryGetProperty("Service", out var service)) return new("", value.Language);
+        if (service.ValueKind != JsonValueKind.String || service.GetString() != "GoogleApi")
+            throw new InvalidDataException("บริการแปลในการตั้งค่าไม่ถูกต้อง");
+        if (!json.RootElement.TryGetProperty("ThinkingLevel", out _) && value.Model is { Length: > 0 } &&
+            !GoogleApiClient.ThinkingLevels(value.Model).Contains("low")) value = value with { ThinkingLevel = "default" };
         Validate(value);
         return value;
     }
@@ -50,7 +58,8 @@ public sealed class TranslationSettingsStore
             try
             {
                 Directory.CreateDirectory(_directory);
-                await AtomicFile.WriteAsync(FilePath, (stream, token) => JsonSerializer.SerializeAsync(stream, preferences, cancellationToken: token), cancellationToken);
+                await AtomicFile.WriteAsync(FilePath, (stream, token) => JsonSerializer.SerializeAsync(stream,
+                    new { Service = "GoogleApi", preferences.Model, preferences.Language, preferences.ThinkingLevel }, cancellationToken: token), cancellationToken);
             }
             catch
             {
@@ -62,8 +71,11 @@ public sealed class TranslationSettingsStore
 
     private static void Validate(TranslationPreferences value)
     {
-        if (value.Model is null || value.Model.Length > 256 || value.Model.Any(char.IsControl) ||
-            value.Model.Any(char.IsWhiteSpace) || value.Language is null || !TranslationPreferences.Languages.ContainsKey(value.Language))
-            throw new InvalidDataException("การตั้งค่าโมเดลหรือภาษาแปลไม่ถูกต้อง");
+        if (value.Model is null || value.Model.Length != 0 && !GoogleApiClient.ValidModel(value.Model) ||
+            value.Language is null || !TranslationPreferences.Languages.ContainsKey(value.Language) ||
+            value.ThinkingLevel is null || (value.Model.Length == 0
+                ? value.ThinkingLevel is not ("default" or "low")
+                : !GoogleApiClient.ThinkingLevels(value.Model).Contains(value.ThinkingLevel)))
+            throw new InvalidDataException("การตั้งค่าโมเดล ภาษา หรือระดับความคิดไม่ถูกต้อง");
     }
 }

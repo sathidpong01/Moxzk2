@@ -35,7 +35,7 @@ internal static class SourceRegionChecks
         {
             Model(fixture.Document);
             Files(fixture, directory);
-            UiPump.Wait(store.SaveAsync(new("test-model", "th"), "isolated-region-test"));
+            UiPump.Wait(store.SaveAsync(new("gemini-4-hydrogen", "th"), "isolated-region-test"));
             Window(fixture, store, directory, artifacts);
             OwnerPage(store, directory, artifacts);
             Console.WriteLine("PASS: source regions, independent lettering, links, stale results, history, v1/v2 projects, export exclusion and pointer/keyboard region editing.");
@@ -189,7 +189,7 @@ internal static class SourceRegionChecks
     {
         using var handler = new Handler();
         using var http = new HttpClient(handler);
-        var window = new MainWindow(store, new OllamaCloudClient(http));
+        var window = new MainWindow(store, new GoogleApiClient(http));
         window.Show();
         window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(fixture.Document))]);
         var document = window.Document;
@@ -296,7 +296,7 @@ internal static class SourceRegionChecks
         document.Undo();
         document.MarkSaved(document.CaptureSnapshot()); window.Close();
 
-        var old = new MainWindow(store, new OllamaCloudClient(http));
+        var old = new MainWindow(store, new GoogleApiClient(http));
         old.Show();
         UiPump.Wait(old.OpenProjectFromAsync(Path.Combine(directory, "v1.moxzk")));
         Check(!old.Document.IsDirty && old.Document.SelectedPage!.Regions.IsEmpty && old.Document.SelectedPage.Texts[0].Source == "old standalone source",
@@ -316,7 +316,7 @@ internal static class SourceRegionChecks
         if (string.IsNullOrWhiteSpace(path)) return;
         using var handler = new Handler();
         using var http = new HttpClient(handler);
-        var window = new MainWindow(store, new OllamaCloudClient(http));
+        var window = new MainWindow(store, new GoogleApiClient(http));
         window.Show();
         using (var input = File.OpenRead(path)) window.AddImages([UiPump.Wait(ImageImport.ReadAsync(Path.GetFileName(path), input))]);
         var document = window.Document;

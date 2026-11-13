@@ -4,7 +4,7 @@
 
 The owner reported awkward Thai word/line arrangement during native lettering tests. Overflow warnings, initial/single/group Fit, retained full text, and export blocking have since been implemented and tested; fitting inside the rectangle does not establish natural Thai word breaks, balanced lines or readable sizes. The current shared renderer uses Avalonia text wrapping, with no separate Thai layout-quality pass established. See [fitting verification](verification/lettering-fit.md) and [group Fit](verification/group-fit.md).
 
-Status: open quality backlog. The 10 November plan review recommends investigating this next, using representative owner pages/fonts and checking Thai marks, text completeness, manual typography/history and matching canvas/PNG/ZIP output. No word-breaking algorithm/library has been selected and no new layout or performance change was made in the plan-review commit. This is separate from the explicitly deferred Clean issue below.
+Status: open quality backlog. The revised [13 November plan](APP_FLOW.md) places the [Google-only API migration](GOOGLE_API_MIGRATION.md) first and this Thai layout work second. Use representative owner pages/fonts and check Thai marks, text completeness, manual typography/history and matching canvas/PNG/ZIP output. No word-breaking algorithm/library has been selected and no new layout or performance change was made in this documentation update. This is separate from the explicitly deferred Clean issue below.
 
 ## Clean mask responsiveness
 

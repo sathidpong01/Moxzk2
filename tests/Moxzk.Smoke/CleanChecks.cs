@@ -161,7 +161,7 @@ internal static class CleanChecks
     {
         Check(File.Exists(LocalClean.ModelPath), "Provision the pinned model before enabling native Clean checks.");
         using var http = new HttpClient();
-        var window = new MainWindow(new TranslationSettingsStore(directory), new OllamaCloudClient(http)); window.Show();
+        var window = new MainWindow(new TranslationSettingsStore(directory), new GoogleApiClient(http)); window.Show();
         window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(page))]);
         var document = window.Document; document.SelectRegion(page.Regions[0].Id); document.MarkSaved(document.CaptureSnapshot());
         var mask = window.FindControl<CleanMaskCanvas>("CleanMask")!;
@@ -232,7 +232,7 @@ internal static class CleanChecks
         var page = imported.Document with { Regions = [new(Guid.NewGuid(), 700, 230, 230, 240)] };
         var area = UiPump.Wait(LocalClean.PrepareAsync(page, page.Regions[0]));
         using var http = new HttpClient();
-        var window = new MainWindow(new TranslationSettingsStore(directory), new OllamaCloudClient(http)); window.Show();
+        var window = new MainWindow(new TranslationSettingsStore(directory), new GoogleApiClient(http)); window.Show();
         window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(page))]);
         window.Document.SelectRegion(page.Regions[0].Id);
         UiPump.Wait(window.OpenCleanAsync());

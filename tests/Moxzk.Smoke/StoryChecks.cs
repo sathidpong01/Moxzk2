@@ -29,16 +29,13 @@ internal static class StoryChecks
         public Func<int, Task<HttpResponseMessage>> Next { get; set; } = _ => Task.FromResult(Reply());
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
-            Check(request.RequestUri!.Host == "ollama.com" && request.Headers.Authorization?.Parameter == "isolated-story-secret", "Story changed cloud/credential routing.");
+            Check(request.RequestUri!.Host == "generativelanguage.googleapis.com" && request.Headers.GetValues("x-goog-api-key").Single() == "isolated-story-secret", "Story changed cloud/credential routing.");
             Bodies.Add(await request.Content!.ReadAsStringAsync(token));
             return await CloudFixture.AdaptAsync(request, await Next(Bodies.Count));
         }
         public StoryContext Reference(int index)
         {
-            using var json = JsonDocument.Parse(Bodies[index]);
-            var message = json.RootElement.GetProperty("messages")[0].GetProperty("content").GetString()!;
-            var reference = CloudFixture.Owner(Bodies[index]);
-            return reference;
+            return CloudFixture.Owner(Bodies[index]);
 
         }
     }
@@ -85,9 +82,9 @@ internal static class StoryChecks
 
         var directory = Path.Combine(Path.GetTempPath(), "moxzk-story-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(directory);
         var store = new TranslationSettingsStore(directory);
-        UiPump.Wait(store.SaveAsync(new("story-test", "th"), "isolated-story-secret"));
+        UiPump.Wait(store.SaveAsync(new("gemini-4-hydrogen", "th"), "isolated-story-secret"));
         using var handler = new Handler(); using var http = new HttpClient(handler);
-        var window = new MainWindow(store, new OllamaCloudClient(http)) { Width = 1100, Height = 650 };
+        var window = new MainWindow(store, new GoogleApiClient(http)) { Width = 1100, Height = 650 };
         try
         {
             window.Show(); doc = window.Document;
