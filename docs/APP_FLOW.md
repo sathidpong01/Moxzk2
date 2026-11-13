@@ -4,7 +4,9 @@
 
 เป้าหมายคือแอปเดสก์ท็อป Avalonia สำหรับงานแปลการ์ตูนส่วนตัวบน Windows ใช้ UI อังกฤษ/ไทย และ **Google Gemini Developer API เป็นช่องทางแปลเพียงทางเดียว** แทน Ollama Cloud ตามเงื่อนไขการใช้งานที่เจ้าของแจ้ง ไม่มีตัวเลือก provider หรือ fallback กลับ Ollama/local แผนปรับตามการใช้งานของเจ้าของได้ ไม่ต้องสร้างทุกปุ่มจากแอปเก่า และไม่มีข้อกำหนดรองรับ `.mxpr` หรือ settings ของ Python
 
-**สถานะล่าสุด:** Google API/thinking controls commit แล้วเป็น `b08fe98c` และเจ้าของสั่งเดินหน้าขั้นไทยต่อ: dictionary wrapping พร้อมตรวจอัตโนมัติแล้ว รอประเมินหน้าจริง การใช้งาน Google key/project จริงยังไม่ถูกยืนยันจากคำสั่ง commit อ่าน [ขอบเขตย้าย Google API](GOOGLE_API_MIGRATION.md) และ [หลักฐานไทย](verification/thai-layout.md) ข้อมูลเงื่อนไข Ollama ที่เจ้าของแจ้งเป็นเหตุผลการตัดสินใจ ไม่ใช่การรับรองราคาของ Ollama ทั้งบริการ
+**Detect หลายหน้า — 13 พฤศจิกายน:** เจ้าของให้เริ่มข้อ 3 แล้ว เพิ่มคิวเลือกหน้าและตรวจรับผลทีละหน้า โดยรักษา Stop/retry, ID, draft และ Undo ต่อหน้า ดู [หลักฐาน](verification/batch-detection.md) รอเจ้าของลอง flow จริง งานถัดไปหลังรับงานนี้คือเก็บทางเข้า UI ตามข้อ 4; Clean performance ยังพักไว้
+
+**สถานะ Google/ไทย:** Google API/thinking controls commit แล้วเป็น `b08fe98c` และเจ้าของสั่งเดินหน้าขั้นไทยต่อ: dictionary wrapping พร้อมตรวจอัตโนมัติแล้ว รอประเมินหน้าจริง การใช้งาน Google key/project จริงยังไม่ถูกยืนยันจากคำสั่ง commit อ่าน [ขอบเขตย้าย Google API](GOOGLE_API_MIGRATION.md) และ [หลักฐานไทย](verification/thai-layout.md) ข้อมูลเงื่อนไข Ollama ที่เจ้าของแจ้งเป็นเหตุผลการตัดสินใจ ไม่ใช่การรับรองราคาของ Ollama ทั้งบริการ
 
 ## อ่านสถานะอย่างไร
 
@@ -26,8 +28,8 @@
 | 2. จัดการหน้า | เพิ่ม/แทรก/ลากไฟล์จาก Windows, ลากจัดหน้า, ย้าย/ลบ, Undo/Redo, ID คงที่แม้แทรกกลาง | คีย์ลัดจัดหน้ายังจำกัดในรายการหน้าตามที่ตกลง; canvas ไม่ใช่พื้นที่ drop ไฟล์ |
 | 3. แก้ข้อความและรูปแบบ | พิมพ์/ย้าย/ย่อขยายกรอบเดี่ยว, ฟอนต์ค้นหาได้, ขนาด/B/I/U/สี/แนว/ขอบ/ระยะบรรทัด, ตัวเลขและ slider ซิงค์, เตือนล้น/ป้องกัน export, ใช้รูปแบบทั้งหน้า/โปรเจกต์, dictionary wrapping ไทยในจุดร่วม canvas/Fit/export | ไทยรอประเมินหน้าจริงและการจัดบรรทัดเชิงบรรณาธิการ; ยังไม่มีจัดกรอบตามพื้นที่บอลลูนอัตโนมัติ |
 | 3. เลือกหลายข้อความ | Ctrl/Shift/ลากคลุม, รูปแบบร่วมแบบ mixed, ย้ายทั้งชุด, Fit แยกขนาดแต่ละกรอบ, ลบทั้งชุด, Undo/Redo ทั้งชุด | ขยายกรอบเป็นชุดและแก้เนื้อหาหลายกรอบพร้อมกันยังไม่มี; ยังไม่ได้ตัดสินใจว่าต้องเพิ่มใน workflow นี้ |
-| 4. ทำงานทีละหน้า/กรอบ | ตรวจจับหน้านี้และตรวจผล/ลำดับก่อนเพิ่ม, OCR กรอบที่เลือกและแก้ก่อนยืนยัน, แปลกรอบที่เลือก, Clean แบบตรวจตัวอย่างก่อนใช้ | ตรวจจับยังทำทีละหน้า; OCR English/Latin; ไม่มี semantic reading-order หรือการเข้าใจผู้พูดจากภาพ |
-| 5. ประมวลผลหลายหน้า | เลือกหน้าเพื่อ OCR, แปล, หรือ Clean เป็นคิวแยก; Stop/report/retry; ผลกลับหา ID เดิมและไม่ทับงานแก้เอง | ยังไม่มีคิว Detect หลายหน้า, รันทุกขั้นต่อเนื่อง, หรือคำสั่งแปลทับคำแปลเดิมทั้งหน้า/โปรเจกต์ |
+| 4. ทำงานทีละหน้า/กรอบ | ตรวจจับหน้านี้และตรวจผล/ลำดับก่อนเพิ่ม, OCR กรอบที่เลือกและแก้ก่อนยืนยัน, แปลกรอบที่เลือก, Clean แบบตรวจตัวอย่างก่อนใช้ | ตรวจกรอบทีละหน้าทั้งจากคำสั่งเดี่ยวและคิว; OCR English/Latin; ไม่มี semantic reading-order หรือการเข้าใจผู้พูดจากภาพ |
+| 5. ประมวลผลหลายหน้า | เลือกหน้าเพื่อ Detect, OCR, แปล, หรือ Clean เป็นคิวแยก; Stop/report/retry; ผลกลับหา ID เดิมและไม่ทับงานแก้เอง | ยังไม่มีรันทุกขั้นต่อเนื่อง หรือคำสั่งแปลทับคำแปลเดิมทั้งหน้า/โปรเจกต์ |
 | 6. ตรวจ OCR และบริบท | ตรวจ/แก้/ยืนยัน OCR หนึ่งหรือหลายผล, เก็บ draft ใน session, คำแปลเป็นชุดต่อหน้า, บริบท/ศัพท์สะสมอัตโนมัติ เปิด/ปิดได้, owner notes/glossary, ประวัติแยกตามงาน | แปลใช้ข้อความต้นฉบับที่ยืนยันแล้ว ไม่ส่งรูปเพื่ออ่านเนื้อเรื่อง; draft/คิวที่ยังไม่ยืนยันไม่ถูกบันทึกในโปรเจกต์ |
 | 7. Clean และซ่อมภาพ | ระบาย/ลบ mask ในหน้าต่าง Clean, ช่วยสร้าง mask, preview/compare/accept, Clean หลายกรอบ, patch บันทึก/export/Undo ได้ | ความเร็ว mask พักไว้; แปรง/ยางลบ/Repair บน workspace หลักยังเป็น placeholder; งานภาพลายซับซ้อนยังต้องตรวจคุณภาพ |
 | 8. ค้นหาและจัดชั้น | ค้น/แทนที่ Source/Lettering ทั้งโปรเจกต์, เลือกผลตาม ID, จัดชั้นเดี่ยวและทั้งชุด, แถวชื่อเป็นข้อความจริงและตามลำดับภาพ | ไม่มีการจัดลำดับ source regions ที่รับเข้าแล้วด้วยเครื่องมือ Layers; การจัดชั้นคำแปลไม่เปลี่ยนลำดับอ่านต้นฉบับ |
@@ -41,11 +43,11 @@ Fit และการเตือนล้นทำแล้ว รวมถึ
 
 13 พฤศจิกายน หลัง commit Google `b08fe98c` เจ้าของให้เริ่มขั้นนี้แล้ว: ใช้พจนานุกรม ICU ของ Windows และวัดฟอนต์จริงเพื่อเลือกบรรทัดในจุดร่วม canvas/Fit/export โดยไม่แก้ข้อความที่เก็บหรือบรรทัดที่เจ้าของใส่เอง เพิ่มตรวจ Segoe UI/MN Kha Ki/ตัวหนาเอียง สระวรรณยุกต์ ประวัติ และ PNG/ZIP แล้ว ดู [หลักฐานไทยและขอบเขตทดสอบ](verification/thai-layout.md) ยังรอเจ้าของประเมินหน้าจริง; กรอบเดิมอาจต้อง Fit ใหม่ ไม่รวมการจัดบรรทัดเชิงบรรณาธิการหรือขยายกรอบตามบอลลูนเอง ดู [known issues](KNOWN_ISSUES.md)
 
-### B. การเริ่มงานหลายหน้า: ยังขาด batch detection
+### B. การเริ่มงานหลายหน้า: batch detection ส่งมอบรอทดสอบจริง
 
-การวาดกรอบทุกอันเองไม่ใช่ข้อจำกัดปัจจุบันแล้ว: ตรวจจับกรอบหน้านี้ได้ แต่ยังต้องสั่งและตรวจทีละหน้า คิวหลายหน้ามีเฉพาะ OCR/Translation/Clean (`MainWindow.Batch.cs`)
+กด ▶ เลือก Detect และหน้าเพื่อรันคิว → เปิดหน้าตรวจเดิมพร้อมรายการเลือกหน้า/สถานะ → เลือกกรอบและจัดลำดับ → รับเฉพาะหน้านั้น หน้าต่างปิด–เปิดต่อได้โดยร่างยังอยู่ (`MainWindow.DetectionBatch.cs`) ผลยังไม่เข้าโปรเจกต์จนรับ และ Undo แยกต่อหน้า
 
-หากทำต่อ ควรต่อยอด Detect เดิมเป็น เลือกหน้า → ตรวจจับ → ตรวจรวม/เลือกผลต่อหน้า → รับผลด้วย ID/Undo ที่ชัดเจน ก่อนเพิ่มการเชื่อมขั้นอัตโนมัติ การตรวจกรอบทีละหน้ายังเป็นขอบเขตที่เจ้าของเคยยอมรับให้ใช้ไปก่อนได้ จึงไม่มีเหตุให้ถือว่าเป็นบัค
+Stop เก็บผลที่เสร็จแล้ว; retry เฉพาะหน้าที่ยังไม่เสร็จ/ล้มเหลวที่ข้อมูลยังตรง การแทรก/ย้ายหน้าไม่เปลี่ยนปลายทาง งานเก่าที่ถูกลบ/เปลี่ยนกรอบไม่กลับมาใช้ได้เพราะ Undo ผลที่รับแล้วไม่ถูกนำมาใช้ซ้ำ การตรวจกรอบยังทีละหน้าตามขอบเขตที่ตกลง ดู [verification](verification/batch-detection.md)
 
 ### C. คำสั่ง/UI ที่ยังเป็น placeholder
 
@@ -72,7 +74,7 @@ Save/Save As และการป้องกันไฟล์เดิมเ�
 
 | งาน | ขอบเขตปัจจุบัน |
 |---|---|
-| Detect | หน้าปัจจุบัน, ไม่เกิน 256 candidates, 32 ล้านพิกเซล, สัดส่วนไม่เกิน 3.5:1; ลำดับตั้งต้นบนลงล่าง/ซ้ายไปขวา แก้ก่อนรับผลได้ |
+| Detect | หน้าปัจจุบันหรือคิวเลือกหลายหน้า ตรวจรับทีละหน้า ไม่เกิน 256 candidates ต่อหน้า, 32 ล้านพิกเซล, สัดส่วนไม่เกิน 3.5:1; ลำดับตั้งต้นบนลงล่าง/ซ้ายไปขวา แก้ก่อนรับผลได้ |
 | OCR | English/Latin ในเครื่อง; คิวรับกรอบต้นฉบับว่างที่มีอยู่ สูงสุด 256 กรอบ; ไม่ตรวจจับ/แปลต่อเอง |
 | Translate | Google Gemini API เท่านั้น ผ่าน stateless Interactions/JSON schema; ใช้ accepted source, รักษาคำแปลเดิมในคิวปกติ; หน้าทั่วไปส่งรวม ส่วนหน้าใหญ่แบ่ง chunk แล้วรับทั้งหน้า; controlled tests ไม่ยืนยันสิทธิ์/คุณภาพในบัญชีจริง |
 | บริบท | สรุป/ศัพท์อัปเดตร่วมกับการแปลและนำไปใช้ต่ออัตโนมัติ ไม่มีขั้นอนุมัติบริบท; ปิดการสะสมได้; owner guidance ไม่ถูก AI เขียนทับ; ข้อมูลอิงข้อความ ไม่ใช่ visual speaker inference |
@@ -92,12 +94,12 @@ Save/Save As และการป้องกันไฟล์เดิมเ�
 
 1. **ย้ายการแปลเป็น Google API เพียงช่องทางเดียว**: ตั้งค่า Google key/โมเดล → REST client และ structured output → เชื่อมแปลกรอบ/หน้า/คิวพร้อมบริบท → ทดสอบ quota/blocked/cancel/stale/Undo/save/export → ทดสอบจริงกับ key ของเจ้าของ ดู [ลำดับย้ายและเกณฑ์รับงาน](GOOGLE_API_MIGRATION.md) ไม่เพิ่มขั้นตอนกดรับบริบท และไม่ถือว่ารุ่นใหม่หรือ list models ยืนยันสิทธิ์ใช้ฟรี
 2. **คุณภาพการจัดคำ/บรรทัดภาษาไทย**: ใช้หน้าจริงที่เจ้าของเคยรายงานและหลายขนาดกรอบ/ฟอนต์ ตรวจข้อความครบ อ่านลื่น และ screen/export ตรงกัน งานนี้แก้ผลลัพธ์ที่ต้องใช้ทุกหน้า
-3. **Detect หลายหน้า**: ลดการสั่งซ้ำช่วงเริ่มงาน โดยต่อยอด review เดิม และรักษาลำดับ/ID/การยกเลิก/Undo เมื่อมีรูปมาแทรก
+3. **Detect หลายหน้า**: พัฒนาแล้ว รอเจ้าของทดสอบจริง: คิวเลือกหน้า → review ต่อหน้า → รับ/Undo ต่อหน้า พร้อม Stop/retry/ID เมื่อมีรูปแทรก ดู [หลักฐาน](verification/batch-detection.md)
 4. **เก็บทางเข้า UI ที่ซ้ำหรือยังเป็น placeholder**: เลือกเชื่อม/ยุบ/ตัดตาม workflow จริง โดยเฉพาะ Review และคำสั่งที่มีหน้าต่างใช้งานแล้ว ไม่สร้าง Settings หรือ Repair ขนาดใหญ่โดยไม่มีความต้องการชัดเจน
 5. **ค่อยพิจารณา flow ต่อเนื่องและ retranslate ตามขอบเขตที่เลือก**: เมื่อแต่ละขั้นนิ่งแล้ว กำหนดให้ชัดว่าอะไรหยุดให้ตรวจ อะไรทับได้ และ Undo อย่างไร ไม่ถือว่าต้องเพิ่ม confirmation ทุกขั้น
 6. **Autosave/recovery และ packaging**: ยกระดับเมื่อเจ้าของต้องการความสามารถเหล่านี้; งาน release มี gate ของตัวเอง ไม่ใช่เงื่อนไขต้องทำก่อนพัฒนาฟีเจอร์ส่วนตัว
 
-ลำดับนี้แทนลำดับวันที่ 10 พฤศจิกายน: Google API พร้อม thinking selector commit แล้วเป็น `b08fe98c`; เจ้าของให้เดินหน้าข้อ 2 จึงพัฒนาการจัดคำไทยต่อโดยไม่ตีความคำสั่ง commit เป็นหลักฐาน live Google acceptance ข้อ 2 ส่งมอบ dictionary wrapping รอทดสอบจริง ส่วนข้อ 3 เป็นงานถัดไปหลังรับงานไทย ไม่เริ่มทั้งรายการโดยอัตโนมัติ Clean performance ยังคงพักไว้
+ลำดับนี้แทนลำดับวันที่ 10 พฤศจิกายน: Google API พร้อม thinking selector commit แล้วเป็น `b08fe98c`; เจ้าของให้เดินหน้าข้อ 2 จึงพัฒนาการจัดคำไทยต่อโดยไม่ตีความคำสั่ง commit เป็นหลักฐาน live Google acceptance ข้อ 2 ส่งมอบ dictionary wrapping รอทดสอบจริง ส่วนข้อ 3 เจ้าของให้เริ่มแล้ว ส่งมอบคิว Detect รอทดสอบจริง ขั้นถัดไปคือข้อ 4 หลังรับงานนี้ ไม่เริ่มทั้งรายการโดยอัตโนมัติ Clean performance ยังคงพักไว้
 
 ## หลักฐานและงานตรวจที่เหลือ
 
@@ -116,7 +118,7 @@ Save/Save As และการป้องกันไฟล์เดิมเ�
 | Workspace และ manual editing | [UI pass](verification/ui-workspace-polish.md), [source regions](verification/source-regions.md), [font controls](verification/font-controls.md), [outline](verification/text-outline.md) |
 | เลือก/แก้ทั้งชุด | [selection/typography](verification/multi-typography.md), [movement](verification/lettering-movement.md), [Fit](verification/group-fit.md), [delete](verification/group-deletion.md), [layers](verification/group-layers.md) |
 | หน้า/ไฟล์ | [page management/drop](verification/page-management.md), [projects/export](verification/projects-and-export.md), [format](PROJECT_FORMAT.md) |
-| Detect/OCR | [detection](verification/detection.md), [selected OCR](verification/selected-ocr.md), [batch OCR](verification/batch-ocr.md) |
+| Detect/OCR | [detection](verification/detection.md), [batch detection](verification/batch-detection.md), [selected OCR](verification/selected-ocr.md), [batch OCR](verification/batch-ocr.md) |
 | Translation/Story | [current page translation](PAGE_TRANSLATION.md), [carryover/live evidence](verification/story-carryover-fix.md) |
 | Clean | [manual](verification/manual-clean.md), [mask assistance](verification/clean-mask-assist.md), [batch](verification/batch-clean.md) |
 | Search/Layers | [search](verification/text-search.md), [layers](LETTERING_LAYERS.md), [group layers](verification/group-layers.md) |

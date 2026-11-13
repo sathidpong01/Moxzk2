@@ -20,3 +20,11 @@ Installed for this branch only. Other projects and user-wide skills are unchange
 - Installed: `csharp-expert`, `analyzing-dotnet-performance`, including their bundled references.
 
 Both sources were installed using the Codex skill-installer helper with explicit revisions and a branch-local destination. Refresh deliberately and keep referenced documents together. Skills become discoverable on the next turn in a chat whose workspace is this worktree.
+
+## Graphify
+
+- Source: https://github.com/Graphify-Labs/graphify
+- Installed from the existing isolated `graphifyy` 0.9.58 distribution using `graphify install --project --platform agents`; the skill and eight reference files are kept together under `skills/graphify`.
+- Package license: Apache-2.0 with bundled MIT notices; upstream license texts are retained in `licenses/graphify/`.
+- Code graphs are built locally with `graphify extract . --code-only --max-workers 2`; no model backend or API key is needed. Query with `graphify query "<question>"`. Generated graphs are ignored by Git and can be rebuilt on another machine after `uv tool install graphifyy==0.9.58`.
+- This version skips Avalonia `.axaml` files. Read these and user-flow documentation directly; graph relationships supplement source inspection and tests.

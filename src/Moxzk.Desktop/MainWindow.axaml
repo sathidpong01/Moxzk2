@@ -599,10 +599,15 @@
       <Border Name="DetectionPanel" Classes="panel" Padding="20" Width="960" MaxHeight="590" HorizontalAlignment="Center" VerticalAlignment="Center">
         <Grid RowDefinitions="Auto,Auto,*,Auto,Auto,Auto">
           <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Text="ตรวจจับกรอบต้นฉบับ · หน้านี้" FontSize="19" />
+            <TextBlock Text="ตรวจจับกรอบต้นฉบับ" FontSize="19" />
             <Button Grid.Column="1" Name="DetectionInstallButton" Content="ติดตั้งโมเดลจากไฟล์" Click="DetectionInstallClicked" />
           </Grid>
-          <TextBlock Grid.Row="1" Name="DetectionPageLabel" Classes="meta" TextWrapping="Wrap" Margin="0,8" />
+          <StackPanel Grid.Row="1" Margin="0,8" Spacing="6">
+            <ComboBox Name="DetectionBatchPages" IsVisible="False" HorizontalAlignment="Stretch" SelectionChanged="DetectionBatchPageChanged" AutomationProperties.Name="หน้าที่ตรวจจับและสถานะ / Detection pages and status">
+              <ComboBox.ItemTemplate><DataTemplate x:DataType="local:BatchPageEntry"><TextBlock Text="{CompiledBinding Label}" TextTrimming="CharacterEllipsis" /></DataTemplate></ComboBox.ItemTemplate>
+            </ComboBox>
+            <TextBlock Name="DetectionPageLabel" Classes="meta" TextWrapping="Wrap" />
+          </StackPanel>
           <Grid Grid.Row="2" ColumnDefinitions="*,12,270" MinHeight="180" MaxHeight="340">
             <ui:DetectionPreview Name="DetectionImage" Focusable="True" ClipToBounds="True" AutomationProperties.Name="ภาพต้นฉบับและกรอบที่ตรวจพบ / Detection preview · +/- zoom, arrows pan, Ctrl+0 fit" ToolTip.Tip="ล้อเมาส์หรือ +/- ซูม · คลิกขวาลากหรือลูกศรเลื่อนภาพ · Ctrl+0 พอดีหน้า" />
             <Grid Grid.Column="2" RowDefinitions="Auto,*">
@@ -620,6 +625,7 @@
           <TextBlock Grid.Row="3" Name="DetectionCount" Classes="meta" TextWrapping="Wrap" Margin="0,8,0,0" />
           <TextBlock Grid.Row="4" Name="DetectionStatus" Classes="meta" TextWrapping="Wrap" Margin="0,8" />
           <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+            <Button Name="DetectionBatchRetryButton" IsVisible="False" Classes="icon" Click="RetryDetectionBatchClicked" ToolTip.Tip="ตรวจจับหน้าที่ยังไม่เสร็จ / Retry unfinished detection" AutomationProperties.Name="ตรวจจับหน้าที่ยังไม่เสร็จ / Retry unfinished detection"><ui:EditorIcon Data="{StaticResource IconRedo}" /></Button>
             <Button Name="DetectionCancelButton" Content="ยกเลิก" Click="DetectionCancelClicked" />
             <Button Name="DetectionStartButton" Content="ตรวจจับหน้านี้" Classes="primary" Click="DetectionStartClicked" />
             <Button Name="DetectionApplyButton" Content="เพิ่มกรอบที่เลือก" Classes="primary" Click="DetectionApplyClicked" />
@@ -637,6 +643,7 @@
               <ComboBoxItem Content="แปลเป็นชุดต่อหน้า · เก็บคำแปลเดิม · Google Gemini API" />
               <ComboBoxItem Content="อ่าน OCR กรอบที่ต้นฉบับว่าง · English/Latin · ในเครื่อง" />
               <ComboBoxItem Content="เตรียม mask และ Clean หลายกรอบ · ตรวจผลก่อนใช้ · ในเครื่อง" />
+              <ComboBoxItem Content="ตรวจจับกรอบหลายหน้า · ตรวจผลทีละหน้า · ในเครื่อง" />
             </ComboBox>
             <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" Margin="0,0,0,8">
               <Button Name="BatchCurrentPageButton" Content="หน้านี้" Click="SelectCurrentBatchPageClicked" />

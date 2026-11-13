@@ -10,7 +10,7 @@ This is a fresh application. It saves editable `.moxzk` projects containing page
 
 The first working editor flow imports PNG/JPEG/WebP/BMP pages, shows thumbnails, switches pages, zooms at the pointer and pans with Space+drag. Place text, edit source/page text, move or resize its frame, and change font, size, black/white color, alignment, bold and line spacing. Canvas, inspector and floating toolbar share document history with Undo/Redo. Text and viewport survive page switches.
 
-Editing, reviewed current-page detection, selected-region/chosen-page OCR and reviewed single/multi-region Clean run locally in C# with document data independent of Avalonia controls. Selected source text and explicitly chosen pages' untranslated frames can be translated through direct Google Gemini API requests from C#; there is no Python bridge or localhost server. Batch detection and automatic processing chains remain unavailable.
+Editing, reviewed current/chosen-page detection, selected-region/chosen-page OCR and reviewed single/multi-region Clean run locally in C# with document data independent of Avalonia controls. Selected source text and explicitly chosen pages' untranslated frames can be translated through direct Google Gemini API requests from C#; there is no Python bridge or localhost server. Detection queues retain per-page review; automatic processing chains remain unavailable.
 
 Source regions have their own image coordinates, separate from lettering. Draw a crop without adding placeholder text, read/review its English/Latin source or enter it manually, then translate to create linked lettering. Moving or resizing either frame leaves the other intact.
 
@@ -18,9 +18,19 @@ Source regions have their own image coordinates, separate from lettering. Draw a
 
 Project save/reopen and source-resolution PNG/ordered ZIP export are implemented. The document header shows unsaved changes; New, Open and Close offer Save / Discard / Cancel. A failed write keeps the existing file and unsaved work. Image import accepts files up to 64 MB and decoded pages up to 32 million pixels.
 
-**ภาษาไทย:** นำเข้าภาพ อ่าน OCR English/Latin จากกรอบที่เลือก ตรวจแก้และยืนยันต้นฉบับ สั่งแปลผ่าน Google Gemini API ระบาย mask เพื่อ Clean แบบดูตัวอย่างก่อนใช้ผล แก้ข้อความ บันทึก/เปิด `.moxzk` และส่งออก PNG/ZIP ได้แล้ว มีคิวเลือกหลายหน้าเพื่อแปลกรอบที่มีต้นฉบับแต่ยังไม่มีคำแปล พร้อมหยุด รายงาน และลองงานที่เหลือ เจ้าของรายงานว่าแปลสองหน้าจริง เปลี่ยนหน้าระหว่างแปล และ export ได้แล้ว กรอบคำแปลที่สร้างใหม่จะย่ออักษรให้พอดีพื้นที่เดิม มีปุ่มย่ออักษรสำหรับงานเดิม และตรวจข้อความล้นก่อนส่งออก ตรวจจับกรอบหน้านี้ได้โดยตรวจผลก่อนเพิ่ม แต่ยังไม่มีการสั่ง OCR/แปล/Clean ต่อเนื่องอัตโนมัติ
+**ภาษาไทย:** นำเข้าภาพ อ่าน OCR English/Latin จากกรอบที่เลือก ตรวจแก้และยืนยันต้นฉบับ สั่งแปลผ่าน Google Gemini API ระบาย mask เพื่อ Clean แบบดูตัวอย่างก่อนใช้ผล แก้ข้อความ บันทึก/เปิด `.moxzk` และส่งออก PNG/ZIP ได้แล้ว มีคิวเลือกหลายหน้าเพื่อแปลกรอบที่มีต้นฉบับแต่ยังไม่มีคำแปล พร้อมหยุด รายงาน และลองงานที่เหลือ เจ้าของรายงานว่าแปลสองหน้าจริง เปลี่ยนหน้าระหว่างแปล และ export ได้แล้ว กรอบคำแปลที่สร้างใหม่จะย่ออักษรให้พอดีพื้นที่เดิม มีปุ่มย่ออักษรสำหรับงานเดิม และตรวจข้อความล้นก่อนส่งออก ตรวจจับกรอบหน้านี้หรือเลือกหลายหน้าเป็นคิวได้โดยตรวจผลทีละหน้าก่อนเพิ่ม แต่ยังไม่มีการสั่ง OCR/แปล/Clean ต่อเนื่องอัตโนมัติ
 
 เพิ่มคิว OCR หลายกรอบแล้ว: กด ▶ เลือก **อ่าน OCR กรอบที่ต้นฉบับว่าง** เลือกหน้า แล้วเริ่มอ่านในเครื่อง ตรวจแก้ผลและยืนยันทีละกรอบหรือใช้ผลที่พร้อมทั้งหมดได้ ปิดหน้าตรวจแล้วเปิดรายงานกลับมาต่อได้โดยฉบับแก้ยังอยู่ อ่านได้สูงสุด 256 กรอบต่อคิว รองรับ English/Latin ใช้กรอบที่ลากเองหรือยืนยันจากการตรวจจับหน้านี้ได้ การแปลยังเป็นคำสั่งแยกหลังยืนยัน OCR
+
+## Detect source regions across selected pages
+
+1. Click ▶, choose **ตรวจจับกรอบหลายหน้า**, select current/all/individual pages, then start. First use explicitly offers the same pinned 11 MB local model download as single-page detection. To install a local model instead, use the existing single-page Detect dialog first.
+2. Detection runs sequentially in captured page order. Navigation, insertion/reordering and Stop remain available. Newly inserted pages do not join that run. Completed drafts survive Stop; the report/retry icons reopen review or retry compatible unfinished/failed pages.
+3. In review, choose a page from the status selector, include/exclude candidates and arrange reading order using the existing controls. **เพิ่มกรอบที่เลือก** accepts only that page as one Undo step. Choose another page to continue. There is no mandatory accept-all or automatic OCR/translation/Clean.
+4. **กลับไปแก้งาน** or Escape retains drafts, inclusion and order. A new detection queue replaces the previous queue as stated before Start; New/Open/Close clears session drafts. Only accepted regions enter `.moxzk`; gold/blue preview frames never enter PNG/ZIP.
+5. Captured page IDs keep results attached when pages move or share filenames. Removing a page or changing its region geometry invalidates unfinished results even across Undo. Source/lettering corrections remain intact. Applied results cannot be accepted twice; Undo does not requeue them. Empty and failed pages remain inspectable without blocking other pages.
+
+**หลายหน้า:** ▶ → ตรวจจับกรอบหลายหน้า → เลือกหน้า → เริ่ม → เลือกหน้าที่จะตรวจจากรายการสถานะ → จัดลำดับ/เลือกกรอบ → เพิ่มกรอบที่เลือก แล้วเลือกหน้าถัดไป ปิดหน้าตรวจแล้วเปิดรายงานกลับมาต่อได้ Undo ย้อนการรับกรอบทีละหน้า ดู [หลักฐานและขอบเขต](docs/verification/batch-detection.md)
 
 ## Detect source regions on the current page
 
@@ -227,6 +237,7 @@ See [source-region verification](docs/verification/source-regions.md) for this c
 
 ## Working references
 
+- [Local Graphify workflow and verification](docs/verification/graphify.md)
 - [Current UI and interaction baseline](docs/UI_BASELINE.md)
 - [New application flows and implementation order](docs/APP_FLOW.md)
 - [Domain terms](CONTEXT.md)

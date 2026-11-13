@@ -17,6 +17,8 @@ Read `docs/APP_FLOW.md` before designing behavior and `docs/UI_BASELINE.md` befo
 
 Branch-local skills live in `.agents/skills`; their shared documents live in `.agents/references`. Use the focused skill matching the task, particularly design systems, styling, rendering, input, threading and diagnostics. `.agents/SOURCES.md` records provenance and version caveats.
 
+Use the local `graphify` skill for every codebase task. Before tracing or changing code, query `graphify-out/graph.json` with `graphify query "<focused question>"`, then verify the relevant source. If the graph is missing or code has changed, rebuild from this root with `graphify extract . --code-only --max-workers 2`; refresh it after code changes before completion. Generated output stays local and ignored by Git. Graphify 0.9.58 skips `.axaml`: read AXAML directly for controls, layout, bindings and event wiring, and inspect documentation directly when needed. A failed or incomplete graph query requires source inspection; it never proves a caller is absent.
+
 ## Validation and release
 
 Build the solution and run the smoke executable using the commands in `README.md`. For behavior changes, add focused checks at the affected boundary. Check the current screenshot and English/Thai text when changing layout.

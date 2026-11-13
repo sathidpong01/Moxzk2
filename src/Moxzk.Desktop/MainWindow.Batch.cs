@@ -30,9 +30,10 @@ public sealed partial class MainWindow
     private CancellationTokenSource? _batchCancellation;
     private Control? _batchPreviousFocus;
     private bool _batchReportMode;
-    private enum BatchOperation { Translation, Ocr, Clean }
+    private enum BatchOperation { Translation, Ocr, Clean, Detection }
     private BatchOperation _latestBatchOperation;
     private bool OcrBatchSelected => BatchOperationInput.SelectedIndex == 1;
+    private bool DetectionBatchSelected => BatchOperationInput.SelectedIndex == 3;
 
     private bool BatchAvailable => !_closed && !_fileOperation && !_importing && !_settingsSaving &&
         _detectionTarget is null && _cleanTarget is null && _reviewOcrTarget is null && !CleanPrompt.IsVisible && !OcrPrompt.IsVisible && !ClosePrompt.IsVisible && !TranslationPrompt.IsVisible;
@@ -55,9 +56,14 @@ public sealed partial class MainWindow
             ReportButton.IsEnabled = BatchAvailable && !IsProcessing && _cleanBatch is { Count: > 0 } && _cleanBatch[0].Target.DocumentId == Document.DocumentId;
             RetryButton.IsEnabled = ReportButton.IsEnabled && !_cleanBatchFinished && _cleanBatch!.Any(i => i.State is CleanBatchState.Waiting or CleanBatchState.Failed);
         }
-        var reportLabel = _latestBatchOperation switch { BatchOperation.Ocr => "ผล OCR หลายกรอบ / Review OCR suggestions", BatchOperation.Clean => "ตรวจ mask และตัวอย่าง Clean หลายกรอบ / Review Clean queue", _ => "ผลการแปลหลายกรอบ / Translation queue report" };
+        if (_latestBatchOperation == BatchOperation.Detection)
+        {
+            ReportButton.IsEnabled = BatchAvailable && !IsProcessing && _detectionBatch is { Count: > 0 } && _detectionBatch[0].Target.DocumentId == Document.DocumentId;
+            RetryButton.IsEnabled = ReportButton.IsEnabled && _detectionBatch!.Any(i => i.State is DetectionBatchState.Waiting or DetectionBatchState.Failed);
+        }
+        var reportLabel = _latestBatchOperation switch { BatchOperation.Detection => "ตรวจผลกรอบหลายหน้า / Review detected pages", BatchOperation.Ocr => "ผล OCR หลายกรอบ / Review OCR suggestions", BatchOperation.Clean => "ตรวจ mask และตัวอย่าง Clean หลายกรอบ / Review Clean queue", _ => "ผลการแปลหลายกรอบ / Translation queue report" };
         ToolTip.SetTip(ReportButton, reportLabel); Avalonia.Automation.AutomationProperties.SetName(ReportButton, reportLabel);
-        var retryLabel = _latestBatchOperation switch { BatchOperation.Ocr => "อ่านกรอบ OCR ที่ยังไม่สำเร็จหรือยังไม่ทำ / Retry unfinished OCR", BatchOperation.Clean => "เตรียมกรอบ Clean ที่ยังไม่เสร็จ / Retry Clean preparation", _ => "ลองงานแปลที่ยังไม่เสร็จ / Retry unfinished translations" };
+        var retryLabel = _latestBatchOperation switch { BatchOperation.Detection => "ตรวจจับหน้าที่ยังไม่เสร็จ / Retry unfinished detection", BatchOperation.Ocr => "อ่านกรอบ OCR ที่ยังไม่สำเร็จหรือยังไม่ทำ / Retry unfinished OCR", BatchOperation.Clean => "เตรียมกรอบ Clean ที่ยังไม่เสร็จ / Retry Clean preparation", _ => "ลองงานแปลที่ยังไม่เสร็จ / Retry unfinished translations" };
         ToolTip.SetTip(RetryButton, retryLabel); Avalonia.Automation.AutomationProperties.SetName(RetryButton, retryLabel);
         BatchRetryButton.IsEnabled = RetryButton.IsEnabled;
         BatchStopButton.IsVisible = _batchCancellation is not null;
@@ -70,7 +76,7 @@ public sealed partial class MainWindow
         else if (!_batchReportMode)
         {
             var selected = BatchPageList.SelectedItems!.OfType<BatchPageEntry>().Select(p => p.Id).ToHashSet();
-            var count = CleanBatchSelected ? Document.Pages.Where(p => selected.Contains(p.Id)).Sum(p => p.Regions.Length) : OcrBatchSelected ? Document.CaptureUnreadTargets(selected).Length : Document.CaptureUntranslatedTargets(selected).Length;
+            var count = DetectionBatchSelected ? selected.Count : CleanBatchSelected ? Document.Pages.Where(p => selected.Contains(p.Id)).Sum(p => p.Regions.Length) : OcrBatchSelected ? Document.CaptureUnreadTargets(selected).Length : Document.CaptureUntranslatedTargets(selected).Length;
             BatchSummary.Text = OcrBatchSelected ? $"เลือก {selected.Count} หน้า · ต้นฉบับว่าง {count} กรอบ · อ่านสูงสุด {MaximumOcrBatch} กรอบแรกต่อคิว\nOCR English/Latin ในเครื่อง · ตรวจผลก่อนใช้ · ไม่ส่งภาพหรือสั่งแปลอัตโนมัติ"
                 : $"เลือก {selected.Count} หน้า · มี {count} กรอบที่มีต้นฉบับและยังไม่มีคำแปล\nโมเดล: {(_translationPreferences.Model.Length == 0 ? "ยังไม่ได้ตั้งค่า" : _translationPreferences.Model)} · ภาษา: {LanguageChoices.First(l => l.Code == _translationPreferences.Language).Label}";
             BatchStartButton.Content = OcrBatchSelected ? "เริ่ม OCR" : "เริ่มแปล";
@@ -84,6 +90,12 @@ public sealed partial class MainWindow
                 BatchSummary.Text = $"เลือก {selected.Count} หน้า · {count} กรอบ · เตรียมสูงสุด {MaximumCleanBatch} กรอบแรก\nพื้นที่ร่างสูงสุด 64 MiB · ตรวจ mask ก่อนสั่งสร้างตัวอย่าง · ยังไม่เปลี่ยนภาพ";
                 BatchDescription.Text = "เตรียม mask จากกรอบเดิม · ตรวจแก้และเลือกกรอบ → สร้างตัวอย่างทั้งคิว → ยืนยันผลพร้อมกัน · เริ่มใหม่แทนที่ร่าง Clean คิวเดิม";
                 BatchStartButton.Content = "เตรียม mask หลายกรอบ";
+            }
+            if (DetectionBatchSelected)
+            {
+                BatchSummary.Text = $"เลือก {selected.Count} หน้า · ตรวจจับในเครื่อง · สูงสุด 256 กรอบใหม่ต่อหน้า\nตรวจผลและลำดับทีละหน้า · ยังไม่ OCR แปล หรือ Clean";
+                BatchDescription.Text = "ตรวจจับจากภาพต้นฉบับ · ไม่เพิ่มกรอบซ้ำงานเดิม · เริ่มใหม่แทนที่ผลตรวจจับที่ยังไม่รับจากคิวเดิม";
+                BatchStartButton.Content = File.Exists(Detection.LocalDetection.ModelPath) ? "เริ่มตรวจจับ" : "ดาวน์โหลดโมเดล 11 MB และตรวจจับ";
             }
             BatchStartButton.IsEnabled = count > 0 && BatchAvailable && !IsProcessing;
         }
@@ -129,7 +141,7 @@ public sealed partial class MainWindow
     }
     private void BatchSelectionChanged(object? sender, SelectionChangedEventArgs e) => RefreshBatchState();
     private void PopulateBatchPages() => BatchPageList.ItemsSource = Document.Pages.Select((page, index) => new BatchPageEntry(page.Id,
-        $"{index + 1}. {page.Name} · {(CleanBatchSelected ? page.Regions.Length : OcrBatchSelected ? Document.CaptureUnreadTargets(new HashSet<Guid> { page.Id }).Length : Document.CaptureUntranslatedTargets(new HashSet<Guid> { page.Id }).Length)} กรอบ")).ToArray();
+        $"{index + 1}. {page.Name} · {((DetectionBatchSelected || CleanBatchSelected) ? page.Regions.Length : OcrBatchSelected ? Document.CaptureUnreadTargets(new HashSet<Guid> { page.Id }).Length : Document.CaptureUntranslatedTargets(new HashSet<Guid> { page.Id }).Length)} กรอบ")).ToArray();
     private void BatchOperationChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (BatchPageList is null || !BatchPrompt.IsVisible || _batchReportMode) return;
@@ -147,6 +159,7 @@ public sealed partial class MainWindow
     private void ShowBatchReportClicked(object? sender, RoutedEventArgs e)
     {
         if (!ReportButton.IsEnabled || BatchPrompt.IsVisible) return;
+        if (_latestBatchOperation == BatchOperation.Detection) { _pendingDetectionBatchReview = true; RefreshDetectionState(); return; }
         if (_latestBatchOperation == BatchOperation.Ocr) { _pendingOcrBatchReview = true; RefreshOcrBatchState(); return; }
         if (_latestBatchOperation == BatchOperation.Clean) { _pendingCleanBatchReview = true; RefreshCleanBatchState(); return; }
         _batchReportMode = true; ShowBatchPrompt();
@@ -156,7 +169,8 @@ public sealed partial class MainWindow
         if (!BatchStartButton.IsEnabled) return;
         var ids = BatchPageList.SelectedItems!.OfType<BatchPageEntry>().Select(p => p.Id).ToHashSet();
         CloseBatchClicked(null, e);
-        if (CleanBatchSelected) await PrepareCleanPagesAsync(ids);
+        if (DetectionBatchSelected) await DetectPagesAsync(ids);
+        else if (CleanBatchSelected) await PrepareCleanPagesAsync(ids);
         else if (OcrBatchSelected) await ReadPagesAsync(ids);
         else await TranslatePagesAsync(ids);
     }
@@ -164,7 +178,8 @@ public sealed partial class MainWindow
     {
         if (!RetryButton.IsEnabled) return;
         if (BatchPrompt.IsVisible) CloseBatchClicked(null, e);
-        if (_latestBatchOperation == BatchOperation.Clean) await RunCleanBatchAsync(false);
+        if (_latestBatchOperation == BatchOperation.Detection) await RunDetectionBatchAsync();
+        else if (_latestBatchOperation == BatchOperation.Clean) await RunCleanBatchAsync(false);
         else if (_latestBatchOperation == BatchOperation.Ocr) await RunOcrBatchAsync();
         else await RetryBatchAsync();
     }

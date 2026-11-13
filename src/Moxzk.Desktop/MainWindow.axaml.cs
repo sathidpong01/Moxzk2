@@ -51,7 +51,7 @@ public sealed partial class MainWindow : Window
         Canvas.EditGestureEnded += RefreshFitState;
         DetectionImage.CandidateClicked += index =>
         {
-            if (_detectionChoices is not { } choices || index < 0 || index >= choices.Count) return;
+            if (!DetectionResults.IsEnabled || _detectionChoices is not { } choices || index < 0 || index >= choices.Count) return;
             choices[index].Included = !choices[index].Included;
             RefreshDetectionChoices(); DetectionResults.SelectedIndex = index;
         };

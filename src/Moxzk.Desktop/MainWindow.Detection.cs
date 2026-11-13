@@ -26,10 +26,11 @@ public sealed partial class MainWindow
     private bool DetectionAvailable => BatchAvailable && !IsProcessing && !BatchPrompt.IsVisible && _detectionTarget is null && Document.SelectedPage is not null;
     private void RefreshDetectionState()
     {
+        RefreshDetectionBatchState();
         DetectButton.IsEnabled = DetectionAvailable;
         if (_detectionTarget is not { } target) return;
         if (target.DocumentId != Document.DocumentId) { CancelDetection(); return; }
-        if (!Document.IsCurrentDetectionTarget(target)) { _detectionInvalidated = true; _detectionCancellation?.Cancel(); }
+        if ((!_reviewingDetectionBatch || CurrentDetectionBatchItem?.State == DetectionBatchState.Review) && !Document.IsCurrentDetectionTarget(target)) { _detectionInvalidated = true; _detectionCancellation?.Cancel(); }
         if (_pendingDetectionReview && !IsProcessing && !_fileOperation && !_importing && !ClosePrompt.IsVisible && !TranslationPrompt.IsVisible &&
             !BatchPrompt.IsVisible && !OcrPrompt.IsVisible && !CleanPrompt.IsVisible && !Canvas.IsEditingSelection && !_closed)
         {
@@ -37,14 +38,15 @@ public sealed partial class MainWindow
             if (_detectionInvalidated) { CancelDetection(); TranslationStatus.Text = "ไม่ได้ใช้ผลตรวจจับ · หน้าหรือกรอบเปลี่ยนไปแล้ว งานเดิมยังอยู่"; return; }
             ShowDetection();
         }
-        DetectionApplyButton.IsEnabled = _detectionCancellation is null && !_detectionInvalidated && _detectionChoices?.Any(c => c.Included) == true;
-        DetectionStartButton.IsVisible = _detectionChoices is null;
+        DetectionApplyButton.IsEnabled = (!_reviewingDetectionBatch || CurrentDetectionBatchItem?.State == DetectionBatchState.Review) && _detectionCancellation is null && !_detectionInvalidated && _detectionChoices?.Any(c => c.Included) == true;
+        DetectionStartButton.IsVisible = !_reviewingDetectionBatch && _detectionChoices is null;
         DetectionStartButton.IsEnabled = _detectionCancellation is null && !_detectionInvalidated;
         DetectionStartButton.Content = File.Exists(LocalDetection.ModelPath) ? "ตรวจจับหน้านี้" : "ดาวน์โหลดโมเดล 11 MB และตรวจจับ";
-        DetectionInstallButton.IsEnabled = _detectionCancellation is null && !_detectionInvalidated;
-        DetectionAllButton.IsEnabled = DetectionNoneButton.IsEnabled = _detectionChoices is { Count: > 0 };
-        DetectionUpButton.IsEnabled = DetectionResults.SelectedIndex > 0;
-        DetectionDownButton.IsEnabled = _detectionChoices is { } choices && DetectionResults.SelectedIndex >= 0 && DetectionResults.SelectedIndex < choices.Count - 1;
+        DetectionInstallButton.IsEnabled = !_reviewingDetectionBatch && _detectionCancellation is null && !_detectionInvalidated;
+        DetectionResults.IsEnabled = !_reviewingDetectionBatch || CurrentDetectionBatchItem?.State == DetectionBatchState.Review;
+        DetectionAllButton.IsEnabled = DetectionNoneButton.IsEnabled = DetectionResults.IsEnabled && _detectionChoices is { Count: > 0 };
+        DetectionUpButton.IsEnabled = DetectionResults.IsEnabled && DetectionResults.SelectedIndex > 0;
+        DetectionDownButton.IsEnabled = DetectionResults.IsEnabled && _detectionChoices is { } choices && DetectionResults.SelectedIndex >= 0 && DetectionResults.SelectedIndex < choices.Count - 1;
         if (_detectionInvalidated) DetectionStatus.Text = "หน้าหรือกรอบเปลี่ยนไปแล้ว · ยกเลิกแล้วตรวจจับใหม่ งานเดิมยังอยู่";
     }
 
@@ -52,6 +54,8 @@ public sealed partial class MainWindow
     {
         if (!DetectionAvailable) return;
         CommitPendingEdits();
+        DetectionBatchPages.IsVisible = DetectionBatchRetryButton.IsVisible = false;
+        DetectionCancelButton.Content = "ยกเลิก";
         _detectionTarget = new(Document.DocumentId, Document.SelectedPage!);
         _detectionInvalidated = false; _detectionChoices = null;
         _detectionPreviousFocus = FocusManager?.GetFocusedElement() as Control;
@@ -162,13 +166,24 @@ public sealed partial class MainWindow
     {
         if (!DetectionApplyButton.IsEnabled || _detectionTarget is not { } target || _detectionChoices is not { } choices) return;
         var regions = choices.Where(c => c.Included).Select(c => new SourceRegion(Guid.NewGuid(), c.Box.X, c.Box.Y, c.Box.Width, c.Box.Height)).ToImmutableArray();
-        if (!Document.TryAddDetectedRegions(target, regions)) { _detectionInvalidated = true; RefreshDetectionState(); return; }
+        var batchItem = CurrentDetectionBatchItem;
+        if (batchItem is not null) batchItem.State = DetectionBatchState.Applied;
+        if (!Document.TryAddDetectedRegions(target, regions)) { if (batchItem is not null) batchItem.State = DetectionBatchState.Skipped; _detectionInvalidated = true; RefreshDetectionState(); return; }
+        if (batchItem is not null)
+        {
+            ShowDetectionBatchItem(); RefreshDetectionBatchRows();
+            TranslationStatus.Text = $"เพิ่ม {regions.Length} กรอบใน {target.Page.Name} แล้ว · Undo ครั้งละหน้า · เลือกหน้าถัดไปเพื่อตรวจต่อ";
+            return;
+        }
         CancelDetection(); TranslationStatus.Text = $"เพิ่มกรอบต้นฉบับ {regions.Length} กรอบแล้ว · Ctrl+Z เพื่อเลิกทำ · เลือก OCR หลายกรอบเพื่อตรวจข้อความต่อได้";
     }
-    private void DetectionCancelClicked(object? sender, RoutedEventArgs e) { CancelDetection(); TranslationStatus.Text = "ยกเลิกผลตรวจจับ · งานเดิมยังอยู่"; }
+    private void DetectionCancelClicked(object? sender, RoutedEventArgs e)
+    { var batch = _reviewingDetectionBatch; CancelDetection(); TranslationStatus.Text = batch ? "เก็บผลตรวจจับไว้แล้ว · เปิดรายงานกลับมาตรวจต่อได้" : "ยกเลิกผลตรวจจับ · งานเดิมยังอยู่"; }
     private void CancelDetection()
     {
+        _detectionBatchCancellation?.Cancel();
         _detectionCancellation?.Cancel();
+        _reviewingDetectionBatch = false;
         var visible = DetectionPrompt.IsVisible;
         _detectionTarget = null; _detectionChoices = null; _pendingDetectionReview = false;
         DetectionPrompt.IsVisible = false; DetectionImage.Dispose(); DetectionResults.ItemsSource = null;

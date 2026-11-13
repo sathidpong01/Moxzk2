@@ -77,6 +77,7 @@ public sealed partial class MainWindow
         CancelOcr();
         CancelClean();
         CancelDetection();
+        _detectionBatch = null; _pendingDetectionBatchReview = false;
         _batchRun = null;
         _ocrBatch = null; _pendingOcrBatchReview = false;
         TranslationStatus.Text = "";

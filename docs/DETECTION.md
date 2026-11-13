@@ -1,6 +1,6 @@
 # Reviewed source-region detection
 
-Next bounded checkpoint after reviewed batch OCR, chosen from the original manual-page flow: detect existing text on the current page → inspect numbered candidates → exclude false positives and arrange reading order → explicitly add selected source regions → run OCR separately. This removes repeated manual crop drawing without introducing an automatic processing chain. Batch Clean still needs its own mask/review design.
+The original single-page checkpoint after reviewed batch OCR follows the manual-page flow: detect existing text on the current page → inspect numbered candidates → exclude false positives and arrange reading order → explicitly add selected source regions → run OCR separately. This removes repeated manual crop drawing without introducing an automatic processing chain. Reviewed batch Clean is now available separately.
 
 Use the Python reference's actual `detector-v4-s_int8.onnx`, not its RT-DETR-v2 class name, through the installed ONNX Runtime and SkiaSharp. Pin publisher revision, SHA-256 and size; offer explicit first-use download or verified local installation. Original page bytes stay local. The publisher's Apache-2.0 model card defines labels 0 balloon, 1 balloon text and 2 free text; create source crops from text labels only. Do not use balloon rectangles as OCR crops or Clean masks.
 
@@ -10,4 +10,12 @@ No project mutation before acceptance. Add selected regions as one Undo step to 
 
 Verify real inference on the owner's page, filtering/model validation, candidate selection/order, empty/duplicate results, cancellation/staleness, navigation/page changes, history, save/reopen/export, compact review bounds and English/Thai labels. Record automated and native acceptance separately. No new dependency, project-format change, automatic OCR/translation/Clean or detector-quality benchmark belongs to this checkpoint.
 
-Implemented and assistant-verified: the pinned model found seven text proposals on the supplied owner WebP, accepted crops entered the existing real batch-OCR flow, and the complete smoke suite passed. The owner subsequently reported testing all delivered functionality successfully in the actual app and chose to keep detection on one page at a time for now. This checkpoint is accepted and ready for commit; batch detection is not required to close it. Details and remaining verification limits are in [verification](verification/detection.md).
+Implemented and assistant-verified: the pinned model found seven text proposals on the supplied owner WebP, accepted crops entered the existing real batch-OCR flow, and the complete smoke suite passed. The owner subsequently reported testing all delivered functionality successfully in the actual app and chose to keep detection on one page at a time for now. That single-page checkpoint was accepted. On 13 November the owner authorized the chosen-page extension below. Details and remaining verification limits for the original checkpoint are in [verification](verification/detection.md).
+
+## Chosen-page extension — 13 November 2026
+
+The existing ▶ page-selection dialog adds local detection, retaining its single-page entrance. Capture selected page IDs/order and original detection targets; infer sequentially off the UI thread, keeping results temporary. Stop preserves completed proposals; retry processes only compatible failed/unread pages. Failure on one page does not discard another page's results. Each page retains its own inclusion choices and reading order.
+
+Review uses the same preview/candidate controls plus a native page/status selector. Accept only the displayed page as one Undo; no accept-all, OCR, translation or Clean chain. Applied results become read-only and do not requeue on Undo. Back/Escape retains drafts; a new queue explicitly replaces previous drafts, while New/Open/Close clears them. Page insertion/reorder keeps captured targets and never adds pages to the run. Geometry changes/removal invalidate pending results permanently for that run, even if Undo restores the old state; source and lettering corrections remain usable. No new dependency or project format.
+
+See [batch detection verification](verification/batch-detection.md) for real-model/headless evidence, screenshots and remaining native acceptance.
