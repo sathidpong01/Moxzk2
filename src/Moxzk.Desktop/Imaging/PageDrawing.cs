@@ -8,14 +8,16 @@ namespace Moxzk.Desktop.Imaging;
 
 internal static class PageDrawing
 {
-    public static TextLayout CreateTextLayout(TextObject text) => new(text.Text,
+    public static TextLayout CreateTextLayout(TextObject text) => CreateNativeLayout(text, ThaiLineBreaking.ForLayout(text));
+
+    internal static TextLayout CreateNativeLayout(TextObject text, string value, TextWrapping wrapping = TextWrapping.Wrap) => new(value,
         new Typeface(text.FontFamily, style: text.Italic ? FontStyle.Italic : FontStyle.Normal,
             weight: text.Bold ? FontWeight.Bold : FontWeight.Normal),
         text.FontSize, new SolidColorBrush(Color.FromUInt32(text.Color)),
-        textAlignment: (TextAlignment)text.Alignment, textWrapping: TextWrapping.Wrap,
+        textAlignment: (TextAlignment)text.Alignment, textWrapping: wrapping,
         // Native decorations have thread affinity; each layout owns its underline.
         textDecorations: text.Underline ? new TextDecorationCollection { new() { Location = TextDecorationLocation.Underline } } : null,
-        maxWidth: text.Width, lineHeight: text.FontSize * text.LineSpacing / 100);
+        maxWidth: wrapping == TextWrapping.NoWrap ? double.PositiveInfinity : text.Width, lineHeight: text.FontSize * text.LineSpacing / 100);
 
     internal static void DrawText(DrawingContext context, TextObject text, TextLayout layout, Point origin,
         Rect pageBounds, Rect? fillClip = null)

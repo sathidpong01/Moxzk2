@@ -229,7 +229,7 @@ internal static class LetteringChecks
 
     private sealed class FullText(PageDocument page, Bitmap artwork) : Control
     {
-        public static TextLayout Layout(TextObject text) => new(text.Text, new Typeface(text.FontFamily,
+        public static TextLayout Layout(TextObject text) => new(ThaiLineBreaking.ForLayout(text), new Typeface(text.FontFamily,
             style: text.Italic ? FontStyle.Italic : FontStyle.Normal, weight: text.Bold ? FontWeight.Bold : FontWeight.Normal), text.FontSize,
             new SolidColorBrush(Color.FromUInt32(text.Color)), textAlignment: (TextAlignment)text.Alignment, textWrapping: TextWrapping.Wrap,
             textDecorations: text.Underline ? TextDecorations.Underline : null,

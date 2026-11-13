@@ -1,0 +1,97 @@
+using System.Globalization;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Text;
+using Avalonia.Media;
+using Moxzk.Desktop.Editing;
+
+namespace Moxzk.Desktop.Imaging;
+
+internal static class ThaiLineBreaking
+{
+    private static readonly ConditionalWeakTable<string, int[]> Opportunities = new();
+
+    public static string ForLayout(TextObject text)
+    {
+        var breaks = Opportunities.GetValue(text.Text, FindBreaks);
+        if (breaks.Length == 0) return text.Text;
+        using var measured = PageDrawing.CreateNativeLayout(text with { Alignment = ParagraphAlignment.Left }, text.Text, TextWrapping.NoWrap);
+        var insertions = new List<int>();
+        var breakIndex = 0;
+        foreach (var line in measured.TextLines)
+        {
+            var start = line.FirstTextSourceIndex;
+            var end = Math.Min(text.Text.Length, start + line.Length);
+            if (!text.Text.AsSpan(start, end - start).ContainsAnyInRange('\u0E00', '\u0E7F')) continue;
+            while (breakIndex < breaks.Length && breaks[breakIndex] <= start) breakIndex++;
+            var width = 0.0;
+            var lineStart = start;
+            while (breakIndex < breaks.Length && breaks[breakIndex] <= end)
+            {
+                var next = breaks[breakIndex++];
+                var visibleEnd = next;
+                while (visibleEnd > start && char.IsWhiteSpace(text.Text[visibleEnd - 1])) visibleEnd--;
+                var visibleWidth = visibleEnd == start ? 0 : line.GetTextBounds(start, visibleEnd - start).Sum(bound => bound.Rectangle.Width);
+                if (visibleEnd > start && start > lineStart && width + visibleWidth > text.Width + .001)
+                {
+                    insertions.Add(start);
+                    lineStart = start;
+                    width = 0;
+                }
+                width += line.GetTextBounds(start, next - start).Sum(bound => bound.Rectangle.Width);
+                start = next;
+            }
+        }
+        if (insertions.Count == 0) return text.Text;
+        var result = new StringBuilder(text.Text.Length + insertions.Count);
+        var copied = 0;
+        foreach (var position in insertions)
+        {
+            result.Append(text.Text, copied, position - copied).Append('\n');
+            copied = position;
+        }
+        return result.Append(text.Text, copied, text.Text.Length - copied).ToString();
+    }
+
+    private static int[] FindBreaks(string text)
+    {
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 18362) || !text.Any(IsThai)) return [];
+        var pinned = GCHandle.Alloc(text, GCHandleType.Pinned);
+        var iterator = IntPtr.Zero;
+        try
+        {
+            var status = 0;
+            // UBRK_LINE uses ICU's Thai dictionary as well as Unicode punctuation/spacing rules.
+            iterator = Open(2, "th", pinned.AddrOfPinnedObject(), text.Length, ref status);
+            if (iterator == IntPtr.Zero || status > 0) return [];
+            var graphemes = StringInfo.ParseCombiningCharacters(text).ToHashSet();
+            var result = new List<int>();
+            for (var position = Next(iterator); position >= 0; position = Next(iterator))
+            {
+                if (position == text.Length || graphemes.Contains(position)) result.Add(position);
+            }
+            return result.ToArray();
+        }
+        catch (DllNotFoundException) { return []; }
+        catch (EntryPointNotFoundException) { return []; }
+        finally
+        {
+            if (iterator != IntPtr.Zero) Close(iterator);
+            pinned.Free();
+        }
+    }
+
+    private static bool IsThai(char character) => character is >= '\u0E00' and <= '\u0E7F';
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [DllImport("icu.dll", EntryPoint = "ubrk_open", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    private static extern IntPtr Open(int type, [MarshalAs(UnmanagedType.LPUTF8Str)] string locale, IntPtr text, int length, ref int status);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [DllImport("icu.dll", EntryPoint = "ubrk_next", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    private static extern int Next(IntPtr iterator);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [DllImport("icu.dll", EntryPoint = "ubrk_close", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    private static extern void Close(IntPtr iterator);
+}

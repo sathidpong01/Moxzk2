@@ -21,6 +21,12 @@ AppBuilder.Configure<App>()
     .SetupWithoutStarting();
 SynchronizationContext.SetSynchronizationContext(new AvaloniaSynchronizationContext());
 
+if (args is ["--thai-layout", var thaiArtifacts])
+{
+    ThaiLayoutChecks.Run(Path.GetFullPath(thaiArtifacts));
+    return;
+}
+
 if (args is ["--detection", var detectionArtifacts])
 {
     DetectionChecks.Run(Path.GetFullPath(detectionArtifacts));
@@ -146,6 +152,7 @@ if (args is ["--google-api", var googleArtifacts])
     StoryCarryoverChecks.Run(directory);
     return;
 }
+ThaiLayoutChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0]))! : Path.Combine(Path.GetTempPath(), "moxzk-thai-layout-" + Guid.NewGuid().ToString("N")));
 LetteringChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 ProjectChecks.Run(first, second, args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 TranslationChecks.Run(first, args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
