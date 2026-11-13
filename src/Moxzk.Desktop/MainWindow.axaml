@@ -30,14 +30,8 @@
               <Button Name="TranslateButton" Classes="icon" ToolTip.Tip="แปลต้นฉบับที่เลือก / Translate selected source" AutomationProperties.Name="แปลต้นฉบับที่เลือก / Translate selected source" IsEnabled="False" Click="TranslateClicked">
                 <ui:EditorIcon Data="{StaticResource IconTranslate}" />
               </Button>
-              <Button Name="SegmentButton" Classes="icon" ToolTip.Tip="แบ่งส่วนข้อความ / Segment · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="แบ่งส่วนข้อความ / Segment · ยังไม่พร้อมใช้งาน" IsEnabled="False">
-                <ui:EditorIcon Data="{StaticResource IconSegment}" />
-              </Button>
               <Button Name="CleanButton" Classes="icon" ToolTip.Tip="ลบข้อความในพื้นที่ที่เลือก / Clean selected area" AutomationProperties.Name="ลบข้อความในพื้นที่ที่เลือก / Clean selected area" IsEnabled="False" Click="CleanClicked">
                 <ui:EditorIcon Data="{StaticResource IconClean}" />
-              </Button>
-              <Button Name="RenderButton" Classes="icon" ToolTip.Tip="จัดวางข้อความ / Render · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="จัดวางข้อความ / Render · ยังไม่พร้อมใช้งาน" IsEnabled="False">
-                <ui:EditorIcon Data="{StaticResource IconRender}" />
               </Button>
             </StackPanel>
             <Border Grid.Column="1" Classes="separator" />
@@ -46,24 +40,11 @@
               <Button Name="TranslationSettingsButton" Classes="icon" ToolTip.Tip="ตั้งค่าการแปล / Translation settings" AutomationProperties.Name="ตั้งค่าการแปล / Translation settings" Click="TranslationSettingsClicked">
                 <ui:EditorIcon Data="{StaticResource IconSettings}" />
               </Button>
-              <Border Classes="separator" />
-              <Button Name="ManualModeButton" Classes="icon" ToolTip.Tip="ประมวลผลทีละขั้น / Manual · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="ประมวลผลทีละขั้น / Manual · ยังไม่พร้อมใช้งาน" IsEnabled="False">
-                <ui:EditorIcon Data="{StaticResource IconSelect}" />
-              </Button>
-              <Button Name="AutomaticModeButton" Classes="icon" ToolTip.Tip="ประมวลผลอัตโนมัติ / Automatic · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="ประมวลผลอัตโนมัติ / Automatic · ยังไม่พร้อมใช้งาน" IsEnabled="False">
-                <ui:EditorIcon Data="{StaticResource IconAutomatic}" />
-              </Button>
-              <Button Name="ReuseRegionsButton" Classes="icon" ToolTip.Tip="ใช้กรอบข้อความที่มีอยู่ / Reuse regions · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="ใช้กรอบข้อความที่มีอยู่ / Reuse regions · ยังไม่พร้อมใช้งาน" IsEnabled="False">
-                <ui:EditorIcon Data="{StaticResource IconLayers}" />
-              </Button>
             </StackPanel>
             <TextBlock Grid.Column="3" Name="TranslationStatus" Classes="meta" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="12,0" ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}" AutomationProperties.Name="Translation status" />
             <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="3" Name="BatchToolbar">
-              <Button Name="RunAllButton" Classes="icon" ToolTip.Tip="เลือกหน้าเพื่อ OCR แปล หรือ Clean หลายกรอบ / Process selected pages" AutomationProperties.Name="เลือกหน้าเพื่อ OCR แปล หรือ Clean หลายกรอบ / Process selected pages" IsEnabled="False" Click="OpenBatchClicked">
+              <Button Name="RunAllButton" Classes="icon" ToolTip.Tip="เลือกหน้าและคำสั่ง Detect, OCR, Translate หรือ Clean / Process selected pages · ทำทีละขั้น" AutomationProperties.Name="เลือกหน้าและคำสั่ง / Process selected pages · Detect, OCR, Translate, Clean" IsEnabled="False" Click="OpenBatchClicked">
                 <ui:EditorIcon Data="{StaticResource IconRun}" />
-              </Button>
-              <Button Name="RetranslateButton" Classes="icon" ToolTip.Tip="แปลใหม่ / Retranslate · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="แปลใหม่ / Retranslate · ยังไม่พร้อมใช้งาน" IsEnabled="False">
-                <ui:EditorIcon Data="{StaticResource IconRefresh}" />
               </Button>
               <Button Name="CancelProcessingButton" Classes="icon" ToolTip.Tip="ยกเลิกงานประมวลผล / Cancel processing" AutomationProperties.Name="ยกเลิกงานประมวลผล / Cancel processing" IsEnabled="False" Click="CancelTranslationClicked">
                 <ui:EditorIcon Data="{StaticResource IconStop}" />
@@ -71,7 +52,7 @@
               <Button Name="RetryButton" Classes="icon" ToolTip.Tip="ลองงานแปลที่ไม่สำเร็จหรือยังไม่เสร็จ / Retry unfinished translations" AutomationProperties.Name="ลองงานแปลที่ยังไม่เสร็จ / Retry unfinished translations" IsEnabled="False" Click="RetryBatchClicked">
                 <ui:EditorIcon Data="{StaticResource IconRetry}" />
               </Button>
-              <Button Name="ReportButton" Classes="icon" ToolTip.Tip="ผลการแปลหลายกรอบ / Translation queue report" AutomationProperties.Name="ผลการแปลหลายกรอบ / Translation queue report" IsEnabled="False" Click="ShowBatchReportClicked">
+              <Button Name="ReportButton" Classes="icon" ToolTip.Tip="ตรวจผลคิวล่าสุด / Review latest queue · เริ่มคิวจาก ▶" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="ตรวจผลคิวล่าสุด / Review latest queue" IsEnabled="False" Click="ShowBatchReportClicked">
                 <ui:EditorIcon Data="{StaticResource IconReport}" />
               </Button>
             </StackPanel>
@@ -132,7 +113,13 @@
               <Button Name="HelpButton" Classes="icon" ToolTip.Tip="วิธีใช้และคีย์ลัด / Help · F1" AutomationProperties.Name="วิธีใช้และคีย์ลัด / Help · F1">
                 <Button.Flyout>
                   <Flyout Placement="Right">
+                    <ScrollViewer MaxHeight="500" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Spacing="12" Width="270">
+                      <TextBlock Text="เริ่มงาน / Workflow" FontWeight="SemiBold" FontSize="15" />
+                      <TextBlock Text="Detect → ตรวจกรอบ → OCR → ยืนยันต้นฉบับ → Translate · ทำทีละคำสั่ง หรือกด ▶ เลือกคำสั่งและหลายหน้า" TextWrapping="Wrap" />
+                      <TextBlock Text="ตรวจผลคิวล่าสุด: ไอคอนคลิปบอร์ดด้านบน / Review latest queue · ปิดหน้าตรวจแล้วเปิดต่อได้ · ร่างที่ยังไม่รับไม่ถูกบันทึก" TextWrapping="Wrap" Classes="meta" />
+                      <TextBlock Text="Clean: เลือกกรอบต้นฉบับแล้วกดยางลบด้านบน · ระบาย/ลบ mask และตรวจตัวอย่างในหน้าต่าง Clean" TextWrapping="Wrap" Classes="meta" />
+                      <TextBlock Text="คำแปลแสดงบนภาพทันที · จัดรูปแบบ/Fit ใน Properties · ปุ่มแปลสั่งซ้ำเฉพาะกรอบที่เลือกได้ / Translate selected again" TextWrapping="Wrap" Classes="meta" />
                       <TextBlock Text="คีย์ลัด" FontWeight="SemiBold" FontSize="15" />
                       <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
                         <TextBlock Grid.Row="0" Grid.Column="0" Text="โปรเจกต์ใหม่" />
@@ -165,12 +152,10 @@
                       <TextBlock Text="ในรายการหน้า: Alt+↑/↓ ย้ายหน้า · Delete นำหน้าออก · Ctrl+Z คืนหน้า" TextWrapping="Wrap" Classes="meta" />
                       <TextBlock Text="บนหน้า: ลากข้อความที่เลือกเพื่อย้ายทั้งชุด · ↑↓←→ ขยับ 1 px · Shift ขยับ 10 px · Esc ยกเลิกขณะลากชุด" TextWrapping="Wrap" Classes="meta" />
                     </StackPanel>
+                    </ScrollViewer>
                   </Flyout>
                 </Button.Flyout>
                 <ui:EditorIcon Data="{StaticResource IconHelp}" />
-              </Button>
-              <Button Name="AppSettingsButton" Classes="icon" ToolTip.Tip="ตั้งค่าแอป / Settings · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="ตั้งค่าแอป / Settings · ยังไม่พร้อมใช้งาน" IsEnabled="False">
-                <ui:EditorIcon Data="{StaticResource IconSettings}" />
               </Button>
             </StackPanel>
           </Grid>
@@ -292,15 +277,6 @@
                 </Button>
                 <Button Name="TextTool" Classes="icon" ToolTip.Tip="เพิ่มข้อความ / Add text · T, Enter วางกลางมุมมอง" AutomationProperties.Name="เพิ่มข้อความ / Add text · T, Enter วางกลางมุมมอง" Click="AddTextClicked">
                   <ui:EditorIcon Data="{StaticResource IconPlus}" />
-                </Button>
-                <Button Name="BrushTool" Classes="icon" ToolTip.Tip="ระบายมาสก์ / Mask brush · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="ระบายมาสก์ / Mask brush · ยังไม่พร้อมใช้งาน" IsEnabled="False">
-                  <ui:EditorIcon Data="{StaticResource IconBrush}" />
-                </Button>
-                <Button Name="EraserTool" Classes="icon" ToolTip.Tip="ลบมาสก์ / Mask eraser · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="ลบมาสก์ / Mask eraser · ยังไม่พร้อมใช้งาน" IsEnabled="False">
-                  <ui:EditorIcon Data="{StaticResource IconClean}" />
-                </Button>
-                <Button Name="RepairTool" Classes="icon" ToolTip.Tip="ซ่อมภาพ / Repair · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="ซ่อมภาพ / Repair · ยังไม่พร้อมใช้งาน" IsEnabled="False">
-                  <ui:EditorIcon Data="{StaticResource IconRepair}" />
                 </Button>
               </StackPanel>
               <Button Name="SourceRegionTool" Grid.Column="1" Classes="icon" ToolTip.Tip="กรอบต้นฉบับ / Source region · R, ลากเพื่อสร้าง · Enter เพิ่มกลางมุมมอง" AutomationProperties.Name="กรอบต้นฉบับ / Source region · R" IsEnabled="False" Click="SourceRegionClicked">
@@ -572,9 +548,6 @@
                   </Button>
                   <Button Name="SearchTab" Classes="icon" ToolTip.Tip="ค้นหาและแทนที่ / Find and replace · Ctrl+F" AutomationProperties.Name="ค้นหาและแทนที่ / Find and replace" Click="SearchClicked">
                     <ui:EditorIcon Data="{StaticResource IconSearch}" />
-                  </Button>
-                  <Button Name="ReviewTab" Classes="icon" ToolTip.Tip="ตรวจทาน OCR / OCR review · ยังไม่พร้อมใช้งาน" AutomationProperties.Name="ตรวจทาน OCR / OCR review · ยังไม่พร้อมใช้งาน" IsEnabled="False">
-                    <ui:EditorIcon Data="{StaticResource IconReview}" />
                   </Button>
                   <Button Name="StoryTab" Classes="icon" ToolTip.Tip="บริบทเรื่องและคลังคำศัพท์ / Story context and glossary" AutomationProperties.Name="บริบทเรื่องและคลังคำศัพท์ / Story context and glossary" Click="StoryClicked">
                     <ui:EditorIcon Data="{StaticResource IconStory}" />

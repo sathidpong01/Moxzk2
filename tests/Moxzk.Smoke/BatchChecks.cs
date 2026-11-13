@@ -113,7 +113,12 @@ internal static class BatchChecks
             Check(completed.Texts.First(t => t.Id == blank.Id) is { Text: "แปล:EMPTY", FontSize: 37, X: 310 } &&
                 completed.Texts.First(t => t.Id == manual.Id) == manual && doc.Pages.Single(p => p.Id == c.Id).Texts.IsEmpty && doc.Story.Memories.Length == 2,
                 "Page publication lost manual styles/output, changed scope or omitted memory.");
-            Click(window, "ReportButton"); Check(window.FindControl<ListBox>("BatchReportList")!.ItemCount == 2, "Report is not page-oriented.");
+            var review = window.FindControl<Button>("ReportButton")!;
+            Check(review.Focus(), "Latest-queue review cannot receive keyboard focus.");
+            window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+            window.KeyReleaseQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            Check(window.FindControl<Border>("BatchPrompt")!.IsVisible && window.FindControl<ListBox>("BatchReportList")!.ItemCount == 2, "Keyboard review did not reopen the page report.");
             Frame(window, artifacts, "page-translation-report"); Click(window, "BatchCloseButton");
             var path = Path.Combine(directory, "pages.moxzk"); UiPump.Wait(window.SaveProjectToAsync(path));
             var saved = UiPump.Wait(ProjectFile.LoadAsync(path)); Check(PageTranslation.Hash(saved.Story.Memories) == PageTranslation.Hash(doc.Story.Memories), "Page memory did not persist.");

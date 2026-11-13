@@ -2,7 +2,9 @@
 
 Windows desktop development branch for Moxzk, a personal comic translation and lettering editor. This branch uses C#/.NET and Avalonia. The current Python application's UI is the starting reference.
 
-For the current whole-app status, remaining gaps, deferred work and recommended next priorities, read [the revised development plan](docs/APP_FLOW.md) (13 November 2026). Dated verification notes record what each checkpoint actually checked.
+For the current whole-app status, remaining gaps, deferred work and recommended next priorities, read [the revised development plan](docs/APP_FLOW.md) (14 November 2026). Dated verification notes record what each checkpoint actually checked.
+
+**Workspace commands — 14 November 2026:** The processing toolbar contains Detect, OCR, Translate and Clean, the Google model/settings controls, and page-queue start/stop/retry/review. The clipboard icon is **ตรวจผลคิวล่าสุด / Review latest queue**: reopen the latest Detect/OCR/Clean review or translation report there. There is one review entry; the unused inspector Review tab and ten other inactive placeholder buttons have been removed. Brush/erase remain in the Clean editor, typography/Fit in Properties, and selected-frame retranslation uses Translate again. F1 explains these entry points and shortcuts in a scrollable Help panel. Existing processing, drafts, Undo and saved projects retain their behavior. See [verification](docs/verification/workspace-commands.md).
 
 **Translation — 13 November 2026:** Google Gemini Developer API replaces Ollama Cloud as the only translation service. The C# client uses stateless Interactions with structured JSON, preserving page-sized requests, optional automatic context and one-page Undo; local OCR/detection/Clean stay local. See [migration scope and current model documentation](docs/GOOGLE_API_MIGRATION.md). Controlled protocol checks are separate from owner Google-key acceptance; earlier Ollama verification remains historical.
 

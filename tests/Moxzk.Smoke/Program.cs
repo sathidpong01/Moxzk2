@@ -464,9 +464,8 @@ foreach (var glyph in window.GetVisualDescendants().OfType<EditorIcon>())
         $"Icon paths extend outside the 24px drawing box ({glyph.GetVisualAncestors().OfType<Button>().FirstOrDefault()?.Name}): {bounds}");
 }
 Check(window.FindControl<Button>("DetectButton")!.IsEffectivelyEnabled, "Current-page detection must be available with artwork and no modal work.");
-foreach (var name in new[] { "OcrButton", "SegmentButton", "CleanButton", "RenderButton",
-    "BrushTool", "EraserTool", "RepairTool", "ReviewTab" })
-    Check(!window.FindControl<Button>(name)!.IsEffectivelyEnabled, $"Unimplemented command is enabled: {name}");
+foreach (var name in new[] { "OcrButton", "CleanButton" })
+    Check(!window.FindControl<Button>(name)!.IsEffectivelyEnabled, $"Crop-only command is enabled without a source region: {name}");
 Settle();
 var errorRevision = document.Revision;
 window.FindControl<SelectableTextBlock>("ImportErrors")!.Text = "broken-page.png: อ่านภาพไม่ได้\nmissing-page.webp: ไม่พบไฟล์";
@@ -570,6 +569,23 @@ Check(Math.Abs(centeredPagePoint.X - resizedPagePoint.X) < .001 && Math.Abs(cent
 var inspector = window.FindControl<Border>("InspectorPanel")!;
 Check(At(inspector, new Point(inspector.Bounds.Width, 0)).X <= window.ClientSize.Width,
     "Inspector extends outside the minimum window size.");
+var modelPicker = window.FindControl<ComboBox>("ModelPicker")!;
+var settingsButton = window.FindControl<Button>("TranslationSettingsButton")!;
+var runButton = window.FindControl<Button>("RunAllButton")!;
+var pipeline = window.FindControl<StackPanel>("PipelineToolbar")!;
+var reportButton = window.FindControl<Button>("ReportButton")!;
+Check(At(pipeline, new Point(pipeline.Bounds.Width, 0)).X <= At(modelPicker, default).X &&
+    At(settingsButton, new Point(settingsButton.Bounds.Width, 0)).X <= At(runButton, default).X &&
+    At(reportButton, new Point(reportButton.Bounds.Width, 0)).X <= window.ClientSize.Width,
+    "Processing tools overlap or clip at the minimum window size.");
+Shortcut(Key.F1, RawInputModifiers.None);
+Check(help.IsOpen, "Compact workflow help did not open.");
+var helpScroll = (ScrollViewer)((Flyout)help).Content!;
+Check(helpScroll.Viewport.Height <= 500 && helpScroll.Extent.Height > helpScroll.Viewport.Height,
+    "Compact workflow help must keep long instructions scrollable.");
+SaveFrame(TopLevel.GetTopLevel(helpScroll)!, "ui-workflow-help");
+Shortcut(Key.Escape, RawInputModifiers.None);
+Check(!help.IsOpen, "Compact workflow help did not close with Escape.");
 using var compact = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("Compact workspace did not render.");
 if (args.Length == 1)
     compact.Save(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[0]))!, "editor-compact.png"), PngBitmapEncoderOptions.Default);

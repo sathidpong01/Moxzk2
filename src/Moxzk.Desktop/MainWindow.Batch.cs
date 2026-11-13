@@ -61,7 +61,7 @@ public sealed partial class MainWindow
             ReportButton.IsEnabled = BatchAvailable && !IsProcessing && _detectionBatch is { Count: > 0 } && _detectionBatch[0].Target.DocumentId == Document.DocumentId;
             RetryButton.IsEnabled = ReportButton.IsEnabled && _detectionBatch!.Any(i => i.State is DetectionBatchState.Waiting or DetectionBatchState.Failed);
         }
-        var reportLabel = _latestBatchOperation switch { BatchOperation.Detection => "ตรวจผลกรอบหลายหน้า / Review detected pages", BatchOperation.Ocr => "ผล OCR หลายกรอบ / Review OCR suggestions", BatchOperation.Clean => "ตรวจ mask และตัวอย่าง Clean หลายกรอบ / Review Clean queue", _ => "ผลการแปลหลายกรอบ / Translation queue report" };
+        var reportLabel = !ReportButton.IsEnabled ? "ตรวจผลคิวล่าสุด / Review latest queue" : _latestBatchOperation switch { BatchOperation.Detection => "ตรวจผลคิวล่าสุด · Detect / Review detected pages", BatchOperation.Ocr => "ตรวจผลคิวล่าสุด · OCR / Review OCR suggestions", BatchOperation.Clean => "ตรวจผลคิวล่าสุด · Clean / Review Clean queue", _ => "ตรวจผลคิวล่าสุด · Translate / Translation queue report" };
         ToolTip.SetTip(ReportButton, reportLabel); Avalonia.Automation.AutomationProperties.SetName(ReportButton, reportLabel);
         var retryLabel = _latestBatchOperation switch { BatchOperation.Detection => "ตรวจจับหน้าที่ยังไม่เสร็จ / Retry unfinished detection", BatchOperation.Ocr => "อ่านกรอบ OCR ที่ยังไม่สำเร็จหรือยังไม่ทำ / Retry unfinished OCR", BatchOperation.Clean => "เตรียมกรอบ Clean ที่ยังไม่เสร็จ / Retry Clean preparation", _ => "ลองงานแปลที่ยังไม่เสร็จ / Retry unfinished translations" };
         ToolTip.SetTip(RetryButton, retryLabel); Avalonia.Automation.AutomationProperties.SetName(RetryButton, retryLabel);
