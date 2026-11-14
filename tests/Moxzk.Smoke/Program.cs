@@ -15,6 +15,12 @@ using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Imaging;
 using Moxzk.Smoke;
 
+if (args is ["--recovery-lease", var recoveryRoot, var recoveryId, var recoveryFile, var recoveryMarker])
+{
+    RecoveryChecks.HoldLeaseAsync(recoveryRoot, recoveryId, recoveryFile, recoveryMarker).GetAwaiter().GetResult();
+    return;
+}
+
 AppBuilder.Configure<App>()
     .UseSkia()
     .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
@@ -24,6 +30,11 @@ SynchronizationContext.SetSynchronizationContext(new AvaloniaSynchronizationCont
 if (args is ["--thai-layout", var thaiArtifacts])
 {
     ThaiLayoutChecks.Run(Path.GetFullPath(thaiArtifacts));
+    return;
+}
+if (args is ["--recovery", var recoveryArtifacts])
+{
+    RecoveryChecks.Run(Path.GetFullPath(recoveryArtifacts));
     return;
 }
 
@@ -166,6 +177,7 @@ if (args is ["--google-api", var googleArtifacts])
 ThaiLayoutChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0]))! : Path.Combine(Path.GetTempPath(), "moxzk-thai-layout-" + Guid.NewGuid().ToString("N")));
 LetteringChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 ProjectChecks.Run(first, second, args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
+RecoveryChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 TranslationChecks.Run(first, args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 BatchChecks.Run(first, args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 SourceRegionChecks.Run(first, args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);

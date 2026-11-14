@@ -39,13 +39,16 @@ public sealed partial class MainWindow
         var snapshot = Document.CaptureSnapshot();
         await ProjectFile.SaveAsync(path, snapshot, cancellationToken);
         if (!Document.MarkSaved(snapshot)) return false;
+        if (!Document.IsDirty) DropRecoverySession();
         _projectPath = Path.GetFullPath(path);
         RefreshFileState();
         StatusText.Text = Document.IsDirty ? "บันทึกแล้ว · ยังมีการแก้ไขใหม่ที่ไม่ได้บันทึก" : "บันทึกโปรเจกต์แล้ว";
         return true;
     }
 
-    public async Task<bool> OpenProjectFromAsync(string path, CancellationToken cancellationToken = default)
+    public Task<bool> OpenProjectFromAsync(string path, CancellationToken cancellationToken = default) => OpenProjectCoreAsync(path, false, cancellationToken);
+
+    private async Task<bool> OpenProjectCoreAsync(string path, bool recovered, CancellationToken cancellationToken)
     {
         var project = await ProjectFile.LoadAsync(path, cancellationToken);
         var pages = project.Pages;
@@ -62,7 +65,7 @@ public sealed partial class MainWindow
             cancellationToken.ThrowIfCancellationRequested();
             if (!await ConfirmUnsavedAsync("เปิดโปรเจกต์อื่น")) return false;
             cancellationToken.ThrowIfCancellationRequested();
-            ReplaceProject(pages, staged, Path.GetFullPath(path), project.Story);
+            ReplaceProject(pages, staged, recovered ? null : Path.GetFullPath(path), project.Story, recovered);
             staged.Clear();
             StatusText.Text = $"เปิดโปรเจกต์แล้ว · {pages.Length} หน้า";
             return true;
@@ -70,8 +73,9 @@ public sealed partial class MainWindow
         finally { foreach (var image in staged) image.Dispose(); }
     }
 
-    private void ReplaceProject(ImmutableArray<PageDocument> pages, IReadOnlyList<ImportedPage> images, string? path, StoryContext? story = null)
+    private void ReplaceProject(ImmutableArray<PageDocument> pages, IReadOnlyList<ImportedPage> images, string? path, StoryContext? story = null, bool recovered = false)
     {
+        DropRecoverySession();
         ResetSearch();
         _pageWorkflow = null;
         CancelTranslation();
@@ -91,7 +95,7 @@ public sealed partial class MainWindow
         _listedPages = [];
         _listedTexts = [];
         _projectPath = path;
-        Document.LoadProject(pages, story);
+        Document.LoadProject(pages, story, recovered);
         foreach (var image in previousImages) image.Dispose();
         ShowProperties();
     }
@@ -194,6 +198,7 @@ public sealed partial class MainWindow
 
     private async void OnClosing(object? sender, WindowClosingEventArgs e)
     {
+        if (RecoveryPrompt.IsVisible) { e.Cancel = true; HideRecoveryPrompt(); return; }
         if (DetectionPrompt.IsVisible) { e.Cancel = true; DetectionCancelClicked(null, new RoutedEventArgs()); return; }
         if (BatchPrompt.IsVisible) { e.Cancel = true; CloseBatchClicked(null, new RoutedEventArgs()); return; }
         if (CleanPrompt.IsVisible) { e.Cancel = true; CleanCancelClicked(null, new RoutedEventArgs()); return; }
@@ -207,11 +212,12 @@ public sealed partial class MainWindow
             StatusText.Text = "กำลังทำงานกับไฟล์ · รอให้เสร็จหรือยกเลิกก่อนปิด";
             return;
         }
-        if (!Document.IsDirty) return;
+        if (!Document.IsDirty && _recoverySession is null && _recoveryCleanup.All(task => task.IsCompleted)) return;
         e.Cancel = true;
         await RunFileOperationAsync(async _ =>
         {
             if (!await ConfirmUnsavedAsync("ปิดแอป")) return;
+            await FinishRecoveryAsync();
             _allowClose = true;
             Close();
         });
@@ -274,5 +280,6 @@ public sealed partial class MainWindow
         RefreshSearchActions();
         RefreshLayerCommands();
         RefreshFitState();
+        RefreshRecoveryControls();
     }
 }

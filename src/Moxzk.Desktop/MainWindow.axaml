@@ -94,6 +94,7 @@
               <Button Name="OpenProjectButton" Classes="icon" ToolTip.Tip="เปิดโปรเจกต์ / Open project · Ctrl+Shift+O" AutomationProperties.Name="เปิดโปรเจกต์ / Open project" Click="OpenProjectClicked">
                 <ui:EditorIcon Data="{StaticResource IconOpen}" />
               </Button>
+              <Button Name="RecoveryButton" Classes="icon" IsVisible="False" Click="RecoveryClicked" ToolTip.Tip="กู้คืนงานที่ยังไม่บันทึก / Recover unsaved work" AutomationProperties.Name="กู้คืนงานที่ยังไม่บันทึก / Recover unsaved work"><ui:EditorIcon Data="{StaticResource IconRetry}" /></Button>
               <Button Name="ImportButton" Classes="icon" ToolTip.Tip="นำเข้าภาพ / Import images · Ctrl+O" AutomationProperties.Name="นำเข้าภาพ / Import images · Ctrl+O" Click="ImportClicked">
                 <ui:EditorIcon Data="{StaticResource IconImport}" />
               </Button>
@@ -611,6 +612,22 @@
             <Button Name="DetectionContinueButton" Content="ต่อ: OCR" IsVisible="False" Click="ContinueWorkflowClicked" />
           </StackPanel>
         </Grid>
+      </Border>
+    </Border>
+    <Border Name="RecoveryPrompt" IsVisible="False" KeyboardNavigation.TabNavigation="Cycle" Background="#B8000000">
+      <Border Classes="panel" Padding="24" Width="650" MaxHeight="560" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <StackPanel Spacing="14">
+          <TextBlock Text="กู้คืนงานที่ยังไม่บันทึก / Recover unsaved work" FontSize="19" TextWrapping="Wrap" />
+          <TextBlock Name="RecoveryStatus" Classes="meta" TextWrapping="Wrap" />
+          <ListBox Name="RecoveryList" MinHeight="80" MaxHeight="240" SelectionChanged="RecoverySelected" AutomationProperties.Name="สำเนากู้คืนจากงานที่ปิดผิดปกติ / Recovery checkpoints">
+            <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{ReflectionBinding Label}" TextWrapping="Wrap" /></DataTemplate></ListBox.ItemTemplate>
+          </ListBox>
+          <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+            <Button Name="RecoveryLaterButton" Content="ภายหลัง / Later" Click="RecoveryLaterClicked" />
+            <Button Name="RecoveryDeleteButton" Content="ลบสำเนานี้ / Delete copy" Click="RecoveryDeleteClicked" />
+            <Button Name="RecoveryResumeButton" Content="กู้คืน / Recover" Classes="primary" Click="RecoveryResumeClicked" />
+          </StackPanel>
+        </StackPanel>
       </Border>
     </Border>
     <Border Name="BatchPrompt" IsVisible="False" KeyboardNavigation.TabNavigation="Cycle" Background="#B8000000">

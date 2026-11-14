@@ -28,13 +28,15 @@ public sealed partial class MainWindow : Window
     private Guid[] _fontTargets = [];
     public EditorDocument Document { get; } = new();
 
-    public MainWindow() : this(new TranslationSettingsStore(), new GoogleApiClient(CloudHttp)) { }
+    public MainWindow() : this(null) { }
+    public MainWindow(string? recoveryRoot) : this(new TranslationSettingsStore(), new GoogleApiClient(CloudHttp), recoveryRoot) { }
 
-    public MainWindow(TranslationSettingsStore settingsStore, GoogleApiClient cloud)
+    public MainWindow(TranslationSettingsStore settingsStore, GoogleApiClient cloud, string? recoveryRoot = null)
     {
         _translationStore = settingsStore;
         _cloud = cloud;
         InitializeComponent();
+        InitializeRecovery(recoveryRoot);
         OutlineWidthInput.Maximum = (decimal)TextObject.MaximumOutlineWidth;
         InitializeTranslation();
         FontFamilyInput.ItemsSource = FontManager.Current.SystemFonts.Select(f => f.Name).Order().ToArray();
@@ -80,6 +82,7 @@ public sealed partial class MainWindow : Window
         Closed += (_, _) =>
         {
             _closed = true;
+            _recoveryTimer?.Stop();
             _searchCancellation?.Cancel();
             ClearPageDrop();
             CancelTranslation();
@@ -449,6 +452,11 @@ public sealed partial class MainWindow : Window
 
     private void HandleShortcut(object? sender, KeyEventArgs e)
     {
+        if (RecoveryPrompt.IsVisible)
+        {
+            if (e.Key == Key.Escape) { HideRecoveryPrompt(); e.Handled = true; }
+            return;
+        }
         if (DetectionPrompt.IsVisible)
         {
             if (e.Key == Key.Escape) { DetectionCancelClicked(null, e); e.Handled = true; }

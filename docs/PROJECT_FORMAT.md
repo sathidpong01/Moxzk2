@@ -1,5 +1,7 @@
 # Moxzk project format, version 8
 
+Recovery copies use this same `.moxzk` format under `%LOCALAPPDATA%/Moxzk/Avalonia/recovery/<session-id>/`. There is no format migration for recovery. Separate exclusive session leases prevent offering an active window's checkpoint to another window. Restore validates ordinary project data and opens a new unsaved document; the checkpoint path never becomes its Save destination. Recovery files exclude credentials, UI/Undo history, processing queues and unaccepted drafts, just like ordinary projects. See [recovery verification](verification/recovery.md).
+
 Version 8 adds outline width/color. Version 7 added per-text italic and underline flags. Version 6 introduced the accumulation switch and per-page automatic context. Version 5 introduced owner-authored project Story context. Version 3 introduced accepted Clean patches; files from the short-lived numbered version-4 prototype still open. Layer captions derive from actual text without stored names/numbers. Extension: `.moxzk`. This is the Avalonia editor's own format; it does not read Python `.mxpr` projects or settings.
 
 ## Container and data

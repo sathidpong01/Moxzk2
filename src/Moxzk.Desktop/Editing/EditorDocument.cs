@@ -71,9 +71,9 @@ public sealed partial class EditorDocument
     public event Action? Changed;
     public event Action? HistoryRestored;
 
-    public ProjectSnapshot CaptureSnapshot()
+    public ProjectSnapshot CaptureSnapshot(bool commitEdit = true)
     {
-        EndEdit();
+        if (commitEdit) EndEdit();
         return new(DocumentId, Revision, Pages) { Story = Story };
     }
 
@@ -86,15 +86,15 @@ public sealed partial class EditorDocument
         return true;
     }
 
-    public void LoadProject(ImmutableArray<PageDocument> pages, StoryContext? story = null)
+    public void LoadProject(ImmutableArray<PageDocument> pages, StoryContext? story = null, bool recovered = false)
     {
         story ??= new();
         story.Validate();
         _editStart = null;
         _undo.Clear();
         _redo.Clear();
-        Pages = _savedPages = pages;
-        Story = _savedStory = story;
+        Pages = pages; _savedPages = recovered ? [] : pages;
+        Story = story; _savedStory = recovered ? new() : story;
         DocumentId = Guid.NewGuid();
         Revision = 0;
         SelectedPageId = pages.FirstOrDefault()?.Id;
