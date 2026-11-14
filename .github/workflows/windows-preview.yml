@@ -1,0 +1,37 @@
+name: Windows preview
+
+on:
+  push:
+    branches: [codex/avalonia]
+  pull_request:
+    branches: [codex/avalonia]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-2025
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          global-json-file: global.json
+      - name: Build and verify preview
+        shell: pwsh
+        run: |
+          $compiler = & ./packaging/install-inno.ps1
+          $result = & ./packaging/build.ps1 -IsccPath $compiler -DotnetPath (Get-Command dotnet).Source
+          & ./packaging/verify-package.ps1 -Manifest $result.Manifest -DriverDirectory $result.DriverDirectory
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Moxzk-Avalonia-win-x64-preview
+          path: artifacts/packages/**
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

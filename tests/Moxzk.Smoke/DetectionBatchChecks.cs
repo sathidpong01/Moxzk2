@@ -31,7 +31,7 @@ internal static class DetectionBatchChecks
     }
     public static void Run(string? artifacts)
     {
-        if (!File.Exists(LocalDetection.ModelPath) || Environment.GetEnvironmentVariable("MOXZK_TRANSLATION_TEST_IMAGE") is not { Length: > 0 } image)
+        if (!File.Exists(LocalDetection.ModelPath) || (Environment.GetEnvironmentVariable("MOXZK_PROCESSING_TEST_IMAGE") ?? Environment.GetEnvironmentVariable("MOXZK_TRANSLATION_TEST_IMAGE")) is not { Length: > 0 } image)
         { Console.WriteLine("SKIP: detection queue needs installed pinned detector and MOXZK_TRANSLATION_TEST_IMAGE."); return; }
         var directory = Path.Combine(Path.GetTempPath(), "moxzk-detection-batch-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(directory);
         try

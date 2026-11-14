@@ -1,6 +1,8 @@
 # แผนและสถานะ Moxzk Avalonia
 
-ปรับสถานะ 15 พฤศจิกายน 2026 — ข้อ 6 ส่วนกู้คืน: แอปเก็บสำเนาแยกทุก 30 วินาทีเมื่อมีงานยังไม่บันทึก ใช้ `.moxzk`/atomic writer เดิม ไม่ทับไฟล์ต้นฉบับและไม่เปลี่ยนสถานะ Save หน้าต่างอื่นไม่แย่งสำเนาที่กำลังใช้อยู่ เปิดกู้คืนเป็นเอกสารใหม่ที่ต้องบันทึกเอง ดู [หลักฐานกู้คืน](verification/recovery.md) งาน packaging เป็นหน่วยถัดไปตามคำสั่งให้ทำต่อและ commit จนครบ
+ปรับสถานะ 15 พฤศจิกายน 2026 — ข้อ 6 ส่วน packaging: เพิ่ม Windows x64 ZIP/installer แบบ self-contained, identity แยก **Moxzk Avalonia 2.5.0-preview.1**, เลข build จาก Git และ CI สำหรับตรวจ/เก็บ artifacts แล้ว ตรวจในเครื่องผ่านทั้ง full smoke, ติดตั้ง, เปิด–ปิดแอปจริง, OCR/ไทย/บันทึก/ส่งออกจาก payload ที่ติดตั้ง และถอนการติดตั้งโดยเก็บข้อมูลผู้ใช้ ดู [หลักฐานแพ็กเกจ](verification/windows-package.md) งานพัฒนาตามลำดับ 1–6 ครบแล้ว; live Google/คุณภาพหน้าจริง/IME และ remote CI ยังไม่ถือว่าผ่าน และ Clean performance ยังคงพักไว้
+
+ปรับสถานะ 15 พฤศจิกายน 2026 — ข้อ 6 ส่วนกู้คืน: แอปเก็บสำเนาแยกทุก 30 วินาทีเมื่อมีงานยังไม่บันทึก ใช้ `.moxzk`/atomic writer เดิม ไม่ทับไฟล์ต้นฉบับและไม่เปลี่ยนสถานะ Save หน้าต่างอื่นไม่แย่งสำเนาที่กำลังใช้อยู่ เปิดกู้คืนเป็นเอกสารใหม่ที่ต้องบันทึกเอง ดู [หลักฐานกู้คืน](verification/recovery.md) ส่วน packaging ส่งมอบต่อในรอบเดียวกันตามสถานะด้านบน
 
 ปรับสถานะ 15 พฤศจิกายน 2026 — ข้อ 5 ส่วน flow ต่อเนื่อง: ▶ เพิ่ม **Detect → OCR → Translate · ตรวจผลก่อนต่อขั้น** เชื่อมหน้าตรวจเดิมด้วยปุ่มต่อขั้น โดยอ่านเฉพาะกรอบที่รับแล้วและแปลเฉพาะต้นฉบับที่ยืนยันแล้วซึ่งยังไม่มีคำแปล รักษาหน้าต้นทาง Stop/retry/Undo และข้ามงานที่ล้มเหลวได้ OCR เกิน 256 กรอบไปต่อชุดที่เหลือได้ ดู [หลักฐาน flow](verification/guided-workflow.md) Clean ยังคงเป็นคำสั่งแยกและพักเรื่อง performance ตามเดิม
 
@@ -76,7 +78,7 @@ Help/F1 อธิบายทางเข้าที่เหลือและ
 
 เจ้าของสั่งเดินแผนต่อจนครบแล้ว จึงเพิ่ม autosave แบบสำเนากู้คืนแยกจาก Save ปกติ ทุก 30 วินาทีเมื่อมีงานเปลี่ยน สำเนาใช้ format เดิมและไม่เขียนทับต้นฉบับ เปิดกู้คืนเป็นงานใหม่ที่ยังไม่บันทึก โดยรักษางานที่เปิดอยู่หากกู้คืนล้มเหลวหรือยกเลิก Save/Discard/Close รอ writer ก่อนลบสำเนาของตัวเอง ดู [หลักฐาน](verification/recovery.md)
 
-ยังไม่มี installer/CI release ของ Avalonia และยังไม่ใช่ production replacement release หากจะส่งมอบแพ็กเกจ ต้องกำหนด identity/version, build/install และตรวจบน Windows ก่อน ตาม [VERSIONING.md](VERSIONING.md) ไม่ต้องทำ packaging เพื่อพัฒนาโปรเจกต์ส่วนตัวในตอนนี้
+เพิ่ม installer/ZIP และ CI artifacts ของ Avalonia แล้ว โดยใช้ identity/version แยกและตรวจ build/install/uninstall บน Windows ในเครื่อง ดู [VERSIONING.md](VERSIONING.md) และ [หลักฐาน](verification/windows-package.md) ยังเป็น unsigned development preview และไม่ได้เผยแพร่สู่สาธารณะ
 
 ## ข้อจำกัดปัจจุบันที่ต้องแยกจากฟีเจอร์ขาด
 
@@ -105,9 +107,9 @@ Help/F1 อธิบายทางเข้าที่เหลือและ
 3. **Detect หลายหน้า**: พัฒนาแล้ว รอเจ้าของทดสอบจริง: คิวเลือกหน้า → review ต่อหน้า → รับ/Undo ต่อหน้า พร้อม Stop/retry/ID เมื่อมีรูปแทรก ดู [หลักฐาน](verification/batch-detection.md)
 4. **เก็บทางเข้า UI ที่ซ้ำหรือยังเป็น placeholder**: ทำแล้ว 14 พฤศจิกายน ใช้คลิปบอร์ดตรวจผลคิวล่าสุดเป็นทางเข้าเดียว ตัดปุ่มที่ไม่มี flow และเพิ่ม Help/F1 ดู [หลักฐาน](verification/workspace-commands.md) รอเจ้าของประเมินหน้าจริง ไม่สร้าง Settings หรือ Repair เพิ่ม
 5. **Flow ต่อเนื่องและ retranslate ตามขอบเขตที่เลือก**: ส่วนแปลใหม่ส่งมอบ 14 พฤศจิกายน ดู [หลักฐาน](verification/page-retranslation.md) ส่วน flow Detect → ตรวจกรอบ → OCR → ยืนยัน → Translate ส่งมอบ 15 พฤศจิกายน ใช้หน้าตรวจเดิมและกดต่อขั้น ไม่เพิ่ม confirmation ซ้ำก่อนทุกหน้า อ่าน [ขอบเขตและหลักฐาน](verification/guided-workflow.md) รอเจ้าของประเมินการใช้งานจริง
-6. **Autosave/recovery และ packaging**: เจ้าของอนุมัติให้ทำต่อและ commit ทีละหน่วยแล้ว ส่วนสำเนากู้คืนทำแล้ว 15 พฤศจิกายน ดู [หลักฐาน](verification/recovery.md) จากนั้นทำ identity/version, Windows package และตรวจติดตั้งตาม [VERSIONING.md](VERSIONING.md) โดยไม่เผยแพร่สู่สาธารณะอัตโนมัติ
+6. **Autosave/recovery และ packaging**: ส่งมอบแล้ว 15 พฤศจิกายน สำเนากู้คืนแยกต้นฉบับและ Windows preview ZIP/installer พร้อม CI ตรวจและเก็บ artifacts ดู [กู้คืน](verification/recovery.md), [แพ็กเกจ](verification/windows-package.md) และ [VERSIONING.md](VERSIONING.md) ผ่านการตรวจในเครื่อง ไม่เผยแพร่สู่สาธารณะอัตโนมัติ
 
-ลำดับนี้แทนลำดับวันที่ 10 พฤศจิกายน: Google API พร้อม thinking selector commit แล้วเป็น `b08fe98c`; ข้อ 2 ส่งมอบ dictionary wrapping และข้อ 3 ส่งมอบคิว Detect รอทดสอบจริง ข้อ 4 เก็บทางเข้า UI แล้ว 14 พฤศจิกายน ข้อ 5 ส่วนแปลใหม่ส่งมอบ 14 พฤศจิกายนและ flow ต่อเนื่องส่งมอบ 15 พฤศจิกายน ไม่เริ่ม autosave/recovery หรือ packaging โดยอัตโนมัติ และไม่ถือว่า controlled tests ยืนยัน live Google acceptance Clean performance ยังคงพักไว้
+ลำดับนี้แทนลำดับวันที่ 10 พฤศจิกายน: Google API พร้อม thinking selector commit แล้วเป็น `b08fe98c`; ข้อ 2 ส่งมอบ dictionary wrapping และข้อ 3 ส่งมอบคิว Detect ข้อ 4 เก็บทางเข้า UI แล้ว 14 พฤศจิกายน ข้อ 5 ส่วนแปลใหม่ส่งมอบ 14 พฤศจิกายนและ flow ต่อเนื่องส่งมอบ 15 พฤศจิกายน ข้อ 6 กู้คืนและ packaging ส่งมอบแล้วตามคำสั่งเจ้าของให้ทำต่อจนครบ การส่งมอบ source/controlled/local checks ไม่ถือว่าได้ live Google หรือ owner acceptance แล้ว Clean performance ยังคงพักไว้
 
 ## หลักฐานและงานตรวจที่เหลือ
 

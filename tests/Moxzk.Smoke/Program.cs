@@ -27,6 +27,12 @@ AppBuilder.Configure<App>()
     .SetupWithoutStarting();
 SynchronizationContext.SetSynchronizationContext(new AvaloniaSynchronizationContext());
 
+if (args is ["--prepare-fixtures", var processingArtifacts])
+{
+    ProcessingFixture.Prepare(Path.GetFullPath(processingArtifacts));
+    return;
+}
+
 if (args is ["--thai-layout", var thaiArtifacts])
 {
     ThaiLayoutChecks.Run(Path.GetFullPath(thaiArtifacts));
@@ -160,6 +166,15 @@ png.Position = 0;
 var first = ImageImport.ReadAsync("01 — test.png", png).GetAwaiter().GetResult();
 png.Position = 0;
 var second = ImageImport.ReadAsync("02 — test.png", png).GetAwaiter().GetResult();
+if (args is ["--package", var packageArtifacts])
+{
+    var directory = Path.GetFullPath(packageArtifacts); Directory.CreateDirectory(directory);
+    ProjectChecks.Run(first, second, directory);
+    OcrChecks.Run(directory);
+    ThaiLayoutChecks.Run(directory);
+    Console.WriteLine("PASS: packaged runtime, artwork/project/PNG/ZIP, local OCR models and Thai rendering.");
+    return;
+}
 if (args is ["--pages", var pageArtifacts])
 {
     BatchChecks.Run(first, Path.GetFullPath(pageArtifacts));

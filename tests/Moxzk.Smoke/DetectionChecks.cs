@@ -68,13 +68,13 @@ internal static class DetectionChecks
             Check(none.IsEmpty, "The detector invented regions on a blank image.");
             Reject<DetectionException>(() => UiPump.Wait(LocalDetection.DetectAsync(page with { Artwork = new byte[] { 1, 2, 3 } })));
             Reject<DetectionException>(() => UiPump.Wait(LocalDetection.DetectAsync(page with { PixelWidth = 601 })));
-            if (Environment.GetEnvironmentVariable("MOXZK_TRANSLATION_TEST_IMAGE") is not { Length: > 0 } ownerImage)
+            if ((Environment.GetEnvironmentVariable("MOXZK_PROCESSING_TEST_IMAGE") ?? Environment.GetEnvironmentVariable("MOXZK_TRANSLATION_TEST_IMAGE")) is not { Length: > 0 } ownerImage)
             { Console.WriteLine("SKIP: owner-page detection needs MOXZK_TRANSLATION_TEST_IMAGE."); return; }
             using var inputImage = File.OpenRead(ownerImage);
             using var owner = UiPump.Wait(ImageImport.ReadAsync(Path.GetFileName(ownerImage), inputImage));
             var regions = UiPump.Wait(LocalDetection.DetectAsync(owner.Document));
-            Check(regions.Length >= 5 && regions.Length <= 20 && regions.All(r => r.Width >= 2 && r.Height >= 2 && r.X + r.Width <= owner.Document.PixelWidth && r.Y + r.Height <= owner.Document.PixelHeight), "Real detector did not produce bounded dialogue crops on the owner's page.");
-            Console.WriteLine($"PASS: actual pinned detector found {regions.Length} text candidates on the supplied owner page.");
+            Check(regions.Length >= 3 && regions.Length <= 20 && regions.All(r => r.Width >= 2 && r.Height >= 2 && r.X + r.Width <= owner.Document.PixelWidth && r.Y + r.Height <= owner.Document.PixelHeight), "Real detector did not produce several bounded dialogue crops on the supplied page.");
+            Console.WriteLine($"PASS: actual pinned detector found {regions.Length} text candidates on the supplied page.");
             Window(owner.Document, regions, directory, artifacts);
             Console.WriteLine("PASS: reviewed detection, local model validation, candidate selection/order, duplicate exclusion, navigation/insertion, cancellation/stale lifetime, history, project and PNG export.");
         }

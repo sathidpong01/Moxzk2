@@ -253,6 +253,21 @@ This does not measure native input latency, mixed-DPI behavior, Windows file-pic
 
 See [source-region verification](docs/verification/source-regions.md) for this checkpoint and the separate build path used while the previous executable was open.
 
+## Windows preview package
+
+PowerShell 7 and Inno Setup are required on the build machine. The package includes the .NET runtime; users do not need the SDK. From this repository root:
+
+```powershell
+$result = & ./packaging/build.ps1
+& ./packaging/verify-package.ps1 -Manifest $result.Manifest -DriverDirectory $result.DriverDirectory
+```
+
+The build always runs locked restore, Release/warnings-as-errors and the full smoke suite first. It explicitly provisions the pinned detector and creates a public dialogue fixture for Detect/workflow checks (`MOXZK_PROCESSING_TEST_IMAGE`), without using private owner samples. Inno can be selected with `-IsccPath`; CI uses the pinned publisher bootstrap in `packaging/install-inno.ps1`.
+
+Outputs are in `artifacts/packages/Moxzk-Avalonia-<version>-win-x64[-dirty]/`: portable ZIP, per-user installer, payload/source manifest and SHA-256 checksums. The first preview is **2.5.0-preview.1**, unsigned, with a Git-derived build number. Keep all portable files together and run `Moxzk.Desktop.exe`; alternatively run the installer and use the Start menu shortcut. Installation defaults to `%LOCALAPPDATA%/Programs/Moxzk Avalonia` and is separate from Python Moxzk. Uninstall preserves saved projects and `%LOCALAPPDATA%/Moxzk/Avalonia` settings/models/recovery.
+
+The installer verifier uses a temporary install directory and refuses to replace an existing Avalonia installation/shortcut. Build/test drivers and verification screenshots are not distributed. Windows x64 is the package target; a clean Windows VM, Thai IME, hardware rendering and live Google quality still require acceptance. See [release identity and gates](docs/VERSIONING.md) and [package evidence](docs/verification/windows-package.md). The GitHub workflow builds repository artifacts; it does not publish a public release.
+
 ## Working references
 
 - [Local Graphify workflow and verification](docs/verification/graphify.md)

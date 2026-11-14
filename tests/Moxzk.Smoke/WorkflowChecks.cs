@@ -40,7 +40,7 @@ internal static class WorkflowChecks
     }
     public static void Run(string? artifacts)
     {
-        if (!File.Exists(LocalDetection.ModelPath) || Environment.GetEnvironmentVariable("MOXZK_TRANSLATION_TEST_IMAGE") is not { Length: > 0 } image)
+        if (!File.Exists(LocalDetection.ModelPath) || (Environment.GetEnvironmentVariable("MOXZK_PROCESSING_TEST_IMAGE") ?? Environment.GetEnvironmentVariable("MOXZK_TRANSLATION_TEST_IMAGE")) is not { Length: > 0 } image)
         { Console.WriteLine("SKIP: guided workflow needs installed detector and MOXZK_TRANSLATION_TEST_IMAGE."); return; }
         var directory = Path.Combine(Path.GetTempPath(), "moxzk-workflow-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(directory);
         var store = new TranslationSettingsStore(directory);
