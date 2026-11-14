@@ -25,6 +25,7 @@ public sealed partial class MainWindow
             OcrReviewStatus.Text = "กรอบหรือต้นฉบับเปลี่ยนไปแล้ว · ยกเลิกแล้วอ่านใหม่ งานที่แก้ไว้ยังอยู่";
         TryShowOcrReview();
         RefreshOcrBatchState();
+        RefreshWorkflowState();
     }
 
     private async void OcrClicked(object? sender, RoutedEventArgs e) => await ReadSelectedAsync();

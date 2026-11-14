@@ -55,6 +55,11 @@
               <Button Name="ReportButton" Classes="icon" ToolTip.Tip="ตรวจผลคิวล่าสุด / Review latest queue · เริ่มคิวจาก ▶" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="ตรวจผลคิวล่าสุด / Review latest queue" IsEnabled="False" Click="ShowBatchReportClicked">
                 <ui:EditorIcon Data="{StaticResource IconReport}" />
               </Button>
+              <StackPanel Name="WorkflowTools" IsVisible="False" Orientation="Horizontal" Spacing="3">
+                <Border Classes="separator" />
+                <Button Name="WorkflowNextButton" Classes="icon" Click="ContinueWorkflowClicked" ToolTip.ShowOnDisabled="True" ToolTip.Tip="ไปขั้นถัดไป / Continue workflow" AutomationProperties.Name="ไปขั้นถัดไป / Continue workflow"><ui:EditorIcon Data="{StaticResource IconArrowRight}" /></Button>
+                <Button Name="WorkflowEndButton" Classes="icon" Click="EndWorkflowClicked" ToolTip.Tip="จบ flow · เก็บงานที่รับแล้ว / End workflow · Keep accepted work" AutomationProperties.Name="จบ flow / End workflow · Keep accepted work"><ui:EditorIcon Data="{StaticResource IconClose}" /></Button>
+              </StackPanel>
             </StackPanel>
           </Grid>
           <ProgressBar Grid.Row="1" Name="ImportProgress" IsIndeterminate="True" IsVisible="False" Height="2" Margin="4,0,4,0" AutomationProperties.Name="File operation progress" />
@@ -116,7 +121,8 @@
                     <ScrollViewer MaxHeight="500" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Spacing="12" Width="270">
                       <TextBlock Text="เริ่มงาน / Workflow" FontWeight="SemiBold" FontSize="15" />
-                      <TextBlock Text="Detect → ตรวจกรอบ → OCR → ยืนยันต้นฉบับ → Translate · ทำทีละคำสั่ง หรือกด ▶ เลือกคำสั่งและหลายหน้า" TextWrapping="Wrap" />
+                      <TextBlock Text="Detect → ตรวจกรอบ → OCR → ยืนยันต้นฉบับ → Translate · ทำทีละคำสั่ง หรือกด ▶ เลือก flow ต่อเนื่องและหลายหน้า" TextWrapping="Wrap" />
+                      <TextBlock Text="ใน flow: รับกรอบทุกหน้า หรือไม่เลือกกรอบที่ไม่ใช้ → ต่อ OCR → ใช้ผลที่ต้องการ/ลบร่างที่ไม่ใช้ → ต่อแปล · ปิดหน้าตรวจแล้วกลับมาต่อด้วยลูกศร → ด้านบน · × จบ flow และเก็บงานที่รับแล้ว" TextWrapping="Wrap" Classes="meta" />
                       <TextBlock Text="ตรวจผลคิวล่าสุด: ไอคอนคลิปบอร์ดด้านบน / Review latest queue · ปิดหน้าตรวจแล้วเปิดต่อได้ · ร่างที่ยังไม่รับไม่ถูกบันทึก" TextWrapping="Wrap" Classes="meta" />
                       <TextBlock Text="Clean: เลือกกรอบต้นฉบับแล้วกดยางลบด้านบน · ระบาย/ลบ mask และตรวจตัวอย่างในหน้าต่าง Clean" TextWrapping="Wrap" Classes="meta" />
                       <TextBlock Text="คำแปลแสดงบนภาพทันที · จัดรูปแบบ/Fit ใน Properties · ปุ่มแปลสั่งซ้ำเฉพาะกรอบที่เลือกได้ / Translate selected again" TextWrapping="Wrap" Classes="meta" />
@@ -602,6 +608,7 @@
             <Button Name="DetectionCancelButton" Content="ยกเลิก" Click="DetectionCancelClicked" />
             <Button Name="DetectionStartButton" Content="ตรวจจับหน้านี้" Classes="primary" Click="DetectionStartClicked" />
             <Button Name="DetectionApplyButton" Content="เพิ่มกรอบที่เลือก" Classes="primary" Click="DetectionApplyClicked" />
+            <Button Name="DetectionContinueButton" Content="ต่อ: OCR" IsVisible="False" Click="ContinueWorkflowClicked" />
           </StackPanel>
         </Grid>
       </Border>
@@ -617,6 +624,8 @@
               <ComboBoxItem Content="อ่าน OCR กรอบที่ต้นฉบับว่าง · English/Latin · ในเครื่อง" />
               <ComboBoxItem Content="เตรียม mask และ Clean หลายกรอบ · ตรวจผลก่อนใช้ · ในเครื่อง" />
               <ComboBoxItem Content="ตรวจจับกรอบหลายหน้า · ตรวจผลทีละหน้า · ในเครื่อง" />
+              <ComboBoxItem Content="แปลใหม่ทุกกรอบ · ทับคำแปลเดิม · Google Gemini API" />
+              <ComboBoxItem Content="Detect → OCR → Translate · ตรวจผลก่อนต่อขั้น" />
             </ComboBox>
             <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" Margin="0,0,0,8">
               <Button Name="BatchCurrentPageButton" Content="หน้านี้" Click="SelectCurrentBatchPageClicked" />
@@ -782,6 +791,7 @@
             <Button Name="CancelOcrReviewButton" Content="ยกเลิก" Click="CancelOcrReviewClicked" />
             <Button Name="ApplyAllOcrButton" Content="ใช้ผลที่พร้อมทั้งหมด" IsVisible="False" Click="ApplyAllOcrClicked" />
             <Button Name="ApplyOcrButton" Classes="primary" Content="ใช้เป็นต้นฉบับ" Click="ApplyOcrClicked" />
+            <Button Name="OcrContinueButton" Content="ต่อ: แปล" IsVisible="False" Click="ContinueWorkflowClicked" />
           </StackPanel>
         </StackPanel>
         </Grid>

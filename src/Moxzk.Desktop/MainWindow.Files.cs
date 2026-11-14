@@ -73,6 +73,7 @@ public sealed partial class MainWindow
     private void ReplaceProject(ImmutableArray<PageDocument> pages, IReadOnlyList<ImportedPage> images, string? path, StoryContext? story = null)
     {
         ResetSearch();
+        _pageWorkflow = null;
         CancelTranslation();
         CancelOcr();
         CancelClean();

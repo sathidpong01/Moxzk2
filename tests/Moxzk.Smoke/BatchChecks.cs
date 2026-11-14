@@ -81,12 +81,12 @@ internal static class BatchChecks
         var b = fixture.Document with { Id = Guid.NewGuid(), Name = "same.png", Texts = [], Regions = [new(Guid.NewGuid(), 40, 50, 400, 150, "Robin TWO")] };
         var c = b with { Id = Guid.NewGuid(), Regions = [new(Guid.NewGuid(), 40, 50, 400, 150, "UNSELECTED")] };
         var ids = new HashSet<Guid> { a.Id, b.Id }; MainWindow? window = null;
-        MainWindow Open()
+        MainWindow Open(params PageDocument[] pages)
         {
             if (window is not null) Finish(window);
             handler.Bodies.Clear(); handler.Next = (_, body) => Task.FromResult(Reply(body));
             window = new MainWindow(store, cloud) { Width = 1100, Height = 650 }; window.Show();
-            window.AddImages(new[] { a, b, c }.Select(p => UiPump.Wait(ImageImport.DecodeAsync(p))).ToArray());
+            window.AddImages((pages.Length == 0 ? [a, b, c] : pages).Select(p => UiPump.Wait(ImageImport.DecodeAsync(p))).ToArray());
             window.Document.MarkSaved(window.Document.CaptureSnapshot()); return window;
         }
         try
@@ -221,6 +221,96 @@ internal static class BatchChecks
             Check(PageTranslation.Reference(doc.Pages, doc.Story, b.Id, "th").Summary.Length == 0, "Changed source retained stale automatic memory.");
             doc.Undo(); Check(PageTranslation.Reference(doc.Pages, doc.Story, b.Id, "th").Summary.Length > 0, "Undo did not restore compatible memory.");
             Console.WriteLine("PASS: page-sized cloud contracts, exact ID validation, atomic page/context history, rolling memory, read-only reference frames, Stop/retry/chunks, stale order/manual edits, switch on/off retention, corrections, persistence/export and compact controls.");
+
+            UiPump.Wait(store.SaveAsync(new("gemini-4-hydrogen", "th", "high"), "isolated-page-secret"));
+            var styled = manual with { Bold = true, Italic = true, Underline = true, OutlineWidth = 3, FontSize = 32 };
+            var noSource = manual with { Id = Guid.NewGuid(), Text = "เจ้าของวางเอง ไม่มีต้นฉบับ" };
+            var replacePage = a with { Texts = a.Texts.Replace(manual, styled).Add(noSource),
+                Regions = a.Regions.Add(new(Guid.NewGuid(), 10, 10, 30, 30, "")) };
+            var nextText = blank with { Id = Guid.NewGuid(), Text = "คำแปลหน้าอื่นที่แก้เอง" };
+            var replaceNext = b with { Texts = [nextText], Regions = [b.Regions[0] with { TextId = nextText.Id }] };
+            window = Open(replacePage, replaceNext, c); doc = window.Document;
+            var beforeReplace = doc.CaptureSnapshot();
+            Click(window, "RunAllButton");
+            var operation = window.FindControl<ComboBox>("BatchOperationInput")!;
+            operation.SelectedIndex = 4;
+            Check(window.FindControl<TextBlock>("BatchDescription")!.Text!.Contains("คำแปลเดิม 1 กรอบ", StringComparison.Ordinal) &&
+                window.FindControl<Button>("BatchStartButton")!.Content!.ToString()!.Contains("ทับคำแปลเดิม", StringComparison.Ordinal), "Retranslation did not show the manual-output replacement scope.");
+            Frame(window, artifacts, "retranslation-setup-compact");
+            window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None); window.KeyReleaseQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+            Check(handler.Bodies.Count == 0 && doc.Pages == beforeReplace.Pages, "Cancelling retranslation setup changed the project or sent a request.");
+            Click(window, "RunAllButton"); held = new(TaskCreationOptions.RunContinuationsAsynchronously); handler.Next = (_, _) => held.Task;
+            var start = window.FindControl<Button>("BatchStartButton")!; Check(start.Focus(), "Retranslation start is not keyboard reachable.");
+            window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None); window.KeyReleaseQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+            UiPump.Until(() => handler.Bodies.Count == 1);
+            var requestedFrames = CloudFixture.Frames(handler.Bodies[0]);
+            Check(requestedFrames.Length == 4 && requestedFrames.All(f => f.GetProperty("translate").GetBoolean()) && doc.Pages == beforeReplace.Pages,
+                "Retranslation skipped existing output, included empty source or cleared lettering before a complete reply.");
+            doc.SelectPage(c.Id); held.SetResult(Reply(handler.Bodies[0]));
+            UiPump.Until(() => !window.FindControl<Button>("CancelProcessingButton")!.IsEnabled);
+            var replaced = doc.Pages[0];
+            Check(replaced.Texts.Single(t => t.Id == manual.Id) == styled with { Text = "แปล:KEEP" } && replaced.Texts.Single(t => t.Id == noSource.Id) == noSource &&
+                replaced.Texts.Single(t => t.Id == standalone.Id).Text == "แปล:FOUR" && replaced.Texts.Length == replacePage.Texts.Length + 1 &&
+                doc.Pages[1] == replaceNext && doc.Pages[2] == c && doc.SelectedPageId == c.Id, "Retranslation lost styles, source-less lettering, page scope or missing output creation.");
+            var afterReplace = doc.CaptureSnapshot(); calls = handler.Bodies.Count;
+            doc.Undo(); Check(doc.Pages == beforeReplace.Pages && doc.Story == beforeReplace.Story, "Retranslation and memory did not undo together as one page edit.");
+            doc.Redo(); Check(doc.Pages == afterReplace.Pages && doc.Story == afterReplace.Story && handler.Bodies.Count == calls, "Retranslation redo called AI or changed the restored page.");
+            var replacedPath = Path.Combine(directory, "retranslated.moxzk"); UiPump.Wait(window.SaveProjectToAsync(replacedPath));
+            var reopened = UiPump.Wait(ProjectFile.LoadAsync(replacedPath));
+            Check(reopened.Pages[0].Texts.SequenceEqual(replaced.Texts) && reopened.Pages[0].Regions.SequenceEqual(replaced.Regions) &&
+                PageTranslation.Hash(reopened.Story) == PageTranslation.Hash(doc.Story), "Retranslation did not preserve lettering, links or memory through save/reopen.");
+            doc.SelectPage(a.Id); Click(window, "RunAllButton"); operation.SelectedIndex = 0;
+            Check(!start.IsEnabled, "Normal translation must stay disabled when the page is already translated.");
+            operation.SelectedIndex = 4; Check(start.IsEnabled, "Retranslation is unavailable on a fully translated page.");
+            Click(window, "BatchCloseButton");
+            handler.Next = (_, body) => Task.FromResult(CloudFixture.Reply(body, source => "ใหม่:" + source, "Updated page context"));
+            UiPump.Wait(window.TranslatePagesAsync(new HashSet<Guid> { a.Id }, replaceExisting: true));
+            Check(handler.Bodies.Count == calls + 1 && doc.Pages[0].Texts.Single(t => t.Id == manual.Id) == styled with { Text = "ใหม่:KEEP" }, "A fully translated page was not sent again with its style intact.");
+            Click(window, "ReportButton"); Check(window.FindControl<TextBlock>("BatchTitle")!.Text!.Contains("แปลใหม่", StringComparison.Ordinal), "Latest report lost the retranslation scope.");
+            Frame(window, artifacts, "retranslation-report-compact"); Click(window, "BatchCloseButton");
+
+            window = Open(replacePage, replaceNext, c); doc = window.Document;
+            held = new(TaskCreationOptions.RunContinuationsAsynchronously); handler.Next = (i, body) => i == 2 ? held.Task : Task.FromResult(Reply(body));
+            task = window.TranslatePagesAsync(ids, replaceExisting: true); UiPump.Until(() => handler.Bodies.Count == 2);
+            var finishedPage = doc.Pages[0]; retryBody = handler.Bodies[1];
+            Click(window, "CancelProcessingButton"); held.SetResult(Reply(retryBody)); UiPump.Wait(task);
+            Check(doc.Pages[0] == finishedPage && doc.Pages[1] == replaceNext, "Stop overwrote the unfinished page or discarded the completed replacement.");
+            Click(window, "RunAllButton"); window.FindControl<ComboBox>("BatchOperationInput")!.SelectedIndex = 0; Click(window, "BatchCloseButton");
+            handler.Next = (_, body) => Task.FromResult(Reply(body)); UiPump.Wait(window.RetryBatchAsync());
+            Check(handler.Bodies.Count == 3 && handler.Bodies[2] == retryBody && doc.Pages[0] == finishedPage && doc.Pages[1].Texts[0] == nextText with { Text = "แปล:Robin TWO" },
+                "Retry changed its captured replacement scope, repeated completed pages or lost the unfinished page's style.");
+            doc.Undo(); Check(doc.Pages[0] == finishedPage && doc.Pages[1] == replaceNext, "Second-page replacement was not a separate Undo.");
+            doc.Redo(); Check(handler.Bodies.Count == 3, "Second-page redo requested translation again.");
+            Click(window, "ReportButton");
+            Check(window.FindControl<TextBlock>("BatchDescription")!.Text!.Contains("แทนคำแปลเดิม", StringComparison.Ordinal), "Report described the picker mode instead of the captured retranslation run.");
+            Click(window, "BatchCloseButton");
+
+            window = Open(replacePage, replaceNext, c); doc = window.Document;
+            held = new(TaskCreationOptions.RunContinuationsAsynchronously); handler.Next = (_, _) => held.Task;
+            task = window.TranslatePagesAsync(new HashSet<Guid> { a.Id }, replaceExisting: true); UiPump.Until(() => handler.Bodies.Count == 1);
+            doc.SelectText(manual.Id); doc.UpdateText(styled with { Text = "แก้เองระหว่างรอ" });
+            var editedDuringRun = doc.CaptureSnapshot(); held.SetResult(Reply(handler.Bodies[0])); UiPump.Wait(task);
+            Check(doc.Pages == editedDuringRun.Pages && doc.Story == editedDuringRun.Story && !window.FindControl<Button>("RetryButton")!.IsEnabled,
+                "An old retranslation overwrote a newer manual edit or could retry its stale target.");
+            window = Open(replacePage, replaceNext, c); doc = window.Document;
+            handler.Next = (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.TooManyRequests));
+            UiPump.Wait(window.TranslatePagesAsync(ids, replaceExisting: true));
+            Check(doc.Pages[0] == replacePage && doc.Pages[1] == replaceNext && doc.Story.Memories.IsEmpty, "Failed retranslation erased existing output or published partial memory.");
+            var manyExisting = many with { Regions = [], Texts = [.. Enumerable.Range(0, 65).Select(i => blank with { Id = Guid.NewGuid(), Source = "Robin " + i, Text = "owner " + i })] };
+            window = Open(manyExisting); doc = window.Document;
+            held = new(TaskCreationOptions.RunContinuationsAsynchronously); handler.Next = (i, body) => i == 2 ? held.Task : Task.FromResult(Reply(body));
+            task = window.TranslatePagesAsync(new HashSet<Guid> { manyExisting.Id }, replaceExisting: true); UiPump.Until(() => handler.Bodies.Count == 2);
+            Check(doc.Pages[0] == manyExisting && doc.Story.Memories.IsEmpty, "A staged retranslation chunk overwrote part of the existing page.");
+            Click(window, "CancelProcessingButton"); held.SetResult(Reply(handler.Bodies[1])); UiPump.Wait(task);
+            handler.Next = (_, body) => Task.FromResult(Reply(body)); UiPump.Wait(window.RetryBatchAsync());
+            Check(handler.Bodies.Count == 3 && doc.Pages[0].Texts.All(t => t.Text == "แปล:" + t.Source) &&
+                doc.Pages[0].Texts.Zip(manyExisting.Texts).All(pair => pair.First with { Text = pair.Second.Text } == pair.Second), "Chunk retry repeated completed requests or changed existing lettering properties.");
+            doc.Undo(); Check(doc.Pages[0] == manyExisting && doc.Story.Memories.IsEmpty, "Chunked replacement and memory were not a single page Undo.");
+            var noSourcePage = c with { Regions = [], Texts = [noSource] };
+            window = Open(noSourcePage); doc = window.Document;
+            UiPump.Wait(window.TranslatePagesAsync(new HashSet<Guid> { noSourcePage.Id }, replaceExisting: true));
+            Check(handler.Bodies.Count == 0 && doc.Pages[0] == noSourcePage && !doc.IsDirty, "A source-less page was sent or mutated by retranslation.");
+            Console.WriteLine("PASS: explicit selected-page retranslation, manual-output replacement with exact styles, empty-source exclusion, keyboard/cancel/setup scope, completed-page Stop/retry, stale edits, atomic per-page history, latest reports and save/reopen.");
         }
         finally
         {

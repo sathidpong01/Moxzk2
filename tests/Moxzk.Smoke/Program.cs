@@ -32,6 +32,11 @@ if (args is ["--detection-batch", var detectionBatchArtifacts])
     DetectionBatchChecks.Run(Path.GetFullPath(detectionBatchArtifacts));
     return;
 }
+if (args is ["--workflow", var workflowArtifacts])
+{
+    WorkflowChecks.Run(Path.GetFullPath(workflowArtifacts));
+    return;
+}
 
 if (args is ["--detection", var detectionArtifacts])
 {
@@ -167,6 +172,7 @@ SourceRegionChecks.Run(first, args.Length == 1 ? Path.GetDirectoryName(Path.GetF
 OcrChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 OcrBatchChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 DetectionBatchChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
+WorkflowChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 DetectionChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 CleanChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 CleanMaskChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);

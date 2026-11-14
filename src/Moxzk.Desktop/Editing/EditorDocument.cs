@@ -357,23 +357,9 @@ public sealed partial class EditorDocument
         (SelectedText is not null || SelectedRegion is not null) && !string.IsNullOrWhiteSpace(SelectedSource)
         ? new(DocumentId, page.Id, SelectedTextId, SelectedSource, SelectedText?.Text ?? "", SourceOfSelection?.Id) : null;
 
-    public ImmutableArray<TranslationTarget> CaptureUntranslatedTargets(IReadOnlySet<Guid> pageIds)
-    {
-        var targets = ImmutableArray.CreateBuilder<TranslationTarget>();
-        foreach (var page in Pages.Where(p => pageIds.Contains(p.Id)))
-        {
-            foreach (var region in page.Regions)
-            {
-                var text = page.Texts.FirstOrDefault(t => t.Id == region.TextId);
-                if (!string.IsNullOrWhiteSpace(region.Source) && string.IsNullOrWhiteSpace(text?.Text))
-                    targets.Add(new(DocumentId, page.Id, text?.Id, region.Source, text?.Text ?? "", region.Id));
-            }
-            foreach (var text in page.Texts.Where(t => !page.Regions.Any(r => r.TextId == t.Id)))
-                if (!string.IsNullOrWhiteSpace(text.Source) && string.IsNullOrWhiteSpace(text.Text))
-                    targets.Add(new(DocumentId, page.Id, text.Id, text.Source, text.Text));
-        }
-        return targets.ToImmutable();
-    }
+    public ImmutableArray<TranslationTarget> CaptureTranslationTargets(IReadOnlySet<Guid> pageIds, bool replaceExisting = false) =>
+        [.. Pages.Where(p => pageIds.Contains(p.Id)).SelectMany(page => PageTranslation.Frames(DocumentId, page, replaceExisting: replaceExisting))
+            .Where(frame => frame.Translate).Select(frame => frame.Target)];
 
     public bool IsCurrentTranslationTarget(TranslationTarget target)
     {

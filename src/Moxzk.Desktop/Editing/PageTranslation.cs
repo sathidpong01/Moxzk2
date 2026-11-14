@@ -34,21 +34,21 @@ public static class PageTranslation
         return string.Join("\n\n", kept);
     }
 
-    public static ImmutableArray<DialogueFrame> Frames(Guid documentId, PageDocument page, Guid? selected = null) =>
+    public static ImmutableArray<DialogueFrame> Frames(Guid documentId, PageDocument page, Guid? selected = null, bool replaceExisting = false) =>
         [.. page.Regions.Where(r => !string.IsNullOrWhiteSpace(r.Source)).Select(r =>
         {
             var text = page.Texts.FirstOrDefault(t => t.Id == r.TextId);
             var target = new TranslationTarget(documentId, page.Id, text?.Id, r.Source, text?.Text ?? "", r.Id);
-            return new DialogueFrame(r.Id, r.Source, target.Text, selected == r.Id || selected is null && string.IsNullOrWhiteSpace(target.Text), target);
+            return new DialogueFrame(r.Id, r.Source, target.Text, selected == r.Id || selected is null && (replaceExisting || string.IsNullOrWhiteSpace(target.Text)), target);
         }).Concat(page.Texts.Where(t => !page.Regions.Any(r => r.TextId == t.Id) && !string.IsNullOrWhiteSpace(t.Source))
             .OrderBy(t => t.Y).ThenBy(t => t.X).ThenBy(t => t.Id).Select(t =>
-                new DialogueFrame(t.Id, t.Source, t.Text, selected == t.Id || selected is null && string.IsNullOrWhiteSpace(t.Text),
+                new DialogueFrame(t.Id, t.Source, t.Text, selected == t.Id || selected is null && (replaceExisting || string.IsNullOrWhiteSpace(t.Text)),
                     new(documentId, page.Id, t.Id, t.Source, t.Text))))];
 
-    public static PageTranslationTarget Capture(Guid documentId, ImmutableArray<PageDocument> pages, Guid pageId, Guid? selected = null)
+    public static PageTranslationTarget Capture(Guid documentId, ImmutableArray<PageDocument> pages, Guid pageId, Guid? selected = null, bool replaceExisting = false)
     {
         var page = pages.First(p => p.Id == pageId);
-        return new(documentId, pageId, Frames(documentId, page, selected),
+        return new(documentId, pageId, Frames(documentId, page, selected, replaceExisting),
             [.. pages.TakeWhile(p => p.Id != pageId).Select(p => p.Id)], SourceStamp(page));
     }
 

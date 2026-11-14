@@ -29,11 +29,11 @@ public sealed partial class MainWindow
     private bool _pendingOcrBatchReview, _reviewingOcrBatch, _refreshingOcrBatch;
     private static string OcrBatchSummary(List<OcrBatchItem> run) => $"OCR ใช้แล้ว {run.Count(i => i.State == OcrBatchState.Applied)} · รอตรวจ {run.Count(i => i.State == OcrBatchState.Review)} · ไม่สำเร็จ {run.Count(i => i.State == OcrBatchState.Failed)} · ยังไม่ทำ {run.Count(i => i.State == OcrBatchState.Waiting)}";
 
-    public Task ReadPagesAsync(IReadOnlySet<Guid> pageIds)
+    public Task ReadPagesAsync(IReadOnlySet<Guid> pageIds, IReadOnlySet<Guid>? excludedRegions = null)
     {
         if (!BatchAvailable || IsProcessing || BatchPrompt.IsVisible) return Task.CompletedTask;
         CommitPendingEdits();
-        var items = Document.CaptureUnreadTargets(pageIds).Take(MaximumOcrBatch).Select(target =>
+        var items = Document.CaptureUnreadTargets(pageIds).Where(target => excludedRegions?.Contains(target.RegionId) != true).Take(MaximumOcrBatch).Select(target =>
         {
             var page = Document.Pages.First(p => p.Id == target.PageId);
             var region = page.Regions.First(r => r.Id == target.RegionId);

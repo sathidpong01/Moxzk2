@@ -66,6 +66,7 @@ public sealed partial class MainWindow
         RefreshPageCommands();
         RefreshBatchState();
         RefreshDetectionState();
+        RefreshWorkflowState();
     }
 
     private async void CloudModelChanged(object? sender, SelectionChangedEventArgs e)

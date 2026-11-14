@@ -2,7 +2,7 @@
 
 Windows desktop development branch for Moxzk, a personal comic translation and lettering editor. This branch uses C#/.NET and Avalonia. The current Python application's UI is the starting reference.
 
-For the current whole-app status, remaining gaps, deferred work and recommended next priorities, read [the revised development plan](docs/APP_FLOW.md) (14 November 2026). Dated verification notes record what each checkpoint actually checked.
+For the current whole-app status, remaining gaps, deferred work and recommended next priorities, read [the revised development plan](docs/APP_FLOW.md) (15 November 2026). Dated verification notes record what each checkpoint actually checked.
 
 **Workspace commands — 14 November 2026:** The processing toolbar contains Detect, OCR, Translate and Clean, the Google model/settings controls, and page-queue start/stop/retry/review. The clipboard icon is **ตรวจผลคิวล่าสุด / Review latest queue**: reopen the latest Detect/OCR/Clean review or translation report there. There is one review entry; the unused inspector Review tab and ten other inactive placeholder buttons have been removed. Brush/erase remain in the Clean editor, typography/Fit in Properties, and selected-frame retranslation uses Translate again. F1 explains these entry points and shortcuts in a scrollable Help panel. Existing processing, drafts, Undo and saved projects retain their behavior. See [verification](docs/verification/workspace-commands.md).
 
@@ -23,6 +23,18 @@ Project save/reopen and source-resolution PNG/ordered ZIP export are implemented
 **ภาษาไทย:** นำเข้าภาพ อ่าน OCR English/Latin จากกรอบที่เลือก ตรวจแก้และยืนยันต้นฉบับ สั่งแปลผ่าน Google Gemini API ระบาย mask เพื่อ Clean แบบดูตัวอย่างก่อนใช้ผล แก้ข้อความ บันทึก/เปิด `.moxzk` และส่งออก PNG/ZIP ได้แล้ว มีคิวเลือกหลายหน้าเพื่อแปลกรอบที่มีต้นฉบับแต่ยังไม่มีคำแปล พร้อมหยุด รายงาน และลองงานที่เหลือ เจ้าของรายงานว่าแปลสองหน้าจริง เปลี่ยนหน้าระหว่างแปล และ export ได้แล้ว กรอบคำแปลที่สร้างใหม่จะย่ออักษรให้พอดีพื้นที่เดิม มีปุ่มย่ออักษรสำหรับงานเดิม และตรวจข้อความล้นก่อนส่งออก ตรวจจับกรอบหน้านี้หรือเลือกหลายหน้าเป็นคิวได้โดยตรวจผลทีละหน้าก่อนเพิ่ม แต่ยังไม่มีการสั่ง OCR/แปล/Clean ต่อเนื่องอัตโนมัติ
 
 เพิ่มคิว OCR หลายกรอบแล้ว: กด ▶ เลือก **อ่าน OCR กรอบที่ต้นฉบับว่าง** เลือกหน้า แล้วเริ่มอ่านในเครื่อง ตรวจแก้ผลและยืนยันทีละกรอบหรือใช้ผลที่พร้อมทั้งหมดได้ ปิดหน้าตรวจแล้วเปิดรายงานกลับมาต่อได้โดยฉบับแก้ยังอยู่ อ่านได้สูงสุด 256 กรอบต่อคิว รองรับ English/Latin ใช้กรอบที่ลากเองหรือยืนยันจากการตรวจจับหน้านี้ได้ การแปลยังเป็นคำสั่งแยกหลังยืนยัน OCR
+
+## Guided Detect → OCR → Translate
+
+For the connected flow, open ▶ and choose **Detect → OCR → Translate · ตรวจผลก่อนต่อขั้น**. It uses the existing local detection/OCR reviews and ordinary Google translation:
+
+1. Select the pages and start. A new flow replaces the previous Detect/OCR drafts. First use explicitly offers the pinned detector download. Inserted pages do not join the captured selection; reordering keeps the original page IDs.
+2. Review every detected page. Accept the chosen regions, or choose **ไม่เลือก** to decline all new candidates on a page. Pages with failed/stale detection are excluded when continuing; stopped unfinished pages must be retried first. Click **ต่อ: OCR**, or **ต่อ: แปล** when the selected pages already have accepted source.
+3. OCR reads only blank accepted source regions. Correct and accept the suggestions you want, individually or through **ใช้ผลที่พร้อมทั้งหมด**. Clear an unwanted draft to skip it; failed/stale items can be retried or skipped. Pending nonempty drafts prevent moving forward. **ต่อ: OCR อีกชุด** reads remaining regions beyond the 256-target batch limit without repeating earlier batches.
+4. **ต่อ: แปล** translates accepted source with empty output on the retained pages. Existing translations, including manual edits, stay intact. Google model/language/key and owner context are captured when this translation queue starts. Missing credentials open the existing settings dialog and retain the continuation; configure the key and use the top arrow to resume.
+5. Closing a review retains the flow and drafts. The top **→** continues when ready; the clipboard reopens the latest review/report. Stop/retry keep their existing current-step behavior. **×** ends the flow after processing stops and retains accepted work. Starting another page operation ends the old continuation. Removing a selected page or replacing the document ends it, even after Undo restores the page.
+
+Detection acceptance, OCR acceptance and per-page translation retain their existing independent Undo edits. The final page/context translation is atomic; the whole flow is not one Undo. Only accepted content is saved; the flow/drafts are session state. Clean remains a separate command. See [flow verification](docs/verification/guided-workflow.md).
 
 ## Detect source regions across selected pages
 
@@ -136,6 +148,8 @@ API keys are stored in the current user's Windows Credential Manager, under `Mox
 Google protocol fixtures and Windows credential checks are recorded separately from real-account acceptance. The owner's 5 November live translation report concerned Ollama; it does not verify Google access, safety handling or translation quality. See [Google verification](docs/verification/google-api.md) and the [historical selected-translation evidence](docs/verification/selected-translation.md).
 
 ## Translate untranslated frames across pages
+
+To replace existing translations instead, open ▶ and choose **แปลใหม่ทุกกรอบ · ทับคำแปลเดิม · Google Gemini API**. Select the pages and review the replacement count before clicking **แปลใหม่และทับคำแปลเดิม**. This replaces every source-bearing frame's output on those pages, including manual wording; it retains existing text identity, position, style and layer order. Frames without source stay intact. Output remains visible until each complete page is accepted from the response; each completed page/context update has one Undo. Stop keeps completed pages and retry keeps the captured retranslation scope. Existing lettering is not automatically refitted; longer wording may need Fit before export. The ordinary translation option still preserves existing output. See [scope and checks](docs/verification/page-retranslation.md).
 
 1. Draw regions and enter or review/accept source first. Configure the model/key through the gear. This operation does not run detection, OCR or Clean.
 2. Click the play icon on the processing toolbar and choose **แปลเป็นชุดต่อหน้า**. Select current/all/individual pages; counts, model/language and memory mode appear before **เริ่มแปล**.

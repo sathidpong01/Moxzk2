@@ -48,6 +48,7 @@ public sealed partial class MainWindow
         DetectionUpButton.IsEnabled = DetectionResults.IsEnabled && DetectionResults.SelectedIndex > 0;
         DetectionDownButton.IsEnabled = DetectionResults.IsEnabled && _detectionChoices is { } choices && DetectionResults.SelectedIndex >= 0 && DetectionResults.SelectedIndex < choices.Count - 1;
         if (_detectionInvalidated) DetectionStatus.Text = "หน้าหรือกรอบเปลี่ยนไปแล้ว · ยกเลิกแล้วตรวจจับใหม่ งานเดิมยังอยู่";
+        RefreshWorkflowState();
     }
 
     private void DetectClicked(object? sender, RoutedEventArgs e)
