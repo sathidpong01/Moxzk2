@@ -23,4 +23,6 @@ Use the local `graphify` skill for every codebase task. Before tracing or changi
 
 Build the solution and run the smoke executable using the commands in `README.md`. For behavior changes, add focused checks at the affected boundary. Check the current screenshot and English/Thai text when changing layout.
 
+For manga image import, detection, OCR, Clean or processing performance checks, use the easy-to-extreme Avalonia school-festival pages in `tests/fixtures/school-festival/`; read that folder's `README.md` for coverage, the English/Latin OCR boundary and comparison procedure.
+
 This is a development foundation, not a replacement release. Before changing release identity, packaging or CI, read `docs/VERSIONING.md`. Keep legacy implementations in Git history and the separate Python worktree rather than restoring their dependencies into this branch.

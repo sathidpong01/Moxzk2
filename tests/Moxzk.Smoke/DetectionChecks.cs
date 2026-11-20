@@ -148,6 +148,7 @@ internal static class DetectionChecks
         list.SelectedIndex = 0; var moved = (DetectionChoice)list.SelectedItem!; Click(window, "DetectionDownButton");
         Check(ReferenceEquals(list.Items[1], moved), "Reading order did not follow the move action.");
         var excluded = list.Items.OfType<DetectionChoice>().Last();
+        list.ScrollIntoView(excluded);
         Dispatcher.UIThread.RunJobs();
         var checkbox = list.GetVisualDescendants().OfType<CheckBox>().First(c => ReferenceEquals(c.DataContext, excluded));
         checkbox.IsChecked = false; checkbox.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

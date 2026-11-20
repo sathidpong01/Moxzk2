@@ -24,6 +24,12 @@ Project save/reopen and source-resolution PNG/ordered ZIP export are implemented
 
 เพิ่มคิว OCR หลายกรอบแล้ว: กด ▶ เลือก **อ่าน OCR กรอบที่ต้นฉบับว่าง** เลือกหน้า แล้วเริ่มอ่านในเครื่อง ตรวจแก้ผลและยืนยันทีละกรอบหรือใช้ผลที่พร้อมทั้งหมดได้ ปิดหน้าตรวจแล้วเปิดรายงานกลับมาต่อได้โดยฉบับแก้ยังอยู่ อ่านได้สูงสุด 256 กรอบต่อคิว รองรับ English/Latin ใช้กรอบที่ลากเองหรือยืนยันจากการตรวจจับหน้านี้ได้ การแปลยังเป็นคำสั่งแยกหลังยืนยัน OCR
 
+## Avalonia manga test images
+
+The [school-festival fixture set](tests/fixtures/school-festival/README.md) contains four original synthetic black-and-white manga pages, from easy balloons to dense overlapping effects. Every page mixes English, Chinese and Japanese with two male students discussing a school festival. Use this set for image import, Detect, OCR, Clean and save/export comparisons; the linked guide explains the procedure and limits. The current local OCR supports English/Latin; Chinese/Japanese are challenge inputs, not a claim of supported recognition.
+
+**ภาพทดสอบ Avalonia:** ใช้ภาพ `01`–`04` ใน `tests/fixtures/school-festival/` เมื่อต้องการทดสอบหน้ามังงะ ตั้งแต่บอลลูนอ่านง่ายถึงตัวอักษรทับภาพและพื้นดำ ดูวิธีบันทึกผลในคู่มือประจำชุด
+
 ## Guided Detect → OCR → Translate
 
 For the connected flow, open ▶ and choose **Detect → OCR → Translate · ตรวจผลก่อนต่อขั้น**. It uses the existing local detection/OCR reviews and ordinary Google translation:
