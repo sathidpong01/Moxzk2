@@ -17,7 +17,7 @@ Use it for repeatable import, detection review, reading-order correction, OCR re
 
 **Current recognition boundary:** local OCR is English/Latin. Chinese/Japanese and vertical text are challenge inputs for observing missed/incorrect results and safe review behavior. Record those separately from supported English recognition; enter their source manually when testing downstream translation. Google translation uses accepted source text, so an image alone does not test translation quality.
 
-The prompts are **not ground truth** and this set has no verified region annotations, masks or full transcripts. Before reporting precision/recall, character error rate or text accuracy, manually annotate the actual saved pixels and keep the same annotations between runs. An intentional tiny or occluded fragment can remain unreadable to a human. Clean quality over a character cannot be scored against an unseen original background; inspect it visually.
+The prompts are **not ground truth** and this set has no full independently verified region annotations, masks or transcripts. A [partial pixel transcription](READING_ANNOTATIONS.json) now records three selected readable crops for the Google trial; it is not a full-page ground truth set. Before reporting precision/recall, character error rate or text accuracy, manually annotate the actual saved pixels and keep the same annotations between runs. An intentional tiny or occluded fragment can remain unreadable to a human. Clean quality over a character cannot be scored against an unseen original background; inspect it visually.
 
 ## Owner workflow
 

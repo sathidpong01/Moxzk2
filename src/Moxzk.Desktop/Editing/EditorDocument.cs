@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Moxzk.Desktop.Processing;
 
 namespace Moxzk.Desktop.Editing;
 
@@ -27,6 +28,7 @@ public sealed record SourceRegion(Guid Id, double X, double Y, double Width, dou
 public sealed record ProjectSnapshot(Guid DocumentId, long Revision, ImmutableArray<PageDocument> Pages)
 {
     public StoryContext Story { get; init; } = new();
+    public WorkflowRecipe? Workflow { get; init; }
 }
 public sealed record TranslationTarget(Guid DocumentId, Guid PageId, Guid? TextId, string Source, string Text, Guid? RegionId = null);
 public sealed record OcrTarget(Guid DocumentId, Guid PageId, Guid RegionId, double X, double Y, double Width, double Height, string Source);
@@ -37,7 +39,8 @@ public sealed partial class EditorDocument
 {
     private sealed record History(ImmutableArray<PageDocument> Before, ImmutableArray<PageDocument> After,
         Guid? PageId, Guid? TextId, Guid? RegionId, StoryContext BeforeStory, StoryContext AfterStory,
-        ImmutableHashSet<Guid>? AdditionalTextIds = null);
+        ImmutableHashSet<Guid>? AdditionalTextIds = null, bool WorkflowEdit = false,
+        WorkflowRecipe? BeforeWorkflow = null, WorkflowRecipe? AfterWorkflow = null);
 
     private readonly Stack<History> _undo = new();
     private readonly Stack<History> _redo = new();
@@ -50,11 +53,13 @@ public sealed partial class EditorDocument
     private ImmutableHashSet<Guid> _editAdditionalTextIds = [];
     private ImmutableArray<PageDocument> _savedPages = [];
     private StoryContext _savedStory = new();
+    private WorkflowRecipe? _savedWorkflow;
+    public WorkflowRecipe? Workflow { get; private set; }
 
     public ImmutableArray<PageDocument> Pages { get; private set; } = [];
     public StoryContext Story { get; private set; } = new();
     public Guid DocumentId { get; private set; } = Guid.NewGuid();
-    public bool IsDirty => Story != _savedStory || Pages != _savedPages && !SameContent(Pages, _savedPages);
+    public bool IsDirty => Workflow != _savedWorkflow || Story != _savedStory || Pages != _savedPages && !SameContent(Pages, _savedPages);
     public Guid? SelectedPageId { get; private set; }
     public Guid? SelectedTextId { get; private set; }
     public Guid? SelectedRegionId { get; private set; }
@@ -74,7 +79,7 @@ public sealed partial class EditorDocument
     public ProjectSnapshot CaptureSnapshot(bool commitEdit = true)
     {
         if (commitEdit) EndEdit();
-        return new(DocumentId, Revision, Pages) { Story = Story };
+        return new(DocumentId, Revision, Pages) { Story = Story, Workflow = Workflow };
     }
 
     public bool MarkSaved(ProjectSnapshot snapshot)
@@ -82,19 +87,22 @@ public sealed partial class EditorDocument
         if (snapshot.DocumentId != DocumentId) return false;
         _savedPages = snapshot.Pages;
         _savedStory = snapshot.Story;
+        _savedWorkflow = snapshot.Workflow;
         Changed?.Invoke();
         return true;
     }
 
-    public void LoadProject(ImmutableArray<PageDocument> pages, StoryContext? story = null, bool recovered = false)
+    public void LoadProject(ImmutableArray<PageDocument> pages, StoryContext? story = null, bool recovered = false, WorkflowRecipe? workflow = null)
     {
         story ??= new();
         story.Validate();
+        workflow?.Validate();
         _editStart = null;
         _undo.Clear();
         _redo.Clear();
         Pages = pages; _savedPages = recovered ? [] : pages;
         Story = story; _savedStory = recovered ? new() : story;
+        Workflow = workflow; _savedWorkflow = recovered ? null : workflow;
         DocumentId = Guid.NewGuid();
         Revision = 0;
         SelectedPageId = pages.FirstOrDefault()?.Id;
@@ -484,6 +492,7 @@ public sealed partial class EditorDocument
         if (!_undo.TryPop(out var edit)) return;
         HistoryRestored?.Invoke();
         _redo.Push(edit);
+        if (edit.WorkflowEdit) Workflow = edit.BeforeWorkflow;
         Restore(edit.Before, edit.BeforeStory, edit);
     }
 
@@ -493,6 +502,7 @@ public sealed partial class EditorDocument
         if (!_redo.TryPop(out var edit)) return;
         HistoryRestored?.Invoke();
         _undo.Push(edit);
+        if (edit.WorkflowEdit) Workflow = edit.AfterWorkflow;
         Restore(edit.After, edit.AfterStory, edit);
     }
 

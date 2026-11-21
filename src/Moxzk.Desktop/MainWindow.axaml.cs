@@ -36,11 +36,13 @@ public sealed partial class MainWindow : Window
         _translationStore = settingsStore;
         _cloud = cloud;
         InitializeComponent();
-        InitializeRecovery(recoveryRoot);
         OutlineWidthInput.Maximum = (decimal)TextObject.MaximumOutlineWidth;
         InitializeTranslation();
+        InitializeSettingsSurface();
+        InitializeRecovery(recoveryRoot);
         FontFamilyInput.ItemsSource = FontManager.Current.SystemFonts.Select(f => f.Name).Order().ToArray();
         Document.Changed += RefreshDocument;
+        Document.Changed += TrackAutomationPages;
         Document.HistoryRestored += CancelTranslation;
         Canvas.ViewChanged += UpdateZoomLabel;
         Canvas.EditTextRequested += FocusTextEditor;
@@ -452,6 +454,8 @@ public sealed partial class MainWindow : Window
 
     private void HandleShortcut(object? sender, KeyEventArgs e)
     {
+        if (e.Key == Key.OemComma && e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        { TranslationSettingsClicked(null, new RoutedEventArgs()); e.Handled = true; return; }
         if (RecoveryPrompt.IsVisible)
         {
             if (e.Key == Key.Escape) { HideRecoveryPrompt(); e.Handled = true; }

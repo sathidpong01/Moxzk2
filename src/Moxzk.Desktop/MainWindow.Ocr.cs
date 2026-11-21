@@ -13,7 +13,7 @@ public sealed partial class MainWindow
     private OcrSuggestion? _pendingOcrSuggestion;
     private Bitmap? _ocrPreview;
     private Control? _ocrPreviousFocus;
-    private bool IsProcessing => _translationCancellation is not null || _ocrCancellation is not null || _cleanCancellation is not null || _batchCancellation is not null || _ocrBatchCancellation is not null || _detectionCancellation is not null || _cleanBatchCancellation is not null || _fitCancellation is not null || _detectionBatchCancellation is not null;
+    private bool IsProcessing => _automationCancellation is not null || _translationCancellation is not null || _ocrCancellation is not null || _cleanCancellation is not null || _batchCancellation is not null || _ocrBatchCancellation is not null || _detectionCancellation is not null || _cleanBatchCancellation is not null || _fitCancellation is not null || _detectionBatchCancellation is not null;
 
     private void RefreshOcrState()
     {
@@ -39,17 +39,18 @@ public sealed partial class MainWindow
         if (target is null || Document.SelectedPage is not { } page || Document.SourceOfSelection is not { } region)
         { TranslationStatus.Text = "เลือกกรอบต้นฉบับก่อนอ่าน OCR · R เพื่อลากกรอบ"; return; }
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        cancellation.CancelAfter(TimeSpan.FromMinutes(2));
+        var settings = _applicationPreferences;
+        cancellation.CancelAfter(TimeSpan.FromSeconds(settings.Workflow.Reader == Processing.ReadingEngine.Google ? settings.RequestTimeoutSeconds : 120));
         _ocrCancellation = cancellation;
         void CancelRemovedPage() { if (!Document.Pages.Any(p => p.Id == target.PageId)) cancellation.Cancel(); }
         Document.Changed += CancelRemovedPage;
         ImportReport.IsVisible = false;
         ImportProgress.IsVisible = true;
-        TranslationStatus.Text = "กำลังอ่านกรอบต้นฉบับ · OCR English/Latin ทำงานในเครื่อง · ยกเลิกได้";
+        TranslationStatus.Text = settings.Workflow.Reader == Processing.ReadingEngine.Google ? "กำลังอ่านภาพต้นฉบับด้วย Google · ยกเลิกได้ / Reading selected crop" : "กำลังอ่านกรอบต้นฉบับ · OCR English/Latin ทำงานในเครื่อง · ยกเลิกได้";
         RefreshTranslationState();
         try
         {
-            var suggestion = await LocalOcr.ReadAsync(page, region, cancellation.Token);
+            var suggestion = await ReadRegionAsync(page, region, settings, cancellation.Token);
             if (Canvas.IsEditingSelection) await WaitForEditGestureAsync(cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
             if (_closed || target.DocumentId != Document.DocumentId) return;
@@ -61,7 +62,7 @@ public sealed partial class MainWindow
         }
         catch (OperationCanceledException)
         { if (!_closed && target.DocumentId == Document.DocumentId) TranslationStatus.Text = "หยุดอ่าน OCR แล้ว · งานเดิมยังอยู่ · ลองใหม่ได้"; }
-        catch (OcrException ex)
+        catch (Exception ex) when (ex is OcrException or Translation.TranslationException)
         {
             if (!_closed && target.DocumentId == Document.DocumentId)
             { ImportErrors.Text = ex.Message; ImportReport.IsVisible = true; TranslationStatus.Text = "อ่าน OCR ไม่สำเร็จ · งานเดิมยังอยู่"; }

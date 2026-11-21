@@ -2,6 +2,12 @@
 
 Windows desktop development branch for Moxzk, a personal comic translation and lettering editor. This branch uses C#/.NET and Avalonia. The current Python application's UI is the starting reference.
 
+**Configurable workflow — 21 November 2026:** ▶ now opens the five-stage workflow. Set Detect / Read / Translate / Clean / Fit independently to Skip, Review or Automatic. The default processes the chosen pages by stage; Advanced offers page-wise traversal, source comparison, explicit retranslation and a project recipe. Choose Detect-only to review an entire chapter before reading or translating. Back hides the report without discarding drafts; the clipboard reopens it, Stop cancels pending work, and Retry repeats unfinished/failed work only. Advanced → Single operation retains the earlier individual queues described below.
+
+The main gear or Ctrl+, opens application Settings: Google models/key/language/thinking, stage defaults, Local or Google image reading, translation images (none/crops/crops + overview), request timeout/budget, model installation and recovery. Save/Cancel applies to the whole form. Text/image test buttons send only when clicked. Local OCR remains English/Latin; Google Read and image-assisted Translate are separate options. Accepted source remains authoritative. After accepting a stage, “Check gaps” explicitly sends the original page to Google to propose detector candidates or places that need a manually drawn region; it never adds AI coordinates automatically.
+
+Project format 9 stores an optional workflow recipe and accepted content. Pending workflow drafts live separately in this computer's data folder, hashed by saved project path. Save As copies the local cache; Open restores pending status without starting a request. Moving only `.moxzk` to another computer transfers accepted content and recipe. See [workflow guide and verification](docs/verification/configurable-workflow.md). Earlier dated sections below describe the retained single-operation paths.
+
 For the current whole-app status, remaining gaps, deferred work and recommended next priorities, read [the revised development plan](docs/APP_FLOW.md) (15 November 2026). Dated verification notes record what each checkpoint actually checked.
 
 **Workspace commands — 14 November 2026:** The processing toolbar contains Detect, OCR, Translate and Clean, the Google model/settings controls, and page-queue start/stop/retry/review. The clipboard icon is **ตรวจผลคิวล่าสุด / Review latest queue**: reopen the latest Detect/OCR/Clean review or translation report there. There is one review entry; the unused inspector Review tab and ten other inactive placeholder buttons have been removed. Brush/erase remain in the Clean editor, typography/Fit in Properties, and selected-frame retranslation uses Translate again. F1 explains these entry points and shortcuts in a scrollable Help panel. Existing processing, drafts, Undo and saved projects retain their behavior. See [verification](docs/verification/workspace-commands.md).
@@ -12,7 +18,7 @@ This is a fresh application. It saves editable `.moxzk` projects containing page
 
 The first working editor flow imports PNG/JPEG/WebP/BMP pages, shows thumbnails, switches pages, zooms at the pointer and pans with Space+drag. Place text, edit source/page text, move or resize its frame, and change font, size, black/white color, alignment, bold and line spacing. Canvas, inspector and floating toolbar share document history with Undo/Redo. Text and viewport survive page switches.
 
-Editing, reviewed current/chosen-page detection, selected-region/chosen-page OCR and reviewed single/multi-region Clean run locally in C# with document data independent of Avalonia controls. Selected source text and explicitly chosen pages' untranslated frames can be translated through direct Google Gemini API requests from C#; there is no Python bridge or localhost server. Detection queues retain per-page review; automatic processing chains remain unavailable.
+Editing, detection, local OCR and Clean run in C# with document data independent of Avalonia controls. Google reads original crops and translates accepted source through direct API requests; there is no Python bridge or localhost server. The configurable workflow adds optional review boundaries and automatic continuation.
 
 Source regions have their own image coordinates, separate from lettering. Draw a crop without adding placeholder text, read/review its English/Latin source or enter it manually, then translate to create linked lettering. Moving or resizing either frame leaves the other intact.
 
@@ -202,7 +208,7 @@ Matching uses literal ordinal text, optionally case-sensitive; no regex or whole
 - After an abnormal exit, startup offers available recovery copies. The recovery icon below Open can reopen this list; **Later/Escape** retains the copies, **Delete copy** removes only the selected copy, and **Recover** opens it as a new unsaved project. Save it to the location you choose. Another running window's copy is excluded. Clean Save, explicit Discard/New/Open and normal close remove only the current document's obsolete copy after its writer finishes. Failed/cancelled restores keep current work and the copy intact.
 - Recovery includes accepted pages, lettering, source, Clean patches and Story data. It does not save undo history, view state, flow/queue state or unaccepted drafts. A crash can lose edits since the last completed checkpoint. Manual Save remains the way to commit the project. See [recovery verification](docs/verification/recovery.md).
 - Each `.moxzk` is a ZIP containing a versioned JSON manifest and embedded original image bytes. Text identities, source/page text, positions, frame sizes, typography and page order survive reopening. Source image files are not needed after saving the project.
-- Saves use format **version 8**, adding outline width/color while retaining italic/underline flags, source regions, links, Clean patches, owner Story context, the accumulation switch and per-page automatic memory. Versions 1–7 open with their actual content intact: version 6 retains automatic context/switch values, version 5 retains owner notes, and earlier formats supply their missing context defaults. Older files without italic/underline open with both off. Obsolete prototype display numbering is ignored. Their next save writes version 8, which previous builds cannot reopen. Use Save As to retain an older-format copy when needed.
+- Saves use format **version 9**, adding an optional workflow recipe and preserving outline width/color while retaining italic/underline flags, source regions, links, Clean patches, owner Story context, the accumulation switch and per-page automatic memory. Versions 1–8 open with their actual content intact: version 6 retains automatic context/switch values, version 5 retains owner notes, and earlier formats supply their missing context defaults. Older files without italic/underline open with both off. Obsolete prototype display numbering is ignored. Their next save writes version 9, which previous builds cannot reopen. Use Save As to retain an older-format copy when needed.
 - Opening validates the whole project and image dimensions before replacing current work. Unsaved changes require Save, Discard or Cancel. Cancelling or failing a save keeps the current project open. New edits made during a save remain marked unsaved.
 - The export icon opens **Current page · PNG** or **All pages · ZIP**. Output uses source pixel dimensions and the canvas text layout, without selection handles or editor controls. ZIP filenames are numbered in page order, including duplicate source filenames.
 - Exporting does not save the editable project or clear its unsaved marker. A small footer cancel control stops active file operations; failed/cancelled writes retain the previous destination.
@@ -242,6 +248,25 @@ dotnet run --project src/Moxzk.Desktop -c Release --no-build
 The SDK prepared on this machine is `C:\Users\ZAYHIII\.dotnet\dotnet.exe`. If `dotnet` is absent from PATH, invoke that executable with PowerShell's `&` operator.
 
 ## Check
+
+### Local Google key for development
+
+Copy `.env.example` to `.env` at the repository root and fill in the one literal value:
+
+```dotenv
+GOOGLE_API_KEY=your_google_ai_studio_key
+```
+
+`.env` and `.env.*` are ignored by Git; `.env.example` is a blank template. Keep the real key only in your local file. Blank lines, `#` comment lines and optional matching quotes are supported; variable expansion and executable PowerShell are not.
+
+```powershell
+./scripts/dev.ps1 -Check  # Validate the file without opening the app or contacting Google.
+./scripts/dev.ps1         # Open the app with the local test key.
+```
+
+The launcher passes the key only to its child app process and restores its previous process environment afterward. The app uses it instead of the saved Windows credential for that run, without writing it to Credential Manager, preferences or `.moxzk`. Settings identify **Local test key** and disable key editing/deletion; edit `.env` and restart through the launcher to change it. Refresh/select a model in the existing settings dialog before translating. Model discovery/translation happens only when requested in the app. Normal `dotnet run` and installed-app startup retain the existing Credential Manager behavior; the app does not scan for `.env` itself. Isolated automated test stores ignore the development environment key. See [development-key checks](docs/verification/development-key.md).
+
+### Smoke checks
 
 ```powershell
 dotnet run --project tests/Moxzk.Smoke -c Release

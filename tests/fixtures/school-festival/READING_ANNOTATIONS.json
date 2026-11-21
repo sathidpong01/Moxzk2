@@ -1,0 +1,11 @@
+{
+  "fixture": "01-easy-balloons.png",
+  "sha256": "f16e7b20c6835abeaedf4c43bd3af6ecafa74ecd5d1ff6cd1f1da9b4f43e2899",
+  "scope": "Partial visual transcriptions from actual fixture pixels, reviewed by the assistant before the API trial; not independent native-language or owner acceptance. Generation prompts are not the reference.",
+  "comparison": "Whitespace-normalized exact text for these selected crops only; punctuation retained. No whole-page precision/recall or language accuracy score.",
+  "regions": [
+    { "id": "10000000-0000-0000-0000-000000000001", "x": 675, "y": 260, "width": 185, "height": 165, "language": "en", "text": "Are you ready for the school festival?" },
+    { "id": "10000000-0000-0000-0000-000000000002", "x": 30, "y": 658, "width": 160, "height": 150, "language": "zh", "text": "上午九点。别忘了海报！" },
+    { "id": "10000000-0000-0000-0000-000000000003", "x": 30, "y": 1040, "width": 160, "height": 190, "language": "ja", "text": "うん。一緒に見て回ろう！" }
+  ]
+}

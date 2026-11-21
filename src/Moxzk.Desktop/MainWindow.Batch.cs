@@ -25,6 +25,7 @@ public sealed partial class MainWindow
     private sealed record BatchRun(Guid DocumentId, List<BatchItem> Items, StoryContext Story, TranslationPreferences Preferences, bool ReplaceExisting)
     {
         public bool Invalidated { get; set; }
+        public Settings.AppPreferences Application { get; init; } = new();
     }
     private BatchRun? _batchRun;
     private CancellationTokenSource? _batchCancellation;
@@ -126,6 +127,9 @@ public sealed partial class MainWindow
         $"สำเร็จ {run.Items.Count(i => i.State == BatchState.Applied)} หน้า · ไม่สำเร็จ {run.Items.Count(i => i.State == BatchState.Failed)} · ข้าม {run.Items.Count(i => i.State == BatchState.Skipped)} · ยังไม่เสร็จ {run.Items.Count(Retryable)}";
 
     private void OpenBatchClicked(object? sender, RoutedEventArgs e)
+    { ShowAutomationSetup(); }
+
+    internal void OpenSingleOperationSetup()
     {
         if (!RunAllButton.IsEnabled || BatchPrompt.IsVisible) return;
         CommitPendingEdits();
@@ -172,8 +176,10 @@ public sealed partial class MainWindow
         BatchPageList.UnselectAll();
         BatchPageList.SelectedItem = BatchPageList.Items.OfType<BatchPageEntry>().FirstOrDefault(p => p.Id == Document.SelectedPageId);
     }
-    private void ShowBatchReportClicked(object? sender, RoutedEventArgs e)
+    private async void ShowBatchReportClicked(object? sender, RoutedEventArgs e)
     {
+        if (_automationLatest && _automationRun is { } automation && automation.DocumentId == Document.DocumentId)
+        { RefreshAutomation(); ShowAutomationWindow(); await AutomationActionAsync(() => ShowAutomationReviewAsync(_automationWindow!.SelectedJobIndex)); return; }
         if (!ReportButton.IsEnabled || BatchPrompt.IsVisible) return;
         if (_latestBatchOperation == BatchOperation.Detection) { _pendingDetectionBatchReview = true; RefreshDetectionState(); return; }
         if (_latestBatchOperation == BatchOperation.Ocr) { _pendingOcrBatchReview = true; RefreshOcrBatchState(); return; }
@@ -182,6 +188,7 @@ public sealed partial class MainWindow
     }
     private async void StartBatchClicked(object? sender, RoutedEventArgs e)
     {
+        _automationLatest = false;
         if (!BatchStartButton.IsEnabled) return;
         var ids = BatchPageList.SelectedItems!.OfType<BatchPageEntry>().Select(p => p.Id).ToHashSet();
         CloseBatchClicked(null, e);
@@ -195,6 +202,8 @@ public sealed partial class MainWindow
     private async void RetryBatchClicked(object? sender, RoutedEventArgs e)
     {
         if (!RetryButton.IsEnabled) return;
+        if (_automationLatest && _automationRun is { } automation)
+        { automation.RetryFailed(); await AutomationActionAsync(ContinueAutomationAsync); return; }
         if (BatchPrompt.IsVisible) CloseBatchClicked(null, e);
         if (_latestBatchOperation == BatchOperation.Detection) await RunDetectionBatchAsync();
         else if (_latestBatchOperation == BatchOperation.Clean) await RunCleanBatchAsync(false);
@@ -211,7 +220,7 @@ public sealed partial class MainWindow
                 $"หน้า {Document.Pages.IndexOf(page) + 1} ตอนเริ่มคิว · {page.Name}"))
             .Where(item => item.Target.Frames.Any(f => f.Translate)).ToList();
         if (items.Count == 0) { TranslationStatus.Text = replaceExisting ? "ไม่มีกรอบที่มีต้นฉบับในหน้าที่เลือก" : "ไม่มีกรอบที่มีต้นฉบับและยังไม่มีคำแปลในหน้าที่เลือก"; return Task.CompletedTask; }
-        return RunBatchAsync(new(Document.DocumentId, items, Document.Story, _translationPreferences, replaceExisting), token);
+        return RunBatchAsync(new BatchRun(Document.DocumentId, items, Document.Story, _translationPreferences, replaceExisting) { Application = _applicationPreferences }, token);
     }
 
     public Task RetryBatchAsync(CancellationToken token = default) => !BatchAvailable || IsProcessing || BatchPrompt.IsVisible || _batchRun is not { } run || run.Invalidated || run.DocumentId != Document.DocumentId
@@ -255,14 +264,19 @@ public sealed partial class MainWindow
                 item.Reference = reference;
                 try
                 {
-                    var chunks = PageTranslation.Chunks(item.Target.Frames);
+                    var page = Document.Pages.First(p => p.Id == item.Target.PageId);
+                    var imageMode = run.Application.Workflow.Images;
+                    var chunks = await PrepareTranslationChunksAsync(page, item.Target.Frames, run.Application, imageMode, cancellation.Token);
                     for (; item.NextChunk < chunks.Length; item.NextChunk++)
                     {
                         cancellation.Token.ThrowIfCancellationRequested();
                         TranslationStatus.Text = $"กำลังแปล {run.Items.IndexOf(item) + 1}/{run.Items.Count} หน้า · {item.Label} · ชุด {item.NextChunk + 1}/{chunks.Length} · หยุดได้";
                         RefreshBatchState();
                         var effective = item.Memory is { } draft ? reference with { Summary = PageTranslation.Summaries([reference.Summary, draft.Summary]), Terms = draft.Terms } : reference;
-                        var result = await _cloud.TranslateAsync(key, preferences.Model, chunks[item.NextChunk], preferences.Language, effective, run.Story.Accumulate, preferences.ThinkingLevel, cancellation.Token);
+                        var visual = imageMode == Processing.ImageInputMode.None ? null : await Imaging.GoogleImageInput.PrepareAsync(page,
+                            TranslationVisualRegions(page, chunks[item.NextChunk]), imageMode == Processing.ImageInputMode.CropsAndPage, run.Application.ImageRequestMiB, cancellation.Token);
+                        var result = await _cloud.TranslateAsync(key, preferences.Model, chunks[item.NextChunk], preferences.Language, effective, run.Story.Accumulate, preferences.ThinkingLevel, cancellation.Token,
+                            visual, TimeSpan.FromSeconds(run.Application.RequestTimeoutSeconds));
                         cancellation.Token.ThrowIfCancellationRequested();
                         if (item.Staged.Sum(f => (long)f.Text.Length) + result.Translations.Sum(f => (long)f.Text.Length) > PageTranslation.PageOutputCharacters) throw new TranslationException("ผลแปลหนึ่งหน้าใหญ่เกินกำหนด · ยังไม่ได้ใช้ผลหน้านี้");
                         item.Staged.AddRange(result.Translations);

@@ -4,18 +4,20 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Moxzk.Desktop.Editing;
+using Moxzk.Desktop.Processing;
 using SkiaSharp;
 
 namespace Moxzk.Desktop.Persistence;
 
-public sealed record ProjectContent(ImmutableArray<PageDocument> Pages, StoryContext Story);
+public sealed record ProjectContent(ImmutableArray<PageDocument> Pages, StoryContext Story)
+{ public WorkflowRecipe? Workflow { get; init; } }
 
 public static class ProjectFile
 {
     private sealed record StoredPage(Guid Id, string Name, int PixelWidth, int PixelHeight, ImmutableArray<TextObject> Texts,
         ImmutableArray<SourceRegion>? Regions = null, ImmutableArray<StoredPatch>? Patches = null);
     private sealed record StoredPatch(Guid Id, int X, int Y, int Width, int Height);
-    private sealed record Manifest(string Format, int Version, ImmutableArray<StoredPage> Pages, StoryContext? Story = null);
+    private sealed record Manifest(string Format, int Version, ImmutableArray<StoredPage> Pages, StoryContext? Story = null, WorkflowRecipe? Workflow = null);
     private const int MaxManifestBytes = 16 * 1024 * 1024;
     private const int MaxImageBytes = 64 * 1024 * 1024;
     private const long MaxArtworkBytes = 512L * 1024 * 1024;
@@ -44,10 +46,11 @@ public static class ProjectFile
         {
             var pages = snapshot.Pages;
             snapshot.Story.Validate();
+            snapshot.Workflow?.Validate();
             Validate(pages);
             if (snapshot.Story.Memories.Any(m => !pages.Any(p => p.Id == m.PageId))) throw new InvalidDataException("บริบทสะสมอ้างถึงหน้าที่ไม่มีอยู่");
-            var manifest = new Manifest("moxzk", 8, pages.Select(p => new StoredPage(p.Id, p.Name, p.PixelWidth, p.PixelHeight, p.Texts, p.Regions,
-                p.Patches.Select(v => new StoredPatch(v.Id, v.X, v.Y, v.Width, v.Height)).ToImmutableArray())).ToImmutableArray(), snapshot.Story);
+            var manifest = new Manifest("moxzk", 9, pages.Select(p => new StoredPage(p.Id, p.Name, p.PixelWidth, p.PixelHeight, p.Texts, p.Regions,
+                p.Patches.Select(v => new StoredPatch(v.Id, v.X, v.Y, v.Width, v.Height)).ToImmutableArray())).ToImmutableArray(), snapshot.Story, snapshot.Workflow);
             var json = JsonSerializer.SerializeToUtf8Bytes(manifest, JsonOptions);
             if (json.Length > MaxManifestBytes) throw new InvalidDataException("ข้อมูลข้อความในโปรเจกต์ใหญ่เกิน 16 MB");
             await AtomicFile.WriteAsync(path, async (stream, token) =>
@@ -82,7 +85,7 @@ public static class ProjectFile
         Manifest manifest;
         try { manifest = JsonSerializer.Deserialize<Manifest>(json, JsonOptions) ?? throw new JsonException("Empty manifest"); }
         catch (JsonException ex) { throw new InvalidDataException("ข้อมูลโปรเจกต์ไม่ถูกต้อง", ex); }
-        if (manifest.Format != "moxzk" || manifest.Version is not (1 or 2 or 3 or 4 or 5 or 6 or 7 or 8))
+        if (manifest.Format != "moxzk" || manifest.Version is not (1 or 2 or 3 or 4 or 5 or 6 or 7 or 8 or 9))
             throw new InvalidDataException("ไม่รองรับรูปแบบหรือเวอร์ชันโปรเจกต์นี้");
         if (manifest.Version >= 5 && manifest.Story is null || manifest.Version < 5 && manifest.Story is not null)
             throw new InvalidDataException("บริบทเรื่องไม่ตรงกับเวอร์ชันโปรเจกต์");
@@ -119,7 +122,9 @@ public static class ProjectFile
         var pages = result.MoveToImmutable();
         Validate(pages);
         if (story.Memories.Any(m => !pages.Any(p => p.Id == m.PageId))) throw new InvalidDataException("บริบทสะสมอ้างถึงหน้าที่ไม่มีอยู่");
-        return new ProjectContent(pages, story);
+        if (manifest.Version < 9 && manifest.Workflow is not null) throw new InvalidDataException("รูปแบบโปรเจกต์ไม่รองรับ workflow");
+        manifest.Workflow?.Validate();
+        return new ProjectContent(pages, story) { Workflow = manifest.Workflow };
     }, cancellationToken);
 
     private static string ArtworkName(Guid id) => $"artwork/{id:N}.image";

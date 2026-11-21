@@ -96,7 +96,7 @@ internal static class BatchChecks
             handler.Bodies.Clear();
             var held = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
             handler.Next = (index, body) => index == 1 ? held.Task : Task.FromResult(Reply(body));
-            Click(window, "RunAllButton"); var list = window.FindControl<ListBox>("BatchPageList")!;
+            window.OpenSingleOperationSetup(); var list = window.FindControl<ListBox>("BatchPageList")!;
             Check(list.SelectedItems!.Count == 1, "Page selection lost its default.");
             Click(window, "BatchAllPagesButton"); Check(list.SelectedItems.Count == 3, "Select all failed.");
             Click(window, "BatchCurrentPageButton"); list.SelectedItems.Add(list.Items.OfType<BatchPageEntry>().Single(p => p.Id == b.Id));
@@ -126,7 +126,7 @@ internal static class BatchChecks
                 "Reopened automatic records were not compatible with their stored page data.");
             StoredMemory(path, directory, window);
             using (var archive = ZipFile.OpenRead(path)) using (var reader = new StreamReader(archive.GetEntry("project.json")!.Open()))
-                Check(JsonNode.Parse(reader.ReadToEnd())!["version"]!.GetValue<int>() == 8, "Automatic memory did not use the current project format.");
+                Check(JsonNode.Parse(reader.ReadToEnd())!["version"]!.GetValue<int>() == 9, "Automatic memory did not use the current project format.");
             using (var image = UiPump.Wait(ImageImport.DecodeAsync(completed))) UiPump.Wait(PageExport.PngAsync(Path.Combine(directory, "page.png"), completed, image.Image));
             var calls = handler.Bodies.Count; doc.Undo(); Check(doc.Story.Memories.Length == 1 && doc.Pages.Single(p => p.Id == b.Id).Texts.IsEmpty, "Page/memory Undo was not atomic.");
             doc.Undo(); Check(doc.Story.Memories.IsEmpty && doc.Pages.Single(p => p.Id == a.Id).Texts.Length == 3 && doc.Pages.Single(p => p.Id == a.Id).Texts.First(t => t.Id == blank.Id).Text == "", "Second page Undo did not restore prior content.");
@@ -231,7 +231,7 @@ internal static class BatchChecks
             var replaceNext = b with { Texts = [nextText], Regions = [b.Regions[0] with { TextId = nextText.Id }] };
             window = Open(replacePage, replaceNext, c); doc = window.Document;
             var beforeReplace = doc.CaptureSnapshot();
-            Click(window, "RunAllButton");
+            window.OpenSingleOperationSetup();
             var operation = window.FindControl<ComboBox>("BatchOperationInput")!;
             operation.SelectedIndex = 4;
             Check(window.FindControl<TextBlock>("BatchDescription")!.Text!.Contains("คำแปลเดิม 1 กรอบ", StringComparison.Ordinal) &&
@@ -239,7 +239,7 @@ internal static class BatchChecks
             Frame(window, artifacts, "retranslation-setup-compact");
             window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None); window.KeyReleaseQwerty(PhysicalKey.Escape, RawInputModifiers.None);
             Check(handler.Bodies.Count == 0 && doc.Pages == beforeReplace.Pages, "Cancelling retranslation setup changed the project or sent a request.");
-            Click(window, "RunAllButton"); held = new(TaskCreationOptions.RunContinuationsAsynchronously); handler.Next = (_, _) => held.Task;
+            window.OpenSingleOperationSetup(); held = new(TaskCreationOptions.RunContinuationsAsynchronously); handler.Next = (_, _) => held.Task;
             var start = window.FindControl<Button>("BatchStartButton")!; Check(start.Focus(), "Retranslation start is not keyboard reachable.");
             window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None); window.KeyReleaseQwerty(PhysicalKey.Enter, RawInputModifiers.None);
             UiPump.Until(() => handler.Bodies.Count == 1);
@@ -259,7 +259,7 @@ internal static class BatchChecks
             var reopened = UiPump.Wait(ProjectFile.LoadAsync(replacedPath));
             Check(reopened.Pages[0].Texts.SequenceEqual(replaced.Texts) && reopened.Pages[0].Regions.SequenceEqual(replaced.Regions) &&
                 PageTranslation.Hash(reopened.Story) == PageTranslation.Hash(doc.Story), "Retranslation did not preserve lettering, links or memory through save/reopen.");
-            doc.SelectPage(a.Id); Click(window, "RunAllButton"); operation.SelectedIndex = 0;
+            doc.SelectPage(a.Id); window.OpenSingleOperationSetup(); operation.SelectedIndex = 0;
             Check(!start.IsEnabled, "Normal translation must stay disabled when the page is already translated.");
             operation.SelectedIndex = 4; Check(start.IsEnabled, "Retranslation is unavailable on a fully translated page.");
             Click(window, "BatchCloseButton");
@@ -275,7 +275,7 @@ internal static class BatchChecks
             var finishedPage = doc.Pages[0]; retryBody = handler.Bodies[1];
             Click(window, "CancelProcessingButton"); held.SetResult(Reply(retryBody)); UiPump.Wait(task);
             Check(doc.Pages[0] == finishedPage && doc.Pages[1] == replaceNext, "Stop overwrote the unfinished page or discarded the completed replacement.");
-            Click(window, "RunAllButton"); window.FindControl<ComboBox>("BatchOperationInput")!.SelectedIndex = 0; Click(window, "BatchCloseButton");
+            window.OpenSingleOperationSetup(); window.FindControl<ComboBox>("BatchOperationInput")!.SelectedIndex = 0; Click(window, "BatchCloseButton");
             handler.Next = (_, body) => Task.FromResult(Reply(body)); UiPump.Wait(window.RetryBatchAsync());
             Check(handler.Bodies.Count == 3 && handler.Bodies[2] == retryBody && doc.Pages[0] == finishedPage && doc.Pages[1].Texts[0] == nextText with { Text = "แปล:Robin TWO" },
                 "Retry changed its captured replacement scope, repeated completed pages or lost the unfinished page's style.");

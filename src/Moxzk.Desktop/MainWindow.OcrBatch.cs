@@ -24,6 +24,7 @@ public sealed partial class MainWindow
         public string Error { get; set; } = "";
     }
     private List<OcrBatchItem>? _ocrBatch;
+    private Settings.AppPreferences _ocrBatchSettings = new();
     private CancellationTokenSource? _ocrBatchCancellation;
     private OcrBatchItem? _displayedOcrBatchItem;
     private bool _pendingOcrBatchReview, _reviewingOcrBatch, _refreshingOcrBatch;
@@ -41,6 +42,7 @@ public sealed partial class MainWindow
         }).ToList();
         if (items.Count == 0) { TranslationStatus.Text = "ไม่มีกรอบที่ต้นฉบับว่างในหน้าที่เลือก"; return Task.CompletedTask; }
         _ocrBatch = items;
+        _ocrBatchSettings = _applicationPreferences;
         return RunOcrBatchAsync();
     }
 
@@ -68,11 +70,11 @@ public sealed partial class MainWindow
                 cancellation.Token.ThrowIfCancellationRequested();
                 if (!Document.IsCurrentOcrTarget(item.Target)) { item.State = OcrBatchState.Skipped; continue; }
                 using var request = CancellationTokenSource.CreateLinkedTokenSource(cancellation.Token);
-                request.CancelAfter(TimeSpan.FromMinutes(2)); current = request; active = item; item.State = OcrBatchState.Reading;
+                request.CancelAfter(TimeSpan.FromSeconds(_ocrBatchSettings.Workflow.Reader == Processing.ReadingEngine.Google ? _ocrBatchSettings.RequestTimeoutSeconds : 120)); current = request; active = item; item.State = OcrBatchState.Reading;
                 TranslationStatus.Text = $"กำลังอ่าน OCR {run.IndexOf(item) + 1}/{run.Count} · {item.Label} · หยุดได้";
                 try
                 {
-                    var suggestion = await LocalOcr.ReadAsync(item.Page, item.Region, request.Token);
+                    var suggestion = await ReadRegionAsync(item.Page, item.Region, _ocrBatchSettings, request.Token);
                     request.Token.ThrowIfCancellationRequested();
                     if (_closed || _ocrBatch != run || item.Target.DocumentId != Document.DocumentId) return;
                     if (!Document.IsCurrentOcrTarget(item.Target) || item.State == OcrBatchState.Skipped) { item.State = OcrBatchState.Skipped; continue; }
@@ -80,7 +82,8 @@ public sealed partial class MainWindow
                 }
                 catch (OperationCanceledException)
                 { if (item.State != OcrBatchState.Skipped) item.State = OcrBatchState.Waiting; cancellation.Token.ThrowIfCancellationRequested(); }
-                catch (OcrException ex) { if (item.State != OcrBatchState.Skipped) { item.State = OcrBatchState.Failed; item.Error = ex.Message; } }
+                catch (Exception ex) when (ex is OcrException or Translation.TranslationException)
+                { if (item.State != OcrBatchState.Skipped) { item.State = OcrBatchState.Failed; item.Error = ex.Message; } if (_ocrBatchSettings.Workflow.Reader == Processing.ReadingEngine.Google) break; }
                 finally { current = null; active = null; }
             }
         }

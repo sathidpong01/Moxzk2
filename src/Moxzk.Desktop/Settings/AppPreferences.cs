@@ -1,0 +1,42 @@
+using Moxzk.Desktop.Processing;
+using Moxzk.Desktop.Translation;
+
+namespace Moxzk.Desktop.Settings;
+
+public sealed record AppPreferences
+{
+    public int Version { get; init; } = 1;
+    public TranslationPreferences Google { get; init; } = new();
+    public string ReadingModel { get; init; } = "";
+    public string ReadingThinking { get; init; } = "low";
+    public WorkflowRecipe Workflow { get; init; } = new();
+    public int RequestTimeoutSeconds { get; init; } = 300;
+    public int ImageRequestMiB { get; init; } = 8;
+    public int CropsPerRequest { get; init; } = 4;
+    public bool RecoveryEnabled { get; init; } = true;
+    public int RecoverySeconds { get; init; } = 30;
+    public string EffectiveReadingModel => ReadingModel.Length == 0 ? Google.Model : ReadingModel;
+
+    public void Validate()
+    {
+        if (Version != 1 || Google is null || Workflow is null || ReadingModel is null || ReadingThinking is null ||
+            RequestTimeoutSeconds is < 30 or > 600 || ImageRequestMiB is < 1 or > 16 ||
+            CropsPerRequest is < 1 or > 8 || RecoverySeconds is < 15 or > 300)
+            throw new InvalidDataException("การตั้งค่าแอปไม่ถูกต้อง / Invalid application settings.");
+        Workflow.Validate();
+        ValidateGoogle(Google);
+        if (ReadingModel.Length != 0 && !GoogleApiClient.ValidModel(ReadingModel) ||
+            !new[] { "default", "minimal", "low", "medium", "high", "xhigh" }.Contains(ReadingThinking) ||
+            EffectiveReadingModel.Length != 0 && !GoogleApiClient.ThinkingLevels(EffectiveReadingModel).Contains(ReadingThinking))
+            throw new InvalidDataException("โมเดลอ่านภาพหรือระดับความคิดไม่ถูกต้อง / Invalid reading model or thinking level.");
+    }
+    internal static void ValidateGoogle(TranslationPreferences value)
+    {
+        if (value.Model is null || value.Model.Length != 0 && !GoogleApiClient.ValidModel(value.Model) ||
+            value.Language is null || !TranslationPreferences.Languages.ContainsKey(value.Language) ||
+            value.ThinkingLevel is null || (value.Model.Length == 0
+                ? value.ThinkingLevel is not ("default" or "low")
+                : !GoogleApiClient.ThinkingLevels(value.Model).Contains(value.ThinkingLevel)))
+            throw new InvalidDataException("การตั้งค่าโมเดล ภาษา หรือระดับความคิดไม่ถูกต้อง");
+    }
+}

@@ -77,7 +77,7 @@ internal static class CleanBatchChecks
                 var checkbox = list.GetVisualDescendants().OfType<CheckBox>().Single(v => v.DataContext is CleanBatchRow row && row.Index == index);
                 checkbox.IsChecked = value; checkbox.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Dispatcher.UIThread.RunJobs();
             }
-            Click(window, "RunAllButton"); window.FindControl<ComboBox>("BatchOperationInput")!.SelectedIndex = 2;
+            window.OpenSingleOperationSetup(); window.FindControl<ComboBox>("BatchOperationInput")!.SelectedIndex = 2;
             var pages = window.FindControl<ListBox>("BatchPageList")!;
             pages.SelectedItems!.Add(pages.Items.OfType<BatchPageEntry>().Single(p => p.Id == b.Id));
             Check(window.FindControl<TextBlock>("BatchSummary")!.Text!.Contains("32", StringComparison.Ordinal), "Clean scope/bound not shown before Start.");

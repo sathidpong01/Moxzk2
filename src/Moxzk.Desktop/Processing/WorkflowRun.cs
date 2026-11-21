@@ -1,0 +1,115 @@
+using System.Text.Json.Serialization;
+using Moxzk.Desktop.Cleaning;
+using Moxzk.Desktop.Detection;
+using Moxzk.Desktop.Editing;
+using Moxzk.Desktop.Settings;
+
+namespace Moxzk.Desktop.Processing;
+
+public enum WorkflowJobState { Waiting, Running, Review, Applied, Skipped, Failed }
+public sealed class WorkflowJob
+{
+    public Guid PageId { get; init; }
+    public WorkflowStep Step { get; init; }
+    public WorkflowJobState State { get; set; }
+    public string Error { get; set; } = "";
+    public string InputStamp { get; set; } = "";
+    public string ArtworkStamp { get; set; } = "";
+    public string OutputStamp { get; set; } = "";
+    public string DraftHash { get; set; } = "";
+    [JsonIgnore] public WorkflowPayload? Draft { get; set; }
+}
+
+public sealed record WorkflowReadDraft(OcrTarget Target, string Text, string Status, string Language, string PreviewHash,
+    bool Applied = false, bool Skipped = false);
+public sealed record WorkflowCleanDraft(SourceRegion Region, int X, int Y, int Width, int Height,
+    string ImageHash, string MaskHash, string PatchHash, string PreviewHash, Guid PatchId, bool Included = true);
+public sealed record WorkflowPayload
+{
+    public bool Complete { get; init; } = true;
+    public DetectedRegion[] Boxes { get; init; } = [];
+    public SourceRegion[] Regions { get; init; } = [];
+    public bool[] Included { get; init; } = [];
+    public WorkflowReadDraft[] Readings { get; init; } = [];
+    public PageTranslationTarget? TranslationTarget { get; init; }
+    public PageTranslationReply? Translation { get; init; }
+    public TranslationReference? Reference { get; init; }
+    public int NextChunk { get; init; }
+    public bool MemoryComplete { get; init; } = true;
+    public WorkflowCleanDraft[] Clean { get; init; } = [];
+    public TextObject[] FitTargets { get; init; } = [];
+    public Dictionary<Guid, double> FontSizes { get; init; } = [];
+    public SourceRegion[] MissingCandidates { get; init; } = [];
+    public string[] Unlocated { get; init; } = [];
+}
+
+public sealed class WorkflowRun
+{
+    public int Version { get; init; } = 1;
+    public Guid Id { get; init; } = Guid.NewGuid();
+    [JsonIgnore] public Guid DocumentId { get; set; }
+    public Guid[] Pages { get; init; } = [];
+    public Dictionary<Guid, string> Artwork { get; init; } = [];
+    public AppPreferences Settings { get; init; } = new();
+    public WorkflowRecipe Recipe { get; init; } = new();
+    public List<WorkflowJob> Jobs { get; init; } = [];
+    public HashSet<Guid> UpdatedTexts { get; init; } = [];
+    public HashSet<Guid> InvalidPages { get; init; } = [];
+    public bool Stopped { get; set; }
+    public bool Ended { get; set; }
+    public bool ReplaceTranslations { get; init; }
+    public bool CompareSource { get; init; }
+    public StoryContext? Guidance { get; set; }
+    public bool Complete => Jobs.All(j => j.State is WorkflowJobState.Applied or WorkflowJobState.Skipped);
+
+    public static WorkflowRun Create(Guid documentId, Guid[] pages, AppPreferences settings, WorkflowRecipe recipe,
+        bool replace = false, bool compare = false)
+    {
+        recipe.Validate(requireWork: true); settings.Validate();
+        if (pages.Length is < 1 or > 1000 || pages.Any(p => p == Guid.Empty) || pages.Distinct().Count() != pages.Length)
+            throw new InvalidDataException("ขอบเขตหน้าของ workflow ไม่ถูกต้อง");
+        var jobs = recipe.Traversal == WorkflowTraversal.ByStage
+            ? Enum.GetValues<WorkflowStep>().SelectMany(s => pages.Select(p => (Page: p, Step: s)))
+            : pages.SelectMany(p => Enum.GetValues<WorkflowStep>().Select(s => (Page: p, Step: s)));
+        return new() { DocumentId = documentId, Pages = pages, Settings = settings, Recipe = recipe,
+            ReplaceTranslations = replace, CompareSource = compare,
+            Jobs = jobs.Where(j => recipe.Policy(j.Step) != StepPolicy.Skip).Select(j => new WorkflowJob { PageId = j.Page, Step = j.Step }).ToList() };
+    }
+    public WorkflowJob? Next()
+    {
+        WorkflowStep? barrier = null;
+        foreach (var job in Jobs)
+        {
+            if (barrier is { } step && job.Step != step) return null;
+            if (job.State == WorkflowJobState.Review)
+            {
+                if (Recipe.Traversal == WorkflowTraversal.ByPage || job.Step == WorkflowStep.Translate) return null;
+                barrier = job.Step;
+            }
+            else if (job.State == WorkflowJobState.Waiting) return job;
+        }
+        return null;
+    }
+    public void RetryFailed()
+    {
+        foreach (var job in Jobs.Where(j => j.State == WorkflowJobState.Failed)) { job.State = WorkflowJobState.Waiting; job.Error = ""; }
+        Stopped = false;
+    }
+}
+
+public static class WorkflowRunner
+{
+    public static async Task AdvanceAsync(WorkflowRun run, Func<WorkflowJob, CancellationToken, Task<bool>> execute,
+        Func<Task> checkpoint, CancellationToken token)
+    {
+        if (run.Ended) return;
+        run.Stopped = false;
+        while (!run.Stopped && !run.Ended && run.Next() is { } job)
+        {
+            token.ThrowIfCancellationRequested(); job.State = WorkflowJobState.Running;
+            try { if (!await execute(job, token)) run.Stopped = true; }
+            catch (OperationCanceledException) { if (job.State == WorkflowJobState.Running) job.State = WorkflowJobState.Waiting; run.Stopped = true; }
+            await checkpoint();
+        }
+    }
+}

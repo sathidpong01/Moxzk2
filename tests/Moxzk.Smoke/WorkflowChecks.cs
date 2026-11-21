@@ -79,7 +79,7 @@ internal static class WorkflowChecks
             var a = original with { Name = "same.webp", Texts = [manual], Regions = [new(Guid.NewGuid(), box.X, box.Y, box.Width, box.Height, "KEEP MANUAL", manual.Id)] };
             var b = original with { Id = Guid.NewGuid(), Name = "same.webp" };
             window = Open(a, b); var doc = window.Document;
-            Click(window, "RunAllButton"); window.FindControl<ComboBox>("BatchOperationInput")!.SelectedIndex = 5;
+            window.OpenSingleOperationSetup(); window.FindControl<ComboBox>("BatchOperationInput")!.SelectedIndex = 5;
             Click(window, "BatchAllPagesButton"); Frame(window, artifacts, "workflow-setup");
             var start = window.FindControl<Button>("BatchStartButton")!; Check(start.Focus(), "Workflow start cannot receive keyboard focus.");
             window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None); window.KeyReleaseQwerty(PhysicalKey.Enter, RawInputModifiers.None);

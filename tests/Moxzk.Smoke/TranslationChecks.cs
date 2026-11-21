@@ -46,6 +46,7 @@ internal static class TranslationChecks
 
     public static void Run(ImportedPage fixture, string? artifacts)
     {
+        DevelopmentKey(artifacts);
         var directory = Path.Combine(Path.GetTempPath(), "moxzk-translation-check-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         var store = new TranslationSettingsStore(directory);
@@ -59,10 +60,10 @@ internal static class TranslationChecks
             Check(store.ReadKey() is null, "Isolated credential target was not empty.");
             UiPump.Wait(store.SaveAsync(new("gemini-4-hydrogen", "th"), "smoke-secret"));
             Check(store.Load() == new TranslationPreferences("gemini-4-hydrogen", "th") && store.ReadKey() == "smoke-secret", "Credential/settings roundtrip failed.");
-            var preferencesJson = File.ReadAllText(Path.Combine(directory, "translation.json"));
+            var preferencesJson = File.ReadAllText(store.SettingsPath);
             using (var preferenceDocument = JsonDocument.Parse(preferencesJson))
-                Check(!preferencesJson.Contains("smoke-secret", StringComparison.Ordinal) && preferenceDocument.RootElement.GetProperty("Service").GetString() == "GoogleApi", "Preferences lost service identity or exposed the secret.");
-            using (var locked = new FileStream(Path.Combine(directory, "translation.json"), FileMode.Open, FileAccess.Read, FileShare.None))
+                Check(!preferencesJson.Contains("smoke-secret", StringComparison.Ordinal) && preferenceDocument.RootElement.GetProperty("Google").GetProperty("Model").GetString() == "gemini-4-hydrogen", "Preferences lost service identity or exposed the secret.");
+            using (var locked = new FileStream(store.SettingsPath, FileMode.Open, FileAccess.Read, FileShare.None))
             {
                 try { UiPump.Wait(store.SaveAsync(new("gemini-3.8-flash", "en"), "replacement-secret")); throw new InvalidOperationException("Locked settings were replaced."); }
                 catch (IOException) { }
@@ -84,6 +85,49 @@ internal static class TranslationChecks
                 Path.GetFileName(full).StartsWith("moxzk-translation-check-", StringComparison.Ordinal), "Unsafe translation fixture cleanup.");
             Directory.Delete(full, recursive: true);
         }
+    }
+
+    public static void DevelopmentKey(string? artifacts)
+    {
+        const string key = "local-development-contract-key";
+        var variable = TranslationSettingsStore.DevelopmentKeyVariable;
+        var previous = Environment.GetEnvironmentVariable(variable);
+        MainWindow? window = null;
+        try
+        {
+            Environment.SetEnvironmentVariable(variable, "  " + key + "  ");
+            var store = new TranslationSettingsStore();
+            Check(store.UsesDevelopmentKey && store.ReadKey() == key, "Default settings did not use the process-local development key.");
+            var isolated = new TranslationSettingsStore(Path.Combine(Path.GetTempPath(), "moxzk-dev-key-" + Guid.NewGuid().ToString("N")));
+            Check(!isolated.UsesDevelopmentKey && isolated.ReadKey() is null, "Development key leaked into an isolated test store.");
+            Environment.SetEnvironmentVariable(variable, "invalid\nkey");
+            try { store.ReadKey(); throw new InvalidOperationException("Malformed development key was accepted."); }
+            catch (InvalidDataException ex) { Check(!ex.Message.Contains("invalid\nkey", StringComparison.Ordinal), "Invalid key was printed in an error."); }
+            Environment.SetEnvironmentVariable(variable, key);
+            using var handler = new Handler();
+            using var http = new HttpClient(handler);
+            window = new MainWindow(store, new GoogleApiClient(http)) { Width = 1100, Height = 650 };
+            window.Show(); Dispatcher.UIThread.RunJobs();
+            Click(window, "TranslationSettingsButton");
+            Check(!window.FindControl<TextBox>("CloudKeyInput")!.IsEnabled &&
+                string.IsNullOrEmpty(window.FindControl<TextBox>("CloudKeyInput")!.Text) &&
+                !window.FindControl<Button>("DeleteCloudKeyButton")!.IsEnabled,
+                "Development mode exposed the key or offered ineffective credential edits.");
+            var state = window.FindControl<TextBlock>("CloudKeyState")!.Text!;
+            Check(state.Contains("Local test key", StringComparison.Ordinal) && !state.Contains(key, StringComparison.Ordinal), "Development key source was unclear or exposed.");
+            Check(handler.Calls == 0, "Opening development settings sent a cloud request.");
+            if (artifacts is not null)
+            {
+                Directory.CreateDirectory(artifacts);
+                using var frame = window.SettingsSurface.CaptureRenderedFrame() ?? throw new InvalidOperationException("No development settings frame.");
+                frame.Save(Path.Combine(artifacts, "development-key-settings.png"), PngBitmapEncoderOptions.Default);
+            }
+            window.Close(); window = null;
+            Environment.SetEnvironmentVariable(variable, " ");
+            Check(!store.UsesDevelopmentKey, "Blank environment value enabled development mode.");
+            Console.WriteLine("PASS: process-only development key, isolated credential stores, invalid-key redaction, clear compact settings and no cloud request.");
+        }
+        finally { window?.Close(); Environment.SetEnvironmentVariable(variable, previous); }
     }
 
     private static void SettingsMigration(TranslationSettingsStore store, string directory)
@@ -112,12 +156,13 @@ internal static class TranslationChecks
                 "{\"Service\":\"GoogleApi\",\"Model\":\"gemini-3.8-flash\",\"Language\":\"th\",\"ThinkingLevel\":\"xhigh\"}",
                 "{\"Service\":\"GoogleApi\",\"Model\":\"gemini-4-hydrogen\",\"Language\":\"th\",\"ThinkingLevel\":null}" })
             {
+                File.Delete(store.SettingsPath);
                 File.WriteAllText(path, json);
                 try { store.Load(); throw new InvalidOperationException("Invalid service/model/language preferences were accepted."); }
                 catch (InvalidDataException) { }
             }
         }
-        finally { write.Invoke(null, [legacyTarget, null]); store.DeleteKey(); File.Delete(path); }
+        finally { write.Invoke(null, [legacyTarget, null]); store.DeleteKey(); File.Delete(path); File.Delete(store.SettingsPath); }
     }
 
     private static void Contracts(GoogleApiClient cloud, Handler handler)
@@ -154,7 +199,7 @@ internal static class TranslationChecks
                 body.RootElement.GetProperty("response_format").GetProperty("schema").GetProperty("properties").TryGetProperty("translations", out _) &&
                 !body.RootElement.GetProperty("response_format").GetProperty("schema").GetProperty("properties").TryGetProperty("memory", out _) &&
                 CloudFixture.Frames(handler.Body!).Single().GetProperty("source").GetString() == "ARE YOU AWAKE?" &&
-                !handler.Body!.Contains("images", StringComparison.Ordinal), "Cloud request changed source, streamed output or uploaded artwork.");
+                body.RootElement.GetProperty("input").ValueKind == JsonValueKind.String, "Cloud request changed source, streamed output or uploaded artwork.");
         }
         void Reject(Action action)
         {
@@ -394,11 +439,11 @@ internal static class TranslationChecks
             Click(window, "TranslationSettingsButton"); Dispatcher.UIThread.RunJobs();
             foreach (var name in new[] { "CloudKeyInput", "CloudModelInput", "CloudLanguageInput", "CloudThinkingInput", "SaveCloudSettingsButton", "CancelCloudSettingsButton" })
             {
-                var control = window.FindControl<Control>(name)!; var point = control.TranslatePoint(default, window)!.Value;
-                Check(control.Bounds.Width > 0 && point.X >= 0 && point.Y >= 0 && point.X + control.Bounds.Width <= window.Bounds.Width + 1 &&
-                    point.Y + control.Bounds.Height <= window.Bounds.Height + 1, "Google settings control escaped the compact viewport: " + name);
+                var control = window.FindControl<Control>(name)!; var point = control.TranslatePoint(default, window.SettingsSurface)!.Value;
+                Check(control.Bounds.Width > 0 && point.X >= 0 && point.Y >= 0 && point.X + control.Bounds.Width <= window.SettingsSurface.Bounds.Width + 1 &&
+                    point.Y + control.Bounds.Height <= window.SettingsSurface.Bounds.Height + 1, "Google settings control escaped the compact viewport: " + name);
             }
-            using var frame = window.CaptureRenderedFrame()!;
+            using var frame = window.SettingsSurface.CaptureRenderedFrame()!;
             frame.Save(Path.Combine(artifacts, "translation-settings.png"), PngBitmapEncoderOptions.Default);
             Click(window, "CancelCloudSettingsButton");
         }

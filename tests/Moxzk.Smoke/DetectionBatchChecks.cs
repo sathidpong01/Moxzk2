@@ -62,7 +62,7 @@ internal static class DetectionBatchChecks
                 picker.SelectedItem = picker.Items.OfType<BatchPageEntry>().Single(i => i.Id == id);
             }
             var window = Open(a, b, unselected); var doc = window.Document;
-            doc.SelectPage(a.Id); Click(window, "RunAllButton");
+            doc.SelectPage(a.Id); window.OpenSingleOperationSetup();
             window.FindControl<ComboBox>("BatchOperationInput")!.SelectedIndex = 3;
             var selected = window.FindControl<ListBox>("BatchPageList")!;
             selected.SelectedItems!.Add(selected.Items.OfType<BatchPageEntry>().Single(p => p.Id == b.Id));

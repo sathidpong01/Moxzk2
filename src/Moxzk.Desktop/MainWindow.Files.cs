@@ -41,6 +41,9 @@ public sealed partial class MainWindow
         if (!Document.MarkSaved(snapshot)) return false;
         if (!Document.IsDirty) DropRecoverySession();
         _projectPath = Path.GetFullPath(path);
+        try { await MoveAutomationCacheAsync(); }
+        catch (Exception ex) when (IsSettingsError(ex))
+        { RefreshFileState(); StatusText.Text = "บันทึกโปรเจกต์แล้ว · ย้ายร่าง workflow ไม่สำเร็จ · ร่างเดิมยังอยู่ / Project saved; draft cache remains at its previous location"; return true; }
         RefreshFileState();
         StatusText.Text = Document.IsDirty ? "บันทึกแล้ว · ยังมีการแก้ไขใหม่ที่ไม่ได้บันทึก" : "บันทึกโปรเจกต์แล้ว";
         return true;
@@ -65,7 +68,11 @@ public sealed partial class MainWindow
             cancellationToken.ThrowIfCancellationRequested();
             if (!await ConfirmUnsavedAsync("เปิดโปรเจกต์อื่น")) return false;
             cancellationToken.ThrowIfCancellationRequested();
-            ReplaceProject(pages, staged, recovered ? null : Path.GetFullPath(path), project.Story, recovered);
+            await FlushAutomationDraftAsync();
+            if (_automationDraftDirty) throw new InvalidDataException("เก็บร่าง workflow ไม่สำเร็จ · งานเดิมยังเปิดอยู่ / Draft could not be saved.");
+            await CheckpointAutomationAsync();
+            ReplaceProject(pages, staged, recovered ? null : Path.GetFullPath(path), project.Story, recovered, project.Workflow);
+            if (!recovered) await RestoreAutomationAsync();
             staged.Clear();
             StatusText.Text = $"เปิดโปรเจกต์แล้ว · {pages.Length} หน้า";
             return true;
@@ -73,12 +80,13 @@ public sealed partial class MainWindow
         finally { foreach (var image in staged) image.Dispose(); }
     }
 
-    private void ReplaceProject(ImmutableArray<PageDocument> pages, IReadOnlyList<ImportedPage> images, string? path, StoryContext? story = null, bool recovered = false)
+    private void ReplaceProject(ImmutableArray<PageDocument> pages, IReadOnlyList<ImportedPage> images, string? path, StoryContext? story = null, bool recovered = false, Processing.WorkflowRecipe? workflow = null)
     {
         DropRecoverySession();
         ResetSearch();
         _pageWorkflow = null;
         CancelTranslation();
+        ResetAutomation();
         CancelOcr();
         CancelClean();
         CancelDetection();
@@ -95,7 +103,7 @@ public sealed partial class MainWindow
         _listedPages = [];
         _listedTexts = [];
         _projectPath = path;
-        Document.LoadProject(pages, story, recovered);
+        Document.LoadProject(pages, story, recovered, workflow);
         foreach (var image in previousImages) image.Dispose();
         ShowProperties();
     }
@@ -154,7 +162,7 @@ public sealed partial class MainWindow
         RefreshFileState();
         try { await operation(cancellation.Token); }
         catch (OperationCanceledException) { StatusText.Text = "ยกเลิกแล้ว · งานปัจจุบันยังอยู่"; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or InvalidOperationException or FormatException)
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or NotSupportedException or InvalidOperationException or FormatException or System.Text.Json.JsonException)
         {
             ImportErrors.Text = $"ดำเนินการกับไฟล์ไม่สำเร็จ: {ex.Message}";
             ImportReport.IsVisible = true;
@@ -185,6 +193,9 @@ public sealed partial class MainWindow
     private async void NewProjectClicked(object? sender, RoutedEventArgs e) => await RunFileOperationAsync(async _ =>
     {
         if (!await ConfirmUnsavedAsync("สร้างโปรเจกต์ใหม่")) return;
+        await FlushAutomationDraftAsync();
+        if (_automationDraftDirty) throw new InvalidDataException("เก็บร่าง workflow ไม่สำเร็จ · งานเดิมยังเปิดอยู่ / Draft could not be saved.");
+        await CheckpointAutomationAsync();
         ReplaceProject([], [], null);
         StatusText.Text = "พร้อมนำเข้าภาพในโปรเจกต์ใหม่";
     });
@@ -212,13 +223,20 @@ public sealed partial class MainWindow
             StatusText.Text = "กำลังทำงานกับไฟล์ · รอให้เสร็จหรือยกเลิกก่อนปิด";
             return;
         }
-        if (!Document.IsDirty && _recoverySession is null && _recoveryCleanup.All(task => task.IsCompleted)) return;
+        if (!Document.IsDirty && _automationRun is null && _recoverySession is null && _recoveryCleanup.All(task => task.IsCompleted))
+        { _applicationSettingsWindow?.Destroy(); _automationWindow?.Destroy(); return; }
         e.Cancel = true;
         await RunFileOperationAsync(async _ =>
         {
             if (!await ConfirmUnsavedAsync("ปิดแอป")) return;
+            _automationCancellation?.Cancel();
+            await _automationWork;
+            await FlushAutomationDraftAsync();
+            if (_automationDraftDirty) throw new InvalidDataException("เก็บร่าง workflow ไม่สำเร็จ · รับ/บันทึกงานก่อนปิด / Preserve the pending draft before closing.");
+            await CheckpointAutomationAsync();
             await FinishRecoveryAsync();
             _allowClose = true;
+            _applicationSettingsWindow?.Destroy(); _automationWindow?.Destroy();
             Close();
         });
     }

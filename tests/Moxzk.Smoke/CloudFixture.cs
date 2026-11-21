@@ -17,7 +17,8 @@ internal static class CloudFixture
     public static JsonElement[] Frames(string body)
     {
         using var request = JsonDocument.Parse(body);
-        using var source = JsonDocument.Parse(request.RootElement.GetProperty("input").GetString()!);
+        var input = request.RootElement.GetProperty("input");
+        using var source = JsonDocument.Parse(input.ValueKind == JsonValueKind.String ? input.GetString()! : input[0].GetProperty("text").GetString()!);
         return source.RootElement.GetProperty("frames").EnumerateArray().Select(f => f.Clone()).ToArray();
     }
 

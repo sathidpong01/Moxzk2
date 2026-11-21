@@ -74,7 +74,7 @@ public sealed partial class MainWindow
     }
 
     private bool ApplyPageTranslation(PageTranslationTarget target, PageTranslationReply reply, TranslationReference reference,
-        string language, bool collectMemory, out bool overflows)
+        string language, bool collectMemory, out bool overflows, bool fitNewLettering = true)
     {
         overflows = false;
         if (!Document.IsCurrentPageTranslation(target, reference.Owner.Accumulate)) return false;
@@ -90,8 +90,11 @@ public sealed partial class MainWindow
             {
                 lettering = new TextObject(Guid.Empty, region.X, region.Y, region.Width, region.Height,
                     Text: output.Text, FontSize: TextObject.InitialFontSize(page.PixelWidth));
-                size = TextFitting.FontSizeToFit(lettering) ?? TextFitting.MinimumAutomaticFontSize;
-                lettering = lettering with { FontSize = size.Value };
+                if (fitNewLettering)
+                {
+                    size = TextFitting.FontSizeToFit(lettering) ?? TextFitting.MinimumAutomaticFontSize;
+                    lettering = lettering with { FontSize = size.Value };
+                }
             }
             else if (existing is not null) lettering = existing with { Text = output.Text };
             else return false;

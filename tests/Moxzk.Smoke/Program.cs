@@ -27,6 +27,23 @@ AppBuilder.Configure<App>()
     .SetupWithoutStarting();
 SynchronizationContext.SetSynchronizationContext(new AvaloniaSynchronizationContext());
 
+if (args is ["--automation", var automationArtifacts])
+{
+    AutomationChecks.Run(Path.GetFullPath(automationArtifacts));
+    return;
+}
+if (args is ["--automation-fixtures", var chapterArtifacts])
+{
+    AutomationChecks.SchoolFestival(Path.GetFullPath(chapterArtifacts));
+    return;
+}
+
+if (args is ["--development-key", var developmentKeyArtifacts])
+{
+    TranslationChecks.DevelopmentKey(Path.GetFullPath(developmentKeyArtifacts));
+    return;
+}
+
 if (args is ["--prepare-fixtures", var processingArtifacts])
 {
     ProcessingFixture.Prepare(Path.GetFullPath(processingArtifacts));
@@ -200,6 +217,7 @@ OcrChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])
 OcrBatchChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 DetectionBatchChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 WorkflowChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
+AutomationChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 DetectionChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 CleanChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 CleanMaskChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);

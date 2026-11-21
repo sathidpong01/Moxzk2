@@ -65,7 +65,7 @@ internal static class OcrBatchChecks
             }
             var window = Open(a, b, c); var doc = window.Document;
             Check(doc.CaptureUnreadTargets(new HashSet<Guid> { a.Id, b.Id }).Length == 3, "Unread OCR planning replaced accepted source or included unselected pages.");
-            Click(window, "RunAllButton"); window.FindControl<ComboBox>("BatchOperationInput")!.SelectedIndex = 1;
+            window.OpenSingleOperationSetup(); window.FindControl<ComboBox>("BatchOperationInput")!.SelectedIndex = 1;
             var pages = window.FindControl<ListBox>("BatchPageList")!;
             pages.SelectedItems!.Add(pages.Items.OfType<BatchPageEntry>().Single(p => p.Id == b.Id));
             Check(window.FindControl<Button>("BatchStartButton")!.Content!.ToString()!.Contains("OCR", StringComparison.Ordinal), "Batch operation did not switch to local OCR.");

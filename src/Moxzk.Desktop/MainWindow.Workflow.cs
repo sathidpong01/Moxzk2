@@ -88,12 +88,23 @@ public sealed partial class MainWindow
 
     private void EndWorkflowClicked(object? sender, RoutedEventArgs e)
     {
+        if (_automationLatest && _automationRun is { } run)
+        { if (!IsProcessing) { run.Ended = true; RefreshAutomation(); _ = AutomationActionAsync(CheckpointAutomationAsync); } return; }
         if (IsProcessing) return;
         _pageWorkflow = null; RefreshWorkflowState();
         TranslationStatus.Text = "จบ flow แล้ว · เก็บกรอบ ต้นฉบับ และคำแปลที่รับไว้ · ร่างเดิมยังเปิดจากรายงานได้";
     }
 
-    private async void ContinueWorkflowClicked(object? sender, RoutedEventArgs e) => await ContinuePageWorkflowAsync();
+    private async void ContinueWorkflowClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_automationLatest && _automationRun is not null)
+        {
+            if (_automationRun.Next() is null) { RefreshAutomation(); ShowAutomationWindow(); }
+            else await AutomationActionAsync(ContinueAutomationAsync);
+            return;
+        }
+        await ContinuePageWorkflowAsync();
+    }
 
     public async Task ContinuePageWorkflowAsync()
     {

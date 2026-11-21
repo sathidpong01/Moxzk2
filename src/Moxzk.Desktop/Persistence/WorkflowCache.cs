@@ -1,0 +1,106 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Moxzk.Desktop.Processing;
+
+namespace Moxzk.Desktop.Persistence;
+
+public sealed class WorkflowCache
+{
+    private readonly string _directory;
+    private readonly SemaphoreSlim _write = new(1, 1);
+    private readonly SemaphoreSlim _blobWrite = new(1, 1);
+    private long _blobBytes = -1;
+    public const long MaximumBytes = 1024L * 1024 * 1024;
+    private static readonly JsonSerializerOptions Json = new() { IgnoreReadOnlyProperties = true,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectNullableAnnotations = true, MaxDepth = 64 };
+    public WorkflowCache(string root, string projectPath)
+    {
+        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(projectPath).ToUpperInvariant())));
+        _directory = Path.Combine(Path.GetFullPath(root), key);
+    }
+    public async Task<string> PutAsync(byte[] bytes, CancellationToken token = default)
+    {
+        if (bytes.Length > 16 * 1024 * 1024) throw new InvalidDataException("ร่าง workflow ใหญ่เกิน 16 MiB ต่อชิ้น");
+        var hash = Convert.ToHexString(SHA256.HashData(bytes));
+        await _blobWrite.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            Directory.CreateDirectory(_directory);
+            var path = Path.Combine(_directory, hash + ".blob");
+            if (!File.Exists(path))
+            {
+                if (_blobBytes < 0) _blobBytes = Directory.EnumerateFiles(_directory, "*.blob").Sum(p => new FileInfo(p).Length);
+                if (_blobBytes + bytes.Length > MaximumBytes) throw new InvalidDataException("พื้นที่ร่าง workflow ครบ 1 GiB · บันทึก/รับงานก่อนเริ่มชุดใหม่ / Draft cache is full.");
+                await AtomicFile.WriteAsync(path, (stream, ct) => stream.WriteAsync(bytes, ct).AsTask(), token).ConfigureAwait(false);
+                _blobBytes += bytes.Length;
+            }
+        }
+        finally { _blobWrite.Release(); }
+        return hash;
+    }
+    public byte[] Read(string hash)
+    {
+        if (hash.Length != 64 || !hash.All(Uri.IsHexDigit)) throw new InvalidDataException("ข้อมูลร่าง workflow ไม่ถูกต้อง");
+        var path = Path.Combine(_directory, hash + ".blob");
+        if (!File.Exists(path) || new FileInfo(path).Length > 16 * 1024 * 1024) throw new InvalidDataException("ไม่พบร่าง workflow หรือร่างใหญ่เกินกำหนด");
+        var bytes = File.ReadAllBytes(path);
+        if (Convert.ToHexString(SHA256.HashData(bytes)) != hash) throw new InvalidDataException("ร่าง workflow เสียหาย · งานในโปรเจกต์ยังอยู่");
+        return bytes;
+    }
+    public Task<string> SavePayloadAsync(WorkflowPayload payload, CancellationToken token = default) => PutAsync(JsonSerializer.SerializeToUtf8Bytes(payload, Json), token);
+    public WorkflowPayload ReadPayload(string hash)
+    {
+        var value = JsonSerializer.Deserialize<WorkflowPayload>(Read(hash), Json) ?? throw new InvalidDataException("อ่านร่าง workflow ไม่ได้");
+        if (value.Boxes.Length > 256 || value.Regions.Length != value.Boxes.Length || value.Included.Length != value.Boxes.Length ||
+            value.Boxes.Any(b => b is null) || value.Regions.Any(r => r is null) || value.Readings.Length > 4096 ||
+            value.Readings.Any(r => r is null || r.Target is null || r.Text.Length > 20000 || r.Status is not ("readable" or "unclear" or "empty") || r.Language.Length > 64 || !ValidHash(r.PreviewHash)) ||
+            value.Readings.Select(r => r.Target.RegionId).Distinct().Count() != value.Readings.Length ||
+            value.Clean.Length > 128 || value.Clean.Any(c => c is null || c.Region is null || c.Width is < 1 or > 1024 || c.Height is < 1 or > 1024 ||
+                !ValidHash(c.ImageHash) || !ValidHash(c.MaskHash) || !ValidHash(c.PatchHash) || !ValidHash(c.PreviewHash)) ||
+            value.NextChunk is < 0 or > 4096 || value.FitTargets.Length > 4096 || value.FontSizes.Count > 4096 ||
+            value.MissingCandidates.Length > 64 || value.MissingCandidates.Any(c => c is null) || value.Unlocated.Length > 32 || value.Unlocated.Any(t => t is null || t.Length > 1000))
+            throw new InvalidDataException("โครงสร้างร่าง workflow ไม่ถูกต้อง");
+        return value;
+    }
+    public async Task CopyToAsync(WorkflowCache destination, CancellationToken token = default)
+    {
+        if (_directory == destination._directory || !Directory.Exists(_directory)) return;
+        foreach (var path in Directory.EnumerateFiles(_directory, "*.blob"))
+        {
+            token.ThrowIfCancellationRequested();
+            var hash = Path.GetFileNameWithoutExtension(path);
+            await destination.PutAsync(await Task.Run(() => Read(hash), token), token).ConfigureAwait(false);
+        }
+    }
+    public async Task SaveAsync(WorkflowRun run, CancellationToken token = default)
+    {
+        // Capture before awaiting: a later UI edit cannot race an earlier serialized save.
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(run, Json);
+        await _write.WaitAsync(token).ConfigureAwait(false);
+        try { Directory.CreateDirectory(_directory); await AtomicFile.WriteAsync(Path.Combine(_directory, "run.json"), (s, ct) => s.WriteAsync(bytes, ct).AsTask(), token).ConfigureAwait(false); }
+        finally { _write.Release(); }
+    }
+    public WorkflowRun? Load()
+    {
+        var path = Path.Combine(_directory, "run.json");
+        if (!File.Exists(path)) return null;
+        if (new FileInfo(path).Length > 16 * 1024 * 1024) throw new InvalidDataException("ข้อมูล run ใหญ่เกินกำหนด");
+        var run = JsonSerializer.Deserialize<WorkflowRun>(File.ReadAllBytes(path), Json) ?? throw new InvalidDataException("อ่าน run ไม่ได้");
+        if (run.Version != 1 || run.Id == Guid.Empty || run.Pages.Length is < 1 or > 1000 || run.Pages.Distinct().Count() != run.Pages.Length ||
+            run.Jobs.Count > 5000 || run.Jobs.Any(j => !run.Pages.Contains(j.PageId) || !Enum.IsDefined(j.Step) || !Enum.IsDefined(j.State)))
+            throw new InvalidDataException("โครงสร้าง run ไม่ถูกต้อง");
+        run.Settings.Validate(); run.Recipe.Validate(requireWork: true);
+        var expected = WorkflowRun.Create(Guid.Empty, run.Pages, run.Settings, run.Recipe).Jobs;
+        if (run.Pages.Any(p => p == Guid.Empty) || run.Jobs.Count != expected.Count ||
+            run.Jobs.Where((j, i) => j.PageId != expected[i].PageId || j.Step != expected[i].Step ||
+                j.Error.Length > 20000 || !ValidHash(j.DraftHash) || !ValidHash(j.InputStamp) || !ValidHash(j.OutputStamp) || !ValidHash(j.ArtworkStamp)).Any() ||
+            run.Artwork.Count != run.Pages.Length || !run.InvalidPages.IsSubsetOf(run.Pages) || run.Pages.Any(p => !run.Artwork.TryGetValue(p, out var h) || h.Length != 64 || !ValidHash(h)))
+            throw new InvalidDataException("ลำดับงานหรือรหัสร่างไม่ถูกต้อง");
+        foreach (var job in run.Jobs.Where(j => j.State == WorkflowJobState.Running)) job.State = WorkflowJobState.Waiting;
+        run.Stopped = true;
+        return run;
+    }
+    private static bool ValidHash(string value) => value.Length == 0 || value.Length == 64 && value.All(Uri.IsHexDigit);
+}

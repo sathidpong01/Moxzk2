@@ -22,10 +22,10 @@ public sealed partial class MainWindow
         _recoveryRoot = root is null ? null : Path.GetFullPath(root);
         RecoveryButton.IsVisible = root is not null;
         if (root is null) return;
-        _recoveryTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+        _recoveryTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(_applicationPreferences.RecoverySeconds) };
         _recoveryTimer.Tick += async (_, _) => await CheckpointRecoveryAsync();
         Document.Changed += RecoveryDocumentChanged;
-        Opened += async (_, _) => { _recoveryTimer.Start(); await ShowRecoveryListAsync(automatic: true); };
+        Opened += async (_, _) => { if (_applicationPreferences.RecoveryEnabled) _recoveryTimer.Start(); await ShowRecoveryListAsync(automatic: true); };
         Closed += (_, _) => { _recoveryTimer.Stop(); Document.Changed -= RecoveryDocumentChanged; };
     }
 
@@ -36,7 +36,7 @@ public sealed partial class MainWindow
         if (_recoveryWrite is { IsCompleted: false }) return _recoveryWrite;
         if (_recoveryRoot is null || _closed || _fileOperation || _importing || !Document.IsDirty) return Task.CompletedTask;
         var snapshot = Document.CaptureSnapshot(commitEdit: false);
-        if (_lastRecoverySnapshot is { } previous && snapshot.DocumentId == previous.DocumentId && snapshot.Pages == previous.Pages && snapshot.Story == previous.Story)
+        if (_lastRecoverySnapshot is { } previous && snapshot.DocumentId == previous.DocumentId && snapshot.Pages == previous.Pages && snapshot.Story == previous.Story && snapshot.Workflow == previous.Workflow)
             return Task.CompletedTask;
         try
         {

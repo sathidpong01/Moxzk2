@@ -111,7 +111,7 @@ internal static class StoryChecks
             UiPump.Until(() => handler.Bodies.Count == 1);
             Check(handler.Reference(0) == old, "Selected translation omitted project context.");
             using (var request = JsonDocument.Parse(handler.Bodies[0]))
-                Check(CloudFixture.Frames(handler.Bodies[0]).Single(f => f.GetProperty("translate").GetBoolean()).GetProperty("source").GetString() == "HELLO" && !handler.Bodies[0].Contains("images", StringComparison.Ordinal), "Story altered source or uploaded artwork.");
+                Check(CloudFixture.Frames(handler.Bodies[0]).Single(f => f.GetProperty("translate").GetBoolean()).GetProperty("source").GetString() == "HELLO" && request.RootElement.GetProperty("input").ValueKind == JsonValueKind.String, "Story altered source or uploaded artwork.");
             Click(window, "StoryTab"); notes.Text = newer.Notes; Dispatcher.UIThread.RunJobs();
             doc.SelectPage(b.Id); held.SetResult(Reply()); UiPump.Wait(selected);
             Check(doc.Story == newer && doc.Pages[0].Texts.Single().Text == "สวัสดี" && doc.SelectedPageId == b.Id, "Late translation overwrote newer context or followed page selection.");

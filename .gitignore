@@ -7,6 +7,8 @@
 artifacts/
 graphify-out/
 .env
+.env.*
+!.env.example
 *.mxpr
 *.db
 *.sqlite*

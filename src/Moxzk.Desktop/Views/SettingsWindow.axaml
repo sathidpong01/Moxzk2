@@ -1,0 +1,75 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Moxzk.Desktop.Views.SettingsWindow" Title="ตั้งค่าแอป / Settings"
+        Width="960" Height="700" MinWidth="800" MinHeight="520" WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource WorkspaceBrush}">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="24">
+    <StackPanel Margin="0,0,0,20" Spacing="4">
+      <TextBlock Text="ตั้งค่าแอป / Settings" FontSize="24" FontWeight="SemiBold" />
+      <TextBlock Text="ค่าเริ่มต้นของเครื่องนี้ · งานที่กำลังทำใช้ค่าที่จับไว้ตอนเริ่ม / Defaults for new runs" Classes="meta" TextWrapping="Wrap" />
+    </StackPanel>
+    <Grid Grid.Row="1" ColumnDefinitions="190,24,*">
+      <ListBox Name="Categories" SelectedIndex="0" Background="Transparent" AutomationProperties.Name="หมวดตั้งค่า / Settings category">
+        <ListBoxItem Content="Google AI" />
+        <ListBoxItem Content="การทำงาน / Workflow" />
+        <ListBoxItem Content="ภาพสำหรับ AI / Images" />
+        <ListBoxItem Content="โมเดลและไฟล์ / Local" />
+      </ListBox>
+      <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Grid>
+          <StackPanel Name="GoogleSection" Spacing="12"><ContentControl Name="GooglePage" /><Button Name="TestTextButton" Content="ทดสอบแปลข้อความ / Test text" HorizontalAlignment="Left" /></StackPanel>
+          <StackPanel Name="WorkflowPage" IsVisible="False" Spacing="14">
+            <TextBlock Text="การทำงานอัตโนมัติ / Workflow defaults" FontSize="19" />
+            <TextBlock Text="เลือกขั้นตอนตอนกด ▶ ได้อีกครั้ง · การเปลี่ยนค่าที่นี่ไม่เปลี่ยน run ที่เริ่มแล้ว" Classes="meta" TextWrapping="Wrap" />
+            <TextBlock Text="ชุดขั้นตอนเริ่มต้น / Default preset" />
+            <ComboBox Name="DefaultPreset" HorizontalAlignment="Stretch" AutomationProperties.Name="ชุดขั้นตอนเริ่มต้น / Default workflow" />
+            <Grid ColumnDefinitions="100,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
+              <TextBlock Text="Detect" /><ComboBox Grid.Column="1" Name="DefaultDetect" HorizontalAlignment="Stretch" AutomationProperties.Name="Default Detect policy" />
+              <TextBlock Grid.Row="1" Text="Read" /><ComboBox Grid.Row="1" Grid.Column="1" Name="DefaultRead" HorizontalAlignment="Stretch" AutomationProperties.Name="Default Read policy" />
+              <TextBlock Grid.Row="2" Text="Translate" /><ComboBox Grid.Row="2" Grid.Column="1" Name="DefaultTranslate" HorizontalAlignment="Stretch" AutomationProperties.Name="Default Translate policy" />
+              <TextBlock Grid.Row="3" Text="Clean" /><ComboBox Grid.Row="3" Grid.Column="1" Name="DefaultClean" HorizontalAlignment="Stretch" AutomationProperties.Name="Default Clean policy" />
+              <TextBlock Grid.Row="4" Text="Fit" /><ComboBox Grid.Row="4" Grid.Column="1" Name="DefaultFit" HorizontalAlignment="Stretch" AutomationProperties.Name="Default Fit policy" />
+            </Grid>
+            <TextBlock Text="ลำดับงาน / Traversal" />
+            <ComboBox Name="Traversal" HorizontalAlignment="Stretch" AutomationProperties.Name="ลำดับงาน / Traversal" />
+            <TextBlock Text="รอ Google ต่อคำขอ (วินาที) / Request timeout" />
+            <NumericUpDown Name="RequestTimeout" Minimum="30" Maximum="600" Increment="30" AutomationProperties.Name="เวลารอ Google วินาที / Google timeout seconds" />
+            <TextBlock Text="Google ทำครั้งละ 1 คำขอ · Stop ยกเลิกงานค้าง · ไม่ลองซ้ำหรือเปลี่ยนโมเดลอัตโนมัติ" Classes="meta" TextWrapping="Wrap" />
+          </StackPanel>
+          <StackPanel Name="ImagesPage" IsVisible="False" Spacing="14">
+            <TextBlock Text="ภาพสำหรับ Google / Image input" FontSize="19" />
+            <TextBlock Text="วิธีอ่านต้นฉบับ / Source reading" />
+            <ComboBox Name="ReadingEngineInput" HorizontalAlignment="Stretch" AutomationProperties.Name="วิธีอ่านต้นฉบับ / Reading engine" />
+            <TextBlock Text="โมเดลอ่านภาพ / Reading model" />
+            <ComboBox Name="ReadingModelInput" HorizontalAlignment="Stretch" AutomationProperties.Name="โมเดลอ่านภาพ / Reading model" />
+            <TextBlock Text="ระดับความคิดสำหรับอ่าน / Reading thinking" />
+            <ComboBox Name="ReadingThinkingInput" HorizontalAlignment="Stretch" AutomationProperties.Name="ระดับความคิดอ่านภาพ / Reading thinking" />
+            <CheckBox Name="ReadOverviewInput" Content="แนบภาพรวมหน้าเมื่ออ่านต้นฉบับ / Page overview for Read" />
+            <TextBlock Text="ภาพประกอบการแปล / Translation image input" />
+            <ComboBox Name="TranslationImagesInput" HorizontalAlignment="Stretch" AutomationProperties.Name="ภาพประกอบการแปล / Translation images" />
+            <Grid ColumnDefinitions="*,16,*">
+              <StackPanel Spacing="8"><TextBlock Text="Crop ต่อคำขอ" /><NumericUpDown Name="CropsInput" Minimum="1" Maximum="8" AutomationProperties.Name="Crop ต่อคำขอ / Crops per request" /></StackPanel>
+              <StackPanel Grid.Column="2" Spacing="8"><TextBlock Text="ขนาดคำขอสูงสุด (MiB)" /><NumericUpDown Name="PayloadInput" Minimum="1" Maximum="16" AutomationProperties.Name="ขนาดคำขอ MiB / Request size" /></StackPanel>
+            </Grid>
+            <TextBlock Text="ส่งเฉพาะภาพต้นฉบับของงานที่เลือกเมื่อกดเริ่ม · ไม่ส่งภาพตอนเปิด Settings · การแปลไม่แก้ต้นฉบับที่รับแล้ว" Classes="meta" TextWrapping="Wrap" />
+            <Button Name="TestImageButton" Content="ทดสอบอ่านกรอบที่เลือก / Test selected crop" HorizontalAlignment="Left" />
+          </StackPanel>
+          <StackPanel Name="LocalPage" IsVisible="False" Spacing="14">
+            <TextBlock Text="โมเดล local และไฟล์ / Local models and files" FontSize="19" />
+            <TextBlock Name="ModelStatus" TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Name="InstallDetector" Content="เตรียม Detect / Install" />
+              <Button Name="InstallClean" Content="เตรียม LaMa / Install" />
+            </StackPanel>
+            <TextBlock Text="OCR English/Latin มากับแอป · ไม่ต้องดาวน์โหลดเพิ่ม" Classes="meta" TextWrapping="Wrap" />
+            <CheckBox Name="RecoveryEnabledInput" Content="เก็บสำเนากู้คืนอัตโนมัติ / Recovery checkpoints" />
+            <TextBlock Text="ช่วงเวลากู้คืน (วินาที) / Recovery interval" />
+            <NumericUpDown Name="RecoverySecondsInput" Minimum="15" Maximum="300" Increment="15" AutomationProperties.Name="ช่วงเวลากู้คืนวินาที / Recovery interval" />
+            <TextBlock Name="StoragePath" Classes="meta" TextWrapping="Wrap" />
+            <Button Name="OpenStorage" Content="เปิดโฟลเดอร์ข้อมูล / Open data folder" HorizontalAlignment="Left" />
+          </StackPanel>
+        </Grid>
+      </ScrollViewer>
+    </Grid>
+    <ContentControl Grid.Row="2" Name="Footer" Margin="0,18,0,0" HorizontalContentAlignment="Stretch" />
+  </Grid>
+</Window>

@@ -34,7 +34,7 @@ public sealed partial class MainWindow
 
     private void InitializeTranslation()
     {
-        try { _translationPreferences = _translationStore.Load(); }
+        try { _applicationPreferences = _translationStore.LoadApplication(); _translationPreferences = _applicationPreferences.Google; }
         catch (Exception ex) when (IsSettingsError(ex)) { _translationSettingsError = "อ่านการตั้งค่าเดิมไม่ได้ · ตั้งค่าและบันทึกใหม่ได้"; }
         CloudLanguageInput.ItemsSource = LanguageChoices;
         RefreshTranslationPreferences();
@@ -42,7 +42,10 @@ public sealed partial class MainWindow
         CloudModelInput.SelectionChanged += (_, _) =>
         {
             if (CloudModelInput.SelectedItem is string model)
+            {
                 UpdateThinkingChoices(model, (CloudThinkingInput.SelectedItem as ThinkingChoice)?.Level ?? _translationPreferences.ThinkingLevel);
+                _applicationSettingsWindow?.UpdateReadingLevels(model);
+            }
         };
     }
 
@@ -59,7 +62,8 @@ public sealed partial class MainWindow
         var busy = IsProcessing;
         TranslateButton.IsEnabled = !busy && _detectionTarget is null && _cleanTarget is null && _reviewOcrTarget is null && !_settingsSaving && !_fileOperation && !_importing && !ClosePrompt.IsVisible && Document.CaptureTranslationTarget() is not null;
         CancelProcessingButton.IsEnabled = busy;
-        TranslationSettingsButton.IsEnabled = !busy && _detectionTarget is null && _cleanTarget is null && _reviewOcrTarget is null && !_settingsSaving && !_fileOperation && !_importing && !ClosePrompt.IsVisible;
+        TranslationSettingsButton.IsEnabled = !_settingsSaving && !_fileOperation && !_importing && !ClosePrompt.IsVisible;
+        AppSettingsButton.IsEnabled = TranslationSettingsButton.IsEnabled;
         ModelPicker.IsEnabled = TranslationSettingsButton.IsEnabled && ModelPicker.ItemCount > 0;
         RefreshOcrState();
         RefreshCleanState();
@@ -67,6 +71,7 @@ public sealed partial class MainWindow
         RefreshBatchState();
         RefreshDetectionState();
         RefreshWorkflowState();
+        RefreshAutomation();
     }
 
     private async void CloudModelChanged(object? sender, SelectionChangedEventArgs e)
@@ -80,6 +85,7 @@ public sealed partial class MainWindow
             var level = levels.Contains(_translationPreferences.ThinkingLevel) ? _translationPreferences.ThinkingLevel : levels.Contains("low") ? "low" : "default";
             var next = _translationPreferences with { Model = model, ThinkingLevel = level };
             await _translationStore.SaveAsync(next, null);
+            _applicationPreferences = _translationStore.LoadApplication();
             if (level != _translationPreferences.ThinkingLevel)
                 TranslationStatus.Text = "โมเดลใหม่ไม่รองรับระดับเดิม · ใช้ " + new ThinkingChoice(level);
             _translationPreferences = next;
@@ -90,9 +96,10 @@ public sealed partial class MainWindow
 
     private void TranslationSettingsClicked(object? sender, RoutedEventArgs e)
     {
-        if (IsProcessing || _detectionTarget is not null || _cleanTarget is not null || _reviewOcrTarget is not null || _settingsSaving || _fileOperation || _importing || TranslationPrompt.IsVisible || BatchPrompt.IsVisible || OcrPrompt.IsVisible) return;
+        if (_detectionTarget is not null || _cleanTarget is not null || _reviewOcrTarget is not null || _settingsSaving || _fileOperation || _importing || TranslationPrompt.IsVisible || BatchPrompt.IsVisible || OcrPrompt.IsVisible) return;
         CommitPendingEdits();
         _settingsPreviousFocus = FocusManager?.GetFocusedElement() as Control;
+        ShowSettingsSurface();
         CloudKeyInput.Text = "";
         CloudModelInput.ItemsSource = _cloudModels.Contains(_translationPreferences.Model, StringComparer.Ordinal)
             ? _cloudModels : _cloudModels.Concat(string.IsNullOrEmpty(_translationPreferences.Model) ? [] : new[] { _translationPreferences.Model }).ToArray();
@@ -110,8 +117,11 @@ public sealed partial class MainWindow
     private void UpdateKeyState()
     {
         var saved = !string.IsNullOrEmpty(_translationStore.ReadKey());
-        DeleteCloudKeyButton.IsEnabled = saved;
-        CloudKeyState.Text = saved ? "มี Google API key บันทึกไว้ · เว้นช่องว่างเพื่อใช้ key เดิม" : "ยังไม่มี Google key · เก็บใน Windows Credential Manager แยกจาก key เดิม";
+        var development = _translationStore.UsesDevelopmentKey;
+        CloudKeyInput.IsEnabled = !development;
+        DeleteCloudKeyButton.IsEnabled = saved && !development;
+        CloudKeyState.Text = development ? "ใช้ key สำหรับทดสอบ · แก้ในไฟล์ local แล้วเปิดแอปใหม่ / Local test key"
+            : saved ? "มี Google API key บันทึกไว้ · เว้นช่องว่างเพื่อใช้ key เดิม" : "ยังไม่มี Google key · เก็บใน Windows Credential Manager แยกจาก key เดิม";
     }
 
     private void UpdateThinkingChoices(string? model, string preferred)
@@ -138,6 +148,7 @@ public sealed partial class MainWindow
             if (!TranslationPrompt.IsVisible || _closed) return;
             var selected = CloudModelInput.SelectedItem as string;
             _cloudModels = models;
+            _applicationSettingsWindow?.SetModels(models, selected ?? _translationPreferences.Model);
             CloudModelInput.ItemsSource = models;
             CloudModelInput.SelectedItem = selected is not null && models.Contains(selected, StringComparer.Ordinal) ? selected : null;
             CloudSettingsStatus.Text = models.Length == 0 ? "ไม่พบโมเดลแปลที่รองรับ · ตรวจสิทธิ์ project แล้วลองโหลดใหม่" : "เลือกโมเดลแล้วบันทึก · แนะนำเริ่มทดสอบ gemini-4-hydrogen · รายชื่อไม่ยืนยันสิทธิ์หรือโควตาฟรี";
@@ -150,17 +161,17 @@ public sealed partial class MainWindow
     private async void SaveCloudSettingsClicked(object? sender, RoutedEventArgs e)
     {
         if (_settingsCancellation is not null || _settingsSaving) return;
-        if (CloudModelInput.SelectedItem is not string model || CloudLanguageInput.SelectedItem is not LanguageChoice language ||
-            CloudThinkingInput.SelectedItem is not ThinkingChoice thinking)
-        { CloudSettingsStatus.Text = "กรุณาเลือกโมเดล ภาษา และระดับความคิด"; return; }
+        var model = CloudModelInput.SelectedItem as string ?? "";
+        var language = CloudLanguageInput.SelectedItem as LanguageChoice ?? LanguageChoices.First(l => l.Code == _translationPreferences.Language);
+        var thinking = CloudThinkingInput.SelectedItem as ThinkingChoice ?? new ThinkingChoice("low");
         _settingsSaving = true;
         SetSettingsBusy(true);
         try
         {
-            if (string.IsNullOrWhiteSpace(CloudKeyInput.Text) && string.IsNullOrWhiteSpace(_translationStore.ReadKey()))
-                throw new TranslationException("กรุณาใส่ API key ของ Google Gemini API");
             var preferences = new TranslationPreferences(model, language.Code, thinking.Level);
-            await _translationStore.SaveAsync(preferences, CloudKeyInput.Text);
+            var application = _applicationSettingsWindow!.ReadDraft(preferences);
+            await _translationStore.SaveApplicationAsync(application, CloudKeyInput.Text);
+            _applicationPreferences = application; ApplyRecoveryPreferences();
             _translationPreferences = preferences;
             _translationSettingsError = null;
             RefreshTranslationPreferences();
@@ -176,6 +187,7 @@ public sealed partial class MainWindow
         LoadCloudModelsButton.IsEnabled = SaveCloudSettingsButton.IsEnabled = CloudKeyInput.IsEnabled =
             CloudModelInput.IsEnabled = CloudLanguageInput.IsEnabled = DeleteCloudKeyButton.IsEnabled = !busy;
         CloudThinkingInput.IsEnabled = !busy && CloudModelInput.SelectedItem is string;
+        _applicationSettingsWindow?.SetBusy(busy, IsProcessing);
         CancelCloudSettingsButton.IsEnabled = !_settingsSaving;
         if (!busy && TranslationPrompt.IsVisible)
         {
@@ -194,6 +206,7 @@ public sealed partial class MainWindow
     {
         CloudKeyInput.Text = "";
         TranslationPrompt.IsVisible = false;
+        _applicationSettingsWindow?.Hide();
         WorkspaceSurface.IsEnabled = true;
         if (_settingsPreviousFocus?.Focus() != true) Canvas.Focus();
         RefreshTranslationPreferences();
@@ -202,7 +215,7 @@ public sealed partial class MainWindow
 
     private void DeleteCloudKeyClicked(object? sender, RoutedEventArgs e)
     {
-        try { _translationStore.DeleteKey(); CloudKeyInput.Text = ""; UpdateKeyState(); CloudSettingsStatus.Text = "ลบ API key ที่บันทึกไว้แล้ว"; }
+        try { _automationCancellation?.Cancel(); _translationCancellation?.Cancel(); _batchCancellation?.Cancel(); _ocrCancellation?.Cancel(); _ocrBatchCancellation?.Cancel(); _translationStore.DeleteKey(); CloudKeyInput.Text = ""; UpdateKeyState(); CloudSettingsStatus.Text = "ลบ API key ที่บันทึกไว้แล้ว"; }
         catch (Exception ex) when (IsSettingsError(ex)) { CloudSettingsStatus.Text = SafeSettingsMessage(ex); }
     }
 
@@ -217,6 +230,11 @@ public sealed partial class MainWindow
         var pageTarget = PageTranslation.Capture(Document.DocumentId, Document.Pages, target.PageId, target.RegionId ?? target.TextId);
         var owner = Document.Story;
         var preferences = _translationPreferences;
+        var settings = _applicationPreferences;
+        var imageMode = settings.Workflow.Images;
+        var inputPage = Document.Pages.First(p => p.Id == target.PageId);
+        var imageStamp = imageMode != Processing.ImageInputMode.None
+            ? Imaging.GoogleImageInput.Stamp(inputPage, TranslationVisualRegions(inputPage, pageTarget.Frames), imageMode == Processing.ImageInputMode.CropsAndPage) : "";
         var reference = PageTranslation.Reference(Document.Pages, owner, target.PageId, preferences.Language);
         string? key;
         try { key = _translationStore.ReadKey(); }
@@ -225,7 +243,9 @@ public sealed partial class MainWindow
         { TranslationSettingsClicked(null, new RoutedEventArgs()); return; }
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _translationCancellation = cancellation;
-        void CancelRemovedPage() { if (Document.Story.Accumulate != owner.Accumulate || !Document.IsCurrentPageTranslation(pageTarget, owner.Accumulate)) cancellation.Cancel(); }
+        void CancelRemovedPage() { if (Document.Story.Accumulate != owner.Accumulate || !Document.IsCurrentPageTranslation(pageTarget, owner.Accumulate) ||
+            imageStamp.Length > 0 && (Document.Pages.FirstOrDefault(p => p.Id == target.PageId) is not { } current ||
+                Imaging.GoogleImageInput.Stamp(current, TranslationVisualRegions(current, pageTarget.Frames), imageMode == Processing.ImageInputMode.CropsAndPage) != imageStamp)) cancellation.Cancel(); }
         Document.Changed += CancelRemovedPage;
         ImportReport.IsVisible = false;
         ImportProgress.IsVisible = true;
@@ -234,7 +254,10 @@ public sealed partial class MainWindow
         try
         {
             var chunk = PageTranslation.Chunks(pageTarget.Frames).Single();
-            var result = await _cloud.TranslateAsync(key, preferences.Model, chunk, preferences.Language, reference, false, preferences.ThinkingLevel, cancellation.Token);
+            var visual = imageMode == Processing.ImageInputMode.None ? null : await Imaging.GoogleImageInput.PrepareAsync(inputPage!, TranslationVisualRegions(inputPage!, chunk),
+                imageMode == Processing.ImageInputMode.CropsAndPage, settings.ImageRequestMiB, cancellation.Token);
+            var result = await _cloud.TranslateAsync(key, preferences.Model, chunk, preferences.Language, reference, false, preferences.ThinkingLevel, cancellation.Token,
+                visual, TimeSpan.FromSeconds(settings.RequestTimeoutSeconds));
             if (Canvas.IsEditingSelection)
             {
                 TranslationStatus.Text = "ได้รับผลแปลแล้ว · รอให้ปล่อยกรอบก่อนใช้ผล";
@@ -282,7 +305,7 @@ public sealed partial class MainWindow
         finally { Canvas.EditGestureEnded -= Ended; }
     }
     private void CancelTranslationClicked(object? sender, RoutedEventArgs e) { CancelTranslation(); _detectionBatchCancellation?.Cancel(); CancelOcr(); _cleanCancellation?.Cancel(); _cleanBatchCancellation?.Cancel(); _detectionCancellation?.Cancel(); _fitCancellation?.Cancel(); }
-    private void CancelTranslation() { _translationCancellation?.Cancel(); _batchCancellation?.Cancel(); }
-    private static bool IsSettingsError(Exception ex) => ex is IOException or UnauthorizedAccessException or JsonException or Win32Exception or NotSupportedException;
+    private void CancelTranslation() { _automationCancellation?.Cancel(); _translationCancellation?.Cancel(); _batchCancellation?.Cancel(); }
+    private static bool IsSettingsError(Exception ex) => ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException or Win32Exception or NotSupportedException;
     private static string SafeSettingsMessage(Exception ex) => ex is TranslationException ? ex.Message : "อ่านหรือบันทึกการตั้งค่าไม่สำเร็จ · ตรวจสิทธิ์ไฟล์และ Windows Credential Manager";
 }
