@@ -19,19 +19,21 @@
             <TextBlock Text="ชุดขั้นตอน / Preset" />
             <ComboBox Name="PresetInput" HorizontalAlignment="Stretch" AutomationProperties.Name="ชุดขั้นตอน / Workflow preset" />
             <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="9">
-              <TextBlock Text="Detect" VerticalAlignment="Center" /><ComboBox Grid.Column="1" Name="DetectPolicy" HorizontalAlignment="Stretch" AutomationProperties.Name="Detect policy" />
+              <TextBlock Text="ค้นหากรอบ / Detect" VerticalAlignment="Center" /><ComboBox Grid.Column="1" Name="DetectPolicy" HorizontalAlignment="Stretch" AutomationProperties.Name="Detect policy" />
               <TextBlock Grid.Row="1" Text="อ่านต้นฉบับ / Read" VerticalAlignment="Center" /><ComboBox Grid.Row="1" Grid.Column="1" Name="ReadPolicy" HorizontalAlignment="Stretch" AutomationProperties.Name="Read policy" />
-              <TextBlock Grid.Row="2" Text="Translate" VerticalAlignment="Center" /><ComboBox Grid.Row="2" Grid.Column="1" Name="TranslatePolicy" HorizontalAlignment="Stretch" AutomationProperties.Name="Translate policy" />
-              <TextBlock Grid.Row="3" Text="Clean" VerticalAlignment="Center" /><ComboBox Grid.Row="3" Grid.Column="1" Name="CleanPolicy" HorizontalAlignment="Stretch" AutomationProperties.Name="Clean policy" />
-              <TextBlock Grid.Row="4" Text="Fit" VerticalAlignment="Center" /><ComboBox Grid.Row="4" Grid.Column="1" Name="FitPolicy" HorizontalAlignment="Stretch" AutomationProperties.Name="Fit policy" />
+              <TextBlock Grid.Row="2" Text="แปลภาษา / Translate" VerticalAlignment="Center" /><ComboBox Grid.Row="2" Grid.Column="1" Name="TranslatePolicy" HorizontalAlignment="Stretch" AutomationProperties.Name="Translate policy" />
+              <TextBlock Grid.Row="3" Text="ลบข้อความ / Clean" VerticalAlignment="Center" /><ComboBox Grid.Row="3" Grid.Column="1" Name="CleanPolicy" HorizontalAlignment="Stretch" AutomationProperties.Name="Clean policy" />
+              <TextBlock Grid.Row="4" Text="จัดข้อความ / Fit" VerticalAlignment="Center" /><ComboBox Grid.Row="4" Grid.Column="1" Name="FitPolicy" HorizontalAlignment="Stretch" AutomationProperties.Name="Fit policy" />
             </Grid>
+            <StackPanel Name="CloudRunOptions" Spacing="10">
             <TextBlock Text="วิธีอ่านต้นฉบับ / Reading engine" />
             <ComboBox Name="ReaderInput" HorizontalAlignment="Stretch" AutomationProperties.Name="วิธีอ่านต้นฉบับ / Workflow reader" />
             <CheckBox Name="ReadOverviewInput" Content="แนบภาพรวมเมื่อ Google Read / Read with page overview" />
             <TextBlock Text="ภาพประกอบการแปล / Translation images" />
             <ComboBox Name="ImagesInput" HorizontalAlignment="Stretch" AutomationProperties.Name="ภาพประกอบการแปล / Workflow images" />
+            </StackPanel>
             <Expander Header="ตัวเลือกเพิ่มเติม / Advanced">
-              <StackPanel Spacing="10">
+              <StackPanel Name="AdvancedWorkflowOptions" Spacing="10">
                 <ComboBox Name="TraversalInput" HorizontalAlignment="Stretch" AutomationProperties.Name="ลำดับ workflow / Traversal" />
                 <CheckBox Name="CompareSourceInput" Content="อ่านเทียบต้นฉบับที่มีอยู่ · ตรวจรับก่อนแก้ / Compare source" />
                 <CheckBox Name="ReplaceInput" Content="แปลใหม่และทับคำแปลเดิมรวมที่แก้เอง / Replace translations" />
@@ -49,7 +51,7 @@
         </Grid>
         <Grid Grid.Column="2" RowDefinitions="Auto,*,Auto">
           <TextBlock Name="ReviewHint" TextWrapping="Wrap" Margin="0,0,0,10" />
-          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"><StackPanel Name="ReviewContent" Spacing="10" /></ScrollViewer>
+          <ScrollViewer Grid.Row="1" Name="ReviewScroll" VerticalScrollBarVisibility="Auto"><StackPanel Name="ReviewContent" Spacing="10" /></ScrollViewer>
           <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" Margin="0,12,0,0">
             <Button Name="AcceptDraftButton" Content="รับผลหน้านี้ / Accept page" Classes="primary" />
             <Button Name="SkipDraftButton" Content="ไม่ใช้ผล / Skip" />

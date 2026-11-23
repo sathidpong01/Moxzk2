@@ -36,6 +36,8 @@ if (args is ["--gpu-install"]) { GpuChecks.Install(); return; }
 if (args is ["--gpu-download-check", var gpuDownloadArtifacts]) { GpuChecks.Download(Path.GetFullPath(gpuDownloadArtifacts)); return; }
 if (args is ["--gpu-checks", var gpuArtifacts]) { GpuChecks.Run(Path.GetFullPath(gpuArtifacts)); return; }
 if (args is ["--gpu-live", var gpuLiveArtifacts]) { GpuChecks.Live(Path.GetFullPath(gpuLiveArtifacts)); return; }
+if (args is ["--gpu-adaptive-live", var gpuAdaptiveArtifacts]) { GpuChecks.AdaptiveLive(Path.GetFullPath(gpuAdaptiveArtifacts)); return; }
+if (args is ["--reading-live", var readingLiveArtifacts]) { ReadingRegressionChecks.Live(Path.GetFullPath(readingLiveArtifacts)); return; }
 if (args is ["--gpu-published", var gpuPublishedExe, var gpuPublishedArtifacts])
 {
     Moxzk.Desktop.Processing.Gpu.GpuAcceleration.HostOverride = Path.GetFullPath(gpuPublishedExe);
@@ -53,6 +55,16 @@ if (args is ["--clean-performance", var cleanPerformanceArtifacts])
 if (args is ["--automation", var automationArtifacts])
 {
     AutomationChecks.Run(Path.GetFullPath(automationArtifacts));
+    return;
+}
+if (args is ["--guided-workspace", var guidedArtifacts])
+{
+    GuidedWorkspaceChecks.Run(Path.GetFullPath(guidedArtifacts));
+    return;
+}
+if (args is ["--reading-checks", var readingArtifacts])
+{
+    ReadingRegressionChecks.Run(Path.GetFullPath(readingArtifacts));
     return;
 }
 if (args is ["--automation-fixtures", var chapterArtifacts])
@@ -229,6 +241,10 @@ if (args is ["--google-api", var googleArtifacts])
     StoryCarryoverChecks.Run(directory);
     return;
 }
+var editorOnly = args is ["--editor-only", _];
+if (editorOnly) args = [args[1]];
+if (!editorOnly)
+{
 ThaiLayoutChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0]))! : Path.Combine(Path.GetTempPath(), "moxzk-thai-layout-" + Guid.NewGuid().ToString("N")));
 LetteringChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 ProjectChecks.Run(first, second, args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
@@ -241,6 +257,7 @@ OcrBatchChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(arg
 DetectionBatchChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 WorkflowChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 AutomationChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
+ReadingRegressionChecks.Recovery(args.Length == 1 ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[0]))!, "reading-recovery") : Path.Combine(Path.GetTempPath(), "moxzk-reading-recovery-" + Guid.NewGuid().ToString("N")));
 DetectionChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 CleanChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 CleanMaskChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
@@ -259,6 +276,7 @@ OutlineChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args
 FontControlsChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0]))! : Path.Combine(Path.GetTempPath(), "moxzk-font-controls-" + Guid.NewGuid().ToString("N")));
 StoryChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 StoryCarryoverChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
+}
 try
 {
     using var broken = new MemoryStream([1, 2, 3, 4]);
@@ -287,6 +305,7 @@ Check(document.Pages.Length == 2 && document.SelectedPageId == first.Document.Id
 Point At(Control control, Point point) => control.TranslatePoint(point, window)!.Value;
 void Click(Control control, Point? position = null)
 {
+    UiPump.Reveal(control);
     Settle();
     var root = TopLevel.GetTopLevel(control) ?? throw new InvalidOperationException("Detached click target.");
     var at = control.TranslatePoint(position ?? new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), root)!.Value;
@@ -367,6 +386,7 @@ Check(document.SelectedText.Bold, "Inspector bold failed.");
 Shortcut(Key.Z);
 Check(!document.SelectedText!.Bold, "Typography did not use document history.");
 Shortcut(Key.Y);
+window.FindControl<Expander>("TypographyExpander")!.IsExpanded = true; Settle();
 var sizeInput = window.FindControl<NumericUpDown>("FontSizeInput")!;
 sizeInput.Value = 36;
 var spacing = window.FindControl<NumericUpDown>("LineSpacingInput")!;
@@ -644,15 +664,13 @@ Check(Math.Abs(centeredPagePoint.X - resizedPagePoint.X) < .001 && Math.Abs(cent
 var inspector = window.FindControl<Border>("InspectorPanel")!;
 Check(At(inspector, new Point(inspector.Bounds.Width, 0)).X <= window.ClientSize.Width,
     "Inspector extends outside the minimum window size.");
-var modelPicker = window.FindControl<ComboBox>("ModelPicker")!;
-var settingsButton = window.FindControl<Button>("TranslationSettingsButton")!;
-var runButton = window.FindControl<Button>("RunAllButton")!;
-var pipeline = window.FindControl<StackPanel>("PipelineToolbar")!;
-var reportButton = window.FindControl<Button>("ReportButton")!;
-Check(At(pipeline, new Point(pipeline.Bounds.Width, 0)).X <= At(modelPicker, default).X &&
-    At(settingsButton, new Point(settingsButton.Bounds.Width, 0)).X <= At(runButton, default).X &&
-    At(reportButton, new Point(reportButton.Bounds.Width, 0)).X <= window.ClientSize.Width,
-    "Processing tools overlap or clip at the minimum window size.");
+var scopeControls = window.FindControl<StackPanel>("GuidedSetupControls")!;
+var customize = window.FindControl<Button>("GuidedCustomize")!;
+var primary = window.FindControl<Button>("GuidedPrimary")!;
+Check(At(scopeControls, new Point(scopeControls.Bounds.Width, 0)).X <= At(customize, default).X &&
+    At(customize, new Point(customize.Bounds.Width, 0)).X <= At(primary, default).X &&
+    At(primary, new Point(primary.Bounds.Width, 0)).X <= window.ClientSize.Width,
+    "Guided scope, customization or primary action overlap at the minimum window size.");
 Shortcut(Key.F1, RawInputModifiers.None);
 Check(help.IsOpen, "Compact workflow help did not open.");
 var helpScroll = (ScrollViewer)((Flyout)help).Content!;

@@ -27,6 +27,8 @@ Builds are unsigned development previews. Signing, clean-VM acceptance, distribu
 
 ## Required gates
 
+For local runnable builds, use `scripts/build.ps1`. It derives the same Git-based version metadata and keeps one verified copy at `artifacts/build/latest`. New builds are staged and validated before replacement; recognized old local build outputs are cleaned only afterward. `-CleanOnly` validates the current payload before cleanup, and `-WhatIf` is read-only. This local command does not create an installer or publish a release. `scripts/dev.ps1` uses its explicit `-SkipTests` path for quick runs with the local key.
+
 Run `packaging/build.ps1` using the pinned SDK and Inno Setup. It checks the release identity, performs locked restore, builds Release with warnings as errors, creates a public processing fixture, runs the full headless smoke suite, and publishes both application and test driver. It then verifies native version metadata and writes ZIP, installer, `package.json` and `SHA256SUMS.txt`.
 
 Run `packaging/verify-package.ps1` against the result. It refuses to overwrite an existing Avalonia installation or Start menu shortcut, checks ZIP/installed hashes, installs into a unique temporary directory, opens/closes the actual Windows app, drives project/export/OCR/Thai checks against a copied installed payload, uninstalls, and compares application data before/after uninstall. Test drivers/evidence stay outside the distributed files.

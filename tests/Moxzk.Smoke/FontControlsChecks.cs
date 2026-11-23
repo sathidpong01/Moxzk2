@@ -68,11 +68,12 @@ internal static class FontControlsChecks
             }
             void Click(Control control)
             {
-                control.BringIntoView(); Dispatcher.UIThread.RunJobs();
+                UiPump.Reveal(control); Dispatcher.UIThread.RunJobs();
                 var root = TopLevel.GetTopLevel(control)!;
                 var p = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), root)!.Value;
                 root.MouseMove(p); root.MouseDown(p, MouseButton.Left); root.MouseUp(p, MouseButton.Left); Dispatcher.UIThread.RunJobs();
             }
+            window.FindControl<Expander>("TypographyExpander")!.IsExpanded = true; Dispatcher.UIThread.RunJobs();
             var fonts = window.FindControl<AutoCompleteBox>("FontFamilyInput")!;
             var editor = fonts.GetVisualDescendants().OfType<TextBox>().Single();
             editor.Focus(); editor.SelectAll();
@@ -91,7 +92,7 @@ internal static class FontControlsChecks
             var chosen = doc.SelectedText.FontFamily;
             doc.Undo(); Check(doc.SelectedText.FontFamily == text.FontFamily, "Font selection did not Undo.");
             doc.Redo(); Check(doc.SelectedText.FontFamily == chosen, "Font selection did not Redo.");
-            fonts.BringIntoView(); Dispatcher.UIThread.RunJobs(); editor.Focus(); editor.SelectAll();
+            UiPump.Reveal(fonts); Dispatcher.UIThread.RunJobs(); editor.Focus(); editor.SelectAll();
             revision = doc.Revision; window.KeyTextInput("no matching font query"); Dispatcher.UIThread.RunJobs();
             window.FindControl<TextBox>("TranslationText")!.Focus(); Dispatcher.UIThread.RunJobs();
             Check(doc.Revision == revision && fonts.Text == chosen, "Leaving an unmatched font query edited the document or retained a misleading font name.");
@@ -100,7 +101,7 @@ internal static class FontControlsChecks
             Check(UiPump.Wait(window.SaveProjectToAsync(Path.Combine(directory, "font-query-save.moxzk"))) &&
                 !fonts.IsDropDownOpen && doc.SelectedText.FontFamily == chosen, "Saving retained the font popup or applied its unfinished query.");
             var size = window.FindControl<NumericUpDown>("FontSizeInput")!;
-            size.BringIntoView(); Dispatcher.UIThread.RunJobs();
+            UiPump.Reveal(size); Dispatcher.UIThread.RunJobs();
             Check(size.ShowButtonSpinner, "Font size stepper buttons are hidden.");
             var input = size.GetVisualDescendants().OfType<TextBox>().Single(); Check(input.Focus(), "Cannot focus font size input.");
             Check(input.Bounds.Width >= 48, "Font size spinners crowded out the numeric text.");

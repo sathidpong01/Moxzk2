@@ -114,6 +114,8 @@ internal static class BatchChecks
                 completed.Texts.First(t => t.Id == manual.Id) == manual && doc.Pages.Single(p => p.Id == c.Id).Texts.IsEmpty && doc.Story.Memories.Length == 2,
                 "Page publication lost manual styles/output, changed scope or omitted memory.");
             var review = window.FindControl<Button>("ReportButton")!;
+            window.FindControl<Expander>("MoreToolsExpander")!.IsExpanded = true;
+            review.BringIntoView(); Dispatcher.UIThread.RunJobs();
             Check(review.Focus(), "Latest-queue review cannot receive keyboard focus.");
             window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
             window.KeyReleaseQwerty(PhysicalKey.Enter, RawInputModifiers.None);
@@ -142,7 +144,7 @@ internal static class BatchChecks
             var task = window.TranslatePagesAsync(ids); UiPump.Until(() => handler.Bodies.Count == 2);
             Click(window, "CancelProcessingButton"); held.SetResult(Reply(handler.Bodies[1])); UiPump.Wait(task);
             Check(doc.Story.Memories.Length == 1 && doc.Pages.Single(p => p.Id == b.Id).Texts.IsEmpty, "Stop published the active page or erased completed memory.");
-            Click(window, "TranslationSettingsButton");
+            Click(window, "AppSettingsButton");
             var thinking = window.FindControl<ComboBox>("CloudThinkingInput")!;
             thinking.SelectedItem = thinking.Items.Cast<object>().Single(item => item.ToString()!.StartsWith("Low", StringComparison.Ordinal));
             Click(window, "SaveCloudSettingsButton"); UiPump.Until(() => !window.FindControl<Border>("TranslationPrompt")!.IsVisible);

@@ -39,7 +39,10 @@ internal static class GpuChecks
         Directory.CreateDirectory(artifacts);
         var four = GpuMemoryPlan.Create(4 * GpuMemoryPlan.GiB, 3 * GpuMemoryPlan.GiB)!;
         var eight = GpuMemoryPlan.Create(8 * GpuMemoryPlan.GiB, 7 * GpuMemoryPlan.GiB)!;
-        Check(four.CleanBytes < eight.CleanBytes && four.MaskBytes <= eight.MaskBytes && eight.CleanBytes + eight.MaskBytes < 7 * GpuMemoryPlan.GiB, "VRAM plans do not scale/reserve memory.");
+        Check(four.CleanBytes < eight.CleanBytes && four.MaskBytes == four.CleanBytes && eight.CleanBytes < 7 * GpuMemoryPlan.GiB, "Serialized processors do not share a scaling VRAM pool.");
+        var pressured = GpuMemoryPlan.Create(4 * GpuMemoryPlan.GiB, 831 * GpuMemoryPlan.MiB);
+        Check(pressured is not null && pressured.CleanBytes >= GpuMemoryPlan.Estimate("clean", 160, 160) && pressured.CleanBytes < GpuMemoryPlan.Estimate("clean", 1024, 1024), "Available VRAM cannot admit small work while routing large crops to CPU.");
+        Check(GpuMemoryPlan.Create(4 * GpuMemoryPlan.GiB, 5 * GpuMemoryPlan.GiB) is null, "Impossible free VRAM accepted.");
         Check(GpuMemoryPlan.Create(4 * GpuMemoryPlan.GiB, 256 * GpuMemoryPlan.MiB) is null && GpuMemoryPlan.Create(GpuMemoryPlan.GiB, GpuMemoryPlan.GiB) is null, "Low VRAM was accepted.");
         Check(GpuMemoryPlan.Estimate("clean",1024,1024) > GpuMemoryPlan.Estimate("clean",352,352), "Large crops do not reserve more memory.");
         var adapters = GpuHardware.Parse("0, GPU old, 4096, 3000, 6.1, 610.88\n1, GPU ready, 8192, 6000, 8.6, 610.88\n2, Old driver, 4096, 3000, 7.5, 550.0\nbad input").ToArray();
@@ -133,6 +136,40 @@ internal static class GpuChecks
             var full=Path.GetFullPath(directory);if(!full.StartsWith(Path.GetFullPath(Path.GetTempPath()),StringComparison.OrdinalIgnoreCase)||!Path.GetFileName(full).StartsWith("moxzk-gpu-checks-",StringComparison.Ordinal))throw new IOException("Unsafe test cleanup.");
             Directory.Delete(full,true);
         }
+    }
+    public static void AdaptiveLive(string artifacts)
+    {
+        Directory.CreateDirectory(artifacts);
+        GpuAcceleration.SetPreference(false); UiPump.Wait(GpuAcceleration.RefreshAsync());
+        Check(GpuAcceleration.Status.Ready, "GPU readiness failed: " + GpuAcceleration.Status.Message + " " + GpuAcceleration.Diagnostic);
+        GpuAcceleration.SetPreference(true);
+        try
+        {
+            using var image = SKBitmap.Decode("tests/fixtures/school-festival/01-easy-balloons.png");
+            CleanArea Area(int size)
+            {
+                using var crop = new SKBitmap(size, size); using (var canvas = new SKCanvas(crop)) canvas.DrawBitmap(image, -300, -260);
+                using var png = crop.Encode(SKEncodedImageFormat.Png, 100); return new(0, 0, size, size, png.ToArray());
+            }
+            var phases = new List<object>();
+            void Record(string phase, bool gpu, double ms) { phases.Add(new { phase, gpu, ms, status = GpuAcceleration.Status.Message }); Console.WriteLine($"{phase}: GPU={gpu}; {ms:N0}ms; {GpuAcceleration.Status.Message}"); }
+            var small = Area(160); var region = new SourceRegion(Guid.NewGuid(), 0, 0, 160, 160);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var mask = UiPump.Wait(CleanMaskSuggestion.CreateAsync(small, region)); Record("small-mask", GpuAcceleration.LastUsedGpu, clock.Elapsed.TotalMilliseconds);
+            Check(mask.Length == 160 * 160, "Mask dimensions changed.");
+            var painted = new byte[160 * 160]; for (var y = 60; y < 90; y++) Array.Fill(painted, (byte)255, y * 160 + 60, 40);
+            clock.Restart(); var clean = UiPump.Wait(LocalClean.GenerateAsync(small, painted)); Record("small-clean", GpuAcceleration.LastUsedGpu, clock.Elapsed.TotalMilliseconds);
+            Check(clean.Patch.Width == 160 && clean.Patch.Height == 160, "Small crop was resized.");
+            clock.Restart(); UiPump.Wait(LocalClean.GenerateAsync(small, painted)); Record("warm-clean", GpuAcceleration.LastUsedGpu, clock.Elapsed.TotalMilliseconds);
+            clock.Restart(); UiPump.Wait(CleanMaskSuggestion.CreateAsync(small, region)); Record("switch-back-mask", GpuAcceleration.LastUsedGpu, clock.Elapsed.TotalMilliseconds);
+            var large = Area(1024); var largeMask = new byte[1024 * 1024]; for (var y = 60; y < 90; y++) Array.Fill(largeMask, (byte)255, y * 1024 + 60, 40);
+            clock.Restart(); var big = UiPump.Wait(LocalClean.GenerateAsync(large, largeMask)); Record("original-size-large-clean", GpuAcceleration.LastUsedGpu, clock.Elapsed.TotalMilliseconds);
+            Check(big.Patch.Width == 1024 && big.Patch.Height == 1024 && GpuAcceleration.Status.Ready, "Large crop fallback resized output or disabled compatible GPU.");
+            clock.Restart(); UiPump.Wait(CleanMaskSuggestion.CreateAsync(small, region)); Record("small-after-large", GpuAcceleration.LastUsedGpu, clock.Elapsed.TotalMilliseconds);
+            File.WriteAllText(Path.Combine(artifacts, "adaptive-result.json"), JsonSerializer.Serialize(phases));
+            Console.WriteLine("PASS: real adaptive worker, serial model switches and original-size large crop with CPU fallback available.");
+        }
+        finally { GpuAcceleration.SetPreference(false); }
     }
     public static void Live(string artifacts)
     {

@@ -17,6 +17,7 @@ public sealed partial class MainWindow
         switch (job.Step)
         {
             case WorkflowStep.Detect:
+                if (_automationRun!.InWorkspace && !page.Regions.IsEmpty) return null;
                 await LocalDetection.EnsureModelAsync(token);
                 var boxes = await LocalDetection.DetectAsync(page, token);
                 return boxes.IsEmpty ? null : new() { Boxes = boxes.ToArray(), Included = boxes.Select(_ => true).ToArray(),
@@ -48,7 +49,7 @@ public sealed partial class MainWindow
             foreach (var region in remaining)
             {
                 token.ThrowIfCancellationRequested();
-                var result = await LocalOcr.ReadAsync(page, region, token);
+                var result = await LocalOcr.ReadDraftAsync(page, region, token);
                 var preview = await _automationCache!.PutAsync(result.Preview, token);
                 readings.Add(new(new(Document.DocumentId, page.Id, region.Id, region.X, region.Y, region.Width, region.Height, region.Source), result.Text,
                     string.IsNullOrWhiteSpace(result.Text) ? "empty" : "readable", "English/Latin", preview));

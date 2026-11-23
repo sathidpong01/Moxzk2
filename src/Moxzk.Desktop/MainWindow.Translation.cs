@@ -73,6 +73,7 @@ public sealed partial class MainWindow
         RefreshDetectionState();
         RefreshWorkflowState();
         RefreshAutomation();
+        RefreshGuidedWorkflow();
     }
 
     private async void CloudModelChanged(object? sender, SelectionChangedEventArgs e)

@@ -33,11 +33,26 @@ public sealed partial class MainWindow
     {
         if (_automationWindow is not null) return _automationWindow;
         var window = _automationWindow = new WorkflowWindow();
+        window.HintChanged += text => { if (_automationRun?.InWorkspace == true) GuidedReviewHint.Text = text; };
         window.SingleOperationRequested += () => { window.Hide(); OpenSingleOperationSetup(); };
         window.StartRequested += async () =>
         {
             try
             {
+                if (_guidedSetup)
+                {
+                    var recipe = window.Recipe; recipe.Validate(requireWork: true);
+                    if (window.SelectedPages.Length == 0) return;
+                    _guidedRecipe = recipe; _guidedPages.Clear(); _guidedPages.UnionWith(window.SelectedPages);
+                    _guidedReplace = window.ReplaceTranslations; _guidedCompare = window.CompareSource;
+                    _guidedSync = true;
+                    GuidedScope.SelectedIndex = _guidedPages.SetEquals(Document.Pages.Select(p => p.Id)) ? 0
+                        : _guidedPages.Count == 1 && _guidedPages.Contains(Document.SelectedPageId ?? Guid.Empty) ? 1 : 2;
+                    _guidedSync = false;
+                    Document.UpdateWorkflow(recipe);
+                    if (_automationRun is { Complete: true } previous) { previous.Ended = true; await CheckpointAutomationAsync(); }
+                    window.Hide(); RefreshGuidedWorkflow(); return;
+                }
                 if (window.RememberRecipe) Document.UpdateWorkflow(window.Recipe);
                 await StartAutomationAsync(window.SelectedPages.ToHashSet(), window.Recipe, window.ReplaceTranslations, window.CompareSource);
             }
@@ -68,10 +83,7 @@ public sealed partial class MainWindow
     public void ShowAutomationSetup()
     {
         if (IsProcessing || !BatchAvailable || Document.Pages.IsEmpty) return;
-        var window = EnsureAutomationWindow();
-        window.ShowSetup(Document.Pages.Select((p, i) => new WorkflowPageChoice(p.Id, $"{i + 1} · {p.Name}")), Document.SelectedPageId,
-            Document.Workflow ?? _applicationPreferences.Workflow);
-        ShowAutomationWindow();
+        GuidedCustomizeClicked(null, new RoutedEventArgs());
     }
     private void ShowAutomationWindow()
     {
@@ -97,15 +109,16 @@ public sealed partial class MainWindow
             var replacing = window.ReplaceTranslations ? Document.CaptureTranslationTargets(pages.Select(p => p.Id).ToHashSet(), true).Count(t => !string.IsNullOrWhiteSpace(t.Text)) : 0;
             window.SetPreflight($"{pages.Length} หน้า · {count} กรอบเดิม · {(cloud ? "ส่งงานที่เลือกไป Google" : "ทำงานในเครื่อง ไม่ส่ง Google")}\n" +
                 $"{(recipe.Traversal == WorkflowTraversal.ByStage ? "ทำทั้งเรื่องทีละขั้น" : "ทำจบทีละหน้า")} · ทับคำแปลเดิม {replacing} กรอบ{missing}\n" +
-                $"ภาพและ patches {storedMiB:0.0}/512 MiB · สูงสุด 1,000 หน้า · 128 patches/หน้า · ภาพ AI ตามงบ Settings", missing.Length == 0);
+                $"ภาพและ patches {storedMiB:0.0}/512 MiB · สูงสุด 1,000 หน้า · 128 patches/หน้า · ภาพ AI ตามงบ Settings", _guidedSetup || missing.Length == 0);
         }
         catch (Exception ex) when (IsSettingsError(ex)) { window.SetPreflight(ex.Message, false); }
     }
-    public async Task StartAutomationAsync(IReadOnlySet<Guid> pageIds, WorkflowRecipe recipe, bool replace = false, bool compare = false)
+    public async Task StartAutomationAsync(IReadOnlySet<Guid> pageIds, WorkflowRecipe recipe, bool replace = false, bool compare = false, bool inWorkspace = false)
     {
         if (IsProcessing || !BatchAvailable) return;
         CommitPendingEdits(); recipe.Validate(requireWork: true);
         var pages = Document.Pages.Where(p => pageIds.Contains(p.Id)).ToArray();
+        if (pages.Length == 0) throw new InvalidDataException("เลือกอย่างน้อยหนึ่งหน้า / Select at least one page.");
         var settings = _applicationPreferences;
         if ((recipe.Translate != StepPolicy.Skip || recipe.Read != StepPolicy.Skip && recipe.Reader == ReadingEngine.Google) && string.IsNullOrWhiteSpace(_translationStore.ReadKey()))
             throw new TranslationException("ตั้ง Google key ใน Settings ก่อนเริ่มขั้นที่ใช้ Google");
@@ -116,10 +129,12 @@ public sealed partial class MainWindow
         await _automationCheckpoint;
         ResetAutomation();
         _pageWorkflow = null; _removedAutomationPages.Clear(); _automationLatest = true;
-        _automationRun = WorkflowRun.Create(Document.DocumentId, pages.Select(p => p.Id).ToArray(), settings, recipe, replace, compare);
+        _automationRun = WorkflowRun.Create(Document.DocumentId, pages.Select(p => p.Id).ToArray(), settings, recipe, replace, compare, inWorkspace);
         foreach (var page in pages) _automationRun.Artwork[page.Id] = ArtworkHash(page);
         _automationCache = CreateAutomationCache();
-        EnsureAutomationWindow(); ShowAutomationWindow();
+        EnsureAutomationWindow();
+        if (inWorkspace) { AttachGuidedReview(true); _automationWindow!.Hide(); }
+        else ShowAutomationWindow();
         await ContinueAutomationAsync();
     }
     private WorkflowCache CreateAutomationCache() => new(Path.Combine(_translationStore.DirectoryPath, "workflows"),
@@ -127,12 +142,13 @@ public sealed partial class MainWindow
 
     private void ResetAutomation()
     {
+        if (_guidedAttached) AttachGuidedReview(false);
+        _guidedQueuedReview = null;
         _automationCancellation?.Cancel(); _automationDraftTimer.Stop(); _automationReviewVersion++;
         _automationRun = null; _automationCache = null; _automationLatest = false;
         _automationCacheNeedsMove = false;
         _automationReviewJob = null; _automationReviewPayload = null; _automationDraftDirty = false;
-        foreach (var resource in _automationReviewResources) resource.Dispose();
-        _automationReviewResources.Clear(); _removedAutomationPages.Clear(); _automationWindow?.Hide();
+        ClearAutomationReview(); _removedAutomationPages.Clear(); _automationWindow?.Hide();
     }
     private void TrackAutomationPages()
     {
@@ -159,6 +175,7 @@ public sealed partial class MainWindow
             run.DocumentId = Document.DocumentId; _automationRun = run; _automationCache = cache; _automationLatest = true;
             _removedAutomationPages.UnionWith(run.InvalidPages);
             RefreshAutomationStaleResults(); RefreshAutomation();
+            if (run.InWorkspace) { AttachGuidedReview(true); await PrepareWorkspaceReviewAsync(); }
             TranslationStatus.Text = "พบ workflow ที่ค้าง · เปิดรายงานเพื่อตรวจหรือทำต่อ / Pending workflow restored · no requests sent";
         }
         catch (Exception ex) when (IsSettingsError(ex) || ex is ArgumentException)
@@ -201,8 +218,9 @@ public sealed partial class MainWindow
             if (!_closed)
             {
                 if (_automationCacheNeedsMove) await MoveAutomationCacheAsync();
+                if (run.InWorkspace) await PrepareWorkspaceReviewAsync();
                 await CheckpointAutomationAsync(); RefreshTranslationState(); RefreshAutomation();
-                if (_automationWindow is { } window && window.SelectedJobIndex >= 0) await ShowAutomationReviewAsync(window.SelectedJobIndex);
+                if (!run.InWorkspace && _automationWindow is { } window && window.SelectedJobIndex >= 0) await ShowAutomationReviewAsync(window.SelectedJobIndex);
             }
         }
     }
@@ -217,6 +235,7 @@ public sealed partial class MainWindow
         Avalonia.Automation.AutomationProperties.SetName(WorkflowNextButton, "ต่อ workflow / Continue workflow");
         ToolTip.SetTip(WorkflowNextButton, "ตรวจผลที่ค้างหรือทำขั้นถัดไป / Review pending results or continue workflow");
         TranslationStatus.Text = $"Workflow · ใช้ผล {run.Jobs.Count(j => j.State == WorkflowJobState.Applied)} · รอตรวจ {run.Jobs.Count(j => j.State == WorkflowJobState.Review)} · ไม่สำเร็จ {run.Jobs.Count(j => j.State == WorkflowJobState.Failed)}";
+        RefreshGuidedWorkflow();
     }
     private static string ArtworkHash(PageDocument page) => Convert.ToHexString(SHA256.HashData(page.Artwork.Span));
     private string AutomationStamp(WorkflowStep step, PageDocument page) => step switch
@@ -233,7 +252,7 @@ public sealed partial class MainWindow
     {
         try { await action(); }
         catch (Exception ex) when (IsSettingsError(ex) || ex is TranslationException or ArgumentException)
-        { _automationWindow?.Hint("ทำงานกับร่างไม่สำเร็จ · งานในโปรเจกต์ยังอยู่ / Workflow draft unavailable"); }
+        { _automationWindow?.Hint("ทำงานกับร่างไม่สำเร็จ · งานในโปรเจกต์ยังอยู่ / Workflow draft unavailable"); GuidedStatus.Text = ex.Message; }
     }
     private WorkflowPayload LoadAutomationDraft(WorkflowJob job) => job.Draft ??= _automationCache!.ReadPayload(job.DraftHash);
     private async Task SaveAutomationDraftAsync(WorkflowJob job, WorkflowPayload payload, CancellationToken token = default)
@@ -269,7 +288,7 @@ public sealed partial class MainWindow
             if (_closed || run != _automationRun || run.DocumentId != Document.DocumentId ||
                 Document.Pages.FirstOrDefault(p => p.Id == job.PageId) is not { } current || AutomationStamp(job.Step, current) != stamp)
             { job.State = WorkflowJobState.Skipped; job.Error = "Input เปลี่ยนระหว่างทำงาน / Inputs changed"; return true; }
-            if (payload is null) { job.State = WorkflowJobState.Skipped; job.Error = job.Error.Length > 0 ? job.Error : "ไม่มี input หรืองานพร้อมแล้ว / Nothing to process"; return true; }
+            if (payload is null) { job.State = WorkflowJobState.Skipped; job.Error = job.Error.Length > 0 ? job.Error : WorkflowRun.NoInputError; return true; }
             await SaveAutomationDraftAsync(job, payload, token);
             job.State = WorkflowJobState.Review;
             var mustReview = job.Step == WorkflowStep.Read && (run.CompareSource || payload.Readings.Any(r => r.Status != "readable"));
@@ -285,7 +304,7 @@ public sealed partial class MainWindow
         catch (Exception ex) when (ex is TranslationException or Ocr.OcrException or Cleaning.CleanException or Detection.DetectionException || IsSettingsError(ex) || ex is HttpRequestException)
         {
             job.State = WorkflowJobState.Failed; job.Error = ex is TranslationException or Ocr.OcrException or Cleaning.CleanException or Detection.DetectionException ? ex.Message : "ประมวลผลไม่สำเร็จ · งานเดิมยังอยู่ / Processing failed";
-            return !(job.Step == WorkflowStep.Translate || job.Step == WorkflowStep.Read && run.Recipe.Reader == ReadingEngine.Google);
+            return job.Step is not (WorkflowStep.Translate or WorkflowStep.Read);
         }
         finally { _automationActive = null; if (job != _automationReviewJob) job.Draft = null; RefreshAutomation(); }
     }

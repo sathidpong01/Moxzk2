@@ -11,6 +11,7 @@ public static class CleanMaskSuggestion
 {
     private static readonly SerializedModel<TextDetector> Model = new();
     internal static void ReleaseResources() => Model.Dispose();
+    internal static bool ReleaseCachedModel() => Model.TryReleaseCache();
 
     public static async Task<byte[]> CreateAsync(CleanArea area, SourceRegion region, CancellationToken token = default)
     {
@@ -81,7 +82,7 @@ public static class CleanMaskSuggestion
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OnnxRuntimeException or DllNotFoundException or TypeInitializationException)
         {
             token.ThrowIfCancellationRequested();
-            throw new CleanException("เตรียม mask ไม่สำเร็จ · ตรวจไฟล์ models/v5 ในชุดแอป หรือระบายเองได้ งานเดิมยังอยู่");
+            throw new CleanException("เตรียม mask ไม่สำเร็จ · ตรวจไฟล์ models/v5 ในชุดแอป หรือระบายเองได้ งานเดิมยังอยู่", ex);
         }
     }, token);
 }

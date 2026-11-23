@@ -226,6 +226,7 @@ internal static class PageManagementChecks
         { window.KeyPress(key, modifiers, PhysicalKey.None, null); window.KeyRelease(key, modifiers, PhysicalKey.None, null); Settle(); }
         list.SelectedIndex = 1; doc.SelectText(originals[1].Texts[0].Id);
         var font = window.FindControl<NumericUpDown>("FontSizeInput")!;
+        UiPump.Reveal(font);
         var editor = font.GetVisualDescendants().OfType<TextBox>().Single(); editor.Focus(); editor.SelectAll(); window.KeyTextInput("28");
         Click("MovePageUpButton");
         Check(doc.Pages[0].Id == originals[1].Id && doc.SelectedText!.FontSize == 28, "Move lost pending typed typography or the selected text.");

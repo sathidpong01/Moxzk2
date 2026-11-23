@@ -36,14 +36,12 @@ if ($Check) { Write-Output 'Local key file is ready. No network request was made
 
 $variable = 'MOXZK_DEV_GOOGLE_API_KEY'
 $previousKey = [Environment]::GetEnvironmentVariable($variable, 'Process')
-$dotnet = Join-Path $env:USERPROFILE '.dotnet/dotnet.exe'
-if (-not (Test-Path -LiteralPath $dotnet)) { $dotnet = (Get-Command dotnet -ErrorAction Stop).Source }
 # Build before exporting the key so build servers never inherit this file's secret.
-& $dotnet build (Join-Path $repository 'src/Moxzk.Desktop') -c Release
-if ($LASTEXITCODE -ne 0) { throw "Development build failed with code $LASTEXITCODE." }
+& (Join-Path $PSScriptRoot 'build.ps1') -SkipTests
+$application = Join-Path $repository 'artifacts/build/latest/Moxzk.Desktop.exe'
 try {
     [Environment]::SetEnvironmentVariable($variable, $key, 'Process')
-    & $dotnet (Join-Path $repository 'src/Moxzk.Desktop/bin/Release/net10.0/Moxzk.Desktop.dll')
+    & $application
     if ($LASTEXITCODE -ne 0) { throw "Development app exited with code $LASTEXITCODE." }
 } finally {
     [Environment]::SetEnvironmentVariable($variable, $previousKey, 'Process')

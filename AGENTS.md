@@ -21,6 +21,8 @@ Use the local `graphify` skill for every codebase task. Before tracing or changi
 
 ## Validation and release
 
+Use `./scripts/build.ps1` for local runnable builds. It validates a new self-contained build before replacing `artifacts/build/latest/Moxzk.Desktop.exe`, then removes older recognized publish/bin/obj outputs. Do not create new ad-hoc publish directories. `-SkipTests` is an explicit fast development build; `-CleanOnly` only cleans after verifying latest, and `-WhatIf` previews without changes. Keep projects, test evidence, prototypes, local keys and installed models/runtimes. `scripts/dev.ps1` uses this same latest-only build path before passing the local key to the child app. Formal installer/CI packaging still uses `packaging/build.ps1`.
+
 Build the solution and run the smoke executable using the commands in `README.md`. For behavior changes, add focused checks at the affected boundary. Check the current screenshot and English/Thai text when changing layout.
 
 For manga image import, detection, OCR, Clean or processing performance checks, use the easy-to-extreme Avalonia school-festival pages in `tests/fixtures/school-festival/`; read that folder's `README.md` for coverage, the English/Latin OCR boundary and comparison procedure.

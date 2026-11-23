@@ -13,7 +13,7 @@ using Moxzk.Desktop.Translation;
 
 namespace Moxzk.Desktop;
 
-public sealed record PageListEntry(Guid Id, string Name, string Dimensions, Bitmap Thumbnail, string Position);
+public sealed record PageListEntry(Guid Id, string Name, string Dimensions, Bitmap Thumbnail, string Position, string Status = "");
 public sealed record TextListEntry(Guid Id, string Label, bool IsRegion = false, string FullText = "");
 
 public sealed partial class MainWindow : Window
@@ -79,6 +79,7 @@ public sealed partial class MainWindow : Window
         HelpButton.Flyout.Opened += (_, _) => helpContent.Focus();
         InspectorControls.AddHandler(LostFocusEvent, (_, _) => EndInspectorEdit(), RoutingStrategies.Bubble);
         StoryPane.AddHandler(LostFocusEvent, (_, _) => EndInspectorEdit(), RoutingStrategies.Bubble);
+        InitializeGuidedWorkflow();
         ShowProperties();
         Closing += OnClosing;
         Closed += (_, _) =>
@@ -227,7 +228,7 @@ public sealed partial class MainWindow : Window
             foreach (var button in new[] { DeleteButton, FloatingDeleteButton })
             { ToolTip.SetTip(button, deleteLabel); Avalonia.Automation.AutomationProperties.SetName(button, deleteLabel); }
             ToolTip.SetTip(GeometryButton, region is not null ? "ตำแหน่งและขนาดกรอบต้นฉบับ / Source region geometry" : "ตำแหน่งและขนาดข้อความ / Lettering geometry");
-            FloatingToolbar.IsVisible = text is not null && region is null;
+            FloatingToolbar.IsVisible = text is not null && region is null && TypographyExpander.IsExpanded;
             SourceText.Text = Document.SelectedSource;
             TranslationText.Text = multiple ? "" : text?.Text ?? "";
             TranslationText.PlaceholderText = multiple ? "เลือกกรอบเดียวเพื่อแก้ข้อความ / Select one frame" : "ข้อความแปลที่จะแสดงบนหน้า";
@@ -448,6 +449,7 @@ public sealed partial class MainWindow : Window
         LayersPane.IsVisible = false;
         PropertiesTab.Classes.Set("active", true);
         LayersTab.Classes.Set("active", false);
+        RefreshGuidedWorkflow();
     }
     private void KeepEditingClicked(object? sender, RoutedEventArgs e) => _unsavedChoice?.TrySetResult(UnsavedChoice.Cancel);
     private void DiscardClicked(object? sender, RoutedEventArgs e) => _unsavedChoice?.TrySetResult(UnsavedChoice.Discard);

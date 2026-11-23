@@ -57,6 +57,7 @@ internal static class OcrBatchChecks
             var b = a with { Id = Guid.NewGuid(), Texts = [], Regions = [region with { Id = Guid.NewGuid() }] };
             var c = b with { Id = Guid.NewGuid(), Regions = [region with { Id = Guid.NewGuid() }] };
             using var http = new HttpClient(new NoCloud()); var store = new TranslationSettingsStore(directory);
+            UiPump.Wait(store.SaveApplicationAsync(new Moxzk.Desktop.Settings.AppPreferences { Workflow = new() { Reader = Moxzk.Desktop.Processing.ReadingEngine.Local } }, null));
             MainWindow Open(params PageDocument[] pages)
             {
                 var window = new MainWindow(store, new GoogleApiClient(http)); window.Show();

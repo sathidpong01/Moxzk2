@@ -73,7 +73,7 @@ internal static class MultiTypographyChecks
             CheckMarquee(window, canvas, page, second, directory);
             void Click(Control control, RawInputModifiers modifiers = RawInputModifiers.None)
             {
-                control.BringIntoView(); Dispatcher.UIThread.RunJobs();
+                UiPump.Reveal(control); Dispatcher.UIThread.RunJobs();
                 var root = TopLevel.GetTopLevel(control)!;
                 var point = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), root)!.Value;
                 root.MouseMove(point); root.MouseDown(point, MouseButton.Left, modifiers); root.MouseUp(point, MouseButton.Left, modifiers);
@@ -97,6 +97,7 @@ internal static class MultiTypographyChecks
                 window.FindControl<NumericUpDown>("FontSizeInput")!.Value is null && window.FindControl<ToggleButton>("BoldButton")!.IsChecked is null,
                 "Mixed size/bold and count were not presented.");
             var fonts = window.FindControl<AutoCompleteBox>("FontFamilyInput")!;
+            UiPump.Reveal(fonts);
             Check(fonts.Text == "" && fonts.PlaceholderText!.Contains("Mixed"), "Mixed fonts displayed one frame's family.");
             foreach (var name in new[] { "TranslationText", "SourceText", "GeometryButton", "ApplyAllButton", "TranslateButton", "OcrButton", "CleanButton" })
                 Check(!window.FindControl<Control>(name)!.IsEnabled, "Single-frame action remained enabled: " + name);
@@ -120,7 +121,7 @@ internal static class MultiTypographyChecks
             Check(doc.SelectedTexts.All(t => t.OutlineColor == 0xFF000000) && doc.Pages[0].Texts[0].OutlineWidth == 2 && doc.Pages[0].Texts[1].OutlineWidth == 4,
                 "Outline color overwrote the mixed width."); doc.Undo();
             var editor = fonts.GetVisualDescendants().OfType<TextBox>().Single();
-            fonts.BringIntoView(); Dispatcher.UIThread.RunJobs(); editor.Focus(); editor.SelectAll();
+            UiPump.Reveal(fonts); Dispatcher.UIThread.RunJobs(); editor.Focus(); editor.SelectAll();
             window.KeyTextInput("Arial"); Dispatcher.UIThread.RunJobs(); Press(window, Key.Down); Press(window, Key.Enter);
             Check(doc.SelectedTexts.All(t => t.FontFamily == "Arial") && doc.Pages[0].Texts[0].FontSize == a.FontSize &&
                 doc.Pages[0].Texts[1].FontSize == b.FontSize, "Font search overwrote unedited mixed fields.");

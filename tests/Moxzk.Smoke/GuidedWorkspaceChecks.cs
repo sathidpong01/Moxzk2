@@ -1,0 +1,174 @@
+using System.Collections.Immutable;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using Moxzk.Desktop;
+using Moxzk.Desktop.Controls;
+using Moxzk.Desktop.Editing;
+using Moxzk.Desktop.Imaging;
+using Moxzk.Desktop.Processing;
+using Moxzk.Desktop.Translation;
+using Moxzk.Desktop.Settings;
+using SkiaSharp;
+
+namespace Moxzk.Smoke;
+
+internal static class GuidedWorkspaceChecks
+{
+    private static void Check(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
+    private sealed class Handler : HttpMessageHandler
+    {
+        public int Calls;
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            Calls++; var body = await request.Content!.ReadAsStringAsync(token);
+            return CloudFixture.Reply(body, _ => "พร้อมแล้ว");
+        }
+    }
+    private static void Click(MainWindow window, string name)
+    {
+        var button = window.FindControl<Button>(name)!;
+        Check(button.IsEffectivelyEnabled, "Disabled guided command: " + name);
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Dispatcher.UIThread.RunJobs();
+    }
+    private static void Frame(MainWindow window, string directory, string name)
+    {
+        Dispatcher.UIThread.RunJobs(); using var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("Missing guided render.");
+        frame.Save(Path.Combine(directory, name + ".png"), PngBitmapEncoderOptions.Default);
+    }
+    public static void Run(string directory)
+    {
+        Directory.CreateDirectory(directory);
+        var store = new TranslationSettingsStore(Path.Combine(directory, "isolated-settings"));
+        var recipe = new WorkflowRecipe { Read = StepPolicy.Review, Reader = ReadingEngine.Google };
+        UiPump.Wait(store.SaveApplicationAsync(new AppPreferences { Google = new("gemini-3.8-flash", "th", "low"), Workflow = recipe }, "isolated-guided-ux"));
+        using var handler = new Handler(); using var http = new HttpClient(handler);
+        var window = new MainWindow(store, new GoogleApiClient(http), Path.Combine(directory, "recovery")) { Width = 1440, Height = 900 };
+        window.Show();
+        try
+        {
+            var fixtureRoot = Path.GetFullPath(Path.Combine("tests", "fixtures", "school-festival"));
+            foreach (var file in Directory.GetFiles(fixtureRoot, "*.png").Order())
+            {
+                using var stream = File.OpenRead(file);
+                window.AddImages([UiPump.Wait(ImageImport.ReadAsync(Path.GetFileName(file), stream))]);
+            }
+            window.Document.SelectPage(window.Document.Pages[0].Id);
+            var canvas = window.FindControl<PageCanvas>("Canvas")!;
+            var detected = new List<Guid>(); var readInputs = new List<(Guid Page, SourceRegion Region)>();
+            window.AutomationPrepareOverride = async (job, page, token) =>
+            {
+                if (job.Step == WorkflowStep.Detect)
+                {
+                    detected.Add(page.Id);
+                    return new() { Boxes = [new(675, 260, 185, 165, 1)], Included = [true], Regions = [new(Guid.NewGuid(), 675, 260, 185, 165)] };
+                }
+                if (job.Step == WorkflowStep.Read)
+                {
+                    var hash = await window.AutomationDraftCache!.PutAsync(page.Artwork.ToArray(), token);
+                    foreach (var r in page.Regions) readInputs.Add((page.Id, r));
+                    return new() { Readings = page.Regions.Select(r => new WorkflowReadDraft(new(window.Document.DocumentId, page.Id, r.Id, r.X, r.Y, r.Width, r.Height, r.Source), "Are you ready?", "readable", "en", hash)).ToArray() };
+                }
+                if (job.Step == WorkflowStep.Clean)
+                {
+                    var entries = new List<WorkflowCleanDraft>();
+                    foreach (var r in page.Regions)
+                    {
+                        var width = (int)r.Width; var height = (int)r.Height;
+                        using var bitmap = new SKBitmap(width, height); bitmap.Erase(SKColors.White);
+                        using var png = bitmap.Encode(SKEncodedImageFormat.Png, 100);
+                        var image = await window.AutomationDraftCache!.PutAsync(png.ToArray(), token);
+                        var mask = await window.AutomationDraftCache.PutAsync(Enumerable.Repeat((byte)255, width * height).ToArray(), token);
+                        entries.Add(new(r, (int)r.X, (int)r.Y, width, height, image, mask, image, image, Guid.NewGuid()));
+                    }
+                    return new() { Clean = entries.ToArray() };
+                }
+                return await window.PrepareAutomationStepAsync(job, page, token);
+            };
+            Check(window.FindControl<ComboBox>("GuidedScope")!.SelectedIndex == 0, "New workspace did not default to all pages.");
+            Check(!window.FindControl<Expander>("TypographyExpander")!.IsExpanded, "Expert typography was expanded before text work.");
+            Frame(window, directory, "01-ready");
+            Click(window, "GuidedPrimary");
+            UiPump.Until(() => window.AutomationRun is { InWorkspace: true } run && run.Jobs.Count(j => j.WorkspaceReview) == 4);
+            Check(detected.Count == 4 && readInputs.Count == 0 && handler.Calls == 0, "Detect did not stop the entire chapter before reading/translation.");
+            Check(window.AutomationRun!.Next() is null && !window.AutomationRun.Complete && !window.AutomationSurface.IsVisible, "Inline detection lost its review barrier or opened a report window.");
+            Check(!window.FindControl<Button>("GuidedCustomize")!.IsEnabled && !window.FindControl<Button>("RunAllButton")!.IsEnabled, "Active recipe could be replaced through an alternate entry.");
+            Check(window.Document.Pages.All(p => p.Regions.Length == 1), "Detected boxes were not editable on the real canvas.");
+            Frame(window, directory, "02-detection-review");
+
+            var firstPageId = window.Document.Pages[0].Id;
+            window.Document.SelectPage(firstPageId); var original = window.Document.SelectedPage!.Regions[0]; window.Document.SelectRegion(original.Id);
+            Dispatcher.UIThread.RunJobs();
+            var start = canvas.PageToScreen(new(original.X + 50, original.Y + 50));
+            var from = canvas.TranslatePoint(start, window)!.Value;
+            var to = canvas.TranslatePoint(start + new Vector(-20 * canvas.Scale, 15 * canvas.Scale), window)!.Value;
+            window.MouseMove(from); window.MouseDown(from, MouseButton.Left); window.MouseMove(to); window.MouseUp(to, MouseButton.Left); Dispatcher.UIThread.RunJobs();
+            var edited = window.Document.SelectedPage!.Regions[0];
+            Check(Math.Abs(edited.X - (original.X - 20)) < .1 && Math.Abs(edited.Y - (original.Y + 15)) < .1, "Headless pointer drag did not edit live source geometry.");
+            window.Document.Undo(); Check(window.Document.SelectedPage!.Regions[0] == original, "Region drag did not own Undo."); window.Document.Redo();
+            window.Document.SelectPage(window.Document.Pages[1].Id); window.Document.SelectPage(firstPageId);
+            Check(window.Document.SelectedPage!.Regions[0] == edited, "Page navigation lost edited regions.");
+
+            var path = Path.Combine(directory, "review-regions.moxzk");
+            UiPump.Wait(window.SaveProjectToAsync(path)); UiPump.Wait(window.OpenProjectFromAsync(path));
+            Check(window.AutomationRun is { InWorkspace: true, Complete: false } && window.AutomationRun.Jobs.Count(j => j.WorkspaceReview) == 4 && handler.Calls == 0,
+                "Saved editable detection did not restore without network calls.");
+            Check(window.Document.Pages[0].Regions[0] == edited, "Restore replaced manual geometry.");
+            UiPump.Wait(window.ContinueGuidedWorkflowAsync());
+            UiPump.Until(() => window.AutomationSurface.ReviewBody.Children.OfType<TextBox>().Any());
+            Check(detected.Count == 4 && readInputs.Any(r => r.Page == firstPageId && r.Region == edited), "Continue redetected or read stale geometry.");
+            Check(window.Document.Pages.All(p => p.Regions[0].Source.Length == 0) && handler.Calls == 0, "Read review applied sources or translated before confirmation.");
+            Check(window.FindControl<ScrollViewer>("GuidedDraftScroll")!.IsVisible && !window.AutomationSurface.IsVisible, "Read review is not in the workspace.");
+            Frame(window, directory, "03-reading-review");
+            var editor = window.AutomationSurface.ReviewBody.Children.OfType<TextBox>().Single(); editor.Text = "OWNER SOURCE";
+            UiPump.Wait(window.SaveProjectToAsync(path)); UiPump.Wait(window.OpenProjectFromAsync(path));
+            Check(handler.Calls == 0, "Opening a source-review project sent a request.");
+            UiPump.Wait(window.ContinueGuidedWorkflowAsync());
+            Check(window.AutomationRun!.Complete && handler.Calls == 4, "Confirmed reading did not complete the real translation protocol across all pages.");
+            Check(window.Document.Pages[0].Regions[0].Source == "OWNER SOURCE" && window.Document.Pages[0].Regions[0].X == edited.X, "Continuation lost owner source or geometry.");
+            Check(window.Document.Pages.All(p => p.Texts.Length == 1 && p.Patches.Length == 1), "Automatic Clean/lettering did not reach every page.");
+            Check(!canvas.RegionMode && window.Document.SelectedText is not null, "Completed translation remained in source-region editing mode.");
+            Frame(window, directory, "04-translated");
+            window.Width = 1100; window.Height = 650; Dispatcher.UIThread.RunJobs();
+            var primary = window.FindControl<Button>("GuidedPrimary")!;
+            var point = primary.TranslatePoint(default, window)!.Value;
+            Check(point.X >= 0 && point.X + primary.Bounds.Width <= 1100 && primary.Bounds.Height > 0, "Main action was clipped at minimum size.");
+            Frame(window, directory, "05-compact");
+
+            // Every stage remains configurable and Apply itself sends no request.
+            var before = handler.Calls; Click(window, "GuidedCustomize");
+            var setup = window.AutomationSurface;
+            setup.FindControl<ComboBox>("PresetInput")!.SelectedIndex = 1;
+            setup.FindControl<Button>("StartRunButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            UiPump.Until(() => !setup.IsVisible);
+            Check(handler.Calls == before && window.Document.Workflow?.Translate == StepPolicy.Skip, "Applying a recipe started a request or lost independent policies.");
+            Check(window.Document.Workflow?.Reader == ReadingEngine.Google, "Preset silently replaced the configured reading engine.");
+            // Use the actual pinned local detector on the same four fixture pixels.
+            window.AutomationPrepareOverride = null;
+            window.Document.LoadProject(window.Document.Pages.Select(p => p with { Regions = [], Texts = [], Patches = [] }).ToImmutableArray());
+            UiPump.Wait(window.StartAutomationAsync(window.Document.Pages.Select(p => p.Id).ToHashSet(), WorkflowRecipe.DetectOnly, inWorkspace: true));
+            Check(window.AutomationRun!.Jobs.Count(j => j.WorkspaceReview) == 4 && window.Document.Pages.All(p => p.Regions.Length > 0) && handler.Calls == before,
+                "Actual school-festival detection did not stop in the workspace without cloud work.");
+            foreach (var page in window.Document.Pages) Console.WriteLine($"Real Detect · {page.Name}: {page.Regions.Length} editable candidates (not a precision/recall score).");
+            Frame(window, directory, "06-real-detection");
+            window.AutomationPrepareOverride = (_, _, _) => Task.FromException<WorkflowPayload?>(new Moxzk.Desktop.Ocr.OcrException("Expected reading failure"));
+            UiPump.Wait(window.StartAutomationAsync(window.Document.Pages.Select(p => p.Id).ToHashSet(), WorkflowRecipe.ReadOnly with { Read = StepPolicy.Automatic, Reader = ReadingEngine.Google }, inWorkspace: true));
+            Check(window.FindControl<TextBlock>("GuidedStatus")!.Text!.Contains("Expected reading failure", StringComparison.Ordinal) &&
+                window.FindControl<Button>("GuidedPrimary")!.Content!.ToString()!.Contains("Retry", StringComparison.Ordinal), "Failed guided work hid its error or explicit retry.");
+            window.AutomationPrepareOverride = (_, page, _) => Task.FromResult<WorkflowPayload?>(new()
+            { Readings = page.Regions.Select(r => new WorkflowReadDraft(new(window.Document.DocumentId, page.Id, r.Id, r.X, r.Y, r.Width, r.Height, r.Source), "HELLO", "readable", "en", "")).ToArray() });
+            Click(window, "GuidedPrimary"); UiPump.Until(() => window.AutomationRun!.Complete);
+            Check(window.Document.Pages.All(p => p.Regions.All(r => r.Source == "HELLO")), "The primary Retry did not recover unfinished pages.");
+            Console.WriteLine("PASS: guided workspace on all four School Festival pages; all-page detection barrier, actual headless region drag/Undo, save/reopen without calls, edited source/geometry continuation, inline reading, translation protocol, Clean/Fit, Apply without requests, and 1100x650 rendering. Local processors/cloud responses are controlled fixtures; no hardware or live Google acceptance.");
+        }
+        finally
+        {
+            store.DeleteKey(); window.Document.MarkSaved(window.Document.CaptureSnapshot()); window.Close();
+            UiPump.Until(() => !window.IsVisible);
+        }
+    }
+}

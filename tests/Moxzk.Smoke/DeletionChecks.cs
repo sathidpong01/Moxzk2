@@ -77,7 +77,7 @@ internal static class DeletionChecks
             { window.KeyPress(key, mods, PhysicalKey.None, null); window.KeyRelease(key, mods, PhysicalKey.None, null); Dispatcher.UIThread.RunJobs(); }
             void Click(Control control)
             {
-                control.BringIntoView(); Dispatcher.UIThread.RunJobs();
+                UiPump.Reveal(control); Dispatcher.UIThread.RunJobs();
                 var point = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)!.Value;
                 window.MouseMove(point); window.MouseDown(point, MouseButton.Left); window.MouseUp(point, MouseButton.Left); Dispatcher.UIThread.RunJobs();
             }
@@ -104,6 +104,7 @@ internal static class DeletionChecks
             var layers = window.FindControl<ListBox>("ObjectPicker")!; layers.Focus(); Press(Key.Delete); VerifyDeleted();
             Reset(); Click(window.FindControl<Button>("PropertiesTab")!);
             var fonts = window.FindControl<AutoCompleteBox>("FontFamilyInput")!;
+            UiPump.Reveal(fonts);
             var query = fonts.GetVisualDescendants().OfType<TextBox>().Single(); query.Focus(); query.SelectAll();
             window.KeyTextInput("Segoe"); Dispatcher.UIThread.RunJobs();
             Check(query.Text == "Segoe", "Font query did not receive native text input.");

@@ -1,5 +1,7 @@
 # Moxzk — Avalonia
 
+The workspace starts with a labeled **ตรวจกรอบ / Start** action and **ทั้งเรื่อง / All pages** scope. Keep **หยุดตรวจกรอบก่อนแปล** enabled to edit detections directly on the image, then press **ใช้กรอบนี้ แปลต่อ**. **ปรับขั้นตอน / Steps** chooses automatic/review/skip separately; Apply does not start processing. Source/translation come first, with typography and extra commands available when needed. See [the guided workspace](docs/verification/guided-workspace.md) for resume/review and validation details. Older ▶/report-first descriptions below are historical for this main flow.
+
 Windows desktop development branch for Moxzk, a personal comic translation and lettering editor. This branch uses C#/.NET and Avalonia. The current Python application's UI is the starting reference.
 
 **Optional GPU — 23 November 2026:** Settings → Local offers NVIDIA GPU acceleration for Clean and mask only. Download the separate verified support pack (~842 MiB), enable GPU and Save. No CUDA Toolkit installation is needed; compatible NVIDIA hardware/driver and available VRAM are required. The app budgets VRAM automatically, retains image resolution and uses CPU when a crop cannot fit or GPU processing fails. Unsupported machines cannot enable it. The base installer remains CPU-only. See [setup, safety and verification](docs/verification/optional-gpu.md).
@@ -239,15 +241,22 @@ The workspace UI pass follows the original Python toolbar/inspector/nav code. Tr
 
 ## Run
 
-Install the .NET 10 SDK matching `global.json`, then run from this directory:
+Install the .NET 10 SDK matching `global.json` and PowerShell 7, then run from this directory:
 
 ```powershell
-dotnet restore Moxzk.slnx --locked-mode
-dotnet build Moxzk.slnx -c Release --no-restore
-dotnet run --project src/Moxzk.Desktop -c Release --no-build
+./scripts/build.ps1
+./artifacts/build/latest/Moxzk.Desktop.exe
 ```
 
-The SDK prepared on this machine is `C:\Users\ZAYHIII\.dotnet\dotnet.exe`. If `dotnet` is absent from PATH, invoke that executable with PowerShell's `&` operator.
+The build command uses the pinned SDK, checks the solution, and publishes a self-contained Windows app to the stable `artifacts/build/latest` folder. It replaces the previous copy only after validation, then removes old recognized application/test bin/obj/publish outputs. Project files, screenshots/reports, the HTML prototype, `.env`, model caches and installed CUDA are retained. Temporary compilation output is removed after the run; the current build manifest, log and check evidence stay under `artifacts/build/`. A failed build retains the last working app, and an interrupted replacement can recover its verified backup.
+
+```powershell
+./scripts/build.ps1 -SkipTests          # Fast development build; tests explicitly skipped
+./scripts/build.ps1 -CleanOnly -WhatIf  # Preview old build directories
+./scripts/build.ps1 -CleanOnly          # Remove them after verifying latest
+```
+
+The SDK is resolved from `%USERPROFILE%/.dotnet` or PATH. Formal ZIP/installer builds keep the separate `packaging/build.ps1` workflow. Focused diagnostic commands below may recreate bin/obj; the next normal local build cleans them again.
 
 ## Check
 

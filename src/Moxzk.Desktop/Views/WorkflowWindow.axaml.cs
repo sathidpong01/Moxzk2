@@ -9,12 +9,13 @@ public sealed record WorkflowJobRow(int Index, string Label) { public override s
 
 public sealed partial class WorkflowWindow : Window
 {
-    private bool _destroy, _refreshing;
+    private bool _destroy, _refreshing, _forWorkspace;
     private WorkflowRecipe _initial = new();
     public event Action? StartRequested, ContinueRequested, RetryRequested, StopRequested, EndRequested, AcceptRequested, SkipRequested, Changed, SingleOperationRequested;
     public event Action<int>? ReviewRequested;
     public event Action? CoverageRequested;
     public event Action? ReportFilterChanged;
+    public event Action<string>? HintChanged;
     public WorkflowWindow()
     {
         InitializeComponent();
@@ -26,8 +27,15 @@ public sealed partial class WorkflowWindow : Window
         ReaderInput.ItemsSource = new[] { "Local OCR · English/Latin", "Google · อ่านภาพ / Read images" };
         ImagesInput.ItemsSource = new[] { "ไม่แนบภาพ / None", "Crop", "Crop + ภาพรวม / Overview" };
         TraversalInput.ItemsSource = new[] { "ทั้งเรื่องทีละขั้น / By stage", "ทำจบทีละหน้า / By page" };
-        PresetInput.ItemsSource = new[] { "ค่าปัจจุบัน / Current", "Detect ทั้งเรื่องก่อน / Detect only", "อ่านจากกรอบเดิม / Read only", "แปลจากต้นฉบับ / Translate", "อัตโนมัติครบ / Full automatic" };
-        PresetInput.SelectionChanged += (_, _) => { if (_refreshing) return; SetRecipe(PresetInput.SelectedIndex switch { 1 => WorkflowRecipe.DetectOnly, 2 => WorkflowRecipe.ReadOnly, 3 => WorkflowRecipe.TranslateOnly, 4 => WorkflowRecipe.FullAutomatic, _ => _initial }); Changed?.Invoke(); };
+        PresetInput.ItemsSource = new[] { "ค่าปัจจุบัน / Current", "ตรวจกรอบอย่างเดียว / Detect only", "อ่านจากกรอบเดิม / Read only", "แปลจากต้นฉบับ / Translate", "อัตโนมัติครบ / Full automatic", "ตรวจกรอบก่อน แล้วทำต่อ / Review regions first" };
+        PresetInput.SelectionChanged += (_, _) =>
+        {
+            if (_refreshing) return;
+            var recipe = PresetInput.SelectedIndex switch { 1 => WorkflowRecipe.DetectOnly, 2 => WorkflowRecipe.ReadOnly, 3 => WorkflowRecipe.TranslateOnly, 4 => WorkflowRecipe.FullAutomatic,
+                5 => _initial with { Detect = StepPolicy.Review, Read = StepPolicy.Automatic, Translate = StepPolicy.Automatic, Clean = StepPolicy.Automatic, Fit = StepPolicy.Automatic }, _ => _initial };
+            if (_forWorkspace) recipe = recipe with { Reader = _initial.Reader, Images = _initial.Images, ReadOverview = _initial.ReadOverview, Traversal = _initial.Traversal };
+            SetRecipe(recipe); Changed?.Invoke();
+        };
         foreach (var combo in new[] { ReaderInput, ImagesInput, TraversalInput }) combo.SelectionChanged += (_, _) => { if (!_refreshing) Changed?.Invoke(); };
         ReplaceInput.IsCheckedChanged += (_, _) => { if (!_refreshing) Changed?.Invoke(); }; CompareSourceInput.IsCheckedChanged += (_, _) => { if (!_refreshing) Changed?.Invoke(); };
         ReadOverviewInput.IsCheckedChanged += (_, _) => { if (!_refreshing) Changed?.Invoke(); };
@@ -98,9 +106,34 @@ public sealed partial class WorkflowWindow : Window
     { WorkflowJobState.Waiting => "ยังไม่ทำ / Waiting", WorkflowJobState.Running => "กำลังทำ / Running", WorkflowJobState.Review => "รอตรวจ / Review",
         WorkflowJobState.Applied => "ใช้ผลแล้ว / Applied", WorkflowJobState.Failed => "ไม่สำเร็จ / Failed", _ => "ข้าม / Skipped" };
     public StackPanel ReviewBody => ReviewContent;
+    public void SelectPages(IEnumerable<Guid> ids)
+    {
+        var selected = ids.ToHashSet();
+        PagesInput.SelectedItems = PagesInput.Items.OfType<WorkflowPageChoice>().Where(p => selected.Contains(p.Id)).ToList();
+    }
+    public void SelectJob(int index)
+    {
+        _refreshing = true;
+        JobsInput.SelectedItem = JobsInput.Items.OfType<WorkflowJobRow>().FirstOrDefault(r => r.Index == index);
+        _refreshing = false;
+    }
+    public Control TakeReviewBody() { ReviewScroll.Content = null; return ReviewContent; }
+    public void ReturnReviewBody() => ReviewScroll.Content = ReviewContent;
+    public void ConfigureForWorkspace()
+    {
+        _forWorkspace = true; RememberInput.IsVisible = false;
+        Title = "ปรับขั้นตอน / Customize steps";
+        StartRunButton.Content = "ใช้ขั้นตอนนี้ / Apply";
+        SingleOperationButton.IsVisible = false;
+        if (CloudRunOptions.Parent != AdvancedWorkflowOptions)
+        {
+            if (CloudRunOptions.Parent is Panel parent) parent.Children.Remove(CloudRunOptions);
+            AdvancedWorkflowOptions.Children.Insert(0, CloudRunOptions);
+        }
+    }
     public void SetReviewAvailable(bool value) => AcceptDraftButton.IsEnabled = SkipDraftButton.IsEnabled = value;
     public void SetCoverageAvailable(bool value) => CoverageButton.IsEnabled = value;
-    public void Hint(string text) => ReviewHint.Text = text;
+    public void Hint(string text) { ReviewHint.Text = text; HintChanged?.Invoke(text); }
     public void SetPreflight(string text, bool ready) { Summary.Text = text; StartRunButton.IsEnabled = ready; }
     public int SelectedJobIndex => (JobsInput.SelectedItem as WorkflowJobRow)?.Index ?? -1;
 }

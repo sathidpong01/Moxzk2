@@ -114,7 +114,9 @@ internal static class OcrChecks
     private static void Window(PageDocument page, SourceRegion region, string directory, string? artifacts)
     {
         using var http = new HttpClient();
-        var window = new MainWindow(new TranslationSettingsStore(directory), new GoogleApiClient(http));
+        var store = new TranslationSettingsStore(directory);
+        UiPump.Wait(store.SaveApplicationAsync(new Moxzk.Desktop.Settings.AppPreferences { Workflow = new() { Reader = Moxzk.Desktop.Processing.ReadingEngine.Local } }, null));
+        var window = new MainWindow(store, new GoogleApiClient(http));
         window.Show();
         window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(page)), UiPump.Wait(ImageImport.DecodeAsync(page with { Id = Guid.NewGuid(), Name = "Other page.png" }))]);
         var document = window.Document;

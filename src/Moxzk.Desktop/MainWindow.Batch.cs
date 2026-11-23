@@ -3,6 +3,8 @@ using Avalonia.Interactivity;
 using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Translation;
 
+using Moxzk.Desktop.Processing;
+
 namespace Moxzk.Desktop;
 
 public sealed record BatchPageEntry(Guid Id, string Label);
@@ -179,7 +181,14 @@ public sealed partial class MainWindow
     private async void ShowBatchReportClicked(object? sender, RoutedEventArgs e)
     {
         if (_automationLatest && _automationRun is { } automation && automation.DocumentId == Document.DocumentId)
-        { RefreshAutomation(); ShowAutomationWindow(); await AutomationActionAsync(() => ShowAutomationReviewAsync(_automationWindow!.SelectedJobIndex)); return; }
+        {
+            if (automation.InWorkspace)
+            {
+                if (automation.Jobs.FirstOrDefault(j => j.WorkspaceReview || j.State == WorkflowJobState.Review) is { } pending) Document.SelectPage(pending.PageId);
+                RefreshGuidedWorkflow(); return;
+            }
+            RefreshAutomation(); ShowAutomationWindow(); await AutomationActionAsync(() => ShowAutomationReviewAsync(_automationWindow!.SelectedJobIndex)); return;
+        }
         if (!ReportButton.IsEnabled || BatchPrompt.IsVisible) return;
         if (_latestBatchOperation == BatchOperation.Detection) { _pendingDetectionBatchReview = true; RefreshDetectionState(); return; }
         if (_latestBatchOperation == BatchOperation.Ocr) { _pendingOcrBatchReview = true; RefreshOcrBatchState(); return; }

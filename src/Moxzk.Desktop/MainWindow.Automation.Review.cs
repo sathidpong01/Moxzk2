@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using Avalonia.LogicalTree;
 using Moxzk.Desktop.Cleaning;
 using Moxzk.Desktop.Controls;
 using Moxzk.Desktop.Editing;
@@ -16,6 +17,16 @@ public sealed partial class MainWindow
     private WorkflowJob? _automationReviewJob;
     private WorkflowPayload? _automationReviewPayload;
     private readonly List<IDisposable> _automationReviewResources = [];
+    private void ClearAutomationReview()
+    {
+        if (_automationWindow is { } window)
+        {
+            foreach (var image in window.ReviewBody.GetLogicalDescendants().OfType<Image>()) image.Source = null;
+            window.ReviewBody.Children.Clear();
+        }
+        foreach (var resource in _automationReviewResources) resource.Dispose();
+        _automationReviewResources.Clear();
+    }
     private readonly DispatcherTimer _automationDraftTimer = new() { Interval = TimeSpan.FromMilliseconds(300) };
     private bool _automationDraftDirty, _automationDraftTimerWired;
     private Task _automationDraftWrite = Task.CompletedTask;
@@ -49,8 +60,7 @@ public sealed partial class MainWindow
         if (_automationRun is not { } run || _automationWindow is not { } window || index < 0 || index >= run.Jobs.Count) return;
         await FlushAutomationDraftAsync();
         var job = run.Jobs[index]; _automationReviewJob = job; _automationReviewPayload = null; _automationReviewVersion++;
-        foreach (var resource in _automationReviewResources) resource.Dispose(); _automationReviewResources.Clear();
-        window.ReviewBody.Children.Clear();
+        ClearAutomationReview();
         window.Hint($"{job.Step} · {WorkflowWindowLabel(job.State)}\n{job.Error}");
         window.ReviewBody.IsEnabled = job.State == WorkflowJobState.Review && _automationCancellation is null;
         window.SetReviewAvailable(window.ReviewBody.IsEnabled && !run.Ended);
@@ -124,26 +134,29 @@ public sealed partial class MainWindow
     private void BuildAutomationReadingReview(WorkflowPayload payload)
     {
         var window = _automationWindow!;
-        var list = new ComboBox { HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
+        var list = new ComboBox { Name = "WorkflowReadingRegionPicker", HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
             ItemsSource = payload.Readings.Select((r, i) => $"{i + 1} · {r.Status} · {r.Language}").ToArray() };
         var source = new TextBlock { TextWrapping = TextWrapping.Wrap };
         var preview = new Image { Height = 170, Stretch = Stretch.Uniform };
         Bitmap? readingBitmap = null;
         var editor = new TextBox { Name = "WorkflowReadText", AcceptsReturn = true, MinHeight = 110, MaxLength = 20000, TextWrapping = TextWrapping.Wrap };
-        var actions = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8 };
+        var actions = new WrapPanel();
         var accept = new Button { Content = "รับกรอบนี้ / Accept region" }; var skip = new Button { Content = "ข้ามกรอบนี้ / Skip region" };
+        accept.Margin = skip.Margin = new Avalonia.Thickness(0, 0, 6, 6);
         actions.Children.Add(accept); actions.Children.Add(skip);
         var changing = false;
         void Select()
         {
             var i = list.SelectedIndex; if (i < 0 || _automationReviewPayload is not { } current) return;
             var item = current.Readings[i]; changing = true; editor.Text = item.Text;
+            if (_automationRun?.InWorkspace == true && Document.SelectedPageId == item.Target.PageId &&
+                Document.SelectedPage!.Regions.Any(r => r.Id == item.Target.RegionId)) Document.SelectRegion(item.Target.RegionId);
             source.Text = "ต้นฉบับที่จับไว้ / Previous source: " + item.Target.Source;
             editor.IsReadOnly = item.Applied || item.Skipped;
             accept.IsEnabled = skip.IsEnabled = !item.Applied && !item.Skipped;
             if (item.PreviewHash.Length > 0)
             {
-                if (readingBitmap is not null) { _automationReviewResources.Remove(readingBitmap); readingBitmap.Dispose(); }
+                if (readingBitmap is not null) { preview.Source = null; _automationReviewResources.Remove(readingBitmap); readingBitmap.Dispose(); }
                 var bitmap = new Bitmap(new MemoryStream(_automationCache!.Read(item.PreviewHash)));
                 readingBitmap = bitmap;
                 _automationReviewResources.Add(bitmap); preview.Source = bitmap;
@@ -154,7 +167,7 @@ public sealed partial class MainWindow
         {
             if (changing || list.SelectedIndex < 0 || _automationReviewPayload is not { } current) return;
             var rows = current.Readings.ToArray(); var i = list.SelectedIndex;
-            rows[i] = rows[i] with { Text = editor.Text ?? "", Status = string.IsNullOrWhiteSpace(editor.Text) ? "empty" : "readable" };
+            rows[i] = rows[i] with { Text = editor.Text ?? "", Status = string.IsNullOrWhiteSpace(editor.Text) ? "empty" : "readable", Edited = true };
             ChangeAutomationDraft(current with { Readings = rows });
         };
         list.SelectionChanged += (_, _) => Select();

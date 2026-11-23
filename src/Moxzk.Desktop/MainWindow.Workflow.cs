@@ -98,7 +98,7 @@ public sealed partial class MainWindow
     private async void ContinueWorkflowClicked(object? sender, RoutedEventArgs e)
     {
         if (_automationLatest && _automationRun is not null)
-        {
+        { if (_automationRun.InWorkspace) { await AutomationActionAsync(ContinueGuidedWorkflowAsync); return; }
             if (_automationRun.Next() is null) { RefreshAutomation(); ShowAutomationWindow(); }
             else await AutomationActionAsync(ContinueAutomationAsync);
             return;

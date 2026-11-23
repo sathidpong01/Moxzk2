@@ -42,4 +42,11 @@ internal sealed class SerializedModel<T> : IDisposable where T : class, IDisposa
         if (Interlocked.Exchange(ref _disposed, 1) == 0 && _gate.Wait(0)) Release();
         // An active request releases native resources in its finally; shutdown never waits on it.
     }
+
+    internal bool TryReleaseCache()
+    {
+        if (!_gate.Wait(0)) return false;
+        try { _model?.Dispose(); _model = null; _key = null; return true; }
+        finally { _gate.Release(); }
+    }
 }

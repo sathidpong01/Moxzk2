@@ -40,7 +40,7 @@ internal static class GpuAcceleration
             Publish(new(true, true, false, "กำลังทดสอบ GPU / Testing GPU…", hardware, Checking: true));
             var reply = await SendAsync(new("probe", Device: hardware.Index, PciBusId: hardware.PciBusId), deadline.Token).ConfigureAwait(false);
             if (!reply.Success) Stop();
-            Publish(new(true, true, reply.Success, reply.Success ? $"{hardware.Name} · VRAM {hardware.TotalBytes / GpuMemoryPlan.MiB:N0} MiB · พร้อม / Ready" : reply.Reason, hardware));
+            Publish(new(true, true, reply.Success, reply.Success ? $"{hardware.Name} · VRAM ว่าง {hardware.FreeBytes / GpuMemoryPlan.MiB:N0} / {hardware.TotalBytes / GpuMemoryPlan.MiB:N0} MiB · ปรับตามงาน / Adaptive" : reply.Reason, hardware));
             if (!_preferred) Stop();
         }
         catch (Exception ex) when (IsFailure(ex))
@@ -66,7 +66,9 @@ internal static class GpuAcceleration
                 else Publish(Status with { Message = reply.Reason });
                 return null;
             }
-            Validate(request, reply); LastUsedGpu = true; return reply;
+            Validate(request, reply); LastUsedGpu = true;
+            Publish(Status with { Message = $"{Status.Adapter?.Name} · กรอบล่าสุดใช้ GPU · ปรับ VRAM ตามงาน / GPU used; adaptive VRAM." });
+            return reply;
         }
         catch (Exception ex) when (IsFailure(ex))
         {

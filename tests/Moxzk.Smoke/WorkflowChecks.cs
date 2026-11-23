@@ -45,6 +45,7 @@ internal static class WorkflowChecks
         var directory = Path.Combine(Path.GetTempPath(), "moxzk-workflow-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(directory);
         var store = new TranslationSettingsStore(directory);
         UiPump.Wait(store.SaveAsync(new("gemini-4-hydrogen", "th"), "isolated-workflow-secret"));
+        UiPump.Wait(store.SaveApplicationAsync(store.LoadApplication() with { Workflow = new() { Reader = Moxzk.Desktop.Processing.ReadingEngine.Local } }, null));
         using var handler = new Handler(); using var http = new HttpClient(handler); var cloud = new GoogleApiClient(http);
         MainWindow? window = null;
         void Finish()

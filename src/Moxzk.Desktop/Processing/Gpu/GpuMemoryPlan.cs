@@ -11,15 +11,16 @@ public sealed record GpuMemoryPlan(long CleanBytes, long MaskBytes)
     public static GpuMemoryPlan? Create(long total, long free)
     {
         if (total < 2 * GiB || free < 0 || free > total) return null;
-        var reserve = Math.Max(256 * MiB, total / 14) + 128 * MiB;
-        var available = Math.Min(5 * GiB, Math.Max(0, free - reserve) * 4 / 5);
-        available = available / (64 * MiB) * (64 * MiB);
-        if (available < 512 * MiB) return null;
-        var mask = Math.Clamp(available / 4, 128 * MiB, 512 * MiB);
-        return new(available - mask, mask);
+        // Limits, not allocations. Clean and mask execute serially and share this pool;
+        // the worker releases the other model before switching processors.
+        var reserve = Math.Clamp(free / 10, 128 * MiB, 384 * MiB);
+        var available = Math.Min(5 * GiB, Math.Max(0, free - reserve) * 85 / 100);
+        available = available / (32 * MiB) * (32 * MiB);
+        if (available < 256 * MiB) return null;
+        return new(available, available);
     }
     public long Budget(string kind) => kind == "clean" ? CleanBytes : MaskBytes;
     public static long Estimate(string kind, int width, int height) => kind == "clean"
-        ? 128 * MiB + (long)Math.Max(64, (width + 7) / 8 * 8) * Math.Max(64, (height + 7) / 8 * 8) * 1536
+        ? 256 * MiB + (long)Math.Max(64, (width + 7) / 8 * 8) * Math.Max(64, (height + 7) / 8 * 8) * 1536
         : 192 * MiB;
 }

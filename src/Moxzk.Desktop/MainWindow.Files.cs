@@ -36,6 +36,7 @@ public sealed partial class MainWindow
     public async Task<bool> SaveProjectToAsync(string path, CancellationToken cancellationToken = default)
     {
         CommitPendingEdits();
+        await _guidedReviewWork;
         var snapshot = Document.CaptureSnapshot();
         await ProjectFile.SaveAsync(path, snapshot, cancellationToken);
         if (!Document.MarkSaved(snapshot)) return false;
@@ -68,6 +69,7 @@ public sealed partial class MainWindow
             cancellationToken.ThrowIfCancellationRequested();
             if (!await ConfirmUnsavedAsync("เปิดโปรเจกต์อื่น")) return false;
             cancellationToken.ThrowIfCancellationRequested();
+            await _guidedReviewWork;
             await FlushAutomationDraftAsync();
             if (_automationDraftDirty) throw new InvalidDataException("เก็บร่าง workflow ไม่สำเร็จ · งานเดิมยังเปิดอยู่ / Draft could not be saved.");
             await CheckpointAutomationAsync();

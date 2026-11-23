@@ -8,7 +8,7 @@ using Moxzk.Desktop.Processing.Gpu;
 
 namespace Moxzk.Desktop.Cleaning;
 
-public sealed class CleanException(string message) : Exception(message);
+public sealed class CleanException(string message, Exception? inner = null) : Exception(message, inner);
 public sealed record CleanArea(int X, int Y, int Width, int Height, byte[] Image);
 public sealed record CleanResult(CleanPatch Patch, byte[] Preview);
 
@@ -16,6 +16,7 @@ public static class LocalClean
 {
     private static readonly SerializedModel<InferenceSession> Model = new();
     internal static void ReleaseResources() => Model.Dispose();
+    internal static bool ReleaseCachedModel() => Model.TryReleaseCache();
 
     public const string ModelHash = "DE31FFA5BA26916B8EA35319F6C12151FF9654D4261BCCF0583A69BB095315F9";
     public const string ModelUrl = "https://huggingface.co/ogkalu/lama-manga-onnx-dynamic/resolve/ee4ed4a8447b6730fc41d34f90876b6c48af925a/lama-manga-dynamic.onnx";
@@ -153,7 +154,7 @@ public static class LocalClean
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OnnxRuntimeException or DllNotFoundException or TypeInitializationException)
         {
             token.ThrowIfCancellationRequested();
-            throw new CleanException("สร้างตัวอย่าง Clean ไม่สำเร็จ · ตรวจโมเดลและลองพื้นที่เล็กลง งานเดิมยังอยู่");
+            throw new CleanException("สร้างตัวอย่าง Clean ไม่สำเร็จ · ตรวจโมเดลและลองพื้นที่เล็กลง งานเดิมยังอยู่", ex);
         }
     }, token);
 

@@ -108,7 +108,7 @@ internal static class TranslationChecks
             using var http = new HttpClient(handler);
             window = new MainWindow(store, new GoogleApiClient(http)) { Width = 1100, Height = 650 };
             window.Show(); Dispatcher.UIThread.RunJobs();
-            Click(window, "TranslationSettingsButton");
+            Click(window, "AppSettingsButton");
             Check(!window.FindControl<TextBox>("CloudKeyInput")!.IsEnabled &&
                 string.IsNullOrEmpty(window.FindControl<TextBox>("CloudKeyInput")!.Text) &&
                 !window.FindControl<Button>("DeleteCloudKeyButton")!.IsEnabled,
@@ -403,7 +403,7 @@ internal static class TranslationChecks
         response.SetResult(Translated("old document")); UiPump.Wait(translating);
         Check(document.Pages.IsEmpty && !document.IsDirty, "Old document result published after New.");
 
-        Click(window, "TranslationSettingsButton");
+        Click(window, "AppSettingsButton");
         Check(window.FindControl<Border>("TranslationPrompt")!.IsVisible && !window.FindControl<Grid>("WorkspaceSurface")!.IsEnabled, "Settings did not isolate focus/input.");
         Check(string.IsNullOrEmpty(window.FindControl<TextBox>("CloudKeyInput")!.Text), "Settings revealed the stored secret.");
         handler.Next = (_, _) => Task.FromResult(CloudFixture.Models("gemini-4-hydrogen", "gemini-3.8-flash"));
@@ -420,23 +420,23 @@ internal static class TranslationChecks
         Click(window, "SaveCloudSettingsButton");
         UiPump.Until(() => !window.FindControl<Border>("TranslationPrompt")!.IsVisible);
         Check(store.Load() is { Model: "gemini-3.8-flash", ThinkingLevel: "high" } && store.ReadKey() == "smoke-secret" && !document.IsDirty, "Settings lost thinking/key or changed project content.");
-        Check(window.FindControl<Button>("TranslationSettingsButton")!.IsEnabled, "Settings save left the workspace locked.");
+        Check(window.FindControl<Button>("AppSettingsButton")!.IsEnabled, "Settings save left the workspace locked.");
         window.FindControl<ComboBox>("ModelPicker")!.SelectedItem = "gemini-4-hydrogen";
-        UiPump.Until(() => window.FindControl<Button>("TranslationSettingsButton")!.IsEnabled);
+        UiPump.Until(() => window.FindControl<Button>("AppSettingsButton")!.IsEnabled);
         Check(store.Load().Model == "gemini-4-hydrogen", "Toolbar model choice was not saved.");
-        Click(window, "TranslationSettingsButton");
+        Click(window, "AppSettingsButton");
         Check(thinkingInput.SelectedItem!.ToString()!.StartsWith("High", StringComparison.Ordinal), "Reopening settings lost the saved thinking choice.");
         ChooseThinking("XHigh"); Click(window, "SaveCloudSettingsButton");
         UiPump.Until(() => !window.FindControl<Border>("TranslationPrompt")!.IsVisible);
         window.FindControl<ComboBox>("ModelPicker")!.SelectedItem = "gemini-3.8-flash";
-        UiPump.Until(() => window.FindControl<Button>("TranslationSettingsButton")!.IsEnabled);
+        UiPump.Until(() => window.FindControl<Button>("AppSettingsButton")!.IsEnabled);
         Check(store.Load().ThinkingLevel == "low", "Toolbar model changes retained an incompatible thinking level.");
         window.FindControl<ComboBox>("ModelPicker")!.SelectedItem = "gemini-4-hydrogen";
-        UiPump.Until(() => window.FindControl<Button>("TranslationSettingsButton")!.IsEnabled);
+        UiPump.Until(() => window.FindControl<Button>("AppSettingsButton")!.IsEnabled);
         if (artifacts is not null)
         {
             window.Width = 1100; window.Height = 650;
-            Click(window, "TranslationSettingsButton"); Dispatcher.UIThread.RunJobs();
+            Click(window, "AppSettingsButton"); Dispatcher.UIThread.RunJobs();
             foreach (var name in new[] { "CloudKeyInput", "CloudModelInput", "CloudLanguageInput", "CloudThinkingInput", "SaveCloudSettingsButton", "CancelCloudSettingsButton" })
             {
                 var control = window.FindControl<Control>(name)!; var point = control.TranslatePoint(default, window.SettingsSurface)!.Value;
@@ -447,7 +447,7 @@ internal static class TranslationChecks
             frame.Save(Path.Combine(artifacts, "translation-settings.png"), PngBitmapEncoderOptions.Default);
             Click(window, "CancelCloudSettingsButton");
         }
-        Click(window, "TranslationSettingsButton"); ChooseThinking("Medium"); Click(window, "CancelCloudSettingsButton");
+        Click(window, "AppSettingsButton"); ChooseThinking("Medium"); Click(window, "CancelCloudSettingsButton");
         Check(store.Load().ThinkingLevel == "low" && !document.IsDirty, "Cancelling thinking settings saved changes or modified the project.");
         window.Close();
         store.DeleteKey();

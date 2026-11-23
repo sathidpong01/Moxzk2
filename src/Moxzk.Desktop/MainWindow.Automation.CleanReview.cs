@@ -18,10 +18,16 @@ public sealed partial class MainWindow
         var images = new Grid { ColumnDefinitions = new ColumnDefinitions("*,12,*"), Height = 320 };
         var mask = new CleanMaskCanvas { Focusable = true }; var preview = new Image { Stretch = Stretch.Uniform };
         images.Children.Add(mask); Grid.SetColumn(preview, 2); images.Children.Add(preview);
+        if (_automationRun?.InWorkspace == true)
+        {
+            images.ColumnDefinitions = new("*"); images.RowDefinitions = new("220,220"); images.Height = 440;
+            Grid.SetColumn(preview, 0); Grid.SetRow(preview, 1);
+        }
         _automationReviewResources.Add(mask);
         Bitmap? previewBitmap = null; var changing = false;
         void SetPreview(WorkflowCleanDraft entry)
         {
+            preview.Source = null;
             if (previewBitmap is not null) { _automationReviewResources.Remove(previewBitmap); previewBitmap.Dispose(); previewBitmap = null; }
             if (entry.PreviewHash.Length > 0)
             {
@@ -62,7 +68,7 @@ public sealed partial class MainWindow
             }
             catch (IOException) { window.Hint("เก็บ mask ไม่สำเร็จ · งานในโปรเจกต์ยังอยู่"); }
         };
-        var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var tools = new WrapPanel();
         var erase = new CheckBox { Content = "ลบ mask / Erase" }; erase.IsCheckedChanged += (_, _) => mask.Erase = erase.IsChecked == true;
         var brush = new NumericUpDown { Minimum = 1, Maximum = 256, Value = 24, Width = 100 };
         brush.ValueChanged += (_, _) => mask.BrushSize = (double)(brush.Value ?? 24);
@@ -72,7 +78,7 @@ public sealed partial class MainWindow
         var suggest = new Button { Content = "ช่วยสร้าง mask / Suggest" };
         var compare = new CheckBox { Content = "ดูภาพก่อน Clean / Original" };
         compare.IsCheckedChanged += (_, _) => { if (compare.IsChecked == true) preview.Source = mask.Original; else if (_automationReviewPayload is { } current && choice.SelectedIndex >= 0) SetPreview(current.Clean[choice.SelectedIndex]); };
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var actions = new WrapPanel();
         actions.Children.Add(suggest); actions.Children.Add(generate); actions.Children.Add(compare);
         async Task Process(bool suggestOnly)
         {

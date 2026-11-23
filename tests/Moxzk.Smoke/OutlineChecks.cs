@@ -37,7 +37,7 @@ internal static class OutlineChecks
         {
             void Click(Button button)
             {
-                button.BringIntoView(); Dispatcher.UIThread.RunJobs();
+                UiPump.Reveal(button); Dispatcher.UIThread.RunJobs();
                 var root = TopLevel.GetTopLevel(button)!;
                 var p = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), root)!.Value;
                 root.MouseMove(p); root.MouseDown(p, MouseButton.Left); root.MouseUp(p, MouseButton.Left);

@@ -42,6 +42,7 @@ internal static class StoryChecks
     private static void Click(MainWindow window, string name)
     {
         var button = window.FindControl<Button>(name)!;
+        UiPump.Reveal(button);
         Check(button.IsEffectivelyEnabled, "Disabled story action: " + name);
         Dispatcher.UIThread.RunJobs();
         var point = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value;

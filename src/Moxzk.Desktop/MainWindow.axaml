@@ -19,13 +19,35 @@
         </StackPanel>
       </Grid>
       <Border Grid.Row="1" Classes="panel" Padding="8,6" Margin="0,0,0,8">
-        <Grid RowDefinitions="Auto,2">
-          <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto">
+        <Grid RowDefinitions="Auto,Auto,Auto,2">
+          <Grid Name="GuidedTaskbar" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+            <StackPanel Name="GuidedSetupControls" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+              <TextBlock Text="ทำงานกับ" VerticalAlignment="Center" Classes="meta" />
+              <ComboBox Name="GuidedScope" Width="154" SelectedIndex="0" SelectionChanged="GuidedScopeChanged" AutomationProperties.Name="ขอบเขตงาน / Processing scope">
+                <ComboBoxItem Content="ทั้งเรื่อง / All pages" /><ComboBoxItem Content="หน้านี้ / Current page" /><ComboBoxItem Content="เลือกหน้า… / Choose pages" />
+              </ComboBox>
+              <CheckBox Name="GuidedDetectStop" Content="หยุดตรวจกรอบก่อนแปล" IsCheckedChanged="GuidedDetectStopChanged" AutomationProperties.Name="หยุดตรวจกรอบก่อนแปล / Review regions before translation" />
+              <ComboBox Name="GuidedReader" Width="148" SelectionChanged="GuidedReaderChanged" AutomationProperties.Name="วิธีอ่านต้นฉบับ / Reading engine" ToolTip.Tip="Google อ่านจากภาพ · ในเครื่องรองรับ English/Latin / Choose the source reader">
+                <ComboBoxItem Content="ในเครื่อง · EN/Latin" /><ComboBoxItem Content="Google · อ่านภาพ" />
+              </ComboBox>
+            </StackPanel>
+            <TextBlock Name="GuidedRunContext" IsVisible="False" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <Button Grid.Column="1" Name="GuidedCustomize" Content="ปรับขั้นตอน / Steps" HorizontalAlignment="Left" Click="GuidedCustomizeClicked" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="7">
+              <Button Name="GuidedGoogleRead" Content="อ่านด้วย Google" IsVisible="False" Click="GuidedGoogleReadClicked" ToolTip.Tip="ใช้ข้อความที่แก้เอง แล้วให้ Google อ่านกรอบที่เหลือ / Keep owner edits and read remaining regions with Google" AutomationProperties.Name="อ่านกรอบที่เหลือด้วย Google / Read remaining regions with Google" />
+              <Button Name="GuidedRetry" Content="ลองใหม่ / Retry" IsVisible="False" Click="GuidedRetryClicked" />
+              <Button Name="GuidedPause" Content="พักงาน / Pause" IsVisible="False" Click="CancelTranslationClicked" />
+              <Button Name="GuidedEnd" Content="จบรอบนี้ / End" IsVisible="False" Click="EndWorkflowClicked" />
+              <Button Name="GuidedPrimary" Content="เพิ่มภาพ / Add images" Classes="primary" MinWidth="176" Click="GuidedPrimaryClicked" AutomationProperties.Name="เริ่มหรือทำงานต่อ / Start or continue" />
+            </StackPanel>
+          </Grid>
+          <TextBlock Grid.Row="1" Name="GuidedStatus" Classes="meta" Text="เพิ่มภาพ → ตรวจกรอบ → อ่านและแปล → ตรวจงาน → ส่งออก" TextTrimming="CharacterEllipsis" Margin="2,8,2,2" />
+          <Grid Grid.Row="2" Name="LegacyCommandRow" IsVisible="False" ColumnDefinitions="Auto,Auto,Auto,*,Auto">
             <StackPanel Name="PipelineToolbar" Orientation="Horizontal" Spacing="3" AutomationProperties.Name="Processing tools">
               <Button Name="DetectButton" Classes="icon" ToolTip.Tip="ตรวจจับกรอบต้นฉบับหน้านี้ / Detect source regions · ตรวจผลก่อนเพิ่ม" AutomationProperties.Name="ตรวจจับกรอบต้นฉบับหน้านี้ / Detect source regions" IsEnabled="False" Click="DetectClicked">
                 <ui:EditorIcon Data="{StaticResource IconDetect}" />
               </Button>
-              <Button Name="OcrButton" Classes="icon" ToolTip.Tip="อ่านกรอบต้นฉบับ / OCR · English/Latin · ทำงานในเครื่อง" AutomationProperties.Name="อ่านกรอบต้นฉบับ / OCR English and Latin" IsEnabled="False" Click="OcrClicked">
+              <Button Name="OcrButton" Classes="icon" ToolTip.Tip="อ่านกรอบต้นฉบับตามวิธีที่เลือกใน Settings / Read using configured local or Google reader" AutomationProperties.Name="อ่านกรอบต้นฉบับ / Read selected source" IsEnabled="False" Click="OcrClicked">
                 <ui:EditorIcon Data="{StaticResource IconOcr}" />
               </Button>
               <Button Name="TranslateButton" Classes="icon" ToolTip.Tip="แปลต้นฉบับที่เลือก / Translate selected source" AutomationProperties.Name="แปลต้นฉบับที่เลือก / Translate selected source" IsEnabled="False" Click="TranslateClicked">
@@ -63,7 +85,7 @@
               </StackPanel>
             </StackPanel>
           </Grid>
-          <ProgressBar Grid.Row="1" Name="ImportProgress" IsIndeterminate="True" IsVisible="False" Height="2" Margin="4,0,4,0" AutomationProperties.Name="File operation progress" />
+          <ProgressBar Grid.Row="3" Name="ImportProgress" IsIndeterminate="True" IsVisible="False" Height="2" Margin="4,0,4,0" AutomationProperties.Name="File operation progress" />
         </Grid>
       </Border>
       <Border Grid.Row="2" Name="ImportReport" IsVisible="False" Background="#30271E" BorderBrush="#665037" BorderThickness="1" CornerRadius="7" Padding="10" Margin="0,0,0,8">
@@ -123,11 +145,11 @@
                     <ScrollViewer MaxHeight="500" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Spacing="12" Width="270">
                       <TextBlock Text="เริ่มงาน / Workflow" FontWeight="SemiBold" FontSize="15" />
-                      <TextBlock Text="กด ▶ เลือกหน้าและขั้น Detect / Read / Translate / Clean / Fit · ตั้งแต่ละขั้นเป็น Skip, Review หรือ Automatic · ทั้งเรื่องทีละขั้นหรือจบทีละหน้า · เฟืองหลักหรือ Ctrl+, เปิด Settings" TextWrapping="Wrap" />
-                      <TextBlock Text="ใน flow: รับกรอบทุกหน้า หรือไม่เลือกกรอบที่ไม่ใช้ → ต่อ OCR → ใช้ผลที่ต้องการ/ลบร่างที่ไม่ใช้ → ต่อแปล · ปิดหน้าตรวจแล้วกลับมาต่อด้วยลูกศร → ด้านบน · × จบ flow และเก็บงานที่รับแล้ว" TextWrapping="Wrap" Classes="meta" />
-                      <TextBlock Text="ตรวจผลคิวล่าสุด: ไอคอนคลิปบอร์ดด้านบน / Review latest queue · ปิดหน้าตรวจแล้วเปิดต่อได้ · ร่างที่ยังไม่รับไม่ถูกบันทึก" TextWrapping="Wrap" Classes="meta" />
-                      <TextBlock Text="Clean: เลือกกรอบต้นฉบับแล้วกดยางลบด้านบน · ระบาย/ลบ mask และตรวจตัวอย่างในหน้าต่าง Clean" TextWrapping="Wrap" Classes="meta" />
-                      <TextBlock Text="คำแปลแสดงบนภาพทันที · จัดรูปแบบ/Fit ใน Properties · ปุ่มแปลสั่งซ้ำเฉพาะกรอบที่เลือกได้ / Translate selected again" TextWrapping="Wrap" Classes="meta" />
+                      <TextBlock Text="เพิ่มภาพ แล้วกดปุ่มตรวจกรอบด้านบน · เริ่มต้นทั้งเรื่อง หรือเลือกหน้านี้/บางหน้า · ปรับขั้นตอนเลือกทำอัตโนมัติ หยุดตรวจ หรือข้ามได้แยกกัน · เฟืองหลักหรือ Ctrl+, เปิด Settings" TextWrapping="Wrap" />
+                      <TextBlock Text="หยุดตรวจกรอบก่อนแปล: ลากแก้กรอบบนภาพเดิม เพิ่ม/ลบ และเปลี่ยนหน้าตรวจได้ แล้วกดใช้กรอบนี้ แปลต่อ · ใช้กรอบที่แก้แล้ว ไม่ตรวจทับใหม่ / Edit regions on the page, then continue" TextWrapping="Wrap" Classes="meta" />
+                      <TextBlock Text="เมื่อหยุดตรวจการอ่าน/แปล/Clean/Fit ให้แก้ร่างด้านขวา แล้วยืนยันหน้านี้หรือยืนยันแล้วไปต่อ · Ctrl+S เก็บงานและร่างไว้เปิดต่อโดยไม่ส่งคำขอเอง · พักงานหยุดประมวลผล จบรอบนี้เก็บงานที่ใช้แล้ว" TextWrapping="Wrap" Classes="meta" />
+                      <TextBlock Text="เครื่องมือเพิ่มเติมในแผงข้อความ: อ่าน/แปล/ลบข้อความเฉพาะกรอบ ตรวจคิวเดิม และลองงานที่ไม่สำเร็จ · Clean เฉพาะกรอบยังมีระบายพื้นที่และตรวจตัวอย่างก่อนใช้" TextWrapping="Wrap" Classes="meta" />
+                      <TextBlock Text="แก้ต้นฉบับและคำแปลด้านขวา · เปิดรูปแบบข้อความเพื่อปรับฟอนต์หรือ Fit · ส่งออกเลือกหน้านี้เป็น PNG หรือทั้งเรื่องเป็น ZIP / Edit wording, then export" TextWrapping="Wrap" Classes="meta" />
                       <TextBlock Text="คีย์ลัด" FontWeight="SemiBold" FontSize="15" />
                       <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
                         <TextBlock Grid.Row="0" Grid.Column="0" Text="โปรเจกต์ใหม่" />
@@ -188,6 +210,7 @@
                       <TextBlock Text="{CompiledBinding Position}" Classes="meta" FontSize="10" />
                       <TextBlock Text="{CompiledBinding Name}" TextTrimming="CharacterEllipsis" FontSize="12" />
                       <TextBlock Text="{CompiledBinding Dimensions}" Classes="meta" FontSize="10" />
+                      <TextBlock Text="{CompiledBinding Status}" Foreground="{DynamicResource AccentBrush}" FontSize="10" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                   </Grid>
                 </DataTemplate>
@@ -274,7 +297,7 @@
         </Grid>
         <GridSplitter Grid.Column="4" Name="InspectorSplitter" ResizeDirection="Columns" Background="Transparent" />
         <Border Grid.Column="5" Name="InspectorPanel" Classes="panel" Padding="10,8,5,10">
-          <Grid RowDefinitions="Auto,*">
+          <Grid RowDefinitions="Auto,Auto,*">
             <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,10">
               <StackPanel Name="EditorTools" Orientation="Horizontal" Spacing="3" AutomationProperties.Name="Page editing tools">
                 <Button Name="SelectTool" Classes="icon" ToolTip.Tip="เลือกและย้าย / Select · V · ลากพื้นที่ว่างคลุมหลายข้อความ · ลากข้อความที่เลือกย้ายทั้งชุด · ลูกศร 1 px / Shift 10 px · Ctrl+คลิกเพิ่ม/เอาออก · Ctrl+A เมื่อโฟกัสหน้า" AutomationProperties.Name="เลือกและย้าย / Select · V · Drag empty space to select, drag selected lettering to move group, arrows to nudge" Click="SelectClicked">
@@ -291,12 +314,24 @@
                 <ui:EditorIcon Data="{StaticResource IconOcr}" />
               </Button>
             </Grid>
-            <Grid Grid.Row="1" ColumnDefinitions="*,36">
+            <StackPanel Grid.Row="1" Name="GuidedReviewPanel" IsVisible="False" Spacing="8" Margin="2,0,8,12">
+              <TextBlock Name="GuidedReviewTitle" Text="ตรวจกรอบข้อความ / Review regions" Classes="section" />
+              <TextBlock Name="GuidedReviewHint" TextWrapping="Wrap" Classes="meta" />
+              <WrapPanel>
+                <Button Name="GuidedAddRegion" Content="เพิ่มกรอบ / Add" Click="SourceRegionClicked" Margin="0,0,6,4" />
+                <Button Name="GuidedDeleteRegion" Content="ลบกรอบ / Delete" Click="DeleteClicked" Margin="0,0,6,4" />
+                <Button Name="GuidedReviewPage" Content="หน้านี้เรียบร้อย →" Click="GuidedReviewPageClicked" Margin="0,0,0,4" />
+              </WrapPanel>
+            </StackPanel>
+            <Grid Grid.Row="2" ColumnDefinitions="*,36">
+              <ScrollViewer Name="GuidedDraftScroll" IsVisible="False" Margin="0,0,8,0" HorizontalScrollBarVisibility="Disabled">
+                <ContentControl Name="GuidedReviewHost" HorizontalContentAlignment="Stretch" />
+              </ScrollViewer>
               <ScrollViewer Name="PropertiesPane" HorizontalScrollBarVisibility="Disabled" Margin="0,0,8,0" Padding="0,0,16,0">
                 <StackPanel Spacing="14">
                   <Grid ColumnDefinitions="*,Auto" Margin="2,0,0,0">
                     <StackPanel Spacing="3" VerticalAlignment="Center">
-                      <TextBlock Text="คุณสมบัติ" Classes="section" />
+                      <TextBlock Text="ข้อความที่เลือก / Selected text" Classes="section" />
                       <TextBlock Name="SelectedObjectName" Text="ยังไม่ได้เลือกข้อความ" Classes="meta" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
@@ -329,6 +364,7 @@
                     </StackPanel>
                   </Grid>
                   <StackPanel Name="InspectorControls" Spacing="16">
+                    <Expander Name="TypographyExpander" Header="รูปแบบข้อความ / Text style" HorizontalContentAlignment="Stretch">
                     <StackPanel Name="TypographyControls" Spacing="8" IsEnabled="False">
                       <TextBlock Name="TypographyHint" IsVisible="False" Text="หลายค่า = ช่องว่าง/ขีด · ปรับเฉพาะค่าที่เปลี่ยน / Mixed values" TextWrapping="Wrap" Classes="meta" />
                       <Grid ColumnDefinitions="*,6,88">
@@ -416,10 +452,11 @@
                         </Button>
                       </StackPanel>
                     </StackPanel>
-                    <Border Height="1" Background="{DynamicResource DividerBrush}" />
-                    <StackPanel Spacing="9">
+                    </Expander>
+                    <Border Name="TextStyleDivider" Height="1" Background="{DynamicResource DividerBrush}" />
+                    <StackPanel Name="SourceTextControls" Spacing="9">
                       <Grid ColumnDefinitions="*,Auto">
-                        <TextBlock Text="ข้อความและภาษา" Classes="section" VerticalAlignment="Center" />
+                        <TextBlock Text="ต้นฉบับและคำแปล" Classes="section" VerticalAlignment="Center" />
                         <Button Name="ApplyAllButton" Grid.Column="1" Classes="icon" ToolTip.Tip="ใช้รูปแบบข้อความที่เลือก / Apply typography · เลือกหน้านี้หรือทั้งโปรเจกต์" AutomationProperties.Name="ใช้รูปแบบข้อความที่เลือก / Apply typography" IsEnabled="False">
                           <Button.Flyout>
                             <Flyout>
@@ -444,9 +481,12 @@
                       </Grid>
                       <TextBlock Text="ต้นฉบับ" Classes="meta" Margin="0,5,0,0" />
                       <TextBox Name="SourceText" Classes="editor-field" MinHeight="110" AcceptsReturn="True" TextWrapping="Wrap" IsUndoEnabled="False" PlaceholderText="พิมพ์ข้อความต้นฉบับ" TextChanging="DocumentTextChanged" AutomationProperties.Name="Source text" />
-                      <TextBlock Text="ข้อความบนหน้า" Classes="meta" Margin="0,5,0,0" />
+                      <TextBlock Text="คำแปล / Translation" Classes="meta" Margin="0,5,0,0" />
                       <TextBox Name="TranslationText" Classes="editor-field" MinHeight="140" AcceptsReturn="True" TextWrapping="Wrap" IsUndoEnabled="False" PlaceholderText="พิมพ์ข้อความที่จะแสดงบนหน้า" TextChanging="DocumentTextChanged" AutomationProperties.Name="Page text" />
                     </StackPanel>
+                    <Expander Name="MoreToolsExpander" Header="เครื่องมือเพิ่มเติม / More tools" HorizontalContentAlignment="Stretch">
+                      <StackPanel Name="GuidedAdvancedCommands" Spacing="10" />
+                    </Expander>
                   </StackPanel>
                   <TextBlock Name="SelectionHint" Text="เลือกข้อความบนหน้าเพื่อแก้ไข" Classes="meta" TextWrapping="Wrap" Margin="2,0" />
                 </StackPanel>

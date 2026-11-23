@@ -67,7 +67,7 @@ internal static class TypographyChecks
                 "Selected lettering did not enable accessible typography action.");
             void Click(Button button)
             {
-                button.BringIntoView();
+                UiPump.Reveal(button);
                 Dispatcher.UIThread.RunJobs();
                 var root = TopLevel.GetTopLevel(button)!;
                 var point = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), root)!.Value;

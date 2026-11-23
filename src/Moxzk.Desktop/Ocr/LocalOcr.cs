@@ -10,7 +10,9 @@ public sealed record OcrSuggestion(string Text, byte[] Preview);
 
 public static class LocalOcr
 {
-    public static Task<OcrSuggestion> ReadAsync(PageDocument page, SourceRegion region, CancellationToken cancellationToken = default) => Task.Run(() =>
+    public static Task<OcrSuggestion> ReadAsync(PageDocument page, SourceRegion region, CancellationToken cancellationToken = default) => ReadCoreAsync(page, region, false, cancellationToken);
+    internal static Task<OcrSuggestion> ReadDraftAsync(PageDocument page, SourceRegion region, CancellationToken cancellationToken = default) => ReadCoreAsync(page, region, true, cancellationToken);
+    private static Task<OcrSuggestion> ReadCoreAsync(PageDocument page, SourceRegion region, bool allowEmpty, CancellationToken cancellationToken) => Task.Run(() =>
     {
         cancellationToken.ThrowIfCancellationRequested();
         try
@@ -48,7 +50,7 @@ public static class LocalOcr
             var result = engine.Detect(crop, RapidOcrOptions.Default, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             var text = result.StrRes.Trim();
-            if (string.IsNullOrWhiteSpace(text)) throw new OcrException("ไม่พบข้อความที่อ่านได้ · ปรับกรอบให้ชิดบทพูด English/Latin แล้วลองใหม่");
+            if (string.IsNullOrWhiteSpace(text) && !allowEmpty) throw new OcrException("ตัวอ่านในเครื่องอ่านกรอบนี้ไม่ได้ · รองรับ English/Latin · เลือก Google สำหรับญี่ปุ่น/จีน หรือปรับกรอบ / Local OCR could not read this region.");
             if (text.Length > 20_000) throw new OcrException("ข้อความที่อ่านได้ยาวเกินไป · แบ่งกรอบต้นฉบับให้เล็กลง");
             var scale = Math.Min(1, Math.Min(320.0 / crop.Width, 180.0 / crop.Height));
             using var preview = new SKBitmap(Math.Max(1, (int)(crop.Width * scale)), Math.Max(1, (int)(crop.Height * scale)));

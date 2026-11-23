@@ -47,9 +47,14 @@ internal static class CleanResourceChecks
         finally { release.Set(); }
         Check(active.GetAwaiter().GetResult() == 42, "Active request changed after waiter cancellation.");
 
+        Check(cache.TryReleaseCache() && first.Disposals == 1, "Idle cache eviction did not release the model.");
+        var replacement = new Model();
+        cache.Run("one", () => replacement, _ => 0, default);
+        Check(replacement.Disposals == 0, "Eviction permanently disabled the cache.");
+
         try { cache.Run<int>("two", () => throw new IOException("Missing model"), _ => 0, default); }
         catch (IOException) { }
-        Check(first.Disposals == 1, "Replacing a model leaked the previous native resource.");
+        Check(first.Disposals == 1 && replacement.Disposals == 1, "Replacing a model leaked the previous native resource.");
         cache.Run("two", () => second, _ => 0, default);
         Check(second.Disposals == 0, "Failed initialization poisoned retry.");
 
@@ -62,7 +67,7 @@ internal static class CleanResourceChecks
             return 0;
         }, default));
         Check(live.Wait(TimeSpan.FromSeconds(10)), "Shutdown request did not enter.");
-        try { cache.Dispose(); Check(second.Disposals == 0, "Shutdown raced the active request."); }
+        try { Check(!cache.TryReleaseCache(), "Eviction released a model while in use."); cache.Dispose(); Check(second.Disposals == 0, "Shutdown raced the active request."); }
         finally { finish.Set(); }
         closing.GetAwaiter().GetResult();
         Check(second.Disposals == 1, "Shutdown did not release its native model.");

@@ -17,11 +17,12 @@ public sealed class WorkflowJob
     public string ArtworkStamp { get; set; } = "";
     public string OutputStamp { get; set; } = "";
     public string DraftHash { get; set; } = "";
+    public bool WorkspaceReview { get; set; }
     [JsonIgnore] public WorkflowPayload? Draft { get; set; }
 }
 
 public sealed record WorkflowReadDraft(OcrTarget Target, string Text, string Status, string Language, string PreviewHash,
-    bool Applied = false, bool Skipped = false);
+    bool Applied = false, bool Skipped = false, bool Edited = false);
 public sealed record WorkflowCleanDraft(SourceRegion Region, int X, int Y, int Width, int Height,
     string ImageHash, string MaskHash, string PatchHash, string PreviewHash, Guid PatchId, bool Included = true);
 public sealed record WorkflowPayload
@@ -45,6 +46,7 @@ public sealed record WorkflowPayload
 
 public sealed class WorkflowRun
 {
+    public const string NoInputError = "ไม่มี input หรืองานพร้อมแล้ว / Nothing to process";
     public int Version { get; init; } = 1;
     public Guid Id { get; init; } = Guid.NewGuid();
     [JsonIgnore] public Guid DocumentId { get; set; }
@@ -59,11 +61,12 @@ public sealed class WorkflowRun
     public bool Ended { get; set; }
     public bool ReplaceTranslations { get; init; }
     public bool CompareSource { get; init; }
+    public bool InWorkspace { get; init; }
     public StoryContext? Guidance { get; set; }
-    public bool Complete => Jobs.All(j => j.State is WorkflowJobState.Applied or WorkflowJobState.Skipped);
+    public bool Complete => Jobs.All(j => !j.WorkspaceReview && j.State is WorkflowJobState.Applied or WorkflowJobState.Skipped);
 
     public static WorkflowRun Create(Guid documentId, Guid[] pages, AppPreferences settings, WorkflowRecipe recipe,
-        bool replace = false, bool compare = false)
+        bool replace = false, bool compare = false, bool inWorkspace = false)
     {
         recipe.Validate(requireWork: true); settings.Validate();
         if (pages.Length is < 1 or > 1000 || pages.Any(p => p == Guid.Empty) || pages.Distinct().Count() != pages.Length)
@@ -72,7 +75,7 @@ public sealed class WorkflowRun
             ? Enum.GetValues<WorkflowStep>().SelectMany(s => pages.Select(p => (Page: p, Step: s)))
             : pages.SelectMany(p => Enum.GetValues<WorkflowStep>().Select(s => (Page: p, Step: s)));
         return new() { DocumentId = documentId, Pages = pages, Settings = settings, Recipe = recipe,
-            ReplaceTranslations = replace, CompareSource = compare,
+            ReplaceTranslations = replace, CompareSource = compare, InWorkspace = inWorkspace,
             Jobs = jobs.Where(j => recipe.Policy(j.Step) != StepPolicy.Skip).Select(j => new WorkflowJob { PageId = j.Page, Step = j.Step }).ToList() };
     }
     public WorkflowJob? Next()
@@ -81,7 +84,7 @@ public sealed class WorkflowRun
         foreach (var job in Jobs)
         {
             if (barrier is { } step && job.Step != step) return null;
-            if (job.State == WorkflowJobState.Review)
+            if (job.State == WorkflowJobState.Review || job.WorkspaceReview)
             {
                 if (Recipe.Traversal == WorkflowTraversal.ByPage || job.Step == WorkflowStep.Translate) return null;
                 barrier = job.Step;
@@ -92,6 +95,11 @@ public sealed class WorkflowRun
     }
     public void RetryFailed()
     {
+        var failed = Jobs.Where(j => j.State == WorkflowJobState.Failed).ToArray();
+        // Old runs could skip later stages after a local reading failure. Requeue
+        // only those no-input skips; owner-declined or stale results stay skipped.
+        foreach (var job in Jobs.Where(j => j.State == WorkflowJobState.Skipped && j.Error == NoInputError && failed.Any(f => f.PageId == j.PageId && f.Step < j.Step)))
+        { job.State = WorkflowJobState.Waiting; job.Error = ""; }
         foreach (var job in Jobs.Where(j => j.State == WorkflowJobState.Failed)) { job.State = WorkflowJobState.Waiting; job.Error = ""; }
         Stopped = false;
     }

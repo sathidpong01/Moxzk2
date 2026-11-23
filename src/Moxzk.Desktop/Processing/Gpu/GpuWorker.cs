@@ -10,7 +10,8 @@ internal static class GpuWorker
     public static bool IsWorker { get; private set; }
     private static int _device, _memoryDevice;
     private static GpuMemoryPlan? _plan;
-    private static readonly Dictionary<string, long> HighWater = [];
+    private static string? _residentKind;
+    private static long _residentBytes;
     public static void Configure(SessionOptions options, string kind)
     {
         if (!IsWorker || _plan is null) return;
@@ -39,6 +40,8 @@ internal static class GpuWorker
                 catch (EndOfStreamException) { return 0; }
                 GpuReply reply;
                 try { reply = await ExecuteAsync(request).ConfigureAwait(false); }
+                catch (Exception ex) when (IsOutOfMemory(ex))
+                { ReleaseCache(); reply = new(false, "VRAM ไม่พอสำหรับกรอบนี้ · ใช้ CPU / Not enough VRAM for this crop; using CPU.", LowMemory: true); }
                 catch (Exception ex) when (ex is CleanException or OnnxRuntimeException or IOException or ArgumentException or InvalidOperationException or DllNotFoundException or EntryPointNotFoundException)
                 { Console.Error.WriteLine(ex.GetType().Name + ": " + ex.Message); reply = new(false, "GPU ประมวลผลไม่ได้ · ใช้ CPU แทน / GPU unavailable; using CPU."); }
                 await GpuProtocol.WriteAsync(output, reply, CancellationToken.None).ConfigureAwait(false);
@@ -85,9 +88,21 @@ internal static class GpuWorker
         if (_plan is null || request.Kind is not ("clean" or "mask") || request.Area is not { } area || area.Width is < 1 or > 1024 || area.Height is < 1 or > 1024 || area.Image.Length is < 1 or > 8 * 1024 * 1024)
             return new(false, "Invalid GPU request.");
         var estimate = GpuMemoryPlan.Estimate(request.Kind, area.Width, area.Height);
-        var freeBytes = Memory().Free; var previous = HighWater.GetValueOrDefault(request.Kind);
-        if (estimate > _plan.Budget(request.Kind) || freeBytes < 128 * GpuMemoryPlan.MiB + Math.Max(0, estimate - previous))
-            return new(false, "กรอบนี้เกิน VRAM ที่ว่าง · ใช้ CPU / This crop exceeds available VRAM; using CPU.", LowMemory: true);
+        if (_residentKind != request.Kind) ReleaseCache();
+        var (totalBytes, freeBytes) = Memory();
+        var current = GpuMemoryPlan.Create(totalBytes, Math.Min(totalBytes, freeBytes + _residentBytes));
+        // Recreate a warm session only when a larger job needs a larger arena. A
+        // released model returns its arena before we inspect free memory again.
+        if (current is null || estimate > current.Budget(request.Kind) || estimate > _plan.Budget(request.Kind))
+        {
+            ReleaseCache();
+            (totalBytes, freeBytes) = Memory();
+            current = GpuMemoryPlan.Create(totalBytes, freeBytes);
+        }
+        if (current is null || estimate > current.Budget(request.Kind))
+            return new(false, $"กรอบนี้ต้องการ VRAM ประมาณ {estimate / GpuMemoryPlan.MiB:N0} MiB · ว่าง {freeBytes / GpuMemoryPlan.MiB:N0} MiB · ใช้ CPU / Using CPU for this crop.", LowMemory: true);
+        if (_residentKind is null) _plan = current;
+        var before = freeBytes;
         GpuReply reply;
         if (request.Kind == "clean")
         {
@@ -99,9 +114,21 @@ internal static class GpuWorker
             if (request.Region is null) return new(false, "Missing region.");
             reply = new(true, Mask: await CleanMaskSuggestion.CreateAsync(area, request.Region).ConfigureAwait(false));
         }
-        HighWater[request.Kind] = Math.Max(previous, estimate);
+        _residentKind = request.Kind;
+        _residentBytes = Math.Clamp(_residentBytes + before - Memory().Free, 0, _plan.Budget(request.Kind));
         return reply;
     }
+    private static void ReleaseCache()
+    {
+        if (!LocalClean.ReleaseCachedModel() || !CleanMaskSuggestion.ReleaseCachedModel())
+            throw new InvalidOperationException("GPU model is still in use.");
+        _residentKind = null; _residentBytes = 0;
+    }
+    private static bool IsOutOfMemory(Exception ex) =>
+        ex is OnnxRuntimeException && (ex.Message.Contains("out of memory", StringComparison.OrdinalIgnoreCase) ||
+        ex.Message.Contains("Failed to allocate memory", StringComparison.OrdinalIgnoreCase) ||
+        ex.Message.Contains("CUDNN_STATUS_ALLOC_FAILED", StringComparison.OrdinalIgnoreCase)) ||
+        ex.InnerException is { } inner && IsOutOfMemory(inner);
     private static (long Total, long Free) Memory()
     {
         if (NvmlInit() != 0 || NvmlDevice((uint)_memoryDevice, out var device) != 0 || NvmlMemory(device, out var memory) != 0 || memory.Total > long.MaxValue || memory.Free > memory.Total)

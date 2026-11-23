@@ -84,7 +84,7 @@ internal static class GroupLayerChecks
             doc = window.Document;
             void Click(Control control)
             {
-                control.BringIntoView(); Dispatcher.UIThread.RunJobs();
+                UiPump.Reveal(control); Dispatcher.UIThread.RunJobs();
                 Check(control.IsEffectivelyEnabled && control.IsEffectivelyVisible, "Layer control is unavailable: " + control.Name);
                 var point = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)!.Value;
                 window.MouseMove(point); window.MouseDown(point, MouseButton.Left); window.MouseUp(point, MouseButton.Left); Dispatcher.UIThread.RunJobs();
