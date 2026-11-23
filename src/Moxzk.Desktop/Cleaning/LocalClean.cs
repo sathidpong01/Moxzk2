@@ -4,6 +4,7 @@ using Microsoft.ML.OnnxRuntime.Tensors;
 using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Persistence;
 using SkiaSharp;
+using Moxzk.Desktop.Processing.Gpu;
 
 namespace Moxzk.Desktop.Cleaning;
 
@@ -13,6 +14,9 @@ public sealed record CleanResult(CleanPatch Patch, byte[] Preview);
 
 public static class LocalClean
 {
+    private static readonly SerializedModel<InferenceSession> Model = new();
+    internal static void ReleaseResources() => Model.Dispose();
+
     public const string ModelHash = "DE31FFA5BA26916B8EA35319F6C12151FF9654D4261BCCF0583A69BB095315F9";
     public const string ModelUrl = "https://huggingface.co/ogkalu/lama-manga-onnx-dynamic/resolve/ee4ed4a8447b6730fc41d34f90876b6c48af925a/lama-manga-dynamic.onnx";
     public static string ModelPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Moxzk", "Avalonia", "models", "lama-manga-dynamic.onnx");
@@ -81,7 +85,14 @@ public static class LocalClean
         return new CleanArea(x, y, crop.Width, crop.Height, png.ToArray());
     }, token);
 
-    public static Task<CleanResult> GenerateAsync(CleanArea area, byte[] mask, CancellationToken token = default) => Task.Run(() =>
+    public static async Task<CleanResult> GenerateAsync(CleanArea area, byte[] mask, CancellationToken token = default)
+    {
+        token.ThrowIfCancellationRequested();
+        if (!GpuWorker.IsWorker && GpuAcceleration.Enabled && area.Width is >= 1 and <= 1024 && area.Height is >= 1 and <= 1024 &&
+            mask.Length == area.Width * area.Height && mask.Any(v => v != 0) && await GpuAcceleration.TryAsync(new("clean", area, Mask: mask), token).ConfigureAwait(false) is { Clean: { } result }) return result;
+        return await GenerateLocalAsync(area, mask, token).ConfigureAwait(false);
+    }
+    private static Task<CleanResult> GenerateLocalAsync(CleanArea area, byte[] mask, CancellationToken token) => Task.Run(() =>
     {
         token.ThrowIfCancellationRequested();
         if (area.Width is < 1 or > 1024 || area.Height is < 1 or > 1024 || mask.Length != area.Width * area.Height || !mask.Any(v => v != 0))
@@ -110,27 +121,33 @@ public static class LocalClean
                 image[0, 0, y, x] = c.Red / 255f; image[0, 1, y, x] = c.Green / 255f; image[0, 2, y, x] = c.Blue / 255f;
                 inputMask[0, 0, y, x] = mask[sy * area.Width + sx] > 0 ? 1 : 0;
             }
-            using var options = new SessionOptions { IntraOpNumThreads = 4 };
-            using var session = new InferenceSession(ModelPath, options);
-            token.ThrowIfCancellationRequested();
-            using var run = new RunOptions();
-            using var cancellation = token.Register(() => run.Terminate = true);
-            using var output = session.Run(new[] { NamedOnnxValue.CreateFromTensor("image", image), NamedOnnxValue.CreateFromTensor("mask", inputMask) }, session.OutputNames, run);
-            token.ThrowIfCancellationRequested();
-            var tensor = output.First().AsTensor<float>();
-            if (!tensor.Dimensions.SequenceEqual(new[] { 1, 3, height, width })) throw new CleanException("ขนาดผล Clean ไม่ตรงกับพื้นที่");
-            using var patch = new SKBitmap(area.Width, area.Height);
-            patch.Erase(SKColors.Transparent);
-            for (var y = 0; y < area.Height; y++)
-            for (var x = 0; x < area.Width; x++)
-                if (mask[y * area.Width + x] != 0)
-                    patch.SetPixel(x, y, new SKColor(Channel(tensor[0, 0, y, x]), Channel(tensor[0, 1, y, x]), Channel(tensor[0, 2, y, x])));
-            token.ThrowIfCancellationRequested();
-            using var png = patch.Encode(SKEncodedImageFormat.Png, 100);
-            using var composite = new SKBitmap(area.Width, area.Height);
-            using (var canvas = new SKCanvas(composite)) { canvas.DrawBitmap(source, 0, 0); canvas.DrawBitmap(patch, 0, 0); }
-            using var preview = composite.Encode(SKEncodedImageFormat.Png, 100);
-            return new CleanResult(new CleanPatch(Guid.NewGuid(), area.X, area.Y, area.Width, area.Height, png.ToArray()), preview.ToArray());
+            return Model.Run(ModelHash, () =>
+            {
+                using var options = new SessionOptions { IntraOpNumThreads = 4 };
+                GpuWorker.Configure(options, "clean");
+                return new InferenceSession(ModelPath, options);
+            }, session =>
+            {
+                token.ThrowIfCancellationRequested();
+                using var run = new RunOptions();
+                using var cancellation = token.Register(() => run.Terminate = true);
+                using var output = session.Run(new[] { NamedOnnxValue.CreateFromTensor("image", image), NamedOnnxValue.CreateFromTensor("mask", inputMask) }, session.OutputNames, run);
+                token.ThrowIfCancellationRequested();
+                var tensor = output.First().AsTensor<float>();
+                if (!tensor.Dimensions.SequenceEqual(new[] { 1, 3, height, width })) throw new CleanException("ขนาดผล Clean ไม่ตรงกับพื้นที่");
+                using var patch = new SKBitmap(area.Width, area.Height);
+                patch.Erase(SKColors.Transparent);
+                for (var y = 0; y < area.Height; y++)
+                for (var x = 0; x < area.Width; x++)
+                    if (mask[y * area.Width + x] != 0)
+                        patch.SetPixel(x, y, new SKColor(Channel(tensor[0, 0, y, x]), Channel(tensor[0, 1, y, x]), Channel(tensor[0, 2, y, x])));
+                token.ThrowIfCancellationRequested();
+                using var png = patch.Encode(SKEncodedImageFormat.Png, 100);
+                using var composite = new SKBitmap(area.Width, area.Height);
+                using (var canvas = new SKCanvas(composite)) { canvas.DrawBitmap(source, 0, 0); canvas.DrawBitmap(patch, 0, 0); }
+                using var preview = composite.Encode(SKEncodedImageFormat.Png, 100);
+                return new CleanResult(new CleanPatch(Guid.NewGuid(), area.X, area.Y, area.Width, area.Height, png.ToArray()), preview.ToArray());
+            }, token);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OnnxRuntimeException or DllNotFoundException or TypeInitializationException)

@@ -36,6 +36,7 @@ public sealed partial class MainWindow
     {
         try { _applicationPreferences = _translationStore.LoadApplication(); _translationPreferences = _applicationPreferences.Google; }
         catch (Exception ex) when (IsSettingsError(ex)) { _translationSettingsError = "อ่านการตั้งค่าเดิมไม่ได้ · ตั้งค่าและบันทึกใหม่ได้"; }
+        Processing.Gpu.GpuAcceleration.SetPreference(_applicationPreferences.GpuEnabled);
         CloudLanguageInput.ItemsSource = LanguageChoices;
         RefreshTranslationPreferences();
         ModelPicker.SelectionChanged += CloudModelChanged;
@@ -172,6 +173,7 @@ public sealed partial class MainWindow
             var application = _applicationSettingsWindow!.ReadDraft(preferences);
             await _translationStore.SaveApplicationAsync(application, CloudKeyInput.Text);
             _applicationPreferences = application; ApplyRecoveryPreferences();
+            Processing.Gpu.GpuAcceleration.SetPreference(application.GpuEnabled);
             _translationPreferences = preferences;
             _translationSettingsError = null;
             RefreshTranslationPreferences();

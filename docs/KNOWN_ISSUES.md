@@ -8,8 +8,8 @@ Status: dictionary-wrapping implementation/controlled rendering checks delivered
 
 ## Clean mask responsiveness
 
-Reported 8 November 2026 after the owner confirmed the complete translation/context flow works. Clean mask is functionally usable but too slow in the owner's workflow. Defer optimization while developing other parts of the app, as requested.
+Reported 8 November 2026 after the owner confirmed the complete translation/context flow works. Clean mask was functionally usable but too slow in the owner's workflow. Initially deferred; the owner requested the speed fix on 23 November.
 
-No duration, frame count or hardware measurement was supplied. The slow phase is not yet isolated: mask suggestion, painting/review, and Clean preview inference must be timed separately before choosing a fix. Do not treat this report as a measured LaMa/ONNX regression or promise a speedup. Preserve the current explicit review, cancellation, source ownership and Undo behavior when investigating.
+The original report supplied no duration, frame count or hardware measurement. The 23 November same-machine School Festival measurements isolate crop preparation, suggested mask and preview generation. Repeated native model initialization dominated preview generation. Clean now reuses one serialized LaMa session and one mask detector per application process, while retaining per-request model-byte checks, cancellation and independent results.
 
-Status: open, deferred by owner. No performance change or benchmark in this checkpoint.
+Status: repeated-preview speed fix delivered with measured regression coverage; owner acceptance pending. Median repeated previews on four fixed 352 × 352 crops improved from 8.15–8.31 s to 1.35–1.42 s. The first preview still pays model initialization (8.38 s observed after the change). This does not establish full-page/max-size performance or pointer-painting latency. See [measurement scope and checks](verification/clean-performance.md). Explicit review, source ownership and Undo behavior remain required.

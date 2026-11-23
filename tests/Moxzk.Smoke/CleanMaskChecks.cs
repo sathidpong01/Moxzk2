@@ -41,6 +41,7 @@ internal static class CleanMaskChecks
 
     public static void Run(string? artifacts)
     {
+        CleanResourceChecks.Run();
         var directory = Path.Combine(Path.GetTempPath(), "moxzk-clean-mask-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(directory);
         try
         {

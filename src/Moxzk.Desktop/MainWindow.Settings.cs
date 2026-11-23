@@ -6,6 +6,8 @@ using Moxzk.Desktop.Detection;
 using Moxzk.Desktop.Settings;
 using Moxzk.Desktop.Translation;
 using Moxzk.Desktop.Views;
+using Moxzk.Desktop.Processing.Gpu;
+using Avalonia.Threading;
 
 namespace Moxzk.Desktop;
 
@@ -13,6 +15,7 @@ public sealed partial class MainWindow
 {
     private AppPreferences _applicationPreferences = new();
     private SettingsWindow? _applicationSettingsWindow;
+    private bool _gpuChecking;
     internal SettingsWindow SettingsSurface => _applicationSettingsWindow!;
 
     private void InitializeSettingsSurface()
@@ -29,6 +32,13 @@ public sealed partial class MainWindow
         _applicationSettingsWindow.CancelRequested += () => CancelCloudSettingsClicked(null, new RoutedEventArgs());
         _applicationSettingsWindow.InstallRequested += async clean => await InstallLocalModelAsync(clean);
         _applicationSettingsWindow.TestRequested += async image => await TestSettingsAsync(image);
+        _applicationSettingsWindow.InstallGpuRequested += async () => await PrepareGpuAsync(true);
+        _applicationSettingsWindow.RecheckGpuRequested += async () => await PrepareGpuAsync(false);
+        _applicationSettingsWindow.GpuDriverRequested += async () => await _applicationSettingsWindow.Launcher.LaunchUriAsync(new Uri("https://www.nvidia.com/Download/index.aspx"));
+        void GpuChanged() => Dispatcher.UIThread.Post(() => { if (!_closed) _applicationSettingsWindow?.RefreshGpu(); });
+        GpuAcceleration.Changed += GpuChanged;
+        Closed += (_, _) => GpuAcceleration.Changed -= GpuChanged;
+        Opened += async (_, _) => { if (_applicationPreferences.GpuEnabled) await PrepareGpuAsync(false); };
         _applicationSettingsWindow.OpenStorageRequested += async () =>
         {
             Directory.CreateDirectory(_translationStore.DirectoryPath);
@@ -48,6 +58,36 @@ public sealed partial class MainWindow
         settings.Width = Math.Min(960, Math.Max(800, Width - 40));
         settings.Height = Math.Min(700, Math.Max(520, Height - 40));
         if (!settings.IsVisible) settings.Show(this); else settings.Activate();
+        if (!IsProcessing && !GpuAcceleration.Status.Ready) _ = PrepareGpuAsync(false);
+    }
+
+    private async Task PrepareGpuAsync(bool install)
+    {
+        if (IsProcessing || _settingsCancellation is not null) return;
+        if (!install)
+        {
+            if (_gpuChecking) return;
+            _gpuChecking = true; _applicationSettingsWindow?.SetGpuChecking(true);
+            try { await GpuAcceleration.RefreshAsync(); }
+            finally { _gpuChecking = false; if (!_closed) _applicationSettingsWindow?.SetGpuChecking(false); }
+            return;
+        }
+        using var cancellation = new CancellationTokenSource(); _settingsCancellation = cancellation;
+        SetSettingsBusy(true);
+        try
+        {
+            if (install)
+            {
+                GpuAcceleration.Stop();
+                await GpuAddon.InstallAsync(new Progress<string>(s => { if (!_closed) CloudSettingsStatus.Text = s; }), cancellation.Token);
+            }
+            await GpuAcceleration.RefreshAsync(cancellation.Token);
+            if (!_closed) CloudSettingsStatus.Text = GpuAcceleration.Status.Message;
+        }
+        catch (OperationCanceledException) { if (!_closed) CloudSettingsStatus.Text = "หยุดเตรียม GPU แล้ว · CPU ยังใช้ได้ / Cancelled; CPU remains available."; }
+        catch (Exception ex) when (ex is IOException or HttpRequestException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
+        { if (!_closed) CloudSettingsStatus.Text = "เตรียม GPU ไม่สำเร็จ · ใช้ CPU ต่อได้ / GPU setup failed; CPU remains available."; }
+        finally { _settingsCancellation = null; if (!_closed) { _applicationSettingsWindow?.RefreshGpu(); SetSettingsBusy(false); } }
     }
 
     private async Task InstallLocalModelAsync(bool clean)

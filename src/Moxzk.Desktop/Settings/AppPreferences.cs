@@ -15,6 +15,7 @@ public sealed record AppPreferences
     public int CropsPerRequest { get; init; } = 4;
     public bool RecoveryEnabled { get; init; } = true;
     public int RecoverySeconds { get; init; } = 30;
+    public bool GpuEnabled { get; init; }
     public string EffectiveReadingModel => ReadingModel.Length == 0 ? Google.Model : ReadingModel;
 
     public void Validate()

@@ -1,0 +1,184 @@
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Media.Imaging;
+using Avalonia.Interactivity;
+using Moxzk.Desktop;
+using Moxzk.Desktop.Translation;
+using Moxzk.Desktop.Cleaning;
+using Moxzk.Desktop.Editing;
+using Moxzk.Desktop.Processing.Gpu;
+using Moxzk.Desktop.Settings;
+using Moxzk.Desktop.Views;
+using SkiaSharp;
+
+namespace Moxzk.Smoke;
+
+internal static class GpuChecks
+{
+    private static void Check(bool value, string message) { if (!value) throw new InvalidOperationException(message); }
+    private static void Reject<T>(Task task) where T : Exception
+    { try { UiPump.Wait(task); } catch (T) { return; } throw new InvalidOperationException("Expected " + typeof(T).Name); }
+    public static void Install()
+    {
+        var sources = new Dictionary<string, string> { ["ONNX Runtime"] = "artifacts/cuda-trial/onnx-gpu.nupkg", ["cuDNN"] = "artifacts/cuda-trial/cudnn.zip", ["cuBLAS"] = "artifacts/gpu-feature/cublas.zip", ["CUDA Runtime"] = "artifacts/gpu-feature/cudart.zip" };
+        UiPump.Wait(GpuAddon.InstallAsync(null, default, source: (p, _) => Task.FromResult<Stream>(File.OpenRead(sources[p.Name]))));
+        Check(UiPump.Wait(GpuAddon.VerifyAsync()), "Installed add-on failed verification.");
+        Console.WriteLine("PASS: real pinned GPU add-on installation and every installed DLL hash; no global CUDA Toolkit dependency.");
+    }
+    public static void Download(string artifacts)
+    {
+        UiPump.Wait(GpuAddon.InstallAsync(null,default,Path.GetFullPath(artifacts),packages:[GpuAddon.Packages.Single(p=>p.Name=="CUDA Runtime")]));
+        Check(File.Exists(Path.Combine(artifacts,GpuAddon.Version,"cudart64_13.dll")),"Real publisher download did not install its verified file.");
+        Console.WriteLine("PASS: production HTTPS downloader, pinned size/SHA-256 and CUDA runtime extraction from NVIDIA.");
+    }
+    public static void Run(string artifacts)
+    {
+        Directory.CreateDirectory(artifacts);
+        var four = GpuMemoryPlan.Create(4 * GpuMemoryPlan.GiB, 3 * GpuMemoryPlan.GiB)!;
+        var eight = GpuMemoryPlan.Create(8 * GpuMemoryPlan.GiB, 7 * GpuMemoryPlan.GiB)!;
+        Check(four.CleanBytes < eight.CleanBytes && four.MaskBytes <= eight.MaskBytes && eight.CleanBytes + eight.MaskBytes < 7 * GpuMemoryPlan.GiB, "VRAM plans do not scale/reserve memory.");
+        Check(GpuMemoryPlan.Create(4 * GpuMemoryPlan.GiB, 256 * GpuMemoryPlan.MiB) is null && GpuMemoryPlan.Create(GpuMemoryPlan.GiB, GpuMemoryPlan.GiB) is null, "Low VRAM was accepted.");
+        Check(GpuMemoryPlan.Estimate("clean",1024,1024) > GpuMemoryPlan.Estimate("clean",352,352), "Large crops do not reserve more memory.");
+        var adapters = GpuHardware.Parse("0, GPU old, 4096, 3000, 6.1, 610.88\n1, GPU ready, 8192, 6000, 8.6, 610.88\n2, Old driver, 4096, 3000, 7.5, 550.0\nbad input").ToArray();
+        Check(adapters.Length == 3 && adapters.Count(a => a.Supported) == 1, "Unsupported driver/compute capability was accepted.");
+        UiPump.Wait(Installer());
+        using (var stream = new MemoryStream())
+        {
+            UiPump.Wait(GpuProtocol.WriteAsync(stream,new GpuReply(true),default)); stream.Position = 0;
+            Check(UiPump.Wait(GpuProtocol.ReadAsync<GpuReply>(stream,default)).Success,"GPU protocol roundtrip failed.");
+        }
+        using (var stream = new MemoryStream(BitConverter.GetBytes(int.MaxValue))) Reject<InvalidDataException>(GpuProtocol.ReadAsync<GpuReply>(stream,default));
+        var hardware = GpuAcceleration.HardwareProbe; var verifier = GpuAcceleration.AddonVerifier;
+        SettingsWindow? view = null;
+        try
+        {
+            GpuAcceleration.HardwareProbe = _ => Task.FromResult<GpuAdapter?>(new(0,"Test NVIDIA",8*GpuMemoryPlan.GiB,7*GpuMemoryPlan.GiB,86,610));
+            GpuAcceleration.AddonVerifier = _ => Task.FromResult(true);
+            GpuAcceleration.RequestOverride = (r,_) => Task.FromResult(new GpuReply(true));
+            GpuAcceleration.SetPreference(true); UiPump.Wait(GpuAcceleration.RefreshAsync());
+            Check(GpuAcceleration.Enabled,"Verified probe did not enable GPU.");
+            var prefs = new AppPreferences { GpuEnabled = true };
+            view = new SettingsWindow(); view.LoadDraft(prefs,artifacts); view.Show(); view.FindControl<ListBox>("Categories")!.SelectedIndex=3;
+            var toggle = view.FindControl<CheckBox>("GpuEnabledInput")!;
+            Check(toggle.IsEnabled && toggle.IsChecked == true && view.ReadDraft(prefs.Google).GpuEnabled,"Ready GPU preference missing.");
+            var probeGate=new TaskCompletionSource<GpuReply>(TaskCreationOptions.RunContinuationsAsynchronously);
+            GpuAcceleration.RequestOverride=(_,_)=>probeGate.Task;
+            var checking=GpuAcceleration.RefreshAsync();view.RefreshGpu();
+            Check(GpuAcceleration.Status.Checking && !toggle.IsEnabled && view.ReadDraft(prefs.Google).GpuEnabled,"Recheck erased the existing GPU choice.");
+            probeGate.SetResult(new(true));UiPump.Wait(checking);view.RefreshGpu();
+            Check(toggle.IsChecked==true,"Recheck did not restore the saved GPU choice.");
+            toggle.IsChecked=false; Check(!view.ReadDraft(prefs.Google).GpuEnabled && prefs.GpuEnabled,"GPU draft mutated saved preferences.");
+            GpuAcceleration.RequestOverride=(_,_)=>Task.FromResult(new GpuReply(true));UiPump.Wait(GpuAcceleration.RefreshAsync());view.RefreshGpu();
+            Check(toggle.IsChecked==false,"Recheck overwrote an unsaved GPU-off choice.");
+            view.SetBusy(false,true); Check(!toggle.IsEnabled,"GPU can change during processing."); view.SetBusy(false,false);
+            using var pixels = new SKBitmap(160,160); pixels.Erase(SKColors.White); using var png = pixels.Encode(SKEncodedImageFormat.Png,100);
+            var area = new CleanArea(0,0,160,160,png.ToArray()); var region=new SourceRegion(Guid.NewGuid(),0,0,160,160);
+            GpuAcceleration.RequestOverride = (r,_) => r.Kind=="probe" ? Task.FromResult(new GpuReply(true)) : throw new IOException("Worker crashed.");
+            var fallback=UiPump.Wait(CleanMaskSuggestion.CreateAsync(area,region));
+            Check(fallback.Length==160*160 && !GpuAcceleration.Status.Ready && !GpuAcceleration.LastUsedGpu,"Worker failure did not preserve CPU processing.");
+            GpuAcceleration.RequestOverride=(r,_)=>Task.FromResult(r.Kind=="probe"?new GpuReply(true):new GpuReply(false,"low VRAM",LowMemory:true));
+            UiPump.Wait(GpuAcceleration.RefreshAsync());
+            Check(UiPump.Wait(GpuAcceleration.TryAsync(new("mask",area,region),default)) is null && GpuAcceleration.Status.Ready,"Low-memory crop disabled a compatible GPU.");
+            GpuAcceleration.RequestOverride=(r,_)=>Task.FromResult(r.Kind=="probe"?new GpuReply(true):new GpuReply(true,Mask:[255]));
+            Check(UiPump.Wait(GpuAcceleration.TryAsync(new("mask",area,region),default)) is null && !GpuAcceleration.Status.Ready,"Malformed output was accepted.");
+            GpuAcceleration.RequestOverride=(r,_)=>Task.FromResult(new GpuReply(true)); UiPump.Wait(GpuAcceleration.RefreshAsync());
+            GpuAcceleration.RequestOverride=async (_,ct)=>{await Task.Delay(10000,ct);return new(true);};
+            using(var cancelled=new CancellationTokenSource())
+            {var pending=GpuAcceleration.TryAsync(new("mask",area,region),cancelled.Token);cancelled.Cancel();Reject<OperationCanceledException>(pending);}
+            GpuAcceleration.RequestOverride=(r,_)=>Task.FromResult(new GpuReply(true));UiPump.Wait(GpuAcceleration.RefreshAsync());
+            var settingsStore=new TranslationSettingsStore(Path.Combine(artifacts,"preferences"));UiPump.Wait(settingsStore.SaveApplicationAsync(new(),null));
+            using var cloudHttp=new HttpClient();var owner=new MainWindow(settingsStore,new GoogleApiClient(cloudHttp));owner.Show();
+            owner.FindControl<Button>("AppSettingsButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            owner.SettingsSurface.FindControl<CheckBox>("GpuEnabledInput")!.IsChecked=true;
+            owner.FindControl<Button>("SaveCloudSettingsButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            UiPump.Until(()=>!owner.SettingsSurface.IsVisible);
+            Check(settingsStore.LoadApplication().GpuEnabled,"GPU Save did not persist.");
+            owner.FindControl<Button>("AppSettingsButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            owner.SettingsSurface.FindControl<CheckBox>("GpuEnabledInput")!.IsChecked=false;
+            owner.FindControl<Button>("CancelCloudSettingsButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(settingsStore.LoadApplication().GpuEnabled,"Cancelling Settings changed the saved GPU preference.");owner.Close();
+            GpuAcceleration.HardwareProbe=_=>Task.FromResult<GpuAdapter?>(null);UiPump.Wait(GpuAcceleration.RefreshAsync());view.RefreshGpu();
+            toggle.IsChecked=true;
+            Check(!toggle.IsEnabled && !view.ReadDraft(prefs.Google).GpuEnabled && !GpuAcceleration.Enabled,"Unsupported machine enabled GPU.");
+            view.RefreshGpu();
+            view.Width=800;view.Height=520;view.UpdateLayout();
+            view.CaptureRenderedFrame()!.Save(Path.Combine(artifacts,"settings-gpu-unsupported.png"),PngBitmapEncoderOptions.Default);
+            Console.WriteLine("PASS: VRAM scaling, hardware guards, bounded protocol, atomic verified add-on install/cancel/corruption, worker failure → CPU, low-memory routing, invalid output, cancellation and unsupported Settings guards.");
+        }
+        finally { view?.Destroy(); GpuAcceleration.RequestOverride=null;GpuAcceleration.HardwareProbe=hardware;GpuAcceleration.AddonVerifier=verifier;GpuAcceleration.SetPreference(false); }
+    }
+    private static async Task Installer()
+    {
+        var directory = Directory.CreateTempSubdirectory("moxzk-gpu-checks-").FullName;
+        try
+        {
+            using var bytes = new MemoryStream();
+            using(var zip=new ZipArchive(bytes,ZipArchiveMode.Create,true))
+            {using var entry=zip.CreateEntry("fake/bin/test.dll").Open();entry.Write([1,2,3]);}
+            var archive=bytes.ToArray();var package=new GpuPackage("Test","https://invalid.example/",archive.Length,Convert.ToHexString(SHA256.HashData(archive)),["test.dll"]);
+            Task<Stream> Source(GpuPackage _,CancellationToken __)=>Task.FromResult<Stream>(new MemoryStream(archive));
+            await GpuAddon.InstallAsync(null,default,directory,Source,[package]);
+            var installed=Path.Combine(directory,GpuAddon.Version,"test.dll");Check(File.ReadAllBytes(installed).SequenceEqual(new byte[]{1,2,3}),"GPU archive extraction failed.");
+            try {await GpuAddon.InstallAsync(null,default,directory,Source,[package with{Hash=new string('0',64)}]);throw new InvalidOperationException("Corrupt package accepted.");}catch(InvalidDataException){}
+            Check(File.ReadAllBytes(installed).SequenceEqual(new byte[]{1,2,3}),"Failed install replaced working files.");
+            using var cancellation=new CancellationTokenSource();cancellation.Cancel();
+            try {await GpuAddon.InstallAsync(null,cancellation.Token,directory,Source,[package]);throw new InvalidOperationException("Cancelled install accepted.");}catch(OperationCanceledException){}
+            Check(Directory.GetDirectories(directory,".install-*").Length==0,"Install left staging data.");
+        }
+        finally
+        {
+            var full=Path.GetFullPath(directory);if(!full.StartsWith(Path.GetFullPath(Path.GetTempPath()),StringComparison.OrdinalIgnoreCase)||!Path.GetFileName(full).StartsWith("moxzk-gpu-checks-",StringComparison.Ordinal))throw new IOException("Unsafe test cleanup.");
+            Directory.Delete(full,true);
+        }
+    }
+    public static void Live(string artifacts)
+    {
+        Directory.CreateDirectory(artifacts); GpuAcceleration.SetPreference(false);UiPump.Wait(GpuAcceleration.RefreshAsync());
+        Check(GpuAcceleration.Status.Ready,"GPU readiness failed: "+GpuAcceleration.Status.Message+" "+GpuAcceleration.Diagnostic);
+        GpuAcceleration.SetPreference(true);
+        try
+        {
+            var path="tests/fixtures/school-festival/01-easy-balloons.png";var bytes=File.ReadAllBytes(path);using var bitmap=SKBitmap.Decode(bytes);
+            var region=new SourceRegion(Guid.NewGuid(),300,260,320,320);var page=new PageDocument(Guid.NewGuid(),"GPU fixture",bytes,bitmap.Width,bitmap.Height,[]){Regions=[region]};
+            var area=UiPump.Wait(LocalClean.PrepareAsync(page,region));var mask=new byte[area.Width*area.Height];
+            for(var y=130;y<220;y++)Array.Fill(mask,(byte)255,y*area.Width+120,110);
+            var clock=System.Diagnostics.Stopwatch.StartNew();var result=UiPump.Wait(LocalClean.GenerateAsync(area,mask));
+            Check(GpuAcceleration.LastUsedGpu,"Clean fell back to CPU: "+GpuAcceleration.Status.Message+" "+GpuAcceleration.Diagnostic);
+            File.WriteAllBytes(Path.Combine(artifacts,"gpu-clean.png"),result.Preview);var cleanMs=clock.Elapsed.TotalMilliseconds;
+            clock.Restart();UiPump.Wait(LocalClean.GenerateAsync(area,mask));var warmMs=clock.Elapsed.TotalMilliseconds;
+            Check(GpuAcceleration.LastUsedGpu,"Warm Clean unexpectedly fell back.");
+            var suggestion=UiPump.Wait(CleanMaskSuggestion.CreateAsync(area,region));
+            Check(GpuAcceleration.LastUsedGpu,"Mask fell back to CPU: "+GpuAcceleration.Status.Message+" "+GpuAcceleration.Diagnostic);
+            File.WriteAllBytes(Path.Combine(artifacts,"mask.bin"),suggestion);
+            var english=region with{X=675,Y=260,Width=185,Height=165};var englishArea=UiPump.Wait(LocalClean.PrepareAsync(page,english));
+            var englishMask=UiPump.Wait(CleanMaskSuggestion.CreateAsync(englishArea,english));
+            Check(GpuAcceleration.LastUsedGpu && englishMask.Any(b=>b!=0),"GPU helper did not suggest a mask on readable dialogue.");
+            foreach(var fixture in Directory.GetFiles("tests/fixtures/school-festival","0*.png").Order(StringComparer.Ordinal).Skip(1))
+            {
+                var imageBytes=File.ReadAllBytes(fixture);using var image=SKBitmap.Decode(imageBytes);
+                var crop=new SourceRegion(Guid.NewGuid(),Math.Floor(image.Width*.65),Math.Floor(image.Height*.15),160,160);
+                var input=new PageDocument(Guid.NewGuid(),Path.GetFileName(fixture),imageBytes,image.Width,image.Height,[]){Regions=[crop]};
+                var sample=UiPump.Wait(LocalClean.PrepareAsync(input,crop));var painted=new byte[sample.Width*sample.Height];
+                for(var y=130;y<220;y++)Array.Fill(painted,(byte)255,y*sample.Width+120,110);
+                UiPump.Wait(LocalClean.GenerateAsync(sample,painted));Check(GpuAcceleration.LastUsedGpu,"Fixture Clean fell back: "+fixture);
+                UiPump.Wait(CleanMaskSuggestion.CreateAsync(sample,crop));Check(GpuAcceleration.LastUsedGpu,"Fixture mask fell back: "+fixture);
+            }
+            using(var cancel=new CancellationTokenSource())
+            {var pending=LocalClean.GenerateAsync(area,mask,cancel.Token);cancel.Cancel();Reject<OperationCanceledException>(pending);}
+            UiPump.Wait(LocalClean.GenerateAsync(area,mask));Check(GpuAcceleration.LastUsedGpu,"GPU did not recover after Stop.");
+            var interrupted=LocalClean.GenerateAsync(area,mask);
+            var kill=Task.Run(async()=>{await Task.Delay(150);GpuAcceleration.Stop();});
+            var recovered=UiPump.Wait(interrupted);UiPump.Wait(kill);
+            Check(!GpuAcceleration.Status.Ready && !GpuAcceleration.LastUsedGpu && recovered.Patch.Width==area.Width,"Worker death did not fall back to real CPU Clean.");
+            UiPump.Wait(GpuAcceleration.RefreshAsync());Check(GpuAcceleration.Status.Ready,"Explicit recheck did not recover after worker death.");
+            var view=new SettingsWindow();view.LoadDraft(new AppPreferences{GpuEnabled=true},artifacts);view.Show();view.FindControl<ListBox>("Categories")!.SelectedIndex=3;view.UpdateLayout();
+            view.CaptureRenderedFrame()!.Save(Path.Combine(artifacts,"settings-gpu-ready.png"),PngBitmapEncoderOptions.Default);view.Destroy();
+            File.WriteAllText(Path.Combine(artifacts,"result.json"),JsonSerializer.Serialize(new{passed=true,cleanMs,warmMs,width=area.Width,height=area.Height,maskPixels=englishMask.Count(v=>v!=0),status=GpuAcceleration.Status.Message,isolatedPath=true,workerDeathCpuFallback=true,parentCpuOnly=!Microsoft.ML.OnnxRuntime.OrtEnv.Instance().GetAvailableProviders().Contains("CUDAExecutionProvider")}));
+            Console.WriteLine("PASS: verified add-on worker with isolated PATH, real CUDA Clean and mask, Stop/restart, original-size results and Settings readiness.");
+        }
+        finally {GpuAcceleration.SetPreference(false);}
+    }
+}

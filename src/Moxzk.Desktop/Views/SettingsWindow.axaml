@@ -61,6 +61,16 @@
               <Button Name="InstallClean" Content="เตรียม LaMa / Install" />
             </StackPanel>
             <TextBlock Text="OCR English/Latin มากับแอป · ไม่ต้องดาวน์โหลดเพิ่ม" Classes="meta" TextWrapping="Wrap" />
+            <TextBlock Text="เร่ง Clean ด้วย GPU / GPU acceleration" FontSize="19" Margin="0,8,0,0" />
+            <CheckBox Name="GpuEnabledInput" Content="ใช้ NVIDIA GPU สำหรับ Clean และ mask / Enable GPU" IsEnabled="False" AutomationProperties.Name="ใช้ NVIDIA GPU สำหรับ Clean และ mask / Enable GPU for Clean and mask" />
+            <TextBlock Name="GpuStatusText" Text="กำลังตรวจความพร้อม / Checking availability…" TextWrapping="Wrap" />
+            <WrapPanel>
+              <Button Name="InstallGpu" Content="ดาวน์โหลดชุด GPU / Install GPU support" Margin="0,0,8,8" />
+              <Button Name="RecheckGpu" Content="ตรวจอีกครั้ง / Recheck" Margin="0,0,8,8" />
+              <Button Name="GpuDriver" Content="ไดรเวอร์ NVIDIA / NVIDIA driver" Margin="0,0,0,8" />
+            </WrapPanel>
+            <TextBlock Name="GpuDownloadText" Classes="meta" TextWrapping="Wrap" />
+            <TextBlock Text="จัดสรร VRAM อัตโนมัติ · ภาพคงความละเอียดเดิม · หากใช้ GPU ไม่ได้จะใช้ CPU แทน / Automatic VRAM budget; CPU fallback." Classes="meta" TextWrapping="Wrap" />
             <CheckBox Name="RecoveryEnabledInput" Content="เก็บสำเนากู้คืนอัตโนมัติ / Recovery checkpoints" />
             <TextBlock Text="ช่วงเวลากู้คืน (วินาที) / Recovery interval" />
             <NumericUpDown Name="RecoverySecondsInput" Minimum="15" Maximum="300" Increment="15" AutomationProperties.Name="ช่วงเวลากู้คืนวินาที / Recovery interval" />

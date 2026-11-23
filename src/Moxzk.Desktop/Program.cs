@@ -5,9 +5,22 @@ namespace Moxzk.Desktop;
 internal static class Program
 {
     [STAThread]
-    public static void Main(string[] args) =>
-        AppBuilder.Configure<App>()
-            .UsePlatformDetect()
-            .LogToTrace()
-            .StartWithClassicDesktopLifetime(args);
+    public static void Main(string[] args)
+    {
+        if (args is ["--gpu-worker", var runtime])
+        { Environment.ExitCode = Processing.Gpu.GpuWorker.RunAsync(runtime).GetAwaiter().GetResult(); return; }
+        try
+        {
+            AppBuilder.Configure<App>()
+                .UsePlatformDetect()
+                .LogToTrace()
+                .StartWithClassicDesktopLifetime(args);
+        }
+        finally
+        {
+            Processing.Gpu.GpuAcceleration.Stop();
+            Cleaning.LocalClean.ReleaseResources();
+            Cleaning.CleanMaskSuggestion.ReleaseResources();
+        }
+    }
 }

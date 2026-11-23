@@ -1,5 +1,9 @@
 # Third-party notices
 
+## Optional GPU runtime
+
+The base application remains CPU-only. The optional per-user support pack downloads unchanged Microsoft ONNX Runtime GPU Windows 1.29.0 (MIT) and NVIDIA CUDA runtime 13.0.96, cuBLAS 13.1.0.3 and cuDNN 9.16.0.29 binaries from publisher redistribution endpoints. NVIDIA components retain their respective publisher license terms; their archive license notices are copied beside the downloaded DLLs. Exact archive sizes and SHA-256 values are pinned in `Processing/Gpu/GpuAddon.cs`. CUDA Toolkit and NVIDIA drivers are not redistributed in the application installer. See [NVIDIA CUDA redistribution](https://developer.download.nvidia.com/compute/cuda/redist/) and [cuDNN redistribution](https://developer.download.nvidia.com/compute/cudnn/redist/).
+
 Editor toolbar geometries are adapted from [Lucide](https://github.com/lucide-icons/lucide/tree/1980e3d59b0fa1a2aeb566d5902b25ee98204001/icons), revision `1980e3d59b0fa1a2aeb566d5902b25ee98204001`. Only the used paths are embedded; there is no icon package dependency. Copyright and ISC/Feather MIT terms are retained in `src/Moxzk.Desktop/Assets/Lucide.LICENSE.txt` and embedded with the application assets.
 
 The spacing and warning geometries are project-authored. SVG subpaths are kept independent when combined into StreamGeometry; they use a shared 24-unit viewport.

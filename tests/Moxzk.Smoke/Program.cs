@@ -15,6 +15,11 @@ using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Imaging;
 using Moxzk.Smoke;
 
+if (args is ["--gpu-worker", var gpuRuntime])
+{
+    Environment.ExitCode = Moxzk.Desktop.Processing.Gpu.GpuWorker.RunAsync(gpuRuntime).GetAwaiter().GetResult();
+    return;
+}
 if (args is ["--recovery-lease", var recoveryRoot, var recoveryId, var recoveryFile, var recoveryMarker])
 {
     RecoveryChecks.HoldLeaseAsync(recoveryRoot, recoveryId, recoveryFile, recoveryMarker).GetAwaiter().GetResult();
@@ -26,6 +31,24 @@ AppBuilder.Configure<App>()
     .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
     .SetupWithoutStarting();
 SynchronizationContext.SetSynchronizationContext(new AvaloniaSynchronizationContext());
+
+if (args is ["--gpu-install"]) { GpuChecks.Install(); return; }
+if (args is ["--gpu-download-check", var gpuDownloadArtifacts]) { GpuChecks.Download(Path.GetFullPath(gpuDownloadArtifacts)); return; }
+if (args is ["--gpu-checks", var gpuArtifacts]) { GpuChecks.Run(Path.GetFullPath(gpuArtifacts)); return; }
+if (args is ["--gpu-live", var gpuLiveArtifacts]) { GpuChecks.Live(Path.GetFullPath(gpuLiveArtifacts)); return; }
+if (args is ["--gpu-published", var gpuPublishedExe, var gpuPublishedArtifacts])
+{
+    Moxzk.Desktop.Processing.Gpu.GpuAcceleration.HostOverride = Path.GetFullPath(gpuPublishedExe);
+    try { GpuChecks.Live(Path.GetFullPath(gpuPublishedArtifacts)); }
+    finally { Moxzk.Desktop.Processing.Gpu.GpuAcceleration.HostOverride = null; }
+    return;
+}
+
+if (args is ["--clean-performance", var cleanPerformanceArtifacts])
+{
+    CleanPerformanceChecks.Run(Path.GetFullPath(cleanPerformanceArtifacts));
+    return;
+}
 
 if (args is ["--automation", var automationArtifacts])
 {
@@ -221,6 +244,7 @@ AutomationChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(a
 DetectionChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 CleanChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 CleanMaskChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
+GpuChecks.Run(args.Length == 1 ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[0]))!, "gpu") : Path.Combine(Path.GetTempPath(), "moxzk-gpu-render-" + Guid.NewGuid().ToString("N")));
 CleanBatchChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 PageManagementChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 SearchChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);

@@ -1,5 +1,7 @@
 # แผนและสถานะ Moxzk Avalonia
 
+**Clean performance — 23 พฤศจิกายน 2026:** เจ้าของให้เริ่มแก้ความเร็วแล้ว ใช้โมเดลซ้ำภายในแอปโดยแยก cancellation ต่อคำขอ ผลวัดตัวอย่างเดิมซ้ำบนภาพ School Festival ทั้ง 4 หน้าเร็วขึ้นประมาณ 5.8–6.1 เท่า (เฉพาะกรอบที่วัดหลังโหลดโมเดลแล้ว) ครั้งแรกยังมีค่าโหลดโมเดล ดู [หลักฐานและข้อจำกัด](verification/clean-performance.md) ข้อความ “พักไว้” ในบันทึกวันที่เก่าด้านล่างเป็นประวัติ
+
 **ปรับปรุง 21 พฤศจิกายน 2026:** เพิ่ม workflow 5 ขั้นที่เลือก Skip / Review / Automatic แยกกัน, ทั้งเรื่องทีละขั้นหรือจบทีละหน้า, Settings จริง, Google อ่านต้นฉบับจากภาพและแนบภาพช่วยแปลแยกตัวเลือก, Clean/Fit อัตโนมัติ และ recipe/draft resume แล้ว ดู [แผนที่อนุมัติ](CONFIGURABLE_WORKFLOW_PLAN.md) และ [วิธีใช้/หลักฐาน/ข้อจำกัดล่าสุด](verification/configurable-workflow.md) รายการเก่าด้านล่างเป็นประวัติก่อนความสามารถชุดนี้ ไม่ใช่ข้อจำกัด runtime ปัจจุบัน
 
 ปรับสถานะ 15 พฤศจิกายน 2026 — ข้อ 6 ส่วน packaging: เพิ่ม Windows x64 ZIP/installer แบบ self-contained, identity แยก **Moxzk Avalonia 2.5.0-preview.1**, เลข build จาก Git และ CI สำหรับตรวจ/เก็บ artifacts แล้ว ตรวจในเครื่องผ่านทั้ง full smoke, ติดตั้ง, เปิด–ปิดแอปจริง, OCR/ไทย/บันทึก/ส่งออกจาก payload ที่ติดตั้ง และถอนการติดตั้งโดยเก็บข้อมูลผู้ใช้ ดู [หลักฐานแพ็กเกจ](verification/windows-package.md) งานพัฒนาตามลำดับ 1–6 ครบแล้ว; live Google/คุณภาพหน้าจริง/IME และ remote CI ยังไม่ถือว่าผ่าน และ Clean performance ยังคงพักไว้

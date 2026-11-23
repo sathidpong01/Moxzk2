@@ -1,13 +1,25 @@
+using System.Security.Cryptography;
 using Microsoft.ML.OnnxRuntime;
 using Moxzk.Desktop.Editing;
 using RapidOcrNet;
 using SkiaSharp;
+using Moxzk.Desktop.Processing.Gpu;
 
 namespace Moxzk.Desktop.Cleaning;
 
 public static class CleanMaskSuggestion
 {
-    public static Task<byte[]> CreateAsync(CleanArea area, SourceRegion region, CancellationToken token = default) => Task.Run(() =>
+    private static readonly SerializedModel<TextDetector> Model = new();
+    internal static void ReleaseResources() => Model.Dispose();
+
+    public static async Task<byte[]> CreateAsync(CleanArea area, SourceRegion region, CancellationToken token = default)
+    {
+        token.ThrowIfCancellationRequested();
+        if (!GpuWorker.IsWorker && GpuAcceleration.Enabled && double.IsFinite(region.X + region.Y + region.Width + region.Height) &&
+            await GpuAcceleration.TryAsync(new("mask", area, region), token).ConfigureAwait(false) is { Mask: { } result }) return result;
+        return await CreateLocalAsync(area, region, token).ConfigureAwait(false);
+    }
+    private static Task<byte[]> CreateLocalAsync(CleanArea area, SourceRegion region, CancellationToken token) => Task.Run(() =>
     {
         token.ThrowIfCancellationRequested();
         if (area.Width is < 1 or > 1024 || area.Height is < 1 or > 1024 || area.X < 0 || area.Y < 0 || area.Image.Length is < 1 or > 8 * 1024 * 1024 ||
@@ -22,11 +34,17 @@ public static class CleanMaskSuggestion
             if (codec is null || codec.Info.Width != area.Width || codec.Info.Height != area.Height)
                 throw new CleanException("อ่านภาพหรือขนาดพื้นที่เตรียม mask ไม่ได้");
             using var image = SKBitmap.Decode(codec) ?? throw new CleanException("อ่านพื้นที่เตรียม mask ไม่ได้");
-            using var detector = new TextDetector();
-            detector.InitModel(Path.Combine(AppContext.BaseDirectory, "models", "v5", RapidOcr.DefaultDetModelPath), numThread: 4);
-            token.ThrowIfCancellationRequested();
+            var modelPath = Path.Combine(AppContext.BaseDirectory, "models", "v5", RapidOcr.DefaultDetModelPath);
+            // Check the installed bytes on every request, including missing/replaced models.
+            string identity;
+            using (var file = File.OpenRead(modelPath)) identity = Convert.ToHexString(SHA256.HashData(file));
             var options = RapidOcrOptions.Default;
-            var boxes = detector.GetTextBoxes(image, ScaleParam.GetScaleParam(image, 1024), options.BoxScoreThresh, options.BoxThresh, options.UnClipRatio, token)
+            var boxes = Model.Run(identity, () =>
+            {
+                var detector = new TextDetector();
+                try { using var settings = RapidOcr.GetDefaultSessionOptions(4); GpuWorker.Configure(settings, "mask"); detector.InitModel(modelPath, settings); return detector; }
+                catch { detector.Dispose(); throw; }
+            }, detector => detector.GetTextBoxes(image, ScaleParam.GetScaleParam(image, 1024), options.BoxScoreThresh, options.BoxThresh, options.UnClipRatio, token), token)
                 ?? throw new CleanException("เตรียม mask ไม่สำเร็จ · ลองอีกครั้งหรือระบายเองได้ งานเดิมยังอยู่");
             token.ThrowIfCancellationRequested();
             using var polygons = new SKBitmap(area.Width, area.Height);
