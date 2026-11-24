@@ -7,6 +7,8 @@ using Moxzk.Desktop.Settings;
 namespace Moxzk.Desktop.Processing;
 
 public enum WorkflowJobState { Waiting, Running, Review, Applied, Skipped, Failed }
+public sealed record WorkflowNote(Guid Id, Guid PageId, Guid? RegionId, WorkflowStep Step, string Message,
+    bool Reviewed = false, string Candidate = "", OcrTarget? Target = null);
 public sealed class WorkflowJob
 {
     public Guid PageId { get; init; }
@@ -55,6 +57,12 @@ public sealed class WorkflowRun
     public AppPreferences Settings { get; init; } = new();
     public WorkflowRecipe Recipe { get; init; } = new();
     public List<WorkflowJob> Jobs { get; init; } = [];
+    public List<WorkflowNote> Notes { get; init; } = [];
+    public void Note(Guid pageId, Guid? regionId, WorkflowStep step, string message, string candidate = "", OcrTarget? target = null)
+    {
+        if (!Notes.Any(n => n.PageId == pageId && n.RegionId == regionId && n.Step == step && n.Message == message))
+            Notes.Add(new(Guid.NewGuid(), pageId, regionId, step, message, Candidate: candidate, Target: target));
+    }
     public HashSet<Guid> UpdatedTexts { get; init; } = [];
     public HashSet<Guid> InvalidPages { get; init; } = [];
     public bool Stopped { get; set; }

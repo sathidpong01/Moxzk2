@@ -60,8 +60,13 @@
               <Button Name="InstallDetector" Content="เตรียม Detect / Install" />
               <Button Name="InstallClean" Content="เตรียม LaMa / Install" />
             </StackPanel>
-            <TextBlock Text="ตัวอ่านในเครื่อง: English/Latin มากับแอป · ยังไม่มีชุดภาษาอื่นให้ติดตั้งจากหน้านี้ / Bundled local OCR: English/Latin." Classes="meta" TextWrapping="Wrap" />
-            <TextBlock Text="อ่านญี่ปุ่น/จีนและภาษาอื่น: เลือก Google ในการทำงาน · ส่งภาพกรอบข้อความไปอ่าน / Choose Google image reading in Workflow." Classes="meta" TextWrapping="Wrap" />
+            <TextBlock Text="อ่านหลายภาษาอัตโนมัติ / Automatic multilingual reading" FontSize="19" Margin="0,8,0,0" />
+            <TextBlock Name="AutoOcrStatus" TextWrapping="Wrap" />
+            <Button Name="InstallAutoOcr" Content="เตรียมตัวอ่านทุกชุด / Install auto OCR" HorizontalAlignment="Left" />
+            <TextBlock Name="AutoOcrDownloadText" Classes="meta" TextWrapping="Wrap" />
+            <TextBlock Text="ตรวจชนิดอักษรและเลือกโมเดลเองในแต่ละกรอบ · ไม่ต้องเลือกภาษาต้นฉบับ · อ่านในเครื่อง ไม่ส่งภาพ / Detects scripts and selects local models automatically." Classes="meta" TextWrapping="Wrap" />
+            <TextBlock Text="อังกฤษ/ยุโรป จีน ญี่ปุ่น เกาหลี ไทย รัสเซีย กรีก อาหรับ ฮินดี ทมิฬ และเตลูกู / Latin, CJK, Thai, Cyrillic, Greek, Arabic and Indic scripts." Classes="meta" TextWrapping="Wrap" />
+            <TextBlock Text="ดาวน์โหลดเฉพาะโมเดลที่ต้องใช้เมื่อเริ่มอ่านครั้งแรก หรือเตรียมทั้งหมดด้วยปุ่มด้านบน · Google อ่านภาพยังเลือกใช้ได้ / Download once; Google image reading remains available." Classes="meta" TextWrapping="Wrap" />
             <TextBlock Text="เร่ง Clean ด้วย GPU / GPU acceleration" FontSize="19" Margin="0,8,0,0" />
             <CheckBox Name="GpuEnabledInput" Content="ใช้ NVIDIA GPU สำหรับ Clean และ mask / Enable GPU" IsEnabled="False" AutomationProperties.Name="ใช้ NVIDIA GPU สำหรับ Clean และ mask / Enable GPU for Clean and mask" />
             <TextBlock Name="GpuStatusText" Text="กำลังตรวจความพร้อม / Checking availability…" TextWrapping="Wrap" />

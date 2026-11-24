@@ -44,7 +44,7 @@ internal static class GuidedWorkspaceChecks
     {
         Directory.CreateDirectory(directory);
         var store = new TranslationSettingsStore(Path.Combine(directory, "isolated-settings"));
-        var recipe = new WorkflowRecipe { Read = StepPolicy.Review, Reader = ReadingEngine.Google };
+        var recipe = new WorkflowRecipe { Detect = StepPolicy.Review, Read = StepPolicy.Review, Reader = ReadingEngine.Google };
         UiPump.Wait(store.SaveApplicationAsync(new AppPreferences { Google = new("gemini-3.8-flash", "th", "low"), Workflow = recipe }, "isolated-guided-ux"));
         using var handler = new Handler(); using var http = new HttpClient(handler);
         var window = new MainWindow(store, new GoogleApiClient(http), Path.Combine(directory, "recovery")) { Width = 1440, Height = 900 };

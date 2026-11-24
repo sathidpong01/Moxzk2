@@ -1,6 +1,6 @@
 # Reviewed OCR across existing regions
 
-Implemented after translation queues and lettering correction: select pages, read their existing regions with blank source locally, review/edit suggestions, then explicitly accept one/all compatible results. Existing accepted source and lettering remain untouched. This extends the existing English/Latin runtime, not language coverage, detection or automatic Clean/translation. See [verification](verification/batch-ocr.md).
+The explicit OCR review queue selects pages, reads existing regions with blank source locally, and lets the owner edit/accept one or all compatible results. Existing accepted source and lettering remain untouched. As of 24 November 2026 its local processor is **Local Auto**, which chooses the script/recognizer per crop. This explicit queue retains its review behavior; the configurable **Automatic** pipeline instead finishes its selected stages and collects review notes at the end. See [current automatic reading](verification/auto-multilingual-and-final-review.md) and [original queue verification](verification/batch-ocr.md).
 
 The owner has reported testing the delivered workflow successfully in the actual app, including export and Undo/Redo. This checkpoint is ready for commit; it does not select the next feature automatically.
 

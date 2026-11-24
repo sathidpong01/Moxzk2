@@ -89,7 +89,10 @@ public sealed class WorkflowCache
         if (new FileInfo(path).Length > 16 * 1024 * 1024) throw new InvalidDataException("ข้อมูล run ใหญ่เกินกำหนด");
         var run = JsonSerializer.Deserialize<WorkflowRun>(File.ReadAllBytes(path), Json) ?? throw new InvalidDataException("อ่าน run ไม่ได้");
         if (run.Version != 1 || run.Id == Guid.Empty || run.Pages.Length is < 1 or > 1000 || run.Pages.Distinct().Count() != run.Pages.Length ||
-            run.Jobs.Count > 5000 || run.Jobs.Any(j => !run.Pages.Contains(j.PageId) || !Enum.IsDefined(j.Step) || !Enum.IsDefined(j.State)))
+            run.Jobs.Count > 5000 || run.Jobs.Any(j => !run.Pages.Contains(j.PageId) || !Enum.IsDefined(j.Step) || !Enum.IsDefined(j.State)) ||
+            run.Notes.Count > 100000 || run.Notes.Any(n => n.Id == Guid.Empty || !run.Pages.Contains(n.PageId) || n.RegionId == Guid.Empty ||
+                !Enum.IsDefined(n.Step) || n.Message.Length > 20000 || n.Candidate.Length > 20000 ||
+                n.Target is { } target && (target.PageId != n.PageId || target.RegionId != n.RegionId)))
             throw new InvalidDataException("โครงสร้าง run ไม่ถูกต้อง");
         run.Settings.Validate(); run.Recipe.Validate(requireWork: true);
         var expected = WorkflowRun.Create(Guid.Empty, run.Pages, run.Settings, run.Recipe).Jobs;

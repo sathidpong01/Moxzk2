@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Moxzk.Smoke" />
+    <EmbeddedResource Include="Ocr/ModelCatalog.json" />
     <PackageReference Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="$(AvaloniaVersion)" />
     <PackageReference Include="RapidOcrNet" Version="4.2.0" GeneratePathProperty="true" ExcludeAssets="build" />

@@ -21,6 +21,7 @@ internal static class OcrChecks
 
     public static void Run(string? artifacts)
     {
+        if (!AutoOcrModels.ClassifierInstalled) { Console.WriteLine("SKIP: local auto OCR needs its optional script models; run --auto-ocr-install first."); return; }
         var directory = Path.Combine(Path.GetTempPath(), "moxzk-ocr-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         try

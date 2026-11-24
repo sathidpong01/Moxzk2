@@ -41,7 +41,7 @@ internal static class ReadingRegressionChecks
         Recovery(Path.Combine(directory, "recovery-checks"));
         Directory.CreateDirectory(directory);
         var store = new TranslationSettingsStore(Path.Combine(directory, "isolated-settings"));
-        var recipe = new WorkflowRecipe { Detect = StepPolicy.Skip, Reader = ReadingEngine.Local, Clean = StepPolicy.Skip, Fit = StepPolicy.Skip };
+        var recipe = new WorkflowRecipe { Detect = StepPolicy.Skip, Reader = ReadingEngine.Local, Read = StepPolicy.Review, Clean = StepPolicy.Skip, Fit = StepPolicy.Skip };
         Wait(store.SaveApplicationAsync(new AppPreferences { Google = new("gemini-3.8-flash", "th", "low"), Workflow = recipe }, "isolated-reading-regression"));
         using var handler = new NoCloud(); using var http = new HttpClient(handler);
         var window = new MainWindow(store, new GoogleApiClient(http), Path.Combine(directory, "recovery")) { Width = 1440, Height = 900 };
@@ -63,7 +63,7 @@ internal static class ReadingRegressionChecks
             Console.WriteLine($"Actual medium page: {regions.Length} detector regions; Read={job.State}; cached readings={draft?.Readings.Length ?? 0}; {job.Error}");
             Check(job.State == WorkflowJobState.Review, "One unreadable crop failed the entire page instead of opening review.");
             Check(draft is { Complete: true } && draft.Readings.Length == regions.Length, "Unreadable crop prevented later regions from being read.");
-            Check(draft!.Readings.Any(r => r.Status == "empty") && draft.Readings.Any(r => r.Status == "readable"), "Fixture did not cover mixed readable/empty recognition.");
+            Check(draft!.Readings.Any(r => r.Status != "readable") && draft.Readings.Any(r => r.Status == "readable"), "Fixture did not cover mixed confident/uncertain recognition.");
             Check(window.AutomationRun.Jobs.Single(j => j.Step == WorkflowStep.Translate).State == WorkflowJobState.Waiting && handler.Calls == 0, "Reading problems skipped or started the next stage.");
             Check(window.Document.SelectedPage!.Regions.All(r => r.Source.Length == 0), "Unreviewed local recognition became accepted source.");
             using var frame = window.CaptureRenderedFrame()!; frame.Save(Path.Combine(directory, "local-reading-review.png"), PngBitmapEncoderOptions.Default);
@@ -89,7 +89,7 @@ internal static class ReadingRegressionChecks
     public static void Recovery(string directory)
     {
         Directory.CreateDirectory(directory);
-        Check(new WorkflowRecipe().Reader == ReadingEngine.Google, "New runs did not default to multilingual image reading.");
+        Check(new WorkflowRecipe().Reader == ReadingEngine.Local, "New runs did not default to automatic local multilingual reading.");
         Check(JsonSerializer.Deserialize<WorkflowRecipe>("{\"Reader\":0}")!.Reader == ReadingEngine.Local, "Saved explicit local preference was lost.");
         var pageId = Guid.NewGuid(); var otherId = Guid.NewGuid();
         var retry = new WorkflowRun { Jobs = [

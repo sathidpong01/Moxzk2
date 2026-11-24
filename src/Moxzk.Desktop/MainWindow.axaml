@@ -27,8 +27,8 @@
                 <ComboBoxItem Content="ทั้งเรื่อง / All pages" /><ComboBoxItem Content="หน้านี้ / Current page" /><ComboBoxItem Content="เลือกหน้า… / Choose pages" />
               </ComboBox>
               <CheckBox Name="GuidedDetectStop" Content="หยุดตรวจกรอบก่อนแปล" IsCheckedChanged="GuidedDetectStopChanged" AutomationProperties.Name="หยุดตรวจกรอบก่อนแปล / Review regions before translation" />
-              <ComboBox Name="GuidedReader" Width="148" SelectionChanged="GuidedReaderChanged" AutomationProperties.Name="วิธีอ่านต้นฉบับ / Reading engine" ToolTip.Tip="Google อ่านจากภาพ · ในเครื่องรองรับ English/Latin / Choose the source reader">
-                <ComboBoxItem Content="ในเครื่อง · EN/Latin" /><ComboBoxItem Content="Google · อ่านภาพ" />
+              <ComboBox Name="GuidedReader" Width="148" SelectionChanged="GuidedReaderChanged" AutomationProperties.Name="วิธีอ่านต้นฉบับ / Reading engine" ToolTip.Tip="ในเครื่องตรวจภาษาและเลือกโมเดลให้เอง / Local automatic script selection">
+                <ComboBoxItem Content="ในเครื่อง · Auto" /><ComboBoxItem Content="Google · อ่านภาพ" />
               </ComboBox>
             </StackPanel>
             <TextBlock Name="GuidedRunContext" IsVisible="False" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
@@ -316,7 +316,10 @@
             </Grid>
             <StackPanel Grid.Row="1" Name="GuidedReviewPanel" IsVisible="False" Spacing="8" Margin="2,0,8,12">
               <TextBlock Name="GuidedReviewTitle" Text="ตรวจกรอบข้อความ / Review regions" Classes="section" />
-              <TextBlock Name="GuidedReviewHint" TextWrapping="Wrap" Classes="meta" />
+              <TextBlock Name="GuidedReviewHint" TextWrapping="Wrap" MaxHeight="100" TextTrimming="WordEllipsis" Classes="meta" />
+              <ComboBox Name="GuidedNotePicker" IsVisible="False" HorizontalAlignment="Stretch" SelectionChanged="GuidedNoteChanged" AutomationProperties.Name="จุดตรวจทานหลังทำเสร็จ / Post-run review items" />
+              <TextBox Name="GuidedNoteCandidate" IsVisible="False" IsReadOnly="True" AcceptsReturn="True" MaxHeight="110" TextWrapping="Wrap" AutomationProperties.Name="ต้นฉบับที่อ่านใหม่ / Proposed source" />
+              <Button Name="GuidedUseSource" IsVisible="False" Content="ใช้ต้นฉบับที่อ่านใหม่ / Use proposed source" Click="GuidedUseSourceClicked" />
               <WrapPanel>
                 <Button Name="GuidedAddRegion" Content="เพิ่มกรอบ / Add" Click="SourceRegionClicked" Margin="0,0,6,4" />
                 <Button Name="GuidedDeleteRegion" Content="ลบกรอบ / Delete" Click="DeleteClicked" Margin="0,0,6,4" />
@@ -679,7 +682,7 @@
           <Grid Grid.Row="2" Name="BatchConfigPanel" RowDefinitions="Auto,Auto,*">
             <ComboBox Name="BatchOperationInput" SelectedIndex="0" HorizontalAlignment="Stretch" SelectionChanged="BatchOperationChanged" Margin="0,0,0,10" AutomationProperties.Name="การทำงานกับหน้าที่เลือก / Page operation">
               <ComboBoxItem Content="แปลเป็นชุดต่อหน้า · เก็บคำแปลเดิม · Google Gemini API" />
-              <ComboBoxItem Content="อ่าน OCR กรอบที่ต้นฉบับว่าง · English/Latin · ในเครื่อง" />
+              <ComboBoxItem Content="อ่าน OCR กรอบที่ต้นฉบับว่าง · เลือกภาษาอัตโนมัติในเครื่อง" />
               <ComboBoxItem Content="เตรียม mask และ Clean หลายกรอบ · ตรวจผลก่อนใช้ · ในเครื่อง" />
               <ComboBoxItem Content="ตรวจจับกรอบหลายหน้า · ตรวจผลทีละหน้า · ในเครื่อง" />
               <ComboBoxItem Content="แปลใหม่ทุกกรอบ · ทับคำแปลเดิม · Google Gemini API" />
@@ -830,7 +833,7 @@
             <Button Grid.Row="1" Name="RetryOcrBatchButton" Content="อ่านงานที่เหลือ" Click="RetryOcrBatchClicked" Margin="0,8,0,0" />
           </Grid>
         <StackPanel Grid.Column="2" Spacing="14">
-          <TextBlock Text="ตรวจต้นฉบับจากภาพ · OCR English/Latin" FontSize="19" />
+          <TextBlock Text="ตรวจต้นฉบับจากภาพ · Local Auto OCR" FontSize="19" />
           <TextBlock Name="OcrPageLabel" Classes="meta" TextWrapping="Wrap" />
           <Grid ColumnDefinitions="210,16,*">
             <StackPanel Spacing="8">

@@ -171,12 +171,12 @@ public sealed partial class MainWindow
         try
         {
             var cache = CreateAutomationCache(); var run = await Task.Run(cache.Load);
-            if (run is null || run.Ended || run.Complete) return;
+            if (run is null || run.Ended || run.Complete && run.Notes.All(n => n.Reviewed)) return;
             run.DocumentId = Document.DocumentId; _automationRun = run; _automationCache = cache; _automationLatest = true;
             _removedAutomationPages.UnionWith(run.InvalidPages);
             RefreshAutomationStaleResults(); RefreshAutomation();
             if (run.InWorkspace) { AttachGuidedReview(true); await PrepareWorkspaceReviewAsync(); }
-            TranslationStatus.Text = "พบ workflow ที่ค้าง · เปิดรายงานเพื่อตรวจหรือทำต่อ / Pending workflow restored · no requests sent";
+            TranslationStatus.Text = run.Complete ? "เปิดงานเสร็จแล้ว · ตรวจทานจุดที่เหลือได้ / Final review restored; no requests sent" : "พบ workflow ที่ค้าง · เปิดรายงานเพื่อตรวจหรือทำต่อ / Pending workflow restored · no requests sent";
         }
         catch (Exception ex) when (IsSettingsError(ex) || ex is ArgumentException)
         { TranslationStatus.Text = "เปิดงานแล้ว · ร่าง workflow อ่านไม่ได้ · เริ่ม workflow ใหม่ได้ / Draft unavailable"; }
@@ -291,12 +291,31 @@ public sealed partial class MainWindow
             if (payload is null) { job.State = WorkflowJobState.Skipped; job.Error = job.Error.Length > 0 ? job.Error : WorkflowRun.NoInputError; return true; }
             await SaveAutomationDraftAsync(job, payload, token);
             job.State = WorkflowJobState.Review;
-            var mustReview = job.Step == WorkflowStep.Read && (run.CompareSource || payload.Readings.Any(r => r.Status != "readable"));
-            if (run.Recipe.Policy(job.Step) == StepPolicy.Automatic && !mustReview)
+            if (run.Recipe.Policy(job.Step) == StepPolicy.Automatic)
             {
+                if (job.Step == WorkflowStep.Read)
+                    foreach (var row in payload.Readings)
+                    {
+                        if (row.Status != "readable") run.Note(page.Id, row.Target.RegionId, job.Step,
+                            string.IsNullOrWhiteSpace(row.Text) ? "อ่านไม่ได้ · ต้นฉบับยังว่าง / No source read" : "อ่านไม่มั่นใจ · ตรวจต้นฉบับ / Check uncertain source");
+                        if (run.CompareSource && !string.IsNullOrWhiteSpace(row.Target.Source) && !string.IsNullOrWhiteSpace(row.Text) && row.Text.Trim() != row.Target.Source.Trim())
+                            run.Note(page.Id, row.Target.RegionId, job.Step, "มีต้นฉบับเดิม · เทียบข้อความที่อ่านใหม่ / Compare existing source", row.Text, row.Target);
+                    }
+                if (job.Step == WorkflowStep.Detect && payload.Regions.Length == 0)
+                    run.Note(page.Id, null, job.Step, "ไม่พบกรอบ · ตรวจหน้านี้ / No regions detected");
                 if (job.Step == WorkflowStep.Clean && !await Task.Run(() => WorkflowMasksDisjoint(payload.Clean.Where(c => c.Included).ToArray(), token), token))
-                    job.Error = "mask ซ้อนกัน · ตรวจผลก่อนใช้ / Masks overlap";
+                {
+                    job.State = WorkflowJobState.Skipped; job.Error = "mask ซ้อนกัน · เก็บภาพเดิมไว้ตรวจท้ายงาน / Overlapping masks; original retained";
+                    run.Note(page.Id, null, job.Step, job.Error);
+                }
                 else ApplyAutomationDraft(job, payload);
+                if (job.State == WorkflowJobState.Review)
+                {
+                    job.State = WorkflowJobState.Failed;
+                    if (job.Error.Length == 0) job.Error = "ใช้ผลอัตโนมัติไม่ได้ · ตรวจท้ายงาน / Could not apply automatically";
+                    run.Note(page.Id, null, job.Step, job.Error);
+                }
+                if (job.State == WorkflowJobState.Skipped && job.Error.Length > 0) run.Note(page.Id, null, job.Step, job.Error);
             }
             return true;
         }
@@ -304,6 +323,8 @@ public sealed partial class MainWindow
         catch (Exception ex) when (ex is TranslationException or Ocr.OcrException or Cleaning.CleanException or Detection.DetectionException || IsSettingsError(ex) || ex is HttpRequestException)
         {
             job.State = WorkflowJobState.Failed; job.Error = ex is TranslationException or Ocr.OcrException or Cleaning.CleanException or Detection.DetectionException ? ex.Message : "ประมวลผลไม่สำเร็จ · งานเดิมยังอยู่ / Processing failed";
+            if (run.Recipe.Policy(job.Step) == StepPolicy.Automatic)
+            { run.Note(page.Id, null, job.Step, job.Error); return true; }
             return job.Step is not (WorkflowStep.Translate or WorkflowStep.Read);
         }
         finally { _automationActive = null; if (job != _automationReviewJob) job.Draft = null; RefreshAutomation(); }

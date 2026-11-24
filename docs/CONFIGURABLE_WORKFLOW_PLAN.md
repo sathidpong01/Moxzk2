@@ -1,5 +1,7 @@
 # แผน Workflow ที่เลือกขั้นตอนได้, App Settings และ Google Vision
 
+> ปรับตามคำขอเจ้าของ 24 พฤศจิกายน 2026: Local Auto เลือกตัวอ่านหลายภาษารายกรอบเอง และนโยบาย Automatic ทำขั้นตอนที่เลือกให้จบก่อนตรวจทาน ความไม่มั่นใจจะเป็นรายการท้ายงาน ไม่บังคับเปิดจุดตรวจระหว่างขั้น รายละเอียดเดิมด้านล่างที่ระบุ Latin-only หรือบังคับตรวจข้อความ unclear เป็นประวัติ ดู [พฤติกรรมและผลตรวจล่าสุด](verification/auto-multilingual-and-final-review.md)
+
 วันที่: 21 พฤศจิกายน 2026
 
 สถานะ: **เจ้าของอนุมัติและลงมือ implement แล้ว · ดูผลตรวจและข้อจำกัดใน [verification/configurable-workflow.md](verification/configurable-workflow.md)**

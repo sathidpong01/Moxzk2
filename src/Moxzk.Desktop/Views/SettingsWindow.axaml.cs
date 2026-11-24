@@ -5,6 +5,7 @@ using Moxzk.Desktop.Processing;
 using Moxzk.Desktop.Settings;
 using Moxzk.Desktop.Translation;
 using Moxzk.Desktop.Processing.Gpu;
+using Moxzk.Desktop.Ocr;
 
 namespace Moxzk.Desktop.Views;
 
@@ -17,6 +18,7 @@ public sealed partial class SettingsWindow : Window
     public event Action? InstallGpuRequested;
     public event Action? RecheckGpuRequested;
     public event Action? GpuDriverRequested;
+    public event Action? InstallAutoOcrRequested;
     public event Action? CancelRequested;
     public event Action<bool>? InstallRequested;
     public event Action? OpenStorageRequested;
@@ -47,11 +49,13 @@ public sealed partial class SettingsWindow : Window
             _loading = true; SetPolicies(recipe); _loading = false;
         };
         Traversal.ItemsSource = new[] { "ทั้งเรื่องทีละขั้น / By stage", "ทำจบทีละหน้า / By page" };
-        ReadingEngineInput.ItemsSource = new[] { "Local OCR · English/Latin", "Google · อ่านจากภาพ / Image reading" };
+        ReadingEngineInput.ItemsSource = new[] { "ในเครื่อง · ตรวจภาษาอัตโนมัติ / Local Auto", "Google · อ่านจากภาพ / Image reading" };
         TranslationImagesInput.ItemsSource = new[] { "ไม่แนบภาพ / Text only", "Crop ของกรอบ / Crops", "Crop และภาพรวม / Crops + page" };
         ReadingModelInput.SelectionChanged += (_, _) => { if (!_loading) UpdateReadingLevels(_original.Google.Model); };
         InstallDetector.Click += (_, _) => InstallRequested?.Invoke(false);
         InstallClean.Click += (_, _) => InstallRequested?.Invoke(true);
+        InstallAutoOcr.Click += (_, _) => InstallAutoOcrRequested?.Invoke();
+        AutoOcrDownloadText.Text = $"ชุดเสริมทั้งหมด {AutoOcrModels.DownloadBytes / 1048576.0:N0} MiB · ดาวน์โหลดครั้งเดียว ไม่รวมในตัวติดตั้ง / Optional one-time download.";
         InstallGpu.Click += (_, _) => InstallGpuRequested?.Invoke();
         GpuEnabledInput.IsCheckedChanged += (_, _) => { if (!_loading) _gpuChoice = GpuEnabledInput.IsChecked == true; };
         RecheckGpu.Click += (_, _) => RecheckGpuRequested?.Invoke();
@@ -120,7 +124,7 @@ public sealed partial class SettingsWindow : Window
         _busy = busy; _processing = processing;
         Categories.IsEnabled = !busy;
         TestTextButton.IsEnabled = TestImageButton.IsEnabled = !busy && !processing;
-        InstallDetector.IsEnabled = InstallClean.IsEnabled = !busy && !processing;
+        InstallDetector.IsEnabled = InstallClean.IsEnabled = InstallAutoOcr.IsEnabled = !busy && !processing;
         RefreshGpu();
     }
     public void RefreshGpu()
@@ -137,5 +141,10 @@ public sealed partial class SettingsWindow : Window
         GpuDriver.IsEnabled = !_busy;
     }
     public void SetGpuChecking(bool value) { _gpuChecking = value; RefreshGpu(); }
-    public void RefreshModels() => ModelStatus.Text = $"Detect: {(File.Exists(LocalDetection.ModelPath) ? "พร้อม / Ready" : "ยังไม่มี / Not installed")}\nLaMa: {(File.Exists(LocalClean.ModelPath) ? "พร้อม / Ready" : "ยังไม่มี / Not installed")}";
+    public void RefreshModels()
+    {
+        ModelStatus.Text = $"Detect: {(File.Exists(LocalDetection.ModelPath) ? "พร้อม / Ready" : "ยังไม่มี / Not installed")}\nLaMa: {(File.Exists(LocalClean.ModelPath) ? "พร้อม / Ready" : "ยังไม่มี / Not installed")}";
+        AutoOcrStatus.Text = AutoOcrModels.Installed ? "พร้อม · เลือกภาษาให้เอง / Ready · automatic script selection" : $"เตรียมแล้ว {AutoOcrModels.InstalledFiles}/{AutoOcrModels.Assets.Length} ไฟล์ · ดาวน์โหลดส่วนที่ขาดเมื่อเริ่มอ่าน / Downloads missing models when reading starts.";
+        InstallAutoOcr.Content = AutoOcrModels.Installed ? "ตรวจไฟล์ตัวอ่าน / Verify auto OCR" : "เตรียมตัวอ่านทุกชุด / Install auto OCR";
+    }
 }

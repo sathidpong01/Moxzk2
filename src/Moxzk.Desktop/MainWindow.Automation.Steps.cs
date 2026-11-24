@@ -49,10 +49,18 @@ public sealed partial class MainWindow
             foreach (var region in remaining)
             {
                 token.ThrowIfCancellationRequested();
-                var result = await LocalOcr.ReadDraftAsync(page, region, token);
+                OcrSuggestion result;
+                try { result = await LocalOcr.ReadDraftAsync(page, region, token); }
+                catch (OcrException ex) when (run.Recipe.Read == StepPolicy.Automatic)
+                {
+                    run.Note(page.Id, region.Id, WorkflowStep.Read, ex.Message);
+                    readings.Add(new(new(Document.DocumentId, page.Id, region.Id, region.X, region.Y, region.Width, region.Height, region.Source), "", "unclear", "und", ""));
+                    await SaveAutomationDraftAsync(job, new() { Complete = false, Readings = readings.ToArray() }, token);
+                    continue;
+                }
                 var preview = await _automationCache!.PutAsync(result.Preview, token);
                 readings.Add(new(new(Document.DocumentId, page.Id, region.Id, region.X, region.Y, region.Width, region.Height, region.Source), result.Text,
-                    string.IsNullOrWhiteSpace(result.Text) ? "empty" : "readable", "English/Latin", preview));
+                    result.Status, result.Language, preview));
                 await SaveAutomationDraftAsync(job, new() { Complete = false, Readings = readings.ToArray() }, token);
             }
         }
@@ -157,14 +165,24 @@ public sealed partial class MainWindow
         foreach (var region in regions.Where(r => !entries.Any(e => e.Region.Id == r.Id)))
         {
             token.ThrowIfCancellationRequested();
-            var area = await LocalClean.PrepareAsync(page, region, token);
-            var mask = await CleanMaskSuggestion.CreateAsync(area, region, token);
-            if (!mask.Any(b => b != 0)) { job.Error = "บางกรอบไม่มี mask ที่อ่านได้ / Empty masks skipped"; continue; }
-            var result = await LocalClean.GenerateAsync(area, mask, token);
-            entries.Add(new(region, area.X, area.Y, area.Width, area.Height, await _automationCache!.PutAsync(area.Image, token),
-                await _automationCache.PutAsync(mask, token), await _automationCache.PutAsync(result.Patch.Image.ToArray(), token),
-                await _automationCache.PutAsync(result.Preview, token), result.Patch.Id));
-            await SaveAutomationDraftAsync(job, new() { Complete = false, Clean = entries.ToArray() }, token);
+            try
+            {
+                var area = await LocalClean.PrepareAsync(page, region, token);
+                var mask = await CleanMaskSuggestion.CreateAsync(area, region, token);
+                if (!mask.Any(b => b != 0))
+                {
+                    job.Error = "บางกรอบไม่มี mask ที่อ่านได้ / Empty masks skipped";
+                    if (run.Recipe.Clean == StepPolicy.Automatic) run.Note(page.Id, region.Id, job.Step, "ยังลบข้อความไม่ได้ · เก็บภาพเดิม / No mask; original retained");
+                    continue;
+                }
+                var result = await LocalClean.GenerateAsync(area, mask, token);
+                entries.Add(new(region, area.X, area.Y, area.Width, area.Height, await _automationCache!.PutAsync(area.Image, token),
+                    await _automationCache.PutAsync(mask, token), await _automationCache.PutAsync(result.Patch.Image.ToArray(), token),
+                    await _automationCache.PutAsync(result.Preview, token), result.Patch.Id));
+                await SaveAutomationDraftAsync(job, new() { Complete = false, Clean = entries.ToArray() }, token);
+            }
+            catch (CleanException ex) when (run.Recipe.Clean == StepPolicy.Automatic)
+            { run.Note(page.Id, region.Id, job.Step, ex.Message); }
         }
         return entries.Count == 0 ? null : new() { Clean = entries.ToArray() };
     }
@@ -188,8 +206,9 @@ public sealed partial class MainWindow
                     break;
                 case WorkflowStep.Read:
                     var readable = payload.Readings.Where(r => !r.Applied && !r.Skipped && !string.IsNullOrWhiteSpace(r.Text) &&
+                        !(run.Recipe.Read == StepPolicy.Automatic && run.CompareSource && !string.IsNullOrWhiteSpace(r.Target.Source)) &&
                         Document.IsCurrentOcrTarget(r.Target with { DocumentId = Document.DocumentId })).ToArray();
-                    applied = Document.TryApplyOcrBatch(readable.Select(r => (r.Target with { DocumentId = Document.DocumentId }, r.Text)).ToArray());
+                    applied = readable.Length == 0 || Document.TryApplyOcrBatch(readable.Select(r => (r.Target with { DocumentId = Document.DocumentId }, r.Text)).ToArray());
                     break;
                 case WorkflowStep.Translate:
                     if (payload.TranslationTarget is not { } captured || payload.Translation is not { } reply || payload.Reference is not { } reference) return false;

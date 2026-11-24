@@ -84,7 +84,7 @@ public sealed partial class MainWindow
         {
             var selected = BatchPageList.SelectedItems!.OfType<BatchPageEntry>().Select(p => p.Id).ToHashSet();
             var count = DetectionBatchSelected || WorkflowBatchSelected ? selected.Count : CleanBatchSelected ? Document.Pages.Where(p => selected.Contains(p.Id)).Sum(p => p.Regions.Length) : OcrBatchSelected ? Document.CaptureUnreadTargets(selected).Length : Document.CaptureTranslationTargets(selected, RetranslateBatchSelected).Length;
-            BatchSummary.Text = OcrBatchSelected ? $"เลือก {selected.Count} หน้า · ต้นฉบับว่าง {count} กรอบ · อ่านสูงสุด {MaximumOcrBatch} กรอบแรกต่อคิว\nOCR English/Latin ในเครื่อง · ตรวจผลก่อนใช้ · ไม่ส่งภาพหรือสั่งแปลอัตโนมัติ"
+            BatchSummary.Text = OcrBatchSelected ? $"เลือก {selected.Count} หน้า · ต้นฉบับว่าง {count} กรอบ · อ่านสูงสุด {MaximumOcrBatch} กรอบแรกต่อคิว\nOCR ในเครื่องแบบเลือกภาษาอัตโนมัติ · ตรวจผลก่อนใช้ · ไม่ส่งภาพหรือสั่งแปลอัตโนมัติ"
                 : $"เลือก {selected.Count} หน้า · {count} กรอบ{(RetranslateBatchSelected ? "ที่มีต้นฉบับ" : "ที่มีต้นฉบับและยังไม่มีคำแปล")}\nโมเดล: {(_translationPreferences.Model.Length == 0 ? "ยังไม่ได้ตั้งค่า" : _translationPreferences.Model)} · ภาษา: {LanguageChoices.First(l => l.Code == _translationPreferences.Language).Label}";
             BatchStartButton.Content = OcrBatchSelected ? "เริ่ม OCR" : "เริ่มแปล";
             if (!OcrBatchSelected && !CleanBatchSelected)

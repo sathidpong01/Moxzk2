@@ -38,6 +38,10 @@ if (args is ["--gpu-checks", var gpuArtifacts]) { GpuChecks.Run(Path.GetFullPath
 if (args is ["--gpu-live", var gpuLiveArtifacts]) { GpuChecks.Live(Path.GetFullPath(gpuLiveArtifacts)); return; }
 if (args is ["--gpu-adaptive-live", var gpuAdaptiveArtifacts]) { GpuChecks.AdaptiveLive(Path.GetFullPath(gpuAdaptiveArtifacts)); return; }
 if (args is ["--reading-live", var readingLiveArtifacts]) { ReadingRegressionChecks.Live(Path.GetFullPath(readingLiveArtifacts)); return; }
+if (args is ["--auto-ocr-install"]) { AutoOcrChecks.Install(); return; }
+if (args is ["--auto-ocr", var autoOcrArtifacts]) { AutoOcrChecks.Run(Path.GetFullPath(autoOcrArtifacts)); return; }
+if (args is ["--automatic-finish", var autoFinishArtifacts]) { AutomaticFinishChecks.Run(Path.GetFullPath(autoFinishArtifacts)); return; }
+if (args is ["--auto-ocr-chapter", var autoChapterArtifacts]) { AutoOcrChecks.Festival(Path.GetFullPath(autoChapterArtifacts)); return; }
 if (args is ["--gpu-published", var gpuPublishedExe, var gpuPublishedArtifacts])
 {
     Moxzk.Desktop.Processing.Gpu.GpuAcceleration.HostOverride = Path.GetFullPath(gpuPublishedExe);
@@ -258,6 +262,8 @@ DetectionBatchChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPa
 WorkflowChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 AutomationChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 ReadingRegressionChecks.Recovery(args.Length == 1 ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[0]))!, "reading-recovery") : Path.Combine(Path.GetTempPath(), "moxzk-reading-recovery-" + Guid.NewGuid().ToString("N")));
+AutomaticFinishChecks.Run(args.Length == 1 ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[0]))!, "automatic-finish") : Path.Combine(Path.GetTempPath(), "moxzk-automatic-finish-" + Guid.NewGuid().ToString("N")));
+AutoOcrChecks.Contracts(args.Length == 1 ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[0]))!, "auto-ocr-contracts") : Path.Combine(Path.GetTempPath(), "moxzk-auto-ocr-contracts-" + Guid.NewGuid().ToString("N")));
 DetectionChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 CleanChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 CleanMaskChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);

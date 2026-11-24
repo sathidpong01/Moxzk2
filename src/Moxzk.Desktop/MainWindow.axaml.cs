@@ -255,7 +255,7 @@ public sealed partial class MainWindow : Window
                 BoxHeight.Value = (decimal)height;
                 SelectionHint.Text = $"{(region is not null ? "กรอบต้นฉบับ" : "กรอบข้อความ")} {width:0} × {height:0} px · X {x:0} / Y {y:0}" +
                     (region is not null ? "\nกรอบสีทองใช้ระบุพื้นที่ต้นฉบับ · ไม่ปรากฏในภาพส่งออก" : "") +
-                    (region is not null && text is null ? "\nอ่าน OCR English/Latin หรือใส่ต้นฉบับ แล้วกดแปลเพื่อสร้างข้อความบนหน้า" : "") +
+                    (region is not null && text is null ? "\nอ่าน OCR แบบเลือกภาษาอัตโนมัติหรือใส่ต้นฉบับ แล้วกดแปลเพื่อสร้างข้อความบนหน้า" : "") +
                     (text is not null && Canvas.SelectedTextOverflows ? "\nข้อความล้นกรอบ · กดย่ออักษรให้พอดี หรือขยายกรอบคำแปลก่อนส่งออก" : "");
             }
             else

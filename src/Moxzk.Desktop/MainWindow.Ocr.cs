@@ -46,7 +46,7 @@ public sealed partial class MainWindow
         Document.Changed += CancelRemovedPage;
         ImportReport.IsVisible = false;
         ImportProgress.IsVisible = true;
-        TranslationStatus.Text = settings.Workflow.Reader == Processing.ReadingEngine.Google ? "กำลังอ่านภาพต้นฉบับด้วย Google · ยกเลิกได้ / Reading selected crop" : "กำลังอ่านกรอบต้นฉบับ · OCR English/Latin ทำงานในเครื่อง · ยกเลิกได้";
+        TranslationStatus.Text = settings.Workflow.Reader == Processing.ReadingEngine.Google ? "กำลังอ่านภาพต้นฉบับด้วย Google · ยกเลิกได้ / Reading selected crop" : "กำลังอ่านในเครื่องแบบเลือกภาษาอัตโนมัติ · ครั้งแรกอาจดาวน์โหลดโมเดล · ยกเลิกได้ / Reading with Local Auto";
         RefreshTranslationState();
         try
         {

@@ -98,7 +98,7 @@ All results target captured document/page/artwork/patch/region geometry. Removin
 ## Read a selected source region
 
 1. Draw/select a gold source frame with **R**. Click the OCR icon in the top toolbar. Linked lettering can also be selected to read its associated source crop; standalone lettering needs a source region first.
-2. OCR reads the original artwork inside that crop locally. The bundled PP-OCRv5 recognizer supports **English/Latin** for this checkpoint; Japanese, Chinese, Korean and Thai OCR are not implemented. It needs no API key, image upload, Python or model download at app startup.
+2. **Local Auto** detects the script in each crop and selects its PP-OCRv5 recognizer automatically: Latin/European, Chinese/Japanese, Korean, Thai, Cyrillic, Greek, Arabic, Devanagari, Tamil and Telugu families. No source-language selection, API key, image upload or Python is required. Models download on demand when reading is explicitly started; Settings → Local → Install auto OCR prepares all optional models (~85 MiB) once. Opening the app/project does not download OCR models or send images. Existing explicit Google reader choices remain available.
 3. Compare the crop with the current accepted source, edit recognition mistakes, then choose **ใช้เป็นต้นฉบับ**. Cancel or **Esc** discards the suggestion. Reading alone changes no document content. Accepting changes only source in one Undo step; it neither erases existing output nor translates automatically.
 4. Click Translate to create/update linked lettering, then edit and export normally. Draw the crop close to dialogue: balloon borders and artwork can produce stray characters, so check each result.
 

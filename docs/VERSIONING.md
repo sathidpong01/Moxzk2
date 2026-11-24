@@ -17,7 +17,7 @@ Distribution should use a committed tree. A dirty local build is clearly labelle
 
 ## Windows package boundary
 
-The self-contained `win-x64` publish includes .NET, application/native libraries, local English/Latin OCR models, LICENSE and third-party notices. It is not trimmed or combined into one executable. Detector and optional LaMa models retain their existing verified on-demand download paths; Google translation still needs the owner's API key/access and network. No credential, settings file, owner image, test driver or smoke artifact belongs in the ZIP/installer.
+The self-contained `win-x64` publish includes .NET, application/native libraries, bundled Latin OCR models, LICENSE and third-party notices. Local Auto's additional multilingual models (~85 MiB for all pairs/classifier) download separately into per-user data; the embedded catalog contains only source/size/hash metadata. It is not trimmed or combined into one executable. Detector and optional LaMa models retain their existing verified on-demand download paths; Google translation still needs the owner's API key/access and network. No credential, settings file, owner image, test driver or smoke artifact belongs in the ZIP/installer.
 
 Optional CUDA support is an on-demand per-user add-on, not part of this payload or a GPU NuGet dependency. The same executable provides an isolated non-UI GPU worker role, so a self-contained package needs no separate runtime/worker installation. Downloaded native CUDA/cuDNN/ONNX GPU files and receipts remain under application data and must not be copied into publish output. See [optional GPU](verification/optional-gpu.md).
 

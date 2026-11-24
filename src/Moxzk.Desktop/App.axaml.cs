@@ -11,7 +11,10 @@ public sealed partial class App : Application
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        {
             desktop.MainWindow = new MainWindow(Persistence.RecoverySession.DefaultRoot);
+            desktop.Exit += (_, _) => Ocr.LocalOcr.ReleaseResources();
+        }
 
         base.OnFrameworkInitializationCompleted();
     }

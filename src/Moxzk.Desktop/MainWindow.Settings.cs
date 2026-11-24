@@ -8,6 +8,7 @@ using Moxzk.Desktop.Translation;
 using Moxzk.Desktop.Views;
 using Moxzk.Desktop.Processing.Gpu;
 using Avalonia.Threading;
+using Moxzk.Desktop.Ocr;
 
 namespace Moxzk.Desktop;
 
@@ -31,6 +32,7 @@ public sealed partial class MainWindow
         _applicationSettingsWindow = new SettingsWindow(GoogleSettingsContent, footer);
         _applicationSettingsWindow.CancelRequested += () => CancelCloudSettingsClicked(null, new RoutedEventArgs());
         _applicationSettingsWindow.InstallRequested += async clean => await InstallLocalModelAsync(clean);
+        _applicationSettingsWindow.InstallAutoOcrRequested += async () => await InstallAutoOcrAsync();
         _applicationSettingsWindow.TestRequested += async image => await TestSettingsAsync(image);
         _applicationSettingsWindow.InstallGpuRequested += async () => await PrepareGpuAsync(true);
         _applicationSettingsWindow.RecheckGpuRequested += async () => await PrepareGpuAsync(false);
@@ -105,6 +107,21 @@ public sealed partial class MainWindow
         catch (Exception ex) when (ex is IOException or HttpRequestException or CleanException or DetectionException)
         { CloudSettingsStatus.Text = "เตรียมโมเดลไม่สำเร็จ · ลองใหม่ได้ / Model setup failed"; }
         finally { _settingsCancellation = null; _applicationSettingsWindow?.RefreshModels(); SetSettingsBusy(false); }
+    }
+
+    private async Task InstallAutoOcrAsync()
+    {
+        if (IsProcessing || _settingsCancellation is not null) return;
+        using var cancellation = new CancellationTokenSource(); _settingsCancellation = cancellation; SetSettingsBusy(true);
+        try
+        {
+            await AutoOcrModels.EnsureAllAsync(new Progress<string>(s => { if (!_closed) CloudSettingsStatus.Text = s; }), cancellation.Token);
+            if (!_closed) CloudSettingsStatus.Text = "ตัวอ่านหลายภาษาพร้อม · โปรแกรมเลือกภาษาเอง / Auto OCR is ready.";
+        }
+        catch (OperationCanceledException) { if (!_closed) CloudSettingsStatus.Text = "หยุดดาวน์โหลดแล้ว · ครั้งหน้าทำต่อได้ / Download cancelled; installed files are kept."; }
+        catch (Exception ex) when (ex is IOException or HttpRequestException or UnauthorizedAccessException)
+        { if (!_closed) CloudSettingsStatus.Text = "เตรียมตัวอ่านไม่สำเร็จ · ตรวจอินเทอร์เน็ตแล้วลองใหม่ / Could not prepare auto OCR; retry the download."; }
+        finally { _settingsCancellation = null; if (!_closed) { _applicationSettingsWindow?.RefreshModels(); SetSettingsBusy(false); } }
     }
 
     private void ApplyRecoveryPreferences()

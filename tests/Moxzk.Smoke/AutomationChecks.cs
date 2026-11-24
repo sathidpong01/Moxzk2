@@ -118,13 +118,13 @@ internal static class AutomationChecks
             Check(window.Document.Pages[0].Regions[0].Source == "OWNER CORRECTION", "Reopened edited draft was not accepted.");
             window.Document.Undo(); Check(window.Document.Pages[0].Regions[0].Source.Length == 0, "Reopened source acceptance could not Undo.");
 
-            // Unclear readings force review even under the automatic policy.
+            // Automatic runs accept nonempty uncertain source and collect end notes.
             handler.Unclear = true; window = Open(page);
             UiPump.Wait(window.StartAutomationAsync(new HashSet<Guid> { page.Id }, recipe));
-            Check(window.AutomationRun!.Jobs[0].State == WorkflowJobState.Review && window.Document.Pages[0].Regions[0].Source.Length == 0, "Unclear reading became accepted source.");
+            Check(window.AutomationRun!.Complete && window.Document.Pages[0].Regions[0].Source == "HELLO" && window.AutomationRun.Notes.Any(n => n.RegionId == page.Regions[0].Id), "Automatic uncertainty interrupted the run or lost its end-review note.");
             handler.Unclear = false; handler.Invalid = true; window = Open(page);
             UiPump.Wait(window.StartAutomationAsync(new HashSet<Guid> { page.Id }, recipe));
-            Check(window.AutomationRun!.Jobs[0].State == WorkflowJobState.Failed && window.AutomationRun.Stopped, "Invalid response IDs were accepted or retried.");
+            Check(window.AutomationRun!.Jobs[0].State == WorkflowJobState.Failed && window.AutomationRun.Notes.Any() && window.Document.Pages[0].Regions[0].Source.Length == 0, "Invalid response IDs were accepted or not reported for final review.");
             handler.Invalid = false; window.AutomationRun.RetryFailed(); UiPump.Wait(window.ContinueAutomationAsync());
             Check(window.Document.Pages[0].Regions[0].Source == "HELLO", "Explicit Retry failed to continue.");
 

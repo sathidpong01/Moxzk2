@@ -11,6 +11,7 @@ using Moxzk.Desktop.Imaging;
 using Moxzk.Desktop.Persistence;
 using Moxzk.Desktop.Translation;
 using SkiaSharp;
+using Moxzk.Desktop.Ocr;
 
 namespace Moxzk.Smoke;
 
@@ -41,6 +42,7 @@ internal static class OcrBatchChecks
 
     public static void Run(string? artifacts)
     {
+        if (!AutoOcrModels.ClassifierInstalled) { Console.WriteLine("SKIP: local auto OCR batch needs optional script models; run --auto-ocr-install first."); return; }
         var directory = Path.Combine(Path.GetTempPath(), "moxzk-ocr-batch-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(directory);
         try
         {

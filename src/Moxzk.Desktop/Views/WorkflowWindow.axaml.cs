@@ -24,7 +24,7 @@ public sealed partial class WorkflowWindow : Window
             combo.ItemsSource = new[] { "ไม่ทำ / Skip", "ทำแล้วหยุดตรวจ / Review", "ทำแล้วต่ออัตโนมัติ / Automatic" };
             combo.SelectionChanged += (_, _) => { if (!_refreshing) Changed?.Invoke(); };
         }
-        ReaderInput.ItemsSource = new[] { "Local OCR · English/Latin", "Google · อ่านภาพ / Read images" };
+        ReaderInput.ItemsSource = new[] { "ในเครื่อง · Auto หลายภาษา / Local Auto", "Google · อ่านภาพ / Read images" };
         ImagesInput.ItemsSource = new[] { "ไม่แนบภาพ / None", "Crop", "Crop + ภาพรวม / Overview" };
         TraversalInput.ItemsSource = new[] { "ทั้งเรื่องทีละขั้น / By stage", "ทำจบทีละหน้า / By page" };
         PresetInput.ItemsSource = new[] { "ค่าปัจจุบัน / Current", "ตรวจกรอบอย่างเดียว / Detect only", "อ่านจากกรอบเดิม / Read only", "แปลจากต้นฉบับ / Translate", "อัตโนมัติครบ / Full automatic", "ตรวจกรอบก่อน แล้วทำต่อ / Review regions first" };
