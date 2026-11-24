@@ -228,7 +228,12 @@ public sealed partial class MainWindow
             new BatchItem(PageTranslation.Capture(Document.DocumentId, Document.Pages, page.Id, replaceExisting: replaceExisting),
                 $"หน้า {Document.Pages.IndexOf(page) + 1} ตอนเริ่มคิว · {page.Name}"))
             .Where(item => item.Target.Frames.Any(f => f.Translate)).ToList();
-        if (items.Count == 0) { TranslationStatus.Text = replaceExisting ? "ไม่มีกรอบที่มีต้นฉบับในหน้าที่เลือก" : "ไม่มีกรอบที่มีต้นฉบับและยังไม่มีคำแปลในหน้าที่เลือก"; return Task.CompletedTask; }
+        if (items.Count == 0)
+        {
+            Notify(Controls.ToastKind.Information, "ไม่มีกรอบพร้อมแปล / Nothing to translate",
+                replaceExisting ? "ยังไม่มีต้นฉบับในหน้าที่เลือก" : "ไม่มีต้นฉบับที่ยังไม่ได้แปลในหน้าที่เลือก");
+            return Task.CompletedTask;
+        }
         return RunBatchAsync(new BatchRun(Document.DocumentId, items, Document.Story, _translationPreferences, replaceExisting) { Application = _applicationPreferences }, token);
     }
 
@@ -321,7 +326,14 @@ public sealed partial class MainWindow
             if (!_closed)
             {
                 ImportProgress.IsVisible = _fileOperation || _importing;
-                if (_batchRun == run && run.DocumentId == Document.DocumentId) TranslationStatus.Text = Summary(run) + " · เปิดรายงานเพื่อดูหรือลองงานที่เหลือ";
+                if (_batchRun == run && run.DocumentId == Document.DocumentId)
+                {
+                    TranslationStatus.Text = Summary(run) + " · เปิดรายงานเพื่อดูหรือลองงานที่เหลือ";
+                    NotifyBatchResult("คิวแปลเสร็จแล้ว / Translation queue finished",
+                        $"ใช้คำแปล {run.Items.Count(i => i.State == BatchState.Applied)} จาก {run.Items.Count} หน้า",
+                        cancellation.IsCancellationRequested,
+                        run.Items.Any(i => i.State is BatchState.Failed or BatchState.Skipped or BatchState.Waiting));
+                }
                 RefreshTranslationState();
             }
         }

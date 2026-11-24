@@ -40,7 +40,7 @@ public sealed partial class MainWindow
             var region = page.Regions.First(r => r.Id == target.RegionId);
             return new OcrBatchItem(target, page, region, $"หน้า {Document.Pages.IndexOf(page) + 1} ตอนเริ่มคิว · {page.Name} · ต้นฉบับ {page.Regions.IndexOf(region) + 1}");
         }).ToList();
-        if (items.Count == 0) { TranslationStatus.Text = "ไม่มีกรอบที่ต้นฉบับว่างในหน้าที่เลือก"; return Task.CompletedTask; }
+        if (items.Count == 0) { Notify(Controls.ToastKind.Information, "ไม่มีกรอบพร้อมอ่าน / Nothing to read", "ไม่มีกรอบที่ต้นฉบับว่างในหน้าที่เลือก"); return Task.CompletedTask; }
         _ocrBatch = items;
         _ocrBatchSettings = _applicationPreferences;
         return RunOcrBatchAsync();
@@ -97,6 +97,8 @@ public sealed partial class MainWindow
                 if (_ocrBatch == run && run[0].Target.DocumentId == Document.DocumentId)
                 {
                     TranslationStatus.Text = OcrBatchSummary(run) + " · เปิดรายงานเพื่อตรวจผล";
+                    NotifyBatchResult("คิว OCR เสร็จแล้ว / Reading queue finished", $"ผลอ่าน {run.Count} กรอบ",
+                        cancellation.IsCancellationRequested, run.Any(i => i.State is OcrBatchState.Review or OcrBatchState.Failed));
                     _pendingOcrBatchReview = true;
                 }
                 RefreshTranslationState();

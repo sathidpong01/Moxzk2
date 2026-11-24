@@ -44,7 +44,7 @@ public sealed partial class MainWindow
             return _recoveryWrite = WriteRecoveryAsync(session, snapshot);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        { StatusText.Text = "สร้างสำเนากู้คืนไม่สำเร็จ · โปรดบันทึกด้วย Ctrl+S: " + ex.Message; return Task.CompletedTask; }
+        { ShowRecoveryWriteError(ex); return Task.CompletedTask; }
     }
 
     private async Task WriteRecoveryAsync(RecoverySession session, ProjectSnapshot snapshot)
@@ -54,10 +54,20 @@ public sealed partial class MainWindow
             await session.SaveAsync(snapshot);
             if (_recoverySession != session || _closed || Document.DocumentId != snapshot.DocumentId) return;
             _lastRecoverySnapshot = snapshot;
+            _recoveryToastReported = false;
             StatusText.Text = "เก็บสำเนากู้คืนอัตโนมัติแล้ว · Ctrl+S เพื่อบันทึกโปรเจกต์";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        { if (!_closed && _recoverySession == session) StatusText.Text = "เก็บสำเนากู้คืนไม่สำเร็จ · งานยังอยู่ โปรด Ctrl+S: " + ex.Message; }
+        { if (!_closed && _recoverySession == session) ShowRecoveryWriteError(ex); }
+    }
+
+    private void ShowRecoveryWriteError(Exception error)
+    {
+        StatusText.Text = "เก็บสำเนากู้คืนไม่สำเร็จ · Ctrl+S เพื่อบันทึกโปรเจกต์";
+        if (_recoveryToastReported) return;
+        _recoveryToastReported = true;
+        Notify(Controls.ToastKind.Error, "เก็บสำเนากู้คืนไม่สำเร็จ / Recovery checkpoint failed",
+            "กด Ctrl+S เพื่อบันทึกโปรเจกต์", FileToastDetails(error));
     }
 
     private void DropRecoverySession()

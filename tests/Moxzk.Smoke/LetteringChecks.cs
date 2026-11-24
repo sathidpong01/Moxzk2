@@ -123,7 +123,7 @@ internal static class LetteringChecks
             Check(window.Document.SelectedText!.FontSize == 64, "Retranslation silently changed user typography.");
             window.Document.MarkSaved(window.Document.CaptureSnapshot());
             window.FindControl<MenuItem>("ExportCurrentMenuItem")!.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); Dispatcher.UIThread.RunJobs();
-            Check(window.FindControl<Border>("ImportReport")!.IsVisible && window.Document.SelectedTextId == translated.Id && !window.Document.IsDirty,
+            Check(ToastChecks.Host(window).History[0].Title.Contains("Export blocked") && window.Document.SelectedTextId == translated.Id && !window.Document.IsDirty,
                 "Export did not reveal overflow before opening the native picker, or changed saved content.");
             Frame(window, artifacts, "lettering-overflow");
             Click(window, "FitTextButton");
@@ -146,7 +146,7 @@ internal static class LetteringChecks
             window.Document.SelectPage(page.Id);
             window.FindControl<MenuItem>("ExportAllMenuItem")!.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); Dispatcher.UIThread.RunJobs();
             Check(window.Document.SelectedPageId == second.Id && window.FindControl<PageCanvas>("Canvas")!.SelectedTextOverflows, "All-page export did not find off-page overflow.");
-            Click(window, "FitTextButton"); Click(window, "DismissErrorButton"); Frame(window, artifacts, "lettering-fitted");
+            Click(window, "FitTextButton"); ToastChecks.Host(window).ClearVisible(); Frame(window, artifacts, "lettering-fitted");
             window.Width = 1100; window.Height = 650; Dispatcher.UIThread.RunJobs(); window.FindControl<PageCanvas>("Canvas")!.FitPage(); Frame(window, artifacts, "lettering-fitted-compact");
             foreach (var name in new[] { "FitTextButton", "FloatingFitTextButton" })
             {
@@ -205,7 +205,7 @@ internal static class LetteringChecks
         Check(doc.Revision == revision && !doc.IsDirty, "Persistent warnings or selection changed document content.");
         doc.SelectText(good.Id);
         window.FindControl<MenuItem>("ExportCurrentMenuItem")!.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); Dispatcher.UIThread.RunJobs();
-        var message = window.FindControl<SelectableTextBlock>("ImportErrors")!.Text!;
+        var message = ToastChecks.Host(window).History[0].Summary!;
         Check(message.Contains("กรอบคำแปลลำดับที่ 2", StringComparison.Ordinal) && !message.Contains("2 กรอบ", StringComparison.Ordinal) &&
             doc.SelectedTextId == bad.Id && TextFitting.FirstOverflow([doc.SelectedPage!])?.Text.Id == bad.Id,
             "Export confused the second text's ordinal with the number of overflowing frames.");

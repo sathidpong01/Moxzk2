@@ -66,12 +66,12 @@ internal static class GroupFitChecks
             Check(!TextFitting.Overflows(fitted.Texts[0]) && !TextFitting.Overflows(fitted.Texts[1]) &&
                 fitted.Texts[0].FontSize is >= 12 and < 64 && fitted.Texts[1].FontSize is >= 12 and < 48 &&
                 fitted.Texts[0].FontSize != fitted.Texts[1].FontSize,
-                $"Group Fit did not calculate independent readable sizes: {fitted.Texts[0].FontSize}/{fitted.Texts[1].FontSize}; {window.FindControl<TextBlock>("StatusText")!.Text}; {window.FindControl<TextBlock>("ImportErrors")!.Text}");
+                $"Group Fit did not calculate independent readable sizes: {fitted.Texts[0].FontSize}/{fitted.Texts[1].FontSize}; {ToastChecks.Host(window).History.FirstOrDefault()}");
             Check(fitted.Texts.SequenceEqual(new[] { a with { FontSize = fitted.Texts[0].FontSize }, b with { FontSize = fitted.Texts[1].FontSize }, small, tiny, unselected }) &&
                 fitted.Regions == page.Regions && fitted.Patches == page.Patches && doc.Pages[1] == other &&
                 doc.IsCurrentTranslationTarget(translation) && doc.IsCurrentOcrTarget(ocr) && doc.IsCurrentCleanTarget(clean),
                 "Group Fit changed geometry/content/styles/source links or processing targets.");
-            Check(doc.SelectedTexts.Count() == 4 && doc.Revision == revision + 1 && window.FindControl<TextBlock>("StatusText")!.Text!.Contains("ยังไม่พอดี 1"),
+            Check(doc.SelectedTexts.Count() == 4 && doc.Revision == revision + 1 && ToastChecks.Host(window).History[0].Title.Contains("ยังไม่พอดี 1"),
                 "Partial Fit lost selection, atomic revision or unresolved-frame count.");
             using (var frame = window.CaptureRenderedFrame()!) frame.Save(Path.Combine(directory, "partial-group-fit.png"), PngBitmapEncoderOptions.Default);
             doc.Undo(); Check(doc.Pages[0] == original && !doc.IsDirty && doc.SelectedTexts.Count() == 4, "Fit was not one Undo with original individual sizes/selection.");

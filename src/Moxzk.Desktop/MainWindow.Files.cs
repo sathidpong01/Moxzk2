@@ -8,6 +8,7 @@ using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Imaging;
 using Moxzk.Desktop.Persistence;
 using Avalonia.Platform.Storage;
+using Moxzk.Desktop.Controls;
 
 namespace Moxzk.Desktop;
 
@@ -44,9 +45,15 @@ public sealed partial class MainWindow
         _projectPath = Path.GetFullPath(path);
         try { await MoveAutomationCacheAsync(); }
         catch (Exception ex) when (IsSettingsError(ex))
-        { RefreshFileState(); StatusText.Text = "บันทึกโปรเจกต์แล้ว · ย้ายร่าง workflow ไม่สำเร็จ · ร่างเดิมยังอยู่ / Project saved; draft cache remains at its previous location"; return true; }
+        {
+            RefreshFileState();
+            Notify(ToastKind.Warning, "บันทึกโปรเจกต์แล้ว / Project saved", "ร่าง Workflow ยังอยู่ที่เดิม", FileToastDetails(ex));
+            return true;
+        }
         RefreshFileState();
-        StatusText.Text = Document.IsDirty ? "บันทึกแล้ว · ยังมีการแก้ไขใหม่ที่ไม่ได้บันทึก" : "บันทึกโปรเจกต์แล้ว";
+        StatusText.Text = "";
+        Notify(ToastKind.Success, "บันทึกโปรเจกต์แล้ว / Project saved",
+            Document.IsDirty ? "มีการแก้ไขใหม่ที่ยังไม่ได้บันทึก" : Path.GetFileName(path));
         return true;
     }
 
@@ -76,7 +83,8 @@ public sealed partial class MainWindow
             ReplaceProject(pages, staged, recovered ? null : Path.GetFullPath(path), project.Story, recovered, project.Workflow);
             if (!recovered) await RestoreAutomationAsync();
             staged.Clear();
-            StatusText.Text = $"เปิดโปรเจกต์แล้ว · {pages.Length} หน้า";
+            StatusText.Text = "";
+            if (!recovered) Notify(ToastKind.Success, "เปิดโปรเจกต์แล้ว / Project opened", $"{Path.GetFileName(path)} · {pages.Length} หน้า");
             return true;
         }
         finally { foreach (var image in staged) image.Dispose(); }
@@ -84,6 +92,8 @@ public sealed partial class MainWindow
 
     private void ReplaceProject(ImmutableArray<PageDocument> pages, IReadOnlyList<ImportedPage> images, string? path, StoryContext? story = null, bool recovered = false, Processing.WorkflowRecipe? workflow = null)
     {
+        WorkspaceToasts.ClearVisible();
+        _recoveryToastReported = false;
         DropRecoverySession();
         ResetSearch();
         _pageWorkflow = null;
@@ -115,11 +125,11 @@ public sealed partial class MainWindow
         var path = _projectPath;
         if (saveAs || path is null)
         {
-            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            var file = await PauseToastsForPickerAsync(() => StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
                 Title = "บันทึกโปรเจกต์ / Save project", DefaultExtension = "moxzk", ShowOverwritePrompt = true,
                 SuggestedFileName = path is null ? "Untitled.moxzk" : Path.GetFileName(path), FileTypeChoices = [ProjectType]
-            });
+            }));
             if (file is null) { StatusText.Text = "ยกเลิกบันทึก · งานยังอยู่"; return false; }
             using (file) path = file.TryGetLocalPath() ?? throw new NotSupportedException("กรุณาเลือกไฟล์บนเครื่องสำหรับบันทึกโปรเจกต์");
         }
@@ -153,22 +163,20 @@ public sealed partial class MainWindow
         return saved && !Document.IsDirty;
     }
 
-    private async Task RunFileOperationAsync(Func<CancellationToken, Task> operation)
+    private async Task RunFileOperationAsync(Func<CancellationToken, Task> operation, string errorTitle = "ทำงานกับไฟล์ไม่สำเร็จ / File operation failed")
     {
         if (_fileOperation || _importing || _closed) return;
         _fileOperation = true;
         using var cancellation = new CancellationTokenSource();
         _fileCancellation = cancellation;
-        ImportReport.IsVisible = false;
         ImportProgress.IsVisible = true;
         RefreshFileState();
         try { await operation(cancellation.Token); }
-        catch (OperationCanceledException) { StatusText.Text = "ยกเลิกแล้ว · งานปัจจุบันยังอยู่"; }
+        catch (OperationCanceledException) { StatusText.Text = ""; Notify(ToastKind.Stopped, "หยุดทำงานกับไฟล์แล้ว / File operation stopped"); }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or NotSupportedException or InvalidOperationException or FormatException or System.Text.Json.JsonException)
         {
-            ImportErrors.Text = $"ดำเนินการกับไฟล์ไม่สำเร็จ: {ex.Message}";
-            ImportReport.IsVisible = true;
-            StatusText.Text = "ดำเนินการไม่สำเร็จ · งานปัจจุบันยังอยู่";
+            StatusText.Text = "";
+            Notify(ToastKind.Error, errorTitle, "งานปัจจุบันยังเปิดอยู่", FileToastDetails(ex));
         }
         finally
         {
@@ -181,16 +189,16 @@ public sealed partial class MainWindow
 
     private async void OpenProjectClicked(object? sender, RoutedEventArgs e) => await RunFileOperationAsync(async token =>
     {
-        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        var files = await PauseToastsForPickerAsync(() => StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = "เปิดโปรเจกต์ / Open project", AllowMultiple = false, FileTypeFilter = [ProjectType]
-        });
+        }));
         if (files.Count == 0) return;
         using var file = files[0];
         var path = file.TryGetLocalPath() ?? throw new NotSupportedException("กรุณาเลือกโปรเจกต์บนเครื่อง");
         StatusText.Text = "กำลังเปิดและตรวจโปรเจกต์…";
         await OpenProjectFromAsync(path, token);
-    });
+    }, "เปิดโปรเจกต์ไม่สำเร็จ / Could not open project");
 
     private async void NewProjectClicked(object? sender, RoutedEventArgs e) => await RunFileOperationAsync(async _ =>
     {
@@ -203,9 +211,9 @@ public sealed partial class MainWindow
     });
 
     private async void SaveProjectClicked(object? sender, RoutedEventArgs e) =>
-        await RunFileOperationAsync(async token => { await SaveCoreAsync(false, token); });
+        await RunFileOperationAsync(async token => { await SaveCoreAsync(false, token); }, "บันทึกโปรเจกต์ไม่สำเร็จ / Could not save project");
     private async void SaveAsClicked(object? sender, RoutedEventArgs e) =>
-        await RunFileOperationAsync(async token => { await SaveCoreAsync(true, token); });
+        await RunFileOperationAsync(async token => { await SaveCoreAsync(true, token); }, "บันทึกโปรเจกต์ไม่สำเร็จ / Could not save project");
     private void CancelFileOperationClicked(object? sender, RoutedEventArgs e) => _fileCancellation?.Cancel();
     private void SaveBeforeContinueClicked(object? sender, RoutedEventArgs e) => _unsavedChoice?.TrySetResult(UnsavedChoice.Save);
 
@@ -258,27 +266,28 @@ public sealed partial class MainWindow
             Document.SelectPage(clipped.Page.Id); Document.SelectText(clipped.Text.Id);
             SetInspectorDocked(true);
             Canvas.RegionMode = false; ShowProperties(); FitTextButton.Focus();
-            ImportErrors.Text = $"ยังไม่ส่งออก · หน้า {Document.Pages.IndexOf(clipped.Page) + 1}: {clipped.Page.Name} · กรอบคำแปลลำดับที่ {clipped.Page.Texts.IndexOf(clipped.Text) + 1} ล้น\nกดย่ออักษรให้พอดี หรือขยายกรอบคำแปล แล้วส่งออกอีกครั้ง";
-            ImportReport.IsVisible = true;
-            StatusText.Text = "พบข้อความล้นกรอบ · เลือกกรอบที่ต้องแก้ให้แล้ว · งานยังอยู่ครบ";
+            Notify(ToastKind.Warning, "ยังส่งออกไม่ได้ / Export blocked",
+                $"หน้า {Document.Pages.IndexOf(clipped.Page) + 1}: {clipped.Page.Name} · กรอบคำแปลลำดับที่ {clipped.Page.Texts.IndexOf(clipped.Text) + 1} ล้น",
+                "เลือกกรอบที่ต้องแก้ให้แล้ว · กดย่ออักษรให้พอดี หรือขยายกรอบคำแปล แล้วส่งออกอีกครั้ง");
             return;
         }
         var extension = allPages ? "zip" : "png";
-        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        var file = await PauseToastsForPickerAsync(() => StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = allPages ? "ส่งออกทุกหน้า / Export all pages" : "ส่งออกหน้านี้ / Export current page",
             DefaultExtension = extension, ShowOverwritePrompt = true,
             SuggestedFileName = allPages ? "Moxzk-pages.zip" : Path.GetFileNameWithoutExtension(current.Name) + "-translated.png",
             FileTypeChoices = [new FilePickerFileType(extension.ToUpperInvariant()) { Patterns = [$"*.{extension}"] }]
-        });
+        }));
         if (file is null) return;
         string path;
         using (file) path = file.TryGetLocalPath() ?? throw new NotSupportedException("กรุณาเลือกตำแหน่งส่งออกบนเครื่อง");
         StatusText.Text = "กำลังส่งออกภาพ…";
         if (allPages) await PageExport.ZipAsync(path, snapshot.Pages, _images.ToDictionary(pair => pair.Key, pair => pair.Value.Image), token);
         else await PageExport.PngAsync(path, current, _images[current.Id].Image, token);
-        StatusText.Text = "ส่งออกภาพแล้ว · การส่งออกไม่ใช่การบันทึกโปรเจกต์";
-    });
+        StatusText.Text = "";
+        Notify(ToastKind.Success, "ส่งออกภาพแล้ว / Export complete", $"{Path.GetFileName(path)} · {(allPages ? snapshot.Pages.Length : 1)} หน้า");
+    }, "ส่งออกภาพไม่สำเร็จ / Export failed");
 
     private void RefreshFileState()
     {

@@ -71,8 +71,9 @@ public sealed partial class MainWindow
             HideClean();
             if (!_closed)
             {
-                ImportErrors.Text = ex is CleanException ? ex.Message : "เปิดพื้นที่ Clean ไม่สำเร็จ · งานเดิมยังอยู่";
-                ImportReport.IsVisible = true; TranslationStatus.Text = "เปิด Clean ไม่สำเร็จ · งานเดิมยังอยู่";
+                ClearProcessingToastStatus();
+                Notify(Controls.ToastKind.Error, "เปิด Clean ไม่สำเร็จ / Could not open Clean", "งานเดิมยังอยู่",
+                    "ตรวจภาพและกรอบต้นฉบับ แล้วเปิด Clean อีกครั้ง");
             }
         }
         finally { Document.Changed -= CancelRemovedPage; _cleanCancellation = null; if (!_closed) { ImportProgress.IsVisible = _fileOperation || _importing; RefreshTranslationState(); } }
@@ -114,8 +115,8 @@ public sealed partial class MainWindow
         using var cancellation = new CancellationTokenSource(); _cleanCancellation = cancellation; RefreshTranslationState();
         try
         {
-            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-            { Title = "ติดตั้งโมเดล LaMa จากไฟล์", AllowMultiple = false, FileTypeFilter = [new FilePickerFileType("LaMa ONNX") { Patterns = ["*.onnx"] }] });
+            var files = await PauseToastsForPickerAsync(() => StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            { Title = "ติดตั้งโมเดล LaMa จากไฟล์", AllowMultiple = false, FileTypeFilter = [new FilePickerFileType("LaMa ONNX") { Patterns = ["*.onnx"] }] }));
             cancellation.Token.ThrowIfCancellationRequested();
             if (files.Count == 0) return;
             using var file = files[0]; await using var input = await file.OpenReadAsync();
@@ -182,14 +183,16 @@ public sealed partial class MainWindow
     private void CleanCancelClicked(object? sender, RoutedEventArgs e)
     {
         if (_reviewingCleanBatch) { _cleanCancellation?.Cancel(); _cleanBatchCancellation?.Cancel(); HideClean(); TranslationStatus.Text = "เก็บร่าง Clean แล้ว · เปิดรายงานเพื่อตรวจต่อได้"; }
-        else { _cleanCancellation?.Cancel(); HideClean(); TranslationStatus.Text = "ยกเลิก Clean · ภาพเดิมยังอยู่"; }
+        else { _cleanCancellation?.Cancel(); HideClean(); ClearProcessingToastStatus(); Notify(Controls.ToastKind.Stopped, "ยกเลิก Clean แล้ว / Clean cancelled"); }
     }
     private void CleanApplyClicked(object? sender, RoutedEventArgs e)
     {
         if (_reviewingCleanBatch) return;
         if (_cleanCancellation is not null || _cleanResult is not { } result || _cleanTarget is not { } target || _cleanResultRevision != CleanMask.Revision) return;
         if (!Document.TryApplyClean(target, result.Patch)) { CleanStatus.Text = "ใช้ผลไม่ได้ · ภาพเปลี่ยนไปหรือมีชั้น Clean ครบ 128 ชั้นแล้ว · ยกเลิกแล้วตรวจหน้านี้"; return; }
-        HideClean(); TranslationStatus.Text = "ใช้ผล Clean แล้ว · Ctrl+Z เพื่อเลิกทำ · ภาพต้นฉบับยังเก็บไว้สำหรับ OCR";
+        HideClean();
+        ClearProcessingToastStatus();
+        Notify(Controls.ToastKind.Success, "ใช้ผล Clean แล้ว / Clean applied", "Ctrl+Z เพื่อเลิกทำ");
     }
     private void HideClean()
     {

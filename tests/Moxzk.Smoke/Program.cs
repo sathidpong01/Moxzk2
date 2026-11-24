@@ -6,6 +6,7 @@ using Avalonia.Controls.Chrome;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
@@ -42,6 +43,8 @@ if (args is ["--reading-live", var readingLiveArtifacts]) { ReadingRegressionChe
 if (args is ["--auto-ocr-install"]) { AutoOcrChecks.Install(); return; }
 if (args is ["--auto-ocr", var autoOcrArtifacts]) { AutoOcrChecks.Run(Path.GetFullPath(autoOcrArtifacts)); return; }
 if (args is ["--automatic-finish", var autoFinishArtifacts]) { AutomaticFinishChecks.Run(Path.GetFullPath(autoFinishArtifacts)); return; }
+if (args is ["--toast", var toastArtifacts]) { ToastChecks.Run(Path.GetFullPath(toastArtifacts)); return; }
+if (args is ["--canvas-pan", var canvasPanArtifacts]) { CanvasPanChecks.SchoolFestival(Path.GetFullPath(canvasPanArtifacts)); return; }
 if (args is ["--auto-ocr-chapter", var autoChapterArtifacts]) { AutoOcrChecks.Festival(Path.GetFullPath(autoChapterArtifacts)); return; }
 if (args is ["--gpu-published", var gpuPublishedExe, var gpuPublishedArtifacts])
 {
@@ -276,6 +279,8 @@ CleanMaskChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(ar
 GpuChecks.Run(args.Length == 1 ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[0]))!, "gpu") : Path.Combine(Path.GetTempPath(), "moxzk-gpu-render-" + Guid.NewGuid().ToString("N")));
 CleanBatchChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 PageManagementChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
+ToastChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
+CanvasPanChecks.Run(first.Document, second.Document);
 SearchChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 LayerChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 GroupLayerChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0]))! : Path.Combine(Path.GetTempPath(), "moxzk-group-layers-" + Guid.NewGuid().ToString("N")));
@@ -304,6 +309,8 @@ foreach (var name in new[] { "PipelineToolbar", "PagesPanel", "CanvasWorkspace",
     Check(window.FindControl<Control>(name) is not null, $"Missing workspace region: {name}");
 Check(!window.FindControl<Control>("TypographyControls")!.IsEffectivelyEnabled, "Empty selection must disable typography.");
 Check(!window.FindControl<Button>("HandTool")!.IsEnabled, "Pan tool must be disabled without a page.");
+Check(!window.FindControl<Button>("GuidedPrimary")!.IsVisible && window.FindControl<Button>("EmptyImportButton")!.IsVisible,
+    "An empty workspace must hide Start and keep the canvas import action.");
 SaveFrame(window, "ui-empty");
 window.AddImages([first, second]);
 Settle();
@@ -313,6 +320,8 @@ var pageList = window.FindControl<ListBox>("PageList")!;
 var input = window.FindControl<TextBox>("TranslationText")!;
 var source = window.FindControl<TextBox>("SourceText")!;
 Check(document.Pages.Length == 2 && document.SelectedPageId == first.Document.Id, "Import did not select first added page.");
+Check(window.FindControl<Button>("GuidedPrimary")! is { IsVisible: true, IsEnabled: true, Content: string startLabel } &&
+    startLabel.Contains("Start"), "Adding pages did not reveal Start.");
 
 Point At(Control control, Point point) => control.TranslatePoint(point, window)!.Value;
 void Click(Control control, Point? position = null)
@@ -358,7 +367,7 @@ Shortcut(Key.Y);
 Check(document.SelectedText?.Source == "ต้นฉบับ ทดสอบวรรณยุกต์ น้ำ กิ๊ง", "Redo source failed.");
 
 var revision = document.Revision;
-var anchor = canvas.PageToScreen(new Point(240, 290));
+var anchor = canvas.PageToScreen(new Point(400, 570));
 var before = canvas.ScreenToPage(anchor);
 window.MouseWheel(At(canvas, anchor), new Vector(0, 2), RawInputModifiers.Control);
 Settle();
@@ -368,11 +377,11 @@ var zoom = canvas.Scale;
 canvas.Focus();
 window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);
 window.MouseDown(At(canvas, anchor), MouseButton.Left);
-window.MouseMove(At(canvas, anchor + new Vector(55, 35)), RawInputModifiers.LeftMouseButton);
-window.MouseUp(At(canvas, anchor + new Vector(55, 35)), MouseButton.Left);
+window.MouseMove(At(canvas, anchor + new Vector(20, 15)), RawInputModifiers.LeftMouseButton);
+window.MouseUp(At(canvas, anchor + new Vector(20, 15)), MouseButton.Left);
 window.KeyReleaseQwerty(PhysicalKey.Space, RawInputModifiers.None);
 Settle();
-Check(Math.Abs(canvas.PageToScreen(before).X - anchor.X - 55) < .001 && document.Revision == revision, "Pan must move viewport without editing document.");
+Check(Math.Abs(canvas.PageToScreen(before).X - anchor.X - 20) < .001 && document.Revision == revision, "Pan must move viewport without editing document.");
 
 // Drag is one undo step; toolbar and inspector share that same history.
 var start = document.SelectedText!;
@@ -493,12 +502,13 @@ Check(window.FindControl<ToggleButton>("BoldButton")!.IsChecked == window.FindCo
 Click(window.FindControl<Button>("HandTool")!);
 var viewportOrigin = canvas.PageToScreen(new Point());
 var panGrab = new Point(60, canvas.Bounds.Height / 2);
+var panEnd = panGrab - new Vector(20, 15);
 window.MouseDown(At(canvas, panGrab), MouseButton.Left);
-window.MouseMove(At(canvas, panGrab + new Vector(20, 15)), RawInputModifiers.LeftMouseButton);
-window.MouseUp(At(canvas, panGrab + new Vector(20, 15)), MouseButton.Left);
-Check(canvas.PanMode && Math.Abs(canvas.PageToScreen(new Point()).X - viewportOrigin.X - 20) < .001,
+window.MouseMove(At(canvas, panEnd), RawInputModifiers.LeftMouseButton);
+window.MouseUp(At(canvas, panEnd), MouseButton.Left);
+Check(canvas.PanMode && Math.Abs(canvas.PageToScreen(new Point()).X - viewportOrigin.X + 20) < .001,
     "Persistent hand tool did not pan.");
-window.MouseDown(At(canvas, panGrab + new Vector(20, 15)), MouseButton.Left);
+window.MouseDown(At(canvas, panEnd), MouseButton.Left);
 window.MouseMove(At(canvas, panGrab), RawInputModifiers.LeftMouseButton);
 window.MouseUp(At(canvas, panGrab), MouseButton.Left);
 window.KeyPressQwerty(PhysicalKey.V, RawInputModifiers.None);
@@ -575,12 +585,16 @@ foreach (var name in new[] { "OcrButton", "CleanButton" })
     Check(!window.FindControl<Button>(name)!.IsEffectivelyEnabled, $"Crop-only command is enabled without a source region: {name}");
 Settle();
 var errorRevision = document.Revision;
-window.FindControl<SelectableTextBlock>("ImportErrors")!.Text = "broken-page.png: อ่านภาพไม่ได้\nmissing-page.webp: ไม่พบไฟล์";
-window.FindControl<Border>("ImportReport")!.IsVisible = true;
+var toastHost = ToastChecks.Host(window);
+toastHost.ClearVisible();
+toastHost.Publish(new(ToastKind.Warning, "นำเข้าได้บางไฟล์ / Partial import", Details: "broken-page.png: อ่านภาพไม่ได้\nmissing-page.webp: ไม่พบไฟล์"));
+var importToast = (ToastCard)toastHost.Children.Single();
+importToast.DetailsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 Settle();
 SaveFrame(window, "ui-import-error");
-Click(window.FindControl<Button>("DismissErrorButton")!);
-Check(!window.FindControl<Border>("ImportReport")!.IsVisible && document.Revision == errorRevision,
+Click(importToast.CloseButton);
+UiPump.Until(() => toastHost.Children.Count == 0);
+Check(toastHost.History[0].Kind == ToastKind.Warning && document.Revision == errorRevision,
     "Dismissing an import error changed current work.");
 var workspaceColumns = window.FindControl<Grid>("WorkspaceColumns")!;
 var pageColumn = workspaceColumns.ColumnDefinitions[Grid.GetColumn(window.FindControl<Border>("PagesPanel")!)];

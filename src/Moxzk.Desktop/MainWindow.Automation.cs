@@ -33,6 +33,14 @@ public sealed partial class MainWindow
     {
         if (_automationWindow is not null) return _automationWindow;
         var window = _automationWindow = new WorkflowWindow();
+        window.WorkflowToasts.AttachHistory(window.WorkflowToastHistory);
+        window.WorkflowToasts.Suspend(true);
+        window.PropertyChanged += (_, e) =>
+        {
+            if (e.Property != IsVisibleProperty) return;
+            window.WorkflowToasts.Suspend(!window.IsVisible);
+            RefreshToastVisibility();
+        };
         window.HintChanged += text => { if (_automationRun?.InWorkspace == true) GuidedReviewHint.Text = text; };
         window.SingleOperationRequested += () => { window.Hide(); OpenSingleOperationSetup(); };
         window.StartRequested += async () =>
@@ -199,19 +207,30 @@ public sealed partial class MainWindow
         await FlushAutomationDraftAsync();
         RefreshAutomationStaleResults();
         using var cancellation = new CancellationTokenSource(); _automationCancellation = cancellation;
+        var obsolete = false;
         void Invalidate()
         {
             if (_applyingAutomation) return;
             if (run.DocumentId != Document.DocumentId) { cancellation.Cancel(); return; }
             foreach (var page in run.Pages.Where(id => !Document.Pages.Any(p => p.Id == id))) _removedAutomationPages.Add(page);
             if (_automationActive is { } job && (_removedAutomationPages.Contains(job.PageId) ||
-                Document.Pages.FirstOrDefault(p => p.Id == job.PageId) is not { } current || AutomationStamp(job.Step, current) != job.InputStamp)) cancellation.Cancel();
+                Document.Pages.FirstOrDefault(p => p.Id == job.PageId) is not { } current || AutomationStamp(job.Step, current) != job.InputStamp))
+            {
+                obsolete = true;
+                cancellation.Cancel();
+            }
         }
         Document.Changed += Invalidate;
         RefreshTranslationState(); RefreshAutomation();
         try { await WorkflowRunner.AdvanceAsync(run, ExecuteAutomationJobAsync, CheckpointAutomationAsync, cancellation.Token); }
         catch (OperationCanceledException) { run.Stopped = true; }
-        catch (Exception ex) when (IsSettingsError(ex)) { run.Stopped = true; TranslationStatus.Text = "เก็บร่าง workflow ไม่สำเร็จ · งานในเอกสารยังอยู่: " + ex.Message; }
+        catch (Exception ex) when (IsSettingsError(ex))
+        {
+            run.Stopped = true;
+            if (run.DocumentId == Document.DocumentId)
+                NotifyWorkflow(run, Controls.ToastKind.Error, "เก็บร่าง Workflow ไม่สำเร็จ / Workflow draft could not be saved",
+                    "งานในเอกสารยังอยู่", FileToastDetails(ex));
+        }
         finally
         {
             Document.Changed -= Invalidate; _automationActive = null; _automationCancellation = null;
@@ -220,6 +239,10 @@ public sealed partial class MainWindow
                 if (_automationCacheNeedsMove) await MoveAutomationCacheAsync();
                 if (run.InWorkspace) await PrepareWorkspaceReviewAsync();
                 await CheckpointAutomationAsync(); RefreshTranslationState(); RefreshAutomation();
+                if (obsolete && ReferenceEquals(_automationRun, run) && run.DocumentId == Document.DocumentId)
+                    NotifyWorkflow(run, Controls.ToastKind.Warning, "ไม่ได้ใช้ผล Workflow / Workflow result not applied",
+                        "หน้าแก้ไขหรือถูกนำออกระหว่างทำงาน", lifetime: TimeSpan.FromSeconds(7));
+                else NotifyWorkflowResult(run, cancellation.IsCancellationRequested);
                 if (!run.InWorkspace && _automationWindow is { } window && window.SelectedJobIndex >= 0) await ShowAutomationReviewAsync(window.SelectedJobIndex);
             }
         }

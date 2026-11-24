@@ -151,15 +151,17 @@ public sealed partial class MainWindow
         try
         {
             var plan = await Task.Run(() => TextSearch.PrepareReplacement(snapshot, query, replacement, field, matchCase, only));
-            if (_closed) return;
+            if (_closed || snapshot.DocumentId != Document.DocumentId) return;
             if (_fileOperation || _importing || Canvas.IsEditingSelection || !WorkspaceSurface.IsEffectivelyEnabled ||
-                snapshot.DocumentId != Document.DocumentId || snapshot.Pages != Document.Pages)
-                StatusText.Text = "งานเปลี่ยนระหว่างเตรียมแทนที่ · ยังไม่แก้ข้อความ กรุณาค้นหาแล้วลองใหม่";
-            else if (plan.Frames == 0) StatusText.Text = "ไม่มีข้อความที่ต้องเปลี่ยน";
+                snapshot.Pages != Document.Pages)
+                NotifyObsolete("ยังไม่ได้แทนที่ข้อความ / Replacement not applied", "งานเปลี่ยนระหว่างเตรียมแทนที่ ค้นหาแล้วลองใหม่");
+            else if (plan.Frames == 0) Notify(Controls.ToastKind.Information, "ไม่มีข้อความที่ต้องเปลี่ยน / Nothing to replace");
             else if (Document.TryApplyTextReplacement(plan))
-                StatusText.Text = $"แทนที่ {plan.Occurrences} จุด ใน {plan.Frames} กรอบแล้ว · Ctrl+Z ย้อนทั้งชุด";
+                Notify(Controls.ToastKind.Success, $"แทนที่ข้อความ {plan.Occurrences} จุดแล้ว / Text replaced",
+                    $"ใน {plan.Frames} กรอบ · Ctrl+Z ย้อนทั้งชุด");
         }
-        catch (InvalidOperationException ex) { if (!_closed) StatusText.Text = ex.Message; }
+        catch (InvalidOperationException)
+        { if (!_closed) Notify(Controls.ToastKind.Error, "แทนที่ข้อความไม่สำเร็จ / Replacement failed", details: "ค้นหาข้อความและลองใหม่"); }
         finally
         {
             _replacingText = false;

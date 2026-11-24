@@ -162,7 +162,8 @@ internal static class PageManagementChecks
         Check(Drag(Gap(1), RawDragEventType.DragEnter, text) == DragDropEffects.None && !marker.IsVisible, "Text drag was accepted as an image/page.");
         using var bad = Files(FileItem("broken.png", [1, 2, 3]), FileItem("ignored.txt", bytes), FileItem("3.png", bytes));
         Drag(Gap(0), RawDragEventType.DragEnter, bad); Drag(Gap(0), RawDragEventType.Drop, bad); Finish();
-        Check(doc.Pages.Length == 4 && doc.Pages[0].Name == "3.png" && window.FindControl<Border>("ImportReport")!.IsVisible, "Mixed corrupt/non-image drop lost successes or hid failures.");
+        Check(doc.Pages.Length == 4 && doc.Pages[0].Name == "3.png" && ToastChecks.Host(window).History[0].Title.Contains("นำเข้าได้ 1 จาก 2 ไฟล์")
+            && ToastChecks.Host(window).History[0].Details?.Contains("broken.png") == true, "Mixed corrupt/non-image drop lost successes or hid failures.");
         doc.Undo();
         using var move = new DataTransfer(); var item = new DataTransferItem();
         item.Set(DataFormat.CreateStringApplicationFormat("Moxzk.Page"), $"{doc.DocumentId:N}:{originals[0].Id:N}"); move.Add(item);

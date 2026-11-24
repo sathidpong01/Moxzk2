@@ -110,7 +110,7 @@ internal static class SearchChecks
             list.SelectedIndex = 2; Dispatcher.UIThread.RunJobs();
             Check(doc.SelectedPageId == b.Id && doc.SelectedTextId == b.Texts[0].Id && !doc.IsDirty, "Result selection did not reveal its stable target.");
             var center = canvas.PageToScreen(new Point(b.Texts[0].X + 250, b.Texts[0].Y + 65));
-            Check(Math.Abs(center.X - canvas.Bounds.Width / 2) < 1 && Math.Abs(center.Y - canvas.Bounds.Height / 2) < 1, "Search did not pan to its frame.");
+            Check(new Rect(canvas.Bounds.Size).Contains(center), "Search did not reveal its frame within the bounded canvas.");
             window.KeyPress(Key.F3, RawInputModifiers.None, PhysicalKey.None, null); window.KeyRelease(Key.F3, RawInputModifiers.None, PhysicalKey.None, null);
             Check(list.SelectedIndex == 0 && doc.SelectedPageId == a.Id, "F3 did not wrap/navigate results.");
             window.KeyPress(Key.F3, RawInputModifiers.Shift, PhysicalKey.None, null); window.KeyRelease(Key.F3, RawInputModifiers.Shift, PhysicalKey.None, null);

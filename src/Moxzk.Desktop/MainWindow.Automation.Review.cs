@@ -221,6 +221,7 @@ public sealed partial class MainWindow
         if (ApplyAutomationDraft(job, payload))
         {
             await CheckpointAutomationAsync(); RefreshAutomation();
+            if (run.Complete || HasFinishedNotes(run, false)) NotifyWorkflowResult(run, false);
             await ShowAutomationReviewAsync(index);
         }
         else { window.Hint(job.Error); RefreshAutomation(); }

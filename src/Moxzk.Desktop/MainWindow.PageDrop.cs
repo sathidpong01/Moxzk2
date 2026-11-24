@@ -123,10 +123,13 @@ public sealed partial class MainWindow
         var files = e.DataTransfer.TryGetFiles()?.Where(IsPageImage).Cast<IStorageFile>().OrderBy(f => f.Name, PageFileOrder).ToArray() ?? [];
         if (files.Length == 0 || (e.DragEffects & DragDropEffects.Copy) == 0) { e.DragEffects = DragDropEffects.None; return; }
         e.DragEffects = DragDropEffects.Copy;
-        SetImportBusy(true); ImportReport.IsVisible = false;
+        SetImportBusy(true);
         try { CommitPendingEdits(); await ImportFilesAsync(files, before); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
-        { ImportErrors.Text = $"นำเข้าภาพไม่สำเร็จ: {ex.Message}"; ImportReport.IsVisible = true; }
+        {
+            StatusText.Text = "";
+            Notify(Controls.ToastKind.Error, "นำเข้าภาพไม่สำเร็จ / Import failed", details: FileToastDetails(ex));
+        }
         finally { SetImportBusy(false); }
     }
 }

@@ -1,0 +1,113 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using Moxzk.Desktop;
+using Moxzk.Desktop.Controls;
+using Moxzk.Desktop.Editing;
+using Moxzk.Desktop.Imaging;
+
+namespace Moxzk.Smoke;
+
+internal static class CanvasPanChecks
+{
+    internal static void SchoolFestival(string artifacts)
+    {
+        var fixtures = Path.Combine("tests", "fixtures", "school-festival");
+        PageDocument Read(string name)
+        {
+            using var stream = File.OpenRead(Path.Combine(fixtures, name));
+            using var image = UiPump.Wait(ImageImport.ReadAsync(name, stream));
+            return image.Document;
+        }
+        Run(Read("02-medium-tones.png"), Read("04-extreme-dense.png"), artifacts);
+    }
+
+    internal static void Run(PageDocument first, PageDocument second, string? artifacts = null)
+    {
+        var window = new MainWindow { Width = 1440, Height = 900 };
+        window.Show();
+        try
+        {
+            window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(first)), UiPump.Wait(ImageImport.DecodeAsync(second))]);
+            var doc = window.Document;
+            doc.SelectPage(first.Id);
+            doc.MarkSaved(doc.CaptureSnapshot());
+            var revision = doc.Revision;
+            var canUndo = doc.CanUndo;
+            var canvas = window.FindControl<PageCanvas>("Canvas")!;
+            Dispatcher.UIThread.RunJobs();
+
+            Point Origin() => canvas.PageToScreen(default);
+            Point End() => canvas.PageToScreen(new Point(first.PixelWidth, first.PixelHeight));
+            Point Center() => new(canvas.Bounds.Width / 2, canvas.Bounds.Height / 2);
+            Point At(Point point) => canvas.TranslatePoint(point, window)!.Value;
+            void Wheel(double delta) => window.MouseWheel(At(Center()), new Vector(delta, delta));
+
+            canvas.FitPage();
+            var fitted = Origin();
+            Wheel(100);
+            Check(Near(Origin().X, fitted.X + 32) && Near(Origin().Y, fitted.Y + 32), "Wheel lost the fitted page toward the lower right.");
+            Wheel(-100);
+            Check(Near(Origin().X, fitted.X - 32) && Near(Origin().Y, fitted.Y - 32), "Wheel lost the fitted page toward the upper left.");
+
+            canvas.FitPage();
+            canvas.ZoomAt(Center(), 4);
+            var zoom = canvas.Scale;
+            Wheel(1000);
+            Check(Near(Origin().X, 32) && Near(Origin().Y, 32), "Zoomed page cannot reach its top and left edges.");
+            Wheel(-1000);
+            var zoomBarTop = window.FindControl<Border>("ZoomBar")!.TranslatePoint(default, canvas)!.Value.Y;
+            Check(Near(End().X, canvas.Bounds.Width - 32) && Near(End().Y, canvas.Bounds.Height - 56)
+                && End().Y <= zoomBarTop,
+                "Zoomed page cannot reach its bottom and right edges.");
+
+            var edge = Origin();
+            canvas.PanMode = true;
+            var grab = Center();
+            var far = grab - new Vector(195, 195);
+            window.MouseDown(At(grab), MouseButton.Left);
+            window.MouseMove(At(far), RawInputModifiers.LeftMouseButton);
+            Check(Origin() == edge, "Hand drag passed the page edge.");
+            var reverse = far + new Vector(15, 12);
+            window.MouseMove(At(reverse), RawInputModifiers.LeftMouseButton);
+            window.MouseUp(At(reverse), MouseButton.Left);
+            canvas.PanMode = false;
+            Check(Near(Origin().X, edge.X + 15) && Near(Origin().Y, edge.Y + 12),
+                "Reversing a constrained drag did not move the page immediately.");
+
+            Wheel(-1000);
+            if (artifacts is not null)
+            {
+                Directory.CreateDirectory(artifacts);
+                using var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("Canvas window did not render.");
+                frame.Save(Path.Combine(artifacts, "canvas-pan-bottom-edge.png"), PngBitmapEncoderOptions.Default);
+            }
+            doc.SelectPage(second.Id);
+            window.Width = 1100;
+            window.Height = 650;
+            Dispatcher.UIThread.RunJobs();
+            doc.SelectPage(first.Id);
+            Check(Near(canvas.Scale, zoom) && Origin().X <= 32 && Origin().Y <= 32 &&
+                End().X >= canvas.Bounds.Width - 32.01 && End().Y >= canvas.Bounds.Height - 56.01,
+                "Restoring a zoomed page after a resize lost its scale or exceeded the pan limits.");
+
+            canvas.Reveal(new Rect(first.PixelWidth - 30, first.PixelHeight - 30, 30, 30));
+            Check(new Rect(canvas.Bounds.Size).Contains(canvas.PageToScreen(new Point(first.PixelWidth - 15, first.PixelHeight - 15))),
+                "Reveal did not reach an edge target.");
+            var anchor = new Point(12, 12);
+            canvas.ZoomAt(anchor, 0.01);
+            Check(new Rect(canvas.Bounds.Size).Contains(Origin()) && new Rect(canvas.Bounds.Size).Contains(End()),
+                "Zooming out at the edge hid the page.");
+            Check(doc.Revision == revision && !doc.IsDirty && doc.CanUndo == canUndo, "Viewport changes edited the document.");
+        }
+        finally { window.Close(); Dispatcher.UIThread.RunJobs(); }
+        Console.WriteLine("PASS: bounded wheel and hand pan, zoom, edge reveal, resize, page restore and unchanged document.");
+    }
+
+    private static bool Near(double a, double b) => Math.Abs(a - b) < 0.01;
+    private static void Check(bool condition, string message)
+    { if (!condition) throw new InvalidOperationException(message); }
+}

@@ -1,7 +1,8 @@
-<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="using:Moxzk.Desktop.Controls"
         x:Class="Moxzk.Desktop.Views.SettingsWindow" Title="ตั้งค่าแอป / Settings"
         Width="960" Height="700" MinWidth="800" MinHeight="520" WindowStartupLocation="CenterOwner"
         Background="{DynamicResource WorkspaceBrush}">
+  <Grid>
   <Grid RowDefinitions="Auto,*,Auto" Margin="24">
     <StackPanel Margin="0,0,0,20" Spacing="4">
       <TextBlock Text="ตั้งค่าแอป / Settings" FontSize="24" FontWeight="SemiBold" />
@@ -86,6 +87,14 @@
         </Grid>
       </ScrollViewer>
     </Grid>
-    <ContentControl Grid.Row="2" Name="Footer" Margin="0,18,0,0" HorizontalContentAlignment="Stretch" />
+    <Grid Grid.Row="2" Margin="0,18,0,0" ColumnDefinitions="Auto,*" ColumnSpacing="12">
+      <Button Name="SettingsToastHistory" Classes="icon" VerticalAlignment="Bottom"
+              ToolTip.Tip="ประวัติการแจ้งเตือน / Notification history" AutomationProperties.Name="ประวัติการแจ้งเตือน / Notification history">
+        <ui:EditorIcon Data="{StaticResource IconReport}" />
+      </Button>
+      <ContentControl Grid.Column="1" Name="Footer" HorizontalContentAlignment="Stretch" />
+    </Grid>
+  </Grid>
+  <ui:ToastHost Name="SettingsToasts" Margin="16,0,16,68" />
   </Grid>
 </Window>

@@ -11,6 +11,7 @@ using Avalonia.Platform.Storage;
 using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Imaging;
 using Moxzk.Desktop.Translation;
+using Moxzk.Desktop.Controls;
 
 namespace Moxzk.Desktop;
 
@@ -47,6 +48,7 @@ public sealed partial class MainWindow : Window
         OutlineWidthInput.Maximum = (decimal)TextObject.MaximumOutlineWidth;
         InitializeTranslation();
         InitializeSettingsSurface();
+        InitializeToasts();
         InitializeRecovery(recoveryRoot);
         FontFamilyInput.ItemsSource = FontManager.Current.SystemFonts.Select(f => f.Name).Order().ToArray();
         Document.Changed += RefreshDocument;
@@ -136,7 +138,7 @@ public sealed partial class MainWindow : Window
         CommitPendingEdits();
         foreach (var image in images) _images.Add(image.Document.Id, image);
         Document.AddPages(images.Select(image => image.Document), beforePageId);
-        StatusText.Text = $"นำเข้า {images.Count} หน้า · T เพื่อวางข้อความ";
+        StatusText.Text = "T เพื่อวางข้อความ / Place text";
     }
 
     private async void ImportClicked(object? sender, RoutedEventArgs e)
@@ -144,21 +146,20 @@ public sealed partial class MainWindow : Window
         if (_importing || _fileOperation) return;
         var beforePageId = sender == InsertPagesButton ? Document.SelectedPageId : null;
         SetImportBusy(true);
-        ImportReport.IsVisible = false;
         try
         {
             CommitPendingEdits();
-            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            var files = await PauseToastsForPickerAsync(() => StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
                 Title = beforePageId is null ? "นำเข้าภาพต่อท้าย / Append pages" : "แทรกภาพก่อนหน้าที่เลือก / Insert pages", AllowMultiple = true,
                 FileTypeFilter = [new FilePickerFileType("Page images") { Patterns = ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp"] }]
-            });
+            }));
             await ImportFilesAsync(files, beforePageId);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
         {
-            ImportErrors.Text = $"นำเข้าภาพไม่สำเร็จ: {ex.Message}";
-            ImportReport.IsVisible = true;
+            StatusText.Text = "";
+            Notify(ToastKind.Error, "นำเข้าภาพไม่สำเร็จ / Import failed", details: FileToastDetails(ex));
         }
         finally { SetImportBusy(false); }
     }
@@ -183,15 +184,19 @@ public sealed partial class MainWindow : Window
                     imported.Add(image);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or InvalidOperationException)
-                { failures.Add($"{file.Name}: {ex.Message}"); }
+                { failures.Add($"{file.Name}: {FileToastDetails(ex)}"); }
             }
-            if (!_closed && imported.Count > 0) { AddImages(imported, beforePageId); imported.Clear(); }
-            if (!_closed && failures.Count > 0)
+            if (_closed || Document.DocumentId != lifetime) return;
+            var added = imported.Count;
+            if (added > 0) { AddImages(imported, beforePageId); imported.Clear(); }
+            if (failures.Count > 0)
             {
-                ImportErrors.Text = string.Join('\n', failures);
-                ImportReport.IsVisible = true;
-                StatusText.Text = $"นำเข้าไม่ได้ {failures.Count} ไฟล์ · หน้าที่นำเข้าได้และงานเดิมยังอยู่";
+                if (added == 0) StatusText.Text = "";
+                Notify(added == 0 ? ToastKind.Error : ToastKind.Warning,
+                    $"นำเข้าได้ {added} จาก {files.Count} ไฟล์ / Import result",
+                    $"เปิดดู {failures.Count} ไฟล์ที่ต้องนำเข้าใหม่", string.Join('\n', failures));
             }
+            else if (added > 0) Notify(ToastKind.Success, $"นำเข้าภาพ {added} หน้าแล้ว / Pages imported");
         }
         finally { foreach (var image in imported) image.Dispose(); }
     }
@@ -453,7 +458,6 @@ public sealed partial class MainWindow : Window
         SourceText.SelectAll();
         StatusText.Text = "กรอกหรือแก้ต้นฉบับ แล้วแปลได้ · กรอบต้นฉบับแยกจากตำแหน่งคำแปล";
     }
-    private void DismissImportReport(object? sender, RoutedEventArgs e) => ImportReport.IsVisible = false;
     private void FormattingFlyoutClosed(object? sender, EventArgs e) => EndInspectorEdit();
     private void EndInspectorEdit()
     {

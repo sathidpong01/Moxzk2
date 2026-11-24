@@ -35,7 +35,7 @@ public sealed partial class MainWindow
             !BatchPrompt.IsVisible && !OcrPrompt.IsVisible && !CleanPrompt.IsVisible && !Canvas.IsEditingSelection && !_closed)
         {
             _pendingDetectionReview = false;
-            if (_detectionInvalidated) { CancelDetection(); TranslationStatus.Text = "ไม่ได้ใช้ผลตรวจจับ · หน้าหรือกรอบเปลี่ยนไปแล้ว งานเดิมยังอยู่"; return; }
+            if (_detectionInvalidated) { CancelDetection(); ClearProcessingToastStatus(); NotifyObsolete("ไม่ได้ใช้ผลตรวจจับ / Detection not applied", "หน้าหรือกรอบเปลี่ยนไปแล้ว"); return; }
             ShowDetection();
         }
         DetectionApplyButton.IsEnabled = (!_reviewingDetectionBatch || CurrentDetectionBatchItem?.State == DetectionBatchState.Review) && _detectionCancellation is null && !_detectionInvalidated && _detectionChoices?.Any(c => c.Included) == true;
@@ -98,11 +98,22 @@ public sealed partial class MainWindow
             TranslationStatus.Text = $"ตรวจจับพบ {results.Length} กรอบใหม่ · ตรวจผลก่อนเพิ่มลงหน้า";
         }
         catch (OperationCanceledException)
-        { if (!_closed && target.DocumentId == Document.DocumentId) TranslationStatus.Text = "หยุดตรวจจับแล้ว · งานเดิมยังอยู่ · เริ่มใหม่ได้"; }
+        {
+            if (!_closed && target.DocumentId == Document.DocumentId)
+            {
+                ClearProcessingToastStatus();
+                if (_detectionInvalidated) NotifyObsolete("ไม่ได้ใช้ผลตรวจจับ / Detection not applied", "หน้าหรือกรอบเปลี่ยนไปแล้ว");
+                else Notify(Controls.ToastKind.Stopped, "หยุดตรวจจับแล้ว / Detection stopped");
+            }
+        }
         catch (Exception ex) when (ex is DetectionException or IOException or UnauthorizedAccessException or HttpRequestException)
         {
             if (!_closed && target.DocumentId == Document.DocumentId)
-            { ImportErrors.Text = ex is DetectionException ? ex.Message : "ดาวน์โหลดหรือตรวจจับไม่สำเร็จ · ตรวจการเชื่อมต่อ/โมเดลแล้วลองใหม่ งานเดิมยังอยู่"; ImportReport.IsVisible = true; TranslationStatus.Text = "ตรวจจับไม่สำเร็จ · งานเดิมยังอยู่"; }
+            {
+                ClearProcessingToastStatus();
+                Notify(Controls.ToastKind.Error, "ตรวจจับไม่สำเร็จ / Detection failed", "งานเดิมยังอยู่",
+                    "ตรวจการเชื่อมต่อและโมเดลตรวจจับ แล้วลองใหม่");
+            }
         }
         finally
         {
@@ -118,7 +129,7 @@ public sealed partial class MainWindow
         using var cancellation = new CancellationTokenSource(); _detectionCancellation = cancellation; RefreshTranslationState();
         try
         {
-            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "ติดตั้งโมเดลตรวจจับจากไฟล์", AllowMultiple = false, FileTypeFilter = [new FilePickerFileType("Detector ONNX") { Patterns = ["*.onnx"] }] });
+            var files = await PauseToastsForPickerAsync(() => StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "ติดตั้งโมเดลตรวจจับจากไฟล์", AllowMultiple = false, FileTypeFilter = [new FilePickerFileType("Detector ONNX") { Patterns = ["*.onnx"] }] }));
             cancellation.Token.ThrowIfCancellationRequested();
             if (files.Count == 0) return;
             using var file = files[0]; await using var input = await file.OpenReadAsync();
@@ -176,7 +187,9 @@ public sealed partial class MainWindow
             TranslationStatus.Text = $"เพิ่ม {regions.Length} กรอบใน {target.Page.Name} แล้ว · Undo ครั้งละหน้า · เลือกหน้าถัดไปเพื่อตรวจต่อ";
             return;
         }
-        CancelDetection(); TranslationStatus.Text = $"เพิ่มกรอบต้นฉบับ {regions.Length} กรอบแล้ว · Ctrl+Z เพื่อเลิกทำ · เลือก OCR หลายกรอบเพื่อตรวจข้อความต่อได้";
+        CancelDetection();
+        ClearProcessingToastStatus();
+        Notify(Controls.ToastKind.Success, $"เพิ่มกรอบต้นฉบับ {regions.Length} กรอบแล้ว / Regions added", "Ctrl+Z เพื่อเลิกทำ");
     }
     private void DetectionCancelClicked(object? sender, RoutedEventArgs e)
     { var batch = _reviewingDetectionBatch; CancelDetection(); TranslationStatus.Text = batch ? "เก็บผลตรวจจับไว้แล้ว · เปิดรายงานกลับมาตรวจต่อได้" : "ยกเลิกผลตรวจจับ · งานเดิมยังอยู่"; }

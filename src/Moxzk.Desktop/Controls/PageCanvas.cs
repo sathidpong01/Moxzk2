@@ -12,6 +12,8 @@ namespace Moxzk.Desktop.Controls;
 
 public sealed class PageCanvas : Control
 {
+    private const double PageMargin = 32;
+    private const double ZoomBarClearance = 56;
     private readonly Dictionary<Guid, (double Scale, Vector Offset, Size Size)> _viewports = new();
     private readonly Dictionary<Guid, (TextObject Key, TextLayout Layout)> _layouts = new();
     private readonly PatchDrawing _patches = new();
@@ -24,7 +26,6 @@ public sealed class PageCanvas : Control
     private Bitmap? _image;
     private Vector _offset;
     private Point _pointerStart;
-    private Vector _panStart;
     private TextObject? _dragStart;
     private SourceRegion? _regionDrag;
     private Point? _regionAnchor;
@@ -102,7 +103,8 @@ public sealed class PageCanvas : Control
             if (page is not null && _viewports.TryGetValue(page.Id, out var view))
             {
                 Scale = view.Scale;
-                _offset = view.Offset + new Vector((Bounds.Width - view.Size.Width) / 2, (Bounds.Height - view.Size.Height) / 2);
+                _offset = ConstrainOffset(view.Offset + new Vector((Bounds.Width - view.Size.Width) / 2,
+                    (Bounds.Height - view.Size.Height) / 2));
             }
             else FitPage();
             ViewChanged?.Invoke();
@@ -124,7 +126,8 @@ public sealed class PageCanvas : Control
     public void Reveal(Rect bounds)
     {
         EndInteraction();
-        _offset = new Vector(Bounds.Width / 2 - bounds.Center.X * Scale, Bounds.Height / 2 - bounds.Center.Y * Scale);
+        _offset = ConstrainOffset(new Vector(Bounds.Width / 2 - bounds.Center.X * Scale,
+            Bounds.Height / 2 - bounds.Center.Y * Scale));
         InvalidateVisual();
         ViewChanged?.Invoke();
     }
@@ -135,8 +138,8 @@ public sealed class PageCanvas : Control
         if (_page is null) return;
         EndInteraction();
         if (e.PreviousSize.Width <= 0 || e.PreviousSize.Height <= 0) FitPage();
-        else _offset += new Vector((e.NewSize.Width - e.PreviousSize.Width) / 2,
-            (e.NewSize.Height - e.PreviousSize.Height) / 2);
+        else _offset = ConstrainOffset(_offset + new Vector((e.NewSize.Width - e.PreviousSize.Width) / 2,
+            (e.NewSize.Height - e.PreviousSize.Height) / 2));
         InvalidateVisual();
     }
 
@@ -144,8 +147,8 @@ public sealed class PageCanvas : Control
     {
         if (_page is null || Bounds.Width <= 0 || Bounds.Height <= 0) return;
         EndInteraction();
-        Scale = Math.Clamp(Math.Min((Bounds.Width - 64) / _page.PixelWidth,
-            (Bounds.Height - 64) / _page.PixelHeight), 0.02, 8);
+        Scale = Math.Clamp(Math.Min((Bounds.Width - 2 * PageMargin) / _page.PixelWidth,
+            (Bounds.Height - 2 * PageMargin) / _page.PixelHeight), 0.02, 8);
         _offset = new((Bounds.Width - _page.PixelWidth * Scale) / 2,
             (Bounds.Height - _page.PixelHeight * Scale) / 2);
         InvalidateVisual();
@@ -157,9 +160,33 @@ public sealed class PageCanvas : Control
         if (_page is null || IsEditingSelection || _panning) return;
         var pagePoint = ScreenToPage(anchor);
         Scale = Math.Clamp(Scale * factor, 0.02, 8);
-        _offset = new(anchor.X - pagePoint.X * Scale, anchor.Y - pagePoint.Y * Scale);
+        _offset = ConstrainOffset(new Vector(anchor.X - pagePoint.X * Scale, anchor.Y - pagePoint.Y * Scale));
         InvalidateVisual();
         ViewChanged?.Invoke();
+    }
+
+    private Vector ConstrainOffset(Vector offset)
+    {
+        if (_page is null || Bounds.Width <= 0 || Bounds.Height <= 0) return offset;
+        return new(LimitAxis(offset.X, Bounds.Width, _page.PixelWidth * Scale),
+            LimitAxis(offset.Y, Bounds.Height, _page.PixelHeight * Scale, ZoomBarClearance));
+    }
+
+    private static double LimitAxis(double offset, double viewport, double artwork, double endClearance = 0)
+    {
+        var center = (viewport - artwork) / 2;
+        // Scroll across oversized artwork, or keep smaller artwork near the center.
+        var travel = Math.Max(0, -center) + Math.Min(PageMargin, viewport / 4);
+        var minimum = Math.Min(center - travel, viewport - artwork - Math.Min(endClearance, viewport / 4));
+        return Math.Clamp(offset, minimum, center + travel);
+    }
+
+    private void PanBy(Vector delta)
+    {
+        var next = ConstrainOffset(_offset + delta);
+        if (next == _offset) return;
+        _offset = next;
+        InvalidateVisual();
     }
 
     public override void Render(DrawingContext context)
@@ -222,10 +249,7 @@ public sealed class PageCanvas : Control
         var point = e.GetCurrentPoint(this);
         _pointerStart = point.Position;
         if (point.Properties.IsMiddleButtonPressed || point.Properties.IsLeftButtonPressed && (_space || PanMode))
-        {
             _panning = true;
-            _panStart = _offset;
-        }
         else if (point.Properties.IsLeftButtonPressed)
         {
             var position = ScreenToPage(point.Position);
@@ -310,11 +334,12 @@ public sealed class PageCanvas : Control
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        var delta = e.GetPosition(this) - _pointerStart;
+        var positionOnCanvas = e.GetPosition(this);
+        var delta = positionOnCanvas - _pointerStart;
         if (_panning)
         {
-            _offset = _panStart + delta;
-            InvalidateVisual();
+            _pointerStart = positionOnCanvas;
+            PanBy(delta);
         }
         else if (_moveStart is { } original)
         {
@@ -434,7 +459,7 @@ public sealed class PageCanvas : Control
         base.OnPointerWheelChanged(e);
         if (_page is null || IsEditingSelection || _panning) return;
         if (e.KeyModifiers.HasFlag(KeyModifiers.Control)) ZoomAt(e.GetPosition(this), Math.Pow(1.15, e.Delta.Y));
-        else { _offset += new Vector(e.Delta.X * 48, e.Delta.Y * 48); InvalidateVisual(); }
+        else PanBy(new Vector(e.Delta.X * 48, e.Delta.Y * 48));
         e.Handled = true;
     }
 

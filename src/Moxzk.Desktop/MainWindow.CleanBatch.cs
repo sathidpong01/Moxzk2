@@ -39,7 +39,7 @@ public sealed partial class MainWindow
         CommitPendingEdits();
         var items = Document.Pages.Where(p => pageIds.Contains(p.Id)).SelectMany(page => page.Regions.Select(region =>
             new CleanBatchItem(new(Document.DocumentId, page, region), $"หน้า {Document.Pages.IndexOf(page) + 1} ตอนเริ่มคิว · {page.Name} · กรอบ {page.Regions.IndexOf(region) + 1}"))).Take(MaximumCleanBatch).ToList();
-        if (items.Count == 0) { TranslationStatus.Text = "ไม่มีกรอบต้นฉบับในหน้าที่เลือกสำหรับ Clean"; return Task.CompletedTask; }
+        if (items.Count == 0) { Notify(Controls.ToastKind.Information, "ไม่มีกรอบสำหรับ Clean / Nothing to clean"); return Task.CompletedTask; }
         _cleanBatch = items; _cleanBatchFinished = false;
         return RunCleanBatchAsync(false);
     }
@@ -50,6 +50,7 @@ public sealed partial class MainWindow
         _latestBatchOperation = BatchOperation.Clean;
         using var cancellation = new CancellationTokenSource(); _cleanBatchCancellation = cancellation;
         CancellationTokenSource? active = null; CleanBatchItem? current = null;
+        var setupFailed = false;
         void TargetsChanged()
         {
             if (run[0].Target.DocumentId != Document.DocumentId) { cancellation.Cancel(); return; }
@@ -103,7 +104,12 @@ public sealed partial class MainWindow
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) when (ex is CleanException or IOException or UnauthorizedAccessException or HttpRequestException)
-        { if (!_closed) { ImportErrors.Text = ex is CleanException ? ex.Message : "โหลดโมเดล Clean ไม่สำเร็จ · งานร่างยังอยู่ ลองใหม่ได้"; ImportReport.IsVisible = true; } }
+        {
+            setupFailed = true;
+            if (!_closed && ReferenceEquals(_cleanBatch, run))
+                Notify(Controls.ToastKind.Error, "โหลดโมเดล Clean ไม่สำเร็จ / Clean model unavailable", "งานร่างยังอยู่",
+                    "ตรวจการเชื่อมต่อและพื้นที่ว่าง แล้วลองโหลดโมเดลอีกครั้ง");
+        }
         finally
         {
             Document.Changed -= TargetsChanged; _cleanBatchCancellation = null;
@@ -111,7 +117,14 @@ public sealed partial class MainWindow
             {
                 ImportProgress.IsVisible = _fileOperation || _importing;
                 if (_cleanBatch == run && run[0].Target.DocumentId == Document.DocumentId)
-                { TranslationStatus.Text = CleanBatchSummary(run) + " · เปิดรายงานเพื่อตรวจต่อ"; _pendingCleanBatchReview = true; }
+                {
+                    TranslationStatus.Text = CleanBatchSummary(run) + " · เปิดรายงานเพื่อตรวจต่อ";
+                    if (!setupFailed)
+                        NotifyBatchResult("เตรียมคิว Clean เสร็จแล้ว / Clean review ready", $"คิว Clean {run.Count} กรอบ",
+                            cancellation.IsCancellationRequested,
+                            run.Any(i => i.State is CleanBatchState.Mask or CleanBatchState.Ready or CleanBatchState.Failed));
+                    _pendingCleanBatchReview = true;
+                }
                 RefreshTranslationState();
             }
         }
@@ -224,7 +237,9 @@ public sealed partial class MainWindow
             { foreach (var item in selected) item.State = Document.IsCurrentCleanTarget(item.Target) ? CleanBatchState.Ready : CleanBatchState.Skipped; CleanStatus.Text = "ยังไม่ใช้ผล · ภาพเปลี่ยนไปหรือชั้น Clean เต็มแล้ว · เอาหน้าที่ชั้นเต็มออกจากชุดได้ งานเดิมยังอยู่"; return; }
             _cleanBatchFinished = true;
             foreach (var item in run.Where(i => i.State != CleanBatchState.Applied)) item.State = CleanBatchState.Dismissed;
-            HideClean(); TranslationStatus.Text = $"ใช้ผล Clean {selected.Length} กรอบแล้ว · Ctrl+Z เลิกทำทั้งชุด · จบคิวแล้ว";
+            HideClean();
+            ClearProcessingToastStatus();
+            Notify(Controls.ToastKind.Success, $"ใช้ผล Clean {selected.Length} กรอบแล้ว / Clean applied", "Ctrl+Z เลิกทำทั้งชุด");
         }
         catch (OperationCanceledException) { }
         finally { _cleanBatchCancellation = null; if (!_closed) RefreshTranslationState(); }

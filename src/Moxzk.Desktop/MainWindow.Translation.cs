@@ -179,9 +179,13 @@ public sealed partial class MainWindow
             _translationSettingsError = null;
             RefreshTranslationPreferences();
             HideTranslationSettings();
-            StatusText.Text = "บันทึกการตั้งค่าการแปลแล้ว · เลือกกรอบและใส่ต้นฉบับเพื่อแปล";
+            Notify(Controls.ToastKind.Success, "บันทึกการตั้งค่าแล้ว / Settings saved");
         }
-        catch (Exception ex) when (ex is TranslationException || IsSettingsError(ex)) { CloudSettingsStatus.Text = SafeSettingsMessage(ex); }
+        catch (Exception ex) when (ex is TranslationException || IsSettingsError(ex))
+        {
+            CloudSettingsStatus.Text = SafeSettingsMessage(ex);
+            NotifySettings(Controls.ToastKind.Error, "บันทึกการตั้งค่าไม่สำเร็จ / Settings could not be saved", details: SafeSettingsMessage(ex));
+        }
         finally { _settingsSaving = false; if (!_closed) { SetSettingsBusy(false); RefreshTranslationState(); } }
     }
 
@@ -218,8 +222,19 @@ public sealed partial class MainWindow
 
     private void DeleteCloudKeyClicked(object? sender, RoutedEventArgs e)
     {
-        try { _automationCancellation?.Cancel(); _translationCancellation?.Cancel(); _batchCancellation?.Cancel(); _ocrCancellation?.Cancel(); _ocrBatchCancellation?.Cancel(); _translationStore.DeleteKey(); CloudKeyInput.Text = ""; UpdateKeyState(); CloudSettingsStatus.Text = "ลบ API key ที่บันทึกไว้แล้ว"; }
-        catch (Exception ex) when (IsSettingsError(ex)) { CloudSettingsStatus.Text = SafeSettingsMessage(ex); }
+        try
+        {
+            _automationCancellation?.Cancel(); _translationCancellation?.Cancel(); _batchCancellation?.Cancel(); _ocrCancellation?.Cancel(); _ocrBatchCancellation?.Cancel();
+            _translationStore.DeleteKey();
+            CloudKeyInput.Text = "";
+            UpdateKeyState();
+            CloudSettingsStatus.Text = "";
+            NotifySettings(Controls.ToastKind.Success, "ลบ API key แล้ว / API key removed");
+        }
+        catch (Exception ex) when (IsSettingsError(ex))
+        {
+            NotifySettings(Controls.ToastKind.Error, "ลบ API key ไม่สำเร็จ / Could not remove API key", details: SafeSettingsMessage(ex));
+        }
     }
 
     private async void TranslateClicked(object? sender, RoutedEventArgs e) => await TranslateSelectedAsync();
@@ -229,7 +244,7 @@ public sealed partial class MainWindow
         if (IsProcessing || _detectionTarget is not null || _cleanTarget is not null || _reviewOcrTarget is not null || _settingsSaving || _fileOperation || _importing || _closed || ClosePrompt.IsVisible || TranslationPrompt.IsVisible || BatchPrompt.IsVisible || OcrPrompt.IsVisible) return;
         CommitPendingEdits();
         var target = Document.CaptureTranslationTarget();
-        if (target is null) { TranslationStatus.Text = "เลือกกรอบต้นฉบับหรือข้อความ แล้วใส่ต้นฉบับก่อนแปล"; return; }
+        if (target is null) { Notify(Controls.ToastKind.Information, "ไม่มีกรอบพร้อมแปล / Nothing to translate", "เลือกกรอบและใส่ต้นฉบับก่อนแปล"); return; }
         var pageTarget = PageTranslation.Capture(Document.DocumentId, Document.Pages, target.PageId, target.RegionId ?? target.TextId);
         var owner = Document.Story;
         var preferences = _translationPreferences;
@@ -250,7 +265,6 @@ public sealed partial class MainWindow
             imageStamp.Length > 0 && (Document.Pages.FirstOrDefault(p => p.Id == target.PageId) is not { } current ||
                 Imaging.GoogleImageInput.Stamp(current, TranslationVisualRegions(current, pageTarget.Frames), imageMode == Processing.ImageInputMode.CropsAndPage) != imageStamp)) cancellation.Cancel(); }
         Document.Changed += CancelRemovedPage;
-        ImportReport.IsVisible = false;
         ImportProgress.IsVisible = true;
         TranslationStatus.Text = "กำลังแปลข้อความที่เลือก · แก้งานหรือเปลี่ยนหน้าได้";
         RefreshTranslationState();
@@ -269,20 +283,29 @@ public sealed partial class MainWindow
             cancellation.Token.ThrowIfCancellationRequested();
             if (_closed || target.DocumentId != Document.DocumentId) return;
             if (ApplyPageTranslation(pageTarget, result, reference, preferences.Language, false, out var overflows))
-                TranslationStatus.Text = overflows ? "แปลแล้ว · ข้อความยังล้นกรอบ · ขยายกรอบคำแปลหรือปรับขนาดอักษรก่อนส่งออก"
-                    : "แปลแล้ว · แก้คำแปลได้ · Ctrl+Z เพื่อเลิกทำ";
-            else TranslationStatus.Text = "ไม่ได้ใช้ผลแปล · ข้อความต้นทางเปลี่ยนไปแล้ว งานที่แก้ไว้ยังอยู่";
+                Notify(overflows ? Controls.ToastKind.Warning : Controls.ToastKind.Success,
+                    "แปลข้อความแล้ว / Translation applied", overflows ? "มีข้อความล้นกรอบ" : "Ctrl+Z เพื่อเลิกทำ",
+                    overflows ? "ขยายกรอบคำแปลหรือปรับขนาดอักษรก่อนส่งออก" : null);
+            else NotifyObsolete("ไม่ได้ใช้ผลแปล / Translation not applied", "ต้นฉบับเปลี่ยนระหว่างแปล ข้อความที่แก้ไว้ยังอยู่");
         }
         catch (OperationCanceledException)
-        { if (!_closed && target.DocumentId == Document.DocumentId) TranslationStatus.Text = "ยกเลิกการแปลแล้ว · งานเดิมยังอยู่"; }
+        {
+            if (!_closed && target.DocumentId == Document.DocumentId)
+            {
+                if (Document.IsCurrentPageTranslation(pageTarget, owner.Accumulate))
+                    Notify(Controls.ToastKind.Stopped, "หยุดแปลแล้ว / Translation stopped");
+                else NotifyObsolete("ไม่ได้ใช้ผลแปล / Translation not applied", "ต้นฉบับหรือกรอบเปลี่ยน ข้อความที่แก้ไว้ยังอยู่");
+            }
+        }
         catch (Exception ex) when (ex is TranslationException or InvalidDataException)
-        { if (!_closed && target.DocumentId == Document.DocumentId) ShowTranslationError(ex.Message); }
+        { if (!_closed && target.DocumentId == Document.DocumentId) ShowTranslationError(ex is TranslationException ? ex.Message : FileToastDetails(ex)); }
         finally
         {
             Document.Changed -= CancelRemovedPage;
             _translationCancellation = null;
             if (!_closed)
             {
+                if (target.DocumentId == Document.DocumentId) ClearProcessingToastStatus();
                 ImportProgress.IsVisible = _fileOperation || _importing;
                 RefreshTranslationState();
             }
@@ -291,9 +314,7 @@ public sealed partial class MainWindow
 
     private void ShowTranslationError(string message)
     {
-        ImportErrors.Text = message;
-        ImportReport.IsVisible = true;
-        TranslationStatus.Text = "แปลไม่สำเร็จ · งานเดิมยังอยู่";
+        Notify(Controls.ToastKind.Error, "แปลไม่สำเร็จ / Translation failed", "งานเดิมยังอยู่", message);
     }
     private async Task WaitForEditGestureAsync(CancellationToken cancellationToken)
     {

@@ -147,22 +147,33 @@ public sealed partial class MainWindow
             cancellation.Token.ThrowIfCancellationRequested();
             if (_closed) return;
             if (snapshot.DocumentId != Document.DocumentId || snapshot.Revision != Document.Revision || !CanManagePages || Canvas.IsEditingSelection)
-            { StatusText.Text = "ไม่นำผลย่ออักษรมาใช้ · งานหรือการเลือกกำลังเปลี่ยน"; return; }
+            { StatusText.Text = ""; NotifyObsolete("ไม่ได้ใช้ผลย่ออักษร / Fit not applied", "งานหรือการเลือกเปลี่ยนระหว่างย่ออักษร"); return; }
             Document.Changed -= CancelFit;
             var changed = Document.UpdateSelectedFontSizes(result.Sizes);
-            StatusText.Text = result.Failed > 0
-                ? $"ย่ออักษร {changed} กรอบ · ยังไม่พอดี {result.Failed} กรอบ เก็บขนาดเดิมไว้ · ขยายกรอบหรือปรับระยะบรรทัด"
-                : changed == 0 ? "ทุกกรอบที่เลือกพอดีแล้ว · ไม่เปลี่ยนขนาดอักษร"
-                : $"ย่ออักษรให้พอดี {changed} กรอบแล้ว · Ctrl+Z ย้อนทั้งชุด";
+            StatusText.Text = "";
+            if (result.Failed > 0)
+                Notify(Controls.ToastKind.Warning, $"ยังไม่พอดี {result.Failed} กรอบ / Some lettering still overflows",
+                    $"ย่ออักษรแล้ว {changed} กรอบ", "ขยายกรอบหรือปรับระยะบรรทัด กรอบที่ยังล้นเก็บขนาดอักษรเดิมไว้");
+            else if (changed == 0) Notify(Controls.ToastKind.Information, "ทุกกรอบพอดีแล้ว / Lettering already fits");
+            else Notify(Controls.ToastKind.Success, $"ย่ออักษรให้พอดี {changed} กรอบแล้ว / Lettering fitted", "Ctrl+Z ย้อนทั้งชุด");
         }
         catch (OperationCanceledException)
-        { if (!_closed) StatusText.Text = "ยกเลิกการย่ออักษรแล้ว · ไม่มีผลจากงานนี้ถูกนำมาใช้"; }
-        catch (Exception ex)
+        {
+            if (!_closed && snapshot.DocumentId == Document.DocumentId)
+            {
+                StatusText.Text = "";
+                if (snapshot.Revision == Document.Revision)
+                    Notify(Controls.ToastKind.Stopped, "หยุดย่ออักษรแล้ว / Fit stopped");
+                else NotifyObsolete("ไม่ได้ใช้ผลย่ออักษร / Fit not applied", "งานหรือการเลือกเปลี่ยนระหว่างย่ออักษร");
+            }
+        }
+        catch (Exception)
         {
             if (!_closed)
             {
-                StatusText.Text = "ย่ออักษรไม่สำเร็จ · งานเดิมยังอยู่";
-                ImportErrors.Text = StatusText.Text + "\n" + ex.Message; ImportReport.IsVisible = true;
+                StatusText.Text = "";
+                Notify(Controls.ToastKind.Error, "ย่ออักษรไม่สำเร็จ / Fit failed", "งานเดิมยังอยู่",
+                    "ตรวจแบบอักษรและขนาดกรอบ แล้วลองอีกครั้ง");
             }
         }
         finally

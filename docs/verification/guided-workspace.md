@@ -4,7 +4,7 @@ The owner approved `artifacts/ux-flow/index.html` and asked to apply its flow to
 
 ## Everyday route
 
-1. Import images. The task toolbar initially targets **all pages**, with Current page and Choose pages beside the labeled Start action.
+1. Import images from the empty canvas or the left controls. Once pages are in scope and a workflow step is selected, the task toolbar shows Start. It defaults to **all pages**, with Current page and Choose pages also available.
 2. Keep **หยุดตรวจกรอบก่อนแปล** enabled to stop before reading/translation. Detections become real, undoable source regions on the same workspace. Drag, resize, add or delete them normally; page thumbnails identify pending reviews.
 3. Press **ใช้กรอบนี้ แปลต่อ**. Later stages capture the current, corrected regions. Existing regions are reused by subsequent guided runs. Detect-only intentionally ends after confirmation; the main action then offers reading/translation from those regions.
 4. Read/Translate/Clean/Fit review uses the existing draft editors inside the workspace inspector. Select a page at the left. Confirm one page with **หน้านี้เรียบร้อย**, or explicitly accept the remaining current-stage results with the main action. Clean still requires valid regenerated, disjoint masks; unclear readings still force review. Per-region reading acceptance/skipping remains available.

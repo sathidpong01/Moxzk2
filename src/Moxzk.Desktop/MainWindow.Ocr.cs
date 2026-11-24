@@ -44,7 +44,6 @@ public sealed partial class MainWindow
         _ocrCancellation = cancellation;
         void CancelRemovedPage() { if (!Document.Pages.Any(p => p.Id == target.PageId)) cancellation.Cancel(); }
         Document.Changed += CancelRemovedPage;
-        ImportReport.IsVisible = false;
         ImportProgress.IsVisible = true;
         TranslationStatus.Text = settings.Workflow.Reader == Processing.ReadingEngine.Google ? "กำลังอ่านภาพต้นฉบับด้วย Google · ยกเลิกได้ / Reading selected crop" : "กำลังอ่านในเครื่องแบบเลือกภาษาอัตโนมัติ · ครั้งแรกอาจดาวน์โหลดโมเดล · ยกเลิกได้ / Reading with Local Auto";
         RefreshTranslationState();
@@ -55,17 +54,28 @@ public sealed partial class MainWindow
             cancellation.Token.ThrowIfCancellationRequested();
             if (_closed || target.DocumentId != Document.DocumentId) return;
             if (!Document.IsCurrentOcrTarget(target))
-            { TranslationStatus.Text = "ไม่ได้ใช้ผล OCR · กรอบหรือต้นฉบับเปลี่ยนไปแล้ว งานที่แก้ไว้ยังอยู่"; return; }
+            { ClearProcessingToastStatus(); NotifyObsolete("ไม่ได้ใช้ผล OCR / Reading not applied", "กรอบหรือต้นฉบับเปลี่ยนไปแล้ว"); return; }
             _reviewOcrTarget = target;
             _pendingOcrSuggestion = suggestion;
             TranslationStatus.Text = "อ่าน OCR แล้ว · ตรวจและยืนยันข้อความก่อนใช้เป็นต้นฉบับ";
         }
         catch (OperationCanceledException)
-        { if (!_closed && target.DocumentId == Document.DocumentId) TranslationStatus.Text = "หยุดอ่าน OCR แล้ว · งานเดิมยังอยู่ · ลองใหม่ได้"; }
+        {
+            if (!_closed && target.DocumentId == Document.DocumentId)
+            {
+                ClearProcessingToastStatus();
+                if (Document.IsCurrentOcrTarget(target)) Notify(Controls.ToastKind.Stopped, "หยุดอ่าน OCR แล้ว / Reading stopped");
+                else NotifyObsolete("ไม่ได้ใช้ผล OCR / Reading not applied", "กรอบหรือต้นฉบับเปลี่ยนไปแล้ว");
+            }
+        }
         catch (Exception ex) when (ex is OcrException or Translation.TranslationException)
         {
             if (!_closed && target.DocumentId == Document.DocumentId)
-            { ImportErrors.Text = ex.Message; ImportReport.IsVisible = true; TranslationStatus.Text = "อ่าน OCR ไม่สำเร็จ · งานเดิมยังอยู่"; }
+            {
+                ClearProcessingToastStatus();
+                Notify(Controls.ToastKind.Error, "อ่าน OCR ไม่สำเร็จ / Reading failed", "งานเดิมยังอยู่",
+                    ex is Translation.TranslationException ? ex.Message : "ตรวจโมเดลหรือการเชื่อมต่อ แล้วลองอ่านอีกครั้ง");
+            }
         }
         finally
         {
@@ -79,7 +89,7 @@ public sealed partial class MainWindow
     {
         if (_closed || _pendingOcrSuggestion is not { } suggestion || _reviewOcrTarget is not { } target || IsProcessing ||
             _fileOperation || _importing || ClosePrompt.IsVisible || TranslationPrompt.IsVisible || BatchPrompt.IsVisible || OcrPrompt.IsVisible) return;
-        if (!Document.IsCurrentOcrTarget(target)) { HideOcrReview(); TranslationStatus.Text = "ไม่ได้ใช้ผล OCR · กรอบหรือต้นฉบับเปลี่ยนไปแล้ว"; return; }
+        if (!Document.IsCurrentOcrTarget(target)) { HideOcrReview(); ClearProcessingToastStatus(); NotifyObsolete("ไม่ได้ใช้ผล OCR / Reading not applied", "กรอบหรือต้นฉบับเปลี่ยนไปแล้ว"); return; }
         _pendingOcrSuggestion = null;
         _ocrPreviousFocus = FocusManager?.GetFocusedElement() as Control;
         using var input = new MemoryStream(suggestion.Preview, writable: false);
@@ -109,14 +119,16 @@ public sealed partial class MainWindow
         if (!Document.TryApplyOcr(target, OcrReviewText.Text?.Trim() ?? ""))
         { OcrReviewStatus.Text = "ใช้ผล OCR ไม่ได้ · กรอบหรือต้นฉบับเปลี่ยนไป หรือข้อความว่าง · ยกเลิกแล้วอ่านใหม่"; return; }
         HideOcrReview();
-        TranslationStatus.Text = "ใช้ต้นฉบับจาก OCR แล้ว · ตรวจแก้หรือกดแปลได้ · Ctrl+Z เพื่อเลิกทำ";
+        ClearProcessingToastStatus();
+        Notify(Controls.ToastKind.Success, "ใช้ต้นฉบับจาก OCR แล้ว / Reading applied", "Ctrl+Z เพื่อเลิกทำ");
     }
 
     private void CancelOcrReviewClicked(object? sender, RoutedEventArgs e)
     {
         var batch = _reviewingOcrBatch ? _ocrBatch : null;
         HideOcrReview();
-        TranslationStatus.Text = batch is not null ? OcrBatchSummary(batch) + " · เปิดรายงานเพื่อตรวจต่อได้" : "ยกเลิกผล OCR · ต้นฉบับและคำแปลเดิมยังอยู่";
+        if (batch is not null) TranslationStatus.Text = OcrBatchSummary(batch) + " · เปิดรายงานเพื่อตรวจต่อได้";
+        else { ClearProcessingToastStatus(); Notify(Controls.ToastKind.Stopped, "ยกเลิกผล OCR แล้ว / Reading discarded"); }
     }
 
     private void HideOcrReview()

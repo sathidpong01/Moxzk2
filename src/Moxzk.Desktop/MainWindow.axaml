@@ -280,8 +280,8 @@
                       ResizeBehavior="PreviousAndNext" Width="6" BorderThickness="0" />
         <Border Grid.Column="2" Name="CanvasZone" Background="{DynamicResource WorkspaceBrush}"
                 CornerRadius="16,0,0,0" ClipToBounds="True">
-          <Grid RowDefinitions="Auto,Auto,*">
-            <Border Padding="12,8,12,7"
+          <Grid RowDefinitions="Auto,*">
+            <Border Padding="12,8"
                     BorderBrush="{DynamicResource WorkbenchSeamBrush}" BorderThickness="0,0,0,1">
               <Grid RowDefinitions="Auto,Auto,Auto,2">
                 <Grid ColumnDefinitions="*,Auto">
@@ -300,13 +300,13 @@
                       </ComboBox>
                     </WrapPanel>
                     <TextBlock Name="GuidedRunContext" IsVisible="False" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                    <WrapPanel Name="GuidedActions" HorizontalAlignment="Right" ItemSpacing="7" LineSpacing="6">
+                    <WrapPanel Name="GuidedActions" HorizontalAlignment="Right" VerticalAlignment="Center" ItemSpacing="8" LineSpacing="6">
                       <Button Name="GuidedCustomize" Content="ปรับขั้นตอน / Steps" Click="GuidedCustomizeClicked" />
                       <Button Name="GuidedGoogleRead" Content="อ่านด้วย Google" IsVisible="False" Click="GuidedGoogleReadClicked" ToolTip.Tip="ใช้ข้อความที่แก้เอง แล้วให้ Google อ่านกรอบที่เหลือ / Keep owner edits and read remaining regions with Google" AutomationProperties.Name="อ่านกรอบที่เหลือด้วย Google / Read remaining regions with Google" />
                       <Button Name="GuidedRetry" Content="ลองใหม่ / Retry" IsVisible="False" Click="GuidedRetryClicked" />
                       <Button Name="GuidedPause" Content="พักงาน / Pause" IsVisible="False" Click="CancelTranslationClicked" />
                       <Button Name="GuidedEnd" Content="จบรอบนี้ / End" IsVisible="False" Click="EndWorkflowClicked" />
-                      <Button Name="GuidedPrimary" Content="เพิ่มภาพ / Add images" Classes="primary" MinWidth="176" Click="GuidedPrimaryClicked" AutomationProperties.Name="เริ่มหรือทำงานต่อ / Start or continue" />
+                      <Button Name="GuidedPrimary" Classes="primary" IsVisible="False" IsEnabled="False" Click="GuidedPrimaryClicked" AutomationProperties.Name="เริ่มหรือทำงานต่อ / Start or continue" />
                     </WrapPanel>
                   </Grid>
                   <StackPanel Grid.Column="1" Name="InspectorShortcuts" IsVisible="{Binding !#InspectorPanel.IsVisible}"
@@ -380,18 +380,7 @@
                 <ProgressBar Grid.Row="3" Name="ImportProgress" IsIndeterminate="True" IsVisible="False" Height="2" Margin="4,0,4,0" AutomationProperties.Name="File operation progress" />
               </Grid>
             </Border>
-            <Border Grid.Row="1" Name="ImportReport" IsVisible="False" Background="#30271E" BorderBrush="#665037" BorderThickness="1" CornerRadius="7" Padding="10" Margin="12,8">
-              <Grid ColumnDefinitions="Auto,*,Auto">
-                <ui:EditorIcon Data="{StaticResource IconWarning}" Foreground="{DynamicResource WarningBrush}" Margin="0,4,10,0" VerticalAlignment="Top" />
-                <ScrollViewer Grid.Column="1" MaxHeight="112">
-                  <SelectableTextBlock Name="ImportErrors" TextWrapping="Wrap" />
-                </ScrollViewer>
-                <Button Name="DismissErrorButton" Classes="icon" ToolTip.Tip="ปิดข้อความแจ้งเตือน / Dismiss" AutomationProperties.Name="ปิดข้อความแจ้งเตือน / Dismiss" Click="DismissImportReport" Grid.Column="2" VerticalAlignment="Top">
-                  <ui:EditorIcon Data="{StaticResource IconClose}" />
-                </Button>
-              </Grid>
-            </Border>
-            <Grid Grid.Row="2" Name="CanvasWorkspace" ClipToBounds="True">
+            <Grid Grid.Row="1" Name="CanvasWorkspace" ClipToBounds="True">
               <ui:PageCanvas Name="Canvas" />
               <StackPanel Name="EmptyCanvas" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14" MaxWidth="350">
                 <ui:EditorIcon Data="{StaticResource IconImport}" Width="44" Height="44" Foreground="{DynamicResource TextSecondaryBrush}" />
@@ -450,6 +439,7 @@
                   </Button>
                 </StackPanel>
               </Border>
+              <ui:ToastHost Name="WorkspaceToasts" Margin="16,0,16,56" />
             </Grid>
           </Grid>
         </Border>
@@ -778,6 +768,10 @@
         <Grid ColumnDefinitions="*,Auto">
           <TextBlock Name="StatusText" Text="พร้อมนำเข้าภาพ" Classes="meta" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <Button Name="ToastHistoryButton" Classes="icon" Width="24" Height="24" Padding="3"
+                    ToolTip.Tip="ประวัติการแจ้งเตือน / Notification history" AutomationProperties.Name="ประวัติการแจ้งเตือน / Notification history">
+              <ui:EditorIcon Data="{StaticResource IconReport}" />
+            </Button>
             <TextBlock Name="FileSaveState" Text="พร้อมเริ่มงาน" FontSize="11" VerticalAlignment="Center" MaxWidth="320" TextTrimming="CharacterEllipsis" />
             <Button Name="CancelFileButton" Classes="icon" Width="24" Height="24" Padding="3" IsVisible="False" Click="CancelFileOperationClicked" ToolTip.Tip="ยกเลิกการอ่าน/เขียนไฟล์ / Cancel file operation" AutomationProperties.Name="ยกเลิกการอ่าน/เขียนไฟล์">
               <ui:EditorIcon Data="{StaticResource IconClose}" />

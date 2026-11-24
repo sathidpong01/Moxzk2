@@ -51,6 +51,19 @@ internal static class GuidedWorkspaceChecks
         window.Show();
         try
         {
+            var primaryAction = window.FindControl<Button>("GuidedPrimary")!;
+            var steps = window.FindControl<Button>("GuidedCustomize")!;
+            var canvasZone = window.FindControl<Border>("CanvasZone")!;
+            double Edge(Control control, double x) => control.TranslatePoint(new Point(x, 0), canvasZone)!.Value.X;
+            window.Width = 1100;
+            window.Height = 650;
+            Dispatcher.UIThread.RunJobs();
+            Check(!primaryAction.IsVisible && window.FindControl<Button>("EmptyImportButton")!.IsVisible,
+                "An empty workspace must offer import on the canvas and hide the primary workflow action.");
+            Check(Math.Abs(canvasZone.Bounds.Width - Edge(steps, steps.Bounds.Width) - 12) < 1,
+                "The Steps button did not retain the right inset without the primary action.");
+            Frame(window, directory, "00-empty-compact");
+
             var fixtureRoot = Path.GetFullPath(Path.Combine("tests", "fixtures", "school-festival"));
             foreach (var file in Directory.GetFiles(fixtureRoot, "*.png").Order())
             {
@@ -58,6 +71,16 @@ internal static class GuidedWorkspaceChecks
                 window.AddImages([UiPump.Wait(ImageImport.ReadAsync(Path.GetFileName(file), stream))]);
             }
             window.Document.SelectPage(window.Document.Pages[0].Id);
+            Dispatcher.UIThread.RunJobs();
+            Check(primaryAction.IsVisible && primaryAction.IsEnabled && primaryAction.Content!.ToString()!.Contains("Start"),
+                "The primary workflow action did not become Start after pages were added.");
+            Check(Math.Abs(canvasZone.Bounds.Width - Edge(primaryAction, primaryAction.Bounds.Width) - 12) < 1 &&
+                Math.Abs(Edge(primaryAction, 0) - Edge(steps, steps.Bounds.Width) - 8) < 1,
+                "The compact action row did not retain its right inset and button spacing.");
+            Frame(window, directory, "01-ready-compact");
+            window.Width = 1440;
+            window.Height = 900;
+            Dispatcher.UIThread.RunJobs();
             var canvas = window.FindControl<PageCanvas>("Canvas")!;
             var detected = new List<Guid>(); var readInputs = new List<(Guid Page, SourceRegion Region)>();
             window.AutomationPrepareOverride = async (job, page, token) =>
@@ -157,8 +180,10 @@ internal static class GuidedWorkspaceChecks
             Frame(window, directory, "06-real-detection");
             window.AutomationPrepareOverride = (_, _, _) => Task.FromException<WorkflowPayload?>(new Moxzk.Desktop.Ocr.OcrException("Expected reading failure"));
             UiPump.Wait(window.StartAutomationAsync(window.Document.Pages.Select(p => p.Id).ToHashSet(), WorkflowRecipe.ReadOnly with { Read = StepPolicy.Automatic, Reader = ReadingEngine.Google }, inWorkspace: true));
-            Check(window.FindControl<TextBlock>("GuidedStatus")!.Text!.Contains("Expected reading failure", StringComparison.Ordinal) &&
-                window.FindControl<Button>("GuidedPrimary")!.Content!.ToString()!.Contains("Retry", StringComparison.Ordinal), "Failed guided work hid its error or explicit retry.");
+            Check(window.FindControl<ComboBox>("GuidedNotePicker")!.IsVisible &&
+                window.FindControl<TextBlock>("GuidedReviewHint")!.Text!.Contains("Expected reading failure", StringComparison.Ordinal) &&
+                primary.IsVisible && primary.IsEnabled && primary.Content!.ToString()!.Contains("Retry", StringComparison.Ordinal),
+                "Failed guided work hid its error in final review or its explicit retry.");
             window.AutomationPrepareOverride = (_, page, _) => Task.FromResult<WorkflowPayload?>(new()
             { Readings = page.Regions.Select(r => new WorkflowReadDraft(new(window.Document.DocumentId, page.Id, r.Id, r.X, r.Y, r.Width, r.Height, r.Source), "HELLO", "readable", "en", "")).ToArray() });
             Click(window, "GuidedPrimary"); UiPump.Until(() => window.AutomationRun!.Complete);

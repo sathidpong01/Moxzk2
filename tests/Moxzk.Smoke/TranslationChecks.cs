@@ -388,7 +388,7 @@ internal static class TranslationChecks
 
         handler.Next = (_, _) => Task.FromResult(Reply("{}"));
         UiPump.Wait(window.TranslateSelectedAsync());
-        Check(document.SelectedText == original && window.FindControl<Border>("ImportReport")!.IsVisible, "Failed translation lost work or hid its error.");
+        Check(document.SelectedText == original && ToastChecks.Host(window).History[0].Title.Contains("Translation failed"), "Failed translation lost work or hid its error.");
         response = Hold(); translating = window.TranslateSelectedAsync();
         var path = Path.Combine(directory, "during-translation.moxzk");
         UiPump.Wait(window.SaveProjectToAsync(path));
