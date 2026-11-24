@@ -8,6 +8,18 @@ public sealed partial class MainWindow
 {
     private bool CanManagePages => !_fileOperation && !_importing && !_closed && WorkspaceSurface.IsEnabled && !ClosePrompt.IsVisible;
 
+    private void PageThumbnailViewportChanged(object? sender, SizeChangedEventArgs e)
+    {
+        if (!e.HeightChanged || e.NewSize.Height <= 0) return;
+
+        // Leave room for the page number, filename, and padding in each row.
+        const int rowOverhead = 65;
+        var maxHeight = Math.Clamp(Math.Floor(e.NewSize.Height / 4) - rowOverhead, 96, 176);
+        var resources = PageDropSurface.Resources;
+        if (!Equals(resources["PageThumbnailHeight"], maxHeight))
+            resources["PageThumbnailHeight"] = maxHeight;
+    }
+
     private void RefreshPageCommands()
     {
         var index = Document.SelectedPage is { } page ? Document.Pages.IndexOf(page) : -1;

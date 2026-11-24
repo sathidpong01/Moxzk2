@@ -256,6 +256,7 @@ public sealed partial class MainWindow
         if (overflow is { } clipped)
         {
             Document.SelectPage(clipped.Page.Id); Document.SelectText(clipped.Text.Id);
+            SetInspectorDocked(true);
             Canvas.RegionMode = false; ShowProperties(); FitTextButton.Focus();
             ImportErrors.Text = $"ยังไม่ส่งออก · หน้า {Document.Pages.IndexOf(clipped.Page) + 1}: {clipped.Page.Name} · กรอบคำแปลลำดับที่ {clipped.Page.Texts.IndexOf(clipped.Text) + 1} ล้น\nกดย่ออักษรให้พอดี หรือขยายกรอบคำแปล แล้วส่งออกอีกครั้ง";
             ImportReport.IsVisible = true;

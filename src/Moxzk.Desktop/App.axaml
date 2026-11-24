@@ -7,6 +7,9 @@
         <ResourceInclude Source="/Resources/EditorIcons.axaml" />
       </ResourceDictionary.MergedDictionaries>
       <SolidColorBrush x:Key="WorkspaceBrush">#111214</SolidColorBrush>
+      <SolidColorBrush x:Key="WorkbenchShellBrush">#1B1D21</SolidColorBrush>
+      <SolidColorBrush x:Key="WorkbenchBandBrush">#191B20</SolidColorBrush>
+      <SolidColorBrush x:Key="WorkbenchSeamBrush">#2C3037</SolidColorBrush>
       <SolidColorBrush x:Key="PanelBrush">#1C1E22</SolidColorBrush>
       <SolidColorBrush x:Key="InputBrush">#24272D</SolidColorBrush>
       <SolidColorBrush x:Key="DividerBrush">#32363E</SolidColorBrush>

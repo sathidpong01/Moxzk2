@@ -22,7 +22,11 @@ public sealed partial class MainWindow
         PageDropSurface.AddHandler(DragDrop.DragOverEvent, PageDragOver);
         PageDropSurface.AddHandler(DragDrop.DragEnterEvent, PageDragOver);
         PageDropSurface.AddHandler(DragDrop.DropEvent, PageDropped);
-        PageDropSurface.AddHandler(DragDrop.DragLeaveEvent, (_, _) => ClearPageDrop());
+        PageDropSurface.AddHandler(DragDrop.DragLeaveEvent, (_, _) =>
+        {
+            ClearPageDrop();
+            if (IsPagePreviewOpen) _pagePreviewCloseDelay.Start();
+        });
         PageList.AddHandler(PointerPressedEvent, (_, e) =>
         {
             if (!CanManagePages || !e.GetCurrentPoint(PageList).Properties.IsLeftButtonPressed) return;

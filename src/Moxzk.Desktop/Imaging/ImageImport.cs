@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Media.Imaging;
 using Moxzk.Desktop.Editing;
 
@@ -39,8 +40,12 @@ public static class ImageImport
                 throw new InvalidDataException("ภาพมีความละเอียดเกิน 32 ล้านพิกเซล");
             if (stored is not null && (image.PixelSize.Width != stored.PixelWidth || image.PixelSize.Height != stored.PixelHeight))
                 throw new InvalidDataException($"ขนาดภาพไม่ตรงกับข้อมูลของหน้า {name}");
-            stream.Position = 0;
-            var thumbnail = Bitmap.DecodeToWidth(stream, 120);
+            const int maxThumbnailEdge = 320;
+            var size = image.PixelSize;
+            var scale = Math.Min(1, (double)maxThumbnailEdge / Math.Max(size.Width, size.Height));
+            var thumbnailSize = new PixelSize(Math.Max(1, (int)Math.Round(size.Width * scale)),
+                Math.Max(1, (int)Math.Round(size.Height * scale)));
+            var thumbnail = image.CreateScaledBitmap(thumbnailSize, BitmapInterpolationMode.HighQuality);
             var page = stored ?? new PageDocument(Guid.NewGuid(), name, data, image.PixelSize.Width, image.PixelSize.Height, []);
             return new ImportedPage(page, image, thumbnail);
         }

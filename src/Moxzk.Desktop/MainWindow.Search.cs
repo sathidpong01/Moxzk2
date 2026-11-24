@@ -18,6 +18,7 @@ public sealed partial class MainWindow
     private void SearchClicked(object? sender, RoutedEventArgs e)
     {
         CommitPendingEdits();
+        SetInspectorDocked(true);
         HideStory();
         PropertiesPane.IsVisible = LayersPane.IsVisible = false;
         PropertiesTab.Classes.Set("active", false); LayersTab.Classes.Set("active", false);

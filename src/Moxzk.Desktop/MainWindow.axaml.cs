@@ -1,5 +1,6 @@
 using System.Globalization;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
@@ -13,7 +14,10 @@ using Moxzk.Desktop.Translation;
 
 namespace Moxzk.Desktop;
 
-public sealed record PageListEntry(Guid Id, string Name, string Dimensions, Bitmap Thumbnail, string Position, string Status = "");
+public sealed record PageListEntry(Guid Id, string Name, Bitmap Thumbnail, string Position, string Status = "")
+{
+    public string DisplayName => Path.GetFileNameWithoutExtension(Name) is { Length: > 0 } stem ? stem : Name;
+}
 public sealed record TextListEntry(Guid Id, string Label, bool IsRegion = false, string FullText = "");
 
 public sealed partial class MainWindow : Window
@@ -36,6 +40,10 @@ public sealed partial class MainWindow : Window
         _translationStore = settingsStore;
         _cloud = cloud;
         InitializeComponent();
+        PropertyChanged += (_, change) =>
+        {
+            if (change.Property == WindowStateProperty) RefreshWindowCaption();
+        };
         OutlineWidthInput.Maximum = (decimal)TextObject.MaximumOutlineWidth;
         InitializeTranslation();
         InitializeSettingsSurface();
@@ -64,6 +72,7 @@ public sealed partial class MainWindow : Window
         PageList.AddHandler(KeyDownEvent, PageListKeyDown, RoutingStrategies.Tunnel);
         ObjectPicker.AddHandler(KeyDownEvent, LayerListKeyDown, RoutingStrategies.Tunnel);
         InitializePageDrop();
+        InitializeWorkspacePanels();
         foreach (var button in new[] { ColorButton, OutlineButton, SpacingButton, GeometryButton, HelpButton })
             ((Control)((Flyout)button.Flyout!).Content!).AddHandler(KeyDownEvent, (sender, e) =>
             {
@@ -86,6 +95,7 @@ public sealed partial class MainWindow : Window
         {
             _closed = true;
             _recoveryTimer?.Stop();
+            _pagePreviewCloseDelay.Stop();
             _searchCancellation?.Cancel();
             ClearPageDrop();
             CancelTranslation();
@@ -100,6 +110,23 @@ public sealed partial class MainWindow : Window
         };
         _searchReady = true;
         RefreshDocument();
+    }
+
+    private void MinimizeWindowClicked(object? sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+    private void MaximizeWindowClicked(object? sender, RoutedEventArgs e) =>
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+
+    private void CloseWindowClicked(object? sender, RoutedEventArgs e) => Close();
+
+    private void RefreshWindowCaption()
+    {
+        var maximized = WindowState == WindowState.Maximized;
+        var label = maximized ? "คืนขนาดเดิม / Restore" : "ขยายหน้าต่าง / Maximize";
+        var icon = maximized ? "IconWindowRestore" : "IconWindowMaximize";
+        MaximizeWindowIcon.Data = (Geometry)this.FindResource(icon)!;
+        ToolTip.SetTip(MaximizeWindowButton, label);
+        AutomationProperties.SetName(MaximizeWindowButton, label);
     }
 
     public void AddImages(IReadOnlyList<ImportedPage> images, Guid? beforePageId = null)
@@ -187,10 +214,10 @@ public sealed partial class MainWindow : Window
             {
                 _listedPages = ids;
                 PageList.ItemsSource = Document.Pages.Select((p, i) => new PageListEntry(p.Id, p.Name,
-                    $"{p.PixelWidth} × {p.PixelHeight}", _images[p.Id].Thumbnail, $"{i + 1} / {Document.Pages.Length}")).ToArray();
+                    _images[p.Id].Thumbnail, $"หน้า {i + 1}")).ToArray();
             }
             PageList.SelectedItem = PageList.Items.OfType<PageListEntry>().FirstOrDefault(p => p.Id == Document.SelectedPageId);
-            PageCount.Text = $"หน้า · {Document.Pages.Length}";
+            PageCount.Text = $"ทั้งหมด {Document.Pages.Length} หน้า";
             UndoButton.IsEnabled = Document.CanUndo;
             RedoButton.IsEnabled = Document.CanRedo;
             Canvas.ShowPage(Document, Document.SelectedPageId is { } pageId ? _images[pageId].Image : null);
@@ -412,6 +439,7 @@ public sealed partial class MainWindow : Window
     }
     private void FocusTextEditor()
     {
+        SetInspectorDocked(true);
         ShowProperties();
         TranslationText.Focus();
         TranslationText.SelectAll();
@@ -419,6 +447,7 @@ public sealed partial class MainWindow : Window
     }
     private void FocusSourceEditor()
     {
+        SetInspectorDocked(true);
         ShowProperties();
         SourceText.Focus();
         SourceText.SelectAll();
@@ -431,9 +460,14 @@ public sealed partial class MainWindow : Window
         Document.EndEdit();
         if (!_refreshing) RefreshDocument();
     }
-    private void PropertiesClicked(object? sender, RoutedEventArgs e) => ShowProperties();
+    private void PropertiesClicked(object? sender, RoutedEventArgs e)
+    {
+        SetInspectorDocked(true, PropertiesTab);
+        ShowProperties();
+    }
     private void LayersClicked(object? sender, RoutedEventArgs e)
     {
+        SetInspectorDocked(true, LayersTab);
         CommitPendingEdits(); HideStory();
         SearchPane.IsVisible = false; SearchTab.Classes.Set("active", false);
         PropertiesPane.IsVisible = false;
@@ -493,9 +527,14 @@ public sealed partial class MainWindow : Window
             if (e.Key == Key.Escape) { KeepEditingClicked(null, e); e.Handled = true; }
             return;
         }
+        if (e.KeyModifiers == KeyModifiers.None && e.Key == Key.Escape && ClosePagePreview())
+        { e.Handled = true; return; }
         if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.F && WorkspaceSurface.IsEffectivelyEnabled) SearchClicked(null, e);
         else if (e.Key == Key.F3 && SearchPane.IsVisible && (e.KeyModifiers == KeyModifiers.None || e.KeyModifiers == KeyModifiers.Shift))
+        {
+            SetInspectorDocked(true);
             MoveSearchResult(e.KeyModifiers == KeyModifiers.Shift ? -1 : 1);
+        }
         else if (FocusManager?.GetFocusedElement() is TextBox box && (box == SearchQuery || box == SearchReplacement || FontFamilyInput.IsKeyboardFocusWithin) &&
                  (e.Key == Key.Z || e.Key == Key.Y) && e.KeyModifiers.HasFlag(KeyModifiers.Control)) return;
         else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.O && ImportButton.IsEnabled) ImportClicked(null, e);

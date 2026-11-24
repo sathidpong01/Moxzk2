@@ -16,6 +16,7 @@ public sealed partial class MainWindow
     {
         _followMemory = true;
         CommitPendingEdits();
+        SetInspectorDocked(true);
         PropertiesPane.IsVisible = LayersPane.IsVisible = SearchPane.IsVisible = false;
         PropertiesTab.Classes.Set("active", false); LayersTab.Classes.Set("active", false); SearchTab.Classes.Set("active", false);
         StoryPane.IsVisible = true; StoryTab.Classes.Set("active", true);

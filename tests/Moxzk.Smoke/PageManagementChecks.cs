@@ -3,6 +3,7 @@ using System.IO.Compression;
 using Avalonia;
 using Avalonia.Automation.Peers;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
@@ -117,6 +118,7 @@ internal static class PageManagementChecks
         var surface = window.FindControl<Grid>("PageDropSurface")!;
         Point Gap(int index, bool below = false)
         {
+            list.ScrollIntoView(list.Items[index]!);
             Dispatcher.UIThread.RunJobs(); var row = list.ContainerFromIndex(index)!;
             return row.TranslatePoint(new Point(20, below ? row.Bounds.Height - 2 : 2), window)!.Value;
         }
@@ -203,8 +205,113 @@ internal static class PageManagementChecks
         Check(scroll.Offset.Y > 0, $"Edge drag did not scroll: offset={scroll.Offset}, extent={scroll.Extent}, viewport={scroll.Viewport}.");
         Check(marker.IsVisible && marker.Margin.Top >= 0 && marker.Margin.Top < surface.Bounds.Height, "Auto-scroll lost the insertion marker.");
         Drag(bottom, RawDragEventType.DragLeave, files);
+        WorkspacePanels(window, list, scroll, artifacts);
         doc.MarkSaved(doc.CaptureSnapshot()); window.Close();
         Console.WriteLine("PASS: routed file/page drag-drop, gap marker, natural multi-file order, partial failures, empty state, auto-scroll, navigation-safe insertion and one-step Undo.");
+    }
+
+    private static void WorkspacePanels(MainWindow window, ListBox list, ScrollViewer scroll, string? artifacts)
+    {
+        var pages = window.FindControl<Border>("PagesPanel")!;
+        var canvas = window.FindControl<Border>("CanvasZone")!;
+        var inspector = window.FindControl<Border>("InspectorPanel")!;
+        var pagesToggle = window.FindControl<ToggleButton>("PagesDockToggle")!;
+        var inspectorToggle = window.FindControl<ToggleButton>("InspectorDockToggle")!;
+        var shortcuts = window.FindControl<StackPanel>("InspectorShortcuts")!;
+        Point Center(Control control) => control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)!.Value;
+        void Settle() => Dispatcher.UIThread.RunJobs();
+        void Click(Control control)
+        {
+            var point = Center(control);
+            window.MouseDown(point, MouseButton.Left);
+            window.MouseUp(point, MouseButton.Left);
+            Settle();
+        }
+        void KeyStroke(Key key, RawInputModifiers modifiers = RawInputModifiers.None)
+        {
+            window.KeyPress(key, modifiers, PhysicalKey.None, null);
+            window.KeyRelease(key, modifiers, PhysicalKey.None, null);
+            Settle();
+        }
+
+        var before = canvas.Bounds.Width;
+        Check(!shortcuts.IsVisible, "Inspector shortcuts should only be shown while the inspector is collapsed.");
+        window.Width = 1100;
+        Settle();
+        var compactWidth = canvas.Bounds.Width;
+        Click(inspectorToggle);
+        Check(!inspector.IsVisible && shortcuts.IsVisible && canvas.Bounds.Width > compactWidth,
+            "Hiding the inspector must give the space back to the canvas and offer shortcuts.");
+        var primary = window.FindControl<Button>("GuidedPrimary")!;
+        var primaryRight = primary.TranslatePoint(new Point(primary.Bounds.Width, 0), window)!.Value.X;
+        Check(primaryRight <= shortcuts.TranslatePoint(default, window)!.Value.X, "Inspector shortcuts overlap workflow actions.");
+        if (artifacts is not null)
+        {
+            using var frame = window.CaptureRenderedFrame()!;
+            frame.Save(Path.Combine(artifacts, "workspace-inspector-shortcuts.png"), PngBitmapEncoderOptions.Default);
+        }
+        foreach (var (shortcut, pane, focus) in new[]
+        {
+            ("PropertiesShortcut", "PropertiesPane", "PropertiesTab"),
+            ("LayersShortcut", "LayersPane", "LayersTab"),
+            ("SearchShortcut", "SearchPane", "SearchQuery"),
+            ("StoryShortcut", "StoryPane", "AccumulateContext")
+        })
+        {
+            Click(window.FindControl<Button>(shortcut)!);
+            Check(inspector.IsVisible && inspectorToggle.IsChecked == true && !shortcuts.IsVisible &&
+                window.FindControl<Control>(pane)!.IsVisible && window.FindControl<Control>(focus)!.IsFocused,
+                $"{shortcut} did not reveal the matching inspector pane with keyboard focus.");
+            Click(inspectorToggle);
+        }
+        window.Width = 1440;
+        Settle();
+        Check(!inspector.IsVisible && canvas.Bounds.Width > before, "Hiding the inspector must give the space back to the canvas.");
+        KeyStroke(Key.F, RawInputModifiers.Control);
+        Check(inspector.IsVisible && inspectorToggle.IsChecked == true && window.FindControl<TextBox>("SearchQuery")!.IsFocused,
+            "The search shortcut must reveal its editor when the inspector is hidden.");
+
+        before = canvas.Bounds.Width;
+        Click(pagesToggle);
+        Check(!pages.IsVisible && canvas.Bounds.Width > before, "Hiding pages must give the space back to the canvas.");
+        var widerWidth = canvas.Bounds.Width;
+        var outside = canvas.TranslatePoint(new Point(canvas.Bounds.Width - 10, canvas.Bounds.Height / 2), window)!.Value;
+        window.MouseMove(outside);
+        window.MouseMove(Center(pagesToggle));
+        Settle();
+        Check(pages.IsVisible && pagesToggle.IsChecked == false && canvas.Bounds.Width == widerWidth,
+            "Hover must reveal the page panel without moving the canvas.");
+        scroll.ScrollToHome();
+        Settle();
+        var listPoint = list.TranslatePoint(new Point(20, 40), window)!.Value;
+        window.MouseMove(listPoint);
+        window.MouseWheel(listPoint, new Vector(0, -3), RawInputModifiers.None);
+        UiPump.Until(() => scroll.Offset.Y > 0);
+        Check(pages.IsVisible, "The floating page list closed during scrolling.");
+
+        const int targetIndex = 5;
+        list.ScrollIntoView(list.Items[targetIndex]!);
+        Settle();
+        Click(list.ContainerFromIndex(targetIndex)!);
+        Check(window.Document.SelectedPageId == window.Document.Pages[targetIndex].Id && pages.IsVisible,
+            "Clicking a page in the floating list did not select it.");
+        if (artifacts is not null)
+        {
+            using var frame = window.CaptureRenderedFrame()!;
+            frame.Save(Path.Combine(artifacts, "workspace-floating-pages.png"), PngBitmapEncoderOptions.Default);
+        }
+        KeyStroke(Key.Escape);
+        Check(!pages.IsVisible && pagesToggle.IsFocused, "Escape did not dismiss the floating list and return focus.");
+        window.MouseMove(outside);
+        window.MouseMove(Center(pagesToggle));
+        Settle();
+        Check(pages.IsVisible, "Hover did not reopen the dismissed page list.");
+        window.MouseMove(outside);
+        using (var wait = new CancellationTokenSource(TimeSpan.FromMilliseconds(500))) Dispatcher.UIThread.MainLoop(wait.Token);
+        Check(!pages.IsVisible, "The floating page list stayed open after the pointer left it.");
+        Click(pagesToggle);
+        Check(pages.IsVisible && pagesToggle.IsChecked == true && canvas.Bounds.Width == before,
+            "Pinning the page list did not restore its docked layout.");
     }
 
     private static void Window(PageDocument[] originals, PageDocument inserted, string directory, string? artifacts)
@@ -213,6 +320,7 @@ internal static class PageManagementChecks
         var window = new MainWindow(); window.Show();
         window.AddImages(originals.Select(p => UiPump.Wait(ImageImport.DecodeAsync(p))).ToArray());
         var doc = window.Document; var list = window.FindControl<ListBox>("PageList")!;
+        var totalLabel = window.FindControl<TextBlock>("PageCount")!;
         var canvas = window.FindControl<PageCanvas>("Canvas")!;
         void Settle() => Dispatcher.UIThread.RunJobs();
         void Click(string name)
@@ -234,12 +342,17 @@ internal static class PageManagementChecks
         Check(doc.Pages.SequenceEqual(originals), "Page move/typing did not undo independently.");
         list.SelectedIndex = 1;
         window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(inserted))], originals[1].Id);
-        Check(doc.Pages[1].Id == inserted.Id && doc.SelectedPageId == inserted.Id && list.Items.OfType<PageListEntry>().Select(p => p.Position).SequenceEqual(new[] { "1 / 4", "2 / 4", "3 / 4", "4 / 4" }), "Insertion did not refresh selection/visible page numbers.");
+        var entries = list.Items.OfType<PageListEntry>().ToArray();
+        Check(doc.Pages[1].Id == inserted.Id && doc.SelectedPageId == inserted.Id &&
+            entries.Select(p => p.Position).SequenceEqual(new[] { "หน้า 1", "หน้า 2", "หน้า 3", "หน้า 4" }) &&
+            totalLabel.Text == "ทั้งหมด 4 หน้า", "Insertion did not refresh selection, page numbers or the total.");
+        Check(entries.All(p => p.DisplayName == "same-name" && p.Name == "same-name.png"), "Row labels lost filename metadata or showed the extension.");
         Click("MovePageDownButton"); Check(doc.Pages[2].Id == inserted.Id, "Mouse move-down failed.");
         Check(list.Focus(), "The page list cannot receive keyboard focus.");
         Press(Key.Up, RawInputModifiers.Alt); Check(doc.Pages[1].Id == inserted.Id && doc.SelectedPageId == inserted.Id, $"Keyboard move-up failed: inserted index={doc.Pages.IndexOf(inserted)}, focus={window.FocusManager?.GetFocusedElement()?.GetType().Name}.");
         Press(Key.Down, RawInputModifiers.Alt); Check(doc.Pages[2].Id == inserted.Id, "Keyboard move-down failed.");
         Press(Key.Delete); Check(doc.Pages.Length == 3 && doc.SelectedPageId == originals[2].Id, "Keyboard removal chose the wrong neighboring page.");
+        Check(totalLabel.Text == "ทั้งหมด 3 หน้า", "Page removal did not update the total.");
         Press(Key.Z, RawInputModifiers.Control); Check(doc.Pages.Length == 4 && doc.Pages[2].Id == inserted.Id, "Keyboard Undo did not restore the inserted page.");
         Press(Key.Y, RawInputModifiers.Control); Check(doc.Pages.Length == 3, "Keyboard Redo did not remove the page.");
         doc.Undo(); doc.SelectPage(inserted.Id); doc.MovePage(originals[2].Id, 0);
@@ -289,7 +402,20 @@ internal static class PageManagementChecks
             Directory.CreateDirectory(artifacts); using var frame = window.CaptureRenderedFrame()!;
             frame.Save(Path.Combine(artifacts, name + ".png"), PngBitmapEncoderOptions.Default);
         }
-        Frame("page-management"); window.Width = 1100; window.Height = 650; Frame("page-management-compact");
+        window.Height = 1040;
+        Settle();
+        var scroll = list.GetVisualDescendants().OfType<ScrollViewer>().First();
+        scroll.ScrollToHome();
+        Settle();
+        var pageViewport = window.FindControl<Grid>("PageDropSurface")!;
+        var fourthRow = list.ContainerFromIndex(3);
+        Check(fourthRow?.TranslatePoint(new Point(0, fourthRow.Bounds.Height), pageViewport)?.Y <= pageViewport.Bounds.Height + 1,
+            "Four portrait pages should fit in the tall workspace.");
+        var tallRowHeight = list.ContainerFromIndex(0)!.Bounds.Height;
+        Frame("page-management");
+        window.Width = 1100; window.Height = 650;
+        Frame("page-management-compact");
+        Check(list.ContainerFromIndex(0)!.Bounds.Height < tallRowHeight, "Thumbnail rows did not shrink with the viewport.");
         var panel = window.FindControl<Border>("PagesPanel")!;
         foreach (var name in new[] { "InsertPagesButton", "MovePageUpButton", "MovePageDownButton", "RemovePageButton" })
         {

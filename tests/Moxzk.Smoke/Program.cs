@@ -2,6 +2,7 @@ using System.Globalization;
 using Avalonia;
 using Avalonia.Automation.Peers;
 using Avalonia.Controls;
+using Avalonia.Controls.Chrome;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
@@ -234,6 +235,11 @@ if (args is ["--package", var packageArtifacts])
 if (args is ["--pages", var pageArtifacts])
 {
     BatchChecks.Run(first, Path.GetFullPath(pageArtifacts));
+    return;
+}
+if (args is ["--page-management", var pageManagementArtifacts])
+{
+    PageManagementChecks.Run(Path.GetFullPath(pageManagementArtifacts));
     return;
 }
 if (args is ["--google-api", var googleArtifacts])
@@ -577,16 +583,31 @@ Click(window.FindControl<Button>("DismissErrorButton")!);
 Check(!window.FindControl<Border>("ImportReport")!.IsVisible && document.Revision == errorRevision,
     "Dismissing an import error changed current work.");
 var workspaceColumns = window.FindControl<Grid>("WorkspaceColumns")!;
+var pageColumn = workspaceColumns.ColumnDefinitions[Grid.GetColumn(window.FindControl<Border>("PagesPanel")!)];
+var canvasZone = window.FindControl<Border>("CanvasZone")!;
+var canvasColumn = workspaceColumns.ColumnDefinitions[Grid.GetColumn(canvasZone)];
+var inspectorColumn = workspaceColumns.ColumnDefinitions[Grid.GetColumn(window.FindControl<Border>("InspectorPanel")!)];
+var pageSplitter = window.FindControl<GridSplitter>("PageSplitter")!;
+var pageSplitterPoint = At(pageSplitter, pageSplitter.Bounds.Center - pageSplitter.Bounds.Position);
+var pageWidth = pageColumn.ActualWidth;
+window.MouseDown(pageSplitterPoint, MouseButton.Left);
+window.MouseMove(pageSplitterPoint + new Vector(24, 0), RawInputModifiers.LeftMouseButton);
+window.MouseUp(pageSplitterPoint + new Vector(24, 0), MouseButton.Left);
+Settle();
+Check(pageColumn.ActualWidth > pageWidth, "Dragging the page divider did not widen the page list.");
+pageColumn.Width = new GridLength(200);
+canvasColumn.Width = new GridLength(1, GridUnitType.Star);
+Settle();
 var splitter = window.FindControl<GridSplitter>("InspectorSplitter")!;
 var splitterPoint = At(splitter, new Point(splitter.Bounds.Width / 2, splitter.Bounds.Height / 2));
 window.MouseDown(splitterPoint, MouseButton.Left);
 window.MouseMove(splitterPoint + new Vector(1000, 0), RawInputModifiers.LeftMouseButton);
 window.MouseUp(splitterPoint + new Vector(1000, 0), MouseButton.Left);
 Settle();
-Check(workspaceColumns.ColumnDefinitions[5].ActualWidth >= 348,
+Check(inspectorColumn.ActualWidth >= 348,
     "Inspector splitter allowed its formatting icons to collapse.");
-workspaceColumns.ColumnDefinitions[3].Width = new GridLength(1, GridUnitType.Star);
-workspaceColumns.ColumnDefinitions[5].Width = new GridLength(360);
+canvasColumn.Width = new GridLength(1, GridUnitType.Star);
+inspectorColumn.Width = new GridLength(360);
 Settle();
 
 // Closeout: type into the actual numeric editor, then navigate without waiting for a render.
@@ -667,16 +688,55 @@ Check(canvas.Bounds.Width > 300, "Minimum window size leaves no usable canvas.")
 var resizedPagePoint = canvas.ScreenToPage(new Point(canvas.Bounds.Width / 2, canvas.Bounds.Height / 2));
 Check(Math.Abs(centeredPagePoint.X - resizedPagePoint.X) < .001 && Math.Abs(centeredPagePoint.Y - resizedPagePoint.Y) < .001,
     "Resizing the workspace lost its viewport center.");
+var maximizeWindow = window.FindControl<Button>("MaximizeWindowButton")!;
+var minimizeWindow = window.FindControl<Button>("MinimizeWindowButton")!;
+var closeWindow = window.FindControl<Button>("CloseWindowButton")!;
+var titleBar = window.FindControl<Border>("WindowTitleBar")!;
+var documentTitle = window.FindControl<TextBlock>("DocumentIdentity")!;
+var settingsButton = window.FindControl<Button>("AppSettingsButton")!;
+Check(At(documentTitle, new Point(documentTitle.Bounds.Width, 0)).X < At(settingsButton, default).X,
+    "The document title or window buttons overlap at the minimum window size.");
+var captionButtons = new[] { minimizeWindow, maximizeWindow, closeWindow };
+Check(captionButtons.All(button => At(button, default).Y == 0 &&
+    button.Bounds.Height == titleBar.Bounds.Height - titleBar.BorderThickness.Bottom) &&
+    At(minimizeWindow, new Point(minimizeWindow.Bounds.Width, 0)) == At(maximizeWindow, default) &&
+    At(maximizeWindow, new Point(maximizeWindow.Bounds.Width, 0)) == At(closeWindow, default) &&
+    At(closeWindow, new Point(closeWindow.Bounds.Width, 0)).X == window.ClientSize.Width,
+    "Caption buttons must meet the top and right edges without gaps.");
+Check(WindowDecorationProperties.GetElementRole(titleBar) == WindowDecorationsElementRole.TitleBar &&
+    WindowDecorationProperties.GetElementRole(settingsButton) == WindowDecorationsElementRole.User &&
+    WindowDecorationProperties.GetElementRole(maximizeWindow) == WindowDecorationsElementRole.MaximizeButton,
+    "The title bar must reserve a drag area without intercepting Settings.");
+Click(maximizeWindow);
+Check(window.WindowState == WindowState.Maximized && Equals(ToolTip.GetTip(maximizeWindow), "คืนขนาดเดิม / Restore"),
+    "Maximize did not switch to the Restore action.");
+Click(maximizeWindow);
+Check(window.WindowState == WindowState.Normal && Equals(ToolTip.GetTip(maximizeWindow), "ขยายหน้าต่าง / Maximize"),
+    "Restore did not return to the Maximize action.");
+Click(minimizeWindow);
+Check(window.WindowState == WindowState.Minimized, "Minimize did not update the window state.");
+window.WindowState = WindowState.Normal;
+Settle();
 var inspector = window.FindControl<Border>("InspectorPanel")!;
 Check(At(inspector, new Point(inspector.Bounds.Width, 0)).X <= window.ClientSize.Width,
     "Inspector extends outside the minimum window size.");
-var scopeControls = window.FindControl<StackPanel>("GuidedSetupControls")!;
+var scopeControls = window.FindControl<WrapPanel>("GuidedSetupControls")!;
 var customize = window.FindControl<Button>("GuidedCustomize")!;
 var primary = window.FindControl<Button>("GuidedPrimary")!;
+var pagesPanel = window.FindControl<Border>("PagesPanel")!;
+Check(At(pagesPanel, default).Y == At(canvasZone, default).Y && At(inspector, default).Y == At(canvasZone, default).Y,
+    "Pages, workflow and inspector must start on the same row.");
+var setupBottom = At(scopeControls, new Point(0, scopeControls.Bounds.Height)).Y;
+Check(At(customize, default).Y >= setupBottom && At(primary, default).Y >= setupBottom &&
+    At(primary, new Point(primary.Bounds.Width, 0)).X <= At(canvasZone, new Point(canvasZone.Bounds.Width, 0)).X,
+    "Guided actions must reflow inside the center zone at the minimum window size.");
+window.Width = 1920;
+Settle();
 Check(At(scopeControls, new Point(scopeControls.Bounds.Width, 0)).X <= At(customize, default).X &&
-    At(customize, new Point(customize.Bounds.Width, 0)).X <= At(primary, default).X &&
-    At(primary, new Point(primary.Bounds.Width, 0)).X <= window.ClientSize.Width,
-    "Guided scope, customization or primary action overlap at the minimum window size.");
+    At(customize, default).Y < At(scopeControls, new Point(0, scopeControls.Bounds.Height)).Y,
+    "The wide center zone should show setup and actions on the same row.");
+window.Width = 1100;
+Settle();
 Shortcut(Key.F1, RawInputModifiers.None);
 Check(help.IsOpen, "Compact workflow help did not open.");
 var helpScroll = (ScrollViewer)((Flyout)help).Content!;
@@ -688,14 +748,15 @@ Check(!help.IsOpen, "Compact workflow help did not close with Escape.");
 using var compact = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("Compact workspace did not render.");
 if (args.Length == 1)
     compact.Save(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[0]))!, "editor-compact.png"), PngBitmapEncoderOptions.Default);
-window.Close();
+Click(closeWindow);
 Check(window.IsVisible && window.FindControl<Border>("ClosePrompt")!.IsVisible, "Unsaved preview must guard close.");
+Check(!settingsButton.IsEffectivelyEnabled && minimizeWindow.IsEffectivelyEnabled, "The close prompt must guard editing commands while leaving window controls available.");
 SaveFrame(window, "ui-close-confirmation");
 window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
 window.KeyReleaseQwerty(PhysicalKey.Escape, RawInputModifiers.None);
 Settle();
 Check(window.IsVisible && !window.FindControl<Border>("ClosePrompt")!.IsVisible, "Cancel close lost workspace.");
-window.Close();
+Click(closeWindow);
 Click(window.FindControl<Button>("DiscardButton")!);
 Check(!window.IsVisible, "Explicit discard did not close.");
 Console.WriteLine($"PASS: editing flow, toolbar/panel states, popover Undo/Escape, hand tool, help, icon names/bounds, error/close states and compact layout; rendered {frame.PixelSize}.");
