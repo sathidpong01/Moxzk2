@@ -1,0 +1,2827 @@
+{
+  "name": "The Last Gate",
+  "created": "2026-11-25",
+  "languages": [
+    {
+      "id": "en",
+      "name": "English"
+    },
+    {
+      "id": "zh-Hans",
+      "name": "Simplified Chinese"
+    },
+    {
+      "id": "ja",
+      "name": "Japanese"
+    }
+  ],
+  "regionCoordinates": "[left, top, width, height] in source pixels; approximate text bounds include a small stroke margin and exclude speech frames. Region IDs match the corresponding lettering across languages.",
+  "pages": [
+    {
+      "page": 1,
+      "file": "01-crossing.png",
+      "width": 1024,
+      "height": 1536,
+      "beat": "Mira confronts Ren on a catwalk over the dam.",
+      "editions": [
+        {
+          "language": "en",
+          "path": "en/01-crossing.png",
+          "bytes": 1793056,
+          "sha256": "f7ddd71bd9ca7b81f9f5841d7cc794b103ab0973fcb4a4e54a3c7b59f19dc6d3",
+          "regions": [
+            {
+              "id": 1,
+              "speaker": "Narrator",
+              "text": "THE LAST GATE Midnight at the dam.",
+              "renderedLines": [
+                "THE LAST GATE",
+                "Midnight at the dam."
+              ],
+              "direction": "horizontal-ltr",
+              "style": "caption",
+              "placement": "box",
+              "textBounds": [
+                62,
+                74,
+                285,
+                68
+              ]
+            },
+            {
+              "id": 2,
+              "speaker": "Rain",
+              "text": "SHHH…",
+              "renderedLines": [
+                "SHHH…"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "faint",
+              "placement": "art",
+              "textBounds": [
+                534,
+                524,
+                141,
+                89
+              ]
+            },
+            {
+              "id": 3,
+              "speaker": "Mira",
+              "text": "Ren. Move.",
+              "renderedLines": [
+                "Ren.",
+                "Move."
+              ],
+              "direction": "horizontal-ltr",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                308,
+                940,
+                101,
+                87
+              ]
+            },
+            {
+              "id": 4,
+              "speaker": "Ren",
+              "text": "Turn back, Mira.",
+              "renderedLines": [
+                "Turn back,",
+                "Mira."
+              ],
+              "direction": "horizontal-ltr",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                539,
+                973,
+                171,
+                82
+              ]
+            }
+          ]
+        },
+        {
+          "language": "zh-Hans",
+          "path": "zh-Hans/01-crossing.png",
+          "bytes": 1799808,
+          "sha256": "a971af624ceff14cd3d1981003af3caf66375c2494e18eb73f2ebb472e83fc17",
+          "regions": [
+            {
+              "id": 1,
+              "speaker": "Narrator",
+              "text": "最后一道闸门午夜，大坝。",
+              "renderedLines": [
+                "最后一道闸门",
+                "午夜，大坝。"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "caption",
+              "placement": "box",
+              "textBounds": [
+                97,
+                60,
+                216,
+                95
+              ]
+            },
+            {
+              "id": 2,
+              "speaker": "Rain",
+              "text": "沙沙……",
+              "renderedLines": [
+                "沙沙……"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "faint",
+              "placement": "art",
+              "textBounds": [
+                520,
+                523,
+                168,
+                90
+              ]
+            },
+            {
+              "id": 3,
+              "speaker": "Mira",
+              "text": "莲，让开。",
+              "renderedLines": [
+                "莲，",
+                "让开。"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                306,
+                941,
+                105,
+                85
+              ]
+            },
+            {
+              "id": 4,
+              "speaker": "Ren",
+              "text": "米拉，回去。",
+              "renderedLines": [
+                "米拉，",
+                "回去。"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                575,
+                974,
+                99,
+                80
+              ]
+            }
+          ]
+        },
+        {
+          "language": "ja",
+          "path": "ja/01-crossing.png",
+          "bytes": 1791060,
+          "sha256": "f5864d730362ed247c95de4a27266d38928a544afd3954bdf3e5afb00213f4a4",
+          "regions": [
+            {
+              "id": 1,
+              "speaker": "Narrator",
+              "text": "最後の水門真夜中のダム。",
+              "renderedLines": [
+                "最後の水門",
+                "真夜中のダム。"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "caption",
+              "placement": "box",
+              "textBounds": [
+                79,
+                60,
+                251,
+                95
+              ]
+            },
+            {
+              "id": 2,
+              "speaker": "Rain",
+              "text": "サアア…",
+              "renderedLines": [
+                "サアア…"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "faint",
+              "placement": "art",
+              "textBounds": [
+                522,
+                524,
+                165,
+                89
+              ]
+            },
+            {
+              "id": 3,
+              "speaker": "Mira",
+              "text": "レン、どいて。",
+              "renderedLines": [
+                "レン、",
+                "どいて。"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                290,
+                941,
+                137,
+                84
+              ]
+            },
+            {
+              "id": 4,
+              "speaker": "Ren",
+              "text": "ミラ、戻れ。",
+              "renderedLines": [
+                "ミラ、戻れ。"
+              ],
+              "direction": "vertical-rl",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                602,
+                918,
+                45,
+                191
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "page": 2,
+      "file": "02-parry.png",
+      "width": 1024,
+      "height": 1536,
+      "beat": "Mira charges, and Ren parries her first strike.",
+      "editions": [
+        {
+          "language": "en",
+          "path": "en/02-parry.png",
+          "bytes": 1887808,
+          "sha256": "144200ceff5ff50d35f5905d16a15f1e4e401d1853be6a9c557697c9625e227d",
+          "regions": [
+            {
+              "id": 1,
+              "speaker": "Footstep",
+              "text": "SPLASH",
+              "renderedLines": [
+                "SPLASH"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "outline",
+              "placement": "art",
+              "textBounds": [
+                158,
+                319,
+                196,
+                130
+              ]
+            },
+            {
+              "id": 2,
+              "speaker": "Ren",
+              "text": "Too slow.",
+              "renderedLines": [
+                "Too slow."
+              ],
+              "direction": "horizontal-ltr",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                576,
+                604,
+                159,
+                51
+              ]
+            },
+            {
+              "id": 3,
+              "speaker": "Gauntlets",
+              "text": "CLANG",
+              "renderedLines": [
+                "CLANG"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "ink",
+              "placement": "character",
+              "textBounds": [
+                378,
+                769,
+                241,
+                207
+              ]
+            },
+            {
+              "id": 4,
+              "speaker": "Mira",
+              "text": "I’m getting through.",
+              "renderedLines": [
+                "I’m getting",
+                "through."
+              ],
+              "direction": "horizontal-ltr",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                178,
+                1176,
+                156,
+                75
+              ]
+            },
+            {
+              "id": 5,
+              "speaker": "Ren",
+              "text": "Try it.",
+              "renderedLines": [
+                "Try it."
+              ],
+              "direction": "horizontal-ltr",
+              "style": "solid",
+              "placement": "box",
+              "textBounds": [
+                730,
+                1346,
+                97,
+                43
+              ]
+            }
+          ]
+        },
+        {
+          "language": "zh-Hans",
+          "path": "zh-Hans/02-parry.png",
+          "bytes": 1901749,
+          "sha256": "22b327c12032c6d54ad54571294d7d47de736ead962081414f71192b3bf2633a",
+          "regions": [
+            {
+              "id": 1,
+              "speaker": "Footstep",
+              "text": "哗啦",
+              "renderedLines": [
+                "哗啦"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "outline",
+              "placement": "art",
+              "textBounds": [
+                198,
+                324,
+                123,
+                118
+              ]
+            },
+            {
+              "id": 2,
+              "speaker": "Ren",
+              "text": "太慢了。",
+              "renderedLines": [
+                "太慢了。"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                587,
+                605,
+                137,
+                49
+              ]
+            },
+            {
+              "id": 3,
+              "speaker": "Gauntlets",
+              "text": "铛！",
+              "renderedLines": [
+                "铛！"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "ink",
+              "placement": "character",
+              "textBounds": [
+                399,
+                776,
+                195,
+                196
+              ]
+            },
+            {
+              "id": 4,
+              "speaker": "Mira",
+              "text": "我非过去不可。",
+              "renderedLines": [
+                "我非过去不可。"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                155,
+                1192,
+                202,
+                42
+              ]
+            },
+            {
+              "id": 5,
+              "speaker": "Ren",
+              "text": "你试试。",
+              "renderedLines": [
+                "你试试。"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "solid",
+              "placement": "box",
+              "textBounds": [
+                721,
+                1347,
+                114,
+                41
+              ]
+            }
+          ]
+        },
+        {
+          "language": "ja",
+          "path": "ja/02-parry.png",
+          "bytes": 1902325,
+          "sha256": "4602f7f4b901a0f32f8cf0d52a6ac80f0a5bb0938aef60cf5c2a751600a9ce4d",
+          "regions": [
+            {
+              "id": 1,
+              "speaker": "Footstep",
+              "text": "バシャッ",
+              "renderedLines": [
+                "バシャッ"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "outline",
+              "placement": "art",
+              "textBounds": [
+                147,
+                309,
+                225,
+                149
+              ]
+            },
+            {
+              "id": 2,
+              "speaker": "Ren",
+              "text": "遅い。",
+              "renderedLines": [
+                "遅い。"
+              ],
+              "direction": "vertical-rl",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                631,
+                578,
+                48,
+                104
+              ]
+            },
+            {
+              "id": 3,
+              "speaker": "Gauntlets",
+              "text": "ガキン！",
+              "renderedLines": [
+                "ガキン！"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "ink",
+              "placement": "character",
+              "textBounds": [
+                331,
+                752,
+                331,
+                244
+              ]
+            },
+            {
+              "id": 4,
+              "speaker": "Mira",
+              "text": "押し通る。",
+              "renderedLines": [
+                "押し通る。"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                183,
+                1193,
+                146,
+                41
+              ]
+            },
+            {
+              "id": 5,
+              "speaker": "Ren",
+              "text": "やってみろ。",
+              "renderedLines": [
+                "やってみろ。"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "solid",
+              "placement": "box",
+              "textBounds": [
+                695,
+                1347,
+                167,
+                40
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "page": 3,
+      "file": "03-feint.png",
+      "width": 1024,
+      "height": 1536,
+      "beat": "Mira draws Ren’s guard high, then lands a low hit on his gauntlet.",
+      "editions": [
+        {
+          "language": "en",
+          "path": "en/03-feint.png",
+          "bytes": 1914947,
+          "sha256": "0558d011c79ae579c0a17e35103dfa104860264fb72678d1eb10019c7fa848bc",
+          "regions": [
+            {
+              "id": 1,
+              "speaker": "Mira",
+              "text": "Watch my left.",
+              "renderedLines": [
+                "Watch my",
+                "left."
+              ],
+              "direction": "horizontal-ltr",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                138,
+                98,
+                154,
+                80
+              ]
+            },
+            {
+              "id": 2,
+              "speaker": "Ren",
+              "text": "I see it.",
+              "renderedLines": [
+                "I see it."
+              ],
+              "direction": "horizontal-ltr",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                573,
+                139,
+                124,
+                44
+              ]
+            },
+            {
+              "id": 3,
+              "speaker": "Gauntlets",
+              "text": "KRAK",
+              "renderedLines": [
+                "KRAK"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "outline",
+              "placement": "art",
+              "textBounds": [
+                505,
+                916,
+                280,
+                226
+              ]
+            },
+            {
+              "id": 4,
+              "speaker": "Mira",
+              "text": "Wrong side!",
+              "renderedLines": [
+                "Wrong",
+                "side!"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "burst",
+              "placement": "balloon",
+              "textBounds": [
+                141,
+                807,
+                128,
+                107
+              ]
+            },
+            {
+              "id": 5,
+              "speaker": "Fabric",
+              "text": "skrrt",
+              "renderedLines": [
+                "skrrt"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "faint",
+              "placement": "character",
+              "textBounds": [
+                782,
+                1325,
+                74,
+                53
+              ]
+            }
+          ]
+        },
+        {
+          "language": "zh-Hans",
+          "path": "zh-Hans/03-feint.png",
+          "bytes": 1926778,
+          "sha256": "c56e908b6d53da6fc526d1ca6046618217af5ee63e5c471effa61e052e44f9bb",
+          "regions": [
+            {
+              "id": 1,
+              "speaker": "Mira",
+              "text": "看我的左拳。",
+              "renderedLines": [
+                "看我的左拳。"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                122,
+                116,
+                186,
+                45
+              ]
+            },
+            {
+              "id": 2,
+              "speaker": "Ren",
+              "text": "我看见了。",
+              "renderedLines": [
+                "我看见了。"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                562,
+                140,
+                146,
+                42
+              ]
+            },
+            {
+              "id": 3,
+              "speaker": "Gauntlets",
+              "text": "咔嚓",
+              "renderedLines": [
+                "咔嚓"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "outline",
+              "placement": "art",
+              "textBounds": [
+                532,
+                908,
+                239,
+                238
+              ]
+            },
+            {
+              "id": 4,
+              "speaker": "Mira",
+              "text": "猜错了！",
+              "renderedLines": [
+                "猜错了！"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "burst",
+              "placement": "balloon",
+              "textBounds": [
+                128,
+                826,
+                154,
+                69
+              ]
+            },
+            {
+              "id": 5,
+              "speaker": "Fabric",
+              "text": "唰",
+              "renderedLines": [
+                "唰"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "faint",
+              "placement": "character",
+              "textBounds": [
+                801,
+                1333,
+                37,
+                37
+              ]
+            }
+          ]
+        },
+        {
+          "language": "ja",
+          "path": "ja/03-feint.png",
+          "bytes": 1912393,
+          "sha256": "ac5b32e0765e73c7ec48dc004f004e6d2a11e5b1a055938aa21e7358ea901509",
+          "regions": [
+            {
+              "id": 1,
+              "speaker": "Mira",
+              "text": "左に気をつけな。",
+              "renderedLines": [
+                "左に気をつけな。"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                92,
+                116,
+                246,
+                44
+              ]
+            },
+            {
+              "id": 2,
+              "speaker": "Ren",
+              "text": "見えてる。",
+              "renderedLines": [
+                "見えてる。"
+              ],
+              "direction": "vertical-rl",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                614,
+                89,
+                41,
+                145
+              ]
+            },
+            {
+              "id": 3,
+              "speaker": "Gauntlets",
+              "text": "バキッ",
+              "renderedLines": [
+                "バキッ"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "outline",
+              "placement": "art",
+              "textBounds": [
+                490,
+                894,
+                323,
+                267
+              ]
+            },
+            {
+              "id": 4,
+              "speaker": "Mira",
+              "text": "そっちじゃない！",
+              "renderedLines": [
+                "そっちじゃない！"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "burst",
+              "placement": "balloon",
+              "textBounds": [
+                61,
+                818,
+                288,
+                84
+              ]
+            },
+            {
+              "id": 5,
+              "speaker": "Fabric",
+              "text": "ズッ",
+              "renderedLines": [
+                "ズッ"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "faint",
+              "placement": "character",
+              "textBounds": [
+                788,
+                1329,
+                62,
+                45
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "page": 4,
+      "file": "04-counter.png",
+      "width": 1024,
+      "height": 1536,
+      "beat": "Ren knocks Mira into the chain rail. A link starts to split.",
+      "editions": [
+        {
+          "language": "en",
+          "path": "en/04-counter.png",
+          "bytes": 1753629,
+          "sha256": "7116d65d7dcbebffc5165605d51ba1567c6cbe80372c5a5c5e420e5c46ae67a3",
+          "regions": [
+            {
+              "id": 1,
+              "speaker": "Ren",
+              "text": "My turn.",
+              "renderedLines": [
+                "My turn."
+              ],
+              "direction": "horizontal-ltr",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                156,
+                145,
+                139,
+                48
+              ]
+            },
+            {
+              "id": 2,
+              "speaker": "Shockwave",
+              "text": "WHUM",
+              "renderedLines": [
+                "WHUM"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "ink",
+              "placement": "art",
+              "textBounds": [
+                680,
+                330,
+                207,
+                167
+              ]
+            },
+            {
+              "id": 3,
+              "speaker": "Rail impact",
+              "text": "THUD",
+              "renderedLines": [
+                "THUD"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "outline",
+              "placement": "character",
+              "textBounds": [
+                137,
+                1160,
+                177,
+                138
+              ]
+            },
+            {
+              "id": 4,
+              "speaker": "Mira",
+              "text": "Guh!",
+              "renderedLines": [
+                "Guh!"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "burst",
+              "placement": "balloon",
+              "textBounds": [
+                315,
+                881,
+                67,
+                50
+              ]
+            },
+            {
+              "id": 5,
+              "speaker": "Chain link",
+              "text": "KRRK",
+              "renderedLines": [
+                "KRRK"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "inverse",
+              "placement": "art",
+              "textBounds": [
+                686,
+                1344,
+                143,
+                108
+              ]
+            }
+          ]
+        },
+        {
+          "language": "zh-Hans",
+          "path": "zh-Hans/04-counter.png",
+          "bytes": 1764081,
+          "sha256": "068bf038e38b391398aafa2de386b26e855c4bc31f9ce0011187ed2975a06b75",
+          "regions": [
+            {
+              "id": 1,
+              "speaker": "Ren",
+              "text": "轮到我了。",
+              "renderedLines": [
+                "轮到我了。"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                145,
+                146,
+                161,
+                46
+              ]
+            },
+            {
+              "id": 2,
+              "speaker": "Shockwave",
+              "text": "轰——",
+              "renderedLines": [
+                "轰——"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "ink",
+              "placement": "art",
+              "textBounds": [
+                673,
+                324,
+                220,
+                179
+              ]
+            },
+            {
+              "id": 3,
+              "speaker": "Rail impact",
+              "text": "咚！",
+              "renderedLines": [
+                "咚！"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "outline",
+              "placement": "character",
+              "textBounds": [
+                140,
+                1160,
+                178,
+                140
+              ]
+            },
+            {
+              "id": 4,
+              "speaker": "Mira",
+              "text": "呃！",
+              "renderedLines": [
+                "呃！"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "burst",
+              "placement": "balloon",
+              "textBounds": [
+                315,
+                882,
+                66,
+                49
+              ]
+            },
+            {
+              "id": 5,
+              "speaker": "Chain link",
+              "text": "咯吱",
+              "renderedLines": [
+                "咯吱"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "inverse",
+              "placement": "art",
+              "textBounds": [
+                702,
+                1341,
+                117,
+                112
+              ]
+            }
+          ]
+        },
+        {
+          "language": "ja",
+          "path": "ja/04-counter.png",
+          "bytes": 1758803,
+          "sha256": "e044e271597536703f24699ef9428f0f5311a4abd6ef5e32e77214bd642dce36",
+          "regions": [
+            {
+              "id": 1,
+              "speaker": "Ren",
+              "text": "今度は俺だ。",
+              "renderedLines": [
+                "今度は俺だ。"
+              ],
+              "direction": "vertical-rl",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                203,
+                73,
+                45,
+                191
+              ]
+            },
+            {
+              "id": 2,
+              "speaker": "Shockwave",
+              "text": "ズウン",
+              "renderedLines": [
+                "ズウン"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "ink",
+              "placement": "art",
+              "textBounds": [
+                671,
+                326,
+                223,
+                176
+              ]
+            },
+            {
+              "id": 3,
+              "speaker": "Rail impact",
+              "text": "ドン！",
+              "renderedLines": [
+                "ドン！"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "outline",
+              "placement": "character",
+              "textBounds": [
+                113,
+                1153,
+                232,
+                153
+              ]
+            },
+            {
+              "id": 4,
+              "speaker": "Mira",
+              "text": "うっ！",
+              "renderedLines": [
+                "うっ！"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "burst",
+              "placement": "balloon",
+              "textBounds": [
+                300,
+                881,
+                96,
+                50
+              ]
+            },
+            {
+              "id": 5,
+              "speaker": "Chain link",
+              "text": "ミシッ",
+              "renderedLines": [
+                "ミシッ"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "inverse",
+              "placement": "art",
+              "textBounds": [
+                678,
+                1336,
+                166,
+                123
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "page": 5,
+      "file": "05-drop.png",
+      "width": 1024,
+      "height": 1536,
+      "beat": "The rail breaks and Mira catches a cable over the spillway.",
+      "editions": [
+        {
+          "language": "en",
+          "path": "en/05-drop.png",
+          "bytes": 1918354,
+          "sha256": "3e41d5ed0147e836d60480db8c4fa46e5ad76c03375f5e1a7a0cec63c8ddf0c5",
+          "regions": [
+            {
+              "id": 1,
+              "speaker": "Ren",
+              "text": "MIRA!",
+              "renderedLines": [
+                "MIRA!"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "burst",
+              "placement": "balloon",
+              "textBounds": [
+                143,
+                135,
+                123,
+                68
+              ]
+            },
+            {
+              "id": 2,
+              "speaker": "Chain",
+              "text": "SNAP!",
+              "renderedLines": [
+                "SNAP!"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "ink",
+              "placement": "art",
+              "textBounds": [
+                676,
+                259,
+                237,
+                161
+              ]
+            },
+            {
+              "id": 3,
+              "speaker": "Mira",
+              "text": "Hold on…",
+              "renderedLines": [
+                "Hold on…"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "solid",
+              "placement": "box",
+              "textBounds": [
+                748,
+                771,
+                142,
+                55
+              ]
+            },
+            {
+              "id": 4,
+              "speaker": "Water",
+              "text": "ROAR",
+              "renderedLines": [
+                "ROAR"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "outline",
+              "placement": "art",
+              "textBounds": [
+                115,
+                1234,
+                180,
+                143
+              ]
+            },
+            {
+              "id": 5,
+              "speaker": "Mira",
+              "text": "Got it.",
+              "renderedLines": [
+                "Got it."
+              ],
+              "direction": "horizontal-ltr",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                678,
+                1330,
+                98,
+                44
+              ]
+            }
+          ]
+        },
+        {
+          "language": "zh-Hans",
+          "path": "zh-Hans/05-drop.png",
+          "bytes": 1927252,
+          "sha256": "bd9b8473df2e627f07d65ea27acfcbf6dda397894617d3111bfcbfd15f30db5c",
+          "regions": [
+            {
+              "id": 1,
+              "speaker": "Ren",
+              "text": "米拉！",
+              "renderedLines": [
+                "米拉！"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "burst",
+              "placement": "balloon",
+              "textBounds": [
+                144,
+                136,
+                122,
+                66
+              ]
+            },
+            {
+              "id": 2,
+              "speaker": "Chain",
+              "text": "啪！",
+              "renderedLines": [
+                "啪！"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "ink",
+              "placement": "art",
+              "textBounds": [
+                694,
+                259,
+                198,
+                160
+              ]
+            },
+            {
+              "id": 3,
+              "speaker": "Mira",
+              "text": "抓紧……",
+              "renderedLines": [
+                "抓紧……"
+              ],
+              "direction": "vertical-rl",
+              "style": "solid",
+              "placement": "box",
+              "textBounds": [
+                793,
+                734,
+                52,
+                129
+              ]
+            },
+            {
+              "id": 4,
+              "speaker": "Water",
+              "text": "哗——",
+              "renderedLines": [
+                "哗——"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "outline",
+              "placement": "art",
+              "textBounds": [
+                105,
+                1223,
+                206,
+                164
+              ]
+            },
+            {
+              "id": 5,
+              "speaker": "Mira",
+              "text": "抓住了。",
+              "renderedLines": [
+                "抓住了。"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                668,
+                1331,
+                118,
+                42
+              ]
+            }
+          ]
+        },
+        {
+          "language": "ja",
+          "path": "ja/05-drop.png",
+          "bytes": 1921927,
+          "sha256": "1c635a4458fca2c07c53251eb44f6e9883ece0b87ee938217966b56a3063307b",
+          "regions": [
+            {
+              "id": 1,
+              "speaker": "Ren",
+              "text": "ミラ！",
+              "renderedLines": [
+                "ミラ！"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "burst",
+              "placement": "balloon",
+              "textBounds": [
+                144,
+                137,
+                121,
+                64
+              ]
+            },
+            {
+              "id": 2,
+              "speaker": "Chain",
+              "text": "ブチッ！",
+              "renderedLines": [
+                "ブチッ！"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "ink",
+              "placement": "art",
+              "textBounds": [
+                626,
+                238,
+                334,
+                202
+              ]
+            },
+            {
+              "id": 3,
+              "speaker": "Mira",
+              "text": "落ちるな…",
+              "renderedLines": [
+                "落ちるな…"
+              ],
+              "direction": "vertical-rl",
+              "style": "solid",
+              "placement": "box",
+              "textBounds": [
+                793,
+                718,
+                53,
+                162
+              ]
+            },
+            {
+              "id": 4,
+              "speaker": "Water",
+              "text": "ゴオオ",
+              "renderedLines": [
+                "ゴオオ"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "outline",
+              "placement": "art",
+              "textBounds": [
+                106,
+                1221,
+                204,
+                167
+              ]
+            },
+            {
+              "id": 5,
+              "speaker": "Mira",
+              "text": "つかんだ。",
+              "renderedLines": [
+                "つかんだ。"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                655,
+                1331,
+                144,
+                41
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "page": 6,
+      "file": "06-broken-regulator.png",
+      "width": 1024,
+      "height": 1536,
+      "beat": "Mira sees the broken regulator and realizes why Ren is holding the gate.",
+      "editions": [
+        {
+          "language": "en",
+          "path": "en/06-broken-regulator.png",
+          "bytes": 1852645,
+          "sha256": "3d4b8c4be5053fc21c5d81c725fe2c474e03a67d0f783677f57ea09f42bbf0d4",
+          "regions": [
+            {
+              "id": 1,
+              "speaker": "Narrator",
+              "text": "The regulator had broken.",
+              "renderedLines": [
+                "The regulator",
+                "had broken."
+              ],
+              "direction": "horizontal-ltr",
+              "style": "caption",
+              "placement": "box",
+              "textBounds": [
+                607,
+                95,
+                199,
+                71
+              ]
+            },
+            {
+              "id": 2,
+              "speaker": "Broken gear",
+              "text": "tik… tik…",
+              "renderedLines": [
+                "tik… tik…"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "faint",
+              "placement": "art",
+              "textBounds": [
+                189,
+                983,
+                113,
+                62
+              ]
+            },
+            {
+              "id": 3,
+              "speaker": "Mira",
+              "text": "The wheel won’t lock.",
+              "renderedLines": [
+                "The wheel",
+                "won’t lock."
+              ],
+              "direction": "horizontal-ltr",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                270,
+                484,
+                156,
+                77
+              ]
+            },
+            {
+              "id": 4,
+              "speaker": "Ren",
+              "text": "I’m holding it shut.",
+              "renderedLines": [
+                "I’m holding",
+                "it shut."
+              ],
+              "direction": "horizontal-ltr",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                534,
+                837,
+                161,
+                77
+              ]
+            },
+            {
+              "id": 5,
+              "speaker": "Mira",
+              "text": "You could’ve told me!",
+              "renderedLines": [
+                "You could’ve",
+                "told me!"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "solid",
+              "placement": "box",
+              "textBounds": [
+                629,
+                1329,
+                176,
+                76
+              ]
+            }
+          ]
+        },
+        {
+          "language": "zh-Hans",
+          "path": "zh-Hans/06-broken-regulator.png",
+          "bytes": 1865387,
+          "sha256": "412b72ed2bba7b5f4c5ea22f74e9d042834e2f9b77e9f593f9352815190f8c68",
+          "regions": [
+            {
+              "id": 1,
+              "speaker": "Narrator",
+              "text": "调节器坏了。",
+              "renderedLines": [
+                "调节器坏了。"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "caption",
+              "placement": "box",
+              "textBounds": [
+                614,
+                106,
+                186,
+                49
+              ]
+            },
+            {
+              "id": 2,
+              "speaker": "Broken gear",
+              "text": "嗒……嗒……",
+              "renderedLines": [
+                "嗒……嗒……"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "faint",
+              "placement": "art",
+              "textBounds": [
+                164,
+                979,
+                163,
+                70
+              ]
+            },
+            {
+              "id": 3,
+              "speaker": "Mira",
+              "text": "手轮锁不住了。",
+              "renderedLines": [
+                "手轮锁不住了。"
+              ],
+              "direction": "vertical-rl",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                326,
+                418,
+                44,
+                208
+              ]
+            },
+            {
+              "id": 4,
+              "speaker": "Ren",
+              "text": "是我在顶住闸门。",
+              "renderedLines": [
+                "是我在顶住闸门。"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                495,
+                854,
+                238,
+                44
+              ]
+            },
+            {
+              "id": 5,
+              "speaker": "Mira",
+              "text": "你早说啊！",
+              "renderedLines": [
+                "你早说啊！"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "solid",
+              "placement": "box",
+              "textBounds": [
+                641,
+                1345,
+                151,
+                44
+              ]
+            }
+          ]
+        },
+        {
+          "language": "ja",
+          "path": "ja/06-broken-regulator.png",
+          "bytes": 1847794,
+          "sha256": "45c2fe7fc302640625774a1c6b306fcf39805a7108b0f23bf309e802ac6f5b6c",
+          "regions": [
+            {
+              "id": 1,
+              "speaker": "Narrator",
+              "text": "調整機が壊れていた。",
+              "renderedLines": [
+                "調整機が壊れていた。"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "caption",
+              "placement": "box",
+              "textBounds": [
+                564,
+                108,
+                285,
+                45
+              ]
+            },
+            {
+              "id": 2,
+              "speaker": "Broken gear",
+              "text": "カチ… カチ…",
+              "renderedLines": [
+                "カチ… カチ…"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "faint",
+              "placement": "art",
+              "textBounds": [
+                160,
+                978,
+                171,
+                71
+              ]
+            },
+            {
+              "id": 3,
+              "speaker": "Mira",
+              "text": "ハンドルが固定できない。",
+              "renderedLines": [
+                "ハンドルが",
+                "固定できない。"
+              ],
+              "direction": "vertical-rl",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                310,
+                418,
+                76,
+                208
+              ]
+            },
+            {
+              "id": 4,
+              "speaker": "Ren",
+              "text": "俺が押さえている。",
+              "renderedLines": [
+                "俺が押さえている。"
+              ],
+              "direction": "vertical-rl",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                593,
+                743,
+                43,
+                266
+              ]
+            },
+            {
+              "id": 5,
+              "speaker": "Mira",
+              "text": "先に言ってよ！",
+              "renderedLines": [
+                "先に言ってよ！"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "solid",
+              "placement": "box",
+              "textBounds": [
+                613,
+                1346,
+                207,
+                43
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "page": 7,
+      "file": "07-reach.png",
+      "width": 1024,
+      "height": 1536,
+      "beat": "Mira swings up to help as the gate buckles.",
+      "editions": [
+        {
+          "language": "en",
+          "path": "en/07-reach.png",
+          "bytes": 1849136,
+          "sha256": "0f9653f65be758cabe0f8218cc96d8f8ab032c9466f607825a1da5d18a2cc435",
+          "regions": [
+            {
+              "id": 1,
+              "speaker": "Bolts",
+              "text": "RATTLE",
+              "renderedLines": [
+                "RATTLE"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "ink",
+              "placement": "art",
+              "textBounds": [
+                168,
+                138,
+                165,
+                122
+              ]
+            },
+            {
+              "id": 2,
+              "speaker": "Gate",
+              "text": "GNNNK",
+              "renderedLines": [
+                "GNNNK"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "inverse",
+              "placement": "art",
+              "textBounds": [
+                724,
+                195,
+                149,
+                102
+              ]
+            },
+            {
+              "id": 3,
+              "speaker": "Mira",
+              "text": "Give me your hand!",
+              "renderedLines": [
+                "Give me",
+                "your hand!"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "burst",
+              "placement": "balloon",
+              "textBounds": [
+                171,
+                642,
+                170,
+                98
+              ]
+            },
+            {
+              "id": 4,
+              "speaker": "Cable",
+              "text": "SWISH",
+              "renderedLines": [
+                "SWISH"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "outline",
+              "placement": "character",
+              "textBounds": [
+                153,
+                939,
+                227,
+                180
+              ]
+            },
+            {
+              "id": 5,
+              "speaker": "Ren",
+              "text": "Here!",
+              "renderedLines": [
+                "Here!"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                482,
+                1222,
+                81,
+                45
+              ]
+            }
+          ]
+        },
+        {
+          "language": "zh-Hans",
+          "path": "zh-Hans/07-reach.png",
+          "bytes": 1862982,
+          "sha256": "8f5a0ef3128f5514c82ee4a936a581fd49661ce32c0d4fd179694e3017bca9b9",
+          "regions": [
+            {
+              "id": 1,
+              "speaker": "Bolts",
+              "text": "咔啦啦",
+              "renderedLines": [
+                "咔啦啦"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "ink",
+              "placement": "art",
+              "textBounds": [
+                163,
+                134,
+                172,
+                129
+              ]
+            },
+            {
+              "id": 2,
+              "speaker": "Gate",
+              "text": "嘎吱——",
+              "renderedLines": [
+                "嘎吱——"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "inverse",
+              "placement": "art",
+              "textBounds": [
+                700,
+                187,
+                203,
+                119
+              ]
+            },
+            {
+              "id": 3,
+              "speaker": "Mira",
+              "text": "手给我！",
+              "renderedLines": [
+                "手给我！"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "burst",
+              "placement": "balloon",
+              "textBounds": [
+                189,
+                662,
+                134,
+                59
+              ]
+            },
+            {
+              "id": 4,
+              "speaker": "Cable",
+              "text": "嗖！",
+              "renderedLines": [
+                "嗖！"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "outline",
+              "placement": "character",
+              "textBounds": [
+                188,
+                945,
+                163,
+                166
+              ]
+            },
+            {
+              "id": 5,
+              "speaker": "Ren",
+              "text": "接住！",
+              "renderedLines": [
+                "接住！"
+              ],
+              "direction": "vertical-rl",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                500,
+                1198,
+                44,
+                92
+              ]
+            }
+          ]
+        },
+        {
+          "language": "ja",
+          "path": "ja/07-reach.png",
+          "bytes": 1858633,
+          "sha256": "17f5d83fa3729a9ebf970985482458496863355ee80487bfdc84b89c2972ae59",
+          "regions": [
+            {
+              "id": 1,
+              "speaker": "Bolts",
+              "text": "ガタガタ",
+              "renderedLines": [
+                "ガタガタ"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "ink",
+              "placement": "art",
+              "textBounds": [
+                136,
+                128,
+                226,
+                142
+              ]
+            },
+            {
+              "id": 2,
+              "speaker": "Gate",
+              "text": "ギギギ",
+              "renderedLines": [
+                "ギギギ"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "inverse",
+              "placement": "art",
+              "textBounds": [
+                721,
+                193,
+                162,
+                107
+              ]
+            },
+            {
+              "id": 3,
+              "speaker": "Mira",
+              "text": "手を貸して！",
+              "renderedLines": [
+                "手を貸して！"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "burst",
+              "placement": "balloon",
+              "textBounds": [
+                160,
+                659,
+                192,
+                64
+              ]
+            },
+            {
+              "id": 4,
+              "speaker": "Cable",
+              "text": "ヒュッ",
+              "renderedLines": [
+                "ヒュッ"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "outline",
+              "placement": "character",
+              "textBounds": [
+                158,
+                929,
+                223,
+                197
+              ]
+            },
+            {
+              "id": 5,
+              "speaker": "Ren",
+              "text": "ほら！",
+              "renderedLines": [
+                "ほら！"
+              ],
+              "direction": "vertical-rl",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                501,
+                1198,
+                43,
+                92
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "page": 8,
+      "file": "08-together.png",
+      "width": 1024,
+      "height": 1536,
+      "beat": "Mira and Ren strike the jammed regulator together.",
+      "editions": [
+        {
+          "language": "en",
+          "path": "en/08-together.png",
+          "bytes": 1908253,
+          "sha256": "63bb0e730d73601a1115a793d49a898f62a8f8bd8823f073d2c9ecef4f43f3d3",
+          "regions": [
+            {
+              "id": 1,
+              "speaker": "Mira",
+              "text": "On three.",
+              "renderedLines": [
+                "On three."
+              ],
+              "direction": "horizontal-ltr",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                83,
+                129,
+                161,
+                49
+              ]
+            },
+            {
+              "id": 2,
+              "speaker": "Ren",
+              "text": "One… two…",
+              "renderedLines": [
+                "One…",
+                "two…"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                581,
+                142,
+                87,
+                84
+              ]
+            },
+            {
+              "id": 3,
+              "speaker": "Both",
+              "text": "NOW!",
+              "renderedLines": [
+                "NOW!"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "burst",
+              "placement": "balloon",
+              "textBounds": [
+                709,
+                759,
+                139,
+                79
+              ]
+            },
+            {
+              "id": 4,
+              "speaker": "Gear impact",
+              "text": "KRA-BOOM!",
+              "renderedLines": [
+                "KRA-BOOM!"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "outline",
+              "placement": "art",
+              "textBounds": [
+                240,
+                980,
+                462,
+                252
+              ]
+            },
+            {
+              "id": 5,
+              "speaker": "Gate hardware",
+              "text": "twing",
+              "renderedLines": [
+                "twing"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "faint",
+              "placement": "art",
+              "textBounds": [
+                816,
+                1357,
+                68,
+                50
+              ]
+            }
+          ]
+        },
+        {
+          "language": "zh-Hans",
+          "path": "zh-Hans/08-together.png",
+          "bytes": 1918897,
+          "sha256": "85508f07ef2e0635539aa5d8242166e83f92a820339d97a64e64d690221458b7",
+          "regions": [
+            {
+              "id": 1,
+              "speaker": "Mira",
+              "text": "数到三。",
+              "renderedLines": [
+                "数到三。"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                97,
+                130,
+                134,
+                47
+              ]
+            },
+            {
+              "id": 2,
+              "speaker": "Ren",
+              "text": "一……二……",
+              "renderedLines": [
+                "一……",
+                "二……"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                575,
+                143,
+                99,
+                82
+              ]
+            },
+            {
+              "id": 3,
+              "speaker": "Both",
+              "text": "就是现在！",
+              "renderedLines": [
+                "就是现在！"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "burst",
+              "placement": "balloon",
+              "textBounds": [
+                663,
+                755,
+                231,
+                87
+              ]
+            },
+            {
+              "id": 4,
+              "speaker": "Gear impact",
+              "text": "轰隆！",
+              "renderedLines": [
+                "轰隆！"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "outline",
+              "placement": "art",
+              "textBounds": [
+                313,
+                1000,
+                325,
+                213
+              ]
+            },
+            {
+              "id": 5,
+              "speaker": "Gate hardware",
+              "text": "嘣",
+              "renderedLines": [
+                "嘣"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "faint",
+              "placement": "art",
+              "textBounds": [
+                833,
+                1366,
+                34,
+                33
+              ]
+            }
+          ]
+        },
+        {
+          "language": "ja",
+          "path": "ja/08-together.png",
+          "bytes": 1916182,
+          "sha256": "b61f5132f501d4d781bf8053693c1e284a77beff0afbdf4a368dd9fc8a959ef1",
+          "regions": [
+            {
+              "id": 1,
+              "speaker": "Mira",
+              "text": "三つでいくよ。",
+              "renderedLines": [
+                "三つでいくよ。"
+              ],
+              "direction": "vertical-rl",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                140,
+                39,
+                47,
+                229
+              ]
+            },
+            {
+              "id": 2,
+              "speaker": "Ren",
+              "text": "いち…に…",
+              "renderedLines": [
+                "いち…",
+                "に…"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                574,
+                143,
+                101,
+                82
+              ]
+            },
+            {
+              "id": 3,
+              "speaker": "Both",
+              "text": "今だ！",
+              "renderedLines": [
+                "今だ！"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "burst",
+              "placement": "balloon",
+              "textBounds": [
+                707,
+                761,
+                143,
+                75
+              ]
+            },
+            {
+              "id": 4,
+              "speaker": "Gear impact",
+              "text": "ドガァン！",
+              "renderedLines": [
+                "ドガァン！"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "outline",
+              "placement": "art",
+              "textBounds": [
+                230,
+                978,
+                491,
+                258
+              ]
+            },
+            {
+              "id": 5,
+              "speaker": "Gate hardware",
+              "text": "ビンッ",
+              "renderedLines": [
+                "ビンッ"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "faint",
+              "placement": "art",
+              "textBounds": [
+                811,
+                1358,
+                77,
+                49
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "page": 9,
+      "file": "09-gate-down.png",
+      "width": 1024,
+      "height": 1536,
+      "beat": "The sluice descends, diverts the water, and closes.",
+      "editions": [
+        {
+          "language": "en",
+          "path": "en/09-gate-down.png",
+          "bytes": 1876675,
+          "sha256": "c748d99741344df4763132ac64d6422965d889bdae8b18270d3ce54c3268e88b",
+          "regions": [
+            {
+              "id": 1,
+              "speaker": "Shutter",
+              "text": "THUNK",
+              "renderedLines": [
+                "THUNK"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "inverse",
+              "placement": "art",
+              "textBounds": [
+                666,
+                164,
+                204,
+                133
+              ]
+            },
+            {
+              "id": 2,
+              "speaker": "Water",
+              "text": "ROOOAR",
+              "renderedLines": [
+                "ROOOAR"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "outline",
+              "placement": "art",
+              "textBounds": [
+                123,
+                698,
+                368,
+                232
+              ]
+            },
+            {
+              "id": 3,
+              "speaker": "Mira",
+              "text": "It’s closing!",
+              "renderedLines": [
+                "It’s",
+                "closing!"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                149,
+                1157,
+                111,
+                82
+              ]
+            },
+            {
+              "id": 4,
+              "speaker": "Ren",
+              "text": "Keep pushing!",
+              "renderedLines": [
+                "Keep",
+                "pushing!"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "burst",
+              "placement": "balloon",
+              "textBounds": [
+                738,
+                1170,
+                122,
+                87
+              ]
+            },
+            {
+              "id": 5,
+              "speaker": "Boots",
+              "text": "shff",
+              "renderedLines": [
+                "shff"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "faint",
+              "placement": "character",
+              "textBounds": [
+                318,
+                1389,
+                61,
+                48
+              ]
+            }
+          ]
+        },
+        {
+          "language": "zh-Hans",
+          "path": "zh-Hans/09-gate-down.png",
+          "bytes": 1894182,
+          "sha256": "c66137807bdc81e0119fcc686220db9f942c82bb0a9c624a5002ae948b8278de",
+          "regions": [
+            {
+              "id": 1,
+              "speaker": "Shutter",
+              "text": "咣！",
+              "renderedLines": [
+                "咣！"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "inverse",
+              "placement": "art",
+              "textBounds": [
+                704,
+                167,
+                136,
+                126
+              ]
+            },
+            {
+              "id": 2,
+              "speaker": "Water",
+              "text": "哗啦啦",
+              "renderedLines": [
+                "哗啦啦"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "outline",
+              "placement": "art",
+              "textBounds": [
+                160,
+                693,
+                306,
+                239
+              ]
+            },
+            {
+              "id": 3,
+              "speaker": "Mira",
+              "text": "快关上了！",
+              "renderedLines": [
+                "快关上了！"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                124,
+                1175,
+                162,
+                46
+              ]
+            },
+            {
+              "id": 4,
+              "speaker": "Ren",
+              "text": "继续推！",
+              "renderedLines": [
+                "继续推！"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "burst",
+              "placement": "balloon",
+              "textBounds": [
+                735,
+                1187,
+                128,
+                53
+              ]
+            },
+            {
+              "id": 5,
+              "speaker": "Boots",
+              "text": "窸窣",
+              "renderedLines": [
+                "窸窣"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "faint",
+              "placement": "character",
+              "textBounds": [
+                318,
+                1391,
+                61,
+                44
+              ]
+            }
+          ]
+        },
+        {
+          "language": "ja",
+          "path": "ja/09-gate-down.png",
+          "bytes": 1890825,
+          "sha256": "e5633c89d0b8b1d26a557e4ab7bb8321dac878febfc30227ac2648f55b13e017",
+          "regions": [
+            {
+              "id": 1,
+              "speaker": "Shutter",
+              "text": "ガコン",
+              "renderedLines": [
+                "ガコン"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "inverse",
+              "placement": "art",
+              "textBounds": [
+                674,
+                159,
+                196,
+                142
+              ]
+            },
+            {
+              "id": 2,
+              "speaker": "Water",
+              "text": "ゴオオオ",
+              "renderedLines": [
+                "ゴオオオ"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "outline",
+              "placement": "art",
+              "textBounds": [
+                118,
+                683,
+                391,
+                260
+              ]
+            },
+            {
+              "id": 3,
+              "speaker": "Mira",
+              "text": "閉まる！",
+              "renderedLines": [
+                "閉まる！"
+              ],
+              "direction": "vertical-rl",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                182,
+                1134,
+                45,
+                129
+              ]
+            },
+            {
+              "id": 4,
+              "speaker": "Ren",
+              "text": "そのまま押せ！",
+              "renderedLines": [
+                "そのまま押せ！"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "burst",
+              "placement": "balloon",
+              "textBounds": [
+                690,
+                1184,
+                218,
+                59
+              ]
+            },
+            {
+              "id": 5,
+              "speaker": "Boots",
+              "text": "ザッ",
+              "renderedLines": [
+                "ザッ"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "faint",
+              "placement": "character",
+              "textBounds": [
+                318,
+                1392,
+                60,
+                43
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "page": 10,
+      "file": "10-truce.png",
+      "width": 1024,
+      "height": 1536,
+      "beat": "At dawn the water is calm, and Mira and Ren call a truce.",
+      "editions": [
+        {
+          "language": "en",
+          "path": "en/10-truce.png",
+          "bytes": 1702068,
+          "sha256": "32f43c527da6b2d98020ccefb6c7a6ffc6978bd9cd231e61212aa3c948bd777d",
+          "regions": [
+            {
+              "id": 1,
+              "speaker": "Narrator",
+              "text": "By dawn, the water was calm.",
+              "renderedLines": [
+                "By dawn, the",
+                "water was calm."
+              ],
+              "direction": "horizontal-ltr",
+              "style": "caption",
+              "placement": "box",
+              "textBounds": [
+                99,
+                85,
+                252,
+                76
+              ]
+            },
+            {
+              "id": 2,
+              "speaker": "Mira",
+              "text": "Next time, lead with the flood.",
+              "renderedLines": [
+                "Next time,",
+                "lead with the flood."
+              ],
+              "direction": "horizontal-ltr",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                154,
+                688,
+                285,
+                75
+              ]
+            },
+            {
+              "id": 3,
+              "speaker": "Ren",
+              "text": "Next time, let me finish.",
+              "renderedLines": [
+                "Next time,",
+                "let me finish."
+              ],
+              "direction": "horizontal-ltr",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                544,
+                700,
+                192,
+                75
+              ]
+            },
+            {
+              "id": 4,
+              "speaker": "Droplet",
+              "text": "drip",
+              "renderedLines": [
+                "drip"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "hand",
+              "placement": "open",
+              "textBounds": [
+                747,
+                1448,
+                63,
+                53
+              ]
+            }
+          ]
+        },
+        {
+          "language": "zh-Hans",
+          "path": "zh-Hans/10-truce.png",
+          "bytes": 1719194,
+          "sha256": "6b33eff55ee65d2877a57bcbc214334aef6a22bb3624b17472812726d62812a0",
+          "regions": [
+            {
+              "id": 1,
+              "speaker": "Narrator",
+              "text": "天亮时，水面平静了。",
+              "renderedLines": [
+                "天亮时，水面平静了。"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "caption",
+              "placement": "box",
+              "textBounds": [
+                83,
+                101,
+                285,
+                45
+              ]
+            },
+            {
+              "id": 2,
+              "speaker": "Mira",
+              "text": "下次先说大坝要决堤了。",
+              "renderedLines": [
+                "下次先说大坝",
+                "要决堤了。"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                207,
+                687,
+                180,
+                76
+              ]
+            },
+            {
+              "id": 3,
+              "speaker": "Ren",
+              "text": "下次先听我说完。",
+              "renderedLines": [
+                "下次先听我说完。"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                525,
+                716,
+                230,
+                42
+              ]
+            },
+            {
+              "id": 4,
+              "speaker": "Droplet",
+              "text": "滴",
+              "renderedLines": [
+                "滴"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "hand",
+              "placement": "open",
+              "textBounds": [
+                757,
+                1454,
+                42,
+                41
+              ]
+            }
+          ]
+        },
+        {
+          "language": "ja",
+          "path": "ja/10-truce.png",
+          "bytes": 1712569,
+          "sha256": "801b782442bf8363f500cb0d83c11950f6b89eff3c24f38879e3d82d5a0117fc",
+          "regions": [
+            {
+              "id": 1,
+              "speaker": "Narrator",
+              "text": "夜が明ける頃、水面は静まっていた。",
+              "renderedLines": [
+                "夜が明ける頃、",
+                "水面は静まっていた。"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "caption",
+              "placement": "box",
+              "textBounds": [
+                83,
+                84,
+                285,
+                77
+              ]
+            },
+            {
+              "id": 2,
+              "speaker": "Mira",
+              "text": "次は先に洪水の話をして。",
+              "renderedLines": [
+                "次は先に洪水の話をして。"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                154,
+                708,
+                285,
+                35
+              ]
+            },
+            {
+              "id": 3,
+              "speaker": "Ren",
+              "text": "次は最後まで聞いてくれ。",
+              "renderedLines": [
+                "次は最後まで",
+                "聞いてくれ。"
+              ],
+              "direction": "vertical-rl",
+              "style": "oval",
+              "placement": "balloon",
+              "textBounds": [
+                604,
+                651,
+                72,
+                173
+              ]
+            },
+            {
+              "id": 4,
+              "speaker": "Droplet",
+              "text": "ぽた",
+              "renderedLines": [
+                "ぽた"
+              ],
+              "direction": "horizontal-ltr",
+              "style": "hand",
+              "placement": "open",
+              "textBounds": [
+                744,
+                1451,
+                68,
+                47
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
