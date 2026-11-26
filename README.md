@@ -36,9 +36,7 @@ Project save/reopen and source-resolution PNG/ordered ZIP export are implemented
 
 ## Avalonia manga test images
 
-The [school-festival fixture set](tests/fixtures/school-festival/README.md) contains four original synthetic black-and-white manga pages, from easy balloons to dense overlapping effects. Every page mixes English, Chinese and Japanese with two male students discussing a school festival. Use this set for image import, Detect, OCR, Clean and save/export comparisons; the linked guide explains the procedure and limits. The current local OCR supports English/Latin; Chinese/Japanese are challenge inputs, not a claim of supported recognition.
-
-**ภาพทดสอบ Avalonia:** ใช้ภาพ `01`–`04` ใน `tests/fixtures/school-festival/` เมื่อต้องการทดสอบหน้ามังงะ ตั้งแต่บอลลูนอ่านง่ายถึงตัวอักษรทับภาพและพื้นดำ ดูวิธีบันทึกผลในคู่มือประจำชุด
+ใช้ [Image for hard test](tests/fixtures/Image%20for%20hard%20test/README.md) เป็นชุดทดสอบหลักของ Avalonia ภาพทั้ง 31 หน้าเรียงตามเลขชื่อไฟล์ ใช้ตรวจตั้งแต่นำเข้าไปจนถึงส่งออก รวมถึงบอลลูน ข้อความนอกบอลลูน และเสียงเอฟเฟกต์ที่ทับลายเส้น
 
 ## Guided Detect → OCR → Translate
 

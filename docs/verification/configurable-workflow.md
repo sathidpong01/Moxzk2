@@ -33,7 +33,7 @@ Build and focused checks:
 ```powershell
 dotnet build Moxzk.slnx -c Release --no-restore -warnaserror
 dotnet run --project tests/Moxzk.Smoke -c Release --no-build -- --automation artifacts/automation-checks-final
-dotnet run --project tests/Moxzk.Smoke -c Release --no-build -- --automation-fixtures artifacts/automation-school-festival
+dotnet run --project tests/Moxzk.Smoke -c Release --no-build -- --automation-fixtures artifacts/automation-hard-test
 ```
 
 Controlled automation checks cover 300 Google Read targets, 34 Clean targets, all five stages in page-wise order, stage-wide barriers, corrected Detect geometry, source/late-response preservation, explicit retry, strict response/coverage IDs, unclear-reading review, source/image independence, original-image input after Clean/lettering, grouped Undo, recipe history, Save/Open edited draft resume, corrupted blob rejection and whole-form Settings Save/Cancel. Controlled local processors isolate orchestration; they are not OCR/Clean quality measurements. Existing smoke checks separately exercise real pinned detection, English OCR and LaMa/masks, save/export, cancellation, stale targets, recovery and editor history.
@@ -46,7 +46,7 @@ Native Windows checks opened the workspace and Settings, switched to Workflow an
 
 ## Bounded live Google test
 
-The owner-authorized local `.env` key was used without printing it. The image trial used `01-easy-balloons.png` and the partial pixel transcriptions in [READING_ANNOTATIONS.json](../../tests/fixtures/school-festival/READING_ANNOTATIONS.json). This is three selected readable samples, not a general language or dense-page accuracy benchmark.
+The image trial used the owner-authorized `.env` key and three regions from `01-easy-balloons.png`. See `ed2bb2f:tests/fixtures/school-festival/READING_ANNOTATIONS.json` for the original pixel transcriptions. Current runs use [Image for hard test](../../tests/fixtures/Image%20for%20hard%20test/README.md).
 
 | Model / thinking | Outcome |
 | --- | --- |

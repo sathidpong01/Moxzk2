@@ -13,16 +13,16 @@ namespace Moxzk.Smoke;
 
 internal static class CanvasPanChecks
 {
-    internal static void SchoolFestival(string artifacts)
+    internal static void HardTestSample(string artifacts)
     {
-        var fixtures = Path.Combine("tests", "fixtures", "school-festival");
-        PageDocument Read(string name)
+        PageDocument Read(int number)
         {
-            using var stream = File.OpenRead(Path.Combine(fixtures, name));
-            using var image = UiPump.Wait(ImageImport.ReadAsync(name, stream));
+            var path = HardTestFixtures.Page(number);
+            using var stream = File.OpenRead(path);
+            using var image = UiPump.Wait(ImageImport.ReadAsync(Path.GetFileName(path), stream));
             return image.Document;
         }
-        Run(Read("02-medium-tones.png"), Read("04-extreme-dense.png"), artifacts);
+        Run(Read(10), Read(31), artifacts);
     }
 
     internal static void Run(PageDocument first, PageDocument second, string? artifacts = null)

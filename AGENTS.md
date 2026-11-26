@@ -25,6 +25,6 @@ Use `./scripts/build.ps1` for local runnable builds. It validates a new self-con
 
 Build the solution and run the smoke executable using the commands in `README.md`. For behavior changes, add focused checks at the affected boundary. Check the current screenshot and English/Thai text when changing layout.
 
-For manga image import, detection, OCR, Clean or processing performance checks, use the easy-to-extreme Avalonia school-festival pages in `tests/fixtures/school-festival/`; read that folder's `README.md` for coverage, the English/Latin OCR boundary and comparison procedure.
+Use `tests/fixtures/Image for hard test/` as the primary fixture for manga import, Detect, OCR, translation, Clean, lettering, export, and performance tests. The chapter has 31 original PNGs. Keep the pixels and filenames intact and preserve numeric page order from `1.png` to `31.png`. Use a relevant page or a representative subset for focused checks. For an end-to-end comparison, run the full chapter and record the time, configuration, failures, and output. Use live Google requests with the configured key only when the owner explicitly requests a live run. See the [chapter guide](tests/fixtures/Image%20for%20hard%20test/README.md).
 
 This is a development foundation, not a replacement release. Before changing release identity, packaging or CI, read `docs/VERSIONING.md`. Keep legacy implementations in Git history and the separate Python worktree rather than restoring their dependencies into this branch.

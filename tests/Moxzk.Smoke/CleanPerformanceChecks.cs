@@ -14,8 +14,7 @@ internal static class CleanPerformanceChecks
         if (!File.Exists(LocalClean.ModelPath)) throw new InvalidOperationException("Provision the pinned LaMa model before timing.");
         Directory.CreateDirectory(directory);
         var samples = new List<object>();
-        var fixtures = Path.Combine(Directory.GetCurrentDirectory(), "tests", "fixtures", "school-festival");
-        foreach (var file in Directory.GetFiles(fixtures, "0*.png").Order(StringComparer.Ordinal))
+        foreach (var file in HardTestFixtures.Sample())
         {
             var artwork = File.ReadAllBytes(file);
             using var bitmap = SKBitmap.Decode(artwork);

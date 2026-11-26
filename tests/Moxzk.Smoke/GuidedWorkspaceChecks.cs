@@ -64,8 +64,7 @@ internal static class GuidedWorkspaceChecks
                 "The Steps button did not retain the right inset without the primary action.");
             Frame(window, directory, "00-empty-compact");
 
-            var fixtureRoot = Path.GetFullPath(Path.Combine("tests", "fixtures", "school-festival"));
-            foreach (var file in Directory.GetFiles(fixtureRoot, "*.png").Order())
+            foreach (var file in HardTestFixtures.Sample())
             {
                 using var stream = File.OpenRead(file);
                 window.AddImages([UiPump.Wait(ImageImport.ReadAsync(Path.GetFileName(file), stream))]);
@@ -175,7 +174,7 @@ internal static class GuidedWorkspaceChecks
             window.Document.LoadProject(window.Document.Pages.Select(p => p with { Regions = [], Texts = [], Patches = [] }).ToImmutableArray());
             UiPump.Wait(window.StartAutomationAsync(window.Document.Pages.Select(p => p.Id).ToHashSet(), WorkflowRecipe.DetectOnly, inWorkspace: true));
             Check(window.AutomationRun!.Jobs.Count(j => j.WorkspaceReview) == 4 && window.Document.Pages.All(p => p.Regions.Length > 0) && handler.Calls == before,
-                "Actual school-festival detection did not stop in the workspace without cloud work.");
+                "Actual hard-test detection did not stop in the workspace without cloud work.");
             foreach (var page in window.Document.Pages) Console.WriteLine($"Real Detect · {page.Name}: {page.Regions.Length} editable candidates (not a precision/recall score).");
             Frame(window, directory, "06-real-detection");
             window.AutomationPrepareOverride = (_, _, _) => Task.FromException<WorkflowPayload?>(new Moxzk.Desktop.Ocr.OcrException("Expected reading failure"));
@@ -188,7 +187,7 @@ internal static class GuidedWorkspaceChecks
             { Readings = page.Regions.Select(r => new WorkflowReadDraft(new(window.Document.DocumentId, page.Id, r.Id, r.X, r.Y, r.Width, r.Height, r.Source), "HELLO", "readable", "en", "")).ToArray() });
             Click(window, "GuidedPrimary"); UiPump.Until(() => window.AutomationRun!.Complete);
             Check(window.Document.Pages.All(p => p.Regions.All(r => r.Source == "HELLO")), "The primary Retry did not recover unfinished pages.");
-            Console.WriteLine("PASS: guided workspace on all four School Festival pages; all-page detection barrier, actual headless region drag/Undo, save/reopen without calls, edited source/geometry continuation, inline reading, translation protocol, Clean/Fit, Apply without requests, and 1100x650 rendering. Local processors/cloud responses are controlled fixtures; no hardware or live Google acceptance.");
+            Console.WriteLine("PASS: guided workspace on four sample pages from the hard-test chapter; all-page detection barrier, actual headless region drag/Undo, save/reopen without calls, edited source/geometry continuation, inline reading, translation protocol, Clean/Fit, Apply without requests, and 1100x650 rendering. Local processors/cloud responses are controlled fixtures; no hardware or live Google acceptance.");
         }
         finally
         {

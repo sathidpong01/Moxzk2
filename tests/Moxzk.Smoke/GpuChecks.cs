@@ -145,7 +145,7 @@ internal static class GpuChecks
         GpuAcceleration.SetPreference(true);
         try
         {
-            using var image = SKBitmap.Decode("tests/fixtures/school-festival/01-easy-balloons.png");
+            using var image = SKBitmap.Decode(HardTestFixtures.Page(1));
             CleanArea Area(int size)
             {
                 using var crop = new SKBitmap(size, size); using (var canvas = new SKCanvas(crop)) canvas.DrawBitmap(image, -300, -260);
@@ -178,7 +178,7 @@ internal static class GpuChecks
         GpuAcceleration.SetPreference(true);
         try
         {
-            var path="tests/fixtures/school-festival/01-easy-balloons.png";var bytes=File.ReadAllBytes(path);using var bitmap=SKBitmap.Decode(bytes);
+            var path=HardTestFixtures.Page(1);var bytes=File.ReadAllBytes(path);using var bitmap=SKBitmap.Decode(bytes);
             var region=new SourceRegion(Guid.NewGuid(),300,260,320,320);var page=new PageDocument(Guid.NewGuid(),"GPU fixture",bytes,bitmap.Width,bitmap.Height,[]){Regions=[region]};
             var area=UiPump.Wait(LocalClean.PrepareAsync(page,region));var mask=new byte[area.Width*area.Height];
             for(var y=130;y<220;y++)Array.Fill(mask,(byte)255,y*area.Width+120,110);
@@ -190,10 +190,10 @@ internal static class GpuChecks
             var suggestion=UiPump.Wait(CleanMaskSuggestion.CreateAsync(area,region));
             Check(GpuAcceleration.LastUsedGpu,"Mask fell back to CPU: "+GpuAcceleration.Status.Message+" "+GpuAcceleration.Diagnostic);
             File.WriteAllBytes(Path.Combine(artifacts,"mask.bin"),suggestion);
-            var english=region with{X=675,Y=260,Width=185,Height=165};var englishArea=UiPump.Wait(LocalClean.PrepareAsync(page,english));
+            var english=HardTestFixtures.Dialogue()[0].Region;var englishArea=UiPump.Wait(LocalClean.PrepareAsync(page,english));
             var englishMask=UiPump.Wait(CleanMaskSuggestion.CreateAsync(englishArea,english));
             Check(GpuAcceleration.LastUsedGpu && englishMask.Any(b=>b!=0),"GPU helper did not suggest a mask on readable dialogue.");
-            foreach(var fixture in Directory.GetFiles("tests/fixtures/school-festival","0*.png").Order(StringComparer.Ordinal).Skip(1))
+            foreach(var fixture in HardTestFixtures.Sample().Skip(1))
             {
                 var imageBytes=File.ReadAllBytes(fixture);using var image=SKBitmap.Decode(imageBytes);
                 var crop=new SourceRegion(Guid.NewGuid(),Math.Floor(image.Width*.65),Math.Floor(image.Height*.15),160,160);

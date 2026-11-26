@@ -35,6 +35,7 @@ AppBuilder.Configure<App>()
 SynchronizationContext.SetSynchronizationContext(new AvaloniaSynchronizationContext());
 
 if (args is ["--gpu-install"]) { GpuChecks.Install(); return; }
+if (args is ["--hard-test-live", var hardTestArtifacts]) { RealChapterChecks.Run(Path.GetFullPath(hardTestArtifacts)); return; }
 if (args is ["--gpu-download-check", var gpuDownloadArtifacts]) { GpuChecks.Download(Path.GetFullPath(gpuDownloadArtifacts)); return; }
 if (args is ["--gpu-checks", var gpuArtifacts]) { GpuChecks.Run(Path.GetFullPath(gpuArtifacts)); return; }
 if (args is ["--gpu-live", var gpuLiveArtifacts]) { GpuChecks.Live(Path.GetFullPath(gpuLiveArtifacts)); return; }
@@ -44,8 +45,8 @@ if (args is ["--auto-ocr-install"]) { AutoOcrChecks.Install(); return; }
 if (args is ["--auto-ocr", var autoOcrArtifacts]) { AutoOcrChecks.Run(Path.GetFullPath(autoOcrArtifacts)); return; }
 if (args is ["--automatic-finish", var autoFinishArtifacts]) { AutomaticFinishChecks.Run(Path.GetFullPath(autoFinishArtifacts)); return; }
 if (args is ["--toast", var toastArtifacts]) { ToastChecks.Run(Path.GetFullPath(toastArtifacts)); return; }
-if (args is ["--canvas-pan", var canvasPanArtifacts]) { CanvasPanChecks.SchoolFestival(Path.GetFullPath(canvasPanArtifacts)); return; }
-if (args is ["--auto-ocr-chapter", var autoChapterArtifacts]) { AutoOcrChecks.Festival(Path.GetFullPath(autoChapterArtifacts)); return; }
+if (args is ["--canvas-pan", var canvasPanArtifacts]) { CanvasPanChecks.HardTestSample(Path.GetFullPath(canvasPanArtifacts)); return; }
+if (args is ["--auto-ocr-chapter", var autoChapterArtifacts]) { AutoOcrChecks.HardTestSample(Path.GetFullPath(autoChapterArtifacts)); return; }
 if (args is ["--gpu-published", var gpuPublishedExe, var gpuPublishedArtifacts])
 {
     Moxzk.Desktop.Processing.Gpu.GpuAcceleration.HostOverride = Path.GetFullPath(gpuPublishedExe);
@@ -77,7 +78,7 @@ if (args is ["--reading-checks", var readingArtifacts])
 }
 if (args is ["--automation-fixtures", var chapterArtifacts])
 {
-    AutomationChecks.SchoolFestival(Path.GetFullPath(chapterArtifacts));
+    AutomationChecks.HardTestSample(Path.GetFullPath(chapterArtifacts));
     return;
 }
 

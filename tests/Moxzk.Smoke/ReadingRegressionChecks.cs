@@ -48,7 +48,7 @@ internal static class ReadingRegressionChecks
         window.Show();
         try
         {
-            var path = Path.GetFullPath("tests/fixtures/school-festival/02-medium-tones.png");
+            var path = Path.GetFullPath(HardTestFixtures.Page(10));
             using var image = File.OpenRead(path);
             var imported = ImageImport.ReadAsync(Path.GetFileName(path), image); Wait(imported); window.AddImages([imported.Result]);
             var page = window.Document.SelectedPage!;
@@ -60,7 +60,7 @@ internal static class ReadingRegressionChecks
             Wait(window.StartAutomationAsync(new HashSet<Guid> { page.Id }, recipe, inWorkspace: true));
             var job = window.AutomationRun!.Jobs.Single(j => j.Step == WorkflowStep.Read);
             var draft = job.DraftHash.Length == 0 ? null : window.AutomationDraftCache!.ReadPayload(job.DraftHash);
-            Console.WriteLine($"Actual medium page: {regions.Length} detector regions; Read={job.State}; cached readings={draft?.Readings.Length ?? 0}; {job.Error}");
+            Console.WriteLine($"Hard-test page: {regions.Length} detector regions; Read={job.State}; cached readings={draft?.Readings.Length ?? 0}; {job.Error}");
             Check(job.State == WorkflowJobState.Review, "One unreadable crop failed the entire page instead of opening review.");
             Check(draft is { Complete: true } && draft.Readings.Length == regions.Length, "Unreadable crop prevented later regions from being read.");
             Check(draft!.Readings.Any(r => r.Status != "readable") && draft.Readings.Any(r => r.Status == "readable"), "Fixture did not cover mixed confident/uncertain recognition.");
@@ -68,7 +68,7 @@ internal static class ReadingRegressionChecks
             Check(window.Document.SelectedPage!.Regions.All(r => r.Source.Length == 0), "Unreviewed local recognition became accepted source.");
             using var frame = window.CaptureRenderedFrame()!; frame.Save(Path.Combine(directory, "local-reading-review.png"), PngBitmapEncoderOptions.Default);
             File.WriteAllText(Path.Combine(directory, "local-result.json"), JsonSerializer.Serialize(new { regions = regions.Length, readable = draft.Readings.Count(r => r.Status == "readable"), empty = draft.Readings.Count(r => r.Status == "empty"), cloudCalls = handler.Calls }));
-            Console.WriteLine("PASS: actual medium fixture preserves all local readings, reviews empty crops and holds translation.");
+            Console.WriteLine("PASS: the hard-test sample page preserves all local readings, reviews empty crops and holds translation.");
         }
         finally { store.DeleteKey(); window.Document.MarkSaved(window.Document.CaptureSnapshot()); window.Close(); UiPump.Until(() => !window.IsVisible); }
     }
@@ -106,7 +106,7 @@ internal static class ReadingRegressionChecks
         var window = new MainWindow(store, new GoogleApiClient(http), Path.Combine(directory, "recovery")) { Width = 1100, Height = 650 }; window.Show();
         try
         {
-            using var image = File.OpenRead("tests/fixtures/school-festival/02-medium-tones.png");
+            using var image = File.OpenRead(HardTestFixtures.Page(10));
             var import = ImageImport.ReadAsync("mixed.png", image); Wait(import); window.AddImages([import.Result]);
             var page = window.Document.SelectedPage!;
             var regions = new[] { new SourceRegion(Guid.NewGuid(), 100, 100, 100, 100), new SourceRegion(Guid.NewGuid(), 300, 100, 100, 100), new SourceRegion(Guid.NewGuid(), 500, 100, 100, 100) };
@@ -151,21 +151,20 @@ internal static class ReadingRegressionChecks
         using var http = new HttpClient(); var window = new MainWindow(store, new GoogleApiClient(http), Path.Combine(directory, "recovery")) { Width = 1440, Height = 900 }; window.Show();
         try
         {
-            using var annotation = JsonDocument.Parse(File.ReadAllText("tests/fixtures/school-festival/READING_ANNOTATIONS.json"));
-            using var image = File.OpenRead("tests/fixtures/school-festival/01-easy-balloons.png");
-            var imported = ImageImport.ReadAsync("01-easy-balloons.png", image); Wait(imported); window.AddImages([imported.Result]);
+            using var image = File.OpenRead(HardTestFixtures.Page(1));
+            var imported = ImageImport.ReadAsync("1.png", image); Wait(imported); window.AddImages([imported.Result]);
             var page = window.Document.SelectedPage!;
-            var regions = annotation.RootElement.GetProperty("regions").EnumerateArray().Select(r => new SourceRegion(r.GetProperty("id").GetGuid(), r.GetProperty("x").GetDouble(), r.GetProperty("y").GetDouble(), r.GetProperty("width").GetDouble(), r.GetProperty("height").GetDouble())).ToArray();
-            Check(window.Document.TryAddDetectedRegions(new(window.Document.DocumentId, page), [.. regions]), "Cannot stage annotated multilingual crops.");
+            var regions = HardTestFixtures.Dialogue().Select(sample => sample.Region).ToArray();
+            Check(window.Document.TryAddDetectedRegions(new(window.Document.DocumentId, page), [.. regions]), "Cannot stage annotated dialogue crops.");
             var timer = Stopwatch.StartNew(); Wait(window.StartAutomationAsync(new HashSet<Guid> { page.Id }, recipe, inWorkspace: true));
             var job = window.AutomationRun!.Jobs.Single(); Check(job.State == WorkflowJobState.Review, "Live reading failed: " + job.Error);
             var draft = window.AutomationDraftCache!.ReadPayload(job.DraftHash);
-            Check(draft.Readings.Length == 3 && draft.Readings.All(r => r.Status == "readable" && r.Text.Length > 0), "Live multilingual readings are incomplete.");
+            Check(draft.Readings.Length == 3 && draft.Readings.All(r => r.Status == "readable" && r.Text.Length > 0), "Live dialogue readings are incomplete.");
             Check(window.Document.SelectedPage!.Regions.All(r => r.Source.Length == 0), "Live reading bypassed review.");
             var rows = draft.Readings.Select(r => new { id = r.Target.RegionId, r.Text, r.Language, r.Status });
             File.WriteAllText(Path.Combine(directory, "google-result.json"), JsonSerializer.Serialize(new { model = preferences.EffectiveReadingModel, elapsedSeconds = timer.Elapsed.TotalSeconds, readings = rows, translateJobs = 0 }));
-            using var frame = window.CaptureRenderedFrame()!; frame.Save(Path.Combine(directory, "google-multilingual-review.png"), PngBitmapEncoderOptions.Default);
-            Console.WriteLine($"PASS: live Google {preferences.EffectiveReadingModel} returned three EN/ZH/JA crop readings for review in {timer.Elapsed.TotalSeconds:N1}s; no translation.");
+            using var frame = window.CaptureRenderedFrame()!; frame.Save(Path.Combine(directory, "google-dialogue-review.png"), PngBitmapEncoderOptions.Default);
+            Console.WriteLine($"PASS: live Google {preferences.EffectiveReadingModel} returned three English dialogue crop readings for review in {timer.Elapsed.TotalSeconds:N1}s; no translation.");
         }
         finally { store.DeleteKey(); window.Document.MarkSaved(window.Document.CaptureSnapshot()); window.Close(); UiPump.Until(() => !window.IsVisible); }
     }

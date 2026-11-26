@@ -292,7 +292,7 @@ accepted source/lettering/patches ยังคงอยู่ใน `.moxzk`; �
 
 ### Google Vision และคุณภาพ
 
-ใช้ `tests/fixtures/school-festival/01–04` เดิม ตั้งแต่บอลลูนง่ายถึงข้อความทับลาย/แนวตั้ง/ตัวอักษรจีนญี่ปุ่น อ่าน README และทำ transcript/region annotations จาก pixels จริงก่อนรายงานคะแนน prompt สร้างภาพไม่ใช่ ground truth
+ใช้ [Image for hard test](../tests/fixtures/Image%20for%20hard%20test/README.md) เพื่อตรวจบอลลูน ข้อความนอกบอลลูน และตัวอักษรทับลายเส้น ทำคำถอดและระบุพิกัดจากภาพจริงก่อนรายงานคะแนนความแม่นยำ
 
 - Protocol fixtures: MIME/inline data/ขนาด/ID ordering/refusal/JSON ผิด/ข้อมูลไม่ครบ/503/429/timeout/cancel โดยไม่ใช้ live quota
 - Live test ด้วย key ใน `.env` ที่เจ้าของอนุญาต: crop อ่านต้นฉบับ, compare correction, crop+overview และ text-only vs image-assisted translation โดยคง source/model/settings เดียวกัน

@@ -277,11 +277,10 @@ internal static class AutomationChecks
         }
     }
 
-    public static void SchoolFestival(string directory)
+    public static void HardTestSample(string directory)
     {
-        var root = Path.Combine(Environment.CurrentDirectory, "tests", "fixtures", "school-festival");
-        var files = Directory.EnumerateFiles(root, "0*.png").Order().ToArray();
-        Check(files.Length == 4 && File.Exists(Moxzk.Desktop.Detection.LocalDetection.ModelPath), "School Festival fixtures/model missing.");
+        var files = HardTestFixtures.Sample();
+        Check(files.All(File.Exists) && File.Exists(Moxzk.Desktop.Detection.LocalDetection.ModelPath), "Hard-test fixtures or detector model missing.");
         var settings = Path.Combine(directory, "isolated-settings"); Directory.CreateDirectory(settings);
         using var handler = new Handler(); using var http = new HttpClient(handler);
         var window = new MainWindow(new TranslationSettingsStore(settings), new GoogleApiClient(http)); window.Show();
@@ -294,11 +293,11 @@ internal static class AutomationChecks
             Check(run.Jobs.Count == 4 && run.Jobs.All(j => j.State is WorkflowJobState.Review or WorkflowJobState.Skipped) &&
                 handler.Reads == 0 && handler.Translations == 0 && window.Document.Pages.All(p => p.Regions.IsEmpty && p.Texts.IsEmpty && p.Patches.IsEmpty),
                 "Real chapter detection crossed the review boundary or touched accepted content.");
-            Frame(window.AutomationSurface, directory, "school-festival-detect-review");
-            foreach (var job in run.Jobs) Console.WriteLine($"School Festival · {window.Document.Pages.Single(p => p.Id == job.PageId).Name}: {job.State}, {job.DraftHash.Length switch { 0 => 0, _ => window.AutomationDraftCache!.ReadPayload(job.DraftHash).Boxes.Length }} detector candidates (not a precision/recall score).");
+            Frame(window.AutomationSurface, directory, "hard-test-detect-review");
+            foreach (var job in run.Jobs) Console.WriteLine($"Hard test · {window.Document.Pages.Single(p => p.Id == job.PageId).Name}: {job.State}, {job.DraftHash.Length switch { 0 => 0, _ => window.AutomationDraftCache!.ReadPayload(job.DraftHash).Boxes.Length }} detector candidates (not a precision/recall score).");
             var project = Path.Combine(directory, "chapter.moxzk"); UiPump.Wait(window.SaveProjectToAsync(project)); UiPump.Wait(window.OpenProjectFromAsync(project));
             Check(window.AutomationRun?.Jobs.Count == 4 && handler.Reads == 0 && handler.Translations == 0, "Four-page Detect drafts did not reopen without cloud work.");
-            Console.WriteLine("PASS: all four real School Festival pages detected to local drafts; zero OCR/Translate/Clean, no acceptance, cached chapter reopened without requests.");
+            Console.WriteLine("PASS: four real hard-test sample pages detected to local drafts; zero OCR/Translate/Clean, no acceptance, cached chapter reopened without requests.");
         }
         finally { window.Document.MarkSaved(window.Document.CaptureSnapshot()); window.Close(); UiPump.Until(() => !window.IsVisible); }
     }

@@ -33,7 +33,7 @@ internal static class AutomaticFinishChecks
         void Close() { window.Document.MarkSaved(window.Document.CaptureSnapshot()); window.Close(); UiPump.Until(() => !window.IsVisible); }
         try
         {
-            foreach (var file in Directory.GetFiles("tests/fixtures/school-festival", "0*.png").Order())
+            foreach (var file in HardTestFixtures.Sample())
             { using var input = File.OpenRead(file); window.AddImages([UiPump.Wait(ImageImport.ReadAsync(Path.GetFileName(file), input))]); }
             var ids = window.Document.Pages.Select(p => p.Id).ToHashSet(); var visited = new List<(Guid, WorkflowStep)>();
             window.AutomationPrepareOverride = async (job, page, token) =>

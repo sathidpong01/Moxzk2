@@ -42,17 +42,14 @@ internal static class AutoOcrChecks
     {
         Contracts(Path.Combine(directory, "contracts"));
         Directory.CreateDirectory(directory); var rows = new List<object>();
-        var bytes = File.ReadAllBytes("tests/fixtures/school-festival/01-easy-balloons.png"); using var image = SKBitmap.Decode(bytes);
-        using var annotations = JsonDocument.Parse(File.ReadAllText("tests/fixtures/school-festival/READING_ANNOTATIONS.json"));
-        foreach (var item in annotations.RootElement.GetProperty("regions").EnumerateArray())
+        var bytes = File.ReadAllBytes(HardTestFixtures.Page(1)); using var image = SKBitmap.Decode(bytes);
+        foreach (var (region, expected) in HardTestFixtures.Dialogue())
         {
-            var region = new SourceRegion(item.GetProperty("id").GetGuid(), item.GetProperty("x").GetDouble(), item.GetProperty("y").GetDouble(), item.GetProperty("width").GetDouble(), item.GetProperty("height").GetDouble());
             var page = new PageDocument(Guid.NewGuid(), "actual-manga", bytes, image.Width, image.Height, []) { Regions = [region] };
             var read = UiPump.Wait(LocalOcr.ReadDraftAsync(page, region));
-            var expected = item.GetProperty("text").GetString()!;
             var normalized = string.Concat(read.Text.Where(c => !char.IsWhiteSpace(c))); var reference = string.Concat(expected.Where(c => !char.IsWhiteSpace(c)));
-            Console.WriteLine($"actual {item.GetProperty("language").GetString()}: {read.Script}; {read.Status}; {read.Text.Replace('\n', ' ')}; exact={normalized == reference}");
-            rows.Add(new { fixture = "school-festival-01", expected, read.Text, read.Script, read.Status, exact = normalized == reference });
+            Console.WriteLine($"hard-test page 1: {read.Script}; {read.Status}; {read.Text.Replace('\n', ' ')}; exact={normalized == reference}");
+            rows.Add(new { fixture = "hard-test-1", expected, read.Text, read.Script, read.Status, exact = normalized == reference });
             Check(read.Text.Length > 0, "Annotated text was not read.");
         }
         foreach (var sample in new[] { ("ko", "학교 축제 준비", "Malgun Gothic", "korean"), ("ru", "Проверка текста", "Arial", "cyrillic"), ("th", "เตรียมงานโรงเรียน", "Leelawadee UI", "th"), ("el", "Καλημέρα κόσμε", "Arial", "el"), ("ar", "مرحبا بالعالم", "Segoe UI", "arabic"), ("hi", "नमस्ते दुनिया", "Nirmala UI", "devanagari") })
@@ -70,7 +67,7 @@ internal static class AutoOcrChecks
             Check(AutoOcrModels.Bucket(read.Script) == sample.Item4 && read.Text.Trim() == sample.Item2, "Wrong automatic script/model route or transcription for " + sample.Item1);
         }
         File.WriteAllText(Path.Combine(directory, "recognition.json"), JsonSerializer.Serialize(rows));
-        Console.WriteLine("PASS: automatic local script routing on actual multilingual manga crops and six synthetic scripts, without language selection or Google calls.");
+        Console.WriteLine("PASS: automatic local script routing on annotated chapter dialogue and six synthetic scripts, without language selection or Google calls.");
     }
     private sealed class Translation : HttpMessageHandler
     {
@@ -78,7 +75,7 @@ internal static class AutoOcrChecks
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         { Calls++; return CloudFixture.Reply(await request.Content!.ReadAsStringAsync(token), _ => "คำแปลทดสอบจากต้นฉบับอัตโนมัติ"); }
     }
-    public static void Festival(string directory)
+    public static void HardTestSample(string directory)
     {
         Directory.CreateDirectory(directory); var store = new TranslationSettingsStore(Path.Combine(directory, "settings"));
         var recipe = WorkflowRecipe.FullAutomatic with { Clean = StepPolicy.Skip, Fit = StepPolicy.Skip };
@@ -87,7 +84,7 @@ internal static class AutoOcrChecks
         var window = new MainWindow(store, new GoogleApiClient(http), Path.Combine(directory, "recovery")) { Width = 1440, Height = 900 }; window.Show();
         try
         {
-            foreach (var file in Directory.GetFiles("tests/fixtures/school-festival", "0*.png").Order())
+            foreach (var file in HardTestFixtures.Sample())
             { using var input = File.OpenRead(file); window.AddImages([UiPump.Wait(ImageImport.ReadAsync(Path.GetFileName(file), input))]); }
             var interrupted = false;
             window.FindControl<StackPanel>("GuidedReviewPanel")!.PropertyChanged += (_, e) =>
@@ -97,11 +94,11 @@ internal static class AutoOcrChecks
             work.GetAwaiter().GetResult(); Dispatcher.UIThread.RunJobs();
             var run = window.AutomationRun!;
             Check(run.Complete && !interrupted && run.Jobs.All(j => !j.WorkspaceReview && j.State is not (WorkflowJobState.Review or WorkflowJobState.Failed)), "Native automatic chapter stopped for intermediate review or failed.");
-            Check(window.Document.Pages.All(p => p.Regions.Length > 0 && p.Texts.Length > 0) && window.Document.Pages.SelectMany(p => p.Regions).Any(r => r.Source.Any(c => c is >= '\u3040' and <= '\u9fff')), "Native auto reading lost non-Latin source.");
+            Check(window.Document.Pages.All(p => p.Regions.Length > 0 && p.Texts.Length > 0) && window.Document.Pages.SelectMany(p => p.Regions).Any(r => r.Source.Any(char.IsAsciiLetter)), "Native auto reading did not return English dialogue.");
             var result = new { elapsedSeconds = clock.Elapsed.TotalSeconds, cloud = "controlled translation only", requests = handler.Calls, pages = window.Document.Pages.Select(p => new { p.Name, regions = p.Regions.Length, sources = p.Regions.Count(r => r.Source.Length > 0), translations = p.Texts.Length }), notes = run.Notes.Count, interrupted };
             File.WriteAllText(Path.Combine(directory, "native-chapter.json"), JsonSerializer.Serialize(result));
             using var frame = window.CaptureRenderedFrame()!; frame.Save(Path.Combine(directory, "native-chapter-finished.png"), PngBitmapEncoderOptions.Default);
-            Console.WriteLine("PASS: real detection/local automatic OCR on all four original fixtures; translation protocol uses controlled replies; final-only review. " + JsonSerializer.Serialize(result));
+            Console.WriteLine("PASS: real detection/local automatic OCR on four hard-test sample pages; translation protocol uses controlled replies; final-only review. " + JsonSerializer.Serialize(result));
         }
         finally { store.DeleteKey(); window.Document.MarkSaved(window.Document.CaptureSnapshot()); window.Close(); UiPump.Until(() => !window.IsVisible); }
     }
