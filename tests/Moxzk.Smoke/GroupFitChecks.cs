@@ -51,7 +51,7 @@ internal static class GroupFitChecks
             {
                 var button = window.FindControl<Button>(name)!;
                 UiPump.Reveal(button);
-                Check(button.IsEffectivelyEnabled && ToolTip.GetTip(button)!.ToString()!.Contains("selected"), "Group Fit control is unavailable or mislabeled.");
+                Check(button.IsEffectivelyEnabled && ToolTip.GetTip(button)!.ToString()!.Contains("กรอบที่เลือก"), "Group Fit control is unavailable or mislabeled.");
                 button.Focus();
                 if (keyboard) { window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.None, null); window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.None, null); }
                 else

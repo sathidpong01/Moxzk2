@@ -33,7 +33,7 @@ public sealed partial class MainWindow
         _applicationSettingsWindow.CancelRequested += () => CancelCloudSettingsClicked(null, new RoutedEventArgs());
         _applicationSettingsWindow.InstallRequested += async clean => await InstallLocalModelAsync(clean);
         _applicationSettingsWindow.InstallAutoOcrRequested += async () => await InstallAutoOcrAsync();
-        _applicationSettingsWindow.TestRequested += async image => await TestSettingsAsync(image);
+        _applicationSettingsWindow.TestImageRequested += async () => await TestSettingsAsync(image: true);
         _applicationSettingsWindow.InstallGpuRequested += async () => await PrepareGpuAsync(true);
         _applicationSettingsWindow.RecheckGpuRequested += async () => await PrepareGpuAsync(false);
         _applicationSettingsWindow.GpuDriverRequested += async () => await _applicationSettingsWindow.Launcher.LaunchUriAsync(new Uri("https://www.nvidia.com/Download/index.aspx"));
@@ -88,14 +88,14 @@ public sealed partial class MainWindow
             {
                 CloudSettingsStatus.Text = "";
                 NotifySettings(GpuAcceleration.Status.Ready ? Controls.ToastKind.Success : Controls.ToastKind.Warning,
-                    GpuAcceleration.Status.Ready ? "GPU พร้อมใช้งาน / GPU ready" : "GPU ยังใช้ไม่ได้ / GPU unavailable",
+                    GpuAcceleration.Status.Ready ? "GPU พร้อมใช้งาน" : "GPU ยังใช้ไม่ได้",
                     GpuAcceleration.Status.Ready ? null : "ใช้ CPU ต่อได้", GpuAcceleration.Status.Ready ? null : GpuAcceleration.Status.Message);
             }
         }
         catch (OperationCanceledException)
-        { CloudSettingsStatus.Text = ""; NotifySettings(Controls.ToastKind.Stopped, "หยุดเตรียม GPU แล้ว / GPU setup stopped", "ใช้ CPU ต่อได้"); }
+        { CloudSettingsStatus.Text = ""; NotifySettings(Controls.ToastKind.Stopped, "หยุดเตรียม GPU แล้ว", "ใช้ CPU ต่อได้"); }
         catch (Exception ex) when (ex is IOException or HttpRequestException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
-        { CloudSettingsStatus.Text = ""; NotifySettings(Controls.ToastKind.Error, "เตรียม GPU ไม่สำเร็จ / GPU setup failed", "ใช้ CPU ต่อได้", "ตรวจไดรเวอร์และพื้นที่ว่าง แล้วลองใหม่"); }
+        { CloudSettingsStatus.Text = ""; NotifySettings(Controls.ToastKind.Error, "เตรียม GPU ไม่สำเร็จ", "ใช้ CPU ต่อได้", "ตรวจไดรเวอร์และพื้นที่ว่าง แล้วลองใหม่"); }
         finally { _settingsCancellation = null; if (!_closed) { _applicationSettingsWindow?.RefreshGpu(); SetSettingsBusy(false); } }
     }
 
@@ -103,18 +103,18 @@ public sealed partial class MainWindow
     {
         if (IsProcessing || _settingsCancellation is not null) return;
         using var cancellation = new CancellationTokenSource(); _settingsCancellation = cancellation;
-        SetSettingsBusy(true); CloudSettingsStatus.Text = "กำลังดาวน์โหลดและตรวจ SHA-256 / Downloading and verifying…";
+        SetSettingsBusy(true); CloudSettingsStatus.Text = "กำลังดาวน์โหลดและตรวจ SHA-256";
         try
         {
             if (clean) await LocalClean.EnsureModelAsync(null, cancellation.Token);
             else await LocalDetection.EnsureModelAsync(cancellation.Token);
             CloudSettingsStatus.Text = "";
-            NotifySettings(Controls.ToastKind.Success, "ติดตั้งโมเดลแล้ว / Model ready", clean ? "LaMa" : "Detect");
+            NotifySettings(Controls.ToastKind.Success, "ติดตั้งโมเดลแล้ว", clean ? "LaMa" : "ตรวจกรอบ");
         }
         catch (OperationCanceledException)
-        { CloudSettingsStatus.Text = ""; NotifySettings(Controls.ToastKind.Stopped, "หยุดดาวน์โหลดแล้ว / Download stopped"); }
+        { CloudSettingsStatus.Text = ""; NotifySettings(Controls.ToastKind.Stopped, "หยุดดาวน์โหลดแล้ว"); }
         catch (Exception ex) when (ex is IOException or HttpRequestException or CleanException or DetectionException)
-        { CloudSettingsStatus.Text = ""; NotifySettings(Controls.ToastKind.Error, "เตรียมโมเดลไม่สำเร็จ / Model setup failed", details: "ตรวจการเชื่อมต่อและพื้นที่ว่าง แล้วลองดาวน์โหลดอีกครั้ง"); }
+        { CloudSettingsStatus.Text = ""; NotifySettings(Controls.ToastKind.Error, "เตรียมโมเดลไม่สำเร็จ", details: "ตรวจการเชื่อมต่อและพื้นที่ว่าง แล้วลองดาวน์โหลดอีกครั้ง"); }
         finally { _settingsCancellation = null; _applicationSettingsWindow?.RefreshModels(); SetSettingsBusy(false); }
     }
 
@@ -126,12 +126,12 @@ public sealed partial class MainWindow
         {
             await AutoOcrModels.EnsureAllAsync(new Progress<string>(s => { if (!_closed) CloudSettingsStatus.Text = s; }), cancellation.Token);
             CloudSettingsStatus.Text = "";
-            NotifySettings(Controls.ToastKind.Success, "ตัวอ่านหลายภาษาพร้อม / Auto OCR ready", "โปรแกรมเลือกภาษาให้อัตโนมัติ");
+            NotifySettings(Controls.ToastKind.Success, "ตัวอ่านหลายภาษาพร้อม", "โปรแกรมเลือกภาษาให้อัตโนมัติ");
         }
         catch (OperationCanceledException)
-        { CloudSettingsStatus.Text = ""; NotifySettings(Controls.ToastKind.Stopped, "หยุดดาวน์โหลดแล้ว / Download stopped", "ไฟล์ที่ติดตั้งแล้วจะเก็บไว้"); }
+        { CloudSettingsStatus.Text = ""; NotifySettings(Controls.ToastKind.Stopped, "หยุดดาวน์โหลดแล้ว", "ไฟล์ที่ติดตั้งแล้วจะเก็บไว้"); }
         catch (Exception ex) when (ex is IOException or HttpRequestException or UnauthorizedAccessException)
-        { CloudSettingsStatus.Text = ""; NotifySettings(Controls.ToastKind.Error, "เตรียมตัวอ่านไม่สำเร็จ / OCR setup failed", details: "ตรวจการเชื่อมต่อและพื้นที่ว่าง แล้วลองดาวน์โหลดอีกครั้ง"); }
+        { CloudSettingsStatus.Text = ""; NotifySettings(Controls.ToastKind.Error, "เตรียมตัวอ่านไม่สำเร็จ", details: "ตรวจการเชื่อมต่อและพื้นที่ว่าง แล้วลองดาวน์โหลดอีกครั้ง"); }
         finally { _settingsCancellation = null; if (!_closed) { _applicationSettingsWindow?.RefreshModels(); SetSettingsBusy(false); } }
     }
 

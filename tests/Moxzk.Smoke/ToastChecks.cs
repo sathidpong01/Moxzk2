@@ -20,17 +20,17 @@ internal static class ToastChecks
         window.Show();
         try
         {
-            var shortMessage = new ToastMessage(ToastKind.Success, "บันทึกแล้ว / Saved");
+            var shortMessage = new ToastMessage(ToastKind.Success, "บันทึกแล้ว");
             var longName = new string('W', 340) + ".moxzk";
-            var longMessage = new ToastMessage(ToastKind.Warning, "นำเข้าได้ 8 จาก 10 ไฟล์ / Import result",
+            var longMessage = new ToastMessage(ToastKind.Warning, "นำเข้าได้ 8 จาก 10 ไฟล์",
                 longName, string.Join('\n', Enumerable.Repeat("page-09.png และ page-10.png เปิดอ่านไม่ได้", 12)));
-            var error = new ToastMessage(ToastKind.Error, "บันทึกโปรเจกต์ไม่สำเร็จ / Could not save project",
+            var error = new ToastMessage(ToastKind.Error, "บันทึกโปรเจกต์ไม่สำเร็จ",
                 "งานปัจจุบันยังเปิดอยู่", "เลือกโฟลเดอร์ที่เขียนไฟล์ได้");
 
             host.Publish(shortMessage);
             host.Publish(longMessage);
             host.Publish(longMessage);
-            host.Publish(new(ToastKind.Information, "ไม่มีงาน / Nothing to process"));
+            host.Publish(new(ToastKind.Information, "ไม่มีงาน"));
             host.Publish(error);
             Layout();
             Check(host.Children.Count == 2 && host.History.Count == 4, "Toast queue did not cap visible cards or merge a duplicate.");

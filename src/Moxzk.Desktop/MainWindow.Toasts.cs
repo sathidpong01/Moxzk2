@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Moxzk.Desktop.Controls;
 using Moxzk.Desktop.Processing;
+using Moxzk.Desktop.Views;
 
 namespace Moxzk.Desktop;
 
@@ -59,7 +60,7 @@ public sealed partial class MainWindow
     private void NotifyBatchResult(string title, string summary, bool stopped, bool needsReview)
     {
         var kind = stopped ? ToastKind.Stopped : needsReview ? ToastKind.Warning : ToastKind.Success;
-        Notify(kind, stopped ? "หยุดคิวแล้ว / Queue stopped" : title, summary,
+        Notify(kind, stopped ? "หยุดคิวแล้ว" : title, summary,
             needsReview ? "เปิดตรวจงานที่ค้างเพื่อดูผลรายหน้าหรือลองงานที่เหลือ" : null);
     }
 
@@ -78,7 +79,7 @@ public sealed partial class MainWindow
         var applied = run.Jobs.Count(job => job.State == WorkflowJobState.Applied);
         if (cancelled)
         {
-            NotifyWorkflow(run, ToastKind.Stopped, "หยุด Workflow แล้ว / Workflow stopped", $"ใช้ผลแล้ว {applied} จาก {run.Jobs.Count} ขั้น");
+            NotifyWorkflow(run, ToastKind.Stopped, "หยุดงานอัตโนมัติแล้ว", $"ใช้ผลแล้ว {applied} จาก {run.Jobs.Count} ขั้น");
             return;
         }
         var notes = run.Notes.Count(note => !note.Reviewed);
@@ -87,16 +88,57 @@ public sealed partial class MainWindow
         {
             if (_announcedWorkflowCompletion == run.Id) return;
             _announcedWorkflowCompletion = run.Id;
-            if (notes == 0 && failed == 0)
-                NotifyWorkflow(run, ToastKind.Success, $"ทำงานครบ {run.Pages.Length} หน้าแล้ว / Workflow finished");
+            var ready = run.InWorkspace && run.Recipe.Translate != StepPolicy.Skip ? run.ReadyPageIds(Document.Pages) : null;
+            var pending = ready is null ? 0 : Document.Pages.Count(page => run.Pages.Contains(page.Id) && !ready.Contains(page.Id));
+            var timing = WorkflowTimingDetails(run);
+            if (notes == 0 && failed == 0 && pending == 0)
+                NotifyWorkflow(run, ToastKind.Success, $"ทำงานครบ {run.Pages.Length} หน้าแล้ว", WorkflowTimeLabel(run, separator: ""),
+                    timing.Length > 0 ? timing : null);
             else
-                NotifyWorkflow(run, ToastKind.Warning, "ทำงานเสร็จแล้ว มีจุดให้ตรวจ / Review workflow results",
-                    $"{notes} จุดในรายการตรวจท้ายงาน · ไม่สำเร็จ {failed} ขั้น", "เปิดตรวจผลเพื่อเลือกหน้าและกรอบที่ต้องแก้");
+                NotifyWorkflow(run, ToastKind.Warning, pending > 0 ? $"จบรอบแล้ว · ค้าง {pending} หน้า" : "จบรอบแล้ว · มีจุดให้ตรวจ",
+                    $"{notes} จุดในรายการตรวจท้ายงาน · ไม่สำเร็จ {failed} ขั้น{WorkflowTimeLabel(run)}",
+                    timing.Length > 0 ? $"เปิดรายการจุดที่ต้องตรวจบน Canvas\n{timing}" : "เปิดรายการจุดที่ต้องตรวจบน Canvas");
         }
         else if (failed > 0)
-            NotifyWorkflow(run, ToastKind.Warning, "มีงานใน Workflow ไม่สำเร็จ / Workflow needs attention", $"ไม่สำเร็จ {failed} ขั้น",
+            NotifyWorkflow(run, ToastKind.Warning, "บางขั้นตอนไม่สำเร็จ", $"ไม่สำเร็จ {failed} ขั้น",
                 "เปิดรายงานเพื่อดูสาเหตุและลองงานที่เหลือ");
     }
+
+    internal static string WorkflowTimeLabel(WorkflowRun run, string separator = " · ")
+    {
+        return run.ProcessingTime is { } time ? $"{separator}เวลาประมวลผลสุทธิ {FormatWorkflowDuration(time)}" : "";
+    }
+
+    internal static string WorkflowTimingDetails(WorkflowRun run)
+    {
+        var lines = new List<string>();
+        foreach (var group in run.Jobs.GroupBy(job => job.Step).OrderBy(group => group.Key))
+        {
+            var elapsed = TimeSpan.FromTicks(group.Sum(job => job.Timing.Elapsed.Ticks));
+            if (elapsed > TimeSpan.Zero) lines.Add($"{WorkflowWindow.Step(group.Key)} {FormatWorkflowDuration(elapsed)}");
+        }
+        var google = TimeSpan.FromTicks(run.Jobs.Sum(job => job.Timing.Google.Ticks));
+        if (google > TimeSpan.Zero) lines.Add($"เวลารอ Google รวมช่วงลองใหม่ {FormatWorkflowDuration(google)}");
+        var clean = run.Jobs.Where(job => job.Step == WorkflowStep.Clean).Select(job => job.Timing).ToArray();
+        var crop = TimeSpan.FromTicks(clean.Sum(value => value.Crop.Ticks));
+        var mask = TimeSpan.FromTicks(clean.Sum(value => value.Mask.Ticks));
+        var render = TimeSpan.FromTicks(clean.Sum(value => value.Clean.Ticks));
+        if (crop + mask + render > TimeSpan.Zero)
+        {
+            lines.Add($"เตรียมภาพ {FormatWorkflowDuration(crop)} · เตรียมมาสก์ {FormatWorkflowDuration(mask)}");
+            lines.Add($"ลบข้อความ {FormatWorkflowDuration(render)} · ถมสี {clean.Sum(value => (long)value.FlatFills)} · GPU {clean.Sum(value => (long)value.GpuCleans)} · CPU {clean.Sum(value => (long)value.CpuCleans)} กรอบ");
+            var fallbacks = clean.Sum(value => (long)value.GpuFallbacks);
+            if (fallbacks > 0) lines.Add($"สลับจาก GPU ไป CPU {fallbacks} กรอบ");
+        }
+        return string.Join('\n', lines);
+    }
+
+    private static string FormatWorkflowDuration(TimeSpan time) =>
+        time == TimeSpan.Zero ? "0 วินาที"
+        : time.TotalSeconds < 1 ? "ไม่ถึง 1 วินาที"
+        : time.TotalHours >= 1 ? $"{(long)time.TotalHours} ชม. {time.Minutes} นาที {time.Seconds} วินาที"
+        : time.TotalMinutes >= 1 ? $"{time.Minutes} นาที {time.Seconds} วินาที"
+        : $"{time.Seconds} วินาที";
 
     private void ClearProcessingToastStatus()
     {
@@ -107,9 +149,9 @@ public sealed partial class MainWindow
     // Only use these descriptions for arbitrary exceptions. Known service messages are mapped at their sources.
     private static string FileToastDetails(Exception error) => error switch
     {
-        UnauthorizedAccessException => "ตรวจสิทธิ์ของไฟล์หรือโฟลเดอร์ / Check file or folder permissions.",
-        FileNotFoundException or DirectoryNotFoundException => "ตรวจตำแหน่งไฟล์และลองใหม่ / Check the file location and retry.",
-        InvalidDataException or FormatException or System.Text.Json.JsonException => "ข้อมูลในไฟล์ไม่ครบหรือรูปแบบไม่รองรับ / The file is incomplete or unsupported.",
-        _ => "ตรวจไฟล์และพื้นที่จัดเก็บ แล้วลองใหม่ / Check the file and storage, then retry."
+        UnauthorizedAccessException => "ตรวจสิทธิ์ของไฟล์หรือโฟลเดอร์",
+        FileNotFoundException or DirectoryNotFoundException => "ตรวจตำแหน่งไฟล์และลองใหม่",
+        InvalidDataException or FormatException or System.Text.Json.JsonException => "ข้อมูลในไฟล์ไม่ครบหรือรูปแบบไม่รองรับ",
+        _ => "ตรวจไฟล์และพื้นที่จัดเก็บ แล้วลองใหม่"
     };
 }

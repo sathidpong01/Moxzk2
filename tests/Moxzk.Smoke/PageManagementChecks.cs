@@ -48,14 +48,41 @@ internal static class PageManagementChecks
         Directory.CreateDirectory(directory);
         try
         {
+            ImportImageFormats();
             var originals = new[] { Page(1), Page(2), Page(3) };
             var inserted = Page(4) with { Texts = [], Regions = [], Patches = [] };
             Model(originals, inserted);
             Window(originals, inserted, directory, artifacts);
             DropFlow(originals, directory, artifacts);
-            Console.WriteLine("PASS: insert/reorder/remove pages, translated-page identity and text order, in-flight targets, Undo/Redo, project roundtrip, exact PNGs in ordered ZIP, mouse/keyboard and compact page controls.");
+            Console.WriteLine("PASS: common image import, insert/reorder/remove pages, translated-page identity, in-flight targets, Undo/Redo, project roundtrip, ordered ZIP and page controls.");
         }
         finally { Directory.Delete(directory, true); }
+    }
+
+    private static void ImportImageFormats()
+    {
+        using var bitmap = new SKBitmap(8, 8);
+        foreach (var (extension, format) in new[] { (".png", SKEncodedImageFormat.Png), (".jpg", SKEncodedImageFormat.Jpeg),
+                     (".jpeg", SKEncodedImageFormat.Jpeg), (".jfif", SKEncodedImageFormat.Jpeg), (".webp", SKEncodedImageFormat.Webp) })
+        {
+            using var encoded = bitmap.Encode(format, 100);
+            using var stream = new MemoryStream(encoded.ToArray());
+            using var page = UiPump.Wait(ImageImport.ReadAsync("page" + extension, stream));
+            Check(ImageImport.Extensions.Contains(extension) && page.Document is { PixelWidth: 8, PixelHeight: 8 },
+                "Could not import a supported image format: " + extension);
+        }
+        var encodedSamples = new[] {
+            (".bmp", Convert.FromHexString("424D3A000000000000003600000028000000010000000100000001001800000000000400000000000000000000000000000000000000FFFFFF00")),
+            (".gif", Convert.FromBase64String("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"))
+        };
+        foreach (var (extension, bytes) in encodedSamples)
+        {
+            using var stream = new MemoryStream(bytes);
+            using var page = UiPump.Wait(ImageImport.ReadAsync("page" + extension, stream));
+            Check(ImageImport.Extensions.Contains(extension) && page.Document is { PixelWidth: 1, PixelHeight: 1 },
+                "Could not import a supported image format: " + extension);
+        }
+        Check(!ImageImport.Extensions.Contains(".pdf") && !ImageImport.Extensions.Contains(".cbz"), "Image picker advertises non-image documents.");
     }
 
     private static void Model(PageDocument[] originals, PageDocument inserted)

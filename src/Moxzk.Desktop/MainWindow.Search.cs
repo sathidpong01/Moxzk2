@@ -14,6 +14,8 @@ public sealed partial class MainWindow
     private ImmutableArray<PageDocument> _searchedPages;
     private Guid _searchedDocument;
     private bool _searchReady, _refreshingSearch, _replacingText;
+    private int _searchOffset;
+    private sealed record SearchContinuation(TextMatch Match, int Row, int Offset);
 
     private void SearchClicked(object? sender, RoutedEventArgs e)
     {
@@ -35,7 +37,7 @@ public sealed partial class MainWindow
 
     private void RefreshSearchDocument()
     {
-        if (!_searchReady) return;
+        if (!_searchReady || _replacingText) return;
         if (_searchedDocument == Document.DocumentId && _searchedPages == Document.Pages) return;
         if (_searchedDocument != Document.DocumentId)
         {
@@ -57,11 +59,12 @@ public sealed partial class MainWindow
         _searchReady = false;
         SearchQuery.Text = SearchReplacement.Text = "";
         SearchResultsList.ItemsSource = null;
-        SearchStatus.Text = "ใส่คำค้นหา · ข้อความธรรมดา ไม่ใช้ regex";
+        SearchStatus.Text = "พิมพ์คำหรือข้อความที่ต้องการค้นหา";
         _searchReady = true;
+        RefreshSearchHighlight();
     }
 
-    private async void StartSearch()
+    private async void StartSearch(SearchContinuation? continuation = null)
     {
         _searchCancellation?.Cancel();
         using var cancellation = new CancellationTokenSource();
@@ -75,7 +78,8 @@ public sealed partial class MainWindow
         var matchCase = SearchMatchCase.IsChecked == true;
         var selected = SearchResultsList.SelectedItem as TextMatch;
         _refreshingSearch = true; SearchResultsList.ItemsSource = null; _refreshingSearch = false;
-        SearchStatus.Text = query.Length == 0 ? "ใส่คำค้นหา · ข้อความธรรมดา ไม่ใช้ regex" : "กำลังค้นหา…";
+        RefreshSearchHighlight();
+        SearchStatus.Text = query.Length == 0 ? "พิมพ์คำหรือข้อความที่ต้องการค้นหา" : "กำลังค้นหา…";
         try
         {
             if (query.Length == 0) return;
@@ -85,8 +89,29 @@ public sealed partial class MainWindow
             _searchSnapshot = snapshot;
             _refreshingSearch = true;
             SearchResultsList.ItemsSource = results.Matches;
-            SearchResultsList.SelectedItem = results.Matches.FirstOrDefault(m => m.PageId == selected?.PageId && m.ObjectId == selected.ObjectId);
+            var prior = continuation?.Match ?? selected;
+            var match = results.Matches.FirstOrDefault(m => m.PageId == prior?.PageId && m.ObjectId == prior.ObjectId && m.IsRegion == prior.IsRegion);
+            _searchOffset = match?.FirstOffset ?? 0;
+            if (continuation is not null && !results.Matches.IsEmpty)
+            {
+                var offset = match is null ? -1 : TextSearch.NextOffset(snapshot.Pages.First(p => p.Id == match.PageId), match,
+                    query, field, matchCase, continuation.Offset);
+                if (offset >= 0) _searchOffset = offset;
+                else
+                {
+                    var next = match is null ? continuation.Row : results.Matches.IndexOf(match) + 1;
+                    match = results.Matches[next % results.Matches.Length];
+                    _searchOffset = match.FirstOffset;
+                }
+            }
+            SearchResultsList.SelectedItem = match;
             _refreshingSearch = false;
+            RefreshSearchHighlight();
+            if (continuation is not null && match is not null && SearchPane.IsVisible)
+            {
+                SearchResultsList.ScrollIntoView(match);
+                RevealSearchMatch(match);
+            }
             SearchStatus.Text = $"พบ {results.Occurrences} จุด ใน {results.Frames} กรอบ" +
                 (results.Frames > TextSearch.DisplayLimit ? $" · แสดง {TextSearch.DisplayLimit} กรอบแรก · แทนที่ทั้งหมดรวมผลที่ไม่แสดง" : "");
             ReplaceAllButton.Tag = results.Frames;
@@ -103,7 +128,7 @@ public sealed partial class MainWindow
         if (!_searchReady) return;
         var ready = !_replacingText && !_fileOperation && !_importing && !Canvas.IsEditingSelection &&
             _searchSnapshot is { } snapshot && snapshot.DocumentId == Document.DocumentId && snapshot.Pages == Document.Pages;
-        ReplaceOneButton.IsEnabled = ready && SearchResultsList.SelectedItem is TextMatch;
+        ReplaceOneButton.IsEnabled = ReplaceNextButton.IsEnabled = ready && SearchResultsList.SelectedItem is TextMatch;
         ReplaceAllButton.IsEnabled = ready && ReplaceAllButton.Tag is int count && count > 0;
         SearchPreviousButton.IsEnabled = SearchNextButton.IsEnabled = ready && SearchResultsList.ItemCount > 0;
         SearchQuery.IsEnabled = SearchFieldInput.IsEnabled = SearchMatchCase.IsEnabled = SearchReplacement.IsEnabled = !_replacingText;
@@ -113,7 +138,22 @@ public sealed partial class MainWindow
     private void SearchResultSelected(object? sender, SelectionChangedEventArgs e)
     {
         RefreshSearchActions();
-        if (_refreshingSearch || SearchResultsList.SelectedItem is not TextMatch match) return;
+        if (_refreshingSearch) return;
+        var match = SearchResultsList.SelectedItem as TextMatch;
+        _searchOffset = match?.FirstOffset ?? 0;
+        RefreshSearchHighlight();
+        if (match is not null) RevealSearchMatch(match);
+    }
+
+    private void RefreshSearchHighlight()
+    {
+        var match = SearchResultsList.SelectedItem as TextMatch;
+        Canvas.SetSearchHighlight(SearchPane.IsVisible ? SearchQuery.Text ?? "" : "", (SearchField)SearchFieldInput.SelectedIndex,
+            SearchMatchCase.IsChecked == true, match?.ObjectId, _searchOffset);
+    }
+
+    private void RevealSearchMatch(TextMatch match)
+    {
         if (_searchSnapshot?.DocumentId != Document.DocumentId || _searchSnapshot.Pages != Document.Pages) { StartSearch(); return; }
         CommitPendingEdits(); Document.SelectPage(match.PageId);
         Rect bounds;
@@ -140,32 +180,47 @@ public sealed partial class MainWindow
     { if (ReplaceOneButton.IsEnabled && SearchResultsList.SelectedItem is TextMatch match) await ReplaceSearchAsync(match); }
     private async void ReplaceAllClicked(object? sender, RoutedEventArgs e)
     { if (ReplaceAllButton.IsEnabled) await ReplaceSearchAsync(null); }
+    private async void ReplaceNextClicked(object? sender, RoutedEventArgs e)
+    {
+        if (ReplaceNextButton.IsEnabled && SearchResultsList.SelectedItem is TextMatch match)
+            await ReplaceSearchAsync(match, _searchOffset);
+    }
 
-    private async Task ReplaceSearchAsync(TextMatch? only)
+    private async Task ReplaceSearchAsync(TextMatch? only, int? singleOffset = null)
     {
         if (_replacingText || _searchSnapshot is not { } snapshot) return;
         CommitPendingEdits();
         var query = SearchQuery.Text ?? ""; var replacement = SearchReplacement.Text ?? "";
         var field = (SearchField)SearchFieldInput.SelectedIndex; var matchCase = SearchMatchCase.IsChecked == true;
+        var row = SearchResultsList.SelectedIndex;
+        SearchContinuation? continuation = null;
         _replacingText = true; RefreshSearchActions();
         try
         {
-            var plan = await Task.Run(() => TextSearch.PrepareReplacement(snapshot, query, replacement, field, matchCase, only));
+            var plan = await Task.Run(() => TextSearch.PrepareReplacement(snapshot, query, replacement, field, matchCase, only, singleOffset: singleOffset));
             if (_closed || snapshot.DocumentId != Document.DocumentId) return;
             if (_fileOperation || _importing || Canvas.IsEditingSelection || !WorkspaceSurface.IsEffectivelyEnabled ||
                 snapshot.Pages != Document.Pages)
-                NotifyObsolete("ยังไม่ได้แทนที่ข้อความ / Replacement not applied", "งานเปลี่ยนระหว่างเตรียมแทนที่ ค้นหาแล้วลองใหม่");
-            else if (plan.Frames == 0) Notify(Controls.ToastKind.Information, "ไม่มีข้อความที่ต้องเปลี่ยน / Nothing to replace");
+                NotifyObsolete("ยังไม่ได้แทนที่ข้อความ", "งานเปลี่ยนระหว่างเตรียมแทนที่ ค้นหาแล้วลองใหม่");
+            else if (plan.Frames == 0)
+            {
+                if (only is not null && singleOffset is { } unchanged && replacement.Equals(query, TextSearch.Comparison(matchCase)))
+                    continuation = new(only, row, unchanged + query.Length);
+                else Notify(Controls.ToastKind.Information, "ไม่มีข้อความที่ต้องเปลี่ยน");
+            }
             else if (Document.TryApplyTextReplacement(plan))
-                Notify(Controls.ToastKind.Success, $"แทนที่ข้อความ {plan.Occurrences} จุดแล้ว / Text replaced",
+            {
+                if (only is not null && singleOffset is { } offset) continuation = new(only, row, offset + replacement.Length);
+                Notify(Controls.ToastKind.Success, $"แทนที่ข้อความ {plan.Occurrences} จุดแล้ว",
                     $"ใน {plan.Frames} กรอบ · Ctrl+Z ย้อนทั้งชุด");
+            }
         }
         catch (InvalidOperationException)
-        { if (!_closed) Notify(Controls.ToastKind.Error, "แทนที่ข้อความไม่สำเร็จ / Replacement failed", details: "ค้นหาข้อความและลองใหม่"); }
+        { if (!_closed) Notify(Controls.ToastKind.Error, "แทนที่ข้อความไม่สำเร็จ", details: "ค้นหาข้อความและลองใหม่"); }
         finally
         {
             _replacingText = false;
-            if (!_closed) { StartSearch(); RefreshSearchActions(); }
+            if (!_closed) { StartSearch(continuation); RefreshSearchActions(); }
         }
     }
 }

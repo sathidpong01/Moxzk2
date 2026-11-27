@@ -57,36 +57,89 @@ public static class LocalOcr
             using var data = preview.Encode(SKEncodedImageFormat.Png, 100);
             var previewBytes = data.ToArray();
             await AutoOcrModels.EnsureClassifierAsync(cancellationToken).ConfigureAwait(false);
-            var script = OcrScriptClassifier.Detect(crop, cancellationToken);
-            if (script.Bucket is not { } bucket)
+            var (text, script) = await RecognizeAsync(crop, cancellationToken).ConfigureAwait(false);
+            if (text.Length == 0 && region.Kind.IsOutsideBalloon())
             {
-                if (!allowEmpty) throw new OcrException("ยังอ่านกรอบนี้ในเครื่องไม่ได้ · ปรับกรอบหรือเลือก Google / Local OCR could not identify a supported script.");
-                return new("", previewBytes) { Status = "unclear", Script = script.Script };
+                // Some outlined effects are white ink over dark artwork.
+                using var inverted = new SKBitmap(crop.Width, crop.Height);
+                var pixels = crop.Pixels;
+                for (var i = 0; i < pixels.Length; i++)
+                {
+                    var color = pixels[i];
+                    pixels[i] = new((byte)(255 - color.Red), (byte)(255 - color.Green), (byte)(255 - color.Blue));
+                }
+                inverted.Pixels = pixels;
+                var alternate = await RecognizeAsync(inverted, cancellationToken).ConfigureAwait(false);
+                if (alternate.Text.Length > 0) (text, script) = alternate;
             }
-            await AutoOcrModels.EnsureBucketAsync(bucket, cancellationToken).ConfigureAwait(false);
-            var bundled = Path.Combine(AppContext.BaseDirectory, "models", "v5");
-            var required = new[] { RapidOcr.DefaultDetModelPath, RapidOcr.DefaultClsModelPath }.Concat(bucket == "latin" ? [RapidOcr.DefaultRecModelPath, RapidOcr.DefaultKeysFilePath] : []);
-            if (required.Any(file => !File.Exists(Path.Combine(bundled, file)))) throw new OcrException("ไฟล์ตัวอ่านมากับแอปไม่ครบ · เปิดชุดแอปล่าสุดใหม่ / Bundled OCR files are missing.");
-            using var upright = script.Script.EndsWith("-dn", StringComparison.Ordinal) ? RotateUpsideDown(crop) : null;
-            // The bundled Chinese orientation classifier can invert upright Thai
-            // and other scripts. Use the script model's orientation instead.
-            var result = Cache.Run(bucket, () => CreateEngine(bucket), engine => engine.Detect(upright ?? crop, RapidOcrOptions.Default with { DoAngle = false }, cancellationToken), cancellationToken);
-            cancellationToken.ThrowIfCancellationRequested();
-            var text = result.StrRes.Trim();
-            if (bucket == "arabic") text = ArabicLogicalOrder(text);
-            if (string.IsNullOrWhiteSpace(text) && !allowEmpty) throw new OcrException("ยังอ่านข้อความในกรอบนี้ไม่ได้ · ปรับกรอบหรือเลือก Google / No readable text in this region.");
+            if (text.Length == 0 && crop.Width <= 2048 && crop.Height <= 2048 &&
+                region.TextShape is { } shape && shape.IsInside(region))
+            {
+                // Use the existing text outline to separate angled lettering
+                // from nearby strokes when the ordinary read returns nothing.
+                using var isolated = IsolateText(crop, shape, left, top);
+                var alternate = await RecognizeAsync(isolated, cancellationToken).ConfigureAwait(false);
+                if (alternate.Text.Length > 0) (text, script) = alternate;
+            }
+            if (string.IsNullOrWhiteSpace(text) && !allowEmpty) throw new OcrException("ยังอ่านข้อความในกรอบนี้ไม่ได้ · ปรับกรอบหรือเลือก Google");
             if (text.Length > 20_000) throw new OcrException("ข้อความที่อ่านได้ยาวเกินไป · แบ่งกรอบต้นฉบับให้เล็กลง");
-            var scores = result.TextBlocks.SelectMany(b => b.CharScores ?? []).ToArray();
-            var status = text.Length == 0 ? "empty" : script.Confidence < .6 || script.Script.StartsWith("Common", StringComparison.Ordinal) || scores.Length == 0 || scores.Average() < .75 ? "unclear" : "readable";
-            return new(text, previewBytes) { Status = status, Script = script.Script, Language = script.Script.Replace("_vert", "", StringComparison.Ordinal).Replace("-dn", "", StringComparison.Ordinal) + " · Auto" };
+            var status = string.IsNullOrWhiteSpace(text) ? "empty" : "readable";
+            var language = script.Bucket is null ? "und" : script.Script.Replace("_vert", "", StringComparison.Ordinal).Replace("-dn", "", StringComparison.Ordinal) + " · Auto";
+            return new(text, previewBytes) { Status = status, Script = script.Script, Language = language };
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) when (ex is IOException or HttpRequestException or UnauthorizedAccessException or OnnxRuntimeException or DllNotFoundException or TypeInitializationException)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            throw new OcrException("เตรียมตัวอ่านอัตโนมัติไม่สำเร็จ · ตรวจอินเทอร์เน็ตและโมเดลใน Settings แล้วลองใหม่ / Auto OCR setup failed; check Local models in Settings.");
+            throw new OcrException("เตรียมตัวอ่านอัตโนมัติไม่สำเร็จ · ตรวจอินเทอร์เน็ตและโมเดลในการตั้งค่าแล้วลองใหม่");
         }
     }, cancellationToken);
+
+    private static SKBitmap IsolateText(SKBitmap crop, TextQuadrilateral shape, int left, int top)
+    {
+        var points = shape.Points().Select(p => new SKPoint((float)(p.X - left), (float)(p.Y - top))).ToArray();
+        var edge = Enumerable.Range(0, points.Length)
+            .Select(i => points[(i + 1) % points.Length] - points[i]).MaxBy(p => Math.Abs(p.X));
+        var degrees = Math.IEEERemainder(Math.Atan2(edge.Y, edge.X) * 180 / Math.PI, 180);
+        var correction = Math.Abs(degrees) is >= 5 and <= 45 ? -degrees : 0;
+        var rotation = SKMatrix.CreateRotationDegrees((float)correction);
+        var rotated = points.Select(p => rotation.MapPoint(p)).ToArray();
+        var minX = rotated.Min(p => p.X);
+        var minY = rotated.Min(p => p.Y);
+        const int padding = 8;
+        var image = new SKBitmap(
+            (int)Math.Ceiling(rotated.Max(p => p.X) - minX) + 2 * padding,
+            (int)Math.Ceiling(rotated.Max(p => p.Y) - minY) + 2 * padding);
+        using var canvas = new SKCanvas(image);
+        using var outline = new SKPath();
+        outline.MoveTo(points[0]);
+        foreach (var point in points.Skip(1)) outline.LineTo(point);
+        outline.Close();
+        canvas.Clear(SKColors.White);
+        canvas.Translate(padding - minX, padding - minY);
+        canvas.RotateDegrees((float)correction);
+        canvas.ClipPath(outline, SKClipOperation.Intersect, antialias: true);
+        using var source = SKImage.FromBitmap(crop);
+        canvas.DrawImage(source, 0, 0, new SKSamplingOptions(SKFilterMode.Linear));
+        return image;
+    }
+
+    private static async Task<(string Text, ScriptGuess Script)> RecognizeAsync(SKBitmap crop, CancellationToken token)
+    {
+        var script = OcrScriptClassifier.Detect(crop, token);
+        if (script.Bucket is not { } bucket) return ("", script);
+        await AutoOcrModels.EnsureBucketAsync(bucket, token).ConfigureAwait(false);
+        var bundled = Path.Combine(AppContext.BaseDirectory, "models", "v5");
+        var required = new[] { RapidOcr.DefaultDetModelPath, RapidOcr.DefaultClsModelPath }.Concat(bucket == "latin" ? [RapidOcr.DefaultRecModelPath, RapidOcr.DefaultKeysFilePath] : []);
+        if (required.Any(file => !File.Exists(Path.Combine(bundled, file)))) throw new OcrException("ไฟล์ตัวอ่านมากับแอปไม่ครบ · เปิดชุดแอปล่าสุดใหม่");
+        using var upright = script.Script.EndsWith("-dn", StringComparison.Ordinal) ? RotateUpsideDown(crop) : null;
+        // Use the script model's orientation instead of the bundled Chinese classifier.
+        var result = Cache.Run(bucket, () => CreateEngine(bucket), engine => engine.Detect(upright ?? crop, RapidOcrOptions.Default with { DoAngle = false }, token), token);
+        token.ThrowIfCancellationRequested();
+        var text = result.StrRes.Trim();
+        return (bucket == "arabic" ? ArabicLogicalOrder(text) : text, script);
+    }
+
     private static RapidOcr CreateEngine(string bucket)
     {
         var bundled = Path.Combine(AppContext.BaseDirectory, "models", "v5");

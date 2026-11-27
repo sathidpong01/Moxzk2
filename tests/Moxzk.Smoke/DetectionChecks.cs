@@ -198,6 +198,7 @@ internal static class DetectionChecks
         window.MouseUp(cancelPan, MouseButton.Right);
         Check(!prompt.IsVisible && window.FindControl<Control>("WorkspaceSurface")!.IsEnabled, "Escape failed to cancel detection review.");
         var detect = window.FindControl<Button>("DetectButton")!;
+        UiPump.Reveal(detect);
         var detectPoint = detect.TranslatePoint(new Point(detect.Bounds.Width / 2, detect.Bounds.Height / 2), window)!.Value;
         window.MouseDown(detectPoint, MouseButton.Left); window.MouseUp(detectPoint, MouseButton.Left);
         Check(prompt.IsVisible, "Cancelling while panning retained pointer capture and blocked the next tool click."); Click(window, "DetectionCancelButton");

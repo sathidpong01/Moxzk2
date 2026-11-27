@@ -6,6 +6,9 @@
       <ResourceDictionary.MergedDictionaries>
         <ResourceInclude Source="/Resources/EditorIcons.axaml" />
       </ResourceDictionary.MergedDictionaries>
+      <x:String x:Key="StringTextFlyoutCutText">ตัด</x:String>
+      <x:String x:Key="StringTextFlyoutCopyText">คัดลอก</x:String>
+      <x:String x:Key="StringTextFlyoutPasteText">วาง</x:String>
       <SolidColorBrush x:Key="WorkspaceBrush">#111214</SolidColorBrush>
       <SolidColorBrush x:Key="WorkbenchShellBrush">#1B1D21</SolidColorBrush>
       <SolidColorBrush x:Key="WorkbenchBandBrush">#191B20</SolidColorBrush>

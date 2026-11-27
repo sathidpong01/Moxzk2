@@ -41,9 +41,9 @@ internal static class GpuWorker
                 GpuReply reply;
                 try { reply = await ExecuteAsync(request).ConfigureAwait(false); }
                 catch (Exception ex) when (IsOutOfMemory(ex))
-                { ReleaseCache(); reply = new(false, "VRAM ไม่พอสำหรับกรอบนี้ · ใช้ CPU / Not enough VRAM for this crop; using CPU.", LowMemory: true); }
+                { ReleaseCache(); reply = new(false, "VRAM ไม่พอสำหรับกรอบนี้ · ใช้ CPU", LowMemory: true); }
                 catch (Exception ex) when (ex is CleanException or OnnxRuntimeException or IOException or ArgumentException or InvalidOperationException or DllNotFoundException or EntryPointNotFoundException)
-                { Console.Error.WriteLine(ex.GetType().Name + ": " + ex.Message); reply = new(false, "GPU ประมวลผลไม่ได้ · ใช้ CPU แทน / GPU unavailable; using CPU."); }
+                { Console.Error.WriteLine(ex.GetType().Name + ": " + ex.Message); reply = new(false, "GPU ประมวลผลไม่ได้ · ใช้ CPU แทน"); }
                 await GpuProtocol.WriteAsync(output, reply, CancellationToken.None).ConfigureAwait(false);
                 if (!reply.Success && !reply.LowMemory) return 5;
             }
@@ -68,25 +68,25 @@ internal static class GpuWorker
     {
         if (request.Kind == "probe")
         {
-            if (request.Device is < 0 or > 63) return new(false, "Invalid GPU.");
+            if (request.Device is < 0 or > 63) return new(false, "หมายเลข GPU ไม่ถูกต้อง");
             _device = _memoryDevice = request.Device;
             if (request.PciBusId.Length > 0)
             {
                 if (request.PciBusId.Length > 32 || request.PciBusId.Any(c => !Uri.IsHexDigit(c) && c is not (':' or '.')) || CuInit(0) != 0 || CuDeviceByPci(out _device, request.PciBusId) != 0)
-                    return new(false, "GPU device mapping failed.");
+                    return new(false, "จับคู่ GPU กับไดรเวอร์ไม่สำเร็จ");
             }
             var (total, free) = Memory(); _plan = GpuMemoryPlan.Create(total, free);
-            if (_plan is null) return new(false, "VRAM ว่างไม่พอ · ใช้ CPU / Insufficient free VRAM; using CPU.");
+            if (_plan is null) return new(false, "VRAM ว่างไม่พอ · ใช้ CPU");
             using var options = new SessionOptions(); Configure(options, "mask"); options.AddSessionConfigEntry("session.disable_cpu_ep_fallback", "1");
             var bytes = Convert.FromBase64String("CAg6awoPCgFYCgFXEgFZIgRDb252EglncHUtcHJvYmUqEwgBCAEIAQgBEAFCAVdKBAAAAEBaGwoBWBIWChQIARIQCgIIAQoCCAEKAggICgIICGIbCgFZEhYKFAgBEhAKAggBCgIIAQoCCAgKAggIQgIQDQ==");
             using var session = new InferenceSession(bytes, options);
             var tensor = new DenseTensor<float>(new[] { 1, 1, 8, 8 }); tensor.Buffer.Span.Fill(1);
             using var result = session.Run(new[] { NamedOnnxValue.CreateFromTensor("X", tensor) });
-            if (result.First().AsTensor<float>().Any(v => Math.Abs(v - 2) > .001)) return new(false, "GPU self-test failed.");
+            if (result.First().AsTensor<float>().Any(v => Math.Abs(v - 2) > .001)) return new(false, "ทดสอบ GPU ไม่ผ่าน");
             return new(true);
         }
         if (_plan is null || request.Kind is not ("clean" or "mask") || request.Area is not { } area || area.Width is < 1 or > 1024 || area.Height is < 1 or > 1024 || area.Image.Length is < 1 or > 8 * 1024 * 1024)
-            return new(false, "Invalid GPU request.");
+            return new(false, "คำขอประมวลผลบน GPU ไม่ถูกต้อง");
         var estimate = GpuMemoryPlan.Estimate(request.Kind, area.Width, area.Height);
         if (_residentKind != request.Kind) ReleaseCache();
         var (totalBytes, freeBytes) = Memory();
@@ -100,18 +100,18 @@ internal static class GpuWorker
             current = GpuMemoryPlan.Create(totalBytes, freeBytes);
         }
         if (current is null || estimate > current.Budget(request.Kind))
-            return new(false, $"กรอบนี้ต้องการ VRAM ประมาณ {estimate / GpuMemoryPlan.MiB:N0} MiB · ว่าง {freeBytes / GpuMemoryPlan.MiB:N0} MiB · ใช้ CPU / Using CPU for this crop.", LowMemory: true);
+            return new(false, $"กรอบนี้ต้องการ VRAM ประมาณ {estimate / GpuMemoryPlan.MiB:N0} MiB · ว่าง {freeBytes / GpuMemoryPlan.MiB:N0} MiB · ใช้ CPU", LowMemory: true);
         if (_residentKind is null) _plan = current;
         var before = freeBytes;
         GpuReply reply;
         if (request.Kind == "clean")
         {
-            if (request.Mask is null || request.Mask.Length != area.Width * area.Height) return new(false, "Invalid mask.");
+            if (request.Mask is null || request.Mask.Length != area.Width * area.Height) return new(false, "มาสก์ไม่ถูกต้อง");
             reply = new(true, Clean: await LocalClean.GenerateAsync(area, request.Mask).ConfigureAwait(false));
         }
         else
         {
-            if (request.Region is null) return new(false, "Missing region.");
+            if (request.Region is null) return new(false, "ไม่พบกรอบต้นฉบับ");
             reply = new(true, Mask: await CleanMaskSuggestion.CreateAsync(area, request.Region).ConfigureAwait(false));
         }
         _residentKind = request.Kind;

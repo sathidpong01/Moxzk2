@@ -1,9 +1,17 @@
 using System.Collections.Immutable;
+using System.Text.Json.Serialization;
 using Moxzk.Desktop.Processing;
 
 namespace Moxzk.Desktop.Editing;
 
 public enum ParagraphAlignment { Left, Center, Right }
+public enum TextRegionKind { Unknown, Balloon, FreeText, SoundEffect, Aside, BackgroundText }
+
+internal static class TextRegionKinds
+{
+    internal static bool IsOutsideBalloon(this TextRegionKind kind) =>
+        kind is TextRegionKind.FreeText or TextRegionKind.SoundEffect or TextRegionKind.Aside or TextRegionKind.BackgroundText;
+}
 
 public sealed record TextObject(Guid Id, double X, double Y, double Width, double Height,
     string Source = "", string Text = "ข้อความใหม่", string FontFamily = "Segoe UI",
@@ -23,8 +31,31 @@ public sealed record PageDocument(Guid Id, string Name, ReadOnlyMemory<byte> Art
 }
 public sealed record CleanPatch(Guid Id, int X, int Y, int Width, int Height, ReadOnlyMemory<byte> Image);
 public sealed record CleanTarget(Guid DocumentId, PageDocument Page, SourceRegion Region);
+public sealed record BalloonBounds(double X, double Y, double Width, double Height)
+{
+    internal bool Contains(double left, double top, double right, double bottom) =>
+        left >= X && top >= Y && right <= X + Width && bottom <= Y + Height;
+
+    internal bool IsInside(PageDocument page) =>
+        X >= 0 && Y >= 0 && Width > 0 && Height > 0 && X + Width <= page.PixelWidth && Y + Height <= page.PixelHeight;
+}
+public readonly record struct TextPoint(double X, double Y);
+public sealed record TextQuadrilateral(TextPoint A, TextPoint B, TextPoint C, TextPoint D)
+{
+    internal TextPoint[] Points() => [A, B, C, D];
+    internal bool IsInside(SourceRegion region) => Points().All(p =>
+        p.X >= region.X && p.X <= region.X + region.Width && p.Y >= region.Y && p.Y <= region.Y + region.Height);
+}
 public sealed record SourceRegion(Guid Id, double X, double Y, double Width, double Height,
-    string Source = "", Guid? TextId = null);
+    string Source = "", Guid? TextId = null)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public BalloonBounds? Balloon { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public TextRegionKind Kind { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TextQuadrilateral? TextShape { get; init; }
+}
 public sealed record ProjectSnapshot(Guid DocumentId, long Revision, ImmutableArray<PageDocument> Pages)
 {
     public StoryContext Story { get; init; } = new();
@@ -228,6 +259,11 @@ public sealed partial class EditorDocument
         if (SelectedPage is not { } page || SelectedRegion is not { } previous || previous.Id != region.Id || previous == region) return;
         ValidateRegionBounds(page, region.X, region.Y, region.Width, region.Height);
         if (region.TextId != previous.TextId) throw new ArgumentException("Change lettering through document commands.", nameof(region));
+        if (region.Balloon is { } balloon && !balloon.Contains(region.X, region.Y, region.X + region.Width, region.Y + region.Height))
+            region = region with { Balloon = null };
+        if (region.TextShape is not null && (region.X != previous.X || region.Y != previous.Y ||
+            region.Width != previous.Width || region.Height != previous.Height))
+            region = region with { TextShape = null };
         ReplacePage(page with { Regions = page.Regions.Replace(previous, region) });
     }
 
@@ -243,6 +279,8 @@ public sealed partial class EditorDocument
         var ids = Pages.SelectMany(p => p.Texts.Select(t => t.Id).Concat(p.Regions.Select(r => r.Id)).Concat(p.Patches.Select(v => v.Id)).Append(p.Id)).ToHashSet();
         if (regions.Any(r => ids.Contains(r.Id))) return false;
         var page = Pages.First(p => p.Id == target.Page.Id);
+        if (regions.Any(r => !Enum.IsDefined(r.Kind) || r.Balloon is { } balloon && !balloon.IsInside(page) ||
+            r.TextShape is { } shape && (!r.Kind.IsOutsideBalloon() || !shape.IsInside(r)))) return false;
         try { foreach (var region in regions) ValidateRegionBounds(page, region.X, region.Y, region.Width, region.Height); }
         catch (ArgumentOutOfRangeException) { return false; }
         EndEdit();

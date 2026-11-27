@@ -6,6 +6,7 @@ using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Moxzk.Desktop.Imaging;
 
 namespace Moxzk.Desktop;
 
@@ -67,7 +68,7 @@ public sealed partial class MainWindow
     }
 
     private static bool IsPageImage(IStorageItem item) => item is IStorageFile &&
-        Path.GetExtension(item.Name).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp";
+        ImageImport.Extensions.Contains(Path.GetExtension(item.Name), StringComparer.OrdinalIgnoreCase);
 
     private (Guid? Before, double Y) PageDropLocation(Point position)
     {
@@ -96,7 +97,7 @@ public sealed partial class MainWindow
     private void PageDragOver(object? sender, DragEventArgs e)
     {
         var desired = DraggedPage(e.DataTransfer) is not null ? DragDropEffects.Move
-            : e.DataTransfer.TryGetFiles()?.Any(IsPageImage) == true ? DragDropEffects.Copy : DragDropEffects.None;
+            : !GuidedPagesLocked && e.DataTransfer.TryGetFiles()?.Any(IsPageImage) == true ? DragDropEffects.Copy : DragDropEffects.None;
         e.DragEffects = CanManagePages ? e.DragEffects & desired : DragDropEffects.None;
         e.Handled = true;
         if (e.DragEffects == DragDropEffects.None) { ClearPageDrop(); return; }
@@ -121,14 +122,14 @@ public sealed partial class MainWindow
             return;
         }
         var files = e.DataTransfer.TryGetFiles()?.Where(IsPageImage).Cast<IStorageFile>().OrderBy(f => f.Name, PageFileOrder).ToArray() ?? [];
-        if (files.Length == 0 || (e.DragEffects & DragDropEffects.Copy) == 0) { e.DragEffects = DragDropEffects.None; return; }
+        if (GuidedPagesLocked || files.Length == 0 || (e.DragEffects & DragDropEffects.Copy) == 0) { e.DragEffects = DragDropEffects.None; return; }
         e.DragEffects = DragDropEffects.Copy;
         SetImportBusy(true);
         try { CommitPendingEdits(); await ImportFilesAsync(files, before); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
         {
             StatusText.Text = "";
-            Notify(Controls.ToastKind.Error, "นำเข้าภาพไม่สำเร็จ / Import failed", details: FileToastDetails(ex));
+            Notify(Controls.ToastKind.Error, "นำเข้าภาพไม่สำเร็จ", details: FileToastDetails(ex));
         }
         finally { SetImportBusy(false); }
     }

@@ -119,6 +119,14 @@ internal static class SearchChecks
             Check(!doc.IsDirty && replacement.Text == "ชา", "Search inputs leaked into project content.");
             window.KeyPress(Key.Z, RawInputModifiers.Control, PhysicalKey.None, null); window.KeyRelease(Key.Z, RawInputModifiers.Control, PhysicalKey.None, null);
             Check(!doc.IsDirty && doc.Pages.Length == 2, "Undo in a search input undid project work."); replacement.Text = "ชา";
+            list.SelectedIndex = 0;
+            Click(window, "ReplaceNextButton"); Ready(3);
+            Check(doc.Pages[0].Texts[0].Text == "ชา น้ำ" && list.SelectedIndex == 0 &&
+                (list.SelectedItem as TextMatch)?.PreviewHit == "น้ำ", "Single replacement did not remain on the next occurrence in the frame.");
+            Click(window, "ReplaceNextButton"); Ready(2);
+            Check(doc.Pages[0].Texts[0].Text == "ชา ชา" && doc.SelectedTextId == standalone.Id,
+                "Single replacement did not advance to the following frame.");
+            doc.Undo(); Ready(3); doc.Undo(); Ready(3);
             list.SelectedIndex = 2; Click(window, "ReplaceOneButton"); Ready(2);
             Check(doc.Pages[1].Texts[0].Text == "ชา" && doc.Pages[0].Texts.SequenceEqual(a.Texts), "Selected replacement used current page/filename instead of identity.");
             doc.Undo(); Ready(3); doc.Redo(); Ready(2); doc.Undo(); Ready(3);

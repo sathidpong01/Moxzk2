@@ -78,6 +78,20 @@ internal static class CanvasPanChecks
             Check(Near(Origin().X, edge.X + 15) && Near(Origin().Y, edge.Y + 12),
                 "Reversing a constrained drag did not move the page immediately.");
 
+            canvas.RegionMode = true;
+            canvas.Focus();
+            var beforeSpace = Origin();
+            window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            Check(canvas.IsPanActive && canvas.RegionMode, "Holding Space did not temporarily activate pan during region editing.");
+            var moved = grab + new Vector(30, 24);
+            window.MouseDown(At(grab), MouseButton.Left);
+            window.MouseMove(At(moved), RawInputModifiers.LeftMouseButton);
+            window.MouseUp(At(moved), MouseButton.Left);
+            window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            Check(Origin() == beforeSpace + new Vector(30, 24) && !canvas.IsPanActive && canvas.RegionMode,
+                "Space drag did not pan the page or restore the previous tool.");
+            canvas.RegionMode = false;
+
             Wheel(-1000);
             if (artifacts is not null)
             {
@@ -104,7 +118,7 @@ internal static class CanvasPanChecks
             Check(doc.Revision == revision && !doc.IsDirty && doc.CanUndo == canUndo, "Viewport changes edited the document.");
         }
         finally { window.Close(); Dispatcher.UIThread.RunJobs(); }
-        Console.WriteLine("PASS: bounded wheel and hand pan, zoom, edge reveal, resize, page restore and unchanged document.");
+        Console.WriteLine("PASS: bounded wheel, hand and temporary Space pan, zoom, edge reveal, resize, page restore and unchanged document.");
     }
 
     private static bool Near(double a, double b) => Math.Abs(a - b) < 0.01;

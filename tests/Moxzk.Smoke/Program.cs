@@ -40,10 +40,12 @@ if (args is ["--gpu-download-check", var gpuDownloadArtifacts]) { GpuChecks.Down
 if (args is ["--gpu-checks", var gpuArtifacts]) { GpuChecks.Run(Path.GetFullPath(gpuArtifacts)); return; }
 if (args is ["--gpu-live", var gpuLiveArtifacts]) { GpuChecks.Live(Path.GetFullPath(gpuLiveArtifacts)); return; }
 if (args is ["--gpu-adaptive-live", var gpuAdaptiveArtifacts]) { GpuChecks.AdaptiveLive(Path.GetFullPath(gpuAdaptiveArtifacts)); return; }
+if (args is ["--gpu-clean-chapter", var gpuCleanChapterArtifacts]) { GpuChecks.CleanChapter(Path.GetFullPath(gpuCleanChapterArtifacts)); return; }
 if (args is ["--reading-live", var readingLiveArtifacts]) { ReadingRegressionChecks.Live(Path.GetFullPath(readingLiveArtifacts)); return; }
 if (args is ["--auto-ocr-install"]) { AutoOcrChecks.Install(); return; }
 if (args is ["--auto-ocr", var autoOcrArtifacts]) { AutoOcrChecks.Run(Path.GetFullPath(autoOcrArtifacts)); return; }
 if (args is ["--automatic-finish", var autoFinishArtifacts]) { AutomaticFinishChecks.Run(Path.GetFullPath(autoFinishArtifacts)); return; }
+if (args is ["--flat-clean", var flatCleanArtifacts]) { CleanChecks.FlatFillHardTest(Path.GetFullPath(flatCleanArtifacts)); return; }
 if (args is ["--toast", var toastArtifacts]) { ToastChecks.Run(Path.GetFullPath(toastArtifacts)); return; }
 if (args is ["--canvas-pan", var canvasPanArtifacts]) { CanvasPanChecks.HardTestSample(Path.GetFullPath(canvasPanArtifacts)); return; }
 if (args is ["--auto-ocr-chapter", var autoChapterArtifacts]) { AutoOcrChecks.HardTestSample(Path.GetFullPath(autoChapterArtifacts)); return; }
@@ -322,7 +324,7 @@ var input = window.FindControl<TextBox>("TranslationText")!;
 var source = window.FindControl<TextBox>("SourceText")!;
 Check(document.Pages.Length == 2 && document.SelectedPageId == first.Document.Id, "Import did not select first added page.");
 Check(window.FindControl<Button>("GuidedPrimary")! is { IsVisible: true, IsEnabled: true, Content: string startLabel } &&
-    startLabel.Contains("Start"), "Adding pages did not reveal Start.");
+    startLabel == "เริ่มงาน 2 หน้า", "Adding pages did not reveal Start.");
 
 Point At(Control control, Point point) => control.TranslatePoint(point, window)!.Value;
 void Click(Control control, Point? position = null)
@@ -346,6 +348,14 @@ void Shortcut(Key key, RawInputModifiers modifiers = RawInputModifiers.Control)
 Click(window.FindControl<Button>("TextTool")!);
 Click(canvas, canvas.PageToScreen(new Point(170, 180)));
 Check(document.SelectedText is not null && input.IsFocused, "Placing text must focus its editor.");
+var textMenu = input.ContextFlyout as MenuFlyout ?? throw new InvalidOperationException("Missing text context menu.");
+textMenu.ShowAt(input);
+Settle();
+Check(textMenu.Items.OfType<MenuItem>().Select(item => item.Header as string).SequenceEqual(new[] { "ตัด", "คัดลอก", "วาง" }),
+    "The text context menu did not use the Thai Fluent labels.");
+textMenu.Hide();
+input.Focus();
+Settle();
 var textId = document.SelectedText!.Id;
 window.KeyTextInput("สวัสดีครับ\nHello, Avalonia");
 window.KeyTextInput("!");
@@ -588,7 +598,7 @@ Settle();
 var errorRevision = document.Revision;
 var toastHost = ToastChecks.Host(window);
 toastHost.ClearVisible();
-toastHost.Publish(new(ToastKind.Warning, "นำเข้าได้บางไฟล์ / Partial import", Details: "broken-page.png: อ่านภาพไม่ได้\nmissing-page.webp: ไม่พบไฟล์"));
+toastHost.Publish(new(ToastKind.Warning, "นำเข้าได้บางไฟล์", Details: "broken-page.png: อ่านภาพไม่ได้\nmissing-page.webp: ไม่พบไฟล์"));
 var importToast = (ToastCard)toastHost.Children.Single();
 importToast.DetailsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 Settle();
@@ -723,10 +733,10 @@ Check(WindowDecorationProperties.GetElementRole(titleBar) == WindowDecorationsEl
     WindowDecorationProperties.GetElementRole(maximizeWindow) == WindowDecorationsElementRole.MaximizeButton,
     "The title bar must reserve a drag area without intercepting Settings.");
 Click(maximizeWindow);
-Check(window.WindowState == WindowState.Maximized && Equals(ToolTip.GetTip(maximizeWindow), "คืนขนาดเดิม / Restore"),
+Check(window.WindowState == WindowState.Maximized && Equals(ToolTip.GetTip(maximizeWindow), "คืนขนาดเดิม"),
     "Maximize did not switch to the Restore action.");
 Click(maximizeWindow);
-Check(window.WindowState == WindowState.Normal && Equals(ToolTip.GetTip(maximizeWindow), "ขยายหน้าต่าง / Maximize"),
+Check(window.WindowState == WindowState.Normal && Equals(ToolTip.GetTip(maximizeWindow), "ขยายหน้าต่าง"),
     "Restore did not return to the Maximize action.");
 Click(minimizeWindow);
 Check(window.WindowState == WindowState.Minimized, "Minimize did not update the window state.");

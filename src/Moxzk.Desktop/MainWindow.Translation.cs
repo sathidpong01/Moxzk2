@@ -5,6 +5,7 @@ using Moxzk.Desktop.Editing;
 using Avalonia.Interactivity;
 using Avalonia.Input;
 using Moxzk.Desktop.Translation;
+using Moxzk.Desktop.Views;
 
 namespace Moxzk.Desktop;
 
@@ -21,17 +22,8 @@ public sealed partial class MainWindow
     private Control? _settingsPreviousFocus;
     private sealed record LanguageChoice(string Code, string Label)
     { public override string ToString() => Label; }
-    private static readonly LanguageChoice[] LanguageChoices = [new("th", "ไทย"), new("en", "English"),
-        new("ja", "日本語"), new("zh", "中文"), new("ko", "한국어")];
-    private sealed record ThinkingChoice(string Level)
-    {
-        public override string ToString() => Level switch
-        {
-            "default" => "Default · ตามโมเดล", "minimal" => "Minimal · น้อยที่สุด", "low" => "Low · ต่ำ",
-            "medium" => "Medium · ปานกลาง", "high" => "High · สูง", "xhigh" => "XHigh · สูงมาก", _ => Level
-        };
-    }
-
+    private static readonly LanguageChoice[] LanguageChoices = [new("th", "ไทย"), new("en", "อังกฤษ"),
+        new("ja", "ญี่ปุ่น"), new("zh", "จีน"), new("ko", "เกาหลี")];
     private void InitializeTranslation()
     {
         try { _applicationPreferences = _translationStore.LoadApplication(); _translationPreferences = _applicationPreferences.Google; }
@@ -56,6 +48,7 @@ public sealed partial class MainWindow
         ModelPicker.SelectedItem = _translationPreferences.Model;
         OutputLanguage.ItemsSource = new[] { LanguageChoices.First(l => l.Code == _translationPreferences.Language) };
         OutputLanguage.SelectedIndex = 0;
+        RefreshActiveGoogleProfile();
     }
 
     private void RefreshTranslationState()
@@ -65,6 +58,7 @@ public sealed partial class MainWindow
         CancelProcessingButton.IsEnabled = busy;
         TranslationSettingsButton.IsEnabled = !_settingsSaving && !_fileOperation && !_importing && !ClosePrompt.IsVisible;
         AppSettingsButton.IsEnabled = TranslationSettingsButton.IsEnabled;
+        GoogleProfileButton.IsEnabled = TranslationSettingsButton.IsEnabled;
         ModelPicker.IsEnabled = TranslationSettingsButton.IsEnabled && ModelPicker.ItemCount > 0;
         RefreshOcrState();
         RefreshCleanState();
@@ -108,22 +102,25 @@ public sealed partial class MainWindow
         CloudModelInput.SelectedItem = _translationPreferences.Model;
         CloudLanguageInput.SelectedItem = LanguageChoices.First(l => l.Code == _translationPreferences.Language);
         UpdateThinkingChoices(CloudModelInput.SelectedItem as string, _translationPreferences.ThinkingLevel);
-        CloudSettingsStatus.Text = _translationSettingsError ?? "โหลดรายชื่อโมเดลแล้วเลือกโมเดลที่ต้องการ · ใช้โควตาตาม Google project ของคุณ";
-        try { UpdateKeyState(); }
-        catch (Exception ex) when (IsSettingsError(ex)) { CloudSettingsStatus.Text = "อ่าน API key ไม่สำเร็จ · ตรวจ Windows Credential Manager"; }
+        CloudSettingsStatus.Text = _translationSettingsError ?? "";
+        OpenGoogleProfileDraft();
         TranslationPrompt.IsVisible = true;
         WorkspaceSurface.IsEnabled = false;
-        CloudKeyInput.Focus();
+        CloudProfileInput.Focus();
     }
 
     private void UpdateKeyState()
     {
-        var saved = !string.IsNullOrEmpty(_translationStore.ReadKey());
-        var development = _translationStore.UsesDevelopmentKey;
-        CloudKeyInput.IsEnabled = !development;
-        DeleteCloudKeyButton.IsEnabled = saved && !development;
-        CloudKeyState.Text = development ? "ใช้ key สำหรับทดสอบ · แก้ในไฟล์ local แล้วเปิดแอปใหม่ / Local test key"
-            : saved ? "มี Google API key บันทึกไว้ · เว้นช่องว่างเพื่อใช้ key เดิม" : "ยังไม่มี Google key · เก็บใน Windows Credential Manager แยกจาก key เดิม";
+        var editable = !IsProcessing && !_settingsSaving && _settingsCancellation is null;
+        CloudProfileInput.IsEnabled = CloudProfileName.IsEnabled = TestTextButton.IsEnabled = editable;
+        AddGoogleProfileButton.IsEnabled = editable && _googleProfileDrafts.Count < Settings.GoogleApiProfile.MaxProfiles;
+        RenameGoogleProfileButton.IsEnabled = CloudKeyInput.IsEnabled = editable && !DraftUsesDevelopmentKey;
+        var keyLength = _translationStore.ReadKey(_draftGoogleProfileId)?.Length ?? 0;
+        var saved = keyLength > 0;
+        CloudKeyInput.PlaceholderText = saved ? new string(CloudKeyInput.PasswordChar, keyLength) : "วาง Google API key";
+        DeleteCloudKeyButton.IsEnabled = editable && saved && !DraftUsesDevelopmentKey;
+        CloudKeyState.Text = DraftUsesDevelopmentKey ? "ใช้ API key สำหรับทดสอบ · แก้ในไฟล์ .env แล้วเปิดแอปใหม่"
+            : saved ? "มี API key บันทึกไว้ · พิมพ์เพื่อเปลี่ยนคีย์" : "โปรไฟล์นี้ยังไม่มี API key";
     }
 
     private void UpdateThinkingChoices(string? model, string preferred)
@@ -144,16 +141,16 @@ public sealed partial class MainWindow
         CloudSettingsStatus.Text = "กำลังโหลดรายชื่อโมเดล…";
         try
         {
-            var key = string.IsNullOrWhiteSpace(CloudKeyInput.Text) ? _translationStore.ReadKey() : CloudKeyInput.Text.Trim();
+            var key = ReadDraftGoogleKey();
             var models = await _cloud.ListModelsAsync(key ?? "", cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
             if (!TranslationPrompt.IsVisible || _closed) return;
             var selected = CloudModelInput.SelectedItem as string;
-            _cloudModels = models;
+            _googleModelLists[_draftGoogleProfileId] = models;
             _applicationSettingsWindow?.SetModels(models, selected ?? _translationPreferences.Model);
             CloudModelInput.ItemsSource = models;
             CloudModelInput.SelectedItem = selected is not null && models.Contains(selected, StringComparer.Ordinal) ? selected : null;
-            CloudSettingsStatus.Text = models.Length == 0 ? "ไม่พบโมเดลแปลที่รองรับ · ตรวจสิทธิ์ project แล้วลองโหลดใหม่" : "เลือกโมเดลแล้วบันทึก · แนะนำเริ่มทดสอบ gemini-4-hydrogen · รายชื่อไม่ยืนยันสิทธิ์หรือโควตาฟรี";
+            CloudSettingsStatus.Text = models.Length == 0 ? "ไม่พบโมเดลแปลที่รองรับ · ตรวจสิทธิ์ของโปรเจกต์ แล้วลองโหลดใหม่" : "เลือกโมเดลแล้วบันทึก · แนะนำเริ่มทดสอบ gemini-4-hydrogen · รายชื่อไม่ยืนยันสิทธิ์หรือโควตาฟรี";
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) when (ex is TranslationException || IsSettingsError(ex)) { CloudSettingsStatus.Text = SafeSettingsMessage(ex); }
@@ -171,20 +168,23 @@ public sealed partial class MainWindow
         try
         {
             var preferences = new TranslationPreferences(model, language.Code, thinking.Level);
-            var application = _applicationSettingsWindow!.ReadDraft(preferences);
-            await _translationStore.SaveApplicationAsync(application, CloudKeyInput.Text);
+            var application = ReadGoogleProfileDraft(_applicationSettingsWindow!.ReadDraft(preferences));
+            await _translationStore.SaveProfilesAsync(application, _googleKeyDrafts);
+            _translationStore.SelectProfileForSession(_draftGoogleProfileId);
+            _cloudModels = _googleModelLists.GetValueOrDefault(_draftGoogleProfileId, []);
             _applicationPreferences = application; ApplyRecoveryPreferences();
             Processing.Gpu.GpuAcceleration.SetPreference(application.GpuEnabled);
             _translationPreferences = preferences;
             _translationSettingsError = null;
             RefreshTranslationPreferences();
             HideTranslationSettings();
-            Notify(Controls.ToastKind.Success, "บันทึกการตั้งค่าแล้ว / Settings saved");
+            Notify(Controls.ToastKind.Success, "บันทึกการตั้งค่าแล้ว");
         }
         catch (Exception ex) when (ex is TranslationException || IsSettingsError(ex))
         {
-            CloudSettingsStatus.Text = SafeSettingsMessage(ex);
-            NotifySettings(Controls.ToastKind.Error, "บันทึกการตั้งค่าไม่สำเร็จ / Settings could not be saved", details: SafeSettingsMessage(ex));
+            var message = ex is InvalidDataException ? ex.Message : SafeSettingsMessage(ex);
+            CloudSettingsStatus.Text = message;
+            NotifySettings(Controls.ToastKind.Error, "บันทึกการตั้งค่าไม่สำเร็จ", details: message);
         }
         finally { _settingsSaving = false; if (!_closed) { SetSettingsBusy(false); RefreshTranslationState(); } }
     }
@@ -193,6 +193,8 @@ public sealed partial class MainWindow
     {
         LoadCloudModelsButton.IsEnabled = SaveCloudSettingsButton.IsEnabled = CloudKeyInput.IsEnabled =
             CloudModelInput.IsEnabled = CloudLanguageInput.IsEnabled = DeleteCloudKeyButton.IsEnabled = !busy;
+        CloudProfileInput.IsEnabled = CloudProfileName.IsEnabled =
+            AddGoogleProfileButton.IsEnabled = RenameGoogleProfileButton.IsEnabled = TestTextButton.IsEnabled = !busy && !IsProcessing;
         CloudThinkingInput.IsEnabled = !busy && CloudModelInput.SelectedItem is string;
         _applicationSettingsWindow?.SetBusy(busy, IsProcessing);
         CancelCloudSettingsButton.IsEnabled = !_settingsSaving;
@@ -211,7 +213,9 @@ public sealed partial class MainWindow
 
     private void HideTranslationSettings()
     {
+        CloudKeyDeleteConfirmation.IsVisible = false;
         CloudKeyInput.Text = "";
+        _googleKeyDrafts.Clear();
         TranslationPrompt.IsVisible = false;
         _applicationSettingsWindow?.Hide();
         WorkspaceSurface.IsEnabled = true;
@@ -222,18 +226,37 @@ public sealed partial class MainWindow
 
     private void DeleteCloudKeyClicked(object? sender, RoutedEventArgs e)
     {
+        if (!DeleteCloudKeyButton.IsEnabled) return;
+        var profile = _googleProfileDrafts.Single(item => item.Id == _draftGoogleProfileId);
+        CloudKeyDeleteQuestion.Text = $"ลบ API key ที่บันทึกไว้ของโปรไฟล์ “{profile.Name}” ทันทีหรือไม่?";
+        CloudKeyDeleteConfirmation.IsVisible = true;
+        CancelCloudKeyDeleteButton.Focus();
+    }
+
+    private void CancelCloudKeyDeleteClicked(object? sender, RoutedEventArgs e)
+    {
+        CloudKeyDeleteConfirmation.IsVisible = false;
+        DeleteCloudKeyButton.Focus();
+    }
+
+    private void ConfirmCloudKeyDeleteClicked(object? sender, RoutedEventArgs e)
+    {
+        if (!CloudKeyDeleteConfirmation.IsVisible || !DeleteCloudKeyButton.IsEnabled) return;
+        CloudKeyDeleteConfirmation.IsVisible = false;
         try
         {
             _automationCancellation?.Cancel(); _translationCancellation?.Cancel(); _batchCancellation?.Cancel(); _ocrCancellation?.Cancel(); _ocrBatchCancellation?.Cancel();
-            _translationStore.DeleteKey();
+            _translationStore.DeleteKey(_draftGoogleProfileId);
+            _googleKeyDrafts.Remove(_draftGoogleProfileId);
             CloudKeyInput.Text = "";
             UpdateKeyState();
+            CloudKeyInput.Focus();
             CloudSettingsStatus.Text = "";
-            NotifySettings(Controls.ToastKind.Success, "ลบ API key แล้ว / API key removed");
+            NotifySettings(Controls.ToastKind.Success, "ลบ API key แล้ว");
         }
         catch (Exception ex) when (IsSettingsError(ex))
         {
-            NotifySettings(Controls.ToastKind.Error, "ลบ API key ไม่สำเร็จ / Could not remove API key", details: SafeSettingsMessage(ex));
+            NotifySettings(Controls.ToastKind.Error, "ลบ API key ไม่สำเร็จ", details: SafeSettingsMessage(ex));
         }
     }
 
@@ -244,18 +267,18 @@ public sealed partial class MainWindow
         if (IsProcessing || _detectionTarget is not null || _cleanTarget is not null || _reviewOcrTarget is not null || _settingsSaving || _fileOperation || _importing || _closed || ClosePrompt.IsVisible || TranslationPrompt.IsVisible || BatchPrompt.IsVisible || OcrPrompt.IsVisible) return;
         CommitPendingEdits();
         var target = Document.CaptureTranslationTarget();
-        if (target is null) { Notify(Controls.ToastKind.Information, "ไม่มีกรอบพร้อมแปล / Nothing to translate", "เลือกกรอบและใส่ต้นฉบับก่อนแปล"); return; }
+        if (target is null) { Notify(Controls.ToastKind.Information, "ไม่มีกรอบพร้อมแปล", "เลือกกรอบและใส่ต้นฉบับก่อนแปล"); return; }
         var pageTarget = PageTranslation.Capture(Document.DocumentId, Document.Pages, target.PageId, target.RegionId ?? target.TextId);
         var owner = Document.Story;
         var preferences = _translationPreferences;
         var settings = _applicationPreferences;
         var imageMode = settings.Workflow.Images;
         var inputPage = Document.Pages.First(p => p.Id == target.PageId);
-        var imageStamp = imageMode != Processing.ImageInputMode.None
-            ? Imaging.GoogleImageInput.Stamp(inputPage, TranslationVisualRegions(inputPage, pageTarget.Frames), imageMode == Processing.ImageInputMode.CropsAndPage) : "";
+        var imageStamp = imageMode == Processing.ImageInputMode.Page
+            ? Imaging.GoogleImageInput.Stamp(inputPage, TranslationVisualRegions(inputPage, pageTarget.Frames), overview: true) : "";
         var reference = PageTranslation.Reference(Document.Pages, owner, target.PageId, preferences.Language);
         string? key;
-        try { key = _translationStore.ReadKey(); }
+        try { key = ReadActiveGoogleKey(); }
         catch (Exception ex) when (IsSettingsError(ex)) { ShowTranslationError(SafeSettingsMessage(ex)); return; }
         if (string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(_translationPreferences.Model) || _translationSettingsError is not null)
         { TranslationSettingsClicked(null, new RoutedEventArgs()); return; }
@@ -263,7 +286,7 @@ public sealed partial class MainWindow
         _translationCancellation = cancellation;
         void CancelRemovedPage() { if (Document.Story.Accumulate != owner.Accumulate || !Document.IsCurrentPageTranslation(pageTarget, owner.Accumulate) ||
             imageStamp.Length > 0 && (Document.Pages.FirstOrDefault(p => p.Id == target.PageId) is not { } current ||
-                Imaging.GoogleImageInput.Stamp(current, TranslationVisualRegions(current, pageTarget.Frames), imageMode == Processing.ImageInputMode.CropsAndPage) != imageStamp)) cancellation.Cancel(); }
+                Imaging.GoogleImageInput.Stamp(current, TranslationVisualRegions(current, pageTarget.Frames), overview: true) != imageStamp)) cancellation.Cancel(); }
         Document.Changed += CancelRemovedPage;
         ImportProgress.IsVisible = true;
         TranslationStatus.Text = "กำลังแปลข้อความที่เลือก · แก้งานหรือเปลี่ยนหน้าได้";
@@ -271,10 +294,11 @@ public sealed partial class MainWindow
         try
         {
             var chunk = PageTranslation.Chunks(pageTarget.Frames).Single();
-            var visual = imageMode == Processing.ImageInputMode.None ? null : await Imaging.GoogleImageInput.PrepareAsync(inputPage!, TranslationVisualRegions(inputPage!, chunk),
-                imageMode == Processing.ImageInputMode.CropsAndPage, settings.ImageRequestMiB, cancellation.Token);
+            var visual = imageMode == Processing.ImageInputMode.Page ? await Imaging.GoogleImageInput.PreparePageAsync(inputPage!, TranslationVisualRegions(inputPage!, chunk),
+                settings.ImageRequestMiB, cancellation.Token) : null;
             var result = await _cloud.TranslateAsync(key, preferences.Model, chunk, preferences.Language, reference, false, preferences.ThinkingLevel, cancellation.Token,
                 visual, TimeSpan.FromSeconds(settings.RequestTimeoutSeconds));
+            var appearances = await Imaging.AutomaticLettering.PrepareAsync(inputPage, result.Translations, cancellation.Token);
             if (Canvas.IsEditingSelection)
             {
                 TranslationStatus.Text = "ได้รับผลแปลแล้ว · รอให้ปล่อยกรอบก่อนใช้ผล";
@@ -282,19 +306,19 @@ public sealed partial class MainWindow
             }
             cancellation.Token.ThrowIfCancellationRequested();
             if (_closed || target.DocumentId != Document.DocumentId) return;
-            if (ApplyPageTranslation(pageTarget, result, reference, preferences.Language, false, out var overflows))
+            if (ApplyPageTranslation(pageTarget, result, reference, preferences.Language, false, out var overflows, appearances: appearances))
                 Notify(overflows ? Controls.ToastKind.Warning : Controls.ToastKind.Success,
-                    "แปลข้อความแล้ว / Translation applied", overflows ? "มีข้อความล้นกรอบ" : "Ctrl+Z เพื่อเลิกทำ",
+                    "แปลข้อความแล้ว", overflows ? "มีข้อความล้นกรอบ" : "Ctrl+Z เพื่อเลิกทำ",
                     overflows ? "ขยายกรอบคำแปลหรือปรับขนาดอักษรก่อนส่งออก" : null);
-            else NotifyObsolete("ไม่ได้ใช้ผลแปล / Translation not applied", "ต้นฉบับเปลี่ยนระหว่างแปล ข้อความที่แก้ไว้ยังอยู่");
+            else NotifyObsolete("ไม่ได้ใช้ผลแปล", "ต้นฉบับเปลี่ยนระหว่างแปล ข้อความที่แก้ไว้ยังอยู่");
         }
         catch (OperationCanceledException)
         {
             if (!_closed && target.DocumentId == Document.DocumentId)
             {
                 if (Document.IsCurrentPageTranslation(pageTarget, owner.Accumulate))
-                    Notify(Controls.ToastKind.Stopped, "หยุดแปลแล้ว / Translation stopped");
-                else NotifyObsolete("ไม่ได้ใช้ผลแปล / Translation not applied", "ต้นฉบับหรือกรอบเปลี่ยน ข้อความที่แก้ไว้ยังอยู่");
+                    Notify(Controls.ToastKind.Stopped, "หยุดแปลแล้ว");
+                else NotifyObsolete("ไม่ได้ใช้ผลแปล", "ต้นฉบับหรือกรอบเปลี่ยน ข้อความที่แก้ไว้ยังอยู่");
             }
         }
         catch (Exception ex) when (ex is TranslationException or InvalidDataException)
@@ -314,7 +338,7 @@ public sealed partial class MainWindow
 
     private void ShowTranslationError(string message)
     {
-        Notify(Controls.ToastKind.Error, "แปลไม่สำเร็จ / Translation failed", "งานเดิมยังอยู่", message);
+        Notify(Controls.ToastKind.Error, "แปลไม่สำเร็จ", "งานเดิมยังอยู่", message);
     }
     private async Task WaitForEditGestureAsync(CancellationToken cancellationToken)
     {

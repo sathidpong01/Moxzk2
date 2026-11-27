@@ -15,11 +15,16 @@ public sealed class PageCanvas : Control
     private const double PageMargin = 32;
     private const double ZoomBarClearance = 56;
     private readonly Dictionary<Guid, (double Scale, Vector Offset, Size Size)> _viewports = new();
-    private readonly Dictionary<Guid, (TextObject Key, TextLayout Layout)> _layouts = new();
+    private readonly Dictionary<Guid, (TextObject Key, TextLayout Layout, int[] InsertedBreaks)> _layouts = new();
     private readonly PatchDrawing _patches = new();
     private static readonly IBrush SelectionBrush = new SolidColorBrush(Color.Parse("#6D9FFF"));
     private static readonly IBrush SelectionFill = new SolidColorBrush(Color.Parse("#206D9FFF"));
     private static readonly IBrush RegionBrush = new SolidColorBrush(Color.Parse("#E8B75D"));
+    private static readonly IBrush ReadingIssueBrush = new SolidColorBrush(Color.Parse("#E64B90"));
+    private static readonly IBrush SearchHighlight = new SolidColorBrush(Color.Parse("#88FFD53D"));
+    private static readonly IBrush ActiveSearchHighlight = new SolidColorBrush(Color.Parse("#CCFF9D35"));
+    private HashSet<Guid> _readingIssues = [];
+    private (string Query, SearchField Field, bool MatchCase, Guid? ObjectId, int Offset) _search = ("", SearchField.Lettering, false, null, 0);
     private EditorDocument? _document;
     private Guid _documentId;
     private PageDocument? _page;
@@ -50,7 +55,7 @@ public sealed class PageCanvas : Control
     {
         Focusable = true;
         ClipToBounds = true;
-        AutomationProperties.SetName(this, "Page canvas: V drag empty space to select lettering, drag selected lettering to move the group, arrows move 1 pixel, Shift+arrows 10 pixels, Ctrl+drag add selection, Ctrl+click toggle lettering, Ctrl+A select all lettering, Delete selected lettering, R source regions, T add text, Space drag to pan");
+        AutomationProperties.SetName(this, "พื้นที่แก้ไขหน้า · V แล้วลากพื้นที่ว่างเพื่อเลือกหลายข้อความ · ลากข้อความที่เลือกเพื่อย้ายทั้งชุด · ลูกศรขยับทีละ 1 พิกเซล · Shift+ลูกศรขยับทีละ 10 พิกเซล · Ctrl+ลากหรือคลิกเพื่อเพิ่มหรือเอาออกจากการเลือก · Ctrl+A เลือกทุกข้อความ · Delete ลบสิ่งที่เลือก · R วาดกรอบต้นฉบับ · T เพิ่มข้อความ · Space+ลากเพื่อเลื่อนหน้า");
     }
 
     public double Scale { get; private set; } = 1;
@@ -76,6 +81,22 @@ public sealed class PageCanvas : Control
     public bool IsPanActive => _panMode || _space || _panning;
     public event Action? ViewChanged;
     public event Action? EditTextRequested;
+
+    internal void SetReadingIssues(IEnumerable<Guid> regions)
+    {
+        var next = regions.ToHashSet();
+        if (_readingIssues.SetEquals(next)) return;
+        _readingIssues = next;
+        InvalidateVisual();
+    }
+
+    internal void SetSearchHighlight(string query, SearchField field, bool matchCase, Guid? objectId = null, int offset = 0)
+    {
+        var next = (query, field, matchCase, objectId, offset);
+        if (_search == next) return;
+        _search = next;
+        InvalidateVisual();
+    }
 
     public void ShowPage(EditorDocument document, Bitmap? image)
     {
@@ -123,9 +144,14 @@ public sealed class PageCanvas : Control
     public Point ScreenToPage(Point point) => new((point.X - _offset.X) / Scale, (point.Y - _offset.Y) / Scale);
     public Point PageToScreen(Point point) => new(point.X * Scale + _offset.X, point.Y * Scale + _offset.Y);
 
-    public void Reveal(Rect bounds)
+    public void Reveal(Rect bounds, bool zoomIn = false)
     {
         EndInteraction();
+        if (zoomIn && bounds.Width > 0 && bounds.Height > 0)
+        {
+            var inspectionScale = Math.Min(1.5, Math.Min(Bounds.Width * 0.65 / bounds.Width, Bounds.Height * 0.55 / bounds.Height));
+            Scale = Math.Max(Scale, inspectionScale);
+        }
         _offset = ConstrainOffset(new Vector(Bounds.Width / 2 - bounds.Center.X * Scale,
             Bounds.Height / 2 - bounds.Center.Y * Scale));
         InvalidateVisual();
@@ -201,11 +227,17 @@ public sealed class PageCanvas : Control
             PageDrawing.Draw(context, page, _image, GetLayout, _patches, visible);
             foreach (var region in _page.Regions)
             {
-                if (!RegionMode && region.Id != _document?.SourceOfSelection?.Id) continue;
+                var issue = _readingIssues.Contains(region.Id);
+                var found = _search.Field == SearchField.Source && HasSearchMatch(region.Source);
+                if (!RegionMode && !issue && !found && region.Id != _document?.SourceOfSelection?.Id) continue;
                 var bounds = RegionBounds(region);
-                context.DrawRectangle(null, new Pen(RegionBrush, (region.Id == _document?.SelectedRegionId ? 2 : 1) / Scale), bounds);
+                var brush = issue ? ReadingIssueBrush : RegionBrush;
+                if (found) context.DrawRectangle(region.Id == _search.ObjectId ? ActiveSearchHighlight : null,
+                    new Pen(SearchHighlight, 3 / Scale), bounds.Inflate(2 / Scale));
+                context.DrawRectangle(null, new Pen(brush, (issue || region.Id == _document?.SelectedRegionId ? 2 : 1) / Scale,
+                    issue ? DashStyle.Dash : null), bounds);
                 if (region.Id == _document?.SelectedRegionId)
-                    context.DrawRectangle(RegionBrush, null, HandleBounds(bounds));
+                    context.DrawRectangle(brush, null, HandleBounds(bounds));
             }
             if (_regionPreview is { } preview) context.DrawRectangle(null, new Pen(RegionBrush, 2 / Scale), preview);
             var selectedIds = _selectionPreview is { } selection
@@ -216,7 +248,12 @@ public sealed class PageCanvas : Control
                 var bounds = TextBounds(text);
                 if (!visible.Intersects(bounds)) continue;
                 var selected = selectedIds?.Contains(text.Id) == true;
-                var overflow = TextFitting.Overflows(text, GetLayout(text));
+                var layout = GetLayout(text);
+                if (_search.Field == SearchField.Lettering && HasSearchMatch(text.Text))
+                    DrawSearchMatches(context, text, layout, bounds);
+                else if (_search.Field == SearchField.Source && HasSearchMatch(text.Source) && !page.Regions.Any(r => r.TextId == text.Id))
+                    context.DrawRectangle(null, new Pen(SearchHighlight, 3 / Scale), bounds);
+                var overflow = TextFitting.Overflows(text, layout);
                 if (selected || overflow)
                     context.DrawRectangle(null, new Pen(overflow ? Brushes.OrangeRed : SelectionBrush, 1.5 / Scale), bounds);
                 if (selected && _document?.HasMultipleTexts == false && _selectionAnchor is null)
@@ -235,9 +272,32 @@ public sealed class PageCanvas : Control
             if (cached.Key == key) return cached.Layout;
             cached.Layout.Dispose();
         }
-        var layout = PageDrawing.CreateTextLayout(text);
-        _layouts[text.Id] = (key, layout);
+        var value = ThaiLineBreaking.ForLayout(text, out var insertedBreaks);
+        var layout = PageDrawing.CreateNativeLayout(text, value);
+        _layouts[text.Id] = (key, layout, insertedBreaks);
         return layout;
+    }
+
+    private bool HasSearchMatch(string value) => _search.Query.Length > 0 && value.Contains(_search.Query, TextSearch.Comparison(_search.MatchCase));
+
+    private void DrawSearchMatches(DrawingContext context, TextObject text, TextLayout layout, Rect bounds)
+    {
+        var breaks = _layouts[text.Id].InsertedBreaks;
+        var origin = new Vector(bounds.X, bounds.Y) + TextFitting.DrawingOffset(text, layout);
+        var start = 0;
+        var breakIndex = 0;
+        using var clip = context.PushClip(bounds);
+        while ((start = text.Text.IndexOf(_search.Query, start, TextSearch.Comparison(_search.MatchCase))) >= 0)
+        {
+            var end = start + _search.Query.Length;
+            while (breakIndex < breaks.Length && breaks[breakIndex] <= start) breakIndex++;
+            var layoutStart = start + breakIndex;
+            while (breakIndex < breaks.Length && breaks[breakIndex] < end) breakIndex++;
+            var brush = text.Id == _search.ObjectId && start == _search.Offset ? ActiveSearchHighlight : SearchHighlight;
+            foreach (var area in layout.HitTestTextRange(layoutStart, end + breakIndex - layoutStart))
+                context.FillRectangle(brush, area.Translate(origin));
+            start = end;
+        }
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)

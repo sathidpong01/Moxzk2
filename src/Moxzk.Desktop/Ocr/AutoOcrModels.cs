@@ -61,7 +61,7 @@ internal static class AutoOcrModels
             for (var i = 0; i < files.Length; i++)
             {
                 var asset = files[i]; token.ThrowIfCancellationRequested();
-                progress?.Report($"เตรียมตัวอ่านอัตโนมัติ {i + 1}/{files.Length} / Preparing auto OCR…");
+                progress?.Report($"เตรียมตัวอ่านอัตโนมัติ {i + 1}/{files.Length}");
                 if (await VerifyAsync(asset, DirectoryPath, token).ConfigureAwait(false)) continue;
                 using var response = await Http.GetAsync(asset.Url, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
                 response.EnsureSuccessStatusCode();

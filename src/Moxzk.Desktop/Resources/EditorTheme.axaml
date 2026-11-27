@@ -29,11 +29,11 @@
               <ContentPresenter Name="PART_ContentPresenter" Grid.RowSpan="2" Content="{TemplateBinding Content}"
                                 ContentTemplate="{TemplateBinding ContentTemplate}" HorizontalContentAlignment="Stretch" />
               <RepeatButton Name="PART_IncreaseButton" Grid.Column="1" Theme="{StaticResource TypographyStepButtonTheme}" MinWidth="0" MinHeight="0" Height="16" Padding="0" Focusable="False"
-                            IsVisible="{TemplateBinding ShowButtonSpinner}" ToolTip.Tip="เพิ่มค่า / Increase value" AutomationProperties.Name="เพิ่มค่า / Increase value">
+                            IsVisible="{TemplateBinding ShowButtonSpinner}" ToolTip.Tip="เพิ่มค่า" AutomationProperties.Name="เพิ่มค่า">
                 <Path Width="10" Height="8" Data="M1 6 L5 2 L9 6" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5" />
               </RepeatButton>
               <RepeatButton Name="PART_DecreaseButton" Grid.Column="1" Grid.Row="1" Theme="{StaticResource TypographyStepButtonTheme}" MinWidth="0" MinHeight="0" Height="16" Padding="0" Focusable="False"
-                            IsVisible="{TemplateBinding ShowButtonSpinner}" ToolTip.Tip="ลดค่า / Decrease value" AutomationProperties.Name="ลดค่า / Decrease value">
+                            IsVisible="{TemplateBinding ShowButtonSpinner}" ToolTip.Tip="ลดค่า" AutomationProperties.Name="ลดค่า">
                 <Path Width="10" Height="8" Data="M1 2 L5 6 L9 2" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5" />
               </RepeatButton>
             </Grid>

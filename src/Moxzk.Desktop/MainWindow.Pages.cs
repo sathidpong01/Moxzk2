@@ -23,7 +23,8 @@ public sealed partial class MainWindow
     private void RefreshPageCommands()
     {
         var index = Document.SelectedPage is { } page ? Document.Pages.IndexOf(page) : -1;
-        InsertPagesButton.IsEnabled = RemovePageButton.IsEnabled = CanManagePages && index >= 0;
+        RemovePageButton.IsEnabled = CanManagePages && index >= 0;
+        InsertPagesButton.IsEnabled = RemovePageButton.IsEnabled && !GuidedPagesLocked;
         MovePageUpButton.IsEnabled = CanManagePages && index > 0;
         MovePageDownButton.IsEnabled = CanManagePages && index >= 0 && index < Document.Pages.Length - 1;
     }

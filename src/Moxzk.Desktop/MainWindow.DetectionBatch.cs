@@ -100,7 +100,7 @@ public sealed partial class MainWindow
                 if (_detectionBatch == run && run[0].Target.DocumentId == Document.DocumentId)
                 {
                     TranslationStatus.Text = $"ตรวจจับ {run.Count} หน้า · รอตรวจ {run.Count(i => i.State == DetectionBatchState.Review)} · ไม่สำเร็จ {run.Count(i => i.State == DetectionBatchState.Failed)} · ข้าม {run.Count(i => i.State == DetectionBatchState.Skipped)} · ยังไม่ทำ {run.Count(i => i.State == DetectionBatchState.Waiting)}";
-                    NotifyBatchResult("คิวตรวจจับเสร็จแล้ว / Detection queue finished", $"ผลตรวจจับ {run.Count} หน้า",
+                    NotifyBatchResult("คิวตรวจจับเสร็จแล้ว", $"ผลตรวจจับ {run.Count} หน้า",
                         cancellation.IsCancellationRequested, run.Any(i => i.State is DetectionBatchState.Review or DetectionBatchState.Failed));
                     _pendingDetectionBatchReview = true;
                 }
@@ -164,8 +164,8 @@ public sealed partial class MainWindow
         DetectionPageLabel.Text = item.Label + " · กรอบทองคืองานเดิม · เลือกหน้าอื่นในรายการเพื่อตรวจต่อ";
         DetectionStatus.Text = item.Error.Length > 0 ? item.Error : item.State switch
         {
-            DetectionBatchState.Review => item.Choices!.Count == 0 ? "ไม่พบกรอบใหม่ · เลือกหน้าอื่นหรือลากกรอบเองได้" : "เลือกกรอบและจัดลำดับก่อนรับผล · Undo ครั้งละหน้า",
-            DetectionBatchState.Applied => "เพิ่มกรอบหน้านี้แล้ว · Undo/Redo ในพื้นที่ทำงาน · ผลคิวนี้ไม่ถูกนำมาใช้ซ้ำ",
+            DetectionBatchState.Review => item.Choices!.Count == 0 ? "ไม่พบกรอบใหม่ · เลือกหน้าอื่นหรือลากกรอบเองได้" : "เลือกกรอบและจัดลำดับก่อนรับผล · เลิกทำครั้งละหน้า",
+            DetectionBatchState.Applied => "เพิ่มกรอบหน้านี้แล้ว · เลิกทำหรือทำซ้ำในพื้นที่ทำงาน · ผลคิวนี้ไม่ถูกนำมาใช้ซ้ำ",
             DetectionBatchState.Skipped => "หน้าหรือกรอบเปลี่ยน · เก็บงานที่แก้เอง · เลือกหน้าแล้วเริ่มคิวใหม่",
             _ => "ยังไม่มีผลหน้านี้ · กดลองตรวจจับงานที่เหลือ"
         };

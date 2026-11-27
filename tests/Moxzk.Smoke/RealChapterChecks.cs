@@ -111,13 +111,14 @@ internal static class RealChapterChecks
                 CreatedUtc = DateTimeOffset.UtcNow,
                 settings.Google.Model, settings.Google.Language, Reader = recipe.Reader.ToString(), Images = recipe.Images.ToString(),
                 Traversal = recipe.Traversal.ToString(), GpuConfigured = settings.GpuEnabled, GpuReady = GpuAcceleration.Enabled,
-                run.Complete, run.Stopped, WallSeconds = wall.Elapsed.TotalSeconds, PreparationSeconds = preparationSeconds, ProjectSaved = projectSaved,
+                run.Complete, run.Stopped, run.ProcessingTime, WallSeconds = wall.Elapsed.TotalSeconds,
+                PreparationSeconds = preparationSeconds, ProjectSaved = projectSaved,
                 ZipExported = zipExported, FirstOverflowPage = overflow?.Page.Name,
                 Cloud = transport.Completed,
                 Pages = pages.Select(p => new { Number = ordinal[p.Id], p.Name, p.PixelWidth, p.PixelHeight,
                     Regions = p.Regions.Length, Read = p.Regions.Count(r => !string.IsNullOrWhiteSpace(r.Source)),
                     Translated = p.Texts.Count(t => !string.IsNullOrWhiteSpace(t.Text)), CleanPatches = p.Patches.Length }),
-                Jobs = run.Jobs.Select(j => new { Page = ordinal[j.PageId], Step = j.Step.ToString(), State = j.State.ToString(), j.Error }),
+                Jobs = run.Jobs.Select(j => new { Page = ordinal[j.PageId], Step = j.Step.ToString(), State = j.State.ToString(), j.Error, j.Timing }),
                 Notes = run.Notes.Select(n => new { Page = ordinal[n.PageId], n.RegionId, Step = n.Step.ToString(), n.Message })
             };
             File.WriteAllText(Path.Combine(directory, "report.json"), JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));

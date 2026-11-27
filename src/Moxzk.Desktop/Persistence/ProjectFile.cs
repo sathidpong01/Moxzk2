@@ -110,8 +110,8 @@ public static class ProjectFile
             var patches = ImmutableArray.CreateBuilder<CleanPatch>();
             foreach (var patch in page.Patches ?? [])
             {
-                if (patch is null) throw new InvalidDataException("ข้อมูลชั้น Clean ว่าง");
-                var image = archive.GetEntry(PatchName(patch.Id)) ?? throw new InvalidDataException("ไม่พบภาพของชั้น Clean");
+                if (patch is null) throw new InvalidDataException("ข้อมูลชั้นแก้ภาพว่าง");
+                var image = archive.GetEntry(PatchName(patch.Id)) ?? throw new InvalidDataException("ไม่พบภาพของชั้นแก้ภาพ");
                 total += image.Length;
                 if (total > MaxArtworkBytes) throw new InvalidDataException("ภาพรวมในโปรเจกต์ใหญ่เกิน 512 MB");
                 patches.Add(new(patch.Id, patch.X, patch.Y, patch.Width, patch.Height, await ReadEntryAsync(image, 4 * 1024 * 1024, cancellationToken).ConfigureAwait(false)));
@@ -122,7 +122,7 @@ public static class ProjectFile
         var pages = result.MoveToImmutable();
         Validate(pages);
         if (story.Memories.Any(m => !pages.Any(p => p.Id == m.PageId))) throw new InvalidDataException("บริบทสะสมอ้างถึงหน้าที่ไม่มีอยู่");
-        if (manifest.Version < 9 && manifest.Workflow is not null) throw new InvalidDataException("รูปแบบโปรเจกต์ไม่รองรับ workflow");
+        if (manifest.Version < 9 && manifest.Workflow is not null) throw new InvalidDataException("รูปแบบโปรเจกต์ไม่รองรับงานอัตโนมัติ");
         manifest.Workflow?.Validate();
         return new ProjectContent(pages, story) { Workflow = manifest.Workflow };
     }, cancellationToken);
@@ -167,13 +167,13 @@ public static class ProjectFile
             {
                 if (patch is null || patch.Id == Guid.Empty || !objectIds.Add(patch.Id) || patch.X < 0 || patch.Y < 0 || patch.Width is < 1 or > 1024 || patch.Height is < 1 or > 1024 ||
                     patch.X + (long)patch.Width > page.PixelWidth || patch.Y + (long)patch.Height > page.PixelHeight || patch.Image.Length is < 1 or > 4 * 1024 * 1024)
-                    throw new InvalidDataException("ข้อมูลชั้น Clean ไม่ถูกต้อง");
+                    throw new InvalidDataException("ข้อมูลชั้นแก้ภาพไม่ถูกต้อง");
                 using var stream = new SKMemoryStream(patch.Image.ToArray());
                 using var codec = SKCodec.Create(stream);
                 if (codec is null || codec.EncodedFormat != SKEncodedImageFormat.Png || codec.Info.Width != patch.Width || codec.Info.Height != patch.Height)
-                    throw new InvalidDataException("ภาพชั้น Clean ไม่ตรงกับข้อมูล");
+                    throw new InvalidDataException("ภาพชั้นแก้ภาพไม่ตรงกับข้อมูล");
                 using var decoded = SKBitmap.Decode(codec);
-                if (decoded is null) throw new InvalidDataException("อ่านภาพชั้น Clean ไม่ได้");
+                if (decoded is null) throw new InvalidDataException("อ่านภาพชั้นแก้ภาพไม่ได้");
                 total += patch.Image.Length;
                 if (total > MaxArtworkBytes) throw new InvalidDataException("ภาพรวมในโปรเจกต์ใหญ่เกิน 512 MB");
             }
@@ -197,6 +197,8 @@ public static class ProjectFile
                     !double.IsFinite(region.X) || !double.IsFinite(region.Y) || !double.IsFinite(region.Width) || !double.IsFinite(region.Height) ||
                     region.X < 0 || region.Y < 0 || region.Width < 1 || region.Height < 1 ||
                     region.X + region.Width > page.PixelWidth + .001 || region.Y + region.Height > page.PixelHeight + .001 ||
+                    !Enum.IsDefined(region.Kind) || region.Balloon is { } balloon && !balloon.IsInside(page) ||
+                    region.TextShape is { } shape && (!region.Kind.IsOutsideBalloon() || !shape.IsInside(region)) ||
                     region.TextId is { } textId && (!links.Add(textId) || !page.Texts.Any(t => t.Id == textId && t.Source == "")))
                     throw new InvalidDataException("ข้อมูลกรอบต้นฉบับหรือการเชื่อมข้อความไม่ถูกต้อง");
                 characters += region.Source.Length;

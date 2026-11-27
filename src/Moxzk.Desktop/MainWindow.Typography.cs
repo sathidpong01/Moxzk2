@@ -38,9 +38,9 @@ public sealed partial class MainWindow
             ? Math.Max(OutlineWidthSlider.Maximum, outlineRange) : outlineRange;
         OutlineWidthSlider.Value = width ?? Document.SelectedText?.OutlineWidth ?? 0;
         LineSpacingSlider.Value = spacing ?? Document.SelectedText?.LineSpacing ?? 120;
-        OutlineWidthLabel.Text = width is null && texts.Length > 1 ? "ความหนา · หลายค่า / Mixed" : "ความหนาขอบด้านนอก (px)";
-        LineSpacingLabel.Text = spacing is null && texts.Length > 1 ? "ระยะบรรทัด · หลายค่า / Mixed" : "ระยะบรรทัด";
-        ToolTip.SetTip(SpacingButton, spacing is { } percent ? $"ระยะบรรทัด {percent:0.##}% / Line spacing" : "ระยะบรรทัด · หลายค่า / Mixed line spacing");
+        OutlineWidthLabel.Text = width is null && texts.Length > 1 ? "ความหนา · หลายค่า" : "ความหนาขอบด้านนอก (px)";
+        LineSpacingLabel.Text = spacing is null && texts.Length > 1 ? "ระยะบรรทัด · หลายค่า" : "ระยะบรรทัด";
+        ToolTip.SetTip(SpacingButton, spacing is { } percent ? $"ระยะบรรทัด {percent:0.##}%" : "ระยะบรรทัด · หลายค่า");
         TypographyHint.IsVisible = texts.Length > 1;
         var ids = texts.Select(t => t.Id).ToArray();
         if (!FontFamilyInput.IsKeyboardFocusWithin || !_fontTargets.SequenceEqual(ids))
@@ -50,7 +50,7 @@ public sealed partial class MainWindow
                 FontFamilyInput.ItemsSource = fonts.Append(family).ToArray();
             FontFamilyInput.SelectedItem = family;
             FontFamilyInput.Text = family ?? "";
-            FontFamilyInput.PlaceholderText = texts.Length > 1 && family is null ? "หลายค่า / Mixed fonts" : "ค้นหาฟอนต์";
+            FontFamilyInput.PlaceholderText = texts.Length > 1 && family is null ? "หลายค่า" : "ค้นหาฟอนต์";
             _fontTargets = ids;
         }
     }

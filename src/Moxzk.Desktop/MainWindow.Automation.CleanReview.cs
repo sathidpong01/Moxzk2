@@ -13,8 +13,8 @@ public sealed partial class MainWindow
     private void BuildAutomationCleanReview(WorkflowPayload payload)
     {
         var window = _automationWindow!; var version = _automationReviewVersion;
-        var choice = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = payload.Clean.Select((_, i) => $"กรอบ {i + 1} / Region {i + 1}").ToArray() };
-        var include = new CheckBox { Content = "ใช้ patch ของกรอบนี้ / Include this patch" };
+        var choice = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = payload.Clean.Select((_, i) => $"กรอบ {i + 1}").ToArray() };
+        var include = new CheckBox { Content = "ใช้ภาพที่แก้ในกรอบนี้" };
         var images = new Grid { ColumnDefinitions = new ColumnDefinitions("*,12,*"), Height = 320 };
         var mask = new CleanMaskCanvas { Focusable = true }; var preview = new Image { Stretch = Stretch.Uniform };
         images.Children.Add(mask); Grid.SetColumn(preview, 2); images.Children.Add(preview);
@@ -42,7 +42,7 @@ public sealed partial class MainWindow
             var entry = current.Clean[choice.SelectedIndex]; changing = true;
             mask.SetArea(new(entry.X, entry.Y, entry.Width, entry.Height, _automationCache!.Read(entry.ImageHash)));
             var bytes = _automationCache.Read(entry.MaskHash);
-            if (bytes.Length != entry.Width * entry.Height) throw new InvalidDataException("ร่าง mask เสียหาย");
+            if (bytes.Length != entry.Width * entry.Height) throw new InvalidDataException("ร่างมาสก์เสียหาย");
             mask.AddMask(bytes); include.IsChecked = entry.Included; changing = false; SetPreview(entry);
         }
         choice.SelectionChanged += (_, _) => Select();
@@ -64,19 +64,19 @@ public sealed partial class MainWindow
                 if (version != _automationReviewVersion || mask.Revision != revision || _automationReviewPayload is not { } latest) return;
                 entries = latest.Clean.ToArray(); entries[index] = entries[index] with { MaskHash = hash };
                 ChangeAutomationDraft(latest with { Clean = entries });
-                window.Hint("mask เปลี่ยนแล้ว · สร้างตัวอย่างใหม่ก่อนรับ / Generate a new preview after editing the mask.");
+                window.Hint("มาสก์เปลี่ยนแล้ว · สร้างตัวอย่างใหม่ก่อนรับ");
             }
-            catch (IOException) { window.Hint("เก็บ mask ไม่สำเร็จ · งานในโปรเจกต์ยังอยู่"); }
+            catch (IOException) { window.Hint("เก็บมาสก์ไม่สำเร็จ · งานในโปรเจกต์ยังอยู่"); }
         };
         var tools = new WrapPanel();
-        var erase = new CheckBox { Content = "ลบ mask / Erase" }; erase.IsCheckedChanged += (_, _) => mask.Erase = erase.IsChecked == true;
+        var erase = new CheckBox { Content = "ลบมาสก์" }; erase.IsCheckedChanged += (_, _) => mask.Erase = erase.IsChecked == true;
         var brush = new NumericUpDown { Minimum = 1, Maximum = 256, Value = 24, Width = 100 };
         brush.ValueChanged += (_, _) => mask.BrushSize = (double)(brush.Value ?? 24);
-        var clear = new Button { Content = "ล้าง mask / Clear" }; clear.Click += (_, _) => mask.ClearMask();
+        var clear = new Button { Content = "ล้างมาสก์" }; clear.Click += (_, _) => mask.ClearMask();
         tools.Children.Add(erase); tools.Children.Add(brush); tools.Children.Add(clear);
-        var generate = new Button { Content = "สร้างตัวอย่าง / Preview", Classes = { "primary" } };
-        var suggest = new Button { Content = "ช่วยสร้าง mask / Suggest" };
-        var compare = new CheckBox { Content = "ดูภาพก่อน Clean / Original" };
+        var generate = new Button { Content = "สร้างตัวอย่าง", Classes = { "primary" } };
+        var suggest = new Button { Content = "ช่วยสร้างมาสก์" };
+        var compare = new CheckBox { Content = "ดูภาพก่อนลบข้อความ" };
         compare.IsCheckedChanged += (_, _) => { if (compare.IsChecked == true) preview.Source = mask.Original; else if (_automationReviewPayload is { } current && choice.SelectedIndex >= 0) SetPreview(current.Clean[choice.SelectedIndex]); };
         var actions = new WrapPanel();
         actions.Children.Add(suggest); actions.Children.Add(generate); actions.Children.Add(compare);
@@ -107,12 +107,12 @@ public sealed partial class MainWindow
                     var latest = _automationReviewPayload!; var entries = latest.Clean.ToArray();
                     entries[index] = entries[index] with { MaskHash = maskHash, PatchHash = patchHash, PreviewHash = previewHash, PatchId = result.Patch.Id };
                     ChangeAutomationDraft(latest with { Clean = entries }); SetPreview(entries[index]);
-                    window.Hint("ตัวอย่างพร้อม · ตรวจภาพแล้วรับผลหน้านี้ / Preview ready");
+                    window.Hint("ตัวอย่างพร้อม · ตรวจภาพแล้วรับผลหน้านี้");
                 }
                 await FlushAutomationDraftAsync();
             }
-            catch (OperationCanceledException) { window.Hint("หยุดแล้ว · งานเดิมยังอยู่ / Cancelled"); }
-            catch (Exception ex) when (ex is CleanException || IsSettingsError(ex)) { window.Hint("สร้างตัวอย่างไม่สำเร็จ · ตรวจ mask และลองใหม่ / Preview failed"); }
+            catch (OperationCanceledException) { window.Hint("หยุดแล้ว · งานเดิมยังอยู่"); }
+            catch (Exception ex) when (ex is CleanException || IsSettingsError(ex)) { window.Hint("สร้างตัวอย่างไม่สำเร็จ · ตรวจมาสก์และลองใหม่"); }
             finally
             {
                 Document.Changed -= Changed; _automationCancellation = null; _automationActive = null;

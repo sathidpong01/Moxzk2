@@ -54,7 +54,7 @@ public sealed partial class MainWindow
             (!DetectionPrompt.IsVisible || DetectionContinueButton.IsVisible) && (!OcrPrompt.IsVisible || OcrContinueButton.IsVisible);
         var nextIsOcr = false;
         var moreOcr = false;
-        var detail = $"ใช้ต้นฉบับที่ยืนยันแล้วใน {flow.Pages.Count} หน้า · เก็บคำแปลเดิม / Preserve existing translations";
+        var detail = $"ใช้ต้นฉบับที่ยืนยันแล้วใน {flow.Pages.Count} หน้า · เก็บคำแปลเดิม";
         if (flow.Phase == WorkflowPhase.Detection)
         {
             var run = flow.Detection;
@@ -62,7 +62,7 @@ public sealed partial class MainWindow
             available &= run is not null && accepted.Count > 0 && !run.Any(i => i.State is DetectionBatchState.Waiting or DetectionBatchState.Running ||
                 i.State == DetectionBatchState.Review && i.Choices?.Any(c => c.Included) != false);
             nextIsOcr = Document.CaptureUnreadTargets(accepted).Length > 0;
-            detail = $"ตรวจทุกหน้า: รับกรอบที่ใช้ หรือเอาเครื่องหมายเลือกออกทั้งหมด · ไปต่อ {accepted.Count}/{flow.Pages.Count} หน้า · ข้ามหน้าที่ล้มเหลว/ข้อมูลเปลี่ยน / Review every page before continuing";
+            detail = $"ตรวจทุกหน้า: รับกรอบที่ใช้ หรือเอาเครื่องหมายเลือกออกทั้งหมด · ไปต่อ {accepted.Count}/{flow.Pages.Count} หน้า · ข้ามหน้าที่ล้มเหลว/ข้อมูลเปลี่ยน";
         }
         else
         {
@@ -72,15 +72,15 @@ public sealed partial class MainWindow
             if (Document.CaptureUnreadTargets(flow.Pages).Any(t => !flow.QueuedRegions.Contains(t.RegionId)))
             {
                 nextIsOcr = moreOcr = true;
-                detail = "อ่านกรอบที่ยังไม่เข้าคิว ชุดละไม่เกิน 256 กรอบ · ใช้ผลที่ต้องการ หรือลบร่างเพื่อข้าม · งานที่ล้มเหลวข้ามได้ / Review or clear drafts before continuing";
+                detail = "อ่านกรอบที่ยังไม่เข้าคิว ชุดละไม่เกิน 256 กรอบ · ใช้ผลที่ต้องการ หรือลบร่างเพื่อข้าม · งานที่ล้มเหลวข้ามได้";
             }
-            else detail += " · ใช้ผล OCR ที่ต้องการ หรือลบร่างเพื่อข้าม · งานที่ล้มเหลวข้ามได้";
+            else detail += " · ใช้ผลการอ่านต้นฉบับที่ต้องการ หรือลบร่างเพื่อข้าม · งานที่ล้มเหลวข้ามได้";
         }
         WorkflowNextButton.IsEnabled = DetectionContinueButton.IsEnabled = OcrContinueButton.IsEnabled = available;
         WorkflowEndButton.IsEnabled = !IsProcessing;
-        var next = moreOcr ? "ต่อ: OCR อีกชุด / More OCR" : nextIsOcr ? "ต่อ: OCR / OCR" : "ต่อ: แปล / Translate";
-        DetectionContinueButton.Content = nextIsOcr ? "ต่อ: OCR" : "ต่อ: แปล";
-        OcrContinueButton.Content = moreOcr ? "ต่อ: OCR อีกชุด" : "ต่อ: แปล";
+        var next = moreOcr ? "อ่านต้นฉบับชุดถัดไป" : nextIsOcr ? "อ่านต้นฉบับต่อ" : "แปลต่อ";
+        DetectionContinueButton.Content = nextIsOcr ? "อ่านต้นฉบับต่อ" : "แปลต่อ";
+        OcrContinueButton.Content = moreOcr ? "อ่านต้นฉบับชุดถัดไป" : "แปลต่อ";
         ToolTip.SetTip(WorkflowNextButton, next + "\n" + detail);
         AutomationProperties.SetName(WorkflowNextButton, next + " · " + detail);
         ToolTip.SetTip(DetectionContinueButton, detail); ToolTip.SetTip(OcrContinueButton, detail);
@@ -88,11 +88,14 @@ public sealed partial class MainWindow
 
     private void EndWorkflowClicked(object? sender, RoutedEventArgs e)
     {
-        if (_automationLatest && _automationRun is { } run)
-        { if (!IsProcessing) { run.Ended = true; RefreshAutomation(); _ = AutomationActionAsync(CheckpointAutomationAsync); } return; }
+        if (_automationRun is { } run && (_automationLatest || sender == GuidedEnd && run == CurrentGuidedRun))
+        {
+            if (!IsProcessing) { run.Ended = true; RefreshAutomation(); RefreshGuidedWorkflow(); _ = AutomationActionAsync(CheckpointAutomationAsync); }
+            return;
+        }
         if (IsProcessing) return;
         _pageWorkflow = null; RefreshWorkflowState();
-        TranslationStatus.Text = "จบ flow แล้ว · เก็บกรอบ ต้นฉบับ และคำแปลที่รับไว้ · ร่างเดิมยังเปิดจากรายงานได้";
+        TranslationStatus.Text = "จบงานแล้ว · เก็บกรอบ ต้นฉบับ และคำแปลที่รับไว้ · ร่างเดิมยังเปิดจากรายงานได้";
     }
 
     private async void ContinueWorkflowClicked(object? sender, RoutedEventArgs e)
@@ -135,7 +138,7 @@ public sealed partial class MainWindow
             if (Document.CaptureTranslationTargets(flow.Pages).IsEmpty)
             {
                 _pageWorkflow = null;
-                TranslationStatus.Text = "flow จบแล้ว · ไม่มีต้นฉบับที่ยืนยันแล้วและยังไม่มีคำแปลในหน้าที่เลือก";
+                TranslationStatus.Text = "จบงานแล้ว · ไม่มีต้นฉบับที่ยืนยันแล้วและยังไม่มีคำแปลในหน้าที่เลือก";
             }
             else
             {

@@ -71,7 +71,7 @@ internal static class OcrBatchChecks
             window.OpenSingleOperationSetup(); window.FindControl<ComboBox>("BatchOperationInput")!.SelectedIndex = 1;
             var pages = window.FindControl<ListBox>("BatchPageList")!;
             pages.SelectedItems!.Add(pages.Items.OfType<BatchPageEntry>().Single(p => p.Id == b.Id));
-            Check(window.FindControl<Button>("BatchStartButton")!.Content!.ToString()!.Contains("OCR", StringComparison.Ordinal), "Batch operation did not switch to local OCR.");
+            Check(window.FindControl<Button>("BatchStartButton")!.Content!.ToString()!.Contains("อ่านต้นฉบับ", StringComparison.Ordinal), "Batch operation did not switch to local OCR.");
             Frame(window, artifacts, "ocr-batch-config"); Click(window, "BatchStartButton");
             var inserted = c with { Id = Guid.NewGuid(), Regions = [] };
             window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(inserted))], a.Id); doc.MovePage(b.Id, 0); doc.SelectPage(c.Id);

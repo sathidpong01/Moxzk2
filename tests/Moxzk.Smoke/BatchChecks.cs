@@ -14,6 +14,7 @@ using Moxzk.Desktop.Controls;
 using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Imaging;
 using Moxzk.Desktop.Persistence;
+using Moxzk.Desktop.Processing;
 using Moxzk.Desktop.Translation;
 
 namespace Moxzk.Smoke;
@@ -34,9 +35,10 @@ internal static class BatchChecks
             var requested = CloudFixture.Frames(body).Where(f => f.GetProperty("translate").GetBoolean()).Select(f => f.GetProperty("id").GetString()).ToHashSet();
             var schema = json.RootElement.GetProperty("response_format").GetProperty("schema").GetProperty("properties");
             var translations = schema.GetProperty("translations");
-            Check(translations.GetProperty("minItems").GetInt32() == requested.Count && translations.GetProperty("maxItems").GetInt32() == requested.Count &&
-                requested.SetEquals(translations.GetProperty("items").GetProperty("properties").GetProperty("id").GetProperty("enum").EnumerateArray().Select(id => id.GetString())) &&
-                schema.TryGetProperty("memory", out _) == CloudFixture.Owner(body).Accumulate, "Page schema changed writable IDs/count or ignored the captured memory switch.");
+            var idSchema = translations.GetProperty("items").GetProperty("properties").GetProperty("id");
+            Check(requested.Count > 0 && !translations.TryGetProperty("minItems", out _) && !translations.TryGetProperty("maxItems", out _) &&
+                idSchema.GetProperty("type").GetString() == "string" && !idSchema.TryGetProperty("enum", out _) &&
+                schema.TryGetProperty("memory", out _) == CloudFixture.Owner(body).Accumulate, "Page schema uses complex ID/count rules or ignores the captured memory switch.");
             Bodies.Add(body); return await Next(Bodies.Count, body);
         }
     }
@@ -146,7 +148,7 @@ internal static class BatchChecks
             Check(doc.Story.Memories.Length == 1 && doc.Pages.Single(p => p.Id == b.Id).Texts.IsEmpty, "Stop published the active page or erased completed memory.");
             Click(window, "AppSettingsButton");
             var thinking = window.FindControl<ComboBox>("CloudThinkingInput")!;
-            thinking.SelectedItem = thinking.Items.Cast<object>().Single(item => item.ToString()!.StartsWith("Low", StringComparison.Ordinal));
+            thinking.SelectedItem = thinking.Items.Cast<object>().Single(item => item.ToString()!.Equals("ต่ำ", StringComparison.Ordinal));
             Click(window, "SaveCloudSettingsButton"); UiPump.Until(() => !window.FindControl<Border>("TranslationPrompt")!.IsVisible);
             Check(store.Load().ThinkingLevel == "low", "The between-runs thinking change was not saved.");
             var retryBody = handler.Bodies[1]; handler.Next = (_, body) => Task.FromResult(Reply(body)); UiPump.Wait(window.RetryBatchAsync());
@@ -222,6 +224,18 @@ internal static class BatchChecks
             doc.SelectPage(many.Id); doc.SelectRegion(many.Regions[0].Id); doc.UpdateSource("changed original");
             Check(PageTranslation.Reference(doc.Pages, doc.Story, b.Id, "th").Summary.Length == 0, "Changed source retained stale automatic memory.");
             doc.Undo(); Check(PageTranslation.Reference(doc.Pages, doc.Story, b.Id, "th").Summary.Length > 0, "Undo did not restore compatible memory.");
+
+            var textOnlySettings = store.LoadApplication();
+            UiPump.Wait(store.SaveApplicationAsync(textOnlySettings with { Workflow = textOnlySettings.Workflow with { Images = ImageInputMode.Page } }, null));
+            window = Open(b); doc = window.Document;
+            held = new(TaskCreationOptions.RunContinuationsAsynchronously); handler.Next = (_, _) => held.Task;
+            task = window.TranslatePagesAsync(new HashSet<Guid> { b.Id }); UiPump.Until(() => handler.Bodies.Count == 1);
+            var moved = doc.Pages[0].Regions[0] with { X = 52 };
+            doc.SelectRegion(moved.Id); doc.UpdateRegion(moved); doc.EndEdit();
+            held.SetResult(Reply(handler.Bodies[0])); UiPump.Wait(task);
+            Check(doc.Pages[0].Regions[0] == moved && doc.Pages[0].Texts.IsEmpty &&
+                !window.FindControl<Button>("RetryButton")!.IsEnabled, "The queue reused page-image context captured before a region moved.");
+            UiPump.Wait(store.SaveApplicationAsync(textOnlySettings, null));
             Console.WriteLine("PASS: page-sized cloud contracts, exact ID validation, atomic page/context history, rolling memory, read-only reference frames, Stop/retry/chunks, stale order/manual edits, switch on/off retention, corrections, persistence/export and compact controls.");
 
             UiPump.Wait(store.SaveAsync(new("gemini-4-hydrogen", "th", "high"), "isolated-page-secret"));

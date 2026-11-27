@@ -19,6 +19,8 @@ public sealed class TranslationSettingsStore
     private readonly string _directory;
     private readonly string _target;
     private readonly bool _allowDevelopmentKey;
+    private readonly SemaphoreSlim _saveGate = new(1, 1);
+    private bool _useStoredProfileInDevelopment;
     public string SettingsPath => Path.Combine(_directory, "settings.json");
     public string DirectoryPath => _directory;
     private string FilePath => Path.Combine(_directory, "translation.json");
@@ -74,15 +76,31 @@ public sealed class TranslationSettingsStore
     public bool UsesDevelopmentKey => _allowDevelopmentKey &&
         !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(DevelopmentKeyVariable));
 
-    public string? ReadKey()
+    internal Guid EffectiveProfileId(Guid savedProfile) =>
+        UsesDevelopmentKey && !_useStoredProfileInDevelopment ? GoogleApiProfile.Development.Id : savedProfile;
+
+    internal void SelectProfileForSession(Guid profileId) =>
+        _useStoredProfileInDevelopment = profileId != GoogleApiProfile.Development.Id;
+
+    private string CredentialTarget(Guid profileId) => profileId == Guid.Empty ? _target : $"{_target}.Profile.{profileId:N}";
+    private Guid SavedProfileId() => File.Exists(SettingsPath) ? LoadApplication().ActiveGoogleProfileId : Guid.Empty;
+
+    public string? ReadKey(Guid? profileId = null)
     {
-        if (!UsesDevelopmentKey) return WindowsCredentials.Get(_target);
+        profileId ??= UsesDevelopmentKey && !_useStoredProfileInDevelopment
+            ? GoogleApiProfile.Development.Id : SavedProfileId();
+        if (profileId != GoogleApiProfile.Development.Id) return WindowsCredentials.Get(CredentialTarget(profileId.Value));
+        if (!UsesDevelopmentKey) return null;
         var key = Environment.GetEnvironmentVariable(DevelopmentKeyVariable)!.Trim();
         if (key.Length > 1024 || key.Any(c => c < '!' || c > '~'))
             throw new InvalidDataException("API key สำหรับทดสอบมีรูปแบบไม่ถูกต้อง");
         return key;
     }
-    public void DeleteKey() => WindowsCredentials.Set(_target, null);
+    public void DeleteKey(Guid? profileId = null)
+    {
+        var id = profileId ?? SavedProfileId();
+        if (id != GoogleApiProfile.Development.Id) WindowsCredentials.Set(CredentialTarget(id), null);
+    }
 
     public Task SaveAsync(TranslationPreferences preferences, string? newKey, CancellationToken cancellationToken = default)
     {
@@ -92,29 +110,45 @@ public sealed class TranslationSettingsStore
         return SaveApplicationAsync(current with { Google = preferences, ReadingThinking = readingLevel }, newKey, cancellationToken);
     }
 
-    public async Task SaveApplicationAsync(AppPreferences preferences, string? newKey, CancellationToken cancellationToken = default)
+    public Task SaveApplicationAsync(AppPreferences preferences, string? newKey, CancellationToken cancellationToken = default) =>
+        SaveProfilesAsync(preferences, string.IsNullOrWhiteSpace(newKey) ? new Dictionary<Guid, string>() :
+            new Dictionary<Guid, string> { [preferences.ActiveGoogleProfileId] = newKey }, cancellationToken);
+
+    internal async Task SaveProfilesAsync(AppPreferences preferences, IReadOnlyDictionary<Guid, string> keys, CancellationToken cancellationToken = default)
     {
         preferences.Validate();
-        newKey = string.IsNullOrWhiteSpace(newKey) ? null : newKey.Trim();
-        if (newKey is not null && (newKey.Length > 1024 || newKey.Any(c => c < '!' || c > '~')))
-            throw new InvalidDataException("รูปแบบ API key ไม่ถูกต้อง");
-        var key = newKey;
-        await Task.Run(async () =>
+        var updates = keys.Select(p => (Id: p.Key, Key: p.Value.Trim())).ToArray();
+        if (updates.Any(p => p.Key.Length is 0 or > 1024 || p.Key.Any(c => c < '!' || c > '~') ||
+            !preferences.GoogleProfiles.Any(profile => profile.Id == p.Id)))
+            throw new InvalidDataException("รูปแบบ API key หรือโปรไฟล์ไม่ถูกต้อง");
+        await _saveGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            var previous = key is null ? null : WindowsCredentials.Get(_target);
-            if (key is not null) WindowsCredentials.Set(_target, key);
-            try
+            await Task.Run(async () =>
             {
-                Directory.CreateDirectory(_directory);
-                await AtomicFile.WriteAsync(SettingsPath, (stream, token) => JsonSerializer.SerializeAsync(stream,
-                    preferences, SettingsJson, token), cancellationToken);
-            }
-            catch
-            {
-                if (key is not null) WindowsCredentials.Set(_target, previous);
-                throw;
-            }
-        }, cancellationToken).ConfigureAwait(false);
+                var previous = new List<(string Target, string? Key)>();
+                try
+                {
+                    foreach (var update in updates)
+                    {
+                        var target = CredentialTarget(update.Id);
+                        var oldKey = WindowsCredentials.Get(target);
+                        WindowsCredentials.Set(target, update.Key);
+                        previous.Add((target, oldKey));
+                    }
+                    Directory.CreateDirectory(_directory);
+                    await AtomicFile.WriteAsync(SettingsPath, (stream, token) => JsonSerializer.SerializeAsync(stream,
+                        preferences, SettingsJson, token), cancellationToken);
+                }
+                catch
+                {
+                    for (var i = previous.Count - 1; i >= 0; i--)
+                        WindowsCredentials.Set(previous[i].Target, previous[i].Key);
+                    throw;
+                }
+            }, cancellationToken).ConfigureAwait(false);
+        }
+        finally { _saveGate.Release(); }
     }
 
 }

@@ -31,7 +31,7 @@ public sealed partial class MainWindow
     private bool CleanBatchSelected => BatchOperationInput.SelectedIndex == 2;
     private bool CleanDraftEditable => !_reviewingCleanBatch || !_cleanBatchFinished && _cleanBatchCancellation is null && (_displayedCleanBatchItem?.State is CleanBatchState.Mask or CleanBatchState.Ready);
     private static long DraftBytes(CleanBatchItem i) => (long)(i.Area?.Image.Length ?? 0) + (i.Mask?.Length ?? 0) + (i.Result?.Patch.Image.Length ?? 0) + (i.Result?.Preview.Length ?? 0);
-    private static string CleanBatchSummary(List<CleanBatchItem> run) => $"Clean · รอตรวจ mask {run.Count(i => i.State == CleanBatchState.Mask)} · ตัวอย่างพร้อม {run.Count(i => i.State == CleanBatchState.Ready)} · ใช้แล้ว {run.Count(i => i.State == CleanBatchState.Applied)} · ยังไม่ทำ/ไม่สำเร็จ {run.Count(i => i.State is CleanBatchState.Waiting or CleanBatchState.Failed)}";
+    private static string CleanBatchSummary(List<CleanBatchItem> run) => $"ลบข้อความบนภาพ · รอตรวจมาสก์ {run.Count(i => i.State == CleanBatchState.Mask)} · ตัวอย่างพร้อม {run.Count(i => i.State == CleanBatchState.Ready)} · ใช้แล้ว {run.Count(i => i.State == CleanBatchState.Applied)} · ยังไม่ทำ/ไม่สำเร็จ {run.Count(i => i.State is CleanBatchState.Waiting or CleanBatchState.Failed)}";
 
     public Task PrepareCleanPagesAsync(IReadOnlySet<Guid> pageIds)
     {
@@ -39,7 +39,7 @@ public sealed partial class MainWindow
         CommitPendingEdits();
         var items = Document.Pages.Where(p => pageIds.Contains(p.Id)).SelectMany(page => page.Regions.Select(region =>
             new CleanBatchItem(new(Document.DocumentId, page, region), $"หน้า {Document.Pages.IndexOf(page) + 1} ตอนเริ่มคิว · {page.Name} · กรอบ {page.Regions.IndexOf(region) + 1}"))).Take(MaximumCleanBatch).ToList();
-        if (items.Count == 0) { Notify(Controls.ToastKind.Information, "ไม่มีกรอบสำหรับ Clean / Nothing to clean"); return Task.CompletedTask; }
+        if (items.Count == 0) { Notify(Controls.ToastKind.Information, "ไม่มีกรอบสำหรับลบข้อความบนภาพ"); return Task.CompletedTask; }
         _cleanBatch = items; _cleanBatchFinished = false;
         return RunCleanBatchAsync(false);
     }
@@ -58,7 +58,7 @@ public sealed partial class MainWindow
                 if (!Document.IsCurrentCleanTarget(item.Target)) { item.State = CleanBatchState.Skipped; item.Result = null; if (item == current) active?.Cancel(); }
         }
         Document.Changed += TargetsChanged;
-        TranslationStatus.Text = generate ? "กำลังตรวจ mask และเตรียมสร้างตัวอย่าง Clean · หยุดได้" : "กำลังเตรียม mask Clean หลายกรอบ · หยุดได้";
+        TranslationStatus.Text = generate ? "กำลังตรวจมาสก์และเตรียมสร้างตัวอย่างภาพหลังลบข้อความ · หยุดได้" : "กำลังเตรียมมาสก์สำหรับหลายกรอบ · หยุดได้";
         ImportProgress.IsVisible = true; RefreshTranslationState();
         try
         {
@@ -66,13 +66,13 @@ public sealed partial class MainWindow
             {
                 var masks = run.Where(i => i.Included && (i.State is CleanBatchState.Mask or CleanBatchState.Ready) && i.Mask?.Any(v => v != 0) == true).ToArray();
                 if (!await Task.Run(() => MasksDisjoint(masks, cancellation.Token), cancellation.Token))
-                { foreach (var i in masks) i.Error = "mask ที่เลือกซ้อนกัน · แก้ mask หรือไม่เลือกกรอบที่ซ้ำก่อนสร้างตัวอย่าง"; return; }
+                { foreach (var i in masks) i.Error = "มาสก์ที่เลือกซ้อนกัน · แก้มาสก์หรือไม่เลือกกรอบที่ซ้ำก่อนสร้างตัวอย่าง"; return; }
             }
             if (generate)
             {
-                if (!File.Exists(LocalClean.ModelPath)) TranslationStatus.Text = "กำลังดาวน์โหลดโมเดล Clean 206 MB · หยุดได้";
+                if (!File.Exists(LocalClean.ModelPath)) TranslationStatus.Text = "กำลังดาวน์โหลดโมเดลลบข้อความ 206 MB · หยุดได้";
                 var progress = new Progress<double>(value =>
-                { if (!_closed && _cleanBatch == run && !cancellation.IsCancellationRequested) TranslationStatus.Text = $"ดาวน์โหลดโมเดล Clean · {value:P0} · หยุดได้"; });
+                { if (!_closed && _cleanBatch == run && !cancellation.IsCancellationRequested) TranslationStatus.Text = $"ดาวน์โหลดโมเดลลบข้อความ · {value:P0} · หยุดได้"; });
                 await LocalClean.EnsureModelAsync(progress, cancellation.Token);
             }
             foreach (var item in run)
@@ -93,7 +93,7 @@ public sealed partial class MainWindow
                     var bytes = run.Sum(DraftBytes) - DraftBytes(item) + area.Image.Length + mask.Length + (result?.Patch.Image.Length ?? 0) + (result?.Preview.Length ?? 0);
                     if (bytes > MaximumCleanDraftBytes) throw new CleanException("คิวใช้พื้นที่ร่างครบ 64 MiB · เริ่มคิวใหม่โดยเลือกหน้าน้อยลงได้ งานเดิมยังอยู่");
                     item.Area = area; item.Mask = mask; item.Result = result; item.State = generate ? CleanBatchState.Ready : CleanBatchState.Mask;
-                    item.Error = mask.Any(v => v != 0) ? "" : "ไม่พบ mask ข้อความ · ระบายเองได้ หรือไม่เลือกกรอบนี้";
+                    item.Error = mask.Any(v => v != 0) ? "" : "ไม่พบมาสก์ข้อความ · ระบายเองได้ หรือไม่เลือกกรอบนี้";
                 }
                 catch (OperationCanceledException)
                 { cancellation.Token.ThrowIfCancellationRequested(); if (item.State != CleanBatchState.Skipped) item.Error = "ใช้เวลานานเกินไป · ลองใหม่ได้"; }
@@ -107,7 +107,7 @@ public sealed partial class MainWindow
         {
             setupFailed = true;
             if (!_closed && ReferenceEquals(_cleanBatch, run))
-                Notify(Controls.ToastKind.Error, "โหลดโมเดล Clean ไม่สำเร็จ / Clean model unavailable", "งานร่างยังอยู่",
+                Notify(Controls.ToastKind.Error, "โหลดโมเดลลบข้อความไม่สำเร็จ", "ร่างงานยังอยู่",
                     "ตรวจการเชื่อมต่อและพื้นที่ว่าง แล้วลองโหลดโมเดลอีกครั้ง");
         }
         finally
@@ -120,7 +120,7 @@ public sealed partial class MainWindow
                 {
                     TranslationStatus.Text = CleanBatchSummary(run) + " · เปิดรายงานเพื่อตรวจต่อ";
                     if (!setupFailed)
-                        NotifyBatchResult("เตรียมคิว Clean เสร็จแล้ว / Clean review ready", $"คิว Clean {run.Count} กรอบ",
+                        NotifyBatchResult("เตรียมคิวลบข้อความเสร็จแล้ว", $"คิวลบข้อความ {run.Count} กรอบ",
                             cancellation.IsCancellationRequested,
                             run.Any(i => i.State is CleanBatchState.Mask or CleanBatchState.Ready or CleanBatchState.Failed));
                     _pendingCleanBatchReview = true;
@@ -179,7 +179,7 @@ public sealed partial class MainWindow
     {
         if (_cleanBatch is not { } run) return;
         var rows = run.Select((i, index) => new CleanBatchRow(index, i.Label + "\n" + (i.State switch
-        { CleanBatchState.Waiting => "ยังไม่เตรียม", CleanBatchState.Mask => "ตรวจ mask / ยังไม่มีตัวอย่าง", CleanBatchState.Ready => "ตัวอย่างพร้อม", CleanBatchState.Failed => "เตรียมไม่สำเร็จ", CleanBatchState.Applied => "ใช้ผลแล้ว", CleanBatchState.Dismissed => "ไม่ได้ใช้ในคิวนี้", _ => "ข้าม · ข้อมูลเปลี่ยน" }), i.Included, !_cleanBatchFinished && i.State is not CleanBatchState.Skipped)).ToArray();
+        { CleanBatchState.Waiting => "ยังไม่เตรียม", CleanBatchState.Mask => "ตรวจมาสก์ / ยังไม่มีตัวอย่าง", CleanBatchState.Ready => "ตัวอย่างพร้อม", CleanBatchState.Failed => "เตรียมไม่สำเร็จ", CleanBatchState.Applied => "ใช้ผลแล้ว", CleanBatchState.Dismissed => "ไม่ได้ใช้ในคิวนี้", _ => "ข้าม · ข้อมูลเปลี่ยน" }), i.Included, !_cleanBatchFinished && i.State is not CleanBatchState.Skipped)).ToArray();
         if (CleanBatchResults.Items.OfType<CleanBatchRow>().SequenceEqual(rows)) return;
         var index = CleanBatchResults.SelectedIndex; _refreshingCleanBatch = true;
         CleanBatchResults.ItemsSource = rows; CleanBatchResults.SelectedIndex = Math.Clamp(index, 0, rows.Length - 1); _refreshingCleanBatch = false;
@@ -191,7 +191,7 @@ public sealed partial class MainWindow
         if (!_reviewingCleanBatch || _refreshingCleanBatch || _cleanBatch is not { } run || _displayedCleanBatchItem is not { State: CleanBatchState.Mask or CleanBatchState.Ready } item || _cleanArea is null) return;
         var mask = CleanMask.CaptureMask(); var result = _cleanResultRevision == CleanMask.Revision ? _cleanResult : null;
         if (run.Sum(DraftBytes) - DraftBytes(item) + _cleanArea.Image.Length + mask.Length + (result?.Patch.Image.Length ?? 0) + (result?.Preview.Length ?? 0) > MaximumCleanDraftBytes)
-        { result = null; ClearCleanResult(); CleanStatus.Text = "พื้นที่ร่างครบ 64 MiB · เก็บ mask ไว้แล้ว เลือกหน้าน้อยลงในคิวใหม่ได้"; }
+        { result = null; ClearCleanResult(); CleanStatus.Text = "พื้นที่ร่างครบ 64 MiB · เก็บมาสก์ไว้แล้ว เลือกหน้าน้อยลงในคิวใหม่ได้"; }
         item.Mask = mask; item.Result = result; item.State = result is null ? CleanBatchState.Mask : CleanBatchState.Ready;
     }
     private void ShowCleanBatchItem()
@@ -207,7 +207,7 @@ public sealed partial class MainWindow
             if (item.Result is { } result) { using var input = new MemoryStream(result.Preview); _cleanPreview = new Bitmap(input); }
         }
         CleanPreviewImage.Source = _cleanPreview ?? CleanMask.Original; CleanPageLabel.Text = item.Label;
-        CleanStatus.Text = item.Error.Length > 0 ? item.Error : _cleanBatchFinished ? "คิวนี้จบแล้ว · ใช้ผลที่เลือกเป็น Undo เดียว · เริ่มคิวใหม่ได้จากปุ่มประมวลผล" : "ตรวจ mask และตัวอย่างเฉพาะกรอบนี้ · เช็กช่องเพื่อรวมผล · ยืนยันใช้ผลที่พร้อมแล้วจบคิวเป็น Undo เดียว";
+        CleanStatus.Text = item.Error.Length > 0 ? item.Error : _cleanBatchFinished ? "คิวนี้จบแล้ว · ใช้ผลที่เลือกและเลิกทำได้ในครั้งเดียว · เริ่มคิวใหม่ได้จากปุ่มประมวลผล" : "ตรวจมาสก์และตัวอย่างเฉพาะกรอบนี้ · เช็กช่องเพื่อรวมผล · ยืนยันใช้ผลที่พร้อมแล้วจบคิวและเลิกทำได้ในครั้งเดียว";
         _refreshingCleanBatch = false; RefreshCleanState();
     }
     private void CleanBatchIncludedClicked(object? sender, RoutedEventArgs e)
@@ -229,17 +229,17 @@ public sealed partial class MainWindow
         try
         {
             if (!await Task.Run(() => MasksDisjoint(selected, cancellation.Token), cancellation.Token))
-            { CleanStatus.Text = "mask ที่เลือกซ้อนกัน · แก้ mask หรือไม่เลือกกรอบที่ซ้ำก่อนยืนยัน"; return; }
+            { CleanStatus.Text = "มาสก์ที่เลือกซ้อนกัน · แก้มาสก์หรือไม่เลือกกรอบที่ซ้ำก่อนยืนยัน"; return; }
             cancellation.Token.ThrowIfCancellationRequested();
             if (_closed || !_reviewingCleanBatch || _cleanBatch != run || selected.Any(i => i.State != CleanBatchState.Ready)) return;
             foreach (var item in selected) item.State = CleanBatchState.Applied;
             if (!Document.TryApplyCleanBatch(patches))
-            { foreach (var item in selected) item.State = Document.IsCurrentCleanTarget(item.Target) ? CleanBatchState.Ready : CleanBatchState.Skipped; CleanStatus.Text = "ยังไม่ใช้ผล · ภาพเปลี่ยนไปหรือชั้น Clean เต็มแล้ว · เอาหน้าที่ชั้นเต็มออกจากชุดได้ งานเดิมยังอยู่"; return; }
+            { foreach (var item in selected) item.State = Document.IsCurrentCleanTarget(item.Target) ? CleanBatchState.Ready : CleanBatchState.Skipped; CleanStatus.Text = "ยังไม่ใช้ผล · ภาพเปลี่ยนไปหรือชั้นแก้ภาพเต็มแล้ว · เอาหน้าที่ชั้นเต็มออกจากชุดได้ งานเดิมยังอยู่"; return; }
             _cleanBatchFinished = true;
             foreach (var item in run.Where(i => i.State != CleanBatchState.Applied)) item.State = CleanBatchState.Dismissed;
             HideClean();
             ClearProcessingToastStatus();
-            Notify(Controls.ToastKind.Success, $"ใช้ผล Clean {selected.Length} กรอบแล้ว / Clean applied", "Ctrl+Z เลิกทำทั้งชุด");
+            Notify(Controls.ToastKind.Success, $"ใช้ผลการลบข้อความ {selected.Length} กรอบแล้ว", "Ctrl+Z เลิกทำทั้งชุด");
         }
         catch (OperationCanceledException) { }
         finally { _cleanBatchCancellation = null; if (!_closed) RefreshTranslationState(); }

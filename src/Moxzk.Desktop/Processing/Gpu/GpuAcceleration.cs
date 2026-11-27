@@ -13,7 +13,7 @@ internal static class GpuAcceleration
     private static Process? _worker;
     private static bool _preferred;
     private static string _stderr = "";
-    public static GpuStatus Status { get; private set; } = new(false, false, false, "ยังไม่ได้ตรวจ GPU / GPU not checked");
+    public static GpuStatus Status { get; private set; } = new(false, false, false, "ยังไม่ได้ตรวจ GPU");
     public static bool Enabled => Volatile.Read(ref _preferred) && Status.Ready && !Status.Checking;
     internal static bool LastUsedGpu { get; private set; }
     internal static string Diagnostic => _stderr;
@@ -30,23 +30,23 @@ internal static class GpuAcceleration
         try
         {
             Stop();
-            Publish(Status with { Ready = false, Checking = true, Message = "กำลังตรวจ GPU / Checking GPU…" });
+            Publish(Status with { Ready = false, Checking = true, Message = "กำลังตรวจ GPU" });
             var hardware = await HardwareProbe(token).ConfigureAwait(false);
             if (hardware is null || !hardware.Supported)
-            { Publish(new(false, GpuAddon.Installed, false, "ใช้ CPU · ต้องมี NVIDIA ที่รองรับและไดรเวอร์รุ่นใหม่ / Compatible NVIDIA GPU and driver required.")); return; }
+            { Publish(new(false, GpuAddon.Installed, false, "ใช้ CPU · ต้องมี NVIDIA ที่รองรับและไดรเวอร์รุ่นใหม่")); return; }
             if (!await AddonVerifier(token).ConfigureAwait(false))
-            { Publish(new(true, false, false, $"{hardware.Name} · เตรียมชุด GPU ก่อนเปิดใช้ / Install GPU support first.", hardware)); return; }
+            { Publish(new(true, false, false, $"{hardware.Name} · เตรียมชุด GPU ก่อนเปิดใช้", hardware)); return; }
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token); deadline.CancelAfter(TimeSpan.FromSeconds(45));
-            Publish(new(true, true, false, "กำลังทดสอบ GPU / Testing GPU…", hardware, Checking: true));
+            Publish(new(true, true, false, "กำลังทดสอบ GPU", hardware, Checking: true));
             var reply = await SendAsync(new("probe", Device: hardware.Index, PciBusId: hardware.PciBusId), deadline.Token).ConfigureAwait(false);
             if (!reply.Success) Stop();
-            Publish(new(true, true, reply.Success, reply.Success ? $"{hardware.Name} · VRAM ว่าง {hardware.FreeBytes / GpuMemoryPlan.MiB:N0} / {hardware.TotalBytes / GpuMemoryPlan.MiB:N0} MiB · ปรับตามงาน / Adaptive" : reply.Reason, hardware));
+            Publish(new(true, true, reply.Success, reply.Success ? $"{hardware.Name} · VRAM ว่าง {hardware.FreeBytes / GpuMemoryPlan.MiB:N0} จาก {hardware.TotalBytes / GpuMemoryPlan.MiB:N0} MiB · ปรับตามงาน" : reply.Reason, hardware));
             if (!_preferred) Stop();
         }
         catch (Exception ex) when (IsFailure(ex))
         {
             Stop(); token.ThrowIfCancellationRequested();
-            Publish(Status with { Ready = false, Checking = false, Message = "GPU ยังใช้ไม่ได้ · ใช้ CPU และตรวจใหม่ได้ / GPU unavailable; CPU is active. Recheck to retry." });
+            Publish(Status with { Ready = false, Checking = false, Message = "GPU ยังใช้ไม่ได้ · ใช้ CPU และตรวจใหม่ได้" });
         }
         finally { Gate.Release(); }
     }
@@ -67,13 +67,13 @@ internal static class GpuAcceleration
                 return null;
             }
             Validate(request, reply); LastUsedGpu = true;
-            Publish(Status with { Message = $"{Status.Adapter?.Name} · กรอบล่าสุดใช้ GPU · ปรับ VRAM ตามงาน / GPU used; adaptive VRAM." });
+            Publish(Status with { Message = $"{Status.Adapter?.Name} · กรอบล่าสุดใช้ GPU · ปรับ VRAM ตามงาน" });
             return reply;
         }
         catch (Exception ex) when (IsFailure(ex))
         {
             Stop(); token.ThrowIfCancellationRequested();
-            Publish(Status with { Ready = false, Message = "GPU หยุดทำงาน · กลับไปใช้ CPU / GPU stopped; switched to CPU." }); return null;
+            Publish(Status with { Ready = false, Message = "GPU หยุดทำงาน · กลับไปใช้ CPU" }); return null;
         }
         finally { Gate.Release(); }
     }

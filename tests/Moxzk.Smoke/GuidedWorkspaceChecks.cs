@@ -35,7 +35,7 @@ internal static class GuidedWorkspaceChecks
         Check(button.IsEffectivelyEnabled, "Disabled guided command: " + name);
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Dispatcher.UIThread.RunJobs();
     }
-    private static void Frame(MainWindow window, string directory, string name)
+    private static void Frame(Window window, string directory, string name)
     {
         Dispatcher.UIThread.RunJobs(); using var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("Missing guided render.");
         frame.Save(Path.Combine(directory, name + ".png"), PngBitmapEncoderOptions.Default);
@@ -45,7 +45,7 @@ internal static class GuidedWorkspaceChecks
         Directory.CreateDirectory(directory);
         var store = new TranslationSettingsStore(Path.Combine(directory, "isolated-settings"));
         var recipe = new WorkflowRecipe { Detect = StepPolicy.Review, Read = StepPolicy.Review, Reader = ReadingEngine.Google };
-        UiPump.Wait(store.SaveApplicationAsync(new AppPreferences { Google = new("gemini-3.8-flash", "th", "low"), Workflow = recipe }, "isolated-guided-ux"));
+        UiPump.Wait(store.SaveApplicationAsync(new AppPreferences { Google = new("gemini-3.8-flash", "th", "low"), Workflow = recipe }, null));
         using var handler = new Handler(); using var http = new HttpClient(handler);
         var window = new MainWindow(store, new GoogleApiClient(http), Path.Combine(directory, "recovery")) { Width = 1440, Height = 900 };
         window.Show();
@@ -71,7 +71,19 @@ internal static class GuidedWorkspaceChecks
             }
             window.Document.SelectPage(window.Document.Pages[0].Id);
             Dispatcher.UIThread.RunJobs();
-            Check(primaryAction.IsVisible && primaryAction.IsEnabled && primaryAction.Content!.ToString()!.Contains("Start"),
+            var initialScope = window.FindControl<ComboBox>("GuidedScope")!;
+            initialScope.SelectedIndex = 1;
+            Check(primaryAction.Content is "ตั้งค่า Google", "Missing key presented a normal Start action.");
+            Click(window, "GuidedPrimary");
+            Check(window.SettingsSurface.IsVisible && handler.Calls == 0 && window.AutomationRun is null,
+                "Opening the Google prerequisite started work or sent a request.");
+            window.FindControl<TextBox>("CloudKeyInput")!.Text = "isolated-guided-ux";
+            Click(window, "SaveCloudSettingsButton");
+            UiPump.Until(() => !window.SettingsSurface.IsVisible);
+            Check(initialScope.SelectedIndex == 1 && handler.Calls == 0 && window.AutomationRun is null,
+                "Saving the prerequisite changed scope or started a run.");
+            initialScope.SelectedIndex = 0;
+            Check(primaryAction is { IsVisible: true, IsEnabled: true, Content: "เริ่มงาน 4 หน้า" },
                 "The primary workflow action did not become Start after pages were added.");
             Check(Math.Abs(canvasZone.Bounds.Width - Edge(primaryAction, primaryAction.Bounds.Width) - 12) < 1 &&
                 Math.Abs(Edge(primaryAction, 0) - Edge(steps, steps.Bounds.Width) - 8) < 1,
@@ -119,6 +131,8 @@ internal static class GuidedWorkspaceChecks
             Check(detected.Count == 4 && readInputs.Count == 0 && handler.Calls == 0, "Detect did not stop the entire chapter before reading/translation.");
             Check(window.AutomationRun!.Next() is null && !window.AutomationRun.Complete && !window.AutomationSurface.IsVisible, "Inline detection lost its review barrier or opened a report window.");
             Check(!window.FindControl<Button>("GuidedCustomize")!.IsEnabled && !window.FindControl<Button>("RunAllButton")!.IsEnabled, "Active recipe could be replaced through an alternate entry.");
+            Check(!window.FindControl<Button>("ImportButton")!.IsEnabled && !window.FindControl<Button>("AddPagesButton")!.IsEnabled &&
+                !window.FindControl<Button>("InsertPagesButton")!.IsEnabled, "Image import was enabled during the main flow.");
             Check(window.Document.Pages.All(p => p.Regions.Length == 1), "Detected boxes were not editable on the real canvas.");
             Frame(window, directory, "02-detection-review");
 
@@ -161,14 +175,63 @@ internal static class GuidedWorkspaceChecks
             Check(point.X >= 0 && point.X + primary.Bounds.Width <= 1100 && primary.Bounds.Height > 0, "Main action was clipped at minimum size.");
             Frame(window, directory, "05-compact");
 
-            // Every stage remains configurable and Apply itself sends no request.
-            var before = handler.Calls; Click(window, "GuidedCustomize");
+            // The ordinary setup is compact. Page scope and individual policies come into view on demand.
+            var before = handler.Calls;
+            var previousRecipe = window.Document.Workflow;
+            var scope = window.FindControl<ComboBox>("GuidedScope")!;
+            Click(window, "GuidedCustomize");
             var setup = window.AutomationSurface;
-            setup.FindControl<ComboBox>("PresetInput")!.SelectedIndex = 1;
-            setup.FindControl<Button>("StartRunButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var pageOptions = setup.FindControl<Expander>("PageOptions")!;
+            var stepOptions = setup.FindControl<Expander>("StepOptions")!;
+            var processingOptions = setup.FindControl<Expander>("ProcessingOptions")!;
+            var reviewSummary = setup.FindControl<TextBlock>("SetupReview")!;
+            var apply = setup.FindControl<Button>("StartRunButton")!;
+            Check(!pageOptions.IsExpanded && stepOptions.IsExpanded && !processingOptions.IsExpanded &&
+                setup.SelectedPages.Length == 4 && setup.ClientSize.Width == 680,
+                "Setup did not present the step controls with the existing page scope.");
+            var detectPolicy = setup.FindControl<ComboBox>("DetectPolicy")!;
+            var readPolicy = setup.FindControl<ComboBox>("ReadPolicy")!;
+            detectPolicy.SelectedIndex = readPolicy.SelectedIndex = (int)StepPolicy.Automatic;
+            Check(reviewSummary.Text == "ทำต่ออัตโนมัติทุกขั้นที่เลือก", "Automatic stages reported a review stop.");
+            Frame(setup, directory, "06-setup-overview");
+            detectPolicy.SelectedIndex = (int)StepPolicy.Review;
+            Check(reviewSummary.Text!.Contains("ตรวจกรอบ") && setup.Recipe.Detect == StepPolicy.Review &&
+                setup.Recipe.Read == StepPolicy.Automatic, "Detect Review did not report the single Canvas stop.");
+            readPolicy.SelectedIndex = (int)StepPolicy.Review;
+            Check(reviewSummary.Text!.Contains("อ่านต้นฉบับ"), "The summary did not reflect a manual stage change.");
+            Frame(setup, directory, "07-setup-steps");
+            foreach (var name in new[] { "DetectPolicy", "ReadPolicy", "TranslatePolicy", "CleanPolicy", "FitPolicy" })
+                setup.FindControl<ComboBox>(name)!.SelectedIndex = (int)StepPolicy.Skip;
+            Check(!apply.IsEnabled, "Setup allowed applying a workflow with every stage skipped.");
+            setup.FindControl<Button>("CloseButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(!setup.IsVisible && window.Document.Workflow == previousRecipe, "Cancel changed the active recipe.");
+
+            scope.SelectedIndex = 2;
+            UiPump.Until(() => setup.IsVisible);
+            Check(pageOptions.IsExpanded && setup.SelectedPages.Length == 0 && !apply.IsEnabled && scope.SelectedIndex == 0,
+                "The page picker did not keep the previous scope until selection.");
+            setup.FindControl<Button>("CloseButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(scope.SelectedIndex == 0 && !setup.IsVisible, "Cancelling the page picker changed the active scope.");
+
+            scope.SelectedIndex = 2;
+            var pages = setup.FindControl<ListBox>("PagesInput")!;
+            pages.SelectedItems = pages.Items.Cast<object>().Take(2).ToList();
+            processingOptions.IsExpanded = true;
+            setup.FindControl<ComboBox>("TraversalInput")!.SelectedIndex = (int)WorkflowTraversal.ByPage;
+            detectPolicy.SelectedIndex = (int)StepPolicy.Review;
+            foreach (var name in new[] { "ReadPolicy", "TranslatePolicy", "CleanPolicy", "FitPolicy" })
+                setup.FindControl<ComboBox>(name)!.SelectedIndex = (int)StepPolicy.Skip;
+            Check(apply.IsEnabled && setup.SelectedPages.Length == 2 &&
+                setup.Recipe.Traversal == WorkflowTraversal.ByPage, "Changing stages discarded the selected pages or traversal choice.");
+            Frame(setup, directory, "08-setup-selected-pages");
+            var footer = apply.TranslatePoint(default, setup)!.Value;
+            Check(footer.Y + apply.Bounds.Height <= setup.ClientSize.Height && apply.Bounds.Height > 0,
+                "Apply was clipped when setup sections expanded.");
+            apply.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             UiPump.Until(() => !setup.IsVisible);
             Check(handler.Calls == before && window.Document.Workflow?.Translate == StepPolicy.Skip, "Applying a recipe started a request or lost independent policies.");
-            Check(window.Document.Workflow?.Reader == ReadingEngine.Google, "Preset silently replaced the configured reading engine.");
+            Check(window.Document.Workflow?.Reader == ReadingEngine.Google, "Changing stages replaced the configured reading engine.");
+            Check(scope.SelectedIndex == 2, "Applying selected pages did not set the workspace scope.");
             // Use the actual pinned local detector on the same four fixture pixels.
             window.AutomationPrepareOverride = null;
             window.Document.LoadProject(window.Document.Pages.Select(p => p with { Regions = [], Texts = [], Patches = [] }).ToImmutableArray());
@@ -179,10 +242,14 @@ internal static class GuidedWorkspaceChecks
             Frame(window, directory, "06-real-detection");
             window.AutomationPrepareOverride = (_, _, _) => Task.FromException<WorkflowPayload?>(new Moxzk.Desktop.Ocr.OcrException("Expected reading failure"));
             UiPump.Wait(window.StartAutomationAsync(window.Document.Pages.Select(p => p.Id).ToHashSet(), WorkflowRecipe.ReadOnly with { Read = StepPolicy.Automatic, Reader = ReadingEngine.Google }, inWorkspace: true));
-            Check(window.FindControl<ComboBox>("GuidedNotePicker")!.IsVisible &&
-                window.FindControl<TextBlock>("GuidedReviewHint")!.Text!.Contains("Expected reading failure", StringComparison.Ordinal) &&
-                primary.IsVisible && primary.IsEnabled && primary.Content!.ToString()!.Contains("Retry", StringComparison.Ordinal),
+            var noteButton = window.FindControl<Button>("GuidedOpenNotes")!;
+            var notes = (ListBox)((Flyout)noteButton.Flyout!).Content!;
+            Check(noteButton.IsVisible && notes.ItemCount == 4 &&
+                primary.IsVisible && primary.IsEnabled && primary.Content is "ทำต่อ 4 หน้า",
                 "Failed guided work hid its error in final review or its explicit retry.");
+            notes.SelectedIndex = 0;
+            Check(window.FindControl<TextBlock>("GuidedReviewHint")!.Text!.Contains("Expected reading failure", StringComparison.Ordinal),
+                "Selecting a failed page did not expose its error.");
             window.AutomationPrepareOverride = (_, page, _) => Task.FromResult<WorkflowPayload?>(new()
             { Readings = page.Regions.Select(r => new WorkflowReadDraft(new(window.Document.DocumentId, page.Id, r.Id, r.X, r.Y, r.Width, r.Height, r.Source), "HELLO", "readable", "en", "")).ToArray() });
             Click(window, "GuidedPrimary"); UiPump.Until(() => window.AutomationRun!.Complete);

@@ -32,6 +32,9 @@ DisableProgramGroupPage=yes
 CloseApplications=no
 SetupLogging=yes
 
+[Languages]
+Name: "th"; MessagesFile: "compiler:Languages\Thai.isl"
+
 [Files]
 Source: "{#AppSource}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 

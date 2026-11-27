@@ -47,7 +47,7 @@ public static class PageExport
     }
 
     public static Task ZipAsync(string path, ImmutableArray<PageDocument> pages, IReadOnlyDictionary<Guid, Bitmap> artwork,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, IReadOnlyDictionary<Guid, int>? pageNumbers = null)
     {
         CheckExtension(path, ".zip");
         return Task.Run(() => AtomicFile.WriteAsync(path, async (stream, token) =>
@@ -62,7 +62,8 @@ public static class PageExport
                 var invalid = Path.GetInvalidFileNameChars();
                 name = string.Concat(name.Where(c => !invalid.Contains(c) && c is not '/' and not '\\')).Trim(' ', '.');
                 if (name.Length > 80) name = name[..(char.IsHighSurrogate(name[79]) ? 79 : 80)];
-                using var entry = archive.CreateEntry($"{i + 1:D4}-{(name.Length == 0 ? "page" : name)}.png", CompressionLevel.NoCompression).Open();
+                var number = pageNumbers?.GetValueOrDefault(page.Id) ?? i + 1;
+                using var entry = archive.CreateEntry($"{number:D4}-{(name.Length == 0 ? "page" : name)}.png", CompressionLevel.NoCompression).Open();
                 token.ThrowIfCancellationRequested();
                 bitmap.Save(entry, PngBitmapEncoderOptions.Default);
             }

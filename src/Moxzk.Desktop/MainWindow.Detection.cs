@@ -35,7 +35,7 @@ public sealed partial class MainWindow
             !BatchPrompt.IsVisible && !OcrPrompt.IsVisible && !CleanPrompt.IsVisible && !Canvas.IsEditingSelection && !_closed)
         {
             _pendingDetectionReview = false;
-            if (_detectionInvalidated) { CancelDetection(); ClearProcessingToastStatus(); NotifyObsolete("ไม่ได้ใช้ผลตรวจจับ / Detection not applied", "หน้าหรือกรอบเปลี่ยนไปแล้ว"); return; }
+            if (_detectionInvalidated) { CancelDetection(); ClearProcessingToastStatus(); NotifyObsolete("ไม่ได้ใช้ผลตรวจจับ", "หน้าหรือกรอบเปลี่ยนไปแล้ว"); return; }
             ShowDetection();
         }
         DetectionApplyButton.IsEnabled = (!_reviewingDetectionBatch || CurrentDetectionBatchItem?.State == DetectionBatchState.Review) && _detectionCancellation is null && !_detectionInvalidated && _detectionChoices?.Any(c => c.Included) == true;
@@ -62,7 +62,7 @@ public sealed partial class MainWindow
         _detectionPreviousFocus = FocusManager?.GetFocusedElement() as Control;
         DetectionImage.SetPage(_detectionTarget.Page);
         DetectionResults.ItemsSource = null;
-        DetectionStatus.Text = "ตรวจจับเฉพาะข้อความบนภาพต้นฉบับในเครื่อง · ไม่อ่าน OCR หรือแปลอัตโนมัติ · ภาพยาวรองรับสัดส่วนไม่เกิน 3.5:1";
+        DetectionStatus.Text = "ตรวจจับเฉพาะข้อความบนภาพต้นฉบับในเครื่อง · ไม่อ่านต้นฉบับ หรือแปลอัตโนมัติ · ภาพยาวรองรับสัดส่วนไม่เกิน 3.5:1";
         ShowDetection();
     }
 
@@ -102,8 +102,8 @@ public sealed partial class MainWindow
             if (!_closed && target.DocumentId == Document.DocumentId)
             {
                 ClearProcessingToastStatus();
-                if (_detectionInvalidated) NotifyObsolete("ไม่ได้ใช้ผลตรวจจับ / Detection not applied", "หน้าหรือกรอบเปลี่ยนไปแล้ว");
-                else Notify(Controls.ToastKind.Stopped, "หยุดตรวจจับแล้ว / Detection stopped");
+                if (_detectionInvalidated) NotifyObsolete("ไม่ได้ใช้ผลตรวจจับ", "หน้าหรือกรอบเปลี่ยนไปแล้ว");
+                else Notify(Controls.ToastKind.Stopped, "หยุดตรวจจับแล้ว");
             }
         }
         catch (Exception ex) when (ex is DetectionException or IOException or UnauthorizedAccessException or HttpRequestException)
@@ -111,7 +111,7 @@ public sealed partial class MainWindow
             if (!_closed && target.DocumentId == Document.DocumentId)
             {
                 ClearProcessingToastStatus();
-                Notify(Controls.ToastKind.Error, "ตรวจจับไม่สำเร็จ / Detection failed", "งานเดิมยังอยู่",
+                Notify(Controls.ToastKind.Error, "ตรวจจับไม่สำเร็จ", "งานเดิมยังอยู่",
                     "ตรวจการเชื่อมต่อและโมเดลตรวจจับ แล้วลองใหม่");
             }
         }
@@ -129,7 +129,7 @@ public sealed partial class MainWindow
         using var cancellation = new CancellationTokenSource(); _detectionCancellation = cancellation; RefreshTranslationState();
         try
         {
-            var files = await PauseToastsForPickerAsync(() => StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "ติดตั้งโมเดลตรวจจับจากไฟล์", AllowMultiple = false, FileTypeFilter = [new FilePickerFileType("Detector ONNX") { Patterns = ["*.onnx"] }] }));
+            var files = await PauseToastsForPickerAsync(() => StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "ติดตั้งโมเดลตรวจจับจากไฟล์", AllowMultiple = false, FileTypeFilter = [new FilePickerFileType("โมเดลตรวจกรอบ ONNX") { Patterns = ["*.onnx"] }] }));
             cancellation.Token.ThrowIfCancellationRequested();
             if (files.Count == 0) return;
             using var file = files[0]; await using var input = await file.OpenReadAsync();
@@ -177,19 +177,19 @@ public sealed partial class MainWindow
     private void DetectionApplyClicked(object? sender, RoutedEventArgs e)
     {
         if (!DetectionApplyButton.IsEnabled || _detectionTarget is not { } target || _detectionChoices is not { } choices) return;
-        var regions = choices.Where(c => c.Included).Select(c => new SourceRegion(Guid.NewGuid(), c.Box.X, c.Box.Y, c.Box.Width, c.Box.Height)).ToImmutableArray();
+        var regions = choices.Where(c => c.Included).Select(c => c.Box.ToSourceRegion()).ToImmutableArray();
         var batchItem = CurrentDetectionBatchItem;
         if (batchItem is not null) batchItem.State = DetectionBatchState.Applied;
         if (!Document.TryAddDetectedRegions(target, regions)) { if (batchItem is not null) batchItem.State = DetectionBatchState.Skipped; _detectionInvalidated = true; RefreshDetectionState(); return; }
         if (batchItem is not null)
         {
             ShowDetectionBatchItem(); RefreshDetectionBatchRows();
-            TranslationStatus.Text = $"เพิ่ม {regions.Length} กรอบใน {target.Page.Name} แล้ว · Undo ครั้งละหน้า · เลือกหน้าถัดไปเพื่อตรวจต่อ";
+            TranslationStatus.Text = $"เพิ่ม {regions.Length} กรอบใน {target.Page.Name} แล้ว · เลิกทำครั้งละหน้า · เลือกหน้าถัดไปเพื่อตรวจต่อ";
             return;
         }
         CancelDetection();
         ClearProcessingToastStatus();
-        Notify(Controls.ToastKind.Success, $"เพิ่มกรอบต้นฉบับ {regions.Length} กรอบแล้ว / Regions added", "Ctrl+Z เพื่อเลิกทำ");
+        Notify(Controls.ToastKind.Success, $"เพิ่มกรอบต้นฉบับ {regions.Length} กรอบแล้ว", "Ctrl+Z เพื่อเลิกทำ");
     }
     private void DetectionCancelClicked(object? sender, RoutedEventArgs e)
     { var batch = _reviewingDetectionBatch; CancelDetection(); TranslationStatus.Text = batch ? "เก็บผลตรวจจับไว้แล้ว · เปิดรายงานกลับมาตรวจต่อได้" : "ยกเลิกผลตรวจจับ · งานเดิมยังอยู่"; }

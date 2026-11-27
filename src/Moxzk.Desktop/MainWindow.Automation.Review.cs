@@ -51,7 +51,7 @@ public sealed partial class MainWindow
         async Task Save()
         {
             try { await SaveAutomationDraftAsync(job, payload); await CheckpointAutomationAsync(); }
-            catch (Exception ex) when (IsSettingsError(ex)) { _automationWindow?.Hint("เก็บร่างไม่สำเร็จ · รับผลหรือบันทึกงานก่อนปิด / Draft save failed"); _automationDraftDirty = true; }
+            catch (Exception ex) when (IsSettingsError(ex)) { _automationWindow?.Hint("เก็บร่างไม่สำเร็จ · รับผลหรือบันทึกงานก่อนปิด"); _automationDraftDirty = true; }
         }
         _automationDraftWrite = Save(); await _automationDraftWrite;
     }
@@ -61,7 +61,7 @@ public sealed partial class MainWindow
         await FlushAutomationDraftAsync();
         var job = run.Jobs[index]; _automationReviewJob = job; _automationReviewPayload = null; _automationReviewVersion++;
         ClearAutomationReview();
-        window.Hint($"{job.Step} · {WorkflowWindowLabel(job.State)}\n{job.Error}");
+        window.Hint($"{Views.WorkflowWindow.Step(job.Step)} · {Views.WorkflowWindow.State(job.State)}\n{Views.WorkflowWindow.DisplayMessage(job.Error)}");
         window.ReviewBody.IsEnabled = job.State == WorkflowJobState.Review && _automationCancellation is null;
         window.SetReviewAvailable(window.ReviewBody.IsEnabled && !run.Ended);
         window.SetCoverageAvailable(job.State == WorkflowJobState.Applied && _automationCancellation is null && !run.Ended);
@@ -70,7 +70,7 @@ public sealed partial class MainWindow
         {
             var payload = LoadAutomationDraft(job); _automationReviewPayload = payload;
             var page = Document.Pages.FirstOrDefault(p => p.Id == job.PageId);
-            if (page is null) { window.Hint("หน้าต้นทางถูกลบแล้ว / Page removed"); return; }
+            if (page is null) { window.Hint("หน้าต้นทางถูกลบแล้ว"); return; }
             switch (job.Step)
             {
                 case WorkflowStep.Detect: BuildAutomationDetectionReview(page, payload); break;
@@ -85,15 +85,14 @@ public sealed partial class MainWindow
             BuildAutomationCoverageReview(page, payload);
         }
         catch (Exception ex) when (IsSettingsError(ex) || ex is ArgumentException)
-        { window.Hint("ร่างเสียหายหรือไม่ครบ · งานในโปรเจกต์ยังอยู่ / Draft unavailable"); }
+        { window.Hint("ร่างเสียหายหรือไม่ครบ · งานในโปรเจกต์ยังอยู่"); }
     }
-    private static string WorkflowWindowLabel(WorkflowJobState state) => Views.WorkflowWindow.State(state);
     private void BuildAutomationDetectionReview(PageDocument page, WorkflowPayload payload)
     {
         var window = _automationWindow!;
         var preview = new DetectionPreview { Height = 330, Focusable = true }; preview.SetPage(page); _automationReviewResources.Add(preview);
         var list = new ListBox { MaxHeight = 130, ItemsSource = payload.Boxes.Select((b, i) => $"{i + 1} · {b.Width:0} × {b.Height:0} px").ToArray(), SelectedIndex = payload.Boxes.Length > 0 ? 0 : -1 };
-        var include = new CheckBox { Content = "รวมกรอบที่เลือก / Include selected region" };
+        var include = new CheckBox { Content = "รวมกรอบที่เลือก" };
         var changing = false;
         void Refresh()
         {
@@ -116,7 +115,7 @@ public sealed partial class MainWindow
         var order = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8 };
         foreach (var direction in new[] { -1, 1 })
         {
-            var button = new Button { Content = direction < 0 ? "↑ อ่านก่อน / Earlier" : "↓ อ่านถัดไป / Later" };
+            var button = new Button { Content = direction < 0 ? "↑ อ่านก่อน" : "↓ อ่านถัดไป" };
             button.Click += (_, _) =>
             {
                 var i = list.SelectedIndex; var j = i + direction; var current = _automationReviewPayload!;
@@ -128,20 +127,20 @@ public sealed partial class MainWindow
             order.Children.Add(button);
         }
         window.ReviewBody.Children.Add(preview); window.ReviewBody.Children.Add(list); window.ReviewBody.Children.Add(include); window.ReviewBody.Children.Add(order);
-        window.ReviewBody.Children.Add(new TextBlock { Text = "รับกรอบแล้วกลับ workspace เพื่อเพิ่ม/ลบ/ปรับขนาด ก่อนกดต่อขั้น / Accept, edit regions on the workspace, then continue.", TextWrapping = TextWrapping.Wrap });
+        window.ReviewBody.Children.Add(new TextBlock { Text = "รับกรอบแล้วกลับหน้าทำงานเพื่อเพิ่ม/ลบ/ปรับขนาด ก่อนกดต่อขั้น", TextWrapping = TextWrapping.Wrap });
         Refresh();
     }
     private void BuildAutomationReadingReview(WorkflowPayload payload)
     {
         var window = _automationWindow!;
         var list = new ComboBox { Name = "WorkflowReadingRegionPicker", HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
-            ItemsSource = payload.Readings.Select((r, i) => $"{i + 1} · {r.Status} · {r.Language}").ToArray() };
+            ItemsSource = payload.Readings.Select((r, i) => $"{i + 1} · {Views.WorkflowWindow.ReadingStatus(r.Status)} · {Views.WorkflowWindow.ReadingLanguage(r.Language)}").ToArray() };
         var source = new TextBlock { TextWrapping = TextWrapping.Wrap };
         var preview = new Image { Height = 170, Stretch = Stretch.Uniform };
         Bitmap? readingBitmap = null;
         var editor = new TextBox { Name = "WorkflowReadText", AcceptsReturn = true, MinHeight = 110, MaxLength = 20000, TextWrapping = TextWrapping.Wrap };
         var actions = new WrapPanel();
-        var accept = new Button { Content = "รับกรอบนี้ / Accept region" }; var skip = new Button { Content = "ข้ามกรอบนี้ / Skip region" };
+        var accept = new Button { Content = "รับกรอบนี้" }; var skip = new Button { Content = "ข้ามกรอบนี้" };
         accept.Margin = skip.Margin = new Avalonia.Thickness(0, 0, 6, 6);
         actions.Children.Add(accept); actions.Children.Add(skip);
         var changing = false;
@@ -151,7 +150,7 @@ public sealed partial class MainWindow
             var item = current.Readings[i]; changing = true; editor.Text = item.Text;
             if (_automationRun?.InWorkspace == true && Document.SelectedPageId == item.Target.PageId &&
                 Document.SelectedPage!.Regions.Any(r => r.Id == item.Target.RegionId)) Document.SelectRegion(item.Target.RegionId);
-            source.Text = "ต้นฉบับที่จับไว้ / Previous source: " + item.Target.Source;
+            source.Text = "ต้นฉบับที่จับไว้ · " + item.Target.Source;
             editor.IsReadOnly = item.Applied || item.Skipped;
             accept.IsEnabled = skip.IsEnabled = !item.Applied && !item.Skipped;
             if (item.PreviewHash.Length > 0)
@@ -176,7 +175,7 @@ public sealed partial class MainWindow
             if (_automationReviewPayload is not { } current || list.SelectedIndex < 0) return;
             var rows = current.Readings.ToArray(); var i = list.SelectedIndex; var row = rows[i];
             _applyingAutomation = true;
-            try { if (!Document.TryApplyOcr(row.Target with { DocumentId = Document.DocumentId }, row.Text)) { window.Hint("ต้นฉบับเปลี่ยน · เก็บงานที่แก้ไว้ / Source changed"); return; } }
+            try { if (!Document.TryApplyOcr(row.Target with { DocumentId = Document.DocumentId }, row.Text)) { window.Hint("ต้นฉบับเปลี่ยน · เก็บงานที่แก้ไว้"); return; } }
             finally { _applyingAutomation = false; }
             rows[i] = row with { Applied = true }; ChangeAutomationDraft(current with { Readings = rows });
             await FlushAutomationDraftAsync(); Select();
@@ -216,7 +215,7 @@ public sealed partial class MainWindow
         var job = run.Jobs[index]; var payload = LoadAutomationDraft(job);
         var version = _automationReviewVersion;
         if (job.Step == WorkflowStep.Clean && !await Task.Run(() => WorkflowMasksDisjoint(payload.Clean.Where(c => c.Included).ToArray())))
-        { window.Hint("mask ซ้อนกัน · แก้หรือไม่เลือกกรอบที่ซ้ำ / Masks overlap"); return; }
+        { window.Hint("มาสก์ซ้อนกัน · แก้หรือไม่เลือกกรอบที่ซ้ำ"); return; }
         if (!ReferenceEquals(job.Draft, payload) || !ReferenceEquals(_automationReviewPayload, payload) || version != _automationReviewVersion) return;
         if (ApplyAutomationDraft(job, payload))
         {

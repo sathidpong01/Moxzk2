@@ -105,7 +105,7 @@ internal static class CleanMaskChecks
         UiPump.Wait(window.OpenCleanAsync());
         var editor = window.FindControl<CleanMaskCanvas>("CleanMask")!; var prompt = window.FindControl<Border>("CleanPrompt")!;
         var suggest = window.FindControl<Button>("CleanSuggestMaskButton")!;
-        Check(suggest.IsEnabled && ToolTip.GetTip(suggest) is not null && ControlAutomationPeer.CreatePeerForElement(suggest)!.GetName().Contains("mask", StringComparison.Ordinal), "Mask helper lacks readiness or an accessible action name.");
+        Check(suggest.IsEnabled && ToolTip.GetTip(suggest) is not null && ControlAutomationPeer.CreatePeerForElement(suggest)!.GetName().Contains("มาสก์", StringComparison.Ordinal), "Mask helper lacks readiness or an accessible action name.");
         Check(!editor.HasMask && !doc.IsDirty, "Opening Clean silently prepared or accepted a mask.");
         editor.Focus(); window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.None, null); window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.None, null);
         var manual = editor.CaptureMask(); var initialRevision = editor.Revision;

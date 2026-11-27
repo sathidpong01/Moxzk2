@@ -28,7 +28,7 @@ public sealed partial class MainWindow
     private CancellationTokenSource? _ocrBatchCancellation;
     private OcrBatchItem? _displayedOcrBatchItem;
     private bool _pendingOcrBatchReview, _reviewingOcrBatch, _refreshingOcrBatch;
-    private static string OcrBatchSummary(List<OcrBatchItem> run) => $"OCR ใช้แล้ว {run.Count(i => i.State == OcrBatchState.Applied)} · รอตรวจ {run.Count(i => i.State == OcrBatchState.Review)} · ไม่สำเร็จ {run.Count(i => i.State == OcrBatchState.Failed)} · ยังไม่ทำ {run.Count(i => i.State == OcrBatchState.Waiting)}";
+    private static string OcrBatchSummary(List<OcrBatchItem> run) => $"ใช้ผลการอ่านแล้ว {run.Count(i => i.State == OcrBatchState.Applied)} · รอตรวจ {run.Count(i => i.State == OcrBatchState.Review)} · ไม่สำเร็จ {run.Count(i => i.State == OcrBatchState.Failed)} · ยังไม่ทำ {run.Count(i => i.State == OcrBatchState.Waiting)}";
 
     public Task ReadPagesAsync(IReadOnlySet<Guid> pageIds, IReadOnlySet<Guid>? excludedRegions = null)
     {
@@ -40,7 +40,7 @@ public sealed partial class MainWindow
             var region = page.Regions.First(r => r.Id == target.RegionId);
             return new OcrBatchItem(target, page, region, $"หน้า {Document.Pages.IndexOf(page) + 1} ตอนเริ่มคิว · {page.Name} · ต้นฉบับ {page.Regions.IndexOf(region) + 1}");
         }).ToList();
-        if (items.Count == 0) { Notify(Controls.ToastKind.Information, "ไม่มีกรอบพร้อมอ่าน / Nothing to read", "ไม่มีกรอบที่ต้นฉบับว่างในหน้าที่เลือก"); return Task.CompletedTask; }
+        if (items.Count == 0) { Notify(Controls.ToastKind.Information, "ไม่มีกรอบพร้อมอ่าน", "ไม่มีกรอบที่ต้นฉบับว่างในหน้าที่เลือก"); return Task.CompletedTask; }
         _ocrBatch = items;
         _ocrBatchSettings = _applicationPreferences;
         return RunOcrBatchAsync();
@@ -71,7 +71,7 @@ public sealed partial class MainWindow
                 if (!Document.IsCurrentOcrTarget(item.Target)) { item.State = OcrBatchState.Skipped; continue; }
                 using var request = CancellationTokenSource.CreateLinkedTokenSource(cancellation.Token);
                 request.CancelAfter(TimeSpan.FromSeconds(_ocrBatchSettings.Workflow.Reader == Processing.ReadingEngine.Google ? _ocrBatchSettings.RequestTimeoutSeconds : 120)); current = request; active = item; item.State = OcrBatchState.Reading;
-                TranslationStatus.Text = $"กำลังอ่าน OCR {run.IndexOf(item) + 1}/{run.Count} · {item.Label} · หยุดได้";
+                TranslationStatus.Text = $"กำลังอ่านต้นฉบับ {run.IndexOf(item) + 1}/{run.Count} · {item.Label} · หยุดได้";
                 try
                 {
                     var suggestion = await ReadRegionAsync(item.Page, item.Region, _ocrBatchSettings, request.Token);
@@ -97,7 +97,7 @@ public sealed partial class MainWindow
                 if (_ocrBatch == run && run[0].Target.DocumentId == Document.DocumentId)
                 {
                     TranslationStatus.Text = OcrBatchSummary(run) + " · เปิดรายงานเพื่อตรวจผล";
-                    NotifyBatchResult("คิว OCR เสร็จแล้ว / Reading queue finished", $"ผลอ่าน {run.Count} กรอบ",
+                    NotifyBatchResult("คิวอ่านต้นฉบับเสร็จแล้ว", $"ผลอ่าน {run.Count} กรอบ",
                         cancellation.IsCancellationRequested, run.Any(i => i.State is OcrBatchState.Review or OcrBatchState.Failed));
                     _pendingOcrBatchReview = true;
                 }
@@ -161,7 +161,7 @@ public sealed partial class MainWindow
         {
             OcrBatchState.Review => "ตรวจแก้ผลก่อนใช้เป็นต้นฉบับ · คำแปลเดิมยังอยู่ · ไม่สั่งแปลอัตโนมัติ",
             OcrBatchState.Applied => "ใช้ผลนี้เป็นต้นฉบับแล้ว · เลิกทำได้ในพื้นที่ทำงาน",
-            OcrBatchState.Skipped => "กรอบหรือต้นฉบับเปลี่ยนไปแล้ว · เก็บงานที่แก้ไว้ · เลือกหน้าแล้วเริ่ม OCR ใหม่ได้",
+            OcrBatchState.Skipped => "กรอบหรือต้นฉบับเปลี่ยนไปแล้ว · เก็บงานที่แก้ไว้ · เลือกหน้าแล้วเริ่มอ่านต้นฉบับใหม่ได้",
             _ => "ยังไม่ได้อ่านกรอบนี้ · กดอ่านงานที่เหลือเพื่อลองอีกครั้ง"
         };
         _refreshingOcrBatch = false; RefreshOcrState();

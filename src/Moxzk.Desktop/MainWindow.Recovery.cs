@@ -66,7 +66,7 @@ public sealed partial class MainWindow
         StatusText.Text = "เก็บสำเนากู้คืนไม่สำเร็จ · Ctrl+S เพื่อบันทึกโปรเจกต์";
         if (_recoveryToastReported) return;
         _recoveryToastReported = true;
-        Notify(Controls.ToastKind.Error, "เก็บสำเนากู้คืนไม่สำเร็จ / Recovery checkpoint failed",
+        Notify(Controls.ToastKind.Error, "เก็บสำเนากู้คืนไม่สำเร็จ",
             "กด Ctrl+S เพื่อบันทึกโปรเจกต์", FileToastDetails(error));
     }
 
@@ -83,7 +83,7 @@ public sealed partial class MainWindow
     {
         try { await session.DiscardAsync(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        { if (!_closed) StatusText.Text = "ลบสำเนากู้คืนเดิมไม่สำเร็จ · เก็บไฟล์ไว้: " + ex.Message; }
+        { if (!_closed) StatusText.Text = "ลบสำเนากู้คืนเดิมไม่สำเร็จ · เก็บไฟล์ไว้ · " + FileToastDetails(ex); }
         finally { await session.DisposeAsync(); }
     }
 
@@ -119,7 +119,7 @@ public sealed partial class MainWindow
             RecoveryStatus.Text = "กู้คืนเป็นโปรเจกต์ใหม่ที่ยังไม่บันทึก · ไม่เขียนทับไฟล์ต้นฉบับ · คิว/ร่างที่ยังไม่รับไม่รวมในสำเนา";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        { if (!_closed) StatusText.Text = "อ่านสำเนากู้คืนไม่สำเร็จ: " + ex.Message; }
+        { if (!_closed) StatusText.Text = "อ่านสำเนากู้คืนไม่สำเร็จ · " + FileToastDetails(ex); }
         finally { _recoveryLoading = false; if (!_closed) { RefreshRecoveryControls(); if (RecoveryPrompt.IsVisible) RecoveryResumeButton.Focus(); } }
     }
 
@@ -160,7 +160,7 @@ public sealed partial class MainWindow
             await session.DiscardAsync();
             deleted = true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { RecoveryStatus.Text = "ลบสำเนาไม่สำเร็จ: " + ex.Message; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { RecoveryStatus.Text = "ลบสำเนาไม่สำเร็จ · " + FileToastDetails(ex); }
         finally { _recoveryLoading = false; RefreshRecoveryControls(); }
         if (deleted) await ShowRecoveryListAsync();
     }

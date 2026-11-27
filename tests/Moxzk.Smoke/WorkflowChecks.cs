@@ -100,7 +100,9 @@ internal static class WorkflowChecks
             Click(window, "DetectionCancelButton");
             Check(window.FindControl<StackPanel>("WorkflowTools")!.IsVisible, "Closing review discarded the workflow.");
             var end = window.FindControl<Button>("WorkflowEndButton")!;
-            Check(end.TranslatePoint(new Point(end.Bounds.Width, 0), window)!.Value.X <= window.ClientSize.Width, "Workflow toolbar clips at minimum width.");
+            UiPump.Reveal(end);
+            Check(end.TranslatePoint(new Point(end.Bounds.Width, 0), window) is { } edge && edge.X <= window.ClientSize.Width,
+                "Workflow toolbar clips at minimum width.");
             Click(window, "ReportButton"); Click(window, "DetectionContinueButton");
             UiPump.Until(() => window.FindControl<Border>("OcrPrompt")!.IsVisible);
             Check(handler.Bodies.Count == 0 && !window.FindControl<Button>("OcrContinueButton")!.IsEnabled,

@@ -1,4 +1,20 @@
-# Initial UI baseline
+# Windows editor UI baseline
+
+## Design and interaction standards
+
+- **Workspace.** Preserve the dark shell, Canvas, page navigator, dockable Inspector, contextual toolbar, and effective shortcuts. Keep artwork central as available space changes. Size fields for their purpose, expected Thai content and input method. Use panel resizing, command priority or overflow when wrapping would crowd the Canvas.
+- **Contextual editing.** Use the existing typography and geometry popovers as examples of compact controls near the selection. Live formatting retains its changes on close and supports Undo. Keep guided review on the original page with the Inspector for details. A dedicated surface can serve focused comparisons such as the Clean before/after editor, native file selection, and decisions requiring focused attention. Preserve focus and editing context when switching surfaces.
+- **Settings.** Use the single Settings window. Group controls by their practical effect, with commonly used choices first and specialist parameters available when needed. Keep the content scrollable and Save/Cancel accessible. Make a setting's scope and when it takes effect clear.
+- **Feedback.** Show active work near its controls, page status in the navigator and region issues on the Canvas. Keep blockers actionable at the relevant entry point. Keep long details in bounded views or history. When a new result supersedes an alert, keep historical details accessible and show the current operation's state without unnecessarily covering the artwork.
+- **Shared styles and accessibility.** Reuse existing controls and states before adding styles. [App resources](../src/Moxzk.Desktop/App.axaml), [EditorTheme](../src/Moxzk.Desktop/Resources/EditorTheme.axaml), and [workspace markup](../src/Moxzk.Desktop/MainWindow.axaml) own current values in DIP. Check Thai readability, focus, accessible names, keyboard and precise pointer interaction, and meaning conveyed beyond color. Evaluate cards, shadow, radius and wrapping by their effect on the task. Apply `impeccable` as a product review of the editor and use Avalonia guidance for native implementation.
+
+Use [App flow](APP_FLOW.md) for review and export behavior and the [verification procedure](../README.md#check) for evidence. The [workspace image](reference/current-ui.png) is a visual checkpoint. Confirm current controls and states against AXAML and a matching Windows build when modifying a surface.
+
+## Historical checkpoints
+
+The entries below record prior design decisions, commands and verification. Some dated entry points and labels describe older flows.
+
+25 November design target. Keep the familiar Python entry points and Canvas interactions, and change the specific steps that interrupt or complicate the work. Apply usable results on the Canvas as they finish and mark only the items that need attention so the user can edit them on the same page. Ordinary processing, review, and export should form one continuous workspace flow. See [App flow](APP_FLOW.md).
 
 24 November automatic reading: **Local Auto** chooses recognition models from each crop's script. The default recipe uses Automatic stages; configured Review remains an explicit user choice. Automatic uncertainty, empty readings and unsupported work produce end-of-run notes rather than intermediate review barriers. The inspector shows the final checklist, reveals its region on the canvas, preserves editable source/lettering, and records Reviewed/Next without cloud calls. Completed notes survive Save/Open. Settings → Local prepares/verifies the optional multilingual pack without source-language menus. See [verification](verification/auto-multilingual-and-final-review.md).
 
@@ -46,9 +62,9 @@ Outline follow-up: the existing outlined-T icon next to text color opens width (
 
 6 November processing update: selected-source translation, cloud model/settings, cancellation, independent source regions, reviewed local English/Latin OCR, reviewed current-page detection and manual mask/preview/accept Clean are connected. Chosen-page operations include translation of existing source with blank output and local OCR of existing regions with blank source, with Stop/report/deliberate retry. Detection queues now share the existing per-page review; automatic retranslation remains disabled; reviewed Clean queues are implemented below. See `verification/selected-translation.md`, `verification/source-regions.md`, `verification/selected-ocr.md`, `verification/manual-clean.md`, `verification/batch-translation.md`, `verification/batch-ocr.md` and `verification/detection.md`; earlier UI checkpoint descriptions below are historical.
 
-The owner's current Moxzk Python UI is the starting reference. Preserve its useful layout and interactions before restyling individual controls.
+The owner's Moxzk Python workflow is the behavioral reference. Preserve its useful layout and interactions before restyling individual controls.
 
-The owner waived old project/settings compatibility on 4 November 2026. This document is a visual and interaction reference, not a requirement to reproduce the Python implementation. `APP_FLOW.md` describes the new application's proposed flow.
+The owner waived old project/settings compatibility on 4 November 2026. `APP_FLOW.md` describes the intended flow and the specific improvements to make in Avalonia.
 
 ![Current Moxzk UI](reference/current-ui.png)
 

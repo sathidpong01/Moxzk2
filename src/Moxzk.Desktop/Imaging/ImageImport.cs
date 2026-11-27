@@ -11,6 +11,8 @@ public sealed record ImportedPage(PageDocument Document, Bitmap Image, Bitmap Th
 
 public static class ImageImport
 {
+    internal static IReadOnlyList<string> Extensions { get; } = [".png", ".jpg", ".jpeg", ".jfif", ".webp", ".bmp", ".gif"];
+
     public static async Task<ImportedPage> ReadAsync(string name, Stream input)
     {
         // Bound compressed input before invoking the native image decoder.

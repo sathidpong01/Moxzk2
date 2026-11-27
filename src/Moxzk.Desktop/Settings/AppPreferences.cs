@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Moxzk.Desktop.Processing;
 using Moxzk.Desktop.Translation;
 
@@ -7,6 +8,8 @@ public sealed record AppPreferences
 {
     public int Version { get; init; } = 1;
     public TranslationPreferences Google { get; init; } = new();
+    public ImmutableArray<GoogleApiProfile> GoogleProfiles { get; init; } = [GoogleApiProfile.Default];
+    public Guid ActiveGoogleProfileId { get; init; }
     public string ReadingModel { get; init; } = "";
     public string ReadingThinking { get; init; } = "low";
     public WorkflowRecipe Workflow { get; init; } = new();
@@ -23,13 +26,20 @@ public sealed record AppPreferences
         if (Version != 1 || Google is null || Workflow is null || ReadingModel is null || ReadingThinking is null ||
             RequestTimeoutSeconds is < 30 or > 600 || ImageRequestMiB is < 1 or > 16 ||
             CropsPerRequest is < 1 or > 8 || RecoverySeconds is < 15 or > 300)
-            throw new InvalidDataException("การตั้งค่าแอปไม่ถูกต้อง / Invalid application settings.");
+            throw new InvalidDataException("การตั้งค่าแอปไม่ถูกต้อง");
         Workflow.Validate();
         ValidateGoogle(Google);
+        if (GoogleProfiles.IsDefaultOrEmpty || GoogleProfiles.Length > GoogleApiProfile.MaxProfiles ||
+            GoogleProfiles.Any(p => p is null || p.Id == GoogleApiProfile.Development.Id || string.IsNullOrWhiteSpace(p.Name) ||
+                p.Name.Length > GoogleApiProfile.MaxNameLength || p.Name.Any(char.IsControl)) ||
+            GoogleProfiles.Select(p => p.Id).Distinct().Count() != GoogleProfiles.Length ||
+            GoogleProfiles.Select(p => p.Name.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != GoogleProfiles.Length ||
+            !GoogleProfiles.Any(p => p.Id == ActiveGoogleProfileId))
+            throw new InvalidDataException("ชื่อโปรไฟล์ API ต้องไม่ว่างหรือซ้ำกัน");
         if (ReadingModel.Length != 0 && !GoogleApiClient.ValidModel(ReadingModel) ||
             !new[] { "default", "minimal", "low", "medium", "high", "xhigh" }.Contains(ReadingThinking) ||
             EffectiveReadingModel.Length != 0 && !GoogleApiClient.ThinkingLevels(EffectiveReadingModel).Contains(ReadingThinking))
-            throw new InvalidDataException("โมเดลอ่านภาพหรือระดับความคิดไม่ถูกต้อง / Invalid reading model or thinking level.");
+            throw new InvalidDataException("โมเดลอ่านภาพหรือระดับความคิดไม่ถูกต้อง");
     }
     internal static void ValidateGoogle(TranslationPreferences value)
     {

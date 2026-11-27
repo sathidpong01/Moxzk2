@@ -111,6 +111,10 @@ public sealed partial class MainWindow : Window
             foreach (var image in _images.Values) image.Dispose();
         };
         _searchReady = true;
+        SearchPane.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == IsVisibleProperty) RefreshSearchHighlight();
+        };
         RefreshDocument();
     }
 
@@ -124,7 +128,7 @@ public sealed partial class MainWindow : Window
     private void RefreshWindowCaption()
     {
         var maximized = WindowState == WindowState.Maximized;
-        var label = maximized ? "คืนขนาดเดิม / Restore" : "ขยายหน้าต่าง / Maximize";
+        var label = maximized ? "คืนขนาดเดิม" : "ขยายหน้าต่าง";
         var icon = maximized ? "IconWindowRestore" : "IconWindowMaximize";
         MaximizeWindowIcon.Data = (Geometry)this.FindResource(icon)!;
         ToolTip.SetTip(MaximizeWindowButton, label);
@@ -138,12 +142,12 @@ public sealed partial class MainWindow : Window
         CommitPendingEdits();
         foreach (var image in images) _images.Add(image.Document.Id, image);
         Document.AddPages(images.Select(image => image.Document), beforePageId);
-        StatusText.Text = "T เพื่อวางข้อความ / Place text";
+        StatusText.Text = "T เพื่อวางข้อความ";
     }
 
     private async void ImportClicked(object? sender, RoutedEventArgs e)
     {
-        if (_importing || _fileOperation) return;
+        if (_importing || _fileOperation || GuidedPagesLocked) return;
         var beforePageId = sender == InsertPagesButton ? Document.SelectedPageId : null;
         SetImportBusy(true);
         try
@@ -151,15 +155,15 @@ public sealed partial class MainWindow : Window
             CommitPendingEdits();
             var files = await PauseToastsForPickerAsync(() => StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
-                Title = beforePageId is null ? "นำเข้าภาพต่อท้าย / Append pages" : "แทรกภาพก่อนหน้าที่เลือก / Insert pages", AllowMultiple = true,
-                FileTypeFilter = [new FilePickerFileType("Page images") { Patterns = ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp"] }]
+                Title = beforePageId is null ? "นำเข้าภาพต่อท้าย" : "แทรกภาพก่อนหน้าที่เลือก", AllowMultiple = true,
+                FileTypeFilter = [new FilePickerFileType("ไฟล์ภาพ") { Patterns = ImageImport.Extensions.Select(ext => "*" + ext).ToArray() }]
             }));
             await ImportFilesAsync(files, beforePageId);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
         {
             StatusText.Text = "";
-            Notify(ToastKind.Error, "นำเข้าภาพไม่สำเร็จ / Import failed", details: FileToastDetails(ex));
+            Notify(ToastKind.Error, "นำเข้าภาพไม่สำเร็จ", details: FileToastDetails(ex));
         }
         finally { SetImportBusy(false); }
     }
@@ -193,10 +197,10 @@ public sealed partial class MainWindow : Window
             {
                 if (added == 0) StatusText.Text = "";
                 Notify(added == 0 ? ToastKind.Error : ToastKind.Warning,
-                    $"นำเข้าได้ {added} จาก {files.Count} ไฟล์ / Import result",
+                    $"นำเข้าได้ {added} จาก {files.Count} ไฟล์",
                     $"เปิดดู {failures.Count} ไฟล์ที่ต้องนำเข้าใหม่", string.Join('\n', failures));
             }
-            else if (added > 0) Notify(ToastKind.Success, $"นำเข้าภาพ {added} หน้าแล้ว / Pages imported");
+            else if (added > 0) Notify(ToastKind.Success, $"นำเข้าภาพ {added} หน้าแล้ว");
         }
         finally { foreach (var image in imported) image.Dispose(); }
     }
@@ -254,21 +258,21 @@ public sealed partial class MainWindow : Window
             DeleteButton.IsEnabled = text is not null || region is not null;
             GeometryButton.IsEnabled = SourceText.IsEnabled = !multiple && (text is not null || region is not null);
             if (multiple) { GeometryButton.Flyout?.Hide(); ApplyAllButton.Flyout?.Hide(); }
-            var deleteLabel = multiple ? $"ลบข้อความที่เลือก {selectedIds.Count} กรอบ · เก็บกรอบต้นฉบับและ Clean · Undo ทั้งชุด / Delete selected lettering · Del"
-                : region is not null ? "ลบกรอบต้นฉบับ เก็บคำแปลไว้ / Delete source region, keep lettering · Del"
-                : Document.SourceOfSelection is not null ? "ลบข้อความ เก็บต้นฉบับไว้ / Delete lettering, keep source · Del" : "ลบข้อความ / Delete text · Del";
+            var deleteLabel = multiple ? $"ลบข้อความที่เลือก {selectedIds.Count} กรอบ · เก็บกรอบต้นฉบับและชั้นแก้ภาพ · เลิกทำได้ทั้งชุด · Delete"
+                : region is not null ? "ลบกรอบต้นฉบับ เก็บคำแปลไว้ · Delete"
+                : Document.SourceOfSelection is not null ? "ลบข้อความ เก็บต้นฉบับไว้ · Delete" : "ลบข้อความ · Delete";
             foreach (var button in new[] { DeleteButton, FloatingDeleteButton })
             { ToolTip.SetTip(button, deleteLabel); Avalonia.Automation.AutomationProperties.SetName(button, deleteLabel); }
-            ToolTip.SetTip(GeometryButton, region is not null ? "ตำแหน่งและขนาดกรอบต้นฉบับ / Source region geometry" : "ตำแหน่งและขนาดข้อความ / Lettering geometry");
+            ToolTip.SetTip(GeometryButton, region is not null ? "ตำแหน่งและขนาดกรอบต้นฉบับ" : "ตำแหน่งและขนาดข้อความ");
             FloatingToolbar.IsVisible = text is not null && region is null && TypographyExpander.IsExpanded;
             SourceText.Text = Document.SelectedSource;
             TranslationText.Text = multiple ? "" : text?.Text ?? "";
-            TranslationText.PlaceholderText = multiple ? "เลือกกรอบเดียวเพื่อแก้ข้อความ / Select one frame" : "ข้อความแปลที่จะแสดงบนหน้า";
+            TranslationText.PlaceholderText = multiple ? "เลือกกรอบเดียวเพื่อแก้ข้อความ" : "ข้อความแปลที่จะแสดงบนหน้า";
             RefreshTypography();
             if (multiple)
             {
-                SelectedObjectName.Text = $"ข้อความ {selectedIds.Count} กรอบ / {selectedIds.Count} text frames";
-                ToolTip.SetTip(SelectedObjectName, "ปรับรูปแบบ ย้าย ย่ออักษร หรือลบข้อความทั้งชุด / Format, move, fit or delete selected lettering");
+                SelectedObjectName.Text = $"ข้อความ {selectedIds.Count} กรอบ";
+                ToolTip.SetTip(SelectedObjectName, "ปรับรูปแบบ ย้าย ย่ออักษร หรือลบข้อความทั้งชุด");
                 SelectionHint.Text = "ปรับรูปแบบร่วมกัน · ช่องว่าง/ขีดหมายถึงหลายค่า\nลากคลุมเพื่อเลือก · Delete บนภาพ/รายการชั้นลบข้อความทั้งชุด";
             }
             else if (text is not null || region is not null)
@@ -286,8 +290,17 @@ public sealed partial class MainWindow : Window
                 BoxWidth.Value = (decimal)width;
                 BoxHeight.Value = (decimal)height;
                 SelectionHint.Text = $"{(region is not null ? "กรอบต้นฉบับ" : "กรอบข้อความ")} {width:0} × {height:0} px · X {x:0} / Y {y:0}" +
+                    ((region ?? Document.SourceOfSelection)?.Kind switch
+                    {
+                        TextRegionKind.Balloon => "\nข้อความในบอลลูน",
+                        TextRegionKind.FreeText => "\nข้อความนอกบอลลูน",
+                        TextRegionKind.SoundEffect => "\nเสียงเอฟเฟกต์",
+                        TextRegionKind.Aside => "\nคำพูดเสริมนอกบอลลูน",
+                        TextRegionKind.BackgroundText => "\nข้อความประกอบฉาก · เก็บไว้บนภาพ",
+                        _ => ""
+                    }) +
                     (region is not null ? "\nกรอบสีทองใช้ระบุพื้นที่ต้นฉบับ · ไม่ปรากฏในภาพส่งออก" : "") +
-                    (region is not null && text is null ? "\nอ่าน OCR แบบเลือกภาษาอัตโนมัติหรือใส่ต้นฉบับ แล้วกดแปลเพื่อสร้างข้อความบนหน้า" : "") +
+                    (region is not null && text is null ? "\nอ่านต้นฉบับแบบเลือกภาษาอัตโนมัติหรือใส่ต้นฉบับ แล้วกดแปลเพื่อสร้างข้อความบนหน้า" : "") +
                     (text is not null && Canvas.SelectedTextOverflows ? "\nข้อความล้นกรอบ · กดย่ออักษรให้พอดี หรือขยายกรอบคำแปลก่อนส่งออก" : "");
             }
             else
@@ -448,7 +461,7 @@ public sealed partial class MainWindow : Window
         ShowProperties();
         TranslationText.Focus();
         TranslationText.SelectAll();
-        StatusText.Text = "พิมพ์ข้อความใน inspector · เปลี่ยนหน้าได้โดยไม่เสียการแก้ไข";
+        StatusText.Text = "พิมพ์ข้อความในแผงด้านขวา · เปลี่ยนหน้าได้โดยไม่เสียการแก้ไข";
     }
     private void FocusSourceEditor()
     {

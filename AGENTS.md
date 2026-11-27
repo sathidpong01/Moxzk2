@@ -1,30 +1,31 @@
 # Moxzk Avalonia
 
-Develop this branch in C# and Avalonia for Windows, with English/Thai UI. The owner selected Avalonia and requested a clean branch using the existing Moxzk interface as the initial reference.
+Develop Moxzk in C# and Avalonia for Windows. Write the UI in Thai, retaining familiar technical terms, names, formats, and shortcuts where clearer. Use Moxzk Python 2.4.0 as the behavioral reference.
 
-Read `docs/APP_FLOW.md` before designing behavior and `docs/UI_BASELINE.md` before changing workspace layout or editor interactions. The existing UI is a starting reference; simplify or reshape its workflow for the new app when that helps the owner.
+## Read before making changes
 
-## Implementation
+- [Product context](.agents/context/PRODUCT.md) explains the users, goals, and existing workspace.
+- Read [App flow](docs/APP_FLOW.md) before designing behavior, [UI baseline](docs/UI_BASELINE.md) before changing layout or interactions, and [domain terms](CONTEXT.md) for data ownership.
+- Use the current source and relevant runtime evidence to check implementation. Use owner-approved rules and contracts to determine intended behavior. Record discrepancies and keep pending decisions and dated verification distinct from the active contract.
 
-- Use the versions pinned in `Directory.Build.props` and `global.json`. The installed community skills contain Avalonia 11 examples; match APIs to this project's Avalonia 12 packages and official documentation. Read `.agents/references/68-avalonia-12-migration-guide.md` when an example uses an older API.
-- Prefer Avalonia controls, templates, styles and .NET APIs. Add a library or custom rendering only for a concrete missing capability.
-- Keep document data independent of controls. Keep pointer handling, focus and visual state in the UI layer. Use the terms in `CONTEXT.md`.
-- Keep processing off the UI thread; return results to their originating page and revision. Preserve cancellation, manual edits and Undo ownership.
-- Design project persistence for the new app's data and workflow. The owner explicitly waived compatibility with old `.mxpr` files and Python settings; legacy readers, converters and migration adapters are outside scope. Keep saves of new work reliable.
-- Implement the smallest complete user flow. Check real interaction and rendering when changing UI; report headless checks separately from hardware acceptance.
+## Product and workflow rules
 
-## Skills
+- Preserve the existing workspace and effective entry points, action order, Canvas interactions, and shortcuts. Identify the concrete gap in the familiar Python path and make the smallest complete change. Walk through first use, returning users, unfinished work, and relevant changes or failures mid-task.
+- Give the normal workspace one clear next action. Use project state and saved preferences to choose and advance routine work. Keep manual commands near the selected page or item, with scope and stage policies available as optional overrides. With prerequisites satisfied, first use should reach the result without advanced settings.
+- Ask the user for judgment, permission, or a decision the app cannot safely make. Start authorizes the disclosed work and scope. Opening or reopening restores locally. Require a user action for a new cloud run and explicit authorization before irreversible changes or replacing accepted work.
+- Apply usable results on the existing Canvas. Keep guided review there, mark issues at their page or region, and continue independent work when safe. Keep progress, pause and recovery easy to find, and allow export when ready under the agreed output rules.
+- Track work by page or item through insertion, removal, reordering and reimport. Keep run completion, pending work, review and output readiness distinct. Preserve accepted results, manual edits and Undo when applying, stopping or retrying work.
 
-Branch-local skills live in `.agents/skills`; their shared documents live in `.agents/references`. Use the focused skill matching the task, particularly design systems, styling, rendering, input, threading and diagnostics. `.agents/SOURCES.md` records provenance and version caveats.
+## Implementation and skills
 
-Use the local `graphify` skill for every codebase task. Before tracing or changing code, query `graphify-out/graph.json` with `graphify query "<focused question>"`, then verify the relevant source. If the graph is missing or code has changed, rebuild from this root with `graphify extract . --code-only --max-workers 2`; refresh it after code changes before completion. Generated output stays local and ignored by Git. Graphify 0.9.58 skips `.axaml`: read AXAML directly for controls, layout, bindings and event wiring, and inspect documentation directly when needed. A failed or incomplete graph query requires source inspection; it never proves a caller is absent.
+- Use the versions pinned in [Directory.Build.props](Directory.Build.props) and [global.json](global.json). Verify community examples against the installed Avalonia 12 packages and official APIs. Use the [migration guide](.agents/references/68-avalonia-12-migration-guide.md) for older examples.
+- Prefer Avalonia controls, templates, styles and .NET APIs. Add libraries or custom rendering for demonstrated gaps. Keep document data independent of controls, input and focus in the UI layer, and processing off the UI thread. Apply results only to their originating page/item and revision, honoring cancellation.
+- Preserve reliable Avalonia project saves and supported `.moxzk` data. Python `.mxpr` and settings migration is outside scope. Keep the legacy implementation in Git history and the separate Python worktree.
+- Use focused [branch-local skills](.agents/SOURCES.md) and their shared references under `.agents/references/`. Use `impeccable` with the product context for UI and UX review. Follow the [desktop design baseline](docs/UI_BASELINE.md) and the relevant Avalonia skills for implementation.
+- Use the local `graphify` skill for codebase tasks. Before tracing or changing code, query `graphify-out/graph.json` with `graphify query "<focused question>"`. Use `graphify extract . --code-only --max-workers 2` when missing or stale, and refresh after code changes. Keep generated output ignored. Verify AXAML, callers and event wiring directly in source even when the graph query is incomplete.
 
-## Validation and release
+## Verification and release
 
-Use `./scripts/build.ps1` for local runnable builds. It validates a new self-contained build before replacing `artifacts/build/latest/Moxzk.Desktop.exe`, then removes older recognized publish/bin/obj outputs. Do not create new ad-hoc publish directories. `-SkipTests` is an explicit fast development build; `-CleanOnly` only cleans after verifying latest, and `-WhatIf` previews without changes. Keep projects, test evidence, prototypes, local keys and installed models/runtimes. `scripts/dev.ps1` uses this same latest-only build path before passing the local key to the child app. Formal installer/CI packaging still uses `packaging/build.ps1`.
-
-Build the solution and run the smoke executable using the commands in `README.md`. For behavior changes, add focused checks at the affected boundary. Check the current screenshot and English/Thai text when changing layout.
-
-Use `tests/fixtures/Image for hard test/` as the primary fixture for manga import, Detect, OCR, translation, Clean, lettering, export, and performance tests. The chapter has 31 original PNGs. Keep the pixels and filenames intact and preserve numeric page order from `1.png` to `31.png`. Use a relevant page or a representative subset for focused checks. For an end-to-end comparison, run the full chapter and record the time, configuration, failures, and output. Use live Google requests with the configured key only when the owner explicitly requests a live run. See the [chapter guide](tests/fixtures/Image%20for%20hard%20test/README.md).
-
-This is a development foundation, not a replacement release. Before changing release identity, packaging or CI, read `docs/VERSIONING.md`. Keep legacy implementations in Git history and the separate Python worktree rather than restoring their dependencies into this branch.
+- Follow the [build](README.md#run) and [verification](README.md#check) procedures. Use `./scripts/build.ps1` and the stable `artifacts/build/latest` output for local runnable builds. Add focused checks at changed behavior boundaries, inspect real interaction and rendering for UI changes, and identify what was checked or blocked.
+- Use the [31-page fixture](tests/fixtures/Image%20for%20hard%20test/README.md) as the primary manga test data. Preserve original pixels, filenames and numeric order. Use live Google with the configured key only when the owner explicitly requests a live run.
+- This branch is a development preview. Read [versioning](docs/VERSIONING.md) before changing release identity, packaging or CI.

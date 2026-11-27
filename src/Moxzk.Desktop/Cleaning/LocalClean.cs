@@ -10,7 +10,12 @@ namespace Moxzk.Desktop.Cleaning;
 
 public sealed class CleanException(string message, Exception? inner = null) : Exception(message, inner);
 public sealed record CleanArea(int X, int Y, int Width, int Height, byte[] Image);
-public sealed record CleanResult(CleanPatch Patch, byte[] Preview);
+internal enum CleanBackend { FlatFill, Gpu, Cpu }
+public sealed record CleanResult(CleanPatch Patch, byte[] Preview)
+{
+    internal CleanBackend Backend { get; init; }
+    internal bool FellBackToCpu { get; init; }
+}
 
 public static class LocalClean
 {
@@ -64,7 +69,7 @@ public static class LocalClean
         var right = Math.Min(page.PixelWidth, (int)Math.Ceiling(region.X + region.Width) + 96);
         var bottom = Math.Min(page.PixelHeight, (int)Math.Ceiling(region.Y + region.Height) + 96);
         if (right <= x || bottom <= y || right - x > 1024 || bottom - y > 1024)
-            throw new CleanException("พื้นที่ใหญ่เกินไป · แบ่งกรอบต้นฉบับให้เล็กลงก่อน Clean (รวมบริบทรอบกรอบไม่เกิน 1024 px)");
+            throw new CleanException("พื้นที่ใหญ่เกินไป · แบ่งกรอบต้นฉบับให้เล็กลงก่อนลบข้อความ (รวมบริบทรอบกรอบไม่เกิน 1024 px)");
         using var stream = new SKMemoryStream(page.Artwork.ToArray());
         using var codec = SKCodec.Create(stream);
         if (codec is null || codec.Info.Width != page.PixelWidth || codec.Info.Height != page.PixelHeight) throw new CleanException("อ่านภาพหรือขนาดภาพต้นฉบับไม่ได้");
@@ -89,10 +94,34 @@ public static class LocalClean
     public static async Task<CleanResult> GenerateAsync(CleanArea area, byte[] mask, CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
-        if (!GpuWorker.IsWorker && GpuAcceleration.Enabled && area.Width is >= 1 and <= 1024 && area.Height is >= 1 and <= 1024 &&
-            mask.Length == area.Width * area.Height && mask.Any(v => v != 0) && await GpuAcceleration.TryAsync(new("clean", area, Mask: mask), token).ConfigureAwait(false) is { Clean: { } result }) return result;
-        return await GenerateLocalAsync(area, mask, token).ConfigureAwait(false);
+        var attemptGpu = !GpuWorker.IsWorker && GpuAcceleration.Enabled &&
+            area.Width is >= 1 and <= 1024 && area.Height is >= 1 and <= 1024 &&
+            mask.Length == area.Width * area.Height && mask.Any(v => v != 0);
+        if (attemptGpu && await GpuAcceleration.TryAsync(new("clean", area, Mask: mask), token).ConfigureAwait(false) is { Clean: { } result })
+            return result with { Backend = CleanBackend.Gpu };
+        var local = await GenerateLocalAsync(area, mask, token).ConfigureAwait(false);
+        return local with { Backend = CleanBackend.Cpu, FellBackToCpu = attemptGpu };
     }
+
+    internal static async Task<CleanResult> GenerateForDetectedTextAsync(CleanArea area, SourceRegion region, byte[] mask, CancellationToken token)
+    {
+        if (region.Balloon is not null &&
+            await Task.Run(() => FlatBalloonFill.TryCreate(area, region, mask, token), token).ConfigureAwait(false) is { } filled)
+            return filled with { Backend = CleanBackend.FlatFill };
+        await EnsureModelAsync(null, token).ConfigureAwait(false);
+        return await GenerateAsync(area, mask, token).ConfigureAwait(false);
+    }
+
+    internal static CleanResult CreateResult(CleanArea area, SKBitmap source, SKBitmap patch)
+    {
+        using var png = patch.Encode(SKEncodedImageFormat.Png, 100);
+        using var composite = new SKBitmap(area.Width, area.Height);
+        using (var canvas = new SKCanvas(composite))
+        { canvas.DrawBitmap(source, 0, 0); canvas.DrawBitmap(patch, 0, 0); }
+        using var preview = composite.Encode(SKEncodedImageFormat.Png, 100);
+        return new(new CleanPatch(Guid.NewGuid(), area.X, area.Y, area.Width, area.Height, png.ToArray()), preview.ToArray());
+    }
+
     private static Task<CleanResult> GenerateLocalAsync(CleanArea area, byte[] mask, CancellationToken token) => Task.Run(() =>
     {
         token.ThrowIfCancellationRequested();
@@ -108,8 +137,8 @@ public static class LocalClean
                 throw new CleanException("ตรวจสอบโมเดลไม่ผ่าน · กดดาวน์โหลดและสร้างตัวอย่างใหม่ งานเดิมยังอยู่");
             }
             token.ThrowIfCancellationRequested();
-            using var source = SKBitmap.Decode(area.Image) ?? throw new CleanException("อ่านพื้นที่ Clean ไม่ได้");
-            if (source.Width != area.Width || source.Height != area.Height) throw new CleanException("ขนาดพื้นที่ Clean ไม่ถูกต้อง");
+            using var source = SKBitmap.Decode(area.Image) ?? throw new CleanException("อ่านพื้นที่ลบข้อความ ไม่ได้");
+            if (source.Width != area.Width || source.Height != area.Height) throw new CleanException("ขนาดพื้นที่ลบข้อความ ไม่ถูกต้อง");
             var width = Math.Max(64, (area.Width + 7) / 8 * 8);
             var height = Math.Max(64, (area.Height + 7) / 8 * 8);
             var image = new DenseTensor<float>(new[] { 1, 3, height, width });
@@ -135,7 +164,7 @@ public static class LocalClean
                 using var output = session.Run(new[] { NamedOnnxValue.CreateFromTensor("image", image), NamedOnnxValue.CreateFromTensor("mask", inputMask) }, session.OutputNames, run);
                 token.ThrowIfCancellationRequested();
                 var tensor = output.First().AsTensor<float>();
-                if (!tensor.Dimensions.SequenceEqual(new[] { 1, 3, height, width })) throw new CleanException("ขนาดผล Clean ไม่ตรงกับพื้นที่");
+                if (!tensor.Dimensions.SequenceEqual(new[] { 1, 3, height, width })) throw new CleanException("ขนาดผลการลบข้อความ ไม่ตรงกับพื้นที่");
                 using var patch = new SKBitmap(area.Width, area.Height);
                 patch.Erase(SKColors.Transparent);
                 for (var y = 0; y < area.Height; y++)
@@ -143,18 +172,14 @@ public static class LocalClean
                     if (mask[y * area.Width + x] != 0)
                         patch.SetPixel(x, y, new SKColor(Channel(tensor[0, 0, y, x]), Channel(tensor[0, 1, y, x]), Channel(tensor[0, 2, y, x])));
                 token.ThrowIfCancellationRequested();
-                using var png = patch.Encode(SKEncodedImageFormat.Png, 100);
-                using var composite = new SKBitmap(area.Width, area.Height);
-                using (var canvas = new SKCanvas(composite)) { canvas.DrawBitmap(source, 0, 0); canvas.DrawBitmap(patch, 0, 0); }
-                using var preview = composite.Encode(SKEncodedImageFormat.Png, 100);
-                return new CleanResult(new CleanPatch(Guid.NewGuid(), area.X, area.Y, area.Width, area.Height, png.ToArray()), preview.ToArray());
+                return CreateResult(area, source, patch);
             }, token);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OnnxRuntimeException or DllNotFoundException or TypeInitializationException)
         {
             token.ThrowIfCancellationRequested();
-            throw new CleanException("สร้างตัวอย่าง Clean ไม่สำเร็จ · ตรวจโมเดลและลองพื้นที่เล็กลง งานเดิมยังอยู่", ex);
+            throw new CleanException("สร้างตัวอย่างภาพหลังลบข้อความ ไม่สำเร็จ · ตรวจโมเดลและลองพื้นที่เล็กลง งานเดิมยังอยู่", ex);
         }
     }, token);
 

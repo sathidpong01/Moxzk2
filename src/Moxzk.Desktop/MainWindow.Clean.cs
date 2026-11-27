@@ -32,14 +32,14 @@ public sealed partial class MainWindow
         CleanProgress.IsVisible = _cleanCancellation is not null || _cleanBatchCancellation is not null;
         CleanCompareButton.IsEnabled = _cleanResult is not null;
         if (CleanPrompt.IsVisible && _cleanTarget is { } old && !Document.IsCurrentCleanTarget(old))
-            CleanStatus.Text = "ภาพหรือกรอบเปลี่ยนไปแล้ว · ยกเลิกแล้วเปิด Clean ใหม่ งานเดิมยังอยู่";
+            CleanStatus.Text = "ภาพหรือกรอบเปลี่ยนไปแล้ว · ยกเลิกแล้วเปิดเครื่องมือลบข้อความ ใหม่ งานเดิมยังอยู่";
         if (!_reviewingCleanBatch && _cleanArea is not null && _cleanTarget is { } pending && !CleanPrompt.IsVisible && !IsProcessing && !_fileOperation && !_importing && !ClosePrompt.IsVisible && !TranslationPrompt.IsVisible)
         {
             if (!Document.IsCurrentCleanTarget(pending)) { HideClean(); return; }
             _cleanPreviousFocus = FocusManager?.GetFocusedElement() as Control;
             CleanMask.SetArea(_cleanArea);
-            CleanPageLabel.Text = $"{pending.Page.Name} · พื้นที่ {_cleanArea.Width} × {_cleanArea.Height} px · ภาพเดิมและชั้น Clean ที่ยืนยันแล้ว";
-            CleanStatus.Text = "ใช้ปุ่มเตรียม mask ข้อความ หรือระบายเอง · คลิกขวาลบส่วนที่เกิน · ตรวจพื้นที่สีแดงก่อนสร้างตัวอย่าง";
+            CleanPageLabel.Text = $"{pending.Page.Name} · พื้นที่ {_cleanArea.Width} × {_cleanArea.Height} px · ภาพเดิมและชั้นแก้ภาพที่ยืนยันแล้ว";
+            CleanStatus.Text = "ใช้ปุ่มเตรียมมาสก์ข้อความ หรือระบายเอง · คลิกขวาลบส่วนที่เกิน · ตรวจพื้นที่สีแดงก่อนสร้างตัวอย่าง";
             CleanPreviewImage.Source = CleanMask.Original;
             CleanPrompt.IsVisible = true; WorkspaceSurface.IsEnabled = false; CleanMask.Focus();
         }
@@ -72,8 +72,8 @@ public sealed partial class MainWindow
             if (!_closed)
             {
                 ClearProcessingToastStatus();
-                Notify(Controls.ToastKind.Error, "เปิด Clean ไม่สำเร็จ / Could not open Clean", "งานเดิมยังอยู่",
-                    "ตรวจภาพและกรอบต้นฉบับ แล้วเปิด Clean อีกครั้ง");
+                Notify(Controls.ToastKind.Error, "เปิดเครื่องมือลบข้อความ ไม่สำเร็จ", "งานเดิมยังอยู่",
+                    "ตรวจภาพและกรอบต้นฉบับ แล้วเปิดเครื่องมือลบข้อความ อีกครั้ง");
             }
         }
         finally { Document.Changed -= CancelRemovedPage; _cleanCancellation = null; if (!_closed) { ImportProgress.IsVisible = _fileOperation || _importing; RefreshTranslationState(); } }
@@ -91,7 +91,7 @@ public sealed partial class MainWindow
         void TargetChanged()
         { if (!Document.IsCurrentCleanTarget(target)) { invalidated = true; cancellation.Cancel(); } }
         Document.Changed += TargetChanged;
-        CleanStatus.Text = "กำลังเตรียม mask ข้อความในเครื่อง · หยุดได้ · ยังไม่สร้างภาพ Clean";
+        CleanStatus.Text = "กำลังเตรียมมาสก์ข้อความในเครื่อง · หยุดได้ · ยังไม่สร้างภาพหลังลบข้อความ";
         RefreshTranslationState();
         try
         {
@@ -99,11 +99,11 @@ public sealed partial class MainWindow
             cancellation.Token.ThrowIfCancellationRequested();
             if (_closed || _cleanTarget != target || invalidated || !Document.IsCurrentCleanTarget(target) || CleanMask.Revision != revision) return;
             var changed = CleanMask.AddMask(suggestion);
-            CleanStatus.Text = changed ? "เติม mask ข้อความแล้ว · เก็บส่วนที่ระบายไว้ · ตรวจสีแดงและลบส่วนเกินก่อนสร้างตัวอย่าง"
-                : "ไม่มีพื้นที่ข้อความใหม่ให้เติม · mask เดิมยังอยู่ · ระบายเพิ่มเองหรือปรับกรอบแล้วลองใหม่ได้";
+            CleanStatus.Text = changed ? "เติมมาสก์ข้อความแล้ว · เก็บส่วนที่ระบายไว้ · ตรวจสีแดงและลบส่วนเกินก่อนสร้างตัวอย่าง"
+                : "ไม่มีพื้นที่ข้อความใหม่ให้เติม · มาสก์เดิมยังอยู่ · ระบายเพิ่มเองหรือปรับกรอบแล้วลองใหม่ได้";
         }
         catch (OperationCanceledException)
-        { if (!_closed && _cleanTarget == target) CleanStatus.Text = "หยุดเตรียม mask แล้ว · mask และงานเดิมยังอยู่ · ลองใหม่ได้"; }
+        { if (!_closed && _cleanTarget == target) CleanStatus.Text = "หยุดเตรียมมาสก์แล้ว · มาสก์และงานเดิมยังอยู่ · ลองใหม่ได้"; }
         catch (CleanException ex)
         { if (!_closed && _cleanTarget == target) CleanStatus.Text = ex.Message; }
         finally
@@ -122,7 +122,7 @@ public sealed partial class MainWindow
             using var file = files[0]; await using var input = await file.OpenReadAsync();
             CleanStatus.Text = "กำลังติดตั้งและตรวจสอบโมเดล · ยกเลิกได้";
             await LocalClean.InstallModelAsync(input, null, cancellation.Token);
-            if (!_closed && _cleanTarget == target) CleanStatus.Text = "โมเดลพร้อมแล้ว · ระบาย mask แล้วสร้างตัวอย่างได้";
+            if (!_closed && _cleanTarget == target) CleanStatus.Text = "โมเดลพร้อมแล้ว · ระบายมาสก์แล้วสร้างตัวอย่างได้";
         }
         catch (OperationCanceledException) { if (!_closed && _cleanTarget == target) CleanStatus.Text = "ยกเลิกติดตั้งโมเดลแล้ว · งานเดิมยังอยู่"; }
         catch (Exception ex) when (ex is CleanException or IOException or UnauthorizedAccessException or NotSupportedException)
@@ -155,7 +155,7 @@ public sealed partial class MainWindow
             CleanStatus.Text = "ตัวอย่างพร้อมแล้ว · ตรวจขอบและลายภาพก่อนใช้ผล · ภาพในโปรเจกต์ยังไม่เปลี่ยน";
         }
         catch (OperationCanceledException)
-        { if (!_closed && _cleanTarget == target) CleanStatus.Text = "หยุดสร้างตัวอย่างแล้ว · mask และงานเดิมยังอยู่ · ลองใหม่ได้"; }
+        { if (!_closed && _cleanTarget == target) CleanStatus.Text = "หยุดสร้างตัวอย่างแล้ว · มาสก์และงานเดิมยังอยู่ · ลองใหม่ได้"; }
         catch (Exception ex) when (ex is CleanException or IOException or UnauthorizedAccessException or HttpRequestException)
         { if (!_closed && _cleanTarget == target) CleanStatus.Text = ex is CleanException ? ex.Message : "ดาวน์โหลดหรือสร้างตัวอย่างไม่สำเร็จ · ตรวจอินเทอร์เน็ต/พื้นที่ว่างแล้วลองใหม่ งานเดิมยังอยู่"; }
         finally { _cleanCancellation = null; SaveCleanBatchDraft(); if (!_closed) RefreshTranslationState(); }
@@ -166,7 +166,7 @@ public sealed partial class MainWindow
         if (_refreshingCleanBatch) return;
         _cleanCancellation?.Cancel(); ClearCleanResult();
         SaveCleanBatchDraft();
-        if (CleanPrompt.IsVisible) CleanStatus.Text = "mask เปลี่ยนแล้ว · สร้างตัวอย่างใหม่ก่อนใช้ผล";
+        if (CleanPrompt.IsVisible) CleanStatus.Text = "มาสก์เปลี่ยนแล้ว · สร้างตัวอย่างใหม่ก่อนใช้ผล";
         RefreshTranslationState();
     }
     private void ClearCleanResult()
@@ -182,17 +182,17 @@ public sealed partial class MainWindow
     private void CleanStopClicked(object? sender, RoutedEventArgs e) { _cleanCancellation?.Cancel(); _cleanBatchCancellation?.Cancel(); }
     private void CleanCancelClicked(object? sender, RoutedEventArgs e)
     {
-        if (_reviewingCleanBatch) { _cleanCancellation?.Cancel(); _cleanBatchCancellation?.Cancel(); HideClean(); TranslationStatus.Text = "เก็บร่าง Clean แล้ว · เปิดรายงานเพื่อตรวจต่อได้"; }
-        else { _cleanCancellation?.Cancel(); HideClean(); ClearProcessingToastStatus(); Notify(Controls.ToastKind.Stopped, "ยกเลิก Clean แล้ว / Clean cancelled"); }
+        if (_reviewingCleanBatch) { _cleanCancellation?.Cancel(); _cleanBatchCancellation?.Cancel(); HideClean(); TranslationStatus.Text = "เก็บร่างลบข้อความ แล้ว · เปิดรายงานเพื่อตรวจต่อได้"; }
+        else { _cleanCancellation?.Cancel(); HideClean(); ClearProcessingToastStatus(); Notify(Controls.ToastKind.Stopped, "ยกเลิกการลบข้อความบนภาพแล้ว"); }
     }
     private void CleanApplyClicked(object? sender, RoutedEventArgs e)
     {
         if (_reviewingCleanBatch) return;
         if (_cleanCancellation is not null || _cleanResult is not { } result || _cleanTarget is not { } target || _cleanResultRevision != CleanMask.Revision) return;
-        if (!Document.TryApplyClean(target, result.Patch)) { CleanStatus.Text = "ใช้ผลไม่ได้ · ภาพเปลี่ยนไปหรือมีชั้น Clean ครบ 128 ชั้นแล้ว · ยกเลิกแล้วตรวจหน้านี้"; return; }
+        if (!Document.TryApplyClean(target, result.Patch)) { CleanStatus.Text = "ใช้ผลไม่ได้ · ภาพเปลี่ยนไปหรือมีชั้นแก้ภาพครบ 128 ชั้นแล้ว · ยกเลิกแล้วตรวจหน้านี้"; return; }
         HideClean();
         ClearProcessingToastStatus();
-        Notify(Controls.ToastKind.Success, "ใช้ผล Clean แล้ว / Clean applied", "Ctrl+Z เพื่อเลิกทำ");
+        Notify(Controls.ToastKind.Success, "ใช้ผลการลบข้อความ แล้ว", "Ctrl+Z เพื่อเลิกทำ");
     }
     private void HideClean()
     {

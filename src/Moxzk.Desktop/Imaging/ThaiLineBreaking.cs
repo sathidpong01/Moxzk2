@@ -11,8 +11,11 @@ internal static class ThaiLineBreaking
 {
     private static readonly ConditionalWeakTable<string, int[]> Opportunities = new();
 
-    public static string ForLayout(TextObject text)
+    public static string ForLayout(TextObject text) => ForLayout(text, out _);
+
+    public static string ForLayout(TextObject text, out int[] insertedBreaks)
     {
+        insertedBreaks = [];
         var breaks = Opportunities.GetValue(text.Text, FindBreaks);
         if (breaks.Length == 0) return text.Text;
         using var measured = PageDrawing.CreateNativeLayout(text with { Alignment = ParagraphAlignment.Left }, text.Text, TextWrapping.NoWrap);
@@ -43,6 +46,7 @@ internal static class ThaiLineBreaking
             }
         }
         if (insertions.Count == 0) return text.Text;
+        insertedBreaks = insertions.ToArray();
         var result = new StringBuilder(text.Text.Length + insertions.Count);
         var copied = 0;
         foreach (var position in insertions)

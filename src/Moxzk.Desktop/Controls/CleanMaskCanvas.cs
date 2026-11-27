@@ -31,7 +31,7 @@ public sealed class CleanMaskCanvas : Control, IDisposable
     public CleanMaskCanvas()
     {
         Focusable = true; ClipToBounds = true;
-        AutomationProperties.SetName(this, "Clean mask: drag to paint, right drag to erase; arrows move brush, Space paints, Delete erases, Shift arrows move ten pixels");
+        AutomationProperties.SetName(this, "มาสก์สำหรับลบข้อความ · ลากเพื่อระบาย · คลิกขวาแล้วลากเพื่อลบ · ลูกศรเลื่อนแปรง · Space เพื่อระบาย · Delete เพื่อลบ · Shift+ลูกศรเลื่อนทีละ 10 พิกเซล");
     }
     public void SetArea(CleanArea area)
     {

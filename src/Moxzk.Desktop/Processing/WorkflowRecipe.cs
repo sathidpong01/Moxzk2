@@ -3,7 +3,8 @@ namespace Moxzk.Desktop.Processing;
 public enum StepPolicy { Skip, Review, Automatic }
 public enum WorkflowStep { Detect, Read, Translate, Clean, Fit }
 public enum ReadingEngine { Local, Google }
-public enum ImageInputMode { None, Crops, CropsAndPage }
+// Retain the saved numeric values. Only value 2 previously authorized sending a full page.
+public enum ImageInputMode { None = 0, Crops = 1, Page = 2 }
 public enum WorkflowTraversal { ByStage, ByPage }
 
 public sealed record WorkflowRecipe
@@ -26,7 +27,7 @@ public sealed record WorkflowRecipe
         if (Enum.GetValues<WorkflowStep>().Any(s => !Enum.IsDefined(Policy(s))) ||
             !Enum.IsDefined(Reader) || !Enum.IsDefined(Images) || !Enum.IsDefined(Traversal) ||
             requireWork && Enum.GetValues<WorkflowStep>().All(s => Policy(s) == StepPolicy.Skip))
-            throw new InvalidDataException("เลือกขั้นตอนและนโยบายการทำงานให้ถูกต้อง / Select workflow steps.");
+            throw new InvalidDataException("เลือกขั้นตอนและนโยบายการทำงานให้ถูกต้อง");
     }
     public static WorkflowRecipe DetectOnly => new() { Detect = StepPolicy.Review, Read = StepPolicy.Skip, Translate = StepPolicy.Skip, Clean = StepPolicy.Skip, Fit = StepPolicy.Skip };
     public static WorkflowRecipe ReadOnly => new() { Detect = StepPolicy.Skip, Read = StepPolicy.Review, Translate = StepPolicy.Skip, Clean = StepPolicy.Skip, Fit = StepPolicy.Skip };

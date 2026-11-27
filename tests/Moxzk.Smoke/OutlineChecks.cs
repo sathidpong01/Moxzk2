@@ -44,7 +44,7 @@ internal static class OutlineChecks
                 Dispatcher.UIThread.RunJobs();
             }
             var button = window.FindControl<Button>("OutlineButton")!;
-            Check(button.IsEffectivelyEnabled && new ButtonAutomationPeer(button).GetName().Contains("Outline"), "Outline is disabled/inaccessible.");
+            Check(button.IsEffectivelyEnabled && new ButtonAutomationPeer(button).GetName().Contains("เส้นขอบตัวอักษร"), "Outline is disabled/inaccessible.");
             Click(button);
             var width = window.FindControl<NumericUpDown>("OutlineWidthInput")!;
             var popup = TopLevel.GetTopLevel(width)!;

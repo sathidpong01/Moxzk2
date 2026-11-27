@@ -11,6 +11,7 @@ using Avalonia.Media.Imaging;
 using Moxzk.Desktop;
 using Moxzk.Desktop.Cleaning;
 using Moxzk.Desktop.Controls;
+using Moxzk.Desktop.Detection;
 using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Imaging;
 using Moxzk.Desktop.Ocr;
@@ -41,6 +42,7 @@ internal static class CleanChecks
             var page = new PageDocument(Guid.NewGuid(), "Clean fixture.png", png.ToArray(), 360, 280, [])
             { Regions = [new(Guid.NewGuid(), 130, 100, 100, 70, "accepted source")] };
             var area = UiPump.Wait(LocalClean.PrepareAsync(page, page.Regions[0]));
+            FlatFill(page, area, directory);
             Reject<CleanException>(() => UiPump.Wait(LocalClean.PrepareAsync(page, page.Regions[0] with { X = double.NaN })));
             Reject<CleanException>(() => UiPump.Wait(LocalClean.PrepareAsync(page with { PixelWidth = 361 }, page.Regions[0])));
             Reject<CleanException>(() => UiPump.Wait(LocalClean.GenerateAsync(area, new byte[area.Width * area.Height])));
@@ -70,6 +72,101 @@ internal static class CleanChecks
                 !Path.GetFileName(directory).StartsWith("moxzk-clean-", StringComparison.Ordinal)) throw new InvalidOperationException("Unsafe Clean cleanup.");
             Directory.Delete(directory, true);
         }
+    }
+
+    private static void FlatFill(PageDocument page, CleanArea area, string directory)
+    {
+        var region = page.Regions[0] with { Balloon = new(100, 75, 140, 110) };
+        var mask = new byte[area.Width * area.Height];
+        for (var y = 110 - area.Y; y < 150 - area.Y; y++)
+            Array.Fill(mask, (byte)255, y * area.Width + 140 - area.X, 70);
+        var filled = FlatBalloonFill.TryCreate(area, region, mask, default);
+        Check(filled is not null, "Flat balloon was routed to LaMa.");
+        var automatic = UiPump.Wait(LocalClean.GenerateForDetectedTextAsync(area, region, mask, default));
+        Check(automatic.Patch.Image.Span.SequenceEqual(filled!.Patch.Image.Span), "Automatic Clean did not apply the flat patch.");
+        using var patch = SKBitmap.Decode(filled!.Patch.Image.ToArray());
+        var sampleX = 170 - area.X; var sampleY = 130 - area.Y;
+        Check(patch.GetPixel(sampleX, sampleY) == SKColors.White && patch.GetPixel(sampleX, 100 - area.Y).Alpha == 0,
+            "Flat fill changed pixels outside its mask or did not match the background.");
+        Check(FlatBalloonFill.TryCreate(area, page.Regions[0], mask, default) is null &&
+            FlatBalloonFill.TryCreate(area, region with { Balloon = new(139, 110, 72, 42) }, mask, default) is null,
+            "Flat fill accepted an unknown balloon or a mask touching the balloon bounds.");
+
+        using var textured = SKBitmap.Decode(area.Image);
+        for (var x = 130 - area.X; x < 220 - area.X; x++)
+            for (var y = 105 - area.Y; y < 110 - area.Y; y++)
+                textured.SetPixel(x, y, SKColors.Gray);
+        using var texturedPng = textured.Encode(SKEncodedImageFormat.Png, 100);
+        Check(FlatBalloonFill.TryCreate(area with { Image = texturedPng.ToArray() }, region, mask, default) is null,
+            "Flat fill accepted texture touching the text mask.");
+        for (var y = 0; y < textured.Height; y++)
+            for (var x = 0; x < textured.Width; x++)
+            {
+                var shade = (byte)(255 - 48 * x / textured.Width);
+                textured.SetPixel(x, y, new SKColor(shade, shade, shade));
+            }
+        using var gradientPng = textured.Encode(SKEncodedImageFormat.Png, 100);
+        Check(FlatBalloonFill.TryCreate(area with { Image = gradientPng.ToArray() }, region, mask, default) is null,
+            "Flat fill accepted a gradient through its text crop.");
+
+        var doc = new EditorDocument();
+        doc.LoadProject([page with { Regions = [region] }]);
+        var path = Path.Combine(directory, "balloon-clean.moxzk");
+        UiPump.Wait(ProjectFile.SaveAsync(path, doc.CaptureSnapshot()));
+        Check(UiPump.Wait(ProjectFile.LoadAsync(path)).Pages[0].Regions[0].Balloon == region.Balloon,
+            "Save/reopen lost detected balloon geometry.");
+        doc.SelectRegion(region.Id);
+        doc.UpdateRegion(region with { X = 5 });
+        Check(doc.SelectedRegion!.Balloon is null, "A frame moved out of its balloon kept stale geometry.");
+        doc.Undo();
+        Check(doc.SelectedRegion!.Balloon == region.Balloon, "Undo did not restore balloon geometry.");
+        Console.WriteLine("PASS: flat-balloon mask containment, texture fallback, persistence and geometry Undo.");
+    }
+
+    public static void FlatFillHardTest(string artifacts)
+    {
+        Directory.CreateDirectory(artifacts);
+        var filled = 0; var fallback = 0; var verifiedFallback = false;
+        foreach (var path in HardTestFixtures.Sample())
+        {
+            using var stream = File.OpenRead(path);
+            using var image = UiPump.Wait(ImageImport.ReadAsync(Path.GetFileName(path), stream));
+            var page = image.Document;
+            var boxes = UiPump.Wait(LocalDetection.DetectAsync(page));
+            var pageFilled = 0;
+            foreach (var box in boxes.Where(b => b.Balloon is not null && b.Width <= 700 && b.Height <= 700))
+            {
+                var region = box.ToSourceRegion();
+                var area = UiPump.Wait(LocalClean.PrepareAsync(page, region));
+                var mask = UiPump.Wait(CleanMaskSuggestion.CreateAsync(area, region, useGpu: false));
+                if (!mask.Any(v => v != 0)) continue;
+                var timer = System.Diagnostics.Stopwatch.StartNew();
+                var fast = FlatBalloonFill.TryCreate(area, region, mask, default);
+                if (fast is null)
+                {
+                    fallback++;
+                    if (!verifiedFallback && File.Exists(LocalClean.ModelPath))
+                    {
+                        var neural = UiPump.Wait(LocalClean.GenerateForDetectedTextAsync(area, region, mask, default));
+                        Check(neural.Patch.Width == area.Width && neural.Patch.Height == area.Height, "LaMa fallback changed the crop resolution.");
+                        File.WriteAllBytes(Path.Combine(artifacts, "lama-fallback.png"), neural.Preview);
+                        verifiedFallback = true;
+                    }
+                    continue;
+                }
+                filled++;
+                if (++pageFilled <= 2)
+                {
+                    var sample = Path.GetFileNameWithoutExtension(path) + "-" + pageFilled;
+                    Console.WriteLine($"{sample}: eligible balloon filled in {timer.Elapsed.TotalMilliseconds:F1} ms without LaMa.");
+                    File.WriteAllBytes(Path.Combine(artifacts, sample + "-before.png"), area.Image);
+                    File.WriteAllBytes(Path.Combine(artifacts, sample + "-fill.png"), fast.Preview);
+                }
+            }
+            Console.WriteLine($"{page.Name}: {pageFilled} flat fills, {boxes.Count(b => b.Balloon is not null)} detected balloon text frames, {boxes.Length} text frames.");
+        }
+        Check(filled > 0 && fallback > 0, "The hard-test sample did not exercise both flat fill and LaMa routing.");
+        Console.WriteLine($"PASS: {filled} fast fills and {fallback} LaMa candidates; native fallback exercised={verifiedFallback}.");
     }
 
     private static void Model(PageDocument page, CleanPatch patch)

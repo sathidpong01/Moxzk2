@@ -309,7 +309,7 @@ internal static class ProjectChecks
             UiPump.Until(() => window.FindControl<Border>("ClosePrompt")!.IsVisible);
             Click("SaveBeforeContinueButton");
             UiPump.Until(() => window.FindControl<Button>("NewProjectButton")!.IsEnabled);
-            Check(window.IsVisible && document.IsDirty && ToastChecks.Host(window).History[0].Title.Contains("failed", StringComparison.OrdinalIgnoreCase),
+            Check(window.IsVisible && document.IsDirty && ToastChecks.Host(window).History[0].Title.Contains("ไม่สำเร็จ", StringComparison.Ordinal),
                 "Failed save-and-close lost work or closed the window.");
         }
         window.Close();

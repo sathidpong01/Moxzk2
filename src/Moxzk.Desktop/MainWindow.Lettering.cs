@@ -13,8 +13,8 @@ public sealed partial class MainWindow
     {
         FitTextButton.IsEnabled = FloatingFitTextButton.IsEnabled = Document.SelectedText is not null &&
             _fitCancellation is null && CanManagePages && !Canvas.IsEditingSelection;
-        var label = Document.HasMultipleTexts ? "ย่ออักษรแต่ละกรอบที่เลือกให้พอดี · Undo ทั้งชุด / Fit selected lettering"
-            : "ย่ออักษรให้พอดีกรอบ · ไม่ต่ำกว่า 12 px อัตโนมัติ / Fit text to frame";
+        var label = Document.HasMultipleTexts ? "ย่ออักษรแต่ละกรอบที่เลือกให้พอดี · เลิกทำได้ทั้งชุด"
+            : "ย่ออักษรให้พอดีกรอบ · ไม่ต่ำกว่า 12 px อัตโนมัติ";
         foreach (var button in new[] { FitTextButton, FloatingFitTextButton })
         { ToolTip.SetTip(button, label); Avalonia.Automation.AutomationProperties.SetName(button, label); }
     }
@@ -25,12 +25,12 @@ public sealed partial class MainWindow
         var ready = CanManagePages && !Canvas.IsEditingSelection && Document.SelectedRegion is null && page is not null;
         BringForwardButton.IsEnabled = BringToFrontButton.IsEnabled = ready && LetteringLayers.CanMove(page!, ids, forward: true);
         SendBackwardButton.IsEnabled = SendToBackButton.IsEnabled = ready && LetteringLayers.CanMove(page!, ids, forward: false);
-        var scope = Document.HasMultipleTexts ? $"ข้อความที่เลือก {ids.Count} กรอบ · คงลำดับภายในชุด · Undo ทั้งชุด / Selected lettering" : "ข้อความ / Lettering";
-        foreach (var (button, action) in new[] { (BringToFrontButton, "ไปหน้าสุด / Bring to front · Alt+Shift+↑"),
-            (BringForwardButton, "ขึ้นหนึ่งชั้น / Bring forward · Alt+↑"), (SendBackwardButton, "ลงหนึ่งชั้น / Send backward · Alt+↓"),
-            (SendToBackButton, "ไปหลังสุด / Send to back · Alt+Shift+↓") })
+        var scope = Document.HasMultipleTexts ? $"ข้อความที่เลือก {ids.Count} กรอบ · คงลำดับภายในชุด · เลิกทำได้ทั้งชุด" : "ข้อความ";
+        foreach (var (button, action) in new[] { (BringToFrontButton, "ไปหน้าสุด · Alt+Shift+↑"),
+            (BringForwardButton, "ขึ้นหนึ่งชั้น · Alt+↑"), (SendBackwardButton, "ลงหนึ่งชั้น · Alt+↓"),
+            (SendToBackButton, "ไปหลังสุด · Alt+Shift+↓") })
         {
-            var label = $"{scope} · {action} · ในรายการชั้น / In Layers";
+            var label = $"{scope} · {action} · ในรายการชั้น";
             ToolTip.SetTip(button, label); Avalonia.Automation.AutomationProperties.SetName(button, label);
         }
     }
@@ -74,7 +74,8 @@ public sealed partial class MainWindow
     }
 
     private bool ApplyPageTranslation(PageTranslationTarget target, PageTranslationReply reply, TranslationReference reference,
-        string language, bool collectMemory, out bool overflows, bool fitNewLettering = true)
+        string language, bool collectMemory, out bool overflows, bool fitNewLettering = true,
+        IReadOnlyDictionary<Guid, LetteringAppearance>? appearances = null, bool preserveSceneText = false)
     {
         overflows = false;
         if (!Document.IsCurrentPageTranslation(target, reference.Owner.Accumulate)) return false;
@@ -85,11 +86,21 @@ public sealed partial class MainWindow
             var frame = target.Frames.FirstOrDefault(f => f.Id == output.Id && f.Translate);
             if (frame is null) return false;
             var existing = page.Texts.FirstOrDefault(t => t.Id == frame.Target.TextId);
-            TextObject lettering; double? size = null;
+            TextObject lettering; double? size = null; LetteringAppearance? appearance = null;
             if (existing is null && page.Regions.FirstOrDefault(r => r.Id == frame.Target.RegionId) is { } region)
             {
+                if (preserveSceneText && region.Kind == TextRegionKind.FreeText && output.Kind == TextRegionKind.BackgroundText)
+                {
+                    prepared.Add(new(frame.Target, output.Text, null, Kind: output.Kind, PreserveArtwork: true));
+                    continue;
+                }
                 lettering = new TextObject(Guid.Empty, region.X, region.Y, region.Width, region.Height,
                     Text: output.Text, FontSize: TextObject.InitialFontSize(page.PixelWidth));
+                if (appearances?.GetValueOrDefault(region.Id) is { } style)
+                {
+                    appearance = style;
+                    lettering = style.Apply(lettering);
+                }
                 if (fitNewLettering)
                 {
                     size = TextFitting.FontSizeToFit(lettering) ?? TextFitting.MinimumAutomaticFontSize;
@@ -99,7 +110,7 @@ public sealed partial class MainWindow
             else if (existing is not null) lettering = existing with { Text = output.Text };
             else return false;
             overflows |= TextFitting.Overflows(lettering);
-            prepared.Add(new(frame.Target, output.Text, size));
+            prepared.Add(new(frame.Target, output.Text, size, appearance, output.Kind));
         }
         return Document.TryApplyPageTranslation(target, prepared, reference, language, reply.Memory, collectMemory);
     }
@@ -129,7 +140,7 @@ public sealed partial class MainWindow
         void CancelFit() => cancellation.Cancel();
         Document.Changed += CancelFit;
         RefreshDocument();
-        StatusText.Text = $"กำลังย่ออักษรให้พอดี {selected.Length} กรอบ · Stop เพื่อยกเลิก";
+        StatusText.Text = $"กำลังย่ออักษรให้พอดี {selected.Length} กรอบ · กดหยุดเพื่อยกเลิก";
         try
         {
             var result = await Task.Run(() =>
@@ -147,15 +158,15 @@ public sealed partial class MainWindow
             cancellation.Token.ThrowIfCancellationRequested();
             if (_closed) return;
             if (snapshot.DocumentId != Document.DocumentId || snapshot.Revision != Document.Revision || !CanManagePages || Canvas.IsEditingSelection)
-            { StatusText.Text = ""; NotifyObsolete("ไม่ได้ใช้ผลย่ออักษร / Fit not applied", "งานหรือการเลือกเปลี่ยนระหว่างย่ออักษร"); return; }
+            { StatusText.Text = ""; NotifyObsolete("ไม่ได้ใช้ผลย่ออักษร", "งานหรือการเลือกเปลี่ยนระหว่างย่ออักษร"); return; }
             Document.Changed -= CancelFit;
             var changed = Document.UpdateSelectedFontSizes(result.Sizes);
             StatusText.Text = "";
             if (result.Failed > 0)
-                Notify(Controls.ToastKind.Warning, $"ยังไม่พอดี {result.Failed} กรอบ / Some lettering still overflows",
+                Notify(Controls.ToastKind.Warning, $"ยังไม่พอดี {result.Failed} กรอบ",
                     $"ย่ออักษรแล้ว {changed} กรอบ", "ขยายกรอบหรือปรับระยะบรรทัด กรอบที่ยังล้นเก็บขนาดอักษรเดิมไว้");
-            else if (changed == 0) Notify(Controls.ToastKind.Information, "ทุกกรอบพอดีแล้ว / Lettering already fits");
-            else Notify(Controls.ToastKind.Success, $"ย่ออักษรให้พอดี {changed} กรอบแล้ว / Lettering fitted", "Ctrl+Z ย้อนทั้งชุด");
+            else if (changed == 0) Notify(Controls.ToastKind.Information, "ทุกกรอบพอดีแล้ว");
+            else Notify(Controls.ToastKind.Success, $"ย่ออักษรให้พอดี {changed} กรอบแล้ว", "Ctrl+Z ย้อนทั้งชุด");
         }
         catch (OperationCanceledException)
         {
@@ -163,8 +174,8 @@ public sealed partial class MainWindow
             {
                 StatusText.Text = "";
                 if (snapshot.Revision == Document.Revision)
-                    Notify(Controls.ToastKind.Stopped, "หยุดย่ออักษรแล้ว / Fit stopped");
-                else NotifyObsolete("ไม่ได้ใช้ผลย่ออักษร / Fit not applied", "งานหรือการเลือกเปลี่ยนระหว่างย่ออักษร");
+                    Notify(Controls.ToastKind.Stopped, "หยุดย่ออักษรแล้ว");
+                else NotifyObsolete("ไม่ได้ใช้ผลย่ออักษร", "งานหรือการเลือกเปลี่ยนระหว่างย่ออักษร");
             }
         }
         catch (Exception)
@@ -172,7 +183,7 @@ public sealed partial class MainWindow
             if (!_closed)
             {
                 StatusText.Text = "";
-                Notify(Controls.ToastKind.Error, "ย่ออักษรไม่สำเร็จ / Fit failed", "งานเดิมยังอยู่",
+                Notify(Controls.ToastKind.Error, "ย่ออักษรไม่สำเร็จ", "งานเดิมยังอยู่",
                     "ตรวจแบบอักษรและขนาดกรอบ แล้วลองอีกครั้ง");
             }
         }

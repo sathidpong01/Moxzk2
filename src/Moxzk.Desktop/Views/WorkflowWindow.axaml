@@ -1,79 +1,99 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="using:Moxzk.Desktop.Controls"
-        x:Class="Moxzk.Desktop.Views.WorkflowWindow" Title="การทำงานอัตโนมัติ / Workflow"
+        x:Class="Moxzk.Desktop.Views.WorkflowWindow" Title="การทำงานอัตโนมัติ"
         Width="1040" Height="740" MinWidth="850" MinHeight="560" WindowStartupLocation="CenterOwner"
         Background="{DynamicResource WorkspaceBrush}">
   <Grid>
-  <Grid Margin="22" RowDefinitions="Auto,*,Auto">
+  <Grid Margin="24,20" RowDefinitions="Auto,*,Auto">
     <StackPanel Spacing="5" Margin="0,0,0,14">
-      <TextBlock Text="การทำงานอัตโนมัติ / Workflow" FontSize="24" FontWeight="SemiBold" />
+      <TextBlock Name="WorkflowHeading" Text="ปรับขั้นตอน" FontSize="24" FontWeight="SemiBold" />
       <TextBlock Name="RunStatus" Classes="meta" TextWrapping="Wrap" />
     </StackPanel>
     <Grid Grid.Row="1">
-      <Grid Name="SetupPanel" ColumnDefinitions="240,20,*">
-        <Grid RowDefinitions="Auto,Auto,*">
-          <TextBlock Text="หน้าที่จะทำ / Pages" FontWeight="SemiBold" />
-          <Button Grid.Row="1" Name="AllPagesButton" Content="เลือกทั้งเรื่อง / All pages" Margin="0,8,0,8" />
-          <ListBox Grid.Row="2" Name="PagesInput" SelectionMode="Multiple" AutomationProperties.Name="เลือกหน้า / Select pages" />
-        </Grid>
-        <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
-          <StackPanel Spacing="12">
-            <TextBlock Text="ชุดขั้นตอน / Preset" />
-            <ComboBox Name="PresetInput" HorizontalAlignment="Stretch" AutomationProperties.Name="ชุดขั้นตอน / Workflow preset" />
-            <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="9">
-              <TextBlock Text="ค้นหากรอบ / Detect" VerticalAlignment="Center" /><ComboBox Grid.Column="1" Name="DetectPolicy" HorizontalAlignment="Stretch" AutomationProperties.Name="Detect policy" />
-              <TextBlock Grid.Row="1" Text="อ่านต้นฉบับ / Read" VerticalAlignment="Center" /><ComboBox Grid.Row="1" Grid.Column="1" Name="ReadPolicy" HorizontalAlignment="Stretch" AutomationProperties.Name="Read policy" />
-              <TextBlock Grid.Row="2" Text="แปลภาษา / Translate" VerticalAlignment="Center" /><ComboBox Grid.Row="2" Grid.Column="1" Name="TranslatePolicy" HorizontalAlignment="Stretch" AutomationProperties.Name="Translate policy" />
-              <TextBlock Grid.Row="3" Text="ลบข้อความ / Clean" VerticalAlignment="Center" /><ComboBox Grid.Row="3" Grid.Column="1" Name="CleanPolicy" HorizontalAlignment="Stretch" AutomationProperties.Name="Clean policy" />
-              <TextBlock Grid.Row="4" Text="จัดข้อความ / Fit" VerticalAlignment="Center" /><ComboBox Grid.Row="4" Grid.Column="1" Name="FitPolicy" HorizontalAlignment="Stretch" AutomationProperties.Name="Fit policy" />
-            </Grid>
-            <StackPanel Name="CloudRunOptions" Spacing="10">
-            <TextBlock Text="วิธีอ่านต้นฉบับ / Reading engine" />
-            <ComboBox Name="ReaderInput" HorizontalAlignment="Stretch" AutomationProperties.Name="วิธีอ่านต้นฉบับ / Workflow reader" />
-            <CheckBox Name="ReadOverviewInput" Content="แนบภาพรวมเมื่อ Google Read / Read with page overview" />
-            <TextBlock Text="ภาพประกอบการแปล / Translation images" />
-            <ComboBox Name="ImagesInput" HorizontalAlignment="Stretch" AutomationProperties.Name="ภาพประกอบการแปล / Workflow images" />
+      <ScrollViewer Name="SetupPanel" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="10">
+          <Border Classes="panel" Padding="14,12" Margin="0,2,0,4">
+            <StackPanel Spacing="5">
+              <TextBlock Name="SetupPlan" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <TextBlock Name="SetupReview" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBlock Name="SetupGoogle" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBlock Name="SetupNotice" TextWrapping="Wrap" Foreground="{DynamicResource WarningBrush}" />
             </StackPanel>
-            <Expander Header="ตัวเลือกเพิ่มเติม / Advanced">
-              <StackPanel Name="AdvancedWorkflowOptions" Spacing="10">
-                <ComboBox Name="TraversalInput" HorizontalAlignment="Stretch" AutomationProperties.Name="ลำดับ workflow / Traversal" />
-                <CheckBox Name="CompareSourceInput" Content="อ่านเทียบต้นฉบับที่มีอยู่ · ตรวจรับก่อนแก้ / Compare source" />
-                <CheckBox Name="ReplaceInput" Content="แปลใหม่และทับคำแปลเดิมรวมที่แก้เอง / Replace translations" />
-            <CheckBox Name="RememberInput" Content="จำชุดขั้นตอนกับโปรเจกต์ / Remember recipe" />
-            <Button Name="SingleOperationButton" Content="คำสั่งเดี่ยวเดิม / Single operation" HorizontalAlignment="Left" />
-              </StackPanel>
-            </Expander>
-          </StackPanel>
-        </ScrollViewer>
-      </Grid>
+          </Border>
+          <Expander Name="PageOptions" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+            <StackPanel Spacing="8">
+              <Button Name="AllPagesButton" Content="เลือกทุกหน้า" HorizontalAlignment="Left" />
+              <ListBox Name="PagesInput" SelectionMode="Multiple" MaxHeight="192" AutomationProperties.Name="เลือกหน้าที่จะทำ">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <TextBlock Text="{ReflectionBinding Label}" ToolTip.Tip="{ReflectionBinding Label}" TextTrimming="CharacterEllipsis" />
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </StackPanel>
+          </Expander>
+          <Expander Name="StepOptions" Header="ปรับทีละขั้น" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+            <Grid ColumnDefinitions="140,*" ColumnSpacing="12" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
+              <TextBlock Text="ตรวจกรอบ" VerticalAlignment="Center" />
+              <ComboBox Grid.Column="1" Name="DetectPolicy" HorizontalAlignment="Stretch" AutomationProperties.Name="วิธีตรวจกรอบ" />
+              <TextBlock Grid.Row="1" Text="อ่านต้นฉบับ" VerticalAlignment="Center" />
+              <ComboBox Grid.Row="1" Grid.Column="1" Name="ReadPolicy" HorizontalAlignment="Stretch" AutomationProperties.Name="วิธีอ่านต้นฉบับในแต่ละขั้น" />
+              <TextBlock Grid.Row="2" Text="แปลภาษา" VerticalAlignment="Center" />
+              <ComboBox Grid.Row="2" Grid.Column="1" Name="TranslatePolicy" HorizontalAlignment="Stretch" AutomationProperties.Name="วิธีแปลภาษา" />
+              <TextBlock Grid.Row="3" Text="ลบข้อความต้นฉบับ" VerticalAlignment="Center" />
+              <ComboBox Grid.Row="3" Grid.Column="1" Name="CleanPolicy" HorizontalAlignment="Stretch" AutomationProperties.Name="วิธีลบข้อความต้นฉบับ" />
+              <TextBlock Grid.Row="4" Text="จัดข้อความให้พอดี" VerticalAlignment="Center" />
+              <ComboBox Grid.Row="4" Grid.Column="1" Name="FitPolicy" HorizontalAlignment="Stretch" AutomationProperties.Name="วิธีจัดข้อความให้พอดี" />
+            </Grid>
+          </Expander>
+          <Expander Name="ProcessingOptions" Header="ตัวเลือกการประมวลผล" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+            <StackPanel Spacing="8">
+              <Grid ColumnDefinitions="140,*" ColumnSpacing="12" RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
+                <TextBlock Text="อ่านต้นฉบับด้วย" VerticalAlignment="Center" />
+                <ComboBox Grid.Column="1" Name="ReaderInput" HorizontalAlignment="Stretch" AutomationProperties.Name="อ่านต้นฉบับด้วย" />
+                <TextBlock Grid.Row="1" Text="ภาพที่แนบตอนแปล" VerticalAlignment="Center" />
+                <ComboBox Grid.Row="1" Grid.Column="1" Name="ImagesInput" HorizontalAlignment="Stretch" AutomationProperties.Name="ภาพที่แนบตอนแปล" />
+                <TextBlock Grid.Row="2" Text="ลำดับการทำงาน" VerticalAlignment="Center" />
+                <ComboBox Grid.Row="2" Grid.Column="1" Name="TraversalInput" HorizontalAlignment="Stretch" AutomationProperties.Name="ลำดับการทำงาน" />
+              </Grid>
+              <CheckBox Name="ReadOverviewInput" Content="แนบภาพเต็มหน้าตอนอ่านด้วย Google" />
+              <CheckBox Name="CompareSourceInput" Content="อ่านเทียบต้นฉบับเดิม แล้วให้ตรวจบนภาพ" />
+              <CheckBox Name="ReplaceInput" Content="แปลใหม่และทับคำแปลเดิม รวมคำแปลที่แก้เอง" />
+              <TextBlock Name="ReplacementImpact" TextWrapping="Wrap" Foreground="{DynamicResource WarningBrush}" />
+              <CheckBox Name="RememberInput" Content="จำชุดขั้นตอนกับโปรเจกต์" />
+              <Button Name="SingleOperationButton" Content="เปิดคำสั่งทีละงาน" HorizontalAlignment="Left" />
+            </StackPanel>
+          </Expander>
+        </StackPanel>
+      </ScrollViewer>
       <Grid Name="ReportPanel" IsVisible="False" ColumnDefinitions="300,18,*">
         <Grid RowDefinitions="Auto,*">
-          <CheckBox Name="NeedsAttentionInput" Content="เฉพาะงานที่ค้าง / Pending only" Margin="0,0,0,8" />
-          <ListBox Grid.Row="1" Name="JobsInput" AutomationProperties.Name="หน้ากับสถานะขั้นตอน / Workflow jobs" />
+          <CheckBox Name="NeedsAttentionInput" Content="เฉพาะงานที่ค้าง" Margin="0,0,0,8" />
+          <ListBox Grid.Row="1" Name="JobsInput" AutomationProperties.Name="หน้ากับสถานะขั้นตอน" />
         </Grid>
         <Grid Grid.Column="2" RowDefinitions="Auto,*,Auto">
           <TextBlock Name="ReviewHint" TextWrapping="Wrap" Margin="0,0,0,10" />
           <ScrollViewer Grid.Row="1" Name="ReviewScroll" VerticalScrollBarVisibility="Auto"><StackPanel Name="ReviewContent" Spacing="10" /></ScrollViewer>
           <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" Margin="0,12,0,0">
-            <Button Name="AcceptDraftButton" Content="รับผลหน้านี้ / Accept page" Classes="primary" />
-            <Button Name="SkipDraftButton" Content="ไม่ใช้ผล / Skip" />
-            <Button Name="CoverageButton" Content="ตรวจตกหล่น / Check gaps" ToolTip.Tip="ส่งภาพหน้านี้ไป Google เพื่อเสนอกรอบที่อาจตกหล่น / Send this page to Google" />
+            <Button Name="AcceptDraftButton" Content="รับผลหน้านี้" Classes="primary" />
+            <Button Name="SkipDraftButton" Content="ไม่ใช้ผล" />
+            <Button Name="CoverageButton" Content="ตรวจตกหล่น" ToolTip.Tip="ส่งภาพหน้านี้ไป Google เพื่อเสนอกรอบที่อาจตกหล่น" />
           </StackPanel>
         </Grid>
       </Grid>
     </Grid>
-    <Grid Grid.Row="2" RowDefinitions="Auto,Auto" Margin="0,16,0,0">
-      <TextBlock Name="Summary" TextWrapping="Wrap" Classes="meta" MinHeight="36" />
+    <Grid Grid.Row="2" RowDefinitions="Auto,Auto" Margin="0,14,0,0">
+      <TextBlock Name="Summary" TextWrapping="Wrap" Classes="meta" Margin="0,0,0,10" />
       <Button Grid.Row="1" Name="WorkflowToastHistory" Classes="icon" HorizontalAlignment="Left" VerticalAlignment="Bottom"
-              ToolTip.Tip="ประวัติการแจ้งเตือน / Notification history" AutomationProperties.Name="ประวัติการแจ้งเตือน / Notification history">
+              ToolTip.Tip="ประวัติการแจ้งเตือน" AutomationProperties.Name="ประวัติการแจ้งเตือน">
         <ui:EditorIcon Data="{StaticResource IconReport}" />
       </Button>
-      <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,10,0,0">
-        <Button Name="CloseButton" Content="กลับไปแก้งาน / Back" />
-        <Button Name="EndRunButton" Content="จบงาน / End" IsVisible="False" />
-        <Button Name="RetryRunButton" Content="ลองงานที่เหลือ / Retry" IsVisible="False" />
-        <Button Name="StopRunButton" Content="หยุด / Stop" IsVisible="False" />
-        <Button Name="ContinueRunButton" Content="ต่อขั้น / Continue" Classes="primary" IsVisible="False" />
-        <Button Name="StartRunButton" Content="เริ่ม / Start" Classes="primary" />
+      <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+        <Button Name="CloseButton" Content="กลับไปแก้งาน" />
+        <Button Name="EndRunButton" Content="จบงาน" IsVisible="False" />
+        <Button Name="RetryRunButton" Content="ลองงานที่เหลือ" IsVisible="False" />
+        <Button Name="StopRunButton" Content="หยุด" IsVisible="False" />
+        <Button Name="ContinueRunButton" Content="ต่อขั้น" Classes="primary" IsVisible="False" />
+        <Button Name="StartRunButton" Content="เริ่ม" Classes="primary" />
       </StackPanel>
     </Grid>
   </Grid>

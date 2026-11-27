@@ -22,12 +22,12 @@ public sealed partial class SettingsWindow : Window
     public event Action? CancelRequested;
     public event Action<bool>? InstallRequested;
     public event Action? OpenStorageRequested;
-    public event Action<bool>? TestRequested;
+    public event Action? TestImageRequested;
     public SettingsWindow() : this(new Panel(), new Panel()) { }
     public SettingsWindow(Control googleContent, Control footer)
     {
         InitializeComponent();
-        GooglePage.Content = googleContent; Footer.Content = footer;
+        GoogleSection.Content = googleContent; Footer.Content = footer;
         Categories.SelectionChanged += (_, _) =>
         {
             GoogleSection.IsVisible = Categories.SelectedIndex == 0;
@@ -35,35 +35,23 @@ public sealed partial class SettingsWindow : Window
             ImagesPage.IsVisible = Categories.SelectedIndex == 2;
             LocalPage.IsVisible = Categories.SelectedIndex == 3;
         };
-        DefaultPreset.ItemsSource = new[] { "ตรวจและอ่าน / Review stages", "Detect อย่างเดียว / Detect only", "อ่านอย่างเดียว / Read only", "แปลและ Fit / Translate", "อัตโนมัติครบ / Full automatic", "กำหนดเอง / Custom" };
         foreach (var combo in new[] { DefaultDetect, DefaultRead, DefaultTranslate, DefaultClean, DefaultFit })
-        {
-            combo.ItemsSource = new[] { "ไม่ทำ / Skip", "ทำแล้วหยุดตรวจ / Review", "ต่ออัตโนมัติ / Automatic" };
-            combo.SelectionChanged += (_, _) => { if (!_loading) DefaultPreset.SelectedIndex = 5; };
-        }
-        DefaultPreset.SelectionChanged += (_, _) =>
-        {
-            if (_loading || DefaultPreset.SelectedIndex == 5) return;
-            var recipe = DefaultPreset.SelectedIndex switch { 1 => WorkflowRecipe.DetectOnly, 2 => WorkflowRecipe.ReadOnly,
-                3 => WorkflowRecipe.TranslateOnly, 4 => WorkflowRecipe.FullAutomatic, _ => new WorkflowRecipe() };
-            _loading = true; SetPolicies(recipe); _loading = false;
-        };
-        Traversal.ItemsSource = new[] { "ทั้งเรื่องทีละขั้น / By stage", "ทำจบทีละหน้า / By page" };
-        ReadingEngineInput.ItemsSource = new[] { "ในเครื่อง · ตรวจภาษาอัตโนมัติ / Local Auto", "Google · อ่านจากภาพ / Image reading" };
-        TranslationImagesInput.ItemsSource = new[] { "ไม่แนบภาพ / Text only", "Crop ของกรอบ / Crops", "Crop และภาพรวม / Crops + page" };
+            combo.ItemsSource = new[] { "ไม่ทำ", "ทำแล้วหยุดตรวจ", "ต่ออัตโนมัติ" };
+        Traversal.ItemsSource = new[] { "ทั้งเรื่องทีละขั้น", "ทำจบทีละหน้า" };
+        ReadingEngineInput.ItemsSource = new[] { "ในเครื่อง · ตรวจภาษาอัตโนมัติ", "Google · อ่านภาพ" };
+        TranslationImagesInput.ItemsSource = new[] { "ไม่แนบภาพ", "แนบภาพเต็มหน้า" };
         ReadingModelInput.SelectionChanged += (_, _) => { if (!_loading) UpdateReadingLevels(_original.Google.Model); };
         InstallDetector.Click += (_, _) => InstallRequested?.Invoke(false);
         InstallClean.Click += (_, _) => InstallRequested?.Invoke(true);
         InstallAutoOcr.Click += (_, _) => InstallAutoOcrRequested?.Invoke();
-        AutoOcrDownloadText.Text = $"ชุดเสริมทั้งหมด {AutoOcrModels.DownloadBytes / 1048576.0:N0} MiB · ดาวน์โหลดครั้งเดียว ไม่รวมในตัวติดตั้ง / Optional one-time download.";
+        AutoOcrDownloadText.Text = $"ชุดเสริมทั้งหมด {AutoOcrModels.DownloadBytes / 1048576.0:N0} MiB · ดาวน์โหลดครั้งเดียว ไม่รวมในตัวติดตั้ง";
         InstallGpu.Click += (_, _) => InstallGpuRequested?.Invoke();
         GpuEnabledInput.IsCheckedChanged += (_, _) => { if (!_loading) _gpuChoice = GpuEnabledInput.IsChecked == true; };
         RecheckGpu.Click += (_, _) => RecheckGpuRequested?.Invoke();
         GpuDriver.Click += (_, _) => GpuDriverRequested?.Invoke();
-        GpuDownloadText.Text = $"ชุดเสริมดาวน์โหลดแยกประมาณ {GpuAddon.DownloadBytes / 1048576:N0} MiB · ไม่ต้องลง CUDA Toolkit / Optional download; no CUDA Toolkit required.";
+        GpuDownloadText.Text = $"ชุดเสริมดาวน์โหลดแยกประมาณ {GpuAddon.DownloadBytes / 1048576:N0} MiB · ไม่ต้องลง CUDA Toolkit";
         OpenStorage.Click += (_, _) => OpenStorageRequested?.Invoke();
-        TestTextButton.Click += (_, _) => TestRequested?.Invoke(false);
-        TestImageButton.Click += (_, _) => TestRequested?.Invoke(true);
+        TestImageButton.Click += (_, _) => TestImageRequested?.Invoke();
         Closing += (_, e) => { if (!_destroy && e.CloseReason != WindowCloseReason.OwnerWindowClosing) { e.Cancel = true; CancelRequested?.Invoke(); } };
     }
     public void Destroy() { _destroy = true; Close(); }
@@ -72,9 +60,8 @@ public sealed partial class SettingsWindow : Window
         _original = settings; _loading = true;
         var recipe = settings.Workflow;
         SetPolicies(recipe);
-        DefaultPreset.SelectedIndex = recipe == WorkflowRecipe.DetectOnly ? 1 : recipe == WorkflowRecipe.ReadOnly ? 2 : recipe == WorkflowRecipe.TranslateOnly ? 3 : recipe == WorkflowRecipe.FullAutomatic ? 4 : recipe == new WorkflowRecipe() ? 0 : 5;
         Traversal.SelectedIndex = (int)recipe.Traversal; ReadingEngineInput.SelectedIndex = (int)recipe.Reader;
-        TranslationImagesInput.SelectedIndex = (int)recipe.Images;
+        TranslationImagesInput.SelectedIndex = recipe.Images == ImageInputMode.Page ? 1 : 0;
         ReadOverviewInput.IsChecked = recipe.ReadOverview;
         RequestTimeout.Value = settings.RequestTimeoutSeconds; CropsInput.Value = settings.CropsPerRequest;
         PayloadInput.Value = settings.ImageRequestMiB; RecoverySecondsInput.Value = settings.RecoverySeconds;
@@ -90,26 +77,29 @@ public sealed partial class SettingsWindow : Window
     {
         var selected = ReadingModelInput.SelectedItem as string;
         var reading = selected is not null && ReadingModelInput.SelectedIndex > 0 ? selected : _original.ReadingModel;
-        ReadingModelInput.ItemsSource = new[] { "ใช้โมเดลแปล / Same as translation" }.Concat(models).Concat(new[] { reading }.Where(s => s.Length > 0)).Distinct().ToArray();
+        ReadingModelInput.ItemsSource = new[] { "ใช้โมเดลแปล" }.Concat(models).Concat(new[] { reading }.Where(s => s.Length > 0)).Distinct().ToArray();
         ReadingModelInput.SelectedIndex = reading.Length == 0 ? 0 : ReadingModelInput.Items.Cast<string>().ToList().IndexOf(reading);
         UpdateReadingLevels(translationModel);
     }
     public void UpdateReadingLevels(string translationModel)
     {
         var model = ReadingModelInput.SelectedIndex > 0 ? ReadingModelInput.SelectedItem as string : translationModel;
-        var previous = ReadingThinkingInput.SelectedItem as string ?? _original.ReadingThinking;
+        var previous = (ReadingThinkingInput.SelectedItem as ThinkingChoice)?.Level ?? _original.ReadingThinking;
         var levels = GoogleApiClient.ThinkingLevels(model);
-        ReadingThinkingInput.ItemsSource = levels;
-        ReadingThinkingInput.SelectedItem = levels.Contains(previous) ? previous : levels.Contains("low") ? "low" : "default";
+        var selected = levels.Contains(previous) ? previous : levels.Contains("low") ? "low" : "default";
+        var choices = levels.Select(level => new ThinkingChoice(level)).ToArray();
+        ReadingThinkingInput.ItemsSource = choices;
+        ReadingThinkingInput.SelectedItem = choices.FirstOrDefault(choice => choice.Level == selected);
     }
     public AppPreferences ReadDraft(TranslationPreferences google)
     {
         var recipe = new WorkflowRecipe { Detect = (StepPolicy)DefaultDetect.SelectedIndex, Read = (StepPolicy)DefaultRead.SelectedIndex,
             Translate = (StepPolicy)DefaultTranslate.SelectedIndex, Clean = (StepPolicy)DefaultClean.SelectedIndex, Fit = (StepPolicy)DefaultFit.SelectedIndex };
         return _original with { Google = google,
-            Workflow = recipe with { Traversal = (WorkflowTraversal)Traversal.SelectedIndex, Reader = (ReadingEngine)ReadingEngineInput.SelectedIndex, ReadOverview = ReadOverviewInput.IsChecked == true, Images = (ImageInputMode)TranslationImagesInput.SelectedIndex },
+            Workflow = recipe with { Traversal = (WorkflowTraversal)Traversal.SelectedIndex, Reader = (ReadingEngine)ReadingEngineInput.SelectedIndex, ReadOverview = ReadOverviewInput.IsChecked == true,
+                Images = TranslationImagesInput.SelectedIndex == 1 ? ImageInputMode.Page : ImageInputMode.None },
             ReadingModel = ReadingModelInput.SelectedIndex > 0 ? ReadingModelInput.SelectedItem as string ?? "" : "",
-            ReadingThinking = ReadingThinkingInput.SelectedItem as string ?? "default",
+            ReadingThinking = (ReadingThinkingInput.SelectedItem as ThinkingChoice)?.Level ?? "default",
             RequestTimeoutSeconds = (int)(RequestTimeout.Value ?? 300), CropsPerRequest = (int)(CropsInput.Value ?? 4), ImageRequestMiB = (int)(PayloadInput.Value ?? 8),
             RecoveryEnabled = RecoveryEnabledInput.IsChecked == true, RecoverySeconds = (int)(RecoverySecondsInput.Value ?? 30),
             GpuEnabled = _gpuChoice && (GpuAcceleration.Status.Ready || GpuAcceleration.Status.Checking && _original.GpuEnabled) };
@@ -123,7 +113,7 @@ public sealed partial class SettingsWindow : Window
     {
         _busy = busy; _processing = processing;
         Categories.IsEnabled = !busy;
-        TestTextButton.IsEnabled = TestImageButton.IsEnabled = !busy && !processing;
+        TestImageButton.IsEnabled = !busy && !processing;
         InstallDetector.IsEnabled = InstallClean.IsEnabled = InstallAutoOcr.IsEnabled = !busy && !processing;
         RefreshGpu();
     }
@@ -135,7 +125,7 @@ public sealed partial class SettingsWindow : Window
         GpuEnabledInput.IsChecked = _gpuChoice && status.Ready;
         _loading = loading;
         GpuEnabledInput.IsEnabled = status.Ready && !_busy && !_processing && !_gpuChecking;
-        InstallGpu.Content = status.Installed ? "ชุด GPU ติดตั้งแล้ว / Installed" : "ดาวน์โหลดชุด GPU / Install GPU support";
+        InstallGpu.Content = status.Installed ? "ชุด GPU ติดตั้งแล้ว" : "ดาวน์โหลดชุด GPU";
         InstallGpu.IsEnabled = status.Supported && !status.Installed && !_busy && !_processing && !_gpuChecking;
         RecheckGpu.IsEnabled = !_busy && !_processing && !_gpuChecking;
         GpuDriver.IsEnabled = !_busy;
@@ -143,8 +133,8 @@ public sealed partial class SettingsWindow : Window
     public void SetGpuChecking(bool value) { _gpuChecking = value; RefreshGpu(); }
     public void RefreshModels()
     {
-        ModelStatus.Text = $"Detect: {(File.Exists(LocalDetection.ModelPath) ? "พร้อม / Ready" : "ยังไม่มี / Not installed")}\nLaMa: {(File.Exists(LocalClean.ModelPath) ? "พร้อม / Ready" : "ยังไม่มี / Not installed")}";
-        AutoOcrStatus.Text = AutoOcrModels.Installed ? "พร้อม · เลือกภาษาให้เอง / Ready · automatic script selection" : $"เตรียมแล้ว {AutoOcrModels.InstalledFiles}/{AutoOcrModels.Assets.Length} ไฟล์ · ดาวน์โหลดส่วนที่ขาดเมื่อเริ่มอ่าน / Downloads missing models when reading starts.";
-        InstallAutoOcr.Content = AutoOcrModels.Installed ? "ตรวจไฟล์ตัวอ่าน / Verify auto OCR" : "เตรียมตัวอ่านทุกชุด / Install auto OCR";
+        ModelStatus.Text = $"โมเดลตรวจกรอบ: {(File.Exists(LocalDetection.ModelPath) ? "พร้อม" : "ยังไม่ได้ติดตั้ง")}\nLaMa: {(File.Exists(LocalClean.ModelPath) ? "พร้อม" : "ยังไม่ได้ติดตั้ง")}";
+        AutoOcrStatus.Text = AutoOcrModels.Installed ? "พร้อม · เลือกภาษาให้เอง" : $"เตรียมแล้ว {AutoOcrModels.InstalledFiles}/{AutoOcrModels.Assets.Length} ไฟล์ · ดาวน์โหลดส่วนที่ขาดเมื่อเริ่มอ่าน";
+        InstallAutoOcr.Content = AutoOcrModels.Installed ? "ตรวจไฟล์ตัวอ่าน" : "เตรียมตัวอ่านทุกชุด";
     }
 }

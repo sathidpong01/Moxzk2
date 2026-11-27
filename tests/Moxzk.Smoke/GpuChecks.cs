@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -8,6 +9,7 @@ using Avalonia.Interactivity;
 using Moxzk.Desktop;
 using Moxzk.Desktop.Translation;
 using Moxzk.Desktop.Cleaning;
+using Moxzk.Desktop.Detection;
 using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Processing.Gpu;
 using Moxzk.Desktop.Settings;
@@ -168,6 +170,62 @@ internal static class GpuChecks
             clock.Restart(); UiPump.Wait(CleanMaskSuggestion.CreateAsync(small, region)); Record("small-after-large", GpuAcceleration.LastUsedGpu, clock.Elapsed.TotalMilliseconds);
             File.WriteAllText(Path.Combine(artifacts, "adaptive-result.json"), JsonSerializer.Serialize(phases));
             Console.WriteLine("PASS: real adaptive worker, serial model switches and original-size large crop with CPU fallback available.");
+        }
+        finally { GpuAcceleration.SetPreference(false); }
+    }
+    public static void CleanChapter(string artifacts)
+    {
+        Directory.CreateDirectory(artifacts);
+        Check(File.Exists(LocalClean.ModelPath), "Install LaMa before timing.");
+        var samples = new List<(PageDocument Page, SourceRegion Region)>();
+        foreach (var path in HardTestFixtures.Sample())
+        {
+            var bytes = File.ReadAllBytes(path);
+            using var bitmap = SKBitmap.Decode(bytes);
+            var page = new PageDocument(Guid.NewGuid(), Path.GetFileName(path), bytes, bitmap.Width, bitmap.Height, []);
+            var count = 0;
+            foreach (var box in UiPump.Wait(LocalDetection.DetectAsync(page)).Where(b => b.Width <= 220 && b.Height <= 220))
+            {
+                var region = new SourceRegion(Guid.NewGuid(), box.X, box.Y, box.Width, box.Height);
+                var area = UiPump.Wait(LocalClean.PrepareAsync(page, region));
+                if (!UiPump.Wait(CleanMaskSuggestion.CreateAsync(area, region, useGpu: false)).Any(v => v != 0)) continue;
+                samples.Add((page, region));
+                if (++count == 2) break;
+            }
+            Check(count > 0, "No suitable mask for " + page.Name);
+        }
+        GpuAcceleration.SetPreference(true);
+        var timings = new List<object>();
+        try
+        {
+            foreach (var maskOnGpu in new[] { true, false })
+            {
+                Check(CleanMaskSuggestion.ReleaseCachedModel() && LocalClean.ReleaseCachedModel(), "Previous sample still used a model.");
+                UiPump.Wait(GpuAcceleration.RefreshAsync());
+                Check(GpuAcceleration.Status.Ready, "GPU readiness failed: " + GpuAcceleration.Status.Message + " " + GpuAcceleration.Diagnostic);
+                var total = Stopwatch.StartNew();
+                var gpuCleans = 0;
+                foreach (var (page, region) in samples)
+                {
+                    var clock = Stopwatch.StartNew();
+                    var area = UiPump.Wait(LocalClean.PrepareAsync(page, region));
+                    var prepareMs = clock.Elapsed.TotalMilliseconds;
+                    clock.Restart();
+                    var mask = UiPump.Wait(CleanMaskSuggestion.CreateAsync(area, region, useGpu: maskOnGpu));
+                    var maskMs = clock.Elapsed.TotalMilliseconds;
+                    Check(mask.Any(v => v != 0), "The selected fixture produced no mask in this mode.");
+                    clock.Restart();
+                    var result = UiPump.Wait(LocalClean.GenerateAsync(area, mask));
+                    var cleanMs = clock.Elapsed.TotalMilliseconds;
+                    var cleanOnGpu = GpuAcceleration.LastUsedGpu;
+                    if (cleanOnGpu) gpuCleans++;
+                    Check(result.Patch.Width == area.Width && result.Patch.Height == area.Height, "Clean changed the crop resolution.");
+                    timings.Add(new { maskOnGpu, page = page.Name, region.X, region.Y, area.Width, area.Height, prepareMs, maskMs, cleanMs, cleanOnGpu });
+                    Console.WriteLine($"{(maskOnGpu ? "GPU mask" : "CPU mask")} · {page.Name}: mask {maskMs:N0} ms, Clean {cleanMs:N0} ms, GPU={cleanOnGpu}");
+                }
+                Console.WriteLine($"{(maskOnGpu ? "GPU mask" : "CPU mask")} · {samples.Count} crops in {total.Elapsed.TotalSeconds:N2} s · {gpuCleans} Clean on GPU");
+            }
+            File.WriteAllText(Path.Combine(artifacts, "clean-chapter.json"), JsonSerializer.Serialize(timings));
         }
         finally { GpuAcceleration.SetPreference(false); }
     }

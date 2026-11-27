@@ -12,6 +12,7 @@ using Moxzk.Desktop.Persistence;
 using Moxzk.Desktop.Processing;
 using Moxzk.Desktop.Settings;
 using Moxzk.Desktop.Translation;
+using Moxzk.Desktop.Views;
 using SkiaSharp;
 
 namespace Moxzk.Smoke;
@@ -27,6 +28,7 @@ internal static class AutomationChecks
     private sealed class Handler : HttpMessageHandler
     {
         public int Reads, Translations, Images;
+        public string LastTranslation = "";
         public bool Unclear, Invalid;
         public int OmitMemoryAt;
         public TaskCompletionSource? Hold;
@@ -47,6 +49,7 @@ internal static class AutomationChecks
                 return CloudFixture.Raw(JsonSerializer.Serialize(new { readings = regions.EnumerateArray().Select(r => new {
                     id = Invalid ? Guid.NewGuid().ToString() : r.GetProperty("id").GetString(), text = "HELLO", status = Unclear ? "unclear" : "readable", language = "en" }) }));
             }
+            LastTranslation = body;
             Translations++; if (Hold is not null) await Hold.Task.WaitAsync(token);
             if (Translations == OmitMemoryAt)
                 return CloudFixture.Raw(JsonSerializer.Serialize(new { translations = CloudFixture.Frames(body).Where(f => f.GetProperty("translate").GetBoolean()).Select(f => new { id = f.GetProperty("id").GetString(), text = "สวัสดี" }) }));
@@ -118,10 +121,11 @@ internal static class AutomationChecks
             Check(window.Document.Pages[0].Regions[0].Source == "OWNER CORRECTION", "Reopened edited draft was not accepted.");
             window.Document.Undo(); Check(window.Document.Pages[0].Regions[0].Source.Length == 0, "Reopened source acceptance could not Undo.");
 
-            // Automatic runs accept nonempty uncertain source and collect end notes.
+            // Nonempty text from the former cloud status still applies without a confidence note.
             handler.Unclear = true; window = Open(page);
             UiPump.Wait(window.StartAutomationAsync(new HashSet<Guid> { page.Id }, recipe));
-            Check(window.AutomationRun!.Complete && window.Document.Pages[0].Regions[0].Source == "HELLO" && window.AutomationRun.Notes.Any(n => n.RegionId == page.Regions[0].Id), "Automatic uncertainty interrupted the run or lost its end-review note.");
+            Check(window.AutomationRun!.Complete && window.Document.Pages[0].Regions[0].Source == "HELLO" &&
+                !window.AutomationRun.Notes.Any(n => n.RegionId == page.Regions[0].Id), "Legacy confidence status interrupted the run or produced a review note.");
             handler.Unclear = false; handler.Invalid = true; window = Open(page);
             UiPump.Wait(window.StartAutomationAsync(new HashSet<Guid> { page.Id }, recipe));
             Check(window.AutomationRun!.Jobs[0].State == WorkflowJobState.Failed && window.AutomationRun.Notes.Any() && window.Document.Pages[0].Regions[0].Source.Length == 0, "Invalid response IDs were accepted or not reported for final review.");
@@ -233,10 +237,24 @@ internal static class AutomationChecks
 
             // Independent translation image control preserves accepted source.
             page = imported.Document with { Regions = [new(Guid.NewGuid(), 180, 10, 160, 80, "Accepted source")] }; window = Open(page);
-            var translate = WorkflowRecipe.TranslateOnly with { Images = ImageInputMode.CropsAndPage, Fit = StepPolicy.Skip };
+            var translate = WorkflowRecipe.TranslateOnly with { Images = ImageInputMode.Page, Fit = StepPolicy.Skip };
             var imagesBefore = handler.Images; UiPump.Wait(window.StartAutomationAsync(new HashSet<Guid> { page.Id }, translate));
-            Check(window.Document.Pages[0].Regions[0].Source == "Accepted source" && window.Document.Pages[0].Texts[0].Text == "สวัสดี" && handler.Images >= imagesBefore + 2,
-                "Image-assisted translation lost source or omitted images.");
+            Check(window.Document.Pages[0].Regions[0].Source == "Accepted source" && window.Document.Pages[0].Texts[0].Text == "สวัสดี" && handler.Images == imagesBefore + 1,
+                "Full-page translation changed accepted source or sent the wrong number of images.");
+            using (var request = JsonDocument.Parse(handler.LastTranslation))
+            {
+                var parts = request.RootElement.GetProperty("input").EnumerateArray().ToArray();
+                var image = parts.Single(p => p.GetProperty("type").GetString() == "image");
+                Check(image.GetProperty("data").GetBytesFromBase64().AsSpan().SequenceEqual(page.Artwork.Span) &&
+                    parts.Any(p => p.TryGetProperty("text", out var text) && text.GetString()!.StartsWith("Text block positions", StringComparison.Ordinal)
+                        && text.GetString()!.Contains(page.Regions[0].Id.ToString(), StringComparison.Ordinal)),
+                    "Translation did not send original full-page pixels and the matching block position.");
+            }
+            window = Open(page);
+            UiPump.Wait(window.StartAutomationAsync(new HashSet<Guid> { page.Id }, translate with { Images = ImageInputMode.Crops }));
+            using (var request = JsonDocument.Parse(handler.LastTranslation))
+                Check(request.RootElement.GetProperty("input").ValueKind == JsonValueKind.String,
+                    "An old crops-only preference enabled a full-page upload.");
 
             var originalVisual = UiPump.Wait(GoogleImageInput.PrepareAsync(page, page.Regions, false, 8));
             var composedPage = page with { Patches = [new(Guid.NewGuid(), 0, 0, 40, 40, Png(40, 40))], Texts = [new(Guid.NewGuid(), 0, 0, 100, 100, Text: "OVERLAY")] };
@@ -263,11 +281,21 @@ internal static class AutomationChecks
             window.SettingsSurface.FindControl<NumericUpDown>("RequestTimeout")!.Value = 450;
             Click(window, "CancelCloudSettingsButton"); Check(store.LoadApplication().RequestTimeoutSeconds == 300, "Settings Cancel saved draft values.");
             Click(window, "AppSettingsButton"); window.SettingsSurface.FindControl<NumericUpDown>("RequestTimeout")!.Value = 450;
+            var readingThinking = window.SettingsSurface.FindControl<ComboBox>("ReadingThinkingInput")!;
+            var readingChoice = readingThinking.Items.OfType<ThinkingChoice>().Single(choice => choice.Level == "medium");
+            Check(readingChoice.ToString() == "ปานกลาง", "The reading model exposed a raw thinking code in Settings.");
+            readingThinking.SelectedItem = readingChoice;
             window.SettingsSurface.FindControl<CheckBox>("ReadOverviewInput")!.IsChecked = true;
             window.SettingsSurface.FindControl<ComboBox>("TranslationImagesInput")!.SelectedIndex = 0;
             Click(window, "SaveCloudSettingsButton"); UiPump.Until(() => !window.SettingsSurface.IsVisible);
             Check(store.LoadApplication().RequestTimeoutSeconds == 450 && store.LoadApplication().Workflow.ReadOverview && store.LoadApplication().Workflow.Images == ImageInputMode.None &&
+                store.LoadApplication().ReadingThinking == "medium" &&
                 !File.ReadAllText(store.SettingsPath).Contains("isolated-automation-secret"), "Settings Save failed, coupled Read/Translate images or persisted key in JSON.");
+            Check(WorkflowWindow.DisplayMessage("งานเดิมยังอยู่ / Existing work retained") == "งานเดิมยังอยู่" &&
+                WorkflowWindow.DisplayMessage(WorkflowRun.NoInputError) == "ไม่มีข้อมูลให้ทำขั้นนี้ หรือขั้นนี้เสร็จแล้ว" &&
+                WorkflowWindow.ReadingStatus("empty") == "ไม่พบข้อความ" &&
+                WorkflowWindow.ReadingLanguage("Latin · Auto") == "อักษรละติน · ตรวจอัตโนมัติ",
+                "Workflow reports exposed bilingual copy or internal status labels.");
             Console.WriteLine("PASS: configurable automation, 300 Google Read targets, full five-stage page-wise pipeline, corrected Detect geometry, strict/coverage IDs, review/auto, late response, 34 Clean targets, page Undo, recipe/cache reopen/corruption, original image translation and Settings Save/Cancel.");
         }
         finally

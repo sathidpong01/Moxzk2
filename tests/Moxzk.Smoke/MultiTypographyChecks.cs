@@ -98,7 +98,7 @@ internal static class MultiTypographyChecks
                 "Mixed size/bold and count were not presented.");
             var fonts = window.FindControl<AutoCompleteBox>("FontFamilyInput")!;
             UiPump.Reveal(fonts);
-            Check(fonts.Text == "" && fonts.PlaceholderText!.Contains("Mixed"), "Mixed fonts displayed one frame's family.");
+            Check(fonts.Text == "" && fonts.PlaceholderText!.Contains("หลายค่า"), "Mixed fonts displayed one frame's family.");
             foreach (var name in new[] { "TranslationText", "SourceText", "GeometryButton", "ApplyAllButton", "TranslateButton", "OcrButton", "CleanButton" })
                 Check(!window.FindControl<Control>(name)!.IsEnabled, "Single-frame action remained enabled: " + name);
             window.FindControl<Button>("PropertiesTab")!.Focus(); Dispatcher.UIThread.RunJobs();

@@ -3,7 +3,15 @@ using System.Collections.Immutable;
 namespace Moxzk.Desktop.Editing;
 
 public enum SearchField { Source, Lettering }
-public sealed record TextMatch(Guid PageId, Guid ObjectId, bool IsRegion, string Label, string Preview, int Occurrences);
+public sealed record TextMatch(Guid PageId, Guid ObjectId, bool IsRegion, string Label, string Preview, int Occurrences)
+{
+    public int FirstOffset { get; init; }
+    public int PreviewOffset { get; init; }
+    public int PreviewLength { get; init; }
+    public string PreviewBefore => Preview[..PreviewOffset];
+    public string PreviewHit => Preview.Substring(PreviewOffset, PreviewLength);
+    public string PreviewAfter => Preview[(PreviewOffset + PreviewLength)..];
+}
 public sealed record TextSearchResults(ImmutableArray<TextMatch> Matches, int Frames, long Occurrences);
 public sealed record TextReplacement(ProjectSnapshot Before, ImmutableArray<PageDocument> Pages, int Frames, long Occurrences);
 
@@ -30,14 +38,18 @@ public static class TextSearch
                 var start = Math.Max(0, offset - 30);
                 var preview = value.Substring(start, Math.Min(160, value.Length - start)).Replace('\n', ' ').Replace('\r', ' ');
                 matches.Add(new(page.Id, id, region,
-                    $"หน้า {p + 1} · {page.Name} · {(region ? "ต้นฉบับ" : "ข้อความ")} {ordinal} · {count} จุด", preview, count));
+                    $"หน้า {p + 1} · {page.Name} · {(region ? "ต้นฉบับ" : "ข้อความ")} {ordinal} · {count} จุด", preview, count)
+                {
+                    FirstOffset = offset, PreviewOffset = offset - start,
+                    PreviewLength = Math.Min(query.Length, preview.Length - (offset - start))
+                });
             }
         }
         return new(matches.ToImmutable(), frames, occurrences);
     }
 
     public static TextReplacement PrepareReplacement(ProjectSnapshot snapshot, string query, string replacement,
-        SearchField field, bool matchCase, TextMatch? only = null, CancellationToken token = default)
+        SearchField field, bool matchCase, TextMatch? only = null, CancellationToken token = default, int? singleOffset = null)
     {
         if (query.Length == 0) return new(snapshot, snapshot.Pages, 0, 0);
         var pages = snapshot.Pages.ToBuilder();
@@ -51,12 +63,15 @@ public static class TextSearch
             {
                 token.ThrowIfCancellationRequested();
                 if (only is not null && (only.ObjectId != id || only.IsRegion != region)) continue;
-                var count = Count(value, query, matchCase, token);
+                var count = singleOffset is { } offset
+                    ? offset >= 0 && offset <= value.Length - query.Length && value.AsSpan(offset, query.Length).Equals(query, Comparison(matchCase)) ? 1 : 0
+                    : Count(value, query, matchCase, token);
                 if (count == 0) continue;
                 var length = value.Length + (long)count * (replacement.Length - query.Length);
                 if (length > 1_000_000 || (changedCharacters += length) > 16_000_000)
                     throw new InvalidOperationException("ผลแทนที่ใหญ่เกินขีดจำกัด · ลดข้อความแทนที่หรือแทนที่ทีละกรอบ");
-                var next = value.Replace(query, replacement, Comparison(matchCase));
+                var next = singleOffset is { } index ? value.Remove(index, query.Length).Insert(index, replacement)
+                    : value.Replace(query, replacement, Comparison(matchCase));
                 if (next == value) continue;
                 if (region)
                 {
@@ -75,7 +90,13 @@ public static class TextSearch
         return new(snapshot, frames == 0 ? snapshot.Pages : pages.ToImmutable(), frames, occurrences);
     }
 
-    private static StringComparison Comparison(bool matchCase) => matchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+    internal static StringComparison Comparison(bool matchCase) => matchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+
+    internal static int NextOffset(PageDocument page, TextMatch match, string query, SearchField field, bool matchCase, int start)
+    {
+        var value = Fields(page, field).FirstOrDefault(f => f.Id == match.ObjectId && f.Region == match.IsRegion).Value;
+        return value is not null && start <= value.Length ? value.IndexOf(query, start, Comparison(matchCase)) : -1;
+    }
     private static int Count(string value, string query, bool matchCase, CancellationToken token)
     {
         var count = 0; var offset = 0;

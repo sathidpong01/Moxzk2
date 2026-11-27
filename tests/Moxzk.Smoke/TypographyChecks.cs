@@ -63,7 +63,7 @@ internal static class TypographyChecks
             Check(!command.IsEnabled, "Empty workspace enabled typography propagation.");
             window.AddImages(new[] { first, second }.Select(p => UiPump.Wait(ImageImport.DecodeAsync(p))).ToArray());
             doc = window.Document; doc.SelectText(source.Id); Dispatcher.UIThread.RunJobs();
-            Check(command.IsEnabled && new ButtonAutomationPeer(command).GetName().Contains("Apply typography"),
+            Check(command.IsEnabled && new ButtonAutomationPeer(command).GetName().Contains("ใช้รูปแบบข้อความที่เลือก"),
                 "Selected lettering did not enable accessible typography action.");
             void Click(Button button)
             {

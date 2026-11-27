@@ -63,7 +63,8 @@ internal static class ReadingRegressionChecks
             Console.WriteLine($"Hard-test page: {regions.Length} detector regions; Read={job.State}; cached readings={draft?.Readings.Length ?? 0}; {job.Error}");
             Check(job.State == WorkflowJobState.Review, "One unreadable crop failed the entire page instead of opening review.");
             Check(draft is { Complete: true } && draft.Readings.Length == regions.Length, "Unreadable crop prevented later regions from being read.");
-            Check(draft!.Readings.Any(r => r.Status != "readable") && draft.Readings.Any(r => r.Status == "readable"), "Fixture did not cover mixed confident/uncertain recognition.");
+            Check(draft!.Readings.Any(r => r.Status == "readable") && draft.Readings.All(r =>
+                r.Status == (string.IsNullOrWhiteSpace(r.Text) ? "empty" : "readable")), "Reading status used something other than whether OCR returned text.");
             Check(window.AutomationRun.Jobs.Single(j => j.Step == WorkflowStep.Translate).State == WorkflowJobState.Waiting && handler.Calls == 0, "Reading problems skipped or started the next stage.");
             Check(window.Document.SelectedPage!.Regions.All(r => r.Source.Length == 0), "Unreviewed local recognition became accepted source.");
             using var frame = window.CaptureRenderedFrame()!; frame.Save(Path.Combine(directory, "local-reading-review.png"), PngBitmapEncoderOptions.Default);

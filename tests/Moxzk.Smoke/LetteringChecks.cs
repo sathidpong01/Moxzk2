@@ -123,7 +123,7 @@ internal static class LetteringChecks
             Check(window.Document.SelectedText!.FontSize == 64, "Retranslation silently changed user typography.");
             window.Document.MarkSaved(window.Document.CaptureSnapshot());
             window.FindControl<MenuItem>("ExportCurrentMenuItem")!.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); Dispatcher.UIThread.RunJobs();
-            Check(ToastChecks.Host(window).History[0].Title.Contains("Export blocked") && window.Document.SelectedTextId == translated.Id && !window.Document.IsDirty,
+            Check(ToastChecks.Host(window).History[0].Title.Contains("ยังส่งออกไม่ได้") && window.Document.SelectedTextId == translated.Id && !window.Document.IsDirty,
                 "Export did not reveal overflow before opening the native picker, or changed saved content.");
             Frame(window, artifacts, "lettering-overflow");
             Click(window, "FitTextButton");

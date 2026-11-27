@@ -13,7 +13,11 @@ public sealed partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             desktop.MainWindow = new MainWindow(Persistence.RecoverySession.DefaultRoot);
-            desktop.Exit += (_, _) => Ocr.LocalOcr.ReleaseResources();
+            desktop.Exit += (_, _) =>
+            {
+                Ocr.LocalOcr.ReleaseResources();
+                Detection.LocalDetection.ReleaseResources();
+            };
         }
 
         base.OnFrameworkInitializationCompleted();

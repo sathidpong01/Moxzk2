@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json.Serialization;
 using Moxzk.Desktop.Cleaning;
 using Moxzk.Desktop.Detection;
@@ -20,7 +21,26 @@ public sealed class WorkflowJob
     public string OutputStamp { get; set; } = "";
     public string DraftHash { get; set; } = "";
     public bool WorkspaceReview { get; set; }
+    public WorkflowJobTiming Timing { get; init; } = new();
     [JsonIgnore] public WorkflowPayload? Draft { get; set; }
+}
+
+public sealed class WorkflowJobTiming
+{
+    public TimeSpan Elapsed { get; set; }
+    public TimeSpan Google { get; set; }
+    public TimeSpan Crop { get; set; }
+    public TimeSpan Mask { get; set; }
+    public TimeSpan Clean { get; set; }
+    public int FlatFills { get; set; }
+    public int GpuCleans { get; set; }
+    public int CpuCleans { get; set; }
+    public int GpuFallbacks { get; set; }
+
+    internal bool IsValid() => Valid(Elapsed) && Valid(Google) && Valid(Crop) && Valid(Mask) && Valid(Clean) &&
+        FlatFills is >= 0 and <= 1_000_000 && GpuCleans is >= 0 and <= 1_000_000 &&
+        CpuCleans is >= 0 and <= 1_000_000 && GpuFallbacks >= 0 && GpuFallbacks <= CpuCleans;
+    private static bool Valid(TimeSpan value) => value >= TimeSpan.Zero && value <= TimeSpan.FromDays(365);
 }
 
 public sealed record WorkflowReadDraft(OcrTarget Target, string Text, string Status, string Language, string PreviewHash,
@@ -36,6 +56,7 @@ public sealed record WorkflowPayload
     public WorkflowReadDraft[] Readings { get; init; } = [];
     public PageTranslationTarget? TranslationTarget { get; init; }
     public PageTranslationReply? Translation { get; init; }
+    public Dictionary<Guid, LetteringAppearance> LetteringAppearances { get; init; } = [];
     public TranslationReference? Reference { get; init; }
     public int NextChunk { get; init; }
     public bool MemoryComplete { get; init; } = true;
@@ -48,6 +69,7 @@ public sealed record WorkflowPayload
 
 public sealed class WorkflowRun
 {
+    // Persisted in workflow drafts and used by RetryFailed. Localize at display time.
     public const string NoInputError = "ไม่มี input หรืองานพร้อมแล้ว / Nothing to process";
     public int Version { get; init; } = 1;
     public Guid Id { get; init; } = Guid.NewGuid();
@@ -55,6 +77,7 @@ public sealed class WorkflowRun
     public Guid[] Pages { get; init; } = [];
     public Dictionary<Guid, string> Artwork { get; init; } = [];
     public AppPreferences Settings { get; init; } = new();
+    public Guid? CredentialProfileId { get; init; }
     public WorkflowRecipe Recipe { get; init; } = new();
     public List<WorkflowJob> Jobs { get; init; } = [];
     public List<WorkflowNote> Notes { get; init; } = [];
@@ -64,25 +87,56 @@ public sealed class WorkflowRun
             Notes.Add(new(Guid.NewGuid(), pageId, regionId, step, message, Candidate: candidate, Target: target));
     }
     public HashSet<Guid> UpdatedTexts { get; init; } = [];
+    public HashSet<Guid> CompletedPages { get; init; } = [];
     public HashSet<Guid> InvalidPages { get; init; } = [];
     public bool Stopped { get; set; }
     public bool Ended { get; set; }
     public bool ReplaceTranslations { get; init; }
     public bool CompareSource { get; init; }
     public bool InWorkspace { get; init; }
+    public TimeSpan? ProcessingTime { get; set; }
     public StoryContext? Guidance { get; set; }
     public bool Complete => Jobs.All(j => !j.WorkspaceReview && j.State is WorkflowJobState.Applied or WorkflowJobState.Skipped);
 
+    internal HashSet<Guid> ReadyPageIds(IEnumerable<PageDocument> pages)
+    {
+        var jobsByPage = Jobs.ToLookup(job => job.PageId);
+        var unread = Notes.Where(n => !n.Reviewed && n.Step == WorkflowStep.Read && n.RegionId.HasValue && n.Candidate.Length == 0)
+            .ToLookup(n => n.PageId, n => n.RegionId!.Value);
+        var ready = new HashSet<Guid>();
+        foreach (var page in pages)
+        {
+            if (InvalidPages.Contains(page.Id)) continue;
+            if (jobsByPage.Contains(page.Id))
+            {
+                if (Recipe.Translate == StepPolicy.Skip || jobsByPage[page.Id].Any(job => !CanExportStep(job))) continue;
+            }
+            else if (!CompletedPages.Contains(page.Id)) continue;
+
+            if (PageTranslation.Frames(Guid.Empty, page).Any(frame => frame.Translate)) continue;
+            if (!page.Texts.Any(text => !string.IsNullOrWhiteSpace(text.Text)) &&
+                page.Regions.Any(region => region.Kind != TextRegionKind.BackgroundText &&
+                    string.IsNullOrWhiteSpace(region.Source) && unread[page.Id].Contains(region.Id))) continue;
+            ready.Add(page.Id);
+        }
+        return ready;
+    }
+
+    internal bool CanExportStep(WorkflowJob job) => !job.WorkspaceReview &&
+        (job.State == WorkflowJobState.Applied || job.State == WorkflowJobState.Skipped &&
+            (job.Error is ("" or NoInputError or "เจ้าของไม่ใช้ผล") ||
+                Notes.Any(n => n.PageId == job.PageId && n.Step == job.Step && n.Message == job.Error && n.Reviewed)));
+
     public static WorkflowRun Create(Guid documentId, Guid[] pages, AppPreferences settings, WorkflowRecipe recipe,
-        bool replace = false, bool compare = false, bool inWorkspace = false)
+        bool replace = false, bool compare = false, bool inWorkspace = false, Guid? credentialProfileId = null)
     {
         recipe.Validate(requireWork: true); settings.Validate();
         if (pages.Length is < 1 or > 1000 || pages.Any(p => p == Guid.Empty) || pages.Distinct().Count() != pages.Length)
-            throw new InvalidDataException("ขอบเขตหน้าของ workflow ไม่ถูกต้อง");
+            throw new InvalidDataException("ขอบเขตหน้าของงานอัตโนมัติไม่ถูกต้อง");
         var jobs = recipe.Traversal == WorkflowTraversal.ByStage
             ? Enum.GetValues<WorkflowStep>().SelectMany(s => pages.Select(p => (Page: p, Step: s)))
             : pages.SelectMany(p => Enum.GetValues<WorkflowStep>().Select(s => (Page: p, Step: s)));
-        return new() { DocumentId = documentId, Pages = pages, Settings = settings, Recipe = recipe,
+        return new() { DocumentId = documentId, Pages = pages, Settings = settings, Recipe = recipe, CredentialProfileId = credentialProfileId,
             ReplaceTranslations = replace, CompareSource = compare, InWorkspace = inWorkspace,
             Jobs = jobs.Where(j => recipe.Policy(j.Step) != StepPolicy.Skip).Select(j => new WorkflowJob { PageId = j.Page, Step = j.Step }).ToList() };
     }
@@ -108,8 +162,25 @@ public sealed class WorkflowRun
         // only those no-input skips; owner-declined or stale results stay skipped.
         foreach (var job in Jobs.Where(j => j.State == WorkflowJobState.Skipped && j.Error == NoInputError && failed.Any(f => f.PageId == j.PageId && f.Step < j.Step)))
         { job.State = WorkflowJobState.Waiting; job.Error = ""; }
-        foreach (var job in Jobs.Where(j => j.State == WorkflowJobState.Failed)) { job.State = WorkflowJobState.Waiting; job.Error = ""; }
+        foreach (var job in failed)
+        {
+            Notes.RemoveAll(n => n.PageId == job.PageId && n.Step == job.Step && n.RegionId is null && n.Message == job.Error);
+            job.State = WorkflowJobState.Waiting; job.Error = "";
+        }
         Stopped = false;
+    }
+
+    internal void QueueTranslationAfterSourceEdit(Guid pageId)
+    {
+        if (Ended || Jobs.FirstOrDefault(j => j.PageId == pageId && j.Step == WorkflowStep.Translate) is not
+            { State: WorkflowJobState.Skipped, Error: NoInputError }) return;
+        foreach (var job in Jobs.Where(j => j.PageId == pageId && j.Step >= WorkflowStep.Translate &&
+            j.State == WorkflowJobState.Skipped && j.Error == NoInputError))
+        {
+            job.State = WorkflowJobState.Waiting;
+            job.Error = "";
+        }
+        CompletedPages.Remove(pageId);
     }
 }
 
@@ -123,8 +194,15 @@ public static class WorkflowRunner
         while (!run.Stopped && !run.Ended && run.Next() is { } job)
         {
             token.ThrowIfCancellationRequested(); job.State = WorkflowJobState.Running;
+            var started = Stopwatch.GetTimestamp();
             try { if (!await execute(job, token)) run.Stopped = true; }
             catch (OperationCanceledException) { if (job.State == WorkflowJobState.Running) job.State = WorkflowJobState.Waiting; run.Stopped = true; }
+            finally
+            {
+                var elapsed = Stopwatch.GetElapsedTime(started);
+                job.Timing.Elapsed += elapsed;
+                run.ProcessingTime = (run.ProcessingTime ?? TimeSpan.Zero) + elapsed;
+            }
             await checkpoint();
         }
     }

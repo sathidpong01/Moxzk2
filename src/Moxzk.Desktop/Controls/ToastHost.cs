@@ -137,7 +137,7 @@ public sealed class ToastHost : StackPanel
         {
             rows.Children.Clear();
             if (_history.Count == 0)
-                rows.Children.Add(new TextBlock { Text = "ยังไม่มีการแจ้งเตือน / No notifications yet" });
+                rows.Children.Add(new TextBlock { Text = "ยังไม่มีการแจ้งเตือน" });
             foreach (var message in _history)
             {
                 var card = new ToastCard(message);
@@ -175,7 +175,7 @@ internal sealed class ToastCard : Border
         {
             _details.IsVisible = value && DetailsButton.IsVisible;
             AutomationProperties.SetName(DetailsButton, _details.IsVisible
-                ? "ซ่อนรายละเอียด / Hide details" : "ดูรายละเอียด / Show details");
+                ? "ซ่อนรายละเอียด" : "ดูรายละเอียด");
         }
     }
 
@@ -227,7 +227,7 @@ internal sealed class ToastCard : Border
             Width = 28, Height = 28, Padding = new Thickness(4), Margin = new Thickness(6, 0, 0, 0),
             VerticalAlignment = VerticalAlignment.Top, Classes = { "toastClose" }
         };
-        AutomationProperties.SetName(CloseButton, "ปิดการแจ้งเตือน / Dismiss notification");
+        AutomationProperties.SetName(CloseButton, "ปิดการแจ้งเตือน");
         ToolTip.SetTip(CloseButton, AutomationProperties.GetName(CloseButton));
         Grid.SetColumn(CloseButton, 3);
         header.Children.Add(CloseButton);

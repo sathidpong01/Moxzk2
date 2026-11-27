@@ -16,6 +16,8 @@ using Moxzk.Desktop.Controls;
 using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Imaging;
 using Moxzk.Desktop.Persistence;
+using Moxzk.Desktop.Processing;
+using Moxzk.Desktop.Settings;
 using Moxzk.Desktop.Translation;
 
 namespace Moxzk.Smoke;
@@ -31,12 +33,13 @@ internal static class TranslationChecks
         public Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> Next { get; set; } = (_, _) => Task.FromResult(Translated());
         public int Calls { get; private set; }
         public string? Body { get; private set; }
+        public string ExpectedKey { get; set; } = "smoke-secret";
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Calls++;
             Check(request.RequestUri?.Host == "generativelanguage.googleapis.com" && request.RequestUri.Scheme == "https", "Unexpected translation destination.");
-            Check(request.Headers.Authorization is null && request.Headers.GetValues("x-goog-api-key").Single() == "smoke-secret" &&
-                !request.RequestUri!.Query.Contains("smoke-secret", StringComparison.Ordinal), "Google authentication was missing or leaked into the URL.");
+            Check(request.Headers.Authorization is null && request.Headers.GetValues("x-goog-api-key").Single() == ExpectedKey &&
+                !request.RequestUri!.Query.Contains(ExpectedKey, StringComparison.Ordinal), "Google used the wrong profile or exposed authentication in the URL.");
             if (request.Method == HttpMethod.Post)
                 Check(request.RequestUri!.AbsolutePath == "/v1beta/interactions" && request.Headers.GetValues("Api-Revision").Single() == "2026-05-20", "Google interaction contract changed revision or endpoint.");
             Body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
@@ -72,6 +75,7 @@ internal static class TranslationChecks
             Check(store.ReadKey() == "smoke-secret" && store.Load().Model == "gemini-4-hydrogen", "Failed settings save did not restore the previous key/preferences.");
             handler.Next = (_, _) => Task.FromResult(Translated());
             WindowFlow(fixture, store, cloud, handler, directory, artifacts);
+            GoogleProfiles(fixture, Path.Combine(directory, "profiles"), artifacts);
             RealPage(store, cloud, handler, directory, artifacts);
             store.DeleteKey();
             Check(store.ReadKey() is null, "Forget key failed.");
@@ -84,6 +88,145 @@ internal static class TranslationChecks
             Check(Path.GetDirectoryName(full) == Path.GetTempPath().TrimEnd(Path.DirectorySeparatorChar) &&
                 Path.GetFileName(full).StartsWith("moxzk-translation-check-", StringComparison.Ordinal), "Unsafe translation fixture cleanup.");
             Directory.Delete(full, recursive: true);
+        }
+    }
+
+    private static void GoogleProfiles(ImportedPage fixture, string directory, string? artifacts)
+    {
+        const string workKey = "fixture-work-key";
+        const string testKey = "fixture-testing-key-for-the-profile-mask";
+        const string profileName = "คีย์ free";
+        var store = new TranslationSettingsStore(directory);
+        UiPump.Wait(store.SaveAsync(new("gemini-3.8-flash"), workKey));
+        using var handler = new Handler();
+        using var http = new HttpClient(handler);
+        var cloud = new GoogleApiClient(http);
+        var window = new MainWindow(store, cloud) { Width = 1100, Height = 650 };
+        Guid testId = default;
+        void Close()
+        {
+            window.Document.MarkSaved(window.Document.CaptureSnapshot());
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+        TextBox KeyInput() => window.FindControl<TextBox>("CloudKeyInput")!;
+        bool ShowsMaskedKey(string key) => string.IsNullOrEmpty(KeyInput().Text) &&
+            KeyInput().PlaceholderText == new string('●', key.Length);
+        ComboBox Profiles() => window.FindControl<ComboBox>("CloudProfileInput")!;
+        string? ProfileLinkLabel() => window.FindControl<TextBlock>("GoogleProfileLabel")!.Text;
+        void OpenProfileLink()
+        {
+            var link = window.FindControl<HyperlinkButton>("GoogleProfileButton")!;
+            Dispatcher.UIThread.RunJobs();
+            var point = link.TranslatePoint(new Point(link.Bounds.Width / 2, link.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(point, MouseButton.Left);
+            window.MouseUp(point, MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+            Check(window.SettingsSurface.IsVisible, "Clicking the profile link did not open settings.");
+        }
+        void Test(string key)
+        {
+            handler.ExpectedKey = key;
+            var calls = handler.Calls;
+            var button = window.FindControl<Button>("TestTextButton")!;
+            Click(window, "TestTextButton");
+            UiPump.Until(() => handler.Calls == calls + 1 && button.IsEnabled);
+            Check(window.FindControl<TextBlock>("CloudSettingsStatus")!.Text!.StartsWith("แปลข้อความสำเร็จ", StringComparison.Ordinal),
+                "Test did not use the selected profile.");
+        }
+        void Frame(Window surface, string name)
+        {
+            if (artifacts is null) return;
+            Directory.CreateDirectory(artifacts);
+            using var frame = surface.CaptureRenderedFrame()!;
+            frame.Save(Path.Combine(artifacts, name + ".png"), PngBitmapEncoderOptions.Default);
+        }
+        try
+        {
+            window.Show();
+            OpenProfileLink();
+            Check(ProfileLinkLabel() == "API · ค่าเริ่มต้น" && ShowsMaskedKey(workKey),
+                "Existing key was not masked in the default profile.");
+            Check(handler.Calls == 0, "Opening API profiles sent a request.");
+            Click(window, "AddGoogleProfileButton");
+            testId = ((GoogleApiProfile)Profiles().SelectedItem!).Id;
+            Check(KeyInput().PlaceholderText == "วาง Google API key", "An unconfigured profile displayed masked dots.");
+            window.FindControl<TextBox>("CloudProfileName")!.Text = profileName;
+            KeyInput().Text = testKey;
+            Test(testKey);
+            Profiles().SelectedIndex = 0;
+            Check(ShowsMaskedKey(workKey),
+                "An unsaved key crossed profiles.");
+            Test(workKey);
+            Profiles().SelectedIndex = 1;
+            Check(ProfileLinkLabel() == "API · ค่าเริ่มต้น" && KeyInput().Text == testKey && store.ReadKey(testId) is null,
+                "Testing selected a work profile or persisted its draft key.");
+            handler.ExpectedKey = testKey;
+            handler.Next = (_, _) => Task.FromResult(CloudFixture.Models("gemini-3.8-flash"));
+            Click(window, "LoadCloudModelsButton");
+            UiPump.Until(() => window.FindControl<Button>("LoadCloudModelsButton")!.IsEnabled);
+            Click(window, "SaveCloudSettingsButton");
+            UiPump.Until(() => !window.SettingsSurface.IsVisible);
+            Check(ProfileLinkLabel() == $"API · {profileName}" && store.ReadKey() == testKey && store.ReadKey(Guid.Empty) == workKey,
+                "Saving the profile did not isolate and select the right key.");
+            var saved = store.LoadApplication();
+            var json = File.ReadAllText(store.SettingsPath);
+            Check(!json.Contains(workKey, StringComparison.Ordinal) && !json.Contains(testKey, StringComparison.Ordinal),
+                "Profile metadata exposed credentials.");
+            using (var locked = new FileStream(store.SettingsPath, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                try
+                {
+                    UiPump.Wait(store.SaveProfilesAsync(saved, new Dictionary<Guid, string> { [testId] = "new-test-key", [Guid.Empty] = "new-work-key" }));
+                    throw new InvalidOperationException("Locked profile metadata was replaced.");
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+            Check(store.ReadKey(Guid.Empty) == workKey && store.ReadKey(testId) == testKey,
+                "A failed settings save changed saved profile keys.");
+            Close();
+            store = new TranslationSettingsStore(directory);
+            window = new MainWindow(store, cloud) { Width = 1100, Height = 650 };
+            window.Show();
+            Frame(window, "active-api-profile");
+            OpenProfileLink();
+            Check(((GoogleApiProfile)Profiles().SelectedItem!).Id == testId && ProfileLinkLabel() == $"API · {profileName}" &&
+                ShowsMaskedKey(testKey), "Reopening lost the saved profile or its key's mask length.");
+            Frame(window.SettingsSurface, "google-api-profiles");
+            Click(window, "DeleteCloudKeyButton");
+            Check(window.FindControl<Border>("CloudKeyDeleteConfirmation")!.IsVisible &&
+                window.FindControl<TextBlock>("CloudKeyDeleteQuestion")!.Text!.Contains(profileName, StringComparison.Ordinal) &&
+                store.ReadKey(testId) == testKey, "The key was deleted before profile-specific confirmation.");
+            Click(window, "CancelCloudKeyDeleteButton");
+            Check(store.ReadKey(testId) == testKey, "Cancelling key deletion removed the saved key.");
+            Profiles().SelectedIndex = 0;
+            Click(window, "DeleteCloudKeyButton");
+            Click(window, "ConfirmCloudKeyDeleteButton");
+            Check(store.ReadKey(Guid.Empty) is null && store.ReadKey(testId) == testKey,
+                "Confirming deletion did not affect exactly the selected saved profile.");
+            Click(window, "CancelCloudSettingsButton");
+            Check(store.LoadApplication().ActiveGoogleProfileId == testId && ProfileLinkLabel() == $"API · {profileName}",
+                "Cancelling a profile switch changed the active profile.");
+            window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(fixture.Document with { Id = Guid.NewGuid() }))]);
+            window.Document.AddText(20, 20);
+            window.Document.UpdateText(window.Document.SelectedText! with { Source = "Hello." });
+            handler.ExpectedKey = testKey;
+            handler.Next = (_, _) => Task.FromResult(Translated());
+            var before = handler.Calls;
+            UiPump.Wait(window.TranslateSelectedAsync());
+            Check(handler.Calls == before + 1, "Work did not use the persisted active profile.");
+            UiPump.Wait(window.StartAutomationAsync(new HashSet<Guid> { window.Document.SelectedPageId!.Value },
+                WorkflowRecipe.TranslateOnly, replace: true, inWorkspace: true));
+            Check(window.AutomationRun is { Complete: true, CredentialProfileId: var runProfile } && runProfile == testId &&
+                handler.Calls == before + 2, "Automation did not capture and use the active profile.");
+            Console.WriteLine("PASS: masked existing key, isolated profile drafts, explicit test and work routing, transactional save, compact profile controls, and active profile after reopen.");
+        }
+        finally
+        {
+            Close();
+            if (testId != Guid.Empty) store.DeleteKey(testId);
+            store.DeleteKey(Guid.Empty);
         }
     }
 
@@ -111,10 +254,11 @@ internal static class TranslationChecks
             Click(window, "AppSettingsButton");
             Check(!window.FindControl<TextBox>("CloudKeyInput")!.IsEnabled &&
                 string.IsNullOrEmpty(window.FindControl<TextBox>("CloudKeyInput")!.Text) &&
+                window.FindControl<TextBox>("CloudKeyInput")!.PlaceholderText == new string('●', key.Length) &&
                 !window.FindControl<Button>("DeleteCloudKeyButton")!.IsEnabled,
                 "Development mode exposed the key or offered ineffective credential edits.");
             var state = window.FindControl<TextBlock>("CloudKeyState")!.Text!;
-            Check(state.Contains("Local test key", StringComparison.Ordinal) && !state.Contains(key, StringComparison.Ordinal), "Development key source was unclear or exposed.");
+            Check(state.Contains("API key สำหรับทดสอบ", StringComparison.Ordinal) && !state.Contains(key, StringComparison.Ordinal), "Development key source was unclear or exposed.");
             Check(handler.Calls == 0, "Opening development settings sent a cloud request.");
             if (artifacts is not null)
             {
@@ -388,7 +532,7 @@ internal static class TranslationChecks
 
         handler.Next = (_, _) => Task.FromResult(Reply("{}"));
         UiPump.Wait(window.TranslateSelectedAsync());
-        Check(document.SelectedText == original && ToastChecks.Host(window).History[0].Title.Contains("Translation failed"), "Failed translation lost work or hid its error.");
+        Check(document.SelectedText == original && ToastChecks.Host(window).History[0].Title.Contains("แปลไม่สำเร็จ"), "Failed translation lost work or hid its error.");
         response = Hold(); translating = window.TranslateSelectedAsync();
         var path = Path.Combine(directory, "during-translation.moxzk");
         UiPump.Wait(window.SaveProjectToAsync(path));
@@ -410,13 +554,13 @@ internal static class TranslationChecks
         Click(window, "LoadCloudModelsButton");
         UiPump.Until(() => window.FindControl<Button>("LoadCloudModelsButton")!.IsEnabled);
         var thinkingInput = window.FindControl<ComboBox>("CloudThinkingInput")!;
-        void ChooseThinking(string label) => thinkingInput.SelectedItem = thinkingInput.Items.Cast<object>().Single(item => item.ToString()!.StartsWith(label, StringComparison.Ordinal));
-        Check(thinkingInput.SelectedItem!.ToString()!.StartsWith("Low", StringComparison.Ordinal), "Initial thinking selection was not Low.");
-        ChooseThinking("XHigh");
+        void ChooseThinking(string label) => thinkingInput.SelectedItem = thinkingInput.Items.Cast<object>().Single(item => item.ToString()!.Equals(label, StringComparison.Ordinal));
+        Check(thinkingInput.SelectedItem!.ToString()!.Equals("ต่ำ", StringComparison.Ordinal), "Initial thinking selection was not Low.");
+        ChooseThinking("สูงมาก");
         window.FindControl<ComboBox>("CloudModelInput")!.SelectedItem = "gemini-3.8-flash";
-        Check(thinkingInput.SelectedItem!.ToString()!.StartsWith("Low", StringComparison.Ordinal) && !thinkingInput.Items.Cast<object>().Any(item => item.ToString()!.StartsWith("XHigh", StringComparison.Ordinal)),
+        Check(thinkingInput.SelectedItem!.ToString()!.Equals("ต่ำ", StringComparison.Ordinal) && !thinkingInput.Items.Cast<object>().Any(item => item.ToString()!.Equals("สูงมาก", StringComparison.Ordinal)),
             "Changing models retained an unsupported thinking level.");
-        ChooseThinking("High");
+        ChooseThinking("สูง");
         Click(window, "SaveCloudSettingsButton");
         UiPump.Until(() => !window.FindControl<Border>("TranslationPrompt")!.IsVisible);
         Check(store.Load() is { Model: "gemini-3.8-flash", ThinkingLevel: "high" } && store.ReadKey() == "smoke-secret" && !document.IsDirty, "Settings lost thinking/key or changed project content.");
@@ -425,8 +569,8 @@ internal static class TranslationChecks
         UiPump.Until(() => window.FindControl<Button>("AppSettingsButton")!.IsEnabled);
         Check(store.Load().Model == "gemini-4-hydrogen", "Toolbar model choice was not saved.");
         Click(window, "AppSettingsButton");
-        Check(thinkingInput.SelectedItem!.ToString()!.StartsWith("High", StringComparison.Ordinal), "Reopening settings lost the saved thinking choice.");
-        ChooseThinking("XHigh"); Click(window, "SaveCloudSettingsButton");
+        Check(thinkingInput.SelectedItem!.ToString()!.Equals("สูง", StringComparison.Ordinal), "Reopening settings lost the saved thinking choice.");
+        ChooseThinking("สูงมาก"); Click(window, "SaveCloudSettingsButton");
         UiPump.Until(() => !window.FindControl<Border>("TranslationPrompt")!.IsVisible);
         window.FindControl<ComboBox>("ModelPicker")!.SelectedItem = "gemini-3.8-flash";
         UiPump.Until(() => window.FindControl<Button>("AppSettingsButton")!.IsEnabled);
@@ -447,7 +591,7 @@ internal static class TranslationChecks
             frame.Save(Path.Combine(artifacts, "translation-settings.png"), PngBitmapEncoderOptions.Default);
             Click(window, "CancelCloudSettingsButton");
         }
-        Click(window, "AppSettingsButton"); ChooseThinking("Medium"); Click(window, "CancelCloudSettingsButton");
+        Click(window, "AppSettingsButton"); ChooseThinking("ปานกลาง"); Click(window, "CancelCloudSettingsButton");
         Check(store.Load().ThinkingLevel == "low" && !document.IsDirty, "Cancelling thinking settings saved changes or modified the project.");
         window.Close();
         store.DeleteKey();
@@ -468,7 +612,7 @@ internal static class TranslationChecks
         Click(unconfigured, "LoadCloudModelsButton");
         UiPump.Until(() => unconfigured.FindControl<Button>("LoadCloudModelsButton")!.IsEnabled);
         unconfigured.FindControl<ComboBox>("CloudModelInput")!.SelectedItem = "gemini-4-hydrogen";
-        Check(initialThinking.IsEnabled && initialThinking.SelectedItem!.ToString()!.StartsWith("Low", StringComparison.Ordinal), "First model selection used the model default instead of the app's Low default.");
+        Check(initialThinking.IsEnabled && initialThinking.SelectedItem!.ToString()!.Equals("ต่ำ", StringComparison.Ordinal), "First model selection used the model default instead of the app's Low default.");
         Click(unconfigured, "CancelCloudSettingsButton");
         Check(unconfigured.Document.SelectedText!.Source == "ARE YOU AWAKE?", "Cancelling setup lost source text.");
         unconfigured.Document.MarkSaved(unconfigured.Document.CaptureSnapshot());

@@ -1,19 +1,23 @@
 using System.Collections.Immutable;
 using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Translation;
 using SkiaSharp;
 
 namespace Moxzk.Desktop.Imaging;
 
-public sealed class GoogleImageBudgetException() : TranslationException("ภาพหนึ่งกรอบเกินขนาดคำขอ · ลดพื้นที่กรอบหรือเพิ่มงบภาพ / Crop exceeds the image budget.");
+public sealed class GoogleImageBudgetException() : TranslationException("ภาพหนึ่งกรอบเกินขนาดคำขอ · ลดพื้นที่กรอบหรือเพิ่มงบภาพ");
 
 public sealed record GoogleImagePart(Guid? RegionId, byte[] Png, bool Overview = false);
-public sealed record GoogleVisualInput(ImmutableArray<GoogleImagePart> Parts, string Stamp, int MaximumMiB = 8)
+public sealed record GoogleVisualInput(ImmutableArray<GoogleImagePart> Parts, string Stamp, int MaximumMiB = 8, string PageLayout = "")
 {
     public object Input(string text)
     {
         var input = new List<object> { new { type = "text", text } };
+        if (PageLayout.Length != 0)
+            input.Add(new { type = "text", text = "Text block positions on the following full page (normalized from top left), keyed by dialogue id: " + PageLayout });
         foreach (var part in Parts)
         {
             input.Add(new { type = "text", text = part.Overview ? "Original page overview, context only." : "Original crop for region id " + part.RegionId });
@@ -25,6 +29,34 @@ public sealed record GoogleVisualInput(ImmutableArray<GoogleImagePart> Parts, st
 
 public static class GoogleImageInput
 {
+    internal static Task<GoogleVisualInput> PreparePageAsync(PageDocument page, IReadOnlyList<SourceRegion> regions,
+        int maximumMiB, CancellationToken token) => Task.Run(() =>
+    {
+        token.ThrowIfCancellationRequested();
+        var layout = JsonSerializer.Serialize(regions.Select(r => new
+        {
+            id = r.Id, x = Math.Round(r.X / page.PixelWidth, 5), y = Math.Round(r.Y / page.PixelHeight, 5),
+            width = Math.Round(r.Width / page.PixelWidth, 5), height = Math.Round(r.Height / page.PixelHeight, 5)
+        }));
+        var budget = maximumMiB * 1024L * 1024 - 256 * 1024 - Encoding.UTF8.GetByteCount(layout);
+        var stamp = Stamp(page, regions, overview: true);
+        ReadOnlySpan<byte> pngHeader = [137, 80, 78, 71, 13, 10, 26, 10];
+        if (page.Artwork.Span.StartsWith(pngHeader) && page.Artwork.Length * 4L / 3 + 256 <= budget)
+            return new GoogleVisualInput([new(null, page.Artwork.ToArray(), true)], stamp, maximumMiB, layout);
+
+        using var source = SKBitmap.Decode(page.Artwork.ToArray()) ?? throw new TranslationException("อ่านภาพต้นฉบับไม่ได้");
+        for (var scale = 1.0; scale >= 0.25; scale *= 0.8)
+        {
+            token.ThrowIfCancellationRequested();
+            using var resized = source.Resize(new SKImageInfo(Math.Max(1, (int)(source.Width * scale)), Math.Max(1, (int)(source.Height * scale))),
+                new SKSamplingOptions(SKFilterMode.Linear));
+            using var png = resized?.Encode(SKEncodedImageFormat.Png, 100);
+            if (png is not null && png.Size * 4L / 3 + 256 <= budget)
+                return new GoogleVisualInput([new(null, png.ToArray(), true)], stamp, maximumMiB, layout);
+        }
+        throw new TranslationException("ภาพเต็มหน้าเกินขนาดคำขอ · เพิ่มขนาดคำขอหรือปิดแนบภาพตอนแปล");
+    }, token);
+
     public static async Task<IReadOnlyList<(SourceRegion[] Regions, GoogleVisualInput Visual)>> GroupsAsync(PageDocument page,
         IReadOnlyList<SourceRegion> regions, bool overview, int crops, int maximumMiB, CancellationToken token)
     {
@@ -47,7 +79,7 @@ public static class GoogleImageInput
     {
         if (regions.Count is < 1 or > 64 || maximumMiB is < 1 or > 16 || page.Artwork.IsEmpty ||
             page.Artwork.Length > 64 * 1024 * 1024 || (long)page.PixelWidth * page.PixelHeight > 32_000_000)
-            throw new TranslationException("ภาพหรือจำนวนกรอบเกินขนาด · เลือกชุดเล็กลง / Image input is too large.");
+            throw new TranslationException("ภาพหรือจำนวนกรอบเกินขนาด · เลือกชุดเล็กลง");
         token.ThrowIfCancellationRequested();
         using var source = SKBitmap.Decode(page.Artwork.ToArray()) ?? throw new TranslationException("อ่านภาพต้นฉบับไม่ได้");
         if (source.Width != page.PixelWidth || source.Height != page.PixelHeight) throw new TranslationException("ขนาดภาพต้นฉบับไม่ตรงกับหน้า");

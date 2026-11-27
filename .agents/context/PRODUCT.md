@@ -4,16 +4,15 @@
 product
 
 ## Users and purpose
-Moxzk Avalonia is the owner's Windows desktop manga translation and lettering workspace. The interface supports English/Thai. Owners import pages, review source regions and readings, translate accepted text with Google, clean artwork, fit lettering and save editable projects or export images.
 
-## Product direction
-Keep editing direct and preserve manual work, cancellation, originating-page ownership and Undo. The existing Moxzk interface is the initial reference, with its compact dark workspace, familiar controls, contextual inspector and one application Settings window. Follow `docs/UI_BASELINE.md`, `docs/APP_FLOW.md` and the existing AXAML resources; this context is not a new visual direction.
+Moxzk is a Windows desktop workspace for translating and lettering manga. A first-time user should be able to take a chapter from imported images to an editable project or image export. Someone returning from Moxzk Python should recognize the page controls, direct editing on the Canvas, and shortcuts for individual corrections. The UI is in Thai.
 
-## References and anti-references
-Use the current workspace screenshot in `docs/reference/current-ui.png` and the shipped Settings categories as the reference. Avoid decorative dashboard cards, inactive placeholders, duplicated settings surfaces, implementation jargon in ordinary workflow copy and automatic network calls on opening a screen.
+## Experience
 
-## Accessibility
-Retain readable English/Thai labels, accessible action names, keyboard operation, scrolling settings content and the fixed Save/Cancel footer. Headless checks are distinct from physical Windows/DPI/IME/screen-reader acceptance. Computer Use remains disabled by the owner.
+The ordinary path is add pages, start the work, see usable results on the Canvas, and export. The app handles routine processing from available inputs and saved preferences. The user directs the scope and can inspect uncertain results, edit them in place, and keep accepted work through interruptions. Specialist controls support repeated editing and stay available when needed.
 
-## Current authorized addition
-Optional CUDA for Clean and mask only, an on-demand verified runtime, automatic VRAM planning, unavailable controls on unsupported hardware and CPU fallback. Keep the base installer CPU-only and the owner's images at their original processing resolution.
+The compact dark workspace, contextual Inspector, dockable panels, and single Settings window are the visual baseline. Keep the artwork prominent. Prefer the existing editor's patterns when they serve the task, with restrained feedback and technical controls disclosed by context.
+
+## References
+
+[Project rules](../../AGENTS.md) govern development. [App flow](../../docs/APP_FLOW.md) describes the behavior contract and decisions still open. [UI baseline](../../docs/UI_BASELINE.md) owns layout, accessibility and interaction guidance. The [workspace reference image](../../docs/reference/current-ui.png) records an earlier checkpoint of that visual identity.

@@ -41,7 +41,7 @@ internal static class GpuAddon
             var hashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var package in packages)
             {
-                token.ThrowIfCancellationRequested(); progress?.Report($"กำลังโหลด {package.Name} / Downloading {package.Name}");
+                token.ThrowIfCancellationRequested(); progress?.Report($"กำลังโหลด {package.Name}");
                 var archive = Path.Combine(staging, "download.zip");
                 using (var input = source is null ? await Download.GetStreamAsync(package.Url, token).ConfigureAwait(false) : await source(package, token).ConfigureAwait(false))
                 await using (var output = File.Create(archive))

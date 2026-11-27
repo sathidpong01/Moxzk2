@@ -7,7 +7,7 @@ using SkiaSharp;
 
 namespace Moxzk.Desktop.Ocr;
 
-internal sealed record ScriptGuess(string Script, string? Bucket, double Confidence);
+internal sealed record ScriptGuess(string Script, string? Bucket);
 
 internal static class OcrScriptClassifier
 {
@@ -37,8 +37,8 @@ internal static class OcrScriptClassifier
     {
         var options = RapidOcrOptions.Default;
         var boxes = models.Detector.GetTextBoxes(crop, ScaleParam.GetScaleParam(crop, 1024), options.BoxScoreThresh, options.BoxThresh, options.UnClipRatio, token);
-        if (boxes is null || boxes.Count == 0) return new("", null, 0);
-        var votes = new Dictionary<string, (string Script, double Weight)>(); var scriptVotes = new Dictionary<string, double>(); var characters = 0;
+        if (boxes is null || boxes.Count == 0) return new("", null);
+        var votes = new Dictionary<string, double>(); var scriptVotes = new Dictionary<string, double>();
         foreach (var box in boxes.OrderByDescending(b => (b.BoxPoints.Max(p => p.X) - b.BoxPoints.Min(p => p.X)) * (b.BoxPoints.Max(p => p.Y) - b.BoxPoints.Min(p => p.Y))).Take(3))
         {
             token.ThrowIfCancellationRequested();
@@ -68,17 +68,17 @@ internal static class OcrScriptClassifier
                     for (var c = 0; c < classes; c++) { sum += Math.Exp(values[offset + c] - value); probabilitySum += values[offset + c]; }
                     // The exported network normally returns probabilities; accept logits too.
                     var probability = value is >= 0 and <= 1 && Math.Abs(probabilitySum - 1) < .01 ? value : 1 / sum;
-                    var old = votes.GetValueOrDefault(key); votes[key] = (script, old.Weight + probability); characters++;
+                    votes[key] = votes.GetValueOrDefault(key) + probability;
                     scriptVotes[script] = scriptVotes.GetValueOrDefault(script) + probability;
                 }
                 previous = best;
             }
         }
         token.ThrowIfCancellationRequested();
-        if (votes.Count == 0) return new("", null, 0);
-        var selected = votes.MaxBy(v => v.Value.Weight);
+        if (votes.Count == 0) return new("", null);
+        var selected = votes.MaxBy(v => v.Value);
         var selectedScript = scriptVotes.Where(v => (AutoOcrModels.Bucket(v.Key) ?? v.Key) == selected.Key).MaxBy(v => v.Value).Key;
-        return new(selectedScript, AutoOcrModels.Bucket(selectedScript), selected.Value.Weight / characters);
+        return new(selectedScript, AutoOcrModels.Bucket(selectedScript));
     }, token);
 
     private static SKBitmap Upright(SKBitmap line)

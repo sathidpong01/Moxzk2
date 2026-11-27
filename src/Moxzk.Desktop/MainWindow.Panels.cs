@@ -48,8 +48,8 @@ public sealed partial class MainWindow
 
         SetDockedColumn(WorkspaceColumns.ColumnDefinitions[0], docked, ref _pagesDockSize);
         PageSplitter.IsVisible = PagesPanel.IsVisible = docked;
-        ToolTip.SetTip(PagesDockToggle, docked ? "ซ่อนรายการหน้า / Hide page list"
-            : "ชี้เพื่อดูรายการหน้า · คลิกเพื่อตรึง / Hover to preview pages · Click to pin");
+        ToolTip.SetTip(PagesDockToggle, docked ? "ซ่อนรายการหน้า"
+            : "ชี้เพื่อดูรายการหน้า · คลิกเพื่อตรึง");
     }
 
     private void InspectorDockClicked(object? sender, RoutedEventArgs e)
@@ -65,7 +65,7 @@ public sealed partial class MainWindow
         SetDockedColumn(WorkspaceColumns.ColumnDefinitions[Grid.GetColumn(InspectorPanel)], docked, ref _inspectorDockSize);
         InspectorSplitter.IsVisible = InspectorPanel.IsVisible = docked;
         InspectorDockToggle.IsChecked = docked;
-        ToolTip.SetTip(InspectorDockToggle, docked ? "ซ่อนแผงเครื่องมือขวา / Hide inspector" : "แสดงแผงเครื่องมือขวา / Show inspector");
+        ToolTip.SetTip(InspectorDockToggle, docked ? "ซ่อนแผงเครื่องมือขวา" : "แสดงแผงเครื่องมือขวา");
         if (docked) focusOnReveal?.Focus();
     }
 

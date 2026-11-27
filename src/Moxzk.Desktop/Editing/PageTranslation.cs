@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace Moxzk.Desktop.Editing;
 
-public sealed record DialogueFrame(Guid Id, string Source, string Text, bool Translate, TranslationTarget Target);
+public sealed record DialogueFrame(Guid Id, string Source, string Text, bool Translate, TranslationTarget Target, TextRegionKind Kind = TextRegionKind.Unknown);
 public sealed record PageTranslationTarget(Guid DocumentId, Guid PageId, ImmutableArray<DialogueFrame> Frames,
     ImmutableArray<Guid> Predecessors, string SourceStamp);
 public sealed record TranslationReference(StoryContext Owner, string Summary, ImmutableArray<MemoryTerm> Terms,
@@ -13,9 +13,14 @@ public sealed record TranslationReference(StoryContext Owner, string Summary, Im
     public string NeighboringDialogue { get; init; } = "";
 }
 public sealed record MemoryUpdate(string Summary, ImmutableArray<MemoryTerm> Terms);
-public sealed record TranslatedFrame(Guid Id, string Text);
+public sealed record TranslatedFrame(Guid Id, string Text, TextRegionKind? Kind = null);
 public sealed record PageTranslationReply(ImmutableArray<TranslatedFrame> Translations, MemoryUpdate? Memory, string Warning = "");
-public sealed record PreparedTranslation(TranslationTarget Target, string Text, double? InitialFontSize);
+public sealed record LetteringAppearance(uint Color, bool Bold, double OutlineWidth, uint OutlineColor)
+{
+    internal TextObject Apply(TextObject text) => text with { Color = Color, Bold = Bold, OutlineWidth = OutlineWidth, OutlineColor = OutlineColor };
+}
+public sealed record PreparedTranslation(TranslationTarget Target, string Text, double? InitialFontSize,
+    LetteringAppearance? Appearance = null, TextRegionKind? Kind = null, bool PreserveArtwork = false);
 
 public static class PageTranslation
 {
@@ -39,7 +44,9 @@ public static class PageTranslation
         {
             var text = page.Texts.FirstOrDefault(t => t.Id == r.TextId);
             var target = new TranslationTarget(documentId, page.Id, text?.Id, r.Source, text?.Text ?? "", r.Id);
-            return new DialogueFrame(r.Id, r.Source, target.Text, selected == r.Id || selected is null && (replaceExisting || string.IsNullOrWhiteSpace(target.Text)), target);
+            return new DialogueFrame(r.Id, r.Source, target.Text,
+                selected == r.Id || selected is null && (r.Kind != TextRegionKind.BackgroundText || text is not null) &&
+                (replaceExisting || string.IsNullOrWhiteSpace(target.Text)), target, r.Kind);
         }).Concat(page.Texts.Where(t => !page.Regions.Any(r => r.TextId == t.Id) && !string.IsNullOrWhiteSpace(t.Source))
             .OrderBy(t => t.Y).ThenBy(t => t.X).ThenBy(t => t.Id).Select(t =>
                 new DialogueFrame(t.Id, t.Source, t.Text, selected == t.Id || selected is null && (replaceExisting || string.IsNullOrWhiteSpace(t.Text)),
@@ -147,6 +154,7 @@ public sealed partial class EditorDocument
         var expected = target.Frames.Where(f => f.Translate).Select(f => f.Id).ToHashSet();
         if (expected.Count == 0 || outputs.Count != expected.Count || outputs.Any(o => !IsCurrentTranslationTarget(o.Target) ||
             !expected.Remove(o.Target.RegionId ?? o.Target.TextId ?? Guid.Empty) || string.IsNullOrWhiteSpace(o.Text) || o.Text.Length > 40_000 ||
+            o.PreserveArtwork && (o.Target.TextId is not null || o.Target.RegionId is null || o.Kind != TextRegionKind.BackgroundText) ||
             o.InitialFontSize is { } size && (!double.IsFinite(size) || size is < 1 or > 999)) || expected.Count != 0 || outputs.Sum(o => (long)o.Text.Length) > PageTranslation.PageOutputCharacters)
             return false;
         EndEdit();
@@ -159,9 +167,16 @@ public sealed partial class EditorDocument
             else
             {
                 var region = updated.Regions.First(r => r.Id == output.Target.RegionId);
+                if (output.PreserveArtwork)
+                {
+                    updated = updated with { Regions = updated.Regions.Replace(region, region with { Kind = TextRegionKind.BackgroundText }) };
+                    continue;
+                }
                 var created = new TextObject(Guid.NewGuid(), region.X, region.Y, region.Width, region.Height, Text: output.Text,
                     FontSize: output.InitialFontSize ?? TextObject.InitialFontSize(page.PixelWidth));
-                updated = updated with { Texts = updated.Texts.Add(created), Regions = updated.Regions.Replace(region, region with { TextId = created.Id }) };
+                if (output.Appearance is { } appearance) created = appearance.Apply(created);
+                var kind = region.Kind.IsOutsideBalloon() && output.Kind is TextRegionKind.Aside or TextRegionKind.SoundEffect ? output.Kind.Value : region.Kind;
+                updated = updated with { Texts = updated.Texts.Add(created), Regions = updated.Regions.Replace(region, region with { TextId = created.Id, Kind = kind }) };
                 if (SelectedRegionId == region.Id && SelectedPageId == page.Id) createdSelection = created.Id;
             }
         }
