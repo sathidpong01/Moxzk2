@@ -8,7 +8,13 @@ namespace Moxzk.Desktop.Imaging;
 
 internal static class PageDrawing
 {
-    public static TextLayout CreateTextLayout(TextObject text) => CreateNativeLayout(text, ThaiLineBreaking.ForLayout(text));
+    public static TextLayout CreateTextLayout(TextObject text) => CreateTextLayout(text, out _);
+
+    public static TextLayout CreateTextLayout(TextObject text, out int[] insertedBreaks)
+    {
+        var value = ThaiLineBreaking.ForLayout(text, out insertedBreaks, out var hasDictionaryBreaks);
+        return CreateNativeLayout(text, value, hasDictionaryBreaks ? TextWrapping.WrapWithOverflow : TextWrapping.Wrap);
+    }
 
     internal static TextLayout CreateNativeLayout(TextObject text, string value, TextWrapping wrapping = TextWrapping.Wrap) => new(value,
         new Typeface(text.FontFamily, style: text.Italic ? FontStyle.Italic : FontStyle.Normal,

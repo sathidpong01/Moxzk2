@@ -37,6 +37,15 @@ internal static class ThaiLayoutChecks
             return;
         }
         Check(prepared.Split('\n')[0] == Words[0], "The regression fixture did not wrap at a Thai word boundary: " + prepared);
+        var dialogue = frame with { Text = "อืม...\nสักสองหรือสามเดือนก่อนมั้ง?", Width = 148 };
+        var dialogueText = ThaiLineBreaking.ForLayout(dialogue);
+        using (var layout = PageDrawing.CreateTextLayout(dialogue))
+            Check(layout.TextLines.Any(line => dialogueText.AsSpan(line.FirstTextSourceIndex, line.Length).Contains("ก่อน", StringComparison.Ordinal)) &&
+                dialogueText.Replace("\n", "") == dialogue.Text.Replace("\n", ""),
+                "A joined sentence-final particle split ก่อน or changed the stored wording.");
+        using (var narrowWord = PageDrawing.CreateTextLayout(dialogue with { Text = "ก่อน", Width = 8 }))
+            Check(narrowWord.TextLines.Count == 1 && TextFitting.Overflows(dialogue with { Text = "ก่อน", Width = 8 }, narrowWord),
+                "An over-wide Thai word should stay whole and report overflow.");
         foreach (var sample in new[] { "", "English words 0123", "中文 日本語 한글", "ตื่นอยู่หรือเปล่า?", "กว่าจะพาคุณมาถึงที่นี่ได้ ลำบากเอาเรื่องเหมือนกันนะ", "น้ำ กิ๊ง เก้าอี้ ภาษาไทย🙂Google 123", "ภาษาไทย\r\nEnglish\nคำใหม่", "ไทย\u200Bไทย\u00A0ไทย\u2060ไทย" })
         {
             var layoutText = ThaiLineBreaking.ForLayout(frame with { Text = sample });

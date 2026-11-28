@@ -103,12 +103,22 @@ public static class LocalClean
         return local with { Backend = CleanBackend.Cpu, FellBackToCpu = attemptGpu };
     }
 
-    internal static async Task<CleanResult> GenerateForDetectedTextAsync(CleanArea area, SourceRegion region, byte[] mask, CancellationToken token)
+    internal static async Task<CleanResult> GenerateForDetectedTextAsync(CleanArea area, SourceRegion region, byte[] mask, CancellationToken token,
+        bool adaptContext = true)
     {
         if (region.Balloon is not null &&
             await Task.Run(() => FlatBalloonFill.TryCreate(area, region, mask, token), token).ConfigureAwait(false) is { } filled)
             return filled with { Backend = CleanBackend.FlatFill };
         await EnsureModelAsync(null, token).ConfigureAwait(false);
+        if (adaptContext && await Task.Run(() => CleanInferenceCrop.TryCreate(area, region, mask, token), token).ConfigureAwait(false) is { } crop)
+        {
+            try
+            {
+                var result = await GenerateAsync(crop.Area, crop.Mask, token).ConfigureAwait(false);
+                return await Task.Run(() => CleanInferenceCrop.Expand(area, result), token).ConfigureAwait(false);
+            }
+            catch (CleanException) { token.ThrowIfCancellationRequested(); }
+        }
         return await GenerateAsync(area, mask, token).ConfigureAwait(false);
     }
 
@@ -139,8 +149,8 @@ public static class LocalClean
             token.ThrowIfCancellationRequested();
             using var source = SKBitmap.Decode(area.Image) ?? throw new CleanException("อ่านพื้นที่ลบข้อความ ไม่ได้");
             if (source.Width != area.Width || source.Height != area.Height) throw new CleanException("ขนาดพื้นที่ลบข้อความ ไม่ถูกต้อง");
-            var width = Math.Max(64, (area.Width + 7) / 8 * 8);
-            var height = Math.Max(64, (area.Height + 7) / 8 * 8);
+            var width = CleanInferenceCrop.PaddedSize(area.Width);
+            var height = CleanInferenceCrop.PaddedSize(area.Height);
             var image = new DenseTensor<float>(new[] { 1, 3, height, width });
             var inputMask = new DenseTensor<float>(new[] { 1, 1, height, width });
             for (var y = 0; y < height; y++)

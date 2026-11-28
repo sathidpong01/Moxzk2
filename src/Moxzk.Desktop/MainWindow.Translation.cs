@@ -272,7 +272,7 @@ public sealed partial class MainWindow
         var owner = Document.Story;
         var preferences = _translationPreferences;
         var settings = _applicationPreferences;
-        var imageMode = settings.Workflow.Images;
+        var imageMode = GuidedRecipe.Images;
         var inputPage = Document.Pages.First(p => p.Id == target.PageId);
         var imageStamp = imageMode == Processing.ImageInputMode.Page
             ? Imaging.GoogleImageInput.Stamp(inputPage, TranslationVisualRegions(inputPage, pageTarget.Frames), overview: true) : "";

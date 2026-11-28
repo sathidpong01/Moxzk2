@@ -1,6 +1,5 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using Avalonia.Layout;
 using Avalonia.Threading;
 using Moxzk.Desktop.Processing;
 using Moxzk.Desktop.Views;
@@ -31,34 +30,18 @@ public sealed partial class MainWindow
 
     private void InitializeGuidedWorkflow()
     {
-        // Keep existing commands available next to the editing task, while the main
-        // toolbar expresses the user's next action instead of the processing engine.
         InspectorControls.Children.Remove(SourceTextControls);
         InspectorControls.Children.Insert(0, SourceTextControls);
         InspectorControls.Children.Remove(TextStyleDivider);
         InspectorControls.Children.Insert(1, TextStyleDivider);
-        foreach (var toolbar in new[] { PipelineToolbar, BatchToolbar })
-        {
-            if (toolbar.Parent is Panel parent) parent.Children.Remove(toolbar);
-            toolbar.Orientation = Orientation.Vertical;
-            GuidedAdvancedCommands.Children.Add(toolbar);
-        }
-        if (ModelPicker.Parent is Panel models) models.Children.Remove(ModelPicker);
-        GuidedAdvancedCommands.Children.Add(new TextBlock { Text = "โมเดลแปล", Classes = { "meta" } });
-        GuidedAdvancedCommands.Children.Add(ModelPicker);
-        foreach (var (button, label) in new[] {
-            (DetectButton, "ตรวจกรอบหน้านี้"), (OcrButton, "อ่านกรอบที่เลือก"),
-            (TranslateButton, "แปลกรอบที่เลือก"), (CleanButton, "ลบข้อความบนภาพในกรอบที่เลือก"),
-            (RunAllButton, "ปรับขั้นตอน"), (CancelProcessingButton, "หยุดงาน"),
-            (RetryButton, "ลองงานที่ไม่สำเร็จ"), (ReportButton, "ตรวจงานที่ค้าง") })
-        {
-            button.Classes.Remove("icon"); button.Content = label; button.HorizontalAlignment = HorizontalAlignment.Stretch;
-            button.Width = double.NaN;
-        }
         TranslationStatus.PropertyChanged += (_, e) =>
         {
             if (e.Property == TextBlock.TextProperty && !string.IsNullOrWhiteSpace(TranslationStatus.Text))
                 GuidedStatus.Text = TranslationStatus.Text;
+        };
+        ReportButton.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == IsEnabledProperty) RefreshGuidedReport();
         };
         _guidedReady = true;
         TypographyExpander.PropertyChanged += (_, e) =>
@@ -103,21 +86,22 @@ public sealed partial class MainWindow
                 j.State is WorkflowJobState.Waiting or WorkflowJobState.Running or WorkflowJobState.Review or WorkflowJobState.Failed))
                 .Select(j => j.PageId).ToHashSet() ?? [];
             var remaining = remainingPages.Count;
-            var ready = run is { Recipe.Translate: not StepPolicy.Skip } output ? output.ReadyPageIds(Document.Pages) : null;
+            var ready = run is { SingleStep: true, CompletedPages.Count: > 0 } or { SingleStep: false, Recipe.Translate: not StepPolicy.Skip }
+                ? run.ReadyPageIds(Document.Pages) : null;
             var outputIssue = ready is null ? null : postReview.FirstOrDefault(n => !ready.Contains(n.PageId));
             var reviewPages = ready is null ? 0 : postReview.Where(n => !ready.Contains(n.PageId) && !remainingPages.Contains(n.PageId))
                 .Select(n => n.PageId).Distinct().Count();
             var review = active ? run!.Jobs.FirstOrDefault(j => j.WorkspaceReview || j.State == WorkflowJobState.Review) : null;
             var selected = review is null ? null : run!.Jobs.FirstOrDefault(j => j.PageId == Document.SelectedPageId && j.Step == review.Step && (j.WorkspaceReview || j.State == WorkflowJobState.Review));
             var blocked = _guidedCommandRunning || _fileOperation || _importing || _settingsSaving || ClosePrompt.IsVisible || TranslationPrompt.IsVisible || BatchPrompt.IsVisible || Canvas.IsEditingSelection;
-            GuidedSetupControls.IsVisible = !active;
-            GuidedRunContext.IsVisible = active;
-            GuidedRunContext.Text = runningAutomation ? "กำลังทำงานอัตโนมัติ"
-                : review is not null ? $"รอตรวจ · {WorkflowWindow.Step(review.Step)} · {run!.Pages.Length} หน้า"
-                : failed > 0 ? $"ค้าง {remaining} หน้า" : "พักงานไว้ · ทำต่อจากผลเดิม";
             GuidedCustomize.IsEnabled = !busy && !active && !blocked;
             if (active) RunAllButton.IsEnabled = false;
-            GuidedScope.IsEnabled = !active && !busy;
+            GuidedScope.IsEnabled = !active && !busy && !blocked && !Document.Pages.IsEmpty;
+            GuidedSelectedPages.IsVisible = _guidedPages.Count > 0;
+            RefreshSingleStepCommands(active, busy, blocked);
+            RefreshGuidedReport();
+            GuidedOptions.IsVisible = !Document.Pages.IsEmpty;
+            GuidedOptions.IsEnabled = !busy && !blocked;
             GuidedReader.IsEnabled = !active && !busy && !blocked;
             GuidedReader.SelectedIndex = (int)GuidedRecipe.Reader;
             GuidedDetectStop.IsChecked = GuidedRecipe.Detect == StepPolicy.Review;
@@ -125,7 +109,6 @@ public sealed partial class MainWindow
             GuidedGoogleRead.IsVisible = active && !busy && run!.Recipe.Reader == ReadingEngine.Local &&
                 run.Jobs.Any(j => j.Step == WorkflowStep.Read && j.State is WorkflowJobState.Failed or WorkflowJobState.Review);
             GuidedGoogleRead.IsEnabled = !blocked;
-            GuidedPause.IsVisible = active && busy;
             GuidedEnd.IsVisible = active && !busy;
             GuidedRetry.IsVisible = run is { Ended: false } && review is not null && !busy && failed > 0;
             var first = Enum.GetValues<WorkflowStep>().FirstOrDefault(s => GuidedRecipe.Policy(s) != StepPolicy.Skip);
@@ -136,10 +119,14 @@ public sealed partial class MainWindow
             var blockingReview = BlockingGuidedReview(run, ready, postReview);
             var prerequisite = !active && !busy && blockingReview is null && (followup || pageCount > 0)
                 ? GuidedPrerequisite(followup ? GuidedFollowupRecipe(run!) : GuidedRecipe) : "";
-            GuidedPrimary.IsVisible = !busy && !Document.Pages.IsEmpty &&
+            var canPause = runningAutomation && !_automationCancellation!.IsCancellationRequested;
+            var canCancelManual = busy && !runningAutomation && CancelProcessingButton.IsEnabled;
+            GuidedPrimary.IsVisible = runningAutomation || canCancelManual || !busy && !Document.Pages.IsEmpty &&
                 (active || completed || blockingReview is not null || (pageCount > 0 && GuidedRecipe.Policy(first) != StepPolicy.Skip));
-            GuidedPrimary.IsEnabled = GuidedPrimary.IsVisible && !blocked && (active || BatchAvailable);
-            GuidedPrimary.Content = active && review?.Step == WorkflowStep.Detect && run!.Recipe.Translate != StepPolicy.Skip ? "ยืนยันกรอบและแปลต่อ"
+            GuidedPrimary.IsEnabled = runningAutomation ? canPause : canCancelManual || GuidedPrimary.IsVisible && !blocked && (active || BatchAvailable);
+            GuidedPrimary.Content = runningAutomation ? (canPause ? "พักงาน" : "กำลังพักงาน…")
+                : canCancelManual ? "หยุดงาน"
+                : active && review?.Step == WorkflowStep.Detect && run!.Recipe.Translate != StepPolicy.Skip ? "ยืนยันกรอบและแปลต่อ"
                 : active && review is not null && !run!.Jobs.Any(j => j.State == WorkflowJobState.Waiting) ? "ยืนยันผล"
                 : active && review is not null ? "ยืนยันแล้วไปต่อ"
                 : active && remaining > 0 ? $"ทำต่อ {remaining} หน้า"
@@ -160,7 +147,7 @@ public sealed partial class MainWindow
             GuidedDeleteRegion.IsEnabled = Document.SelectedRegionId is not null;
             GuidedReviewPage.Content = focusNote is not null ? "ยืนยัน" : "หน้านี้เรียบร้อย →";
             GuidedReviewPage.IsEnabled = (focusNote is not null || selected is not null) && !blocked;
-            RefreshGuidedNotes(run, postReview, focusNote, blocked);
+            RefreshGuidedNotes(postReview, focusNote, blocked);
             var showDraft = active && review?.Step != WorkflowStep.Detect && selected is not null && !busy;
             GuidedDraftScroll.IsVisible = showDraft;
             if (showDraft)
@@ -197,23 +184,25 @@ public sealed partial class MainWindow
                         : "กำลังเตรียมงานอัตโนมัติ"
                     : failed > 0 && review is null && run.Next() is null ? $"จบรอบแล้ว{duration} · ค้าง {remaining} หน้า" +
                         (reviewPages > 0 ? $" · รอตรวจอีก {reviewPages} หน้า" : "")
+                    : run is { SingleStep: true, Complete: true } ? $"{SingleStepSummary(run)}{duration}"
                     : outputIssue is not null ? $"รอบงานจบแล้ว{duration} · มีหน้าที่ต้องตรวจ"
                     : postReview.Length > 0 ? $"ทำครบแล้ว{duration} · เหลือ {postReview.Length} จุดให้ตรวจ"
                     : run.Complete ? pageCount != 0 && !completed ? $"มีอีก {pageCount} หน้าพร้อมเริ่มงาน" : $"ทำครบแล้ว{duration} · เกลาคำแปลบนภาพหรือส่งออก"
                     : $"รอตรวจ {waiting} หน้า · ไม่สำเร็จ {failed} งาน · งานที่แก้ไว้จะถูกใช้ต่อ";
             }
-            if (prerequisite.Length != 0) GuidedStatus.Text = prerequisite;
-            else if (!active && !busy && blockingReview is null && (followup || pageCount > 0))
+            if (Document.Pages.IsEmpty) GuidedStatus.Text = "";
+            else if (run is not { SingleStep: true, Complete: true } && prerequisite.Length != 0) GuidedStatus.Text = prerequisite;
+            else if (run is not { SingleStep: true, Complete: true } && !active && !busy && blockingReview is null && (followup || pageCount > 0))
             {
                 var nextRecipe = followup ? GuidedFollowupRecipe(run!) : GuidedRecipe;
                 if (nextRecipe is { Translate: not StepPolicy.Skip, Images: ImageInputMode.Page })
                     GuidedStatus.Text = "จะแนบภาพเต็มหน้าให้ Gemini ตอนแปล";
                 else if (!GuidedPrimary.IsVisible && Document.Pages.Length != 0)
-                    GuidedStatus.Text = "เลือกขั้นตอนที่จะทำ หรือใช้เครื่องมือในแผงคุณสมบัติ";
+                    GuidedStatus.Text = "เลือกคำสั่งจาก ทำทีละขั้น หรือปรับขั้นตอน";
                 else if (run is null && !string.IsNullOrWhiteSpace(TranslationStatus.Text))
                     GuidedStatus.Text = TranslationStatus.Text;
                 else if (run is null)
-                    GuidedStatus.Text = "พร้อมเริ่มงาน";
+                    GuidedStatus.Text = "";
             }
             var timing = !busy && run is not null ? WorkflowTimingDetails(run) : "";
             ToolTip.SetTip(GuidedStatus, timing.Length > 0 ? $"{GuidedStatus.Text}\n{timing}" : GuidedStatus.Text);
@@ -239,7 +228,7 @@ public sealed partial class MainWindow
                     : group.Any(j => j.State == WorkflowJobState.Failed) ? "ไม่สำเร็จ"
                     : group.Any(j => j.State == WorkflowJobState.Running) ? "กำลังทำ"
                     : group.All(j => j.State is WorkflowJobState.Applied or WorkflowJobState.Skipped)
-                        ? ready is null ? "เสร็จแล้ว" : ready.Contains(group.Key) ? "พร้อมส่งออก" : "ตรวจทาน"
+                        ? ready?.Contains(group.Key) == true ? "พร้อมส่งออก" : ready is null || run.SingleStep ? "เสร็จแล้ว" : "ตรวจทาน"
                         : "";
             }
             foreach (var note in notes)
@@ -307,7 +296,7 @@ public sealed partial class MainWindow
         await _guidedReviewWork;
     }
 
-    private static bool GuidedFollowup(WorkflowRun run) => run.Recipe.Translate == StepPolicy.Skip &&
+    private static bool GuidedFollowup(WorkflowRun run) => !run.SingleStep && run.Recipe.Translate == StepPolicy.Skip &&
         (run.Recipe.Detect != StepPolicy.Skip || run.Recipe.Read != StepPolicy.Skip);
 
     private static WorkflowRecipe GuidedFollowupRecipe(WorkflowRun run) => run.Recipe with
@@ -318,7 +307,7 @@ public sealed partial class MainWindow
 
     private WorkflowNote? BlockingGuidedReview(WorkflowRun? run, IReadOnlySet<Guid>? ready, IEnumerable<WorkflowNote> notes)
     {
-        if (run is not { Complete: true, Ended: false } || ready is null) return null;
+        if (run is not { SingleStep: false, Complete: true, Ended: false } || ready is null) return null;
         var scoped = GuidedPages.ToHashSet();
         var pending = notes.Where(note => scoped.Contains(note.PageId) && !ready.Contains(note.PageId)).ToArray();
         return pending.FirstOrDefault(note => run.Jobs.Any(job => job.PageId == note.PageId && job.Step == note.Step && job.Error == note.Message))
@@ -365,6 +354,14 @@ public sealed partial class MainWindow
     private async void GuidedPrimaryClicked(object? sender, RoutedEventArgs e)
     {
         if (!GuidedPrimary.IsVisible || !GuidedPrimary.IsEnabled) return;
+        if (_automationCancellation is { } cancellation && CurrentGuidedRun is not null)
+        {
+            cancellation.Cancel();
+            RefreshGuidedWorkflow();
+            return;
+        }
+        if (IsProcessing && CancelProcessingButton.IsEnabled)
+        { CancelTranslationClicked(sender, e); return; }
         await GuidedCommandAsync(async () =>
         {
             if (CurrentGuidedRun is { Complete: true, Recipe.Translate: not StepPolicy.Skip } completed &&
@@ -395,14 +392,18 @@ public sealed partial class MainWindow
         });
     }
 
-    private void GuidedCustomizeClicked(object? sender, RoutedEventArgs e) => OpenGuidedSetup(choosingPages: false);
+    private void GuidedCustomizeClicked(object? sender, RoutedEventArgs e)
+    {
+        GuidedOptions.Flyout?.Hide();
+        OpenGuidedSetup(choosingPages: false);
+    }
 
     private void OpenGuidedSetup(bool choosingPages)
     {
         if (IsProcessing || _automationRun is { InWorkspace: true, Ended: false, Complete: false }) return;
         _guidedSetup = true;
         var window = EnsureAutomationWindow(); window.ConfigureForWorkspace();
-        var selected = choosingPages ? new HashSet<Guid>() : GuidedPages.ToHashSet();
+        var selected = choosingPages && GuidedScope.SelectedIndex != 2 ? new HashSet<Guid>() : GuidedPages.ToHashSet();
         window.ShowSetup(Document.Pages.Select((p, i) => new WorkflowPageChoice(p.Id, $"{i + 1} · {p.Name}")),
             selected, GuidedRecipe, choosingPages, _guidedReplace, _guidedCompare);
         ShowAutomationWindow();
@@ -410,7 +411,7 @@ public sealed partial class MainWindow
     private void GuidedScopeChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (!_guidedReady || _guidedSync) return;
-        if (GuidedScope.SelectedIndex == 2 && _guidedPages.Count == 0)
+        if (GuidedScope.SelectedIndex == 3)
         {
             // Keep the previous scope active until the user applies a page selection.
             var previous = e.RemovedItems.Count > 0 ? GuidedScope.Items.IndexOf(e.RemovedItems[0]) : 0;
@@ -470,14 +471,21 @@ public sealed partial class MainWindow
         Document.UpdateWorkflow(GuidedRecipe with { Reader = ReadingEngine.Google });
         await StartAutomationAsync(run.Pages.ToHashSet(), recipe, run.ReplaceTranslations, compare: false, inWorkspace: true);
     }
-    private async void GuidedGoogleReadClicked(object? sender, RoutedEventArgs e) => await GuidedCommandAsync(ReadRemainingWithGoogleAsync);
+    private async void GuidedGoogleReadClicked(object? sender, RoutedEventArgs e)
+    {
+        GuidedOptions.Flyout?.Hide();
+        await GuidedCommandAsync(ReadRemainingWithGoogleAsync);
+    }
     private void PrepareGuidedNewRun()
     {
         if (_automationRun is { InWorkspace: true, Complete: true, Ended: false } run)
         { run.Ended = true; _ = AutomationActionAsync(CheckpointAutomationAsync); }
     }
-    private async void GuidedRetryClicked(object? sender, RoutedEventArgs e) => await GuidedCommandAsync(async () =>
-    { _automationRun?.RetryFailed(); await ContinueAutomationAsync(); });
+    private async void GuidedRetryClicked(object? sender, RoutedEventArgs e)
+    {
+        GuidedOptions.Flyout?.Hide();
+        await GuidedCommandAsync(async () => { _automationRun?.RetryFailed(); await ContinueAutomationAsync(); });
+    }
     private async void GuidedReviewPageClicked(object? sender, RoutedEventArgs e) => await GuidedCommandAsync(async () =>
     {
         if (_automationRun is not { InWorkspace: true } run || IsProcessing) return;

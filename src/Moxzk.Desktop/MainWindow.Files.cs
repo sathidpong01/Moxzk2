@@ -329,7 +329,7 @@ public sealed partial class MainWindow
         CancelFileButton.IsVisible = _fileOperation && !ClosePrompt.IsVisible;
         WorkStateIcon.IsVisible = Document.IsDirty;
         HeaderSaveState.Text = Document.IsDirty ? "ยังไม่บันทึก" : _projectPath is null ? "โปรเจกต์ใหม่" : "บันทึกแล้ว";
-        FileSaveState.Text = Document.IsDirty ? "มีการแก้ไข · Ctrl+S เพื่อบันทึก" : _projectPath is null ? "พร้อมเริ่มงาน" : Path.GetFileName(_projectPath);
+        FileSaveState.Text = Document.IsDirty ? "มีการแก้ไข · Ctrl+S เพื่อบันทึก" : Path.GetFileName(_projectPath) ?? "";
         FileSaveState.Foreground = Document.IsDirty ? (IBrush)this.FindResource("WarningBrush")! : (IBrush)this.FindResource("TextSecondaryBrush")!;
         ToolTip.SetTip(FileSaveState, _projectPath ?? "ยังไม่มีตำแหน่งบันทึกโปรเจกต์");
         var name = _projectPath is null ? "โปรเจกต์ใหม่" : Path.GetFileNameWithoutExtension(_projectPath);

@@ -22,6 +22,7 @@ public static class LocalOcr
     internal static void ReleaseResources() { Cache.Dispose(); OcrScriptClassifier.ReleaseResources(); }
     public static Task<OcrSuggestion> ReadAsync(PageDocument page, SourceRegion region, CancellationToken cancellationToken = default) => ReadCoreAsync(page, region, false, cancellationToken);
     internal static Task<OcrSuggestion> ReadDraftAsync(PageDocument page, SourceRegion region, CancellationToken cancellationToken = default) => ReadCoreAsync(page, region, true, cancellationToken);
+
     private static Task<OcrSuggestion> ReadCoreAsync(PageDocument page, SourceRegion region, bool allowEmpty, CancellationToken cancellationToken) => Task.Run<OcrSuggestion>(async () =>
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -57,7 +58,18 @@ public static class LocalOcr
             using var data = preview.Encode(SKEncodedImageFormat.Png, 100);
             var previewBytes = data.ToArray();
             await AutoOcrModels.EnsureClassifierAsync(cancellationToken).ConfigureAwait(false);
-            var (text, script) = await RecognizeAsync(crop, cancellationToken).ConfigureAwait(false);
+            var (text, script, result) = await RecognizeAsync(crop, cancellationToken).ConfigureAwait(false);
+            if (script.Bucket == "latin" && result is not null)
+                text = TryReadLatinFragments(crop, result, cancellationToken) ?? text;
+            if (text.Length == 0 && script.Bucket is null && region.Kind is TextRegionKind.Balloon or TextRegionKind.Unknown &&
+                crop.Width is >= 28 and <= 160 && crop.Height is >= 16 and <= 72 && crop.Width >= crop.Height * 1.25)
+            {
+                // The script classifier can miss a short utterance even when the recognizer reads it clearly.
+                var candidate = await RecognizeAsync(crop, cancellationToken, new("Latin", "latin")).ConfigureAwait(false);
+                if (candidate.Result?.TextBlocks is [var line] && candidate.Text.Count(char.IsAsciiLetter) >= 2 &&
+                    line.CharScores is { Length: > 0 } scores && scores.All(score => score >= .92f))
+                    (text, script, _) = candidate;
+            }
             if (text.Length == 0 && region.Kind.IsOutsideBalloon())
             {
                 // Some outlined effects are white ink over dark artwork.
@@ -70,7 +82,7 @@ public static class LocalOcr
                 }
                 inverted.Pixels = pixels;
                 var alternate = await RecognizeAsync(inverted, cancellationToken).ConfigureAwait(false);
-                if (alternate.Text.Length > 0) (text, script) = alternate;
+                if (alternate.Text.Length > 0) (text, script, _) = alternate;
             }
             if (text.Length == 0 && crop.Width <= 2048 && crop.Height <= 2048 &&
                 region.TextShape is { } shape && shape.IsInside(region))
@@ -79,7 +91,7 @@ public static class LocalOcr
                 // from nearby strokes when the ordinary read returns nothing.
                 using var isolated = IsolateText(crop, shape, left, top);
                 var alternate = await RecognizeAsync(isolated, cancellationToken).ConfigureAwait(false);
-                if (alternate.Text.Length > 0) (text, script) = alternate;
+                if (alternate.Text.Length > 0) (text, script, _) = alternate;
             }
             if (string.IsNullOrWhiteSpace(text) && !allowEmpty) throw new OcrException("ยังอ่านข้อความในกรอบนี้ไม่ได้ · ปรับกรอบหรือเลือก Google");
             if (text.Length > 20_000) throw new OcrException("ข้อความที่อ่านได้ยาวเกินไป · แบ่งกรอบต้นฉบับให้เล็กลง");
@@ -124,10 +136,53 @@ public static class LocalOcr
         return image;
     }
 
-    private static async Task<(string Text, ScriptGuess Script)> RecognizeAsync(SKBitmap crop, CancellationToken token)
+    private static string? TryReadLatinFragments(SKBitmap crop, OcrResult original, CancellationToken token)
     {
-        var script = OcrScriptClassifier.Detect(crop, token);
-        if (script.Bucket is not { } bucket) return ("", script);
+        if (crop.Width is < 48 or > 384 || crop.Height is < 48 or > 384) return null;
+        var fragments = original.TextBlocks.Select(line => (Line: line, Length: line.Text.Count(char.IsLetterOrDigit))).ToArray();
+        if (fragments.Length < 2 || fragments.Sum(fragment => fragment.Length) > 14 ||
+            fragments.Count(fragment => fragment.Length <= 3) * 2 < fragments.Length) return null;
+
+        var tilt = fragments.Where(fragment => fragment.Length >= 2).Select(fragment =>
+        {
+            var points = fragment.Line.BoxPoints;
+            return Math.Atan2(points[1].Y - points[0].Y, points[1].X - points[0].X) * 180 / Math.PI;
+        }).Where(angle => Math.Abs(angle) is >= 8 and <= 30).Order().ToArray();
+        var correction = tilt.Length == 0 ? 0 : -Math.Round(tilt[tilt.Length / 2] / 8) * 8;
+        if (correction == 0) return null;
+
+        // A few high-confidence fragments can still be the wrong reading. Prefer a candidate
+        // that recovers several longer lines rather than isolated characters.
+        using var transformed = EnlargeAndRotate(crop, correction);
+        var retry = Cache.Run("latin", () => CreateEngine("latin"), engine =>
+            engine.Detect(transformed, RapidOcrOptions.Default with { DoAngle = false }, token), token);
+        var usableLines = retry.TextBlocks.Count(line => line.Text.Count(char.IsLetterOrDigit) >= 4 &&
+            line.CharScores is { Length: > 0 } scores && scores.Average() >= .75);
+        return usableLines >= 3 && retry.StrRes.Count(char.IsLetterOrDigit) >= 16 ? retry.StrRes.Trim() : null;
+    }
+
+    private static SKBitmap EnlargeAndRotate(SKBitmap crop, double degrees)
+    {
+        var radians = degrees * Math.PI / 180;
+        var cos = Math.Abs(Math.Cos(radians)); var sin = Math.Abs(Math.Sin(radians));
+        var width = (int)Math.Ceiling(2 * (crop.Width * cos + crop.Height * sin));
+        var height = (int)Math.Ceiling(2 * (crop.Height * cos + crop.Width * sin));
+        var bitmap = new SKBitmap(width, height);
+        using var canvas = new SKCanvas(bitmap);
+        using var image = SKImage.FromBitmap(crop);
+        canvas.Clear(SKColors.White);
+        canvas.Translate(width / 2f, height / 2f);
+        canvas.RotateDegrees((float)degrees);
+        canvas.Scale(2);
+        canvas.DrawImage(image, -crop.Width / 2f, -crop.Height / 2f, new SKSamplingOptions(SKCubicResampler.Mitchell));
+        return bitmap;
+    }
+
+    private static async Task<(string Text, ScriptGuess Script, OcrResult? Result)> RecognizeAsync(SKBitmap crop, CancellationToken token,
+        ScriptGuess? assumedScript = null)
+    {
+        var script = assumedScript ?? OcrScriptClassifier.Detect(crop, token);
+        if (script.Bucket is not { } bucket) return ("", script, null);
         await AutoOcrModels.EnsureBucketAsync(bucket, token).ConfigureAwait(false);
         var bundled = Path.Combine(AppContext.BaseDirectory, "models", "v5");
         var required = new[] { RapidOcr.DefaultDetModelPath, RapidOcr.DefaultClsModelPath }.Concat(bucket == "latin" ? [RapidOcr.DefaultRecModelPath, RapidOcr.DefaultKeysFilePath] : []);
@@ -137,7 +192,7 @@ public static class LocalOcr
         var result = Cache.Run(bucket, () => CreateEngine(bucket), engine => engine.Detect(upright ?? crop, RapidOcrOptions.Default with { DoAngle = false }, token), token);
         token.ThrowIfCancellationRequested();
         var text = result.StrRes.Trim();
-        return (bucket == "arabic" ? ArabicLogicalOrder(text) : text, script);
+        return (bucket == "arabic" ? ArabicLogicalOrder(text) : text, script, result);
     }
 
     private static RapidOcr CreateEngine(string bucket)

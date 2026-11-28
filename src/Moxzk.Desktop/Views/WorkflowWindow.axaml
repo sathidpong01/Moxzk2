@@ -1,53 +1,47 @@
-<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="using:Moxzk.Desktop.Controls"
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="using:Moxzk.Desktop.Controls" xmlns:views="using:Moxzk.Desktop.Views"
         x:Class="Moxzk.Desktop.Views.WorkflowWindow" Title="การทำงานอัตโนมัติ"
         Width="1040" Height="740" MinWidth="850" MinHeight="560" WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource WorkspaceBrush}">
-  <Grid>
-  <Grid Margin="24,20" RowDefinitions="Auto,*,Auto">
-    <StackPanel Spacing="5" Margin="0,0,0,14">
+        Background="{DynamicResource WorkspaceBrush}" WindowDecorations="BorderOnly" ExtendClientAreaToDecorationsHint="True">
+  <Grid RowDefinitions="42,*">
+  <views:DialogTitleBar Name="TitleBar" />
+  <Grid Grid.Row="1" Margin="22,14" RowDefinitions="Auto,*,Auto">
+    <StackPanel Name="ReportHeader" Spacing="5" Margin="0,0,0,14">
       <TextBlock Name="WorkflowHeading" Text="ปรับขั้นตอน" FontSize="24" FontWeight="SemiBold" />
       <TextBlock Name="RunStatus" Classes="meta" TextWrapping="Wrap" />
     </StackPanel>
     <Grid Grid.Row="1">
-      <ScrollViewer Name="SetupPanel" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Spacing="10">
-          <Border Classes="panel" Padding="14,12" Margin="0,2,0,4">
-            <StackPanel Spacing="5">
-              <TextBlock Name="SetupPlan" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" />
-              <TextBlock Name="SetupReview" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" />
-              <TextBlock Name="SetupGoogle" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" />
-              <TextBlock Name="SetupNotice" TextWrapping="Wrap" Foreground="{DynamicResource WarningBrush}" />
+      <Grid Name="SetupPanel" RowDefinitions="Auto,*,Auto" RowSpacing="10">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <TextBlock Name="SetupPageCount" VerticalAlignment="Center" Classes="section" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+              <Button Name="EditPageSelection" Width="104" Padding="7,6" Content="เลือกหน้า…" />
+              <Button Name="EditProcessingOptions" Width="126" Content="ตัวเลือกขั้นสูง" />
             </StackPanel>
-          </Border>
-          <Expander Name="PageOptions" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-            <StackPanel Spacing="8">
-              <Button Name="AllPagesButton" Content="เลือกทุกหน้า" HorizontalAlignment="Left" />
-              <ListBox Name="PagesInput" SelectionMode="Multiple" MaxHeight="192" AutomationProperties.Name="เลือกหน้าที่จะทำ">
-                <ListBox.ItemTemplate>
-                  <DataTemplate>
-                    <TextBlock Text="{ReflectionBinding Label}" ToolTip.Tip="{ReflectionBinding Label}" TextTrimming="CharacterEllipsis" />
-                  </DataTemplate>
-                </ListBox.ItemTemplate>
-              </ListBox>
-            </StackPanel>
-          </Expander>
-          <Expander Name="StepOptions" Header="ปรับทีละขั้น" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-            <Grid ColumnDefinitions="140,*" ColumnSpacing="12" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
-              <TextBlock Text="ตรวจกรอบ" VerticalAlignment="Center" />
-              <ComboBox Grid.Column="1" Name="DetectPolicy" HorizontalAlignment="Stretch" AutomationProperties.Name="วิธีตรวจกรอบ" />
-              <TextBlock Grid.Row="1" Text="อ่านต้นฉบับ" VerticalAlignment="Center" />
-              <ComboBox Grid.Row="1" Grid.Column="1" Name="ReadPolicy" HorizontalAlignment="Stretch" AutomationProperties.Name="วิธีอ่านต้นฉบับในแต่ละขั้น" />
-              <TextBlock Grid.Row="2" Text="แปลภาษา" VerticalAlignment="Center" />
-              <ComboBox Grid.Row="2" Grid.Column="1" Name="TranslatePolicy" HorizontalAlignment="Stretch" AutomationProperties.Name="วิธีแปลภาษา" />
-              <TextBlock Grid.Row="3" Text="ลบข้อความต้นฉบับ" VerticalAlignment="Center" />
-              <ComboBox Grid.Row="3" Grid.Column="1" Name="CleanPolicy" HorizontalAlignment="Stretch" AutomationProperties.Name="วิธีลบข้อความต้นฉบับ" />
-              <TextBlock Grid.Row="4" Text="จัดข้อความให้พอดี" VerticalAlignment="Center" />
-              <ComboBox Grid.Row="4" Grid.Column="1" Name="FitPolicy" HorizontalAlignment="Stretch" AutomationProperties.Name="วิธีจัดข้อความให้พอดี" />
-            </Grid>
-          </Expander>
-          <Expander Name="ProcessingOptions" Header="ตัวเลือกการประมวลผล" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-            <StackPanel Spacing="8">
-              <Grid ColumnDefinitions="140,*" ColumnSpacing="12" RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
+          </Grid>
+          <StackPanel Grid.Row="1" Name="PageOptions" Spacing="8" IsVisible="False">
+            <Button Name="AllPagesButton" Content="เลือกทุกหน้า" HorizontalAlignment="Left" />
+            <ListBox Name="PagesInput" SelectionMode="Multiple" MaxHeight="188" ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="เลือกหน้าที่จะทำ">
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{ReflectionBinding Label}" ToolTip.Tip="{ReflectionBinding Label}" TextTrimming="CharacterEllipsis" />
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </StackPanel>
+          <Grid Grid.Row="1" Name="StepOptions" VerticalAlignment="Top" ColumnDefinitions="170,202" ColumnSpacing="12" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="5">
+            <TextBlock Text="ตรวจกรอบ" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" Name="DetectPolicy" HorizontalAlignment="Stretch" AutomationProperties.Name="วิธีตรวจกรอบ" />
+            <TextBlock Grid.Row="1" Text="อ่านต้นฉบับ" VerticalAlignment="Center" />
+            <ComboBox Grid.Row="1" Grid.Column="1" Name="ReadPolicy" HorizontalAlignment="Stretch" AutomationProperties.Name="วิธีอ่านต้นฉบับในแต่ละขั้น" />
+            <TextBlock Grid.Row="2" Text="แปลภาษา" VerticalAlignment="Center" />
+            <ComboBox Grid.Row="2" Grid.Column="1" Name="TranslatePolicy" HorizontalAlignment="Stretch" AutomationProperties.Name="วิธีแปลภาษา" />
+            <TextBlock Grid.Row="3" Text="ลบข้อความต้นฉบับ" VerticalAlignment="Center" />
+            <ComboBox Grid.Row="3" Grid.Column="1" Name="CleanPolicy" HorizontalAlignment="Stretch" AutomationProperties.Name="วิธีลบข้อความต้นฉบับ" />
+            <TextBlock Grid.Row="4" Text="จัดข้อความให้พอดี" VerticalAlignment="Center" />
+            <ComboBox Grid.Row="4" Grid.Column="1" Name="FitPolicy" HorizontalAlignment="Stretch" AutomationProperties.Name="วิธีจัดข้อความให้พอดี" />
+          </Grid>
+          <StackPanel Grid.Row="1" Name="ProcessingOptions" Spacing="6" IsVisible="False">
+              <Grid ColumnDefinitions="170,250" ColumnSpacing="12" RowDefinitions="Auto,Auto,Auto" RowSpacing="5">
                 <TextBlock Text="อ่านต้นฉบับด้วย" VerticalAlignment="Center" />
                 <ComboBox Grid.Column="1" Name="ReaderInput" HorizontalAlignment="Stretch" AutomationProperties.Name="อ่านต้นฉบับด้วย" />
                 <TextBlock Grid.Row="1" Text="ภาพที่แนบตอนแปล" VerticalAlignment="Center" />
@@ -61,10 +55,13 @@
               <TextBlock Name="ReplacementImpact" TextWrapping="Wrap" Foreground="{DynamicResource WarningBrush}" />
               <CheckBox Name="RememberInput" Content="จำชุดขั้นตอนกับโปรเจกต์" />
               <Button Name="SingleOperationButton" Content="เปิดคำสั่งทีละงาน" HorizontalAlignment="Left" />
-            </StackPanel>
-          </Expander>
-        </StackPanel>
-      </ScrollViewer>
+          </StackPanel>
+          <StackPanel Grid.Row="2" Spacing="3">
+            <TextBlock Name="SetupReview" Classes="meta" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+            <TextBlock Name="SetupGoogle" Classes="meta" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+            <TextBlock Name="SetupNotice" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}" Foreground="{DynamicResource WarningBrush}" />
+          </StackPanel>
+      </Grid>
       <Grid Name="ReportPanel" IsVisible="False" ColumnDefinitions="300,18,*">
         <Grid RowDefinitions="Auto,*">
           <CheckBox Name="NeedsAttentionInput" Content="เฉพาะงานที่ค้าง" Margin="0,0,0,8" />
@@ -81,7 +78,7 @@
         </Grid>
       </Grid>
     </Grid>
-    <Grid Grid.Row="2" RowDefinitions="Auto,Auto" Margin="0,14,0,0">
+    <Grid Grid.Row="2" RowDefinitions="Auto,Auto" Margin="0,10,0,0">
       <TextBlock Name="Summary" TextWrapping="Wrap" Classes="meta" Margin="0,0,0,10" />
       <Button Grid.Row="1" Name="WorkflowToastHistory" Classes="icon" HorizontalAlignment="Left" VerticalAlignment="Bottom"
               ToolTip.Tip="ประวัติการแจ้งเตือน" AutomationProperties.Name="ประวัติการแจ้งเตือน">
@@ -97,6 +94,6 @@
       </StackPanel>
     </Grid>
   </Grid>
-  <ui:ToastHost Name="WorkflowToasts" Margin="16,0,16,68" />
+  <ui:ToastHost Grid.Row="1" Name="WorkflowToasts" Margin="16,0,16,68" />
   </Grid>
 </Window>

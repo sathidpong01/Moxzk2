@@ -14,19 +14,9 @@ internal static class FlatBalloonFill
         if (region.Balloon is not { } balloon || area.Width is < 1 or > 1024 || area.Height is < 1 or > 1024 ||
             mask.Length != area.Width * area.Height) return null;
 
-        var left = area.Width; var top = area.Height; var right = 0; var bottom = 0;
-        for (var y = 0; y < area.Height; y++)
-        {
-            token.ThrowIfCancellationRequested();
-            var row = mask.AsSpan(y * area.Width, area.Width);
-            var first = row.IndexOfAnyExcept((byte)0);
-            if (first < 0) continue;
-            left = Math.Min(left, first); top = Math.Min(top, y);
-            right = Math.Max(right, row.LastIndexOfAnyExcept((byte)0) + 1); bottom = y + 1;
-        }
-
-        var text = new SKRectI(left, top, right, bottom);
+        var text = CleanInferenceCrop.MaskBounds(area, mask, token);
         if (text.Width < 4 || text.Height < 4) return null;
+        var left = text.Left; var top = text.Top; var right = text.Right; var bottom = text.Bottom;
         var support = new SKRectI(left - BackgroundMargin, top - BackgroundMargin, right + BackgroundMargin, bottom + BackgroundMargin);
         if (support.Left < 0 || support.Top < 0 || support.Right > area.Width || support.Bottom > area.Height ||
             !balloon.Contains(area.X + support.Left, area.Y + support.Top, area.X + support.Right, area.Y + support.Bottom))

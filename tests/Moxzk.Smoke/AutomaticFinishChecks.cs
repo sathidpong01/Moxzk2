@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Interactivity;
@@ -53,15 +54,24 @@ internal static class AutomaticFinishChecks
                 Check(!window.FindControl<StackPanel>("GuidedReviewPanel")!.IsVisible, "Automatic run opened a middle review surface.");
                 if (job.Step == WorkflowStep.Detect)
                     return new() { Boxes = [new(100, 100, 100, 100, 1), new(page.Id == ids.First() ? 120 : 300, 100, 100, 100, 1), new(500, 100, 100, 100, 1)], Included = [true, true, true],
-                        Regions = [new(Guid.NewGuid(), 100, 100, 100, 100), new(Guid.NewGuid(), page.Id == ids.First() ? 120 : 300, 100, 100, 100), new(Guid.NewGuid(), 500, 100, 100, 100)] };
+                        Regions = [new(Guid.NewGuid(), 100, 100, 100, 100) { Kind = TextRegionKind.Balloon },
+                            new(Guid.NewGuid(), page.Id == ids.First() ? 120 : 300, 100, 100, 100) { Kind = TextRegionKind.Aside },
+                            new(Guid.NewGuid(), 500, 100, 100, 100)] };
                 if (job.Step == WorkflowStep.Read)
                     return new() { Readings = page.Regions.Select((r, i) => new WorkflowReadDraft(new(window.Document.DocumentId, page.Id, r.Id, r.X, r.Y, r.Width, r.Height, r.Source), i == 0 ? "Hello" : i == 1 ? "おはよう" : "", i == 0 ? "readable" : i == 1 ? "unclear" : "empty", "Auto", "")).ToArray() };
                 if (job.Step == WorkflowStep.Clean)
                 {
+                    if (page.Id == ids.Last())
+                    {
+                        job.Error = "บางกรอบไม่มีมาสก์ข้อความ";
+                        return null;
+                    }
                     var entries = new List<WorkflowCleanDraft>();
                     foreach (var region in page.Regions.Where(r => r.Source.Length > 0))
                     {
-                        using var image = new SKBitmap(100, 100); image.Erase(SKColors.White); using var png = image.Encode(SKEncodedImageFormat.Png, 100);
+                        using var image = new SKBitmap(100, 100);
+                        image.Erase(entries.Count == 0 ? SKColors.White : SKColors.LightGray);
+                        using var png = image.Encode(SKEncodedImageFormat.Png, 100);
                         var imageHash = await window.AutomationDraftCache!.PutAsync(png.ToArray(), token); var maskHash = await window.AutomationDraftCache.PutAsync(Enumerable.Repeat((byte)255, 10000).ToArray(), token);
                         entries.Add(new(region, (int)region.X, (int)region.Y, 100, 100, imageHash, maskHash, imageHash, imageHash, Guid.NewGuid()));
                     }
@@ -75,10 +85,28 @@ internal static class AutomaticFinishChecks
             bool ExportReady() => ButtonNamed("GuidedPrimary") is { IsVisible: true, IsEnabled: true, Content: "ส่งออกภาพ" };
             var toggle = window.FindControl<CheckBox>("GuidedDetectStop")!;
             Check(toggle.IsChecked == false, "Detection review is not opt-in for a fresh project.");
-            window.Width = 1100; window.Height = 650; window.UpdateLayout();
+            window.Width = 1100; window.Height = 650; Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+            var primary = ButtonNamed("GuidedPrimary");
+            var toolbar = window.FindControl<Grid>("GuidedTaskbar")!;
+            var startPosition = primary.TranslatePoint(default, toolbar);
+            var startSize = primary.Bounds.Size;
+            window.AutomationPrepareOverride = async (_, _, token) => { await Task.Delay(Timeout.Infinite, token); return null; };
+            Click("GuidedPrimary");
+            UiPump.Until(() => primary is { Content: "พักงาน", IsEnabled: true });
+            window.UpdateLayout();
+            Check(primary.TranslatePoint(default, toolbar) == startPosition && primary.Bounds.Size == startSize,
+                "Pause moved to a different slot from Start.");
+            var pausedRun = window.AutomationRun;
+            Click("GuidedPrimary");
+            UiPump.Until(() => primary is { Content: "ทำต่อ 4 หน้า", IsEnabled: true });
+            window.AutomationPrepareOverride = Prepare;
             Click("GuidedPrimary");
             UiPump.Until(() => ButtonNamed("GuidedPrimary") is { IsEnabled: true, Content: "ตรวจหน้าที่เหลือ" });
             var run = window.AutomationRun!;
+            window.UpdateLayout();
+            Check(pausedRun is not null && run.Id == pausedRun.Id, "Resume replaced the paused run.");
+            Check(primary.TranslatePoint(default, toolbar) == startPosition && primary.Bounds.Size == startSize,
+                $"The primary action moved after completion: {startPosition}/{startSize} -> {primary.TranslatePoint(default, toolbar)}/{primary.Bounds.Size}.");
             Check(run.ReadyPageIds(window.Document.Pages).Count == 3 &&
                 ((MenuFlyout)ButtonNamed("ExportButton").Flyout!).Items.OfType<MenuItem>()
                     .Any(item => item.Name == "ExportReadyMenuItem" && item.IsVisible),
@@ -89,20 +117,35 @@ internal static class AutomaticFinishChecks
             Check(handler.Calls == 4 && window.Document.Pages.All(p => p.Texts.Length == 2 && p.Regions.Count(r => r.Source.Length == 0) == 1), "Uncertain/empty crop handling skipped translation or invented source.");
             Check(run.Notes.Count == 5 && run.Notes.All(n => !n.Reviewed && !n.Message.Contains("อ่านไม่มั่นใจ", StringComparison.Ordinal)) &&
                 ButtonNamed("GuidedOpenNotes").IsVisible &&
+                ((ListBox)((Flyout)ButtonNamed("GuidedOpenNotes").Flyout!).Content!).ItemCount == 1 &&
                 !window.FindControl<StackPanel>("GuidedReviewPanel")!.IsVisible, "Final review lost concerns or interrupted the normal workspace.");
-            Check(window.Document.Pages.Single(p => p.Id == ids.First()).Patches.Length == 0, "Overlapping masks were silently accepted.");
+            var overlapping = window.Document.Pages.Single(p => p.Id == ids.First());
+            Check(overlapping.Patches.Length == 2 && run.ReadyPageIds(window.Document.Pages).Contains(overlapping.Id) &&
+                !run.Notes.Any(n => n.PageId == overlapping.Id && n.Step == WorkflowStep.Clean),
+                "Overlapping masks blocked Clean or export of the page.");
+            using (var image = UiPump.Wait(ImageImport.DecodeAsync(overlapping)))
+            using (var output = new MemoryStream())
+            {
+                using var render = PageExport.Render(overlapping with { Texts = [] }, image.Image);
+                render.Save(output, PngBitmapEncoderOptions.Default);
+                using var pixels = SKBitmap.Decode(output.ToArray());
+                Check(pixels.GetPixel(110, 110) == SKColors.White && pixels.GetPixel(130, 110) == SKColors.White &&
+                    pixels.GetPixel(210, 110) == SKColors.LightGray, "Clean output lost exclusive or shared mask pixels.");
+            }
             Frame("finished-with-review-notes"); window.Width = 1100; window.Height = 650; window.UpdateLayout(); Frame("finished-compact");
             Click("GuidedPrimary");
             UiPump.Until(() => window.FindControl<StackPanel>("GuidedReviewPanel")!.IsVisible);
             Check(window.AutomationRun == run && handler.Calls == 4 && !progress.IsVisible, "Review restarted work or sent requests.");
             var priorPage = window.Document.Pages[0];
             run.Note(priorPage.Id, priorPage.Regions[1].Id, WorkflowStep.Read, "อ่านไม่มั่นใจ · ตรวจต้นฉบับ / Check uncertain source");
+            foreach (var region in priorPage.Regions)
+                run.Note(priorPage.Id, region.Id, WorkflowStep.Read, "มีต้นฉบับเดิม · เทียบข้อความที่อ่านใหม่", "Compared source");
             var project = Path.Combine(directory, "auto-finished.moxzk"); UiPump.Wait(window.SaveProjectToAsync(project)); var calls = handler.Calls;
             Close(); window = new MainWindow(store, new GoogleApiClient(http), Path.Combine(directory, "recovery")) { Width = 1100, Height = 650 }; window.Show();
             window.AutomationPrepareOverride = Prepare;
             UiPump.Wait(window.OpenProjectFromAsync(project));
             var restored = window.AutomationRun!;
-            Check(restored is { Complete: true } && restored.Notes.Count == 5 && handler.Calls == calls, "Opening completed work retained an obsolete confidence note, lost a useful note, or sent requests.");
+            Check(restored is { Complete: true } && restored.Notes.Count == 8 && handler.Calls == calls, "Opening completed work retained an obsolete confidence note, lost a useful note, or sent requests.");
             Check(restored.ProcessingTime == run.ProcessingTime, "Reopening the project lost the net processing time.");
             var notesButton = ButtonNamed("GuidedOpenNotes");
             var flyout = (Flyout)notesButton.Flyout!;
@@ -110,33 +153,36 @@ internal static class AutomaticFinishChecks
             Dispatcher.UIThread.RunJobs();
             Frame("optional-review-popup");
             var picker = (ListBox)flyout.Content!;
-            var target = restored.Notes[0];
+            List<WorkflowNote> VisibleNotes() => restored.Notes.Where(n => !n.Reviewed && (n.Step != WorkflowStep.Read || n.Candidate.Length > 0)).ToList();
+            var target = VisibleNotes().First(n => n.Candidate.Length > 0);
             window.Document.SelectPage(window.Document.Pages.Last().Id);
             var canvas = window.FindControl<PageCanvas>("Canvas")!;
             var previousScale = canvas.Scale;
-            picker.SelectedIndex = 0;
+            picker.SelectedIndex = VisibleNotes().IndexOf(target);
             Check(window.Document.SelectedPageId == target.PageId && window.Document.SelectedRegionId == target.RegionId &&
                 window.FindControl<StackPanel>("GuidedReviewPanel")!.IsVisible && !flyout.IsOpen && canvas.Scale > previousScale,
                 "Review popup did not navigate and zoom to the Canvas frame.");
             Frame("review-focused-on-canvas");
             window.Document.UpdateSource("Owner correction after finish"); Check(handler.Calls == calls, "Final review edit triggered cloud work.");
             window.FindControl<Button>("GuidedReviewPage")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            UiPump.Until(() => window.AutomationRun!.Notes.Count(n => n.Reviewed) == 1);
+            UiPump.Until(() => notesButton.IsEnabled && window.AutomationRun!.Notes.Count(n => n.Reviewed) == 1);
             Check(handler.Calls == calls && window.Document.Pages.Any(p => p.Regions.Any(r => r.Source == "Owner correction after finish")), "Mark reviewed discarded correction or restarted processing.");
             Frame("reopened-final-review");
-            var skip = restored.Notes.First(n => n.RegionId is not null && !n.Reviewed);
-            picker.SelectedIndex = restored.Notes.Where(n => !n.Reviewed).ToList().IndexOf(skip);
+            var skip = VisibleNotes().First(n => n.RegionId is not null);
+            flyout.ShowAt(notesButton);
+            picker.SelectedIndex = VisibleNotes().IndexOf(skip);
             Click("GuidedSkipNote");
             UiPump.Until(() => ButtonNamed("GuidedOpenNotes").IsEnabled && restored.Notes.Any(n => n.Id == skip.Id && n.Reviewed));
             Check(window.Document.SelectedPage!.Regions.Any(r => r.Id == skip.RegionId), "Skipping a review removed its region.");
-            var remove = restored.Notes.First(n => n.RegionId is not null && !n.Reviewed);
-            picker.SelectedIndex = restored.Notes.Where(n => !n.Reviewed).ToList().IndexOf(remove);
+            var remove = VisibleNotes().First(n => n.RegionId is not null);
+            flyout.ShowAt(notesButton);
+            picker.SelectedIndex = VisibleNotes().IndexOf(remove);
             Click("GuidedDeleteNoteRegion");
             Check(!window.Document.SelectedPage!.Regions.Any(r => r.Id == remove.RegionId), "Deleting a review region left it on the Canvas.");
             window.Document.Undo();
             Check(window.Document.Pages.SelectMany(p => p.Regions).Any(r => r.Id == remove.RegionId), "Review deletion was not undoable.");
 
-            var oldPage = window.Document.Pages.First();
+            var oldPage = window.Document.Pages.Single(p => p.Id == ids.Last());
             window.Document.RemovePage(oldPage.Id);
             var retained = window.Document.Pages;
             using (var sameImage = new MemoryStream(oldPage.Artwork.ToArray()))
@@ -149,7 +195,7 @@ internal static class AutomaticFinishChecks
             Check(window.AutomationRun!.Pages.SequenceEqual([newPage.Id]) && visited.Skip(20).All(j => j.Item1 == newPage.Id) &&
                 window.Document.Pages.Take(retained.Length).SequenceEqual(retained) && handler.Calls == calls + 1,
                 "Starting a reimported page reprocessed finished pages or missed the new page.");
-            Console.WriteLine("PASS: default hands-off completion, stage/step progress, persisted net processing time, optional review popup, Canvas navigation, correction/skip/delete, and a fresh run for a reimported image.");
+            Console.WriteLine("PASS: hands-off completion, overlapping Clean masks and export pixels, mixed readiness, progress, optional review, Canvas correction, and a fresh run for a reimported image.");
         }
         finally { store.DeleteKey(); Close(); }
     }

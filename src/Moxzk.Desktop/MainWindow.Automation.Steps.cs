@@ -18,7 +18,7 @@ public sealed partial class MainWindow
         switch (job.Step)
         {
             case WorkflowStep.Detect:
-                if (_automationRun!.InWorkspace && !page.Regions.IsEmpty) return null;
+                if (_automationRun is { InWorkspace: true, SingleStep: false } && !page.Regions.IsEmpty) return null;
                 await LocalDetection.EnsureModelAsync(token);
                 var boxes = await LocalDetection.DetectAsync(page, token);
                 return boxes.IsEmpty ? null : new() { Boxes = boxes.ToArray(), Included = boxes.Select(_ => true).ToArray(),
@@ -236,8 +236,11 @@ public sealed partial class MainWindow
                 case WorkflowStep.Clean:
                     var clean = payload.Clean.Where(c => c.Included).ToArray();
                     if (clean.Any(c => c.PatchHash.Length != 64)) { job.Error = "มาสก์เปลี่ยน · สร้างตัวอย่างใหม่ก่อนรับ"; return false; }
-                    var patches = clean.Select(c => (new CleanTarget(Document.DocumentId, page, c.Region),
-                        new CleanPatch(c.PatchId, c.X, c.Y, c.Width, c.Height, _automationCache!.Read(c.PatchHash)))).ToArray();
+                    // Transparent patches overlap only at painted pixels. Preserve the bubble's
+                    // background where a nearby caption or sound effect crosses its mask.
+                    var patches = clean.OrderBy(c => c.Region.Kind == TextRegionKind.Balloon)
+                        .Select(c => (new CleanTarget(Document.DocumentId, page, c.Region),
+                            new CleanPatch(c.PatchId, c.X, c.Y, c.Width, c.Height, _automationCache!.Read(c.PatchHash)))).ToArray();
                     applied = patches.Length == 0 || Document.TryApplyCleanBatch(patches);
                     break;
                 default: applied = Document.TryApplyWorkflowFit(page.Id, payload.FitTargets, payload.FontSizes); break;
@@ -248,23 +251,5 @@ public sealed partial class MainWindow
             return applied;
         }
         finally { _applyingAutomation = false; }
-    }
-    private bool WorkflowMasksDisjoint(IReadOnlyList<WorkflowCleanDraft> entries, CancellationToken token = default)
-    {
-        var masks = entries.Select(e => _automationCache!.Read(e.MaskHash)).ToArray();
-        if (entries.Where((e, i) => e.Width < 1 || e.Height < 1 || (long)e.Width * e.Height != masks[i].Length).Any())
-            throw new InvalidDataException("ร่างมาสก์มีขนาดไม่ตรงกับภาพ");
-        for (var a = 0; a < entries.Count; a++)
-        for (var b = a + 1; b < entries.Count; b++)
-        {
-            var aa = entries[a]; var bb = entries[b];
-            for (var y = Math.Max(aa.Y, bb.Y); y < Math.Min(aa.Y + aa.Height, bb.Y + bb.Height); y++)
-            {
-            token.ThrowIfCancellationRequested();
-            for (var x = Math.Max(aa.X, bb.X); x < Math.Min(aa.X + aa.Width, bb.X + bb.Width); x++)
-                if (masks[a][(y - aa.Y) * aa.Width + x - aa.X] != 0 && masks[b][(y - bb.Y) * bb.Width + x - bb.X] != 0) return false;
-            }
-        }
-        return true;
     }
 }

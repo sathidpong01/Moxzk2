@@ -133,7 +133,13 @@ internal static class StoryChecks
             doc.SelectPage(a.Id); doc.SelectRegion(a.Regions[0].Id);
             UiPump.Wait(window.TranslateSelectedAsync()); Check(handler.Reference(3) == newer, "New selected request did not capture updated context.");
             Check(doc.Story == newer, "Processing rewrote project context.");
-            Click(window, "ReportButton");
+            Click(window, "GuidedOptions");
+            var options = (Flyout)window.FindControl<Button>("GuidedOptions")!.Flyout!;
+            var report = ((StackPanel)options.Content!).Children.OfType<Button>().Single(button => button.Name == "GuidedReport");
+            Check(options.IsOpen && report.IsVisible && report.Focus(), "Latest report was unavailable from workflow options.");
+            window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+            window.KeyReleaseQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
             Check(window.FindControl<TextBlock>("BatchSummary")!.Text!.Contains("บริบทสะสมปิด", StringComparison.Ordinal), "Report did not disclose captured context.");
             Click(window, "BatchCloseButton");
 

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using Avalonia.Media;
 using Moxzk.Desktop.Editing;
 
@@ -11,13 +12,14 @@ internal static class ThaiLineBreaking
 {
     private static readonly ConditionalWeakTable<string, int[]> Opportunities = new();
 
-    public static string ForLayout(TextObject text) => ForLayout(text, out _);
+    public static string ForLayout(TextObject text) => ForLayout(text, out _, out _);
 
-    public static string ForLayout(TextObject text, out int[] insertedBreaks)
+    public static string ForLayout(TextObject text, out int[] insertedBreaks, out bool hasDictionaryBreaks)
     {
         insertedBreaks = [];
         var breaks = Opportunities.GetValue(text.Text, FindBreaks);
-        if (breaks.Length == 0) return text.Text;
+        hasDictionaryBreaks = breaks.Length > 0;
+        if (!hasDictionaryBreaks) return text.Text;
         using var measured = PageDrawing.CreateNativeLayout(text with { Alignment = ParagraphAlignment.Left }, text.Text, TextWrapping.NoWrap);
         var insertions = new List<int>();
         var breakIndex = 0;
@@ -60,24 +62,43 @@ internal static class ThaiLineBreaking
     private static int[] FindBreaks(string text)
     {
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 18362) || !text.Any(IsThai)) return [];
-        var pinned = GCHandle.Alloc(text, GCHandleType.Pinned);
-        var iterator = IntPtr.Zero;
+        var graphemes = StringInfo.ParseCombiningCharacters(text).ToHashSet();
+        graphemes.Add(text.Length);
+        var result = new List<int>();
+        // A joined sentence-final particle can skew the dictionary's segmentation of the preceding word.
+        var segmentEnds = Regex.Matches(text, @"(?<=[\u0E01-\u0E4E])มั้ง(?=$|[\s?!.,…])", RegexOptions.CultureInvariant)
+            .Select(match => match.Index).Append(text.Length);
         try
         {
-            var status = 0;
-            // UBRK_LINE uses ICU's Thai dictionary as well as Unicode punctuation/spacing rules.
-            iterator = Open(2, "th", pinned.AddrOfPinnedObject(), text.Length, ref status);
-            if (iterator == IntPtr.Zero || status > 0) return [];
-            var graphemes = StringInfo.ParseCombiningCharacters(text).ToHashSet();
-            var result = new List<int>();
-            for (var position = Next(iterator); position >= 0; position = Next(iterator))
+            var start = 0;
+            foreach (var end in segmentEnds)
             {
-                if (position == text.Length || graphemes.Contains(position)) result.Add(position);
+                if (!graphemes.Contains(end)) continue;
+                if (!AddDictionaryBreaks(text[start..end], start, graphemes, result)) return [];
+                start = end;
             }
             return result.ToArray();
         }
         catch (DllNotFoundException) { return []; }
         catch (EntryPointNotFoundException) { return []; }
+    }
+
+    private static bool AddDictionaryBreaks(string segment, int offset, HashSet<int> graphemes, List<int> result)
+    {
+        var pinned = GCHandle.Alloc(segment, GCHandleType.Pinned);
+        var iterator = IntPtr.Zero;
+        try
+        {
+            var status = 0;
+            // UBRK_LINE uses ICU's Thai dictionary as well as Unicode punctuation/spacing rules.
+            iterator = Open(2, "th", pinned.AddrOfPinnedObject(), segment.Length, ref status);
+            if (iterator == IntPtr.Zero || status > 0) return false;
+            for (var position = Next(iterator); position >= 0; position = Next(iterator))
+            {
+                if (graphemes.Contains(offset + position)) result.Add(offset + position);
+            }
+            return true;
+        }
         finally
         {
             if (iterator != IntPtr.Zero) Close(iterator);

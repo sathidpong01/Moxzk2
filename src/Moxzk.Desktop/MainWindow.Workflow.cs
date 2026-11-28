@@ -88,6 +88,7 @@ public sealed partial class MainWindow
 
     private void EndWorkflowClicked(object? sender, RoutedEventArgs e)
     {
+        if (sender == GuidedEnd) GuidedOptions.Flyout?.Hide();
         if (_automationRun is { } run && (_automationLatest || sender == GuidedEnd && run == CurrentGuidedRun))
         {
             if (!IsProcessing) { run.Ended = true; RefreshAutomation(); RefreshGuidedWorkflow(); _ = AutomationActionAsync(CheckpointAutomationAsync); }

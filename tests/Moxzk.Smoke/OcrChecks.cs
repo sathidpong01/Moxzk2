@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Moxzk.Desktop;
+using Moxzk.Desktop.Controls;
 using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Imaging;
 using Moxzk.Desktop.Ocr;
@@ -55,6 +56,7 @@ internal static class OcrChecks
             finally { File.Move(missing, model); }
             Model(page, region);
             Window(page, region, directory, artifacts);
+            ChapterDialogue();
             OwnerPage(directory, artifacts);
             Console.WriteLine("PASS: real local Latin OCR, crop validation, review/edit/accept/cancel, stale source/crops, navigation, history, save/reopen and document lifetime.");
         }
@@ -69,6 +71,30 @@ internal static class OcrChecks
     }
 
     private static string Normalize(string value) => string.Join(" ", value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    private static void ChapterDialogue()
+    {
+        var shortPage = HardTestFixtures.Page(1);
+        var tiltedPage = HardTestFixtures.Page(2);
+        if (!File.Exists(shortPage) || !File.Exists(tiltedPage)) return;
+        using var shortInput = File.OpenRead(shortPage);
+        using var shortImage = UiPump.Wait(ImageImport.ReadAsync("1.png", shortInput));
+        var shortRegion = new SourceRegion(Guid.NewGuid(), 83, 1871, 82, 43) { Kind = TextRegionKind.Balloon };
+        var shortRead = UiPump.Wait(LocalOcr.ReadDraftAsync(shortImage.Document, shortRegion));
+        Check(shortRead.Text == "HAH?", "Local Auto omitted a short utterance that the Latin recognizer could read.");
+        var blank = UiPump.Wait(LocalOcr.ReadDraftAsync(shortImage.Document, shortRegion with { X = 30, Y = 30 }));
+        Check(blank.Text.Length == 0, "Short-utterance recovery produced dialogue on a blank crop.");
+
+        using var tiltedInput = File.OpenRead(tiltedPage);
+        using var tiltedImage = UiPump.Wait(ImageImport.ReadAsync("2.png", tiltedInput));
+        var tilted = new SourceRegion(Guid.NewGuid(), 66, 1250, 173, 182);
+        var read = UiPump.Wait(LocalOcr.ReadDraftAsync(tiltedImage.Document, tilted));
+        var words = string.Concat(read.Text.Where(char.IsLetterOrDigit)).ToLowerInvariant();
+        Check(words.Contains("youveheardof", StringComparison.Ordinal) && words.Contains("ougas", StringComparison.Ordinal) &&
+            words.Contains("before", StringComparison.Ordinal) && words.Contains("right", StringComparison.Ordinal),
+            "Automatic reading did not recover the angled chapter dialogue.");
+    }
+
     private static void Reject<T>(Action action) where T : Exception
     {
         try { action(); }
@@ -153,6 +179,41 @@ internal static class OcrChecks
         window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
         window.KeyRelease(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
         Check(!prompt.IsVisible && !document.IsDirty, "Escape changed source or failed to dismiss OCR.");
+
+        using (var cleaned = new SKBitmap(550, 100))
+        {
+            cleaned.Erase(SKColors.White);
+            using var cleanedPng = cleaned.Encode(SKEncodedImageFormat.Png, 100);
+            Check(document.TryApplyClean(document.CaptureCleanTarget()!, new(Guid.NewGuid(), 20, 40, 550, 100, cleanedPng.ToArray())),
+                "Could not cover the original lettering in the Clean fixture.");
+        }
+        var canvas = window.FindControl<PageCanvas>("Canvas")!;
+        window.UpdateLayout();
+        document.SelectText(null);
+        var point = canvas.TranslatePoint(canvas.PageToScreen(new Point(200, 80)), window)!.Value;
+        window.MouseDown(point, MouseButton.Right);
+        window.MouseUp(point, MouseButton.Right);
+        var menu = canvas.ContextMenu!;
+        Check(menu.IsOpen && document.SelectedRegionId == region.Id && window.FindControl<Button>("ReadSourceButton")!.IsVisible,
+            "Right-click did not select the original frame and offer OCR.");
+        ((MenuItem)menu.Items[0]!).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        menu.Close();
+        UiPump.Until(() => prompt.IsVisible);
+        Check(Normalize(review.Text!) == "ARE YOU AWAKE?" && document.SelectedPage!.Patches.Length == 1,
+            "OCR read the cleaned pixels or changed the Clean patch.");
+        SaveReview(window, artifacts, "ocr-before-clean-preview");
+        Click("CancelOcrReviewButton");
+        document.Undo();
+
+        document.AddRegion(20, 250, 200, 80);
+        Click("ReadSourceButton");
+        UiPump.Until(() => prompt.IsVisible);
+        Check(string.IsNullOrWhiteSpace(review.Text) && !apply.IsEnabled &&
+            window.FindControl<Image>("OcrPreviewImage")!.Source is not null,
+            "An empty OCR result hid its original preview or could overwrite the source.");
+        Click("CancelOcrReviewButton");
+        document.Undo(); document.SelectRegion(region.Id);
+
         pending = window.ReadSelectedAsync(); document.UpdateSource("edited during OCR"); UiPump.Wait(pending);
         Check(!prompt.IsVisible && document.SelectedSource == "edited during OCR", "OCR overwrote a newer source edit.");
         pending = window.ReadSelectedAsync(); document.UpdateRegion(document.SelectedRegion! with { X = 25 }); UiPump.Wait(pending);

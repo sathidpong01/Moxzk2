@@ -20,10 +20,8 @@ public sealed class PageCanvas : Control
     private static readonly IBrush SelectionBrush = new SolidColorBrush(Color.Parse("#6D9FFF"));
     private static readonly IBrush SelectionFill = new SolidColorBrush(Color.Parse("#206D9FFF"));
     private static readonly IBrush RegionBrush = new SolidColorBrush(Color.Parse("#E8B75D"));
-    private static readonly IBrush ReadingIssueBrush = new SolidColorBrush(Color.Parse("#E64B90"));
     private static readonly IBrush SearchHighlight = new SolidColorBrush(Color.Parse("#88FFD53D"));
     private static readonly IBrush ActiveSearchHighlight = new SolidColorBrush(Color.Parse("#CCFF9D35"));
-    private HashSet<Guid> _readingIssues = [];
     private (string Query, SearchField Field, bool MatchCase, Guid? ObjectId, int Offset) _search = ("", SearchField.Lettering, false, null, 0);
     private EditorDocument? _document;
     private Guid _documentId;
@@ -80,15 +78,19 @@ public sealed class PageCanvas : Control
     }
     public bool IsPanActive => _panMode || _space || _panning;
     public event Action? ViewChanged;
+    internal event Action? ViewportChanged;
     public event Action? EditTextRequested;
 
-    internal void SetReadingIssues(IEnumerable<Guid> regions)
+    internal SourceRegion? SourceAt(Point point)
     {
-        var next = regions.ToHashSet();
-        if (_readingIssues.SetEquals(next)) return;
-        _readingIssues = next;
-        InvalidateVisual();
+        var position = ScreenToPage(point);
+        return _document?.SelectedRegion is { } selected && RegionBounds(selected).Contains(position)
+            ? selected : _page?.Regions.LastOrDefault(region => RegionBounds(region).Contains(position));
     }
+
+    internal TextObject? LetteringAt(Point point) => TextAtPagePosition(ScreenToPage(point));
+
+    private TextObject? TextAtPagePosition(Point position) => _page?.Texts.LastOrDefault(text => TextBounds(text).Contains(position));
 
     internal void SetSearchHighlight(string query, SearchField field, bool matchCase, Guid? objectId = null, int offset = 0)
     {
@@ -123,9 +125,8 @@ public sealed class PageCanvas : Control
             _image = image;
             if (page is not null && _viewports.TryGetValue(page.Id, out var view))
             {
-                Scale = view.Scale;
-                _offset = ConstrainOffset(view.Offset + new Vector((Bounds.Width - view.Size.Width) / 2,
-                    (Bounds.Height - view.Size.Height) / 2));
+                SetViewport(view.Scale, ConstrainOffset(view.Offset + new Vector((Bounds.Width - view.Size.Width) / 2,
+                    (Bounds.Height - view.Size.Height) / 2), view.Scale));
             }
             else FitPage();
             ViewChanged?.Invoke();
@@ -147,14 +148,14 @@ public sealed class PageCanvas : Control
     public void Reveal(Rect bounds, bool zoomIn = false)
     {
         EndInteraction();
+        var scale = Scale;
         if (zoomIn && bounds.Width > 0 && bounds.Height > 0)
         {
             var inspectionScale = Math.Min(1.5, Math.Min(Bounds.Width * 0.65 / bounds.Width, Bounds.Height * 0.55 / bounds.Height));
-            Scale = Math.Max(Scale, inspectionScale);
+            scale = Math.Max(scale, inspectionScale);
         }
-        _offset = ConstrainOffset(new Vector(Bounds.Width / 2 - bounds.Center.X * Scale,
-            Bounds.Height / 2 - bounds.Center.Y * Scale));
-        InvalidateVisual();
+        SetViewport(scale, ConstrainOffset(new Vector(Bounds.Width / 2 - bounds.Center.X * scale,
+            Bounds.Height / 2 - bounds.Center.Y * scale), scale));
         ViewChanged?.Invoke();
     }
 
@@ -164,8 +165,8 @@ public sealed class PageCanvas : Control
         if (_page is null) return;
         EndInteraction();
         if (e.PreviousSize.Width <= 0 || e.PreviousSize.Height <= 0) FitPage();
-        else _offset = ConstrainOffset(_offset + new Vector((e.NewSize.Width - e.PreviousSize.Width) / 2,
-            (e.NewSize.Height - e.PreviousSize.Height) / 2));
+        else SetViewport(Scale, ConstrainOffset(_offset + new Vector((e.NewSize.Width - e.PreviousSize.Width) / 2,
+            (e.NewSize.Height - e.PreviousSize.Height) / 2), Scale));
         InvalidateVisual();
     }
 
@@ -173,11 +174,10 @@ public sealed class PageCanvas : Control
     {
         if (_page is null || Bounds.Width <= 0 || Bounds.Height <= 0) return;
         EndInteraction();
-        Scale = Math.Clamp(Math.Min((Bounds.Width - 2 * PageMargin) / _page.PixelWidth,
+        var scale = Math.Clamp(Math.Min((Bounds.Width - 2 * PageMargin) / _page.PixelWidth,
             (Bounds.Height - 2 * PageMargin) / _page.PixelHeight), 0.02, 8);
-        _offset = new((Bounds.Width - _page.PixelWidth * Scale) / 2,
-            (Bounds.Height - _page.PixelHeight * Scale) / 2);
-        InvalidateVisual();
+        SetViewport(scale, new((Bounds.Width - _page.PixelWidth * scale) / 2,
+            (Bounds.Height - _page.PixelHeight * scale) / 2));
         ViewChanged?.Invoke();
     }
 
@@ -185,17 +185,16 @@ public sealed class PageCanvas : Control
     {
         if (_page is null || IsEditingSelection || _panning) return;
         var pagePoint = ScreenToPage(anchor);
-        Scale = Math.Clamp(Scale * factor, 0.02, 8);
-        _offset = ConstrainOffset(new Vector(anchor.X - pagePoint.X * Scale, anchor.Y - pagePoint.Y * Scale));
-        InvalidateVisual();
+        var scale = Math.Clamp(Scale * factor, 0.02, 8);
+        SetViewport(scale, ConstrainOffset(new Vector(anchor.X - pagePoint.X * scale, anchor.Y - pagePoint.Y * scale), scale));
         ViewChanged?.Invoke();
     }
 
-    private Vector ConstrainOffset(Vector offset)
+    private Vector ConstrainOffset(Vector offset, double scale)
     {
         if (_page is null || Bounds.Width <= 0 || Bounds.Height <= 0) return offset;
-        return new(LimitAxis(offset.X, Bounds.Width, _page.PixelWidth * Scale),
-            LimitAxis(offset.Y, Bounds.Height, _page.PixelHeight * Scale, ZoomBarClearance));
+        return new(LimitAxis(offset.X, Bounds.Width, _page.PixelWidth * scale),
+            LimitAxis(offset.Y, Bounds.Height, _page.PixelHeight * scale, ZoomBarClearance));
     }
 
     private static double LimitAxis(double offset, double viewport, double artwork, double endClearance = 0)
@@ -207,12 +206,15 @@ public sealed class PageCanvas : Control
         return Math.Clamp(offset, minimum, center + travel);
     }
 
-    private void PanBy(Vector delta)
+    private void PanBy(Vector delta) => SetViewport(Scale, ConstrainOffset(_offset + delta, Scale));
+
+    private void SetViewport(double scale, Vector offset)
     {
-        var next = ConstrainOffset(_offset + delta);
-        if (next == _offset) return;
-        _offset = next;
+        if (Scale == scale && _offset == offset) return;
+        Scale = scale;
+        _offset = offset;
         InvalidateVisual();
+        ViewportChanged?.Invoke();
     }
 
     public override void Render(DrawingContext context)
@@ -227,17 +229,14 @@ public sealed class PageCanvas : Control
             PageDrawing.Draw(context, page, _image, GetLayout, _patches, visible);
             foreach (var region in _page.Regions)
             {
-                var issue = _readingIssues.Contains(region.Id);
                 var found = _search.Field == SearchField.Source && HasSearchMatch(region.Source);
-                if (!RegionMode && !issue && !found && region.Id != _document?.SourceOfSelection?.Id) continue;
+                if (!RegionMode && !found && region.Id != _document?.SourceOfSelection?.Id) continue;
                 var bounds = RegionBounds(region);
-                var brush = issue ? ReadingIssueBrush : RegionBrush;
                 if (found) context.DrawRectangle(region.Id == _search.ObjectId ? ActiveSearchHighlight : null,
                     new Pen(SearchHighlight, 3 / Scale), bounds.Inflate(2 / Scale));
-                context.DrawRectangle(null, new Pen(brush, (issue || region.Id == _document?.SelectedRegionId ? 2 : 1) / Scale,
-                    issue ? DashStyle.Dash : null), bounds);
+                context.DrawRectangle(null, new Pen(RegionBrush, (region.Id == _document?.SelectedRegionId ? 2 : 1) / Scale), bounds);
                 if (region.Id == _document?.SelectedRegionId)
-                    context.DrawRectangle(brush, null, HandleBounds(bounds));
+                    context.DrawRectangle(RegionBrush, null, HandleBounds(bounds));
             }
             if (_regionPreview is { } preview) context.DrawRectangle(null, new Pen(RegionBrush, 2 / Scale), preview);
             var selectedIds = _selectionPreview is { } selection
@@ -272,8 +271,7 @@ public sealed class PageCanvas : Control
             if (cached.Key == key) return cached.Layout;
             cached.Layout.Dispose();
         }
-        var value = ThaiLineBreaking.ForLayout(text, out var insertedBreaks);
-        var layout = PageDrawing.CreateNativeLayout(text, value);
+        var layout = PageDrawing.CreateTextLayout(text, out var insertedBreaks);
         _layouts[text.Id] = (key, layout, insertedBreaks);
         return layout;
     }
@@ -346,7 +344,7 @@ public sealed class PageCanvas : Control
                 var additive = e.KeyModifiers.HasFlag(KeyModifiers.Control);
                 var selected = _document.SelectedText;
                 _resizing = !additive && !_document.HasMultipleTexts && selected is not null && ((Vector)(PageToScreen(TextBounds(selected).BottomRight) - point.Position)).Length <= 10;
-                var hit = _resizing ? selected : _page.Texts.LastOrDefault(t => TextBounds(t).Contains(position));
+                var hit = _resizing ? selected : TextAtPagePosition(position);
                 if (additive && hit is not null)
                 {
                     _document.ToggleTextSelection(hit.Id);

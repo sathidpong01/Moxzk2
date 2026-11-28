@@ -92,6 +92,20 @@ internal static class CleanChecks
             FlatBalloonFill.TryCreate(area, region with { Balloon = new(139, 110, 72, 42) }, mask, default) is null,
             "Flat fill accepted an unknown balloon or a mask touching the balloon bounds.");
 
+        var balloon = region with { Kind = TextRegionKind.Balloon };
+        var crop = CleanInferenceCrop.TryCreate(area, balloon, mask, default);
+        Check(crop is not null && crop.Area.Width < area.Width && crop.Area.Height < area.Height,
+            "The interior balloon did not get a smaller inference crop.");
+        var offsetX = crop!.Area.X - area.X;
+        var offsetY = crop.Area.Y - area.Y;
+        for (var y = 0; y < crop.Area.Height; y++)
+            Check(crop.Mask.AsSpan(y * crop.Area.Width, crop.Area.Width).SequenceEqual(
+                mask.AsSpan((offsetY + y) * area.Width + offsetX, crop.Area.Width)), "The inference crop shifted its source mask.");
+        Check(crop.Mask.Count(p => p != 0) == mask.Count(p => p != 0) &&
+            CleanInferenceCrop.TryCreate(area, balloon with { Balloon = new(139, 110, 72, 42) }, mask, default) is null &&
+            CleanInferenceCrop.TryCreate(area, balloon with { Kind = TextRegionKind.SoundEffect }, mask, default) is null,
+            "An edge mask or sound effect lost context, or cropping clipped the mask.");
+
         using var textured = SKBitmap.Decode(area.Image);
         for (var x = 130 - area.X; x < 220 - area.X; x++)
             for (var y = 105 - area.Y; y < 110 - area.Y; y++)
@@ -99,6 +113,8 @@ internal static class CleanChecks
         using var texturedPng = textured.Encode(SKEncodedImageFormat.Png, 100);
         Check(FlatBalloonFill.TryCreate(area with { Image = texturedPng.ToArray() }, region, mask, default) is null,
             "Flat fill accepted texture touching the text mask.");
+        Check(CleanInferenceCrop.TryCreate(area with { Image = texturedPng.ToArray() }, balloon, mask, default) is null,
+            "Adaptive inference discarded context for artwork touching the mask.");
         for (var y = 0; y < textured.Height; y++)
             for (var x = 0; x < textured.Width; x++)
             {

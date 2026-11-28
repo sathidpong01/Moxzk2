@@ -14,7 +14,9 @@ public sealed partial class MainWindow
     private IEnumerable<WorkflowNote> AvailableGuidedNotes(WorkflowRun run)
     {
         var pages = Document.Pages.ToDictionary(p => p.Id);
-        return run.Notes.Where(n => !n.Reviewed && pages.TryGetValue(n.PageId, out var page) &&
+        return run.Notes.Where(n => !n.Reviewed &&
+            !(run.Recipe.Read == StepPolicy.Automatic && n is { Step: WorkflowStep.Read, RegionId: not null, Candidate.Length: 0 }) &&
+            pages.TryGetValue(n.PageId, out var page) &&
             (n.RegionId is not { } regionId || page.Regions.Any(r => r.Id == regionId)));
     }
 
@@ -32,11 +34,8 @@ public sealed partial class MainWindow
             ?? notes.FirstOrDefault(n => n.Step == WorkflowStep.Read && n.RegionId is not null && MatchesSelection(n));
     }
 
-    private void RefreshGuidedNotes(WorkflowRun? run, WorkflowNote[] notes, WorkflowNote? current, bool blocked)
+    private void RefreshGuidedNotes(WorkflowNote[] notes, WorkflowNote? current, bool blocked)
     {
-        var marks = run?.Notes.Where(n => !n.Reviewed && n.Step == WorkflowStep.Read && n.PageId == Document.SelectedPageId)
-            .Select(n => n.RegionId).OfType<Guid>() ?? [];
-        Canvas.SetReadingIssues(marks);
         GuidedOpenNotes.IsVisible = notes.Length > 0;
         GuidedOpenNotes.IsEnabled = !blocked;
         GuidedOpenNotes.Content = $"จุดที่ต้องตรวจ ({notes.Length})";

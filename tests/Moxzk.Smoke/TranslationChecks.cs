@@ -336,6 +336,11 @@ internal static class TranslationChecks
         Check(UiPump.Wait(Translate("smoke-secret", "gemini-4-hydrogen", "ARE YOU AWAKE?", "th", new(), default)) == "ตื่นแล้วเหรอ?", "Non-streamed translation failed.");
         using (var body = JsonDocument.Parse(handler.Body!))
         {
+            var instruction = body.RootElement.GetProperty("system_instruction").GetString()!;
+            Check(instruction.Contains("For Thai lettering", StringComparison.Ordinal) &&
+                instruction.Contains("Keep questions, reactions, teasing, and unfinished thoughts", StringComparison.Ordinal) &&
+                instruction.Contains("Use ครับ or ค่ะ only when the scene supports", StringComparison.Ordinal),
+                "Thai lettering lost the conversational register guidance in the actual request.");
             Check(body.RootElement.GetProperty("stream").ValueKind == JsonValueKind.False &&
                 body.RootElement.GetProperty("store").ValueKind == JsonValueKind.False && body.RootElement.GetProperty("background").ValueKind == JsonValueKind.False &&
                 !body.RootElement.TryGetProperty("previous_interaction_id", out _) && !body.RootElement.TryGetProperty("messages", out _) &&
@@ -345,6 +350,16 @@ internal static class TranslationChecks
                 CloudFixture.Frames(handler.Body!).Single().GetProperty("source").GetString() == "ARE YOU AWAKE?" &&
                 body.RootElement.GetProperty("input").ValueKind == JsonValueKind.String, "Cloud request changed source, streamed output or uploaded artwork.");
         }
+        handler.Next = (_, _) => Task.FromResult(Translated("Ready?"));
+        Check(UiPump.Wait(Translate("smoke-secret", "gemini-4-hydrogen", "준비됐어?", "en", new(), default)) == "Ready?",
+            "English translation failed.");
+        using (var body = JsonDocument.Parse(handler.Body!))
+        {
+            var instruction = body.RootElement.GetProperty("system_instruction").GetString()!;
+            Check(instruction.Contains("Translate comic lettering into English", StringComparison.Ordinal) &&
+                !instruction.Contains("For Thai lettering", StringComparison.Ordinal), "Thai register guidance spilled into another language.");
+        }
+        handler.Next = (_, _) => Task.FromResult(Translated());
         void Reject(Action action)
         {
             try { action(); } catch (TranslationException ex) { Check(!ex.Message.Contains("smoke-secret", StringComparison.Ordinal), "Error exposed a credential."); return; }
@@ -581,18 +596,43 @@ internal static class TranslationChecks
         {
             window.Width = 1100; window.Height = 650;
             Click(window, "AppSettingsButton"); Dispatcher.UIThread.RunJobs();
-            foreach (var name in new[] { "CloudKeyInput", "CloudModelInput", "CloudLanguageInput", "CloudThinkingInput", "SaveCloudSettingsButton", "CancelCloudSettingsButton" })
+            foreach (var name in new[] { "CloudKeyInput", "CloudModelInput", "CloudLanguageInput", "GoogleAdvanced", "SaveCloudSettingsButton", "CancelCloudSettingsButton" })
             {
                 var control = window.FindControl<Control>(name)!; var point = control.TranslatePoint(default, window.SettingsSurface)!.Value;
                 Check(control.Bounds.Width > 0 && point.X >= 0 && point.Y >= 0 && point.X + control.Bounds.Width <= window.SettingsSurface.Bounds.Width + 1 &&
                     point.Y + control.Bounds.Height <= window.SettingsSurface.Bounds.Height + 1, "Google settings control escaped the compact viewport: " + name);
             }
+            var advanced = window.FindControl<Button>("GoogleAdvanced")!;
+            var closedBounds = advanced.Bounds;
+            Check(!thinkingInput.IsEffectivelyVisible, "Thinking settings opened in the common Google form.");
+            Click(window, "GoogleAdvanced");
+            UiPump.Until(() => thinkingInput.IsEffectivelyVisible && thinkingInput.Bounds.Width > 0);
+            Check(advanced.Bounds == closedBounds && !window.FindControl<TextBox>("CloudKeyInput")!.IsEffectivelyVisible,
+                "Advanced Google settings reflowed the button or left the common form visible.");
             using var frame = window.SettingsSurface.CaptureRenderedFrame()!;
             frame.Save(Path.Combine(artifacts, "translation-settings.png"), PngBitmapEncoderOptions.Default);
             Click(window, "CancelCloudSettingsButton");
         }
         Click(window, "AppSettingsButton"); ChooseThinking("ปานกลาง"); Click(window, "CancelCloudSettingsButton");
         Check(store.Load().ThinkingLevel == "low" && !document.IsDirty, "Cancelling thinking settings saved changes or modified the project.");
+        window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(fixture.Document with { Id = Guid.NewGuid() }))]);
+        document.AddRegion(20, 20, 80, 40);
+        document.UpdateWorkflow(new WorkflowRecipe { Images = ImageInputMode.Page });
+        var beforeBlank = handler.Calls;
+        UiPump.Wait(window.TranslateSelectedAsync());
+        Check(handler.Calls == beforeBlank, "A source-free manual frame was sent to translation.");
+        document.UpdateSource("KABUKICHO MAIN STREET");
+        document.UpdateRegion(document.SelectedRegion! with { Kind = TextRegionKind.BackgroundText });
+        handler.Next = (_, _) => Task.FromResult(Translated("ถนนหลักคาบูกิโจ"));
+        UiPump.Wait(window.TranslateSelectedAsync());
+        using (var sent = JsonDocument.Parse(handler.Body!))
+        {
+            var input = sent.RootElement.GetProperty("input");
+            Check(input.ValueKind == JsonValueKind.Array && input.EnumerateArray().Count(part => part.GetProperty("type").GetString() == "image") == 1 &&
+                document.SelectedText is { Text: "ถนนหลักคาบูกิโจ" },
+                "Explicit sign translation did not honor the project's full-page attachment or create lettering.");
+        }
+        document.MarkSaved(document.CaptureSnapshot());
         window.Close();
         store.DeleteKey();
         UiPump.Wait(store.SaveAsync(new(), null));

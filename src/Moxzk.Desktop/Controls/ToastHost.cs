@@ -27,6 +27,8 @@ public sealed class ToastHost : StackPanel
     private bool _suspended;
     private long _lastTick;
 
+    public bool Compact { get; set; }
+
     public ToastHost()
     {
         HorizontalAlignment = HorizontalAlignment.Right;
@@ -76,19 +78,20 @@ public sealed class ToastHost : StackPanel
     {
         if (!_suspended)
         {
-            while (_pending.Count > 0 && Children.Count < VisibleLimit)
+            while (_pending.Count > 0 && Children.Count < (Compact ? 1 : VisibleLimit))
             {
                 var urgent = _pending.FindIndex(m => m.Kind is ToastKind.Warning or ToastKind.Error);
                 var index = Math.Max(urgent, 0);
-                var card = new ToastCard(_pending[index]);
+                var card = new ToastCard(_pending[index], Compact);
                 _pending.RemoveAt(index);
                 card.CloseButton.Click += (_, _) => BeginClose(card);
-                card.DetailsButton.Click += (_, _) =>
-                {
-                    if (!card.Expanded)
-                        foreach (var other in Children.OfType<ToastCard>()) other.Expanded = false;
-                    card.Expanded = !card.Expanded;
-                };
+                if (!Compact)
+                    card.DetailsButton.Click += (_, _) =>
+                    {
+                        if (!card.Expanded)
+                            foreach (var other in Children.OfType<ToastCard>()) other.Expanded = false;
+                        card.Expanded = !card.Expanded;
+                    };
                 Children.Add(card);
                 card.Enter();
             }
@@ -110,7 +113,7 @@ public sealed class ToastHost : StackPanel
                 if (Stopwatch.GetElapsedTime(closing, now) >= ToastCard.ExitDuration) Children.Remove(card);
                 continue;
             }
-            if (card.Remaining <= TimeSpan.Zero || card.IsPointerOver || card.IsKeyboardFocusWithin || card.Expanded) continue;
+            if (card.Remaining <= TimeSpan.Zero || card.IsPointerOver || card.IsKeyboardFocusWithin || card.Expanded || card.DetailsButton.Flyout?.IsOpen == true) continue;
             card.Remaining -= elapsed;
             if (card.Remaining <= TimeSpan.Zero) BeginClose(card);
         }
@@ -120,7 +123,7 @@ public sealed class ToastHost : StackPanel
     private void BeginClose(ToastCard card)
     {
         if (card.ClosingAt is not null) return;
-        if (ToastMotion.Enabled) card.Exit();
+        if (ClientAreaAnimation.Enabled) card.Exit();
         else { Children.Remove(card); Fill(); }
     }
 
@@ -179,7 +182,7 @@ internal sealed class ToastCard : Border
         }
     }
 
-    internal ToastCard(ToastMessage message)
+    internal ToastCard(ToastMessage message, bool compact = false)
     {
         Message = message;
         var (fill, ink, iconKey, enter, rise, seconds) = message.Kind switch
@@ -191,25 +194,33 @@ internal sealed class ToastCard : Border
             _ => (0xffba233cu, 0xfffff5f6u, "IconToastError", 120, 0, 0)
         };
         _enterMilliseconds = enter;
-        _rise = rise;
-        Remaining = message.Lifetime ?? TimeSpan.FromSeconds(seconds);
+        _rise = compact ? 0 : rise;
+        Remaining = message.Lifetime ?? TimeSpan.FromSeconds(compact && seconds == 0 ? 10 : seconds);
         var background = new SolidColorBrush(Color.FromUInt32(fill));
         var foreground = new SolidColorBrush(Color.FromUInt32(ink));
         Background = background;
-        CornerRadius = new CornerRadius(9);
-        Padding = new Thickness(14);
+        CornerRadius = new CornerRadius(compact ? 5 : 9);
+        Padding = compact ? new Thickness(10, 4) : new Thickness(14);
+        if (compact) BoxShadow = BoxShadows.Parse("0 4 12 0 #66000000");
         HorizontalAlignment = HorizontalAlignment.Right;
         RenderTransform = _offset;
 
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto") };
         var glyph = Icon(iconKey, foreground);
-        glyph.Margin = new Thickness(0, 3, 10, 0);
+        glyph.Margin = compact ? new Thickness(0, 0, 6, 0) : new Thickness(0, 3, 10, 0);
+        if (compact) glyph.VerticalAlignment = VerticalAlignment.Center;
         header.Children.Add(glyph);
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         _title = new TextBlock { Text = message.Title, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold, Foreground = foreground };
+        if (compact)
+        {
+            _title.TextWrapping = TextWrapping.NoWrap;
+            _title.TextTrimming = TextTrimming.CharacterEllipsis;
+            ToolTip.SetTip(_title, string.IsNullOrWhiteSpace(message.Summary) ? message.Title : $"{message.Title}\n{message.Summary}");
+        }
         AutomationProperties.SetLiveSetting(_title, message.Kind == ToastKind.Error ? AutomationLiveSetting.Assertive : AutomationLiveSetting.Polite);
         text.Children.Add(_title);
-        if (!string.IsNullOrWhiteSpace(message.Summary))
+        if (!compact && !string.IsNullOrWhiteSpace(message.Summary))
             text.Children.Add(new TextBlock { Text = message.Summary, TextWrapping = TextWrapping.Wrap, Foreground = foreground });
         Grid.SetColumn(text, 1);
         header.Children.Add(text);
@@ -238,7 +249,27 @@ internal sealed class ToastCard : Border
             Content = new SelectableTextBlock { Text = message.Details, TextWrapping = TextWrapping.Wrap, Foreground = foreground }
         };
         Expanded = false;
-        Child = new ToastLayout { Children = { header, _details } };
+        if (compact)
+        {
+            DetailsButton.Height = DetailsButton.MinHeight = CloseButton.Height = CloseButton.MinHeight = 24;
+            DetailsButton.Padding = new Thickness(7, 1);
+            CloseButton.Width = 24;
+            if (DetailsButton.IsVisible)
+                DetailsButton.Flyout = new Flyout
+                {
+                    Placement = PlacementMode.BottomEdgeAlignedRight,
+                    Content = new ScrollViewer
+                    {
+                        MaxWidth = 440, MaxHeight = 220,
+                        Content = new SelectableTextBlock
+                        {
+                            Text = string.IsNullOrWhiteSpace(message.Summary) ? message.Details : $"{message.Summary}\n\n{message.Details}",
+                            TextWrapping = TextWrapping.Wrap
+                        }
+                    }
+                };
+        }
+        Child = compact ? header : new ToastLayout { Children = { header, _details } };
     }
 
     private static EditorIcon Icon(string key, IBrush foreground) => new()
@@ -249,7 +280,7 @@ internal sealed class ToastCard : Border
 
     internal void Enter()
     {
-        if (!ToastMotion.Enabled) return;
+        if (!ClientAreaAnimation.Enabled) return;
         Opacity = 0;
         _offset.Y = _rise;
         Transitions = [new DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(_enterMilliseconds) }];
@@ -296,7 +327,7 @@ internal sealed class ToastCard : Border
     }
 }
 
-internal static class ToastMotion
+internal static class ClientAreaAnimation
 {
     private const uint GetClientAreaAnimation = 0x1042;
     internal static bool Enabled => OperatingSystem.IsWindows() &&

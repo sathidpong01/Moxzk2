@@ -115,9 +115,9 @@ internal static class BatchChecks
             Check(completed.Texts.First(t => t.Id == blank.Id) is { Text: "แปล:EMPTY", FontSize: 37, X: 310 } &&
                 completed.Texts.First(t => t.Id == manual.Id) == manual && doc.Pages.Single(p => p.Id == c.Id).Texts.IsEmpty && doc.Story.Memories.Length == 2,
                 "Page publication lost manual styles/output, changed scope or omitted memory.");
-            var review = window.FindControl<Button>("ReportButton")!;
-            window.FindControl<Expander>("MoreToolsExpander")!.IsExpanded = true;
-            review.BringIntoView(); Dispatcher.UIThread.RunJobs();
+            var options = window.FindControl<Button>("GuidedOptions")!;
+            options.Flyout!.ShowAt(options); Dispatcher.UIThread.RunJobs();
+            var review = ((StackPanel)((Flyout)options.Flyout).Content!).Children.OfType<Button>().Single(button => button.Name == "GuidedReport");
             Check(review.Focus(), "Latest-queue review cannot receive keyboard focus.");
             window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
             window.KeyReleaseQwerty(PhysicalKey.Enter, RawInputModifiers.None);

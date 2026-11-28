@@ -213,10 +213,7 @@ public sealed partial class MainWindow
         var index = window.SelectedJobIndex;
         if (index < 0 || index >= run.Jobs.Count || run.Jobs[index].State != WorkflowJobState.Review) return;
         var job = run.Jobs[index]; var payload = LoadAutomationDraft(job);
-        var version = _automationReviewVersion;
-        if (job.Step == WorkflowStep.Clean && !await Task.Run(() => WorkflowMasksDisjoint(payload.Clean.Where(c => c.Included).ToArray())))
-        { window.Hint("มาสก์ซ้อนกัน · แก้หรือไม่เลือกกรอบที่ซ้ำ"); return; }
-        if (!ReferenceEquals(job.Draft, payload) || !ReferenceEquals(_automationReviewPayload, payload) || version != _automationReviewVersion) return;
+        if (!ReferenceEquals(_automationReviewPayload, payload)) return;
         if (ApplyAutomationDraft(job, payload))
         {
             await CheckpointAutomationAsync(); RefreshAutomation();

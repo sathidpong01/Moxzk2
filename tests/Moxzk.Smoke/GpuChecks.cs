@@ -66,7 +66,7 @@ internal static class GpuChecks
             GpuAcceleration.SetPreference(true); UiPump.Wait(GpuAcceleration.RefreshAsync());
             Check(GpuAcceleration.Enabled,"Verified probe did not enable GPU.");
             var prefs = new AppPreferences { GpuEnabled = true };
-            view = new SettingsWindow(); view.LoadDraft(prefs,artifacts); view.Show(); view.FindControl<ListBox>("Categories")!.SelectedIndex=3;
+            view = new SettingsWindow(); view.LoadDraft(prefs,artifacts); view.Show(); view.FindControl<ListBox>("Categories")!.SelectedIndex=4;
             var toggle = view.FindControl<CheckBox>("GpuEnabledInput")!;
             Check(toggle.IsEnabled && toggle.IsChecked == true && view.ReadDraft(prefs.Google).GpuEnabled,"Ready GPU preference missing.");
             var probeGate=new TaskCompletionSource<GpuReply>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -269,7 +269,7 @@ internal static class GpuChecks
             var recovered=UiPump.Wait(interrupted);UiPump.Wait(kill);
             Check(!GpuAcceleration.Status.Ready && !GpuAcceleration.LastUsedGpu && recovered.Patch.Width==area.Width,"Worker death did not fall back to real CPU Clean.");
             UiPump.Wait(GpuAcceleration.RefreshAsync());Check(GpuAcceleration.Status.Ready,"Explicit recheck did not recover after worker death.");
-            var view=new SettingsWindow();view.LoadDraft(new AppPreferences{GpuEnabled=true},artifacts);view.Show();view.FindControl<ListBox>("Categories")!.SelectedIndex=3;view.UpdateLayout();
+            var view=new SettingsWindow();view.LoadDraft(new AppPreferences{GpuEnabled=true},artifacts);view.Show();view.FindControl<ListBox>("Categories")!.SelectedIndex=4;view.UpdateLayout();
             view.CaptureRenderedFrame()!.Save(Path.Combine(artifacts,"settings-gpu-ready.png"),PngBitmapEncoderOptions.Default);view.Destroy();
             File.WriteAllText(Path.Combine(artifacts,"result.json"),JsonSerializer.Serialize(new{passed=true,cleanMs,warmMs,width=area.Width,height=area.Height,maskPixels=englishMask.Count(v=>v!=0),status=GpuAcceleration.Status.Message,isolatedPath=true,workerDeathCpuFallback=true,parentCpuOnly=!Microsoft.ML.OnnxRuntime.OrtEnv.Instance().GetAvailableProviders().Contains("CUDAExecutionProvider")}));
             Console.WriteLine("PASS: verified add-on worker with isolated PATH, real CUDA Clean and mask, Stop/restart, original-size results and Settings readiness.");

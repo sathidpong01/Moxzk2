@@ -103,6 +103,9 @@ public sealed class WorkflowCache
                 n.Target is { } target && (target.PageId != n.PageId || target.RegionId != n.RegionId)))
             throw new InvalidDataException("โครงสร้างข้อมูลงานไม่ถูกต้อง");
         run.Settings.Validate(); run.Recipe.Validate(requireWork: true);
+        if (run.SingleStep && (!run.InWorkspace || Enum.GetValues<WorkflowStep>().Count(s => run.Recipe.Policy(s) == StepPolicy.Automatic) != 1 ||
+            Enum.GetValues<WorkflowStep>().Any(s => run.Recipe.Policy(s) == StepPolicy.Review)))
+            throw new InvalidDataException("ขั้นตอนของงานเดี่ยวไม่ถูกต้อง");
         if (run.CredentialProfileId is { } profileId && profileId != Settings.GoogleApiProfile.Development.Id &&
             !run.Settings.GoogleProfiles.Any(p => p.Id == profileId))
             throw new InvalidDataException("โปรไฟล์ API ของรอบนี้ไม่ถูกต้อง");

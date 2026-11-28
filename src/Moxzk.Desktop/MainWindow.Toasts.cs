@@ -82,17 +82,17 @@ public sealed partial class MainWindow
             NotifyWorkflow(run, ToastKind.Stopped, "หยุดงานอัตโนมัติแล้ว", $"ใช้ผลแล้ว {applied} จาก {run.Jobs.Count} ขั้น");
             return;
         }
-        var notes = run.Notes.Count(note => !note.Reviewed);
+        var notes = run.InWorkspace ? AvailableGuidedNotes(run).Count() : run.Notes.Count(note => !note.Reviewed);
         var failed = run.Jobs.Count(job => job.State == WorkflowJobState.Failed);
         if (run.Complete || HasFinishedNotes(run, false))
         {
             if (_announcedWorkflowCompletion == run.Id) return;
             _announcedWorkflowCompletion = run.Id;
-            var ready = run.InWorkspace && run.Recipe.Translate != StepPolicy.Skip ? run.ReadyPageIds(Document.Pages) : null;
+            var ready = run.InWorkspace && !run.SingleStep && run.Recipe.Translate != StepPolicy.Skip ? run.ReadyPageIds(Document.Pages) : null;
             var pending = ready is null ? 0 : Document.Pages.Count(page => run.Pages.Contains(page.Id) && !ready.Contains(page.Id));
             var timing = WorkflowTimingDetails(run);
             if (notes == 0 && failed == 0 && pending == 0)
-                NotifyWorkflow(run, ToastKind.Success, $"ทำงานครบ {run.Pages.Length} หน้าแล้ว", WorkflowTimeLabel(run, separator: ""),
+                NotifyWorkflow(run, ToastKind.Success, run.SingleStep ? SingleStepSummary(run) : $"ทำงานครบ {run.Pages.Length} หน้าแล้ว", WorkflowTimeLabel(run, separator: ""),
                     timing.Length > 0 ? timing : null);
             else
                 NotifyWorkflow(run, ToastKind.Warning, pending > 0 ? $"จบรอบแล้ว · ค้าง {pending} หน้า" : "จบรอบแล้ว · มีจุดให้ตรวจ",

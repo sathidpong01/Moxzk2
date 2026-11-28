@@ -54,13 +54,23 @@ public sealed partial class MainWindow
     private void ShowSettingsSurface()
     {
         if (_applicationSettingsWindow is not { } settings) return;
+        ShowGoogleAdvanced(false);
         settings.LoadDraft(_applicationPreferences, _translationStore.DirectoryPath);
         settings.SetModels(_cloudModels, _translationPreferences.Model);
         settings.SetBusy(false, IsProcessing);
-        settings.Width = Math.Min(960, Math.Max(800, Width - 40));
-        settings.Height = Math.Min(700, Math.Max(520, Height - 40));
+        settings.Width = Math.Min(860, Math.Max(800, Width - 40));
+        settings.Height = Math.Min(500, Math.Max(480, Height - 40));
         if (!settings.IsVisible) settings.Show(this); else settings.Activate();
         if (!IsProcessing && !GpuAcceleration.Status.Ready) _ = PrepareGpuAsync(false);
+    }
+
+    private void ToggleGoogleAdvancedClicked(object? sender, RoutedEventArgs e) => ShowGoogleAdvanced(!GoogleAdvancedPane.IsVisible);
+
+    private void ShowGoogleAdvanced(bool advanced)
+    {
+        GoogleAdvancedPane.IsVisible = advanced;
+        GoogleBasicsPane.IsVisible = !advanced;
+        GoogleAdvanced.Content = advanced ? "กลับไปทั่วไป" : "ขั้นสูง…";
     }
 
     private async Task PrepareGpuAsync(bool install)

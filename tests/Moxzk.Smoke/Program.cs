@@ -48,6 +48,8 @@ if (args is ["--automatic-finish", var autoFinishArtifacts]) { AutomaticFinishCh
 if (args is ["--flat-clean", var flatCleanArtifacts]) { CleanChecks.FlatFillHardTest(Path.GetFullPath(flatCleanArtifacts)); return; }
 if (args is ["--toast", var toastArtifacts]) { ToastChecks.Run(Path.GetFullPath(toastArtifacts)); return; }
 if (args is ["--canvas-pan", var canvasPanArtifacts]) { CanvasPanChecks.HardTestSample(Path.GetFullPath(canvasPanArtifacts)); return; }
+if (args is ["--clean-adaptive-chapter", var adaptiveCleanArtifacts, var cleanBackend] && cleanBackend is "cpu" or "gpu")
+{ CleanPerformanceChecks.AdaptiveChapter(Path.GetFullPath(adaptiveCleanArtifacts), cleanBackend == "gpu"); return; }
 if (args is ["--auto-ocr-chapter", var autoChapterArtifacts]) { AutoOcrChecks.HardTestSample(Path.GetFullPath(autoChapterArtifacts)); return; }
 if (args is ["--gpu-published", var gpuPublishedExe, var gpuPublishedArtifacts])
 {
@@ -597,12 +599,23 @@ foreach (var name in new[] { "OcrButton", "CleanButton" })
 Settle();
 var errorRevision = document.Revision;
 var toastHost = ToastChecks.Host(window);
+var canvasWorkArea = window.FindControl<Grid>("CanvasWorkspace")!;
+var canvasOrigin = At(canvasWorkArea, default);
+var canvasSize = canvasWorkArea.Bounds.Size;
+var title = window.FindControl<TextBlock>("DocumentIdentity")!;
+var commandRow = window.FindControl<Grid>("GuidedTaskbar")!;
 toastHost.ClearVisible();
 toastHost.Publish(new(ToastKind.Warning, "นำเข้าได้บางไฟล์", Details: "broken-page.png: อ่านภาพไม่ได้\nmissing-page.webp: ไม่พบไฟล์"));
 var importToast = (ToastCard)toastHost.Children.Single();
-importToast.DetailsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+Settle();
+Check(Math.Abs(At(toastHost, new Point(toastHost.Bounds.Width / 2, 0)).X - At(title, new Point(title.Bounds.Width / 2, 0)).X) <= 1 &&
+    At(toastHost, default).Y >= At(commandRow, new Point(0, commandRow.Bounds.Height)).Y && At(toastHost, default).Y < canvasOrigin.Y &&
+    At(canvasWorkArea, default) == canvasOrigin && canvasWorkArea.Bounds.Size == canvasSize,
+    "The floating toast did not center below the project title or moved the canvas.");
+importToast.DetailsButton.Flyout!.ShowAt(importToast.DetailsButton);
 Settle();
 SaveFrame(window, "ui-import-error");
+importToast.DetailsButton.Flyout.Hide();
 Click(importToast.CloseButton);
 UiPump.Until(() => toastHost.Children.Count == 0);
 Check(toastHost.History[0].Kind == ToastKind.Warning && document.Revision == errorRevision,
@@ -745,20 +758,24 @@ Settle();
 var inspector = window.FindControl<Border>("InspectorPanel")!;
 Check(At(inspector, new Point(inspector.Bounds.Width, 0)).X <= window.ClientSize.Width,
     "Inspector extends outside the minimum window size.");
-var scopeControls = window.FindControl<WrapPanel>("GuidedSetupControls")!;
-var customize = window.FindControl<Button>("GuidedCustomize")!;
+var scopeControls = window.FindControl<ComboBox>("GuidedScope")!;
+var options = window.FindControl<Button>("GuidedOptions")!;
 var primary = window.FindControl<Button>("GuidedPrimary")!;
+var tools = window.FindControl<StackPanel>("EditorTools")!;
+Check(tools.Children.OfType<Button>().Select(button => button.Name).SequenceEqual(new[] { "SelectTool", "HandTool", "TextTool", "SourceRegionTool" }),
+    "The source region tool is separated from the other canvas tools.");
 var pagesPanel = window.FindControl<Border>("PagesPanel")!;
 Check(At(pagesPanel, default).Y == At(canvasZone, default).Y && At(inspector, default).Y == At(canvasZone, default).Y,
     "Pages, workflow and inspector must start on the same row.");
-var setupBottom = At(scopeControls, new Point(0, scopeControls.Bounds.Height)).Y;
-Check(At(customize, default).Y >= setupBottom && At(primary, default).Y >= setupBottom &&
-    At(primary, new Point(primary.Bounds.Width, 0)).X <= At(canvasZone, new Point(canvasZone.Bounds.Width, 0)).X,
-    "Guided actions must reflow inside the center zone at the minimum window size.");
+Check(Math.Abs(At(scopeControls, default).Y - At(options, default).Y) <= 1 &&
+    Math.Abs(At(scopeControls, default).Y - At(primary, default).Y) <= 1 &&
+    At(primary, new Point(primary.Bounds.Width, 0)).X <= At(options, default).X &&
+    At(options, new Point(options.Bounds.Width, 0)).X <= At(canvasZone, new Point(canvasZone.Bounds.Width, 0)).X,
+    "Guided commands must stay in a single row at the minimum window size.");
 window.Width = 1920;
 Settle();
-Check(At(scopeControls, new Point(scopeControls.Bounds.Width, 0)).X <= At(customize, default).X &&
-    At(customize, default).Y < At(scopeControls, new Point(0, scopeControls.Bounds.Height)).Y,
+Check(At(scopeControls, new Point(scopeControls.Bounds.Width, 0)).X <= At(options, default).X &&
+    Math.Abs(At(scopeControls, default).Y - At(options, default).Y) <= 1,
     "The wide center zone should show setup and actions on the same row.");
 window.Width = 1100;
 Settle();

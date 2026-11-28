@@ -43,20 +43,6 @@
       <Setter Property="Padding" Value="8,0,0,0" />
       <Setter Property="BorderThickness" Value="0" />
     </Style>
-    <Style Selector="WrapPanel#GuidedActions">
-      <Setter Property="Grid.Column" Value="1" />
-    </Style>
-    <ContainerQuery Name="guided-taskbar" Query="max-width:856">
-      <Style Selector="WrapPanel#GuidedSetupControls, TextBlock#GuidedRunContext">
-        <Setter Property="Grid.ColumnSpan" Value="2" />
-      </Style>
-      <Style Selector="WrapPanel#GuidedActions">
-        <Setter Property="Grid.Column" Value="0" />
-        <Setter Property="Grid.ColumnSpan" Value="2" />
-        <Setter Property="Grid.Row" Value="1" />
-        <Setter Property="Margin" Value="0,6,0,0" />
-      </Style>
-    </ContainerQuery>
   </Window.Styles>
   <Grid RowDefinitions="42,*">
     <Border Name="WindowTitleBar" ZIndex="1" Background="{DynamicResource WorkbenchShellBrush}"
@@ -175,7 +161,7 @@
                     <TextBlock Text="เพิ่มภาพ แล้วกดปุ่มตรวจกรอบด้านบน · เริ่มต้นทั้งเรื่อง หรือเลือกหน้านี้/บางหน้า · ปรับขั้นตอนเลือกทำอัตโนมัติ หยุดตรวจ หรือข้ามได้แยกกัน · เฟืองหลักหรือ Ctrl+, เปิดการตั้งค่า" TextWrapping="Wrap" />
                     <TextBlock Text="เลือกหยุดตรวจกรอบก่อนแปลได้ ลากแก้กรอบ เพิ่มหรือลบ แล้วกดยืนยันกรอบและแปลต่อ" TextWrapping="Wrap" Classes="meta" />
                     <TextBlock Text="เมื่อหยุดตรวจการอ่าน/แปล/ลบข้อความบนภาพ/ปรับให้พอดี ให้แก้ร่างด้านขวา แล้วยืนยันหน้านี้หรือยืนยันแล้วไปต่อ · Ctrl+S เก็บงานและร่างไว้เปิดต่อโดยไม่ส่งคำขอเอง · พักงานหยุดประมวลผล จบรอบนี้เก็บงานที่ใช้แล้ว" TextWrapping="Wrap" Classes="meta" />
-                    <TextBlock Text="เครื่องมือเพิ่มเติมในแผงข้อความ: อ่าน/แปล/ลบข้อความเฉพาะกรอบ ตรวจคิวเดิม และลองงานที่ไม่สำเร็จ · ลบข้อความบนภาพเฉพาะกรอบยังมีระบายพื้นที่และตรวจตัวอย่างก่อนใช้" TextWrapping="Wrap" Classes="meta" />
+                    <TextBlock Text="ทำทีละขั้น เหนือภาพ: เลือกหน้าทางซ้าย แล้วกดขั้นที่ต้องการ · คลิกขวาบนกรอบเพื่ออ่าน แปล หรือลบข้อความเฉพาะกรอบ" TextWrapping="Wrap" Classes="meta" />
                     <TextBlock Text="แก้ต้นฉบับและคำแปลด้านขวา · เปิดรูปแบบข้อความเพื่อเปลี่ยนฟอนต์หรือปรับขนาดให้พอดี · ส่งออกเลือกหน้านี้เป็น PNG หรือทั้งเรื่องเป็น ZIP" TextWrapping="Wrap" Classes="meta" />
                     <TextBlock Text="คีย์ลัด" FontWeight="SemiBold" FontSize="15" />
                     <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
@@ -291,43 +277,50 @@
                     BorderBrush="{DynamicResource WorkbenchSeamBrush}" BorderThickness="0,0,0,1">
               <Grid RowDefinitions="Auto,Auto,Auto,2">
                 <Grid ColumnDefinitions="*,Auto">
-                  <Grid Name="GuidedTaskbar" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="10"
-                        Container.Name="guided-taskbar" Container.Sizing="Width">
-                    <WrapPanel Name="GuidedSetupControls" ItemSpacing="10" LineSpacing="6" VerticalAlignment="Center">
-                      <StackPanel Orientation="Horizontal" Spacing="8">
-                        <TextBlock Text="ทำงานกับ" VerticalAlignment="Center" Classes="meta" />
-                        <ComboBox Name="GuidedScope" Width="154" SelectedIndex="0" SelectionChanged="GuidedScopeChanged" AutomationProperties.Name="ขอบเขตงาน">
-                          <ComboBoxItem Content="ทั้งเรื่อง" /><ComboBoxItem Content="หน้านี้" /><ComboBoxItem Content="เลือกหน้า…" />
-                        </ComboBox>
-                      </StackPanel>
-                      <CheckBox Name="GuidedDetectStop" Content="หยุดตรวจกรอบก่อนแปล" IsCheckedChanged="GuidedDetectStopChanged" AutomationProperties.Name="หยุดตรวจกรอบก่อนแปล" />
-                      <ComboBox Name="GuidedReader" Width="148" SelectionChanged="GuidedReaderChanged" AutomationProperties.Name="วิธีอ่านต้นฉบับ" ToolTip.Tip="ในเครื่องตรวจภาษาและเลือกโมเดลให้เอง">
-                        <ComboBoxItem Content="อ่านในเครื่อง" /><ComboBoxItem Content="Google · อ่านภาพ" />
-                      </ComboBox>
-                    </WrapPanel>
-                    <TextBlock Name="GuidedRunContext" IsVisible="False" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                    <WrapPanel Name="GuidedActions" HorizontalAlignment="Right" VerticalAlignment="Center" ItemSpacing="8" LineSpacing="6">
-                      <Button Name="GuidedCustomize" Content="ปรับขั้นตอน" Click="GuidedCustomizeClicked" />
-                      <Button Name="GuidedOpenNotes" IsVisible="False" Content="จุดที่ต้องตรวจ">
-                        <Button.Flyout>
-                          <Flyout Placement="BottomEdgeAlignedRight">
-                            <ListBox Name="GuidedNotePicker" Width="340" MaxHeight="300" SelectionChanged="GuidedNoteChanged"
-                                     AutomationProperties.Name="จุดที่ต้องตรวจ">
-                              <ListBox.ItemTemplate>
-                                <DataTemplate>
-                                  <TextBlock Text="{ReflectionBinding Label}" TextWrapping="Wrap" Margin="2,4" />
-                                </DataTemplate>
-                              </ListBox.ItemTemplate>
-                            </ListBox>
-                          </Flyout>
-                        </Button.Flyout>
-                      </Button>
-                      <Button Name="GuidedGoogleRead" Content="อ่านด้วย Google" IsVisible="False" Click="GuidedGoogleReadClicked" ToolTip.Tip="ใช้ข้อความที่แก้เอง แล้วให้ Google อ่านกรอบที่เหลือ" AutomationProperties.Name="อ่านกรอบที่เหลือด้วย Google" />
-                      <Button Name="GuidedRetry" Content="ลองใหม่" IsVisible="False" Click="GuidedRetryClicked" />
-                      <Button Name="GuidedPause" Content="พักงาน" IsVisible="False" Click="CancelTranslationClicked" />
-                      <Button Name="GuidedEnd" Content="จบรอบนี้" IsVisible="False" Click="EndWorkflowClicked" />
-                      <Button Name="GuidedPrimary" Classes="primary" IsVisible="False" IsEnabled="False" Click="GuidedPrimaryClicked" />
-                    </WrapPanel>
+                  <Grid Name="GuidedTaskbar" ColumnDefinitions="92,*,Auto,126,32" ColumnSpacing="8">
+                    <ComboBox Name="GuidedScope" SelectedIndex="0" SelectionChanged="GuidedScopeChanged"
+                              HorizontalAlignment="Stretch" AutomationProperties.Name="ขอบเขตงาน">
+                      <ComboBoxItem Content="ทั้งเรื่อง" /><ComboBoxItem Content="หน้านี้" />
+                      <ComboBoxItem Name="GuidedSelectedPages" Content="หน้าที่เลือก" IsVisible="False" />
+                      <ComboBoxItem Content="เลือกหน้า…" />
+                    </ComboBox>
+                    <Button Grid.Column="2" Name="GuidedSingleStep" Content="ทำทีละขั้น ▾" IsVisible="False" IsEnabled="False"
+                            Padding="8,4" AutomationProperties.Name="ทำทีละขั้น"
+                            ToolTip.Tip="ทำขั้นเดียวในขอบเขตที่เลือก">
+                      <Button.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                          <MenuItem Name="GuidedSingleScope" IsEnabled="False" />
+                          <Separator />
+                          <MenuItem Name="GuidedSingleDetect" Header="ตรวจกรอบ" Tag="Detect" Click="GuidedSingleStepClicked" />
+                          <MenuItem Name="GuidedSingleRead" Header="อ่านต้นฉบับ" Tag="Read" Click="GuidedSingleStepClicked" />
+                          <MenuItem Name="GuidedSingleTranslate" Header="แปลภาษา · Google" Tag="Translate" Click="GuidedSingleStepClicked" />
+                          <MenuItem Name="GuidedSingleClean" Header="ลบข้อความบนภาพ" Tag="Clean" Click="GuidedSingleStepClicked" />
+                          <MenuItem Name="GuidedSingleFit" Header="จัดข้อความให้พอดี" Tag="Fit" Click="GuidedSingleStepClicked" />
+                        </MenuFlyout>
+                      </Button.Flyout>
+                    </Button>
+                    <Button Grid.Column="3" Name="GuidedPrimary" Classes="primary" IsVisible="False" IsEnabled="False"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="8,6" Click="GuidedPrimaryClicked" />
+                    <Button Grid.Column="4" Name="GuidedOptions" Classes="icon" Width="32" HorizontalAlignment="Stretch" IsVisible="False"
+                            ToolTip.Tip="ตัวเลือกงาน" AutomationProperties.Name="ตัวเลือกงาน">
+                      <ui:EditorIcon Data="{StaticResource IconMore}" Width="16" Height="16" />
+                      <Button.Flyout>
+                        <Flyout Placement="BottomEdgeAlignedRight">
+                          <StackPanel Spacing="8" MinWidth="244">
+                            <TextBlock Text="วิธีอ่านต้นฉบับ" Classes="meta" />
+                            <ComboBox Name="GuidedReader" SelectionChanged="GuidedReaderChanged" HorizontalAlignment="Stretch" AutomationProperties.Name="วิธีอ่านต้นฉบับ">
+                              <ComboBoxItem Content="อ่านในเครื่อง" /><ComboBoxItem Content="Google · อ่านภาพ" />
+                            </ComboBox>
+                            <CheckBox Name="GuidedDetectStop" Content="หยุดตรวจหลังตรวจกรอบ" IsCheckedChanged="GuidedDetectStopChanged" AutomationProperties.Name="หยุดตรวจหลังตรวจกรอบ" />
+                            <Button Name="GuidedCustomize" Content="ปรับขั้นตอน…" Click="GuidedCustomizeClicked" HorizontalAlignment="Stretch" />
+                            <Button Name="GuidedReport" Content="ดูรายงานล่าสุด" IsVisible="False" Click="GuidedReportClicked" HorizontalAlignment="Stretch" />
+                            <Button Name="GuidedGoogleRead" Content="อ่านกรอบที่เหลือด้วย Google" IsVisible="False" Click="GuidedGoogleReadClicked" HorizontalAlignment="Stretch" />
+                            <Button Name="GuidedRetry" Content="ลองใหม่" IsVisible="False" Click="GuidedRetryClicked" HorizontalAlignment="Stretch" />
+                            <Button Name="GuidedEnd" Content="จบรอบนี้" IsVisible="False" Click="EndWorkflowClicked" HorizontalAlignment="Stretch" />
+                          </StackPanel>
+                        </Flyout>
+                      </Button.Flyout>
+                    </Button>
                   </Grid>
                   <StackPanel Grid.Column="1" Name="InspectorShortcuts" IsVisible="{Binding !#InspectorPanel.IsVisible}"
                               Orientation="Horizontal" Spacing="3" Margin="12,0,0,0" VerticalAlignment="Top"
@@ -352,17 +345,31 @@
                     </Button>
                   </StackPanel>
                 </Grid>
-                <Grid Grid.Row="1" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="2,8,2,2">
+                <Grid Grid.Row="1" RowDefinitions="24,4" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="2,3,2,0">
                   <Grid.Styles>
                     <Style Selector="TextBlock#GuidedStatus.processing">
                       <Setter Property="FontSize" Value="12" />
                       <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                     </Style>
                   </Grid.Styles>
-                  <TextBlock Name="GuidedStatus" Classes="meta" Text="เพิ่มภาพ → ตรวจกรอบ → อ่านและแปล → ตรวจงาน → ส่งออก"
+                  <TextBlock Name="GuidedStatus" Classes="meta" VerticalAlignment="Center" TextAlignment="Right"
                              TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}" />
-                  <TextBlock Grid.Column="1" Name="GuidedProgressCount" Classes="meta" IsVisible="False" />
-                  <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Name="GuidedProgress" IsVisible="False" Margin="0,5,0,0"
+                  <TextBlock Grid.Column="1" Name="GuidedProgressCount" Classes="meta" VerticalAlignment="Center" IsVisible="False" />
+                  <Button Grid.Column="2" Name="GuidedOpenNotes" Height="24" MinHeight="24" Padding="7,1" IsVisible="False" Content="จุดที่ต้องตรวจ">
+                    <Button.Flyout>
+                      <Flyout Placement="BottomEdgeAlignedRight">
+                        <ListBox Name="GuidedNotePicker" Width="340" MaxHeight="300" SelectionChanged="GuidedNoteChanged"
+                                 AutomationProperties.Name="จุดที่ต้องตรวจ">
+                          <ListBox.ItemTemplate>
+                            <DataTemplate>
+                              <TextBlock Text="{ReflectionBinding Label}" TextWrapping="Wrap" Margin="2,4" />
+                            </DataTemplate>
+                          </ListBox.ItemTemplate>
+                        </ListBox>
+                      </Flyout>
+                    </Button.Flyout>
+                  </Button>
+                  <ProgressBar Grid.Row="1" Grid.ColumnSpan="3" Name="GuidedProgress" IsVisible="False"
                                MinHeight="4" Height="4" Foreground="{DynamicResource AccentBrush}"
                                AutomationProperties.Name="ความคืบหน้างานอัตโนมัติ" />
                 </Grid>
@@ -413,7 +420,15 @@
               </Grid>
             </Border>
             <Grid Grid.Row="1" Name="CanvasWorkspace" ClipToBounds="True">
-              <ui:PageCanvas Name="Canvas" />
+                  <ui:PageCanvas Name="Canvas">
+                    <ui:PageCanvas.ContextMenu>
+                      <ContextMenu>
+                        <MenuItem Name="CanvasReadItem" Header="อ่านต้นฉบับ" Click="OcrClicked" />
+                        <MenuItem Name="CanvasTranslateItem" Header="แปลกรอบนี้ · Google" Click="TranslateClicked" />
+                        <MenuItem Name="CanvasCleanItem" Header="เปิดเครื่องมือลบข้อความกรอบนี้…" Click="CleanClicked" />
+                      </ContextMenu>
+                    </ui:PageCanvas.ContextMenu>
+                  </ui:PageCanvas>
               <StackPanel Name="EmptyCanvas" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14" MaxWidth="350">
                 <ui:EditorIcon Data="{StaticResource IconImport}" Width="44" Height="44" Foreground="{DynamicResource TextSecondaryBrush}" />
                 <TextBlock Text="เริ่มจากหน้าของคุณ" FontSize="22" HorizontalAlignment="Center" />
@@ -470,7 +485,6 @@
                   </Button>
                 </StackPanel>
               </Border>
-              <ui:ToastHost Name="WorkspaceToasts" Margin="16,0,16,56" />
             </Grid>
           </Grid>
         </Border>
@@ -483,22 +497,20 @@
             <SolidColorBrush x:Key="ExpanderHeaderBackgroundPressed">#283B59</SolidColorBrush>
           </Border.Resources>
           <Grid RowDefinitions="Auto,Auto,*">
-            <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,10">
-              <StackPanel Name="EditorTools" Orientation="Horizontal" Spacing="3" AutomationProperties.Name="เครื่องมือแก้ไขหน้า">
-                <Button Name="SelectTool" Classes="icon" ToolTip.Tip="เลือกและย้าย · V · ลากพื้นที่ว่างเพื่อเลือกหลายข้อความ · ลากข้อความที่เลือกเพื่อย้ายทั้งชุด · ลูกศรขยับ 1 px · Shift+ลูกศรขยับ 10 px · Ctrl+คลิกเพิ่ม/เอาออก · Ctrl+A เมื่อโฟกัสหน้า" AutomationProperties.Name="เลือกและย้าย · V · ลากพื้นที่ว่างเพื่อเลือกหลายกรอบ · ลากกรอบที่เลือกเพื่อย้ายทั้งชุด · ใช้ลูกศรขยับ" Click="SelectClicked">
-                  <ui:EditorIcon Data="{StaticResource IconSelect}" />
-                </Button>
-                <Button Name="HandTool" Classes="icon" ToolTip.Tip="เลื่อนหน้า · H" AutomationProperties.Name="เลื่อนหน้า · H" Click="PanClicked">
-                  <ui:EditorIcon Data="{StaticResource IconHand}" />
-                </Button>
-                <Button Name="TextTool" Classes="icon" ToolTip.Tip="เพิ่มข้อความ · T, Enter วางกลางมุมมอง" AutomationProperties.Name="เพิ่มข้อความ · T, Enter วางกลางมุมมอง" Click="AddTextClicked">
-                  <ui:EditorIcon Data="{StaticResource IconPlus}" />
-                </Button>
-              </StackPanel>
-              <Button Name="SourceRegionTool" Grid.Column="1" Classes="icon" ToolTip.Tip="กรอบต้นฉบับ · R, ลากเพื่อสร้าง · Enter เพิ่มกลางมุมมอง" AutomationProperties.Name="กรอบต้นฉบับ · R" IsEnabled="False" Click="SourceRegionClicked">
+            <StackPanel Name="EditorTools" Orientation="Horizontal" Spacing="3" Margin="0,0,0,10" AutomationProperties.Name="เครื่องมือแก้ไขหน้า">
+              <Button Name="SelectTool" Classes="icon" ToolTip.Tip="เลือกและย้าย · V · ลากพื้นที่ว่างเพื่อเลือกหลายข้อความ · ลากข้อความที่เลือกเพื่อย้ายทั้งชุด · ลูกศรขยับ 1 px · Shift+ลูกศรขยับ 10 px · Ctrl+คลิกเพิ่ม/เอาออก · Ctrl+A เมื่อโฟกัสหน้า" AutomationProperties.Name="เลือกและย้าย · V · ลากพื้นที่ว่างเพื่อเลือกหลายกรอบ · ลากกรอบที่เลือกเพื่อย้ายทั้งชุด · ใช้ลูกศรขยับ" Click="SelectClicked">
+                <ui:EditorIcon Data="{StaticResource IconSelect}" />
+              </Button>
+              <Button Name="HandTool" Classes="icon" ToolTip.Tip="เลื่อนหน้า · H" AutomationProperties.Name="เลื่อนหน้า · H" Click="PanClicked">
+                <ui:EditorIcon Data="{StaticResource IconHand}" />
+              </Button>
+              <Button Name="TextTool" Classes="icon" ToolTip.Tip="เพิ่มข้อความ · T, Enter วางกลางมุมมอง" AutomationProperties.Name="เพิ่มข้อความ · T, Enter วางกลางมุมมอง" Click="AddTextClicked">
+                <ui:EditorIcon Data="{StaticResource IconPlus}" />
+              </Button>
+              <Button Name="SourceRegionTool" Classes="icon" ToolTip.Tip="กรอบต้นฉบับ · R, ลากเพื่อสร้าง · Enter เพิ่มกลางมุมมอง" AutomationProperties.Name="กรอบต้นฉบับ · R" IsEnabled="False" Click="SourceRegionClicked">
                 <ui:EditorIcon Data="{StaticResource IconOcr}" />
               </Button>
-            </Grid>
+            </StackPanel>
             <StackPanel Grid.Row="1" Name="GuidedReviewPanel" IsVisible="False" Spacing="8" Margin="2,0,8,12">
               <TextBlock Name="GuidedReviewTitle" Text="ตรวจกรอบข้อความ" Classes="section" />
               <TextBlock Name="GuidedReviewHint" TextWrapping="Wrap" MaxHeight="100" TextTrimming="WordEllipsis" Classes="meta" />
@@ -668,14 +680,16 @@
                         <ui:EditorIcon Data="{StaticResource IconArrowRight}" Grid.Column="1" Width="14" Height="14" VerticalAlignment="Center" />
                         <ComboBox Name="OutputLanguage" Grid.Column="2" IsEnabled="False" HorizontalAlignment="Stretch" ToolTip.Tip="ภาษาแปล · เปลี่ยนในตั้งค่าการแปล" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="ภาษาคำแปลปัจจุบัน" />
                       </Grid>
-                      <TextBlock Text="ต้นฉบับ" Classes="meta" Margin="0,5,0,0" />
+                      <Grid ColumnDefinitions="*,Auto" Margin="0,5,0,0">
+                        <TextBlock Text="ต้นฉบับ" Classes="meta" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Name="ReadSourceButton" Content="อ่านต้นฉบับ" IsVisible="False"
+                                Height="24" MinHeight="24" Padding="7,1" Click="OcrClicked"
+                                ToolTip.Tip="อ่านกรอบที่เลือกจากภาพก่อนลบข้อความ" />
+                      </Grid>
                       <TextBox Name="SourceText" Classes="editor-field" MinHeight="110" AcceptsReturn="True" TextWrapping="Wrap" IsUndoEnabled="False" PlaceholderText="พิมพ์ข้อความต้นฉบับ" TextChanging="DocumentTextChanged" AutomationProperties.Name="ข้อความต้นฉบับ" />
                       <TextBlock Text="คำแปล" Classes="meta" Margin="0,5,0,0" />
                       <TextBox Name="TranslationText" Classes="editor-field" MinHeight="140" AcceptsReturn="True" TextWrapping="Wrap" IsUndoEnabled="False" PlaceholderText="พิมพ์ข้อความที่จะแสดงบนหน้า" TextChanging="DocumentTextChanged" AutomationProperties.Name="ข้อความบนหน้า" />
                     </StackPanel>
-                    <Expander Name="MoreToolsExpander" Classes="workspace-section" Header="เครื่องมือเพิ่มเติม" HorizontalContentAlignment="Stretch">
-                      <StackPanel Name="GuidedAdvancedCommands" Spacing="10" />
-                    </Expander>
                   </StackPanel>
                   <TextBlock Name="SelectionHint" Text="เลือกข้อความบนหน้าเพื่อแก้ไข" Classes="meta" TextWrapping="Wrap" Margin="2,0" />
                 </StackPanel>
@@ -797,23 +811,24 @@
           </Grid>
         </Border>
       </Grid>
-      <Border Grid.Row="1" Grid.ColumnSpan="2" Height="28" Padding="12,0"
+      <Border Grid.Row="1" Grid.ColumnSpan="2" Height="34" Padding="12,0"
               Background="{DynamicResource WorkbenchShellBrush}" BorderBrush="{DynamicResource WorkbenchSeamBrush}" BorderThickness="0,1,0,0">
-        <Grid ColumnDefinitions="*,Auto">
+        <Grid ColumnDefinitions="*,24,180,24" ColumnSpacing="6">
           <TextBlock Name="StatusText" Text="พร้อมนำเข้าภาพ" Classes="meta" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-            <Button Name="ToastHistoryButton" Classes="icon" Width="24" Height="24" Padding="3"
-                    ToolTip.Tip="ประวัติการแจ้งเตือน" AutomationProperties.Name="ประวัติการแจ้งเตือน">
-              <ui:EditorIcon Data="{StaticResource IconReport}" />
-            </Button>
-            <TextBlock Name="FileSaveState" Text="พร้อมเริ่มงาน" FontSize="11" VerticalAlignment="Center" MaxWidth="320" TextTrimming="CharacterEllipsis" />
-            <Button Name="CancelFileButton" Classes="icon" Width="24" Height="24" Padding="3" IsVisible="False" Click="CancelFileOperationClicked" ToolTip.Tip="ยกเลิกการอ่าน/เขียนไฟล์" AutomationProperties.Name="ยกเลิกการอ่าน/เขียนไฟล์">
-              <ui:EditorIcon Data="{StaticResource IconClose}" />
-            </Button>
-          </StackPanel>
+          <Button Grid.Column="1" Name="ToastHistoryButton" Classes="icon" Width="24" Height="24" Padding="3"
+                  ToolTip.Tip="ประวัติการแจ้งเตือน" AutomationProperties.Name="ประวัติการแจ้งเตือน">
+            <ui:EditorIcon Data="{StaticResource IconReport}" />
+          </Button>
+          <TextBlock Grid.Column="2" Name="FileSaveState" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                     ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+          <Button Grid.Column="3" Name="CancelFileButton" Classes="icon" Width="24" Height="24" Padding="3" IsVisible="False" Click="CancelFileOperationClicked" ToolTip.Tip="ยกเลิกการอ่าน/เขียนไฟล์" AutomationProperties.Name="ยกเลิกการอ่าน/เขียนไฟล์">
+            <ui:EditorIcon Data="{StaticResource IconClose}" />
+          </Button>
         </Grid>
       </Border>
     </Grid>
+    <ui:ToastHost Grid.Row="1" Name="WorkspaceToasts" Compact="True" MaxWidth="440" Margin="0,46,0,0"
+                  HorizontalAlignment="Center" VerticalAlignment="Top" />
     <Border Grid.RowSpan="2" Name="DetectionPrompt" IsVisible="False" KeyboardNavigation.TabNavigation="Cycle" Background="#B8000000">
       <Border Name="DetectionPanel" Classes="panel" Padding="20" Width="960" MaxHeight="590" HorizontalAlignment="Center" VerticalAlignment="Center">
         <Grid RowDefinitions="Auto,Auto,*,Auto,Auto,Auto">
@@ -930,35 +945,34 @@
     <Border Grid.RowSpan="2" Name="TranslationPrompt" IsVisible="False" KeyboardNavigation.TabNavigation="Cycle" Background="#B8000000">
       <Border Classes="panel" Padding="24" Width="520" MaxHeight="600" Margin="16" HorizontalAlignment="Center" VerticalAlignment="Center">
         <ScrollViewer Name="GoogleSettingsHost" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-        <StackPanel Name="GoogleSettingsContent" Spacing="14">
-          <TextBlock Text="ตั้งค่าการแปล · Google Gemini API" FontSize="19" />
-          <StackPanel Spacing="8">
-            <TextBlock Text="โปรไฟล์ API" />
-            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                <StackPanel Name="GoogleSettingsContent" Spacing="10">
+          <Grid ColumnDefinitions="*,112">
+            <TextBlock Text="Google Gemini API" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Name="GoogleAdvanced" Content="ขั้นสูง…" HorizontalAlignment="Stretch" Click="ToggleGoogleAdvancedClicked" />
+          </Grid>
+          <Grid Name="GoogleBasicsPane" ColumnDefinitions="104,*" ColumnSpacing="12"
+                RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="7">
+            <TextBlock Text="โปรไฟล์ API" VerticalAlignment="Center" />
+            <Grid Grid.Column="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
               <ComboBox Name="CloudProfileInput" HorizontalAlignment="Stretch" SelectionChanged="GoogleProfileChanged"
-                        AutomationProperties.Name="เลือกโปรไฟล์ API" />
+                        ToolTip.Tip="เลือกโปรไฟล์เพื่อทดสอบ กดบันทึกเพื่อใช้กับงานใหม่" AutomationProperties.Name="เลือกโปรไฟล์ API" />
               <Button Name="RenameGoogleProfileButton" Grid.Column="1" Content="เปลี่ยนชื่อ" Click="RenameGoogleProfileClicked" />
               <Button Name="AddGoogleProfileButton" Grid.Column="2" Content="เพิ่มโปรไฟล์" Click="AddGoogleProfileClicked" />
             </Grid>
-            <TextBox Name="CloudProfileName" IsVisible="False" PlaceholderText="ชื่อโปรไฟล์"
+            <TextBox Grid.Row="1" Grid.Column="1" Name="CloudProfileName" IsVisible="False" PlaceholderText="ชื่อโปรไฟล์"
                      MaxLength="40" AutomationProperties.Name="ชื่อโปรไฟล์ API" />
-            <TextBlock Text="เลือกโปรไฟล์เพื่อทดสอบ กดบันทึกเพื่อใช้กับงานใหม่" Classes="meta" TextWrapping="Wrap" />
-          </StackPanel>
-          <StackPanel Spacing="6">
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="API key" VerticalAlignment="Center" />
-              <HyperlinkButton Grid.Column="1" Content="สร้างคีย์" NavigateUri="https://aistudio.google.com/apikey"
-                               ToolTip.Tip="สร้างคีย์ใน Google AI Studio" AutomationProperties.Name="สร้าง Google API key" />
-            </Grid>
-            <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Grid.Row="2" Text="API key" VerticalAlignment="Center" />
+            <Grid Grid.Row="2" Grid.Column="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
               <TextBox Name="CloudKeyInput" PasswordChar="●" MaxLength="1024" PlaceholderText="วาง Google API key" AutomationProperties.Name="API key ของ Google" />
-              <Button Name="DeleteCloudKeyButton" Grid.Column="1" Classes="icon" Margin="8,0,0,0" ToolTip.Tip="ลบ API key ที่บันทึกไว้" AutomationProperties.Name="ลบ API key ที่บันทึกไว้" Click="DeleteCloudKeyClicked">
+              <Button Name="DeleteCloudKeyButton" Grid.Column="1" Classes="icon" ToolTip.Tip="ลบ API key ที่บันทึกไว้" AutomationProperties.Name="ลบ API key ที่บันทึกไว้" Click="DeleteCloudKeyClicked">
                 <ui:EditorIcon Data="{StaticResource IconDelete}" />
               </Button>
+              <HyperlinkButton Grid.Column="2" Content="สร้างคีย์" NavigateUri="https://aistudio.google.com/apikey"
+                               ToolTip.Tip="สร้างคีย์ใน Google AI Studio" AutomationProperties.Name="สร้าง Google API key" />
             </Grid>
-            <TextBlock Name="CloudKeyState" Classes="meta" TextWrapping="Wrap" />
-            <Border Name="CloudKeyDeleteConfirmation" Classes="panel" IsVisible="False" Padding="10">
-              <StackPanel Spacing="8">
+            <TextBlock Grid.Row="3" Grid.Column="1" Name="CloudKeyState" Classes="meta" TextWrapping="Wrap" />
+            <Border Grid.Row="4" Grid.Column="1" Name="CloudKeyDeleteConfirmation" Classes="panel" IsVisible="False" Padding="10">
+              <StackPanel Spacing="6">
                 <TextBlock Name="CloudKeyDeleteQuestion" TextWrapping="Wrap" />
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
                   <Button Name="CancelCloudKeyDeleteButton" Content="เก็บคีย์ไว้" Click="CancelCloudKeyDeleteClicked" />
@@ -966,43 +980,43 @@
                 </StackPanel>
               </StackPanel>
             </Border>
+            <TextBlock Grid.Row="5" Text="โมเดล" VerticalAlignment="Center" />
+            <Grid Grid.Row="5" Grid.Column="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+              <ComboBox Name="CloudModelInput" HorizontalAlignment="Stretch" PlaceholderText="โหลดรายชื่อแล้วเลือกโมเดล" AutomationProperties.Name="โมเดล Google Gemini API" />
+              <Button Name="LoadCloudModelsButton" Grid.Column="1" Classes="icon" ToolTip.Tip="โหลดรายชื่อโมเดล" AutomationProperties.Name="โหลดรายชื่อโมเดล" Click="LoadCloudModelsClicked">
+                <ui:EditorIcon Data="{StaticResource IconRefresh}" />
+              </Button>
+              <Button Name="TestTextButton" Grid.Column="2" Content="ทดสอบแปล" Click="TestTextSettingsClicked"
+                      ToolTip.Tip="ทดสอบแปลข้อความด้วยโปรไฟล์ที่เลือก" />
+            </Grid>
+            <TextBlock Grid.Row="6" Text="ภาษาแปล" VerticalAlignment="Center" />
+            <ComboBox Grid.Row="6" Grid.Column="1" Name="CloudLanguageInput" Width="180" HorizontalAlignment="Left" AutomationProperties.Name="ภาษาคำแปล" />
+          </Grid>
+          <StackPanel Name="GoogleAdvancedPane" IsVisible="False" Spacing="10">
+            <Grid ColumnDefinitions="104,180" ColumnSpacing="12">
+              <TextBlock Text="ระดับความคิด" VerticalAlignment="Center" />
+              <ComboBox Grid.Column="1" Name="CloudThinkingInput" HorizontalAlignment="Stretch" AutomationProperties.Name="ระดับความคิด"
+                        ToolTip.Tip="ค่าเริ่มต้นของแอปคือระดับต่ำ · เลือกตามโมเดลเพื่อใช้ค่าที่โมเดลกำหนด" />
+            </Grid>
+            <TextBlock Text="โควตาและการใช้ข้อมูล" Classes="section" Margin="0,4,0,0" />
+            <TextBlock Text="ส่งต้นฉบับและบริบทเมื่อสั่งงาน ส่วนภาพขึ้นอยู่กับการตั้งค่า" TextWrapping="Wrap" Classes="meta" />
+            <TextBlock Text="โควตาและค่าบริการขึ้นกับโมเดลและโปรเจกต์ Google ที่ผูกกับคีย์" TextWrapping="Wrap" Classes="meta" />
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <HyperlinkButton Content="ดูโควตา" NavigateUri="https://aistudio.google.com/rate-limit" ToolTip.Tip="ดูโควตาของโปรเจกต์ Google" AutomationProperties.Name="ดูโควตา Google" />
+              <HyperlinkButton Content="เงื่อนไขข้อมูล" NavigateUri="https://aistudio.google.com/docs/terms" ToolTip.Tip="ดูเงื่อนไขการใช้ข้อมูล Google" AutomationProperties.Name="เงื่อนไขข้อมูล Google" />
+            </StackPanel>
           </StackPanel>
-          <TextBlock Text="โมเดล" />
-          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-            <ComboBox Name="CloudModelInput" HorizontalAlignment="Stretch" PlaceholderText="โหลดรายชื่อแล้วเลือกโมเดล" AutomationProperties.Name="โมเดล Google Gemini API" />
-            <Button Name="LoadCloudModelsButton" Grid.Column="1" Classes="icon" ToolTip.Tip="โหลดรายชื่อโมเดล" AutomationProperties.Name="โหลดรายชื่อโมเดล" Click="LoadCloudModelsClicked">
-              <ui:EditorIcon Data="{StaticResource IconRefresh}" />
-            </Button>
-            <Button Name="TestTextButton" Grid.Column="2" Content="ทดสอบแปล" Click="TestTextSettingsClicked"
-                    ToolTip.Tip="ทดสอบแปลข้อความด้วยโปรไฟล์ที่เลือก" />
-          </Grid>
-          <Grid ColumnDefinitions="*,*">
-            <StackPanel Spacing="8">
-              <TextBlock Text="ภาษาแปล" />
-              <ComboBox Name="CloudLanguageInput" HorizontalAlignment="Stretch" AutomationProperties.Name="ภาษาคำแปล" />
-            </StackPanel>
-            <StackPanel Grid.Column="1" Spacing="8" Margin="12,0,0,0">
-              <TextBlock Text="ระดับความคิด" />
-              <ComboBox Name="CloudThinkingInput" HorizontalAlignment="Stretch" AutomationProperties.Name="ระดับความคิด" ToolTip.Tip="ค่าเริ่มต้นของแอปคือระดับต่ำ · เลือกตามโมเดลเพื่อใช้ค่าที่โมเดลกำหนด" />
-            </StackPanel>
-          </Grid>
-          <Expander Header="โควตาและการใช้ข้อมูล" HorizontalAlignment="Stretch">
-            <StackPanel Spacing="6">
-              <TextBlock Text="แอปส่งต้นฉบับและบริบทไป Google เมื่อสั่งงาน ภาพที่ส่งขึ้นอยู่กับการตั้งค่าภาพสำหรับ Google" TextWrapping="Wrap" Classes="meta" />
-              <TextBlock Text="โควตาและค่าบริการขึ้นกับโมเดลและโปรเจกต์ Google ที่ผูกกับคีย์" TextWrapping="Wrap" Classes="meta" />
-              <StackPanel Orientation="Horizontal" Spacing="12">
-                <HyperlinkButton Content="ดูโควตา" NavigateUri="https://aistudio.google.com/rate-limit" ToolTip.Tip="ดูโควตาของโปรเจกต์ Google" AutomationProperties.Name="ดูโควตา Google" />
-                <HyperlinkButton Content="เงื่อนไขข้อมูล" NavigateUri="https://aistudio.google.com/docs/terms" ToolTip.Tip="ดูเงื่อนไขการใช้ข้อมูล" AutomationProperties.Name="เงื่อนไขข้อมูล Google" />
-              </StackPanel>
-            </StackPanel>
-          </Expander>
-          <TextBlock Name="CloudSettingsStatus" Classes="meta" TextWrapping="Wrap" MinHeight="36" />
+          <TextBlock Name="CloudSettingsStatus" Classes="meta" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" MinHeight="34">
+            <ToolTip.Tip>
+              <TextBlock Text="{Binding #CloudSettingsStatus.Text}" MaxWidth="460" MaxHeight="230" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" />
+            </ToolTip.Tip>
+          </TextBlock>
           <StackPanel Name="GoogleSettingsActions" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
             <Button Name="CancelCloudSettingsButton" Content="ยกเลิก" Click="CancelCloudSettingsClicked" />
             <Button Name="SaveCloudSettingsButton" Classes="primary" Content="บันทึกการตั้งค่า" Click="SaveCloudSettingsClicked" />
           </StackPanel>
         </StackPanel>
-        </ScrollViewer>
+</ScrollViewer>
       </Border>
     </Border>
     <Border Grid.RowSpan="2" Name="CleanPrompt" IsVisible="False" KeyboardNavigation.TabNavigation="Cycle" Background="#B8000000">
@@ -1060,11 +1074,11 @@
             <Button Grid.Row="1" Name="RetryOcrBatchButton" Content="อ่านงานที่เหลือ" Click="RetryOcrBatchClicked" Margin="0,8,0,0" />
           </Grid>
         <StackPanel Grid.Column="2" Spacing="14">
-          <TextBlock Text="ตรวจข้อความที่อ่านจากภาพในเครื่อง" FontSize="19" />
+          <TextBlock Text="ตรวจข้อความที่อ่านได้" FontSize="19" />
           <TextBlock Name="OcrPageLabel" Classes="meta" TextWrapping="Wrap" />
           <Grid ColumnDefinitions="210,16,*">
             <StackPanel Spacing="8">
-              <TextBlock Text="พื้นที่ต้นฉบับ" Classes="meta" />
+              <TextBlock Text="ภาพก่อนลบข้อความ" Classes="meta" />
               <Border Background="White" MinHeight="100" MaxHeight="180"><Image Name="OcrPreviewImage" Stretch="Uniform" MaxHeight="180" AutomationProperties.Name="ภาพจากกรอบต้นฉบับ" /></Border>
               <TextBlock Text="ต้นฉบับที่ใช้อยู่" Classes="meta" />
               <TextBox Name="OcrPreviousSource" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="100" MinHeight="60" AutomationProperties.Name="ต้นฉบับที่ใช้อยู่" />

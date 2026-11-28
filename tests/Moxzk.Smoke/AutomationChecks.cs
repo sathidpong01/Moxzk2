@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Net;
 using System.Text.Json;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Interactivity;
@@ -275,9 +276,37 @@ internal static class AutomationChecks
             try { cacheProbe.Read(hash); throw new InvalidOperationException("Corrupted draft blob accepted."); }
             catch (InvalidDataException) { }
 
-            Click(window, "AppSettingsButton"); Frame(window.SettingsSurface, artifacts, "settings-google");
-            var categories = window.SettingsSurface.FindControl<ListBox>("Categories")!;
-            foreach (var index in new[] { 1, 2, 3 }) { categories.SelectedIndex = index; Frame(window.SettingsSurface, artifacts, "settings-" + index); }
+            Click(window, "AppSettingsButton");
+            var settingsWindow = window.SettingsSurface;
+            settingsWindow.Width = settingsWindow.MinWidth;
+            settingsWindow.Height = settingsWindow.MinHeight;
+            Dispatcher.UIThread.RunJobs();
+            Frame(settingsWindow, artifacts, "settings-google");
+            var categories = settingsWindow.FindControl<ListBox>("Categories")!;
+            var saveSettings = window.FindControl<Button>("SaveCloudSettingsButton")!;
+            void CheckSettingsBounds(Control control)
+            {
+                settingsWindow.UpdateLayout();
+                var bottom = control.TranslatePoint(new Point(0, control.Bounds.Height), settingsWindow);
+                Check(control.IsEffectivelyVisible && bottom is { } point && point.Y <= saveSettings.TranslatePoint(default, settingsWindow)!.Value.Y,
+                    $"Settings control does not fit above the footer: {control.Name}.");
+            }
+            var lastControls = new[] { "RequestTimeout", "TranslationImagesInput", "InstallAutoOcr", "GpuDriver", "OpenStorage" };
+            for (var index = 1; index <= lastControls.Length; index++)
+            {
+                categories.SelectedIndex = index;
+                CheckSettingsBounds(settingsWindow.FindControl<Control>(lastControls[index - 1])!);
+                Frame(settingsWindow, artifacts, "settings-" + index);
+            }
+            categories.SelectedIndex = 2;
+            var advancedImages = settingsWindow.FindControl<Button>("ImagesAdvanced")!;
+            settingsWindow.UpdateLayout();
+            var imagesBounds = advancedImages.Bounds;
+            Click(settingsWindow, "ImagesAdvanced");
+            CheckSettingsBounds(settingsWindow.FindControl<Button>("TestImageButton")!);
+            Check(advancedImages.Bounds == imagesBounds, "The Image settings Advanced button changed size.");
+            Click(settingsWindow, "ImagesAdvanced");
+            CheckSettingsBounds(settingsWindow.FindControl<ComboBox>("TranslationImagesInput")!);
             window.SettingsSurface.FindControl<NumericUpDown>("RequestTimeout")!.Value = 450;
             Click(window, "CancelCloudSettingsButton"); Check(store.LoadApplication().RequestTimeoutSeconds == 300, "Settings Cancel saved draft values.");
             Click(window, "AppSettingsButton"); window.SettingsSurface.FindControl<NumericUpDown>("RequestTimeout")!.Value = 450;

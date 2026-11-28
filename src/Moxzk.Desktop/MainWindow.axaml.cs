@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using System.Globalization;
 using Avalonia;
+using Avalonia.Animation;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -8,6 +10,7 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Imaging;
 using Moxzk.Desktop.Translation;
@@ -23,6 +26,10 @@ public sealed record TextListEntry(Guid Id, string Label, bool IsRegion = false,
 
 public sealed partial class MainWindow : Window
 {
+    private const double IdleZoomOpacity = 0.55;
+    private static readonly TimeSpan ZoomIdleDelay = TimeSpan.FromMilliseconds(1500);
+    private readonly DispatcherTimer _zoomIdleTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
+    private readonly Transitions _zoomFade = [new DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(220) }];
     private readonly Dictionary<Guid, ImportedPage> _images = new();
     private Guid[] _listedPages = [];
     private TextListEntry[] _listedTexts = [];
@@ -30,6 +37,9 @@ public sealed partial class MainWindow : Window
     private bool _closed;
     private bool _allowClose;
     private bool _importing;
+    private long _lastViewportChange;
+    private bool _zoomBarKeyboardFocus;
+    private double _displayedZoomScale;
     private Guid[] _fontTargets = [];
     public EditorDocument Document { get; } = new();
 
@@ -54,9 +64,12 @@ public sealed partial class MainWindow : Window
         Document.Changed += RefreshDocument;
         Document.Changed += TrackAutomationPages;
         Document.HistoryRestored += CancelTranslation;
-        Canvas.ViewChanged += UpdateZoomLabel;
+        Canvas.ViewChanged += UpdateCanvasTools;
+        Canvas.ViewportChanged += ShowZoomBarActivity;
+        InitializeZoomBar();
         Canvas.EditTextRequested += FocusTextEditor;
         Canvas.EditSourceRequested += FocusSourceEditor;
+        Canvas.AddHandler(ContextRequestedEvent, CanvasOcrRequested, RoutingStrategies.Tunnel);
         Canvas.EditGestureEnded += RefreshOcrBatchState;
         Canvas.EditGestureEnded += RefreshDetectionState;
         Canvas.EditGestureEnded += RefreshCleanBatchState;
@@ -98,6 +111,7 @@ public sealed partial class MainWindow : Window
             _closed = true;
             _recoveryTimer?.Stop();
             _pagePreviewCloseDelay.Stop();
+            _zoomIdleTimer.Stop();
             _searchCancellation?.Cancel();
             ClearPageDrop();
             CancelTranslation();
@@ -447,9 +461,51 @@ public sealed partial class MainWindow : Window
     private void FitClicked(object? sender, RoutedEventArgs e) => Canvas.FitPage();
     private void ZoomInClicked(object? sender, RoutedEventArgs e) => Canvas.ZoomAt(new Point(Canvas.Bounds.Width / 2, Canvas.Bounds.Height / 2), 1.2);
     private void ZoomOutClicked(object? sender, RoutedEventArgs e) => Canvas.ZoomAt(new Point(Canvas.Bounds.Width / 2, Canvas.Bounds.Height / 2), 1 / 1.2);
-    private void UpdateZoomLabel()
+    private void InitializeZoomBar()
     {
-        ZoomLabel.Text = $"{Canvas.Scale:P0}";
+        ZoomBar.Opacity = IdleZoomOpacity;
+        _zoomIdleTimer.Tick += (_, _) =>
+        {
+            if (Stopwatch.GetElapsedTime(_lastViewportChange) < ZoomIdleDelay) return;
+            _zoomIdleTimer.Stop();
+            RefreshZoomBarOpacity();
+        };
+        ZoomBar.PointerEntered += (_, _) => RefreshZoomBarOpacity();
+        ZoomBar.PointerExited += (_, _) => RefreshZoomBarOpacity();
+        ZoomBar.GotFocus += (_, e) =>
+        {
+            _zoomBarKeyboardFocus = e.NavigationMethod != NavigationMethod.Pointer;
+            RefreshZoomBarOpacity();
+        };
+        ZoomBar.LostFocus += (_, _) =>
+        {
+            _zoomBarKeyboardFocus = false;
+            RefreshZoomBarOpacity();
+        };
+    }
+
+    private void ShowZoomBarActivity()
+    {
+        if (_displayedZoomScale != Canvas.Scale)
+        {
+            _displayedZoomScale = Canvas.Scale;
+            ZoomLabel.Text = $"{Canvas.Scale:P0}";
+        }
+        _lastViewportChange = Stopwatch.GetTimestamp();
+        if (_zoomIdleTimer.IsEnabled) return;
+        _zoomIdleTimer.Start();
+        RefreshZoomBarOpacity();
+    }
+
+    private void RefreshZoomBarOpacity()
+    {
+        var clear = _zoomIdleTimer.IsEnabled || ZoomBar.IsPointerOver || _zoomBarKeyboardFocus;
+        ZoomBar.Transitions = !clear && ClientAreaAnimation.Enabled ? _zoomFade : null;
+        ZoomBar.Opacity = clear ? 1 : IdleZoomOpacity;
+    }
+
+    private void UpdateCanvasTools()
+    {
         SelectTool.Classes.Set("active", Document.SelectedPage is not null && !Canvas.AddMode && !Canvas.IsPanActive && !Canvas.RegionMode);
         SourceRegionTool.Classes.Set("active", Document.SelectedPage is not null && Canvas.RegionMode && !Canvas.IsPanActive);
         TextTool.Classes.Set("active", Document.SelectedPage is not null && Canvas.AddMode);

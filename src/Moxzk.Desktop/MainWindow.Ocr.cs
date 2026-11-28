@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Moxzk.Desktop.Editing;
@@ -17,8 +18,8 @@ public sealed partial class MainWindow
 
     private void RefreshOcrState()
     {
-        OcrButton.IsEnabled = !IsProcessing && _detectionTarget is null && _cleanTarget is null && _reviewOcrTarget is null && !_settingsSaving && !_fileOperation && !_importing &&
-            !ClosePrompt.IsVisible && !TranslationPrompt.IsVisible && Document.CaptureOcrTarget() is not null;
+        ReadSourceButton.IsVisible = Document.CaptureOcrTarget() is not null;
+        OcrButton.IsEnabled = ReadSourceButton.IsEnabled = CanReadSource && ReadSourceButton.IsVisible;
         ApplyOcrButton.IsEnabled = _reviewOcrTarget is { } target && Document.IsCurrentOcrTarget(target) &&
             !string.IsNullOrWhiteSpace(OcrReviewText.Text) && OcrReviewText.Text.Length <= 20_000;
         if (OcrPrompt.IsVisible && _reviewOcrTarget is { } review && !Document.IsCurrentOcrTarget(review))
@@ -28,18 +29,38 @@ public sealed partial class MainWindow
         RefreshWorkflowState();
     }
 
+    private bool CanReadSource => !IsProcessing && _detectionTarget is null && _cleanTarget is null && _reviewOcrTarget is null &&
+        !_settingsSaving && !_fileOperation && !_importing && !_closed &&
+        !ClosePrompt.IsVisible && !TranslationPrompt.IsVisible && !BatchPrompt.IsVisible && !OcrPrompt.IsVisible;
+
+    private void CanvasOcrRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        if (!CanReadSource || Canvas.IsEditingSelection)
+        { e.Handled = true; return; }
+        if (e.TryGetPosition(Canvas, out var point))
+        {
+            if (Canvas.SourceAt(point) is { } region) Document.SelectRegion(region.Id);
+            else if (Canvas.LetteringAt(point) is { Source.Length: > 0 } text) Document.SelectText(text.Id);
+            else { e.Handled = true; return; }
+        }
+        if (!OcrButton.IsEnabled && !TranslateButton.IsEnabled && !CleanButton.IsEnabled)
+        { e.Handled = true; return; }
+        CanvasReadItem.IsVisible = OcrButton.IsEnabled;
+        CanvasCleanItem.IsVisible = CleanButton.IsEnabled;
+        CanvasTranslateItem.IsEnabled = TranslateButton.IsEnabled;
+    }
+
     private async void OcrClicked(object? sender, RoutedEventArgs e) => await ReadSelectedAsync();
 
     public async Task ReadSelectedAsync(CancellationToken cancellationToken = default)
     {
-        if (IsProcessing || _detectionTarget is not null || _cleanTarget is not null || _reviewOcrTarget is not null || _settingsSaving || _fileOperation || _importing || _closed ||
-            ClosePrompt.IsVisible || TranslationPrompt.IsVisible || BatchPrompt.IsVisible || OcrPrompt.IsVisible) return;
+        if (!CanReadSource) return;
         CommitPendingEdits();
         var target = Document.CaptureOcrTarget();
         if (target is null || Document.SelectedPage is not { } page || Document.SourceOfSelection is not { } region)
         { TranslationStatus.Text = "เลือกกรอบต้นฉบับก่อนอ่านต้นฉบับ · R เพื่อลากกรอบ"; return; }
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var settings = _applicationPreferences;
+        var settings = _applicationPreferences with { Workflow = GuidedRecipe };
         cancellation.CancelAfter(TimeSpan.FromSeconds(settings.Workflow.Reader == Processing.ReadingEngine.Google ? settings.RequestTimeoutSeconds : 120));
         _ocrCancellation = cancellation;
         void CancelRemovedPage() { if (!Document.Pages.Any(p => p.Id == target.PageId)) cancellation.Cancel(); }
@@ -49,7 +70,7 @@ public sealed partial class MainWindow
         RefreshTranslationState();
         try
         {
-            var suggestion = await ReadRegionAsync(page, region, settings, cancellation.Token);
+            var suggestion = await ReadRegionAsync(page, region, settings, cancellation.Token, showEmpty: true);
             if (Canvas.IsEditingSelection) await WaitForEditGestureAsync(cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
             if (_closed || target.DocumentId != Document.DocumentId) return;
@@ -97,7 +118,9 @@ public sealed partial class MainWindow
         OcrPreviewImage.Source = _ocrPreview;
         OcrPageLabel.Text = $"{Document.Pages.First(p => p.Id == target.PageId).Name} · X {target.X:0} / Y {target.Y:0} · {target.Width:0} × {target.Height:0} px";
         OcrPreviousSource.Text = target.Source;
-        OcrReviewStatus.Text = "แก้ข้อความที่อ่านผิดได้ · ยืนยันเพื่อใช้เป็นต้นฉบับ · คำแปลเดิมยังอยู่จนกว่าจะสั่งแปลใหม่";
+        OcrReviewStatus.Text = string.IsNullOrWhiteSpace(suggestion.Text)
+            ? "ยังอ่านกรอบนี้ไม่ได้ · พิมพ์ตามภาพก่อนลบข้อความแล้วกดใช้เป็นต้นฉบับ"
+            : "แก้ข้อความที่อ่านผิดได้ · ยืนยันเพื่อใช้เป็นต้นฉบับ · คำแปลเดิมยังอยู่จนกว่าจะสั่งแปลใหม่";
         OcrPrompt.IsVisible = true;
         WorkspaceSurface.IsEnabled = false;
         OcrReviewText.Text = suggestion.Text;

@@ -1,4 +1,6 @@
 using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Media;
 using Moxzk.Desktop.Cleaning;
 using Moxzk.Desktop.Detection;
 using Moxzk.Desktop.Processing;
@@ -34,7 +36,10 @@ public sealed partial class SettingsWindow : Window
             WorkflowPage.IsVisible = Categories.SelectedIndex == 1;
             ImagesPage.IsVisible = Categories.SelectedIndex == 2;
             LocalPage.IsVisible = Categories.SelectedIndex == 3;
+            GpuPage.IsVisible = Categories.SelectedIndex == 4;
+            FilesPage.IsVisible = Categories.SelectedIndex == 5;
         };
+        ImagesAdvanced.Click += (_, _) => ShowImagesAdvanced(!ImagesAdvancedPane.IsVisible);
         foreach (var combo in new[] { DefaultDetect, DefaultRead, DefaultTranslate, DefaultClean, DefaultFit })
             combo.ItemsSource = new[] { "ไม่ทำ", "ทำแล้วหยุดตรวจ", "ต่ออัตโนมัติ" };
         Traversal.ItemsSource = new[] { "ทั้งเรื่องทีละขั้น", "ทำจบทีละหน้า" };
@@ -44,22 +49,39 @@ public sealed partial class SettingsWindow : Window
         InstallDetector.Click += (_, _) => InstallRequested?.Invoke(false);
         InstallClean.Click += (_, _) => InstallRequested?.Invoke(true);
         InstallAutoOcr.Click += (_, _) => InstallAutoOcrRequested?.Invoke();
-        AutoOcrDownloadText.Text = $"ชุดเสริมทั้งหมด {AutoOcrModels.DownloadBytes / 1048576.0:N0} MiB · ดาวน์โหลดครั้งเดียว ไม่รวมในตัวติดตั้ง";
+        SetHelp(AutoOcrHelp, $"ตัวอ่านทำงานในเครื่องและเลือกภาษาตามข้อความในแต่ละกรอบ\nรองรับอังกฤษ จีน ญี่ปุ่น เกาหลี ไทย รัสเซีย กรีก อาหรับ ฮินดี ทมิฬ และเตลูกู รวมถึงภาษาอื่นที่ใช้อักษรยุโรป\nโหลดตามภาษาที่พบ หรือเตรียมทุกชุดได้ ({AutoOcrModels.DownloadBytes / 1048576.0:N0} MiB)");
         InstallGpu.Click += (_, _) => InstallGpuRequested?.Invoke();
         GpuEnabledInput.IsCheckedChanged += (_, _) => { if (!_loading) _gpuChoice = GpuEnabledInput.IsChecked == true; };
         RecheckGpu.Click += (_, _) => RecheckGpuRequested?.Invoke();
         GpuDriver.Click += (_, _) => GpuDriverRequested?.Invoke();
-        GpuDownloadText.Text = $"ชุดเสริมดาวน์โหลดแยกประมาณ {GpuAddon.DownloadBytes / 1048576:N0} MiB · ไม่ต้องลง CUDA Toolkit";
+        SetHelp(GpuHelp, $"ชุด GPU ดาวน์โหลดแยกประมาณ {GpuAddon.DownloadBytes / 1048576:N0} MiB โดยไม่ต้องลง CUDA Toolkit\nแอปตรวจ VRAM ตามกรอบและใช้ CPU ต่อเมื่อพื้นที่ GPU ไม่พอ");
         OpenStorage.Click += (_, _) => OpenStorageRequested?.Invoke();
         TestImageButton.Click += (_, _) => TestImageRequested?.Invoke();
         Closing += (_, e) => { if (!_destroy && e.CloseReason != WindowCloseReason.OwnerWindowClosing) { e.Cancel = true; CancelRequested?.Invoke(); } };
     }
     public void Destroy() { _destroy = true; Close(); }
+
+    private void ShowImagesAdvanced(bool advanced)
+    {
+        ImagesAdvancedPane.IsVisible = advanced;
+        ImagesBasicsPane.IsVisible = !advanced;
+        ImagesAdvanced.Content = advanced ? "กลับไปทั่วไป" : "ขั้นสูง…";
+    }
+
+    private void ShowHelp(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button button) ToolTip.SetIsOpen(button, true);
+    }
+
+    private static void SetHelp(Button button, string text) =>
+        ToolTip.SetTip(button, new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, MaxWidth = 340 });
+
     public void LoadDraft(AppPreferences settings, string directory)
     {
         _original = settings; _loading = true;
         var recipe = settings.Workflow;
         SetPolicies(recipe);
+        ShowImagesAdvanced(false);
         Traversal.SelectedIndex = (int)recipe.Traversal; ReadingEngineInput.SelectedIndex = (int)recipe.Reader;
         TranslationImagesInput.SelectedIndex = recipe.Images == ImageInputMode.Page ? 1 : 0;
         ReadOverviewInput.IsChecked = recipe.ReadOverview;
@@ -133,8 +155,9 @@ public sealed partial class SettingsWindow : Window
     public void SetGpuChecking(bool value) { _gpuChecking = value; RefreshGpu(); }
     public void RefreshModels()
     {
-        ModelStatus.Text = $"โมเดลตรวจกรอบ: {(File.Exists(LocalDetection.ModelPath) ? "พร้อม" : "ยังไม่ได้ติดตั้ง")}\nLaMa: {(File.Exists(LocalClean.ModelPath) ? "พร้อม" : "ยังไม่ได้ติดตั้ง")}";
-        AutoOcrStatus.Text = AutoOcrModels.Installed ? "พร้อม · เลือกภาษาให้เอง" : $"เตรียมแล้ว {AutoOcrModels.InstalledFiles}/{AutoOcrModels.Assets.Length} ไฟล์ · ดาวน์โหลดส่วนที่ขาดเมื่อเริ่มอ่าน";
-        InstallAutoOcr.Content = AutoOcrModels.Installed ? "ตรวจไฟล์ตัวอ่าน" : "เตรียมตัวอ่านทุกชุด";
+        DetectorStatus.Text = File.Exists(LocalDetection.ModelPath) ? "พร้อม" : "ยังไม่ติดตั้ง";
+        CleanModelStatus.Text = File.Exists(LocalClean.ModelPath) ? "พร้อม" : "ยังไม่ติดตั้ง";
+        AutoOcrStatus.Text = AutoOcrModels.Installed ? "พร้อม · เลือกภาษาให้อัตโนมัติ" : $"พร้อม {AutoOcrModels.InstalledFiles}/{AutoOcrModels.Assets.Length} ไฟล์";
+        InstallAutoOcr.Content = AutoOcrModels.Installed ? "ตรวจไฟล์ตัวอ่าน" : "เตรียมตัวอ่าน";
     }
 }

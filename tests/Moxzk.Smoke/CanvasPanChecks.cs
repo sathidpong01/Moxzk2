@@ -115,10 +115,53 @@ internal static class CanvasPanChecks
             canvas.ZoomAt(anchor, 0.01);
             Check(new Rect(canvas.Bounds.Size).Contains(Origin()) && new Rect(canvas.Bounds.Size).Contains(End()),
                 "Zooming out at the edge hid the page.");
+
+            var zoomBar = window.FindControl<Border>("ZoomBar")!;
+            double ZoomOpacity() => zoomBar.GetBaseValue(Visual.OpacityProperty).GetValueOrDefault();
+            void PumpFor(int milliseconds)
+            {
+                using var wait = new CancellationTokenSource(milliseconds);
+                Dispatcher.UIThread.MainLoop(wait.Token);
+            }
+            void WaitForDimZoomBar()
+            {
+                using var wait = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                var observe = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
+                observe.Tick += (_, _) => { if (ZoomOpacity() < 0.56) wait.Cancel(); };
+                observe.Start();
+                try { Dispatcher.UIThread.MainLoop(wait.Token); }
+                finally { observe.Stop(); }
+                Check(ZoomOpacity() < 0.56, "Zoom bar stayed clear after viewport activity stopped.");
+            }
+            canvas.FitPage();
+            WaitForDimZoomBar();
+            window.MouseMove(At(Center()));
+            canvas.PanMode = true;
+            canvas.PanMode = false;
+            Check(ZoomOpacity() < 0.56, "Pointer motion or tool changes alone activated the zoom bar.");
+            Wheel(1);
+            Check(ZoomOpacity() == 1, "Panning did not show the zoom bar immediately.");
+            PumpFor(950);
+            canvas.ZoomAt(Center(), 1.2);
+            PumpFor(750);
+            Check(ZoomOpacity() == 1, "Zooming did not reset the idle interval after panning.");
+            WaitForDimZoomBar();
+            var zoomIn = window.FindControl<Button>("ZoomInButton")!;
+            Check(zoomIn.Focus(NavigationMethod.Tab) && ZoomOpacity() == 1,
+                "Keyboard focus did not reveal the zoom buttons.");
+            canvas.Focus();
+            WaitForDimZoomBar();
+            var zoomButtonPoint = zoomIn.TranslatePoint(new Point(zoomIn.Bounds.Width / 2, zoomIn.Bounds.Height / 2), window)!.Value;
+            window.MouseMove(zoomButtonPoint);
+            Check(ZoomOpacity() == 1, "Hovering did not restore the zoom bar.");
+            window.MouseDown(zoomButtonPoint, MouseButton.Left);
+            window.MouseUp(zoomButtonPoint, MouseButton.Left);
+            window.MouseMove(At(Center()));
+            WaitForDimZoomBar();
             Check(doc.Revision == revision && !doc.IsDirty && doc.CanUndo == canUndo, "Viewport changes edited the document.");
         }
         finally { window.Close(); Dispatcher.UIThread.RunJobs(); }
-        Console.WriteLine("PASS: bounded wheel, hand and temporary Space pan, zoom, edge reveal, resize, page restore and unchanged document.");
+        Console.WriteLine("PASS: wheel, hand and Space pan, edge reveal, page restore, zoom-bar activity and idle fade, and unchanged document.");
     }
 
     private static bool Near(double a, double b) => Math.Abs(a - b) < 0.01;

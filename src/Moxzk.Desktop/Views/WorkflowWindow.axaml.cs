@@ -9,6 +9,7 @@ public sealed record WorkflowJobRow(int Index, string Label) { public override s
 
 public sealed partial class WorkflowWindow : Window
 {
+    private enum SetupSection { Steps, Pages, Advanced }
     private bool _destroy, _refreshing, _forWorkspace;
     public event Action? StartRequested, ContinueRequested, RetryRequested, StopRequested, EndRequested, AcceptRequested, SkipRequested, Changed, SingleOperationRequested;
     public event Action<int>? ReviewRequested;
@@ -32,6 +33,8 @@ public sealed partial class WorkflowWindow : Window
             option.IsCheckedChanged += (_, _) => SetupChanged();
         PagesInput.SelectionChanged += (_, _) => SetupChanged();
         AllPagesButton.Click += (_, _) => PagesInput.SelectAll();
+        EditPageSelection.Click += (_, _) => ShowSetupSection(PageOptions.IsVisible ? SetupSection.Steps : SetupSection.Pages);
+        EditProcessingOptions.Click += (_, _) => ShowSetupSection(ProcessingOptions.IsVisible ? SetupSection.Steps : SetupSection.Advanced);
         StartRunButton.Click += (_, _) => StartRequested?.Invoke(); ContinueRunButton.Click += (_, _) => ContinueRequested?.Invoke();
         SingleOperationButton.Click += (_, _) => SingleOperationRequested?.Invoke();
         CoverageButton.Click += (_, _) => CoverageRequested?.Invoke();
@@ -65,9 +68,12 @@ public sealed partial class WorkflowWindow : Window
         ReadOverviewInput.IsChecked = recipe.ReadOverview;
         _refreshing = false;
     }
+    public bool ChoosingPages { get; private set; }
+
     public void ShowSetup(IEnumerable<WorkflowPageChoice> pages, IReadOnlySet<Guid> selected, WorkflowRecipe recipe,
         bool choosingPages, bool replace, bool compare)
     {
+        ChoosingPages = choosingPages;
         _refreshing = true;
         var choices = pages.ToArray();
         PagesInput.ItemsSource = choices;
@@ -75,19 +81,34 @@ public sealed partial class WorkflowWindow : Window
         CompareSourceInput.IsChecked = compare;
         ReplaceInput.IsChecked = replace;
         RememberInput.IsChecked = false;
-        PageOptions.IsExpanded = choosingPages;
-        StepOptions.IsExpanded = !choosingPages;
-        ProcessingOptions.IsExpanded = false;
         SetRecipe(recipe);
 
         SetupPanel.IsVisible = StartRunButton.IsVisible = true; ReportPanel.IsVisible = false;
-        RunStatus.IsVisible = Summary.IsVisible = false;
+        ReportHeader.IsVisible = Summary.IsVisible = false;
         ContinueRunButton.IsVisible = RetryRunButton.IsVisible = StopRunButton.IsVisible = EndRunButton.IsVisible = false;
-        WorkflowHeading.Text = _forWorkspace ? "ปรับขั้นตอน" : "การทำงานอัตโนมัติ";
+        EditPageSelection.IsVisible = EditProcessingOptions.IsVisible = !choosingPages;
+        StartRunButton.Content = choosingPages ? "ใช้หน้าที่เลือก" : _forWorkspace ? "ใช้ขั้นตอนนี้" : "เริ่มงาน";
+        ToolTip.SetTip(StartRunButton, choosingPages ? "ใช้หน้าที่เลือกเป็นขอบเขตงาน" : _forWorkspace ? "ใช้ค่าที่เลือก แล้วกลับไปเริ่มงานบนหน้าหลัก" : null);
+        ShowSetupSection(choosingPages ? SetupSection.Pages : SetupSection.Steps);
         CloseButton.Content = "ยกเลิก";
-        SetupPanel.Offset = default;
         SetupChanged();
     }
+
+    private void ShowSetupSection(SetupSection section)
+    {
+        PageOptions.IsVisible = section == SetupSection.Pages;
+        StepOptions.IsVisible = section == SetupSection.Steps;
+        ProcessingOptions.IsVisible = section == SetupSection.Advanced;
+        EditPageSelection.Content = PageOptions.IsVisible ? "กลับไปขั้นตอน" : "เลือกหน้า…";
+        EditProcessingOptions.Content = ProcessingOptions.IsVisible ? "กลับไปปรับขั้นตอน" : "ตัวเลือกขั้นสูง";
+        Title = section switch
+        {
+            SetupSection.Pages => "เลือกหน้าที่จะทำ",
+            SetupSection.Advanced => "ตัวเลือกขั้นสูง",
+            _ => _forWorkspace ? "ปรับขั้นตอน" : "การทำงานอัตโนมัติ"
+        };
+    }
+
     private void SetupChanged()
     {
         if (_refreshing || !IsSettingUp) return;
@@ -96,12 +117,11 @@ public sealed partial class WorkflowWindow : Window
         var enabledSteps = Enum.GetValues<WorkflowStep>().Where(step => recipe.Policy(step) != StepPolicy.Skip).ToArray();
         var reviewSteps = enabledSteps.Where(step => recipe.Policy(step) == StepPolicy.Review).Select(SetupStep).ToArray();
         var selected = SelectedPages.Length;
-        PageOptions.Header = selected == 0 ? "เลือกหน้าที่จะทำ"
-            : selected == PagesInput.ItemCount ? $"หน้าที่จะทำ · ทุกหน้า ({selected})" : $"หน้าที่จะทำ · {selected} หน้า";
+        SetupPageCount.Text = selected == 0 ? "ยังไม่ได้เลือกหน้า"
+            : selected == PagesInput.ItemCount ? $"ทั้งหมด {selected} หน้า" : $"เลือก {selected} หน้า";
         AllPagesButton.IsEnabled = selected < PagesInput.ItemCount;
-        SetupPlan.Text = enabledSteps.Length == 0 ? "ยังไม่ได้เลือกขั้นตอน" : string.Join(" → ", enabledSteps.Select(SetupStep));
-        SetOptionalText(SetupReview, enabledSteps.Length == 0 ? "" : reviewSteps.Length == 0
-            ? CompareSource ? "หยุดให้ตรวจเมื่ออ่านต่างจากต้นฉบับเดิม" : "ทำต่ออัตโนมัติทุกขั้นที่เลือก"
+        SetOptionalText(SetupReview, ChoosingPages ? "" : enabledSteps.Length == 0 ? "ยังไม่ได้เลือกขั้นตอน" : reviewSteps.Length == 0
+            ? CompareSource ? "หยุดให้ตรวจเมื่ออ่านต่างจากต้นฉบับเดิม" : ""
             : "หยุดให้ตรวจบนภาพหลังขั้น " + string.Join(", ", reviewSteps));
         ReaderInput.IsEnabled = CompareSourceInput.IsEnabled = recipe.Read != StepPolicy.Skip;
         ReadOverviewInput.IsEnabled = ReaderInput.IsEnabled && recipe.Reader == ReadingEngine.Google;
@@ -132,9 +152,9 @@ public sealed partial class WorkflowWindow : Window
         JobsInput.SelectedItem = rows.FirstOrDefault(r => r.Index == selected) ?? rows.FirstOrDefault(r => run.Jobs[r.Index].State == WorkflowJobState.Review) ?? rows.FirstOrDefault();
         _refreshing = false;
         SetupPanel.IsVisible = StartRunButton.IsVisible = false; ReportPanel.IsVisible = true;
-        WorkflowHeading.Text = "การทำงานอัตโนมัติ";
+        Title = WorkflowHeading.Text = "การทำงานอัตโนมัติ";
         CloseButton.Content = "กลับไปแก้งาน";
-        RunStatus.IsVisible = Summary.IsVisible = true;
+        ReportHeader.IsVisible = Summary.IsVisible = true;
         ContinueRunButton.IsVisible = RetryRunButton.IsVisible = EndRunButton.IsVisible = true; StopRunButton.IsVisible = busy;
         ContinueRunButton.IsEnabled = !busy && !run.Ended && run.Next() is not null;
         RetryRunButton.IsEnabled = !busy && !run.Ended && run.Jobs.Any(j => j.State == WorkflowJobState.Failed);
@@ -215,8 +235,6 @@ public sealed partial class WorkflowWindow : Window
     {
         _forWorkspace = true; RememberInput.IsVisible = false;
         Title = "ปรับขั้นตอน";
-        StartRunButton.Content = "ใช้ขั้นตอนนี้";
-        ToolTip.SetTip(StartRunButton, "ใช้ค่าที่เลือก แล้วกลับไปเริ่มงานบนหน้าหลัก");
         SingleOperationButton.IsVisible = false;
     }
     public void SetReviewAvailable(bool value) => AcceptDraftButton.IsEnabled = SkipDraftButton.IsEnabled = value;

@@ -1,0 +1,34 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="using:Moxzk.Desktop.Controls" xmlns:chrome="using:Avalonia.Controls.Chrome"
+             x:Class="Moxzk.Desktop.Views.DialogTitleBar" x:CompileBindings="False" Height="42">
+  <UserControl.Styles>
+    <Style Selector="Button.window-caption">
+      <Setter Property="Width" Value="46" />
+      <Setter Property="Height" Value="NaN" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+    </Style>
+  </UserControl.Styles>
+  <Border Background="{DynamicResource WorkbenchShellBrush}" BorderBrush="{DynamicResource WorkbenchSeamBrush}"
+          BorderThickness="0,0,0,1" chrome:WindowDecorationProperties.ElementRole="TitleBar">
+    <Grid ColumnDefinitions="*,Auto,*">
+      <TextBlock Text="MOXZK" FontSize="14" FontWeight="Bold" Margin="16,0,0,0" VerticalAlignment="Center" />
+      <TextBlock Grid.Column="1" Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
+                 VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+      <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right">
+        <Button Name="MinimizeDialog" Classes="icon window-caption" Click="MinimizeClicked"
+                chrome:WindowDecorationProperties.ElementRole="MinimizeButton" ToolTip.Tip="ย่อหน้าต่าง" AutomationProperties.Name="ย่อหน้าต่าง">
+          <ui:EditorIcon Data="{StaticResource IconMinus}" Width="16" Height="16" />
+        </Button>
+        <Button Name="MaximizeDialog" Classes="icon window-caption" Click="MaximizeClicked"
+                chrome:WindowDecorationProperties.ElementRole="MaximizeButton">
+          <ui:EditorIcon Name="MaximizeDialogIcon" Width="16" Height="16" />
+        </Button>
+        <Button Name="CloseDialog" Classes="icon window-caption window-close" Click="CloseClicked"
+                chrome:WindowDecorationProperties.ElementRole="CloseButton" ToolTip.Tip="ปิดหน้าต่าง" AutomationProperties.Name="ปิดหน้าต่าง">
+          <ui:EditorIcon Data="{StaticResource IconClose}" Width="16" Height="16" />
+        </Button>
+      </StackPanel>
+    </Grid>
+  </Border>
+</UserControl>
