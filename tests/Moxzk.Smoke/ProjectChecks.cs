@@ -27,8 +27,6 @@ internal static class UiPump
         var window = TopLevel.GetTopLevel(control) as MainWindow ?? ancestors.OfType<MainWindow>().FirstOrDefault();
         if (window is not null && ancestors.OfType<ScrollViewer>().Any(c => c.Name == "PropertiesPane" && !c.IsVisible))
             window.FindControl<Button>("PropertiesTab")!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-        if (control.Name?.StartsWith("Floating", StringComparison.Ordinal) == true && window is not null)
-            window.FindControl<Expander>("TypographyExpander")!.IsExpanded = true;
         foreach (var expander in ancestors.OfType<Expander>()) expander.IsExpanded = true;
         Dispatcher.UIThread.RunJobs(); control.BringIntoView(); Dispatcher.UIThread.RunJobs();
     }

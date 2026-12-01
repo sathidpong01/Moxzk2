@@ -15,12 +15,15 @@ public sealed record ProjectContent(ImmutableArray<PageDocument> Pages, StoryCon
 public static class ProjectFile
 {
     private sealed record StoredPage(Guid Id, string Name, int PixelWidth, int PixelHeight, ImmutableArray<TextObject> Texts,
-        ImmutableArray<SourceRegion>? Regions = null, ImmutableArray<StoredPatch>? Patches = null);
+        ImmutableArray<SourceRegion>? Regions = null, ImmutableArray<StoredPatch>? Patches = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<StoredPaint>? Paint = null);
     private sealed record StoredPatch(Guid Id, int X, int Y, int Width, int Height);
+    private sealed record StoredPaint(int X, int Y);
     private sealed record Manifest(string Format, int Version, ImmutableArray<StoredPage> Pages, StoryContext? Story = null, WorkflowRecipe? Workflow = null);
     private const int MaxManifestBytes = 16 * 1024 * 1024;
     private const int MaxImageBytes = 64 * 1024 * 1024;
     private const long MaxArtworkBytes = 512L * 1024 * 1024;
+    private const int MaxArchiveEntries = 262144;
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { info =>
@@ -49,8 +52,10 @@ public static class ProjectFile
             snapshot.Workflow?.Validate();
             Validate(pages);
             if (snapshot.Story.Memories.Any(m => !pages.Any(p => p.Id == m.PageId))) throw new InvalidDataException("บริบทสะสมอ้างถึงหน้าที่ไม่มีอยู่");
-            var manifest = new Manifest("moxzk", 9, pages.Select(p => new StoredPage(p.Id, p.Name, p.PixelWidth, p.PixelHeight, p.Texts, p.Regions,
-                p.Patches.Select(v => new StoredPatch(v.Id, v.X, v.Y, v.Width, v.Height)).ToImmutableArray())).ToImmutableArray(), snapshot.Story, snapshot.Workflow);
+            var hasPaint = pages.Any(p => !p.Paint.IsEmpty);
+            var manifest = new Manifest("moxzk", hasPaint ? 10 : 9, pages.Select(p => new StoredPage(p.Id, p.Name, p.PixelWidth, p.PixelHeight, p.Texts, p.Regions,
+                p.Patches.Select(v => new StoredPatch(v.Id, v.X, v.Y, v.Width, v.Height)).ToImmutableArray(),
+                hasPaint ? p.Paint.Select(v => new StoredPaint(v.X, v.Y)).ToImmutableArray() : null)).ToImmutableArray(), snapshot.Story, snapshot.Workflow);
             var json = JsonSerializer.SerializeToUtf8Bytes(manifest, JsonOptions);
             if (json.Length > MaxManifestBytes) throw new InvalidDataException("ข้อมูลข้อความในโปรเจกต์ใหญ่เกิน 16 MB");
             await AtomicFile.WriteAsync(path, async (stream, token) =>
@@ -69,6 +74,12 @@ public static class ProjectFile
                         await using var image = archive.CreateEntry(PatchName(patch.Id), CompressionLevel.NoCompression).Open();
                         await image.WriteAsync(patch.Image, token).ConfigureAwait(false);
                     }
+                    foreach (var tile in page.Paint)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        await using var image = archive.CreateEntry(PaintName(page.Id, tile.X, tile.Y), CompressionLevel.NoCompression).Open();
+                        await image.WriteAsync(tile.Image, token).ConfigureAwait(false);
+                    }
                 }
             }, cancellationToken).ConfigureAwait(false);
         }, cancellationToken);
@@ -78,21 +89,23 @@ public static class ProjectFile
     {
         await using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous);
         using var archive = new ZipArchive(input, ZipArchiveMode.Read);
-        if (archive.Entries.Count is < 1 or > 129001 || archive.Entries.Select(e => e.FullName).Distinct(StringComparer.Ordinal).Count() != archive.Entries.Count)
+        if (archive.Entries.Count is < 1 or > MaxArchiveEntries || archive.Entries.Select(e => e.FullName).Distinct(StringComparer.Ordinal).Count() != archive.Entries.Count)
             throw new InvalidDataException("จำนวนไฟล์ในโปรเจกต์ไม่ถูกต้องหรือมีชื่อซ้ำ");
         var manifestEntry = archive.GetEntry("project.json") ?? throw new InvalidDataException("ไม่พบ project.json");
         var json = await ReadEntryAsync(manifestEntry, MaxManifestBytes, cancellationToken).ConfigureAwait(false);
         Manifest manifest;
         try { manifest = JsonSerializer.Deserialize<Manifest>(json, JsonOptions) ?? throw new JsonException("Empty manifest"); }
         catch (JsonException ex) { throw new InvalidDataException("ข้อมูลโปรเจกต์ไม่ถูกต้อง", ex); }
-        if (manifest.Format != "moxzk" || manifest.Version is not (1 or 2 or 3 or 4 or 5 or 6 or 7 or 8 or 9))
+        if (manifest.Format != "moxzk" || manifest.Version is < 1 or > 10)
             throw new InvalidDataException("ไม่รองรับรูปแบบหรือเวอร์ชันโปรเจกต์นี้");
         if (manifest.Version >= 5 && manifest.Story is null || manifest.Version < 5 && manifest.Story is not null)
             throw new InvalidDataException("บริบทเรื่องไม่ตรงกับเวอร์ชันโปรเจกต์");
         var story = manifest.Story ?? new();
         story.Validate();
-        if (manifest.Pages.IsDefault || manifest.Pages.Length > 1000 || manifest.Pages.Any(p => p is null || p.Patches is { } patches && (patches.IsDefault || patches.Length > 128)) ||
-            archive.Entries.Count != manifest.Pages.Length + 1 + manifest.Pages.Sum(p => p.Patches?.Length ?? 0))
+        if (manifest.Pages.IsDefault || manifest.Pages.Length > 1000 || manifest.Pages.Any(p =>
+                p is null || p.Patches is { } patches && (patches.IsDefault || patches.Length > 128) ||
+                p.Paint is { IsDefault: true } || (manifest.Version >= 10) != (p.Paint is not null)) ||
+            archive.Entries.Count != manifest.Pages.Length + 1L + manifest.Pages.Sum(p => (long)(p.Patches?.Length ?? 0) + (p.Paint?.Length ?? 0)))
             throw new InvalidDataException("รายการหน้าไม่ตรงกับไฟล์ภาพในโปรเจกต์");
         var result = ImmutableArray.CreateBuilder<PageDocument>(manifest.Pages.Length);
         long total = 0;
@@ -116,8 +129,18 @@ public static class ProjectFile
                 if (total > MaxArtworkBytes) throw new InvalidDataException("ภาพรวมในโปรเจกต์ใหญ่เกิน 512 MB");
                 patches.Add(new(patch.Id, patch.X, patch.Y, patch.Width, patch.Height, await ReadEntryAsync(image, 4 * 1024 * 1024, cancellationToken).ConfigureAwait(false)));
             }
+            var paint = ImmutableArray.CreateBuilder<PaintTile>();
+            foreach (var tile in page.Paint ?? [])
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (tile is null) throw new InvalidDataException("ข้อมูลชั้นสีว่าง");
+                var image = archive.GetEntry(PaintName(page.Id, tile.X, tile.Y)) ?? throw new InvalidDataException("ไม่พบภาพของชั้นสี");
+                total += image.Length;
+                if (total > MaxArtworkBytes) throw new InvalidDataException("ภาพรวมในโปรเจกต์ใหญ่เกิน 512 MB");
+                paint.Add(new(tile.X, tile.Y, await ReadEntryAsync(image, 1024 * 1024, cancellationToken).ConfigureAwait(false)));
+            }
             result.Add(new(page.Id, page.Name, artwork, page.PixelWidth, page.PixelHeight, page.Texts)
-                { Regions = page.Regions ?? [], Patches = patches.ToImmutable() });
+                { Regions = page.Regions ?? [], Patches = patches.ToImmutable(), Paint = paint.ToImmutable() });
         }
         var pages = result.MoveToImmutable();
         Validate(pages);
@@ -129,6 +152,8 @@ public static class ProjectFile
 
     private static string ArtworkName(Guid id) => $"artwork/{id:N}.image";
     private static string PatchName(Guid id) => $"patches/{id:N}.png";
+    private static string PaintName(Guid page, int x, int y) =>
+        FormattableString.Invariant($"paint/{page:N}/{x}-{y}.png");
 
     private static async Task<byte[]> ReadEntryAsync(ZipArchiveEntry entry, int maximum, CancellationToken cancellationToken)
     {
@@ -154,13 +179,16 @@ public static class ProjectFile
         var objectIds = new HashSet<Guid>();
         long total = 0;
         long characters = 0;
+        long entries = 1 + pages.Length;
         foreach (var page in pages)
         {
             if (page is null || page.Id == Guid.Empty || !pageIds.Add(page.Id) || string.IsNullOrWhiteSpace(page.Name) || page.Name.Length > 1024 ||
                 page.PixelWidth <= 0 || page.PixelHeight <= 0 || (long)page.PixelWidth * page.PixelHeight > 32_000_000 ||
                 page.Artwork.Length is < 1 or > MaxImageBytes || page.Texts.IsDefault || page.Texts.Length > 1000 ||
-                page.Regions.IsDefault || page.Regions.Length > 1000 || page.Patches.IsDefault || page.Patches.Length > 128)
+                page.Regions.IsDefault || page.Regions.Length > 1000 || page.Patches.IsDefault || page.Patches.Length > 128 || page.Paint.IsDefault)
                 throw new InvalidDataException("ข้อมูลหน้า ภาพ หรือรหัสหน้าไม่ถูกต้อง");
+            entries += (long)page.Patches.Length + page.Paint.Length;
+            if (entries > MaxArchiveEntries) throw new InvalidDataException("จำนวนไฟล์ในโปรเจกต์เกินที่กำหนด");
             total += page.Artwork.Length;
             if (total > MaxArtworkBytes) throw new InvalidDataException("ภาพรวมในโปรเจกต์ใหญ่เกิน 512 MB");
             foreach (var patch in page.Patches)
@@ -175,6 +203,24 @@ public static class ProjectFile
                 using var decoded = SKBitmap.Decode(codec);
                 if (decoded is null) throw new InvalidDataException("อ่านภาพชั้นแก้ภาพไม่ได้");
                 total += patch.Image.Length;
+                if (total > MaxArtworkBytes) throw new InvalidDataException("ภาพรวมในโปรเจกต์ใหญ่เกิน 512 MB");
+            }
+            var positions = new HashSet<(int, int)>();
+            foreach (var tile in page.Paint)
+            {
+                if (tile is null || tile.X < 0 || tile.Y < 0 || tile.X >= page.PixelWidth || tile.Y >= page.PixelHeight ||
+                    tile.X % PaintTile.Edge != 0 || tile.Y % PaintTile.Edge != 0 || !positions.Add((tile.X, tile.Y)) ||
+                    tile.Image.Length is < 1 or > 1024 * 1024)
+                    throw new InvalidDataException("ข้อมูลชั้นสีไม่ถูกต้อง");
+                using var stream = new SKMemoryStream(tile.Image.ToArray());
+                using var codec = SKCodec.Create(stream);
+                if (codec is null || codec.EncodedFormat != SKEncodedImageFormat.Png ||
+                    codec.Info.Width != PaintTile.Extent(tile.X, page.PixelWidth) ||
+                    codec.Info.Height != PaintTile.Extent(tile.Y, page.PixelHeight))
+                    throw new InvalidDataException("ขนาดภาพชั้นสีไม่ถูกต้อง");
+                using var decoded = SKBitmap.Decode(codec);
+                if (decoded is null) throw new InvalidDataException("อ่านชั้นสีไม่ได้");
+                total += tile.Image.Length;
                 if (total > MaxArtworkBytes) throw new InvalidDataException("ภาพรวมในโปรเจกต์ใหญ่เกิน 512 MB");
             }
             foreach (var text in page.Texts)

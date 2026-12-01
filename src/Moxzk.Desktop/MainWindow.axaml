@@ -7,6 +7,7 @@
     <Style Selector="Button.window-caption">
       <Setter Property="Width" Value="46" />
       <Setter Property="Height" Value="NaN" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
       <Setter Property="CornerRadius" Value="0" />
       <Setter Property="Padding" Value="0" />
     </Style>
@@ -27,21 +28,6 @@
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="BoxShadow" Value="0 6 18 0 #70000000" />
       <Setter Property="ZIndex" Value="2" />
-    </Style>
-    <Style Selector="Border#InspectorPanel TextBox.editor-field:disabled /template/ Border#PART_BorderElement, Border#InspectorPanel ComboBox:disabled /template/ Border#Background">
-      <Setter Property="Background" Value="{DynamicResource WorkbenchBandBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchSeamBrush}" />
-    </Style>
-    <Style Selector="Expander.workspace-section">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderBrush" Value="Transparent" />
-      <Setter Property="HorizontalAlignment" Value="Stretch" />
-      <Setter Property="MinHeight" Value="34" />
-      <Setter Property="Padding" Value="0,6,0,0" />
-    </Style>
-    <Style Selector="Expander.workspace-section /template/ ToggleButton#ExpanderHeader">
-      <Setter Property="Padding" Value="8,0,0,0" />
-      <Setter Property="BorderThickness" Value="0" />
     </Style>
   </Window.Styles>
   <Grid RowDefinitions="42,*">
@@ -85,11 +71,6 @@
               <TextBlock Name="GoogleProfileLabel" FontFamily="Leelawadee UI" FontSize="12" VerticalAlignment="Center"
                          TextDecorations="Underline" TextTrimming="CharacterEllipsis" MaxWidth="130" />
             </HyperlinkButton>
-            <ToggleButton Name="InspectorDockToggle" Classes="icon" IsChecked="True" Click="InspectorDockClicked"
-                          chrome:WindowDecorationProperties.ElementRole="User"
-                          ToolTip.Tip="ซ่อนแผงเครื่องมือขวา" AutomationProperties.Name="แผงเครื่องมือขวา">
-              <ui:EditorIcon Data="{StaticResource IconInspectorPanel}" />
-            </ToggleButton>
             <Button Name="AppSettingsButton" Classes="icon" chrome:WindowDecorationProperties.ElementRole="User"
                     ToolTip.Tip="ตั้งค่าแอป · Ctrl+," AutomationProperties.Name="ตั้งค่าแอป" Click="TranslationSettingsClicked">
               <ui:EditorIcon Data="{StaticResource IconSettings}" />
@@ -162,9 +143,9 @@
                     <TextBlock Text="เลือกหยุดตรวจกรอบก่อนแปลได้ ลากแก้กรอบ เพิ่มหรือลบ แล้วกดยืนยันกรอบและแปลต่อ" TextWrapping="Wrap" Classes="meta" />
                     <TextBlock Text="เมื่อหยุดตรวจการอ่าน/แปล/ลบข้อความบนภาพ/ปรับให้พอดี ให้แก้ร่างด้านขวา แล้วยืนยันหน้านี้หรือยืนยันแล้วไปต่อ · Ctrl+S เก็บงานและร่างไว้เปิดต่อโดยไม่ส่งคำขอเอง · พักงานหยุดประมวลผล จบรอบนี้เก็บงานที่ใช้แล้ว" TextWrapping="Wrap" Classes="meta" />
                     <TextBlock Text="ทำทีละขั้น เหนือภาพ: เลือกหน้าทางซ้าย แล้วกดขั้นที่ต้องการ · คลิกขวาบนกรอบเพื่ออ่าน แปล หรือลบข้อความเฉพาะกรอบ" TextWrapping="Wrap" Classes="meta" />
-                    <TextBlock Text="แก้ต้นฉบับและคำแปลด้านขวา · เปิดรูปแบบข้อความเพื่อเปลี่ยนฟอนต์หรือปรับขนาดให้พอดี · ส่งออกเลือกหน้านี้เป็น PNG หรือทั้งเรื่องเป็น ZIP" TextWrapping="Wrap" Classes="meta" />
+                    <TextBlock Text="แก้ต้นฉบับ คำแปล และรูปแบบข้อความที่แผงขวา · ใช้เก็บรอยภาพใต้รูปแบบข้อความเพื่อทาสีทับรอยที่ Clean เหลือไว้ · ส่งออกหน้านี้เป็น PNG หรือทั้งเรื่องเป็น ZIP" TextWrapping="Wrap" Classes="meta" />
                     <TextBlock Text="คีย์ลัด" FontWeight="SemiBold" FontSize="15" />
-                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
                       <TextBlock Grid.Row="0" Grid.Column="0" Text="โปรเจกต์ใหม่" />
                       <TextBlock Grid.Row="0" Grid.Column="1" Text="Ctrl+N" Classes="meta" />
                       <TextBlock Grid.Row="1" Grid.Column="0" Text="เปิดโปรเจกต์" />
@@ -189,6 +170,8 @@
                       <TextBlock Grid.Row="10" Grid.Column="1" Text="Ctrl+Z / Ctrl+Y" Classes="meta" />
                       <TextBlock Grid.Row="11" Grid.Column="0" Text="ลบสิ่งที่เลือก / ทั้งชุดข้อความ" />
                       <TextBlock Grid.Row="11" Grid.Column="1" Text="Delete" Classes="meta" />
+                      <TextBlock Grid.Row="12" Grid.Column="0" Text="แปรง / ดูดสี / ยางลบบนภาพ" />
+                      <TextBlock Grid.Row="12" Grid.Column="1" Text="B / I / E" Classes="meta" />
                     </Grid>
                     <TextBlock Text="Space และ Delete ใช้แก้ตัวอักษรตามปกติเมื่ออยู่ในช่องข้อความ" TextWrapping="Wrap" Classes="meta" />
                     <TextBlock Text="เลือกข้อความแล้ว Delete บนภาพ/รายการชั้น: ลบข้อความทั้งชุด · เก็บกรอบต้นฉบับและชั้นแก้ภาพ · Ctrl+Z คืนทั้งชุด" TextWrapping="Wrap" Classes="meta" />
@@ -233,6 +216,7 @@
                 <ListBox.Styles>
                   <Style Selector="ListBoxItem">
                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    <Setter Property="Padding" Value="6" />
                   </Style>
                 </ListBox.Styles>
                 <ListBox.ItemTemplate>
@@ -240,8 +224,12 @@
                     <StackPanel Spacing="6" Margin="0,4" ToolTip.Tip="{CompiledBinding Name}">
                       <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                         <TextBlock Text="{CompiledBinding Position}" Classes="section" VerticalAlignment="Center" />
-                        <TextBlock Grid.Column="1" Text="{CompiledBinding Status}" Foreground="{DynamicResource AccentBrush}"
-                                   FontSize="10" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <Grid Grid.Column="1" ColumnDefinitions="*,Auto" VerticalAlignment="Center">
+                          <TextBlock Text="{CompiledBinding Status}" Foreground="{DynamicResource AccentBrush}"
+                                     FontSize="10" TextTrimming="CharacterEllipsis" TextAlignment="Right" />
+                          <TextBlock Grid.Column="1" Text="✓" IsVisible="{CompiledBinding HasFinishedWork}" Foreground="{DynamicResource AccentBrush}"
+                                     AutomationProperties.AccessibilityView="Raw" FontSize="11" Margin="4,0,0,0" />
+                        </Grid>
                       </Grid>
                       <Image Source="{CompiledBinding Thumbnail}" MaxHeight="{DynamicResource PageThumbnailHeight}" Stretch="Uniform"
                              AutomationProperties.Name="{CompiledBinding Name}" />
@@ -323,7 +311,7 @@
                     </Button>
                   </Grid>
                   <StackPanel Grid.Column="1" Name="InspectorShortcuts" IsVisible="{Binding !#InspectorPanel.IsVisible}"
-                              Orientation="Horizontal" Spacing="3" Margin="12,0,0,0" VerticalAlignment="Top"
+                              Orientation="Horizontal" Spacing="3" Margin="12,0,36,0" VerticalAlignment="Top"
                               AutomationProperties.Name="ทางลัดแผงเครื่องมือขวา">
                     <Button Name="PropertiesShortcut" Classes="icon" Click="PropertiesClicked"
                             ToolTip.Tip="คุณสมบัติ" AutomationProperties.Name="เปิดคุณสมบัติ">
@@ -348,12 +336,17 @@
                 <Grid Grid.Row="1" RowDefinitions="24,4" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="2,3,2,0">
                   <Grid.Styles>
                     <Style Selector="TextBlock#GuidedStatus.processing">
-                      <Setter Property="FontSize" Value="12" />
+                      <Setter Property="FontSize" Value="13" />
                       <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                     </Style>
                   </Grid.Styles>
-                  <TextBlock Name="GuidedStatus" Classes="meta" VerticalAlignment="Center" TextAlignment="Right"
-                             TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                    <TextBlock Name="GuidedStatus" Classes="meta" VerticalAlignment="Center" TextAlignment="Right"
+                               TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                    <ProgressBar Grid.Column="1" Name="GuidedActivity" Width="22" MinWidth="0" Height="3" MinHeight="3"
+                                 IsVisible="False" ClipToBounds="True" VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}"
+                                 AutomationProperties.AccessibilityView="Raw" />
+                  </Grid>
                   <TextBlock Grid.Column="1" Name="GuidedProgressCount" Classes="meta" VerticalAlignment="Center" IsVisible="False" />
                   <Button Grid.Column="2" Name="GuidedOpenNotes" Height="24" MinHeight="24" Padding="7,1" IsVisible="False" Content="จุดที่ต้องตรวจ">
                     <Button.Flyout>
@@ -429,6 +422,10 @@
                       </ContextMenu>
                     </ui:PageCanvas.ContextMenu>
                   </ui:PageCanvas>
+              <Canvas IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw">
+                <Border Name="CanvasReviewCue" IsVisible="False" BorderThickness="2" CornerRadius="3"
+                        BorderBrush="{DynamicResource WarningBrush}" Background="{DynamicResource AccentSoftBrush}" />
+              </Canvas>
               <StackPanel Name="EmptyCanvas" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14" MaxWidth="350">
                 <ui:EditorIcon Data="{StaticResource IconImport}" Width="44" Height="44" Foreground="{DynamicResource TextSecondaryBrush}" />
                 <TextBlock Text="เริ่มจากหน้าของคุณ" FontSize="22" HorizontalAlignment="Center" />
@@ -440,36 +437,50 @@
                   </StackPanel>
                 </Button>
               </StackPanel>
-              <Border Name="FloatingToolbar" Classes="panel" Padding="4" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="8,12" BoxShadow="0 4 12 0 #50000000">
-                <StackPanel Orientation="Horizontal" Spacing="2">
-                  <ToggleButton Name="FloatingBoldButton" Classes="icon format" ToolTip.Tip="ตัวหนา" AutomationProperties.Name="ตัวหนา" Click="BoldClicked">
-                    <TextBlock Text="B" FontWeight="Bold" />
-                  </ToggleButton>
-                  <ToggleButton Name="FloatingItalicButton" Classes="icon format" ToolTip.Tip="ตัวเอียง" AutomationProperties.Name="ตัวเอียง" Click="ItalicClicked">
-                    <TextBlock Text="I" FontStyle="Italic" />
-                  </ToggleButton>
-                  <ToggleButton Name="FloatingUnderlineButton" Classes="icon format" ToolTip.Tip="ขีดเส้นใต้" AutomationProperties.Name="ขีดเส้นใต้" Click="UnderlineClicked">
-                    <TextBlock Text="U" TextDecorations="Underline" />
-                  </ToggleButton>
-                  <Border Classes="separator" />
-                  <ToggleButton Name="FloatingAlign0" Classes="icon format" ToolTip.Tip="ชิดซ้าย" AutomationProperties.Name="ชิดซ้าย" Click="AlignmentClicked" Tag="0">
-                    <ui:EditorIcon Data="{StaticResource IconAlignLeft}" />
-                  </ToggleButton>
-                  <ToggleButton Name="FloatingAlign1" Classes="icon format" ToolTip.Tip="กึ่งกลาง" AutomationProperties.Name="กึ่งกลาง" Click="AlignmentClicked" Tag="1">
-                    <ui:EditorIcon Data="{StaticResource IconAlignCenter}" />
-                  </ToggleButton>
-                  <ToggleButton Name="FloatingAlign2" Classes="icon format" ToolTip.Tip="ชิดขวา" AutomationProperties.Name="ชิดขวา" Click="AlignmentClicked" Tag="2">
-                    <ui:EditorIcon Data="{StaticResource IconAlignRight}" />
-                  </ToggleButton>
-                  <Border Classes="separator" />
-                  <Button Name="FloatingFitTextButton" Classes="icon format" ToolTip.Tip="ย่ออักษรให้พอดีกรอบ" AutomationProperties.Name="ย่ออักษรให้พอดีกรอบ" Click="FitTextClicked">
-                    <ui:EditorIcon Data="{StaticResource IconTextFit}" />
-                  </Button>
-                  <Button Name="FloatingDeleteButton" Classes="icon format" ToolTip.Tip="ลบข้อความ" AutomationProperties.Name="ลบข้อความ" Click="DeleteClicked">
-                    <ui:EditorIcon Data="{StaticResource IconDelete}" />
-                  </Button>
-                </StackPanel>
-              </Border>
+              <Canvas>
+                <Border Name="FloatingToolbar" Classes="panel" IsVisible="False" Padding="4"
+                        BoxShadow="0 4 12 0 #50000000" AutomationProperties.Name="เครื่องมือรูปแบบข้อความบนภาพ">
+                  <WrapPanel ItemSpacing="4" LineSpacing="4">
+                    <Grid Width="266" ColumnDefinitions="*,72" ColumnSpacing="4" VerticalAlignment="Center">
+                      <AutoCompleteBox Name="FloatingFontFamilyInput" PlaceholderText="ค้นหาฟอนต์" FilterMode="Contains"
+                                       MinimumPrefixLength="0" MinimumPopulateDelay="0" IsTextCompletionEnabled="False"
+                                       MaxDropDownHeight="220" SelectionChanged="FontFamilyChanged" HorizontalAlignment="Stretch"
+                                       AutomationProperties.Name="ค้นหาฟอนต์บนภาพ" ToolTip.Tip="พิมพ์ค้นหาฟอนต์ · ↑↓ และ Enter เลือก" />
+                      <NumericUpDown Grid.Column="1" Name="FloatingFontSizeInput" Classes="typography-spinner" Minimum="1"
+                                     Maximum="999" Increment="1" ShowButtonSpinner="True" ValueChanged="TypographyChanged"
+                                     AutomationProperties.Name="ขนาดตัวอักษรบนภาพ" ToolTip.Tip="ขนาดตัวอักษร · ↑↓ · หมุนล้อเมื่อโฟกัส" />
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                      <ToggleButton Name="FloatingBoldButton" Classes="icon format" ToolTip.Tip="ตัวหนา" AutomationProperties.Name="ตัวหนา" Click="BoldClicked">
+                        <TextBlock Text="B" FontWeight="Bold" />
+                      </ToggleButton>
+                      <ToggleButton Name="FloatingItalicButton" Classes="icon format" ToolTip.Tip="ตัวเอียง" AutomationProperties.Name="ตัวเอียง" Click="ItalicClicked">
+                        <TextBlock Text="I" FontStyle="Italic" />
+                      </ToggleButton>
+                      <ToggleButton Name="FloatingUnderlineButton" Classes="icon format" ToolTip.Tip="ขีดเส้นใต้" AutomationProperties.Name="ขีดเส้นใต้" Click="UnderlineClicked">
+                        <TextBlock Text="U" TextDecorations="Underline" />
+                      </ToggleButton>
+                      <Border Classes="separator" />
+                      <ToggleButton Name="FloatingAlign0" Classes="icon format" ToolTip.Tip="ชิดซ้าย" AutomationProperties.Name="ชิดซ้าย" Click="AlignmentClicked" Tag="0">
+                        <ui:EditorIcon Data="{StaticResource IconAlignLeft}" />
+                      </ToggleButton>
+                      <ToggleButton Name="FloatingAlign1" Classes="icon format" ToolTip.Tip="กึ่งกลาง" AutomationProperties.Name="กึ่งกลาง" Click="AlignmentClicked" Tag="1">
+                        <ui:EditorIcon Data="{StaticResource IconAlignCenter}" />
+                      </ToggleButton>
+                      <ToggleButton Name="FloatingAlign2" Classes="icon format" ToolTip.Tip="ชิดขวา" AutomationProperties.Name="ชิดขวา" Click="AlignmentClicked" Tag="2">
+                        <ui:EditorIcon Data="{StaticResource IconAlignRight}" />
+                      </ToggleButton>
+                      <Border Classes="separator" />
+                      <Button Name="FloatingFitTextButton" Classes="icon format" ToolTip.Tip="ย่ออักษรให้พอดีกรอบ" AutomationProperties.Name="ย่ออักษรให้พอดีกรอบ" Click="FitTextClicked">
+                        <ui:EditorIcon Data="{StaticResource IconTextFit}" />
+                      </Button>
+                      <Button Name="FloatingDeleteButton" Classes="icon format" ToolTip.Tip="ลบข้อความ" AutomationProperties.Name="ลบข้อความ" Click="DeleteClicked">
+                        <ui:EditorIcon Data="{StaticResource IconDelete}" />
+                      </Button>
+                    </StackPanel>
+                  </WrapPanel>
+                </Border>
+              </Canvas>
               <Border Name="ZoomBar" Classes="panel" Padding="3" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="12">
                 <StackPanel Orientation="Horizontal" Spacing="2">
                   <Button Name="ZoomOutButton" Classes="icon" ToolTip.Tip="ย่อ" AutomationProperties.Name="ย่อ" Click="ZoomOutClicked">
@@ -490,6 +501,12 @@
         </Border>
         <GridSplitter Grid.Column="3" Name="InspectorSplitter" Classes="workspace-seam" ResizeDirection="Columns"
                       ResizeBehavior="PreviousAndNext" Width="6" />
+        <ToggleButton Grid.Column="2" Grid.ColumnSpan="3" Name="InspectorDockToggle" Classes="icon"
+                      HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,8,0" ZIndex="2"
+                      IsChecked="True" IsEnabled="{Binding !#ClosePrompt.IsVisible}" Click="InspectorDockClicked"
+                      ToolTip.Tip="ซ่อนแผงเครื่องมือขวา" AutomationProperties.Name="แผงเครื่องมือขวา">
+          <ui:EditorIcon Data="{StaticResource IconInspectorPanel}" />
+        </ToggleButton>
         <Border Grid.Column="4" Name="InspectorPanel" Background="{DynamicResource PanelBrush}" Padding="12,8,8,8">
           <Border.Resources>
             <SolidColorBrush x:Key="ExpanderHeaderBackground">Transparent</SolidColorBrush>
@@ -565,58 +582,15 @@
                     </StackPanel>
                   </Grid>
                   <StackPanel Name="InspectorControls" Spacing="16">
-                    <Expander Name="TypographyExpander" Classes="workspace-section" Header="รูปแบบข้อความ" HorizontalContentAlignment="Stretch">
-                    <StackPanel Name="TypographyControls" Spacing="8" IsEnabled="False">
-                      <TextBlock Name="TypographyHint" IsVisible="False" Text="หลายค่า = ช่องว่าง/ขีด · ปรับเฉพาะค่าที่เปลี่ยน" TextWrapping="Wrap" Classes="meta" />
+                                        <StackPanel Spacing="8">
+                      <TextBlock Text="รูปแบบข้อความ" Classes="section" />
+                      <StackPanel Name="TypographyControls" Spacing="7" IsEnabled="False">
+                        <TextBlock Name="TypographyHint" IsVisible="False" Text="หลายค่าแสดงเป็นช่องว่างหรือขีด" TextWrapping="Wrap" Classes="meta" />
                       <Grid ColumnDefinitions="*,6,88">
                         <AutoCompleteBox Name="FontFamilyInput" PlaceholderText="ค้นหาฟอนต์" HorizontalAlignment="Stretch" FilterMode="Contains" MinimumPrefixLength="0" MinimumPopulateDelay="0" IsTextCompletionEnabled="False" MaxDropDownHeight="300" SelectionChanged="FontFamilyChanged" ToolTip.Tip="พิมพ์ค้นหาฟอนต์ · ↑↓ และ Enter เลือก" AutomationProperties.Name="ค้นหาฟอนต์" />
                         <NumericUpDown Grid.Column="2" Name="FontSizeInput" Classes="typography-spinner" Value="32" Minimum="1" Maximum="999" Increment="1" ShowButtonSpinner="True" ValueChanged="TypographyChanged" ToolTip.Tip="ขนาดตัวอักษร · ↑↓ · หมุนล้อเมื่อโฟกัส" AutomationProperties.Name="ขนาดตัวอักษร" />
                       </Grid>
-                      <StackPanel Name="FormatToolbar" Orientation="Horizontal" Spacing="2">
-                        <Button Name="ColorButton" Classes="icon format" ToolTip.Tip="สีตัวอักษร" AutomationProperties.Name="สีตัวอักษร">
-                          <Button.Flyout>
-                            <Flyout Closed="FormattingFlyoutClosed">
-                              <StackPanel Spacing="10">
-                                <TextBlock Text="สีตัวอักษร" Classes="section" />
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                  <Button Name="BlackColorButton" Classes="icon" ToolTip.Tip="สีดำ" AutomationProperties.Name="สีดำ" Click="ColorClicked" Tag="black">
-                                    <Border Width="16" Height="16" CornerRadius="3" BorderBrush="#A0A0A0" BorderThickness="1" Background="Black" />
-                                  </Button>
-                                  <Button Name="WhiteColorButton" Classes="icon" ToolTip.Tip="สีขาว" AutomationProperties.Name="สีขาว" Click="ColorClicked" Tag="white">
-                                    <Border Width="16" Height="16" CornerRadius="3" BorderBrush="#A0A0A0" BorderThickness="1" Background="White" />
-                                  </Button>
-                                </StackPanel>
-                              </StackPanel>
-                            </Flyout>
-                          </Button.Flyout>
-                          <Border Name="ColorSwatch" Width="16" Height="16" CornerRadius="3" BorderBrush="#9DA5B4" BorderThickness="1" Background="Black">
-                            <TextBlock Name="ColorMixedMark" IsVisible="False" Text="—" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                          </Border>
-                        </Button>
-                        <Button Name="OutlineButton" Classes="icon format" ToolTip.Tip="เส้นขอบตัวอักษร · 0 px = ปิด" AutomationProperties.Name="เส้นขอบตัวอักษร">
-                          <Button.Flyout>
-                            <Flyout Closed="FormattingFlyoutClosed">
-                              <StackPanel Spacing="10" Width="220">
-                                <TextBlock Name="OutlineWidthLabel" Text="เส้นขอบตัวอักษร" Classes="section" />
-                                <Grid ColumnDefinitions="*,Auto">
-                                  <NumericUpDown Name="OutlineWidthInput" Classes="typography-spinner" ShowButtonSpinner="True" Value="0" Minimum="0" Increment="0.5" ValueChanged="TypographyChanged" ToolTip.Tip="ความหนาขอบด้านนอก · ขยายออกนอกกรอบข้อความได้ · หน่วยเป็นพิกเซลของภาพ" AutomationProperties.Name="ความหนาเส้นขอบ" />
-                                  <TextBlock Grid.Column="1" Text="px" VerticalAlignment="Center" Margin="10,0,0,0" />
-                                </Grid>
-                                <Slider Name="OutlineWidthSlider" Orientation="Horizontal" Minimum="0" Maximum="100" SmallChange="0.5" LargeChange="5" ValueChanged="TypographySliderChanged" ToolTip.Tip="เลื่อนปรับเส้นขอบ · พิมพ์ค่าที่มากกว่าได้" AutomationProperties.Name="เลื่อนความหนาเส้นขอบ" />
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                  <Button Name="BlackOutlineButton" Classes="icon" Click="OutlineColorClicked" Tag="black" ToolTip.Tip="เส้นขอบสีดำ" AutomationProperties.Name="เส้นขอบสีดำ">
-                                    <Border Width="16" Height="16" CornerRadius="3" BorderBrush="#A0A0A0" BorderThickness="1" Background="Black" />
-                                  </Button>
-                                  <Button Name="WhiteOutlineButton" Classes="icon" Click="OutlineColorClicked" Tag="white" ToolTip.Tip="เส้นขอบสีขาว" AutomationProperties.Name="เส้นขอบสีขาว">
-                                    <Border Width="16" Height="16" CornerRadius="3" BorderBrush="#A0A0A0" BorderThickness="1" Background="White" />
-                                  </Button>
-                                </StackPanel>
-                                <TextBlock Text="0 px = ปิด · ปรับแล้วเห็นผลทันที · Ctrl+Z เพื่อเลิกทำ" TextWrapping="Wrap" Classes="meta" />
-                              </StackPanel>
-                            </Flyout>
-                          </Button.Flyout>
-                          <ui:EditorIcon Data="{StaticResource IconOutline}" />
-                        </Button>
+                        <StackPanel Name="FormatToolbar" Orientation="Horizontal" Spacing="2">
                         <ToggleButton Name="Align0" Classes="icon format" ToolTip.Tip="ชิดซ้าย" AutomationProperties.Name="ชิดซ้าย" Click="AlignmentClicked" Tag="0">
                           <ui:EditorIcon Data="{StaticResource IconAlignLeft}" />
                         </ToggleButton>
@@ -635,26 +609,105 @@
                         <ToggleButton Name="UnderlineButton" Classes="icon format" ToolTip.Tip="ขีดเส้นใต้" AutomationProperties.Name="ขีดเส้นใต้" Click="UnderlineClicked">
                           <TextBlock Text="U" TextDecorations="Underline" />
                         </ToggleButton>
-                        <Button Name="SpacingButton" Classes="icon format" ToolTip.Tip="ระยะบรรทัด" AutomationProperties.Name="ระยะบรรทัด">
-                          <Button.Flyout>
-                            <Flyout Closed="FormattingFlyoutClosed">
-                              <StackPanel Spacing="10" Width="200">
-                                <TextBlock Name="LineSpacingLabel" Text="ระยะบรรทัด" Classes="section" />
-                                <Grid ColumnDefinitions="*,Auto">
-                                  <NumericUpDown Name="LineSpacingInput" Classes="typography-spinner" ShowButtonSpinner="True" Value="120" Minimum="50" Maximum="300" Increment="5" ValueChanged="TypographyChanged" AutomationProperties.Name="ระยะห่างระหว่างบรรทัดเป็นเปอร์เซ็นต์" />
-                                  <TextBlock Grid.Column="1" Text="%" VerticalAlignment="Center" Margin="10,0,0,0" />
-                                </Grid>
-                                <Slider Name="LineSpacingSlider" Orientation="Horizontal" Minimum="50" Maximum="300" Value="120" SmallChange="5" LargeChange="20" ValueChanged="TypographySliderChanged" ToolTip.Tip="เลื่อนปรับระยะบรรทัด" AutomationProperties.Name="เลื่อนระยะบรรทัด" />
-                                <TextBlock Text="ปรับแล้วเห็นผลทันที · Ctrl+Z เพื่อเลิกทำ" TextWrapping="Wrap" Classes="meta" />
-                              </StackPanel>
-                            </Flyout>
-                          </Button.Flyout>
-                          <ui:EditorIcon Data="{StaticResource IconSpacing}" />
-                        </Button>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                          <TextBlock Text="สีตัวอักษร" Classes="meta" VerticalAlignment="Center" MinWidth="78" />
+                          <Border Name="ColorSwatch" Width="16" Height="16" CornerRadius="3" BorderBrush="{DynamicResource WorkbenchSeamBrush}" BorderThickness="1" Background="Black">
+                            <TextBlock Name="ColorMixedMark" IsVisible="False" Text="—" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                          </Border>
+                          <Button Name="BlackColorButton" Classes="icon" ToolTip.Tip="สีดำ" AutomationProperties.Name="สีดำ" Click="ColorClicked" Tag="black">
+                            <Border Width="16" Height="16" CornerRadius="3" BorderBrush="#A0A0A0" BorderThickness="1" Background="Black" />
+                          </Button>
+                          <Button Name="WhiteColorButton" Classes="icon" ToolTip.Tip="สีขาว" AutomationProperties.Name="สีขาว" Click="ColorClicked" Tag="white">
+                            <Border Width="16" Height="16" CornerRadius="3" BorderBrush="#A0A0A0" BorderThickness="1" Background="White" />
+                          </Button>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                          <TextBlock Text="สีเส้นขอบ" Classes="meta" VerticalAlignment="Center" MinWidth="78" />
+                          <Button Name="BlackOutlineButton" Classes="icon" Click="OutlineColorClicked" Tag="black" ToolTip.Tip="เส้นขอบสีดำ" AutomationProperties.Name="เส้นขอบสีดำ">
+                            <Border Width="16" Height="16" CornerRadius="3" BorderBrush="#A0A0A0" BorderThickness="1" Background="Black" />
+                          </Button>
+                          <Button Name="WhiteOutlineButton" Classes="icon" Click="OutlineColorClicked" Tag="white" ToolTip.Tip="เส้นขอบสีขาว" AutomationProperties.Name="เส้นขอบสีขาว">
+                            <Border Width="16" Height="16" CornerRadius="3" BorderBrush="#A0A0A0" BorderThickness="1" Background="White" />
+                          </Button>
+                        </StackPanel>
+                        <Grid ColumnDefinitions="Auto,*,78" ColumnSpacing="7">
+                          <TextBlock Name="OutlineWidthLabel" Text="ความหนาขอบ (px)" Classes="meta" VerticalAlignment="Center" />
+                          <Slider Grid.Column="1" Name="OutlineWidthSlider" Minimum="0" Maximum="100" SmallChange="0.5" LargeChange="5" ValueChanged="TypographySliderChanged" ToolTip.Tip="เลื่อนปรับเส้นขอบ · พิมพ์ค่าที่มากกว่าได้" AutomationProperties.Name="เลื่อนความหนาเส้นขอบ" />
+                          <NumericUpDown Grid.Column="2" Name="OutlineWidthInput" Classes="typography-spinner" ShowButtonSpinner="True" Value="0" Minimum="0" Increment="0.5" ValueChanged="TypographyChanged" ToolTip.Tip="ความหนาขอบด้านนอกเป็นพิกเซล · 0 ปิดเส้นขอบ" AutomationProperties.Name="ความหนาเส้นขอบ" />
+                        </Grid>
+                        <Grid ColumnDefinitions="Auto,*,78" ColumnSpacing="7">
+                          <TextBlock Name="LineSpacingLabel" Text="ระยะบรรทัด (%)" Classes="meta" VerticalAlignment="Center" />
+                          <Slider Grid.Column="1" Name="LineSpacingSlider" Minimum="50" Maximum="300" Value="120" SmallChange="5" LargeChange="20" ValueChanged="TypographySliderChanged" ToolTip.Tip="เลื่อนปรับระยะบรรทัด" AutomationProperties.Name="เลื่อนระยะบรรทัด" />
+                          <NumericUpDown Grid.Column="2" Name="LineSpacingInput" Classes="typography-spinner" ShowButtonSpinner="True" Value="120" Minimum="50" Maximum="300" Increment="5" ValueChanged="TypographyChanged" AutomationProperties.Name="ระยะห่างระหว่างบรรทัดเป็นเปอร์เซ็นต์" />
+                        </Grid>
                       </StackPanel>
                     </StackPanel>
-                    </Expander>
-                    <Border Name="TextStyleDivider" Height="1" Background="{DynamicResource WorkbenchSeamBrush}" />
+                    <Border Height="1" Background="{DynamicResource WorkbenchSeamBrush}" />
+                    <StackPanel Spacing="8">
+                      <TextBlock Text="เก็บรอยภาพ" Classes="section" />
+                      <StackPanel Name="PaintControls" IsEnabled="False" Spacing="7">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                          <ToggleButton Name="PaintBrushButton" Classes="icon" Click="PaintToolClicked" Tag="Brush" ToolTip.Tip="แปรงทาสี · B" AutomationProperties.Name="แปรงทาสี · B">
+                            <ui:EditorIcon Data="{StaticResource IconPaintBrush}" />
+                          </ToggleButton>
+                          <ToggleButton Name="PaintEyedropperButton" Classes="icon" Click="PaintToolClicked" Tag="Eyedropper" ToolTip.Tip="ดูดสีจากภาพ · I · กด Alt ค้างขณะใช้แปรงหรือยางลบเพื่อดูดสีชั่วคราว" AutomationProperties.Name="ดูดสีจากภาพ · I">
+                            <ui:EditorIcon Data="{StaticResource IconEyedropper}" />
+                          </ToggleButton>
+                          <ToggleButton Name="PaintEraserButton" Classes="icon" Click="PaintToolClicked" Tag="Eraser" ToolTip.Tip="ยางลบสีที่ทา · E" AutomationProperties.Name="ยางลบสีที่ทา · E">
+                            <ui:EditorIcon Data="{StaticResource IconClean}" />
+                          </ToggleButton>
+                          <Border Classes="separator" />
+                          <ToggleButton Name="PaintCompareButton" Classes="icon" Click="PaintCompareClicked" ToolTip.Tip="ดูภาพก่อนทาสี" AutomationProperties.Name="ดูภาพก่อนทาสี">
+                            <ui:EditorIcon Name="PaintCompareIcon" Data="{StaticResource IconEye}" />
+                          </ToggleButton>
+                        </StackPanel>
+                        <Grid ColumnDefinitions="32,*,Auto,Auto" ColumnSpacing="5">
+                          <Border Name="PaintColorSwatch" CornerRadius="4" BorderThickness="1" BorderBrush="{DynamicResource WorkbenchSeamBrush}" Background="White" />
+                          <TextBox Grid.Column="1" Name="PaintHexInput" Text="#FFFFFF" PlaceholderText="#RRGGBB" MaxLength="7" LostFocus="PaintHexLostFocus" KeyDown="PaintHexKeyDown" AutomationProperties.Name="รหัสสีแปรง HEX" />
+                          <Button Grid.Column="2" Name="PaintBlackButton" Classes="icon" Click="PaintPresetClicked" ToolTip.Tip="สีดำ" AutomationProperties.Name="สีแปรงดำ">
+                            <Border Width="16" Height="16" CornerRadius="3" BorderBrush="{DynamicResource WorkbenchSeamBrush}" BorderThickness="1" Background="Black" />
+                          </Button>
+                          <Button Grid.Column="3" Name="PaintWhiteButton" Classes="icon" Click="PaintPresetClicked" ToolTip.Tip="สีขาว" AutomationProperties.Name="สีแปรงขาว">
+                            <Border Width="16" Height="16" CornerRadius="3" BorderBrush="{DynamicResource WorkbenchSeamBrush}" BorderThickness="1" Background="White" />
+                          </Button>
+                        </Grid>
+                        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="5">
+                          <StackPanel Spacing="2">
+                            <TextBlock Text="R" Classes="meta" />
+                            <NumericUpDown Name="PaintRed" Classes="typography-spinner" Minimum="0" Maximum="255" Value="255" ValueChanged="PaintRgbChanged" AutomationProperties.Name="สีแดง R" />
+                          </StackPanel>
+                          <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Text="G" Classes="meta" />
+                            <NumericUpDown Name="PaintGreen" Classes="typography-spinner" Minimum="0" Maximum="255" Value="255" ValueChanged="PaintRgbChanged" AutomationProperties.Name="สีเขียว G" />
+                          </StackPanel>
+                          <StackPanel Grid.Column="2" Spacing="2">
+                            <TextBlock Text="B" Classes="meta" />
+                            <NumericUpDown Name="PaintBlue" Classes="typography-spinner" Minimum="0" Maximum="255" Value="255" ValueChanged="PaintRgbChanged" AutomationProperties.Name="สีน้ำเงิน B" />
+                          </StackPanel>
+                        </Grid>
+                        <StackPanel Name="PaintRecentRow" Orientation="Horizontal" Spacing="6" IsVisible="False">
+                          <TextBlock Text="สีล่าสุด" Classes="meta" VerticalAlignment="Center" />
+                          <WrapPanel Name="PaintRecentColors" ItemSpacing="3" />
+                        </StackPanel>
+                        <CheckBox Name="PaintAverageCheck" Content="ดูดสีเฉลี่ย 3 × 3 พิกเซล" IsCheckedChanged="PaintSamplingChanged" />
+                        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="5">
+                          <StackPanel Spacing="2">
+                            <TextBlock Text="ขนาด (px)" Classes="meta" />
+                            <NumericUpDown Name="PaintSizeInput" Classes="typography-spinner" Minimum="1" Maximum="512" Value="24" ValueChanged="PaintSettingsChanged" AutomationProperties.Name="ขนาดแปรงเป็นพิกเซล" />
+                          </StackPanel>
+                          <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Text="ความแข็ง (%)" Classes="meta" />
+                            <NumericUpDown Name="PaintHardnessInput" Classes="typography-spinner" Minimum="0" Maximum="100" Value="100" ValueChanged="PaintSettingsChanged" AutomationProperties.Name="ความแข็งของขอบแปรงเป็นเปอร์เซ็นต์" />
+                          </StackPanel>
+                          <StackPanel Grid.Column="2" Spacing="2">
+                            <TextBlock Text="ความทึบ (%)" Classes="meta" />
+                            <NumericUpDown Name="PaintOpacityInput" Classes="typography-spinner" Minimum="1" Maximum="100" Value="100" ValueChanged="PaintSettingsChanged" AutomationProperties.Name="ความทึบของแปรงเป็นเปอร์เซ็นต์" />
+                          </StackPanel>
+                        </Grid>
+                      </StackPanel>
+                    </StackPanel>
+<Border Name="TextStyleDivider" Height="1" Background="{DynamicResource WorkbenchSeamBrush}" />
                     <StackPanel Name="SourceTextControls" Spacing="9">
                       <Grid ColumnDefinitions="*,Auto">
                         <TextBlock Text="ต้นฉบับและคำแปล" Classes="section" VerticalAlignment="Center" />

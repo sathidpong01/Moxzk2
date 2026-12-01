@@ -49,12 +49,12 @@ internal static class PageDrawing
     }
 
     public static void Draw(DrawingContext context, PageDocument page, Bitmap artwork,
-        Func<TextObject, TextLayout> layout, PatchDrawing patches, Rect? visibleArea = null)
+        Func<TextObject, TextLayout> layout, PatchDrawing patches, Rect? visibleArea = null, bool showPaint = true, PaintStroke? stroke = null)
     {
         var pageBounds = new Rect(0, 0, page.PixelWidth, page.PixelHeight);
         context.FillRectangle(Brushes.White, pageBounds);
         context.DrawImage(artwork, new Rect(artwork.Size), pageBounds);
-        patches.Draw(context, page);
+        patches.Draw(context, page, showPaint, stroke);
         using (context.PushClip(pageBounds))
             foreach (var text in page.Texts)
             {

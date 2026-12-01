@@ -1,12 +1,40 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Media;
+using Avalonia.Styling;
 
 namespace Moxzk.Desktop;
 
 public sealed partial class App : Application
 {
-    public override void Initialize() => AvaloniaXamlLoader.Load(this);
+    public override void Initialize()
+    {
+        AvaloniaXamlLoader.Load(this);
+        UseSemiWorkspaceBrushes();
+    }
+
+    private void UseSemiWorkspaceBrushes()
+    {
+        foreach (var (workspaceKey, semiKey) in new (string, string)[]
+        {
+            ("WorkspaceBrush", "SemiColorBackground0"),
+            ("WorkbenchShellBrush", "SemiColorBackground1"),
+            ("WorkbenchSeamBrush", "SemiColorBorder"),
+            ("PanelBrush", "SemiColorBackground2"),
+            ("DividerBrush", "SemiColorBorder"),
+            ("TextPrimaryBrush", "SemiColorText0"),
+            ("TextSecondaryBrush", "SemiColorText2"),
+            ("AccentBrush", "SemiColorPrimary"),
+            ("AccentSoftBrush", "SemiColorPrimaryLight"),
+            ("WarningBrush", "SemiColorWarning"),
+        })
+        {
+            if (!Styles.TryGetResource(semiKey, ThemeVariant.Dark, out var brush) || brush is not IBrush)
+                throw new InvalidOperationException($"Semi Dark is missing {semiKey}.");
+            Resources[workspaceKey] = brush;
+        }
+    }
 
     public override void OnFrameworkInitializationCompleted()
     {

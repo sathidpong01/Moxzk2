@@ -72,7 +72,8 @@ public sealed partial class MainWindow
         CommitPendingEdits();
         _focusedGuidedNote = note.Id;
         Document.SelectPage(note.PageId);
-        if (note.RegionId is { } id && Document.SelectedPage!.Regions.FirstOrDefault(r => r.Id == id) is { } region)
+        ShowProperties();
+        if (note.RegionId is { } id && Document.SelectedPage?.Regions.FirstOrDefault(r => r.Id == id) is { } region)
         {
             if (note.Step is WorkflowStep.Translate or WorkflowStep.Fit && region.TextId is { } textId)
             {
@@ -80,9 +81,10 @@ public sealed partial class MainWindow
                 Document.SelectText(textId);
             }
             else { Canvas.RegionMode = true; Document.SelectRegion(id); }
-            Canvas.Reveal(new(region.X, region.Y, region.Width, region.Height), zoomIn: true);
+            var bounds = new Avalonia.Rect(region.X, region.Y, region.Width, region.Height);
+            Canvas.Reveal(bounds, zoomIn: true);
+            ShowCanvasReviewCue(bounds);
         }
-        ShowProperties();
         Canvas.Focus();
         RefreshGuidedWorkflow();
     }

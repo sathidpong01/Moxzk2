@@ -147,10 +147,11 @@ public sealed partial class MainWindow
         var run = _automationRun!;
         var regions = page.Regions.Where(r => r.Kind != TextRegionKind.BackgroundText &&
             (run.Recipe.Translate == StepPolicy.Skip ||
-            !string.IsNullOrWhiteSpace(r.Source) && page.Texts.Any(t => t.Id == r.TextId && !string.IsNullOrWhiteSpace(t.Text)))).ToArray();
+            !string.IsNullOrWhiteSpace(r.Source) && page.Texts.Any(t => t.Id == r.TextId && !string.IsNullOrWhiteSpace(t.Text))) &&
+            IncludeAutomaticCleanCandidate(run, page.Id, r)).ToArray();
         if (regions.Length == 0) return null;
         if (page.Patches.Length + regions.Length > 128) throw new CleanException("หน้านี้จะเกิน 128 ชั้นแก้ภาพ · แบ่งงานหรือเอาชั้นแก้ภาพที่ไม่ได้ใช้ออกก่อน");
-        var entries = job.Draft?.Clean.ToList() ?? [];
+        var entries = job.Draft?.Clean.Where(entry => regions.Any(region => region.Id == entry.Region.Id)).ToList() ?? [];
         foreach (var region in regions.Where(r => !entries.Any(e => e.Region.Id == r.Id)))
         {
             token.ThrowIfCancellationRequested();
@@ -185,6 +186,17 @@ public sealed partial class MainWindow
             { run.Note(page.Id, region.Id, job.Step, ex.Message); }
         }
         return entries.Count == 0 ? null : new() { Clean = entries.ToArray() };
+    }
+
+    internal static bool IncludeAutomaticCleanCandidate(WorkflowRun run, Guid pageId, SourceRegion region)
+    {
+        if (run.Recipe.Clean != StepPolicy.Automatic || run.Recipe.Read == StepPolicy.Skip || run.Recipe.Translate != StepPolicy.Skip ||
+            region.Kind != TextRegionKind.FreeText || region.Width >= 24 || region.Height >= 16 ||
+            !string.IsNullOrWhiteSpace(region.Source)) return true;
+
+        // A tiny unconfirmed mark can be a badge or part of the illustration.
+        run.Note(pageId, region.Id, WorkflowStep.Clean, "เว้นกรอบเล็กนอกบอลลูนที่ OCR อ่านไม่ได้ · ตรวจภาพก่อนลบ");
+        return false;
     }
 
     private static async Task<T> MeasureWorkflowAsync<T>(Func<Task<T>> work, Action<TimeSpan> record)
@@ -234,7 +246,8 @@ public sealed partial class MainWindow
                     }
                     break;
                 case WorkflowStep.Clean:
-                    var clean = payload.Clean.Where(c => c.Included).ToArray();
+                    var clean = payload.Clean.Where(c => c.Included &&
+                        IncludeAutomaticCleanCandidate(run, page.Id, page.Regions.FirstOrDefault(r => r.Id == c.Region.Id) ?? c.Region)).ToArray();
                     if (clean.Any(c => c.PatchHash.Length != 64)) { job.Error = "มาสก์เปลี่ยน · สร้างตัวอย่างใหม่ก่อนรับ"; return false; }
                     // Transparent patches overlap only at painted pixels. Preserve the bubble's
                     // background where a nearby caption or sound effect crosses its mask.

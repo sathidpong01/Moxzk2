@@ -8,6 +8,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Moxzk.Desktop;
+using Moxzk.Desktop.Controls;
 using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Imaging;
 using Moxzk.Desktop.Persistence;
@@ -73,7 +74,6 @@ internal static class FontControlsChecks
                 var p = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), root)!.Value;
                 root.MouseMove(p); root.MouseDown(p, MouseButton.Left); root.MouseUp(p, MouseButton.Left); Dispatcher.UIThread.RunJobs();
             }
-            window.FindControl<Expander>("TypographyExpander")!.IsExpanded = true; Dispatcher.UIThread.RunJobs();
             var fonts = window.FindControl<AutoCompleteBox>("FontFamilyInput")!;
             var editor = fonts.GetVisualDescendants().OfType<TextBox>().Single();
             editor.Focus(); editor.SelectAll();
@@ -150,9 +150,106 @@ internal static class FontControlsChecks
                 "The numeric maximum did not survive save/open.");
             doc.Undo();
             using var frame = window.CaptureRenderedFrame()!; frame.Save(Path.Combine(directory, "font-controls.png"), PngBitmapEncoderOptions.Default);
+            CheckFloatingToolbar(window, directory, key => PressKey(key));
             Console.WriteLine("PASS: outline-independent text placement/wrapping/fitting, exterior/page-clipped strokes, widths above 20 and numeric maximum, editable font search/history, native spinner/focused wheel, project/PNG/ZIP.");
         }
         finally { doc.MarkSaved(doc.CaptureSnapshot()); window.Close(); Dispatcher.UIThread.RunJobs(); }
+    }
+
+    private static void CheckFloatingToolbar(MainWindow window, string directory, Action<Key> press)
+    {
+        var doc = window.Document;
+        var canvas = window.FindControl<PageCanvas>("Canvas")!;
+        var toolbar = window.FindControl<Border>("FloatingToolbar")!;
+        var font = window.FindControl<AutoCompleteBox>("FloatingFontFamilyInput")!;
+        var size = window.FindControl<NumericUpDown>("FloatingFontSizeInput")!;
+        var inspectorFont = window.FindControl<AutoCompleteBox>("FontFamilyInput")!;
+        var inspectorSize = window.FindControl<NumericUpDown>("FontSizeInput")!;
+        var first = doc.SelectedText! with { OutlineWidth = 0 };
+        doc.UpdateText(first);
+        doc.AddText(2, 0);
+        var second = first with { Id = doc.SelectedText!.Id, X = 2, Y = 0, Width = 240, Height = 90, Text = "กรอบริมจอ" };
+        doc.UpdateText(second);
+
+        Rect ToolbarOnCanvas()
+        {
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Check(toolbar.IsVisible, "The floating toolbar should be available while the Inspector is open.");
+            var origin = toolbar.TranslatePoint(default, canvas)!.Value;
+            var bounds = new Rect(origin, toolbar.Bounds.Size);
+            Check(bounds.Left >= 0 && bounds.Top >= 0 && bounds.Right <= canvas.Bounds.Width + 1 &&
+                bounds.Bottom <= canvas.Bounds.Height + 1, "The floating toolbar escaped the Canvas.");
+            return bounds;
+        }
+        void Capture(string name)
+        {
+            using var preview = window.CaptureRenderedFrame()!;
+            preview.Save(Path.Combine(directory, name + ".png"), PngBitmapEncoderOptions.Default);
+        }
+
+        doc.SelectText(first.Id);
+        canvas.FitPage();
+        var firstTools = ToolbarOnCanvas();
+        var firstBounds = canvas.SelectedLetteringOnScreen()!.Value;
+        Check(firstTools.Bottom < firstBounds.Top, "The toolbar was not above a frame with room overhead.");
+        Capture("floating-toolbar-above");
+        var dragStart = canvas.TranslatePoint(firstBounds.Center, window)!.Value;
+        var dragEnd = dragStart + new Vector(15, 30);
+        window.MouseDown(dragStart, MouseButton.Left);
+        window.MouseMove(dragEnd, RawInputModifiers.LeftMouseButton);
+        var movingTools = ToolbarOnCanvas();
+        Check(Math.Abs(movingTools.Top - firstTools.Top - 30) <= 1,
+            "The floating toolbar did not follow pointer movement before mouse release.");
+        window.MouseUp(dragEnd, MouseButton.Left);
+        doc.Undo();
+
+        doc.SelectText(second.Id);
+        var secondTools = ToolbarOnCanvas();
+        var secondBounds = canvas.SelectedLetteringOnScreen()!.Value;
+        Check(secondTools.Top > secondBounds.Bottom, "The frame at the top must put its toolbar underneath.");
+        Capture("floating-toolbar-below");
+        canvas.ZoomAt(new Point(canvas.Bounds.Width * 0.45, 0), 1.7);
+        Check(canvas.SelectedLetteringOnScreen() is { Left: < 0, Right: > 0 },
+            "The test must put the selected frame partly beyond the left edge.");
+        _ = ToolbarOnCanvas();
+        Capture("floating-toolbar-partial-frame");
+
+        var fontEditor = font.GetVisualDescendants().OfType<TextBox>().Single();
+        Check(fontEditor.Focus(), "Cannot focus the floating font search.");
+        fontEditor.SelectAll();
+        window.KeyTextInput("Tahoma");
+        Dispatcher.UIThread.RunJobs();
+        press(Key.Down); press(Key.Enter);
+        Check(doc.SelectedText is { Id: var id, FontFamily: "Tahoma" } && id == second.Id && inspectorFont.Text == "Tahoma",
+            "Choosing a floating font did not edit the selected frame and synchronize the Inspector.");
+        var sizeEditor = size.GetVisualDescendants().OfType<TextBox>().Single();
+        Check(sizeEditor.Focus(), "Cannot focus the floating font size.");
+        press(Key.Up);
+        Check(doc.SelectedText!.FontSize == second.FontSize + 1 && inspectorSize.Value == (decimal)doc.SelectedText.FontSize,
+            "The floating size control did not use the selected frame and shared typography state.");
+        canvas.Focus();
+        Dispatcher.UIThread.RunJobs();
+        doc.Undo();
+        Check(doc.SelectedText!.FontSize == second.FontSize, "Floating font-size typing did not Undo.");
+        doc.Undo();
+        Check(doc.SelectedText!.FontFamily == second.FontFamily && doc.SelectedPage!.Texts.Single(text => text.Id == first.Id) == first,
+            "Floating font changes affected another frame or lost fallback history.");
+        Check(fontEditor.Focus(), "Cannot reopen the floating font search.");
+        fontEditor.SelectAll();
+        window.KeyTextInput("seg");
+        Dispatcher.UIThread.RunJobs();
+        Check(font.IsDropDownOpen, "The floating font lookup could not show results.");
+        doc.SelectText(first.Id);
+        Check(!font.IsDropDownOpen && font.Text == first.FontFamily,
+            "Changing frames retained the previous font query or dropdown.");
+        canvas.RegionMode = true;
+        Check(!toolbar.IsVisible, "The floating toolbar covered the source-region drawing surface.");
+        canvas.RegionMode = false;
+        _ = ToolbarOnCanvas();
+        doc.SelectText(null);
+        Check(!toolbar.IsVisible && !font.IsDropDownOpen, "The toolbar remained open after clearing selection.");
+        Console.WriteLine("PASS: floating font and size, shared Inspector and Undo, above/below positioning, selection changes, and clipping at a partially visible frame.");
     }
 
     private static void CheckSliders(MainWindow window, string directory, Action<Control> click)
@@ -161,20 +258,17 @@ internal static class FontControlsChecks
         foreach (var outline in new[] { true, false })
         {
             var name = outline ? "OutlineWidth" : "LineSpacing";
-            var button = window.FindControl<Button>(outline ? "OutlineButton" : "SpacingButton")!;
             var input = window.FindControl<NumericUpDown>(name + "Input")!;
             var slider = window.FindControl<Slider>(name + "Slider")!;
             double Read() => outline ? doc.SelectedText!.OutlineWidth : doc.SelectedText!.LineSpacing;
             void Synced() => Check(input.Value == (decimal)Read() && slider.Value == Read(), name + " slider/input/document drifted.");
-            void Close()
+            void Commit()
             {
-                var root = TopLevel.GetTopLevel(slider)!;
-                root.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.None, null);
-                root.KeyRelease(Key.Escape, RawInputModifiers.None, PhysicalKey.None, null); Dispatcher.UIThread.RunJobs();
-                Check(!button.Flyout!.IsOpen, "Escape did not close " + name);
+                window.FindControl<PageCanvas>("Canvas")!.Focus();
+                Dispatcher.UIThread.RunJobs();
             }
-            doc.EndEdit(); var original = doc.SelectedText!;
-            click(button); Check(button.Flyout!.IsOpen && input.ShowButtonSpinner, "Missing styled popup stepper: " + name);
+            UiPump.Reveal(input); window.UpdateLayout();
+            Check(input.IsEffectivelyVisible && input.ShowButtonSpinner, "Missing inline stepper: " + name);
             Synced();
             input.Value = outline ? 12.5m : 155.5m; Synced();
             var steps = input.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).ToArray();
@@ -185,6 +279,7 @@ internal static class FontControlsChecks
             popup.KeyPress(Key.Right, RawInputModifiers.None, PhysicalKey.None, null);
             popup.KeyRelease(Key.Right, RawInputModifiers.None, PhysicalKey.None, null); Dispatcher.UIThread.RunJobs();
             Check(Read() == value + slider.SmallChange, "Slider keyboard step did not apply: " + name); Synced();
+            doc.EndEdit(); var original = doc.SelectedText!;
             if (outline)
             {
                 input.Value = 256.25m; Synced(); var range = slider.Maximum;
@@ -192,15 +287,16 @@ internal static class FontControlsChecks
                 slider.Value = 64.25; Synced();
                 Check(slider.Maximum == range, "Outline range shifted while adjusting its slider.");
             }
+            else slider.Value = 143;
             var revision = doc.Revision; value = Read(); slider.Value = value + .004; Synced();
             Check(doc.Revision == revision, "Slider rounding created a spurious edit.");
             input.Value = null; Check(Read() == value && slider.Value == value, "Empty numeric draft erased accepted typography.");
             input.Value = (decimal)value; Synced();
             using (var frame = popup.CaptureRenderedFrame()!) frame.Save(Path.Combine(directory, name + "-slider.png"), PngBitmapEncoderOptions.Default);
-            Close(); var accepted = doc.SelectedText!;
-            doc.Undo(); Check(doc.SelectedText == original, "Popup edits were not one Undo step: " + name); Synced();
-            doc.Redo(); Check(doc.SelectedText == accepted, "Popup edits did not Redo: " + name); Synced();
-            click(button); var beforeDrag = doc.SelectedText!;
+            Commit(); var accepted = doc.SelectedText!;
+            doc.Undo(); Check(doc.SelectedText == original, "Inline edits were not one Undo step: " + name); Synced();
+            doc.Redo(); Check(doc.SelectedText == accepted, "Inline edits did not Redo: " + name); Synced();
+            UiPump.Reveal(slider); window.UpdateLayout(); var beforeDrag = doc.SelectedText!;
             var thumb = slider.GetVisualDescendants().OfType<Thumb>().Single();
             popup = TopLevel.GetTopLevel(slider)!;
             var start = thumb.TranslatePoint(new Point(thumb.Bounds.Width / 2, thumb.Bounds.Height / 2), popup)!.Value;
@@ -208,7 +304,7 @@ internal static class FontControlsChecks
             popup.MouseDown(start, MouseButton.Left); popup.MouseMove(end, RawInputModifiers.LeftMouseButton);
             popup.MouseUp(end, MouseButton.Left); Dispatcher.UIThread.RunJobs();
             Check(doc.SelectedText != beforeDrag, "Pointer slider drag did not edit " + name); Synced();
-            Close(); accepted = doc.SelectedText!;
+            Commit(); accepted = doc.SelectedText!;
             doc.Undo(); Check(doc.SelectedText == beforeDrag, "Slider drag did not Undo atomically: " + name); Synced();
             doc.Redo(); Check(doc.SelectedText == accepted, "Slider drag did not Redo: " + name); Synced();
         }

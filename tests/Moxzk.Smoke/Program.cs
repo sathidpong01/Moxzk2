@@ -44,9 +44,11 @@ if (args is ["--gpu-clean-chapter", var gpuCleanChapterArtifacts]) { GpuChecks.C
 if (args is ["--reading-live", var readingLiveArtifacts]) { ReadingRegressionChecks.Live(Path.GetFullPath(readingLiveArtifacts)); return; }
 if (args is ["--auto-ocr-install"]) { AutoOcrChecks.Install(); return; }
 if (args is ["--auto-ocr", var autoOcrArtifacts]) { AutoOcrChecks.Run(Path.GetFullPath(autoOcrArtifacts)); return; }
+if (args is ["--japanese-ocr", var japaneseOcrArtifacts]) { AutoOcrChecks.JapaneseFixture(Path.GetFullPath(japaneseOcrArtifacts)); return; }
 if (args is ["--automatic-finish", var autoFinishArtifacts]) { AutomaticFinishChecks.Run(Path.GetFullPath(autoFinishArtifacts)); return; }
 if (args is ["--flat-clean", var flatCleanArtifacts]) { CleanChecks.FlatFillHardTest(Path.GetFullPath(flatCleanArtifacts)); return; }
 if (args is ["--toast", var toastArtifacts]) { ToastChecks.Run(Path.GetFullPath(toastArtifacts)); return; }
+if (args is ["--paint", var paintArtifacts]) { PaintChecks.Run(Path.GetFullPath(paintArtifacts), captureManga: true); return; }
 if (args is ["--canvas-pan", var canvasPanArtifacts]) { CanvasPanChecks.HardTestSample(Path.GetFullPath(canvasPanArtifacts)); return; }
 if (args is ["--clean-adaptive-chapter", var adaptiveCleanArtifacts, var cleanBackend] && cleanBackend is "cpu" or "gpu")
 { CleanPerformanceChecks.AdaptiveChapter(Path.GetFullPath(adaptiveCleanArtifacts), cleanBackend == "gpu"); return; }
@@ -280,6 +282,7 @@ AutomaticFinishChecks.Run(args.Length == 1 ? Path.Combine(Path.GetDirectoryName(
 AutoOcrChecks.Contracts(args.Length == 1 ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[0]))!, "auto-ocr-contracts") : Path.Combine(Path.GetTempPath(), "moxzk-auto-ocr-contracts-" + Guid.NewGuid().ToString("N")));
 DetectionChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 CleanChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
+PaintChecks.Run(args.Length == 1 ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[0]))!, "paint") : Path.Combine(Path.GetTempPath(), "moxzk-paint-" + Guid.NewGuid().ToString("N")));
 CleanMaskChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 GpuChecks.Run(args.Length == 1 ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[0]))!, "gpu") : Path.Combine(Path.GetTempPath(), "moxzk-gpu-render-" + Guid.NewGuid().ToString("N")));
 CleanBatchChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
@@ -310,6 +313,14 @@ catch (ArgumentException) { }
 var window = new MainWindow();
 window.Show();
 Settle();
+var app = (App)Application.Current!;
+Check(app.ActualThemeVariant == Avalonia.Styling.ThemeVariant.Dark &&
+    ReferenceEquals(window.FindControl<Button>("ImportButton")!.Theme, window.FindResource("BorderlessButton")),
+    "The workspace did not load the Semi Dark button theme.");
+var shellColor = ((ISolidColorBrush)window.FindControl<Border>("WindowTitleBar")!.Background!).Color;
+Check(app.Styles.TryGetResource("SemiColorBackground1", Avalonia.Styling.ThemeVariant.Dark, out var darkShell) &&
+    darkShell is ISolidColorBrush semiShell && shellColor == semiShell.Color,
+    $"The workspace did not load the expected shell palette (rendered {shellColor}, Semi Dark {darkShell}).");
 foreach (var name in new[] { "PipelineToolbar", "PagesPanel", "CanvasWorkspace", "InspectorPanel" })
     Check(window.FindControl<Control>(name) is not null, $"Missing workspace region: {name}");
 Check(!window.FindControl<Control>("TypographyControls")!.IsEffectivelyEnabled, "Empty selection must disable typography.");
@@ -354,7 +365,7 @@ var textMenu = input.ContextFlyout as MenuFlyout ?? throw new InvalidOperationEx
 textMenu.ShowAt(input);
 Settle();
 Check(textMenu.Items.OfType<MenuItem>().Select(item => item.Header as string).SequenceEqual(new[] { "ตัด", "คัดลอก", "วาง" }),
-    "The text context menu did not use the Thai Fluent labels.");
+    "The text context menu did not use the Thai labels.");
 textMenu.Hide();
 input.Focus();
 Settle();
@@ -420,7 +431,6 @@ Check(document.SelectedText.Bold, "Inspector bold failed.");
 Shortcut(Key.Z);
 Check(!document.SelectedText!.Bold, "Typography did not use document history.");
 Shortcut(Key.Y);
-window.FindControl<Expander>("TypographyExpander")!.IsExpanded = true; Settle();
 var sizeInput = window.FindControl<NumericUpDown>("FontSizeInput")!;
 sizeInput.Value = 36;
 var spacing = window.FindControl<NumericUpDown>("LineSpacingInput")!;
@@ -533,31 +543,26 @@ Check(canvas.PanMode && window.FindControl<Button>("HandTool")!.Classes.Contains
 window.KeyPressQwerty(PhysicalKey.V, RawInputModifiers.None);
 window.KeyReleaseQwerty(PhysicalKey.V, RawInputModifiers.None);
 
-var spacingButton = window.FindControl<Button>("SpacingButton")!;
-Click(spacingButton);
-Check(spacingButton.Flyout!.IsOpen, "Line spacing popover did not open.");
+UiPump.Reveal(spacing); Settle();
 var spacingRoot = TopLevel.GetTopLevel(spacing)!;
 spacing.Value = 145;
-Check(document.SelectedText!.LineSpacing == 145, "Popover did not apply line spacing live.");
+Check(document.SelectedText!.LineSpacing == 145, "Inspector did not apply line spacing live.");
 Check(spacing.GetVisualDescendants().OfType<TextBox>().Single().Focus(), "Cannot focus the spacing editor.");
 spacingRoot.KeyPress(Key.Z, RawInputModifiers.Control, PhysicalKey.None, null);
 spacingRoot.KeyRelease(Key.Z, RawInputModifiers.Control, PhysicalKey.None, null);
 Settle();
-Check(document.SelectedText.LineSpacing == 135, "Undo inside the formatting popover did not reach document history.");
+Check(document.SelectedText.LineSpacing == 135, "Undo inside the Inspector did not reach document history.");
 spacing.Value = 145;
 Settle();
-SaveFrame(spacingRoot, "ui-spacing-popover");
-spacingButton.Flyout.Hide();
-Check(document.SelectedText.LineSpacing == 145, "Closing the popover discarded its live edit.");
+SaveFrame(spacingRoot, "ui-spacing-inspector");
+canvas.Focus(); Settle();
+Check(document.SelectedText.LineSpacing == 145, "Moving focus discarded its live edit.");
 Shortcut(Key.Z);
-Check(document.SelectedText.LineSpacing == 135, "Popover edit did not undo as one operation.");
+Check(document.SelectedText.LineSpacing == 135, "Inspector edit did not undo as one operation.");
 
-var colorButton = window.FindControl<Button>("ColorButton")!;
-Click(colorButton);
 Click(window.FindControl<Button>("WhiteColorButton")!);
 Check(document.SelectedText.Color == 0xFFFFFFFF && window.FindControl<Button>("WhiteColorButton")!.Classes.Contains("active"),
     "Color swatch selection did not update the document and active state.");
-colorButton.Flyout!.Hide();
 Shortcut(Key.Z);
 Check(document.SelectedText.Color == 0xFF000000, "Color choice did not share document history.");
 

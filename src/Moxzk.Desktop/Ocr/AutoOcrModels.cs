@@ -17,12 +17,14 @@ internal static class AutoOcrModels
     private static readonly HttpClient Http = new(new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(20) }) { Timeout = TimeSpan.FromMinutes(5) };
     private static readonly SemaphoreSlim DownloadGate = new(1, 1);
     internal static readonly OcrAsset[] Assets = LoadCatalog();
+    private static readonly OcrAsset[] JapaneseAssets = Assets.Where(a => a.File.StartsWith("manga-ocr-mobile-", StringComparison.Ordinal)).ToArray();
     static AutoOcrModels() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("Moxzk-Avalonia/2.5");
     public static string DirectoryPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Moxzk", "Avalonia", "models", "auto-ocr-v1");
     public static long DownloadBytes => Assets.Sum(a => a.Size);
     public static int InstalledFiles => Assets.Count(a => HasSize(Path.Combine(DirectoryPath, a.File), a.Size));
     public static bool Installed => InstalledFiles == Assets.Length;
     public static bool ClassifierInstalled => Assets.Take(2).All(a => HasSize(Path.Combine(DirectoryPath, a.File), a.Size));
+    internal static bool JapaneseInstalled => JapaneseAssets.All(a => HasSize(Path.Combine(DirectoryPath, a.File), a.Size));
     private static OcrAsset[] LoadCatalog()
     {
         using var stream = typeof(AutoOcrModels).Assembly.GetManifestResourceStream("Moxzk.Desktop.Ocr.ModelCatalog.json") ?? throw new InvalidDataException("Missing OCR model catalog.");
@@ -36,6 +38,7 @@ internal static class AutoOcrModels
         "Devanagari" => "devanagari", "Tamil" => "ta", "Telugu" => "te", _ => null
     };
     internal static OcrAsset[] ForBucket(string? bucket) => bucket is null ? Assets[..2] : bucket == "latin" ? [] :
+        bucket == "ja" ? JapaneseAssets :
         [Assets.Single(a => a.File == bucket + "_PP-OCRv5_rec_mobile.onnx"), Assets.Single(a => a.File == (bucket == "ch" ? "ppocrv5_dict.txt" : $"ppocrv5_{bucket}_dict.txt"))];
     public static Task EnsureAllAsync(IProgress<string>? progress, CancellationToken token) => EnsureAsync(Assets, progress, token);
     internal static Task EnsureClassifierAsync(CancellationToken token) => EnsureAsync(Assets[..2], null, token);
@@ -53,9 +56,11 @@ internal static class AutoOcrModels
                 await AtomicFile.WriteAsync(licensePath, (output, ct) => output.WriteAsync(license, ct).AsTask(), token).ConfigureAwait(false);
             }
             var noticePath = Path.Combine(DirectoryPath, "NOTICE.txt");
-            if (!File.Exists(noticePath))
+            const string japaneseAttribution = "Manga OCR Mobile: ogkalu, Apache-2.0.";
+            var installingJapanese = ReferenceEquals(files, JapaneseAssets) || ReferenceEquals(files, Assets);
+            if (!File.Exists(noticePath) || installingJapanese && !File.ReadAllText(noticePath).Contains(japaneseAttribution, StringComparison.Ordinal))
             {
-                var notice = Encoding.UTF8.GetBytes("Optional Moxzk automatic OCR models.\nPP-OCRv5: PaddlePaddle/PaddleOCR and RapidAI/RapidOCR, Apache-2.0.\nOSD LSTM: Tesseract OSD, converted to ONNX by ogkalu; Apache-2.0 Tesseract/tessdata.\nClassifier preprocessing follows the project's Python reference and Tesseract's black/white normalization. Arabic logical-order conversion follows PaddleOCR's decoder.\nModels are unmodified. Pinned sources and hashes: Moxzk Ocr/ModelCatalog.json.\nhttps://github.com/PaddlePaddle/PaddleOCR\nhttps://github.com/RapidAI/RapidOCR\nhttps://github.com/tesseract-ocr/tessdata\nhttps://huggingface.co/ogkalu/image-script-identification\n");
+                var notice = Encoding.UTF8.GetBytes($"Optional Moxzk automatic OCR models.\nPP-OCRv5: PaddlePaddle/PaddleOCR and RapidAI/RapidOCR, Apache-2.0.\nOSD LSTM: Tesseract OSD, converted to ONNX by ogkalu; Apache-2.0 Tesseract/tessdata.\n{japaneseAttribution}\nClassifier preprocessing follows the project's Python reference and Tesseract's black/white normalization. Arabic logical-order conversion follows PaddleOCR's decoder.\nModels are unmodified. Pinned sources and hashes: Moxzk Ocr/ModelCatalog.json.\nhttps://github.com/PaddlePaddle/PaddleOCR\nhttps://github.com/RapidAI/RapidOCR\nhttps://github.com/tesseract-ocr/tessdata\nhttps://huggingface.co/ogkalu/image-script-identification\nhttps://huggingface.co/ogkalu/manga-ocr-mobile\n");
                 await AtomicFile.WriteAsync(noticePath, (output, ct) => output.WriteAsync(notice, ct).AsTask(), token).ConfigureAwait(false);
             }
             for (var i = 0; i < files.Length; i++)

@@ -246,6 +246,7 @@ internal static class PageManagementChecks
         var pagesToggle = window.FindControl<ToggleButton>("PagesDockToggle")!;
         var inspectorToggle = window.FindControl<ToggleButton>("InspectorDockToggle")!;
         var shortcuts = window.FindControl<StackPanel>("InspectorShortcuts")!;
+        var propertiesTab = window.FindControl<Button>("PropertiesTab")!;
         Point Center(Control control) => control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)!.Value;
         void Settle() => Dispatcher.UIThread.RunJobs();
         void Click(Control control)
@@ -267,17 +268,34 @@ internal static class PageManagementChecks
         window.Width = 1100;
         Settle();
         var compactWidth = canvas.Bounds.Width;
+        var dockToggleCenter = Center(inspectorToggle);
+        var propertiesCenter = Center(propertiesTab);
+        Check(Math.Abs(dockToggleCenter.X - propertiesCenter.X) <= 1 &&
+            dockToggleCenter.Y + inspectorToggle.Bounds.Height / 2 <= propertiesCenter.Y - propertiesTab.Bounds.Height / 2,
+            "The inspector toggle must align above the first tab.");
+        if (artifacts is not null)
+        {
+            using var frame = window.CaptureRenderedFrame()!;
+            frame.Save(Path.Combine(artifacts, "workspace-inspector-docked.png"), PngBitmapEncoderOptions.Default);
+        }
         Click(inspectorToggle);
         Check(!inspector.IsVisible && shortcuts.IsVisible && canvas.Bounds.Width > compactWidth,
             "Hiding the inspector must give the space back to the canvas and offer shortcuts.");
         var primary = window.FindControl<Button>("GuidedPrimary")!;
         var primaryRight = primary.TranslatePoint(new Point(primary.Bounds.Width, 0), window)!.Value.X;
         Check(primaryRight <= shortcuts.TranslatePoint(default, window)!.Value.X, "Inspector shortcuts overlap workflow actions.");
+        var shortcutsRight = shortcuts.TranslatePoint(new Point(shortcuts.Bounds.Width, 0), window)!.Value.X;
+        var toggleLeft = dockToggleCenter.X - inspectorToggle.Bounds.Width / 2;
+        Check(inspectorToggle.IsVisible && inspectorToggle.IsEnabled && Center(inspectorToggle) == dockToggleCenter && shortcutsRight <= toggleLeft,
+            "The collapsed inspector toggle must stay in place beside its shortcuts.");
         if (artifacts is not null)
         {
             using var frame = window.CaptureRenderedFrame()!;
             frame.Save(Path.Combine(artifacts, "workspace-inspector-shortcuts.png"), PngBitmapEncoderOptions.Default);
         }
+        Click(inspectorToggle);
+        Check(inspector.IsVisible && inspectorToggle.IsChecked == true, "The relocated toggle could not reopen the inspector.");
+        Click(inspectorToggle);
         foreach (var (shortcut, pane, focus) in new[]
         {
             ("PropertiesShortcut", "PropertiesPane", "PropertiesTab"),

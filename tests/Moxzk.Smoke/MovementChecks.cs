@@ -59,7 +59,7 @@ internal static class MovementChecks
             void Start()
             {
                 // Separate scripted drags from native double-click-to-edit recognition.
-                var reset = At(400, 400); window.MouseDown(reset, MouseButton.Right); window.MouseUp(reset, MouseButton.Right);
+                var reset = At(850, 820); window.MouseDown(reset, MouseButton.Right); window.MouseUp(reset, MouseButton.Right);
                 var p = At(200, 150); window.MouseMove(p); window.MouseDown(p, MouseButton.Left); Dispatcher.UIThread.RunJobs();
                 Check(canvas.IsEditingSelection && doc.HasMultipleTexts, "Group drag did not start with the original selection.");
             }

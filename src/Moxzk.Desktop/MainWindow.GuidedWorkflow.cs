@@ -14,6 +14,7 @@ public sealed partial class MainWindow
     private WorkflowJob? _guidedQueuedReview;
     private Task _guidedReviewWork = Task.CompletedTask;
     private bool _guidedCommandRunning;
+    private bool _guidedPreparingWork;
     private Guid _guidedDocumentId;
 
     private WorkflowRecipe GuidedRecipe => Document.Workflow ?? _guidedRecipe ?? _applicationPreferences.Workflow;
@@ -44,11 +45,6 @@ public sealed partial class MainWindow
             if (e.Property == IsEnabledProperty) RefreshGuidedReport();
         };
         _guidedReady = true;
-        TypographyExpander.PropertyChanged += (_, e) =>
-        {
-            if (e.Property == Expander.IsExpandedProperty)
-                FloatingToolbar.IsVisible = TypographyExpander.IsExpanded && Document.SelectedText is not null && Document.SelectedRegionId is null;
-        };
         Document.Changed += RefreshGuidedWorkflow;
         Canvas.EditGestureEnded += RefreshGuidedWorkflow;
     }
@@ -121,10 +117,12 @@ public sealed partial class MainWindow
                 ? GuidedPrerequisite(followup ? GuidedFollowupRecipe(run!) : GuidedRecipe) : "";
             var canPause = runningAutomation && !_automationCancellation!.IsCancellationRequested;
             var canCancelManual = busy && !runningAutomation && CancelProcessingButton.IsEnabled;
-            GuidedPrimary.IsVisible = runningAutomation || canCancelManual || !busy && !Document.Pages.IsEmpty &&
+            GuidedPrimary.IsVisible = _guidedPreparingWork || runningAutomation || canCancelManual || !busy && !Document.Pages.IsEmpty &&
                 (active || completed || blockingReview is not null || (pageCount > 0 && GuidedRecipe.Policy(first) != StepPolicy.Skip));
-            GuidedPrimary.IsEnabled = runningAutomation ? canPause : canCancelManual || GuidedPrimary.IsVisible && !blocked && (active || BatchAvailable);
+            GuidedPrimary.IsEnabled = !_guidedPreparingWork &&
+                (runningAutomation ? canPause : canCancelManual || GuidedPrimary.IsVisible && !blocked && (active || BatchAvailable));
             GuidedPrimary.Content = runningAutomation ? (canPause ? "พักงาน" : "กำลังพักงาน…")
+                : _guidedPreparingWork ? "กำลังเตรียม…"
                 : canCancelManual ? "หยุดงาน"
                 : active && review?.Step == WorkflowStep.Detect && run!.Recipe.Translate != StepPolicy.Skip ? "ยืนยันกรอบและแปลต่อ"
                 : active && review is not null && !run!.Jobs.Any(j => j.State == WorkflowJobState.Waiting) ? "ยืนยันผล"
@@ -136,7 +134,7 @@ public sealed partial class MainWindow
                 : followup ? "อ่านและแปลต่อ"
                 : completed ? "ส่งออกภาพ"
                 : $"{startLabel} {pageCount} หน้า";
-            GuidedReviewPanel.IsVisible = focusNote is not null || active && review is not null && !busy;
+            SetWorkspaceSurfaceVisible(GuidedReviewPanel, focusNote is not null || active && review is not null && !busy, offsetX: 6);
             GuidedReviewTitle.Text = focusNote is not null ? "ตรวจจุดที่เลือก" : review is null ? "" : "ตรวจผล · " + WorkflowWindow.Step(review.Step);
             GuidedReviewHint.Text = review?.Step == WorkflowStep.Detect
                 ? $"ลากกรอบบนภาพเพื่อย้ายหรือปรับขนาด · ตรวจได้ทั้ง {run!.Pages.Length} หน้า ก่อนกดไปต่อ"
@@ -149,7 +147,7 @@ public sealed partial class MainWindow
             GuidedReviewPage.IsEnabled = (focusNote is not null || selected is not null) && !blocked;
             RefreshGuidedNotes(postReview, focusNote, blocked);
             var showDraft = active && review?.Step != WorkflowStep.Detect && selected is not null && !busy;
-            GuidedDraftScroll.IsVisible = showDraft;
+            SetWorkspaceSurfaceVisible(GuidedDraftScroll, showDraft, offsetX: 6);
             if (showDraft)
             {
                 PropertiesPane.IsVisible = LayersPane.IsVisible = SearchPane.IsVisible = StoryPane.IsVisible = false;
@@ -165,8 +163,11 @@ public sealed partial class MainWindow
             else if (_guidedAttached && !LayersPane.IsVisible && !SearchPane.IsVisible && !StoryPane.IsVisible) PropertiesPane.IsVisible = true;
             if (!showDraft) _guidedQueuedReview = null;
             if (active && review?.Step == WorkflowStep.Detect && !busy && !Canvas.RegionMode && !Canvas.IsPanActive) Canvas.RegionMode = true;
-            GuidedProgress.IsVisible = GuidedProgressCount.IsVisible = runningAutomation;
-            GuidedStatus.Classes.Set("processing", runningAutomation);
+            GuidedProgressCount.IsVisible = runningAutomation;
+            SetWorkspaceSurfaceVisible(GuidedProgress, runningAutomation);
+            var showActivity = _guidedPreparingWork || runningAutomation || canCancelManual;
+            UpdateGuidedActivity(showActivity);
+            GuidedStatus.Classes.Set("processing", showActivity);
             if (run is not null)
             {
                 var waiting = run.Jobs.Count(j => j.WorkspaceReview || j.State == WorkflowJobState.Review);
@@ -204,6 +205,7 @@ public sealed partial class MainWindow
                 else if (run is null)
                     GuidedStatus.Text = "";
             }
+            if (_guidedPreparingWork) GuidedStatus.Text = "กำลังเตรียมงานอัตโนมัติ";
             var timing = !busy && run is not null ? WorkflowTimingDetails(run) : "";
             ToolTip.SetTip(GuidedStatus, timing.Length > 0 ? $"{GuidedStatus.Text}\n{timing}" : GuidedStatus.Text);
             RefreshGuidedPageLabels(run, postReview, ready);
@@ -280,12 +282,17 @@ public sealed partial class MainWindow
         }
         finally { _guidedApplying = false; }
         var first = run.Jobs.FirstOrDefault(j => j.WorkspaceReview || j.State == WorkflowJobState.Review);
+        if (first is not null) SetInspectorDocked(true);
         if (first is not null && !run.Jobs.Any(j => j.PageId == Document.SelectedPageId && (j.WorkspaceReview || j.State == WorkflowJobState.Review)))
             Document.SelectPage(first.PageId);
         if (first?.Step == WorkflowStep.Detect)
         {
             Canvas.RegionMode = true;
-            if (Document.SelectedPage?.Regions.FirstOrDefault() is { } region) Document.SelectRegion(region.Id);
+            if (Document.SelectedPage?.Regions.FirstOrDefault() is { } region)
+            {
+                Document.SelectRegion(region.Id);
+                ShowCanvasReviewCue(new(region.X, region.Y, region.Width, region.Height));
+            }
         }
         else if (run.Complete && run.Recipe.Translate != StepPolicy.Skip)
         {

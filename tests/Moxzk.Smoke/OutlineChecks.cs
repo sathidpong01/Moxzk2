@@ -1,6 +1,5 @@
 using System.IO.Compression;
 using Avalonia;
-using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
@@ -43,24 +42,20 @@ internal static class OutlineChecks
                 root.MouseMove(p); root.MouseDown(p, MouseButton.Left); root.MouseUp(p, MouseButton.Left);
                 Dispatcher.UIThread.RunJobs();
             }
-            var button = window.FindControl<Button>("OutlineButton")!;
-            Check(button.IsEffectivelyEnabled && new ButtonAutomationPeer(button).GetName().Contains("เส้นขอบตัวอักษร"), "Outline is disabled/inaccessible.");
-            Click(button);
-            var width = window.FindControl<NumericUpDown>("OutlineWidthInput")!;
+            var width = window.FindControl<NumericUpDown>("OutlineWidthInput")!; UiPump.Reveal(width); window.UpdateLayout();
             var popup = TopLevel.GetTopLevel(width)!;
-            Check(button.Flyout!.IsOpen && width.Value == 0 && width.Bounds.Width > 0, "Outline popover did not open at zero.");
+            Check(width.IsEffectivelyEnabled && width.Value == 0 && width.Bounds.Width > 0, "Inline outline is unavailable at zero.");
             Check(width.GetVisualDescendants().OfType<TextBox>().Single().Focus(), "Cannot focus outline width editor.");
             popup.KeyPress(Key.Up, RawInputModifiers.None, PhysicalKey.None, null);
             popup.KeyRelease(Key.Up, RawInputModifiers.None, PhysicalKey.None, null); Dispatcher.UIThread.RunJobs();
-            Check(doc.SelectedText!.OutlineWidth == .5 && button.Classes.Contains("active"), $"Keyboard width edit did not preview: {doc.SelectedText?.OutlineWidth}, input={width.Value}.");
+            Check(doc.SelectedText!.OutlineWidth == .5, $"Keyboard width edit did not preview: {doc.SelectedText?.OutlineWidth}, input={width.Value}.");
             width.Value = 3; Dispatcher.UIThread.RunJobs();
-            using (var frame = popup.CaptureRenderedFrame()!) frame.Save(Path.Combine(artifacts, "outline-popover.png"), PngBitmapEncoderOptions.Default);
-            popup.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.None, null);
-            popup.KeyRelease(Key.Escape, RawInputModifiers.None, PhysicalKey.None, null); Dispatcher.UIThread.RunJobs();
-            Check(!button.Flyout.IsOpen && doc.SelectedText!.OutlineWidth == 3, "Escape reverted live outline edits.");
-            doc.Undo(); Check(doc.SelectedText == text && !button.Classes.Contains("active"), "Width edit was not one Undo step.");
+            using (var frame = popup.CaptureRenderedFrame()!) frame.Save(Path.Combine(artifacts, "outline-inspector.png"), PngBitmapEncoderOptions.Default);
+            window.FindControl<Moxzk.Desktop.Controls.PageCanvas>("Canvas")!.Focus(); Dispatcher.UIThread.RunJobs();
+            Check(doc.SelectedText!.OutlineWidth == 3, "Moving focus reverted live outline edits.");
+            doc.Undo(); Check(doc.SelectedText == text, "Width edit was not one Undo step.");
             doc.Redo(); Check(doc.SelectedText!.OutlineWidth == 3, "Width edit did not Redo.");
-            Click(button); Click(window.FindControl<Button>("WhiteOutlineButton")!); button.Flyout.Hide();
+            Click(window.FindControl<Button>("WhiteOutlineButton")!);
             Check(doc.SelectedText.OutlineColor == 0xFFFFFFFF, "Outline color pointer command failed.");
             doc.Undo(); Check(doc.SelectedText.OutlineColor == 0xFF000000 && doc.SelectedText.OutlineWidth == 3, "Outline color Undo changed width.");
             doc.Redo(); doc.Undo();
@@ -102,11 +97,11 @@ internal static class OutlineChecks
                 using var geometry = DrawSample(sample, true);
                 Check(NearbyInk(native, geometry) && NearbyInk(geometry, native), "Outline geometry moved shaped glyphs: " + phrase);
             }
-            Click(button); width.Value = 0; button.Flyout.Hide();
-            Check(doc.SelectedText!.OutlineWidth == 0 && !button.Classes.Contains("active"), "Zero did not disable outline.");
+            width.Value = 0; doc.EndEdit();
+            Check(doc.SelectedText!.OutlineWidth == 0, "Zero did not disable outline.");
             doc.Undo(); Check(doc.SelectedText == styled, "Disabling outline lost the previous style.");
             using (var frame = window.CaptureRenderedFrame()!) frame.Save(Path.Combine(artifacts, "outline-workspace.png"), PngBitmapEncoderOptions.Default);
-            doc.SelectText(null); Check(!button.IsEffectivelyEnabled && !button.Flyout.IsOpen, "Empty selection retained outline editor.");
+            doc.SelectText(null); Check(width.IsVisible && !width.IsEffectivelyEnabled, "Empty selection hid the outline fields or left them active.");
             Console.WriteLine("PASS: outlined Thai/Latin glyph placement, compact pointer/keyboard live editing, history, validation, fitting, v8 save/open and identical page/PNG/ZIP.");
         }
         finally { doc.MarkSaved(doc.CaptureSnapshot()); window.Close(); Dispatcher.UIThread.RunJobs(); }

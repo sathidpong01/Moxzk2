@@ -178,7 +178,7 @@ public sealed partial class MainWindow
     public async Task StartAutomationAsync(IReadOnlySet<Guid> pageIds, WorkflowRecipe recipe, bool replace = false, bool compare = false,
         bool inWorkspace = false, bool singleStep = false)
     {
-        if (IsProcessing || !BatchAvailable) return;
+        if (IsProcessing || _guidedPreparingWork || !BatchAvailable) return;
         CommitPendingEdits(); recipe.Validate(requireWork: true);
         var pages = Document.Pages.Where(p => pageIds.Contains(p.Id)).ToArray();
         if (pages.Length == 0) throw new InvalidDataException("เลือกอย่างน้อยหนึ่งหน้า");
@@ -186,33 +186,51 @@ public sealed partial class MainWindow
         var credentialProfile = _translationStore.EffectiveProfileId(settings.ActiveGoogleProfileId);
         var prerequisite = AutomationPrerequisite(recipe, credentialProfile);
         if (prerequisite.Length != 0) throw new TranslationException(prerequisite);
-        await FlushAutomationDraftAsync();
-        if (_automationDraftDirty) throw new InvalidDataException("เก็บร่างเดิมไม่สำเร็จ · ตรวจ/รับงานเดิมก่อนเริ่มงานใหม่");
-        await _automationCheckpoint;
-        var previous = _automationRun;
-        ResetAutomation();
-        _pageWorkflow = null; _removedAutomationPages.Clear(); _automationLatest = true;
-        _automationRun = WorkflowRun.Create(Document.DocumentId, pages.Select(p => p.Id).ToArray(), settings, recipe,
-            replace, compare, inWorkspace, credentialProfile, singleStep);
-        if (previous is { DocumentId: var previousId } && previousId == Document.DocumentId)
-        {
-            _automationRun.CompletedPages.UnionWith(Document.Pages.Where(p => previous.CompletedPages.Contains(p.Id)).Select(p => p.Id));
-            _automationRun.Notes.AddRange(previous.Notes.Where(n => !n.Reviewed && _automationRun.CompletedPages.Contains(n.PageId) && !_automationRun.Pages.Contains(n.PageId)));
-        }
-        foreach (var page in pages) _automationRun.Artwork[page.Id] = ArtworkHash(page);
-        _automationCache = CreateAutomationCache();
-        EnsureAutomationWindow();
+        var documentId = Document.DocumentId;
         if (inWorkspace)
         {
-            AttachGuidedReview(true); _automationWindow!.Hide();
-            if (singleStep && recipe.Detect == StepPolicy.Automatic) Canvas.RegionMode = true;
+            _guidedPreparingWork = true;
+            RefreshGuidedWorkflow();
         }
-        else
+        try
         {
-            RefreshAutomation();
-            ShowAutomationWindow();
+            await FlushAutomationDraftAsync();
+            if (_automationDraftDirty) throw new InvalidDataException("เก็บร่างเดิมไม่สำเร็จ · ตรวจ/รับงานเดิมก่อนเริ่มงานใหม่");
+            await _automationCheckpoint;
+            if (_closed || Document.DocumentId != documentId) return;
+            var previous = _automationRun;
+            ResetAutomation();
+            _pageWorkflow = null; _removedAutomationPages.Clear(); _automationLatest = true;
+            _automationRun = WorkflowRun.Create(documentId, pages.Select(p => p.Id).ToArray(), settings, recipe,
+                replace, compare, inWorkspace, credentialProfile, singleStep);
+            if (previous?.DocumentId == documentId)
+            {
+                _automationRun.CompletedPages.UnionWith(Document.Pages.Where(p => previous.CompletedPages.Contains(p.Id)).Select(p => p.Id));
+                _automationRun.Notes.AddRange(previous.Notes.Where(n => !n.Reviewed && _automationRun.CompletedPages.Contains(n.PageId) && !_automationRun.Pages.Contains(n.PageId)));
+            }
+            foreach (var page in pages) _automationRun.Artwork[page.Id] = ArtworkHash(page);
+            _automationCache = CreateAutomationCache();
+            EnsureAutomationWindow();
+            if (inWorkspace)
+            {
+                AttachGuidedReview(true); _automationWindow!.Hide();
+                if (singleStep && recipe.Detect == StepPolicy.Automatic) Canvas.RegionMode = true;
+            }
+            else
+            {
+                RefreshAutomation();
+                ShowAutomationWindow();
+            }
+            await ContinueAutomationAsync();
         }
-        await ContinueAutomationAsync();
+        finally
+        {
+            if (inWorkspace && _guidedPreparingWork)
+            {
+                _guidedPreparingWork = false;
+                if (!_closed) RefreshGuidedWorkflow();
+            }
+        }
     }
     private WorkflowCache CreateAutomationCache() => new(Path.Combine(_translationStore.DirectoryPath, "workflows"),
         _projectPath ?? Path.Combine(_translationStore.DirectoryPath, "unsaved-" + Document.DocumentId + ".moxzk"));
@@ -303,6 +321,7 @@ public sealed partial class MainWindow
         RefreshAutomationStaleResults();
         if (run.Next() is not null) _announcedWorkflowCompletion = null;
         using var cancellation = new CancellationTokenSource(); _automationCancellation = cancellation;
+        if (run.InWorkspace) _guidedPreparingWork = false;
         var obsolete = false;
         void Invalidate()
         {

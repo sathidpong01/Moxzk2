@@ -1,31 +1,19 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:semi="https://irihi.tech/semi"
              x:Class="Moxzk.Desktop.App" RequestedThemeVariant="Dark">
   <Application.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
         <ResourceInclude Source="/Resources/EditorIcons.axaml" />
       </ResourceDictionary.MergedDictionaries>
-      <x:String x:Key="StringTextFlyoutCutText">ตัด</x:String>
-      <x:String x:Key="StringTextFlyoutCopyText">คัดลอก</x:String>
-      <x:String x:Key="StringTextFlyoutPasteText">วาง</x:String>
-      <SolidColorBrush x:Key="WorkspaceBrush">#111214</SolidColorBrush>
-      <SolidColorBrush x:Key="WorkbenchShellBrush">#1B1D21</SolidColorBrush>
-      <SolidColorBrush x:Key="WorkbenchBandBrush">#191B20</SolidColorBrush>
-      <SolidColorBrush x:Key="WorkbenchSeamBrush">#2C3037</SolidColorBrush>
-      <SolidColorBrush x:Key="PanelBrush">#1C1E22</SolidColorBrush>
-      <SolidColorBrush x:Key="InputBrush">#24272D</SolidColorBrush>
-      <SolidColorBrush x:Key="DividerBrush">#32363E</SolidColorBrush>
-      <SolidColorBrush x:Key="TextPrimaryBrush">#E7EAF0</SolidColorBrush>
-      <SolidColorBrush x:Key="TextSecondaryBrush">#9DA5B4</SolidColorBrush>
-      <SolidColorBrush x:Key="AccentBrush">#83ACFF</SolidColorBrush>
-      <SolidColorBrush x:Key="AccentSoftBrush">#283B59</SolidColorBrush>
-      <SolidColorBrush x:Key="HoverBrush">#30353E</SolidColorBrush>
-      <SolidColorBrush x:Key="WarningBrush">#E8BD77</SolidColorBrush>
+      <x:String x:Key="STRING_MENU_CUT">ตัด</x:String>
+      <x:String x:Key="STRING_MENU_COPY">คัดลอก</x:String>
+      <x:String x:Key="STRING_MENU_PASTE">วาง</x:String>
     </ResourceDictionary>
   </Application.Resources>
   <Application.Styles>
-    <FluentTheme />
+    <semi:SemiTheme Locale="en-US" />
     <StyleInclude Source="/Resources/EditorTheme.axaml" />
   </Application.Styles>
 </Application>

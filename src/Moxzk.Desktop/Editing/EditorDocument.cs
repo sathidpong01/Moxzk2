@@ -28,8 +28,14 @@ public sealed record PageDocument(Guid Id, string Name, ReadOnlyMemory<byte> Art
 {
     public ImmutableArray<SourceRegion> Regions { get; init; } = [];
     public ImmutableArray<CleanPatch> Patches { get; init; } = [];
+    public ImmutableArray<PaintTile> Paint { get; init; } = [];
 }
 public sealed record CleanPatch(Guid Id, int X, int Y, int Width, int Height, ReadOnlyMemory<byte> Image);
+public sealed record PaintTile(int X, int Y, ReadOnlyMemory<byte> Image)
+{
+    public const int Edge = 256;
+    public static int Extent(int origin, int edge) => Math.Min(Edge, edge - origin);
+}
 public sealed record CleanTarget(Guid DocumentId, PageDocument Page, SourceRegion Region);
 public sealed record BalloonBounds(double X, double Y, double Width, double Height)
 {
@@ -545,6 +551,16 @@ public sealed partial class EditorDocument
     }
 
     private void ReplacePage(PageDocument page) => Apply(Pages.Replace(SelectedPage!, page));
+
+    internal bool TryApplyPaint(Guid documentId, PageDocument original, ImmutableArray<PaintTile> paint)
+    {
+        if (documentId != DocumentId || SelectedPage is not { } page || page.Id != original.Id ||
+            !page.Artwork.Equals(original.Artwork) || page.Paint != original.Paint || page.Patches != original.Patches ||
+            page.Paint.SequenceEqual(paint)) return false;
+        EndEdit();
+        ReplacePage(page with { Paint = paint });
+        return true;
+    }
 
     private static bool SameContent(ImmutableArray<PageDocument> before, ImmutableArray<PageDocument> after)
     {

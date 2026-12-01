@@ -23,7 +23,8 @@ internal static class AutoOcrChecks
     public static void Contracts(string directory)
     {
         Directory.CreateDirectory(directory);
-        Check(AutoOcrModels.Assets.Length == 20 && AutoOcrModels.Assets.Select(a => a.File).Distinct().Count() == 20 && AutoOcrModels.Assets.All(a => a.Url.StartsWith("https://", StringComparison.Ordinal) && a.Hash.Length == 64 && a.Hash.All(Uri.IsHexDigit)), "Model catalog is not pinned or has duplicate files.");
+        Check(AutoOcrModels.Assets.Length == 24 && AutoOcrModels.Assets.Select(a => a.File).Distinct().Count() == AutoOcrModels.Assets.Length && AutoOcrModels.Assets.All(a => a.Url.StartsWith("https://", StringComparison.Ordinal) && a.Hash.Length == 64 && a.Hash.All(Uri.IsHexDigit)), "Model catalog is not pinned or has duplicate files.");
+        Check(AutoOcrModels.ForBucket("ja").Length == 4, "Manga OCR must have an encoder, two decoder stages and vocabulary.");
         Check(AutoOcrModels.Bucket("Japanese_vert-dn") == "ch" && AutoOcrModels.Bucket("Vietnamese") == "latin" && AutoOcrModels.Bucket("Hebrew") is null, "Automatic script routes or unsupported-script guard changed.");
         Check(LocalOcr.ArabicLogicalOrder("ملاعلاب ابحرم") == "مرحبا بالعالم" && LocalOcr.ArabicLogicalOrder("123 ABC ابحرم") == "مرحبا 123 ABC", "Arabic ordering reversed Latin/numeric runs or misplaced spaces.");
         var bytes = new byte[] { 1, 2, 3, 4 }; var asset = new OcrAsset("test.onnx", "https://invalid.example/test", bytes.Length, Convert.ToHexString(SHA256.HashData(bytes)));
@@ -38,6 +39,56 @@ internal static class AutoOcrChecks
         Console.WriteLine("PASS: pinned model catalog, script routing, unsupported scripts, Arabic/Latin ordering and atomic model integrity/cancellation.");
     }
     public static void Install() => AutoOcrModels.EnsureAllAsync(new Progress<string>(Console.WriteLine), default).GetAwaiter().GetResult();
+
+    public static void JapaneseFixture(string directory)
+    {
+        Check(AutoOcrModels.ClassifierInstalled && AutoOcrModels.JapaneseInstalled, "Prepare the automatic OCR models before running the Japanese fixture.");
+        Directory.CreateDirectory(directory);
+        // Source-pixel rectangles from detector output, with dialogue transcribed from the original fixture.
+        (int Page, int X, int Y, int Width, int Height, string Text)[] samples =
+        [
+            (1, 271, 55, 44, 92, "うわもう買ったん!?"),
+            (1, 394, 73, 66, 109, "昨日帰ってからコンビニ行ったら置いてあった!"),
+            (1, 247, 252, 79, 104, "住んでるとこ峠の先だもんなー"),
+            (1, 90, 593, 64, 111, "3000人のうち俺たち中学2年生は"),
+            (2, 125, 497, 39, 62, "行ってきまーす。"),
+            (3, 52, 528, 82, 134, "おはようございます。"),
+            (4, 321, 549, 41, 76, "よくバスで寝れるなー。"),
+            (5, 57, 181, 42, 106, "ありがとうございました。"),
+            (5, 305, 588, 42, 111, "え、あんちゃん?"),
+            (6, 282, 58, 28, 86, "すごいよな!"),
+            (6, 409, 373, 99, 170, "お高く止まって俺らのこと見下してんだろーな。"),
+            (6, 85, 631, 28, 52, "あー..."),
+            (7, 289, 98, 59, 98, "しゅんぺーも見た!?"),
+            (8, 258, 507, 85, 144, "いつ見ても勉強してんなー。"),
+            (9, 286, 101, 47, 64, "別に無いか..."),
+            (10, 371, 41, 105, 246, "自販機無くなってる!!"),
+            (11, 366, 277, 82, 113, "学校から遠い分早起きしないといけないとか"),
+            (11, 82, 398, 98, 141, "学校近くの奴らはまだ寝てんだろうなー。")
+        ];
+        var results = new List<object>();
+        var mismatches = new List<int>();
+        foreach (var group in samples.GroupBy(sample => sample.Page))
+        {
+            var path = Path.Combine("tests", "fixtures", "Image Japan", $"{group.Key}.png");
+            var bytes = File.ReadAllBytes(path);
+            using var bitmap = SKBitmap.Decode(bytes);
+            var page = new PageDocument(Guid.NewGuid(), Path.GetFileName(path), bytes, bitmap.Width, bitmap.Height, []);
+            foreach (var sample in group)
+            {
+                var region = new SourceRegion(Guid.NewGuid(), sample.X, sample.Y, sample.Width, sample.Height)
+                    { Kind = group.Key == 3 || (group.Key == 5 && sample.X == 305) ? TextRegionKind.Unknown : TextRegionKind.Balloon };
+                var read = UiPump.Wait(LocalOcr.ReadDraftAsync(page, region));
+                var exact = read.Status == "readable" && read.Script.StartsWith("Japanese", StringComparison.Ordinal) && read.Text == sample.Text;
+                if (!exact) mismatches.Add(group.Key);
+                results.Add(new { sample.Page, sample.X, sample.Y, Expected = sample.Text, read.Text, read.Script, Exact = exact });
+            }
+        }
+        File.WriteAllText(Path.Combine(directory, "japanese-recognition.json"), JsonSerializer.Serialize(results, new JsonSerializerOptions { WriteIndented = true }));
+        Check(mismatches.Count == 0, $"Japanese transcriptions differed on pages {string.Join(", ", mismatches)}.");
+        Console.WriteLine($"PASS: {samples.Length} annotated Japanese crops, including multi-column reading order and ambiguous script routing.");
+    }
+
     public static void Run(string directory)
     {
         Contracts(Path.Combine(directory, "contracts"));

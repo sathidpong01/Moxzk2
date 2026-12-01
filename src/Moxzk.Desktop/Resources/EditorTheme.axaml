@@ -2,45 +2,6 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:icons="using:Moxzk.Desktop.Controls">
   <Styles.Resources>
-    <ControlTheme x:Key="TypographyStepButtonTheme" TargetType="RepeatButton">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Template">
-        <ControlTemplate>
-          <Border Name="StepBackground" Background="{TemplateBinding Background}" CornerRadius="2">
-            <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
-                              HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
-          </Border>
-        </ControlTemplate>
-      </Setter>
-      <Style Selector="^:pointerover /template/ Border#StepBackground">
-        <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
-      </Style>
-      <Style Selector="^:pressed /template/ Border#StepBackground">
-        <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-      </Style>
-      <Style Selector="^:disabled"><Setter Property="Opacity" Value="0.32" /></Style>
-    </ControlTheme>
-    <ControlTheme x:Key="TypographySpinnerTheme" TargetType="ButtonSpinner" BasedOn="{StaticResource {x:Type ButtonSpinner}}">
-      <Setter Property="Template">
-        <ControlTemplate>
-          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}">
-            <Grid ColumnDefinitions="*,24" RowDefinitions="*,*">
-              <ContentPresenter Name="PART_ContentPresenter" Grid.RowSpan="2" Content="{TemplateBinding Content}"
-                                ContentTemplate="{TemplateBinding ContentTemplate}" HorizontalContentAlignment="Stretch" />
-              <RepeatButton Name="PART_IncreaseButton" Grid.Column="1" Theme="{StaticResource TypographyStepButtonTheme}" MinWidth="0" MinHeight="0" Height="16" Padding="0" Focusable="False"
-                            IsVisible="{TemplateBinding ShowButtonSpinner}" ToolTip.Tip="เพิ่มค่า" AutomationProperties.Name="เพิ่มค่า">
-                <Path Width="10" Height="8" Data="M1 6 L5 2 L9 6" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5" />
-              </RepeatButton>
-              <RepeatButton Name="PART_DecreaseButton" Grid.Column="1" Grid.Row="1" Theme="{StaticResource TypographyStepButtonTheme}" MinWidth="0" MinHeight="0" Height="16" Padding="0" Focusable="False"
-                            IsVisible="{TemplateBinding ShowButtonSpinner}" ToolTip.Tip="ลดค่า" AutomationProperties.Name="ลดค่า">
-                <Path Width="10" Height="8" Data="M1 2 L5 6 L9 2" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5" />
-              </RepeatButton>
-            </Grid>
-          </Border>
-        </ControlTemplate>
-      </Setter>
-    </ControlTheme>
     <ControlTheme x:Key="{x:Type icons:EditorIcon}" TargetType="icons:EditorIcon">
       <Setter Property="Width" Value="18" />
       <Setter Property="Height" Value="18" />
@@ -58,139 +19,68 @@
         </ControlTemplate>
       </Setter>
     </ControlTheme>
-    <ControlTheme x:Key="ToolButtonTheme" TargetType="Button">
-      <Setter Property="Width" Value="32" />
-      <Setter Property="Height" Value="32" />
-      <Setter Property="MinWidth" Value="0" />
-      <Setter Property="MinHeight" Value="0" />
-      <Setter Property="Padding" Value="7" />
-      <Setter Property="CornerRadius" Value="5" />
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderBrush" Value="Transparent" />
-      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
-      <Setter Property="ToolTip.ShowDelay" Value="350" />
-      <Setter Property="ToolTip.ShowOnDisabled" Value="True" />
-      <Setter Property="Template">
-        <ControlTemplate>
-          <Border Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                  BorderThickness="1" CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}">
-            <Border.Transitions>
-              <Transitions><BrushTransition Property="Background" Duration="0:0:0.10" /></Transitions>
-            </Border.Transitions>
-            <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
-                              ContentTemplate="{TemplateBinding ContentTemplate}" RecognizesAccessKey="True"
-                              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
-                              VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
-          </Border>
-        </ControlTemplate>
-      </Setter>
-      <Style Selector="^:pointerover /template/ Border#Chrome">
-        <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
-      </Style>
-      <Style Selector="^.active /template/ Border#Chrome">
-        <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-      </Style>
-      <Style Selector="^:pressed /template/ Border#Chrome">
-        <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-      </Style>
-      <Style Selector="^.window-close:pointerover">
-        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-        <Style Selector="^ /template/ Border#Chrome"><Setter Property="Background" Value="#9F343F" /></Style>
-      </Style>
-      <Style Selector="^.window-close:pressed /template/ Border#Chrome">
-        <Setter Property="Background" Value="#7E2933" />
-      </Style>
-      <Style Selector="^.window-caption /template/ Border#Chrome">
-        <Setter Property="BorderThickness" Value="0" />
-      </Style>
-      <Style Selector="^:focus-visible /template/ Border#Chrome">
-        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-        <Setter Property="BorderThickness" Value="2" />
-      </Style>
-      <Style Selector="^:disabled"><Setter Property="Opacity" Value="0.32" /></Style>
-    </ControlTheme>
   </Styles.Resources>
-  <Style Selector="Button">
-    <Setter Property="MinHeight" Value="32" />
-    <Setter Property="Padding" Value="12,6" />
-    <Setter Property="CornerRadius" Value="5" />
+  <Style Selector="ToolTip">
+    <Setter Property="IsHitTestVisible" Value="False" />
   </Style>
-  <Style Selector=":is(Button).icon"><Setter Property="Theme" Value="{StaticResource ToolButtonTheme}" /></Style>
-  <Style Selector=":is(Button).format">
-    <Setter Property="Width" Value="28" /><Setter Property="Height" Value="30" /><Setter Property="Padding" Value="5" />
-  </Style>
-  <Style Selector="ToggleButton.icon:checked /template/ Border#Chrome">
-    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-  </Style>
-  <Style Selector=":is(Button).icon.active, ToggleButton.icon:checked">
-    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
-  </Style>
-  <Style Selector="ToggleButton.icon:indeterminate /template/ Border#Chrome, Button.icon.mixed /template/ Border#Chrome">
-    <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource TextSecondaryBrush}" />
-  </Style>
-  <Style Selector="Button.primary">
-    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-  </Style>
-  <Style Selector="Button.danger"><Setter Property="Foreground" Value="#FFB5B5" /></Style>
   <Style Selector="TextBlock.section">
     <Setter Property="FontWeight" Value="SemiBold" /><Setter Property="FontSize" Value="12" />
   </Style>
   <Style Selector="TextBlock.meta">
     <Setter Property="FontSize" Value="11" /><Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
   </Style>
-  <Style Selector="Border.panel">
-    <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}" />
-    <Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="8" />
-  </Style>
   <Style Selector="Border.separator">
     <Setter Property="Background" Value="{DynamicResource DividerBrush}" />
     <Setter Property="Width" Value="1" /><Setter Property="Height" Value="20" />
     <Setter Property="Margin" Value="6,0" /><Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <Style Selector="TextBox.editor-field">
-    <Setter Property="Background" Value="{DynamicResource InputBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}" />
-    <Setter Property="CornerRadius" Value="5" /><Setter Property="Padding" Value="10,8" />
-  </Style>
   <Style Selector="NumericUpDown">
-    <Setter Property="ShowButtonSpinner" Value="False" /><Setter Property="Minimum" Value="0" />
-    <Setter Property="FormatString" Value="0.##" /><Setter Property="MinHeight" Value="32" />
-    <Setter Property="Background" Value="{DynamicResource InputBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}" /><Setter Property="CornerRadius" Value="5" />
-  </Style>
-  <Style Selector="ComboBox">
-    <Setter Property="MinHeight" Value="32" /><Setter Property="CornerRadius" Value="5" />
-    <Setter Property="Background" Value="{DynamicResource InputBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}" />
-  </Style>
-  <Style Selector="NumericUpDown.typography-spinner /template/ ButtonSpinner">
-    <Setter Property="Theme" Value="{StaticResource TypographySpinnerTheme}" />
+    <Setter Property="ShowButtonSpinner" Value="False" />
+    <Setter Property="Minimum" Value="0" />
+    <Setter Property="FormatString" Value="0.##" />
   </Style>
   <Style Selector="NumericUpDown.typography-spinner">
     <Setter Property="PlaceholderText" Value="—" />
   </Style>
-  <Style Selector="NumericUpDown.typography-spinner:focus-within">
-    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+  <Style Selector=":is(Button).icon">
+    <Setter Property="Width" Value="32" />
+    <Setter Property="Height" Value="32" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Padding" Value="6" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="ToolTip.ShowDelay" Value="350" />
+    <Setter Property="ToolTip.ShowOnDisabled" Value="True" />
   </Style>
-  <Style Selector="NumericUpDown.typography-spinner /template/ TextBox:focus /template/ Border#PART_BorderElement, NumericUpDown.typography-spinner /template/ TextBox:pointerover /template/ Border#PART_BorderElement">
-    <Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="Transparent" />
-    <Setter Property="BorderThickness" Value="1" />
+  <Style Selector="Button.icon">
+    <Setter Property="Theme" Value="{DynamicResource BorderlessButton}" />
+    <Setter Property="Foreground" Value="{DynamicResource SemiColorText1}" />
   </Style>
-  <Style Selector="AutoCompleteBox">
-    <Setter Property="MinHeight" Value="32" /><Setter Property="CornerRadius" Value="5" />
-    <Setter Property="Background" Value="{DynamicResource InputBrush}" />
+  <Style Selector="Button.icon.active, Button.icon.mixed">
+    <Setter Property="Theme" Value="{DynamicResource OutlineButton}" />
+    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+  </Style>
+  <Style Selector="Button.icon.window-close">
+    <Setter Property="Foreground" Value="{DynamicResource SemiColorDanger}" />
+  </Style>
+  <Style Selector=":is(Button).format">
+    <Setter Property="Width" Value="28" />
+    <Setter Property="Height" Value="30" />
+    <Setter Property="Padding" Value="5" />
+  </Style>
+  <Style Selector="Button.primary">
+    <Setter Property="Theme" Value="{DynamicResource SolidButton}" />
+  </Style>
+  <Style Selector="Button.danger">
+    <Setter Property="Foreground" Value="{DynamicResource SemiColorDanger}" />
+  </Style>
+  <Style Selector="Border.panel">
+    <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource SemiBorderRadiusMedium}" />
   </Style>
-  <Style Selector="ListBoxItem"><Setter Property="Padding" Value="6" /></Style>
-  <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-    <Setter Property="CornerRadius" Value="5" />
+  <Style Selector="Expander.workspace-section">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
   </Style>
 </Styles>

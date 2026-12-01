@@ -118,5 +118,29 @@
     "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/paddle/PP-OCRv5/rec/te_PP-OCRv5_rec_mobile/ppocrv5_te_dict.txt",
     "size": 1831,
     "hash": "42f83f5d3fdb50778e4fa5b66c58d99a59ab7792151c5e74f34b8ffd7b61c9d6"
+  },
+  {
+    "file": "manga-ocr-mobile-encoder.onnx",
+    "url": "https://huggingface.co/ogkalu/manga-ocr-mobile/resolve/aa0d7d3199f5843f8f5d743f85b44098c8e3ac98/encoder.onnx",
+    "size": 17070003,
+    "hash": "d1fb455a07c1508cc56a4f4e15e2ed74aca9a4d78fd220ecc0ff39625d67e1b3"
+  },
+  {
+    "file": "manga-ocr-mobile-decoder-init.onnx",
+    "url": "https://huggingface.co/ogkalu/manga-ocr-mobile/resolve/aa0d7d3199f5843f8f5d743f85b44098c8e3ac98/decoder_init.onnx",
+    "size": 24875052,
+    "hash": "612f97e22848620fb36fcac611467689cb4213d91f2d84f6a19042ad57d475f1"
+  },
+  {
+    "file": "manga-ocr-mobile-decoder-step.onnx",
+    "url": "https://huggingface.co/ogkalu/manga-ocr-mobile/resolve/aa0d7d3199f5843f8f5d743f85b44098c8e3ac98/decoder_step.onnx",
+    "size": 22776797,
+    "hash": "a244b814a3a669190f9eae737960997633597cfa055fa186347e872bee834bc9"
+  },
+  {
+    "file": "manga-ocr-mobile-vocab.txt",
+    "url": "https://huggingface.co/ogkalu/manga-ocr-mobile/resolve/aa0d7d3199f5843f8f5d743f85b44098c8e3ac98/vocab.txt",
+    "size": 37193,
+    "hash": "879d9a69df070dbdf143f64bb3daf73d367741980f18a2f6d08a12e68a598a11"
   }
 ]

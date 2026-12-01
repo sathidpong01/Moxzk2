@@ -21,6 +21,7 @@ namespace Moxzk.Desktop;
 public sealed record PageListEntry(Guid Id, string Name, Bitmap Thumbnail, string Position, string Status = "")
 {
     public string DisplayName => Path.GetFileNameWithoutExtension(Name) is { Length: > 0 } stem ? stem : Name;
+    public bool HasFinishedWork => Status is "เสร็จแล้ว" or "พร้อมส่งออก";
 }
 public sealed record TextListEntry(Guid Id, string Label, bool IsRegion = false, string FullText = "");
 
@@ -60,12 +61,18 @@ public sealed partial class MainWindow : Window
         InitializeSettingsSurface();
         InitializeToasts();
         InitializeRecovery(recoveryRoot);
-        FontFamilyInput.ItemsSource = FontManager.Current.SystemFonts.Select(f => f.Name).Order().ToArray();
+        FontFamilyInput.ItemsSource = FloatingFontFamilyInput.ItemsSource = FontManager.Current.SystemFonts.Select(f => f.Name).Order().ToArray();
         Document.Changed += RefreshDocument;
         Document.Changed += TrackAutomationPages;
         Document.HistoryRestored += CancelTranslation;
         Canvas.ViewChanged += UpdateCanvasTools;
+        Canvas.ViewChanged += UpdateFloatingToolbar;
+        InitializePaintControls();
         Canvas.ViewportChanged += ShowZoomBarActivity;
+        Canvas.ViewportChanged += UpdateFloatingToolbar;
+        Canvas.LetteringPreviewChanged += UpdateFloatingToolbar;
+        Canvas.EditGestureEnded += UpdateFloatingToolbar;
+        CanvasWorkspace.SizeChanged += (_, _) => UpdateFloatingToolbar();
         InitializeZoomBar();
         Canvas.EditTextRequested += FocusTextEditor;
         Canvas.EditSourceRequested += FocusSourceEditor;
@@ -88,7 +95,8 @@ public sealed partial class MainWindow : Window
         ObjectPicker.AddHandler(KeyDownEvent, LayerListKeyDown, RoutingStrategies.Tunnel);
         InitializePageDrop();
         InitializeWorkspacePanels();
-        foreach (var button in new[] { ColorButton, OutlineButton, SpacingButton, GeometryButton, HelpButton })
+        InitializeWorkspaceFeedback();
+        foreach (var button in new[] { GeometryButton, HelpButton })
             ((Control)((Flyout)button.Flyout!).Content!).AddHandler(KeyDownEvent, (sender, e) =>
             {
                 if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None)
@@ -102,6 +110,7 @@ public sealed partial class MainWindow : Window
         helpContent.Focusable = true;
         HelpButton.Flyout.Opened += (_, _) => helpContent.Focus();
         InspectorControls.AddHandler(LostFocusEvent, (_, _) => EndInspectorEdit(), RoutingStrategies.Bubble);
+        FloatingToolbar.AddHandler(LostFocusEvent, (_, _) => EndInspectorEdit(), RoutingStrategies.Bubble);
         StoryPane.AddHandler(LostFocusEvent, (_, _) => EndInspectorEdit(), RoutingStrategies.Bubble);
         InitializeGuidedWorkflow();
         ShowProperties();
@@ -111,6 +120,8 @@ public sealed partial class MainWindow : Window
             _closed = true;
             _recoveryTimer?.Stop();
             _pagePreviewCloseDelay.Stop();
+            _guidedActivityDelay.Stop();
+            ClearCanvasReviewCue();
             _zoomIdleTimer.Stop();
             _searchCancellation?.Cancel();
             ClearPageDrop();
@@ -278,11 +289,11 @@ public sealed partial class MainWindow : Window
             foreach (var button in new[] { DeleteButton, FloatingDeleteButton })
             { ToolTip.SetTip(button, deleteLabel); Avalonia.Automation.AutomationProperties.SetName(button, deleteLabel); }
             ToolTip.SetTip(GeometryButton, region is not null ? "ตำแหน่งและขนาดกรอบต้นฉบับ" : "ตำแหน่งและขนาดข้อความ");
-            FloatingToolbar.IsVisible = text is not null && region is null && TypographyExpander.IsExpanded;
             SourceText.Text = Document.SelectedSource;
             TranslationText.Text = multiple ? "" : text?.Text ?? "";
             TranslationText.PlaceholderText = multiple ? "เลือกกรอบเดียวเพื่อแก้ข้อความ" : "ข้อความแปลที่จะแสดงบนหน้า";
             RefreshTypography();
+            UpdateFloatingToolbar();
             if (multiple)
             {
                 SelectedObjectName.Text = $"ข้อความ {selectedIds.Count} กรอบ";
@@ -322,11 +333,9 @@ public sealed partial class MainWindow : Window
                 SelectedObjectName.Text = "ยังไม่ได้เลือกข้อความ";
                 ToolTip.SetTip(SelectedObjectName, null);
                 SelectionHint.Text = "คลิกข้อความ หรือลากพื้นที่ว่างคลุมหลายข้อความเพื่อปรับรูปแบบ";
-                ColorButton.Flyout?.Hide();
-                SpacingButton.Flyout?.Hide();
                 GeometryButton.Flyout?.Hide();
             }
-            if (text is null) { ColorButton.Flyout?.Hide(); OutlineButton.Flyout?.Hide(); SpacingButton.Flyout?.Hide(); }
+            RefreshPaintControls();
             RefreshFileState();
         }
         finally { _refreshing = false; }
@@ -404,7 +413,7 @@ public sealed partial class MainWindow : Window
     private void TypographyChanged(object? sender, NumericUpDownValueChangedEventArgs e)
     {
         if (_refreshing || Document.SelectedText is null || e.NewValue is not { } value) return;
-        var change = sender == FontSizeInput ? new TypographyChange(FontSize: (double)value)
+        var change = sender == FontSizeInput || sender == FloatingFontSizeInput ? new TypographyChange(FontSize: (double)value)
             : sender == OutlineWidthInput ? new TypographyChange(OutlineWidth: (double)value) : new TypographyChange(LineSpacing: (double)value);
         Document.BeginEdit();
         Document.UpdateTypography(change);
@@ -412,7 +421,7 @@ public sealed partial class MainWindow : Window
 
     private void FontFamilyChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (!_refreshing && FontFamilyInput.SelectedItem is string family)
+        if (!_refreshing && sender is AutoCompleteBox { SelectedItem: string family })
             EditSelection(new(FontFamily: family));
     }
 
@@ -444,7 +453,7 @@ public sealed partial class MainWindow : Window
     private void RedoClicked(object? sender, RoutedEventArgs e) { Canvas.EndInteraction(); Document.Redo(); }
     private void DeleteClicked(object? sender, RoutedEventArgs e) { Canvas.EndInteraction(); Document.DeleteSelection(); }
     private void SelectClicked(object? sender, RoutedEventArgs e)
-    { Canvas.AddMode = false; Canvas.PanMode = false; Canvas.RegionMode = false; if (Document.SelectedRegionId is not null) Document.SelectText(Document.SelectedTextId); Canvas.Focus(); }
+    { Canvas.SetPaintTool(PaintTool.None); Canvas.AddMode = false; Canvas.PanMode = false; Canvas.RegionMode = false; if (Document.SelectedRegionId is not null) Document.SelectText(Document.SelectedTextId); Canvas.Focus(); }
     private void SourceRegionClicked(object? sender, RoutedEventArgs e)
     {
         Canvas.RegionMode = true;
@@ -506,7 +515,7 @@ public sealed partial class MainWindow : Window
 
     private void UpdateCanvasTools()
     {
-        SelectTool.Classes.Set("active", Document.SelectedPage is not null && !Canvas.AddMode && !Canvas.IsPanActive && !Canvas.RegionMode);
+        SelectTool.Classes.Set("active", Document.SelectedPage is not null && !Canvas.AddMode && !Canvas.IsPanActive && !Canvas.RegionMode && Canvas.PaintMode == PaintTool.None);
         SourceRegionTool.Classes.Set("active", Document.SelectedPage is not null && Canvas.RegionMode && !Canvas.IsPanActive);
         TextTool.Classes.Set("active", Document.SelectedPage is not null && Canvas.AddMode);
         HandTool.Classes.Set("active", Document.SelectedPage is not null && Canvas.IsPanActive);
@@ -608,7 +617,9 @@ public sealed partial class MainWindow : Window
             SetInspectorDocked(true);
             MoveSearchResult(e.KeyModifiers == KeyModifiers.Shift ? -1 : 1);
         }
-        else if (FocusManager?.GetFocusedElement() is TextBox box && (box == SearchQuery || box == SearchReplacement || FontFamilyInput.IsKeyboardFocusWithin) &&
+        else if (FocusManager?.GetFocusedElement() is TextBox box &&
+                 (box == SearchQuery || box == SearchReplacement || FontFamilyInput.IsKeyboardFocusWithin || FloatingFontFamilyInput.IsKeyboardFocusWithin ||
+                  PaintControls.IsKeyboardFocusWithin) &&
                  (e.Key == Key.Z || e.Key == Key.Y) && e.KeyModifiers.HasFlag(KeyModifiers.Control)) return;
         else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.O && ImportButton.IsEnabled) ImportClicked(null, e);
         else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.N && NewProjectButton.IsEnabled) NewProjectClicked(null, e);

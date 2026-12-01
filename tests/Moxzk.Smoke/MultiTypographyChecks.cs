@@ -113,11 +113,9 @@ internal static class MultiTypographyChecks
             Check(doc.SelectedTexts.All(t => t.Underline) && !doc.Pages[0].Texts[2].Underline, "Underline missed part of the group."); doc.Undo();
             Click(window.FindControl<ToggleButton>("Align2")!);
             Check(doc.SelectedTexts.All(t => t.Alignment == ParagraphAlignment.Right), "Alignment missed part of the group."); doc.Undo();
-            var colorButton = window.FindControl<Button>("ColorButton")!; Click(colorButton);
-            Click(window.FindControl<Button>("WhiteColorButton")!); colorButton.Flyout!.Hide();
+            Click(window.FindControl<Button>("WhiteColorButton")!);
             Check(doc.SelectedTexts.All(t => t.Color == 0xFFFFFFFF) && doc.Pages[0].Texts[2] == c, "Color missed or exceeded the group."); doc.Undo();
-            var outlineButton = window.FindControl<Button>("OutlineButton")!; Click(outlineButton);
-            Click(window.FindControl<Button>("BlackOutlineButton")!); outlineButton.Flyout!.Hide();
+            Click(window.FindControl<Button>("BlackOutlineButton")!);
             Check(doc.SelectedTexts.All(t => t.OutlineColor == 0xFF000000) && doc.Pages[0].Texts[0].OutlineWidth == 2 && doc.Pages[0].Texts[1].OutlineWidth == 4,
                 "Outline color overwrote the mixed width."); doc.Undo();
             var editor = fonts.GetVisualDescendants().OfType<TextBox>().Single();
@@ -130,29 +128,28 @@ internal static class MultiTypographyChecks
             size.Value = 29; size.Value = 30; doc.EndEdit();
             Check(doc.SelectedTexts.All(t => t.FontSize == 30), "Numeric edits failed to target both frames.");
             doc.Undo(); Check(doc.SelectedTexts.Select(t => t.FontSize).SequenceEqual(new[] { 26.0, 32 }), "Grouped numeric Undo failed.");
-            foreach (var (buttonName, sliderName, inputName, value) in new[]
+            foreach (var (isOutline, sliderName, inputName, value) in new[]
             {
-                ("OutlineButton", "OutlineWidthSlider", "OutlineWidthInput", 7.5),
-                ("SpacingButton", "LineSpacingSlider", "LineSpacingInput", 150.0)
+                (true, "OutlineWidthSlider", "OutlineWidthInput", 7.5),
+                (false, "LineSpacingSlider", "LineSpacingInput", 150.0)
             })
             {
-                var button = window.FindControl<Button>(buttonName)!; Click(button);
-                Check(window.FindControl<NumericUpDown>(inputName)!.Value is null, "Popover hid mixed values: " + inputName);
-                var slider = window.FindControl<Slider>(sliderName)!;
+                Check(window.FindControl<NumericUpDown>(inputName)!.Value is null, "Inline formatting hid mixed values: " + inputName);
+                var slider = window.FindControl<Slider>(sliderName)!; UiPump.Reveal(slider); window.UpdateLayout();
                 var popup = TopLevel.GetTopLevel(slider)!;
                 using (var frame = popup.CaptureRenderedFrame()!) frame.Save(Path.Combine(directory, sliderName + "-mixed.png"), PngBitmapEncoderOptions.Default);
                 var track = slider.GetVisualDescendants().OfType<Thumb>().Single();
                 var start = track.TranslatePoint(new Point(track.Bounds.Width / 2, track.Bounds.Height / 2), popup)!.Value;
                 popup.MouseMove(start); popup.MouseDown(start, MouseButton.Left); popup.MouseMove(start + new Vector(18, 0)); popup.MouseUp(start + new Vector(18, 0), MouseButton.Left);
                 Dispatcher.UIThread.RunJobs();
-                Check(doc.SelectedTexts.Select(t => buttonName == "OutlineButton" ? t.OutlineWidth : t.LineSpacing).Distinct().Count() == 1,
+                Check(doc.SelectedTexts.Select(t => isOutline ? t.OutlineWidth : t.LineSpacing).Distinct().Count() == 1,
                     "Native slider drag left the selection mixed.");
                 slider.Value = value; slider.Value = value + 1;
                 Check(window.FindControl<NumericUpDown>(inputName)!.Value == (decimal)(value + 1), "Group slider lost numeric sync.");
-                Press(TopLevel.GetTopLevel(slider)!, Key.Escape);
-                Check(doc.SelectedTexts.All(t => buttonName == "OutlineButton" ? t.OutlineWidth == value + 1 : t.LineSpacing == value + 1), "Slider missed a selected frame.");
+                canvas.Focus(); Dispatcher.UIThread.RunJobs();
+                Check(doc.SelectedTexts.All(t => isOutline ? t.OutlineWidth == value + 1 : t.LineSpacing == value + 1), "Slider missed a selected frame.");
                 doc.Undo(); Check(doc.Pages[0] == page && doc.HasMultipleTexts, "Slider Undo did not restore exact mixed page.");
-                doc.Redo(); Check(doc.SelectedTexts.All(t => buttonName == "OutlineButton" ? t.OutlineWidth == value + 1 : t.LineSpacing == value + 1), "Group slider Redo failed."); doc.Undo();
+                doc.Redo(); Check(doc.SelectedTexts.All(t => isOutline ? t.OutlineWidth == value + 1 : t.LineSpacing == value + 1), "Group slider Redo failed."); doc.Undo();
             }
             canvas.Focus(); Press(window, Key.A, RawInputModifiers.Control);
             Check(doc.SelectedTexts.Count() == 3, "Canvas Ctrl+A did not select all lettering.");
@@ -224,12 +221,12 @@ internal static class MultiTypographyChecks
         Start(800, 300); Move(40, 30); Release(40, 30); Selected(a.Id, b.Id);
         doc.SelectText(c.Id); Start(40, 30, RawInputModifiers.Control); Move(800, 300, RawInputModifiers.Control); Release(800, 300, RawInputModifiers.Control);
         Selected(a.Id, b.Id, c.Id);
-        Start(400, 400); Move(410, 410); Release(410, 410); Selected();
+        Start(850, 410); Move(860, 420); Release(860, 420); Selected();
         // A partial overlap is enough; dragging need not contain the full lettering frame.
         Start(40, 100); Move(80, 140); Release(80, 140); Selected(a.Id);
         Start(-30, 20); Move(370, 300); Release(370, 300); Selected(a.Id);
-        Start(400, 400); Release(400, 400); Selected();
-        doc.SelectText(c.Id); Start(400, 400, RawInputModifiers.Control); Release(400, 400, RawInputModifiers.Control); Selected(c.Id);
+        Start(850, 410); Release(850, 410); Selected();
+        doc.SelectText(c.Id); Start(850, 410, RawInputModifiers.Control); Release(850, 410, RawInputModifiers.Control); Selected(c.Id);
         Start(40, 30); Move(800, 300);
         window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.None, null); window.KeyRelease(Key.Escape, RawInputModifiers.None, PhysicalKey.None, null);
         Release(800, 300); Selected(c.Id); Check(!canvas.IsEditingSelection, "Escape did not cancel marquee.");

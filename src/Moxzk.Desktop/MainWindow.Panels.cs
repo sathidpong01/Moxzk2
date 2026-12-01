@@ -47,7 +47,8 @@ public sealed partial class MainWindow
         }
 
         SetDockedColumn(WorkspaceColumns.ColumnDefinitions[0], docked, ref _pagesDockSize);
-        PageSplitter.IsVisible = PagesPanel.IsVisible = docked;
+        PageSplitter.IsVisible = docked;
+        SetWorkspaceSurfaceVisible(PagesPanel, docked);
         ToolTip.SetTip(PagesDockToggle, docked ? "ซ่อนรายการหน้า"
             : "ชี้เพื่อดูรายการหน้า · คลิกเพื่อตรึง");
     }
@@ -63,7 +64,8 @@ public sealed partial class MainWindow
         if (InspectorPanel.IsVisible == docked) return;
 
         SetDockedColumn(WorkspaceColumns.ColumnDefinitions[Grid.GetColumn(InspectorPanel)], docked, ref _inspectorDockSize);
-        InspectorSplitter.IsVisible = InspectorPanel.IsVisible = docked;
+        InspectorSplitter.IsVisible = docked;
+        SetWorkspaceSurfaceVisible(InspectorPanel, docked, offsetX: 6);
         InspectorDockToggle.IsChecked = docked;
         ToolTip.SetTip(InspectorDockToggle, docked ? "ซ่อนแผงเครื่องมือขวา" : "แสดงแผงเครื่องมือขวา");
         if (docked) focusOnReveal?.Focus();
@@ -89,7 +91,7 @@ public sealed partial class MainWindow
         _pagePreviewCloseDelay.Stop();
         if (e.Pointer.Type == PointerType.Mouse && PagesDockToggle.IsChecked != true && CanManagePages &&
             !Canvas.IsEditingSelection && !e.GetCurrentPoint(PagesDockToggle).Properties.IsLeftButtonPressed)
-            PagesPanel.IsVisible = true;
+            SetWorkspaceSurfaceVisible(PagesPanel, true, offsetX: -6);
     }
 
     private void PagesPreviewPointerEntered(object? sender, PointerEventArgs e) => _pagePreviewCloseDelay.Stop();

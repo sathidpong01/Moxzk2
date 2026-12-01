@@ -10,7 +10,7 @@ using Moxzk.Desktop.Imaging;
 
 namespace Moxzk.Desktop.Controls;
 
-public sealed class PageCanvas : Control
+public sealed partial class PageCanvas : Control
 {
     private const double PageMargin = 32;
     private const double ZoomBarClearance = 56;
@@ -53,32 +53,33 @@ public sealed class PageCanvas : Control
     {
         Focusable = true;
         ClipToBounds = true;
-        AutomationProperties.SetName(this, "พื้นที่แก้ไขหน้า · V แล้วลากพื้นที่ว่างเพื่อเลือกหลายข้อความ · ลากข้อความที่เลือกเพื่อย้ายทั้งชุด · ลูกศรขยับทีละ 1 พิกเซล · Shift+ลูกศรขยับทีละ 10 พิกเซล · Ctrl+ลากหรือคลิกเพื่อเพิ่มหรือเอาออกจากการเลือก · Ctrl+A เลือกทุกข้อความ · Delete ลบสิ่งที่เลือก · R วาดกรอบต้นฉบับ · T เพิ่มข้อความ · Space+ลากเพื่อเลื่อนหน้า");
+        AutomationProperties.SetName(this, "พื้นที่แก้ไขหน้า · V แล้วลากพื้นที่ว่างเพื่อเลือกหลายข้อความ · ลากข้อความที่เลือกเพื่อย้ายทั้งชุด · ลูกศรขยับทีละ 1 พิกเซล · Shift+ลูกศรขยับทีละ 10 พิกเซล · Ctrl+ลากหรือคลิกเพื่อเพิ่มหรือเอาออกจากการเลือก · Ctrl+A เลือกทุกข้อความ · Delete ลบสิ่งที่เลือก · R วาดกรอบต้นฉบับ · T เพิ่มข้อความ · B แปรง · I ดูดสี · E ยางลบ · Space+ลากเพื่อเลื่อนหน้า");
     }
 
     public double Scale { get; private set; } = 1;
-    public bool IsEditingSelection => _dragStart is not null || _regionDrag is not null || _regionAnchor is not null || _selectionAnchor is not null || _moveStart is not null;
+    public bool IsEditingSelection => _dragStart is not null || _regionDrag is not null || _regionAnchor is not null || _selectionAnchor is not null || _moveStart is not null || _paintStroke is not null;
     public event Action? EditGestureEnded;
     public event Action? EditSourceRequested;
     public bool SelectedTextOverflows => _document?.SelectedText is { } text && TextFitting.Overflows(text, GetLayout(text));
     public bool AddMode
     {
         get => _addMode;
-        set { EndInteraction(); _addMode = value; if (value) _panMode = _regionMode = false; UpdateCursor(); }
+        set { EndInteraction(); _addMode = value; if (value) { _panMode = _regionMode = false; ResetPaintTool(); } UpdateCursor(); }
     }
     public bool PanMode
     {
         get => _panMode;
-        set { EndInteraction(); _panMode = value; if (value) _addMode = _regionMode = false; UpdateCursor(); }
+        set { EndInteraction(); _panMode = value; if (value) { _addMode = _regionMode = false; ResetPaintTool(); } UpdateCursor(); }
     }
     public bool RegionMode
     {
         get => _regionMode;
-        set { EndInteraction(); _regionMode = value; if (value) _addMode = _panMode = false; UpdateCursor(); InvalidateVisual(); }
+        set { EndInteraction(); _regionMode = value; if (value) { _addMode = _panMode = false; ResetPaintTool(); } UpdateCursor(); InvalidateVisual(); }
     }
     public bool IsPanActive => _panMode || _space || _panning;
     public event Action? ViewChanged;
     internal event Action? ViewportChanged;
+    internal event Action? LetteringPreviewChanged;
     public event Action? EditTextRequested;
 
     internal SourceRegion? SourceAt(Point point)
@@ -114,11 +115,17 @@ public sealed class PageCanvas : Control
             _page = null;
             _image = null;
             _space = _panMode = _addMode = _regionMode = false;
+            ResetPaintTool();
         }
         var page = document.SelectedPage;
+        if (_paintStroke is { Page: var original } && (page is null || original.Id != page.Id ||
+            !original.Artwork.Equals(page.Artwork) || original.Paint != page.Paint || original.Patches != page.Patches))
+            EndInteraction();
         if (page?.Id != _page?.Id)
         {
             EndInteraction();
+            _comparePaint = false;
+            _paintHover = null;
             if (_page is not null) _viewports[_page.Id] = (Scale, _offset, Bounds.Size);
             ClearLayouts();
             _page = page;
@@ -132,6 +139,7 @@ public sealed class PageCanvas : Control
             ViewChanged?.Invoke();
         }
         else { _page = page; _image = image; }
+        if (page is null || page.Paint.IsEmpty) _comparePaint = false;
         if (_page is not null)
             foreach (var id in _layouts.Keys.Where(id => !_page.Texts.Any(t => t.Id == id)).ToArray())
             {
@@ -144,6 +152,23 @@ public sealed class PageCanvas : Control
 
     public Point ScreenToPage(Point point) => new((point.X - _offset.X) / Scale, (point.Y - _offset.Y) / Scale);
     public Point PageToScreen(Point point) => new(point.X * Scale + _offset.X, point.Y * Scale + _offset.Y);
+
+    internal Rect? SelectedLetteringOnScreen()
+    {
+        if (_document is not { SelectedRegionId: null, SelectedTextId: not null } document) return null;
+        var viewport = new Rect(Bounds.Size);
+        var selection = _movePreview is { } preview
+            ? preview.Texts.Where(text => _moveIds.Contains(text.Id))
+            : document.SelectedTexts;
+        Rect? group = null;
+        foreach (var text in selection)
+        {
+            var bounds = TextBounds(text);
+            var screen = new Rect(PageToScreen(bounds.TopLeft), PageToScreen(bounds.BottomRight));
+            if (viewport.Intersects(screen)) group = group?.Union(screen) ?? screen;
+        }
+        return group;
+    }
 
     public void Reveal(Rect bounds, bool zoomIn = false)
     {
@@ -226,7 +251,12 @@ public sealed class PageCanvas : Control
         {
             var page = _movePreview ?? _page;
             var visible = new Rect(ScreenToPage(new Point()), ScreenToPage(new Point(Bounds.Width, Bounds.Height)));
-            PageDrawing.Draw(context, page, _image, GetLayout, _patches, visible);
+            PageDrawing.Draw(context, page, _image, GetLayout, _patches, visible, !_comparePaint, _paintStroke);
+            if (PaintMode != PaintTool.None)
+            {
+                DrawPaintPointer(context, visible);
+                return;
+            }
             foreach (var region in _page.Regions)
             {
                 var found = _search.Field == SearchField.Source && HasSearchMatch(region.Source);
@@ -302,12 +332,17 @@ public sealed class PageCanvas : Control
     {
         base.OnPointerPressed(e);
         if (_page is null || _document is null) return;
-        if (_moveStart is not null) { e.Handled = true; return; }
+        if (_moveStart is not null || _paintStroke is not null) { e.Handled = true; return; }
         Focus();
         var point = e.GetCurrentPoint(this);
         _pointerStart = point.Position;
         if (point.Properties.IsMiddleButtonPressed || point.Properties.IsLeftButtonPressed && (_space || PanMode))
             _panning = true;
+        else if (point.Properties.IsLeftButtonPressed && PaintMode != PaintTool.None)
+        {
+            e.Handled = true;
+            if (!BeginPaint(point.Position, e.KeyModifiers)) return;
+        }
         else if (point.Properties.IsLeftButtonPressed)
         {
             var position = ScreenToPage(point.Position);
@@ -399,11 +434,21 @@ public sealed class PageCanvas : Control
             _pointerStart = positionOnCanvas;
             PanBy(delta);
         }
+        else if (PaintMode != PaintTool.None)
+        {
+            _paintHover = positionOnCanvas;
+            _paintSampling = e.KeyModifiers.HasFlag(KeyModifiers.Alt);
+            _paintStroke?.Add(ScreenToPage(positionOnCanvas));
+            InvalidateVisual();
+        }
         else if (_moveStart is { } original)
         {
             _moveDelta = new Vector(delta.X / Scale, delta.Y / Scale);
             if (_movePreview is not null || ((Vector)delta).Length >= 4)
+            {
                 _movePreview = LetteringMovement.Translate(original, _moveIds, _moveDelta.X, _moveDelta.Y);
+                LetteringPreviewChanged?.Invoke();
+            }
             InvalidateVisual();
         }
         else if (_selectionAnchor is { } start)
@@ -439,6 +484,11 @@ public sealed class PageCanvas : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        if (_paintStroke is not null)
+        {
+            if (e.InitialPressMouseButton == MouseButton.Left) CompletePaint(e.GetPosition(this));
+            return;
+        }
         if (_moveStart is { } original)
         {
             if (e.InitialPressMouseButton != MouseButton.Left) return;
@@ -490,6 +540,8 @@ public sealed class PageCanvas : Control
     private void FinishGesture()
     {
         var wasDragging = IsEditingSelection;
+        _paintStroke?.Dispose();
+        _paintStroke = null;
         _dragStart = null;
         _regionDrag = null;
         _regionAnchor = null;
@@ -524,13 +576,14 @@ public sealed class PageCanvas : Control
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
+        if (HandlePaintKey(e)) return;
         if (e.Key == Key.Escape && (_selectionAnchor is not null || _moveStart is not null))
         {
             EndInteraction();
             e.Handled = true;
             return;
         }
-        if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.A && !AddMode && !RegionMode && !PanMode)
+        if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.A && !AddMode && !RegionMode && !PanMode && PaintMode == PaintTool.None)
         {
             EndInteraction();
             _document?.SelectTexts(_page?.Texts.Select(t => t.Id) ?? []);
@@ -538,7 +591,7 @@ public sealed class PageCanvas : Control
             return;
         }
         if (e.KeyModifiers != KeyModifiers.None && e.KeyModifiers != KeyModifiers.Shift) return;
-        if (e.Key is Key.Left or Key.Right or Key.Up or Key.Down && !IsEditingSelection && !IsPanActive && !AddMode && !RegionMode &&
+        if (e.Key is Key.Left or Key.Right or Key.Up or Key.Down && !IsEditingSelection && !IsPanActive && !AddMode && !RegionMode && PaintMode == PaintTool.None &&
             _document is { SelectedRegionId: null, SelectedText: not null })
         {
             var step = e.KeyModifiers == KeyModifiers.Shift ? 10 : 1;
@@ -552,6 +605,7 @@ public sealed class PageCanvas : Control
         else if (e.Key == Key.R) { RegionMode = true; e.Handled = true; }
         else if (e.Key == Key.V) { AddMode = false; PanMode = false; RegionMode = false; if (_document?.SelectedRegionId is not null) _document.SelectText(_document.SelectedTextId); e.Handled = true; }
         else if (e.Key == Key.H) { PanMode = true; e.Handled = true; }
+        else if (PaintMode != PaintTool.None && e.Key is Key.Delete or Key.Enter) e.Handled = true;
         else if (e.Key == Key.Delete) { EndInteraction(); _document?.DeleteSelection(); e.Handled = true; }
         else if (e.Key == Key.Enter && RegionMode && _document?.SelectedRegion is not null)
         { EditSourceRequested?.Invoke(); e.Handled = true; }
@@ -580,18 +634,21 @@ public sealed class PageCanvas : Control
     {
         base.OnKeyUp(e);
         if (e.Key == Key.Space) { _space = false; UpdateCursor(); }
+        if (e.Key is Key.LeftAlt or Key.RightAlt) { _paintSampling = false; InvalidateVisual(); }
     }
 
     protected override void OnLostFocus(FocusChangedEventArgs e)
     {
         base.OnLostFocus(e);
         _space = false;
+        _paintSampling = false;
         UpdateCursor();
     }
 
     private void UpdateCursor()
     {
-        Cursor = new Cursor(IsPanActive ? StandardCursorType.Hand : RegionMode ? StandardCursorType.Cross : AddMode ? StandardCursorType.Ibeam : StandardCursorType.Arrow);
+        Cursor = new Cursor(IsPanActive ? StandardCursorType.Hand : RegionMode || PaintMode != PaintTool.None ? StandardCursorType.Cross : AddMode ? StandardCursorType.Ibeam : StandardCursorType.Arrow);
+        if (PaintMode != PaintTool.None) InvalidateVisual();
         ViewChanged?.Invoke();
     }
     private static Rect TextBounds(TextObject text) => new(text.X, text.Y, text.Width, text.Height);

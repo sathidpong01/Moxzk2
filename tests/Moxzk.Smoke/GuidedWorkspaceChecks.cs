@@ -130,7 +130,7 @@ internal static class GuidedWorkspaceChecks
                 return await window.PrepareAutomationStepAsync(job, page, token);
             };
             Check(window.FindControl<ComboBox>("GuidedScope")!.SelectedIndex == 0, "New workspace did not default to all pages.");
-            Check(!window.FindControl<Expander>("TypographyExpander")!.IsExpanded, "Expert typography was expanded before text work.");
+            Check(window.FindControl<StackPanel>("TypographyControls")!.IsVisible, "Typography is hidden before text work.");
             Frame(window, directory, "01-ready");
             Click(window, "GuidedPrimary");
             UiPump.Until(() => window.AutomationRun is { InWorkspace: true } run && run.Jobs.Count(j => j.WorkspaceReview) == 4);

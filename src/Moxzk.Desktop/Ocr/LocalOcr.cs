@@ -19,7 +19,8 @@ public sealed record OcrSuggestion(string Text, byte[] Preview)
 public static class LocalOcr
 {
     private static readonly SerializedModel<RapidOcr> Cache = new();
-    internal static void ReleaseResources() { Cache.Dispose(); OcrScriptClassifier.ReleaseResources(); }
+    private static bool _japaneseAssetsVerified;
+    internal static void ReleaseResources() { Cache.Dispose(); OcrScriptClassifier.ReleaseResources(); JapaneseOcr.ReleaseResources(); }
     public static Task<OcrSuggestion> ReadAsync(PageDocument page, SourceRegion region, CancellationToken cancellationToken = default) => ReadCoreAsync(page, region, false, cancellationToken);
     internal static Task<OcrSuggestion> ReadDraftAsync(PageDocument page, SourceRegion region, CancellationToken cancellationToken = default) => ReadCoreAsync(page, region, true, cancellationToken);
 
@@ -58,14 +59,14 @@ public static class LocalOcr
             using var data = preview.Encode(SKEncodedImageFormat.Png, 100);
             var previewBytes = data.ToArray();
             await AutoOcrModels.EnsureClassifierAsync(cancellationToken).ConfigureAwait(false);
-            var (text, script, result) = await RecognizeAsync(crop, cancellationToken).ConfigureAwait(false);
+            var (text, script, result) = await RecognizeAsync(crop, region.Kind, cancellationToken).ConfigureAwait(false);
             if (script.Bucket == "latin" && result is not null)
                 text = TryReadLatinFragments(crop, result, cancellationToken) ?? text;
             if (text.Length == 0 && script.Bucket is null && region.Kind is TextRegionKind.Balloon or TextRegionKind.Unknown &&
                 crop.Width is >= 28 and <= 160 && crop.Height is >= 16 and <= 72 && crop.Width >= crop.Height * 1.25)
             {
                 // The script classifier can miss a short utterance even when the recognizer reads it clearly.
-                var candidate = await RecognizeAsync(crop, cancellationToken, new("Latin", "latin")).ConfigureAwait(false);
+                var candidate = await RecognizeAsync(crop, region.Kind, cancellationToken, new("Latin", "latin")).ConfigureAwait(false);
                 if (candidate.Result?.TextBlocks is [var line] && candidate.Text.Count(char.IsAsciiLetter) >= 2 &&
                     line.CharScores is { Length: > 0 } scores && scores.All(score => score >= .92f))
                     (text, script, _) = candidate;
@@ -81,7 +82,7 @@ public static class LocalOcr
                     pixels[i] = new((byte)(255 - color.Red), (byte)(255 - color.Green), (byte)(255 - color.Blue));
                 }
                 inverted.Pixels = pixels;
-                var alternate = await RecognizeAsync(inverted, cancellationToken).ConfigureAwait(false);
+                var alternate = await RecognizeAsync(inverted, region.Kind, cancellationToken).ConfigureAwait(false);
                 if (alternate.Text.Length > 0) (text, script, _) = alternate;
             }
             if (text.Length == 0 && crop.Width <= 2048 && crop.Height <= 2048 &&
@@ -90,7 +91,7 @@ public static class LocalOcr
                 // Use the existing text outline to separate angled lettering
                 // from nearby strokes when the ordinary read returns nothing.
                 using var isolated = IsolateText(crop, shape, left, top);
-                var alternate = await RecognizeAsync(isolated, cancellationToken).ConfigureAwait(false);
+                var alternate = await RecognizeAsync(isolated, region.Kind, cancellationToken).ConfigureAwait(false);
                 if (alternate.Text.Length > 0) (text, script, _) = alternate;
             }
             if (string.IsNullOrWhiteSpace(text) && !allowEmpty) throw new OcrException("ยังอ่านข้อความในกรอบนี้ไม่ได้ · ปรับกรอบหรือเลือก Google");
@@ -178,21 +179,74 @@ public static class LocalOcr
         return bitmap;
     }
 
-    private static async Task<(string Text, ScriptGuess Script, OcrResult? Result)> RecognizeAsync(SKBitmap crop, CancellationToken token,
+    private static async Task<(string Text, ScriptGuess Script, OcrResult? Result)> RecognizeAsync(SKBitmap crop, TextRegionKind kind, CancellationToken token,
         ScriptGuess? assumedScript = null)
     {
         var script = assumedScript ?? OcrScriptClassifier.Detect(crop, token);
-        if (script.Bucket is not { } bucket) return ("", script, null);
+        var dialogue = kind is TextRegionKind.Balloon or TextRegionKind.Unknown;
+        var japanese = script.Script is "Japanese" or "Japanese_vert" or "Japanese-dn" or "Japanese_vert-dn";
+        using var upright = script.Script.EndsWith("-dn", StringComparison.Ordinal) ? RotateUpsideDown(crop) : null;
+        var input = upright ?? crop;
+        if (japanese && (dialogue || crop.Height >= crop.Width * 1.5))
+        {
+            var reading = await TryReadJapaneseAsync(input, dialogue, inferred: false, token).ConfigureAwait(false);
+            if (reading.Length > 0) return (reading, new(script.Script, "ja"), null);
+        }
+
+        var result = script.Bucket is { } bucket ? await ReadPaddleAsync(input, bucket, token).ConfigureAwait(false) : null;
+        var text = result?.StrRes.Trim() ?? "";
+        if (assumedScript is null && !japanese && CanRetryJapanese(crop, kind, script, text, result))
+        {
+            var shortCommon = kind == TextRegionKind.Balloon && script.Script == "Common" &&
+                !text.Any(char.IsLetter) && crop.Width <= 36 && crop.Height <= 76 && crop.Height >= crop.Width * 1.35;
+            var reading = await TryReadJapaneseAsync(crop, dialogue, inferred: true, token, shortCommon).ConfigureAwait(false);
+            if (reading.Length > 0) return (reading, new("Japanese", "ja"), null);
+        }
+        return (script.Bucket == "arabic" ? ArabicLogicalOrder(text) : text, script, result);
+    }
+
+    private static bool CanRetryJapanese(SKBitmap crop, TextRegionKind kind, ScriptGuess script, string text, OcrResult? paddle)
+    {
+        // Keep scripts already recognized by Paddle. A Japanese balloon can be
+        // tagged Common/Han or an unrelated script when only a few glyphs are visible.
+        if (kind != TextRegionKind.Balloon && (kind != TextRegionKind.Unknown || crop.Height < crop.Width * 1.45)) return false;
+        if (script.Script.Length == 0 || crop.Width < 18 || crop.Height < 26 || crop.Height < crop.Width * .85 ||
+            !AutoOcrModels.JapaneseInstalled) return false;
+        if (script.Bucket == "ch")
+            return !text.Any(char.IsLetter) || text.Any(JapaneseOcr.IsKana) ||
+                paddle?.TextBlocks.SelectMany(line => line.CharScores ?? []).Any(score => score < .55f) == true;
+        return !text.Any(char.IsLetter) || (script.Bucket != "latin" && text.Count(char.IsLetter) < 3);
+    }
+
+    private static async Task<string> TryReadJapaneseAsync(SKBitmap crop, bool dialogue, bool inferred, CancellationToken token, bool shortCommon = false)
+    {
+        try
+        {
+            if (!Volatile.Read(ref _japaneseAssetsVerified))
+            {
+                await AutoOcrModels.EnsureBucketAsync("ja", token).ConfigureAwait(false);
+                Volatile.Write(ref _japaneseAssetsVerified, true);
+            }
+            return JapaneseOcr.Read(crop, dialogue, inferred, token, shortCommon);
+        }
+        catch (Exception ex) when (ex is IOException or HttpRequestException or UnauthorizedAccessException or InvalidDataException or OnnxRuntimeException)
+        {
+            token.ThrowIfCancellationRequested();
+            // The shared CJK recognizer remains available if the optional model cannot load.
+            return "";
+        }
+    }
+
+    private static async Task<OcrResult> ReadPaddleAsync(SKBitmap crop, string bucket, CancellationToken token)
+    {
         await AutoOcrModels.EnsureBucketAsync(bucket, token).ConfigureAwait(false);
         var bundled = Path.Combine(AppContext.BaseDirectory, "models", "v5");
         var required = new[] { RapidOcr.DefaultDetModelPath, RapidOcr.DefaultClsModelPath }.Concat(bucket == "latin" ? [RapidOcr.DefaultRecModelPath, RapidOcr.DefaultKeysFilePath] : []);
         if (required.Any(file => !File.Exists(Path.Combine(bundled, file)))) throw new OcrException("ไฟล์ตัวอ่านมากับแอปไม่ครบ · เปิดชุดแอปล่าสุดใหม่");
-        using var upright = script.Script.EndsWith("-dn", StringComparison.Ordinal) ? RotateUpsideDown(crop) : null;
         // Use the script model's orientation instead of the bundled Chinese classifier.
-        var result = Cache.Run(bucket, () => CreateEngine(bucket), engine => engine.Detect(upright ?? crop, RapidOcrOptions.Default with { DoAngle = false }, token), token);
+        var result = Cache.Run(bucket, () => CreateEngine(bucket), engine => engine.Detect(crop, RapidOcrOptions.Default with { DoAngle = false }, token), token);
         token.ThrowIfCancellationRequested();
-        var text = result.StrRes.Trim();
-        return (bucket == "arabic" ? ArabicLogicalOrder(text) : text, script, result);
+        return result;
     }
 
     private static RapidOcr CreateEngine(string bucket)

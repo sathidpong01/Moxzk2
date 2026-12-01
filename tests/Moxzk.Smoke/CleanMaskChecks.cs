@@ -42,6 +42,7 @@ internal static class CleanMaskChecks
     public static void Run(string? artifacts)
     {
         CleanResourceChecks.Run();
+        RestoreDetachedTextTail();
         var directory = Path.Combine(Path.GetTempPath(), "moxzk-clean-mask-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(directory);
         try
         {
@@ -94,6 +95,44 @@ internal static class CleanMaskChecks
             if (Path.GetDirectoryName(Path.GetFullPath(directory)) != Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar) || !Path.GetFileName(directory).StartsWith("moxzk-clean-mask-", StringComparison.Ordinal)) throw new InvalidOperationException("Unsafe mask-check cleanup.");
             Directory.Delete(directory, true);
         }
+    }
+
+    private static void RestoreDetachedTextTail()
+    {
+        using var image = new SKBitmap(100, 150);
+        using var canvas = new SKCanvas(image);
+        using var paint = new SKPaint { Color = SKColors.Black };
+        canvas.Clear(SKColors.White);
+        canvas.DrawRect(new SKRect(68, 35, 70, 145), paint);
+        canvas.DrawRect(new SKRect(31, 61, 33, 123), paint);
+        paint.Color = new SKColor(178, 178, 178);
+        canvas.DrawRect(new SKRect(48, 63, 51, 100), paint);
+        canvas.DrawRect(new SKRect(39, 11, 45, 14), paint);
+        var area = new CleanArea(0, 0, image.Width, image.Height, []);
+        var region = new SourceRegion(Guid.NewGuid(), 26, 12, 46, 64)
+        {
+            Kind = TextRegionKind.FreeText,
+            TextShape = new(new(26, 12), new(72, 12), new(72, 76), new(26, 76))
+        };
+        var mask = new byte[area.Width * area.Height];
+        for (var y = 12; y < 76; y++) Array.Fill(mask, (byte)255, y * area.Width + 28, 43);
+        var initial = mask.ToArray();
+        DetachedTextTail.Extend(image, area, region, mask, default);
+        Check(mask.SequenceEqual(initial), "An isolated art line without punctuation extended outside the mask.");
+
+        for (var y = 107; y <= 125; y += 9)
+            canvas.DrawRect(new SKRect(49, y, 52, y + 2), paint);
+        canvas.Flush();
+        DetachedTextTail.Extend(image, area, region with { Kind = TextRegionKind.Balloon }, mask, default);
+        Check(mask.SequenceEqual(initial), "Balloon masking received the detached-effect extension.");
+        DetachedTextTail.Extend(image, area, region, mask, default);
+        Check(mask[90 * area.Width + 49] == 255 && mask[125 * area.Width + 50] == 255 &&
+            mask[11 * area.Width + 42] == 255, "A clipped stroke, cap or punctuation was not recovered.");
+        Check(mask[90 * area.Width + 69] == 0 && mask[90 * area.Width + 32] == 0 &&
+            mask[104 * area.Width + 50] == 0, "Tail masking reached nearby lines or filled the gap before the dots.");
+        var restored = mask.ToArray();
+        DetachedTextTail.Extend(image, area, region, mask, default);
+        Check(mask.SequenceEqual(restored), "Repeating the same effect mask changed its pixels.");
     }
 
     private static void Window(PageDocument page, string directory, string? artifacts)

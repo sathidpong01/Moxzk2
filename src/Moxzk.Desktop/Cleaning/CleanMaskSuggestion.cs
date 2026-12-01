@@ -99,6 +99,7 @@ public static class CleanMaskSuggestion
                     if (area.X + x + .5 >= region.X - margin && area.X + x + .5 < region.X + region.Width + margin && expanded.GetPixel(x, y).Red > 0)
                         mask[y * area.Width + x] = 255;
             }
+            DetachedTextTail.Extend(image, area, region, mask, token);
             return mask;
         }
         catch (OperationCanceledException) { throw; }

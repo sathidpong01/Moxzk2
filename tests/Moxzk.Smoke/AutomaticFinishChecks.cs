@@ -24,9 +24,33 @@ internal static class AutomaticFinishChecks
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         { Calls++; return CloudFixture.Reply(await request.Content!.ReadAsStringAsync(token), _ => "คำแปลสำหรับตรวจหลังจบงาน"); }
     }
+
+    private static void CheckSmallUnreadableCleanCandidates()
+    {
+        var page = Guid.NewGuid();
+        var mark = new SourceRegion(Guid.NewGuid(), 10, 10, 17, 11) { Kind = TextRegionKind.FreeText };
+        var recipe = WorkflowRecipe.FullAutomatic with { Translate = StepPolicy.Skip };
+        var combined = new WorkflowRun { Recipe = recipe };
+        Check(!MainWindow.IncludeAutomaticCleanCandidate(combined, page, mark) &&
+            !MainWindow.IncludeAutomaticCleanCandidate(combined, page, mark) &&
+            combined.Notes.Single().RegionId == mark.Id, "Automatic Clean did not preserve or report an unconfirmed tiny mark.");
+        foreach (var region in new[]
+        {
+            mark with { Kind = TextRegionKind.Balloon },
+            mark with { Kind = TextRegionKind.SoundEffect },
+            mark with { Height = 21 },
+            mark with { Source = "読める" }
+        })
+            Check(MainWindow.IncludeAutomaticCleanCandidate(combined, page, region), "The mark guard excluded eligible dialogue or text.");
+        Check(MainWindow.IncludeAutomaticCleanCandidate(new() { Recipe = recipe with { Read = StepPolicy.Skip } }, page, mark) &&
+            MainWindow.IncludeAutomaticCleanCandidate(new() { Recipe = recipe with { Clean = StepPolicy.Review } }, page, mark),
+            "The mark guard restricted deliberate Clean or Clean review.");
+    }
+
     public static void Run(string directory)
     {
         CheckLetteringAppearance();
+        CheckSmallUnreadableCleanCandidates();
         Directory.CreateDirectory(directory); var store = new TranslationSettingsStore(Path.Combine(directory, "settings"));
         UiPump.Wait(store.SaveApplicationAsync(new AppPreferences { Google = new("gemini-3.8-flash", "th", "low") }, "isolated-auto-finish-key"));
         using var handler = new Cloud(); using var http = new HttpClient(handler);
@@ -37,6 +61,7 @@ internal static class AutomaticFinishChecks
         try
         {
             var progress = window.FindControl<ProgressBar>("GuidedProgress")!;
+            var activity = window.FindControl<ProgressBar>("GuidedActivity")!;
             var status = window.FindControl<TextBlock>("GuidedStatus")!;
             foreach (var file in HardTestFixtures.Sample())
             { using var input = File.OpenRead(file); window.AddImages([UiPump.Wait(ImageImport.ReadAsync(Path.GetFileName(file), input))]); }
@@ -92,13 +117,22 @@ internal static class AutomaticFinishChecks
             var startSize = primary.Bounds.Size;
             window.AutomationPrepareOverride = async (_, _, token) => { await Task.Delay(Timeout.Infinite, token); return null; };
             Click("GuidedPrimary");
+            Check(!activity.IsVisible, "Activity should wait before showing an indicator for short work.");
             UiPump.Until(() => primary is { Content: "พักงาน", IsEnabled: true });
             window.UpdateLayout();
             Check(primary.TranslatePoint(default, toolbar) == startPosition && primary.Bounds.Size == startSize,
                 "Pause moved to a different slot from Start.");
+            using (var motion = new CancellationTokenSource(TimeSpan.FromMilliseconds(450)))
+                Dispatcher.UIThread.MainLoop(motion.Token);
+            Check(activity.IsVisible && activity.ClipToBounds && activity.Bounds.Width is > 0 and <= 22 &&
+                progress.IsVisible && progress.Value == 0 &&
+                activity.IsIndeterminate == ClientAreaAnimation.Enabled,
+                "While waiting, activity must follow Windows motion settings without advancing completed work.");
+            Frame("waiting-with-activity");
             var pausedRun = window.AutomationRun;
             Click("GuidedPrimary");
             UiPump.Until(() => primary is { Content: "ทำต่อ 4 หน้า", IsEnabled: true });
+            Check(!activity.IsVisible, "Activity remained visible after pausing.");
             window.AutomationPrepareOverride = Prepare;
             Click("GuidedPrimary");
             UiPump.Until(() => ButtonNamed("GuidedPrimary") is { IsEnabled: true, Content: "ตรวจหน้าที่เหลือ" });
@@ -111,6 +145,8 @@ internal static class AutomaticFinishChecks
                 ((MenuFlyout)ButtonNamed("ExportButton").Flyout!).Items.OfType<MenuItem>()
                     .Any(item => item.Name == "ExportReadyMenuItem" && item.IsVisible),
                 "Mixed readiness did not expose export of the three ready pages.");
+            Check(window.FindControl<ListBox>("PageList")!.Items.OfType<PageListEntry>().Count(entry => entry.HasFinishedWork) == 3,
+                "Only the pages that are ready should display the completion mark.");
             Check(run.ProcessingTime > TimeSpan.Zero && !progress.IsVisible && status.Text!.Contains("เวลาประมวลผลสุทธิ"),
                 "Finished workflow did not show elapsed processing time.");
             Check(run.Complete && run.Jobs.All(j => j.State is WorkflowJobState.Applied or WorkflowJobState.Skipped) && visited.Count == 20, "Automatic five-stage chapter did not finish without review barriers.");

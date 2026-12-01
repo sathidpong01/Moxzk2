@@ -1,0 +1,132 @@
+using Avalonia;
+using Avalonia.Input;
+using Avalonia.Media;
+using Moxzk.Desktop.Imaging;
+
+namespace Moxzk.Desktop.Controls;
+
+public sealed partial class PageCanvas
+{
+    private PaintStroke? _paintStroke;
+    private Point? _paintHover;
+    private bool _paintSampling;
+    private bool _comparePaint;
+
+    internal PaintTool PaintMode { get; private set; }
+    internal uint PaintColor { get; set; } = 0xFFFFFFFF;
+    internal double PaintSize { get; set; } = 24;
+    internal double PaintHardness { get; set; } = 1;
+    internal double PaintOpacity { get; set; } = 1;
+    internal bool AveragePaintSample { get; set; }
+    internal bool ComparingPaint => _comparePaint;
+    internal event Action<uint>? PaintColorPicked;
+
+    internal void SetPaintTool(PaintTool tool)
+    {
+        if (tool != PaintTool.None && _page is null) return;
+        EndInteraction();
+        PaintMode = tool;
+        if (tool != PaintTool.None)
+        {
+            _addMode = _panMode = _regionMode = false;
+            if (tool != PaintTool.Eyedropper) _comparePaint = false;
+        }
+        UpdateCursor();
+        InvalidateVisual();
+    }
+
+    private void ResetPaintTool()
+    {
+        PaintMode = PaintTool.None;
+        _paintSampling = false;
+        _paintHover = null;
+    }
+
+    internal void SetPaintComparison(bool compare)
+    {
+        EndInteraction();
+        _comparePaint = compare && _page is { Paint.IsEmpty: false };
+        if (_comparePaint && PaintMode is PaintTool.Brush or PaintTool.Eraser) ResetPaintTool();
+        UpdateCursor();
+        InvalidateVisual();
+    }
+
+    private bool BeginPaint(Point screenPoint, KeyModifiers modifiers)
+    {
+        if (_page is not { } page || _image is null) return false;
+        var position = ScreenToPage(screenPoint);
+        if (!new Rect(0, 0, page.PixelWidth, page.PixelHeight).ContainsExclusive(position)) return false;
+        _paintHover = screenPoint;
+        _paintSampling = modifiers.HasFlag(KeyModifiers.Alt);
+        if (PaintMode == PaintTool.Eyedropper || _paintSampling)
+        {
+            if (PaintStroke.Sample(page, position, AveragePaintSample, !_comparePaint) is { } color)
+                PaintColorPicked?.Invoke(color);
+            InvalidateVisual();
+            return false;
+        }
+        if (_comparePaint) return false;
+        _document?.EndEdit();
+        _paintStroke = new(_documentId, page, PaintColor, PaintSize, PaintHardness, PaintOpacity, PaintMode == PaintTool.Eraser);
+        _paintStroke.Add(position);
+        InvalidateVisual();
+        return true;
+    }
+
+    private void CompletePaint(Point screenPoint)
+    {
+        if (_paintStroke is not { } stroke) return;
+        _paintStroke = null;
+        using (stroke)
+        {
+            EndInteraction();
+            stroke.Add(ScreenToPage(screenPoint));
+            _document?.TryApplyPaint(stroke.DocumentId, stroke.Page, stroke.Complete());
+        }
+        EditGestureEnded?.Invoke();
+    }
+
+    private bool HandlePaintKey(KeyEventArgs e)
+    {
+        if (PaintMode != PaintTool.None && e.Key is Key.LeftAlt or Key.RightAlt)
+        {
+            _paintSampling = true;
+            InvalidateVisual();
+            return false;
+        }
+        if (_page is null || e.KeyModifiers != KeyModifiers.None) return false;
+        var tool = e.Key switch
+        {
+            Key.B => PaintTool.Brush,
+            Key.I => PaintTool.Eyedropper,
+            Key.E => PaintTool.Eraser,
+            _ => PaintTool.None,
+        };
+        if (tool == PaintTool.None && (PaintMode == PaintTool.None || e.Key is not (Key.Escape or Key.V))) return false;
+        SetPaintTool(tool);
+        e.Handled = true;
+        return true;
+    }
+
+    protected override void OnPointerExited(PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+        _paintHover = null;
+        InvalidateVisual();
+    }
+
+    private void DrawPaintPointer(DrawingContext context, Rect visible)
+    {
+        if (IsPanActive || _paintHover is not { } screen || _page is not { } page) return;
+        var position = ScreenToPage(screen);
+        if (!visible.Contains(position) || !new Rect(0, 0, page.PixelWidth, page.PixelHeight).ContainsExclusive(position)) return;
+        var sampling = _paintStroke is null && (PaintMode == PaintTool.Eyedropper || _paintSampling);
+        if (_comparePaint && !sampling) return;
+        var radius = sampling ? 4 / Scale : PaintSize / 2;
+        context.DrawEllipse(null, new Pen(Brushes.Black, 2.5 / Scale), position, radius, radius);
+        context.DrawEllipse(null, new Pen(Brushes.White, 1 / Scale), position, radius, radius);
+        if (sampling)
+            context.DrawRectangle(new SolidColorBrush(Color.FromUInt32(PaintColor)), new Pen(Brushes.White, 1 / Scale),
+                new Rect(position + new Vector(10 / Scale, 10 / Scale), new Size(14 / Scale, 14 / Scale)), 2 / Scale, 2 / Scale);
+    }
+}
