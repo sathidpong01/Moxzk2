@@ -12,9 +12,9 @@ public sealed partial class MainWindow
     {
         if (!e.HeightChanged || e.NewSize.Height <= 0) return;
 
-        // Leave room for the page number, filename, and padding in each row.
-        const int rowOverhead = 65;
-        var maxHeight = Math.Clamp(Math.Floor(e.NewSize.Height / 4) - rowOverhead, 96, 176);
+        // Leave one line for page identity and status, plus row padding.
+        const int rowOverhead = 40;
+        var maxHeight = Math.Clamp(Math.Floor(e.NewSize.Height / 4) - rowOverhead, 72, 152);
         var resources = PageDropSurface.Resources;
         if (!Equals(resources["PageThumbnailHeight"], maxHeight))
             resources["PageThumbnailHeight"] = maxHeight;

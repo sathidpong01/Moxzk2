@@ -12,7 +12,7 @@ LaMa still checks the installed file against its pinned SHA-256 on every request
 
 ## Same-machine before/after
 
-The measurements below used four School Festival pages from revision `ed2bb2f`. Current `--clean-performance` runs use the [primary fixture chapter](../../tests/fixtures/Image%20for%20hard%20test/README.md). Each workload uses a fixed 160 × 160 source region at `floor(width × .65), floor(height × .15)`, the existing 96 px context (352 × 352 crop), and a 110 × 90 rectangular inference mask (9,900 pixels). The report records PNG hashes, exact bounds, suggested-mask hashes and patch hashes.
+The measurements below used four School Festival pages from revision `ed2bb2f`. Current `--clean-performance` runs use the [primary fixture chapter](../../tests/fixtures/Image%20English/README.md). Each workload uses a fixed 160 × 160 source region at `floor(width × .65), floor(height × .15)`, the existing 96 px context (352 × 352 crop), and a 110 × 90 rectangular inference mask (9,900 pixels). The report records PNG hashes, exact bounds, suggested-mask hashes and patch hashes.
 
 Each operation is timed from calling the production asynchronous processor to completion: crop preparation, suggested mask, and preview. The first operation in each process is separate; each fixture then has three identical repeats. Other fixtures' first operations share process resources. Four CPU inference threads, net10.0, Avalonia 12.1.5, pinned LaMa hash `DE31FFA5BA26916B8EA35319F6C12151FF9654D4261BCCF0583A69BB095315F9`. Before/after are separate sequential processes on the same Windows machine, with no concurrent inference benchmark. OS filesystem caches were not cleared.
 

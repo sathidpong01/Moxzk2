@@ -46,8 +46,8 @@ public sealed partial class MainWindow
     {
         ModelPicker.ItemsSource = _cloudModels.Concat(string.IsNullOrEmpty(_translationPreferences.Model) ? [] : new[] { _translationPreferences.Model }).Distinct(StringComparer.Ordinal).ToArray();
         ModelPicker.SelectedItem = _translationPreferences.Model;
-        OutputLanguage.ItemsSource = new[] { LanguageChoices.First(l => l.Code == _translationPreferences.Language) };
-        OutputLanguage.SelectedIndex = 0;
+        var outputLanguage = LanguageChoices.First(l => l.Code == _translationPreferences.Language);
+        SourceLanguageSummary.Text = $"ต้นฉบับอัตโนมัติ → {outputLanguage}";
         RefreshActiveGoogleProfile();
     }
 

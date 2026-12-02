@@ -12,10 +12,12 @@ public sealed partial class App : Application
     {
         AvaloniaXamlLoader.Load(this);
         UseSemiWorkspaceBrushes();
+        ActualThemeVariantChanged += (_, _) => UseSemiWorkspaceBrushes();
     }
 
     private void UseSemiWorkspaceBrushes()
     {
+        var variant = ActualThemeVariant;
         foreach (var (workspaceKey, semiKey) in new (string, string)[]
         {
             ("WorkspaceBrush", "SemiColorBackground0"),
@@ -30,8 +32,8 @@ public sealed partial class App : Application
             ("WarningBrush", "SemiColorWarning"),
         })
         {
-            if (!Styles.TryGetResource(semiKey, ThemeVariant.Dark, out var brush) || brush is not IBrush)
-                throw new InvalidOperationException($"Semi Dark is missing {semiKey}.");
+            if (!Styles.TryGetResource(semiKey, variant, out var brush) || brush is not IBrush)
+                throw new InvalidOperationException($"Semi {variant} is missing {semiKey}.");
             Resources[workspaceKey] = brush;
         }
     }

@@ -57,5 +57,6 @@
   <StreamGeometry x:Key="IconInspectorPanel">M5 4H19Q21 4 21 6V18Q21 20 19 20H5Q3 20 3 18V6Q3 4 5 4Z M15 4V20</StreamGeometry>
   <StreamGeometry x:Key="IconTextFit">M7 3H3v4 M17 3h4v4 M3 17v4h4 M17 21h4v-4 M8 10V8h8v2 M12 8v9 M9 17h6</StreamGeometry>
   <StreamGeometry x:Key="IconChevronsUp">M17 11l-5-5-5 5 M17 18l-5-5-5 5</StreamGeometry>
+  <StreamGeometry x:Key="IconChevronDown">M6 9l6 6 6-6</StreamGeometry>
   <StreamGeometry x:Key="IconChevronsDown">M7 6l5 5 5-5 M7 13l5 5 5-5</StreamGeometry>
 </ResourceDictionary>

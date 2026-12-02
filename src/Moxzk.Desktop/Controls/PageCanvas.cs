@@ -14,7 +14,7 @@ public sealed partial class PageCanvas : Control
 {
     private const double PageMargin = 32;
     private const double ZoomBarClearance = 56;
-    private readonly Dictionary<Guid, (double Scale, Vector Offset, Size Size)> _viewports = new();
+    private readonly Dictionary<Guid, (double Scale, Vector Offset, Size Size, bool Fit)> _viewports = new();
     private readonly Dictionary<Guid, (TextObject Key, TextLayout Layout, int[] InsertedBreaks)> _layouts = new();
     private readonly PatchDrawing _patches = new();
     private static readonly IBrush SelectionBrush = new SolidColorBrush(Color.Parse("#6D9FFF"));
@@ -28,6 +28,7 @@ public sealed partial class PageCanvas : Control
     private PageDocument? _page;
     private Bitmap? _image;
     private Vector _offset;
+    private bool _fitViewport = true;
     private Point _pointerStart;
     private TextObject? _dragStart;
     private SourceRegion? _regionDrag;
@@ -53,7 +54,8 @@ public sealed partial class PageCanvas : Control
     {
         Focusable = true;
         ClipToBounds = true;
-        AutomationProperties.SetName(this, "พื้นที่แก้ไขหน้า · V แล้วลากพื้นที่ว่างเพื่อเลือกหลายข้อความ · ลากข้อความที่เลือกเพื่อย้ายทั้งชุด · ลูกศรขยับทีละ 1 พิกเซล · Shift+ลูกศรขยับทีละ 10 พิกเซล · Ctrl+ลากหรือคลิกเพื่อเพิ่มหรือเอาออกจากการเลือก · Ctrl+A เลือกทุกข้อความ · Delete ลบสิ่งที่เลือก · R วาดกรอบต้นฉบับ · T เพิ่มข้อความ · B แปรง · I ดูดสี · E ยางลบ · Space+ลากเพื่อเลื่อนหน้า");
+        AutomationProperties.SetName(this, "พื้นที่แก้ไขหน้า");
+        AutomationProperties.SetHelpText(this, "V เลือกและย้าย · ลากพื้นที่ว่างเพื่อเลือกหลายข้อความ · ลากข้อความที่เลือกเพื่อย้ายทั้งชุด · ลูกศรขยับ 1 px · Shift+ลูกศรขยับ 10 px · Ctrl+คลิกเพิ่ม/เอาออก · Ctrl+A เลือกทั้งหมด · Delete ลบ · R กรอบต้นฉบับ · T ข้อความ · B แปรง · I ดูดสี · E ยางลบ · Space+ลากเลื่อนหน้า");
     }
 
     public double Scale { get; private set; } = 1;
@@ -126,12 +128,13 @@ public sealed partial class PageCanvas : Control
             EndInteraction();
             _comparePaint = false;
             _paintHover = null;
-            if (_page is not null) _viewports[_page.Id] = (Scale, _offset, Bounds.Size);
+            if (_page is not null) _viewports[_page.Id] = (Scale, _offset, Bounds.Size, _fitViewport);
             ClearLayouts();
             _page = page;
             _image = image;
-            if (page is not null && _viewports.TryGetValue(page.Id, out var view))
+            if (page is not null && _viewports.TryGetValue(page.Id, out var view) && !view.Fit)
             {
+                _fitViewport = false;
                 SetViewport(view.Scale, ConstrainOffset(view.Offset + new Vector((Bounds.Width - view.Size.Width) / 2,
                     (Bounds.Height - view.Size.Height) / 2), view.Scale));
             }
@@ -173,6 +176,7 @@ public sealed partial class PageCanvas : Control
     public void Reveal(Rect bounds, bool zoomIn = false)
     {
         EndInteraction();
+        _fitViewport = false;
         var scale = Scale;
         if (zoomIn && bounds.Width > 0 && bounds.Height > 0)
         {
@@ -189,7 +193,7 @@ public sealed partial class PageCanvas : Control
         base.OnSizeChanged(e);
         if (_page is null) return;
         EndInteraction();
-        if (e.PreviousSize.Width <= 0 || e.PreviousSize.Height <= 0) FitPage();
+        if (_fitViewport) FitPage();
         else SetViewport(Scale, ConstrainOffset(_offset + new Vector((e.NewSize.Width - e.PreviousSize.Width) / 2,
             (e.NewSize.Height - e.PreviousSize.Height) / 2), Scale));
         InvalidateVisual();
@@ -197,6 +201,7 @@ public sealed partial class PageCanvas : Control
 
     public void FitPage()
     {
+        _fitViewport = true;
         if (_page is null || Bounds.Width <= 0 || Bounds.Height <= 0) return;
         EndInteraction();
         var scale = Math.Clamp(Math.Min((Bounds.Width - 2 * PageMargin) / _page.PixelWidth,
@@ -209,6 +214,7 @@ public sealed partial class PageCanvas : Control
     public void ZoomAt(Point anchor, double factor)
     {
         if (_page is null || IsEditingSelection || _panning) return;
+        _fitViewport = false;
         var pagePoint = ScreenToPage(anchor);
         var scale = Math.Clamp(Scale * factor, 0.02, 8);
         SetViewport(scale, ConstrainOffset(new Vector(anchor.X - pagePoint.X * scale, anchor.Y - pagePoint.Y * scale), scale));
@@ -231,7 +237,13 @@ public sealed partial class PageCanvas : Control
         return Math.Clamp(offset, minimum, center + travel);
     }
 
-    private void PanBy(Vector delta) => SetViewport(Scale, ConstrainOffset(_offset + delta, Scale));
+    private void PanBy(Vector delta)
+    {
+        var offset = ConstrainOffset(_offset + delta, Scale);
+        if (offset == _offset) return;
+        _fitViewport = false;
+        SetViewport(Scale, offset);
+    }
 
     private void SetViewport(double scale, Vector offset)
     {

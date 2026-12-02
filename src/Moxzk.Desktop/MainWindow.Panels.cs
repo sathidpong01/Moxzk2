@@ -21,12 +21,80 @@ public sealed partial class MainWindow
                 ClosePagePreview();
         };
         AddHandler(PointerPressedEvent, DismissPagePreviewOnOutsidePress, RoutingStrategies.Tunnel);
+        GuidedPrimary.PropertyChanged += (_, change) =>
+        {
+            if (change.Property == Button.FontSizeProperty || change.Property == Button.FontFamilyProperty ||
+                change.Property == Button.FontWeightProperty || change.Property == Button.PaddingProperty)
+                UpdateGuidedPrimaryWidth();
+        };
         Deactivated += (_, _) => ClosePagePreview(restoreFocus: false);
         WorkspaceSurface.PropertyChanged += (_, change) =>
         {
             if (change.Property == IsEnabledProperty && !WorkspaceSurface.IsEnabled)
                 ClosePagePreview(restoreFocus: false);
         };
+    }
+
+    private void GuidedTaskbarSizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        if (!e.WidthChanged || e.NewSize.Width <= 0) return;
+        if (GuidedPrimary.MinWidth == 0) UpdateGuidedPrimaryWidth();
+        GuidedTaskbar.Classes.Set("compact", e.NewSize.Width < 416);
+    }
+
+    private void WorkspaceColumnsSizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        if (e.WidthChanged) UpdateDockLimits();
+    }
+
+    private void UpdateDockLimits()
+    {
+        const double pagesMax = 300;
+        const double inspectorMax = 480;
+        var columns = WorkspaceColumns.ColumnDefinitions;
+        var pages = columns[0];
+        var inspector = columns[4];
+        var room = WorkspaceColumns.Bounds.Width - columns[2].MinWidth - PageSplitter.Width - InspectorSplitter.Width;
+        if (PagesDockToggle.IsChecked != true || InspectorDockToggle.IsChecked != true ||
+            room >= pagesMax + inspectorMax || WorkspaceColumns.Bounds.Width <= 0)
+        {
+            pages.MaxWidth = pagesMax;
+            inspector.MaxWidth = inspectorMax;
+            return;
+        }
+
+        var extra = Math.Max(0, room - pages.MinWidth - inspector.MinWidth);
+        pages.MaxWidth = Math.Min(pagesMax, pages.MinWidth + extra / 2);
+        inspector.MaxWidth = Math.Clamp(room - pages.MaxWidth, inspector.MinWidth, inspectorMax);
+    }
+
+    private bool FocusWorkspaceRegion(bool reverse)
+    {
+        if (Canvas.IsEditingSelection || InspectorPanel.IsKeyboardFocusWithin && !InspectorPanel.IsEffectivelyEnabled)
+            return false;
+
+        (bool Focused, Control Target)[] regions =
+        [
+            (PagesPanel.IsKeyboardFocusWithin || PagesDockToggle.IsKeyboardFocusWithin,
+                !PagesPanel.IsEffectivelyVisible ? PagesDockToggle : Document.Pages.IsEmpty ? AddPagesButton : PageList),
+            (GuidedToolbarSurface.IsKeyboardFocusWithin && !InspectorShortcuts.IsKeyboardFocusWithin,
+                GuidedPrimary.IsEffectivelyVisible && GuidedPrimary.IsEffectivelyEnabled ? GuidedPrimary :
+                    GuidedScope.IsEffectivelyEnabled ? GuidedScope : GuidedOptions),
+            (CanvasWorkspace.IsKeyboardFocusWithin, EmptyCanvas.IsVisible ? EmptyImportButton : Canvas),
+            (InspectorPanel.IsKeyboardFocusWithin || InspectorDockToggle.IsKeyboardFocusWithin || InspectorShortcuts.IsKeyboardFocusWithin,
+                !InspectorPanel.IsEffectivelyVisible ? InspectorDockToggle :
+                    GuidedReviewPage.IsEffectivelyVisible && GuidedReviewPage.IsEffectivelyEnabled ? GuidedReviewPage : PropertiesTab)
+        ];
+        var current = Array.FindIndex(regions, region => region.Focused);
+        var direction = reverse ? -1 : 1;
+        if (current < 0 && reverse) current = 0;
+        for (var step = 1; step <= regions.Length; step++)
+        {
+            var target = regions[(current + direction * step + regions.Length) % regions.Length].Target;
+            if (target.IsEffectivelyVisible && target.IsEffectivelyEnabled && target.Focus(NavigationMethod.Tab))
+                return true;
+        }
+        return false;
     }
 
     private void PagesDockClicked(object? sender, RoutedEventArgs e)
@@ -49,6 +117,7 @@ public sealed partial class MainWindow
         SetDockedColumn(WorkspaceColumns.ColumnDefinitions[0], docked, ref _pagesDockSize);
         PageSplitter.IsVisible = docked;
         SetWorkspaceSurfaceVisible(PagesPanel, docked);
+        UpdateDockLimits();
         ToolTip.SetTip(PagesDockToggle, docked ? "ซ่อนรายการหน้า"
             : "ชี้เพื่อดูรายการหน้า · คลิกเพื่อตรึง");
     }
@@ -67,6 +136,7 @@ public sealed partial class MainWindow
         InspectorSplitter.IsVisible = docked;
         SetWorkspaceSurfaceVisible(InspectorPanel, docked, offsetX: 6);
         InspectorDockToggle.IsChecked = docked;
+        UpdateDockLimits();
         ToolTip.SetTip(InspectorDockToggle, docked ? "ซ่อนแผงเครื่องมือขวา" : "แสดงแผงเครื่องมือขวา");
         if (docked) focusOnReveal?.Focus();
     }

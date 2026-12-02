@@ -325,7 +325,8 @@ public sealed partial class MainWindow
         ExportButton.IsEnabled = available && !Document.Pages.IsEmpty;
         CancelFileButton.IsVisible = _fileOperation && !ClosePrompt.IsVisible;
         WorkStateIcon.IsVisible = Document.IsDirty;
-        HeaderSaveState.Text = Document.IsDirty ? "ยังไม่บันทึก" : _projectPath is null ? "โปรเจกต์ใหม่" : "บันทึกแล้ว";
+        HeaderSaveState.Text = Document.IsDirty ? "ยังไม่บันทึก" : _projectPath is null ? "" : "บันทึกแล้ว";
+        HeaderSaveState.IsVisible = !string.IsNullOrEmpty(HeaderSaveState.Text);
         FileSaveState.Text = Document.IsDirty ? "มีการแก้ไข · Ctrl+S เพื่อบันทึก" : Path.GetFileName(_projectPath) ?? "";
         FileSaveState.Foreground = Document.IsDirty ? (IBrush)this.FindResource("WarningBrush")! : (IBrush)this.FindResource("TextSecondaryBrush")!;
         ToolTip.SetTip(FileSaveState, _projectPath ?? "ยังไม่มีตำแหน่งบันทึกโปรเจกต์");

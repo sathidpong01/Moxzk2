@@ -38,7 +38,9 @@ Project save/reopen and source-resolution PNG/ordered ZIP export are implemented
 
 ## Avalonia manga test images
 
-ใช้ [Image for hard test](tests/fixtures/Image%20for%20hard%20test/README.md) เป็นชุดทดสอบหลักของ Avalonia ภาพทั้ง 31 หน้าเรียงตามเลขชื่อไฟล์ ใช้ตรวจตั้งแต่นำเข้าไปจนถึงส่งออก รวมถึงบอลลูน ข้อความนอกบอลลูน และเสียงเอฟเฟกต์ที่ทับลายเส้น
+ใช้ [Image English](tests/fixtures/Image%20English/README.md) เป็นชุดทดสอบหลักของ Avalonia ภาพทั้ง 31 หน้าเรียงตามเลขชื่อไฟล์ ใช้ตรวจตั้งแต่นำเข้าไปจนถึงส่งออก รวมถึงบอลลูน ข้อความนอกบอลลูน และเสียงเอฟเฟกต์ที่ทับลายเส้น
+
+ชุดเสริมสำหรับตรวจ OCR และ Clean จากภาพจริงอยู่ใน [Image Chinese](tests/fixtures/Image%20Chinese) และ [Image Japan](tests/fixtures/Image%20Japan/README.md)
 
 ## Guided Detect → OCR → Translate
 
@@ -265,7 +267,7 @@ The SDK is resolved from `%USERPROFILE%/.dotnet` or PATH. Formal ZIP/installer b
 ## Check
 
 - For documentation-only changes, check the edited claims against their owning sources, verify local links, and review the diff against the starting worktree. Build and run smoke when behavior or UI changes, and add focused coverage at the affected boundaries. Interpret failures against the agreed behavior before changing test expectations.
-- Use the [chapter fixture](tests/fixtures/Image%20for%20hard%20test/README.md) for import, Detect, OCR, translation, Clean, lettering, export and performance checks. Use a representative subset for focused checks and run all 31 pages for an end-to-end comparison. Record the time, configuration, failures and outputs.
+- Use the [chapter fixture](tests/fixtures/Image%20English/README.md) for import, Detect, OCR, translation, Clean, lettering, export and performance checks. Use a representative subset for focused checks and run all 31 pages for an end-to-end comparison. Record the time, configuration, failures and outputs.
 - For affected workflows, cover first use, manual correction, review, pause/retry, page changes, save/reopen, recovery and export as applicable. For layout or interaction changes, inspect real Windows rendering and input at relevant window sizes and DPI. Check Thai text, focus, clipping, popup placement, pointer and keyboard handling on the affected surfaces. Computer Use remains disabled by the owner.
 - Record the build identity, fixture, environment, result and blocked checks. Report Headless, Windows rendering, native interaction, hardware/IME/accessibility and owner-authorized live checks at the level actually verified. Use controlled responses for ordinary cloud tests, and follow the [live Google authorization rule](AGENTS.md#verification-and-release).
 

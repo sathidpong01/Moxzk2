@@ -27,5 +27,5 @@ Develop Moxzk in C# and Avalonia for Windows. Write the UI in Thai, retaining fa
 ## Verification and release
 
 - Follow the [build](README.md#run) and [verification](README.md#check) procedures. Use `./scripts/build.ps1` and the stable `artifacts/build/latest` output for local runnable builds. Add focused checks at changed behavior boundaries, inspect real interaction and rendering for UI changes, and identify what was checked or blocked.
-- Use the [31-page fixture](tests/fixtures/Image%20for%20hard%20test/README.md) as the primary manga test data. Preserve original pixels, filenames and numeric order. Use live Google with the configured key only when the owner explicitly requests a live run.
+- Use the [31-page fixture](tests/fixtures/Image%20English/README.md) as the primary manga test data. Preserve original pixels, filenames and numeric order. Use live Google with the configured key only when the owner explicitly requests a live run.
 - This branch is a development preview. Read [versioning](docs/VERSIONING.md) before changing release identity, packaging or CI.

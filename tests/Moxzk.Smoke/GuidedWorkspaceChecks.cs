@@ -40,6 +40,26 @@ internal static class GuidedWorkspaceChecks
         Dispatcher.UIThread.RunJobs(); using var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("Missing guided render.");
         frame.Save(Path.Combine(directory, name + ".png"), PngBitmapEncoderOptions.Default);
     }
+    private static void CheckWorkspaceNavigation(MainWindow window, Button primary, PageCanvas canvas)
+    {
+        var pages = window.FindControl<ListBox>("PageList")!;
+        Check(pages.Focus(), "Page navigator could not receive keyboard focus.");
+        void PressF6(RawInputModifiers modifiers)
+        {
+            window.KeyPressQwerty(PhysicalKey.F6, modifiers);
+            window.KeyReleaseQwerty(PhysicalKey.F6, modifiers);
+            Dispatcher.UIThread.RunJobs();
+        }
+        PressF6(RawInputModifiers.None);
+        Check(primary.IsFocused, "F6 did not jump from the page navigator to the main workflow action.");
+        PressF6(RawInputModifiers.None);
+        Check(canvas.IsFocused, "F6 did not jump from the workflow to the Canvas.");
+        PressF6(RawInputModifiers.None);
+        Check(window.FindControl<Button>("PropertiesTab")!.IsFocused, "F6 did not jump to the Inspector.");
+        PressF6(RawInputModifiers.Shift);
+        Check(canvas.IsFocused, "Shift+F6 did not reverse the workspace focus order.");
+    }
+
     public static void Run(string directory)
     {
         Directory.CreateDirectory(directory);
@@ -62,6 +82,7 @@ internal static class GuidedWorkspaceChecks
             window.Height = 650;
             Dispatcher.UIThread.RunJobs();
             Check(!primaryAction.IsVisible && !options.IsVisible && !singleStep.IsVisible && window.FindControl<Button>("EmptyImportButton")!.IsVisible &&
+                !window.FindControl<StackPanel>("InspectorControls")!.IsVisible &&
                 string.IsNullOrEmpty(window.FindControl<TextBlock>("FileSaveState")!.Text),
                 "An empty workspace exposed a workflow command or idle file status.");
             var emptyArtwork = artwork.TranslatePoint(default, canvasZone);
@@ -77,6 +98,7 @@ internal static class GuidedWorkspaceChecks
             var initialScope = window.FindControl<ComboBox>("GuidedScope")!;
             initialScope.SelectedIndex = 1;
             Check(primaryAction.Content is "ตั้งค่า Google", "Missing key presented a normal Start action.");
+            Frame(window, directory, "00-prerequisite");
             Click(window, "GuidedPrimary");
             Check(window.SettingsSurface.IsVisible && handler.Calls == 0 && window.AutomationRun is null,
                 "Opening the Google prerequisite started work or sent a request.");
@@ -94,11 +116,42 @@ internal static class GuidedWorkspaceChecks
                 Math.Abs(Edge(primaryAction, 0) - Edge(singleStep, singleStep.Bounds.Width) - 8) < 1 &&
                 artwork.TranslatePoint(default, canvasZone) == emptyArtwork,
                 "Import or preflight moved the action row or the canvas.");
+            var toast = ToastChecks.Host(window);
+            window.UpdateLayout();
+            var title = window.FindControl<Border>("WindowTitleBar")!;
+            Check(toast.IsVisible && toast.Bounds.Height > 0 &&
+                toast.TranslatePoint(new Point(toast.Bounds.Width / 2, 0), window) is { } toastCenter &&
+                Math.Abs(toastCenter.X - window.ClientSize.Width / 2) < 1 &&
+                toast.TranslatePoint(default, title) is { } toastOrigin &&
+                Math.Abs(toastOrigin.Y - title.Bounds.Height - toast.Margin.Top) < 1,
+                "Workspace toast did not stay centered below the title bar.");
             Frame(window, directory, "01-ready-compact");
+            var canvas = window.FindControl<PageCanvas>("Canvas")!;
+            CheckWorkspaceNavigation(window, primaryAction, canvas);
+
+            var columns = window.FindControl<Grid>("WorkspaceColumns")!.ColumnDefinitions;
+            var (oldPagesWidth, oldInspectorWidth) = (columns[0].Width, columns[4].Width);
+            columns[0].Width = new GridLength(300);
+            columns[4].Width = new GridLength(480);
+            var fittedScale = canvas.Scale;
+            window.Width = 1000;
+            window.Height = 560;
+            window.UpdateLayout();
+            var canvasWidth = canvasZone.Bounds.Width;
+            Check(canvasWidth >= 300 && Edge(primaryAction, 0) >= 0 && Edge(options, options.Bounds.Width) <= canvasWidth &&
+                singleStep.TranslatePoint(default, canvasZone)!.Value.Y > primaryAction.TranslatePoint(default, canvasZone)!.Value.Y &&
+                canvas.Scale < fittedScale, "Wide panels clipped the compact toolbar or kept the old Fit scale.");
+            Frame(window, directory, "01-ready-smallest");
+            canvas.ZoomAt(canvas.Bounds.Center, 1.5);
+            var manualScale = canvas.Scale;
             window.Width = 1440;
             window.Height = 900;
+            columns[0].Width = oldPagesWidth;
+            columns[4].Width = oldInspectorWidth;
+            window.UpdateLayout();
+            Check(canvas.Scale == manualScale, "Resizing discarded the manual zoom.");
+            canvas.FitPage();
             Dispatcher.UIThread.RunJobs();
-            var canvas = window.FindControl<PageCanvas>("Canvas")!;
             var detected = new List<Guid>(); var readInputs = new List<(Guid Page, SourceRegion Region)>();
             window.AutomationPrepareOverride = async (job, page, token) =>
             {
@@ -140,6 +193,9 @@ internal static class GuidedWorkspaceChecks
             Check(!window.FindControl<Button>("ImportButton")!.IsEnabled && !window.FindControl<Button>("AddPagesButton")!.IsEnabled &&
                 !window.FindControl<Button>("InsertPagesButton")!.IsEnabled, "Image import was enabled during the main flow.");
             Check(window.Document.Pages.All(p => p.Regions.Length == 1), "Detected boxes were not editable on the real canvas.");
+            Check(primaryAction.Content is "ยืนยันแล้วอ่านต่อ" &&
+                window.FindControl<Button>("GuidedReviewPage")!.Content is "ยืนยันหน้านี้",
+                "Detection review did not distinguish the next real stage from single-page confirmation.");
             Frame(window, directory, "02-detection-review");
 
             var firstPageId = window.Document.Pages[0].Id;
@@ -165,6 +221,7 @@ internal static class GuidedWorkspaceChecks
             Check(detected.Count == 4 && readInputs.Any(r => r.Page == firstPageId && r.Region == edited), "Continue redetected or read stale geometry.");
             Check(window.Document.Pages.All(p => p.Regions[0].Source.Length == 0) && handler.Calls == 0, "Read review applied sources or translated before confirmation.");
             Check(window.FindControl<ScrollViewer>("GuidedDraftScroll")!.IsVisible && !window.AutomationSurface.IsVisible, "Read review is not in the workspace.");
+            Check(primaryAction.Content is "ยืนยันแล้วแปลต่อ", "Reading review did not name its next stage.");
             Frame(window, directory, "03-reading-review");
             var editor = window.AutomationSurface.ReviewBody.Children.OfType<TextBox>().Single(); editor.Text = "OWNER SOURCE";
             UiPump.Wait(window.SaveProjectToAsync(path)); UiPump.Wait(window.OpenProjectFromAsync(path));

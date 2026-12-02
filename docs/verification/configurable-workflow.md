@@ -46,7 +46,7 @@ Native Windows checks opened the workspace and Settings, switched to Workflow an
 
 ## Bounded live Google test
 
-The image trial used the owner-authorized `.env` key and three regions from `01-easy-balloons.png`. See `ed2bb2f:tests/fixtures/school-festival/READING_ANNOTATIONS.json` for the original pixel transcriptions. Current runs use [Image for hard test](../../tests/fixtures/Image%20for%20hard%20test/README.md).
+The image trial used the owner-authorized `.env` key and three regions from `01-easy-balloons.png`. See `ed2bb2f:tests/fixtures/school-festival/READING_ANNOTATIONS.json` for the original pixel transcriptions. Current runs use [Image English](../../tests/fixtures/Image%20English/README.md).
 
 | Model / thinking | Outcome |
 | --- | --- |

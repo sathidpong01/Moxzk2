@@ -1,9 +1,12 @@
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.VisualTree;
 using Moxzk.Desktop;
 using Moxzk.Desktop.Controls;
 using Moxzk.Desktop.Editing;
@@ -112,6 +115,7 @@ internal static class AutomaticFinishChecks
             Check(toggle.IsChecked == false, "Detection review is not opt-in for a fresh project.");
             window.Width = 1100; window.Height = 650; Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
             var primary = ButtonNamed("GuidedPrimary");
+            CheckCompactPrimaryCaption(window, primary);
             var toolbar = window.FindControl<Grid>("GuidedTaskbar")!;
             var startPosition = primary.TranslatePoint(default, toolbar);
             var startSize = primary.Bounds.Size;
@@ -147,8 +151,10 @@ internal static class AutomaticFinishChecks
                 "Mixed readiness did not expose export of the three ready pages.");
             Check(window.FindControl<ListBox>("PageList")!.Items.OfType<PageListEntry>().Count(entry => entry.HasFinishedWork) == 3,
                 "Only the pages that are ready should display the completion mark.");
-            Check(run.ProcessingTime > TimeSpan.Zero && !progress.IsVisible && status.Text!.Contains("เวลาประมวลผลสุทธิ"),
-                "Finished workflow did not show elapsed processing time.");
+            Check(run.ProcessingTime > TimeSpan.Zero && !progress.IsVisible &&
+                status.Text!.Contains("พร้อมส่งออก 3 หน้า") && status.Text.Contains("รอตรวจ 1 หน้า") &&
+                ToolTip.GetTip(status) is string timing && timing.Contains("เวลาประมวลผลสุทธิ"),
+                "Finished workflow obscured mixed readiness or lost elapsed processing time.");
             Check(run.Complete && run.Jobs.All(j => j.State is WorkflowJobState.Applied or WorkflowJobState.Skipped) && visited.Count == 20, "Automatic five-stage chapter did not finish without review barriers.");
             Check(handler.Calls == 4 && window.Document.Pages.All(p => p.Texts.Length == 2 && p.Regions.Count(r => r.Source.Length == 0) == 1), "Uncertain/empty crop handling skipped translation or invented source.");
             Check(run.Notes.Count == 5 && run.Notes.All(n => !n.Reviewed && !n.Message.Contains("อ่านไม่มั่นใจ", StringComparison.Ordinal)) &&
@@ -199,6 +205,13 @@ internal static class AutomaticFinishChecks
                 window.FindControl<StackPanel>("GuidedReviewPanel")!.IsVisible && !flyout.IsOpen && canvas.Scale > previousScale,
                 "Review popup did not navigate and zoom to the Canvas frame.");
             Frame("review-focused-on-canvas");
+            var nextNote = VisibleNotes()[VisibleNotes().IndexOf(target) + 1];
+            Click("GuidedNextNote");
+            Check(window.Document.SelectedPageId == nextNote.PageId && window.Document.SelectedRegionId == nextNote.RegionId &&
+                canvas.IsFocused, "Next review note did not restore context and focus on the Canvas.");
+            Click("GuidedPreviousNote");
+            Check(window.Document.SelectedPageId == target.PageId && window.Document.SelectedRegionId == target.RegionId,
+                "Previous review note did not return to the original point.");
             window.Document.UpdateSource("Owner correction after finish"); Check(handler.Calls == calls, "Final review edit triggered cloud work.");
             window.FindControl<Button>("GuidedReviewPage")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             UiPump.Until(() => notesButton.IsEnabled && window.AutomationRun!.Notes.Count(n => n.Reviewed) == 1);
@@ -209,7 +222,8 @@ internal static class AutomaticFinishChecks
             picker.SelectedIndex = VisibleNotes().IndexOf(skip);
             Click("GuidedSkipNote");
             UiPump.Until(() => ButtonNamed("GuidedOpenNotes").IsEnabled && restored.Notes.Any(n => n.Id == skip.Id && n.Reviewed));
-            Check(window.Document.SelectedPage!.Regions.Any(r => r.Id == skip.RegionId), "Skipping a review removed its region.");
+            Check(window.Document.Pages.Single(page => page.Id == skip.PageId).Regions.Any(r => r.Id == skip.RegionId),
+                "Skipping a review removed its region.");
             var remove = VisibleNotes().First(n => n.RegionId is not null);
             flyout.ShowAt(notesButton);
             picker.SelectedIndex = VisibleNotes().IndexOf(remove);
@@ -234,6 +248,21 @@ internal static class AutomaticFinishChecks
             Console.WriteLine("PASS: hands-off completion, overlapping Clean masks and export pixels, mixed readiness, progress, optional review, Canvas correction, and a fresh run for a reimported image.");
         }
         finally { store.DeleteKey(); Close(); }
+    }
+
+    private static void CheckCompactPrimaryCaption(Window window, Button primary)
+    {
+        const string confirmation = "ยืนยันแล้วจัดข้อความต่อ";
+        var startCaption = primary.Content;
+        primary.Content = confirmation;
+        window.UpdateLayout();
+        var caption = primary.GetVisualDescendants().OfType<TextBlock>().Single(text => text.Text == confirmation);
+        var typeface = new Typeface(caption.FontFamily, caption.FontStyle, caption.FontWeight, caption.FontStretch);
+        var textWidth = new FormattedText(confirmation, CultureInfo.GetCultureInfo("th-TH"), caption.FlowDirection,
+            typeface, caption.FontSize, caption.Foreground).Width;
+        Check(caption.Bounds.Width + 0.5 >= textWidth, "The primary action clipped its detection confirmation caption.");
+        primary.Content = startCaption;
+        window.UpdateLayout();
     }
 
     private static void CheckLetteringAppearance()

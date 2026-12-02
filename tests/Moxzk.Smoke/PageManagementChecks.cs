@@ -391,14 +391,14 @@ internal static class PageManagementChecks
         var entries = list.Items.OfType<PageListEntry>().ToArray();
         Check(doc.Pages[1].Id == inserted.Id && doc.SelectedPageId == inserted.Id &&
             entries.Select(p => p.Position).SequenceEqual(new[] { "หน้า 1", "หน้า 2", "หน้า 3", "หน้า 4" }) &&
-            totalLabel.Text == "ทั้งหมด 4 หน้า", "Insertion did not refresh selection, page numbers or the total.");
+            totalLabel.Text == "4 หน้า", "Insertion did not refresh selection, page numbers or the total.");
         Check(entries.All(p => p.DisplayName == "same-name" && p.Name == "same-name.png"), "Row labels lost filename metadata or showed the extension.");
         Click("MovePageDownButton"); Check(doc.Pages[2].Id == inserted.Id, "Mouse move-down failed.");
         Check(list.Focus(), "The page list cannot receive keyboard focus.");
         Press(Key.Up, RawInputModifiers.Alt); Check(doc.Pages[1].Id == inserted.Id && doc.SelectedPageId == inserted.Id, $"Keyboard move-up failed: inserted index={doc.Pages.IndexOf(inserted)}, focus={window.FocusManager?.GetFocusedElement()?.GetType().Name}.");
         Press(Key.Down, RawInputModifiers.Alt); Check(doc.Pages[2].Id == inserted.Id, "Keyboard move-down failed.");
         Press(Key.Delete); Check(doc.Pages.Length == 3 && doc.SelectedPageId == originals[2].Id, "Keyboard removal chose the wrong neighboring page.");
-        Check(totalLabel.Text == "ทั้งหมด 3 หน้า", "Page removal did not update the total.");
+        Check(totalLabel.Text == "3 หน้า", "Page removal did not update the total.");
         Press(Key.Z, RawInputModifiers.Control); Check(doc.Pages.Length == 4 && doc.Pages[2].Id == inserted.Id, "Keyboard Undo did not restore the inserted page.");
         Press(Key.Y, RawInputModifiers.Control); Check(doc.Pages.Length == 3, "Keyboard Redo did not remove the page.");
         doc.Undo(); doc.SelectPage(inserted.Id); doc.MovePage(originals[2].Id, 0);

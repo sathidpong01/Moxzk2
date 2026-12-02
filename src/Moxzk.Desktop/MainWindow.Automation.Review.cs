@@ -140,7 +140,7 @@ public sealed partial class MainWindow
         Bitmap? readingBitmap = null;
         var editor = new TextBox { Name = "WorkflowReadText", AcceptsReturn = true, MinHeight = 110, MaxLength = 20000, TextWrapping = TextWrapping.Wrap };
         var actions = new WrapPanel();
-        var accept = new Button { Content = "รับกรอบนี้" }; var skip = new Button { Content = "ข้ามกรอบนี้" };
+        var accept = new Button { Content = "ใช้ข้อความนี้" }; var skip = new Button { Content = "ข้ามกรอบนี้" };
         accept.Margin = skip.Margin = new Avalonia.Thickness(0, 0, 6, 6);
         actions.Children.Add(accept); actions.Children.Add(skip);
         var changing = false;

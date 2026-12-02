@@ -7,6 +7,7 @@
       <ResourceDictionary.MergedDictionaries>
         <ResourceInclude Source="/Resources/EditorIcons.axaml" />
       </ResourceDictionary.MergedDictionaries>
+      <FontFamily x:Key="WorkspaceFontFamily">Segoe UI, Leelawadee UI, Tahoma</FontFamily>
       <x:String x:Key="STRING_MENU_CUT">ตัด</x:String>
       <x:String x:Key="STRING_MENU_COPY">คัดลอก</x:String>
       <x:String x:Key="STRING_MENU_PASTE">วาง</x:String>

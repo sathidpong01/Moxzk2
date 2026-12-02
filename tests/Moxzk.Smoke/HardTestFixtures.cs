@@ -5,7 +5,7 @@ namespace Moxzk.Smoke;
 internal static class HardTestFixtures
 {
     internal const int PageCount = 31;
-    internal static string Page(int number) => Path.Combine("tests", "fixtures", "Image for hard test", $"{number}.png");
+    internal static string Page(int number) => Path.Combine("tests", "fixtures", "Image English", $"{number}.png");
 
     internal static string[] Chapter() => Enumerable.Range(1, PageCount).Select(Page).ToArray();
 

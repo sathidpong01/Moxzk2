@@ -8,6 +8,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Styling;
 using Avalonia.Threading;
 
 namespace Moxzk.Desktop.Controls;
@@ -140,7 +141,7 @@ public sealed class ToastHost : StackPanel
         {
             rows.Children.Clear();
             if (_history.Count == 0)
-                rows.Children.Add(new TextBlock { Text = "ยังไม่มีการแจ้งเตือน" });
+                rows.Children.Add(new TextBlock { Text = "ยังไม่มีการแจ้งเตือน", Classes = { "Tertiary" } });
             foreach (var message in _history)
             {
                 var card = new ToastCard(message);
@@ -185,58 +186,56 @@ internal sealed class ToastCard : Border
     internal ToastCard(ToastMessage message, bool compact = false)
     {
         Message = message;
-        var (fill, ink, iconKey, enter, rise, seconds) = message.Kind switch
+        var (colorKey, backgroundKey, iconKey, enter, rise, seconds) = message.Kind switch
         {
-            ToastKind.Success => (0xff087447u, 0xfff3fff8u, "IconToastSuccess", 160, 6, 4),
-            ToastKind.Information => (0xff1556c0u, 0xfff4f8ffu, "IconToastInfo", 140, 0, 5),
-            ToastKind.Stopped => (0xff49556au, 0xfff3f6fdu, "IconToastStop", 140, 0, 4),
-            ToastKind.Warning => (0xffffc247u, 0xff2b1a00u, "IconToastWarning", 180, 4, 0),
-            _ => (0xffba233cu, 0xfffff5f6u, "IconToastError", 120, 0, 0)
+            ToastKind.Success => ("SemiColorSuccess", "SemiColorSuccessLight", "IconToastSuccess", 160, 6, 4),
+            ToastKind.Information => ("SemiColorInformation", "SemiColorInformationLight", "IconToastInfo", 140, 0, 5),
+            ToastKind.Stopped => ("SemiColorText1", "SemiColorFill1", "IconToastStop", 140, 0, 4),
+            ToastKind.Warning => ("SemiColorWarning", "SemiColorWarningLight", "IconToastWarning", 180, 4, 0),
+            _ => ("SemiColorDanger", "SemiColorDangerLight", "IconToastError", 120, 0, 0)
         };
         _enterMilliseconds = enter;
         _rise = compact ? 0 : rise;
         Remaining = message.Lifetime ?? TimeSpan.FromSeconds(compact && seconds == 0 ? 10 : seconds);
-        var background = new SolidColorBrush(Color.FromUInt32(fill));
-        var foreground = new SolidColorBrush(Color.FromUInt32(ink));
-        Background = background;
-        CornerRadius = new CornerRadius(compact ? 5 : 9);
-        Padding = compact ? new Thickness(10, 4) : new Thickness(14);
-        if (compact) BoxShadow = BoxShadows.Parse("0 4 12 0 #66000000");
+        Bind(BackgroundProperty, this.GetResourceObservable("SemiColorBackground2"));
+        Bind(CornerRadiusProperty, this.GetResourceObservable(compact ? "SemiBorderRadiusSmall" : "SemiBorderRadiusMedium"));
         HorizontalAlignment = HorizontalAlignment.Right;
         RenderTransform = _offset;
 
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto") };
-        var glyph = Icon(iconKey, foreground);
+        var glyph = Icon(iconKey, colorKey);
         glyph.Margin = compact ? new Thickness(0, 0, 6, 0) : new Thickness(0, 3, 10, 0);
         if (compact) glyph.VerticalAlignment = VerticalAlignment.Center;
         header.Children.Add(glyph);
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        _title = new TextBlock { Text = message.Title, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold, Foreground = foreground };
+        _title = new TextBlock { Text = message.Title, TextWrapping = TextWrapping.Wrap };
         if (compact)
         {
             _title.TextWrapping = TextWrapping.NoWrap;
             _title.TextTrimming = TextTrimming.CharacterEllipsis;
             ToolTip.SetTip(_title, string.IsNullOrWhiteSpace(message.Summary) ? message.Title : $"{message.Title}\n{message.Summary}");
         }
+        _title.Bind(TextBlock.FontWeightProperty, _title.GetResourceObservable("SemiFontWeightBold"));
         AutomationProperties.SetLiveSetting(_title, message.Kind == ToastKind.Error ? AutomationLiveSetting.Assertive : AutomationLiveSetting.Polite);
         text.Children.Add(_title);
         if (!compact && !string.IsNullOrWhiteSpace(message.Summary))
-            text.Children.Add(new TextBlock { Text = message.Summary, TextWrapping = TextWrapping.Wrap, Foreground = foreground });
+            text.Children.Add(new TextBlock { Text = message.Summary, TextWrapping = TextWrapping.Wrap, Classes = { "Secondary" } });
         Grid.SetColumn(text, 1);
         header.Children.Add(text);
         DetailsButton = new Button
         {
             Content = "ดูรายละเอียด", IsVisible = !string.IsNullOrWhiteSpace(message.Details), Margin = new Thickness(10, 0, 0, 0),
-            Background = foreground, Foreground = background, Padding = new Thickness(9, 4),
-            VerticalAlignment = VerticalAlignment.Top, Classes = { "toastAction" }
+            VerticalAlignment = VerticalAlignment.Top, Classes = { "Small" }
         };
         Grid.SetColumn(DetailsButton, 2);
         header.Children.Add(DetailsButton);
         CloseButton = new Button
         {
-            Content = Icon("IconClose", foreground), Background = Brushes.Transparent, Foreground = foreground,
-            Width = 28, Height = 28, Padding = new Thickness(4), Margin = new Thickness(6, 0, 0, 0),
-            VerticalAlignment = VerticalAlignment.Top, Classes = { "toastClose" }
+            Content = Icon("IconClose", "SemiColorText1"),
+            Theme = Application.Current?.FindResource("BorderlessButton") as ControlTheme,
+            Width = 28, Height = 28, MinWidth = 0, MinHeight = 0,
+            Padding = new Thickness(4), Margin = new Thickness(6, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Top, Classes = { "Small" }
         };
         AutomationProperties.SetName(CloseButton, "ปิดการแจ้งเตือน");
         ToolTip.SetTip(CloseButton, AutomationProperties.GetName(CloseButton));
@@ -246,7 +245,7 @@ internal sealed class ToastCard : Border
         {
             Margin = new Thickness(28, 8, 0, 0), MaxHeight = 112,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Content = new SelectableTextBlock { Text = message.Details, TextWrapping = TextWrapping.Wrap, Foreground = foreground }
+            Content = new SelectableTextBlock { Text = message.Details, TextWrapping = TextWrapping.Wrap }
         };
         Expanded = false;
         if (compact)
@@ -269,14 +268,26 @@ internal sealed class ToastCard : Border
                     }
                 };
         }
-        Child = compact ? header : new ToastLayout { Children = { header, _details } };
+        var surface = new Border
+        {
+            Child = compact ? header : new ToastLayout { Children = { header, _details } },
+            Padding = compact ? new Thickness(10, 4) : new Thickness(14)
+        };
+        surface.Bind(BackgroundProperty, surface.GetResourceObservable(backgroundKey));
+        surface.Bind(CornerRadiusProperty, surface.GetResourceObservable(compact ? "SemiBorderRadiusSmall" : "SemiBorderRadiusMedium"));
+        Child = surface;
     }
 
-    private static EditorIcon Icon(string key, IBrush foreground) => new()
+    private static EditorIcon Icon(string key, string colorKey)
     {
-        Data = (Geometry?)Application.Current?.FindResource(key), Foreground = foreground,
-        Width = 18, Height = 18, VerticalAlignment = VerticalAlignment.Top
-    };
+        var icon = new EditorIcon
+        {
+            Data = (Geometry?)Application.Current?.FindResource(key),
+            Width = 18, Height = 18, VerticalAlignment = VerticalAlignment.Top
+        };
+        icon.Bind(EditorIcon.ForegroundProperty, icon.GetResourceObservable(colorKey));
+        return icon;
+    }
 
     internal void Enter()
     {

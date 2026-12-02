@@ -21,6 +21,7 @@ namespace Moxzk.Desktop;
 public sealed record PageListEntry(Guid Id, string Name, Bitmap Thumbnail, string Position, string Status = "")
 {
     public string DisplayName => Path.GetFileNameWithoutExtension(Name) is { Length: > 0 } stem ? stem : Name;
+    public string NameCaption => Position == $"หน้า {DisplayName}" ? "" : $"· {DisplayName}";
     public bool HasFinishedWork => Status is "เสร็จแล้ว" or "พร้อมส่งออก";
 }
 public sealed record TextListEntry(Guid Id, string Label, bool IsRegion = false, string FullText = "");
@@ -251,15 +252,22 @@ public sealed partial class MainWindow : Window
                     _images[p.Id].Thumbnail, $"หน้า {i + 1}")).ToArray();
             }
             PageList.SelectedItem = PageList.Items.OfType<PageListEntry>().FirstOrDefault(p => p.Id == Document.SelectedPageId);
-            PageCount.Text = $"ทั้งหมด {Document.Pages.Length} หน้า";
+            PageCount.Text = $"{Document.Pages.Length} หน้า";
             UndoButton.IsEnabled = Document.CanUndo;
             RedoButton.IsEnabled = Document.CanRedo;
             Canvas.ShowPage(Document, Document.SelectedPageId is { } pageId ? _images[pageId].Image : null);
+            PageListEmpty.IsVisible = Document.Pages.IsEmpty;
             EmptyCanvas.IsVisible = Document.SelectedPage is null;
             ZoomBar.IsVisible = Document.SelectedPage is not null;
             TextTool.IsEnabled = SelectTool.IsEnabled = HandTool.IsEnabled = SourceRegionTool.IsEnabled = Document.SelectedPage is not null;
             var text = Document.SelectedText;
             var region = Document.SelectedRegion;
+            var hasSelection = text is not null || region is not null;
+            InspectorControls.IsVisible = Document.SelectedPage is not null;
+            SelectedObjectHeader.IsVisible = SourceTextControls.IsVisible = TextStyleDivider.IsVisible = hasSelection;
+            InspectorEmptyHint.IsVisible = !hasSelection;
+            SelectionHint.IsVisible = hasSelection;
+            InspectorEmptyHint.Text = Document.SelectedPage is null ? "เพิ่มภาพเพื่อเริ่ม" : "เลือกกรอบบนภาพเพื่อแก้ข้อความ";
             var entries = (Document.SelectedPage?.Regions.Select(r => new TextListEntry(r.Id, $"ต้นฉบับ · {LayerCaption(r.Source, "ว่าง")}", true, r.Source)) ?? [])
                 .Concat(Document.SelectedPage?.Texts.Select(t => new TextListEntry(t.Id, LayerCaption(t.Text, "ข้อความว่าง"), FullText: t.Text)).Reverse() ?? []).ToArray();
             if (!_listedTexts.SequenceEqual(entries))
@@ -278,6 +286,7 @@ public sealed partial class MainWindow : Window
             var multiple = Document.HasMultipleTexts;
             TypographyControls.IsEnabled = text is not null;
             TranslationText.IsEnabled = text is not null && !multiple;
+            TranslationText.IsVisible = TranslationTextLabel.IsVisible = TranslationText.IsEnabled;
             FloatingDeleteButton.IsEnabled = text is not null;
             ApplyAllButton.IsEnabled = text is not null && !multiple && CanManagePages && !Canvas.IsEditingSelection;
             DeleteButton.IsEnabled = text is not null || region is not null;
@@ -330,7 +339,7 @@ public sealed partial class MainWindow : Window
             }
             else
             {
-                SelectedObjectName.Text = "ยังไม่ได้เลือกข้อความ";
+                SelectedObjectName.Text = "";
                 ToolTip.SetTip(SelectedObjectName, null);
                 SelectionHint.Text = "คลิกข้อความ หรือลากพื้นที่ว่างคลุมหลายข้อความเพื่อปรับรูปแบบ";
                 GeometryButton.Flyout?.Hide();
@@ -610,6 +619,9 @@ public sealed partial class MainWindow : Window
             return;
         }
         if (e.KeyModifiers == KeyModifiers.None && e.Key == Key.Escape && ClosePagePreview())
+        { e.Handled = true; return; }
+        if (e.Key == Key.F6 && (e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift) &&
+            WorkspaceSurface.IsEffectivelyEnabled && FocusWorkspaceRegion(e.KeyModifiers == KeyModifiers.Shift))
         { e.Handled = true; return; }
         if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.F && WorkspaceSurface.IsEffectivelyEnabled) SearchClicked(null, e);
         else if (e.Key == Key.F3 && SearchPane.IsVisible && (e.KeyModifiers == KeyModifiers.None || e.KeyModifiers == KeyModifiers.Shift))

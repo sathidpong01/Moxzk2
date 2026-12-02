@@ -5,9 +5,10 @@ using Moxzk.Desktop.Views;
 
 namespace Moxzk.Desktop;
 
+internal sealed record GuidedNoteEntry(Guid Id, string Label);
+
 public sealed partial class MainWindow
 {
-    private sealed record GuidedNoteEntry(Guid Id, string Label);
     private Guid? _focusedGuidedNote;
     private ListBox GuidedNotesList => (ListBox)((Flyout)GuidedOpenNotes.Flyout!).Content!;
 
@@ -48,6 +49,10 @@ public sealed partial class MainWindow
         GuidedDeleteNoteRegion.IsVisible = current?.RegionId is not null;
         GuidedSkipNote.IsEnabled = GuidedDeleteNoteRegion.IsEnabled = !blocked;
         GuidedUseSource.IsVisible = GuidedNoteCandidate.IsVisible = current is { Candidate.Length: > 0 };
+        var currentIndex = Array.FindIndex(notes, note => note.Id == current?.Id);
+        GuidedPreviousNote.IsVisible = GuidedNextNote.IsVisible = current is not null && notes.Length > 1;
+        GuidedPreviousNote.IsEnabled = !blocked && currentIndex > 0;
+        GuidedNextNote.IsEnabled = !blocked && currentIndex >= 0 && currentIndex < notes.Length - 1;
         if (current is null) return;
         GuidedNoteCandidate.Text = current.Candidate;
         GuidedReviewHint.Text = WorkflowWindow.DisplayMessage(current.Message);
@@ -65,6 +70,18 @@ public sealed partial class MainWindow
         GuidedNotesList.SelectedIndex = -1;
         GuidedOpenNotes.Flyout?.Hide();
         RevealGuidedNote(note);
+    }
+
+    private void GuidedPreviousNoteClicked(object? sender, RoutedEventArgs e) => MoveGuidedNote(-1);
+    private void GuidedNextNoteClicked(object? sender, RoutedEventArgs e) => MoveGuidedNote(1);
+
+    private void MoveGuidedNote(int delta)
+    {
+        if (CurrentGuidedRun is not { } run || !HasFinishedNotes(run, IsProcessing)) return;
+        var notes = AvailableGuidedNotes(run).ToArray();
+        if (ActiveGuidedNote(notes) is not { } current) return;
+        var index = Array.IndexOf(notes, current) + delta;
+        if (index >= 0 && index < notes.Length) RevealGuidedNote(notes[index]);
     }
 
     private void RevealGuidedNote(WorkflowNote note)
@@ -91,6 +108,11 @@ public sealed partial class MainWindow
 
     private async Task MarkGuidedNoteReviewedAsync(WorkflowRun run, WorkflowNote note)
     {
+        var visibleNotes = AvailableGuidedNotes(run).ToArray();
+        var nextIndex = Array.IndexOf(visibleNotes, note) + 1;
+        var selectedPage = Document.SelectedPageId;
+        var selectedRegion = Document.SelectedRegionId;
+        var selectedText = Document.SelectedTextId;
         for (var i = 0; i < run.Notes.Count; i++)
         {
             var item = run.Notes[i];
@@ -100,6 +122,12 @@ public sealed partial class MainWindow
         }
         _focusedGuidedNote = null;
         await CheckpointAutomationAsync();
+        if (_closed || run != CurrentGuidedRun || selectedPage != Document.SelectedPageId ||
+            selectedRegion != Document.SelectedRegionId || selectedText != Document.SelectedTextId ||
+            !HasFinishedNotes(run, IsProcessing)) return;
+        var remaining = AvailableGuidedNotes(run).ToArray();
+        var next = visibleNotes.Skip(nextIndex).FirstOrDefault(remaining.Contains) ?? remaining.LastOrDefault();
+        if (next is not null) RevealGuidedNote(next);
     }
 
     private async Task ConfirmGuidedNoteAsync(bool useCandidate = false)

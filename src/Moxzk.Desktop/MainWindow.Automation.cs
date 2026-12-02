@@ -172,7 +172,7 @@ public sealed partial class MainWindow
         if (string.IsNullOrWhiteSpace(_translationStore.ReadKey(profile))) missing.Add("Google API key");
         if (translate && _applicationPreferences.Google.Model.Length == 0) missing.Add("โมเดลแปล");
         if (readWithGoogle && _applicationPreferences.EffectiveReadingModel.Length == 0) missing.Add("โมเดลอ่านภาพ");
-        return missing.Count == 0 ? "" : $"ตั้งค่า {string.Join(" และ ", missing)} ก่อนเริ่มงาน";
+        return missing.Count == 0 ? "" : $"ยังไม่มี {string.Join(" และ ", missing)}";
     }
 
     public async Task StartAutomationAsync(IReadOnlySet<Guid> pageIds, WorkflowRecipe recipe, bool replace = false, bool compare = false,
