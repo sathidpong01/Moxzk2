@@ -107,7 +107,8 @@ internal static class TranslationChecks
         {
             window.Document.MarkSaved(window.Document.CaptureSnapshot());
             window.Close();
-            Dispatcher.UIThread.RunJobs();
+            // The close handler must finish writing the workflow checkpoint before fixture cleanup.
+            UiPump.Until(() => !window.IsVisible);
         }
         TextBox KeyInput() => window.FindControl<TextBox>("CloudKeyInput")!;
         bool ShowsMaskedKey(string key) => string.IsNullOrEmpty(KeyInput().Text) &&

@@ -216,6 +216,7 @@ internal static class DetectionChecks
         doc.Undo();
         Check(doc.SelectedPage!.Regions.IsEmpty && !doc.IsDirty, "Undo did not restore the page after Detect from the workspace menu.");
         doc.MarkSaved(doc.CaptureSnapshot()); window.Close();
+        UiPump.Until(() => !window.IsVisible);
 
         static void ClickVisible(Control control)
         {
