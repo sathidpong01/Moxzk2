@@ -130,31 +130,14 @@ public sealed class ToastHost : StackPanel
 
     internal void AttachHistory(Button button)
     {
-        var rows = new StackPanel { Spacing = 8, MaxWidth = 450 };
+        var history = new ToastHistoryView();
         var flyout = new Flyout
         {
             Placement = PlacementMode.TopEdgeAlignedRight,
-            Content = new ScrollViewer { Content = rows, MaxHeight = 360, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled }
+            Content = history
         };
         button.Flyout = flyout;
-        flyout.Opening += (_, _) =>
-        {
-            rows.Children.Clear();
-            if (_history.Count == 0)
-                rows.Children.Add(new TextBlock { Text = "ยังไม่มีการแจ้งเตือน", Classes = { "Tertiary" } });
-            foreach (var message in _history)
-            {
-                var card = new ToastCard(message);
-                card.CloseButton.IsVisible = false;
-                card.DetailsButton.Click += (_, _) =>
-                {
-                    if (!card.Expanded)
-                        foreach (var other in rows.Children.OfType<ToastCard>()) other.Expanded = false;
-                    card.Expanded = !card.Expanded;
-                };
-                rows.Children.Add(card);
-            }
-        };
+        flyout.Opening += (_, _) => history.Open(_history, TopLevel.GetTopLevel(button)?.ClientSize);
     }
 }
 
@@ -162,7 +145,7 @@ internal sealed class ToastCard : Border
 {
     internal static readonly TimeSpan ExitDuration = TimeSpan.FromMilliseconds(100);
     private readonly TranslateTransform _offset = new();
-    private readonly ScrollViewer _details;
+    private readonly ScrollViewer? _details;
     private readonly TextBlock _title;
     private readonly int _enterMilliseconds;
     private readonly int _rise;
@@ -174,16 +157,17 @@ internal sealed class ToastCard : Border
     internal long? ClosingAt { get; private set; }
     internal bool Expanded
     {
-        get => _details.IsVisible;
+        get => _details?.IsVisible == true;
         set
         {
+            if (_details is null) return;
             _details.IsVisible = value && DetailsButton.IsVisible;
             AutomationProperties.SetName(DetailsButton, _details.IsVisible
                 ? "ซ่อนรายละเอียด" : "ดูรายละเอียด");
         }
     }
 
-    internal ToastCard(ToastMessage message, bool compact = false)
+    internal ToastCard(ToastMessage message, bool compact = false, bool history = false)
     {
         Message = message;
         var (colorKey, backgroundKey, iconKey, enter, rise, seconds) = message.Kind switch
@@ -199,7 +183,7 @@ internal sealed class ToastCard : Border
         Remaining = message.Lifetime ?? TimeSpan.FromSeconds(compact && seconds == 0 ? 10 : seconds);
         Bind(BackgroundProperty, this.GetResourceObservable("SemiColorBackground2"));
         Bind(CornerRadiusProperty, this.GetResourceObservable(compact ? "SemiBorderRadiusSmall" : "SemiBorderRadiusMedium"));
-        HorizontalAlignment = HorizontalAlignment.Right;
+        HorizontalAlignment = history ? HorizontalAlignment.Stretch : HorizontalAlignment.Right;
         RenderTransform = _offset;
 
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto") };
@@ -216,17 +200,34 @@ internal sealed class ToastCard : Border
             ToolTip.SetTip(_title, string.IsNullOrWhiteSpace(message.Summary) ? message.Title : $"{message.Title}\n{message.Summary}");
         }
         _title.Bind(TextBlock.FontWeightProperty, _title.GetResourceObservable("SemiFontWeightBold"));
-        AutomationProperties.SetLiveSetting(_title, message.Kind == ToastKind.Error ? AutomationLiveSetting.Assertive : AutomationLiveSetting.Polite);
+        if (!history)
+            AutomationProperties.SetLiveSetting(_title, message.Kind == ToastKind.Error ? AutomationLiveSetting.Assertive : AutomationLiveSetting.Polite);
         text.Children.Add(_title);
         if (!compact && !string.IsNullOrWhiteSpace(message.Summary))
-            text.Children.Add(new TextBlock { Text = message.Summary, TextWrapping = TextWrapping.Wrap, Classes = { "Secondary" } });
+        {
+            var summary = new TextBlock { Text = message.Summary, TextWrapping = TextWrapping.Wrap, Classes = { "Secondary" } };
+            if (history)
+            {
+                summary.MaxLines = 2;
+                summary.TextTrimming = TextTrimming.CharacterEllipsis;
+                ToolTip.SetTip(summary, message.Summary);
+            }
+            text.Children.Add(summary);
+        }
         Grid.SetColumn(text, 1);
         header.Children.Add(text);
         DetailsButton = new Button
         {
-            Content = "ดูรายละเอียด", IsVisible = !string.IsNullOrWhiteSpace(message.Details), Margin = new Thickness(10, 0, 0, 0),
+            Content = "ดูรายละเอียด", IsVisible = HasDetails(message, history), Margin = new Thickness(10, 0, 0, 0),
             VerticalAlignment = VerticalAlignment.Top, Classes = { "Small" }
         };
+        if (history)
+        {
+            DetailsButton.Height = DetailsButton.MinHeight = 28;
+            DetailsButton.Padding = new Thickness(7, 1);
+            DetailsButton.Bind(Button.ForegroundProperty, DetailsButton.GetResourceObservable("SemiColorText0"));
+            AutomationProperties.SetName(DetailsButton, $"ดูรายละเอียด · {message.Title}");
+        }
         Grid.SetColumn(DetailsButton, 2);
         header.Children.Add(DetailsButton);
         CloseButton = new Button
@@ -235,19 +236,22 @@ internal sealed class ToastCard : Border
             Theme = Application.Current?.FindResource("BorderlessButton") as ControlTheme,
             Width = 28, Height = 28, MinWidth = 0, MinHeight = 0,
             Padding = new Thickness(4), Margin = new Thickness(6, 0, 0, 0),
-            VerticalAlignment = VerticalAlignment.Top, Classes = { "Small" }
+            VerticalAlignment = VerticalAlignment.Top, Classes = { "Small" }, IsVisible = !history
         };
         AutomationProperties.SetName(CloseButton, "ปิดการแจ้งเตือน");
         ToolTip.SetTip(CloseButton, AutomationProperties.GetName(CloseButton));
         Grid.SetColumn(CloseButton, 3);
         header.Children.Add(CloseButton);
-        _details = new ScrollViewer
+        if (!compact && !history)
         {
-            Margin = new Thickness(28, 8, 0, 0), MaxHeight = 112,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Content = new SelectableTextBlock { Text = message.Details, TextWrapping = TextWrapping.Wrap }
-        };
-        Expanded = false;
+            _details = new ScrollViewer
+            {
+                Margin = new Thickness(28, 8, 0, 0), MaxHeight = 112,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Content = new SelectableTextBlock { Text = message.Details, TextWrapping = TextWrapping.Wrap }
+            };
+            Expanded = false;
+        }
         if (compact)
         {
             DetailsButton.Height = DetailsButton.MinHeight = CloseButton.Height = CloseButton.MinHeight = 24;
@@ -262,7 +266,7 @@ internal sealed class ToastCard : Border
                         MaxWidth = 440, MaxHeight = 220,
                         Content = new SelectableTextBlock
                         {
-                            Text = string.IsNullOrWhiteSpace(message.Summary) ? message.Details : $"{message.Summary}\n\n{message.Details}",
+                            Text = DetailText(message),
                             TextWrapping = TextWrapping.Wrap
                         }
                     }
@@ -270,13 +274,20 @@ internal sealed class ToastCard : Border
         }
         var surface = new Border
         {
-            Child = compact ? header : new ToastLayout { Children = { header, _details } },
-            Padding = compact ? new Thickness(10, 4) : new Thickness(14)
+            Child = _details is null ? header : new ToastLayout { Children = { header, _details } },
+            Padding = history ? new Thickness(10, 9) : compact ? new Thickness(10, 4) : new Thickness(14)
         };
-        surface.Bind(BackgroundProperty, surface.GetResourceObservable(backgroundKey));
+        surface.Bind(BackgroundProperty, surface.GetResourceObservable(history ? "SemiColorFill0" : backgroundKey));
         surface.Bind(CornerRadiusProperty, surface.GetResourceObservable(compact ? "SemiBorderRadiusSmall" : "SemiBorderRadiusMedium"));
         Child = surface;
     }
+
+    private static bool HasDetails(ToastMessage message, bool history) =>
+        !string.IsNullOrWhiteSpace(message.Details) ||
+        history && message.Summary is { } summary && (summary.Length > 80 || summary.Contains('\n'));
+
+    internal static string DetailText(ToastMessage message) =>
+        string.Join("\n\n", new[] { message.Summary, message.Details }.Where(value => !string.IsNullOrWhiteSpace(value)));
 
     private static EditorIcon Icon(string key, string colorKey)
     {

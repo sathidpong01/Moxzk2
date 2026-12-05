@@ -2,10 +2,14 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Interactivity;
+using Avalonia.Input;
+using Avalonia.Layout;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Moxzk.Desktop;
 using Moxzk.Desktop.Controls;
+using Moxzk.Desktop.Processing;
 
 namespace Moxzk.Smoke;
 
@@ -77,7 +81,93 @@ internal static class ToastChecks
             Check(host.Children.Count == 0 && host.History.Contains(error), "Closing Toasts discarded their history.");
         }
         finally { window.Close(); Dispatcher.UIThread.RunJobs(); }
-        Console.WriteLine("PASS: Toast width, long filename wrapping, detail placement, queue priority, duplicate suppression, modal pause and history.");
+        CheckHistory(artifacts);
+        Console.WriteLine("PASS: Toast queue and placement, aligned history rows, single-scroll details, restored focus and position, and inclusive workflow timings.");
+    }
+
+    private static void CheckHistory(string? artifacts)
+    {
+        var run = new WorkflowRun
+        {
+            ProcessingTime = TimeSpan.FromSeconds(103),
+            Jobs =
+            [
+                new() { Step = WorkflowStep.Read, Timing = new() { Elapsed = TimeSpan.FromSeconds(9) } },
+                new() { Step = WorkflowStep.Translate, Timing = new() { Elapsed = TimeSpan.FromSeconds(44), Google = TimeSpan.FromSeconds(35) } },
+                new() { Step = WorkflowStep.Clean, Timing = new() { Elapsed = TimeSpan.FromSeconds(50), Mask = TimeSpan.FromSeconds(9) } }
+            ]
+        };
+        var timing = MainWindow.WorkflowTimingDetails(run);
+        Check(timing.StartsWith("เวลารายขั้น\n") && timing.Contains("\n\nเวลาย่อยที่รวมในเวลารายขั้นและเวลารวม\n") &&
+              timing.Contains("รอ Google รวมช่วงลองใหม่ 35 วินาที") && timing.Contains("เตรียมมาสก์ 9 วินาที") &&
+              MainWindow.WorkflowTimeLabel(run).Contains("1 นาที 43 วินาที"), "Timing did not distinguish elapsed time from included substeps.");
+
+        var host = new ToastHost();
+        var anchor = new Button
+        {
+            Content = "เปิดประวัติ", HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom
+        };
+        var window = new Window { Width = 330, Height = 480, Content = new Grid { Children = { anchor } } };
+        host.AttachHistory(anchor);
+        host.Suspend(true);
+        var flyout = (Flyout)anchor.Flyout!;
+        var view = (ToastHistoryView)flyout.Content!;
+        window.Show();
+        try
+        {
+            flyout.ShowAt(anchor); Layout();
+            Check(view.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == "ยังไม่มีการแจ้งเตือน"), "Missing empty history.");
+            flyout.Hide();
+            for (var i = 0; i < 12; i++) host.Publish(new(ToastKind.Success, $"นำเข้าภาพ {i + 1} หน้าแล้ว"));
+            const string lastDetail = "จบรายงานขั้นตอน";
+            host.Publish(new(ToastKind.Success, "ทำงานครบ 7 หน้าแล้ว", "1 นาที 43 วินาที",
+                timing + "\n" + string.Join('\n', Enumerable.Repeat("ขั้นตอนประมวลผลรายหน้าและผลที่บันทึก", 18)) + "\n" + lastDetail));
+            host.Publish(new(ToastKind.Success, "บันทึกการตั้งค่าแล้ว"));
+            host.Publish(new(ToastKind.Success, "นำเข้าภาพ 7 หน้าแล้ว"));
+            flyout.ShowAt(anchor); Layout();
+
+            var scroll = view.Children.OfType<ScrollViewer>().Single();
+            var rows = ((StackPanel)scroll.Content!).Children.Cast<ToastCard>().ToArray();
+            var first = rows[0];
+            var report = rows[2];
+            Check(rows.Length == 15 && rows.All(row => row.Bounds.Left == first.Bounds.Left && row.Bounds.Width == first.Bounds.Width) &&
+                  first.Bounds.Width > 0 && first.Bounds.Width <= 290 &&
+                  report.Bounds.Height > first.Bounds.Height && report.Bounds.Height < 80,
+                "History rows did not share a compact width with content-driven height.");
+            Check(view.GetVisualDescendants().OfType<ScrollViewer>().Count() == 1 &&
+                  !view.GetVisualDescendants().OfType<SelectableTextBlock>().Any(), "History preview exposed full report or nested scrolling.");
+            SaveFrame("toast-history.png");
+
+            scroll.Offset = new Vector(0, 36);
+            Layout();
+            var historyOffset = scroll.Offset;
+            Check(historyOffset.Y > 0, "History did not scroll.");
+            Click(report.DetailsButton); Layout();
+            var body = view.GetVisualDescendants().OfType<SelectableTextBlock>().Single();
+            var back = view.Children.OfType<Button>().Single();
+            Check(view.GetVisualDescendants().OfType<ScrollViewer>().Count() == 1 && body.Text!.EndsWith(lastDetail) &&
+                  scroll.Offset.Y == 0 && scroll.Extent.Height > scroll.Viewport.Height && back.IsFocused,
+                "Long detail did not open in the same, keyboard-accessible scroll area.");
+            SaveFrame("toast-history-details.png");
+            scroll.ScrollToEnd(); Layout();
+            Check(Math.Abs(scroll.Offset.Y - (scroll.Extent.Height - scroll.Viewport.Height)) < 1, "Cannot scroll to the end of the report.");
+            Click(back); Layout();
+            Check(ReferenceEquals(report.Parent, scroll.Content) && scroll.Offset == historyOffset && report.DetailsButton.IsFocused,
+                "Returning from details lost the notification or scroll position.");
+            Click(report.DetailsButton); Layout();
+            var root = TopLevel.GetTopLevel(back)!;
+            root.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.None, null);
+            root.KeyRelease(Key.Escape, RawInputModifiers.None, PhysicalKey.None, null); Layout();
+            Check(flyout.IsOpen && !back.IsVisible && report.DetailsButton.IsFocused, "Escape did not return to the history.");
+        }
+        finally { window.Close(); Layout(); }
+
+        void SaveFrame(string name)
+        {
+            if (artifacts is null) return;
+            using var frame = TopLevel.GetTopLevel(view)!.CaptureRenderedFrame()!;
+            frame.Save(Path.Combine(artifacts, name), PngBitmapEncoderOptions.Default);
+        }
     }
 
     private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

@@ -90,14 +90,16 @@ public sealed partial class MainWindow
             _announcedWorkflowCompletion = run.Id;
             var ready = run.InWorkspace && !run.SingleStep && run.Recipe.Translate != StepPolicy.Skip ? run.ReadyPageIds(Document.Pages) : null;
             var pending = ready is null ? 0 : Document.Pages.Count(page => run.Pages.Contains(page.Id) && !ready.Contains(page.Id));
+            var duration = run.ProcessingTime is { } time ? FormatWorkflowDuration(time) : null;
             var timing = WorkflowTimingDetails(run);
             if (notes == 0 && failed == 0 && pending == 0)
-                NotifyWorkflow(run, ToastKind.Success, run.SingleStep ? SingleStepSummary(run) : $"ทำงานครบ {run.Pages.Length} หน้าแล้ว", WorkflowTimeLabel(run, separator: ""),
+                NotifyWorkflow(run, ToastKind.Success, run.SingleStep ? SingleStepSummary(run) : $"ทำงานครบ {run.Pages.Length} หน้าแล้ว", duration,
                     timing.Length > 0 ? timing : null);
             else
                 NotifyWorkflow(run, ToastKind.Warning, pending > 0 ? $"จบรอบแล้ว · ค้าง {pending} หน้า" : "จบรอบแล้ว · มีจุดให้ตรวจ",
-                    $"{notes} จุดในรายการตรวจท้ายงาน · ไม่สำเร็จ {failed} ขั้น{WorkflowTimeLabel(run)}",
-                    timing.Length > 0 ? $"เปิดรายการจุดที่ต้องตรวจบน Canvas\n{timing}" : "เปิดรายการจุดที่ต้องตรวจบน Canvas");
+                    string.Join(" · ", new[] { notes > 0 ? $"{notes} จุดให้ตรวจ" : null, failed > 0 ? $"ไม่สำเร็จ {failed} ขั้น" : null, duration }
+                        .Where(part => part is not null)),
+                    timing.Length > 0 ? $"เปิดรายการจุดที่ต้องตรวจบน Canvas\n\n{timing}" : "เปิดรายการจุดที่ต้องตรวจบน Canvas");
         }
         else if (failed > 0)
             NotifyWorkflow(run, ToastKind.Warning, "บางขั้นตอนไม่สำเร็จ", $"ไม่สำเร็จ {failed} ขั้น",
@@ -117,17 +119,29 @@ public sealed partial class MainWindow
             var elapsed = TimeSpan.FromTicks(group.Sum(job => job.Timing.Elapsed.Ticks));
             if (elapsed > TimeSpan.Zero) lines.Add($"{WorkflowWindow.Step(group.Key)} {FormatWorkflowDuration(elapsed)}");
         }
+        if (lines.Count > 0) lines.Insert(0, "เวลารายขั้น");
         var google = TimeSpan.FromTicks(run.Jobs.Sum(job => job.Timing.Google.Ticks));
-        if (google > TimeSpan.Zero) lines.Add($"เวลารอ Google รวมช่วงลองใหม่ {FormatWorkflowDuration(google)}");
         var clean = run.Jobs.Where(job => job.Step == WorkflowStep.Clean).Select(job => job.Timing).ToArray();
         var crop = TimeSpan.FromTicks(clean.Sum(value => value.Crop.Ticks));
         var mask = TimeSpan.FromTicks(clean.Sum(value => value.Mask.Ticks));
         var render = TimeSpan.FromTicks(clean.Sum(value => value.Clean.Ticks));
-        if (crop + mask + render > TimeSpan.Zero)
+        (string Label, long Count)[] cleanCounts = [("ถมสี", clean.Sum(value => (long)value.FlatFills)),
+            ("GPU", clean.Sum(value => (long)value.GpuCleans)), ("CPU", clean.Sum(value => (long)value.CpuCleans))];
+        var fallbacks = clean.Sum(value => (long)value.GpuFallbacks);
+        if (google > TimeSpan.Zero || crop + mask + render > TimeSpan.Zero)
         {
-            lines.Add($"เตรียมภาพ {FormatWorkflowDuration(crop)} · เตรียมมาสก์ {FormatWorkflowDuration(mask)}");
-            lines.Add($"ลบข้อความ {FormatWorkflowDuration(render)} · ถมสี {clean.Sum(value => (long)value.FlatFills)} · GPU {clean.Sum(value => (long)value.GpuCleans)} · CPU {clean.Sum(value => (long)value.CpuCleans)} กรอบ");
-            var fallbacks = clean.Sum(value => (long)value.GpuFallbacks);
+            if (lines.Count > 0) lines.Add("");
+            lines.Add("เวลาย่อยที่รวมในเวลารายขั้นและเวลารวม");
+        }
+        if (google > TimeSpan.Zero) lines.Add($"รอ Google รวมช่วงลองใหม่ {FormatWorkflowDuration(google)}");
+        if (crop > TimeSpan.Zero) lines.Add($"เตรียมภาพ {FormatWorkflowDuration(crop)}");
+        if (mask > TimeSpan.Zero) lines.Add($"เตรียมมาสก์ {FormatWorkflowDuration(mask)}");
+        if (render > TimeSpan.Zero) lines.Add($"ลบข้อความด้วยมาสก์ {FormatWorkflowDuration(render)}");
+        var used = string.Join(" · ", cleanCounts.Where(count => count.Count > 0).Select(count => $"{count.Label} {count.Count}"));
+        if (used.Length > 0 || fallbacks > 0)
+        {
+            lines.Add("");
+            if (used.Length > 0) lines.Add($"กรอบที่ลบข้อความ · {used}");
             if (fallbacks > 0) lines.Add($"สลับจาก GPU ไป CPU {fallbacks} กรอบ");
         }
         return string.Join('\n', lines);
