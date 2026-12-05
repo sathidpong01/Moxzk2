@@ -1,5 +1,7 @@
 # Avalonia branch setup — 4 November 2026
 
+Active development moved to `main` on 5 December 2026. The Avalonia worktree remains at `D:\Project\Moxzk Avalonia`. The Python worktree at `D:\Project\Moxzk V2` now tracks `legacy/python` and retains its local files. The initial setup below records the branch layout at the time.
+
 ## Isolation
 
 - Branch: `codex/avalonia`.

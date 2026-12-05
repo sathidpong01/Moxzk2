@@ -2,6 +2,8 @@
 
 Develop Moxzk in C# and Avalonia for Windows. Write the UI in Thai, retaining familiar technical terms, names, formats, and shortcuts where clearer. Use Moxzk Python 2.4.0 as the behavioral reference.
 
+Use `main` for active Moxzk development. The archived Python/PySide application lives on `legacy/python`.
+
 ## Read before making changes
 
 - [Product context](.agents/context/PRODUCT.md) explains the users, goals, and existing workspace.

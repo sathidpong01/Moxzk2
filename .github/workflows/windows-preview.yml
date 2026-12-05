@@ -2,9 +2,9 @@ name: Windows preview
 
 on:
   push:
-    branches: [codex/avalonia]
+    branches: [main]
   pull_request:
-    branches: [codex/avalonia]
+    branches: [main]
   workflow_dispatch:
 
 permissions:

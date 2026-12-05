@@ -1,6 +1,8 @@
 # Moxzk — Avalonia
 
-Windows desktop development branch for Moxzk, a comic translation and lettering editor built in C#/.NET and Avalonia.
+Moxzk is a Windows desktop editor for comic translation and lettering, built in C#/.NET and Avalonia. Active development and Windows preview builds use `main`.
+
+The previous Python/PySide application is archived on [legacy/python](https://github.com/sathidpong01/Moxzk2/tree/legacy/python). Use that version to open existing `.mxpr` projects. Avalonia opens `.moxzk` projects.
 
 ## Start in the workspace
 
