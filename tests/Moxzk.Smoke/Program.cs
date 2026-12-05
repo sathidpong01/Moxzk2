@@ -15,6 +15,7 @@ using Moxzk.Desktop;
 using Moxzk.Desktop.Controls;
 using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Imaging;
+using Moxzk.Desktop.Translation;
 using Moxzk.Smoke;
 
 if (args is ["--gpu-worker", var gpuRuntime])
@@ -323,7 +324,9 @@ try
 }
 catch (ArgumentException) { }
 
-var window = new MainWindow();
+var workspaceCloud = new WorkspaceSetupFixture();
+using var workspaceHttp = new HttpClient(workspaceCloud);
+var window = new MainWindow(workspaceCloud.Settings, new GoogleApiClient(workspaceHttp));
 window.Show();
 Settle();
 var app = (App)Application.Current!;
@@ -349,8 +352,23 @@ var pageList = window.FindControl<ListBox>("PageList")!;
 var input = window.FindControl<TextBox>("TranslationText")!;
 var source = window.FindControl<TextBox>("SourceText")!;
 Check(document.Pages.Length == 2 && document.SelectedPageId == first.Document.Id, "Import did not select first added page.");
-Check(window.FindControl<Button>("GuidedPrimary")! is { IsVisible: true, IsEnabled: true, Content: string startLabel } &&
-    startLabel == "เริ่มงาน 2 หน้า", "Adding pages did not reveal Start.");
+var primaryAction = window.FindControl<Button>("GuidedPrimary")!;
+Check(primaryAction is { IsVisible: true, IsEnabled: true, Content: "ตั้งค่า Google" } &&
+    window.FindControl<TextBlock>("GuidedStatus")!.Text is { } setupHint &&
+    setupHint.Contains("Google API key", StringComparison.Ordinal) && setupHint.Contains("โมเดลแปล", StringComparison.Ordinal),
+    "Import without Google settings did not explain the prerequisites or offer setup.");
+Click(primaryAction);
+Check(window.SettingsSurface.IsVisible, "The setup action did not open Google settings.");
+window.FindControl<TextBox>("CloudKeyInput")!.Text = WorkspaceSetupFixture.Key;
+Click(window.FindControl<Button>("LoadCloudModelsButton")!);
+var workspaceModels = window.FindControl<ComboBox>("CloudModelInput")!;
+UiPump.Until(() => workspaceModels.Items.Contains(WorkspaceSetupFixture.Model) && workspaceModels.IsEnabled);
+workspaceModels.SelectedItem = WorkspaceSetupFixture.Model;
+Click(window.FindControl<Button>("SaveCloudSettingsButton")!);
+UiPump.Until(() => !window.SettingsSurface.IsVisible);
+Check(primaryAction is { IsVisible: true, IsEnabled: true, Content: "เริ่มงาน 2 หน้า" } &&
+    workspaceCloud.Settings.Load().Model == WorkspaceSetupFixture.Model && workspaceCloud.Settings.ReadKey() == WorkspaceSetupFixture.Key,
+    "Saving Google settings did not persist the credentials and reveal Start.");
 
 Point At(Control control, Point point) => control.TranslatePoint(point, window)!.Value;
 void Click(Control control, Point? position = null)
@@ -823,7 +841,32 @@ Check(window.IsVisible && !window.FindControl<Border>("ClosePrompt")!.IsVisible,
 Click(closeWindow);
 Click(window.FindControl<Button>("DiscardButton")!);
 Check(!window.IsVisible, "Explicit discard did not close.");
-Console.WriteLine($"PASS: editing flow, toolbar/panel states, popover Undo/Escape, hand tool, help, icon names/bounds, error/close states and compact layout; rendered {frame.PixelSize}.");
+Console.WriteLine($"PASS: first-use Google setup and Start, editing flow, toolbar/panel states, popover Undo/Escape, hand tool, help, icon names/bounds, error/close states and compact layout; rendered {frame.PixelSize}.");
+
+sealed class WorkspaceSetupFixture : HttpMessageHandler
+{
+    internal const string Key = "workspace-smoke-key";
+    internal const string Model = "gemini-4-hydrogen";
+    private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("moxzk-workspace-smoke-");
+    internal TranslationSettingsStore Settings { get; }
+
+    public WorkspaceSetupFixture() => Settings = new(_directory.FullName);
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (request.Method != HttpMethod.Get || request.RequestUri is not { Host: "generativelanguage.googleapis.com", AbsolutePath: "/v1beta/models" } ||
+            !request.Headers.TryGetValues("x-goog-api-key", out var keys) || !keys.SequenceEqual(new[] { Key }))
+            throw new InvalidOperationException("The workspace setup did not use the expected model-list request and fixture key.");
+        return Task.FromResult(CloudFixture.Models(Model));
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) { Settings.DeleteKey(); _directory.Delete(recursive: true); }
+        base.Dispose(disposing);
+    }
+}
 
 sealed class ComicFixture : Control
 {
