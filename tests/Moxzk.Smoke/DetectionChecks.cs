@@ -193,15 +193,40 @@ internal static class DetectionChecks
         Check(!prompt.IsVisible && !doc.IsDirty, "Replacement project received pending detection.");
         Click(window, "DetectButton");
         var cancelPan = preview.TranslatePoint(new Point(preview.Bounds.Width / 2, preview.Bounds.Height / 2), window)!.Value;
+        IPointer? panPointer = null;
+        preview.AddHandler(InputElement.PointerPressedEvent, (_, e) => panPointer = e.Pointer, handledEventsToo: true);
         window.MouseDown(cancelPan, MouseButton.Right);
+        Check(panPointer?.Captured == preview, "Right-button panning did not capture the preview pointer.");
         window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.None, null); window.KeyRelease(Key.Escape, RawInputModifiers.None, PhysicalKey.None, null);
+        Check(panPointer is { Captured: null }, "Escape did not release the preview pointer while the pan button was held.");
         window.MouseUp(cancelPan, MouseButton.Right);
-        Check(!prompt.IsVisible && window.FindControl<Control>("WorkspaceSurface")!.IsEnabled, "Escape failed to cancel detection review.");
-        var detect = window.FindControl<Button>("DetectButton")!;
-        UiPump.Reveal(detect);
-        var detectPoint = detect.TranslatePoint(new Point(detect.Bounds.Width / 2, detect.Bounds.Height / 2), window)!.Value;
-        window.MouseDown(detectPoint, MouseButton.Left); window.MouseUp(detectPoint, MouseButton.Left);
-        Check(prompt.IsVisible, "Cancelling while panning retained pointer capture and blocked the next tool click."); Click(window, "DetectionCancelButton");
+        Check(!prompt.IsVisible && window.FindControl<Control>("WorkspaceSurface")!.IsEnabled && !doc.IsDirty,
+            "Escape failed to cancel detection review without editing the page.");
+
+        // The next pointer click must reach the visible workflow entry, even after a cancelled pan.
+        var singleStep = window.FindControl<Button>("GuidedSingleStep")!;
+        ClickVisible(singleStep);
+        var flyout = (MenuFlyout)singleStep.Flyout!;
+        Check(flyout.IsOpen, "The next pointer click did not open the visible single-step menu.");
+        var detect = flyout.Items.OfType<MenuItem>().Single(item => item.Name == "GuidedSingleDetect");
+        ClickVisible(detect);
+        UiPump.Until(() => doc.SelectedPage?.Regions.Length == detected.Length);
+        Check(!flyout.IsOpen && doc.SelectedPageId == other.Id && doc.SelectedPage!.Regions.All(region => region.Source.Length == 0),
+            "Detect from the workspace menu did not apply real candidates to the expected page.");
+        doc.Undo();
+        Check(doc.SelectedPage!.Regions.IsEmpty && !doc.IsDirty, "Undo did not restore the page after Detect from the workspace menu.");
         doc.MarkSaved(doc.CaptureSnapshot()); window.Close();
+
+        static void ClickVisible(Control control)
+        {
+            var root = TopLevel.GetTopLevel(control) ?? throw new InvalidOperationException($"{control.Name} has no visual root.");
+            root.UpdateLayout();
+            Check(control.IsEffectivelyVisible && control.IsEffectivelyEnabled && control.Bounds is { Width: > 0, Height: > 0 },
+                $"{control.Name} is not a visible and enabled workspace action.");
+            var point = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), root)!.Value;
+            root.MouseDown(point, MouseButton.Left);
+            root.MouseUp(point, MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+        }
     }
 }
