@@ -1,6 +1,6 @@
 # Working direction for Moxzk
 
-Develop the Python/PySide application. The owner ended the Rust migration and requested removal of its local artifacts. Read `docs/PYTHON_RETURN.md` for the restored Python fixes and save performance evidence.
+This branch archives Moxzk Legacy (Python/PySide). Keep `.mxpr` support available for existing projects. Make changes here only when the owner requests legacy work. Use `main` for active Avalonia development. Read `docs/PYTHON_RETURN.md` when investigating Python save behavior or the earlier Rust migration.
 
 Moxzk is a personal comic translation tool. The owner's current workflow decides which features are useful. There is no fixed feature roadmap: the owner may add, change, or remove features as their needs change.
 

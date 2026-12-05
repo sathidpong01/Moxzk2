@@ -1,12 +1,12 @@
-# Moxzk
+# Moxzk Legacy — Python/PySide
 
 Moxzk is a personal Windows application for translating and editing comics and manga as separate pages. It is based on [Comic Translate](https://github.com/ogkalu2/comic-translate), but its features and interface follow the owner's own workflow. The interface targets English and Thai. This repository is not a cross-platform public distribution of the upstream project.
 
 ## Direction
 
-Python/PySide is the application. The Rust migration has ended. See [the cleanup record](docs/research/RUST_CLEANUP_2026-10-25.md) for local artifact status and [the Python return checkpoint](docs/PYTHON_RETURN.md) for reused fixes and save/performance evidence.
+This branch archives the Python/PySide application and remains available for existing `.mxpr` projects. Active Moxzk development and Windows preview builds use Avalonia on [main](https://github.com/sathidpong01/Moxzk2/tree/main), which uses `.moxzk` projects.
 
-There is no fixed feature roadmap. Features can be added, changed, or removed when the owner's workflow calls for it. [AGENTS.md](AGENTS.md) records the principles for making those changes; [CONTEXT.md](CONTEXT.md) records the core domain terminology used in the code.
+See [the Rust cleanup record](docs/research/RUST_CLEANUP_2026-10-25.md) and [the Python return checkpoint](docs/PYTHON_RETURN.md) for historical implementation and verification notes.
 
 ## What it does
 
