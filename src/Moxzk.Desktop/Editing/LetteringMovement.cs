@@ -25,6 +25,6 @@ public sealed partial class EditorDocument
         var next = LetteringMovement.Translate(page, SelectedTexts.Select(t => t.Id).ToHashSet(), dx, dy);
         if (next == page) return;
         EndEdit();
-        ReplacePage(next);
+        ReplacePage(next, EditKind.MoveText);
     }
 }

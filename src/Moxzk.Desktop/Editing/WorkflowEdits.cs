@@ -9,7 +9,7 @@ public sealed partial class EditorDocument
     {
         recipe.Validate(); if (recipe == Workflow) return;
         EndEdit();
-        _undo.Push(new(Pages, Pages, SelectedPageId, SelectedTextId, SelectedRegionId, Story, Story,
+        _undo.Push(new(new(EditKind.Workflow), Pages, Pages, SelectedPageId, SelectedTextId, SelectedRegionId, Story, Story,
             _additionalTextIds, true, Workflow, recipe));
         _redo.Clear(); Workflow = recipe; Revision++; Changed?.Invoke();
     }
@@ -24,7 +24,7 @@ public sealed partial class EditorDocument
         var regions = page.Regions.Select(r => values.TryGetValue(r.Id, out var text) ? r with { Source = text } : r).ToImmutableArray();
         if (page.Regions.SequenceEqual(regions)) return true;
         var next = Pages.Replace(page, page with { Regions = regions });
-        _undo.Push(new(Pages, next, pageId, SelectedTextId, SelectedRegionId, Story, Story));
+        _undo.Push(new(new(EditKind.Read, pageId), Pages, next, pageId, SelectedTextId, SelectedRegionId, Story, Story));
         _redo.Clear(); Pages = next; Revision++; Changed?.Invoke(); return true;
     }
     public bool TryApplyWorkflowFit(Guid pageId, IReadOnlyList<TextObject> captured, IReadOnlyDictionary<Guid, double> sizes)
@@ -35,7 +35,7 @@ public sealed partial class EditorDocument
         var texts = page.Texts.Select(t => sizes.TryGetValue(t.Id, out var size) ? t with { FontSize = size } : t).ToImmutableArray();
         if (page.Texts.SequenceEqual(texts)) return true;
         EndEdit(); var next = Pages.Replace(page, page with { Texts = texts });
-        _undo.Push(new(Pages, next, pageId, SelectedTextId, SelectedRegionId, Story, Story));
+        _undo.Push(new(new(EditKind.Fit, pageId), Pages, next, pageId, SelectedTextId, SelectedRegionId, Story, Story));
         _redo.Clear(); Pages = next; Revision++; Changed?.Invoke(); return true;
     }
 }

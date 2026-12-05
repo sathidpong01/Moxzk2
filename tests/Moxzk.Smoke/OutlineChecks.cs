@@ -8,6 +8,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Moxzk.Desktop;
+using Moxzk.Desktop.Controls;
 using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Imaging;
 using Moxzk.Desktop.Persistence;
@@ -55,7 +56,9 @@ internal static class OutlineChecks
             Check(doc.SelectedText!.OutlineWidth == 3, "Moving focus reverted live outline edits.");
             doc.Undo(); Check(doc.SelectedText == text, "Width edit was not one Undo step.");
             doc.Redo(); Check(doc.SelectedText!.OutlineWidth == 3, "Width edit did not Redo.");
-            Click(window.FindControl<Button>("WhiteOutlineButton")!);
+            Click(window.FindControl<Button>("OutlineColorButton")!);
+            var palette = window.FindControl<ColorPickerPanel>("ColorPicker")!.FindControl<WrapPanel>("Palette")!;
+            Click((Button)palette.Children[1]);
             Check(doc.SelectedText.OutlineColor == 0xFFFFFFFF, "Outline color pointer command failed.");
             doc.Undo(); Check(doc.SelectedText.OutlineColor == 0xFF000000 && doc.SelectedText.OutlineWidth == 3, "Outline color Undo changed width.");
             doc.Redo(); doc.Undo();

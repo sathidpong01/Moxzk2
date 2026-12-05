@@ -97,15 +97,15 @@ public sealed partial class MainWindow
             if (!_closed)
             {
                 CloudSettingsStatus.Text = "";
-                NotifySettings(GpuAcceleration.Status.Ready ? Controls.ToastKind.Success : Controls.ToastKind.Warning,
+                NotifySettings(Controls.ToastActivity.Gpu, GpuAcceleration.Status.Ready ? Controls.ToastKind.Success : Controls.ToastKind.Warning,
                     GpuAcceleration.Status.Ready ? "GPU พร้อมใช้งาน" : "GPU ยังใช้ไม่ได้",
                     GpuAcceleration.Status.Ready ? null : "ใช้ CPU ต่อได้", GpuAcceleration.Status.Ready ? null : GpuAcceleration.Status.Message);
             }
         }
         catch (OperationCanceledException)
-        { CloudSettingsStatus.Text = ""; NotifySettings(Controls.ToastKind.Stopped, "หยุดเตรียม GPU แล้ว", "ใช้ CPU ต่อได้"); }
+        { CloudSettingsStatus.Text = ""; NotifySettings(Controls.ToastActivity.Gpu, Controls.ToastKind.Stopped, "หยุดเตรียม GPU แล้ว", "ใช้ CPU ต่อได้"); }
         catch (Exception ex) when (ex is IOException or HttpRequestException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
-        { CloudSettingsStatus.Text = ""; NotifySettings(Controls.ToastKind.Error, "เตรียม GPU ไม่สำเร็จ", "ใช้ CPU ต่อได้", "ตรวจไดรเวอร์และพื้นที่ว่าง แล้วลองใหม่"); }
+        { CloudSettingsStatus.Text = ""; NotifySettings(Controls.ToastActivity.Gpu, Controls.ToastKind.Error, "เตรียม GPU ไม่สำเร็จ", "ใช้ CPU ต่อได้", "ตรวจไดรเวอร์และพื้นที่ว่าง แล้วลองใหม่"); }
         finally { _settingsCancellation = null; if (!_closed) { _applicationSettingsWindow?.RefreshGpu(); SetSettingsBusy(false); } }
     }
 
@@ -119,12 +119,12 @@ public sealed partial class MainWindow
             if (clean) await LocalClean.EnsureModelAsync(null, cancellation.Token);
             else await LocalDetection.EnsureModelAsync(cancellation.Token);
             CloudSettingsStatus.Text = "";
-            NotifySettings(Controls.ToastKind.Success, "ติดตั้งโมเดลแล้ว", clean ? "LaMa" : "ตรวจกรอบ");
+            NotifySettings(Controls.ToastActivity.ModelInstall, Controls.ToastKind.Success, "ติดตั้งโมเดลแล้ว", clean ? "LaMa" : "ตรวจกรอบ");
         }
         catch (OperationCanceledException)
-        { CloudSettingsStatus.Text = ""; NotifySettings(Controls.ToastKind.Stopped, "หยุดดาวน์โหลดแล้ว"); }
+        { CloudSettingsStatus.Text = ""; NotifySettings(Controls.ToastActivity.ModelInstall, Controls.ToastKind.Stopped, "หยุดดาวน์โหลดแล้ว"); }
         catch (Exception ex) when (ex is IOException or HttpRequestException or CleanException or DetectionException)
-        { CloudSettingsStatus.Text = ""; NotifySettings(Controls.ToastKind.Error, "เตรียมโมเดลไม่สำเร็จ", details: "ตรวจการเชื่อมต่อและพื้นที่ว่าง แล้วลองดาวน์โหลดอีกครั้ง"); }
+        { CloudSettingsStatus.Text = ""; NotifySettings(Controls.ToastActivity.ModelInstall, Controls.ToastKind.Error, "เตรียมโมเดลไม่สำเร็จ", details: "ตรวจการเชื่อมต่อและพื้นที่ว่าง แล้วลองดาวน์โหลดอีกครั้ง"); }
         finally { _settingsCancellation = null; _applicationSettingsWindow?.RefreshModels(); SetSettingsBusy(false); }
     }
 
@@ -136,12 +136,12 @@ public sealed partial class MainWindow
         {
             await AutoOcrModels.EnsureAllAsync(new Progress<string>(s => { if (!_closed) CloudSettingsStatus.Text = s; }), cancellation.Token);
             CloudSettingsStatus.Text = "";
-            NotifySettings(Controls.ToastKind.Success, "ตัวอ่านหลายภาษาพร้อม", "โปรแกรมเลือกภาษาให้อัตโนมัติ");
+            NotifySettings(Controls.ToastActivity.ReaderInstall, Controls.ToastKind.Success, "ตัวอ่านหลายภาษาพร้อม", "โปรแกรมเลือกภาษาให้อัตโนมัติ");
         }
         catch (OperationCanceledException)
-        { CloudSettingsStatus.Text = ""; NotifySettings(Controls.ToastKind.Stopped, "หยุดดาวน์โหลดแล้ว", "ไฟล์ที่ติดตั้งแล้วจะเก็บไว้"); }
+        { CloudSettingsStatus.Text = ""; NotifySettings(Controls.ToastActivity.ReaderInstall, Controls.ToastKind.Stopped, "หยุดดาวน์โหลดแล้ว", "ไฟล์ที่ติดตั้งแล้วจะเก็บไว้"); }
         catch (Exception ex) when (ex is IOException or HttpRequestException or UnauthorizedAccessException)
-        { CloudSettingsStatus.Text = ""; NotifySettings(Controls.ToastKind.Error, "เตรียมตัวอ่านไม่สำเร็จ", details: "ตรวจการเชื่อมต่อและพื้นที่ว่าง แล้วลองดาวน์โหลดอีกครั้ง"); }
+        { CloudSettingsStatus.Text = ""; NotifySettings(Controls.ToastActivity.ReaderInstall, Controls.ToastKind.Error, "เตรียมตัวอ่านไม่สำเร็จ", details: "ตรวจการเชื่อมต่อและพื้นที่ว่าง แล้วลองดาวน์โหลดอีกครั้ง"); }
         finally { _settingsCancellation = null; if (!_closed) { _applicationSettingsWindow?.RefreshModels(); SetSettingsBusy(false); } }
     }
 

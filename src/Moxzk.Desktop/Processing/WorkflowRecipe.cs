@@ -2,7 +2,7 @@ namespace Moxzk.Desktop.Processing;
 
 public enum StepPolicy { Skip, Review, Automatic }
 public enum WorkflowStep { Detect, Read, Translate, Clean, Fit }
-public enum ReadingEngine { Local, Google }
+public enum ReadingEngine { Local = 0, Google = 1, OneOcr = 2, Japanese = 3, Chinese = 4, English = 5 }
 // Retain the saved numeric values. Only value 2 previously authorized sending a full page.
 public enum ImageInputMode { None = 0, Crops = 1, Page = 2 }
 public enum WorkflowTraversal { ByStage, ByPage }

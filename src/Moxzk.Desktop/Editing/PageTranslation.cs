@@ -191,7 +191,7 @@ public sealed partial class EditorDocument
         }
         var next = Pages.Replace(page, updated);
         if (story == Story && SameContent(Pages, next)) return true;
-        _undo.Push(new(Pages, next, page.Id, target.Frames.First(f => f.Translate).Target.TextId,
+        _undo.Push(new(new(EditKind.Translate, page.Id), Pages, next, page.Id, target.Frames.First(f => f.Translate).Target.TextId,
             target.Frames.First(f => f.Translate).Target.RegionId, Story, story));
         if (createdSelection is not null) SelectedTextId = createdSelection;
         _redo.Clear(); Pages = next; Story = story; Revision++; Changed?.Invoke(); return true;

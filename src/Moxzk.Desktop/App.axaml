@@ -8,6 +8,9 @@
         <ResourceInclude Source="/Resources/EditorIcons.axaml" />
       </ResourceDictionary.MergedDictionaries>
       <FontFamily x:Key="WorkspaceFontFamily">Segoe UI, Leelawadee UI, Tahoma</FontFamily>
+      <!-- The stock color primitives use these brush keys. Resolve them from the editor theme. -->
+      <StaticResource x:Key="SystemControlForegroundBaseHighBrush" ResourceKey="SemiColorText0" />
+      <StaticResource x:Key="SystemControlForegroundListLowBrush" ResourceKey="SemiColorBorder" />
       <x:String x:Key="STRING_MENU_CUT">ตัด</x:String>
       <x:String x:Key="STRING_MENU_COPY">คัดลอก</x:String>
       <x:String x:Key="STRING_MENU_PASTE">วาง</x:String>
@@ -15,6 +18,7 @@
   </Application.Resources>
   <Application.Styles>
     <semi:SemiTheme Locale="en-US" />
+    <StyleInclude Source="avares://Avalonia.Controls.ColorPicker/Themes/Fluent/Fluent.xaml" />
     <StyleInclude Source="/Resources/EditorTheme.axaml" />
   </Application.Styles>
 </Application>

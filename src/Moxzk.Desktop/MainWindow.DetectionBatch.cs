@@ -100,7 +100,7 @@ public sealed partial class MainWindow
                 if (_detectionBatch == run && run[0].Target.DocumentId == Document.DocumentId)
                 {
                     TranslationStatus.Text = $"ตรวจจับ {run.Count} หน้า · รอตรวจ {run.Count(i => i.State == DetectionBatchState.Review)} · ไม่สำเร็จ {run.Count(i => i.State == DetectionBatchState.Failed)} · ข้าม {run.Count(i => i.State == DetectionBatchState.Skipped)} · ยังไม่ทำ {run.Count(i => i.State == DetectionBatchState.Waiting)}";
-                    NotifyBatchResult("คิวตรวจจับเสร็จแล้ว", $"ผลตรวจจับ {run.Count} หน้า",
+                    NotifyBatchResult(Controls.ToastActivity.Detect, "คิวตรวจจับเสร็จแล้ว", $"ผลตรวจจับ {run.Count} หน้า",
                         cancellation.IsCancellationRequested, run.Any(i => i.State is DetectionBatchState.Review or DetectionBatchState.Failed));
                     _pendingDetectionBatchReview = true;
                 }

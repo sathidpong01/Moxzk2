@@ -24,6 +24,8 @@ internal sealed class PaintStroke(Guid documentId, PageDocument page, uint color
     private readonly SKPath _path = new();
     private readonly SKColorSpace _colorSpace = SKColorSpace.CreateSrgb();
     private Point? _first, _last;
+
+    internal bool IsEraser => erase;
     private bool _hasLine;
     public Guid DocumentId { get; } = documentId;
     public PageDocument Page { get; } = page;
@@ -119,39 +121,5 @@ internal sealed class PaintStroke(Guid documentId, PageDocument page, uint color
         foreach (var tile in _tiles.Values) tile.Dispose();
         _path.Dispose();
         _colorSpace.Dispose();
-    }
-
-    internal static uint? Sample(PageDocument page, Point point, bool average, bool includePaint)
-    {
-        if (point.X < 0 || point.Y < 0 || point.X >= page.PixelWidth || point.Y >= page.PixelHeight) return null;
-        var radius = average ? 1 : 0;
-        var x = Math.Max(0, (int)point.X - radius);
-        var y = Math.Max(0, (int)point.Y - radius);
-        var right = Math.Min(page.PixelWidth, (int)point.X + radius + 1);
-        var bottom = Math.Min(page.PixelHeight, (int)point.Y + radius + 1);
-        using var space = SKColorSpace.CreateSrgb();
-        using var target = new SKBitmap(new SKImageInfo(right - x, bottom - y, SKColorType.Bgra8888, SKAlphaType.Premul, space));
-        using var canvas = new SKCanvas(target);
-        using var image = SKBitmap.Decode(page.Artwork.ToArray());
-        if (image is null) return null;
-        canvas.Clear(SKColors.White);
-        canvas.Translate(-x, -y);
-        canvas.DrawBitmap(image, 0, 0);
-        foreach (var patch in page.Patches)
-        {
-            if (patch.X >= right || patch.Y >= bottom || patch.X + patch.Width <= x || patch.Y + patch.Height <= y) continue;
-            using var bitmap = SKBitmap.Decode(patch.Image.ToArray());
-            canvas.DrawBitmap(bitmap, patch.X, patch.Y);
-        }
-        if (includePaint)
-            foreach (var tile in page.Paint)
-            {
-                if (tile.X >= right || tile.Y >= bottom || tile.X + PaintTile.Edge <= x || tile.Y + PaintTile.Edge <= y) continue;
-                using var bitmap = SKBitmap.Decode(tile.Image.ToArray());
-                canvas.DrawBitmap(bitmap, tile.X, tile.Y);
-            }
-        var samples = target.Pixels;
-        byte Mean(Func<SKColor, byte> channel) => (byte)Math.Round(samples.Average(pixel => channel(pixel)));
-        return (uint)new SKColor(Mean(c => c.Red), Mean(c => c.Green), Mean(c => c.Blue));
     }
 }

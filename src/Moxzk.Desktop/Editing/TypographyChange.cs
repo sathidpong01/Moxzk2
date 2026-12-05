@@ -4,15 +4,21 @@ namespace Moxzk.Desktop.Editing;
 
 public sealed record TypographyChange(string? FontFamily = null, double? FontSize = null,
     double? LineSpacing = null, bool? Bold = null, bool? Italic = null, bool? Underline = null,
-    ParagraphAlignment? Alignment = null, uint? Color = null, double? OutlineWidth = null, uint? OutlineColor = null)
+    ParagraphAlignment? Alignment = null, uint? Color = null, double? OutlineWidth = null, uint? OutlineColor = null,
+    bool PreserveColorAlpha = false)
 {
+    internal static uint WithRgb(uint original, uint rgb) => (original & 0xFF000000) | (rgb & 0xFFFFFF);
+
+    private uint ResolveColor(uint original, uint? color) =>
+        color is not { } value ? original : PreserveColorAlpha ? WithRgb(original, value) : value;
+
     public TextObject Apply(TextObject text) => text with
     {
         FontFamily = FontFamily ?? text.FontFamily, FontSize = FontSize ?? text.FontSize,
         LineSpacing = LineSpacing ?? text.LineSpacing, Bold = Bold ?? text.Bold,
         Italic = Italic ?? text.Italic, Underline = Underline ?? text.Underline,
-        Alignment = Alignment ?? text.Alignment, Color = Color ?? text.Color,
-        OutlineWidth = OutlineWidth ?? text.OutlineWidth, OutlineColor = OutlineColor ?? text.OutlineColor
+        Alignment = Alignment ?? text.Alignment, Color = ResolveColor(text.Color, Color),
+        OutlineWidth = OutlineWidth ?? text.OutlineWidth, OutlineColor = ResolveColor(text.OutlineColor, OutlineColor)
     };
 }
 
@@ -34,7 +40,7 @@ public sealed partial class EditorDocument
         }).ToImmutableArray();
         if (changed == 0) return 0;
         EndEdit();
-        ReplacePage(page with { Texts = texts });
+        ReplacePage(page with { Texts = texts }, EditKind.Fit);
         return changed;
     }
 
@@ -51,7 +57,19 @@ public sealed partial class EditorDocument
             changed++;
             return next;
         }).ToImmutableArray();
-        if (changed > 0) ReplacePage(page with { Texts = texts });
+        if (changed > 0)
+        {
+            var kind = change switch
+            {
+                { Color: not null } => EditKind.TextColor,
+                { OutlineColor: not null } => EditKind.OutlineColor,
+                { FontSize: not null } => EditKind.FontSize,
+                { LineSpacing: not null } => EditKind.LineSpacing,
+                { OutlineWidth: not null } => EditKind.OutlineWidth,
+                _ => EditKind.Typography
+            };
+            ReplacePage(page with { Texts = texts }, kind);
+        }
         return changed;
     }
 }

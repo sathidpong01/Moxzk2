@@ -14,7 +14,13 @@ public sealed partial class MainWindow
         GuidedSingleStep.IsEnabled = !active && !busy && !blocked && BatchAvailable && count > 0;
         var scope = GuidedScope.SelectedIndex switch { 1 => "หน้านี้", 2 => "หน้าที่เลือก", _ => "ทั้งเรื่อง" };
         GuidedSingleScope.Header = $"{scope} · {count} หน้า";
-        GuidedSingleRead.Header = GuidedRecipe.Reader == ReadingEngine.Google ? "อ่านต้นฉบับ · Google อ่านภาพ" : "อ่านต้นฉบับ";
+        GuidedSingleRead.Header = GuidedRecipe.Reader switch
+        {
+            ReadingEngine.Google => "อ่านต้นฉบับ · Google อ่านภาพ",
+            ReadingEngine.OneOcr => "อ่านต้นฉบับ · Windows OneOCR",
+            ReadingEngine.Local => "อ่านต้นฉบับ",
+            _ => $"อ่านต้นฉบับ · {ReadingEngineChoice.For(GuidedRecipe.Reader).Label}"
+        };
         GuidedSingleTranslate.Header = GuidedRecipe.Images == ImageInputMode.Page
             ? "แปลภาษา · แนบภาพเต็มหน้าให้ Google" : "แปลภาษา · Google";
     }

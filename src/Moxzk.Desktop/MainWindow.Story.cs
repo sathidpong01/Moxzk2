@@ -46,7 +46,6 @@ public sealed partial class MainWindow
         StoryNotes.Text = Document.Story.Notes;
         StoryGlossary.Text = Document.Story.Glossary;
         AccumulateContext.IsChecked = Document.Story.Accumulate;
-        AccumulationStatus.Text = Document.Story.Accumulate ? "เปิด · ใช้บริบทต่อเนื่องอัตโนมัติ · ไม่ต้องยืนยัน" : "ปิด · ไม่อ่านหรือเพิ่มบริบทสะสม · ข้อมูลเดิมยังอยู่";
         var selected = (MemoryPagePicker.SelectedItem as MemoryPageEntry)?.PageId;
         if (_memoryDocument != Document.DocumentId || _memoryViewedPage != Document.SelectedPageId)
         { _followMemory = true; _memoryDocument = Document.DocumentId; _memoryViewedPage = Document.SelectedPageId; }
@@ -80,14 +79,14 @@ public sealed partial class MainWindow
             var available = Document.SelectedPage is { } selected
                 ? PageTranslation.Reference(Document.Pages, Document.Story with { Accumulate = true }, selected.Id, _translationPreferences.Language).NeighboringDialogue : "";
             AutomaticMemoryText.Text = available.Length > 0
-                ? (Document.Story.Accumulate ? "ข้อความก่อนหน้าที่ใช้ช่วยแปล · ไม่ต้องยืนยัน\n\n" : "ข้อความก่อนหน้า · ปิดบริบทสะสมอยู่ จึงไม่ใช้ในการแปล\n\n") + available
-                : "ยังไม่มีต้นฉบับก่อนหน้าหรือสรุปที่บันทึก · ระบบจะสะสมให้เมื่อแปล ไม่ต้องยืนยัน";
+                ? (Document.Story.Accumulate ? "ต้นฉบับก่อนหน้า\n\n" : "ต้นฉบับก่อนหน้า · ปิดใช้งาน\n\n") + available
+                : "ยังไม่มีบริบทสะสม";
             return;
         }
         var reference = PageTranslation.Reference(Document.Pages, Document.Story with { Accumulate = true }, memory.PageId, _translationPreferences.Language);
         var compatible = memory.SourceStamp == PageTranslation.SourceStamp(Document.Pages.First(p => p.Id == memory.PageId)) &&
             memory.OwnerStamp == reference.OwnerStamp && memory.PrefixStamp == reference.PrefixStamp;
-        AutomaticMemoryText.Text = (compatible ? "" : "ข้อมูลหรือลำดับเปลี่ยน · ไม่ใช้ชุดนี้ในการแปลใหม่\n\n") + PageTranslation.Summaries([reference.Summary, $"หน้า {Document.Pages.IndexOf(Document.Pages.First(p => p.Id == memory.PageId)) + 1} · {Document.Pages.First(p => p.Id == memory.PageId).Name}\n{memory.Summary}"]) +
+        AutomaticMemoryText.Text = (compatible ? "" : "สรุปนี้ใช้กับข้อมูลเดิม\n\n") + PageTranslation.Summaries([reference.Summary, $"หน้า {Document.Pages.IndexOf(Document.Pages.First(p => p.Id == memory.PageId)) + 1} · {Document.Pages.First(p => p.Id == memory.PageId).Name}\n{memory.Summary}"]) +
             (memory.Terms.IsEmpty ? "" : "\n\n" + string.Join('\n', memory.Terms.Select(t => $"{t.Source} → {t.Translation}")));
     }
 

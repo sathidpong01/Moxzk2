@@ -15,7 +15,14 @@ namespace Moxzk.Desktop.Controls;
 
 internal enum ToastKind { Success, Information, Stopped, Warning, Error }
 
-internal sealed record ToastMessage(ToastKind Kind, string Title, string? Summary = null, string? Details = null,
+internal enum ToastActivity
+{
+    Import, Insert, OpenProject, NewProject, SaveProject, CloseProject, Export, Recovery,
+    Detect, Read, Translate, Clean, Fit, Workflow, WorkflowDraft, Replace, Settings, ApiKey,
+    Gpu, ModelInstall, ReaderInstall
+}
+
+internal sealed record ToastMessage(ToastKind Kind, ToastActivity Activity, string Title, string? Summary = null, string? Details = null,
     TimeSpan? Lifetime = null);
 
 public sealed class ToastHost : StackPanel
@@ -187,7 +194,7 @@ internal sealed class ToastCard : Border
         RenderTransform = _offset;
 
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto") };
-        var glyph = Icon(iconKey, colorKey);
+        var glyph = Icon(history ? ActivityIcon(message.Activity) : iconKey, colorKey);
         glyph.Margin = compact ? new Thickness(0, 0, 6, 0) : new Thickness(0, 3, 10, 0);
         if (compact) glyph.VerticalAlignment = VerticalAlignment.Center;
         header.Children.Add(glyph);
@@ -200,7 +207,16 @@ internal sealed class ToastCard : Border
             ToolTip.SetTip(_title, string.IsNullOrWhiteSpace(message.Summary) ? message.Title : $"{message.Title}\n{message.Summary}");
         }
         _title.Bind(TextBlock.FontWeightProperty, _title.GetResourceObservable("SemiFontWeightBold"));
-        if (!history)
+        if (history)
+            AutomationProperties.SetHelpText(_title, message.Kind switch
+            {
+                ToastKind.Success => "สำเร็จ",
+                ToastKind.Information => "ข้อมูล",
+                ToastKind.Stopped => "หยุดแล้ว",
+                ToastKind.Warning => "มีจุดให้ตรวจ",
+                _ => "เกิดข้อผิดพลาด"
+            });
+        else
             AutomationProperties.SetLiveSetting(_title, message.Kind == ToastKind.Error ? AutomationLiveSetting.Assertive : AutomationLiveSetting.Polite);
         text.Children.Add(_title);
         if (!compact && !string.IsNullOrWhiteSpace(message.Summary))
@@ -288,6 +304,32 @@ internal sealed class ToastCard : Border
 
     internal static string DetailText(ToastMessage message) =>
         string.Join("\n\n", new[] { message.Summary, message.Details }.Where(value => !string.IsNullOrWhiteSpace(value)));
+
+    private static string ActivityIcon(ToastActivity activity) => activity switch
+    {
+        ToastActivity.Import => "IconImport",
+        ToastActivity.Insert => "IconInsertPage",
+        ToastActivity.OpenProject => "IconOpen",
+        ToastActivity.NewProject => "IconNew",
+        ToastActivity.SaveProject => "IconSave",
+        ToastActivity.CloseProject => "IconClose",
+        ToastActivity.Export => "IconExport",
+        ToastActivity.Recovery => "IconRetry",
+        ToastActivity.Detect => "IconDetect",
+        ToastActivity.Read => "IconOcr",
+        ToastActivity.Translate => "IconTranslate",
+        ToastActivity.Clean => "IconClean",
+        ToastActivity.Fit => "IconTextFit",
+        ToastActivity.Workflow => "IconRun",
+        ToastActivity.WorkflowDraft => "IconReport",
+        ToastActivity.Replace => "IconSearch",
+        ToastActivity.Settings => "IconSettings",
+        ToastActivity.ApiKey => "IconApiKey",
+        ToastActivity.Gpu => "IconGpu",
+        ToastActivity.ModelInstall => "IconInstallModel",
+        ToastActivity.ReaderInstall => "IconInstallReader",
+        _ => throw new ArgumentOutOfRangeException(nameof(activity))
+    };
 
     private static EditorIcon Icon(string key, string colorKey)
     {

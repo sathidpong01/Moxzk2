@@ -27,7 +27,7 @@ public static class TextSearch
         for (var p = 0; p < snapshot.Pages.Length; p++)
         {
             var page = snapshot.Pages[p];
-            foreach (var (id, region, ordinal, value) in Fields(page, field))
+            foreach (var (id, region, index, value) in Fields(page, field))
             {
                 token.ThrowIfCancellationRequested();
                 var count = Count(value, query, matchCase, token);
@@ -38,7 +38,7 @@ public static class TextSearch
                 var start = Math.Max(0, offset - 30);
                 var preview = value.Substring(start, Math.Min(160, value.Length - start)).Replace('\n', ' ').Replace('\r', ' ');
                 matches.Add(new(page.Id, id, region,
-                    $"หน้า {p + 1} · {page.Name} · {(region ? "ต้นฉบับ" : "ข้อความ")} {ordinal} · {count} จุด", preview, count)
+                    $"หน้า {p + 1} · {page.Name} · {(region ? "ต้นฉบับ" : "ข้อความ")} {index + 1} · {count} จุด", preview, count)
                 {
                     FirstOffset = offset, PreviewOffset = offset - start,
                     PreviewLength = Math.Min(query.Length, preview.Length - (offset - start))
@@ -58,8 +58,9 @@ public static class TextSearch
         {
             var page = pages[p];
             if (only is not null && only.PageId != page.Id) continue;
-            var texts = page.Texts; var regions = page.Regions;
-            foreach (var (id, region, _, value) in Fields(page, field))
+            ImmutableArray<TextObject>.Builder? texts = null;
+            ImmutableArray<SourceRegion>.Builder? regions = null;
+            foreach (var (id, region, index, value) in Fields(page, field))
             {
                 token.ThrowIfCancellationRequested();
                 if (only is not null && (only.ObjectId != id || only.IsRegion != region)) continue;
@@ -70,24 +71,22 @@ public static class TextSearch
                 var length = value.Length + (long)count * (replacement.Length - query.Length);
                 if (length > 1_000_000 || (changedCharacters += length) > 16_000_000)
                     throw new InvalidOperationException("ผลแทนที่ใหญ่เกินขีดจำกัด · ลดข้อความแทนที่หรือแทนที่ทีละกรอบ");
-                var next = singleOffset is { } index ? value.Remove(index, query.Length).Insert(index, replacement)
+                var next = singleOffset is { } position ? value.Remove(position, query.Length).Insert(position, replacement)
                     : value.Replace(query, replacement, Comparison(matchCase));
                 if (next == value) continue;
                 if (region)
-                {
-                    var item = regions.First(r => r.Id == id);
-                    regions = regions.Replace(item, item with { Source = next });
-                }
+                    (regions ??= page.Regions.ToBuilder())[index] = page.Regions[index] with { Source = next };
                 else
                 {
-                    var item = texts.First(t => t.Id == id);
-                    texts = texts.Replace(item, field == SearchField.Source ? item with { Source = next } : item with { Text = next });
+                    var item = page.Texts[index];
+                    (texts ??= page.Texts.ToBuilder())[index] = field == SearchField.Source ? item with { Source = next } : item with { Text = next };
                 }
                 frames++; occurrences += count;
             }
-            if (texts != page.Texts || regions != page.Regions) pages[p] = page with { Texts = texts, Regions = regions };
+            if (texts is not null || regions is not null)
+                pages[p] = page with { Texts = texts?.MoveToImmutable() ?? page.Texts, Regions = regions?.MoveToImmutable() ?? page.Regions };
         }
-        return new(snapshot, frames == 0 ? snapshot.Pages : pages.ToImmutable(), frames, occurrences);
+        return new(snapshot, frames == 0 ? snapshot.Pages : pages.MoveToImmutable(), frames, occurrences);
     }
 
     internal static StringComparison Comparison(bool matchCase) => matchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
@@ -105,20 +104,20 @@ public static class TextSearch
         return count;
     }
 
-    private static IEnumerable<(Guid Id, bool Region, int Ordinal, string Value)> Fields(PageDocument page, SearchField field)
+    private static IEnumerable<(Guid Id, bool Region, int Index, string Value)> Fields(PageDocument page, SearchField field)
     {
-        var linked = new HashSet<Guid>();
+        HashSet<Guid>? linked = null;
         if (field == SearchField.Source)
             for (var i = 0; i < page.Regions.Length; i++)
             {
                 var region = page.Regions[i];
-                if (region.TextId is { } id) linked.Add(id);
-                yield return (region.Id, true, i + 1, region.Source);
+                if (region.TextId is { } id) (linked ??= []).Add(id);
+                yield return (region.Id, true, i, region.Source);
             }
         for (var i = 0; i < page.Texts.Length; i++)
         {
             var text = page.Texts[i];
-            if (!linked.Contains(text.Id)) yield return (text.Id, false, i + 1, field == SearchField.Source ? text.Source : text.Text);
+            if (linked?.Contains(text.Id) != true) yield return (text.Id, false, i, field == SearchField.Source ? text.Source : text.Text);
         }
     }
 }
@@ -129,7 +128,8 @@ public sealed partial class EditorDocument
     {
         if (replacement.Before.DocumentId != DocumentId || replacement.Before.Pages != Pages || replacement.Frames == 0) return false;
         EndEdit();
-        Apply(replacement.Pages);
+        var targets = Pages.Zip(replacement.Pages).Where(pair => pair.First != pair.Second).Take(2).ToArray();
+        Apply(replacement.Pages, new(EditKind.ReplaceText, targets.Length == 1 ? targets[0].First.Id : null, replacement.Frames));
         return true;
     }
 }

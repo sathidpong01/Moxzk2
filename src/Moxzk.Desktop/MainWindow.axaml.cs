@@ -66,9 +66,11 @@ public sealed partial class MainWindow : Window
         Document.Changed += RefreshDocument;
         Document.Changed += TrackAutomationPages;
         Document.HistoryRestored += CancelTranslation;
+        Document.HistoryRestored += CancelColorPicker;
         Canvas.ViewChanged += UpdateCanvasTools;
         Canvas.ViewChanged += UpdateFloatingToolbar;
         InitializePaintControls();
+        InitializeColorPicker();
         Canvas.ViewportChanged += ShowZoomBarActivity;
         Canvas.ViewportChanged += UpdateFloatingToolbar;
         Canvas.LetteringPreviewChanged += UpdateFloatingToolbar;
@@ -92,6 +94,7 @@ public sealed partial class MainWindow : Window
         };
         CleanMask.MaskChanged += CleanMaskChanged;
         AddHandler(KeyDownEvent, HandleShortcut, RoutingStrategies.Tunnel);
+        EditHistoryList.AddHandler(KeyDownEvent, EditHistoryKeyDown, RoutingStrategies.Tunnel);
         PageList.AddHandler(KeyDownEvent, PageListKeyDown, RoutingStrategies.Tunnel);
         ObjectPicker.AddHandler(KeyDownEvent, LayerListKeyDown, RoutingStrategies.Tunnel);
         InitializePageDrop();
@@ -118,6 +121,7 @@ public sealed partial class MainWindow : Window
         Closing += OnClosing;
         Closed += (_, _) =>
         {
+            CancelColorPicker();
             _closed = true;
             _recoveryTimer?.Stop();
             _pagePreviewCloseDelay.Stop();
@@ -133,6 +137,7 @@ public sealed partial class MainWindow : Window
             CancelDetection();
             _settingsCancellation?.Cancel();
             Document.Changed -= RefreshDocument;
+            Document.HistoryRestored -= CancelColorPicker;
             Canvas.ClearLayouts();
             foreach (var image in _images.Values) image.Dispose();
         };
@@ -189,7 +194,7 @@ public sealed partial class MainWindow : Window
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
         {
             StatusText.Text = "";
-            Notify(ToastKind.Error, "นำเข้าภาพไม่สำเร็จ", details: FileToastDetails(ex));
+            Notify(ImportActivity(beforePageId), ToastKind.Error, "นำเข้าภาพไม่สำเร็จ", details: FileToastDetails(ex));
         }
         finally { SetImportBusy(false); }
     }
@@ -222,11 +227,11 @@ public sealed partial class MainWindow : Window
             if (failures.Count > 0)
             {
                 if (added == 0) StatusText.Text = "";
-                Notify(added == 0 ? ToastKind.Error : ToastKind.Warning,
+                Notify(ImportActivity(beforePageId), added == 0 ? ToastKind.Error : ToastKind.Warning,
                     $"นำเข้าได้ {added} จาก {files.Count} ไฟล์",
                     $"เปิดดู {failures.Count} ไฟล์ที่ต้องนำเข้าใหม่", string.Join('\n', failures));
             }
-            else if (added > 0) Notify(ToastKind.Success, $"นำเข้าภาพ {added} หน้าแล้ว");
+            else if (added > 0) Notify(ImportActivity(beforePageId), ToastKind.Success, $"นำเข้าภาพ {added} หน้าแล้ว");
         }
         finally { foreach (var image in imported) image.Dispose(); }
     }
@@ -240,9 +245,11 @@ public sealed partial class MainWindow : Window
 
     private void RefreshDocument()
     {
+        if (Document.IsRestoringIntermediateHistory) return;
         _refreshing = true;
         try
         {
+            ValidateColorPicker();
             RefreshStory();
             var ids = Document.Pages.Select(p => p.Id).ToArray();
             if (!_listedPages.SequenceEqual(ids))
@@ -255,6 +262,7 @@ public sealed partial class MainWindow : Window
             PageCount.Text = $"{Document.Pages.Length} หน้า";
             UndoButton.IsEnabled = Document.CanUndo;
             RedoButton.IsEnabled = Document.CanRedo;
+            UpdateEditHistoryButton();
             Canvas.ShowPage(Document, Document.SelectedPageId is { } pageId ? _images[pageId].Image : null);
             PageListEmpty.IsVisible = Document.Pages.IsEmpty;
             EmptyCanvas.IsVisible = Document.SelectedPage is null;
@@ -364,7 +372,7 @@ public sealed partial class MainWindow : Window
     private void PageSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (!_refreshing && PageList.SelectedItem is PageListEntry page)
-        { CommitPendingEdits(); Document.SelectPage(page.Id); }
+        { CancelColorPicker(); CommitPendingEdits(); Document.SelectPage(page.Id); }
     }
 
     private void ObjectSelectionChanged(object? sender, SelectionChangedEventArgs e)
@@ -434,12 +442,12 @@ public sealed partial class MainWindow : Window
             EditSelection(new(FontFamily: family));
     }
 
-    private void TypographySliderChanged(object? sender, RangeBaseValueChangedEventArgs e)
+    private void InspectorSliderChanged(object? sender, RangeBaseValueChangedEventArgs e)
     {
-        if (_refreshing || Document.SelectedText is null) return;
-        var input = sender == OutlineWidthSlider ? OutlineWidthInput : LineSpacingInput;
+        if (_refreshing || _syncingPaintSettings ||
+            sender is not Slider { Tag: NumericUpDown input, IsEffectivelyEnabled: true } slider) return;
         input.Value = (decimal)Math.Round(e.NewValue, 2);
-        if (input.Value is { } value) ((Slider)sender!).Value = (double)value;
+        if (input.Value is { } value) slider.Value = (double)value;
     }
 
     private void EditSelection(TypographyChange change)
@@ -448,8 +456,6 @@ public sealed partial class MainWindow : Window
         Document.UpdateTypography(change);
     }
 
-    private void ColorClicked(object? sender, RoutedEventArgs e) => EditSelection(new(Color: (sender as Button)?.Tag?.ToString() == "white" ? 0xFFFFFFFF : 0xFF000000));
-    private void OutlineColorClicked(object? sender, RoutedEventArgs e) => EditSelection(new(OutlineColor: (sender as Button)?.Tag?.ToString() == "black" ? 0xFF000000 : 0xFFFFFFFF));
     private void BoldClicked(object? sender, RoutedEventArgs e) => EditSelection(new(Bold: !Document.SelectedTexts.All(t => t.Bold)));
     private void ItalicClicked(object? sender, RoutedEventArgs e) => EditSelection(new(Italic: !Document.SelectedTexts.All(t => t.Italic)));
     private void UnderlineClicked(object? sender, RoutedEventArgs e) => EditSelection(new(Underline: !Document.SelectedTexts.All(t => t.Underline)));
@@ -618,8 +624,12 @@ public sealed partial class MainWindow : Window
             if (e.Key == Key.Escape) { KeepEditingClicked(null, e); e.Handled = true; }
             return;
         }
+        if (e.KeyModifiers == KeyModifiers.None && e.Key == Key.Escape && EditHistoryPopup.IsOpen)
+        { CloseEditHistory(restoreFocus: true); e.Handled = true; return; }
         if (e.KeyModifiers == KeyModifiers.None && e.Key == Key.Escape && ClosePagePreview())
         { e.Handled = true; return; }
+        if (e.KeyModifiers == KeyModifiers.None && e.Key == Key.Escape && SharedColorPopup.IsOpen)
+        { EscapeColorPicker(); e.Handled = true; return; }
         if (e.Key == Key.F6 && (e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift) &&
             WorkspaceSurface.IsEffectivelyEnabled && FocusWorkspaceRegion(e.KeyModifiers == KeyModifiers.Shift))
         { e.Handled = true; return; }
@@ -631,7 +641,7 @@ public sealed partial class MainWindow : Window
         }
         else if (FocusManager?.GetFocusedElement() is TextBox box &&
                  (box == SearchQuery || box == SearchReplacement || FontFamilyInput.IsKeyboardFocusWithin || FloatingFontFamilyInput.IsKeyboardFocusWithin ||
-                  PaintControls.IsKeyboardFocusWithin) &&
+                  ColorPicker.IsKeyboardFocusWithin) &&
                  (e.Key == Key.Z || e.Key == Key.Y) && e.KeyModifiers.HasFlag(KeyModifiers.Control)) return;
         else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.O && ImportButton.IsEnabled) ImportClicked(null, e);
         else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.N && NewProjectButton.IsEnabled) NewProjectClicked(null, e);

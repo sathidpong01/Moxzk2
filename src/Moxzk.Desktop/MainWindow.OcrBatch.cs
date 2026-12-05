@@ -40,9 +40,9 @@ public sealed partial class MainWindow
             var region = page.Regions.First(r => r.Id == target.RegionId);
             return new OcrBatchItem(target, page, region, $"หน้า {Document.Pages.IndexOf(page) + 1} ตอนเริ่มคิว · {page.Name} · ต้นฉบับ {page.Regions.IndexOf(region) + 1}");
         }).ToList();
-        if (items.Count == 0) { Notify(Controls.ToastKind.Information, "ไม่มีกรอบพร้อมอ่าน", "ไม่มีกรอบที่ต้นฉบับว่างในหน้าที่เลือก"); return Task.CompletedTask; }
+        if (items.Count == 0) { Notify(Controls.ToastActivity.Read, Controls.ToastKind.Information, "ไม่มีกรอบพร้อมอ่าน", "ไม่มีกรอบที่ต้นฉบับว่างในหน้าที่เลือก"); return Task.CompletedTask; }
         _ocrBatch = items;
-        _ocrBatchSettings = _applicationPreferences;
+        _ocrBatchSettings = _applicationPreferences with { Workflow = GuidedRecipe };
         return RunOcrBatchAsync();
     }
 
@@ -83,7 +83,10 @@ public sealed partial class MainWindow
                 catch (OperationCanceledException)
                 { if (item.State != OcrBatchState.Skipped) item.State = OcrBatchState.Waiting; cancellation.Token.ThrowIfCancellationRequested(); }
                 catch (Exception ex) when (ex is OcrException or Translation.TranslationException)
-                { if (item.State != OcrBatchState.Skipped) { item.State = OcrBatchState.Failed; item.Error = ex.Message; } if (_ocrBatchSettings.Workflow.Reader == Processing.ReadingEngine.Google) break; }
+                {
+                    if (item.State != OcrBatchState.Skipped) { item.State = OcrBatchState.Failed; item.Error = ex.Message; }
+                    if (_ocrBatchSettings.Workflow.Reader == Processing.ReadingEngine.Google || ex is OneOcrSetupException) break;
+                }
                 finally { current = null; active = null; }
             }
         }
@@ -97,7 +100,7 @@ public sealed partial class MainWindow
                 if (_ocrBatch == run && run[0].Target.DocumentId == Document.DocumentId)
                 {
                     TranslationStatus.Text = OcrBatchSummary(run) + " · เปิดรายงานเพื่อตรวจผล";
-                    NotifyBatchResult("คิวอ่านต้นฉบับเสร็จแล้ว", $"ผลอ่าน {run.Count} กรอบ",
+                    NotifyBatchResult(Controls.ToastActivity.Read, "คิวอ่านต้นฉบับเสร็จแล้ว", $"ผลอ่าน {run.Count} กรอบ",
                         cancellation.IsCancellationRequested, run.Any(i => i.State is OcrBatchState.Review or OcrBatchState.Failed));
                     _pendingOcrBatchReview = true;
                 }

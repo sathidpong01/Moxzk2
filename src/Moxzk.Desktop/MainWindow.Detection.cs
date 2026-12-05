@@ -35,7 +35,7 @@ public sealed partial class MainWindow
             !BatchPrompt.IsVisible && !OcrPrompt.IsVisible && !CleanPrompt.IsVisible && !Canvas.IsEditingSelection && !_closed)
         {
             _pendingDetectionReview = false;
-            if (_detectionInvalidated) { CancelDetection(); ClearProcessingToastStatus(); NotifyObsolete("ไม่ได้ใช้ผลตรวจจับ", "หน้าหรือกรอบเปลี่ยนไปแล้ว"); return; }
+            if (_detectionInvalidated) { CancelDetection(); ClearProcessingToastStatus(); NotifyObsolete(Controls.ToastActivity.Detect, "ไม่ได้ใช้ผลตรวจจับ", "หน้าหรือกรอบเปลี่ยนไปแล้ว"); return; }
             ShowDetection();
         }
         DetectionApplyButton.IsEnabled = (!_reviewingDetectionBatch || CurrentDetectionBatchItem?.State == DetectionBatchState.Review) && _detectionCancellation is null && !_detectionInvalidated && _detectionChoices?.Any(c => c.Included) == true;
@@ -102,8 +102,8 @@ public sealed partial class MainWindow
             if (!_closed && target.DocumentId == Document.DocumentId)
             {
                 ClearProcessingToastStatus();
-                if (_detectionInvalidated) NotifyObsolete("ไม่ได้ใช้ผลตรวจจับ", "หน้าหรือกรอบเปลี่ยนไปแล้ว");
-                else Notify(Controls.ToastKind.Stopped, "หยุดตรวจจับแล้ว");
+                if (_detectionInvalidated) NotifyObsolete(Controls.ToastActivity.Detect, "ไม่ได้ใช้ผลตรวจจับ", "หน้าหรือกรอบเปลี่ยนไปแล้ว");
+                else Notify(Controls.ToastActivity.Detect, Controls.ToastKind.Stopped, "หยุดตรวจจับแล้ว");
             }
         }
         catch (Exception ex) when (ex is DetectionException or IOException or UnauthorizedAccessException or HttpRequestException)
@@ -111,7 +111,7 @@ public sealed partial class MainWindow
             if (!_closed && target.DocumentId == Document.DocumentId)
             {
                 ClearProcessingToastStatus();
-                Notify(Controls.ToastKind.Error, "ตรวจจับไม่สำเร็จ", "งานเดิมยังอยู่",
+                Notify(Controls.ToastActivity.Detect, Controls.ToastKind.Error, "ตรวจจับไม่สำเร็จ", "งานเดิมยังอยู่",
                     "ตรวจการเชื่อมต่อและโมเดลตรวจจับ แล้วลองใหม่");
             }
         }
@@ -189,7 +189,7 @@ public sealed partial class MainWindow
         }
         CancelDetection();
         ClearProcessingToastStatus();
-        Notify(Controls.ToastKind.Success, $"เพิ่มกรอบต้นฉบับ {regions.Length} กรอบแล้ว", "Ctrl+Z เพื่อเลิกทำ");
+        Notify(Controls.ToastActivity.Detect, Controls.ToastKind.Success, $"เพิ่มกรอบต้นฉบับ {regions.Length} กรอบแล้ว", "Ctrl+Z เพื่อเลิกทำ");
     }
     private void DetectionCancelClicked(object? sender, RoutedEventArgs e)
     { var batch = _reviewingDetectionBatch; CancelDetection(); TranslationStatus.Text = batch ? "เก็บผลตรวจจับไว้แล้ว · เปิดรายงานกลับมาตรวจต่อได้" : "ยกเลิกผลตรวจจับ · งานเดิมยังอยู่"; }

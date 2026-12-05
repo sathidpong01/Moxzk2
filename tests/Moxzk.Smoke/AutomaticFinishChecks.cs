@@ -155,6 +155,8 @@ internal static class AutomaticFinishChecks
                 status.Text!.Contains("พร้อมส่งออก 3 หน้า") && status.Text.Contains("รอตรวจ 1 หน้า") &&
                 ToolTip.GetTip(status) is string timing && timing.Contains("เวลาประมวลผลสุทธิ"),
                 "Finished workflow obscured mixed readiness or lost elapsed processing time.");
+            Check(ToastChecks.Host(window).History.Any(message => message.Activity == ToastActivity.Workflow &&
+                message.Title.StartsWith("จบรอบแล้ว")), "Completed workflow lost its notification activity.");
             Check(run.Complete && run.Jobs.All(j => j.State is WorkflowJobState.Applied or WorkflowJobState.Skipped) && visited.Count == 20, "Automatic five-stage chapter did not finish without review barriers.");
             Check(handler.Calls == 4 && window.Document.Pages.All(p => p.Texts.Length == 2 && p.Regions.Count(r => r.Source.Length == 0) == 1), "Uncertain/empty crop handling skipped translation or invented source.");
             Check(run.Notes.Count == 5 && run.Notes.All(n => !n.Reviewed && !n.Message.Contains("อ่านไม่มั่นใจ", StringComparison.Ordinal)) &&

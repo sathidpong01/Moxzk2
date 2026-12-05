@@ -72,7 +72,7 @@ public sealed partial class MainWindow
             if (!_closed)
             {
                 ClearProcessingToastStatus();
-                Notify(Controls.ToastKind.Error, "เปิดเครื่องมือลบข้อความ ไม่สำเร็จ", "งานเดิมยังอยู่",
+                Notify(Controls.ToastActivity.Clean, Controls.ToastKind.Error, "เปิดเครื่องมือลบข้อความ ไม่สำเร็จ", "งานเดิมยังอยู่",
                     "ตรวจภาพและกรอบต้นฉบับ แล้วเปิดเครื่องมือลบข้อความ อีกครั้ง");
             }
         }
@@ -183,7 +183,7 @@ public sealed partial class MainWindow
     private void CleanCancelClicked(object? sender, RoutedEventArgs e)
     {
         if (_reviewingCleanBatch) { _cleanCancellation?.Cancel(); _cleanBatchCancellation?.Cancel(); HideClean(); TranslationStatus.Text = "เก็บร่างลบข้อความ แล้ว · เปิดรายงานเพื่อตรวจต่อได้"; }
-        else { _cleanCancellation?.Cancel(); HideClean(); ClearProcessingToastStatus(); Notify(Controls.ToastKind.Stopped, "ยกเลิกการลบข้อความบนภาพแล้ว"); }
+        else { _cleanCancellation?.Cancel(); HideClean(); ClearProcessingToastStatus(); Notify(Controls.ToastActivity.Clean, Controls.ToastKind.Stopped, "ยกเลิกการลบข้อความบนภาพแล้ว"); }
     }
     private void CleanApplyClicked(object? sender, RoutedEventArgs e)
     {
@@ -192,7 +192,7 @@ public sealed partial class MainWindow
         if (!Document.TryApplyClean(target, result.Patch)) { CleanStatus.Text = "ใช้ผลไม่ได้ · ภาพเปลี่ยนไปหรือมีชั้นแก้ภาพครบ 128 ชั้นแล้ว · ยกเลิกแล้วตรวจหน้านี้"; return; }
         HideClean();
         ClearProcessingToastStatus();
-        Notify(Controls.ToastKind.Success, "ใช้ผลการลบข้อความ แล้ว", "Ctrl+Z เพื่อเลิกทำ");
+        Notify(Controls.ToastActivity.Clean, Controls.ToastKind.Success, "ใช้ผลการลบข้อความ แล้ว", "Ctrl+Z เพื่อเลิกทำ");
     }
     private void HideClean()
     {

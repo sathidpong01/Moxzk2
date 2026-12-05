@@ -47,6 +47,7 @@ public sealed partial class MainWindow
         {
             if (e.Property == IsEnabledProperty) RefreshGuidedReport();
         };
+        GuidedReader.ItemsSource = ReadingEngineChoice.All;
         _guidedReady = true;
         Document.Changed += RefreshGuidedWorkflow;
         Canvas.EditGestureEnded += RefreshGuidedWorkflow;
@@ -63,7 +64,7 @@ public sealed partial class MainWindow
 
     private void RefreshGuidedWorkflow()
     {
-        if (!_guidedReady || _closed || _guidedSync || _guidedApplying) return;
+        if (!_guidedReady || _closed || _guidedSync || _guidedApplying || Document.IsRestoringIntermediateHistory) return;
         _guidedSync = true;
         try
         {
@@ -102,10 +103,10 @@ public sealed partial class MainWindow
             GuidedOptions.IsVisible = !Document.Pages.IsEmpty;
             GuidedOptions.IsEnabled = !busy && !blocked;
             GuidedReader.IsEnabled = !active && !busy && !blocked;
-            GuidedReader.SelectedIndex = (int)GuidedRecipe.Reader;
+            GuidedReader.SelectedItem = ReadingEngineChoice.For(GuidedRecipe.Reader);
             GuidedDetectStop.IsChecked = GuidedRecipe.Detect == StepPolicy.Review;
             GuidedDetectStop.IsEnabled = !active && !busy && !blocked && GuidedRecipe.Detect != StepPolicy.Skip;
-            GuidedGoogleRead.IsVisible = active && !busy && run!.Recipe.Reader == ReadingEngine.Local &&
+            GuidedGoogleRead.IsVisible = active && !busy && run!.Recipe.Reader != ReadingEngine.Google &&
                 run.Jobs.Any(j => j.Step == WorkflowStep.Read && j.State is WorkflowJobState.Failed or WorkflowJobState.Review);
             GuidedGoogleRead.IsEnabled = !blocked;
             GuidedEnd.IsVisible = active && !busy;
@@ -144,7 +145,7 @@ public sealed partial class MainWindow
             GuidedReviewTitle.Text = focusNote is not null ? "ตรวจจุดที่เลือก" : review is null ? "" : "ตรวจผล · " + WorkflowWindow.Step(review.Step);
             GuidedReviewHint.Text = review?.Step == WorkflowStep.Detect
                 ? "ลากกรอบเพื่อย้ายหรือปรับขนาด"
-                : review?.Step == WorkflowStep.Read && run!.Recipe.Reader == ReadingEngine.Local
+                : review?.Step == WorkflowStep.Read && run!.Recipe.Reader != ReadingEngine.Google
                 ? "แก้ข้อความ ข้ามกรอบ หรืออ่านต่อด้วย Google"
                 : "เลือกหน้าแล้วตรวจผลด้านล่าง";
             GuidedAddRegion.IsVisible = GuidedDeleteRegion.IsVisible = review?.Step == WorkflowStep.Detect;
@@ -284,7 +285,10 @@ public sealed partial class MainWindow
             window.SelectJob(run.Jobs.IndexOf(job));
             await ShowAutomationReviewAsync(run.Jobs.IndexOf(job));
             if (job.Step == WorkflowStep.Read && _automationReviewPayload is { } payload)
-                GuidedReviewHint.Text = $"{(run.Recipe.Reader == ReadingEngine.Local ? "ในเครื่อง · ตรวจภาษาอัตโนมัติ" : "Google · อ่านภาพ")} · อ่านได้ {payload.Readings.Count(r => r.Status == "readable")} · ต้องตรวจ {payload.Readings.Count(r => r.Status != "readable")} กรอบ";
+            {
+                var reader = ReadingEngineChoice.For(run.Recipe.Reader).Label;
+                GuidedReviewHint.Text = $"{reader} · อ่านได้ {payload.Readings.Count(r => r.Status == "readable")} · ต้องตรวจ {payload.Readings.Count(r => r.Status != "readable")} กรอบ";
+            }
             else GuidedReviewHint.Text = $"{WorkflowWindow.Step(job.Step)} · {WorkflowWindow.DisplayMessage(job.Error)}";
         }
         _guidedReviewWork = AutomationActionAsync(SelectAsync);
@@ -367,7 +371,7 @@ public sealed partial class MainWindow
                 if (job.State != WorkflowJobState.Applied)
                 {
                     Document.SelectPage(job.PageId);
-                    Notify(Controls.ToastKind.Warning, "ใช้ผลหน้านี้ไม่ได้",
+                    Notify(ActivityForStep(job.Step), Controls.ToastKind.Warning, "ใช้ผลหน้านี้ไม่ได้",
                         details: string.IsNullOrWhiteSpace(job.Error) ? "เปิดผลหน้านี้แล้วลองยืนยันอีกครั้ง" : WorkflowWindow.DisplayMessage(job.Error));
                     return;
                 }
@@ -473,7 +477,7 @@ public sealed partial class MainWindow
         try { await StartAutomationAsync(pages, recipe, replace, compare, inWorkspace: true); }
         catch (Exception ex) when (IsSettingsError(ex) || ex is Translation.TranslationException)
         {
-            Notify(Controls.ToastKind.Error, "เริ่มงานไม่สำเร็จ",
+            Notify(Controls.ToastActivity.Workflow, Controls.ToastKind.Error, "เริ่มงานไม่สำเร็จ",
                 details: ex is Translation.TranslationException or InvalidDataException ? ex.Message : FileToastDetails(ex));
         }
     }
@@ -519,14 +523,14 @@ public sealed partial class MainWindow
     }
     private void GuidedReaderChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (!_guidedReady || _guidedSync || GuidedReader.SelectedIndex < 0) return;
+        if (!_guidedReady || _guidedSync || GuidedReader.SelectedItem is not ReadingEngineChoice choice) return;
         PrepareGuidedNewRun();
-        _guidedRecipe = GuidedRecipe with { Reader = (ReadingEngine)GuidedReader.SelectedIndex };
+        _guidedRecipe = GuidedRecipe with { Reader = choice.Engine };
         Document.UpdateWorkflow(_guidedRecipe); RefreshGuidedWorkflow();
     }
     internal async Task ReadRemainingWithGoogleAsync()
     {
-        if (IsProcessing || _automationRun is not { InWorkspace: true, Ended: false } run || run.Recipe.Reader != ReadingEngine.Local) return;
+        if (IsProcessing || _automationRun is not { InWorkspace: true, Ended: false } run || run.Recipe.Reader == ReadingEngine.Google) return;
         CommitPendingEdits(); await _guidedReviewWork; await FlushAutomationDraftAsync();
         if (string.IsNullOrWhiteSpace(ReadActiveGoogleKey()) || _applicationPreferences.EffectiveReadingModel.Length == 0)
             throw new Translation.TranslationException("ตั้ง Google API key และโมเดลอ่านภาพในการตั้งค่าก่อน");

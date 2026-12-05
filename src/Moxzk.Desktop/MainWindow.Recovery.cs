@@ -29,7 +29,7 @@ public sealed partial class MainWindow
         Closed += (_, _) => { _recoveryTimer.Stop(); Document.Changed -= RecoveryDocumentChanged; };
     }
 
-    private void RecoveryDocumentChanged() { if (!Document.IsDirty) DropRecoverySession(); }
+    private void RecoveryDocumentChanged() { if (!Document.IsRestoringIntermediateHistory && !Document.IsDirty) DropRecoverySession(); }
 
     internal Task CheckpointRecoveryAsync()
     {
@@ -66,7 +66,7 @@ public sealed partial class MainWindow
         StatusText.Text = "เก็บสำเนากู้คืนไม่สำเร็จ · Ctrl+S เพื่อบันทึกโปรเจกต์";
         if (_recoveryToastReported) return;
         _recoveryToastReported = true;
-        Notify(Controls.ToastKind.Error, "เก็บสำเนากู้คืนไม่สำเร็จ",
+        Notify(Controls.ToastActivity.Recovery, Controls.ToastKind.Error, "เก็บสำเนากู้คืนไม่สำเร็จ",
             "กด Ctrl+S เพื่อบันทึกโปรเจกต์", FileToastDetails(error));
     }
 
@@ -147,7 +147,9 @@ public sealed partial class MainWindow
     private async void RecoveryResumeClicked(object? sender, RoutedEventArgs e)
     {
         if (RecoveryList.SelectedItem is not RecoveryEntry entry) return;
-        HideRecoveryPrompt(); await RunFileOperationAsync(async token => { await RestoreRecoveryAsync(entry, token); });
+        HideRecoveryPrompt();
+        await RunFileOperationAsync(Controls.ToastActivity.Recovery, async token => { await RestoreRecoveryAsync(entry, token); },
+            "กู้คืนโปรเจกต์ไม่สำเร็จ");
     }
     private async void RecoveryDeleteClicked(object? sender, RoutedEventArgs e)
     {

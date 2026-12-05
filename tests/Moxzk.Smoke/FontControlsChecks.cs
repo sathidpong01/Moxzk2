@@ -269,10 +269,15 @@ internal static class FontControlsChecks
             }
             UiPump.Reveal(input); window.UpdateLayout();
             Check(input.IsEffectivelyVisible && input.ShowButtonSpinner, "Missing inline stepper: " + name);
+            var editor = input.GetVisualDescendants().OfType<TextBox>().Single();
+            Check(Equals(editor.InnerRightContent, outline ? "px" : "%"), name + " unit is missing from the numeric field.");
             Synced();
             input.Value = outline ? 12.5m : 155.5m; Synced();
             var steps = input.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).ToArray();
             Check(steps.Length == 2, "Missing native spin buttons: " + name);
+            Check(steps.All(step => step.TranslatePoint(default, editor) is { X: >= 0 } point &&
+                  point.X + step.Bounds.Width <= editor.Bounds.Width + 1),
+                name + " step buttons extend beyond the numeric field.");
             click(steps[0]); Synced(); click(steps[1]); Synced();
             slider.Focus(); var popup = TopLevel.GetTopLevel(slider)!;
             var value = Read();

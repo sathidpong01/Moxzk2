@@ -33,6 +33,15 @@
         "resolved": "11.3.2",
         "contentHash": "qHDToxto1e3hci5YqbG9n0Ty8mlp3zBUN5wT66wKqaDVzXyQ0do3EnRILd4Ke9jpvsktaPpgE0YjEk7hornryQ=="
       },
+      "Avalonia.Controls.ColorPicker": {
+        "type": "Transitive",
+        "resolved": "12.1.5",
+        "contentHash": "2Gfn/rqW7F3wkBRgPcANBvAYxJpimk09ZhHqkFrZJQsWxWsZX19x8gvg0eRGfNCvLf6h3NwNGI70h7weQabhYA==",
+        "dependencies": {
+          "Avalonia": "12.1.5",
+          "Avalonia.Remote.Protocol": "12.1.5"
+        }
+      },
       "Avalonia.Desktop": {
         "type": "Transitive",
         "resolved": "12.1.5",
@@ -260,6 +269,7 @@
       "moxzk.desktop": {
         "type": "Project",
         "dependencies": {
+          "Avalonia.Controls.ColorPicker": "[12.1.5, )",
           "Avalonia.Desktop": "[12.1.5, )",
           "RapidOcrNet": "[4.2.0, )",
           "Semi.Avalonia": "[12.1.0.2, )"

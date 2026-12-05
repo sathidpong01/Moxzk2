@@ -55,6 +55,44 @@
   <Style Selector="NumericUpDown.typography-spinner">
     <Setter Property="PlaceholderText" Value="—" />
   </Style>
+  <Style Selector="Grid.parameter">
+    <Setter Property="ColumnSpacing" Value="7" />
+  </Style>
+  <Style Selector="Grid.parameter > TextBlock">
+    <Setter Property="Width" Value="76" />
+  </Style>
+  <Style Selector="Grid.parameter > NumericUpDown">
+    <Setter Property="Width" Value="96" />
+  </Style>
+  <Style Selector="NumericUpDown.measure">
+    <Setter Property="ShowButtonSpinner" Value="True" />
+    <Setter Property="HorizontalContentAlignment" Value="Right" />
+  </Style>
+  <Style Selector="NumericUpDown[ShowButtonSpinner=True] /template/ TextBox#PART_TextBox">
+    <Setter Property="Padding" Value="7,4,21,4" />
+  </Style>
+  <Style Selector="NumericUpDown[ShowButtonSpinner=True] /template/ ButtonSpinner#PART_Spinner">
+    <Setter Property="Template">
+      <ControlTemplate TargetType="ButtonSpinner">
+        <Panel>
+          <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
+                            ContentTemplate="{TemplateBinding ContentTemplate}"
+                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+          <Grid Width="17" Margin="0,3,3,3" HorizontalAlignment="Right" RowDefinitions="*,*"
+                IsVisible="{TemplateBinding ShowButtonSpinner}">
+            <RepeatButton Name="PART_IncreaseButton" Theme="{DynamicResource ButtonSpinnerRepeatButton}"
+                          Background="Transparent" Focusable="False" AutomationProperties.Name="เพิ่มค่า">
+              <PathIcon Width="8" Height="8" Data="{DynamicResource ButtonSpinnerIncreaseButtonGlyph}" />
+            </RepeatButton>
+            <RepeatButton Grid.Row="1" Name="PART_DecreaseButton" Theme="{DynamicResource ButtonSpinnerRepeatButton}"
+                          Background="Transparent" Focusable="False" AutomationProperties.Name="ลดค่า">
+              <PathIcon Width="8" Height="8" Data="{DynamicResource ButtonSpinnerDecreaseButtonGlyph}" />
+            </RepeatButton>
+          </Grid>
+        </Panel>
+      </ControlTemplate>
+    </Setter>
+  </Style>
   <Style Selector="TextBox.editor-field">
     <Setter Property="Padding" Value="8,6" />
     <Setter Property="FontSize" Value="13" />

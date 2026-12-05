@@ -231,7 +231,7 @@ public sealed partial class MainWindow
             .Where(item => item.Target.Frames.Any(f => f.Translate)).ToList();
         if (items.Count == 0)
         {
-            Notify(Controls.ToastKind.Information, "ไม่มีกรอบพร้อมแปล",
+            Notify(Controls.ToastActivity.Translate, Controls.ToastKind.Information, "ไม่มีกรอบพร้อมแปล",
                 replaceExisting ? "ยังไม่มีต้นฉบับในหน้าที่เลือก" : "ไม่มีต้นฉบับที่ยังไม่ได้แปลในหน้าที่เลือก");
             return Task.CompletedTask;
         }
@@ -338,7 +338,7 @@ public sealed partial class MainWindow
                 if (_batchRun == run && run.DocumentId == Document.DocumentId)
                 {
                     TranslationStatus.Text = Summary(run) + " · เปิดรายงานเพื่อดูหรือลองงานที่เหลือ";
-                    NotifyBatchResult("คิวแปลเสร็จแล้ว",
+                    NotifyBatchResult(Controls.ToastActivity.Translate, "คิวแปลเสร็จแล้ว",
                         $"ใช้คำแปล {run.Items.Count(i => i.State == BatchState.Applied)} จาก {run.Items.Count} หน้า",
                         cancellation.IsCancellationRequested,
                         run.Items.Any(i => i.State is BatchState.Failed or BatchState.Skipped or BatchState.Waiting));

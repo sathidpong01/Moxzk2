@@ -39,7 +39,7 @@ public sealed partial class MainWindow
         CommitPendingEdits();
         var items = Document.Pages.Where(p => pageIds.Contains(p.Id)).SelectMany(page => page.Regions.Select(region =>
             new CleanBatchItem(new(Document.DocumentId, page, region), $"หน้า {Document.Pages.IndexOf(page) + 1} ตอนเริ่มคิว · {page.Name} · กรอบ {page.Regions.IndexOf(region) + 1}"))).Take(MaximumCleanBatch).ToList();
-        if (items.Count == 0) { Notify(Controls.ToastKind.Information, "ไม่มีกรอบสำหรับลบข้อความบนภาพ"); return Task.CompletedTask; }
+        if (items.Count == 0) { Notify(Controls.ToastActivity.Clean, Controls.ToastKind.Information, "ไม่มีกรอบสำหรับลบข้อความบนภาพ"); return Task.CompletedTask; }
         _cleanBatch = items; _cleanBatchFinished = false;
         return RunCleanBatchAsync(false);
     }
@@ -107,7 +107,7 @@ public sealed partial class MainWindow
         {
             setupFailed = true;
             if (!_closed && ReferenceEquals(_cleanBatch, run))
-                Notify(Controls.ToastKind.Error, "โหลดโมเดลลบข้อความไม่สำเร็จ", "ร่างงานยังอยู่",
+                Notify(Controls.ToastActivity.Clean, Controls.ToastKind.Error, "โหลดโมเดลลบข้อความไม่สำเร็จ", "ร่างงานยังอยู่",
                     "ตรวจการเชื่อมต่อและพื้นที่ว่าง แล้วลองโหลดโมเดลอีกครั้ง");
         }
         finally
@@ -120,7 +120,7 @@ public sealed partial class MainWindow
                 {
                     TranslationStatus.Text = CleanBatchSummary(run) + " · เปิดรายงานเพื่อตรวจต่อ";
                     if (!setupFailed)
-                        NotifyBatchResult("เตรียมคิวลบข้อความเสร็จแล้ว", $"คิวลบข้อความ {run.Count} กรอบ",
+                        NotifyBatchResult(Controls.ToastActivity.Clean, "เตรียมคิวลบข้อความเสร็จแล้ว", $"คิวลบข้อความ {run.Count} กรอบ",
                             cancellation.IsCancellationRequested,
                             run.Any(i => i.State is CleanBatchState.Mask or CleanBatchState.Ready or CleanBatchState.Failed));
                     _pendingCleanBatchReview = true;
@@ -239,7 +239,7 @@ public sealed partial class MainWindow
             foreach (var item in run.Where(i => i.State != CleanBatchState.Applied)) item.State = CleanBatchState.Dismissed;
             HideClean();
             ClearProcessingToastStatus();
-            Notify(Controls.ToastKind.Success, $"ใช้ผลการลบข้อความ {selected.Length} กรอบแล้ว", "Ctrl+Z เลิกทำทั้งชุด");
+            Notify(Controls.ToastActivity.Clean, Controls.ToastKind.Success, $"ใช้ผลการลบข้อความ {selected.Length} กรอบแล้ว", "Ctrl+Z เลิกทำทั้งชุด");
         }
         catch (OperationCanceledException) { }
         finally { _cleanBatchCancellation = null; if (!_closed) RefreshTranslationState(); }

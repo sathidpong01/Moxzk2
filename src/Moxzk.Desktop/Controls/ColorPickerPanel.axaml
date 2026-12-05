@@ -1,0 +1,47 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="using:Moxzk.Desktop.Controls"
+             xmlns:color="clr-namespace:Avalonia.Controls.Primitives;assembly=Avalonia.Controls.ColorPicker"
+             x:Class="Moxzk.Desktop.Controls.ColorPickerPanel"
+             AutomationProperties.Name="เลือกสี" KeyboardNavigation.TabNavigation="Cycle">
+  <Border Classes="panel" Padding="10" Width="266" BoxShadow="{DynamicResource WorkspaceFloatingShadow}">
+    <StackPanel Spacing="7">
+      <color:ColorSpectrum Name="Spectrum" Components="SaturationValue" Height="144" MinWidth="0" MinHeight="0"
+                           HorizontalAlignment="Stretch" AutomationProperties.Name="ความอิ่มสีและความสว่าง" />
+      <color:ColorSlider Name="Hue" ColorModel="Hsva" ColorComponent="Component1" IsAlphaVisible="False"
+                         AutomationProperties.Name="เฉดสี" />
+      <WrapPanel Name="Palette" ItemSpacing="4" />
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="5">
+        <Border Name="BrushSample" Classes="color-swatch" CornerRadius="8" VerticalAlignment="Center"
+                IsVisible="False" AutomationProperties.Name="ตัวอย่างสีหัวแปรง" />
+        <TextBox Grid.Column="1" Name="HexInput" MaxLength="7" PlaceholderText="#RRGGBB" AutomationProperties.Name="รหัสสี HEX"
+                 TextChanging="HexChanging" LostFocus="HexLostFocus" />
+        <ToggleButton Grid.Column="2" Name="ColorDetails" Classes="icon" MinWidth="30" MinHeight="30"
+                      ToolTip.Tip="ปรับ RGB และการดูดสี" AutomationProperties.Name="ปรับ RGB และการดูดสี">
+          <ui:EditorIcon Data="{StaticResource IconColorAdjust}" Width="16" Height="16" />
+        </ToggleButton>
+        <Button Grid.Column="3" Name="PickColorButton" Classes="icon" MinWidth="30" MinHeight="30"
+                ToolTip.Tip="ดูดสีจากภาพ" AutomationProperties.Name="ดูดสีจากภาพ" Click="PickClicked">
+          <ui:EditorIcon Data="{StaticResource IconEyedropper}" Width="16" Height="16" />
+        </Button>
+      </Grid>
+      <StackPanel IsVisible="{Binding #ColorDetails.IsChecked}" Spacing="6">
+        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="5">
+          <StackPanel Spacing="3"><TextBlock Text="R" Classes="meta" />
+            <NumericUpDown Name="Red" Minimum="0" Maximum="255" FormatString="0" ShowButtonSpinner="False"
+                           AutomationProperties.Name="สีแดง R" ValueChanged="RgbChanged" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Spacing="3"><TextBlock Text="G" Classes="meta" />
+            <NumericUpDown Name="Green" Minimum="0" Maximum="255" FormatString="0" ShowButtonSpinner="False"
+                           AutomationProperties.Name="สีเขียว G" ValueChanged="RgbChanged" />
+          </StackPanel>
+          <StackPanel Grid.Column="2" Spacing="3"><TextBlock Text="B" Classes="meta" />
+            <NumericUpDown Name="Blue" Minimum="0" Maximum="255" FormatString="0" ShowButtonSpinner="False"
+                           AutomationProperties.Name="สีน้ำเงิน B" ValueChanged="RgbChanged" />
+          </StackPanel>
+        </Grid>
+        <CheckBox Name="AverageSample" Content="ดูดสีเฉลี่ย 3 × 3 พิกเซล" IsCheckedChanged="AverageChanged" />
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</UserControl>

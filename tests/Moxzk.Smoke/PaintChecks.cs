@@ -7,6 +7,7 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Moxzk.Desktop;
 using Moxzk.Desktop.Controls;
 using Moxzk.Desktop.Editing;
@@ -39,24 +40,25 @@ internal static class PaintChecks
             var canvas = window.FindControl<PageCanvas>("Canvas")!;
             var paintControls = window.FindControl<StackPanel>("PaintControls")!;
             var typography = window.FindControl<StackPanel>("TypographyControls")!;
-            var hex = window.FindControl<TextBox>("PaintHexInput")!;
+            var colorButton = window.FindControl<Button>("PaintColorButton")!;
+            var picker = window.FindControl<ColorPickerPanel>("ColorPicker")!;
+            var hex = picker.FindControl<TextBox>("HexInput")!;
             var brush = window.FindControl<ToggleButton>("PaintBrushButton")!;
-            var eyedropper = window.FindControl<ToggleButton>("PaintEyedropperButton")!;
             var eraser = window.FindControl<ToggleButton>("PaintEraserButton")!;
             var compare = window.FindControl<ToggleButton>("PaintCompareButton")!;
-            UiPump.Reveal(hex); window.UpdateLayout(); Settle();
+            UiPump.Reveal(colorButton); window.UpdateLayout(); Settle();
             Check(paintControls.IsEffectivelyEnabled && typography.IsEffectivelyVisible && !typography.IsEffectivelyEnabled,
                 "Paint controls depend on lettering, or typography disappeared when idle.");
             Check(paintControls.TranslatePoint(default, window)!.Value.Y > typography.TranslatePoint(default, window)!.Value.Y,
                 "Paint is not below typography.");
-            var icons = new[] { brush, eyedropper, eraser, compare }.Select(button =>
+            var icons = new[] { brush, eraser, compare }.Select(button =>
             {
                 Check(button.IsEffectivelyVisible && button.Content is EditorIcon { Data: not null } &&
                     ToolTip.GetTip(button) is string { Length: > 0 } && AutomationProperties.GetName(button) is { Length: > 0 },
                     "Paint command is missing its visible icon, tooltip or accessible name.");
                 return ((EditorIcon)button.Content!).Data;
             }).ToArray();
-            Check(icons.Distinct().Count() == 4 && !compare.IsEnabled && ToolTip.GetShowOnDisabled(compare),
+            Check(icons.Distinct().Count() == 3 && !compare.IsEnabled && ToolTip.GetShowOnDisabled(compare),
                 "Paint commands need distinct icons and a tooltip for unavailable comparison.");
             var original = doc.SelectedPage!;
 
@@ -96,8 +98,11 @@ internal static class PaintChecks
                 window.MouseUp(end, MouseButton.Left);
                 Settle();
             }
-            uint? Sample(double x, double y, bool layer = true) =>
-                PaintStroke.Sample(doc.SelectedPage!, new Point(x, y), average: false, includePaint: layer);
+            uint? Sample(double x, double y, bool layer = true)
+            {
+                using var sampler = new PageColorSampler(doc.SelectedPage!);
+                return sampler.Sample(new Point(x, y), average: false, includePaint: layer);
+            }
             void Click(Control control)
             {
                 UiPump.Reveal(control); window.UpdateLayout(); Settle();
@@ -105,9 +110,37 @@ internal static class PaintChecks
                 window.MouseMove(p); window.MouseDown(p, MouseButton.Left); window.MouseUp(p, MouseButton.Left); Settle();
             }
 
+            foreach (var (name, suffix, value, readCanvas) in new (string, string, int, Func<double>)[]
+            {
+                ("PaintSize", "px", 31, () => canvas.PaintSize),
+                ("PaintHardness", "%", 65, () => canvas.PaintHardness * 100),
+                ("PaintOpacity", "%", 75, () => canvas.PaintOpacity * 100)
+            })
+            {
+                var input = window.FindControl<NumericUpDown>(name + "Input")!;
+                var slider = window.FindControl<Slider>(name + "Slider")!;
+                UiPump.Reveal(input); window.UpdateLayout(); Settle();
+                var box = input.GetVisualDescendants().OfType<TextBox>().Single();
+                var up = input.GetVisualDescendants().OfType<RepeatButton>().Single(button => button.Name == "PART_IncreaseButton");
+                var position = up.TranslatePoint(default, box);
+                Check(Equals(box.InnerRightContent, suffix) && position is { X: >= 0 } && position.Value.X + up.Bounds.Width <= box.Bounds.Width + 1,
+                    name + " unit or stepper is outside the numeric field.");
+                var before = input.Value;
+                slider.Value = value;
+                Check(input.Value == value && Math.Abs(readCanvas() - value) < .001, name + " slider did not update Paint.");
+                Click(up);
+                Check(input.Value == value + 1 && slider.Value == value + 1 && Math.Abs(readCanvas() - value - 1) < .001,
+                    name + " inline arrow did not update the slider or Paint.");
+                input.Value = before;
+            }
+            Check(colorButton.Content is StackPanel brushColor && brushColor.Children.Count == 2,
+                "The brush color launcher also shows a duplicate tool icon.");
+
+            Click(colorButton);
             hex.Focus(); hex.SelectAll(); window.KeyTextInput("#2EA15E"); Press(Key.Enter);
-            Check(canvas.PaintColor == ink && window.FindControl<NumericUpDown>("PaintGreen")!.Value == 161 &&
-                window.FindControl<WrapPanel>("PaintRecentColors")!.Children.Count == 1, "Inline HEX/RGB/recent color did not sync.");
+            Check(canvas.PaintColor == ink && picker.FindControl<NumericUpDown>("Green")!.Value == 161 &&
+                picker.FindControl<WrapPanel>("Palette")!.Children.Count == 3, "Shared HEX/RGB/recent color did not sync.");
+            Press(Key.Escape);
             Click(brush);
             Check(canvas.PaintMode == PaintTool.Brush && brush.IsChecked == true, "Inspector brush icon did not activate the tool.");
             Drag(222, 142, 284, 142);
@@ -126,16 +159,20 @@ internal static class PaintChecks
             Check(CapturePixel(At(254, 143), "paint-after.png") == ink, "Accepted Paint did not render on Canvas.");
             Click(compare);
             Check(canvas.ComparingPaint && compare.IsChecked == true && compare.Content is EditorIcon { Data: var compareIcon } &&
-                compareIcon != icons[3] && ToolTip.GetTip(compare) as string == "ดูภาพหลังทาสี" &&
+                compareIcon != icons[2] && ToolTip.GetTip(compare) as string == "ดูภาพหลังทาสี" &&
                 AutomationProperties.GetName(compare) == "ดูภาพหลังทาสี", "Compare did not switch icon and description with its preview.");
             Check(CapturePixel(At(254, 143), "paint-before.png") == clean, "Compare did not reveal accepted Clean on Canvas.");
             canvas.Focus(); Press(Key.I); Tap(260, 142);
+            UiPump.Until(() => canvas.PaintColor == clean);
             Check(canvas.PaintColor == clean && doc.SelectedPage == painted, "Eyedropper did not sample accepted Clean in compare mode.");
             Click(compare); Tap(260, 142);
             Check(canvas.PaintColor == ink && compare.IsChecked == false && compare.Content is EditorIcon { Data: var visibleIcon } &&
-                visibleIcon == icons[3] && ToolTip.GetTip(compare) as string == "ดูภาพก่อนทาสี",
+                visibleIcon == icons[2] && ToolTip.GetTip(compare) as string == "ดูภาพก่อนทาสี",
                 "Eyedropper did not sample accepted Paint or Compare did not restore its visible icon.");
-            Click(window.FindControl<CheckBox>("PaintAverageCheck")!);
+            Click(colorButton);
+            Click(picker.FindControl<ToggleButton>("ColorDetails")!);
+            Click(picker.FindControl<CheckBox>("AverageSample")!);
+            Press(Key.Escape);
             canvas.Focus(); Press(Key.B); Tap(232, 178, RawInputModifiers.Alt);
             Check(canvas.PaintMode == PaintTool.Brush && canvas.PaintColor != clean && canvas.PaintColor != paper &&
                 doc.SelectedPage == painted, "Alt/3×3 sampling did not preserve the brush and document.");
@@ -163,8 +200,9 @@ internal static class PaintChecks
             UiPump.Wait(ProjectFile.SaveAsync(project, doc.CaptureSnapshot()));
             var loaded = UiPump.Wait(ProjectFile.LoadAsync(project));
             var restored = loaded.Pages.Single(p => p.Id == page.Id);
+            using var restoredSampler = new PageColorSampler(restored);
             Check(loaded.Pages.Single(p => p.Id == other.Id).Paint.IsEmpty &&
-                PaintStroke.Sample(restored, new Point(256, 142), false, true) == ink, "Save/open lost Paint or put it on the wrong page.");
+                restoredSampler.Sample(new Point(256, 142), false, true) == ink, "Save/open lost Paint or put it on the wrong page.");
             using var artwork = new Bitmap(new MemoryStream(page.Artwork.ToArray()));
             var png = Path.Combine(artifacts, "paint-export.png");
             var zip = Path.Combine(artifacts, "paint.zip");
@@ -186,12 +224,16 @@ internal static class PaintChecks
                 window.AddImages([manga]);
                 doc.SelectPage(manga.Document.Id);
                 doc.AddText(manga.Document.PixelWidth / 3.0, manga.Document.PixelHeight / 3.0);
-                UiPump.Reveal(window.FindControl<NumericUpDown>("PaintSizeInput")!);
+                UiPump.Reveal(window.FindControl<NumericUpDown>("PaintOpacityInput")!);
                 window.UpdateLayout(); Settle();
-                using var frame = window.CaptureRenderedFrame()!;
-                frame.Save(Path.Combine(artifacts, "paint-workspace-manga.png"), PngBitmapEncoderOptions.Default);
+                using (var frame = window.CaptureRenderedFrame()!)
+                    frame.Save(Path.Combine(artifacts, "paint-workspace-manga.png"), PngBitmapEncoderOptions.Default);
+                Click(colorButton);
+                using (var frame = window.CaptureRenderedFrame()!)
+                    frame.Save(Path.Combine(artifacts, "paint-color-popup-manga.png"), PngBitmapEncoderOptions.Default);
+                Press(Key.Escape);
             }
-            Console.WriteLine("PASS: visible Paint and typography, inline color, Canvas brush/eyedropper/eraser, before/after, tile continuity, undo, page isolation, save/open and PNG/ZIP.");
+            Console.WriteLine("PASS: visible Paint and typography, shared color, Canvas brush/eyedropper/eraser, before/after, tile continuity, undo, page isolation, save/open and PNG/ZIP.");
         }
         finally { window.Document.MarkSaved(window.Document.CaptureSnapshot()); window.Close(); Settle(); }
     }

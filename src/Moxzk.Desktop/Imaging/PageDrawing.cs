@@ -10,16 +10,17 @@ internal static class PageDrawing
 {
     public static TextLayout CreateTextLayout(TextObject text) => CreateTextLayout(text, out _);
 
-    public static TextLayout CreateTextLayout(TextObject text, out int[] insertedBreaks)
+    public static TextLayout CreateTextLayout(TextObject text, out int[] insertedBreaks, IBrush? foreground = null)
     {
         var value = ThaiLineBreaking.ForLayout(text, out insertedBreaks, out var hasDictionaryBreaks);
-        return CreateNativeLayout(text, value, hasDictionaryBreaks ? TextWrapping.WrapWithOverflow : TextWrapping.Wrap);
+        return CreateNativeLayout(text, value, hasDictionaryBreaks ? TextWrapping.WrapWithOverflow : TextWrapping.Wrap, foreground);
     }
 
-    internal static TextLayout CreateNativeLayout(TextObject text, string value, TextWrapping wrapping = TextWrapping.Wrap) => new(value,
+    internal static TextLayout CreateNativeLayout(TextObject text, string value, TextWrapping wrapping = TextWrapping.Wrap,
+        IBrush? foreground = null) => new(value,
         new Typeface(text.FontFamily, style: text.Italic ? FontStyle.Italic : FontStyle.Normal,
             weight: text.Bold ? FontWeight.Bold : FontWeight.Normal),
-        text.FontSize, new SolidColorBrush(Color.FromUInt32(text.Color)),
+        text.FontSize, foreground ?? new SolidColorBrush(Color.FromUInt32(text.Color)),
         textAlignment: (TextAlignment)text.Alignment, textWrapping: wrapping,
         // Native decorations have thread affinity; each layout owns its underline.
         textDecorations: text.Underline ? new TextDecorationCollection { new() { Location = TextDecorationLocation.Underline } } : null,
@@ -49,17 +50,19 @@ internal static class PageDrawing
     }
 
     public static void Draw(DrawingContext context, PageDocument page, Bitmap artwork,
-        Func<TextObject, TextLayout> layout, PatchDrawing patches, Rect? visibleArea = null, bool showPaint = true, PaintStroke? stroke = null)
+        Func<TextObject, TextLayout> layout, PatchDrawing patches, Rect? visibleArea = null, bool showPaint = true, PaintStroke? stroke = null,
+        Func<TextObject, TextObject>? previewColor = null)
     {
         var pageBounds = new Rect(0, 0, page.PixelWidth, page.PixelHeight);
         context.FillRectangle(Brushes.White, pageBounds);
         context.DrawImage(artwork, new Rect(artwork.Size), pageBounds);
         patches.Draw(context, page, showPaint, stroke);
         using (context.PushClip(pageBounds))
-            foreach (var text in page.Texts)
+            foreach (var original in page.Texts)
             {
-                var bounds = new Rect(text.X, text.Y, text.Width, text.Height);
-                if (visibleArea is { } visible && !visible.Intersects(bounds.Inflate(text.OutlineWidth + 1))) continue;
+                var bounds = new Rect(original.X, original.Y, original.Width, original.Height);
+                if (visibleArea is { } visible && !visible.Intersects(bounds.Inflate(original.OutlineWidth + 1))) continue;
+                var text = previewColor?.Invoke(original) ?? original;
                 var shaped = layout(text);
                 DrawText(context, text, shaped, bounds.TopLeft + TextFitting.DrawingOffset(text, shaped), pageBounds, bounds);
             }

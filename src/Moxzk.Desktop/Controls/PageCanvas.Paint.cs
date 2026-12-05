@@ -25,12 +25,14 @@ public sealed partial class PageCanvas
     {
         if (tool != PaintTool.None && _page is null) return;
         EndInteraction();
+        _pendingSample = null;
         PaintMode = tool;
         if (tool != PaintTool.None)
         {
             _addMode = _panMode = _regionMode = false;
             if (tool != PaintTool.Eyedropper) _comparePaint = false;
         }
+        if (tool == PaintTool.Eyedropper) PrepareColorSampler();
         UpdateCursor();
         InvalidateVisual();
     }
@@ -40,6 +42,7 @@ public sealed partial class PageCanvas
         PaintMode = PaintTool.None;
         _paintSampling = false;
         _paintHover = null;
+        _pendingSample = null;
     }
 
     internal void SetPaintComparison(bool compare)
@@ -47,6 +50,7 @@ public sealed partial class PageCanvas
         EndInteraction();
         _comparePaint = compare && _page is { Paint.IsEmpty: false };
         if (_comparePaint && PaintMode is PaintTool.Brush or PaintTool.Eraser) ResetPaintTool();
+        QueueColorHover();
         UpdateCursor();
         InvalidateVisual();
     }
@@ -60,8 +64,7 @@ public sealed partial class PageCanvas
         _paintSampling = modifiers.HasFlag(KeyModifiers.Alt);
         if (PaintMode == PaintTool.Eyedropper || _paintSampling)
         {
-            if (PaintStroke.Sample(page, position, AveragePaintSample, !_comparePaint) is { } color)
-                PaintColorPicked?.Invoke(color);
+            TakeColorSample(position);
             InvalidateVisual();
             return false;
         }
@@ -81,16 +84,30 @@ public sealed partial class PageCanvas
         {
             EndInteraction();
             stroke.Add(ScreenToPage(screenPoint));
-            _document?.TryApplyPaint(stroke.DocumentId, stroke.Page, stroke.Complete());
+            _document?.TryApplyPaint(stroke.DocumentId, stroke.Page, stroke.Complete(), stroke.IsEraser);
         }
         EditGestureEnded?.Invoke();
     }
 
     private bool HandlePaintKey(KeyEventArgs e)
     {
+        if (_popupColorSample is { } completion)
+        {
+            if (e.Key == Key.Escape)
+            {
+                SetPopupColorSampling(null);
+                completion(null);
+            }
+            else if (e.Key == Key.Enter && _page is not null)
+                TakeColorSample(ScreenToPage(_paintHover ?? new Point(Bounds.Width / 2, Bounds.Height / 2)));
+            else if (e.KeyModifiers != KeyModifiers.None) return false;
+            e.Handled = true;
+            return true;
+        }
         if (PaintMode != PaintTool.None && e.Key is Key.LeftAlt or Key.RightAlt)
         {
             _paintSampling = true;
+            QueueColorHover();
             InvalidateVisual();
             return false;
         }
@@ -112,21 +129,22 @@ public sealed partial class PageCanvas
     {
         base.OnPointerExited(e);
         _paintHover = null;
+        _hoverSample = null;
         InvalidateVisual();
     }
 
     private void DrawPaintPointer(DrawingContext context, Rect visible)
     {
-        if (IsPanActive || _paintHover is not { } screen || _page is not { } page) return;
+        if (IsPanActive && _popupColorSample is null || _paintHover is not { } screen || _page is not { } page) return;
         var position = ScreenToPage(screen);
         if (!visible.Contains(position) || !new Rect(0, 0, page.PixelWidth, page.PixelHeight).ContainsExclusive(position)) return;
-        var sampling = _paintStroke is null && (PaintMode == PaintTool.Eyedropper || _paintSampling);
+        var sampling = IsSamplingColor;
         if (_comparePaint && !sampling) return;
         var radius = sampling ? 4 / Scale : PaintSize / 2;
         context.DrawEllipse(null, new Pen(Brushes.Black, 2.5 / Scale), position, radius, radius);
         context.DrawEllipse(null, new Pen(Brushes.White, 1 / Scale), position, radius, radius);
-        if (sampling)
-            context.DrawRectangle(new SolidColorBrush(Color.FromUInt32(PaintColor)), new Pen(Brushes.White, 1 / Scale),
+        if ((sampling ? _hoverSample : PaintColorPreview) is { } color)
+            context.DrawRectangle(new SolidColorBrush(Color.FromUInt32(color)), new Pen(Brushes.White, 1 / Scale),
                 new Rect(position + new Vector(10 / Scale, 10 / Scale), new Size(14 / Scale, 14 / Scale)), 2 / Scale, 2 / Scale);
     }
 }

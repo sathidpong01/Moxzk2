@@ -8,6 +8,8 @@ Add images, keep **ทั้งเรื่อง** for the whole chapter or cho
 
 The gear or Ctrl+, opens Settings for Google AI, workflow defaults, image use with Google, local models and files. Local Auto chooses the OCR model from the crop's script. To give Gemini visual context during translation, opt in to attaching the full original page. A run that needs a Google key or model offers **ตั้งค่า Google** from the workspace and waits for an explicit Start after setup. See [Settings and the current workflow](docs/APP_FLOW.md#พฤติกรรมในซอร์สปัจจุบัน).
 
+Under **ตัวเลือกงาน → วิธีอ่านต้นฉบับ**, choose **Auto**, **ญี่ปุ่น**, **จีน**, **อังกฤษ** or **Windows OneOCR**. Auto uses the existing readers for the three main scripts and tries OneOCR for other detected scripts before the matching local model. OneOCR uses the installed Windows Snipping Tool runtime. The existing **Google · อ่านภาพ** entry is also available. App-wide defaults are under **Settings → ภาพสำหรับ Google → วิธีอ่านต้นฉบับ**.
+
 **Optional GPU — 23 November 2026:** Settings → Local offers NVIDIA GPU acceleration for Clean and mask only. Download the separate verified support pack (~842 MiB), enable GPU and Save. No CUDA Toolkit installation is needed; compatible NVIDIA hardware/driver and available VRAM are required. The app budgets VRAM automatically, retains image resolution and uses CPU when a crop cannot fit or GPU processing fails. Unsupported machines cannot enable it. The base installer remains CPU-only. See [setup, safety and verification](docs/verification/optional-gpu.md).
 
 Editable projects use [the Avalonia project format](docs/PROJECT_FORMAT.md). [App flow](docs/APP_FLOW.md) explains what comes back from the project file and what needs the saved computer's workflow cache.

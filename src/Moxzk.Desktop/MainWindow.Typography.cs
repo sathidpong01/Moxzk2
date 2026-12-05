@@ -18,18 +18,11 @@ public sealed partial class MainWindow
         var size = Common(t => t.FontSize);
         var spacing = Common(t => t.LineSpacing);
         var width = Common(t => t.OutlineWidth);
-        var outlineColor = Common(t => t.OutlineColor);
-        var color = Common(t => t.Color);
         var alignment = Common(t => t.Alignment);
         BoldButton.IsChecked = FloatingBoldButton.IsChecked = texts.Length == 0 ? false : Common(t => t.Bold);
         ItalicButton.IsChecked = FloatingItalicButton.IsChecked = texts.Length == 0 ? false : Common(t => t.Italic);
         UnderlineButton.IsChecked = FloatingUnderlineButton.IsChecked = texts.Length == 0 ? false : Common(t => t.Underline);
-        BlackOutlineButton.Classes.Set("active", outlineColor == 0xFF000000);
-        WhiteOutlineButton.Classes.Set("active", outlineColor == 0xFFFFFFFF);
-        BlackColorButton.Classes.Set("active", color == 0xFF000000);
-        WhiteColorButton.Classes.Set("active", color == 0xFFFFFFFF);
-        ColorMixedMark.IsVisible = texts.Length > 1 && color is null;
-        ColorSwatch.Background = color is { } value ? new SolidColorBrush(Color.FromUInt32(value)) : Brushes.Transparent;
+        RefreshTypographyColors(texts);
         foreach (var button in new[] { Align0, Align1, Align2, FloatingAlign0, FloatingAlign1, FloatingAlign2 })
             button.IsChecked = alignment is not null && int.Parse(button.Tag!.ToString()!) == (int)alignment;
         OutlineWidthInput.Value = width is { } w ? (decimal)w : null;
@@ -40,8 +33,6 @@ public sealed partial class MainWindow
             ? Math.Max(OutlineWidthSlider.Maximum, outlineRange) : outlineRange;
         OutlineWidthSlider.Value = width ?? Document.SelectedText?.OutlineWidth ?? 0;
         LineSpacingSlider.Value = spacing ?? Document.SelectedText?.LineSpacing ?? 120;
-        OutlineWidthLabel.Text = width is null && texts.Length > 1 ? "ขอบ · หลายค่า" : "ความหนาขอบ (px)";
-        LineSpacingLabel.Text = spacing is null && texts.Length > 1 ? "ระยะบรรทัด · หลายค่า" : "ระยะบรรทัด (%)";
         TypographyHint.IsVisible = texts.Length > 1;
         var family = texts.Length > 0 && texts.All(t => t.FontFamily == texts[0].FontFamily) ? texts[0].FontFamily : null;
         foreach (var input in new[] { FontFamilyInput, FloatingFontFamilyInput })
@@ -62,7 +53,8 @@ public sealed partial class MainWindow
         const double edge = 8;
         const double gap = 8;
         var viewport = CanvasWorkspace.Bounds.Size;
-        if (Canvas.RegionMode || Canvas.AddMode || Canvas.PaintMode != PaintTool.None || viewport.Width <= 2 * edge || viewport.Height <= 2 * edge ||
+        if (Canvas.RegionMode || Canvas.AddMode || Canvas.PaintMode != PaintTool.None || Canvas.IsPopupColorSampling ||
+            viewport.Width <= 2 * edge || viewport.Height <= 2 * edge ||
             Canvas.SelectedLetteringOnScreen() is not { } frame || !new Rect(viewport).Intersects(frame))
         {
             FloatingFontFamilyInput.IsDropDownOpen = false;

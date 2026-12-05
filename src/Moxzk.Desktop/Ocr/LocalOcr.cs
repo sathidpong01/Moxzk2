@@ -3,12 +3,13 @@ using SkiaSharp;
 using Moxzk.Desktop.Editing;
 using Microsoft.ML.OnnxRuntime;
 using Moxzk.Desktop.Cleaning;
+using Moxzk.Desktop.Processing;
 using System.Globalization;
 using System.Text;
 
 namespace Moxzk.Desktop.Ocr;
 
-public sealed class OcrException(string message) : Exception(message);
+public class OcrException(string message) : Exception(message);
 public sealed record OcrSuggestion(string Text, byte[] Preview)
 {
     public string Status { get; init; } = "readable";
@@ -20,11 +21,24 @@ public static class LocalOcr
 {
     private static readonly SerializedModel<RapidOcr> Cache = new();
     private static bool _japaneseAssetsVerified;
-    internal static void ReleaseResources() { Cache.Dispose(); OcrScriptClassifier.ReleaseResources(); JapaneseOcr.ReleaseResources(); }
+    private static long _oneOcrRetryAt;
+    internal static void ReleaseResources()
+    {
+        Cache.Dispose();
+        OcrScriptClassifier.ReleaseResources();
+        JapaneseOcr.ReleaseResources();
+        ChineseVerticalOcr.ReleaseResources();
+        OneOcr.Stop();
+    }
     public static Task<OcrSuggestion> ReadAsync(PageDocument page, SourceRegion region, CancellationToken cancellationToken = default) => ReadCoreAsync(page, region, false, cancellationToken);
     internal static Task<OcrSuggestion> ReadDraftAsync(PageDocument page, SourceRegion region, CancellationToken cancellationToken = default) => ReadCoreAsync(page, region, true, cancellationToken);
+    internal static Task<OcrSuggestion> ReadOneOcrAsync(PageDocument page, SourceRegion region, bool allowEmpty, CancellationToken cancellationToken) =>
+        ReadCoreAsync(page, region, allowEmpty, cancellationToken, ReadingEngine.OneOcr);
+    internal static Task<OcrSuggestion> ReadLocalAsync(PageDocument page, SourceRegion region, ReadingEngine reader, bool allowEmpty, CancellationToken cancellationToken) =>
+        ReadCoreAsync(page, region, allowEmpty, cancellationToken, reader);
 
-    private static Task<OcrSuggestion> ReadCoreAsync(PageDocument page, SourceRegion region, bool allowEmpty, CancellationToken cancellationToken) => Task.Run<OcrSuggestion>(async () =>
+    private static Task<OcrSuggestion> ReadCoreAsync(PageDocument page, SourceRegion region, bool allowEmpty, CancellationToken cancellationToken,
+        ReadingEngine reader = ReadingEngine.Local) => Task.Run<OcrSuggestion>(async () =>
     {
         cancellationToken.ThrowIfCancellationRequested();
         try
@@ -58,11 +72,28 @@ public static class LocalOcr
             using (var canvas = new SKCanvas(preview)) canvas.DrawBitmap(crop, new SKRect(0, 0, preview.Width, preview.Height));
             using var data = preview.Encode(SKEncodedImageFormat.Png, 100);
             var previewBytes = data.ToArray();
-            await AutoOcrModels.EnsureClassifierAsync(cancellationToken).ConfigureAwait(false);
-            var (text, script, result) = await RecognizeAsync(crop, region.Kind, cancellationToken).ConfigureAwait(false);
+            if (reader == ReadingEngine.OneOcr)
+                return Complete(await OneOcr.ReadAsync(crop, cancellationToken).ConfigureAwait(false), new("", null), previewBytes, allowEmpty, oneOcr: true);
+
+            ScriptGuess? forced = reader switch
+            {
+                ReadingEngine.Japanese => new("Japanese", "ch"),
+                ReadingEngine.Chinese => new("Han", "ch"),
+                ReadingEngine.English => new("Latin", "latin"),
+                _ => null
+            };
+            ScriptGuess? detected = null;
+            if (forced is null)
+            {
+                await AutoOcrModels.EnsureClassifierAsync(cancellationToken).ConfigureAwait(false);
+                detected = OcrScriptClassifier.Detect(crop, cancellationToken);
+                if (IsOtherScript(detected) && await TryReadOneOcrAsync(crop, detected, cancellationToken).ConfigureAwait(false) is { } other)
+                    return Complete(other, detected, previewBytes, allowEmpty, oneOcr: true);
+            }
+            var (text, script, result) = await RecognizeAsync(crop, region.Kind, cancellationToken, forced, detected).ConfigureAwait(false);
             if (script.Bucket == "latin" && result is not null)
                 text = TryReadLatinFragments(crop, result, cancellationToken) ?? text;
-            if (text.Length == 0 && script.Bucket is null && region.Kind is TextRegionKind.Balloon or TextRegionKind.Unknown &&
+            if (forced is null && text.Length == 0 && script.Bucket is null && region.Kind is TextRegionKind.Balloon or TextRegionKind.Unknown &&
                 crop.Width is >= 28 and <= 160 && crop.Height is >= 16 and <= 72 && crop.Width >= crop.Height * 1.25)
             {
                 // The script classifier can miss a short utterance even when the recognizer reads it clearly.
@@ -82,7 +113,7 @@ public static class LocalOcr
                     pixels[i] = new((byte)(255 - color.Red), (byte)(255 - color.Green), (byte)(255 - color.Blue));
                 }
                 inverted.Pixels = pixels;
-                var alternate = await RecognizeAsync(inverted, region.Kind, cancellationToken).ConfigureAwait(false);
+                var alternate = await RecognizeAsync(inverted, region.Kind, cancellationToken, forced).ConfigureAwait(false);
                 if (alternate.Text.Length > 0) (text, script, _) = alternate;
             }
             if (text.Length == 0 && crop.Width <= 2048 && crop.Height <= 2048 &&
@@ -91,14 +122,21 @@ public static class LocalOcr
                 // Use the existing text outline to separate angled lettering
                 // from nearby strokes when the ordinary read returns nothing.
                 using var isolated = IsolateText(crop, shape, left, top);
-                var alternate = await RecognizeAsync(isolated, region.Kind, cancellationToken).ConfigureAwait(false);
+                var alternate = await RecognizeAsync(isolated, region.Kind, cancellationToken, forced).ConfigureAwait(false);
                 if (alternate.Text.Length > 0) (text, script, _) = alternate;
             }
-            if (string.IsNullOrWhiteSpace(text) && !allowEmpty) throw new OcrException("ยังอ่านข้อความในกรอบนี้ไม่ได้ · ปรับกรอบหรือเลือก Google");
-            if (text.Length > 20_000) throw new OcrException("ข้อความที่อ่านได้ยาวเกินไป · แบ่งกรอบต้นฉบับให้เล็กลง");
-            var status = string.IsNullOrWhiteSpace(text) ? "empty" : "readable";
-            var language = script.Bucket is null ? "und" : script.Script.Replace("_vert", "", StringComparison.Ordinal).Replace("-dn", "", StringComparison.Ordinal) + " · Auto";
-            return new(text, previewBytes) { Status = status, Script = script.Script, Language = language };
+            if (text.Length == 0 && ChineseVerticalOcr.CanRetryOutside(crop, region.Kind, script))
+            {
+                using var upright = script.Script.EndsWith("-dn", StringComparison.Ordinal) ? RotateUpsideDown(crop) : null;
+                text = ChineseVerticalOcr.Read(upright ?? crop, text, script, cancellationToken, outside: true) ?? text;
+            }
+            if (text.Length == 0 && ChineseVerticalOcr.CanRetryHeading(crop, region.Kind, script) &&
+                await TryReadCachedChineseAsync(() => ChineseVerticalOcr.ReadHeading(crop, cancellationToken), cancellationToken).ConfigureAwait(false) is { } heading)
+                (text, script) = (heading, forced ?? new("Common", "ch"));
+            if (text.Length == 0 && detected is { } ambiguous && BaseScript(ambiguous) is "" or "Common" &&
+                await TryReadOneOcrAsync(crop, ambiguous, cancellationToken).ConfigureAwait(false) is { } alternative)
+                return Complete(alternative, ambiguous, previewBytes, allowEmpty, oneOcr: true);
+            return Complete(text, script, previewBytes, allowEmpty, forced: forced is not null);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) when (ex is IOException or HttpRequestException or UnauthorizedAccessException or OnnxRuntimeException or DllNotFoundException or TypeInitializationException)
@@ -107,6 +145,56 @@ public static class LocalOcr
             throw new OcrException("เตรียมตัวอ่านอัตโนมัติไม่สำเร็จ · ตรวจอินเทอร์เน็ตและโมเดลในการตั้งค่าแล้วลองใหม่");
         }
     }, cancellationToken);
+
+    private static OcrSuggestion Complete(string text, ScriptGuess script, byte[] preview, bool allowEmpty, bool oneOcr = false, bool forced = false)
+    {
+        var empty = string.IsNullOrWhiteSpace(text);
+        if (empty && !allowEmpty) throw new OcrException("ยังอ่านข้อความในกรอบนี้ไม่ได้ · ปรับกรอบหรือเปลี่ยนตัวอ่าน");
+        if (text.Length > 20_000) throw new OcrException("ข้อความที่อ่านได้ยาวเกินไป · แบ่งกรอบต้นฉบับให้เล็กลง");
+        var language = BaseScript(script);
+        if (language.Length == 0) language = "und";
+        if (oneOcr) language += " · OneOCR";
+        else if (script.Bucket is null) language = "und";
+        else if (!forced) language += " · Auto";
+        return new(text, preview) { Status = empty ? "empty" : "readable", Script = script.Script, Language = language };
+    }
+
+    private static string BaseScript(ScriptGuess script) =>
+        script.Script.Replace("_vert", "", StringComparison.Ordinal).Replace("-dn", "", StringComparison.Ordinal);
+
+    private static bool IsOtherScript(ScriptGuess script) =>
+        BaseScript(script) is not ("" or "Common" or "Latin" or "Japanese" or "HanS" or "HanT");
+
+    private static async Task<string?> TryReadOneOcrAsync(SKBitmap crop, ScriptGuess script, CancellationToken token)
+    {
+        if (!OperatingSystem.IsWindows() || Environment.TickCount64 < Volatile.Read(ref _oneOcrRetryAt)) return null;
+        try
+        {
+            var text = await OneOcr.ReadAsync(crop, token).ConfigureAwait(false);
+            return MatchesDetectedScript(text, script.Bucket) ? text : null;
+        }
+        catch (OneOcrSetupException)
+        {
+            Volatile.Write(ref _oneOcrRetryAt, Environment.TickCount64 + 30_000);
+            return null;
+        }
+        catch (OcrException) { return null; }
+    }
+
+    // A script mismatch is common on short crops. Keep the existing script
+    // recognizer available when OneOCR returns letters from another alphabet.
+    private static bool MatchesDetectedScript(string text, string? bucket) => bucket switch
+    {
+        "th" => text.Any(c => c is >= '\u0e01' and <= '\u0e5b' && char.IsLetterOrDigit(c)),
+        "ta" => text.Any(c => c is >= '\u0b80' and <= '\u0bff' && char.IsLetterOrDigit(c)),
+        "te" => text.Any(c => c is >= '\u0c00' and <= '\u0c7f' && char.IsLetterOrDigit(c)),
+        "devanagari" => text.Any(c => c is >= '\u0900' and <= '\u097f' && char.IsLetterOrDigit(c)),
+        "el" => text.Any(c => c is >= '\u0370' and <= '\u03ff' or >= '\u1f00' and <= '\u1fff' && char.IsLetter(c)),
+        "cyrillic" => text.Any(c => c is >= '\u0400' and <= '\u052f' && char.IsLetter(c)),
+        "arabic" => text.Any(c => c is >= '\u0600' and <= '\u06ff' or >= '\u0750' and <= '\u077f' or >= '\u08a0' and <= '\u08ff' && char.IsLetter(c)),
+        "korean" => text.Any(c => c is >= '\u1100' and <= '\u11ff' or >= '\u3130' and <= '\u318f' or >= '\uac00' and <= '\ud7af' && char.IsLetter(c)),
+        _ => text.Any(char.IsLetterOrDigit)
+    };
 
     private static SKBitmap IsolateText(SKBitmap crop, TextQuadrilateral shape, int left, int top)
     {
@@ -180,14 +268,14 @@ public static class LocalOcr
     }
 
     private static async Task<(string Text, ScriptGuess Script, OcrResult? Result)> RecognizeAsync(SKBitmap crop, TextRegionKind kind, CancellationToken token,
-        ScriptGuess? assumedScript = null)
+        ScriptGuess? assumedScript = null, ScriptGuess? detectedScript = null)
     {
-        var script = assumedScript ?? OcrScriptClassifier.Detect(crop, token);
+        var script = assumedScript ?? detectedScript ?? OcrScriptClassifier.Detect(crop, token);
         var dialogue = kind is TextRegionKind.Balloon or TextRegionKind.Unknown;
         var japanese = script.Script is "Japanese" or "Japanese_vert" or "Japanese-dn" or "Japanese_vert-dn";
         using var upright = script.Script.EndsWith("-dn", StringComparison.Ordinal) ? RotateUpsideDown(crop) : null;
         var input = upright ?? crop;
-        if (japanese && (dialogue || crop.Height >= crop.Width * 1.5))
+        if (japanese && (assumedScript is not null || dialogue || crop.Height >= crop.Width * 1.5))
         {
             var reading = await TryReadJapaneseAsync(input, dialogue, inferred: false, token).ConfigureAwait(false);
             if (reading.Length > 0) return (reading, new(script.Script, "ja"), null);
@@ -202,7 +290,31 @@ public static class LocalOcr
             var reading = await TryReadJapaneseAsync(crop, dialogue, inferred: true, token, shortCommon).ConfigureAwait(false);
             if (reading.Length > 0) return (reading, new("Japanese", "ja"), null);
         }
+        if ((assumedScript is null || assumedScript.Script == "Han") && ChineseVerticalOcr.CanRetry(input, kind, script, text, result) &&
+            ChineseVerticalOcr.Read(input, text, script, token) is { } vertical)
+            return (vertical, script, null);
+        if ((assumedScript is null || assumedScript.Script == "Han") && ChineseVerticalOcr.CanRetryShort(input, kind, script, text))
+        {
+            var shortText = script.Bucket == "ch" ? ChineseVerticalOcr.ReadShort(input, text, result, token) :
+                await TryReadCachedChineseAsync(() => ChineseVerticalOcr.ReadShort(input, text, result, token), token).ConfigureAwait(false);
+            if (shortText is not null) return (shortText, script.Bucket == "ch" ? script : new("Common", "ch"), null);
+        }
         return (script.Bucket == "arabic" ? ArabicLogicalOrder(text) : text, script, result);
+    }
+
+    private static async Task<string?> TryReadCachedChineseAsync(Func<string?> read, CancellationToken token)
+    {
+        if (!AutoOcrModels.ChineseInstalled) return null;
+        try
+        {
+            await AutoOcrModels.EnsureBucketAsync("ch", token).ConfigureAwait(false);
+            return read();
+        }
+        catch (Exception ex) when (ex is IOException or HttpRequestException or UnauthorizedAccessException or InvalidDataException or OnnxRuntimeException)
+        {
+            token.ThrowIfCancellationRequested();
+            return null;
+        }
     }
 
     private static bool CanRetryJapanese(SKBitmap crop, TextRegionKind kind, ScriptGuess script, string text, OcrResult? paddle)

@@ -24,6 +24,7 @@ public sealed partial class MainWindow
 
     private void CommitPendingEdits()
     {
+        FinishColorPicker();
         Canvas.EndInteraction();
         FontFamilyInput.IsDropDownOpen = FloatingFontFamilyInput.IsDropDownOpen = false;
         GeometryButton.Flyout?.Hide();
@@ -45,12 +46,12 @@ public sealed partial class MainWindow
         catch (Exception ex) when (IsSettingsError(ex))
         {
             RefreshFileState();
-            Notify(ToastKind.Warning, "บันทึกโปรเจกต์แล้ว", "ร่างงานอัตโนมัติยังอยู่ที่เดิม", FileToastDetails(ex));
+            Notify(ToastActivity.SaveProject, ToastKind.Warning, "บันทึกโปรเจกต์แล้ว", "ร่างงานอัตโนมัติยังอยู่ที่เดิม", FileToastDetails(ex));
             return true;
         }
         RefreshFileState();
         StatusText.Text = "";
-        Notify(ToastKind.Success, "บันทึกโปรเจกต์แล้ว",
+        Notify(ToastActivity.SaveProject, ToastKind.Success, "บันทึกโปรเจกต์แล้ว",
             Document.IsDirty ? "มีการแก้ไขใหม่ที่ยังไม่ได้บันทึก" : Path.GetFileName(path));
         return true;
     }
@@ -82,7 +83,7 @@ public sealed partial class MainWindow
             if (!recovered) await RestoreAutomationAsync();
             staged.Clear();
             StatusText.Text = "";
-            if (!recovered) Notify(ToastKind.Success, "เปิดโปรเจกต์แล้ว", $"{Path.GetFileName(path)} · {pages.Length} หน้า");
+            if (!recovered) Notify(ToastActivity.OpenProject, ToastKind.Success, "เปิดโปรเจกต์แล้ว", $"{Path.GetFileName(path)} · {pages.Length} หน้า");
             return true;
         }
         finally { foreach (var image in staged) image.Dispose(); }
@@ -104,6 +105,7 @@ public sealed partial class MainWindow
         _batchRun = null;
         _ocrBatch = null; _pendingOcrBatchReview = false;
         TranslationStatus.Text = "";
+        CancelColorPicker();
         CommitPendingEdits();
         var previousImages = _images.Values.ToArray();
         _images.Clear();
@@ -161,7 +163,7 @@ public sealed partial class MainWindow
         return saved && !Document.IsDirty;
     }
 
-    private async Task RunFileOperationAsync(Func<CancellationToken, Task> operation, string errorTitle = "ทำงานกับไฟล์ไม่สำเร็จ")
+    private async Task RunFileOperationAsync(ToastActivity activity, Func<CancellationToken, Task> operation, string errorTitle)
     {
         if (_fileOperation || _importing || _closed) return;
         _fileOperation = true;
@@ -170,11 +172,11 @@ public sealed partial class MainWindow
         ImportProgress.IsVisible = true;
         RefreshFileState();
         try { await operation(cancellation.Token); }
-        catch (OperationCanceledException) { StatusText.Text = ""; Notify(ToastKind.Stopped, "หยุดทำงานกับไฟล์แล้ว"); }
+        catch (OperationCanceledException) { StatusText.Text = ""; Notify(activity, ToastKind.Stopped, "หยุดทำงานกับไฟล์แล้ว"); }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or NotSupportedException or InvalidOperationException or FormatException or System.Text.Json.JsonException)
         {
             StatusText.Text = "";
-            Notify(ToastKind.Error, errorTitle, "งานปัจจุบันยังเปิดอยู่", FileToastDetails(ex));
+            Notify(activity, ToastKind.Error, errorTitle, "งานปัจจุบันยังเปิดอยู่", FileToastDetails(ex));
         }
         finally
         {
@@ -185,7 +187,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private async void OpenProjectClicked(object? sender, RoutedEventArgs e) => await RunFileOperationAsync(async token =>
+    private async void OpenProjectClicked(object? sender, RoutedEventArgs e) => await RunFileOperationAsync(ToastActivity.OpenProject, async token =>
     {
         var files = await PauseToastsForPickerAsync(() => StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
@@ -198,7 +200,7 @@ public sealed partial class MainWindow
         await OpenProjectFromAsync(path, token);
     }, "เปิดโปรเจกต์ไม่สำเร็จ");
 
-    private async void NewProjectClicked(object? sender, RoutedEventArgs e) => await RunFileOperationAsync(async _ =>
+    private async void NewProjectClicked(object? sender, RoutedEventArgs e) => await RunFileOperationAsync(ToastActivity.NewProject, async _ =>
     {
         if (!await ConfirmUnsavedAsync("สร้างโปรเจกต์ใหม่")) return;
         await FlushAutomationDraftAsync();
@@ -206,12 +208,12 @@ public sealed partial class MainWindow
         await CheckpointAutomationAsync();
         ReplaceProject([], [], null);
         StatusText.Text = "พร้อมนำเข้าภาพในโปรเจกต์ใหม่";
-    });
+    }, "สร้างโปรเจกต์ไม่สำเร็จ");
 
     private async void SaveProjectClicked(object? sender, RoutedEventArgs e) =>
-        await RunFileOperationAsync(async token => { await SaveCoreAsync(false, token); }, "บันทึกโปรเจกต์ไม่สำเร็จ");
+        await RunFileOperationAsync(ToastActivity.SaveProject, async token => { await SaveCoreAsync(false, token); }, "บันทึกโปรเจกต์ไม่สำเร็จ");
     private async void SaveAsClicked(object? sender, RoutedEventArgs e) =>
-        await RunFileOperationAsync(async token => { await SaveCoreAsync(true, token); }, "บันทึกโปรเจกต์ไม่สำเร็จ");
+        await RunFileOperationAsync(ToastActivity.SaveProject, async token => { await SaveCoreAsync(true, token); }, "บันทึกโปรเจกต์ไม่สำเร็จ");
     private void CancelFileOperationClicked(object? sender, RoutedEventArgs e) => _fileCancellation?.Cancel();
     private void SaveBeforeContinueClicked(object? sender, RoutedEventArgs e) => _unsavedChoice?.TrySetResult(UnsavedChoice.Save);
 
@@ -234,7 +236,7 @@ public sealed partial class MainWindow
         if (!Document.IsDirty && _automationRun is null && _recoverySession is null && _recoveryCleanup.All(task => task.IsCompleted))
         { _applicationSettingsWindow?.Destroy(); _automationWindow?.Destroy(); return; }
         e.Cancel = true;
-        await RunFileOperationAsync(async _ =>
+        await RunFileOperationAsync(ToastActivity.CloseProject, async _ =>
         {
             if (!await ConfirmUnsavedAsync("ปิดแอป")) return;
             _automationCancellation?.Cancel();
@@ -246,7 +248,7 @@ public sealed partial class MainWindow
             _allowClose = true;
             _applicationSettingsWindow?.Destroy(); _automationWindow?.Destroy();
             Close();
-        });
+        }, "ปิดโปรเจกต์ไม่สำเร็จ");
     }
 
     private async void ExportCurrentClicked(object? sender, RoutedEventArgs e) => await ExportAsync(ExportScope.Current);
@@ -265,7 +267,7 @@ public sealed partial class MainWindow
             ? "หน้านี้ · ยังมีงานค้าง · PNG" : "หน้านี้ · PNG";
     }
 
-    private async Task ExportAsync(ExportScope scope) => await RunFileOperationAsync(async token =>
+    private async Task ExportAsync(ExportScope scope) => await RunFileOperationAsync(ToastActivity.Export, async token =>
     {
         CommitPendingEdits();
         var snapshot = Document.CaptureSnapshot();
@@ -285,7 +287,7 @@ public sealed partial class MainWindow
             Document.SelectPage(clipped.Page.Id); Document.SelectText(clipped.Text.Id);
             SetInspectorDocked(true);
             Canvas.RegionMode = false; ShowProperties(); FitTextButton.Focus();
-            Notify(ToastKind.Warning, "ยังส่งออกไม่ได้",
+            Notify(ToastActivity.Export, ToastKind.Warning, "ยังส่งออกไม่ได้",
                 $"หน้า {Document.Pages.IndexOf(clipped.Page) + 1}: {clipped.Page.Name} · กรอบคำแปลลำดับที่ {clipped.Page.Texts.IndexOf(clipped.Text) + 1} ล้น",
                 "เลือกกรอบที่ต้องแก้ให้แล้ว · กดย่ออักษรให้พอดี หรือขยายกรอบคำแปล แล้วส่งออกอีกครั้ง");
             return;
@@ -313,7 +315,7 @@ public sealed partial class MainWindow
         }
         else await PageExport.PngAsync(path, pages[0], _images[pages[0].Id].Image, token);
         StatusText.Text = "";
-        Notify(ToastKind.Success, "ส่งออกภาพแล้ว", $"{Path.GetFileName(path)} · {pages.Length} หน้า");
+        Notify(ToastActivity.Export, ToastKind.Success, "ส่งออกภาพแล้ว", $"{Path.GetFileName(path)} · {pages.Length} หน้า");
     }, "ส่งออกภาพไม่สำเร็จ");
 
     private void RefreshFileState()

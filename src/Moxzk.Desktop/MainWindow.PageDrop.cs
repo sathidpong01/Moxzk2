@@ -129,7 +129,7 @@ public sealed partial class MainWindow
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
         {
             StatusText.Text = "";
-            Notify(Controls.ToastKind.Error, "นำเข้าภาพไม่สำเร็จ", details: FileToastDetails(ex));
+            Notify(ImportActivity(before), Controls.ToastKind.Error, "นำเข้าภาพไม่สำเร็จ", details: FileToastDetails(ex));
         }
         finally { SetImportBusy(false); }
     }

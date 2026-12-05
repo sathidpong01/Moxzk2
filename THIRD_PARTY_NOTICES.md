@@ -2,6 +2,8 @@
 
 ## Desktop theme
 
+[Avalonia ColorPicker](https://github.com/AvaloniaUI/Avalonia/tree/12.1.5/src/Avalonia.Controls.ColorPicker) 12.1.5 uses the MIT license. The publisher's notice accompanies the application in `Assets/Avalonia.LICENSE.txt`.
+
 [Semi.Avalonia](https://github.com/irihitech/Semi.Avalonia) 12.1.0.2 and [Irihi.Avalonia.Shared](https://github.com/irihitech/Irihi.Avalonia.Shared) 0.5.0 are used under the MIT license. The two publisher license files accompany the application in `Assets`.
 
 ## Optional GPU runtime
@@ -13,6 +15,8 @@ Editor toolbar geometries are adapted from [Lucide](https://github.com/lucide-ic
 The spacing and warning geometries are project-authored. SVG subpaths are kept independent when combined into StreamGeometry; they use a shared 24-unit viewport.
 
 ## Local OCR
+
+The optional Windows OneOCR reader uses the Snipping Tool runtime already installed on the user's computer. The native interface follows the [oneocr 1.0.12 adapter](https://pypi.org/project/oneocr/1.0.12/) by Cecilia-pj, b1tg and Aurora Wright, published under MIT. The Windows binaries, model and Python package are used or checked separately and do not ship with Moxzk.
 
 Japanese manga OCR uses the unmodified [Manga OCR Mobile](https://huggingface.co/ogkalu/manga-ocr-mobile) weights and vocabulary by ogkalu, published under Apache-2.0. Moxzk uses the same model as its Python release and downloads its four verified files on demand. The model files, pinned revision, sizes and SHA-256 hashes are in the OCR model catalog. The existing Apache-2.0 license and the model source are recorded beside the cached files.
 

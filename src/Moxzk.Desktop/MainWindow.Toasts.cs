@@ -41,37 +41,51 @@ public sealed partial class MainWindow
         finally { _toastPickers--; RefreshToastVisibility(); }
     }
 
-    private void Notify(ToastKind kind, string title, string? summary = null, string? details = null, TimeSpan? lifetime = null)
+    private void Notify(ToastActivity activity, ToastKind kind, string title, string? summary = null, string? details = null, TimeSpan? lifetime = null)
     {
-        if (!_closed) WorkspaceToasts.Publish(new(kind, title, summary, details, lifetime));
+        if (!_closed) WorkspaceToasts.Publish(new(kind, activity, title, summary, details, lifetime));
     }
 
-    private void NotifySettings(ToastKind kind, string title, string? summary = null, string? details = null)
+    private void NotifySettings(ToastActivity activity, ToastKind kind, string title, string? summary = null, string? details = null)
     {
         if (_closed) return;
         if (_applicationSettingsWindow is { } settings)
-            settings.SettingsToasts.Publish(new(kind, title, summary, details));
-        else Notify(kind, title, summary, details);
+            settings.SettingsToasts.Publish(new(kind, activity, title, summary, details));
+        else Notify(activity, kind, title, summary, details);
     }
 
-    private void NotifyObsolete(string title, string summary) =>
-        Notify(ToastKind.Warning, title, summary, lifetime: TimeSpan.FromSeconds(7));
+    private void NotifyObsolete(ToastActivity activity, string title, string summary) =>
+        Notify(activity, ToastKind.Warning, title, summary, lifetime: TimeSpan.FromSeconds(7));
 
-    private void NotifyBatchResult(string title, string summary, bool stopped, bool needsReview)
+    private void NotifyBatchResult(ToastActivity activity, string title, string summary, bool stopped, bool needsReview)
     {
         var kind = stopped ? ToastKind.Stopped : needsReview ? ToastKind.Warning : ToastKind.Success;
-        Notify(kind, stopped ? "หยุดคิวแล้ว" : title, summary,
+        Notify(activity, kind, stopped ? "หยุดคิวแล้ว" : title, summary,
             needsReview ? "เปิดตรวจงานที่ค้างเพื่อดูผลรายหน้าหรือลองงานที่เหลือ" : null);
     }
 
     private void NotifyWorkflow(WorkflowRun run, ToastKind kind, string title, string? summary = null, string? details = null,
-        TimeSpan? lifetime = null)
+        TimeSpan? lifetime = null, ToastActivity? activity = null)
     {
         if (_closed) return;
-        if (!run.InWorkspace && _automationWindow is { IsVisible: true } window)
-            window.WorkflowToasts.Publish(new(kind, title, summary, details, lifetime));
-        else Notify(kind, title, summary, details, lifetime);
+        var host = !run.InWorkspace && _automationWindow is { IsVisible: true } window ? window.WorkflowToasts : WorkspaceToasts;
+        var task = activity ?? (run.SingleStep && run.Jobs.FirstOrDefault() is { } job
+            ? ActivityForStep(job.Step) : ToastActivity.Workflow);
+        host.Publish(new(kind, task, title, summary, details, lifetime));
     }
+
+    private static ToastActivity ActivityForStep(WorkflowStep step) => step switch
+    {
+        WorkflowStep.Detect => ToastActivity.Detect,
+        WorkflowStep.Read => ToastActivity.Read,
+        WorkflowStep.Translate => ToastActivity.Translate,
+        WorkflowStep.Clean => ToastActivity.Clean,
+        WorkflowStep.Fit => ToastActivity.Fit,
+        _ => ToastActivity.Workflow
+    };
+
+    private static ToastActivity ImportActivity(Guid? beforePageId) =>
+        beforePageId is null ? ToastActivity.Import : ToastActivity.Insert;
 
     private void NotifyWorkflowResult(WorkflowRun run, bool cancelled)
     {

@@ -53,14 +53,73 @@
                 <Binding Path="!#ClosePrompt.IsVisible" />
               </MultiBinding>
             </StackPanel.IsEnabled>
-            <Button Name="UndoButton" Classes="icon" chrome:WindowDecorationProperties.ElementRole="User"
-                    ToolTip.Tip="เลิกทำ · Ctrl+Z" AutomationProperties.Name="เลิกทำ · Ctrl+Z" Click="UndoClicked">
-              <ui:EditorIcon Data="{StaticResource IconUndo}" />
-            </Button>
+            <Border Name="UndoGroup" CornerRadius="{DynamicResource SemiBorderRadiusSmall}"
+                    BorderThickness="1" BorderBrush="{DynamicResource SemiColorBorder}">
+              <StackPanel Orientation="Horizontal">
+                <Button Name="UndoButton" Classes="icon" chrome:WindowDecorationProperties.ElementRole="User"
+                        Width="30" Height="30" ToolTip.Tip="เลิกทำ · Ctrl+Z" AutomationProperties.Name="เลิกทำ · Ctrl+Z" Click="UndoClicked">
+                  <ui:EditorIcon Data="{StaticResource IconUndo}" />
+                </Button>
+                <Border Classes="separator" Margin="0" />
+                <Button Name="EditHistoryButton" Classes="icon" chrome:WindowDecorationProperties.ElementRole="User"
+                        Width="24" Height="30" Padding="3" ToolTip.Tip="ประวัติการแก้ไข" AutomationProperties.Name="ประวัติการแก้ไข"
+                        Click="EditHistoryClicked">
+                  <ui:EditorIcon Data="{StaticResource IconChevronDown}" Width="14" Height="14" />
+                </Button>
+              </StackPanel>
+            </Border>
             <Button Name="RedoButton" Classes="icon" chrome:WindowDecorationProperties.ElementRole="User"
                     ToolTip.Tip="ทำซ้ำ · Ctrl+Shift+Z" AutomationProperties.Name="ทำซ้ำ · Ctrl+Shift+Z" Click="RedoClicked">
               <ui:EditorIcon Data="{StaticResource IconRedo}" />
             </Button>
+            <Popup Name="EditHistoryPopup" PlacementTarget="{Binding #UndoGroup}" Placement="BottomEdgeAlignedLeft"
+                   VerticalOffset="5" ShouldUseOverlayLayer="True" IsLightDismissEnabled="True" Closed="EditHistoryPopupClosed">
+              <Border Classes="panel" Width="272" MaxHeight="370" Padding="6" BoxShadow="{DynamicResource WorkspacePopoverShadow}">
+                <Grid RowDefinitions="Auto,*">
+                  <TextBlock Text="ประวัติการแก้ไข" FontWeight="SemiBold" Margin="8,5,8,5" />
+                  <ListBox Name="EditHistoryList" Grid.Row="1" AutomationProperties.Name="รายการประวัติการแก้ไข" Focusable="True"
+                           Background="Transparent" Padding="0" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.Styles>
+                      <Style Selector="ListBoxItem">
+                        <Setter Property="Padding" Value="0" />
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                      </Style>
+                      <Style Selector="Border.edit-history-row">
+                        <Setter Property="Background" Value="Transparent" />
+                      </Style>
+                      <Style Selector="Border.current-edit">
+                        <Setter Property="Background" Value="{DynamicResource SemiColorPrimaryLight}" />
+                        <Setter Property="BorderBrush" Value="{DynamicResource SemiColorPrimary}" />
+                      </Style>
+                      <Style Selector="TextBlock.redo-edit">
+                        <Setter Property="Foreground" Value="{DynamicResource SemiColorText1}" />
+                      </Style>
+                    </ListBox.Styles>
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="local:EditHistoryRow">
+                        <StackPanel>
+                          <TextBlock Text="{Binding Section}" IsVisible="{Binding HasSection}" Classes="meta" Margin="9,6,8,2" />
+                          <Border Classes="edit-history-row" Classes.current-edit="{Binding IsCurrent}" Tapped="EditHistoryRowTapped" Padding="7,4"
+                                  MinHeight="30" BorderThickness="1" CornerRadius="{DynamicResource SemiBorderRadiusSmall}"
+                                  AutomationProperties.Name="{Binding AccessibleName}">
+                            <Grid ColumnDefinitions="16,*,Auto,Auto" ColumnSpacing="6">
+                              <ui:EditorIcon Data="{Binding Icon}" Width="16" Height="16" Foreground="{DynamicResource SemiColorText1}" />
+                              <TextBlock Grid.Column="1" Text="{Binding Title}" Classes.redo-edit="{Binding IsRedo}"
+                                         TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center" />
+                              <TextBlock Grid.Column="2" Text="{Binding Page}" Classes="meta" VerticalAlignment="Center" />
+                              <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="3" IsVisible="{Binding IsCurrent}">
+                                <ui:EditorIcon Data="{StaticResource IconToastSuccess}" Width="12" Height="12" Foreground="{DynamicResource SemiColorPrimary}" />
+                                <TextBlock Text="ปัจจุบัน" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource SemiColorPrimary}" />
+                              </StackPanel>
+                            </Grid>
+                          </Border>
+                        </StackPanel>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                </Grid>
+              </Border>
+            </Popup>
           </StackPanel>
         </StackPanel>
         <TextBlock Grid.Column="1" Name="DocumentIdentity" Text="โปรเจกต์ใหม่" VerticalAlignment="Center"
@@ -327,9 +386,7 @@
                         <Flyout Placement="BottomEdgeAlignedRight">
                           <StackPanel Spacing="8" MinWidth="244">
                             <TextBlock Text="วิธีอ่านต้นฉบับ" Classes="meta" />
-                            <ComboBox Name="GuidedReader" SelectionChanged="GuidedReaderChanged" HorizontalAlignment="Stretch" AutomationProperties.Name="วิธีอ่านต้นฉบับ">
-                              <ComboBoxItem Content="อ่านในเครื่อง" /><ComboBoxItem Content="Google · อ่านภาพ" />
-                            </ComboBox>
+                            <ComboBox Name="GuidedReader" SelectionChanged="GuidedReaderChanged" HorizontalAlignment="Stretch" AutomationProperties.Name="วิธีอ่านต้นฉบับ" />
                             <CheckBox Name="GuidedDetectStop" Content="ให้ฉันตรวจกรอบก่อนทำต่อ" IsCheckedChanged="GuidedDetectStopChanged" />
                             <Button Name="GuidedCustomize" Content="ปรับขั้นตอน…" Click="GuidedCustomizeClicked" HorizontalAlignment="Stretch" />
                             <Button Name="GuidedReport" Content="ดูรายงานล่าสุด" IsVisible="False" Click="GuidedReportClicked" HorizontalAlignment="Stretch" />
@@ -494,6 +551,10 @@
                         <ui:EditorIcon Data="{StaticResource IconAlignRight}" />
                       </ToggleButton>
                       <Border Classes="separator" />
+                      <StackPanel Orientation="Horizontal" Spacing="3">
+                        <Button Name="FloatingTextColorButton" Classes="icon format" Tag="Fill" Click="ColorPickerClicked" />
+                        <Button Name="FloatingOutlineColorButton" Classes="icon format" Tag="Outline" Click="ColorPickerClicked" />
+                      </StackPanel>
                       <Button Name="FloatingFitTextButton" Classes="icon format" ToolTip.Tip="ย่ออักษรให้พอดีกรอบ" AutomationProperties.Name="ย่ออักษรให้พอดีกรอบ" Click="FitTextClicked">
                         <ui:EditorIcon Data="{StaticResource IconTextFit}" />
                       </Button>
@@ -666,35 +727,18 @@
                         </ToggleButton>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Spacing="5">
-                          <TextBlock Text="สีตัวอักษร" Classes="meta" VerticalAlignment="Center" MinWidth="78" />
-                          <Border Name="ColorSwatch" Classes="color-swatch" Background="Black">
-                            <TextBlock Name="ColorMixedMark" IsVisible="False" Text="—" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                          </Border>
-                          <Button Name="BlackColorButton" Classes="icon" ToolTip.Tip="สีดำ" AutomationProperties.Name="สีดำ" Click="ColorClicked" Tag="black">
-                            <Border Classes="color-swatch" Background="Black" />
-                          </Button>
-                          <Button Name="WhiteColorButton" Classes="icon" ToolTip.Tip="สีขาว" AutomationProperties.Name="สีขาว" Click="ColorClicked" Tag="white">
-                            <Border Classes="color-swatch" Background="White" />
-                          </Button>
+                          <Button Name="TextColorButton" Classes="icon" Tag="Fill" Click="ColorPickerClicked" />
+                          <Button Name="OutlineColorButton" Classes="icon" Tag="Outline" Click="ColorPickerClicked" />
                         </StackPanel>
-                        <StackPanel Orientation="Horizontal" Spacing="5">
-                          <TextBlock Text="สีเส้นขอบ" Classes="meta" VerticalAlignment="Center" MinWidth="78" />
-                          <Button Name="BlackOutlineButton" Classes="icon" Click="OutlineColorClicked" Tag="black" ToolTip.Tip="เส้นขอบสีดำ" AutomationProperties.Name="เส้นขอบสีดำ">
-                            <Border Classes="color-swatch" Background="Black" />
-                          </Button>
-                          <Button Name="WhiteOutlineButton" Classes="icon" Click="OutlineColorClicked" Tag="white" ToolTip.Tip="เส้นขอบสีขาว" AutomationProperties.Name="เส้นขอบสีขาว">
-                            <Border Classes="color-swatch" Background="White" />
-                          </Button>
-                        </StackPanel>
-                        <Grid ColumnDefinitions="Auto,*,78" ColumnSpacing="7">
-                          <TextBlock Name="OutlineWidthLabel" Text="ความหนาขอบ (px)" Classes="meta" VerticalAlignment="Center" />
-                          <Slider Grid.Column="1" Name="OutlineWidthSlider" Minimum="0" Maximum="100" SmallChange="0.5" LargeChange="5" ValueChanged="TypographySliderChanged" ToolTip.Tip="เลื่อนปรับเส้นขอบ · พิมพ์ค่าที่มากกว่าได้" AutomationProperties.Name="เลื่อนความหนาเส้นขอบ" />
-                          <NumericUpDown Grid.Column="2" Name="OutlineWidthInput" Classes="typography-spinner" ShowButtonSpinner="True" Value="0" Minimum="0" Increment="0.5" ValueChanged="TypographyChanged" ToolTip.Tip="ความหนาขอบด้านนอกเป็นพิกเซล · 0 ปิดเส้นขอบ" AutomationProperties.Name="ความหนาเส้นขอบ" />
+                        <Grid Classes="parameter" ColumnDefinitions="Auto,*,Auto">
+                          <TextBlock Text="ความหนาขอบ" Classes="meta" VerticalAlignment="Center" />
+                          <Slider Grid.Column="1" Name="OutlineWidthSlider" Tag="{Binding #OutlineWidthInput}" Minimum="0" Maximum="100" SmallChange="0.5" LargeChange="5" ValueChanged="InspectorSliderChanged" ToolTip.Tip="เลื่อนปรับเส้นขอบ · พิมพ์ค่าที่มากกว่าได้" AutomationProperties.Name="เลื่อนความหนาเส้นขอบ" />
+                          <NumericUpDown Grid.Column="2" Name="OutlineWidthInput" Classes="typography-spinner measure" InnerRightContent="px" Value="0" Minimum="0" Increment="0.5" ValueChanged="TypographyChanged" ToolTip.Tip="0 ปิดเส้นขอบ" AutomationProperties.Name="ความหนาเส้นขอบเป็นพิกเซล" />
                         </Grid>
-                        <Grid ColumnDefinitions="Auto,*,78" ColumnSpacing="7">
-                          <TextBlock Name="LineSpacingLabel" Text="ระยะบรรทัด (%)" Classes="meta" VerticalAlignment="Center" />
-                          <Slider Grid.Column="1" Name="LineSpacingSlider" Minimum="50" Maximum="300" Value="120" SmallChange="5" LargeChange="20" ValueChanged="TypographySliderChanged" ToolTip.Tip="เลื่อนปรับระยะบรรทัด" AutomationProperties.Name="เลื่อนระยะบรรทัด" />
-                          <NumericUpDown Grid.Column="2" Name="LineSpacingInput" Classes="typography-spinner" ShowButtonSpinner="True" Value="120" Minimum="50" Maximum="300" Increment="5" ValueChanged="TypographyChanged" AutomationProperties.Name="ระยะห่างระหว่างบรรทัดเป็นเปอร์เซ็นต์" />
+                        <Grid Classes="parameter" ColumnDefinitions="Auto,*,Auto">
+                          <TextBlock Text="ระยะบรรทัด" Classes="meta" VerticalAlignment="Center" />
+                          <Slider Grid.Column="1" Name="LineSpacingSlider" Tag="{Binding #LineSpacingInput}" Minimum="50" Maximum="300" Value="120" SmallChange="5" LargeChange="20" ValueChanged="InspectorSliderChanged" ToolTip.Tip="เลื่อนปรับระยะบรรทัด" AutomationProperties.Name="เลื่อนระยะบรรทัด" />
+                          <NumericUpDown Grid.Column="2" Name="LineSpacingInput" Classes="typography-spinner measure" InnerRightContent="%" Value="120" Minimum="50" Maximum="300" Increment="5" ValueChanged="TypographyChanged" AutomationProperties.Name="ระยะห่างระหว่างบรรทัดเป็นเปอร์เซ็นต์" />
                         </Grid>
                       </StackPanel>
                     </StackPanel>
@@ -706,9 +750,7 @@
                           <ToggleButton Name="PaintBrushButton" Classes="icon" Click="PaintToolClicked" Tag="Brush" ToolTip.Tip="แปรงทาสี · B" AutomationProperties.Name="แปรงทาสี · B">
                             <ui:EditorIcon Data="{StaticResource IconPaintBrush}" />
                           </ToggleButton>
-                          <ToggleButton Name="PaintEyedropperButton" Classes="icon" Click="PaintToolClicked" Tag="Eyedropper" ToolTip.Tip="ดูดสีจากภาพ · I · กด Alt ค้างขณะใช้แปรงหรือยางลบเพื่อดูดสีชั่วคราว" AutomationProperties.Name="ดูดสีจากภาพ · I">
-                            <ui:EditorIcon Data="{StaticResource IconEyedropper}" />
-                          </ToggleButton>
+                          <Button Name="PaintColorButton" Classes="icon" Tag="Brush" Click="ColorPickerClicked" />
                           <ToggleButton Name="PaintEraserButton" Classes="icon" Click="PaintToolClicked" Tag="Eraser" ToolTip.Tip="ยางลบสีที่ทา · E" AutomationProperties.Name="ยางลบสีที่ทา · E">
                             <ui:EditorIcon Data="{StaticResource IconClean}" />
                           </ToggleButton>
@@ -717,48 +759,26 @@
                             <ui:EditorIcon Name="PaintCompareIcon" Data="{StaticResource IconEye}" />
                           </ToggleButton>
                         </StackPanel>
-                        <Grid ColumnDefinitions="32,*,Auto,Auto" ColumnSpacing="5">
-                          <Border Name="PaintColorSwatch" CornerRadius="{DynamicResource SemiBorderRadiusSmall}" BorderThickness="1" BorderBrush="{DynamicResource SemiColorBorder}" Background="White" />
-                          <TextBox Grid.Column="1" Name="PaintHexInput" Text="#FFFFFF" PlaceholderText="#RRGGBB" MaxLength="7" LostFocus="PaintHexLostFocus" KeyDown="PaintHexKeyDown" AutomationProperties.Name="รหัสสีแปรง HEX" />
-                          <Button Grid.Column="2" Name="PaintBlackButton" Classes="icon" Click="PaintPresetClicked" ToolTip.Tip="สีดำ" AutomationProperties.Name="สีแปรงดำ">
-                            <Border Classes="color-swatch" Background="Black" />
-                          </Button>
-                          <Button Grid.Column="3" Name="PaintWhiteButton" Classes="icon" Click="PaintPresetClicked" ToolTip.Tip="สีขาว" AutomationProperties.Name="สีแปรงขาว">
-                            <Border Classes="color-swatch" Background="White" />
-                          </Button>
+                        <Grid Classes="parameter" ColumnDefinitions="Auto,*,Auto">
+                          <TextBlock Text="ขนาด" Classes="meta" VerticalAlignment="Center" />
+                          <Slider Grid.Column="1" Name="PaintSizeSlider" Tag="{Binding #PaintSizeInput}" Minimum="1" Maximum="512" Value="24"
+                                  SmallChange="1" LargeChange="10" TickFrequency="1" IsSnapToTickEnabled="True" ValueChanged="InspectorSliderChanged" AutomationProperties.Name="เลื่อนขนาดแปรง" />
+                          <NumericUpDown Grid.Column="2" Name="PaintSizeInput" Classes="typography-spinner measure" InnerRightContent="px"
+                                         Minimum="1" Maximum="512" Value="24" ValueChanged="PaintSettingsChanged" AutomationProperties.Name="ขนาดแปรงเป็นพิกเซล" />
                         </Grid>
-                        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="5">
-                          <StackPanel Spacing="2">
-                            <TextBlock Text="R" Classes="meta" />
-                            <NumericUpDown Name="PaintRed" Classes="typography-spinner" Minimum="0" Maximum="255" Value="255" ValueChanged="PaintRgbChanged" AutomationProperties.Name="สีแดง R" />
-                          </StackPanel>
-                          <StackPanel Grid.Column="1" Spacing="2">
-                            <TextBlock Text="G" Classes="meta" />
-                            <NumericUpDown Name="PaintGreen" Classes="typography-spinner" Minimum="0" Maximum="255" Value="255" ValueChanged="PaintRgbChanged" AutomationProperties.Name="สีเขียว G" />
-                          </StackPanel>
-                          <StackPanel Grid.Column="2" Spacing="2">
-                            <TextBlock Text="B" Classes="meta" />
-                            <NumericUpDown Name="PaintBlue" Classes="typography-spinner" Minimum="0" Maximum="255" Value="255" ValueChanged="PaintRgbChanged" AutomationProperties.Name="สีน้ำเงิน B" />
-                          </StackPanel>
+                        <Grid Classes="parameter" ColumnDefinitions="Auto,*,Auto">
+                          <TextBlock Text="ความแข็ง" Classes="meta" VerticalAlignment="Center" />
+                          <Slider Grid.Column="1" Name="PaintHardnessSlider" Tag="{Binding #PaintHardnessInput}" Minimum="0" Maximum="100" Value="100"
+                                  SmallChange="1" LargeChange="10" TickFrequency="1" IsSnapToTickEnabled="True" ValueChanged="InspectorSliderChanged" AutomationProperties.Name="เลื่อนความแข็งขอบแปรง" />
+                          <NumericUpDown Grid.Column="2" Name="PaintHardnessInput" Classes="typography-spinner measure" InnerRightContent="%"
+                                         Minimum="0" Maximum="100" Value="100" ValueChanged="PaintSettingsChanged" AutomationProperties.Name="ความแข็งของขอบแปรงเป็นเปอร์เซ็นต์" />
                         </Grid>
-                        <StackPanel Name="PaintRecentRow" Orientation="Horizontal" Spacing="6" IsVisible="False">
-                          <TextBlock Text="สีล่าสุด" Classes="meta" VerticalAlignment="Center" />
-                          <WrapPanel Name="PaintRecentColors" ItemSpacing="3" />
-                        </StackPanel>
-                        <CheckBox Name="PaintAverageCheck" Content="ดูดสีเฉลี่ย 3 × 3 พิกเซล" IsCheckedChanged="PaintSamplingChanged" />
-                        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="5">
-                          <StackPanel Spacing="2">
-                            <TextBlock Text="ขนาด (px)" Classes="meta" />
-                            <NumericUpDown Name="PaintSizeInput" Classes="typography-spinner" Minimum="1" Maximum="512" Value="24" ValueChanged="PaintSettingsChanged" AutomationProperties.Name="ขนาดแปรงเป็นพิกเซล" />
-                          </StackPanel>
-                          <StackPanel Grid.Column="1" Spacing="2">
-                            <TextBlock Text="ความแข็ง (%)" Classes="meta" />
-                            <NumericUpDown Name="PaintHardnessInput" Classes="typography-spinner" Minimum="0" Maximum="100" Value="100" ValueChanged="PaintSettingsChanged" AutomationProperties.Name="ความแข็งของขอบแปรงเป็นเปอร์เซ็นต์" />
-                          </StackPanel>
-                          <StackPanel Grid.Column="2" Spacing="2">
-                            <TextBlock Text="ความทึบ (%)" Classes="meta" />
-                            <NumericUpDown Name="PaintOpacityInput" Classes="typography-spinner" Minimum="1" Maximum="100" Value="100" ValueChanged="PaintSettingsChanged" AutomationProperties.Name="ความทึบของแปรงเป็นเปอร์เซ็นต์" />
-                          </StackPanel>
+                        <Grid Classes="parameter" ColumnDefinitions="Auto,*,Auto">
+                          <TextBlock Text="ความทึบ" Classes="meta" VerticalAlignment="Center" />
+                          <Slider Grid.Column="1" Name="PaintOpacitySlider" Tag="{Binding #PaintOpacityInput}" Minimum="1" Maximum="100" Value="100"
+                                  SmallChange="1" LargeChange="10" TickFrequency="1" IsSnapToTickEnabled="True" ValueChanged="InspectorSliderChanged" AutomationProperties.Name="เลื่อนความทึบแปรง" />
+                          <NumericUpDown Grid.Column="2" Name="PaintOpacityInput" Classes="typography-spinner measure" InnerRightContent="%"
+                                         Minimum="1" Maximum="100" Value="100" ValueChanged="PaintSettingsChanged" AutomationProperties.Name="ความทึบของแปรงเป็นเปอร์เซ็นต์" />
                         </Grid>
                       </StackPanel>
                     </StackPanel>
@@ -846,31 +866,28 @@
                 <TextBlock Grid.Row="3" Text="เลือกผลเพื่อไปยังกรอบ · เปิดคุณสมบัติเพื่อแก้ไข · Ctrl+Z ย้อนการแทนที่" Classes="meta" TextWrapping="Wrap" Margin="6,8" />
               </Grid>
               <ScrollViewer Name="StoryPane" IsVisible="False" HorizontalScrollBarVisibility="Disabled" Margin="0,0,4,0" Padding="6,0,8,12">
-                <StackPanel Spacing="10">
-                  <TextBlock Text="บริบทเรื่องและคลังคำศัพท์" Classes="section" TextWrapping="Wrap" />
-                  <TextBlock Text="ใช้ทั้งโปรเจกต์ · Ctrl+S บันทึก · Ctrl+Z ย้อนกลับ" Classes="meta" TextWrapping="Wrap" />
-                  <TextBlock Text="ส่งบริบทและคลังศัพท์ไป Google Gemini API เมื่อกดแปล" Classes="meta" TextWrapping="Wrap" />
-                  <CheckBox Name="AccumulateContext" Content="บริบทสะสมอัตโนมัติ" IsCheckedChanged="AccumulationChanged" AutomationProperties.Name="เปิดหรือปิดบริบทสะสม" ToolTip.Tip="ปิดเพื่อไม่อ่านหรือเพิ่มบริบทอัตโนมัติ · เก็บข้อมูลเดิมและยังใช้บริบทที่กรอกเอง · เปลี่ยนระหว่างแปลจะหยุดคิว" />
-                  <TextBlock Name="AccumulationStatus" Classes="meta" TextWrapping="Wrap" />
-                  <TextBlock Text="บริบทสะสม · ใช้ให้อัตโนมัติ" Classes="section" />
-                  <ComboBox Name="MemoryPagePicker" HorizontalAlignment="Stretch" SelectionChanged="MemorySelected" AutomationProperties.Name="หน้าที่มาของบริบทสะสม">
-                    <ComboBox.ItemTemplate>
-                      <DataTemplate x:DataType="local:MemoryPageEntry">
-                        <TextBlock Text="{CompiledBinding Label}" TextTrimming="CharacterEllipsis" />
-                      </DataTemplate>
-                    </ComboBox.ItemTemplate>
-                  </ComboBox>
-                  <TextBox Name="AutomaticMemoryText" Classes="editor-field" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="110" MaxHeight="230" AutomationProperties.Name="บริบทที่ AI สะสม" />
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Button Name="RemoveMemoryButton" Classes="icon" Click="RemoveMemoryClicked" ToolTip.Tip="ลบบริบทสะสมหน้านี้ · เลิกทำได้" AutomationProperties.Name="ลบบริบทสะสมหน้านี้"><ui:EditorIcon Data="{StaticResource IconDelete}" /></Button>
-                  </StackPanel>
+                <StackPanel Spacing="8">
+                  <TextBlock Text="บริบทโปรเจกต์" Classes="section" />
+                  <TextBlock Text="ส่งให้ Gemini เมื่อกดแปล" Classes="meta" />
                   <TextBlock Text="บริบทเรื่อง" />
-                  <TextBox Name="StoryNotes" Classes="editor-field" MinHeight="100" MaxHeight="180" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="8000" IsUndoEnabled="False" TextChanging="StoryTextChanged" PlaceholderText="ตัวละคร ความสัมพันธ์ สรรพนาม และน้ำเสียงที่ต้องการ" AutomationProperties.Name="บริบทเรื่อง" />
+                  <TextBox Name="StoryNotes" Classes="editor-field" MinHeight="80" MaxHeight="180" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="8000" IsUndoEnabled="False" TextChanging="StoryTextChanged" PlaceholderText="ตัวละคร สรรพนาม น้ำเสียง"
+                           ToolTip.Tip="สูงสุด 8,000 ตัวอักษร · ใช้ก่อนบริบทสะสมเมื่อเริ่มแปล" AutomationProperties.Name="บริบทเรื่อง" />
                   <TextBlock Text="คลังคำศัพท์" />
-                  <TextBox Name="StoryGlossary" Classes="editor-field" MinHeight="100" MaxHeight="180" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="8000" IsUndoEnabled="False" TextChanging="StoryTextChanged" PlaceholderText="หนึ่งบรรทัดต่อคำ เช่น Robin → โรบิน" AutomationProperties.Name="คลังคำศัพท์" />
-                  <TextBlock Text="ช่องละไม่เกิน 8,000 ตัวอักษร · คลังศัพท์เป็นแนวทางให้โมเดล ควรตรวจคำแปลก่อนส่งออก" Classes="meta" TextWrapping="Wrap" />
-                  <TextBlock Text="ข้อมูลที่คุณกรอกมีความสำคัญสูงสุด · การแก้ไขมีผลกับงานที่เริ่มใหม่" Classes="meta" TextWrapping="Wrap" />
-
+                  <TextBox Name="StoryGlossary" Classes="editor-field" MinHeight="80" MaxHeight="180" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="8000" IsUndoEnabled="False" TextChanging="StoryTextChanged" PlaceholderText="เช่น Robin → โรบิน"
+                           ToolTip.Tip="หนึ่งคำต่อบรรทัด · สูงสุด 8,000 ตัวอักษร · ใช้เมื่อเริ่มแปล" AutomationProperties.Name="คลังคำศัพท์" />
+                  <CheckBox Name="AccumulateContext" Content="สะสมบริบทอัตโนมัติ" IsCheckedChanged="AccumulationChanged" AutomationProperties.Name="เปิดหรือปิดบริบทสะสม"
+                            ToolTip.Tip="ปิดแล้วสรุปเดิมยังอยู่ · เปลี่ยนระหว่างแปลจะหยุดคิว" />
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                    <ComboBox Name="MemoryPagePicker" HorizontalAlignment="Stretch" PlaceholderText="หน้าที่มีสรุป" SelectionChanged="MemorySelected" AutomationProperties.Name="หน้าที่มาของบริบทสะสม">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="local:MemoryPageEntry">
+                          <TextBlock Text="{CompiledBinding Label}" TextTrimming="CharacterEllipsis" />
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <Button Grid.Column="1" Name="RemoveMemoryButton" Classes="icon" Click="RemoveMemoryClicked" ToolTip.Tip="ลบสรุปหน้านี้ · Undo ได้" AutomationProperties.Name="ลบบริบทสะสมหน้านี้"><ui:EditorIcon Data="{StaticResource IconDelete}" /></Button>
+                  </Grid>
+                  <TextBox Name="AutomaticMemoryText" Classes="editor-field" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="40" MaxHeight="180" AutomationProperties.Name="บริบทที่ AI สะสม" />
                 </StackPanel>
               </ScrollViewer>
               <Border Grid.Column="1" BorderBrush="{DynamicResource SemiColorBorder}" BorderThickness="1,0,0,0" Padding="3,0,0,0">
@@ -1181,5 +1198,9 @@
         </Grid>
       </Border>
     </Border>
-  </Grid>
+      <Popup Name="SharedColorPopup" ShouldUseOverlayLayer="True" IsLightDismissEnabled="True"
+           Placement="BottomEdgeAlignedRight" PlacementConstraintAdjustment="FlipX,FlipY,SlideX,SlideY">
+      <ui:ColorPickerPanel Name="ColorPicker" />
+    </Popup>
+</Grid>
 </Window>

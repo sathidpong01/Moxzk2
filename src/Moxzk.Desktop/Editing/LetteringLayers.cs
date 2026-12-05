@@ -50,6 +50,6 @@ public sealed partial class EditorDocument
         var next = LetteringLayers.Arrange(page, SelectedTexts.Select(t => t.Id).ToHashSet(), move);
         if (next == page) return;
         EndEdit();
-        ReplacePage(next);
+        ReplacePage(next, EditKind.ArrangeText);
     }
 }

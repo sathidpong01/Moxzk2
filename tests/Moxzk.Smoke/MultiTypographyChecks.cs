@@ -113,9 +113,12 @@ internal static class MultiTypographyChecks
             Check(doc.SelectedTexts.All(t => t.Underline) && !doc.Pages[0].Texts[2].Underline, "Underline missed part of the group."); doc.Undo();
             Click(window.FindControl<ToggleButton>("Align2")!);
             Check(doc.SelectedTexts.All(t => t.Alignment == ParagraphAlignment.Right), "Alignment missed part of the group."); doc.Undo();
-            Click(window.FindControl<Button>("WhiteColorButton")!);
+            var palette = window.FindControl<ColorPickerPanel>("ColorPicker")!.FindControl<WrapPanel>("Palette")!;
+            Click(window.FindControl<Button>("TextColorButton")!);
+            Click(palette.Children[1]);
             Check(doc.SelectedTexts.All(t => t.Color == 0xFFFFFFFF) && doc.Pages[0].Texts[2] == c, "Color missed or exceeded the group."); doc.Undo();
-            Click(window.FindControl<Button>("BlackOutlineButton")!);
+            Click(window.FindControl<Button>("OutlineColorButton")!);
+            Click(palette.Children[0]);
             Check(doc.SelectedTexts.All(t => t.OutlineColor == 0xFF000000) && doc.Pages[0].Texts[0].OutlineWidth == 2 && doc.Pages[0].Texts[1].OutlineWidth == 4,
                 "Outline color overwrote the mixed width."); doc.Undo();
             var editor = fonts.GetVisualDescendants().OfType<TextBox>().Single();
@@ -221,12 +224,17 @@ internal static class MultiTypographyChecks
         Start(800, 300); Move(40, 30); Release(40, 30); Selected(a.Id, b.Id);
         doc.SelectText(c.Id); Start(40, 30, RawInputModifiers.Control); Move(800, 300, RawInputModifiers.Control); Release(800, 300, RawInputModifiers.Control);
         Selected(a.Id, b.Id, c.Id);
+        Check(ReferenceEquals(window.InputHitTest(At(850, 410)), canvas), "Empty drag fixture did not target the Canvas.");
         Start(850, 410); Move(860, 420); Release(860, 420); Selected();
         // A partial overlap is enough; dragging need not contain the full lettering frame.
         Start(40, 100); Move(80, 140); Release(80, 140); Selected(a.Id);
         Start(-30, 20); Move(370, 300); Release(370, 300); Selected(a.Id);
-        Start(850, 410); Release(850, 410); Selected();
-        doc.SelectText(c.Id); Start(850, 410, RawInputModifiers.Control); Release(850, 410, RawInputModifiers.Control); Selected(c.Id);
+        Check(ReferenceEquals(window.InputHitTest(At(850, 760)), canvas), "Empty click fixture did not target the Canvas.");
+        Start(850, 760); Release(850, 760); Selected();
+        doc.SelectText(c.Id);
+        // Click exposed artwork below the floating tools and the selected frame.
+        Check(ReferenceEquals(window.InputHitTest(At(850, 760)), canvas), "Marquee fixture did not target the Canvas.");
+        Start(850, 760, RawInputModifiers.Control); Release(850, 760, RawInputModifiers.Control); Selected(c.Id);
         Start(40, 30); Move(800, 300);
         window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.None, null); window.KeyRelease(Key.Escape, RawInputModifiers.None, PhysicalKey.None, null);
         Release(800, 300); Selected(c.Id); Check(!canvas.IsEditingSelection, "Escape did not cancel marquee.");

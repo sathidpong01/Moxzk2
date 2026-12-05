@@ -13,8 +13,8 @@ public sealed partial class MainWindow
 {
     private async Task<OcrSuggestion> ReadRegionAsync(PageDocument page, SourceRegion region, AppPreferences settings, CancellationToken token, bool showEmpty = false)
     {
-        if (settings.Workflow.Reader == ReadingEngine.Local)
-            return showEmpty ? await LocalOcr.ReadDraftAsync(page, region, token) : await LocalOcr.ReadAsync(page, region, token);
+        if (settings.Workflow.Reader != ReadingEngine.Google)
+            return await LocalOcr.ReadLocalAsync(page, region, settings.Workflow.Reader, showEmpty, token);
         var visual = await GoogleImageInput.PrepareAsync(page, [region], settings.Workflow.ReadOverview, settings.ImageRequestMiB, token);
         var key = _translationStore.ReadKey(_translationStore.EffectiveProfileId(settings.ActiveGoogleProfileId))
             ?? throw new TranslationException("ยังไม่มี Google API key · เปิดการตั้งค่าเพื่อเพิ่มคีย์");

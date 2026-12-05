@@ -1,0 +1,226 @@
+using System.Buffers.Binary;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Reflection;
+using System.Text;
+using System.Text.Json;
+using SkiaSharp;
+
+namespace Moxzk.Desktop.Ocr;
+
+internal sealed class OneOcrSetupException() : OcrException(OneOcr.SetupMessage);
+
+internal static class OneOcr
+{
+    private const int MaxEncodedBytes = 32 * 1024 * 1024;
+    internal const string SetupMessage = "เปิด Windows OneOCR ไม่ได้ · ติดตั้งหรืออัปเดต Snipping Tool แล้วลองใหม่ หรือเลือกตัวอ่านในเครื่อง";
+    private const string ReadMessage = "Windows OneOCR อ่านกรอบนี้ไม่สำเร็จ · ลองใหม่หรือเปลี่ยนตัวอ่าน";
+    private static readonly SemaphoreSlim Gate = new(1, 1);
+    private static Session? _session;
+    private static bool _stopped;
+
+    private sealed record Reply(string? Text = null, string? Error = null);
+
+    private sealed class Session : IDisposable
+    {
+        public required Process Process { get; init; }
+        public required DirectoryInfo Directory { get; init; }
+
+        public void Kill()
+        {
+            try { if (!Process.HasExited) Process.Kill(entireProcessTree: true); }
+            catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { }
+        }
+
+        public void Dispose()
+        {
+            Kill();
+            try { Process.WaitForExit(1000); }
+            catch (InvalidOperationException) { }
+            finally
+            {
+                Process.Dispose();
+                try { Directory.Delete(recursive: true); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+        }
+    }
+
+    internal static async Task EnsureReadyAsync(CancellationToken token)
+    {
+        await Gate.WaitAsync(token).ConfigureAwait(false);
+        try { await GetSessionAsync(token).ConfigureAwait(false); }
+        finally { Gate.Release(); }
+    }
+
+    internal static async Task<string> ReadAsync(SKBitmap crop, CancellationToken token)
+    {
+        if (crop.Width > 10_000 || crop.Height > 10_000) throw new OcrException("กรอบใหญ่เกินขนาดที่ Windows OneOCR รองรับ · แบ่งกรอบให้เล็กลง");
+        using var png = crop.Encode(SKEncodedImageFormat.Png, 100);
+        if (png is null || png.Size > MaxEncodedBytes) throw new OcrException(ReadMessage);
+        var bytes = png.ToArray();
+        var header = new byte[4];
+        BinaryPrimitives.WriteInt32LittleEndian(header, bytes.Length);
+        await Gate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            var session = await GetSessionAsync(token).ConfigureAwait(false);
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+            deadline.CancelAfter(TimeSpan.FromSeconds(45));
+            using var interrupt = deadline.Token.Register(session.Kill);
+            try
+            {
+                var input = session.Process.StandardInput.BaseStream;
+                await input.WriteAsync(header, deadline.Token).ConfigureAwait(false);
+                await input.WriteAsync(bytes, deadline.Token).ConfigureAwait(false);
+                await input.FlushAsync(deadline.Token).ConfigureAwait(false);
+                var reply = await ReadReplyAsync(session.Process.StandardOutput, deadline.Token).ConfigureAwait(false);
+                deadline.Token.ThrowIfCancellationRequested();
+                return reply.Error is null && reply.Text is { } text ? text : throw new OcrException(ReadMessage);
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or OperationCanceledException or ObjectDisposedException)
+            {
+                ReleaseSession();
+                token.ThrowIfCancellationRequested();
+                throw new OcrException(ReadMessage);
+            }
+        }
+        finally { Gate.Release(); }
+    }
+
+    internal static void Stop()
+    {
+        Volatile.Write(ref _stopped, true);
+        ReleaseSession();
+    }
+
+    private static void ReleaseSession() => Interlocked.Exchange(ref _session, null)?.Dispose();
+
+    private static async Task<Session> GetSessionAsync(CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (!OperatingSystem.IsWindows() || Volatile.Read(ref _stopped)) throw new OneOcrSetupException();
+        if (Volatile.Read(ref _session) is { } current && !current.Process.HasExited) return current;
+        ReleaseSession();
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(20));
+        Session? pending = null;
+        try
+        {
+            var executable = Environment.ProcessPath ?? throw new IOException("Missing application host.");
+            var start = new ProcessStartInfo(executable)
+            {
+                UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true,
+                RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8
+            };
+            if (Path.GetFileNameWithoutExtension(executable).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
+                start.ArgumentList.Add(Assembly.GetEntryAssembly()?.Location ?? throw new IOException("Missing application entrypoint."));
+            foreach (var key in new[] { "MOXZK_DEV_GOOGLE_API_KEY", "GOOGLE_API_KEY", "GEMINI_API_KEY" })
+                start.Environment.Remove(key);
+            pending = new() { Process = new Process { StartInfo = start }, Directory = Directory.CreateTempSubdirectory("moxzk-oneocr-") };
+            start.ArgumentList.Add("--oneocr-worker");
+            start.ArgumentList.Add(pending.Directory.FullName);
+            pending.Process.Start();
+            pending.Process.BeginErrorReadLine();
+            using var interrupt = deadline.Token.Register(pending.Kill);
+            var reply = await ReadReplyAsync(pending.Process.StandardOutput, deadline.Token).ConfigureAwait(false);
+            deadline.Token.ThrowIfCancellationRequested();
+            if (reply.Error is not null) throw new OneOcrSetupException();
+            Interlocked.Exchange(ref _session, pending);
+            var ready = pending;
+            pending = null;
+            if (Volatile.Read(ref _stopped))
+            {
+                ReleaseSession();
+                throw new OneOcrSetupException();
+            }
+            return ready;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or Win32Exception or JsonException or OperationCanceledException)
+        {
+            token.ThrowIfCancellationRequested();
+            throw new OneOcrSetupException();
+        }
+        finally { pending?.Dispose(); }
+    }
+
+    private static async Task<Reply> ReadReplyAsync(StreamReader input, CancellationToken token) =>
+        JsonSerializer.Deserialize<Reply>(await input.ReadLineAsync(token).ConfigureAwait(false) ?? throw new EndOfStreamException())
+        ?? throw new InvalidDataException("Missing OneOCR reply.");
+
+    internal static async Task<int> RunWorkerAsync(string directory)
+    {
+        await using var input = Console.OpenStandardInput();
+        await using var output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
+        async Task ReplyAsync(Reply reply) => await output.WriteLineAsync(JsonSerializer.Serialize(reply)).ConfigureAwait(false);
+        OneOcrNative engine;
+        try
+        {
+            await CopyRuntimeAsync(directory).ConfigureAwait(false);
+            engine = new(directory);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or Win32Exception or EntryPointNotFoundException or BadImageFormatException)
+        {
+            Console.Error.WriteLine(ex.Message);
+            await ReplyAsync(new(Error: SetupMessage)).ConfigureAwait(false);
+            return 1;
+        }
+        using (engine)
+        {
+            await ReplyAsync(new()).ConfigureAwait(false);
+            var header = new byte[4];
+            while (await input.ReadAsync(header.AsMemory(0, 1)).ConfigureAwait(false) == 1)
+            {
+                await input.ReadExactlyAsync(header.AsMemory(1)).ConfigureAwait(false);
+                var size = BinaryPrimitives.ReadInt32LittleEndian(header);
+                if (size is < 1 or > MaxEncodedBytes) return 2;
+                var bytes = new byte[size];
+                await input.ReadExactlyAsync(bytes).ConfigureAwait(false);
+                try
+                {
+                    using var bitmap = SKBitmap.Decode(bytes) ?? throw new InvalidDataException("Invalid OneOCR image.");
+                    if (bitmap.Width > 10_000 || bitmap.Height > 10_000 || (long)bitmap.Width * bitmap.Height > 32_000_000)
+                        throw new InvalidDataException("Unsupported OneOCR image dimensions.");
+                    await ReplyAsync(new(Text: engine.Read(bitmap))).ConfigureAwait(false);
+                }
+                catch (InvalidDataException)
+                {
+                    await ReplyAsync(new(Error: ReadMessage)).ConfigureAwait(false);
+                }
+            }
+        }
+        return 0;
+    }
+
+    private static async Task CopyRuntimeAsync(string directory)
+    {
+        // Read the protected package through Windows, then load a private copy
+        // in the worker. WindowsApps can deny loading directly from its path.
+        const string script = """
+            $ErrorActionPreference = 'Stop'
+            [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+            $package = Get-AppxPackage -Name Microsoft.ScreenSketch | Sort-Object Version -Descending | Select-Object -First 1
+            if (-not $package) { exit 1 }
+            $dir = Join-Path $package.InstallLocation 'SnippingTool'
+            foreach ($name in 'oneocr.dll', 'onnxruntime.dll') {
+                $signature = Get-AuthenticodeSignature -LiteralPath (Join-Path $dir $name)
+                if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '(?:^|, )O=Microsoft Corporation(?:,|$)') { exit 1 }
+            }
+            [Console]::Write($dir)
+            """;
+        var shell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe");
+        using var process = new Process { StartInfo = new(shell)
+        {
+            UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8
+        } };
+        process.StartInfo.Environment.Remove("PSModulePath");
+        foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script })
+            process.StartInfo.ArgumentList.Add(arg);
+        process.Start();
+        var source = await process.StandardOutput.ReadToEndAsync().ConfigureAwait(false);
+        await process.WaitForExitAsync().ConfigureAwait(false);
+        if (process.ExitCode != 0 || !Path.IsPathFullyQualified(source)) throw new IOException("Snipping Tool runtime is unavailable.");
+        foreach (var file in new[] { "oneocr.dll", "oneocr.onemodel", "onnxruntime.dll" })
+            File.Copy(Path.Combine(source, file), Path.Combine(directory, file));
+    }
+}

@@ -201,22 +201,22 @@ public sealed partial class MainWindow
             if (_closed || snapshot.DocumentId != Document.DocumentId) return;
             if (_fileOperation || _importing || Canvas.IsEditingSelection || !WorkspaceSurface.IsEffectivelyEnabled ||
                 snapshot.Pages != Document.Pages)
-                NotifyObsolete("ยังไม่ได้แทนที่ข้อความ", "งานเปลี่ยนระหว่างเตรียมแทนที่ ค้นหาแล้วลองใหม่");
+                NotifyObsolete(Controls.ToastActivity.Replace, "ยังไม่ได้แทนที่ข้อความ", "งานเปลี่ยนระหว่างเตรียมแทนที่ ค้นหาแล้วลองใหม่");
             else if (plan.Frames == 0)
             {
                 if (only is not null && singleOffset is { } unchanged && replacement.Equals(query, TextSearch.Comparison(matchCase)))
                     continuation = new(only, row, unchanged + query.Length);
-                else Notify(Controls.ToastKind.Information, "ไม่มีข้อความที่ต้องเปลี่ยน");
+                else Notify(Controls.ToastActivity.Replace, Controls.ToastKind.Information, "ไม่มีข้อความที่ต้องเปลี่ยน");
             }
             else if (Document.TryApplyTextReplacement(plan))
             {
                 if (only is not null && singleOffset is { } offset) continuation = new(only, row, offset + replacement.Length);
-                Notify(Controls.ToastKind.Success, $"แทนที่ข้อความ {plan.Occurrences} จุดแล้ว",
+                Notify(Controls.ToastActivity.Replace, Controls.ToastKind.Success, $"แทนที่ข้อความ {plan.Occurrences} จุดแล้ว",
                     $"ใน {plan.Frames} กรอบ · Ctrl+Z ย้อนทั้งชุด");
             }
         }
         catch (InvalidOperationException)
-        { if (!_closed) Notify(Controls.ToastKind.Error, "แทนที่ข้อความไม่สำเร็จ", details: "ค้นหาข้อความและลองใหม่"); }
+        { if (!_closed) Notify(Controls.ToastActivity.Replace, Controls.ToastKind.Error, "แทนที่ข้อความไม่สำเร็จ", details: "ค้นหาข้อความและลองใหม่"); }
         finally
         {
             _replacingText = false;

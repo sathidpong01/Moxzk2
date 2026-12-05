@@ -43,13 +43,13 @@ public sealed partial class SettingsWindow : Window
         foreach (var combo in new[] { DefaultDetect, DefaultRead, DefaultTranslate, DefaultClean, DefaultFit })
             combo.ItemsSource = new[] { "ไม่ทำ", "ทำแล้วหยุดตรวจ", "ต่ออัตโนมัติ" };
         Traversal.ItemsSource = new[] { "ทั้งเรื่องทีละขั้น", "ทำจบทีละหน้า" };
-        ReadingEngineInput.ItemsSource = new[] { "ในเครื่อง · ตรวจภาษาอัตโนมัติ", "Google · อ่านภาพ" };
+        ReadingEngineInput.ItemsSource = ReadingEngineChoice.All;
         TranslationImagesInput.ItemsSource = new[] { "ไม่แนบภาพ", "แนบภาพเต็มหน้า" };
         ReadingModelInput.SelectionChanged += (_, _) => { if (!_loading) UpdateReadingLevels(_original.Google.Model); };
         InstallDetector.Click += (_, _) => InstallRequested?.Invoke(false);
         InstallClean.Click += (_, _) => InstallRequested?.Invoke(true);
         InstallAutoOcr.Click += (_, _) => InstallAutoOcrRequested?.Invoke();
-        SetHelp(AutoOcrHelp, $"ตัวอ่านทำงานในเครื่องและเลือกภาษาตามข้อความในแต่ละกรอบ\nรองรับอังกฤษ จีน ญี่ปุ่น เกาหลี ไทย รัสเซีย กรีก อาหรับ ฮินดี ทมิฬ และเตลูกู รวมถึงภาษาอื่นที่ใช้อักษรยุโรป\nโหลดตามภาษาที่พบ หรือเตรียมทุกชุดได้ ({AutoOcrModels.DownloadBytes / 1048576.0:N0} MiB)");
+        SetHelp(AutoOcrHelp, $"Auto เลือกตัวอ่านอังกฤษ จีน หรือญี่ปุ่นตามอักษรในกรอบ · อักษรอื่นลอง Windows OneOCR จาก Snipping Tool ก่อน\nเมื่อ OneOCR ใช้ไม่ได้หรืออ่านไม่สำเร็จ Auto จะลองโมเดลในเครื่องตามอักษรที่ตรวจพบ\nโหลดโมเดลตามที่ใช้ หรือเตรียมทุกชุดได้ ({AutoOcrModels.DownloadBytes / 1048576.0:N0} MiB)");
         InstallGpu.Click += (_, _) => InstallGpuRequested?.Invoke();
         GpuEnabledInput.IsCheckedChanged += (_, _) => { if (!_loading) _gpuChoice = GpuEnabledInput.IsChecked == true; };
         RecheckGpu.Click += (_, _) => RecheckGpuRequested?.Invoke();
@@ -82,7 +82,7 @@ public sealed partial class SettingsWindow : Window
         var recipe = settings.Workflow;
         SetPolicies(recipe);
         ShowImagesAdvanced(false);
-        Traversal.SelectedIndex = (int)recipe.Traversal; ReadingEngineInput.SelectedIndex = (int)recipe.Reader;
+        Traversal.SelectedIndex = (int)recipe.Traversal; ReadingEngineInput.SelectedItem = ReadingEngineChoice.For(recipe.Reader);
         TranslationImagesInput.SelectedIndex = recipe.Images == ImageInputMode.Page ? 1 : 0;
         ReadOverviewInput.IsChecked = recipe.ReadOverview;
         RequestTimeout.Value = settings.RequestTimeoutSeconds; CropsInput.Value = settings.CropsPerRequest;
@@ -118,7 +118,7 @@ public sealed partial class SettingsWindow : Window
         var recipe = new WorkflowRecipe { Detect = (StepPolicy)DefaultDetect.SelectedIndex, Read = (StepPolicy)DefaultRead.SelectedIndex,
             Translate = (StepPolicy)DefaultTranslate.SelectedIndex, Clean = (StepPolicy)DefaultClean.SelectedIndex, Fit = (StepPolicy)DefaultFit.SelectedIndex };
         return _original with { Google = google,
-            Workflow = recipe with { Traversal = (WorkflowTraversal)Traversal.SelectedIndex, Reader = (ReadingEngine)ReadingEngineInput.SelectedIndex, ReadOverview = ReadOverviewInput.IsChecked == true,
+            Workflow = recipe with { Traversal = (WorkflowTraversal)Traversal.SelectedIndex, Reader = (ReadingEngineInput.SelectedItem as ReadingEngineChoice)?.Engine ?? recipe.Reader, ReadOverview = ReadOverviewInput.IsChecked == true,
                 Images = TranslationImagesInput.SelectedIndex == 1 ? ImageInputMode.Page : ImageInputMode.None },
             ReadingModel = ReadingModelInput.SelectedIndex > 0 ? ReadingModelInput.SelectedItem as string ?? "" : "",
             ReadingThinking = (ReadingThinkingInput.SelectedItem as ThinkingChoice)?.Level ?? "default",

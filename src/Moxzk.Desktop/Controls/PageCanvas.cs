@@ -15,7 +15,7 @@ public sealed partial class PageCanvas : Control
     private const double PageMargin = 32;
     private const double ZoomBarClearance = 56;
     private readonly Dictionary<Guid, (double Scale, Vector Offset, Size Size, bool Fit)> _viewports = new();
-    private readonly Dictionary<Guid, (TextObject Key, TextLayout Layout, int[] InsertedBreaks)> _layouts = new();
+    private readonly Dictionary<Guid, (TextObject Key, TextLayout Layout, int[] InsertedBreaks, SolidColorBrush Fill)> _layouts = new();
     private readonly PatchDrawing _patches = new();
     private static readonly IBrush SelectionBrush = new SolidColorBrush(Color.Parse("#6D9FFF"));
     private static readonly IBrush SelectionFill = new SolidColorBrush(Color.Parse("#206D9FFF"));
@@ -111,6 +111,7 @@ public sealed partial class PageCanvas : Control
         if (_documentId != document.DocumentId)
         {
             EndInteraction();
+            ClearColorSampler();
             ClearLayouts();
             _viewports.Clear();
             _documentId = document.DocumentId;
@@ -120,6 +121,7 @@ public sealed partial class PageCanvas : Control
             ResetPaintTool();
         }
         var page = document.SelectedPage;
+        CheckColorSampleSource(page);
         if (_paintStroke is { Page: var original } && (page is null || original.Id != page.Id ||
             !original.Artwork.Equals(page.Artwork) || original.Paint != page.Paint || original.Patches != page.Patches))
             EndInteraction();
@@ -263,7 +265,9 @@ public sealed partial class PageCanvas : Control
         {
             var page = _movePreview ?? _page;
             var visible = new Rect(ScreenToPage(new Point()), ScreenToPage(new Point(Bounds.Width, Bounds.Height)));
-            PageDrawing.Draw(context, page, _image, GetLayout, _patches, visible, !_comparePaint, _paintStroke);
+            PageDrawing.Draw(context, page, _image, GetColoredLayout, _patches, visible, !_comparePaint, _paintStroke,
+                _letteringColorPreview is null ? null : PreviewLetteringColor);
+            if (_popupColorSample is not null && PaintMode == PaintTool.None) DrawPaintPointer(context, visible);
             if (PaintMode != PaintTool.None)
             {
                 DrawPaintPointer(context, visible);
@@ -307,14 +311,24 @@ public sealed partial class PageCanvas : Control
 
     private TextLayout GetLayout(TextObject text)
     {
-        var key = text with { X = 0, Y = 0, Height = 0, Source = "", OutlineWidth = 0, OutlineColor = 0 };
+        var key = text with { X = 0, Y = 0, Height = 0, Source = "", Color = 0, OutlineWidth = 0, OutlineColor = 0 };
         if (_layouts.TryGetValue(text.Id, out var cached))
         {
             if (cached.Key == key) return cached.Layout;
             cached.Layout.Dispose();
         }
-        var layout = PageDrawing.CreateTextLayout(text, out var insertedBreaks);
-        _layouts[text.Id] = (key, layout, insertedBreaks);
+        var fill = new SolidColorBrush(Color.FromUInt32(text.Color));
+        var layout = PageDrawing.CreateTextLayout(text, out var insertedBreaks, fill);
+        _layouts[text.Id] = (key, layout, insertedBreaks, fill);
+        return layout;
+    }
+
+    private TextLayout GetColoredLayout(TextObject text)
+    {
+        var layout = GetLayout(text);
+        var fill = _layouts[text.Id].Fill;
+        var color = Color.FromUInt32(text.Color);
+        if (fill.Color != color) fill.Color = color;
         return layout;
     }
 
@@ -348,6 +362,12 @@ public sealed partial class PageCanvas : Control
         Focus();
         var point = e.GetCurrentPoint(this);
         _pointerStart = point.Position;
+        if (_popupColorSample is not null && point.Properties.IsLeftButtonPressed)
+        {
+            e.Handled = true;
+            TakeColorSample(ScreenToPage(point.Position));
+            return;
+        }
         if (point.Properties.IsMiddleButtonPressed || point.Properties.IsLeftButtonPressed && (_space || PanMode))
             _panning = true;
         else if (point.Properties.IsLeftButtonPressed && PaintMode != PaintTool.None)
@@ -446,11 +466,12 @@ public sealed partial class PageCanvas : Control
             _pointerStart = positionOnCanvas;
             PanBy(delta);
         }
-        else if (PaintMode != PaintTool.None)
+        else if (PaintMode != PaintTool.None || _popupColorSample is not null)
         {
             _paintHover = positionOnCanvas;
             _paintSampling = e.KeyModifiers.HasFlag(KeyModifiers.Alt);
             _paintStroke?.Add(ScreenToPage(positionOnCanvas));
+            QueueColorHover();
             InvalidateVisual();
         }
         else if (_moveStart is { } original)
@@ -659,7 +680,8 @@ public sealed partial class PageCanvas : Control
 
     private void UpdateCursor()
     {
-        Cursor = new Cursor(IsPanActive ? StandardCursorType.Hand : RegionMode || PaintMode != PaintTool.None ? StandardCursorType.Cross : AddMode ? StandardCursorType.Ibeam : StandardCursorType.Arrow);
+        Cursor = new Cursor(_popupColorSample is not null ? StandardCursorType.Cross :
+            IsPanActive ? StandardCursorType.Hand : RegionMode || PaintMode != PaintTool.None ? StandardCursorType.Cross : AddMode ? StandardCursorType.Ibeam : StandardCursorType.Arrow);
         if (PaintMode != PaintTool.None) InvalidateVisual();
         ViewChanged?.Invoke();
     }
@@ -671,6 +693,7 @@ public sealed partial class PageCanvas : Control
     public void ClearLayouts()
     {
         _patches.Dispose();
+        ClearColorSampler();
         foreach (var entry in _layouts.Values) entry.Layout.Dispose();
         _layouts.Clear();
     }

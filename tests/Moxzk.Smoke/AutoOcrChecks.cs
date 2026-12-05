@@ -8,6 +8,7 @@ using Moxzk.Desktop.Editing;
 using SkiaSharp;
 using System.Security.Cryptography;
 using System.Diagnostics;
+using System.Text;
 using Avalonia.Threading;
 using Moxzk.Desktop;
 using Moxzk.Desktop.Settings;
@@ -87,6 +88,54 @@ internal static class AutoOcrChecks
         File.WriteAllText(Path.Combine(directory, "japanese-recognition.json"), JsonSerializer.Serialize(results, new JsonSerializerOptions { WriteIndented = true }));
         Check(mismatches.Count == 0, $"Japanese transcriptions differed on pages {string.Join(", ", mismatches)}.");
         Console.WriteLine($"PASS: {samples.Length} annotated Japanese crops, including multi-column reading order and ambiguous script routing.");
+    }
+
+    public static void ChineseFixture(string directory)
+    {
+        Check(AutoOcrModels.ClassifierInstalled && AutoOcrModels.JapaneseInstalled &&
+            AutoOcrModels.ForBucket("ch").All(asset => File.Exists(Path.Combine(AutoOcrModels.DirectoryPath, asset.File))),
+            "Prepare the automatic OCR models before running the Chinese fixture.");
+        Directory.CreateDirectory(directory);
+        // Source-pixel rectangles from detector output. Compare letters and numbers
+        // while allowing the recognizer to vary punctuation and full-width forms.
+        (string File, int X, int Y, int Width, int Height, TextRegionKind Kind, string Expected)[] samples =
+        [
+            ("03_2", 617, 156, 123, 174, TextRegionKind.Balloon, "哇哦"),
+            ("03_2", 727, 786, 118, 226, TextRegionKind.Balloon, "第一次剪得这么短"),
+            ("03_2", 202, 1182, 192, 317, TextRegionKind.Balloon, "要是剪个头发就突然变得超级受欢迎可咋办"),
+            ("04_3", 314, 156, 142, 179, TextRegionKind.Balloon, "丸山你剪头发啦不错嘛"),
+            ("04_3", 161, 202, 75, 198, TextRegionKind.Balloon, "很适合你哦"),
+            ("05_4", 1082, 777, 295, 681, TextRegionKind.FreeText, "好可爱"),
+            ("12_11", 1137, 294, 80, 122, TextRegionKind.Balloon, "那么"),
+            ("12_11", 240, 667, 81, 148, TextRegionKind.Balloon, "我"),
+            ("20_19", 787, 134, 118, 390, TextRegionKind.Balloon, "丸山"),
+            ("20_19", 1121, 683, 140, 259, TextRegionKind.Balloon, "对不起没想到你会就这样闯进来"),
+            ("31_img_002", 930, 843, 171, 348, TextRegionKind.Balloon, "啊那要不要去卡拉OK"),
+            ("27_26", 116, 144, 92, 49, TextRegionKind.FreeText, "后记"),
+            ("27_26", 116, 310, 305, 43, TextRegionKind.FreeText, "这个标题代表着")
+        ];
+        var results = new List<object>();
+        var mismatches = new List<string>();
+        foreach (var group in samples.GroupBy(sample => sample.File))
+        {
+            var path = Path.Combine("tests", "fixtures", "Image Chinese", group.Key + ".webp");
+            var bytes = File.ReadAllBytes(path);
+            using var bitmap = SKBitmap.Decode(bytes);
+            var page = new PageDocument(Guid.NewGuid(), Path.GetFileName(path), bytes, bitmap.Width, bitmap.Height, []);
+            foreach (var sample in group)
+            {
+                var region = new SourceRegion(Guid.NewGuid(), sample.X, sample.Y, sample.Width, sample.Height) { Kind = sample.Kind };
+                var read = UiPump.Wait(LocalOcr.ReadDraftAsync(page, region));
+                var exact = read.Status == "readable" && Normalize(read.Text) == Normalize(sample.Expected);
+                if (!exact) mismatches.Add($"{page.Name} at {sample.X},{sample.Y}");
+                results.Add(new { page.Name, sample.X, sample.Y, sample.Expected, read.Text, read.Script, Exact = exact });
+            }
+        }
+        File.WriteAllText(Path.Combine(directory, "chinese-recognition.json"), JsonSerializer.Serialize(results, new JsonSerializerOptions { WriteIndented = true }));
+        Check(mismatches.Count == 0, $"Chinese transcriptions differed in {string.Join(", ", mismatches)}.");
+        Console.WriteLine($"PASS: {samples.Length} annotated Chinese crops, including column order, balloon outlines, mixed Latin and horizontal text.");
+
+        static string Normalize(string value) => string.Concat(value.Normalize(NormalizationForm.FormKC).Where(char.IsLetterOrDigit));
     }
 
     public static void Run(string directory)

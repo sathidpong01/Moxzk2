@@ -178,13 +178,13 @@ public sealed partial class MainWindow
             _translationSettingsError = null;
             RefreshTranslationPreferences();
             HideTranslationSettings();
-            Notify(Controls.ToastKind.Success, "บันทึกการตั้งค่าแล้ว");
+            Notify(Controls.ToastActivity.Settings, Controls.ToastKind.Success, "บันทึกการตั้งค่าแล้ว");
         }
         catch (Exception ex) when (ex is TranslationException || IsSettingsError(ex))
         {
             var message = ex is InvalidDataException ? ex.Message : SafeSettingsMessage(ex);
             CloudSettingsStatus.Text = message;
-            NotifySettings(Controls.ToastKind.Error, "บันทึกการตั้งค่าไม่สำเร็จ", details: message);
+            NotifySettings(Controls.ToastActivity.Settings, Controls.ToastKind.Error, "บันทึกการตั้งค่าไม่สำเร็จ", details: message);
         }
         finally { _settingsSaving = false; if (!_closed) { SetSettingsBusy(false); RefreshTranslationState(); } }
     }
@@ -252,11 +252,11 @@ public sealed partial class MainWindow
             UpdateKeyState();
             CloudKeyInput.Focus();
             CloudSettingsStatus.Text = "";
-            NotifySettings(Controls.ToastKind.Success, "ลบ API key แล้ว");
+            NotifySettings(Controls.ToastActivity.ApiKey, Controls.ToastKind.Success, "ลบ API key แล้ว");
         }
         catch (Exception ex) when (IsSettingsError(ex))
         {
-            NotifySettings(Controls.ToastKind.Error, "ลบ API key ไม่สำเร็จ", details: SafeSettingsMessage(ex));
+            NotifySettings(Controls.ToastActivity.ApiKey, Controls.ToastKind.Error, "ลบ API key ไม่สำเร็จ", details: SafeSettingsMessage(ex));
         }
     }
 
@@ -267,7 +267,7 @@ public sealed partial class MainWindow
         if (IsProcessing || _detectionTarget is not null || _cleanTarget is not null || _reviewOcrTarget is not null || _settingsSaving || _fileOperation || _importing || _closed || ClosePrompt.IsVisible || TranslationPrompt.IsVisible || BatchPrompt.IsVisible || OcrPrompt.IsVisible) return;
         CommitPendingEdits();
         var target = Document.CaptureTranslationTarget();
-        if (target is null) { Notify(Controls.ToastKind.Information, "ไม่มีกรอบพร้อมแปล", "เลือกกรอบและใส่ต้นฉบับก่อนแปล"); return; }
+        if (target is null) { Notify(Controls.ToastActivity.Translate, Controls.ToastKind.Information, "ไม่มีกรอบพร้อมแปล", "เลือกกรอบและใส่ต้นฉบับก่อนแปล"); return; }
         var pageTarget = PageTranslation.Capture(Document.DocumentId, Document.Pages, target.PageId, target.RegionId ?? target.TextId);
         var owner = Document.Story;
         var preferences = _translationPreferences;
@@ -307,18 +307,18 @@ public sealed partial class MainWindow
             cancellation.Token.ThrowIfCancellationRequested();
             if (_closed || target.DocumentId != Document.DocumentId) return;
             if (ApplyPageTranslation(pageTarget, result, reference, preferences.Language, false, out var overflows, appearances: appearances))
-                Notify(overflows ? Controls.ToastKind.Warning : Controls.ToastKind.Success,
+                Notify(Controls.ToastActivity.Translate, overflows ? Controls.ToastKind.Warning : Controls.ToastKind.Success,
                     "แปลข้อความแล้ว", overflows ? "มีข้อความล้นกรอบ" : "Ctrl+Z เพื่อเลิกทำ",
                     overflows ? "ขยายกรอบคำแปลหรือปรับขนาดอักษรก่อนส่งออก" : null);
-            else NotifyObsolete("ไม่ได้ใช้ผลแปล", "ต้นฉบับเปลี่ยนระหว่างแปล ข้อความที่แก้ไว้ยังอยู่");
+            else NotifyObsolete(Controls.ToastActivity.Translate, "ไม่ได้ใช้ผลแปล", "ต้นฉบับเปลี่ยนระหว่างแปล ข้อความที่แก้ไว้ยังอยู่");
         }
         catch (OperationCanceledException)
         {
             if (!_closed && target.DocumentId == Document.DocumentId)
             {
                 if (Document.IsCurrentPageTranslation(pageTarget, owner.Accumulate))
-                    Notify(Controls.ToastKind.Stopped, "หยุดแปลแล้ว");
-                else NotifyObsolete("ไม่ได้ใช้ผลแปล", "ต้นฉบับหรือกรอบเปลี่ยน ข้อความที่แก้ไว้ยังอยู่");
+                    Notify(Controls.ToastActivity.Translate, Controls.ToastKind.Stopped, "หยุดแปลแล้ว");
+                else NotifyObsolete(Controls.ToastActivity.Translate, "ไม่ได้ใช้ผลแปล", "ต้นฉบับหรือกรอบเปลี่ยน ข้อความที่แก้ไว้ยังอยู่");
             }
         }
         catch (Exception ex) when (ex is TranslationException or InvalidDataException)
@@ -338,7 +338,7 @@ public sealed partial class MainWindow
 
     private void ShowTranslationError(string message)
     {
-        Notify(Controls.ToastKind.Error, "แปลไม่สำเร็จ", "งานเดิมยังอยู่", message);
+        Notify(Controls.ToastActivity.Translate, Controls.ToastKind.Error, "แปลไม่สำเร็จ", "งานเดิมยังอยู่", message);
     }
     private async Task WaitForEditGestureAsync(CancellationToken cancellationToken)
     {

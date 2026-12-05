@@ -25,6 +25,7 @@ internal static class AutoOcrModels
     public static bool Installed => InstalledFiles == Assets.Length;
     public static bool ClassifierInstalled => Assets.Take(2).All(a => HasSize(Path.Combine(DirectoryPath, a.File), a.Size));
     internal static bool JapaneseInstalled => JapaneseAssets.All(a => HasSize(Path.Combine(DirectoryPath, a.File), a.Size));
+    internal static bool ChineseInstalled => ForBucket("ch").All(a => HasSize(Path.Combine(DirectoryPath, a.File), a.Size));
     private static OcrAsset[] LoadCatalog()
     {
         using var stream = typeof(AutoOcrModels).Assembly.GetManifestResourceStream("Moxzk.Desktop.Ocr.ModelCatalog.json") ?? throw new InvalidDataException("Missing OCR model catalog.");

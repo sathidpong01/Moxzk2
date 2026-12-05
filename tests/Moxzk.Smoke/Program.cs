@@ -22,6 +22,11 @@ if (args is ["--gpu-worker", var gpuRuntime])
     Environment.ExitCode = Moxzk.Desktop.Processing.Gpu.GpuWorker.RunAsync(gpuRuntime).GetAwaiter().GetResult();
     return;
 }
+if (args is ["--oneocr-worker", var oneOcrDirectory])
+{
+    Environment.ExitCode = Moxzk.Desktop.Ocr.OneOcr.RunWorkerAsync(oneOcrDirectory).GetAwaiter().GetResult();
+    return;
+}
 if (args is ["--recovery-lease", var recoveryRoot, var recoveryId, var recoveryFile, var recoveryMarker])
 {
     RecoveryChecks.HoldLeaseAsync(recoveryRoot, recoveryId, recoveryFile, recoveryMarker).GetAwaiter().GetResult();
@@ -34,6 +39,7 @@ AppBuilder.Configure<App>()
     .SetupWithoutStarting();
 SynchronizationContext.SetSynchronizationContext(new AvaloniaSynchronizationContext());
 
+if (args is ["--editor-properties"]) { EditorPropertyChecks.Run(); return; }
 if (args is ["--gpu-install"]) { GpuChecks.Install(); return; }
 if (args is ["--hard-test-live", var hardTestArtifacts]) { RealChapterChecks.Run(Path.GetFullPath(hardTestArtifacts)); return; }
 if (args is ["--gpu-download-check", var gpuDownloadArtifacts]) { GpuChecks.Download(Path.GetFullPath(gpuDownloadArtifacts)); return; }
@@ -45,10 +51,14 @@ if (args is ["--reading-live", var readingLiveArtifacts]) { ReadingRegressionChe
 if (args is ["--auto-ocr-install"]) { AutoOcrChecks.Install(); return; }
 if (args is ["--auto-ocr", var autoOcrArtifacts]) { AutoOcrChecks.Run(Path.GetFullPath(autoOcrArtifacts)); return; }
 if (args is ["--japanese-ocr", var japaneseOcrArtifacts]) { AutoOcrChecks.JapaneseFixture(Path.GetFullPath(japaneseOcrArtifacts)); return; }
+if (args is ["--chinese-ocr", var chineseOcrArtifacts]) { AutoOcrChecks.ChineseFixture(Path.GetFullPath(chineseOcrArtifacts)); return; }
+if (args is ["--oneocr", var oneOcrArtifacts]) { OneOcrChecks.Run(Path.GetFullPath(oneOcrArtifacts)); return; }
 if (args is ["--automatic-finish", var autoFinishArtifacts]) { AutomaticFinishChecks.Run(Path.GetFullPath(autoFinishArtifacts)); return; }
 if (args is ["--flat-clean", var flatCleanArtifacts]) { CleanChecks.FlatFillHardTest(Path.GetFullPath(flatCleanArtifacts)); return; }
 if (args is ["--toast", var toastArtifacts]) { ToastChecks.Run(Path.GetFullPath(toastArtifacts)); return; }
+if (args is ["--edit-history", var editHistoryArtifacts]) { EditHistoryChecks.Run(Path.GetFullPath(editHistoryArtifacts)); return; }
 if (args is ["--paint", var paintArtifacts]) { PaintChecks.Run(Path.GetFullPath(paintArtifacts), captureManga: true); return; }
+if (args is ["--colors", var colorArtifacts]) { ColorPickerChecks.Run(Path.GetFullPath(colorArtifacts), measureManga: true); return; }
 if (args is ["--canvas-pan", var canvasPanArtifacts]) { CanvasPanChecks.HardTestSample(Path.GetFullPath(canvasPanArtifacts)); return; }
 if (args is ["--clean-adaptive-chapter", var adaptiveCleanArtifacts, var cleanBackend] && cleanBackend is "cpu" or "gpu")
 { CleanPerformanceChecks.AdaptiveChapter(Path.GetFullPath(adaptiveCleanArtifacts), cleanBackend == "gpu"); return; }
@@ -265,6 +275,7 @@ var editorOnly = args is ["--editor-only", _];
 if (editorOnly) args = [args[1]];
 if (!editorOnly)
 {
+EditorPropertyChecks.Run();
 ThaiLayoutChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0]))! : Path.Combine(Path.GetTempPath(), "moxzk-thai-layout-" + Guid.NewGuid().ToString("N")));
 LetteringChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 ProjectChecks.Run(first, second, args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
@@ -283,10 +294,12 @@ AutoOcrChecks.Contracts(args.Length == 1 ? Path.Combine(Path.GetDirectoryName(Pa
 DetectionChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 CleanChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 PaintChecks.Run(args.Length == 1 ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[0]))!, "paint") : Path.Combine(Path.GetTempPath(), "moxzk-paint-" + Guid.NewGuid().ToString("N")));
+ColorPickerChecks.Run(args.Length == 1 ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[0]))!, "colors") : Path.Combine(Path.GetTempPath(), "moxzk-colors-" + Guid.NewGuid().ToString("N")));
 CleanMaskChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 GpuChecks.Run(args.Length == 1 ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[0]))!, "gpu") : Path.Combine(Path.GetTempPath(), "moxzk-gpu-render-" + Guid.NewGuid().ToString("N")));
 CleanBatchChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 PageManagementChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
+EditHistoryChecks.Run(null);
 ToastChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 CanvasPanChecks.Run(first.Document, second.Document);
 SearchChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
@@ -560,9 +573,13 @@ Check(document.SelectedText.LineSpacing == 145, "Moving focus discarded its live
 Shortcut(Key.Z);
 Check(document.SelectedText.LineSpacing == 135, "Inspector edit did not undo as one operation.");
 
-Click(window.FindControl<Button>("WhiteColorButton")!);
-Check(document.SelectedText.Color == 0xFFFFFFFF && window.FindControl<Button>("WhiteColorButton")!.Classes.Contains("active"),
-    "Color swatch selection did not update the document and active state.");
+var letteringColorButton = window.FindControl<Button>("TextColorButton")!;
+Click(letteringColorButton);
+var letteringPalette = window.FindControl<ColorPickerPanel>("ColorPicker")!.FindControl<WrapPanel>("Palette")!;
+Click((Button)letteringPalette.Children[1]);
+Check(document.SelectedText.Color == 0xFFFFFFFF &&
+    ToolTip.GetTip(letteringColorButton) is string colorTip && colorTip.EndsWith("#FFFFFF", StringComparison.Ordinal),
+    "Palette selection did not update the document and current swatch.");
 Shortcut(Key.Z);
 Check(document.SelectedText.Color == 0xFF000000, "Color choice did not share document history.");
 
@@ -610,7 +627,7 @@ var canvasSize = canvasWorkArea.Bounds.Size;
 var title = window.FindControl<TextBlock>("DocumentIdentity")!;
 var commandRow = window.FindControl<Grid>("GuidedTaskbar")!;
 toastHost.ClearVisible();
-toastHost.Publish(new(ToastKind.Warning, "นำเข้าได้บางไฟล์", Details: "broken-page.png: อ่านภาพไม่ได้\nmissing-page.webp: ไม่พบไฟล์"));
+toastHost.Publish(new(ToastKind.Warning, ToastActivity.Import, "นำเข้าได้บางไฟล์", Details: "broken-page.png: อ่านภาพไม่ได้\nmissing-page.webp: ไม่พบไฟล์"));
 var importToast = (ToastCard)toastHost.Children.Single();
 Settle();
 Check(Math.Abs(At(toastHost, new Point(toastHost.Bounds.Width / 2, 0)).X - At(title, new Point(title.Bounds.Width / 2, 0)).X) <= 1 &&

@@ -9,6 +9,8 @@ internal static class Program
     {
         if (args is ["--gpu-worker", var runtime])
         { Environment.ExitCode = Processing.Gpu.GpuWorker.RunAsync(runtime).GetAwaiter().GetResult(); return; }
+        if (args is ["--oneocr-worker", var oneOcrDirectory])
+        { Environment.ExitCode = Ocr.OneOcr.RunWorkerAsync(oneOcrDirectory).GetAwaiter().GetResult(); return; }
         try
         {
             AppBuilder.Configure<App>()

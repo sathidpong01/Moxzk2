@@ -2,6 +2,16 @@
   "version": 1,
   "dependencies": {
     "net10.0": {
+      "Avalonia.Controls.ColorPicker": {
+        "type": "Direct",
+        "requested": "[12.1.5, )",
+        "resolved": "12.1.5",
+        "contentHash": "2Gfn/rqW7F3wkBRgPcANBvAYxJpimk09ZhHqkFrZJQsWxWsZX19x8gvg0eRGfNCvLf6h3NwNGI70h7weQabhYA==",
+        "dependencies": {
+          "Avalonia": "12.1.5",
+          "Avalonia.Remote.Protocol": "12.1.5"
+        }
+      },
       "Avalonia.Desktop": {
         "type": "Direct",
         "requested": "[12.1.5, )",

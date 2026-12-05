@@ -158,15 +158,15 @@ public sealed partial class MainWindow
             cancellation.Token.ThrowIfCancellationRequested();
             if (_closed) return;
             if (snapshot.DocumentId != Document.DocumentId || snapshot.Revision != Document.Revision || !CanManagePages || Canvas.IsEditingSelection)
-            { StatusText.Text = ""; NotifyObsolete("ไม่ได้ใช้ผลย่ออักษร", "งานหรือการเลือกเปลี่ยนระหว่างย่ออักษร"); return; }
+            { StatusText.Text = ""; NotifyObsolete(Controls.ToastActivity.Fit, "ไม่ได้ใช้ผลย่ออักษร", "งานหรือการเลือกเปลี่ยนระหว่างย่ออักษร"); return; }
             Document.Changed -= CancelFit;
             var changed = Document.UpdateSelectedFontSizes(result.Sizes);
             StatusText.Text = "";
             if (result.Failed > 0)
-                Notify(Controls.ToastKind.Warning, $"ยังไม่พอดี {result.Failed} กรอบ",
+                Notify(Controls.ToastActivity.Fit, Controls.ToastKind.Warning, $"ยังไม่พอดี {result.Failed} กรอบ",
                     $"ย่ออักษรแล้ว {changed} กรอบ", "ขยายกรอบหรือปรับระยะบรรทัด กรอบที่ยังล้นเก็บขนาดอักษรเดิมไว้");
-            else if (changed == 0) Notify(Controls.ToastKind.Information, "ทุกกรอบพอดีแล้ว");
-            else Notify(Controls.ToastKind.Success, $"ย่ออักษรให้พอดี {changed} กรอบแล้ว", "Ctrl+Z ย้อนทั้งชุด");
+            else if (changed == 0) Notify(Controls.ToastActivity.Fit, Controls.ToastKind.Information, "ทุกกรอบพอดีแล้ว");
+            else Notify(Controls.ToastActivity.Fit, Controls.ToastKind.Success, $"ย่ออักษรให้พอดี {changed} กรอบแล้ว", "Ctrl+Z ย้อนทั้งชุด");
         }
         catch (OperationCanceledException)
         {
@@ -174,8 +174,8 @@ public sealed partial class MainWindow
             {
                 StatusText.Text = "";
                 if (snapshot.Revision == Document.Revision)
-                    Notify(Controls.ToastKind.Stopped, "หยุดย่ออักษรแล้ว");
-                else NotifyObsolete("ไม่ได้ใช้ผลย่ออักษร", "งานหรือการเลือกเปลี่ยนระหว่างย่ออักษร");
+                    Notify(Controls.ToastActivity.Fit, Controls.ToastKind.Stopped, "หยุดย่ออักษรแล้ว");
+                else NotifyObsolete(Controls.ToastActivity.Fit, "ไม่ได้ใช้ผลย่ออักษร", "งานหรือการเลือกเปลี่ยนระหว่างย่ออักษร");
             }
         }
         catch (Exception)
@@ -183,7 +183,7 @@ public sealed partial class MainWindow
             if (!_closed)
             {
                 StatusText.Text = "";
-                Notify(Controls.ToastKind.Error, "ย่ออักษรไม่สำเร็จ", "งานเดิมยังอยู่",
+                Notify(Controls.ToastActivity.Fit, Controls.ToastKind.Error, "ย่ออักษรไม่สำเร็จ", "งานเดิมยังอยู่",
                     "ตรวจแบบอักษรและขนาดกรอบ แล้วลองอีกครั้ง");
             }
         }

@@ -74,7 +74,7 @@ public sealed record DetectionTarget(Guid DocumentId, PageDocument Page);
 // History stores immutable document snapshots; artwork is shared, not copied on each edit.
 public sealed partial class EditorDocument
 {
-    private sealed record History(ImmutableArray<PageDocument> Before, ImmutableArray<PageDocument> After,
+    private sealed record History(EditAction Action, ImmutableArray<PageDocument> Before, ImmutableArray<PageDocument> After,
         Guid? PageId, Guid? TextId, Guid? RegionId, StoryContext BeforeStory, StoryContext AfterStory,
         ImmutableHashSet<Guid>? AdditionalTextIds = null, bool WorkflowEdit = false,
         WorkflowRecipe? BeforeWorkflow = null, WorkflowRecipe? AfterWorkflow = null);
@@ -142,10 +142,7 @@ public sealed partial class EditorDocument
         Workflow = workflow; _savedWorkflow = recovered ? null : workflow;
         DocumentId = Guid.NewGuid();
         Revision = 0;
-        SelectedPageId = pages.FirstOrDefault()?.Id;
-        SelectedTextId = null;
-        SelectedRegionId = null;
-        _additionalTextIds = [];
+        SetPageSelection(pages.FirstOrDefault()?.Id);
         Changed?.Invoke();
     }
 
@@ -153,7 +150,7 @@ public sealed partial class EditorDocument
     {
         story.Validate();
         if (story == Story) return;
-        Apply(Pages, story);
+        Apply(Pages, new(EditKind.Story), story);
     }
 
     public void AddPages(IEnumerable<PageDocument> pages, Guid? beforePageId = null)
@@ -166,8 +163,7 @@ public sealed partial class EditorDocument
             throw new ArgumentException("Pages must have valid artwork, dimensions and unique identities.", nameof(pages));
         var index = beforePageId is null ? Pages.Length : Pages.IndexOf(Pages.FirstOrDefault(p => p.Id == beforePageId)!);
         if (index < 0) throw new ArgumentException("The insertion page no longer exists.", nameof(beforePageId));
-        Apply(Pages.InsertRange(index, added));
-        SelectPage(added[0].Id);
+        Apply(Pages.InsertRange(index, added), new(beforePageId is null ? EditKind.Import : EditKind.Insert, Count: added.Length), selectPageAt: index);
     }
 
     public void MovePage(Guid id, int index)
@@ -175,7 +171,7 @@ public sealed partial class EditorDocument
         var previous = Pages.IndexOf(Pages.FirstOrDefault(p => p.Id == id)!);
         if (previous < 0 || index < 0 || index >= Pages.Length || previous == index) return;
         EndEdit();
-        Apply(Pages.RemoveAt(previous).Insert(index, Pages[previous]));
+        Apply(Pages.RemoveAt(previous).Insert(index, Pages[previous]), new(EditKind.MovePage, id));
     }
 
     public void RemovePage(Guid id)
@@ -183,23 +179,22 @@ public sealed partial class EditorDocument
         var index = Pages.IndexOf(Pages.FirstOrDefault(p => p.Id == id)!);
         if (index < 0) return;
         EndEdit();
-        Apply(Pages.RemoveAt(index));
-        if (SelectedPageId != id) return;
-        SelectedPageId = Pages.IsEmpty ? null : Pages[Math.Min(index, Pages.Length - 1)].Id;
-        SelectedTextId = SelectedRegionId = null;
-        _additionalTextIds = [];
-        Changed?.Invoke();
+        Apply(Pages.RemoveAt(index), new(EditKind.RemovePage, id), selectPageAt: SelectedPageId == id ? index : null);
     }
 
     public void SelectPage(Guid id)
     {
         if (id == SelectedPageId || !Pages.Any(p => p.Id == id)) return;
         EndEdit();
-        SelectedPageId = id;
-        SelectedTextId = null;
-        SelectedRegionId = null;
-        _additionalTextIds = [];
+        SetPageSelection(id);
         Changed?.Invoke();
+    }
+
+    private void SetPageSelection(Guid? id)
+    {
+        SelectedPageId = id;
+        SelectedTextId = SelectedRegionId = null;
+        _additionalTextIds = [];
     }
 
     public void SelectText(Guid? id)
@@ -257,7 +252,7 @@ public sealed partial class EditorDocument
         SelectedRegionId = region.Id;
         SelectedTextId = null;
         _additionalTextIds = [];
-        ReplacePage(page with { Regions = page.Regions.Add(region) });
+        ReplacePage(page with { Regions = page.Regions.Add(region) }, EditKind.AddRegion);
     }
 
     public void UpdateRegion(SourceRegion region)
@@ -270,7 +265,7 @@ public sealed partial class EditorDocument
         if (region.TextShape is not null && (region.X != previous.X || region.Y != previous.Y ||
             region.Width != previous.Width || region.Height != previous.Height))
             region = region with { TextShape = null };
-        ReplacePage(page with { Regions = page.Regions.Replace(previous, region) });
+        ReplacePage(page with { Regions = page.Regions.Replace(previous, region) }, EditKind.EditRegion);
     }
 
     public bool IsCurrentDetectionTarget(DetectionTarget target) => target.DocumentId == DocumentId &&
@@ -291,7 +286,7 @@ public sealed partial class EditorDocument
         catch (ArgumentOutOfRangeException) { return false; }
         EndEdit();
         var next = Pages.Replace(page, page with { Regions = page.Regions.AddRange(regions) });
-        _undo.Push(new(Pages, next, page.Id, null, regions[0].Id, Story, Story));
+        _undo.Push(new(new(EditKind.Detect, page.Id), Pages, next, page.Id, null, regions[0].Id, Story, Story));
         _redo.Clear(); Pages = next; Revision++; Changed?.Invoke(); return true;
     }
 
@@ -300,7 +295,7 @@ public sealed partial class EditorDocument
         if (HasMultipleTexts) return;
         if (SelectedPage is not { } page || source == SelectedSource) return;
         if (SourceOfSelection is { } region)
-            ReplacePage(page with { Regions = page.Regions.Replace(region, region with { Source = source }) });
+            ReplacePage(page with { Regions = page.Regions.Replace(region, region with { Source = source }) }, EditKind.EditSource);
         else if (SelectedText is { } text) UpdateText(text with { Source = source });
     }
 
@@ -318,7 +313,7 @@ public sealed partial class EditorDocument
         if (SelectedRegion is not { } region) { DeleteText(); return; }
         // Removing a crop keeps its lettering and accepted source as a standalone text object.
         var texts = page.Texts.Select(t => t.Id == region.TextId ? t with { Source = region.Source } : t).ToImmutableArray();
-        ReplacePage(page with { Regions = page.Regions.Remove(region), Texts = texts });
+        ReplacePage(page with { Regions = page.Regions.Remove(region), Texts = texts }, EditKind.RemoveRegion);
         SelectedRegionId = null;
         Changed?.Invoke();
     }
@@ -335,7 +330,7 @@ public sealed partial class EditorDocument
         SelectedTextId = text.Id;
         SelectedRegionId = null;
         _additionalTextIds = [];
-        ReplacePage(page with { Texts = page.Texts.Add(text) });
+        ReplacePage(page with { Texts = page.Texts.Add(text) }, EditKind.AddText);
     }
 
     public void UpdateText(TextObject text)
@@ -344,13 +339,14 @@ public sealed partial class EditorDocument
         if (SelectedPage is not { } page || SelectedText is not { } previous || previous.Id != text.Id || previous == text)
             return;
         ValidateText(page, text);
+        var action = DescribeTextChange(previous, text);
         var regions = page.Regions;
         if (page.Regions.FirstOrDefault(r => r.TextId == text.Id) is { } region && text.Source != previous.Source)
         {
             regions = regions.Replace(region, region with { Source = text.Source });
             text = text with { Source = "" };
         }
-        ReplacePage(page with { Texts = page.Texts.Replace(previous, text), Regions = regions });
+        ReplacePage(page with { Texts = page.Texts.Replace(previous, text), Regions = regions }, action);
     }
 
     private static void ValidateText(PageDocument page, TextObject text)
@@ -385,7 +381,7 @@ public sealed partial class EditorDocument
         }).ToImmutableArray();
         if (changed == 0) return 0;
         EndEdit();
-        Apply(pages);
+        Apply(pages, new(EditKind.ApplyTypography, wholeProject ? null : SelectedPageId));
         return changed;
     }
 
@@ -399,7 +395,7 @@ public sealed partial class EditorDocument
         {
             Texts = page.Texts.Where(t => !ids.Contains(t.Id)).ToImmutableArray(),
             Regions = page.Regions.Select(r => r.TextId is { } id && ids.Contains(id) ? r with { TextId = null } : r).ToImmutableArray()
-        });
+        }, EditKind.RemoveText);
         SelectedTextId = null;
         _additionalTextIds = [];
         Changed?.Invoke();
@@ -458,7 +454,9 @@ public sealed partial class EditorDocument
             var page = next.First(p => p.Id == group.Key);
             next = next.Replace(page, page with { Patches = page.Patches.AddRange(group.Select(r => r.Patch)) });
         }
-        _undo.Push(new(Pages, next, results[0].Target.Page.Id, null, results[0].Target.Region.Id, Story, Story));
+        var first = results[0].Target;
+        var pageId = results.All(r => r.Target.Page.Id == first.Page.Id) ? first.Page.Id : (Guid?)null;
+        _undo.Push(new(new(EditKind.Clean, pageId), Pages, next, first.Page.Id, null, first.Region.Id, Story, Story));
         _redo.Clear(); Pages = next; Revision++; Changed?.Invoke(); return true;
     }
 
@@ -474,7 +472,7 @@ public sealed partial class EditorDocument
         var region = page.Regions.First(r => r.Id == target.RegionId);
         if (region.Source == source) return true;
         var next = Pages.Replace(page, page with { Regions = page.Regions.Replace(region, region with { Source = source }) });
-        _undo.Push(new(Pages, next, page.Id, region.TextId, region.Id, Story, Story));
+        _undo.Push(new(new(EditKind.Read, page.Id), Pages, next, page.Id, region.TextId, region.Id, Story, Story));
         _redo.Clear();
         Pages = next;
         Revision++;
@@ -503,7 +501,7 @@ public sealed partial class EditorDocument
         }
         else return false;
         var next = Pages.Replace(page, updated);
-        _undo.Push(new(Pages, next, page.Id, target.TextId, target.RegionId, Story, Story));
+        _undo.Push(new(new(EditKind.Translate, page.Id), Pages, next, page.Id, target.TextId, target.RegionId, Story, Story));
         _redo.Clear();
         Pages = next;
         Revision++;
@@ -515,6 +513,7 @@ public sealed partial class EditorDocument
     {
         if (_editStart is not null) return;
         _editStart = Pages;
+        _groupedAction = null;
         _editStory = Story;
         _editPage = SelectedPageId;
         _editText = SelectedTextId;
@@ -527,38 +526,31 @@ public sealed partial class EditorDocument
         if (_editStart is not { } before) return;
         _editStart = null;
         if (_editStory != Story || before != Pages && !SameContent(before, Pages))
-            _undo.Push(new(before, Pages, _editPage, _editText, _editRegion, _editStory, Story, _editAdditionalTextIds));
+            _undo.Push(new(_groupedAction ?? new(EditKind.GroupedEdit, _editPage), before, Pages,
+                _editPage, _editText, _editRegion, _editStory, Story, _editAdditionalTextIds));
     }
 
     public void Undo()
     {
         EndEdit();
-        if (!_undo.TryPop(out var edit)) return;
-        HistoryRestored?.Invoke();
-        _redo.Push(edit);
-        if (edit.WorkflowEdit) Workflow = edit.BeforeWorkflow;
-        Restore(edit.Before, edit.BeforeStory, edit);
+        RestoreHistory(_undo.Count - 1);
     }
 
     public void Redo()
     {
         EndEdit();
-        if (!_redo.TryPop(out var edit)) return;
-        HistoryRestored?.Invoke();
-        _undo.Push(edit);
-        if (edit.WorkflowEdit) Workflow = edit.AfterWorkflow;
-        Restore(edit.After, edit.AfterStory, edit);
+        RestoreHistory(_undo.Count + 1);
     }
 
-    private void ReplacePage(PageDocument page) => Apply(Pages.Replace(SelectedPage!, page));
+    private void ReplacePage(PageDocument page, EditKind kind) => Apply(Pages.Replace(SelectedPage!, page), new(kind, page.Id));
 
-    internal bool TryApplyPaint(Guid documentId, PageDocument original, ImmutableArray<PaintTile> paint)
+    internal bool TryApplyPaint(Guid documentId, PageDocument original, ImmutableArray<PaintTile> paint, bool erase)
     {
         if (documentId != DocumentId || SelectedPage is not { } page || page.Id != original.Id ||
             !page.Artwork.Equals(original.Artwork) || page.Paint != original.Paint || page.Patches != original.Patches ||
             page.Paint.SequenceEqual(paint)) return false;
         EndEdit();
-        ReplacePage(page with { Paint = paint });
+        ReplacePage(page with { Paint = paint }, erase ? EditKind.ErasePaint : EditKind.Paint);
         return true;
     }
 
@@ -578,15 +570,19 @@ public sealed partial class EditorDocument
         return true;
     }
 
-    private void Apply(ImmutableArray<PageDocument> next, StoryContext? story = null)
+    private void Apply(ImmutableArray<PageDocument> next, EditAction action, StoryContext? story = null, int? selectPageAt = null)
     {
         story ??= Story;
         if (story.Memories.Any(m => !next.Any(p => p.Id == m.PageId)))
             story = story with { Memories = [.. story.Memories.Where(m => next.Any(p => p.Id == m.PageId))] };
-        if (_editStart is null) _undo.Push(new(Pages, next, SelectedPageId, SelectedTextId, SelectedRegionId, Story, story, _additionalTextIds));
+        if (_editStart is null)
+            _undo.Push(new(action, Pages, next, SelectedPageId, SelectedTextId, SelectedRegionId, Story, story, _additionalTextIds));
+        else if (_groupedAction is not { } preceding) _groupedAction = action;
+        else if (preceding != action) _groupedAction = new(EditKind.GroupedEdit, preceding.PageId == action.PageId ? action.PageId : null);
         _redo.Clear();
         Pages = next;
         Story = story;
+        if (selectPageAt is { } index) SetPageSelection(next.IsEmpty ? null : next[Math.Min(index, next.Length - 1)].Id);
         Revision++;
         Changed?.Invoke();
     }

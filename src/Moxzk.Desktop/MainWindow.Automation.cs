@@ -344,7 +344,7 @@ public sealed partial class MainWindow
             run.Stopped = true;
             if (run.DocumentId == Document.DocumentId)
                 NotifyWorkflow(run, Controls.ToastKind.Error, "เก็บร่างงานอัตโนมัติไม่สำเร็จ",
-                    "งานในเอกสารยังอยู่", FileToastDetails(ex));
+                    "งานในเอกสารยังอยู่", FileToastDetails(ex), activity: Controls.ToastActivity.WorkflowDraft);
         }
         finally
         {

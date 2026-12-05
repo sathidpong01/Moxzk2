@@ -4,6 +4,7 @@ using Avalonia.Headless;
 using Avalonia.Interactivity;
 using Avalonia.Input;
 using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -24,17 +25,17 @@ internal static class ToastChecks
         window.Show();
         try
         {
-            var shortMessage = new ToastMessage(ToastKind.Success, "บันทึกแล้ว");
+            var shortMessage = new ToastMessage(ToastKind.Success, ToastActivity.SaveProject, "บันทึกแล้ว");
             var longName = new string('W', 340) + ".moxzk";
-            var longMessage = new ToastMessage(ToastKind.Warning, "นำเข้าได้ 8 จาก 10 ไฟล์",
+            var longMessage = new ToastMessage(ToastKind.Warning, ToastActivity.Import, "นำเข้าได้ 8 จาก 10 ไฟล์",
                 longName, string.Join('\n', Enumerable.Repeat("page-09.png และ page-10.png เปิดอ่านไม่ได้", 12)));
-            var error = new ToastMessage(ToastKind.Error, "บันทึกโปรเจกต์ไม่สำเร็จ",
+            var error = new ToastMessage(ToastKind.Error, ToastActivity.SaveProject, "บันทึกโปรเจกต์ไม่สำเร็จ",
                 "งานปัจจุบันยังเปิดอยู่", "เลือกโฟลเดอร์ที่เขียนไฟล์ได้");
 
             host.Publish(shortMessage);
             host.Publish(longMessage);
             host.Publish(longMessage);
-            host.Publish(new(ToastKind.Information, "ไม่มีงาน"));
+            host.Publish(new(ToastKind.Information, ToastActivity.Workflow, "ไม่มีงาน"));
             host.Publish(error);
             Layout();
             Check(host.Children.Count == 2 && host.History.Count == 4, "Toast queue did not cap visible cards or merge a duplicate.");
@@ -82,11 +83,15 @@ internal static class ToastChecks
         }
         finally { window.Close(); Dispatcher.UIThread.RunJobs(); }
         CheckHistory(artifacts);
-        Console.WriteLine("PASS: Toast queue and placement, aligned history rows, single-scroll details, restored focus and position, and inclusive workflow timings.");
+        Console.WriteLine("PASS: Toast queue and placement, unique activity icons and outcome colors, aligned history rows, single-scroll details, restored focus and position, and inclusive workflow timings.");
     }
 
     private static void CheckHistory(string? artifacts)
     {
+        var icons = Enum.GetValues<ToastActivity>()
+            .Select(activity => HistoryGlyph(new ToastCard(new(ToastKind.Success, activity, "ทดสอบ"), history: true)).Data)
+            .ToArray();
+        Check(icons.All(icon => icon is not null) && icons.Distinct().Count() == icons.Length, "An activity has a missing or shared history icon.");
         var run = new WorkflowRun
         {
             ProcessingTime = TimeSpan.FromSeconds(103),
@@ -118,18 +123,29 @@ internal static class ToastChecks
             flyout.ShowAt(anchor); Layout();
             Check(view.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == "ยังไม่มีการแจ้งเตือน"), "Missing empty history.");
             flyout.Hide();
-            for (var i = 0; i < 12; i++) host.Publish(new(ToastKind.Success, $"นำเข้าภาพ {i + 1} หน้าแล้ว"));
+            for (var i = 0; i < 8; i++) host.Publish(new(ToastKind.Success, ToastActivity.Import, $"นำเข้าภาพ {i + 1} หน้าแล้ว"));
+            host.Publish(new(ToastKind.Success, ToastActivity.Clean, "ใช้ผลการลบข้อความแล้ว"));
+            host.Publish(new(ToastKind.Success, ToastActivity.Read, "ใช้ต้นฉบับที่อ่านได้แล้ว"));
+            host.Publish(new(ToastKind.Success, ToastActivity.Translate, "แปลเสร็จแล้ว"));
+            host.Publish(new(ToastKind.Error, ToastActivity.Translate, "แปลไม่สำเร็จ"));
             const string lastDetail = "จบรายงานขั้นตอน";
-            host.Publish(new(ToastKind.Success, "ทำงานครบ 7 หน้าแล้ว", "1 นาที 43 วินาที",
+            host.Publish(new(ToastKind.Success, ToastActivity.Workflow, "ทำงานครบ 7 หน้าแล้ว", "1 นาที 43 วินาที",
                 timing + "\n" + string.Join('\n', Enumerable.Repeat("ขั้นตอนประมวลผลรายหน้าและผลที่บันทึก", 18)) + "\n" + lastDetail));
-            host.Publish(new(ToastKind.Success, "บันทึกการตั้งค่าแล้ว"));
-            host.Publish(new(ToastKind.Success, "นำเข้าภาพ 7 หน้าแล้ว"));
+            host.Publish(new(ToastKind.Success, ToastActivity.Settings, "บันทึกการตั้งค่าแล้ว"));
+            host.Publish(new(ToastKind.Success, ToastActivity.Import, "นำเข้าภาพ 7 หน้าแล้ว"));
             flyout.ShowAt(anchor); Layout();
 
             var scroll = view.Children.OfType<ScrollViewer>().Single();
             var rows = ((StackPanel)scroll.Content!).Children.Cast<ToastCard>().ToArray();
             var first = rows[0];
             var report = rows[2];
+            var failedTranslation = HistoryGlyph(rows[3]);
+            var acceptedTranslation = HistoryGlyph(rows[4]);
+            Check(ReferenceEquals(HistoryGlyph(first).Data, view.FindResource("IconImport")) &&
+                  ReferenceEquals(failedTranslation.Data, view.FindResource("IconTranslate")) &&
+                  ReferenceEquals(failedTranslation.Data, acceptedTranslation.Data) &&
+                  failedTranslation.Foreground is ISolidColorBrush failed && acceptedTranslation.Foreground is ISolidColorBrush accepted &&
+                  failed.Color != accepted.Color, "History did not keep the operation icon and distinguish outcomes by color.");
             Check(rows.Length == 15 && rows.All(row => row.Bounds.Left == first.Bounds.Left && row.Bounds.Width == first.Bounds.Width) &&
                   first.Bounds.Width > 0 && first.Bounds.Width <= 290 &&
                   report.Bounds.Height > first.Bounds.Height && report.Bounds.Height < 80,
@@ -169,6 +185,9 @@ internal static class ToastChecks
             frame.Save(Path.Combine(artifacts, name), PngBitmapEncoderOptions.Default);
         }
     }
+
+    private static EditorIcon HistoryGlyph(ToastCard row) =>
+        ((Grid)((Border)row.Child!).Child!).Children.OfType<EditorIcon>().Single();
 
     private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     private static void Layout() { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); Dispatcher.UIThread.RunJobs(); }

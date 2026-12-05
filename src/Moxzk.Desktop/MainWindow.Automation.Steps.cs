@@ -46,13 +46,18 @@ public sealed partial class MainWindow
         if (regions.Length == 0) return null;
         var readings = job.Draft?.Readings.Where(r => Document.IsCurrentOcrTarget(r.Target with { DocumentId = Document.DocumentId })).ToList() ?? [];
         var remaining = regions.Where(r => !readings.Any(v => v.Target.RegionId == r.Id)).ToArray();
-        if (run.Recipe.Reader == ReadingEngine.Local)
+        if (run.Recipe.Reader != ReadingEngine.Google)
         {
+            if (run.Recipe.Reader == ReadingEngine.OneOcr && remaining.Length > 0)
+                await OneOcr.EnsureReadyAsync(token);
             foreach (var region in remaining)
             {
                 token.ThrowIfCancellationRequested();
                 OcrSuggestion result;
-                try { result = await LocalOcr.ReadDraftAsync(page, region, token); }
+                try
+                {
+                    result = await LocalOcr.ReadLocalAsync(page, region, run.Recipe.Reader, allowEmpty: true, token);
+                }
                 catch (OcrException ex) when (run.Recipe.Read == StepPolicy.Automatic)
                 {
                     run.Note(page.Id, region.Id, WorkflowStep.Read, ex.Message);

@@ -547,7 +547,8 @@ internal static class TranslationChecks
 
         handler.Next = (_, _) => Task.FromResult(Reply("{}"));
         UiPump.Wait(window.TranslateSelectedAsync());
-        Check(document.SelectedText == original && ToastChecks.Host(window).History[0].Title.Contains("แปลไม่สำเร็จ"), "Failed translation lost work or hid its error.");
+        Check(document.SelectedText == original && ToastChecks.Host(window).History[0] is { Activity: ToastActivity.Translate } notice &&
+              notice.Title.Contains("แปลไม่สำเร็จ"), "Failed translation lost work, activity or its error.");
         response = Hold(); translating = window.TranslateSelectedAsync();
         var path = Path.Combine(directory, "during-translation.moxzk");
         UiPump.Wait(window.SaveProjectToAsync(path));

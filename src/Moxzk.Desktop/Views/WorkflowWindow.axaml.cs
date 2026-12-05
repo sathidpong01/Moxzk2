@@ -24,7 +24,7 @@ public sealed partial class WorkflowWindow : Window
             combo.ItemsSource = new[] { "ข้าม", "ทำแล้วหยุดให้ตรวจ", "ทำต่ออัตโนมัติ" };
             combo.SelectionChanged += (_, _) => SetupChanged();
         }
-        ReaderInput.ItemsSource = new[] { "ในเครื่อง (ตรวจภาษาอัตโนมัติ)", "Google" };
+        ReaderInput.ItemsSource = ReadingEngineChoice.All;
         ImagesInput.ItemsSource = new[] { "ไม่แนบภาพ", "แนบภาพเต็มหน้า" };
         TraversalInput.ItemsSource = new[] { "ทั้งเรื่องทีละขั้น", "ทำจบทีละหน้า" };
         foreach (var combo in new[] { ReaderInput, ImagesInput, TraversalInput })
@@ -56,7 +56,7 @@ public sealed partial class WorkflowWindow : Window
     {
         Detect = (StepPolicy)DetectPolicy.SelectedIndex, Read = (StepPolicy)ReadPolicy.SelectedIndex,
         Translate = (StepPolicy)TranslatePolicy.SelectedIndex, Clean = (StepPolicy)CleanPolicy.SelectedIndex, Fit = (StepPolicy)FitPolicy.SelectedIndex,
-        Reader = (ReadingEngine)ReaderInput.SelectedIndex, ReadOverview = ReadOverviewInput.IsChecked == true,
+        Reader = (ReaderInput.SelectedItem as ReadingEngineChoice)?.Engine ?? ReadingEngine.Local, ReadOverview = ReadOverviewInput.IsChecked == true,
         Images = ImagesInput.SelectedIndex == 1 ? ImageInputMode.Page : ImageInputMode.None, Traversal = (WorkflowTraversal)TraversalInput.SelectedIndex
     };
     private void SetRecipe(WorkflowRecipe recipe)
@@ -64,7 +64,7 @@ public sealed partial class WorkflowWindow : Window
         _refreshing = true;
         DetectPolicy.SelectedIndex = (int)recipe.Detect; ReadPolicy.SelectedIndex = (int)recipe.Read;
         TranslatePolicy.SelectedIndex = (int)recipe.Translate; CleanPolicy.SelectedIndex = (int)recipe.Clean; FitPolicy.SelectedIndex = (int)recipe.Fit;
-        ReaderInput.SelectedIndex = (int)recipe.Reader; ImagesInput.SelectedIndex = recipe.Images == ImageInputMode.Page ? 1 : 0; TraversalInput.SelectedIndex = (int)recipe.Traversal;
+        ReaderInput.SelectedItem = ReadingEngineChoice.For(recipe.Reader); ImagesInput.SelectedIndex = recipe.Images == ImageInputMode.Page ? 1 : 0; TraversalInput.SelectedIndex = (int)recipe.Traversal;
         ReadOverviewInput.IsChecked = recipe.ReadOverview;
         _refreshing = false;
     }
