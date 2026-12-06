@@ -11,14 +11,16 @@ use eframe::egui::{
     self, Color32, Key, Modifiers, Pos2, Rect, TextureHandle, Vec2, ViewportCommand,
 };
 use image::RgbaImage;
-use project::{PageSource, PreparedArtwork, SavedProject};
+use project::{PreparedArtwork, ProjectPage, SavedProject};
 use std::{
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     sync::{
         Arc,
         mpsc::{self, Receiver, TryRecvError},
     },
 };
+use uuid::Uuid;
 
 const SHELL: Color32 = Color32::from_rgb(33, 34, 39);
 const INSPECTOR: Color32 = Color32::from_rgb(50, 51, 57);
@@ -33,22 +35,44 @@ enum ViewTool {
     Text,
 }
 
-struct Page {
+struct CanvasPage {
+    id: Uuid,
     artwork: Arc<Artwork>,
-    source: Arc<PageSource>,
     canvas: TextureHandle,
-    thumbnail: TextureHandle,
 }
 
-struct OpenedPage {
-    artwork: PreparedArtwork,
-    project: Option<SavedProject>,
+enum Opened {
+    Project {
+        pages: Vec<ProjectPage>,
+        saved: SavedProject,
+        first: Option<PreparedArtwork>,
+    },
+    Import {
+        pages: Vec<ProjectPage>,
+        before: Option<Uuid>,
+        failures: Vec<String>,
+    },
 }
+
+#[derive(Default)]
+struct History {
+    undo: Vec<Option<Lettering>>,
+    redo: Vec<Option<Lettering>>,
+}
+
+type LoadedThumbnails = Vec<(Uuid, Option<RgbaImage>)>;
 
 struct Editor {
-    page: Option<Page>,
+    pages: Vec<ProjectPage>,
+    page: Option<CanvasPage>,
     project: Option<SavedProject>,
-    opening: Option<Receiver<Result<OpenedPage, String>>>,
+    opening: Option<Receiver<Result<Opened, String>>>,
+    loading_page: Option<(Uuid, Receiver<Result<PreparedArtwork, String>>)>,
+    wanted_page: Option<Uuid>,
+    loading_thumbnails: Option<Receiver<Result<LoadedThumbnails, String>>>,
+    thumbnails: HashMap<Uuid, Option<TextureHandle>>,
+    visible_thumbnails: HashSet<Uuid>,
+    histories: HashMap<Uuid, History>,
     saving: Option<Receiver<Result<SavedProject, String>>>,
     exporting: Option<Receiver<Result<(), String>>>,
     lettering: Option<Lettering>,
@@ -78,9 +102,16 @@ impl Editor {
         visuals.window_fill = SHELL;
         ctx.set_visuals(visuals);
         Self {
+            pages: Vec::new(),
             page: None,
             project: None,
             opening: None,
+            loading_page: None,
+            wanted_page: None,
+            loading_thumbnails: None,
+            thumbnails: HashMap::new(),
+            visible_thumbnails: HashSet::new(),
+            histories: HashMap::new(),
             saving: None,
             exporting: None,
             lettering: None,
@@ -102,34 +133,200 @@ impl Editor {
         }
     }
 
-    fn attach_page(&mut self, ctx: &egui::Context, opened: OpenedPage) {
-        let prepared = opened.artwork;
-        self.page = Some(Page {
-            artwork: Arc::new(prepared.artwork),
-            source: Arc::new(prepared.source),
-            canvas: texture(ctx, "original", &prepared.canvas),
-            thumbnail: texture(ctx, "thumbnail", &prepared.thumbnail),
-        });
-        self.project = opened.project;
-        self.lettering = self
-            .project
-            .as_ref()
-            .and_then(|project| project.lettering.clone());
+    fn current_page(&self) -> Option<Uuid> {
+        self.page.as_ref().map(|page| page.id)
+    }
+
+    fn remember_lettering(&mut self) {
+        if let Some(id) = self.current_page()
+            && let Some(page) = self.pages.iter_mut().find(|page| page.id == id)
+        {
+            page.lettering.clone_from(&self.lettering);
+        }
+    }
+
+    fn leave_page(&mut self) {
+        self.end_edit();
+        self.remember_lettering();
+        if let Some(page) = self.page.take() {
+            let history = History {
+                undo: std::mem::take(&mut self.undo),
+                redo: std::mem::take(&mut self.redo),
+            };
+            self.histories.insert(page.id, history);
+        }
+        self.lettering = None;
         self.layer = None;
         self.layer_texture = None;
-        self.relayout = self.lettering.is_some();
-        self.pending_edit = None;
+        self.relayout = false;
         self.focus_editor = false;
-        self.undo.clear();
-        self.redo.clear();
         self.tool = ViewTool::Select;
+    }
+
+    fn show_page(&mut self, ctx: &egui::Context, id: Uuid, mut prepared: PreparedArtwork) -> bool {
+        self.leave_page();
+        let page = self
+            .pages
+            .iter_mut()
+            .find(|page| page.id == id)
+            .expect("selected page exists");
+        let repaired = prepared.apply_thumbnail_repair(page);
+        if repaired {
+            self.thumbnails.remove(&id);
+            self.loading_thumbnails = None;
+        }
+        self.lettering = page.lettering.clone();
+        self.page = Some(CanvasPage {
+            id,
+            artwork: Arc::new(prepared.artwork),
+            canvas: texture(ctx, "original", &prepared.canvas),
+        });
+        let history = self.histories.remove(&id).unwrap_or_default();
+        self.undo = history.undo;
+        self.redo = history.redo;
+        self.relayout = self.lettering.is_some();
         self.fit_view();
-        let status = match &self.project {
-            Some(project) if project.repair_thumbnail => "เปิดโปรเจกต์และสร้างรูปย่อใหม่แล้ว",
-            Some(_) => "เปิดโปรเจกต์แล้ว",
-            None => "เปิดภาพแล้ว",
+        repaired
+    }
+
+    fn accept_opened(&mut self, ctx: &egui::Context, opened: Opened) {
+        match opened {
+            Opened::Project {
+                pages,
+                saved,
+                first,
+            } => {
+                self.clear_document();
+                self.pages = pages;
+                self.project = Some(saved);
+                let repaired = if let Some(first) = first {
+                    self.show_page(ctx, self.pages[0].id, first)
+                } else {
+                    false
+                };
+                self.message(
+                    if repaired {
+                        "เปิดโปรเจกต์และสร้างรูปย่อใหม่แล้ว"
+                    } else {
+                        "เปิดโปรเจกต์แล้ว"
+                    },
+                    false,
+                );
+            }
+            Opened::Import {
+                pages,
+                before,
+                failures,
+            } => {
+                let first = pages.first().map(|page| page.id);
+                let count = pages.len();
+                let at = before
+                    .and_then(|id| self.pages.iter().position(|page| page.id == id))
+                    .unwrap_or(self.pages.len());
+                self.pages.splice(at..at, pages);
+                if self.page.is_none() {
+                    self.wanted_page = first;
+                }
+                if let Some(problem) = failures.first() {
+                    self.message(
+                        format!(
+                            "นำเข้าได้ {count} ภาพ · ข้าม {} ภาพ · {problem}",
+                            failures.len()
+                        ),
+                        true,
+                    );
+                } else {
+                    self.message(format!("นำเข้าแล้ว {count} ภาพ"), false);
+                }
+            }
+        }
+    }
+
+    fn clear_document(&mut self) {
+        self.leave_page();
+        self.pages.clear();
+        self.project = None;
+        self.wanted_page = None;
+        self.loading_page = None;
+        self.histories.clear();
+        self.thumbnails.clear();
+        self.loading_thumbnails = None;
+        self.visible_thumbnails.clear();
+    }
+
+    fn new_project(&mut self) {
+        if !self.file_operation_running() && self.confirm_discard("โปรเจกต์ใหม่")
+        {
+            self.clear_document();
+            self.message("เริ่มโปรเจกต์ใหม่แล้ว", false);
+        }
+    }
+
+    fn start_page_load(&mut self, ctx: &egui::Context) {
+        if self.loading_page.is_some() || self.opening.is_some() {
+            return;
+        }
+        let Some(id) = self.wanted_page else { return };
+        let Some(page) = self.pages.iter().find(|page| page.id == id).cloned() else {
+            self.wanted_page = None;
+            return;
         };
-        self.message(status, false);
+        let saved = self.project.clone();
+        self.loading_page = Some((
+            id,
+            background(ctx, move || project::load_page(&page, saved.as_ref())),
+        ));
+    }
+
+    fn move_page(&mut self, offset: isize) {
+        if self.file_operation_running() {
+            return;
+        }
+        if let Some(at) = self
+            .pages
+            .iter()
+            .position(|page| Some(page.id) == self.current_page())
+            && let Some(target) = at
+                .checked_add_signed(offset)
+                .filter(|index| *index < self.pages.len())
+        {
+            self.pages.swap(at, target);
+        }
+    }
+
+    fn remove_page(&mut self, ctx: &egui::Context) {
+        if self.file_operation_running() {
+            return;
+        }
+        let Some(at) = self
+            .pages
+            .iter()
+            .position(|page| Some(page.id) == self.current_page())
+        else {
+            return;
+        };
+        if rfd::MessageDialog::new()
+            .set_title("นำหน้าออกจากโปรเจกต์")
+            .set_description(format!(
+                "นำ {} และคำแปลของหน้านี้ออกจากโปรเจกต์หรือไม่?",
+                self.pages[at].name
+            ))
+            .set_buttons(rfd::MessageButtons::YesNo)
+            .show()
+            != rfd::MessageDialogResult::Yes
+        {
+            return;
+        }
+        self.leave_page();
+        let removed = self.pages.remove(at);
+        self.histories.remove(&removed.id);
+        self.thumbnails.remove(&removed.id);
+        self.wanted_page = self
+            .pages
+            .get(at.min(self.pages.len().saturating_sub(1)))
+            .map(|page| page.id);
+        self.start_page_load(ctx);
+        self.message("นำหน้าออกจากโปรเจกต์แล้ว", false);
     }
 
     fn message(&mut self, text: impl Into<String>, problem: bool) {
@@ -138,15 +335,18 @@ impl Editor {
     }
 
     fn file_operation_running(&self) -> bool {
-        self.opening.is_some() || self.saving.is_some() || self.exporting.is_some()
+        self.opening.is_some()
+            || self.loading_page.is_some()
+            || self.saving.is_some()
+            || self.exporting.is_some()
     }
 
     fn dirty(&self) -> bool {
-        self.page.is_some()
-            && self
-                .project
-                .as_ref()
-                .is_none_or(|saved| saved.lettering != self.lettering)
+        let current = self.current_page().map(|id| (id, self.lettering.as_ref()));
+        match &self.project {
+            Some(saved) => !saved.matches(&self.pages, current),
+            None => !self.pages.is_empty(),
+        }
     }
 
     fn confirm_discard(&self, title: &str) -> bool {
@@ -159,70 +359,78 @@ impl Editor {
                 == rfd::MessageDialogResult::Yes
     }
 
-    fn open(&mut self, ctx: &egui::Context, as_project: bool) {
+    fn open(&mut self, ctx: &egui::Context) {
         if self.file_operation_running() {
             return;
         }
-        let title = if as_project {
-            "เปิดโปรเจกต์"
-        } else {
-            "นำเข้าภาพ"
-        };
-        let dialog = rfd::FileDialog::new().set_title(title);
-        let dialog = if as_project {
-            dialog.add_filter("โปรเจกต์ Moxzk", &["mzk"])
-        } else {
-            dialog.add_filter("ภาพ", &["png", "jpg", "jpeg", "webp"])
-        };
-        let Some(path) = dialog.pick_file() else {
+        let Some(path) = rfd::FileDialog::new()
+            .set_title("เปิดโปรเจกต์")
+            .add_filter("โปรเจกต์ Moxzk", &["mzk"])
+            .pick_file()
+        else {
             return;
         };
-        if self.confirm_discard(title) {
-            self.begin_open(ctx, path, as_project);
+        if self.confirm_discard("เปิดโปรเจกต์") {
+            self.begin_open(ctx, path);
         }
     }
 
-    fn begin_open(&mut self, ctx: &egui::Context, path: PathBuf, as_project: bool) {
-        let (tx, rx) = mpsc::channel();
-        let ctx = ctx.clone();
-        self.opening = Some(rx);
-        self.message(
-            if as_project {
-                "กำลังเปิดโปรเจกต์…"
-            } else {
-                "กำลังเปิดภาพ…"
-            },
-            false,
-        );
-        std::thread::spawn(move || {
-            let opened = if as_project {
-                project::open(&path).map(|(artwork, project)| OpenedPage {
-                    artwork,
-                    project: Some(project),
-                })
-            } else {
-                PreparedArtwork::import(&path).map(|artwork| OpenedPage {
-                    artwork,
-                    project: None,
-                })
-            };
-            let _ = tx.send(opened.map_err(|error| error.to_string()));
-            ctx.request_repaint();
-        });
+    fn begin_open(&mut self, ctx: &egui::Context, path: PathBuf) {
+        self.opening = Some(background(ctx, move || {
+            let (pages, saved) = project::open(&path)?;
+            let first = pages
+                .first()
+                .map(|page| project::load_page(page, Some(&saved)))
+                .transpose()?;
+            Ok(Opened::Project {
+                pages,
+                saved,
+                first,
+            })
+        }));
+        self.message("กำลังเปิดโปรเจกต์…", false);
+    }
+
+    fn import(&mut self, ctx: &egui::Context, before: Option<Uuid>) {
+        if self.file_operation_running() {
+            return;
+        }
+        let title = if before.is_some() {
+            "แทรกภาพก่อนหน้าที่เลือก"
+        } else {
+            "นำเข้าภาพต่อท้าย"
+        };
+        let Some(paths) = rfd::FileDialog::new()
+            .set_title(title)
+            .add_filter("ภาพ", &["png", "jpg", "jpeg", "webp"])
+            .pick_files()
+        else {
+            return;
+        };
+        self.begin_import(ctx, paths, before);
+    }
+
+    fn begin_import(&mut self, ctx: &egui::Context, paths: Vec<PathBuf>, before: Option<Uuid>) {
+        self.opening = Some(background(ctx, move || Ok(import_pages(&paths, before))));
+        self.message("กำลังนำเข้าภาพ…", false);
     }
 
     fn save(&mut self, ctx: &egui::Context, save_as: bool) {
-        if self.file_operation_running() || self.page.is_none() {
+        if self.file_operation_running() || (self.pages.is_empty() && self.project.is_none()) {
             return;
         }
         self.end_edit();
-        let page = self.page.as_ref().unwrap();
+        self.remember_lettering();
         let destination = if save_as || self.project.is_none() {
             let stem = self
                 .project
                 .as_ref()
                 .and_then(|p| p.path.file_stem())
-                .or_else(|| Path::new(&page.artwork.name).file_stem())
+                .or_else(|| {
+                    self.pages
+                        .first()
+                        .and_then(|page| Path::new(&page.name).file_stem())
+                })
                 .unwrap_or_default()
                 .to_string_lossy();
             let Some(path) = rfd::FileDialog::new()
@@ -245,27 +453,16 @@ impl Editor {
         } else {
             None
         };
-        let project = self.project.clone();
-        let letter = self.lettering.clone();
-        let artwork = Arc::clone(&page.artwork);
-        let source = Arc::clone(&page.source);
-        let (tx, rx) = mpsc::channel();
-        let ctx = ctx.clone();
-        self.saving = Some(rx);
-        self.message("กำลังบันทึกโปรเจกต์…", false);
-        std::thread::spawn(move || {
-            let result = if let Some(path) = destination {
-                project::save_new(&path, &artwork, &source, letter, project.as_ref())
+        let saved = self.project.clone();
+        let pages = self.pages.clone();
+        self.saving = Some(background(ctx, move || {
+            if let Some(path) = destination {
+                project::save_new(&path, &pages, saved.as_ref())
             } else {
-                project::save(
-                    project.expect("Save has an existing project"),
-                    &source,
-                    letter,
-                )
-            };
-            let _ = tx.send(result.map_err(|error| error.to_string()));
-            ctx.request_repaint();
-        });
+                project::save(saved.expect("Save has an existing project"), &pages)
+            }
+        }));
+        self.message("กำลังบันทึกโปรเจกต์…", false);
     }
 
     fn refresh_layer(&mut self, ctx: &egui::Context) {
@@ -411,7 +608,7 @@ impl Editor {
         let editor = ui
             .add(
                 egui::TextEdit::multiline(&mut frame.text)
-                    .id_salt("lettering-editor")
+                    .id_salt(("lettering-editor", self.page.as_ref().unwrap().id))
                     .char_limit(document::MAX_TEXT)
                     .desired_width(f32::INFINITY)
                     .desired_rows(5),
@@ -516,7 +713,7 @@ impl Editor {
                     ))
                     .clicked()
                 {
-                    self.open(ui.ctx(), false);
+                    self.import(ui.ctx(), None);
                 }
             });
             return;
@@ -609,14 +806,153 @@ impl Editor {
         }
     }
 
-    fn probe(&mut self, ctx: &egui::Context, path: &Path, output: &Path) -> document::Result<()> {
-        self.attach_page(
-            ctx,
-            OpenedPage {
-                artwork: PreparedArtwork::import(path)?,
-                project: None,
-            },
-        );
+    fn pages_panel(&mut self, ui: &mut egui::Ui) {
+        let can_change = !self.file_operation_running();
+        ui.horizontal(|ui| {
+            ui.strong(format!("{} หน้า", self.pages.len()));
+            if file_button(
+                ui,
+                can_change,
+                egui::include_image!("../assets/image-plus.svg"),
+                "เพิ่มภาพต่อท้ายโปรเจกต์",
+            ) {
+                self.import(ui.ctx(), None);
+            }
+        });
+        ui.separator();
+        let active = self.current_page();
+        let mut visible = HashSet::new();
+        let mut pick = None;
+        let rows_enabled =
+            self.opening.is_none() && self.saving.is_none() && self.exporting.is_none();
+        egui::ScrollArea::vertical()
+            .id_salt("project-pages")
+            .max_height((ui.available_height() - 36.0).max(0.0))
+            .auto_shrink([false, false])
+            .show_rows(ui, 155.0, self.pages.len(), |ui, rows| {
+                for index in rows {
+                    let page = &self.pages[index];
+                    visible.insert(page.id);
+                    ui.allocate_ui(egui::vec2(ui.available_width(), 155.0), |ui| {
+                        let selected = self.wanted_page.or(active) == Some(page.id);
+                        let label = format!("หน้า {} · {}", index + 1, page.name);
+                        let name = ui
+                            .add_enabled(
+                                rows_enabled,
+                                egui::Button::new(egui::RichText::new(&label).strong())
+                                    .selected(selected)
+                                    .truncate(),
+                            )
+                            .on_hover_text(&page.name);
+                        if name.clicked() {
+                            pick = Some(page.id);
+                        }
+                        if let Some(Some(texture)) = self.thumbnails.get(&page.id) {
+                            if ui
+                                .add(
+                                    egui::Image::new((texture.id(), texture.resolution_vec2()))
+                                        .max_size(egui::vec2(ui.available_width(), 128.0))
+                                        .alt_text(format!("รูปย่อหน้า {}", index + 1))
+                                        .sense(egui::Sense::click()),
+                                )
+                                .clicked()
+                                && rows_enabled
+                            {
+                                pick = Some(page.id);
+                            }
+                        } else {
+                            ui.label(if self.thumbnails.contains_key(&page.id) {
+                                "รอเปิดหน้าเพื่อสร้างรูปย่อ"
+                            } else {
+                                "กำลังโหลดรูปย่อ…"
+                            });
+                        }
+                    });
+                }
+            });
+        self.visible_thumbnails = visible;
+        self.thumbnails
+            .retain(|id, _| self.visible_thumbnails.contains(id));
+        if self.loading_thumbnails.is_none() {
+            let missing: Vec<_> = self
+                .pages
+                .iter()
+                .filter(|page| {
+                    self.visible_thumbnails.contains(&page.id)
+                        && !self.thumbnails.contains_key(&page.id)
+                })
+                .cloned()
+                .collect();
+            if !missing.is_empty() {
+                let source = self.project.clone();
+                self.loading_thumbnails = Some(background(ui.ctx(), move || {
+                    Ok(project::load_thumbnails(&missing, source.as_ref()))
+                }));
+            }
+        }
+        if let Some(id) = pick {
+            self.wanted_page = (Some(id) != active).then_some(id);
+            self.start_page_load(ui.ctx());
+        }
+        let chosen = self.pages.iter().position(|page| Some(page.id) == active);
+        ui.separator();
+        ui.horizontal(|ui| {
+            if file_button(
+                ui,
+                can_change && chosen.is_some(),
+                egui::include_image!("../assets/page-insert.svg"),
+                "แทรกภาพก่อนหน้าที่เลือก",
+            ) {
+                self.import(ui.ctx(), active);
+            }
+            if file_button(
+                ui,
+                can_change && chosen.is_some_and(|page| page > 0),
+                egui::include_image!("../assets/page-up.svg"),
+                "ย้ายหน้าขึ้น",
+            ) {
+                self.move_page(-1);
+            }
+            if file_button(
+                ui,
+                can_change && chosen.is_some_and(|page| page + 1 < self.pages.len()),
+                egui::include_image!("../assets/page-down.svg"),
+                "ย้ายหน้าลง",
+            ) {
+                self.move_page(1);
+            }
+            if file_button(
+                ui,
+                can_change && chosen.is_some(),
+                egui::include_image!("../assets/page-remove.svg"),
+                "นำหน้าออกจากโปรเจกต์",
+            ) {
+                self.remove_page(ui.ctx());
+            }
+        });
+    }
+
+    fn probe(
+        &mut self,
+        ctx: &egui::Context,
+        paths: &[PathBuf],
+        output: &Path,
+    ) -> document::Result<()> {
+        let Opened::Import {
+            pages, failures, ..
+        } = import_pages(paths, None)
+        else {
+            unreachable!()
+        };
+        if !failures.is_empty() {
+            return Err(failures.join("\n").into());
+        }
+        self.pages = pages;
+        let first = self
+            .pages
+            .first()
+            .ok_or("probe requires at least one image")?;
+        self.show_page(ctx, first.id, project::load_page(first, None)?);
         let page = &self.page.as_ref().unwrap().artwork.pixels;
         self.add_text(page.width() / 5, page.height() / 6);
         let frame = self.lettering.as_mut().unwrap();
@@ -630,33 +966,31 @@ impl Editor {
         if self.lettering.as_ref().unwrap().size >= 144 {
             return Err("The probe text was expected to shrink".into());
         }
+        self.remember_lettering();
         let project_path = output.join("roundtrip.mzk");
-        let page = self.page.as_ref().unwrap();
-        let saved = project::save_new(
-            &project_path,
-            &page.artwork,
-            &page.source,
-            self.lettering.clone(),
-            None,
-        )?;
-        self.lettering.as_mut().unwrap().underline = false;
-        project::save(saved, &page.source, self.lettering.clone())?;
-        let expected = self.lettering.clone();
-        let (artwork, saved) = project::open(&project_path)?;
-        if saved.lettering != expected || saved.repair_thumbnail {
-            return Err(
-                "Opening the saved project changed the text or failed to read its thumbnail".into(),
-            );
+        let saved = project::save_new(&project_path, &self.pages, None)?;
+        for page in &mut self.pages {
+            page.mark_saved();
         }
-        self.attach_page(
+        self.lettering.as_mut().unwrap().underline = false;
+        self.remember_lettering();
+        project::save(saved, &self.pages)?;
+        let expected = self.lettering.clone();
+        let expected_order: Vec<_> = self.pages.iter().map(|page| page.id).collect();
+        let (pages, saved) = project::open(&project_path)?;
+        if pages[0].lettering != expected || !pages.iter().map(|page| page.id).eq(expected_order) {
+            return Err("Opening the saved project changed the page order or lettering".into());
+        }
+        let first = Some(project::load_page(&pages[0], Some(&saved))?);
+        self.accept_opened(
             ctx,
-            OpenedPage {
-                artwork,
-                project: Some(saved),
+            Opened::Project {
+                pages,
+                saved,
+                first,
             },
         );
         self.refresh_layer(ctx);
-        self.focus_editor = false;
         document::export_png(
             &self.page.as_ref().unwrap().artwork,
             self.layer.as_deref(),
@@ -680,7 +1014,7 @@ impl eframe::App for Editor {
         if let Some(result) = self.opening.as_ref().and_then(take_result) {
             self.opening = None;
             match result {
-                Ok(page) => self.attach_page(ctx, page),
+                Ok(opened) => self.accept_opened(ctx, opened),
                 Err(error) => self.message(format!("เปิดไฟล์ไม่สำเร็จ · {error}"), true),
             }
         }
@@ -689,6 +1023,9 @@ impl eframe::App for Editor {
             match result {
                 Ok(saved) => {
                     self.project = Some(saved);
+                    for page in &mut self.pages {
+                        page.mark_saved();
+                    }
                     let status = if self.dirty() {
                         "บันทึกแล้ว · ยังมีการแก้ไขใหม่"
                     } else {
@@ -706,11 +1043,46 @@ impl eframe::App for Editor {
                 Err(error) => self.message(format!("ส่งออกไม่สำเร็จ · {error}"), true),
             }
         }
+        if let Some((id, result)) = self
+            .loading_page
+            .as_ref()
+            .and_then(|(id, receiver)| take_result(receiver).map(|result| (*id, result)))
+        {
+            self.loading_page = None;
+            if self.wanted_page == Some(id) {
+                self.wanted_page = None;
+                match result {
+                    Ok(page) => {
+                        let repaired = self.show_page(ctx, id, page);
+                        if repaired {
+                            self.message("สร้างรูปย่อใหม่แล้ว", false);
+                        }
+                    }
+                    Err(error) => self.message(format!("เปิดหน้าไม่สำเร็จ · {error}"), true),
+                }
+            }
+        }
+        self.start_page_load(ctx);
+        if let Some(result) = self.loading_thumbnails.as_ref().and_then(take_result) {
+            self.loading_thumbnails = None;
+            if let Ok(loaded) = result {
+                for (id, pixels) in loaded {
+                    if self.visible_thumbnails.contains(&id) {
+                        let thumbnail = pixels
+                            .as_ref()
+                            .map(|pixels| texture(ctx, "thumbnail", pixels));
+                        self.thumbnails.insert(id, thumbnail);
+                    }
+                }
+            }
+        }
         let shortcut = |mods, key| ctx.input_mut(|input| input.consume_key(mods, key));
-        if shortcut(Modifiers::CTRL | Modifiers::SHIFT, Key::O) {
-            self.open(ctx, true);
+        if shortcut(Modifiers::CTRL, Key::N) {
+            self.new_project();
+        } else if shortcut(Modifiers::CTRL | Modifiers::SHIFT, Key::O) {
+            self.open(ctx);
         } else if shortcut(Modifiers::CTRL, Key::O) {
-            self.open(ctx, false);
+            self.import(ctx, None);
         }
         if shortcut(Modifiers::CTRL | Modifiers::SHIFT, Key::S) {
             self.save(ctx, true);
@@ -745,6 +1117,7 @@ impl eframe::App for Editor {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let has_page = self.page.is_some();
+        let can_save = !self.pages.is_empty() || self.project.is_some();
         egui::Panel::top("window-tools")
             .exact_size(42.0)
             .show(ui, |ui| {
@@ -771,13 +1144,13 @@ impl eframe::App for Editor {
                         self.redo();
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if let Some(page) = &self.page {
+                        if can_save {
                             let name = self
                                 .project
                                 .as_ref()
                                 .and_then(|p| p.path.file_name())
                                 .map(|name| name.to_string_lossy())
-                                .unwrap_or_else(|| page.artwork.name.as_str().into());
+                                .unwrap_or_else(|| "ยังไม่ได้บันทึก".into());
                             if self.dirty() {
                                 ui.label(format!("{name} *"));
                             } else {
@@ -806,10 +1179,18 @@ impl eframe::App for Editor {
             if file_button(
                 ui,
                 ready,
+                egui::include_image!("../assets/project-new.svg"),
+                "โปรเจกต์ใหม่ · Ctrl+N",
+            ) {
+                self.new_project();
+            }
+            if file_button(
+                ui,
+                ready,
                 egui::include_image!("../assets/project-open.svg"),
                 "เปิดโปรเจกต์ · Ctrl+Shift+O",
             ) {
-                self.open(&ctx, true);
+                self.open(&ctx);
             }
             if file_button(
                 ui,
@@ -817,12 +1198,12 @@ impl eframe::App for Editor {
                 egui::include_image!("../assets/image-plus.svg"),
                 "นำเข้าภาพ · Ctrl+O",
             ) {
-                self.open(&ctx, false);
+                self.import(&ctx, None);
             }
             ui.separator();
             if file_button(
                 ui,
-                ready && has_page,
+                ready && can_save,
                 egui::include_image!("../assets/project-save.svg"),
                 "บันทึกโปรเจกต์ · Ctrl+S",
             ) {
@@ -830,7 +1211,7 @@ impl eframe::App for Editor {
             }
             if file_button(
                 ui,
-                ready && has_page,
+                ready && can_save,
                 egui::include_image!("../assets/project-save-as.svg"),
                 "บันทึกเป็น · Ctrl+Shift+S",
             ) {
@@ -839,18 +1220,8 @@ impl eframe::App for Editor {
         });
         egui::Panel::left("pages")
             .default_size(206.0)
-            .min_size(116.0)
-            .show(ui, |ui| {
-                if let Some(page) = &self.page {
-                    ui.strong("หน้า 1");
-                    ui.add_space(8.0);
-                    ui.add(
-                        egui::Image::new((page.thumbnail.id(), page.thumbnail.resolution_vec2()))
-                            .max_size(egui::vec2(ui.available_width(), 180.0))
-                            .alt_text("รูปย่อหน้า 1"),
-                    );
-                }
-            });
+            .min_size(138.0)
+            .show(ui, |ui| self.pages_panel(ui));
         egui::Panel::right("inspector")
             .default_size(350.0)
             .min_size(252.0)
@@ -909,7 +1280,9 @@ impl eframe::App for Editor {
                 self.canvas(ui);
             });
 
-        if self.screenshot.is_some() && self.probe_frames < 3 {
+        if self.screenshot.is_some() && self.loading_thumbnails.is_some() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(20));
+        } else if self.screenshot.is_some() && self.probe_frames < 3 {
             self.probe_frames += 1;
             ctx.request_repaint();
         } else if let Some(path) = self.screenshot.take() {
@@ -941,6 +1314,38 @@ impl eframe::App for Editor {
 fn canvas_shortcuts(ctx: &egui::Context) -> bool {
     !ctx.egui_wants_keyboard_input()
         || ctx.memory(|memory| memory.has_focus(egui::Id::unique("page-canvas")))
+}
+
+fn import_pages(paths: &[PathBuf], before: Option<Uuid>) -> Opened {
+    let mut pages = Vec::new();
+    let mut failures = Vec::new();
+    for path in paths {
+        match ProjectPage::import(path) {
+            Ok(page) => pages.push(page),
+            Err(error) => {
+                let name = path.file_name().unwrap_or_default().to_string_lossy();
+                failures.push(format!("{name}: {error}"));
+            }
+        }
+    }
+    Opened::Import {
+        pages,
+        before,
+        failures,
+    }
+}
+
+fn background<T: Send + 'static>(
+    ctx: &egui::Context,
+    operation: impl FnOnce() -> document::Result<T> + Send + 'static,
+) -> Receiver<Result<T, String>> {
+    let (tx, rx) = mpsc::channel();
+    let ctx = ctx.clone();
+    std::thread::spawn(move || {
+        let _ = tx.send(operation().map_err(|error| error.to_string()));
+        ctx.request_repaint();
+    });
+    rx
 }
 
 fn take_result<T>(receiver: &Receiver<Result<T, String>>) -> Option<Result<T, String>> {
@@ -984,22 +1389,30 @@ fn file_button(
 
 fn main() -> document::Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
-    let (open, probe) = match args.as_slice() {
-        [] => (None, None),
-        [flag, path, output] if flag == "--probe" => {
-            let output = PathBuf::from(output);
-            std::fs::create_dir(&output)?;
-            (None, Some((PathBuf::from(path), output)))
-        }
-        [path]
-            if Path::new(path)
-                .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("mzk")) =>
-        {
-            (Some(PathBuf::from(path)), None)
-        }
-        _ => return Err("usage: moxzk [PROJECT.mzk | --probe IMAGE NEW_OUTPUT_DIRECTORY]".into()),
-    };
+    let (open, probe) =
+        match args.as_slice() {
+            [] => (None, None),
+            [flag, rest @ ..] if flag == "--probe" && rest.len() >= 2 => {
+                let (output, images) = rest.split_last().unwrap();
+                let output = PathBuf::from(output);
+                std::fs::create_dir(&output)?;
+                (
+                    None,
+                    Some((images.iter().map(PathBuf::from).collect::<Vec<_>>(), output)),
+                )
+            }
+            [path]
+                if Path::new(path)
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("mzk")) =>
+            {
+                (Some(PathBuf::from(path)), None)
+            }
+            _ => return Err(
+                "usage: moxzk [PROJECT.mzk | --probe IMAGE [MORE_IMAGES ...] NEW_OUTPUT_DIRECTORY]"
+                    .into(),
+            ),
+        };
     let mut viewport = egui::ViewportBuilder::default()
         .with_inner_size([1440.0, 900.0])
         .with_min_inner_size([1000.0, 560.0]);
@@ -1015,13 +1428,13 @@ fn main() -> document::Result<()> {
         },
         Box::new(move |creation| {
             let mut editor = Editor::new(&creation.egui_ctx);
-            if let Some((path, output)) = probe {
+            if let Some((paths, output)) = probe {
                 editor
-                    .probe(&creation.egui_ctx, &path, &output)
+                    .probe(&creation.egui_ctx, &paths, &output)
                     .map_err(|error| std::io::Error::other(error.to_string()))?;
             }
             if let Some(path) = open {
-                editor.begin_open(&creation.egui_ctx, path, true);
+                editor.begin_open(&creation.egui_ctx, path);
             }
             Ok(Box::new(editor))
         }),
@@ -1040,13 +1453,11 @@ mod tests {
         let directory = tempfile::tempdir()?;
         let input = directory.path().join("fixture.png");
         RgbaImage::new(300, 240).save(&input)?;
-        editor.attach_page(
-            &ctx,
-            OpenedPage {
-                artwork: PreparedArtwork::import(&input)?,
-                project: None,
-            },
-        );
+        let page = ProjectPage::import(&input)?;
+        let artwork = project::load_page(&page, None)?;
+        let id = page.id;
+        editor.pages.push(page);
+        editor.show_page(&ctx, id, artwork);
         editor.add_text(12, 12);
         let original = "สักสองหรือสามเดือนก่อนมั้ง?";
         editor.lettering.as_mut().unwrap().text = original.into();

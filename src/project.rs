@@ -6,9 +6,11 @@ use rusqlite::{
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
+    collections::{HashMap, HashSet},
     fs::{self, File},
-    io::{self, Cursor, Read},
+    io::{self, Cursor, Read, Write},
     path::{Path, PathBuf},
+    sync::Arc,
     time::Duration,
 };
 use tempfile::NamedTempFile;
@@ -20,6 +22,8 @@ const THUMBNAIL_EDGE: u32 = 320;
 const THUMBNAIL_VERSION: u32 = 1;
 const MAX_THUMBNAIL_BYTES: usize = 256 * 1024;
 const MAX_EDITS_BYTES: usize = 64 * 1024;
+const MAX_ORDER_BYTES: usize = 1024 * 1024;
+const MAX_DOCUMENT_TEXT_BYTES: usize = 64 * 1024 * 1024;
 
 const SCHEMA: &str = "
     CREATE TABLE project (
@@ -103,124 +107,300 @@ impl Thumbnail {
     }
 }
 
-pub struct PageSource {
-    original: Vec<u8>,
+#[derive(Clone)]
+pub struct ProjectPage {
+    pub id: Uuid,
+    pub name: String,
+    pub lettering: Option<Lettering>,
+    width: u32,
+    height: u32,
     hash: [u8; 32],
-    codec: &'static str,
-    thumbnail: Thumbnail,
+    codec: String,
+    pending_image: Option<Arc<NamedTempFile>>,
+    pending_thumbnail: Option<Arc<Thumbnail>>,
 }
 
-pub struct PreparedArtwork {
-    pub artwork: Artwork,
-    pub canvas: RgbaImage,
-    pub thumbnail: RgbaImage,
-    pub source: PageSource,
-}
-
-impl PreparedArtwork {
+impl ProjectPage {
     pub fn import(path: &Path) -> Result<Self> {
-        let mut original = Vec::new();
-        File::open(path)?
-            .take(document::MAX_ENCODED + 1)
-            .read_to_end(&mut original)?;
+        let original = read_image_bytes(path)?;
         let name = path
             .file_name()
             .ok_or("ไม่พบชื่อไฟล์ภาพ")?
             .to_string_lossy()
             .into_owned();
-        let (artwork, format) = Artwork::decode(name, &original)?;
-        let hash = Sha256::digest(&original).into();
+        let (artwork, format) = Artwork::decode(name.clone(), &original)?;
+        let (width, height) = artwork.pixels.dimensions();
         let thumbnail = Thumbnail::create(&artwork)?;
-        let pixels = thumbnail.decode()?;
-        Self::new(artwork, original, format, hash, thumbnail, pixels)
+        let codec = codec(format)?.to_owned();
+        let hash = Sha256::digest(&original).into();
+
+        // Keep a stable copy of the imported bytes without retaining every decoded page in RAM.
+        let mut staged = NamedTempFile::new()?;
+        staged.write_all(&original)?;
+        Ok(Self {
+            id: Uuid::new_v4(),
+            name,
+            lettering: None,
+            width,
+            height,
+            hash,
+            codec,
+            pending_image: Some(Arc::new(staged)),
+            pending_thumbnail: Some(Arc::new(thumbnail)),
+        })
     }
 
-    fn new(
-        artwork: Artwork,
-        original: Vec<u8>,
-        format: ImageFormat,
-        hash: [u8; 32],
-        thumbnail: Thumbnail,
-        pixels: RgbaImage,
-    ) -> Result<Self> {
-        let canvas = artwork.preview(2_048);
-        let source = PageSource {
-            original,
-            hash,
-            codec: codec(format)?,
-            thumbnail,
-        };
-        Ok(Self {
-            artwork,
-            canvas,
-            thumbnail: pixels,
-            source,
-        })
+    pub fn mark_saved(&mut self) {
+        self.pending_image = None;
+        self.pending_thumbnail = None;
+    }
+}
+
+pub struct PreparedArtwork {
+    pub artwork: Artwork,
+    pub canvas: RgbaImage,
+    repaired_thumbnail: Option<Arc<Thumbnail>>,
+}
+
+impl PreparedArtwork {
+    pub fn apply_thumbnail_repair(&mut self, page: &mut ProjectPage) -> bool {
+        if let Some(thumbnail) = self.repaired_thumbnail.take() {
+            page.pending_thumbnail = Some(thumbnail);
+            true
+        } else {
+            false
+        }
     }
 }
 
 #[derive(Clone)]
 pub struct SavedProject {
     pub path: PathBuf,
-    pub lettering: Option<Lettering>,
-    pub repair_thumbnail: bool,
     project_id: Uuid,
-    page_id: Uuid,
     revision: i64,
+    order: Arc<Vec<Uuid>>,
+    lettering: Arc<HashMap<Uuid, Option<Lettering>>>,
 }
 
-pub fn open(path: &Path) -> Result<(PreparedArtwork, SavedProject)> {
+impl SavedProject {
+    pub fn matches(
+        &self,
+        pages: &[ProjectPage],
+        current: Option<(Uuid, Option<&Lettering>)>,
+    ) -> bool {
+        self.order
+            .iter()
+            .copied()
+            .eq(pages.iter().map(|page| page.id))
+            && pages.iter().all(|page| {
+                let lettering = current
+                    .filter(|(id, _)| *id == page.id)
+                    .map_or(page.lettering.as_ref(), |(_, lettering)| lettering);
+                self.lettering
+                    .get(&page.id)
+                    .is_some_and(|saved| saved.as_ref() == lettering)
+            })
+    }
+
+    fn update(&mut self, pages: &[ProjectPage]) {
+        self.order = Arc::new(pages.iter().map(|page| page.id).collect());
+        self.lettering = Arc::new(
+            pages
+                .iter()
+                .map(|page| (page.id, page.lettering.clone()))
+                .collect(),
+        );
+    }
+}
+
+pub fn open(path: &Path) -> Result<(Vec<ProjectPage>, SavedProject)> {
     let path = path.canonicalize()?;
-    // Opening read-write lets SQLite recover a hot journal before the first query.
-    let mut db = connection(&path, OpenFlags::SQLITE_OPEN_READ_WRITE)
-        .or_else(|_| connection(&path, OpenFlags::SQLITE_OPEN_READ_ONLY))?;
+    let mut db = open_read(&path)?;
     let tx = db.transaction()?;
     check_format(&tx)?;
     let (project_id, revision, order, plain): (Vec<u8>, i64, String, bool) = tx.query_row(
         "SELECT project_id, revision, page_order, story_json = '{}' AND glossary_json = '[]'
          AND memory_json = '[]' AND workflow_json = '{}'
-         FROM project WHERE id = 1 AND length(page_order) <= 256",
-        [],
+         FROM project WHERE id = 1 AND length(project_id) = 16 AND length(CAST(page_order AS BLOB)) <= ?1",
+        [MAX_ORDER_BYTES as i64],
         |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
     )?;
-    let order: Vec<String> = serde_json::from_str(&order)?;
-    let pages: i64 = tx.query_row("SELECT COUNT(*) FROM pages", [], |row| row.get(0))?;
+    if revision < 1 {
+        return Err("revision ของโปรเจกต์ไม่ถูกต้อง".into());
+    }
     let has_assets: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM page_assets)", [], |row| {
         row.get(0)
     })?;
-    // shortcut: this editor only handles one page and one text frame, extend loading when those editing features land.
-    if order.len() != 1 || pages != 1 || !plain || has_assets {
-        return Err("รุ่นนี้เปิดได้เฉพาะโปรเจกต์หน้าเดียวที่ไม่มีข้อมูลประมวลผลเพิ่มเติม".into());
+    if !plain || has_assets {
+        return Err("รุ่นนี้ยังเปิดโปรเจกต์ที่มีข้อมูลประมวลผลเพิ่มเติมไม่ได้".into());
     }
-    let page_id = Uuid::parse_str(&order[0])?;
-    let (name, width, height, edits): (String, u32, u32, String) = tx.query_row(
-        "SELECT name, width, height, edits_json FROM pages
-         WHERE page_id = ?1 AND length(CAST(name AS BLOB)) BETWEEN 1 AND 4096
-         AND length(CAST(edits_json AS BLOB)) <= ?2",
-        params![page_id.as_bytes(), MAX_EDITS_BYTES as i64],
-        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
-    )?;
-    let edits: PageEdits = serde_json::from_str(&edits)?;
-    if edits.lettering.len() > 1 {
-        return Err("รุ่นนี้รองรับกล่องข้อความหนึ่งกล่องต่อโปรเจกต์".into());
+    let order: Vec<String> = serde_json::from_str(&order)?;
+    let count: i64 = tx.query_row("SELECT COUNT(*) FROM pages", [], |row| row.get(0))?;
+    if count != order.len() as i64 {
+        return Err("จำนวนหน้าในโปรเจกต์ไม่ตรงกับลำดับหน้า".into());
     }
-    let lettering = edits.lettering.into_iter().next();
-    validate_lettering(lettering.as_ref(), width, height)?;
 
-    let (declared_codec, declared_hash, original): (String, Vec<u8>, Vec<u8>) = tx.query_row(
-        "SELECT codec, sha256, original FROM artwork WHERE page_id = ?1
-         AND length(codec) <= 4 AND length(sha256) = 32 AND length(original) BETWEEN 1 AND ?2",
-        params![page_id.as_bytes(), document::MAX_ENCODED as i64],
-        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-    )?;
-    let stored_thumbnail = tx
+    let mut seen = HashSet::new();
+    let mut pages = Vec::with_capacity(order.len());
+    let mut text_bytes = 0;
+    {
+        let mut statement = tx.prepare(
+            "SELECT p.name, p.width, p.height, p.edits_json, a.codec, a.sha256
+             FROM pages p JOIN artwork a USING (page_id)
+             WHERE p.page_id = ?1 AND length(CAST(p.name AS BLOB)) BETWEEN 1 AND 4096
+             AND length(CAST(p.edits_json AS BLOB)) <= ?2 AND length(a.codec) <= 4
+             AND length(a.sha256) = 32 AND length(a.original) BETWEEN 1 AND ?3",
+        )?;
+        for key in order {
+            let id = Uuid::parse_str(&key)?;
+            if !seen.insert(id) {
+                return Err("ลำดับในโปรเจกต์มีหน้าเดียวกันซ้ำ".into());
+            }
+            let (name, width, height, edits, codec, hash) = statement.query_row(
+                params![
+                    id.as_bytes(),
+                    MAX_EDITS_BYTES as i64,
+                    document::MAX_ENCODED as i64
+                ],
+                |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get::<_, String>(3)?,
+                        row.get::<_, String>(4)?,
+                        row.get(5)?,
+                    ))
+                },
+            )?;
+            let edits: PageEdits = serde_json::from_str(&edits)?;
+            if edits.lettering.len() > 1 {
+                return Err("รุ่นนี้รองรับกล่องข้อความหนึ่งกล่องต่อหน้า".into());
+            }
+            let lettering = edits.lettering.into_iter().next();
+            document::validate_dimensions(width, height)?;
+            validate_lettering(lettering.as_ref(), width, height)?;
+            text_bytes += lettering.as_ref().map_or(0, |frame| frame.text.len());
+            check_text_budget(text_bytes)?;
+            if !matches!(codec.as_str(), "png" | "jpeg" | "webp") {
+                return Err("ชนิดภาพในโปรเจกต์ไม่รองรับ".into());
+            }
+            pages.push(ProjectPage {
+                id,
+                name,
+                width,
+                height,
+                codec,
+                hash,
+                lettering,
+                pending_image: None,
+                pending_thumbnail: None,
+            });
+        }
+    }
+    tx.commit()?;
+
+    let mut saved = SavedProject {
+        path,
+        project_id: Uuid::from_slice(&project_id)?,
+        revision,
+        order: Arc::default(),
+        lettering: Arc::default(),
+    };
+    saved.update(&pages);
+    Ok((pages, saved))
+}
+
+pub fn load_page(page: &ProjectPage, saved: Option<&SavedProject>) -> Result<PreparedArtwork> {
+    let db = if page.pending_image.is_none() {
+        Some(open_saved(saved)?)
+    } else {
+        None
+    };
+    let original = read_original(page, db.as_ref())?;
+    let (artwork, format) = Artwork::decode(page.name.clone(), &original)?;
+    if artwork.pixels.dimensions() != (page.width, page.height) || codec(format)? != page.codec {
+        return Err("ชนิดหรือขนาดภาพต้นฉบับไม่ตรงกับข้อมูลหน้า".into());
+    }
+    let valid_thumbnail =
+        read_thumbnail(page, db.as_ref())?.is_some_and(|thumbnail| thumbnail.decode().is_ok());
+    let repaired_thumbnail = if valid_thumbnail {
+        None
+    } else {
+        Some(Arc::new(Thumbnail::create(&artwork)?))
+    };
+    let canvas = artwork.preview(2_048);
+    Ok(PreparedArtwork {
+        artwork,
+        canvas,
+        repaired_thumbnail,
+    })
+}
+
+pub fn load_thumbnails(
+    pages: &[ProjectPage],
+    saved: Option<&SavedProject>,
+) -> Vec<(Uuid, Option<RgbaImage>)> {
+    let db = saved.and_then(|saved| open_saved(Some(saved)).ok());
+    pages
+        .iter()
+        .map(|page| {
+            let thumbnail = read_thumbnail(page, db.as_ref())
+                .ok()
+                .flatten()
+                .and_then(|thumbnail| thumbnail.decode().ok());
+            (page.id, thumbnail)
+        })
+        .collect()
+}
+
+fn read_image_bytes(path: &Path) -> Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    File::open(path)?
+        .take(document::MAX_ENCODED + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > document::MAX_ENCODED {
+        return Err("ไฟล์ภาพเกิน 64 MiB".into());
+    }
+    Ok(bytes)
+}
+
+fn read_original(page: &ProjectPage, db: Option<&Connection>) -> Result<Vec<u8>> {
+    let original: Vec<u8> = if let Some(staged) = &page.pending_image {
+        read_image_bytes(staged.path())?
+    } else {
+        db.ok_or("ไม่พบแหล่งภาพต้นฉบับ")?.query_row(
+            "SELECT original FROM artwork WHERE page_id = ?1 AND sha256 = ?2 AND codec = ?3
+             AND length(original) BETWEEN 1 AND ?4",
+            params![
+                page.id.as_bytes(),
+                page.hash,
+                page.codec,
+                document::MAX_ENCODED as i64
+            ],
+            |row| row.get(0),
+        )?
+    };
+    let hash: [u8; 32] = Sha256::digest(&original).into();
+    if page.hash != hash {
+        return Err("ข้อมูลภาพต้นฉบับในโปรเจกต์ไม่ตรงกับ SHA-256".into());
+    }
+    Ok(original)
+}
+
+fn read_thumbnail(page: &ProjectPage, db: Option<&Connection>) -> Result<Option<Arc<Thumbnail>>> {
+    if let Some(thumbnail) = &page.pending_thumbnail {
+        return Ok(Some(Arc::clone(thumbnail)));
+    }
+    let Some(db) = db else { return Ok(None) };
+    let thumbnail = db
         .query_row(
             "SELECT width, height, jpeg FROM thumbnails WHERE page_id = ?1 AND source_sha256 = ?2
          AND version = ?3 AND width BETWEEN 1 AND ?4 AND height BETWEEN 1 AND ?4
          AND length(jpeg) BETWEEN 1 AND ?5",
             params![
-                page_id.as_bytes(),
-                declared_hash,
+                page.id.as_bytes(),
+                page.hash,
                 THUMBNAIL_VERSION,
                 THUMBNAIL_EDGE,
                 MAX_THUMBNAIL_BYTES as i64
@@ -234,48 +414,12 @@ pub fn open(path: &Path) -> Result<(PreparedArtwork, SavedProject)> {
             },
         )
         .optional()?;
-    tx.commit()?;
-    let hash: [u8; 32] = Sha256::digest(&original).into();
-    if declared_hash != hash {
-        return Err("ข้อมูลภาพต้นฉบับในโปรเจกต์ไม่ตรงกับ SHA-256".into());
-    }
-
-    let (artwork, format) = Artwork::decode(name, &original)?;
-    if artwork.pixels.dimensions() != (width, height) || codec(format)? != declared_codec {
-        return Err("ชนิดหรือขนาดภาพต้นฉบับไม่ตรงกับข้อมูลหน้า".into());
-    }
-    let (thumbnail, pixels, repair_thumbnail) = match stored_thumbnail
-        .and_then(|thumb| thumb.decode().ok().map(|pixels| (thumb, pixels)))
-    {
-        Some((thumbnail, pixels)) => (thumbnail, pixels, false),
-        None => {
-            let thumbnail = Thumbnail::create(&artwork)?;
-            let pixels = thumbnail.decode()?;
-            (thumbnail, pixels, true)
-        }
-    };
-    let saved = SavedProject {
-        path,
-        lettering,
-        repair_thumbnail,
-        project_id: Uuid::from_slice(&project_id)?,
-        page_id,
-        revision,
-    };
-    if revision < 1 {
-        return Err("revision ของโปรเจกต์ไม่ถูกต้อง".into());
-    }
-    Ok((
-        PreparedArtwork::new(artwork, original, format, hash, thumbnail, pixels)?,
-        saved,
-    ))
+    Ok(thumbnail.map(Arc::new))
 }
 
 pub fn save_new(
     path: &Path,
-    page: &Artwork,
-    source: &PageSource,
-    lettering: Option<Lettering>,
+    pages: &[ProjectPage],
     previous: Option<&SavedProject>,
 ) -> Result<SavedProject> {
     let parent = path
@@ -289,40 +433,32 @@ pub fn save_new(
             .canonicalize()
             .is_ok_and(|absolute| absolute == saved.path)
     {
-        return save(saved.clone(), source, lettering);
+        return save(saved.clone(), pages);
     }
-    let (width, height) = page.pixels.dimensions();
-    validate_lettering(lettering.as_ref(), width, height)?;
-    let edits = encode_edits(lettering.as_ref())?;
+    check_text_budget(total_text_bytes(pages))?;
     check_destination(&path)?;
+    let mut source = if pages.iter().any(|page| page.pending_image.is_none()) {
+        Some(open_saved(previous)?)
+    } else {
+        None
+    };
+    let source = source.as_mut().map(Connection::transaction).transpose()?;
+
     let temp = NamedTempFile::new_in(&parent)?;
     let mut db = connection(temp.path(), OpenFlags::SQLITE_OPEN_READ_WRITE)?;
     configure_writes(&db)?;
-    let page_id = previous.map_or_else(Uuid::new_v4, |saved| saved.page_id);
     let project_id = Uuid::new_v4();
-    let order = serde_json::to_string(&[page_id.to_string()])?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     tx.pragma_update(None, "application_id", APPLICATION_ID)?;
     tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     tx.execute_batch(SCHEMA)?;
     tx.execute(
         "INSERT INTO project (id, project_id, revision, page_order) VALUES (1, ?1, 1, ?2)",
-        params![project_id.as_bytes(), order],
+        params![project_id.as_bytes(), encode_order(pages)?],
     )?;
-    tx.execute(
-        "INSERT INTO pages (page_id, name, width, height, edits_json) VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![page_id.as_bytes(), page.name, width, height, edits],
-    )?;
-    tx.execute(
-        "INSERT INTO artwork (page_id, codec, sha256, original) VALUES (?1, ?2, ?3, ?4)",
-        params![
-            page_id.as_bytes(),
-            source.codec,
-            source.hash,
-            source.original
-        ],
-    )?;
-    write_thumbnail(&tx, page_id, source)?;
+    for page in pages {
+        insert_page(&tx, page, source.as_deref())?;
+    }
     tx.commit()?;
     db.close().map_err(|(_, error)| error)?;
     {
@@ -337,25 +473,27 @@ pub fn save_new(
     check_destination(&path)?;
     temp.persist_noclobber(&path)
         .map_err(|error| publish_error(error.error))?;
-    Ok(SavedProject {
+    let mut saved = SavedProject {
         path,
-        lettering,
-        repair_thumbnail: false,
         project_id,
-        page_id,
         revision: 1,
-    })
+        order: Arc::default(),
+        lettering: Arc::default(),
+    };
+    saved.update(pages);
+    Ok(saved)
 }
 
-pub fn save(
-    mut saved: SavedProject,
-    source: &PageSource,
-    lettering: Option<Lettering>,
-) -> Result<SavedProject> {
-    let changed = saved.lettering != lettering;
-    if !changed && !saved.repair_thumbnail {
+pub fn save(mut saved: SavedProject, pages: &[ProjectPage]) -> Result<SavedProject> {
+    let structure_changed = !saved
+        .order
+        .iter()
+        .copied()
+        .eq(pages.iter().map(|page| page.id));
+    if saved.matches(pages, None) && pages.iter().all(|page| page.pending_thumbnail.is_none()) {
         return Ok(saved);
     }
+    check_text_budget(total_text_bytes(pages))?;
     let mut db = connection(&saved.path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
     check_format(&db)?;
     configure_writes(&db)?;
@@ -365,33 +503,125 @@ pub fn save(
         .revision
         .checked_add(1)
         .ok_or("revision ของโปรเจกต์เกินขอบเขต")?;
-    let written = tx.execute(
-        "UPDATE project SET revision = ?1 WHERE id = 1 AND project_id = ?2 AND revision = ?3",
-        params![revision, saved.project_id.as_bytes(), saved.revision],
-    )?;
+    let written = if structure_changed {
+        tx.execute(
+            "UPDATE project SET revision = ?1, page_order = ?4 WHERE id = 1 AND project_id = ?2 AND revision = ?3",
+            params![revision, saved.project_id.as_bytes(), saved.revision, encode_order(pages)?],
+        )?
+    } else {
+        tx.execute(
+            "UPDATE project SET revision = ?1 WHERE id = 1 AND project_id = ?2 AND revision = ?3",
+            params![revision, saved.project_id.as_bytes(), saved.revision],
+        )?
+    };
     if written != 1 {
         return Err("ไฟล์ถูกบันทึกจากอีกหน้าต่างแล้ว · ใช้บันทึกเป็นเพื่อเก็บงานของหน้าต่างนี้".into());
     }
-    if changed {
-        let (width, height) = tx.query_row(
-            "SELECT width, height FROM pages WHERE page_id = ?1",
-            [saved.page_id.as_bytes()],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )?;
-        validate_lettering(lettering.as_ref(), width, height)?;
-        tx.execute(
-            "UPDATE pages SET edits_json = ?1 WHERE page_id = ?2",
-            params![encode_edits(lettering.as_ref())?, saved.page_id.as_bytes()],
-        )?;
+    if structure_changed {
+        let retained: HashSet<_> = pages.iter().map(|page| page.id).collect();
+        for removed in saved.order.iter().filter(|id| !retained.contains(id)) {
+            tx.execute("DELETE FROM pages WHERE page_id = ?1", [removed.as_bytes()])?;
+        }
     }
-    if saved.repair_thumbnail {
-        write_thumbnail(&tx, saved.page_id, source)?;
+    for page in pages {
+        if let Some(before) = saved.lettering.get(&page.id) {
+            if before != &page.lettering {
+                validate_lettering(page.lettering.as_ref(), page.width, page.height)?;
+                let changed = tx.execute(
+                    "UPDATE pages SET edits_json = ?1 WHERE page_id = ?2",
+                    params![encode_edits(page.lettering.as_ref())?, page.id.as_bytes()],
+                )?;
+                if changed != 1 {
+                    return Err("ไม่พบหน้าที่ต้องบันทึก".into());
+                }
+            }
+            if let Some(thumbnail) = &page.pending_thumbnail {
+                write_thumbnail(&tx, page, thumbnail)?;
+            }
+        } else {
+            insert_page(&tx, page, None)?;
+        }
     }
     tx.commit()?;
     saved.revision = revision;
-    saved.lettering = lettering;
-    saved.repair_thumbnail = false;
+    saved.update(pages);
     Ok(saved)
+}
+
+fn total_text_bytes(pages: &[ProjectPage]) -> usize {
+    pages
+        .iter()
+        .filter_map(|page| page.lettering.as_ref())
+        .map(|frame| frame.text.len())
+        .sum()
+}
+
+fn check_text_budget(bytes: usize) -> Result<()> {
+    if bytes > MAX_DOCUMENT_TEXT_BYTES {
+        return Err("ข้อความรวมในโปรเจกต์เกิน 64 MiB".into());
+    }
+    Ok(())
+}
+
+fn encode_order(pages: &[ProjectPage]) -> Result<String> {
+    let order: Vec<_> = pages.iter().map(|page| page.id.to_string()).collect();
+    let order = serde_json::to_string(&order)?;
+    if order.len() > MAX_ORDER_BYTES {
+        return Err("ข้อมูลลำดับหน้าในโปรเจกต์เกินขอบเขตของรุ่นนี้".into());
+    }
+    Ok(order)
+}
+
+fn insert_page(db: &Connection, page: &ProjectPage, source: Option<&Connection>) -> Result<()> {
+    validate_lettering(page.lettering.as_ref(), page.width, page.height)?;
+    let original = read_original(page, source)?;
+    let thumbnail = if let Some(thumbnail) =
+        read_thumbnail(page, source)?.filter(|value| value.decode().is_ok())
+    {
+        thumbnail
+    } else {
+        let (artwork, format) = Artwork::decode(page.name.clone(), &original)?;
+        if artwork.pixels.dimensions() != (page.width, page.height) || codec(format)? != page.codec
+        {
+            return Err("ชนิดหรือขนาดภาพต้นฉบับไม่ตรงกับข้อมูลหน้า".into());
+        }
+        Arc::new(Thumbnail::create(&artwork)?)
+    };
+    db.execute(
+        "INSERT INTO pages (page_id, name, width, height, edits_json) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![
+            page.id.as_bytes(),
+            page.name,
+            page.width,
+            page.height,
+            encode_edits(page.lettering.as_ref())?
+        ],
+    )?;
+    db.execute(
+        "INSERT INTO artwork (page_id, codec, sha256, original) VALUES (?1, ?2, ?3, ?4)",
+        params![page.id.as_bytes(), page.codec, page.hash, original],
+    )?;
+    write_thumbnail(db, page, &thumbnail)?;
+    Ok(())
+}
+
+fn open_read(path: &Path) -> Result<Connection> {
+    // Opening read-write lets SQLite recover a hot journal before the first query.
+    connection(path, OpenFlags::SQLITE_OPEN_READ_WRITE)
+        .or_else(|_| connection(path, OpenFlags::SQLITE_OPEN_READ_ONLY))
+}
+
+fn open_saved(saved: Option<&SavedProject>) -> Result<Connection> {
+    let saved = saved.ok_or("ไม่พบไฟล์โปรเจกต์ต้นทาง")?;
+    let db = open_read(&saved.path)?;
+    check_format(&db)?;
+    let id: Vec<u8> = db.query_row("SELECT project_id FROM project WHERE id = 1", [], |row| {
+        row.get(0)
+    })?;
+    if id != saved.project_id.as_bytes() {
+        return Err("ไฟล์ต้นทางถูกแทนที่ด้วยโปรเจกต์อื่น".into());
+    }
+    Ok(db)
 }
 
 fn connection(path: &Path, flags: OpenFlags) -> Result<Connection> {
@@ -447,14 +677,13 @@ fn codec(format: ImageFormat) -> Result<&'static str> {
     }
 }
 
-fn write_thumbnail(db: &Connection, page_id: Uuid, source: &PageSource) -> Result<()> {
-    let thumb = &source.thumbnail;
+fn write_thumbnail(db: &Connection, page: &ProjectPage, thumb: &Thumbnail) -> Result<()> {
     db.execute(
         "INSERT INTO thumbnails (page_id, source_sha256, version, width, height, jpeg)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6)
          ON CONFLICT(page_id) DO UPDATE SET source_sha256 = excluded.source_sha256,
          version = excluded.version, width = excluded.width, height = excluded.height, jpeg = excluded.jpeg",
-        params![page_id.as_bytes(), source.hash, THUMBNAIL_VERSION, thumb.width, thumb.height, thumb.jpeg],
+        params![page.id.as_bytes(), page.hash, THUMBNAIL_VERSION, thumb.width, thumb.height, thumb.jpeg],
     )?;
     Ok(())
 }
@@ -516,123 +745,168 @@ fn publish_error(error: io::Error) -> Box<dyn std::error::Error> {
 mod tests {
     use super::*;
 
-    fn import_fixture(directory: &Path) -> Result<PreparedArtwork> {
-        let path = directory.join("ต้นฉบับ.png");
+    fn import_fixture(directory: &Path, name: &str, tint: u8) -> Result<ProjectPage> {
+        let path = directory.join(name);
         let mut pixels = RgbaImage::from_pixel(640, 480, image::Rgba([0, 0, 0, 0]));
-        pixels.put_pixel(630, 470, image::Rgba([180, 110, 90, 255]));
+        pixels.put_pixel(630, 470, image::Rgba([tint, 110, 90, 255]));
         pixels.save(&path)?;
-        PreparedArtwork::import(&path)
+        ProjectPage::import(&path)
     }
 
     #[test]
-    fn thai_project_round_trips_and_text_save_keeps_artwork_and_thumbnail() -> Result<()> {
+    fn multipage_save_keeps_order_originals_and_other_pages_edits() -> Result<()> {
         let directory = tempfile::tempdir()?;
-        let fixture = import_fixture(directory.path())?;
+        let mut first = import_fixture(directory.path(), "ต้นฉบับ 1.png", 180)?;
+        let mut second = import_fixture(directory.path(), "ต้นฉบับ 2.png", 70)?;
+        let third = import_fixture(directory.path(), "ต้นฉบับ 3.png", 34)?;
         let path = directory.path().join("โครงการ.mzk");
         let mut frame = Lettering::at(640, 480, 80, 50);
         frame.text = "สักสองหรือสามเดือนก่อนมั้ง?\nน้ำ เก้าอี้ 123".into();
         frame.outline_color = [244, 199, 29, 200];
         frame.underline = true;
-        let first = save_new(
-            &path,
-            &fixture.artwork,
-            &fixture.source,
-            Some(frame.clone()),
-            None,
-        )?;
-        let (opened, read) = open(&path)?;
-        assert_eq!(read.revision, 1);
-        assert_eq!(first.project_id, read.project_id);
-        assert_eq!(first.page_id, read.page_id);
-        assert_eq!(read.lettering.as_ref(), Some(&frame));
-        assert_eq!(opened.artwork.name, "ต้นฉบับ.png");
-        assert_eq!(opened.artwork.pixels, fixture.artwork.pixels);
-        assert_eq!(opened.thumbnail.dimensions(), (320, 240));
-        assert_eq!(opened.thumbnail.get_pixel(0, 0).0, [255; 4]);
-        assert_eq!(opened.source.original, fixture.source.original);
-        assert_eq!(opened.source.thumbnail.jpeg, fixture.source.thumbnail.jpeg);
-
-        frame.text = "แก้ใหม่แล้วบันทึก".into();
-        let second = save(read, &opened.source, Some(frame.clone()))?;
-        assert_eq!(second.revision, 2);
-        let (again, current) = open(&path)?;
-        assert_eq!(current.lettering.as_ref(), Some(&frame));
-        assert_eq!(again.source.original, fixture.source.original);
-        assert_eq!(again.source.thumbnail.jpeg, fixture.source.thumbnail.jpeg);
+        first.lettering = Some(frame.clone());
+        let mut other = frame.clone();
+        other.text = "หน้าที่สอง".into();
+        second.lettering = Some(other.clone());
+        let ids = [first.id, second.id, third.id];
+        let saved = save_new(&path, &[first, second, third], None)?;
+        let (mut opened, read) = open(&path)?;
+        assert_eq!(opened.iter().map(|page| page.id).collect::<Vec<_>>(), ids);
+        assert_eq!(saved.project_id, read.project_id);
+        assert_eq!(opened[0].lettering.as_ref(), Some(&frame));
+        assert_eq!(opened[1].lettering.as_ref(), Some(&other));
+        assert!(
+            opened
+                .iter()
+                .all(|page| page.pending_image.is_none() && page.pending_thumbnail.is_none())
+        );
+        let thumbnail = load_thumbnails(&opened[..1], Some(&read))
+            .remove(0)
+            .1
+            .unwrap();
+        assert_eq!(thumbnail.dimensions(), (320, 240));
+        assert_eq!(thumbnail.get_pixel(0, 0).0, [255; 4]);
+        let db = open_saved(Some(&read))?;
+        let before_original = read_original(&opened[1], Some(&db))?;
+        let before_thumbnail = read_thumbnail(&opened[1], Some(&db))?.unwrap();
         assert_eq!(
-            save(current.clone(), &again.source, Some(frame.clone()))?.revision,
-            2
+            before_original,
+            fs::read(directory.path().join(&opened[1].name))?
         );
 
+        opened[0].lettering.as_mut().unwrap().text = "แก้ใหม่แล้วบันทึก".into();
+        let second_revision = save(read, &opened)?;
+        assert_eq!(second_revision.revision, 2);
+        let (mut opened, current) = open(&path)?;
+        assert_eq!(opened[0].lettering.as_ref().unwrap().text, "แก้ใหม่แล้วบันทึก");
+        assert_eq!(opened[1].lettering.as_ref(), Some(&other));
+        assert_eq!(read_original(&opened[1], Some(&db))?, before_original);
+        assert_eq!(
+            read_thumbnail(&opened[1], Some(&db))?.unwrap().jpeg,
+            before_thumbnail.jpeg
+        );
+        assert_eq!(save(current.clone(), &opened)?.revision, 2);
+
+        opened.swap(0, 1);
+        let removed = opened.remove(2).id;
+        let fourth = import_fixture(directory.path(), "ต้นฉบับ 4.png", 9)?;
+        let added = fourth.id;
+        opened.insert(1, fourth);
+        let committed = save(current, &opened)?;
+        assert_eq!(committed.revision, 3);
+        let (opened, revised) = open(&path)?;
+        assert_eq!(
+            opened.iter().map(|page| page.id).collect::<Vec<_>>(),
+            [ids[1], added, ids[0]]
+        );
+        assert_eq!(opened[0].lettering.as_ref(), Some(&other));
+        for table in ["pages", "artwork", "thumbnails"] {
+            let count: u32 = db.query_row(
+                &format!("SELECT COUNT(*) FROM {table} WHERE page_id=?1"),
+                [removed.as_bytes()],
+                |row| row.get(0),
+            )?;
+            assert_eq!(count, 0);
+        }
         let copy = directory.path().join("สำเนา.mzk");
-        let copied = save_new(
-            &copy,
-            &again.artwork,
-            &again.source,
-            Some(frame),
-            Some(&current),
-        )?;
-        assert_eq!(copied.page_id, current.page_id);
-        assert_ne!(copied.project_id, current.project_id);
-        assert_eq!(open(&copy)?.1.lettering, current.lettering);
-        assert_eq!(open(&path)?.1.revision, 2);
-        assert!(save_new(&copy, &again.artwork, &again.source, None, None).is_err());
-        assert_eq!(open(&copy)?.1.lettering, current.lettering);
+        let copied = save_new(&copy, &opened, Some(&revised))?;
+        assert_ne!(copied.project_id, revised.project_id);
+        assert_eq!(copied.order, revised.order);
+        assert_eq!(open(&copy)?.1.lettering, revised.lettering);
+        assert!(save_new(&copy, &opened, Some(&revised)).is_err());
+        assert_eq!(open(&copy)?.1.lettering, revised.lettering);
+        assert_eq!(save(revised, &[])?.revision, 4);
+        assert!(open(&path)?.0.is_empty());
         Ok(())
     }
 
     #[test]
     fn stale_and_locked_writes_preserve_the_committed_revision() -> Result<()> {
         let directory = tempfile::tempdir()?;
-        let fixture = import_fixture(directory.path())?;
         let path = directory.path().join("test.mzk");
-        let mut frame = Lettering::at(640, 480, 80, 50);
-        let initial = save_new(&path, &fixture.artwork, &fixture.source, None, None)?;
+        let mut fixture = vec![import_fixture(directory.path(), "source.png", 1)?];
+        let initial = save_new(&path, &fixture, None)?;
+        fixture[0].mark_saved();
         let (_, stale) = open(&path)?;
         let mut locker = connection(&path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
         let lock = locker.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let mut frame = Lettering::at(640, 480, 80, 50);
         frame.text = "ฉบับใหม่".into();
-        assert!(save(initial.clone(), &fixture.source, Some(frame.clone())).is_err());
+        fixture[0].lettering = Some(frame.clone());
+        assert!(save(initial.clone(), &fixture).is_err());
         lock.rollback()?;
         assert_eq!(open(&path)?.1.revision, 1);
 
-        let committed = save(initial, &fixture.source, Some(frame.clone()))?;
-        let mut losing_edit = frame.clone();
-        losing_edit.text = "อีกหน้าต่าง".into();
-        let conflict = save(stale, &fixture.source, Some(losing_edit))
-            .err()
-            .unwrap();
+        let committed = save(initial, &fixture)?;
+        fixture[0].lettering.as_mut().unwrap().text = "อีกหน้าต่าง".into();
+        let conflict = save(stale, &fixture).err().unwrap();
         assert!(conflict.to_string().contains("อีกหน้าต่าง"));
-        let mut invalid = frame.clone();
-        invalid.width = u32::MAX;
-        assert!(save(committed, &fixture.source, Some(invalid)).is_err());
-        let (_, current) = open(&path)?;
+        fixture[0].lettering.as_mut().unwrap().width = u32::MAX;
+        assert!(save(committed, &fixture).is_err());
+        let (pages, current) = open(&path)?;
         assert_eq!(current.revision, 2);
-        assert_eq!(current.lettering, Some(frame));
+        assert_eq!(pages[0].lettering, Some(frame));
         Ok(())
     }
 
     #[test]
-    fn repairs_thumbnail_but_rejects_invalid_project_or_original() -> Result<()> {
+    fn lazy_loading_repairs_thumbnails_and_rejects_damaged_page_data() -> Result<()> {
         let directory = tempfile::tempdir()?;
-        let fixture = import_fixture(directory.path())?;
         let path = directory.path().join("test.mzk");
-        save_new(&path, &fixture.artwork, &fixture.source, None, None)?;
+        let first = import_fixture(directory.path(), "source.png", 2)?;
+        let second = import_fixture(directory.path(), "source2.png", 3)?;
+        let first_id = first.id;
+        let second_id = second.id;
+        save_new(&path, &[first, second], None)?;
         let db = connection(&path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
-        db.execute("UPDATE thumbnails SET jpeg = X'FFD80000'", [])?;
-        let (opened, damaged) = open(&path)?;
-        assert!(damaged.repair_thumbnail);
-        assert_eq!(opened.thumbnail, fixture.thumbnail);
-        save(damaged, &opened.source, None)?;
-        assert!(!open(&path)?.1.repair_thumbnail);
-        db.execute("DELETE FROM thumbnails", [])?;
-        assert!(open(&path)?.1.repair_thumbnail);
+        db.execute(
+            "UPDATE thumbnails SET jpeg = X'FFD80000' WHERE page_id=?1",
+            [first_id.as_bytes()],
+        )?;
+        db.execute(
+            "UPDATE artwork SET original = X'0001' WHERE page_id=?1",
+            [second_id.as_bytes()],
+        )?;
+        let (mut pages, damaged) = open(&path)?;
+        let mut artwork = load_page(&pages[0], Some(&damaged))?;
+        assert!(artwork.apply_thumbnail_repair(&mut pages[0]));
+        assert!(
+            load_page(&pages[1], Some(&damaged))
+                .err()
+                .unwrap()
+                .to_string()
+                .contains("SHA-256")
+        );
+        save(damaged, &pages)?;
+        let (mut pages, restored) = open(&path)?;
+        let mut artwork = load_page(&pages[0], Some(&restored))?;
+        assert!(!artwork.apply_thumbnail_repair(&mut pages[0]));
 
+        let repeated = serde_json::to_string(&[first_id.to_string(), first_id.to_string()])?;
+        db.execute("UPDATE project SET page_order=?1", [&repeated])?;
+        assert!(open(&path).err().unwrap().to_string().contains("ซ้ำ"));
         db.pragma_update(None, "user_version", 2)?;
         assert!(open(&path).err().unwrap().to_string().contains("schema 2"));
-        db.pragma_update(None, "user_version", SCHEMA_VERSION)?;
-        db.execute("UPDATE artwork SET original = X'0001'", [])?;
-        assert!(open(&path).err().unwrap().to_string().contains("SHA-256"));
         db.pragma_update(None, "application_id", 0)?;
         assert!(
             open(&path)

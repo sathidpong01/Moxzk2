@@ -31,9 +31,7 @@ impl Artwork {
         let reader = || ImageReader::new(Cursor::new(bytes)).with_guessed_format();
         let format = reader()?.format().ok_or("ไม่รู้จักชนิดไฟล์ภาพ")?;
         let (width, height) = reader()?.into_dimensions()?;
-        if u64::from(width) * u64::from(height) > MAX_PIXELS || width == 0 || height == 0 {
-            return Err("ขนาดภาพเกิน 32 ล้านพิกเซลหรือไม่ถูกต้อง".into());
-        }
+        validate_dimensions(width, height)?;
         let pixels = reader()?.decode()?.to_rgba8();
         Ok((Self { name, pixels }, format))
     }
@@ -45,6 +43,13 @@ impl Artwork {
         let height = (f64::from(self.pixels.height()) * scale).round().max(1.0) as u32;
         imageops::resize(&self.pixels, width, height, imageops::FilterType::Triangle)
     }
+}
+
+pub fn validate_dimensions(width: u32, height: u32) -> Result<()> {
+    if u64::from(width) * u64::from(height) > MAX_PIXELS || width == 0 || height == 0 {
+        return Err("ขนาดภาพเกิน 32 ล้านพิกเซลหรือไม่ถูกต้อง".into());
+    }
+    Ok(())
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
