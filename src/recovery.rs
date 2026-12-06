@@ -238,7 +238,7 @@ fn read_title(directory: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::document::Lettering;
+    use crate::document::{Lettering, SourceRegion};
     use image::RgbaImage;
 
     fn import(root: &Path, name: &str) -> Result<ProjectPage> {
@@ -309,6 +309,17 @@ mod tests {
         let mut lettering = Lettering::at(300, 240, 20, 20);
         lettering.text = "การแก้ไขหลัง Save".into();
         pages[0].lettering.push(lettering.clone());
+        let checkpoint = slot.checkpoint(&pages, Some(&saved_owner), Some(checkpoint))?;
+        let region = SourceRegion {
+            id: Uuid::new_v4(),
+            x: 10,
+            y: 30,
+            width: 50,
+            height: 70,
+            source: "ข้อความต้นฉบับหลังรอบแรก".into(),
+            lettering_id: Some(lettering.id),
+        };
+        pages[0].regions.push(region.clone());
         slot.checkpoint(&pages, Some(&saved_owner), Some(checkpoint))?;
 
         assert_eq!(fs::read(&original)?, manual_bytes);
@@ -318,6 +329,7 @@ mod tests {
             [second_id, id]
         );
         assert_eq!(restored[0].lettering, [lettering]);
+        assert_eq!(restored[0].regions, [region]);
         assert_eq!(
             project::load_artwork(&restored[0], Some(&backing))?
                 .pixels

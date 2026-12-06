@@ -12,6 +12,7 @@ use uuid::Uuid;
 pub type Result<T> = std::result::Result<T, Box<dyn Error>>;
 pub const MAX_TEXT: usize = 4_000;
 pub const MAX_LETTERING_PER_PAGE: usize = 512;
+pub const MAX_SOURCE_REGIONS_PER_PAGE: usize = 512;
 pub const MAX_ENCODED: u64 = 64 * 1024 * 1024;
 const MAX_PIXELS: u64 = 32_000_000;
 pub const MIN_FONT: u32 = 1;
@@ -59,6 +60,8 @@ pub struct Lettering {
     #[serde(default)]
     pub id: Uuid,
     pub text: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub source: String,
     pub x: u32,
     pub y: u32,
     pub width: u32,
@@ -70,6 +73,20 @@ pub struct Lettering {
     pub underline: bool,
 }
 
+#[derive(Clone, Debug, serde::Deserialize, serde::Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct SourceRegion {
+    pub id: Uuid,
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub source: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lettering_id: Option<Uuid>,
+}
+
 impl Lettering {
     pub fn at(width: u32, height: u32, x: u32, y: u32) -> Self {
         let x = x.min(width - 1);
@@ -77,6 +94,7 @@ impl Lettering {
         Self {
             id: Uuid::new_v4(),
             text: String::new(),
+            source: String::new(),
             x,
             y,
             width: (width / 4).clamp(1, width - x),

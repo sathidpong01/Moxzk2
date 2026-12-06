@@ -8,7 +8,7 @@ mod export;
 mod project;
 mod recovery;
 
-use document::{Artwork, Lettering, TextRenderer};
+use document::{Artwork, Lettering, SourceRegion, TextRenderer};
 use eframe::egui::{
     self, Color32, Key, Modifiers, Pos2, Rect, TextureHandle, Vec2, ViewportCommand,
 };
@@ -31,6 +31,7 @@ const INSPECTOR: Color32 = Color32::from_rgb(50, 51, 57);
 const RECOVERY_INTERVAL: Duration = Duration::from_secs(30);
 const CANVAS: Color32 = Color32::from_rgb(23, 24, 29);
 const BLUE: Color32 = Color32::from_rgb(107, 159, 255);
+const SOURCE_COLOR: Color32 = Color32::from_rgb(232, 183, 93);
 const ORANGE: Color32 = Color32::from_rgb(255, 154, 86);
 const UV: Rect = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
 
@@ -38,6 +39,7 @@ enum ViewTool {
     Select,
     Pan,
     Text,
+    Region,
 }
 
 struct CanvasPage {
@@ -60,21 +62,109 @@ enum Opened {
     },
 }
 
-#[derive(Default)]
-struct History {
-    selected: HashSet<Uuid>,
-    undo: Vec<LetteringChange>,
-    redo: Vec<LetteringChange>,
+#[derive(Clone, Default)]
+struct ObjectSelection {
+    lettering: HashSet<Uuid>,
+    region: Option<Uuid>,
 }
 
-enum LetteringChange {
-    Insert(Vec<(usize, Lettering)>),
+impl ObjectSelection {
+    fn lettering(id: Uuid) -> Self {
+        Self {
+            lettering: HashSet::from([id]),
+            region: None,
+        }
+    }
+
+    fn region(id: Uuid) -> Self {
+        Self {
+            lettering: HashSet::new(),
+            region: Some(id),
+        }
+    }
+}
+
+#[derive(Default)]
+struct History {
+    selection: ObjectSelection,
+    undo: Vec<HistoryEdit>,
+    redo: Vec<HistoryEdit>,
+}
+
+struct HistoryEdit {
+    change: PageChange,
+    restore: ObjectSelection,
+    replay: ObjectSelection,
+}
+
+#[derive(Default)]
+enum ObjectChange<T> {
+    #[default]
+    Unchanged,
+    Insert(Vec<(usize, T)>),
     Remove(Vec<usize>),
-    Replace(Vec<(usize, Lettering)>),
-    Reorder {
-        order: Vec<usize>,
-        selected: HashSet<Uuid>,
+    Replace(Vec<(usize, T)>),
+}
+
+impl<T> ObjectChange<T> {
+    fn apply(self, objects: &mut Vec<T>) -> Self {
+        match self {
+            Self::Unchanged => Self::Unchanged,
+            Self::Insert(entries) => {
+                let mut indices = Vec::with_capacity(entries.len());
+                for (index, object) in entries {
+                    objects.insert(index, object);
+                    indices.push(index);
+                }
+                Self::Remove(indices)
+            }
+            Self::Remove(indices) => {
+                let mut entries = Vec::with_capacity(indices.len());
+                // Remove from the back so the remaining entries retain their indices.
+                for index in indices.into_iter().rev() {
+                    entries.push((index, objects.remove(index)));
+                }
+                entries.reverse();
+                Self::Insert(entries)
+            }
+            Self::Replace(entries) => Self::Replace(
+                entries
+                    .into_iter()
+                    .map(|(index, object)| (index, std::mem::replace(&mut objects[index], object)))
+                    .collect(),
+            ),
+        }
+    }
+}
+
+enum PageChange {
+    Objects {
+        lettering: ObjectChange<Lettering>,
+        regions: ObjectChange<SourceRegion>,
     },
+    Reorder(Vec<usize>),
+}
+
+impl PageChange {
+    fn lettering(edit: ObjectChange<Lettering>) -> Self {
+        Self::Objects {
+            lettering: edit,
+            regions: ObjectChange::Unchanged,
+        }
+    }
+
+    fn regions(edit: ObjectChange<SourceRegion>) -> Self {
+        Self::Objects {
+            lettering: ObjectChange::Unchanged,
+            regions: edit,
+        }
+    }
+}
+
+enum PendingEdit {
+    Translation(Lettering),
+    StandaloneSource(Lettering),
+    Region(SourceRegion),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -100,6 +190,14 @@ enum CanvasDrag {
     Marquee {
         origin: Pos2,
         additive: bool,
+    },
+    DrawRegion {
+        origin: Pos2,
+    },
+    EditRegion {
+        before: SourceRegion,
+        origin: Pos2,
+        resize: bool,
     },
 }
 
@@ -183,16 +281,19 @@ struct Editor {
     saving: Option<Receiver<Result<SavedProject, String>>>,
     exporting: Option<ExportJob>,
     lettering: Vec<Lettering>,
+    regions: Vec<SourceRegion>,
     selected: HashSet<Uuid>,
+    selected_region: Option<Uuid>,
     rendered: HashMap<Uuid, RenderedLettering>,
     preview_edge: u32,
     drag: Option<CanvasDrag>,
     renderer: TextRenderer,
-    undo: Vec<LetteringChange>,
-    redo: Vec<LetteringChange>,
-    pending_edit: Option<Lettering>,
+    undo: Vec<HistoryEdit>,
+    redo: Vec<HistoryEdit>,
+    pending_edit: Option<PendingEdit>,
     relayout: bool,
     focus_editor: bool,
+    focus_source: bool,
     focus_fit: Option<(Uuid, Uuid)>,
     inspector_tab: InspectorTab,
     layer_anchor: Option<Uuid>,
@@ -229,7 +330,9 @@ impl Editor {
             saving: None,
             exporting: None,
             lettering: Vec::new(),
+            regions: Vec::new(),
             selected: HashSet::new(),
+            selected_region: None,
             rendered: HashMap::new(),
             preview_edge: 0,
             drag: None,
@@ -239,6 +342,7 @@ impl Editor {
             pending_edit: None,
             relayout: false,
             focus_editor: false,
+            focus_source: false,
             focus_fit: None,
             inspector_tab: InspectorTab::Properties,
             layer_anchor: None,
@@ -257,33 +361,52 @@ impl Editor {
         self.page.as_ref().map(|page| page.id)
     }
 
-    fn remember_lettering(&mut self) {
+    fn current_edits(&self) -> Option<(Uuid, project::PageEditsRef<'_>)> {
+        self.current_page().map(|id| {
+            (
+                id,
+                project::PageEditsRef {
+                    lettering: &self.lettering,
+                    regions: &self.regions,
+                },
+            )
+        })
+    }
+
+    fn remember_edits(&mut self) {
         if let Some(id) = self.current_page()
             && let Some(page) = self.pages.iter_mut().find(|page| page.id == id)
         {
             page.lettering.clone_from(&self.lettering);
+            page.regions.clone_from(&self.regions);
         }
     }
 
     fn leave_page(&mut self) {
         self.finish_drag();
         self.end_edit();
-        self.remember_lettering();
+        self.remember_edits();
         if let Some(page) = self.page.take() {
             let history = History {
-                selected: std::mem::take(&mut self.selected),
+                selection: ObjectSelection {
+                    lettering: std::mem::take(&mut self.selected),
+                    region: self.selected_region.take(),
+                },
                 undo: std::mem::take(&mut self.undo),
                 redo: std::mem::take(&mut self.redo),
             };
             self.histories.insert(page.id, history);
         }
         self.lettering.clear();
+        self.regions.clear();
         self.selected.clear();
+        self.selected_region = None;
         self.layer_anchor = None;
         self.reveal_layer = false;
         self.rendered.clear();
         self.relayout = false;
         self.focus_editor = false;
+        self.focus_source = false;
         self.tool = ViewTool::Select;
     }
 
@@ -300,13 +423,14 @@ impl Editor {
             self.loading_thumbnails = None;
         }
         self.lettering = page.lettering.clone();
+        self.regions = page.regions.clone();
         self.page = Some(CanvasPage {
             id,
             artwork: Arc::new(prepared.artwork),
             canvas: texture(ctx, "original", &prepared.canvas),
         });
         if let Some(history) = self.histories.remove(&id) {
-            self.selected = history.selected;
+            self.restore_selection(history.selection);
             self.undo = history.undo;
             self.redo = history.redo;
         } else {
@@ -499,9 +623,7 @@ impl Editor {
             self.retire_recovery();
             return;
         }
-        let current = self
-            .current_page()
-            .map(|id| (id, self.lettering.as_slice()));
+        let current = self.current_edits();
         if self
             .recovery
             .active
@@ -548,7 +670,7 @@ impl Editor {
                 }
             }
         }
-        self.remember_lettering();
+        self.remember_edits();
         let source = self.artwork_source().cloned();
         let pages = self.pages.clone();
         let draft = self.recovery.active.as_ref().unwrap();
@@ -731,9 +853,7 @@ impl Editor {
     }
 
     fn dirty(&self) -> bool {
-        let current = self
-            .current_page()
-            .map(|id| (id, self.lettering.as_slice()));
+        let current = self.current_edits();
         match &self.project {
             Some(saved) => !saved.matches(&self.pages, current),
             None => !self.pages.is_empty() || self.recovery.restored,
@@ -822,7 +942,7 @@ impl Editor {
         }
         self.finish_drag();
         self.end_edit();
-        self.remember_lettering();
+        self.remember_edits();
         let destination = if save_as || self.project.is_none() {
             let stem = self
                 .project
@@ -971,12 +1091,135 @@ impl Editor {
         self.focus_editor = id.is_some() && focus;
     }
 
-    fn set_lettering_selection(&mut self, ids: HashSet<Uuid>) {
-        if self.selected != ids {
-            self.end_edit();
-            self.selected = ids;
+    fn region_index(&self, id: Uuid) -> Option<usize> {
+        self.regions.iter().position(|region| region.id == id)
+    }
+
+    fn linked_region(&self, lettering: Uuid) -> Option<&SourceRegion> {
+        self.regions
+            .iter()
+            .find(|region| region.lettering_id == Some(lettering))
+    }
+
+    fn add_region(&mut self, [x, y, width, height]: [u32; 4]) {
+        if self.regions.len() >= document::MAX_SOURCE_REGIONS_PER_PAGE {
+            self.message("จำนวนกรอบต้นฉบับในหน้านี้เต็มแล้ว", true);
+            return;
+        }
+        let region = SourceRegion {
+            id: Uuid::new_v4(),
+            x,
+            y,
+            width,
+            height,
+            source: String::new(),
+            lettering_id: None,
+        };
+        let selection = ObjectSelection::region(region.id);
+        self.commit_change(
+            PageChange::regions(ObjectChange::Insert(vec![(self.regions.len(), region)])),
+            selection,
+        );
+        self.focus_source = true;
+    }
+
+    fn add_linked_lettering(&mut self) {
+        self.finish_drag();
+        let Some(index) = self.selected_region.and_then(|id| self.region_index(id)) else {
+            return;
+        };
+        if self.lettering.len() >= document::MAX_LETTERING_PER_PAGE {
+            self.message("จำนวนกล่องข้อความในหน้านี้เต็มแล้ว", true);
+            return;
+        }
+        let mut region = self.regions[index].clone();
+        if region.lettering_id.is_some() {
+            return;
+        }
+        let pixels = &self.page.as_ref().unwrap().artwork.pixels;
+        let mut frame = Lettering::at(pixels.width(), pixels.height(), region.x, region.y);
+        (frame.x, frame.y, frame.width, frame.height) =
+            (region.x, region.y, region.width, region.height);
+        region.lettering_id = Some(frame.id);
+        let selection = ObjectSelection::lettering(frame.id);
+        self.commit_change(
+            PageChange::Objects {
+                lettering: ObjectChange::Insert(vec![(self.lettering.len(), frame)]),
+                regions: ObjectChange::Replace(vec![(index, region)]),
+            },
+            selection,
+        );
+        self.focus_editor = true;
+    }
+
+    fn delete_selection(&mut self) {
+        self.finish_drag();
+        let Some(index) = self.selected_region.and_then(|id| self.region_index(id)) else {
+            self.remove_lettering();
+            return;
+        };
+        let region = &self.regions[index];
+        let lettering_index = region.lettering_id.and_then(|id| self.lettering_index(id));
+        let (lettering, selection) = if let Some(index) = lettering_index {
+            let mut frame = self.lettering[index].clone();
+            frame.source.clone_from(&region.source);
+            let selection = ObjectSelection::lettering(frame.id);
+            (ObjectChange::Replace(vec![(index, frame)]), selection)
+        } else {
+            (ObjectChange::Unchanged, ObjectSelection::default())
+        };
+        self.commit_change(
+            PageChange::Objects {
+                lettering,
+                regions: ObjectChange::Remove(vec![index]),
+            },
+            selection,
+        );
+    }
+
+    fn use_select_tool(&mut self) {
+        self.finish_drag();
+        self.tool = ViewTool::Select;
+        if let Some(index) = self.selected_region.and_then(|id| self.region_index(id)) {
+            self.select_lettering(self.regions[index].lettering_id, false);
+        }
+    }
+
+    fn selection(&self) -> ObjectSelection {
+        ObjectSelection {
+            lettering: self.selected.clone(),
+            region: self.selected_region,
+        }
+    }
+
+    fn restore_selection(&mut self, selection: ObjectSelection) {
+        self.selected = selection.lettering;
+        self.selected_region = selection.region;
+        if self.selected_region.is_some() {
+            self.tool = ViewTool::Region;
+        } else if !self.selected.is_empty() && matches!(self.tool, ViewTool::Region) {
+            self.tool = ViewTool::Select;
         }
         self.focus_editor = false;
+        self.focus_source = false;
+    }
+
+    fn set_lettering_selection(&mut self, ids: HashSet<Uuid>) {
+        if self.selected != ids || self.selected_region.is_some() {
+            self.end_edit();
+        }
+        self.restore_selection(ObjectSelection {
+            lettering: ids,
+            region: None,
+        });
+    }
+
+    fn select_region(&mut self, id: Uuid, focus: bool) {
+        if self.selected_region != Some(id) {
+            self.end_edit();
+        }
+        self.restore_selection(ObjectSelection::region(id));
+        self.focus_source = focus;
     }
 
     fn toggle_lettering(&mut self, id: Uuid) {
@@ -1011,29 +1254,52 @@ impl Editor {
             x,
             y,
         );
-        self.end_edit();
-        let inverse = self
-            .apply_lettering_change(LetteringChange::Insert(vec![(self.lettering.len(), frame)]));
-        self.undo.push(inverse);
-        self.redo.clear();
+        let selection = ObjectSelection::lettering(frame.id);
+        self.commit_change(
+            PageChange::lettering(ObjectChange::Insert(vec![(self.lettering.len(), frame)])),
+            selection,
+        );
         self.focus_editor = true;
         self.tool = ViewTool::Select;
     }
 
     fn remove_lettering(&mut self) {
         self.finish_drag();
-        self.end_edit();
         let indices: Vec<_> = self.selected_frames().map(|(index, _)| index).collect();
-        if !indices.is_empty() {
-            let inverse = self.apply_lettering_change(LetteringChange::Remove(indices));
-            self.undo.push(inverse);
-            self.redo.clear();
+        if indices.is_empty() {
+            return;
         }
+        let regions = self
+            .regions
+            .iter()
+            .enumerate()
+            .filter_map(|(index, region)| {
+                region
+                    .lettering_id
+                    .filter(|id| self.selected.contains(id))
+                    .map(|_| {
+                        let mut region = region.clone();
+                        region.lettering_id = None;
+                        (index, region)
+                    })
+            })
+            .collect();
+        self.commit_change(
+            PageChange::Objects {
+                lettering: ObjectChange::Remove(indices),
+                regions: ObjectChange::Replace(regions),
+            },
+            ObjectSelection::default(),
+        );
     }
 
     fn end_edit(&mut self) {
-        if let Some(before) = self.pending_edit.take() {
-            self.record_frame_change(before);
+        match self.pending_edit.take() {
+            Some(PendingEdit::Translation(before) | PendingEdit::StandaloneSource(before)) => {
+                self.record_frame_change(before)
+            }
+            Some(PendingEdit::Region(before)) => self.record_region_change(before),
+            None => {}
         }
     }
 
@@ -1046,50 +1312,54 @@ impl Editor {
     fn record_frame_changes(&mut self, mut before: Vec<(usize, Lettering)>) {
         before.retain(|(index, frame)| self.lettering[*index] != *frame);
         if !before.is_empty() {
-            self.undo.push(LetteringChange::Replace(before));
-            self.redo.clear();
             self.relayout = true;
+            self.record_applied(PageChange::lettering(ObjectChange::Replace(before)));
         }
     }
 
-    fn apply_lettering_change(&mut self, change: LetteringChange) -> LetteringChange {
-        self.relayout |= !matches!(&change, LetteringChange::Reorder { .. });
-        self.focus_editor = false;
+    fn record_region_change(&mut self, before: SourceRegion) {
+        if let Some(index) = self.region_index(before.id)
+            && self.regions[index] != before
+        {
+            self.record_applied(PageChange::regions(ObjectChange::Replace(vec![(
+                index, before,
+            )])));
+        }
+    }
+
+    fn record_applied(&mut self, inverse: PageChange) {
+        let selection = self.selection();
+        self.undo.push(HistoryEdit {
+            change: inverse,
+            restore: selection.clone(),
+            replay: selection,
+        });
+        self.redo.clear();
+    }
+
+    fn commit_change(&mut self, change: PageChange, after: ObjectSelection) {
+        self.end_edit();
+        let before = self.selection();
+        let inverse = self.apply_page_change(change);
+        self.restore_selection(after.clone());
+        self.undo.push(HistoryEdit {
+            change: inverse,
+            restore: before,
+            replay: after,
+        });
+        self.redo.clear();
+    }
+
+    fn apply_page_change(&mut self, change: PageChange) -> PageChange {
         match change {
-            LetteringChange::Insert(frames) => {
-                self.selected.clear();
-                let mut indices = Vec::with_capacity(frames.len());
-                for (index, frame) in frames {
-                    self.selected.insert(frame.id);
-                    self.lettering.insert(index, frame);
-                    indices.push(index);
+            PageChange::Objects { lettering, regions } => {
+                self.relayout |= !matches!(lettering, ObjectChange::Unchanged);
+                PageChange::Objects {
+                    lettering: lettering.apply(&mut self.lettering),
+                    regions: regions.apply(&mut self.regions),
                 }
-                LetteringChange::Remove(indices)
             }
-            LetteringChange::Remove(indices) => {
-                let mut frames = Vec::with_capacity(indices.len());
-                // Delete from the back so the remaining indices keep referring to the same boxes.
-                for index in indices.into_iter().rev() {
-                    let frame = self.lettering.remove(index);
-                    self.selected.remove(&frame.id);
-                    frames.push((index, frame));
-                }
-                frames.reverse();
-                LetteringChange::Insert(frames)
-            }
-            LetteringChange::Replace(frames) => {
-                self.selected = frames.iter().map(|(_, frame)| frame.id).collect();
-                LetteringChange::Replace(
-                    frames
-                        .into_iter()
-                        .map(|(index, frame)| {
-                            (index, std::mem::replace(&mut self.lettering[index], frame))
-                        })
-                        .collect(),
-                )
-            }
-            LetteringChange::Reorder { order, selected } => {
-                self.selected.clone_from(&selected);
+            PageChange::Reorder(order) => {
                 self.reveal_layer = true;
                 let mut previous: Vec<_> = std::mem::take(&mut self.lettering)
                     .into_iter()
@@ -1106,10 +1376,7 @@ impl Editor {
                             .expect("layer permutation contains each frame once")
                     })
                     .collect();
-                LetteringChange::Reorder {
-                    order: inverse,
-                    selected,
-                }
+                PageChange::Reorder(inverse)
             }
         }
     }
@@ -1158,20 +1425,25 @@ impl Editor {
                 }
             }
         }
-        let inverse = self.apply_lettering_change(LetteringChange::Reorder {
-            order,
-            selected: self.selected.clone(),
-        });
-        self.undo.push(inverse);
-        self.redo.clear();
+        self.commit_change(PageChange::Reorder(order), self.selection());
         self.message("จัดลำดับชั้นข้อความแล้ว", false);
+    }
+
+    fn apply_history_edit(&mut self, edit: HistoryEdit) -> HistoryEdit {
+        let inverse = self.apply_page_change(edit.change);
+        self.restore_selection(edit.restore.clone());
+        HistoryEdit {
+            change: inverse,
+            restore: edit.replay,
+            replay: edit.restore,
+        }
     }
 
     fn undo(&mut self) {
         self.finish_drag();
         self.end_edit();
         if let Some(previous) = self.undo.pop() {
-            let inverse = self.apply_lettering_change(previous);
+            let inverse = self.apply_history_edit(previous);
             self.redo.push(inverse);
         }
     }
@@ -1180,7 +1452,7 @@ impl Editor {
         self.finish_drag();
         self.end_edit();
         if let Some(next) = self.redo.pop() {
-            let inverse = self.apply_lettering_change(next);
+            let inverse = self.apply_history_edit(next);
             self.undo.push(inverse);
         }
     }
@@ -1204,8 +1476,10 @@ impl Editor {
     }
 
     fn finish_drag(&mut self) {
-        if let Some(CanvasDrag::Frames { before, .. }) = self.drag.take() {
-            self.record_frame_changes(before);
+        match self.drag.take() {
+            Some(CanvasDrag::Frames { before, .. }) => self.record_frame_changes(before),
+            Some(CanvasDrag::EditRegion { before, .. }) => self.record_region_change(before),
+            _ => {}
         }
     }
 
@@ -1282,7 +1556,7 @@ impl Editor {
         }
         self.finish_drag();
         self.end_edit();
-        self.remember_lettering();
+        self.remember_edits();
         let pages = self.pages.clone();
         let saved = self.artwork_source().cloned();
         self.exporting = Some(start_export(ctx, move |cancel, notify| {
@@ -1393,6 +1667,7 @@ impl Editor {
 
     fn inspector_panel(&mut self, ui: &mut egui::Ui) {
         if self.focus_editor
+            || self.focus_source
             || self
                 .focus_fit
                 .is_some_and(|(page, _)| self.current_page() == Some(page))
@@ -1434,8 +1709,8 @@ impl Editor {
     }
 
     fn layers(&mut self, ui: &mut egui::Ui) {
-        if self.lettering.is_empty() {
-            ui.label("ยังไม่มีกล่องข้อความ");
+        if self.lettering.is_empty() && self.regions.is_empty() {
+            ui.label("ยังไม่มีกรอบต้นฉบับหรือข้อความ");
             return;
         }
 
@@ -1505,7 +1780,7 @@ impl Editor {
         };
         if let Some(index) = reveal.and_then(|id| self.lettering_index(id)) {
             let height = row_height + ui.spacing().item_spacing.y;
-            let row_top = (self.lettering.len() - index - 1) as f32 * height;
+            let row_top = (self.regions.len() + self.lettering.len() - index - 1) as f32 * height;
             let previous = egui::scroll_area::State::load(ui.ctx(), ui.make_persistent_id(list_id))
                 .map_or(0.0, |state| state.clamped_offset().y);
             let closest_visible_offset =
@@ -1513,44 +1788,60 @@ impl Editor {
             list = list.vertical_scroll_offset(previous.clamp(closest_visible_offset, row_top));
         }
         let mut pick = None;
-        list.show_rows(ui, row_height, self.lettering.len(), |ui, rows| {
+        let source_count = self.regions.len();
+        let total = source_count + self.lettering.len();
+        list.show_rows(ui, row_height, total, |ui, rows| {
             for row in rows {
-                let index = self.lettering.len() - row - 1;
-                let frame = &self.lettering[index];
-                let label = format!("กล่อง {}", index + 1);
-                let text = frame
-                    .text
+                let source = row < source_count;
+                let (id, label, full_text, selected) = if source {
+                    let region = &self.regions[row];
+                    (
+                        region.id,
+                        format!("ต้นฉบับ {}", row + 1),
+                        &region.source,
+                        self.selected_region == Some(region.id),
+                    )
+                } else {
+                    let index = total - row - 1;
+                    let frame = &self.lettering[index];
+                    (
+                        frame.id,
+                        format!("กล่อง {}", index + 1),
+                        &frame.text,
+                        self.selected.contains(&frame.id),
+                    )
+                };
+                let headline = full_text
                     .lines()
                     .map(str::trim)
                     .find(|line| !line.is_empty());
                 let caption =
-                    text.map_or_else(|| label.clone(), |line| format!("{label} · {line}"));
+                    headline.map_or_else(|| label.clone(), |line| format!("{label} · {line}"));
                 let response = ui
-                    .push_id(frame.id, |ui| {
+                    .push_id(id, |ui| {
                         ui.add_sized(
-                            [ui.available_width(), ui.spacing().interact_size.y],
-                            egui::Button::new(&caption)
-                                .selected(self.selected.contains(&frame.id))
-                                .truncate(),
+                            [ui.available_width(), row_height],
+                            egui::Button::new(&caption).selected(selected).truncate(),
                         )
                         .accessible_name(&caption)
-                        .on_hover_text(&frame.text)
+                        .on_hover_text(full_text)
                     })
                     .inner;
-                if reveal == Some(frame.id) {
+                if reveal == Some(id) {
                     response.request_focus();
                 }
                 if response.clicked() {
-                    pick = Some((frame.id, response.double_clicked()));
+                    pick = Some((id, source, response.double_clicked()));
                 }
             }
         });
-        if let Some((id, edit)) = pick {
+        if let Some((id, source, edit)) = pick {
             self.finish_drag();
             let modifiers = ui.input(|input| input.modifiers);
-            if edit && !modifiers.ctrl && !modifiers.shift {
+            if source {
+                self.select_region(id, edit);
+            } else if edit && !modifiers.ctrl && !modifiers.shift {
                 self.select_lettering(Some(id), true);
-                self.inspector_tab = InspectorTab::Properties;
             } else {
                 self.select_layer(id, modifiers);
             }
@@ -1588,9 +1879,116 @@ impl Editor {
         self.layer_anchor = Some(id);
     }
 
+    fn source_editor(
+        &mut self,
+        ui: &mut egui::Ui,
+        region: Option<usize>,
+        lettering: Option<usize>,
+    ) {
+        let (id, mut source) = if let Some(index) = region {
+            let owner = &self.regions[index];
+            (owner.id, owner.source.clone())
+        } else if let Some(index) = lettering {
+            let owner = &self.lettering[index];
+            (owner.id, owner.source.clone())
+        } else {
+            return;
+        };
+        let label = ui.label("ข้อความต้นฉบับ");
+        let editor = ui
+            .add(
+                egui::TextEdit::multiline(&mut source)
+                    .id_salt(("source-editor", self.current_page(), id))
+                    .char_limit(document::MAX_TEXT)
+                    .desired_width(f32::INFINITY)
+                    .desired_rows(3),
+            )
+            .labelled_by(label.id);
+        if self.focus_source {
+            editor.request_focus();
+            self.focus_source = false;
+        }
+        if editor.gained_focus() {
+            self.end_edit();
+        }
+        if editor.changed() {
+            if let Some(index) = region {
+                if !matches!(&self.pending_edit, Some(PendingEdit::Region(before)) if before.id == id)
+                {
+                    self.end_edit();
+                    self.pending_edit = Some(PendingEdit::Region(self.regions[index].clone()));
+                }
+                self.regions[index].source = source;
+            } else if let Some(index) = lettering {
+                if !matches!(&self.pending_edit, Some(PendingEdit::StandaloneSource(before)) if before.id == id)
+                {
+                    self.end_edit();
+                    self.pending_edit =
+                        Some(PendingEdit::StandaloneSource(self.lettering[index].clone()));
+                }
+                self.lettering[index].source = source;
+            }
+        }
+        if editor.lost_focus() {
+            self.end_edit();
+        }
+    }
+
+    fn region_inspector(&mut self, ui: &mut egui::Ui, index: usize) {
+        self.source_editor(ui, Some(index), None);
+        let (width, height) = self.page.as_ref().unwrap().artwork.pixels.dimensions();
+        let before = self.regions[index].clone();
+        let mut edited = before.clone();
+        egui::Grid::new("source-region-geometry")
+            .num_columns(2)
+            .show(ui, |ui| {
+                for (name, value, range) in [
+                    ("ตำแหน่ง X", &mut edited.x, 0..=width - before.width),
+                    ("ตำแหน่ง Y", &mut edited.y, 0..=height - before.height),
+                    ("ความกว้างกรอบต้นฉบับ", &mut edited.width, 1..=width - before.x),
+                    ("ความสูงกรอบต้นฉบับ", &mut edited.height, 1..=height - before.y),
+                ] {
+                    let label = ui.label(name);
+                    ui.add(egui::DragValue::new(value).range(range).suffix(" px"))
+                        .labelled_by(label.id);
+                    ui.end_row();
+                }
+            });
+        edited.x = edited.x.min(width - edited.width);
+        edited.y = edited.y.min(height - edited.height);
+        if edited != before {
+            self.finish_drag();
+            self.commit_change(
+                PageChange::regions(ObjectChange::Replace(vec![(index, edited)])),
+                self.selection(),
+            );
+        }
+        if let Some(id) = self.regions[index].lettering_id {
+            if ui.button("เลือกกล่องคำแปล").clicked() {
+                self.finish_drag();
+                self.select_lettering(Some(id), true);
+            }
+        } else if ui
+            .add_enabled(
+                self.lettering.len() < document::MAX_LETTERING_PER_PAGE,
+                egui::Button::new("สร้างกล่องคำแปล"),
+            )
+            .clicked()
+        {
+            self.add_linked_lettering();
+        }
+        if ui.button("ลบกรอบต้นฉบับ").clicked() {
+            self.delete_selection();
+        }
+    }
+
     fn inspector(&mut self, ui: &mut egui::Ui) {
         ui.heading("คุณสมบัติ");
         ui.add_space(8.0);
+        if let Some(index) = self.selected_region.and_then(|id| self.region_index(id)) {
+            self.region_inspector(ui, index);
+            return;
+        }
         if self.lettering.is_empty() {
             return;
         }
@@ -1654,20 +2052,25 @@ impl Editor {
         else {
             return;
         };
+        let linked = self
+            .linked_region(self.lettering[index].id)
+            .and_then(|region| self.region_index(region.id));
+        self.source_editor(ui, linked, Some(index));
+        if let Some(region) = linked
+            && ui.button("เลือกกรอบต้นฉบับ").clicked()
+        {
+            self.finish_drag();
+            self.select_region(self.regions[region].id, true);
+            return;
+        }
         let page_id = self.current_page().unwrap();
-        let frame = &mut self.lettering[index];
-        let image = &self
-            .page
-            .as_ref()
-            .expect("lettering belongs to a page")
-            .artwork
-            .pixels;
-        let before = frame.clone();
+        let before = self.lettering[index].clone();
+        let mut translation = before.text.clone();
         let translation_label = ui.label("คำแปล");
         let editor = ui
             .add(
-                egui::TextEdit::multiline(&mut frame.text)
-                    .id_salt(("lettering-editor", page_id, frame.id))
+                egui::TextEdit::multiline(&mut translation)
+                    .id_salt(("lettering-editor", page_id, before.id))
                     .char_limit(document::MAX_TEXT)
                     .desired_width(f32::INFINITY)
                     .desired_rows(5),
@@ -1678,15 +2081,22 @@ impl Editor {
             if let Some(mut state) = egui::TextEdit::load_state(ui.ctx(), editor.id) {
                 state
                     .cursor
-                    .set_char_range(Some(egui::text::CCursorRange::select_all_str(&frame.text)));
+                    .set_char_range(Some(egui::text::CCursorRange::select_all_str(&translation)));
                 egui::TextEdit::store_state(ui.ctx(), editor.id, state);
             }
             self.focus_editor = false;
         }
         if editor.changed() {
-            self.pending_edit.get_or_insert_with(|| before.clone());
+            if !matches!(&self.pending_edit, Some(PendingEdit::Translation(frame)) if frame.id == before.id)
+            {
+                self.end_edit();
+                self.pending_edit = Some(PendingEdit::Translation(before));
+            }
+            self.lettering[index].text = translation;
             self.relayout = true;
         }
+        let image = &self.page.as_ref().unwrap().artwork.pixels;
+        let frame = &mut self.lettering[index];
         let before_fields = frame.clone();
         ui.add_space(10.0);
         ui.label("รูปแบบข้อความ");
@@ -1829,7 +2239,7 @@ impl Editor {
             }
             if panning {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
-            } else if matches!(self.tool, ViewTool::Text) {
+            } else if matches!(self.tool, ViewTool::Text | ViewTool::Region) {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
             }
         }
@@ -1838,13 +2248,19 @@ impl Editor {
         let editable = self.opening.is_none() && !panning;
         let selecting = matches!(self.tool, ViewTool::Select);
         let additive = ui.input(|input| input.modifiers.ctrl);
-        let handle = self
-            .single_selection()
-            .filter(|_| !additive)
-            .and_then(|id| self.lettering_index(id))
-            .map(|index| resize_handle(frame_rect(&self.lettering[index], rect, scale)));
+        let region_tool = matches!(self.tool, ViewTool::Region);
+        let handle = if region_tool {
+            self.selected_region
+                .and_then(|id| self.region_index(id))
+                .map(|index| resize_handle(source_rect(&self.regions[index], rect, scale)))
+        } else {
+            self.single_selection()
+                .filter(|_| !additive)
+                .and_then(|id| self.lettering_index(id))
+                .map(|index| resize_handle(frame_rect(&self.lettering[index], rect, scale)))
+        };
         if editable
-            && selecting
+            && (selecting || region_tool)
             && response
                 .hover_pos()
                 .is_some_and(|at| handle.is_some_and(|handle| handle.contains(at)))
@@ -1852,40 +2268,64 @@ impl Editor {
             ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeNwSe);
         }
         if editable
-            && selecting
+            && (selecting || region_tool)
             && response.drag_started_by(egui::PointerButton::Primary)
             && let Some(origin) = ui.input(|input| input.pointer.press_origin())
         {
             response.request_focus();
             let resize = handle.is_some_and(|handle| handle.contains(origin));
-            let hit = if resize {
-                self.single_selection()
-            } else {
-                hit_lettering(&self.lettering, rect, scale, origin)
-            };
-            if let Some(id) = hit {
-                if !additive {
-                    if !self.selected.contains(&id) {
-                        self.select_lettering(Some(id), false);
-                    }
+            if region_tool {
+                let index = if resize {
+                    self.selected_region.and_then(|id| self.region_index(id))
+                } else {
+                    self.regions
+                        .iter()
+                        .rposition(|region| source_rect(region, rect, scale).contains(origin))
+                };
+                if let Some(index) = index {
+                    let before = self.regions[index].clone();
+                    self.select_region(before.id, false);
                     self.end_edit();
-                    let before = self
-                        .selected_frames()
-                        .map(|(index, frame)| (index, frame.clone()))
-                        .collect();
-                    self.drag = Some(CanvasDrag::Frames {
+                    self.drag = Some(CanvasDrag::EditRegion {
                         before,
                         origin,
                         resize,
                     });
+                } else if rect.contains(origin) {
+                    self.end_edit();
+                    self.drag = Some(CanvasDrag::DrawRegion { origin });
                 }
             } else {
-                self.end_edit();
-                self.drag = Some(CanvasDrag::Marquee { origin, additive });
+                let hit = if resize {
+                    self.single_selection()
+                } else {
+                    hit_lettering(&self.lettering, rect, scale, origin)
+                };
+                if let Some(id) = hit {
+                    if !additive {
+                        if !self.selected.contains(&id) {
+                            self.select_lettering(Some(id), false);
+                        }
+                        self.end_edit();
+                        let before = self
+                            .selected_frames()
+                            .map(|(index, frame)| (index, frame.clone()))
+                            .collect();
+                        self.drag = Some(CanvasDrag::Frames {
+                            before,
+                            origin,
+                            resize,
+                        });
+                    }
+                } else {
+                    self.end_edit();
+                    self.drag = Some(CanvasDrag::Marquee { origin, additive });
+                }
             }
         }
 
         let mut marquee = None;
+        let mut crop = None;
         if let (Some(drag), Some(pointer)) = (&self.drag, response.interact_pointer_pos()) {
             match drag {
                 CanvasDrag::Frames {
@@ -1914,10 +2354,50 @@ impl Editor {
                 CanvasDrag::Marquee { origin, additive } => {
                     marquee = Some((Rect::from_two_pos(*origin, pointer), *additive));
                 }
+                CanvasDrag::DrawRegion { origin } => {
+                    crop = Some(Rect::from_two_pos(
+                        *origin,
+                        pointer.clamp(rect.min, rect.max),
+                    ));
+                }
+                CanvasDrag::EditRegion {
+                    before,
+                    origin,
+                    resize,
+                } => {
+                    if let Some(index) = self.region_index(before.id) {
+                        let region = &mut self.regions[index];
+                        let delta = (pointer - *origin) / scale;
+                        let shifted = |value, movement: f32, min, max| {
+                            (i64::from(value) + movement.round() as i64)
+                                .clamp(i64::from(min), i64::from(max))
+                                as u32
+                        };
+                        if *resize {
+                            region.width = shifted(before.width, delta.x, 1, width - region.x);
+                            region.height = shifted(before.height, delta.y, 1, height - region.y);
+                        } else {
+                            region.x = shifted(before.x, delta.x, 0, width - before.width);
+                            region.y = shifted(before.y, delta.y, 0, height - before.height);
+                        }
+                    }
+                }
             }
         }
         if self.drag.is_some() && !ui.input(|input| input.pointer.primary_down()) {
             self.finish_drag();
+            if let Some(bounds) = crop.take()
+                && bounds.width() >= 4.0
+                && bounds.height() >= 4.0
+            {
+                let min = (bounds.min - rect.min) / scale;
+                let max = (bounds.max - rect.min) / scale;
+                let x = (min.x.round() as u32).min(width - 1);
+                let y = (min.y.round() as u32).min(height - 1);
+                let w = (max.x.round() as u32).clamp(x + 1, width) - x;
+                let h = (max.y.round() as u32).clamp(y + 1, height) - y;
+                self.add_region([x, y, w, h]);
+            }
             if let Some((bounds, additive)) = marquee.take() {
                 let mut selected = if additive {
                     self.selected.clone()
@@ -1940,6 +2420,17 @@ impl Editor {
             if matches!(self.tool, ViewTool::Text) && rect.contains(at) {
                 let source = (at - rect.min) / scale;
                 self.add_text(source.x as u32, source.y as u32);
+            } else if region_tool {
+                if let Some(region) = self
+                    .regions
+                    .iter()
+                    .rev()
+                    .find(|r| source_rect(r, rect, scale).contains(at))
+                {
+                    self.select_region(region.id, response.double_clicked());
+                } else {
+                    self.select_lettering(None, false);
+                }
             } else if selecting {
                 let hit = hit_lettering(&self.lettering, rect, scale, at);
                 if additive {
@@ -1988,6 +2479,24 @@ impl Editor {
                     overlay.rect_filled(resize_handle(bounds), 0, color);
                 }
             }
+        }
+        let linked = self
+            .single_selection()
+            .and_then(|id| self.linked_region(id))
+            .map(|region| region.id);
+        for region in &self.regions {
+            let selected = self.selected_region == Some(region.id);
+            if region_tool || selected || linked == Some(region.id) {
+                let bounds = source_rect(region, rect, scale);
+                let stroke = if selected { 2.0 } else { 1.0 };
+                overlay.rect_stroke(bounds, 0, (stroke, SOURCE_COLOR), egui::StrokeKind::Inside);
+                if selected && region_tool {
+                    overlay.rect_filled(resize_handle(bounds), 0, SOURCE_COLOR);
+                }
+            }
+        }
+        if let Some(bounds) = crop {
+            overlay.rect_stroke(bounds, 0, (2.0, SOURCE_COLOR), egui::StrokeKind::Inside);
         }
         if let Some((bounds, _)) = marquee {
             painter.rect_filled(bounds, 0, BLUE.gamma_multiply(0.16));
@@ -2160,19 +2669,30 @@ impl Editor {
         frame.text = "บรรทัดที่สอง".into();
         frame.size = 26;
         self.fit_text();
-        self.remember_lettering();
+        self.add_region([
+            width / 10,
+            height / 10,
+            (width / 4).max(1),
+            (height / 8).max(1),
+        ]);
+        self.regions[0].source = "ข้อความต้นฉบับสำหรับตรวจงาน".into();
+        self.remember_edits();
         let project_path = output.join("roundtrip.mzk");
         let saved = project::save_new(&project_path, &self.pages, None)?;
         for page in &mut self.pages {
             page.mark_saved();
         }
         self.lettering[0].underline = false;
-        self.remember_lettering();
+        self.remember_edits();
         project::save(saved, &self.pages)?;
         let expected = self.lettering.clone();
+        let expected_regions = self.regions.clone();
         let expected_order: Vec<_> = self.pages.iter().map(|page| page.id).collect();
         let (pages, saved) = project::open(&project_path)?;
-        if pages[0].lettering != expected || !pages.iter().map(|page| page.id).eq(expected_order) {
+        if pages[0].lettering != expected
+            || pages[0].regions != expected_regions
+            || !pages.iter().map(|page| page.id).eq(expected_order)
+        {
             return Err("Opening the saved project changed the page order or lettering".into());
         }
         let first = Some(project::load_page(&pages[0], Some(&saved))?);
@@ -2201,7 +2721,8 @@ impl Editor {
             &cancel,
             |_, _| {},
         )?;
-        self.inspector_tab = InspectorTab::Layers;
+        self.select_region(expected_regions[0].id, false);
+        self.inspector_tab = InspectorTab::Properties;
         self.screenshot = Some(output.join("workspace.png"));
         Ok(())
     }
@@ -2325,7 +2846,7 @@ impl eframe::App for Editor {
                 self.redo();
             }
             if shortcut(Modifiers::NONE, Key::Delete) {
-                self.remove_lettering();
+                self.delete_selection();
             }
             if !canvas_keys {
                 return;
@@ -2334,7 +2855,10 @@ impl eframe::App for Editor {
                 self.fit_view();
             }
             if shortcut(Modifiers::NONE, Key::V) {
-                self.tool = ViewTool::Select;
+                self.use_select_tool();
+            }
+            if shortcut(Modifiers::NONE, Key::R) && self.page.is_some() {
+                self.tool = ViewTool::Region;
             }
             if shortcut(Modifiers::NONE, Key::Escape) {
                 self.finish_drag();
@@ -2367,8 +2891,18 @@ impl eframe::App for Editor {
                     self.nudge_lettering((x * step, y * step));
                 }
             }
-            if shortcut(Modifiers::NONE, Key::Enter) && self.single_selection().is_some() {
-                self.focus_editor = true;
+            if shortcut(Modifiers::NONE, Key::Enter) {
+                if self.selected_region.is_some() {
+                    self.focus_source = true;
+                } else if matches!(self.tool, ViewTool::Region)
+                    && let Some(page) = &self.page
+                {
+                    let (width, height) = page.artwork.pixels.dimensions();
+                    let (w, h) = (width.min(260), height.min(140));
+                    self.add_region([(width - w) / 2, (height - h) / 2, w, h]);
+                } else if self.single_selection().is_some() {
+                    self.focus_editor = true;
+                }
             }
         }
     }
@@ -2544,7 +3078,7 @@ impl eframe::App for Editor {
                             .selectable_label(matches!(self.tool, ViewTool::Select), "เลือก")
                             .clicked()
                         {
-                            self.tool = ViewTool::Select;
+                            self.use_select_tool();
                         }
                         if ui
                             .selectable_label(matches!(self.tool, ViewTool::Pan), "แพน")
@@ -2564,6 +3098,24 @@ impl eframe::App for Editor {
                             .clicked()
                         {
                             self.tool = ViewTool::Text;
+                        }
+                        let icon =
+                            egui::Image::new(egui::include_image!("../assets/source-region.svg"))
+                                .fit_to_exact_size(Vec2::splat(16.0));
+                        if ui
+                            .add_enabled(
+                                self.opening.is_none(),
+                                egui::Button::image(icon)
+                                    .selected(matches!(self.tool, ViewTool::Region)),
+                            )
+                            .accessible_name("กรอบต้นฉบับ · R")
+                            .on_hover_text("กรอบต้นฉบับ · R · ลากวาดหรือกด Enter")
+                            .clicked()
+                        {
+                            self.tool = ViewTool::Region;
+                            ui.ctx().memory_mut(|memory| {
+                                memory.request_focus(egui::Id::unique("page-canvas"))
+                            });
                         }
                         if ui.button("พอดีหน้า").clicked() {
                             self.fit_view();
@@ -2610,6 +3162,13 @@ fn frame_rect(frame: &Lettering, page: Rect, scale: f32) -> Rect {
     Rect::from_min_size(
         page.min + egui::vec2(frame.x as f32, frame.y as f32) * scale,
         egui::vec2(frame.width as f32, frame.height as f32) * scale,
+    )
+}
+
+fn source_rect(region: &SourceRegion, page: Rect, scale: f32) -> Rect {
+    Rect::from_min_size(
+        page.min + egui::vec2(region.x as f32, region.y as f32) * scale,
+        egui::vec2(region.width as f32, region.height as f32) * scale,
     )
 }
 
@@ -3045,7 +3604,7 @@ mod tests {
         assert_eq!(editor.lettering, [moved[1].clone()]);
         editor.undo();
 
-        editor.remember_lettering();
+        editor.remember_edits();
         let saved = directory.path().join("group.mzk");
         project::save_new(&saved, &editor.pages, None)?;
         assert_eq!(project::open(&saved)?.0[0].lettering, moved);
@@ -3145,7 +3704,7 @@ mod tests {
             .collect();
         assert_eq!(painted, expected);
 
-        editor.remember_lettering();
+        editor.remember_edits();
         let path = directory.path().join("layers.mzk");
         project::save_new(&path, &editor.pages, None)?;
         let (pages, saved) = project::open(&path)?;
@@ -3224,6 +3783,143 @@ mod tests {
     }
 
     #[test]
+    fn source_geometry_and_ownership_survive_link_undo_export_and_reopen() -> document::Result<()> {
+        let ctx = egui::Context::default();
+        let mut editor = Editor::new(&ctx);
+        let directory = tempfile::tempdir()?;
+        let input = directory.path().join("fixture.png");
+        RgbaImage::from_pixel(300, 240, image::Rgba([245, 240, 235, 255])).save(&input)?;
+        let page = ProjectPage::import(&input)?;
+        let artwork = project::load_page(&page, None)?;
+        let id = page.id;
+        editor.pages.push(page);
+        editor.show_page(&ctx, id, artwork);
+        editor.tool = ViewTool::Region;
+        let area = draw_canvas(&ctx, &mut editor, Modifiers::NONE, vec![]);
+        let scale = area.width() / 300.0;
+        let at = |x, y| area.min + Vec2::new(x, y) * scale;
+        let drag = |editor: &mut Editor, from, to| {
+            let mods = Modifiers::NONE;
+            draw_canvas(
+                &ctx,
+                editor,
+                mods,
+                vec![
+                    egui::Event::PointerMoved(from),
+                    pointer_button(from, true, mods),
+                ],
+            );
+            draw_canvas(&ctx, editor, mods, vec![egui::Event::PointerMoved(to)]);
+            draw_canvas(&ctx, editor, mods, vec![pointer_button(to, false, mods)]);
+        };
+        drag(&mut editor, at(140.0, 120.0), at(30.0, 35.0));
+        let initial = editor.regions[0].clone();
+        assert_eq!(
+            (initial.x, initial.y, initial.width, initial.height),
+            (30, 35, 110, 85)
+        );
+        assert_eq!(editor.selected_region, Some(initial.id));
+        drag(&mut editor, at(60.0, 60.0), at(70.0, 75.0));
+        let handle = resize_handle(source_rect(&editor.regions[0], area, scale)).center();
+        drag(&mut editor, handle, handle + Vec2::new(20.0, 10.0) * scale);
+        let region = &editor.regions[0];
+        assert_eq!(
+            (region.x, region.y, region.width, region.height),
+            (40, 50, 130, 95)
+        );
+        editor.undo();
+        assert_eq!(editor.regions[0].width, 110);
+        editor.redo();
+
+        editor.focus_source = true;
+        let source = "ต้นฉบับ น้ำ เก้าอี้";
+        ctx.run_ui(egui::RawInput::default(), |ui| editor.inspector(ui))
+            .textures_delta
+            .clear();
+        ctx.run_ui(
+            egui::RawInput {
+                events: vec![egui::Event::Text(source.into())],
+                ..Default::default()
+            },
+            |ui| editor.inspector(ui),
+        )
+        .textures_delta
+        .clear();
+        assert_eq!(editor.regions[0].source, source);
+        editor.add_linked_lettering();
+        assert_eq!(editor.regions[0].lettering_id, editor.single_selection());
+        assert!(editor.lettering[0].source.is_empty());
+        editor.undo();
+        assert!(editor.lettering.is_empty());
+        assert_eq!(editor.regions[0].source, source);
+        assert!(editor.regions[0].lettering_id.is_none());
+        editor.redo();
+        editor.lettering[0].text = "คำแปล".into();
+        let linked = editor.regions[0].clone();
+        editor.nudge_lettering((17, 10));
+        assert_eq!(editor.regions[0], linked);
+        assert_eq!((editor.lettering[0].x, editor.lettering[0].y), (57, 60));
+        let translated = editor.lettering[0].clone();
+
+        editor.delete_selection();
+        assert!(editor.lettering.is_empty());
+        assert_eq!(editor.regions[0].source, source);
+        assert!(editor.regions[0].lettering_id.is_none());
+        editor.undo();
+        assert_eq!(editor.regions[0], linked);
+        assert_eq!(editor.lettering[0], translated);
+
+        editor.remember_edits();
+        let project_path = directory.path().join("sources.mzk");
+        let saved = project::save_new(&project_path, &editor.pages, None)?;
+        assert!(saved.matches(&editor.pages, editor.current_edits()));
+        let (pages, _) = project::open(&project_path)?;
+        assert_eq!(pages[0].regions.as_slice(), std::slice::from_ref(&linked));
+        assert_eq!(
+            pages[0].lettering.as_slice(),
+            std::slice::from_ref(&translated)
+        );
+        let art = Arc::clone(&editor.page.as_ref().unwrap().artwork);
+        let linked_png = directory.path().join("linked.png");
+        let cancel = AtomicBool::new(false);
+        export::export_png(
+            &art,
+            &editor.lettering,
+            &mut editor.renderer,
+            &linked_png,
+            &cancel,
+        )?;
+        editor.select_region(initial.id, false);
+        editor.delete_selection();
+        assert!(editor.regions.is_empty());
+        let mut detached = translated.clone();
+        detached.source = source.into();
+        assert_eq!(editor.lettering, [detached.clone()]);
+        assert!(!saved.matches(&editor.pages, editor.current_edits()));
+        editor.undo();
+        assert_eq!(editor.regions, [linked]);
+        assert_eq!(editor.lettering, [translated]);
+        editor.redo();
+        assert!(editor.regions.is_empty());
+        assert_eq!(editor.lettering, [detached]);
+        editor.remember_edits();
+        project::save(saved, &editor.pages)?;
+        let (pages, _) = project::open(&project_path)?;
+        assert!(pages[0].regions.is_empty());
+        assert_eq!(pages[0].lettering[0].source, source);
+        let detached_png = directory.path().join("detached.png");
+        export::export_png(
+            &art,
+            &pages[0].lettering,
+            &mut editor.renderer,
+            &detached_png,
+            &cancel,
+        )?;
+        assert_eq!(std::fs::read(linked_png)?, std::fs::read(detached_png)?);
+        Ok(())
+    }
+
+    #[test]
     fn inspector_focus_selects_thai_text_and_editing_invalidates_redo() -> document::Result<()> {
         let ctx = egui::Context::default();
         let mut editor = Editor::new(&ctx);
@@ -3240,9 +3936,12 @@ mod tests {
         editor.lettering[0].text = original.into();
         let mut abandoned = editor.lettering[0].clone();
         abandoned.text = "ข้อความที่จะทำซ้ำ".into();
-        editor
-            .redo
-            .push(LetteringChange::Replace(vec![(0, abandoned)]));
+        let selection = editor.selection();
+        editor.redo.push(HistoryEdit {
+            change: PageChange::lettering(ObjectChange::Replace(vec![(0, abandoned)])),
+            restore: selection.clone(),
+            replay: selection,
+        });
 
         ctx.run_ui(egui::RawInput::default(), |ui| editor.inspector(ui))
             .textures_delta

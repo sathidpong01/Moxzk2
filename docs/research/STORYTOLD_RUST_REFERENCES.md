@@ -34,6 +34,8 @@
 
 ปุ่มจัดชั้นและแท็บด้านขวาใช้รูปจาก Avalonia รุ่นอ้างอิง โดยใช้ลูกศรขึ้นลงร่วมกับ Pages และแปลง geometry ของ Properties, Layers และ Chevrons เป็น SVG สำหรับ Rust ตรวจต้นไม้ไฟล์ของ PhotoCraft, FigCraft และ DeckCraft ที่ commit ในตารางแล้ว รูป Arrange ของ PhotoCraft ใช้จัดหน้าต่างและแท็บ ส่วน New Layer ใช้เพิ่มชั้น [ไอคอนของ Avalonia](https://github.com/sathidpong01/Moxzk2/blob/f859188d8c8d3936975ea9ae566a15ce571e5607/src/Moxzk.Desktop/Resources/EditorIcons.axaml)
 
+ปุ่มกรอบต้นฉบับใช้ geometry ของ IconOcr จาก Avalonia รุ่นอ้างอิงตามหน้าที่วาดและเลือกกรอบ ตรวจรายการไอคอนของ PhotoCraft ณ commit ในตารางแล้ว [ไอคอนของ Avalonia](https://github.com/sathidpong01/Moxzk2/blob/f859188d8c8d3936975ea9ae566a15ce571e5607/src/Moxzk.Desktop/Resources/EditorIcons.axaml)
+
 ## ข้อกำหนดก่อนเลือก dependency
 
 ### ข้อความและภาษาไทย

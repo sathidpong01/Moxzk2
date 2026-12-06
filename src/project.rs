@@ -1,4 +1,4 @@
-use crate::document::{self, Artwork, Lettering, Result};
+use crate::document::{self, Artwork, Lettering, Result, SourceRegion};
 use image::{ImageFormat, ImageReader, RgbaImage, codecs::jpeg::JpegEncoder};
 use rusqlite::{
     Connection, OpenFlags, OptionalExtension, TransactionBehavior, limits::Limit, params,
@@ -21,7 +21,7 @@ const SCHEMA_VERSION: u32 = 1;
 const THUMBNAIL_EDGE: u32 = 320;
 const THUMBNAIL_VERSION: u32 = 1;
 const MAX_THUMBNAIL_BYTES: usize = 256 * 1024;
-const MAX_EDITS_BYTES: usize = 16 * 1024 * 1024;
+const MAX_EDITS_BYTES: usize = 40 * 1024 * 1024;
 const MAX_ORDER_BYTES: usize = 1024 * 1024;
 const MAX_DOCUMENT_TEXT_BYTES: usize = 64 * 1024 * 1024;
 
@@ -64,10 +64,28 @@ const SCHEMA: &str = "
         jpeg BLOB NOT NULL
     ) STRICT;";
 
-#[derive(Deserialize)]
+#[derive(Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 struct PageEdits {
     lettering: Vec<Lettering>,
+    #[serde(default)]
+    regions: Vec<SourceRegion>,
+}
+
+#[derive(Clone, Copy, PartialEq, Serialize)]
+pub struct PageEditsRef<'a> {
+    pub lettering: &'a [Lettering],
+    #[serde(skip_serializing_if = "<[SourceRegion]>::is_empty")]
+    pub regions: &'a [SourceRegion],
+}
+
+impl PageEdits {
+    fn as_ref(&self) -> PageEditsRef<'_> {
+        PageEditsRef {
+            lettering: &self.lettering,
+            regions: &self.regions,
+        }
+    }
 }
 
 struct Thumbnail {
@@ -112,6 +130,7 @@ pub struct ProjectPage {
     pub id: Uuid,
     pub name: String,
     pub lettering: Vec<Lettering>,
+    pub regions: Vec<SourceRegion>,
     width: u32,
     height: u32,
     hash: [u8; 32],
@@ -121,6 +140,13 @@ pub struct ProjectPage {
 }
 
 impl ProjectPage {
+    fn edits(&self) -> PageEditsRef<'_> {
+        PageEditsRef {
+            lettering: &self.lettering,
+            regions: &self.regions,
+        }
+    }
+
     pub fn import(path: &Path) -> Result<Self> {
         let original = read_image_bytes(path)?;
         let name = path
@@ -141,6 +167,7 @@ impl ProjectPage {
             id: Uuid::new_v4(),
             name,
             lettering: Vec::new(),
+            regions: Vec::new(),
             width,
             height,
             hash,
@@ -179,31 +206,43 @@ pub struct SavedProject {
     project_id: Uuid,
     revision: i64,
     order: Arc<Vec<Uuid>>,
-    lettering: Arc<HashMap<Uuid, Vec<Lettering>>>,
+    edits: Arc<HashMap<Uuid, PageEdits>>,
 }
 
 impl SavedProject {
-    pub fn matches(&self, pages: &[ProjectPage], current: Option<(Uuid, &[Lettering])>) -> bool {
+    pub fn matches(
+        &self,
+        pages: &[ProjectPage],
+        current: Option<(Uuid, PageEditsRef<'_>)>,
+    ) -> bool {
         self.order
             .iter()
             .copied()
             .eq(pages.iter().map(|page| page.id))
             && pages.iter().all(|page| {
-                let lettering = current
+                let edits = current
                     .filter(|(id, _)| *id == page.id)
-                    .map_or(page.lettering.as_slice(), |(_, lettering)| lettering);
-                self.lettering
+                    .map_or_else(|| page.edits(), |(_, edits)| edits);
+                self.edits
                     .get(&page.id)
-                    .is_some_and(|saved| saved.as_slice() == lettering)
+                    .is_some_and(|saved| saved.as_ref() == edits)
             })
     }
 
     fn update(&mut self, pages: &[ProjectPage]) {
         self.order = Arc::new(pages.iter().map(|page| page.id).collect());
-        self.lettering = Arc::new(
+        self.edits = Arc::new(
             pages
                 .iter()
-                .map(|page| (page.id, page.lettering.clone()))
+                .map(|page| {
+                    (
+                        page.id,
+                        PageEdits {
+                            lettering: page.lettering.clone(),
+                            regions: page.regions.clone(),
+                        },
+                    )
+                })
                 .collect(),
         );
     }
@@ -276,13 +315,9 @@ pub fn open(path: &Path) -> Result<(Vec<ProjectPage>, SavedProject)> {
             {
                 frame.id = id;
             }
-            let lettering = edits.lettering;
             document::validate_dimensions(width, height)?;
-            validate_lettering(&lettering, width, height)?;
-            text_bytes += lettering
-                .iter()
-                .map(|frame| frame.text.len())
-                .sum::<usize>();
+            validate_edits(edits.as_ref(), width, height)?;
+            text_bytes += edits.as_ref().text_bytes();
             check_text_budget(text_bytes)?;
             if !matches!(codec.as_str(), "png" | "jpeg" | "webp") {
                 return Err("ชนิดภาพในโปรเจกต์ไม่รองรับ".into());
@@ -294,7 +329,8 @@ pub fn open(path: &Path) -> Result<(Vec<ProjectPage>, SavedProject)> {
                 height,
                 codec,
                 hash,
-                lettering,
+                lettering: edits.lettering,
+                regions: edits.regions,
                 pending_image: None,
                 pending_thumbnail: None,
             });
@@ -307,7 +343,7 @@ pub fn open(path: &Path) -> Result<(Vec<ProjectPage>, SavedProject)> {
         project_id: Uuid::from_slice(&project_id)?,
         revision,
         order: Arc::default(),
-        lettering: Arc::default(),
+        edits: Arc::default(),
     };
     saved.update(&pages);
     Ok((pages, saved))
@@ -488,7 +524,7 @@ pub fn save_new(
         project_id,
         revision: 1,
         order: Arc::default(),
-        lettering: Arc::default(),
+        edits: Arc::default(),
     };
     saved.update(pages);
     Ok(saved)
@@ -514,7 +550,7 @@ pub fn save_with_source(
     check_text_budget(total_text_bytes(pages))?;
     let source = if pages
         .iter()
-        .any(|page| page.pending_image.is_none() && !saved.lettering.contains_key(&page.id))
+        .any(|page| page.pending_image.is_none() && !saved.edits.contains_key(&page.id))
     {
         let source = source
             .filter(|source| source.path != saved.path)
@@ -553,12 +589,12 @@ pub fn save_with_source(
         }
     }
     for page in pages {
-        if let Some(before) = saved.lettering.get(&page.id) {
-            if before != &page.lettering {
-                validate_lettering(&page.lettering, page.width, page.height)?;
+        if let Some(before) = saved.edits.get(&page.id) {
+            if before.as_ref() != page.edits() {
+                validate_edits(page.edits(), page.width, page.height)?;
                 let changed = tx.execute(
                     "UPDATE pages SET edits_json = ?1 WHERE page_id = ?2",
-                    params![encode_edits(&page.lettering)?, page.id.as_bytes()],
+                    params![encode_edits(page.edits())?, page.id.as_bytes()],
                 )?;
                 if changed != 1 {
                     return Err("ไม่พบหน้าที่ต้องบันทึก".into());
@@ -577,12 +613,18 @@ pub fn save_with_source(
     Ok(saved)
 }
 
+impl PageEditsRef<'_> {
+    fn text_bytes(self) -> usize {
+        self.lettering
+            .iter()
+            .map(|frame| frame.text.len() + frame.source.len())
+            .chain(self.regions.iter().map(|region| region.source.len()))
+            .sum()
+    }
+}
+
 fn total_text_bytes(pages: &[ProjectPage]) -> usize {
-    pages
-        .iter()
-        .flat_map(|page| &page.lettering)
-        .map(|frame| frame.text.len())
-        .sum()
+    pages.iter().map(|page| page.edits().text_bytes()).sum()
 }
 
 fn check_text_budget(bytes: usize) -> Result<()> {
@@ -602,7 +644,7 @@ fn encode_order(pages: &[ProjectPage]) -> Result<String> {
 }
 
 fn insert_page(db: &Connection, page: &ProjectPage, source: Option<&Connection>) -> Result<()> {
-    validate_lettering(&page.lettering, page.width, page.height)?;
+    validate_edits(page.edits(), page.width, page.height)?;
     let original = read_original(page, source)?;
     let thumbnail = if let Some(thumbnail) =
         read_thumbnail(page, source)?.filter(|value| value.decode().is_ok())
@@ -623,7 +665,7 @@ fn insert_page(db: &Connection, page: &ProjectPage, source: Option<&Connection>)
             page.name,
             page.width,
             page.height,
-            encode_edits(&page.lettering)?
+            encode_edits(page.edits())?
         ],
     )?;
     db.execute(
@@ -717,40 +759,53 @@ fn write_thumbnail(db: &Connection, page: &ProjectPage, thumb: &Thumbnail) -> Re
     Ok(())
 }
 
-fn validate_lettering(lettering: &[Lettering], width: u32, height: u32) -> Result<()> {
-    if lettering.len() > document::MAX_LETTERING_PER_PAGE {
-        return Err("จำนวนกล่องข้อความในหน้ามากเกินขอบเขตของรุ่นนี้".into());
+fn validate_edits(edits: PageEditsRef<'_>, width: u32, height: u32) -> Result<()> {
+    if edits.lettering.len() > document::MAX_LETTERING_PER_PAGE
+        || edits.regions.len() > document::MAX_SOURCE_REGIONS_PER_PAGE
+    {
+        return Err("จำนวนกรอบในหน้ามากเกินขอบเขตของรุ่นนี้".into());
     }
-    let mut ids = HashSet::new();
-    for frame in lettering {
+    let inside = |x: u32, y: u32, w: u32, h: u32| {
+        w > 0
+            && h > 0
+            && x.checked_add(w).is_some_and(|end| end <= width)
+            && y.checked_add(h).is_some_and(|end| end <= height)
+    };
+    let mut lettering = HashMap::new();
+    for frame in edits.lettering {
         if frame.id.is_nil()
-            || !ids.insert(frame.id)
+            || lettering
+                .insert(frame.id, frame.source.is_empty())
+                .is_some()
             || frame.text.chars().count() > document::MAX_TEXT
-            || frame.width == 0
-            || frame.height == 0
-            || frame
-                .x
-                .checked_add(frame.width)
-                .is_none_or(|end| end > width)
-            || frame
-                .y
-                .checked_add(frame.height)
-                .is_none_or(|end| end > height)
+            || frame.source.chars().count() > document::MAX_TEXT
+            || !inside(frame.x, frame.y, frame.width, frame.height)
             || !(document::MIN_FONT..=document::MAX_FONT).contains(&frame.size)
             || frame.outline > document::MAX_OUTLINE
         {
             return Err("ข้อมูลกรอบข้อความในโปรเจกต์ไม่ถูกต้องหรือเกินขอบเขตของรุ่นนี้".into());
         }
     }
+    let mut region_ids = HashSet::new();
+    let mut links = HashSet::new();
+    for region in edits.regions {
+        if region.id.is_nil()
+            || !region_ids.insert(region.id)
+            || lettering.contains_key(&region.id)
+            || region.source.chars().count() > document::MAX_TEXT
+            || !inside(region.x, region.y, region.width, region.height)
+            || region
+                .lettering_id
+                .is_some_and(|id| lettering.get(&id) != Some(&true) || !links.insert(id))
+        {
+            return Err("ข้อมูลกรอบต้นฉบับหรือลิงก์คำแปลในโปรเจกต์ไม่ถูกต้อง".into());
+        }
+    }
     Ok(())
 }
 
-fn encode_edits(lettering: &[Lettering]) -> Result<String> {
-    #[derive(Serialize)]
-    struct PageSnapshot<'a> {
-        lettering: &'a [Lettering],
-    }
-    let value = serde_json::to_string(&PageSnapshot { lettering })?;
+fn encode_edits(edits: PageEditsRef<'_>) -> Result<String> {
+    let value = serde_json::to_string(&edits)?;
     if value.len() > MAX_EDITS_BYTES {
         return Err("ข้อมูลกรอบข้อความเกินขอบเขตของไฟล์".into());
     }
@@ -789,6 +844,49 @@ mod tests {
         pixels.put_pixel(630, 470, image::Rgba([tint, 110, 90, 255]));
         pixels.save(&path)?;
         ProjectPage::import(&path)
+    }
+
+    #[test]
+    fn source_links_reject_duplicate_and_missing_targets_without_overwriting() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let mut page = import_fixture(directory.path(), "source.png", 180)?;
+        let path = directory.path().join("source.mzk");
+        let frame = Lettering::at(640, 480, 10, 20);
+        let region = SourceRegion {
+            id: Uuid::new_v4(),
+            x: 30,
+            y: 40,
+            width: 61,
+            height: 59,
+            source: "น้ำ เก้าอี้".into(),
+            lettering_id: Some(frame.id),
+        };
+        page.lettering.push(frame);
+        page.regions.push(region.clone());
+        let mut saved = save_new(&path, &[page.clone()], None)?;
+        let duplicate = SourceRegion {
+            id: Uuid::new_v4(),
+            ..region.clone()
+        };
+        page.regions.push(duplicate);
+        assert!(save(saved.clone(), &[page.clone()]).is_err());
+        page.regions.pop();
+        page.regions[0].lettering_id = Some(Uuid::new_v4());
+        assert!(save(saved.clone(), &[page.clone()]).is_err());
+        page.regions[0] = region;
+        page.lettering[0].source = "สำเนาที่ขัดแย้ง".into();
+        assert!(save(saved.clone(), &[page.clone()]).is_err());
+        assert_ne!(
+            open(&path)?.0[0].lettering[0].source,
+            page.lettering[0].source
+        );
+
+        page.lettering[0].source.clear();
+        page.regions[0].source.push('ฯ');
+        saved = save(saved, &[page.clone()])?;
+        assert_eq!(saved.revision, 2);
+        assert_eq!(open(&path)?.0[0].regions, page.regions);
+        Ok(())
     }
 
     #[test]
@@ -904,9 +1002,9 @@ mod tests {
         let copied = save_new(&copy, &opened, Some(&revised))?;
         assert_ne!(copied.project_id, revised.project_id);
         assert_eq!(copied.order, revised.order);
-        assert_eq!(open(&copy)?.1.lettering, revised.lettering);
+        assert_eq!(open(&copy)?.1.edits, revised.edits);
         assert!(save_new(&copy, &opened, Some(&revised)).is_err());
-        assert_eq!(open(&copy)?.1.lettering, revised.lettering);
+        assert_eq!(open(&copy)?.1.edits, revised.edits);
         assert_eq!(save(revised, &[])?.revision, 4);
         assert!(open(&path)?.0.is_empty());
         Ok(())
