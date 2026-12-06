@@ -1,8 +1,11 @@
 use cosmic_text::{
-    Align, Attrs, Buffer, Color, Family, FontSystem, Metrics, Shaping, SwashCache, Wrap,
+    Align, Attrs, Buffer, Color, Family, FontSystem, Metrics, Shaping, SwashCache, UnderlineStyle,
+    Wrap,
 };
-use icu_segmenter::{LineSegmenter, LineSegmenterBorrowed, options::LineBreakOptions};
-use image::{GrayImage, ImageFormat, ImageReader, Rgba, RgbaImage, imageops};
+use icu_segmenter::{
+    GraphemeClusterSegmenter, LineSegmenter, LineSegmenterBorrowed, options::LineBreakOptions,
+};
+use image::{GrayImage, ImageFormat, ImageReader, Pixel, Rgba, RgbaImage, imageops};
 use std::{
     error::Error,
     fs::File,
@@ -15,7 +18,8 @@ pub type Result<T> = std::result::Result<T, Box<dyn Error>>;
 pub const MAX_TEXT: usize = 4_000;
 const MAX_ENCODED: u64 = 64 * 1024 * 1024;
 const MAX_PIXELS: u64 = 32_000_000;
-pub const MIN_FONT: u32 = 6;
+pub const MIN_FONT: u32 = 1;
+const MIN_AUTOMATIC_FONT: u32 = 12;
 pub const MAX_FONT: u32 = 160;
 pub const MAX_OUTLINE: u32 = 8;
 
@@ -65,6 +69,9 @@ pub struct Lettering {
     pub height: u32,
     pub size: u32,
     pub outline: u32,
+    pub fill_color: [u8; 4],
+    pub outline_color: [u8; 4],
+    pub underline: bool,
 }
 
 impl Lettering {
@@ -77,8 +84,11 @@ impl Lettering {
             y,
             width: (width / 4).clamp(1, width - x),
             height: (height / 7).clamp(1, height - y),
-            size: 36,
-            outline: 2,
+            size: (width / 30).clamp(12, 64),
+            outline: 0,
+            fill_color: [0, 0, 0, 255],
+            outline_color: [255; 4],
+            underline: false,
         }
     }
 }
@@ -105,12 +115,22 @@ impl TextRenderer {
         }
     }
 
-    fn buffer(&mut self, text: &str, size: u32, width: Option<u32>) -> Buffer {
+    fn buffer(
+        &mut self,
+        text: &str,
+        size: u32,
+        width: Option<u32>,
+        wrap: Wrap,
+        underline: bool,
+    ) -> Buffer {
         let metrics = Metrics::new(size as f32, size as f32 * 1.20);
         let mut buffer = Buffer::new_empty(metrics);
-        buffer.set_wrap(Wrap::None);
+        buffer.set_wrap(wrap);
         buffer.set_size(width.map(|w| w as f32), None);
-        let attrs = Attrs::new().family(Family::Name("Leelawadee UI"));
+        let mut attrs = Attrs::new().family(Family::Name("Segoe UI"));
+        if underline {
+            attrs = attrs.underline(UnderlineStyle::Single);
+        }
         buffer.set_text(
             text,
             &attrs,
@@ -126,35 +146,52 @@ impl TextRenderer {
     }
 
     fn measure(&mut self, text: &str, size: u32) -> f32 {
-        self.buffer(text, size, None)
+        self.buffer(text, size, None, Wrap::None, false)
             .layout_runs()
             .map(|run| run.line_w)
             .fold(0.0, f32::max)
     }
 
-    fn wrap(&mut self, text: &str, width: u32, size: u32) -> String {
+    fn wrap_thai(&mut self, text: &str, width: u32, size: u32) -> String {
         let mut output = String::with_capacity(text.len());
+        let graphemes = GraphemeClusterSegmenter::new();
         for (index, paragraph) in text.split('\n').enumerate() {
             if index > 0 {
                 output.push('\n');
             }
-            let paragraph = paragraph.strip_suffix('\r').unwrap_or(paragraph);
-            let breaks: Vec<_> = self
-                .breaks
-                .segment_str(paragraph)
-                .filter(|offset| *offset > 0)
-                .collect();
+            let boundaries: Vec<_> = graphemes.segment_str(paragraph).collect();
+            // A final มั้ง can alter the dictionary result for the word before it.
+            let particle_breaks = paragraph.match_indices("มั้ง").filter_map(|(at, word)| {
+                let preceding = paragraph[..at].chars().next_back()?;
+                let after = paragraph[at + word.len()..].chars().next();
+                (('\u{0e01}'..='\u{0e4e}').contains(&preceding)
+                    && after.is_none_or(|c| c.is_whitespace() || "?!.,…".contains(c))
+                    && boundaries.binary_search(&at).is_ok())
+                .then_some(at)
+            });
+            let mut segment_start = 0;
             let mut start = 0;
             let mut last = 0;
-            for end in breaks {
-                if last > start
-                    && self.measure(paragraph[start..end].trim_end(), size) > width as f32
-                {
-                    output.push_str(paragraph[start..last].trim_end());
-                    output.push('\n');
-                    start = last;
+            for segment_end in particle_breaks.chain(std::iter::once(paragraph.len())) {
+                let offsets = self
+                    .breaks
+                    .segment_str(&paragraph[segment_start..segment_end]);
+                for end in offsets.map(|offset| segment_start + offset) {
+                    if end <= last || boundaries.binary_search(&end).is_err() {
+                        continue;
+                    }
+                    let candidate = paragraph[start..end].trim_end();
+                    if last > start
+                        && start + candidate.len() > last
+                        && self.measure(candidate, size) > width as f32
+                    {
+                        output.push_str(&paragraph[start..last]);
+                        output.push('\n');
+                        start = last;
+                    }
+                    last = end;
                 }
-                last = end;
+                segment_start = segment_end;
             }
             output.push_str(&paragraph[start..]);
         }
@@ -162,16 +199,36 @@ impl TextRenderer {
     }
 
     fn layout(&mut self, text: &Lettering, size: u32) -> (Buffer, f32, bool) {
-        let wrapped = self.wrap(&text.text, text.width, size);
-        let buffer = self.buffer(&wrapped, size, Some(text.width));
+        let has_thai = text
+            .text
+            .chars()
+            .any(|c| ('\u{0e00}'..='\u{0e7f}').contains(&c));
+        let wrapped = if has_thai {
+            self.wrap_thai(&text.text, text.width, size)
+        } else {
+            text.text.clone()
+        };
+        let visible: Vec<_> = wrapped.split('\n').map(str::trim_end).collect();
+        let buffer = self.buffer(
+            &visible.join("\n"),
+            size,
+            Some(text.width),
+            if has_thai {
+                Wrap::None
+            } else {
+                Wrap::WordOrGlyph
+            },
+            text.underline,
+        );
         let height = buffer
             .layout_runs()
             .map(|run| run.line_top + run.line_height)
             .fold(0.0, f32::max);
-        let overflow = height > text.height as f32 + 0.01
-            || buffer
-                .layout_runs()
-                .any(|run| run.line_w > text.width as f32 + 0.01);
+        let overflow = !text.text.trim().is_empty()
+            && (height > text.height as f32 + 0.01
+                || buffer
+                    .layout_runs()
+                    .any(|run| run.line_w > text.width as f32 + 0.01));
         (buffer, height, overflow)
     }
 
@@ -179,20 +236,20 @@ impl TextRenderer {
         if text.text.is_empty() || !self.layout(text, text.size).2 {
             return true;
         }
-        if self.layout(text, MIN_FONT).2 {
-            return false;
-        }
-        let mut low = MIN_FONT;
+        let mut low = text.size.min(MIN_AUTOMATIC_FONT);
         let mut high = text.size - 1;
-        while low < high {
-            let middle = (low + high).div_ceil(2);
+        let mut best = None;
+        while low <= high {
+            let middle = low + (high - low) / 2;
             if self.layout(text, middle).2 {
                 high = middle - 1;
             } else {
-                low = middle;
+                best = Some(middle);
+                low = middle + 1;
             }
         }
-        text.size = low;
+        let Some(size) = best else { return false };
+        text.size = size;
         true
     }
 
@@ -216,7 +273,7 @@ impl TextRenderer {
                 }
             },
         );
-        let pixels = style_mask(&mask, radius);
+        let pixels = style_mask(&mask, radius, text.fill_color, text.outline_color);
         Layer {
             pixels,
             x: i64::from(text.x) - i64::from(inset),
@@ -226,7 +283,7 @@ impl TextRenderer {
     }
 }
 
-fn style_mask(mask: &GrayImage, radius: i32) -> RgbaImage {
+fn style_mask(mask: &GrayImage, radius: i32, fill: [u8; 4], outline: [u8; 4]) -> RgbaImage {
     let mut layer = RgbaImage::new(mask.width(), mask.height());
     // shortcut: raster outline is a prototype; compare glyph-path coverage before accepting typography parity.
     let disk: Vec<_> = (-radius..=radius)
@@ -236,27 +293,30 @@ fn style_mask(mask: &GrayImage, radius: i32) -> RgbaImage {
                 .map(move |dx| (dx, dy))
         })
         .collect();
-    if radius > 0 {
+    if radius > 0 && outline[3] > 0 {
         for (x, y, src) in mask.enumerate_pixels().filter(|(_, _, p)| p.0[0] != 0) {
+            let alpha = covered_alpha(outline[3], src.0[0]);
             for &(dx, dy) in &disk {
-                let alpha = &mut layer
-                    .get_pixel_mut((x as i32 + dx) as u32, (y as i32 + dy) as u32)
-                    .0[3];
-                *alpha = (*alpha).max(src.0[0]);
+                let pixel = layer.get_pixel_mut((x as i32 + dx) as u32, (y as i32 + dy) as u32);
+                if alpha > pixel.0[3] {
+                    *pixel = Rgba([outline[0], outline[1], outline[2], alpha]);
+                }
             }
         }
     }
     for (x, y, pixel) in mask.enumerate_pixels() {
-        let fill = u16::from(pixel.0[0]);
-        if fill == 0 {
-            continue;
+        let alpha = covered_alpha(fill[3], pixel.0[0]);
+        if alpha > 0 {
+            layer
+                .get_pixel_mut(x, y)
+                .blend(&Rgba([fill[0], fill[1], fill[2], alpha]));
         }
-        let background = u16::from(layer.get_pixel(x, y).0[3]);
-        let alpha = fill + (background * (255 - fill) + 127) / 255;
-        let gray = ((fill * 255 + alpha / 2) / alpha) as u8;
-        layer.put_pixel(x, y, Rgba([gray, gray, gray, alpha as u8]));
     }
     layer
+}
+
+fn covered_alpha(alpha: u8, coverage: u8) -> u8 {
+    ((u16::from(alpha) * u16::from(coverage) + 127) / 255) as u8
 }
 
 pub fn export_png(artwork: &Artwork, layer: Option<&Layer>, path: &Path) -> Result<()> {
@@ -292,9 +352,85 @@ mod tests {
         let mut text = Lettering::at(320, 320, 12, 12);
         text.text = "ก่อน".into();
         text.width = 1;
-        assert_eq!(engine.wrap(&text.text, 1, text.size), "ก่อน");
+        assert_eq!(engine.wrap_thai(&text.text, 1, text.size), "ก่อน");
         assert!(engine.render(&text).overflow);
         assert!(!engine.fit(&mut text));
+        assert_eq!(engine.wrap_thai("ก่อน  \r\nหลัง", 1, 32), "ก่อน  \r\nหลัง");
+    }
+
+    #[test]
+    fn thai_wrapping_preserves_graphemes_spaces_and_sentence_endings() {
+        let mut engine = TextRenderer::new();
+        let width = engine.measure("ทดสอบก", 32).ceil() as u32;
+        let phrase = "ทดสอบการตัดคำภาษาไทย";
+        let wrapped = engine.wrap_thai(phrase, width, 32);
+        assert_eq!(wrapped, "ทดสอบ\nการตัด\nคำภาษา\nไทย");
+        for sample in [
+            "อืม...\nสักสองหรือสามเดือนก่อนมั้ง?",
+            "น้ำ กิ๊ง เก้าอี้ ภาษาไทย🙂Google 123",
+            "ภาษาไทย\r\nEnglish  two spaces\nคำใหม่",
+            "ไทย\u{200b}ไทย\u{00a0}ไทย\u{2060}ไทย",
+        ] {
+            let wrapped = engine.wrap_thai(sample, width, 32);
+            // The underlying string and existing newlines must survive inserted layout breaks.
+            let boundaries: Vec<_> = GraphemeClusterSegmenter::new()
+                .segment_str(sample)
+                .collect();
+            let mut offset = 0;
+            for letter in wrapped.chars() {
+                if sample[offset..].starts_with(letter) {
+                    offset += letter.len_utf8();
+                } else {
+                    assert_eq!(letter, '\n', "{sample:?} → {wrapped:?}");
+                    assert!(boundaries.binary_search(&offset).is_ok(), "{wrapped:?}");
+                }
+            }
+            assert_eq!(offset, sample.len(), "{wrapped:?}");
+            assert_eq!(engine.wrap_thai(&wrapped, width, 32), wrapped);
+            if sample.contains("ก่อน") {
+                assert!(wrapped.contains("ก่อน"), "{wrapped:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn styled_layer_uses_fill_outline_underline_and_the_automatic_fit_floor() {
+        let mut engine = TextRenderer::new();
+        let mut text = Lettering::at(800, 800, 0, 0);
+        text.text = "น้ำ เก้าอี้".into();
+        text.size = 32;
+        text.fill_color = [34, 65, 168, 255];
+        text.outline_color = [245, 213, 116, 176];
+        text.outline = 3;
+        let plain = engine.render(&text);
+        text.underline = true;
+        let styled = engine.render(&text);
+        assert!(
+            styled
+                .pixels
+                .pixels()
+                .any(|pixel| pixel.0 == text.fill_color)
+        );
+        assert!(
+            styled
+                .pixels
+                .pixels()
+                .any(|pixel| pixel.0 == text.outline_color)
+        );
+        assert!(
+            styled
+                .pixels
+                .pixels()
+                .zip(plain.pixels.pixels())
+                .any(|(after, before)| after.0[3] > 0 && before.0[3] == 0)
+        );
+
+        text.height = 13;
+        assert!(!engine.fit(&mut text));
+        assert_eq!(text.size, 32);
+        text.size = 10;
+        assert!(engine.fit(&mut text));
+        assert_eq!(text.size, 10);
     }
 
     #[test]
@@ -310,6 +446,7 @@ mod tests {
         text.text = "สักสองหรือสามเดือน\nก่อนมั้ง?".into();
         text.width = 164;
         text.height = 82;
+        text.size = 36;
         assert!(engine.render(&text).overflow);
         assert!(export_png(&art, Some(&engine.render(&text)), &path).is_err());
         assert!(!path.exists());

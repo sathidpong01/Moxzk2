@@ -217,6 +217,7 @@ impl Editor {
     }
 
     fn redo(&mut self) {
+        self.end_edit();
         if let Some(next) = self.redo.pop() {
             self.undo.push(std::mem::replace(&mut self.lettering, next));
             self.relayout = true;
@@ -304,14 +305,16 @@ impl Editor {
             .artwork
             .pixels;
         let before = frame.clone();
-        ui.label("คำแปล");
-        let editor = ui.add(
-            egui::TextEdit::multiline(&mut frame.text)
-                .id_salt("lettering-editor")
-                .char_limit(document::MAX_TEXT)
-                .desired_width(f32::INFINITY)
-                .desired_rows(5),
-        );
+        let translation_label = ui.label("คำแปล");
+        let editor = ui
+            .add(
+                egui::TextEdit::multiline(&mut frame.text)
+                    .id_salt("lettering-editor")
+                    .char_limit(document::MAX_TEXT)
+                    .desired_width(f32::INFINITY)
+                    .desired_rows(5),
+            )
+            .labelled_by(translation_label.id);
         if self.focus_editor {
             editor.request_focus();
             if let Some(mut state) = egui::TextEdit::load_state(ui.ctx(), editor.id) {
@@ -334,6 +337,18 @@ impl Editor {
             .num_columns(2)
             .spacing([12.0, 8.0])
             .show(ui, |ui| {
+                let fill_label = ui.label("สีข้อความ");
+                fields_changed |= ui
+                    .color_edit_button_srgba_unmultiplied(&mut frame.fill_color)
+                    .labelled_by(fill_label.id)
+                    .changed();
+                ui.end_row();
+                let outline_label = ui.label("สีเส้นขอบ");
+                fields_changed |= ui
+                    .color_edit_button_srgba_unmultiplied(&mut frame.outline_color)
+                    .labelled_by(outline_label.id)
+                    .changed();
+                ui.end_row();
                 ui.label("ขนาดตัวอักษร");
                 fields_changed |= ui
                     .add(
@@ -371,6 +386,7 @@ impl Editor {
                     .changed();
                 ui.end_row();
             });
+        fields_changed |= ui.checkbox(&mut frame.underline, "ขีดเส้นใต้").changed();
         if fields_changed {
             self.end_edit();
             self.undo.push(Some(before_fields));
@@ -404,7 +420,17 @@ impl Editor {
             return;
         }
         let size = ui.available_size().max(Vec2::splat(1.0));
-        let (area, response) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
+        let (area, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+        let response = ui
+            .interact(
+                area,
+                egui::Id::unique("page-canvas"),
+                egui::Sense::click_and_drag(),
+            )
+            .accessible_name("พื้นที่ภาพ");
+        if response.clicked() {
+            response.request_focus();
+        }
         let painter = ui.painter_at(area);
         painter.rect_filled(area, 0, CANVAS);
         let page = self.page.as_ref().unwrap();
@@ -413,8 +439,7 @@ impl Editor {
             page.artwork.pixels.height() as f32,
         );
         let fit = ((size.x - 64.0).max(1.0) / pixels.x).min((size.y - 64.0).max(1.0) / pixels.y);
-        let space =
-            !ui.ctx().egui_wants_keyboard_input() && ui.input(|input| input.key_down(Key::Space));
+        let space = canvas_shortcuts(ui.ctx()) && ui.input(|input| input.key_down(Key::Space));
         let panning = space || matches!(self.tool, ViewTool::Pan);
         if response.dragged_by(egui::PointerButton::Middle) || (panning && response.dragged()) {
             self.pan += ui.input(|input| input.pointer.delta());
@@ -484,8 +509,17 @@ impl Editor {
         self.attach_page(ctx, PreparedArtwork::open(path)?);
         let page = &self.page.as_ref().unwrap().artwork.pixels;
         self.add_text(page.width() / 5, page.height() / 6);
-        self.lettering.as_mut().unwrap().text = "สักสองหรือสามเดือน\nก่อนมั้ง?".into();
+        let frame = self.lettering.as_mut().unwrap();
+        frame.text = "สักสองหรือสามเดือนก่อนมั้ง?\nน้ำ เก้าอี้ 123".into();
+        frame.size = 144;
+        frame.underline = true;
+        frame.fill_color = [22, 55, 130, 255];
+        frame.outline_color = [255, 249, 213, 255];
+        frame.outline = 3;
         self.fit_text();
+        if self.lettering.as_ref().unwrap().size >= 144 {
+            return Err("The probe text was expected to shrink".into());
+        }
         self.refresh_layer(ctx);
         self.focus_editor = false;
         document::export_png(
@@ -536,7 +570,7 @@ impl eframe::App for Editor {
         if shortcut(Modifiers::CTRL, Key::O) {
             self.open(ctx);
         }
-        if !ctx.egui_wants_keyboard_input() {
+        if canvas_shortcuts(ctx) {
             if shortcut(Modifiers::CTRL, Key::Z) {
                 self.undo();
             }
@@ -718,6 +752,11 @@ impl eframe::App for Editor {
     }
 }
 
+fn canvas_shortcuts(ctx: &egui::Context) -> bool {
+    !ctx.egui_wants_keyboard_input()
+        || ctx.memory(|memory| memory.has_focus(egui::Id::unique("page-canvas")))
+}
+
 fn take_result<T>(receiver: &Receiver<Result<T, String>>) -> Option<Result<T, String>> {
     match receiver.try_recv() {
         Ok(value) => Some(value),
@@ -779,4 +818,55 @@ fn main() -> document::Result<()> {
         }),
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn inspector_focus_selects_thai_text_and_editing_invalidates_redo() {
+        let ctx = egui::Context::default();
+        let mut editor = Editor::new(&ctx);
+        let pixels = RgbaImage::new(300, 240);
+        editor.attach_page(
+            &ctx,
+            PreparedArtwork {
+                artwork: Artwork {
+                    name: "fixture.png".into(),
+                    pixels: pixels.clone(),
+                },
+                canvas: pixels,
+                thumbnail: RgbaImage::new(32, 24),
+            },
+        );
+        editor.add_text(12, 12);
+        let original = "สักสองหรือสามเดือนก่อนมั้ง?";
+        editor.lettering.as_mut().unwrap().text = original.into();
+        let mut abandoned = editor.lettering.clone();
+        abandoned.as_mut().unwrap().text = "ข้อความที่จะทำซ้ำ".into();
+        editor.redo.push(abandoned);
+
+        ctx.run_ui(egui::RawInput::default(), |ui| editor.inspector(ui))
+            .textures_delta
+            .clear();
+        assert!(!canvas_shortcuts(&ctx));
+
+        let replacement = "น้ำ เก้าอี้ 123";
+        let input = egui::RawInput {
+            events: vec![egui::Event::Text(replacement.into())],
+            ..Default::default()
+        };
+        ctx.run_ui(input, |ui| editor.inspector(ui))
+            .textures_delta
+            .clear();
+        assert_eq!(editor.lettering.as_ref().unwrap().text, replacement);
+        editor.redo();
+        assert_eq!(editor.lettering.as_ref().unwrap().text, replacement);
+        editor.undo();
+        assert_eq!(editor.lettering.as_ref().unwrap().text, original);
+
+        ctx.memory_mut(|memory| memory.request_focus(egui::Id::unique("page-canvas")));
+        assert!(canvas_shortcuts(&ctx));
+    }
 }
