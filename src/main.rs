@@ -71,6 +71,24 @@ enum LetteringChange {
     Insert(Vec<(usize, Lettering)>),
     Remove(Vec<usize>),
     Replace(Vec<(usize, Lettering)>),
+    Reorder {
+        order: Vec<usize>,
+        selected: HashSet<Uuid>,
+    },
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum LayerMove {
+    Front,
+    Forward,
+    Backward,
+    Back,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum InspectorTab {
+    Properties,
+    Layers,
 }
 
 enum CanvasDrag {
@@ -176,6 +194,9 @@ struct Editor {
     relayout: bool,
     focus_editor: bool,
     focus_fit: Option<(Uuid, Uuid)>,
+    inspector_tab: InspectorTab,
+    layer_anchor: Option<Uuid>,
+    reveal_layer: bool,
     tool: ViewTool,
     zoom: f32,
     pan: Vec2,
@@ -219,6 +240,9 @@ impl Editor {
             relayout: false,
             focus_editor: false,
             focus_fit: None,
+            inspector_tab: InspectorTab::Properties,
+            layer_anchor: None,
+            reveal_layer: false,
             tool: ViewTool::Select,
             zoom: 1.0,
             pan: Vec2::ZERO,
@@ -255,6 +279,8 @@ impl Editor {
         }
         self.lettering.clear();
         self.selected.clear();
+        self.layer_anchor = None;
+        self.reveal_layer = false;
         self.rendered.clear();
         self.relayout = false;
         self.focus_editor = false;
@@ -953,6 +979,14 @@ impl Editor {
         self.focus_editor = false;
     }
 
+    fn toggle_lettering(&mut self, id: Uuid) {
+        let mut selected = self.selected.clone();
+        if !selected.remove(&id) {
+            selected.insert(id);
+        }
+        self.set_lettering_selection(selected);
+    }
+
     fn select_all_lettering(&mut self) {
         self.finish_drag();
         self.set_lettering_selection(self.lettering.iter().map(|frame| frame.id).collect());
@@ -1019,7 +1053,7 @@ impl Editor {
     }
 
     fn apply_lettering_change(&mut self, change: LetteringChange) -> LetteringChange {
-        self.relayout = true;
+        self.relayout |= !matches!(&change, LetteringChange::Reorder { .. });
         self.focus_editor = false;
         match change {
             LetteringChange::Insert(frames) => {
@@ -1054,7 +1088,83 @@ impl Editor {
                         .collect(),
                 )
             }
+            LetteringChange::Reorder { order, selected } => {
+                self.selected.clone_from(&selected);
+                self.reveal_layer = true;
+                let mut previous: Vec<_> = std::mem::take(&mut self.lettering)
+                    .into_iter()
+                    .map(Some)
+                    .collect();
+                let mut inverse = vec![0; order.len()];
+                self.lettering = order
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, old_index)| {
+                        inverse[old_index] = index;
+                        previous[old_index]
+                            .take()
+                            .expect("layer permutation contains each frame once")
+                    })
+                    .collect();
+                LetteringChange::Reorder {
+                    order: inverse,
+                    selected,
+                }
+            }
         }
+    }
+
+    fn layer_directions(&self) -> (bool, bool) {
+        let mut forward = false;
+        let mut backward = false;
+        for pair in self.lettering.windows(2) {
+            let lower = self.selected.contains(&pair[0].id);
+            let upper = self.selected.contains(&pair[1].id);
+            forward |= lower && !upper;
+            backward |= !lower && upper;
+        }
+        (forward, backward)
+    }
+
+    fn arrange_lettering(&mut self, movement: LayerMove) {
+        if self.file_operation_running() || self.drag.is_some() {
+            return;
+        }
+        let (forward, backward) = self.layer_directions();
+        if !match movement {
+            LayerMove::Front | LayerMove::Forward => forward,
+            LayerMove::Back | LayerMove::Backward => backward,
+        } {
+            return;
+        }
+        self.end_edit();
+        let selected = |index: usize| self.selected.contains(&self.lettering[index].id);
+        let mut order: Vec<_> = (0..self.lettering.len()).collect();
+        match movement {
+            LayerMove::Front => order.sort_by_key(|index| selected(*index)),
+            LayerMove::Back => order.sort_by_key(|index| !selected(*index)),
+            LayerMove::Forward => {
+                for i in (0..order.len() - 1).rev() {
+                    if selected(order[i]) && !selected(order[i + 1]) {
+                        order.swap(i, i + 1);
+                    }
+                }
+            }
+            LayerMove::Backward => {
+                for i in 1..order.len() {
+                    if selected(order[i]) && !selected(order[i - 1]) {
+                        order.swap(i, i - 1);
+                    }
+                }
+            }
+        }
+        let inverse = self.apply_lettering_change(LetteringChange::Reorder {
+            order,
+            selected: self.selected.clone(),
+        });
+        self.undo.push(inverse);
+        self.redo.clear();
+        self.message("จัดลำดับชั้นข้อความแล้ว", false);
     }
 
     fn undo(&mut self) {
@@ -1279,6 +1389,203 @@ impl Editor {
                 }
             }
         }
+    }
+
+    fn inspector_panel(&mut self, ui: &mut egui::Ui) {
+        if self.focus_editor
+            || self
+                .focus_fit
+                .is_some_and(|(page, _)| self.current_page() == Some(page))
+        {
+            self.inspector_tab = InspectorTab::Properties;
+        }
+        egui::Panel::right("inspector-tabs")
+            .exact_size(40.0)
+            .show(ui, |ui| {
+                for (tab, icon, label) in [
+                    (
+                        InspectorTab::Properties,
+                        egui::include_image!("../assets/inspector-properties.svg"),
+                        "คุณสมบัติ",
+                    ),
+                    (
+                        InspectorTab::Layers,
+                        egui::include_image!("../assets/inspector-layers.svg"),
+                        "ต้นฉบับและชั้นข้อความ",
+                    ),
+                ] {
+                    let image = egui::Image::new(icon).fit_to_exact_size(Vec2::splat(16.0));
+                    if ui
+                        .add(egui::Button::image(image).selected(self.inspector_tab == tab))
+                        .on_hover_text(label)
+                        .accessible_name(label)
+                        .clicked()
+                    {
+                        self.inspector_tab = tab;
+                    }
+                }
+            });
+        match self.inspector_tab {
+            InspectorTab::Properties => {
+                egui::ScrollArea::vertical().show(ui, |ui| self.inspector(ui));
+            }
+            InspectorTab::Layers => self.layers(ui),
+        }
+    }
+
+    fn layers(&mut self, ui: &mut egui::Ui) {
+        if self.lettering.is_empty() {
+            ui.label("ยังไม่มีกล่องข้อความ");
+            return;
+        }
+
+        let mut movement = None;
+        let (forward, backward) = self.layer_directions();
+        let ready = !self.file_operation_running() && self.drag.is_none();
+        egui::Panel::bottom("lettering-layer-tools")
+            .exact_size(36.0)
+            .show(ui, |ui| {
+                ui.horizontal_centered(|ui| {
+                    for (action, allowed, icon, label, key) in [
+                        (
+                            LayerMove::Front,
+                            forward,
+                            egui::include_image!("../assets/layer-front.svg"),
+                            "ข้อความไปหน้าสุด",
+                            "Alt+Shift+↑",
+                        ),
+                        (
+                            LayerMove::Forward,
+                            forward,
+                            egui::include_image!("../assets/page-up.svg"),
+                            "ข้อความขึ้นหนึ่งชั้น",
+                            "Alt+↑",
+                        ),
+                        (
+                            LayerMove::Backward,
+                            backward,
+                            egui::include_image!("../assets/page-down.svg"),
+                            "ข้อความลงหนึ่งชั้น",
+                            "Alt+↓",
+                        ),
+                        (
+                            LayerMove::Back,
+                            backward,
+                            egui::include_image!("../assets/layer-back.svg"),
+                            "ข้อความไปหลังสุด",
+                            "Alt+Shift+↓",
+                        ),
+                    ] {
+                        let image = egui::Image::new(icon).fit_to_exact_size(Vec2::splat(16.0));
+                        if ui
+                            .add_enabled(ready && allowed, egui::Button::image(image))
+                            .on_hover_text(format!("{label} · {key}"))
+                            .accessible_name(label)
+                            .clicked()
+                        {
+                            movement = Some(action);
+                        }
+                    }
+                });
+            });
+        if let Some(movement) = movement {
+            self.arrange_lettering(movement);
+        }
+
+        ui.heading("ชั้นข้อความ");
+        let row_height = ui.spacing().interact_size.y;
+        let list_id = ("lettering-layer-list", self.current_page());
+        let mut list = egui::ScrollArea::vertical().id_salt(list_id);
+        let reveal = if std::mem::take(&mut self.reveal_layer) {
+            self.layer_anchor
+                .filter(|id| self.selected.contains(id))
+                .or_else(|| self.selected_frames().last().map(|(_, frame)| frame.id))
+        } else {
+            None
+        };
+        if let Some(index) = reveal.and_then(|id| self.lettering_index(id)) {
+            let height = row_height + ui.spacing().item_spacing.y;
+            let row_top = (self.lettering.len() - index - 1) as f32 * height;
+            let previous = egui::scroll_area::State::load(ui.ctx(), ui.make_persistent_id(list_id))
+                .map_or(0.0, |state| state.clamped_offset().y);
+            let closest_visible_offset =
+                (row_top + height - ui.available_height()).clamp(0.0, row_top);
+            list = list.vertical_scroll_offset(previous.clamp(closest_visible_offset, row_top));
+        }
+        let mut pick = None;
+        list.show_rows(ui, row_height, self.lettering.len(), |ui, rows| {
+            for row in rows {
+                let index = self.lettering.len() - row - 1;
+                let frame = &self.lettering[index];
+                let label = format!("กล่อง {}", index + 1);
+                let text = frame
+                    .text
+                    .lines()
+                    .map(str::trim)
+                    .find(|line| !line.is_empty());
+                let caption =
+                    text.map_or_else(|| label.clone(), |line| format!("{label} · {line}"));
+                let response = ui
+                    .push_id(frame.id, |ui| {
+                        ui.add_sized(
+                            [ui.available_width(), ui.spacing().interact_size.y],
+                            egui::Button::new(&caption)
+                                .selected(self.selected.contains(&frame.id))
+                                .truncate(),
+                        )
+                        .accessible_name(&caption)
+                        .on_hover_text(&frame.text)
+                    })
+                    .inner;
+                if reveal == Some(frame.id) {
+                    response.request_focus();
+                }
+                if response.clicked() {
+                    pick = Some((frame.id, response.double_clicked()));
+                }
+            }
+        });
+        if let Some((id, edit)) = pick {
+            self.finish_drag();
+            let modifiers = ui.input(|input| input.modifiers);
+            if edit && !modifiers.ctrl && !modifiers.shift {
+                self.select_lettering(Some(id), true);
+                self.inspector_tab = InspectorTab::Properties;
+            } else {
+                self.select_layer(id, modifiers);
+            }
+        }
+    }
+
+    fn select_layer(&mut self, id: Uuid, modifiers: Modifiers) {
+        if modifiers.shift {
+            let first = self
+                .single_selection()
+                .or(self.layer_anchor.filter(|id| self.selected.contains(id)));
+            if let Some(start) = first.and_then(|anchor| self.lettering_index(anchor))
+                && let Some(end) = self.lettering_index(id)
+            {
+                let mut ids = if modifiers.ctrl {
+                    self.selected.clone()
+                } else {
+                    HashSet::new()
+                };
+                ids.extend(
+                    self.lettering[start.min(end)..=start.max(end)]
+                        .iter()
+                        .map(|frame| frame.id),
+                );
+                self.set_lettering_selection(ids);
+                self.layer_anchor = first;
+                return;
+            }
+        }
+        if modifiers.ctrl {
+            self.toggle_lettering(id);
+        } else {
+            self.select_lettering(Some(id), false);
+        }
+        self.layer_anchor = Some(id);
     }
 
     fn inspector(&mut self, ui: &mut egui::Ui) {
@@ -1637,11 +1944,7 @@ impl Editor {
                 let hit = hit_lettering(&self.lettering, rect, scale, at);
                 if additive {
                     if let Some(id) = hit {
-                        let mut selected = self.selected.clone();
-                        if !selected.remove(&id) {
-                            selected.insert(id);
-                        }
-                        self.set_lettering_selection(selected);
+                        self.toggle_lettering(id);
                     }
                 } else {
                     self.select_lettering(hit, response.double_clicked());
@@ -1898,7 +2201,7 @@ impl Editor {
             &cancel,
             |_, _| {},
         )?;
-        self.select_all_lettering();
+        self.inspector_tab = InspectorTab::Layers;
         self.screenshot = Some(output.join("workspace.png"));
         Ok(())
     }
@@ -2002,7 +2305,17 @@ impl eframe::App for Editor {
         } else if shortcut(Modifiers::CTRL, Key::S) {
             self.save(ctx, false);
         }
-        if self.opening.is_none() && canvas_shortcuts(ctx) {
+        let canvas_keys = canvas_shortcuts(ctx);
+        let layers_active = self.inspector_tab == InspectorTab::Layers;
+        if self.opening.is_none() && (canvas_keys || layers_active) {
+            if layers_active {
+                if let Some(movement) = ctx.input_mut(layer_move_shortcut) {
+                    self.arrange_lettering(movement);
+                }
+                if shortcut(Modifiers::CTRL, Key::A) {
+                    self.select_all_lettering();
+                }
+            }
             if shortcut(Modifiers::CTRL, Key::Z) {
                 self.undo();
             }
@@ -2010,6 +2323,12 @@ impl eframe::App for Editor {
                 || shortcut(Modifiers::CTRL | Modifiers::SHIFT, Key::Z)
             {
                 self.redo();
+            }
+            if shortcut(Modifiers::NONE, Key::Delete) {
+                self.remove_lettering();
+            }
+            if !canvas_keys {
+                return;
             }
             if shortcut(Modifiers::CTRL, Key::Num0) {
                 self.fit_view();
@@ -2028,7 +2347,7 @@ impl eframe::App for Editor {
             {
                 self.tool = ViewTool::Text;
             }
-            if matches!(self.tool, ViewTool::Select) {
+            if matches!(self.tool, ViewTool::Select) && !ctx.input(|input| input.modifiers.alt) {
                 if shortcut(Modifiers::CTRL, Key::A) {
                     self.select_all_lettering();
                 }
@@ -2050,9 +2369,6 @@ impl eframe::App for Editor {
             }
             if shortcut(Modifiers::NONE, Key::Enter) && self.single_selection().is_some() {
                 self.focus_editor = true;
-            }
-            if shortcut(Modifiers::NONE, Key::Delete) {
-                self.remove_lettering();
             }
         }
     }
@@ -2216,9 +2532,7 @@ impl eframe::App for Editor {
             .frame(egui::Frame::side_top_panel(ui.style()).fill(INSPECTOR))
             .show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    ui.add_enabled_ui(self.opening.is_none(), |ui| self.inspector(ui));
-                });
+                ui.add_enabled_ui(self.opening.is_none(), |ui| self.inspector_panel(ui));
             });
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(CANVAS))
@@ -2335,6 +2649,32 @@ fn translate_frames(
         frames[*index].x = (i64::from(frame.x) + dx) as u32;
         frames[*index].y = (i64::from(frame.y) + dy) as u32;
     }
+}
+
+fn layer_move_shortcut(input: &mut egui::InputState) -> Option<LayerMove> {
+    for (modifiers, key, movement) in [
+        (
+            Modifiers::ALT | Modifiers::SHIFT,
+            Key::ArrowUp,
+            LayerMove::Front,
+        ),
+        (
+            Modifiers::ALT | Modifiers::SHIFT,
+            Key::ArrowDown,
+            LayerMove::Back,
+        ),
+        (Modifiers::ALT, Key::ArrowUp, LayerMove::Forward),
+        (Modifiers::ALT, Key::ArrowDown, LayerMove::Backward),
+    ] {
+        if let Some(index) = input.events.iter().position(|event| {
+            matches!(event, egui::Event::Key { key: pressed, modifiers: held, pressed: true, .. }
+                if *pressed == key && held.matches_exact(modifiers))
+        }) {
+            input.events.remove(index);
+            return Some(movement);
+        }
+    }
+    None
 }
 
 fn canvas_shortcuts(ctx: &egui::Context) -> bool {
@@ -2713,6 +3053,174 @@ mod tests {
         gesture(&mut editor, at(304.0, 244.0), at(5.0, 5.0), Modifiers::NONE);
         assert_eq!(editor.selected.len(), 3);
         Ok(())
+    }
+
+    #[test]
+    fn layer_commands_keep_group_order_and_the_top_glyph_in_canvas_and_exports()
+    -> document::Result<()> {
+        let ctx = egui::Context::default();
+        let mut editor = Editor::new(&ctx);
+        let directory = tempfile::tempdir()?;
+        let input = directory.path().join("layers.png");
+        RgbaImage::from_pixel(400, 400, image::Rgba([255; 4])).save(&input)?;
+        let page = ProjectPage::import(&input)?;
+        let id = page.id;
+        let artwork = project::load_page(&page, None)?;
+        editor.pages.push(page);
+        editor.show_page(&ctx, id, artwork);
+        for red in [15, 55, 95, 135, 175] {
+            editor.add_text(30, 30);
+            let frame = editor.lettering.last_mut().unwrap();
+            frame.text = "น้ำ".into();
+            frame.size = 32;
+            frame.fill_color = [red, 25, 40, 255];
+        }
+        let original = editor.lettering.clone();
+        let selected = HashSet::from([original[1].id, original[3].id]);
+        editor.select_layer(original[1].id, Modifiers::NONE);
+        editor.select_layer(original[3].id, Modifiers::SHIFT);
+        assert_eq!(
+            editor.selected,
+            HashSet::from([original[1].id, original[2].id, original[3].id])
+        );
+        editor.select_layer(original[2].id, Modifiers::CTRL);
+        assert_eq!(editor.selected, selected);
+        let assert_order = |editor: &Editor, positions: [usize; 5]| {
+            assert!(
+                editor
+                    .lettering
+                    .iter()
+                    .eq(positions.iter().map(|&index| &original[index]))
+            );
+        };
+
+        for (movement, positions) in [
+            (LayerMove::Forward, [0, 2, 1, 4, 3]),
+            (LayerMove::Backward, [1, 0, 3, 2, 4]),
+            (LayerMove::Back, [1, 3, 0, 2, 4]),
+            (LayerMove::Front, [0, 2, 4, 1, 3]),
+        ] {
+            editor.arrange_lettering(movement);
+            assert_order(&editor, positions);
+            assert_eq!(editor.selected, selected);
+            editor.select_layer(original[0].id, Modifiers::NONE);
+            editor.undo();
+            assert_order(&editor, [0, 1, 2, 3, 4]);
+            assert_eq!(editor.selected, selected);
+            editor.redo();
+            assert_order(&editor, positions);
+            editor.undo();
+        }
+        editor.select_all_lettering();
+        assert_eq!(editor.layer_directions(), (false, false));
+        let history = editor.undo.len();
+        editor.arrange_lettering(LayerMove::Front);
+        assert_eq!(editor.undo.len(), history);
+        editor.set_lettering_selection(selected);
+        editor.arrange_lettering(LayerMove::Front);
+        assert_eq!(editor.layer_directions(), (false, true));
+        let top = &original[3];
+        let page_rect = Rect::from_min_size(Pos2::ZERO, Vec2::splat(400.0));
+        assert_eq!(
+            hit_lettering(&editor.lettering, page_rect, 1.0, Pos2::new(35.0, 35.0)),
+            Some(top.id)
+        );
+
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| editor.canvas(ui));
+        output.textures_delta.clear();
+        let original_texture = editor.page.as_ref().unwrap().canvas.id();
+        let painted: Vec<_> = output
+            .shapes
+            .iter()
+            .filter_map(|item| match &item.shape {
+                egui::Shape::Mesh(mesh) if mesh.texture_id != original_texture => {
+                    Some(mesh.texture_id)
+                }
+                _ => None,
+            })
+            .collect();
+        let expected: Vec<_> = [0, 2, 4, 1, 3]
+            .iter()
+            .map(|&index| editor.rendered[&original[index].id].texture.id())
+            .collect();
+        assert_eq!(painted, expected);
+
+        editor.remember_lettering();
+        let path = directory.path().join("layers.mzk");
+        project::save_new(&path, &editor.pages, None)?;
+        let (pages, saved) = project::open(&path)?;
+        assert_eq!(pages[0].lettering, editor.lettering);
+        let png = directory.path().join("page.png");
+        let zip = directory.path().join("pages.zip");
+        let cancel = AtomicBool::new(false);
+        let art = project::load_artwork(&pages[0], Some(&saved))?;
+        export::export_png(
+            &art,
+            &pages[0].lettering,
+            &mut editor.renderer,
+            &png,
+            &cancel,
+        )?;
+        let pixels = image::open(&png)?.into_rgba8();
+        assert!(pixels.pixels().any(|pixel| pixel.0 == top.fill_color));
+        assert!(
+            !pixels
+                .pixels()
+                .any(|pixel| pixel.0 == original[4].fill_color)
+        );
+        export::export_zip(
+            &pages,
+            Some(&saved),
+            &mut editor.renderer,
+            &zip,
+            &cancel,
+            |_, _| {},
+        )?;
+        let mut archive = zip::ZipArchive::new(std::fs::File::open(zip)?)?;
+        let mut stored = Vec::new();
+        std::io::Read::read_to_end(&mut archive.by_index(0)?, &mut stored)?;
+        assert_eq!(std::fs::read(png)?, stored);
+        Ok(())
+    }
+
+    #[test]
+    fn layer_shortcuts_use_exact_alt_and_shift_combinations() {
+        let ctx = egui::Context::default();
+        for (modifiers, key, expected) in [
+            (Modifiers::ALT, Key::ArrowUp, Some(LayerMove::Forward)),
+            (Modifiers::ALT, Key::ArrowDown, Some(LayerMove::Backward)),
+            (
+                Modifiers::ALT | Modifiers::SHIFT,
+                Key::ArrowUp,
+                Some(LayerMove::Front),
+            ),
+            (
+                Modifiers::ALT | Modifiers::SHIFT,
+                Key::ArrowDown,
+                Some(LayerMove::Back),
+            ),
+            (Modifiers::NONE, Key::ArrowUp, None),
+            (Modifiers::ALT | Modifiers::CTRL, Key::ArrowDown, None),
+        ] {
+            let events = vec![egui::Event::Key {
+                key,
+                physical_key: Some(key),
+                pressed: true,
+                repeat: false,
+                modifiers,
+            }];
+            ctx.run_ui(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    assert_eq!(ui.ctx().input_mut(layer_move_shortcut), expected);
+                },
+            )
+            .textures_delta
+            .clear();
+        }
     }
 
     #[test]

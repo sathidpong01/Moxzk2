@@ -32,6 +32,8 @@
 
 เลือกไอคอนตาม **หน้าที่ของปุ่ม** เพราะซอร์สเดิมใช้ geometry เดียวกันในบางปุ่มที่ทำคนละอย่าง เช่น Redo กับ Retry และ OCR กับเตรียมมาสก์ ใช้รูปเดิมสำหรับ Detect/OCR/Translate/Clean หรือ Fit text จนกว่าจะพบรูปที่แยกความหมายได้ชัด กรณีนำเข้ารูปหรือปรับ SVG ให้บันทึกไฟล์, commit, ผู้สร้างและ notice ของไอคอนจริง PhotoCraft มี SVG จาก Lucide และบางรูปสืบจาก Feather ตาม attribution ส่วน `craft-ui` ช่วยโหลดและแสดง SVG ที่แอปจัดให้ [ไฟล์ SVG ใน PhotoCraft](https://github.com/storytold/photocraft/tree/1ca26a08e2291610dc44abf6f87eed2ecf8572ee/assets/icons) · [Attribution ของ PhotoCraft](https://github.com/storytold/photocraft/blob/1ca26a08e2291610dc44abf6f87eed2ecf8572ee/ATTRIBUTION.md#L11-L24) · [ตัวโหลด SVG ของ craft-ui](https://github.com/storytold/craft-libs/blob/a9949872bd91ecf6bcec4e86339e3f50ad007fb9/crates/ui/src/icons/mod.rs#L1-L5) · [ปุ่มของ Avalonia](https://github.com/sathidpong01/Moxzk2/blob/f859188d8c8d3936975ea9ae566a15ce571e5607/src/Moxzk.Desktop/MainWindow.axaml)
 
+ปุ่มจัดชั้นและแท็บด้านขวาใช้รูปจาก Avalonia รุ่นอ้างอิง โดยใช้ลูกศรขึ้นลงร่วมกับ Pages และแปลง geometry ของ Properties, Layers และ Chevrons เป็น SVG สำหรับ Rust ตรวจต้นไม้ไฟล์ของ PhotoCraft, FigCraft และ DeckCraft ที่ commit ในตารางแล้ว รูป Arrange ของ PhotoCraft ใช้จัดหน้าต่างและแท็บ ส่วน New Layer ใช้เพิ่มชั้น [ไอคอนของ Avalonia](https://github.com/sathidpong01/Moxzk2/blob/f859188d8c8d3936975ea9ae566a15ce571e5607/src/Moxzk.Desktop/Resources/EditorIcons.axaml)
+
 ## ข้อกำหนดก่อนเลือก dependency
 
 ### ข้อความและภาษาไทย
