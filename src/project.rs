@@ -442,21 +442,15 @@ pub fn save_new(
         .unwrap_or_else(|| Path::new("."));
     let parent = parent.canonicalize()?;
     let path = parent.join(path.file_name().ok_or("ไม่พบชื่อไฟล์โปรเจกต์")?);
-    if let Some(saved) = previous
-        && path
-            .canonicalize()
-            .is_ok_and(|absolute| absolute == saved.path)
-    {
-        return save(saved.clone(), pages);
-    }
     check_text_budget(total_text_bytes(pages))?;
     check_destination(&path)?;
-    let mut source = if pages.iter().any(|page| page.pending_image.is_none()) {
+    // Each immutable artwork is checked against the snapshot's hash. End reads
+    // between pages so the user's project can commit while a draft is copied.
+    let source = if pages.iter().any(|page| page.pending_image.is_none()) {
         Some(open_saved(previous)?)
     } else {
         None
     };
-    let source = source.as_mut().map(Connection::transaction).transpose()?;
 
     let temp = NamedTempFile::new_in(&parent)?;
     let mut db = connection(temp.path(), OpenFlags::SQLITE_OPEN_READ_WRITE)?;
@@ -471,7 +465,7 @@ pub fn save_new(
         params![project_id.as_bytes(), encode_order(pages)?],
     )?;
     for page in pages {
-        insert_page(&tx, page, source.as_deref())?;
+        insert_page(&tx, page, source.as_ref())?;
     }
     tx.commit()?;
     db.close().map_err(|(_, error)| error)?;
@@ -498,7 +492,15 @@ pub fn save_new(
     Ok(saved)
 }
 
-pub fn save(mut saved: SavedProject, pages: &[ProjectPage]) -> Result<SavedProject> {
+pub fn save(saved: SavedProject, pages: &[ProjectPage]) -> Result<SavedProject> {
+    save_with_source(saved, pages, None)
+}
+
+pub fn save_with_source(
+    mut saved: SavedProject,
+    pages: &[ProjectPage],
+    source: Option<&SavedProject>,
+) -> Result<SavedProject> {
     let structure_changed = !saved
         .order
         .iter()
@@ -508,6 +510,17 @@ pub fn save(mut saved: SavedProject, pages: &[ProjectPage]) -> Result<SavedProje
         return Ok(saved);
     }
     check_text_budget(total_text_bytes(pages))?;
+    let source = if pages
+        .iter()
+        .any(|page| page.pending_image.is_none() && !saved.lettering.contains_key(&page.id))
+    {
+        let source = source
+            .filter(|source| source.path != saved.path)
+            .ok_or("ไม่พบไฟล์ต้นทางของหน้าที่เพิ่ม")?;
+        Some(open_saved(Some(source))?)
+    } else {
+        None
+    };
     let mut db = connection(&saved.path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
     check_format(&db)?;
     configure_writes(&db)?;
@@ -553,7 +566,7 @@ pub fn save(mut saved: SavedProject, pages: &[ProjectPage]) -> Result<SavedProje
                 write_thumbnail(&tx, page, thumbnail)?;
             }
         } else {
-            insert_page(&tx, page, None)?;
+            insert_page(&tx, page, source.as_ref())?;
         }
     }
     tx.commit()?;

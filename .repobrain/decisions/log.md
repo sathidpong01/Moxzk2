@@ -34,3 +34,9 @@
 **Decision:** Start the Windows editor proof with eframe/Glow, cosmic-text and ICU4X
 
 **Rationale:** These released crates ran the first Windows single-page proof. ICU4X uses Thai dictionary break opportunities while cosmic-text uses HarfRust and Swash. Fit checks the same layout used for Canvas and PNG, preserving an unbreakable Thai word as overflow. Glow and raster outline are phase-one choices pending Avalonia visual, physical Thai input, and Windows hardware checks.
+
+## 2026-12-06 07:40:51 UTC
+
+**Decision:** Use one leased .mzk draft per Recovery session
+
+**Rationale:** Recovery uses the Avalonia default 30-second interval with independent local SQLite checkpoint files. The original artwork hashes validate short reads from the source .mzk, which avoids holding a read transaction across the whole copy and permits normal Save between pages. First checkpoint is self-contained and later checkpoints update changes transactionally. A held OS file lease keeps active drafts out of other windows. Restore treats the draft as image backing only and requires a new user destination; clean Save or confirmed discard retires the draft.

@@ -6,6 +6,7 @@
 mod document;
 mod export;
 mod project;
+mod recovery;
 
 use document::{Artwork, Layer, Lettering, TextRenderer};
 use eframe::egui::{
@@ -21,11 +22,13 @@ use std::{
         atomic::{AtomicBool, Ordering},
         mpsc::{self, Receiver, TryRecvError},
     },
+    time::{Duration, Instant},
 };
 use uuid::Uuid;
 
 const SHELL: Color32 = Color32::from_rgb(33, 34, 39);
 const INSPECTOR: Color32 = Color32::from_rgb(50, 51, 57);
+const RECOVERY_INTERVAL: Duration = Duration::from_secs(30);
 const CANVAS: Color32 = Color32::from_rgb(23, 24, 29);
 const BLUE: Color32 = Color32::from_rgb(107, 159, 255);
 const ORANGE: Color32 = Color32::from_rgb(255, 154, 86);
@@ -48,6 +51,7 @@ enum Opened {
         pages: Vec<ProjectPage>,
         saved: SavedProject,
         first: Option<PreparedArtwork>,
+        recovery_slot: Option<Arc<recovery::Slot>>,
     },
     Import {
         pages: Vec<ProjectPage>,
@@ -82,10 +86,44 @@ struct ExportJob {
     cancel: Arc<AtomicBool>,
 }
 
+#[derive(Default)]
+struct Recovery {
+    root: Option<PathBuf>,
+    active: Option<ActiveRecovery>,
+    checkpoint: Option<Checkpoint>,
+    due: Option<Instant>,
+    scan: Option<RecoveryScan>,
+    entries: Option<Vec<recovery::Entry>>,
+    restored: bool,
+    closing: bool,
+}
+
+struct ActiveRecovery {
+    slot: Arc<recovery::Slot>,
+    saved: Option<SavedProject>,
+}
+
+struct RecoveryScan {
+    automatic: bool,
+    result: Receiver<Result<Vec<recovery::Entry>, String>>,
+}
+
+struct Checkpoint {
+    id: Uuid,
+    result: Receiver<Result<SavedProject, String>>,
+    discard: Option<Arc<recovery::Slot>>,
+}
+
+enum RecoveryChoice {
+    Restore(Uuid),
+    Delete(Uuid),
+}
+
 struct Editor {
     pages: Vec<ProjectPage>,
     page: Option<CanvasPage>,
     project: Option<SavedProject>,
+    recovery: Recovery,
     opening: Option<Receiver<Result<Opened, String>>>,
     loading_page: Option<(Uuid, Receiver<Result<PreparedArtwork, String>>)>,
     wanted_page: Option<Uuid>,
@@ -126,6 +164,7 @@ impl Editor {
             pages: Vec::new(),
             page: None,
             project: None,
+            recovery: Recovery::default(),
             opening: None,
             loading_page: None,
             wanted_page: None,
@@ -217,17 +256,28 @@ impl Editor {
                 pages,
                 saved,
                 first,
+                recovery_slot,
             } => {
                 self.clear_document();
                 self.pages = pages;
-                self.project = Some(saved);
+                if let Some(slot) = recovery_slot {
+                    self.recovery.restored = true;
+                    self.recovery.active = Some(ActiveRecovery {
+                        slot,
+                        saved: Some(saved),
+                    });
+                } else {
+                    self.project = Some(saved);
+                }
                 let repaired = if let Some(first) = first {
                     self.show_page(ctx, self.pages[0].id, first)
                 } else {
                     false
                 };
                 self.message(
-                    if repaired {
+                    if self.recovery.restored {
+                        "กู้คืนงานแล้ว · Ctrl+S เพื่อเลือกไฟล์บันทึกใหม่"
+                    } else if repaired {
                         "เปิดโปรเจกต์และสร้างรูปย่อใหม่แล้ว"
                     } else {
                         "เปิดโปรเจกต์แล้ว"
@@ -265,6 +315,8 @@ impl Editor {
     }
 
     fn clear_document(&mut self) {
+        self.retire_recovery();
+        self.recovery.restored = false;
         self.leave_page();
         self.pages.clear();
         self.project = None;
@@ -285,6 +337,245 @@ impl Editor {
         }
     }
 
+    fn artwork_source(&self) -> Option<&SavedProject> {
+        self.project.as_ref().or_else(|| {
+            self.recovery
+                .active
+                .as_ref()
+                .and_then(|draft| draft.saved.as_ref())
+        })
+    }
+
+    fn retire_recovery(&mut self) {
+        self.recovery.due = None;
+        let Some(draft) = self.recovery.active.take() else {
+            return;
+        };
+        if let Some(job) = &mut self.recovery.checkpoint
+            && job.id == draft.slot.id
+        {
+            job.discard = Some(draft.slot);
+        } else if let Err(error) = draft.slot.discard() {
+            self.message(format!("ลบสำเนากู้คืนไม่สำเร็จ · {error}"), true);
+        }
+    }
+
+    fn show_recovery(&mut self, ctx: &egui::Context, automatic: bool) {
+        if self.file_operation_running() || self.recovery.scan.is_some() {
+            return;
+        }
+        let Some(root) = self.recovery.root.clone() else {
+            return;
+        };
+        self.recovery.scan = Some(RecoveryScan {
+            automatic,
+            result: background(ctx, move || recovery::abandoned(&root)),
+        });
+    }
+
+    fn poll_recovery(&mut self, ctx: &egui::Context) {
+        if let Some(result) = self
+            .recovery
+            .checkpoint
+            .as_ref()
+            .and_then(|job| take_result(&job.result))
+        {
+            let job = self.recovery.checkpoint.take().unwrap();
+            if let Some(slot) = job.discard {
+                if let Err(error) = slot.discard() {
+                    self.message(format!("ลบสำเนากู้คืนไม่สำเร็จ · {error}"), true);
+                }
+            } else if let Some(active) = &mut self.recovery.active
+                && active.slot.id == job.id
+            {
+                match result {
+                    Ok(saved) => active.saved = Some(saved),
+                    Err(error) => self.message(format!("เก็บสำเนากู้คืนไม่สำเร็จ · {error}"), true),
+                }
+            }
+        }
+
+        if let Some((automatic, result)) = self
+            .recovery
+            .scan
+            .as_ref()
+            .and_then(|scan| take_result(&scan.result).map(|result| (scan.automatic, result)))
+        {
+            self.recovery.scan = None;
+            if !automatic || (self.pages.is_empty() && !self.dirty() && self.opening.is_none()) {
+                match result {
+                    Ok(entries) if !entries.is_empty() || !automatic => {
+                        self.recovery.entries = Some(entries)
+                    }
+                    Ok(_) => {}
+                    Err(error) => self.message(format!("อ่านรายการกู้คืนไม่สำเร็จ · {error}"), true),
+                }
+            }
+        }
+
+        if self.recovery.closing {
+            if self.recovery.checkpoint.is_none() {
+                ctx.send_viewport_cmd(ViewportCommand::Close);
+            }
+            return;
+        }
+        let Some(root) = self.recovery.root.clone() else {
+            return;
+        };
+        if !self.dirty() {
+            self.retire_recovery();
+            return;
+        }
+        let current = self.current_page().map(|id| (id, self.lettering.as_ref()));
+        if self
+            .recovery
+            .active
+            .as_ref()
+            .and_then(|draft| draft.saved.as_ref())
+            .is_some_and(|saved| saved.matches(&self.pages, current))
+        {
+            self.recovery.due = None;
+            return;
+        }
+        if self.recovery.checkpoint.is_some() {
+            return;
+        }
+        let now = Instant::now();
+        let due = *self.recovery.due.get_or_insert(now + RECOVERY_INTERVAL);
+        if now < due {
+            ctx.request_repaint_after(due - now);
+            return;
+        }
+        if self.file_operation_running() || self.recovery.entries.is_some() {
+            return;
+        }
+
+        self.recovery.due = Some(now + RECOVERY_INTERVAL);
+        ctx.request_repaint_after(RECOVERY_INTERVAL);
+        if self.recovery.active.is_none() {
+            let title = self
+                .project
+                .as_ref()
+                .and_then(|p| p.path.file_name())
+                .map(|name| name.to_string_lossy())
+                .or_else(|| self.pages.first().map(|page| page.name.as_str().into()))
+                .unwrap_or_else(|| "โปรเจกต์ยังไม่ได้บันทึก".into());
+            match recovery::Slot::create(&root, &title) {
+                Ok(slot) => {
+                    self.recovery.active = Some(ActiveRecovery {
+                        slot: Arc::new(slot),
+                        saved: None,
+                    })
+                }
+                Err(error) => {
+                    self.message(format!("สร้างสำเนากู้คืนไม่สำเร็จ · {error}"), true);
+                    return;
+                }
+            }
+        }
+        self.remember_lettering();
+        let source = self.artwork_source().cloned();
+        let pages = self.pages.clone();
+        let draft = self.recovery.active.as_ref().unwrap();
+        let slot = Arc::clone(&draft.slot);
+        let saved = draft.saved.clone();
+        self.recovery.checkpoint = Some(Checkpoint {
+            id: slot.id,
+            discard: None,
+            result: background(ctx, move || slot.checkpoint(&pages, source.as_ref(), saved)),
+        });
+    }
+
+    fn recovery_dialog(&mut self, ctx: &egui::Context) {
+        let Some(entries) = &self.recovery.entries else {
+            return;
+        };
+        let mut action = None;
+        let modal = egui::Modal::new(egui::Id::unique("recovery-list")).show(ctx, |ui| {
+            ui.set_min_width(420.0);
+            ui.heading("กู้คืนงานที่ยังไม่บันทึก");
+            if entries.is_empty() {
+                ui.label("ไม่มีสำเนากู้คืนจากงานที่ปิดผิดปกติ");
+            } else {
+                ui.label("เมื่องานกลับมาแล้ว ให้กด Ctrl+S เพื่อเลือกไฟล์บันทึกใหม่");
+                egui::ScrollArea::vertical()
+                    .max_height(320.0)
+                    .show(ui, |ui| {
+                        for entry in entries {
+                            ui.push_id(entry.id, |ui| {
+                                let age = entry
+                                    .updated
+                                    .elapsed()
+                                    .map_or(0, |elapsed| elapsed.as_secs() / 60);
+                                ui.strong(&entry.title);
+                                ui.horizontal(|ui| {
+                                    ui.label(format!(
+                                        "{age} นาทีที่แล้ว · {:.1} MiB",
+                                        entry.size as f64 / 1048576.0
+                                    ));
+                                    if ui.button("กู้คืน").clicked() {
+                                        action = Some(RecoveryChoice::Restore(entry.id));
+                                    }
+                                    if ui.button("ลบสำเนา").clicked() {
+                                        action = Some(RecoveryChoice::Delete(entry.id));
+                                    }
+                                });
+                                ui.separator();
+                            });
+                        }
+                    });
+            }
+            if ui.button("ภายหลัง").clicked() {
+                ui.close();
+            }
+        });
+        if modal.should_close() {
+            self.recovery.entries = None;
+        }
+        let Some(root) = self.recovery.root.clone() else {
+            return;
+        };
+        match action {
+            Some(RecoveryChoice::Restore(id)) if self.confirm_discard("กู้คืนโปรเจกต์") =>
+            {
+                self.recovery.entries = None;
+                self.opening = Some(background(ctx, move || {
+                    let slot = Arc::new(recovery::Slot::claim(&root, id)?);
+                    let (pages, saved) = project::open(&slot.path())?;
+                    let first = pages
+                        .first()
+                        .map(|page| project::load_page(page, Some(&saved)))
+                        .transpose()?;
+                    Ok(Opened::Project {
+                        pages,
+                        saved,
+                        first,
+                        recovery_slot: Some(slot),
+                    })
+                }));
+                self.message("กำลังเปิดสำเนากู้คืน…", false);
+            }
+            Some(RecoveryChoice::Delete(id))
+                if rfd::MessageDialog::new()
+                    .set_title("ลบสำเนากู้คืน")
+                    .set_description("ต้องการลบสำเนากู้คืนนี้หรือไม่?")
+                    .set_buttons(rfd::MessageButtons::YesNo)
+                    .show()
+                    == rfd::MessageDialogResult::Yes =>
+            {
+                match recovery::Slot::claim(&root, id).and_then(|slot| slot.discard()) {
+                    Ok(()) => {
+                        if let Some(entries) = &mut self.recovery.entries {
+                            entries.retain(|entry| entry.id != id);
+                        }
+                    }
+                    Err(error) => self.message(format!("ลบสำเนากู้คืนไม่สำเร็จ · {error}"), true),
+                }
+            }
+            _ => {}
+        }
+    }
+
     fn start_page_load(&mut self, ctx: &egui::Context) {
         if self.loading_page.is_some() || self.opening.is_some() {
             return;
@@ -294,7 +585,7 @@ impl Editor {
             self.wanted_page = None;
             return;
         };
-        let saved = self.project.clone();
+        let saved = self.artwork_source().cloned();
         self.loading_page = Some((
             id,
             background(ctx, move || project::load_page(&page, saved.as_ref())),
@@ -368,7 +659,7 @@ impl Editor {
         let current = self.current_page().map(|id| (id, self.lettering.as_ref()));
         match &self.project {
             Some(saved) => !saved.matches(&self.pages, current),
-            None => !self.pages.is_empty(),
+            None => !self.pages.is_empty() || self.recovery.restored,
         }
     }
 
@@ -399,7 +690,14 @@ impl Editor {
     }
 
     fn begin_open(&mut self, ctx: &egui::Context, path: PathBuf) {
+        let root = self.recovery.root.clone();
         self.opening = Some(background(ctx, move || {
+            if root
+                .as_ref()
+                .is_some_and(|root| recovery::owns_path(root, &path))
+            {
+                return Err("เปิดไฟล์นี้ผ่านเมนูกู้คืนงานที่ยังไม่บันทึก".into());
+            }
             let (pages, saved) = project::open(&path)?;
             let first = pages
                 .first()
@@ -409,6 +707,7 @@ impl Editor {
                 pages,
                 saved,
                 first,
+                recovery_slot: None,
             })
         }));
         self.message("กำลังเปิดโปรเจกต์…", false);
@@ -439,7 +738,9 @@ impl Editor {
     }
 
     fn save(&mut self, ctx: &egui::Context, save_as: bool) {
-        if self.file_operation_running() || (self.pages.is_empty() && self.project.is_none()) {
+        if self.file_operation_running()
+            || (self.pages.is_empty() && self.project.is_none() && !self.recovery.restored)
+        {
             return;
         }
         self.end_edit();
@@ -450,15 +751,27 @@ impl Editor {
                 .as_ref()
                 .and_then(|p| p.path.file_stem())
                 .or_else(|| {
+                    self.recovery
+                        .active
+                        .as_ref()
+                        .filter(|_| self.recovery.restored)
+                        .and_then(|draft| Path::new(&draft.slot.title).file_stem())
+                })
+                .or_else(|| {
                     self.pages
                         .first()
                         .and_then(|page| Path::new(&page.name).file_stem())
                 })
                 .unwrap_or_default()
                 .to_string_lossy();
+            let filename = if self.recovery.restored {
+                format!("{stem}-recovered.mzk")
+            } else {
+                format!("{stem}.mzk")
+            };
             let Some(path) = rfd::FileDialog::new()
                 .set_title("บันทึกโปรเจกต์")
-                .set_file_name(format!("{stem}.mzk"))
+                .set_file_name(filename)
                 .add_filter("โปรเจกต์ Moxzk", &["mzk"])
                 .save_file()
             else {
@@ -477,10 +790,25 @@ impl Editor {
             None
         };
         let saved = self.project.clone();
+        let source = self.artwork_source().cloned();
+        let root = self.recovery.root.clone();
         let pages = self.pages.clone();
         self.saving = Some(background(ctx, move || {
             if let Some(path) = destination {
-                project::save_new(&path, &pages, saved.as_ref())
+                if root
+                    .as_ref()
+                    .is_some_and(|root| recovery::owns_path(root, &path))
+                {
+                    return Err("เลือกที่บันทึกโปรเจกต์นอกโฟลเดอร์กู้คืน".into());
+                }
+                if let Some(saved) = saved
+                    && path
+                        .canonicalize()
+                        .is_ok_and(|absolute| absolute == saved.path)
+                {
+                    return project::save(saved, &pages);
+                }
+                project::save_new(&path, &pages, source.as_ref())
             } else {
                 project::save(saved.expect("Save has an existing project"), &pages)
             }
@@ -605,7 +933,7 @@ impl Editor {
         self.end_edit();
         self.remember_lettering();
         let pages = self.pages.clone();
-        let saved = self.project.clone();
+        let saved = self.artwork_source().cloned();
         self.exporting = Some(start_export(ctx, move |cancel, notify| {
             let mut renderer = TextRenderer::new();
             if let Some(index) = export::first_overflow(&pages, &mut renderer, cancel)? {
@@ -985,7 +1313,7 @@ impl Editor {
                 .cloned()
                 .collect();
             if !missing.is_empty() {
-                let source = self.project.clone();
+                let source = self.artwork_source().cloned();
                 self.loading_thumbnails = Some(background(ui.ctx(), move || {
                     Ok(project::load_thumbnails(&missing, source.as_ref()))
                 }));
@@ -1089,6 +1417,7 @@ impl Editor {
                 pages,
                 saved,
                 first,
+                recovery_slot: None,
             },
         );
         self.refresh_layer(ctx);
@@ -1115,11 +1444,22 @@ impl Editor {
 impl eframe::App for Editor {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         if self.probe_frames == 0 && ctx.input(|input| input.viewport().close_requested()) {
-            if self.file_operation_running() {
+            if self.recovery.closing {
+                if self.recovery.checkpoint.is_some() {
+                    ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+                }
+            } else if self.file_operation_running() {
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
                 self.message("รอให้งานไฟล์เสร็จก่อนปิด", false);
             } else if !self.confirm_discard("ปิดหน้าต่าง") {
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+            } else {
+                self.retire_recovery();
+                if self.recovery.checkpoint.is_some() {
+                    ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+                    self.recovery.closing = true;
+                    self.message("กำลังปิดสำเนากู้คืน…", false);
+                }
             }
         }
         if let Some(result) = self.opening.as_ref().and_then(take_result) {
@@ -1134,6 +1474,7 @@ impl eframe::App for Editor {
             match result {
                 Ok(saved) => {
                     self.project = Some(saved);
+                    self.recovery.restored = false;
                     for page in &mut self.pages {
                         page.mark_saved();
                     }
@@ -1181,6 +1522,10 @@ impl eframe::App for Editor {
                 }
             }
         }
+        self.poll_recovery(ctx);
+        if self.recovery.entries.is_some() || self.recovery.closing {
+            return;
+        }
         let shortcut = |mods, key| ctx.input_mut(|input| input.consume_key(mods, key));
         if shortcut(Modifiers::CTRL, Key::N) {
             self.new_project();
@@ -1220,9 +1565,12 @@ impl eframe::App for Editor {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        if self.recovery.closing {
+            ui.disable();
+        }
         let ctx = ui.ctx().clone();
         let has_page = self.page.is_some();
-        let can_save = !self.pages.is_empty() || self.project.is_some();
+        let can_save = !self.pages.is_empty() || self.project.is_some() || self.recovery.restored;
         egui::Panel::top("window-tools")
             .exact_size(42.0)
             .show(ui, |ui| {
@@ -1307,6 +1655,16 @@ impl eframe::App for Editor {
                 "เปิดโปรเจกต์ · Ctrl+Shift+O",
             ) {
                 self.open(&ctx);
+            }
+            if self.recovery.root.is_some()
+                && file_button(
+                    ui,
+                    ready && self.recovery.scan.is_none(),
+                    egui::include_image!("../assets/project-recovery.svg"),
+                    "กู้คืนงานที่ยังไม่บันทึก",
+                )
+            {
+                self.show_recovery(&ctx, false);
             }
             if file_button(
                 ui,
@@ -1408,6 +1766,7 @@ impl eframe::App for Editor {
                 self.canvas(ui);
             });
 
+        self.recovery_dialog(&ctx);
         if self.screenshot.is_some() && self.loading_thumbnails.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_millis(20));
         } else if self.screenshot.is_some() && self.probe_frames < 3 {
@@ -1591,6 +1950,12 @@ fn main() -> document::Result<()> {
         },
         Box::new(move |creation| {
             let mut editor = Editor::new(&creation.egui_ctx);
+            if probe.is_none() {
+                editor.recovery.root = recovery::root();
+                if open.is_none() {
+                    editor.show_recovery(&creation.egui_ctx, true);
+                }
+            }
             if let Some((paths, output)) = probe {
                 editor
                     .probe(&creation.egui_ctx, &paths, &output)
