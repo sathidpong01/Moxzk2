@@ -62,21 +62,27 @@ enum Opened {
 
 #[derive(Default)]
 struct History {
-    selected: Option<Uuid>,
+    selected: HashSet<Uuid>,
     undo: Vec<LetteringChange>,
     redo: Vec<LetteringChange>,
 }
 
 enum LetteringChange {
-    Insert(usize, Lettering),
-    Remove(usize),
-    Replace(usize, Lettering),
+    Insert(Vec<(usize, Lettering)>),
+    Remove(Vec<usize>),
+    Replace(Vec<(usize, Lettering)>),
 }
 
-struct CanvasDrag {
-    before: Lettering,
-    origin: Pos2,
-    resize: bool,
+enum CanvasDrag {
+    Frames {
+        before: Vec<(usize, Lettering)>,
+        origin: Pos2,
+        resize: bool,
+    },
+    Marquee {
+        origin: Pos2,
+        additive: bool,
+    },
 }
 
 struct RenderedLettering {
@@ -159,7 +165,7 @@ struct Editor {
     saving: Option<Receiver<Result<SavedProject, String>>>,
     exporting: Option<ExportJob>,
     lettering: Vec<Lettering>,
-    selected: Option<Uuid>,
+    selected: HashSet<Uuid>,
     rendered: HashMap<Uuid, RenderedLettering>,
     preview_edge: u32,
     drag: Option<CanvasDrag>,
@@ -202,7 +208,7 @@ impl Editor {
             saving: None,
             exporting: None,
             lettering: Vec::new(),
-            selected: None,
+            selected: HashSet::new(),
             rendered: HashMap::new(),
             preview_edge: 0,
             drag: None,
@@ -241,14 +247,14 @@ impl Editor {
         self.remember_lettering();
         if let Some(page) = self.page.take() {
             let history = History {
-                selected: self.selected,
+                selected: std::mem::take(&mut self.selected),
                 undo: std::mem::take(&mut self.undo),
                 redo: std::mem::take(&mut self.redo),
             };
             self.histories.insert(page.id, history);
         }
         self.lettering.clear();
-        self.selected = None;
+        self.selected.clear();
         self.rendered.clear();
         self.relayout = false;
         self.focus_editor = false;
@@ -273,14 +279,13 @@ impl Editor {
             artwork: Arc::new(prepared.artwork),
             canvas: texture(ctx, "original", &prepared.canvas),
         });
-        let history = self.histories.remove(&id);
-        self.selected = history.as_ref().map_or_else(
-            || self.lettering.last().map(|frame| frame.id),
-            |history| history.selected,
-        );
-        if let Some(history) = history {
+        if let Some(history) = self.histories.remove(&id) {
+            self.selected = history.selected;
             self.undo = history.undo;
             self.redo = history.redo;
+        } else {
+            self.selected
+                .extend(self.lettering.last().map(|frame| frame.id));
         }
         if let Some((page, frame)) = self.focus_fit
             && page == id
@@ -927,12 +932,37 @@ impl Editor {
         self.lettering.iter().position(|frame| frame.id == id)
     }
 
+    fn single_selection(&self) -> Option<Uuid> {
+        self.selected
+            .iter()
+            .copied()
+            .next()
+            .filter(|_| self.selected.len() == 1)
+    }
+
     fn select_lettering(&mut self, id: Option<Uuid>, focus: bool) {
-        if self.selected != id {
-            self.end_edit();
-        }
-        self.selected = id;
+        self.set_lettering_selection(id.into_iter().collect());
         self.focus_editor = id.is_some() && focus;
+    }
+
+    fn set_lettering_selection(&mut self, ids: HashSet<Uuid>) {
+        if self.selected != ids {
+            self.end_edit();
+            self.selected = ids;
+        }
+        self.focus_editor = false;
+    }
+
+    fn select_all_lettering(&mut self) {
+        self.finish_drag();
+        self.set_lettering_selection(self.lettering.iter().map(|frame| frame.id).collect());
+    }
+
+    fn selected_frames(&self) -> impl Iterator<Item = (usize, &Lettering)> {
+        self.lettering
+            .iter()
+            .enumerate()
+            .filter(|(_, frame)| self.selected.contains(&frame.id))
     }
 
     fn add_text(&mut self, x: u32, y: u32) {
@@ -948,8 +978,8 @@ impl Editor {
             y,
         );
         self.end_edit();
-        let inverse =
-            self.apply_lettering_change(LetteringChange::Insert(self.lettering.len(), frame));
+        let inverse = self
+            .apply_lettering_change(LetteringChange::Insert(vec![(self.lettering.len(), frame)]));
         self.undo.push(inverse);
         self.redo.clear();
         self.focus_editor = true;
@@ -957,9 +987,11 @@ impl Editor {
     }
 
     fn remove_lettering(&mut self) {
+        self.finish_drag();
         self.end_edit();
-        if let Some(index) = self.selected.and_then(|id| self.lettering_index(id)) {
-            let inverse = self.apply_lettering_change(LetteringChange::Remove(index));
+        let indices: Vec<_> = self.selected_frames().map(|(index, _)| index).collect();
+        if !indices.is_empty() {
+            let inverse = self.apply_lettering_change(LetteringChange::Remove(indices));
             self.undo.push(inverse);
             self.redo.clear();
         }
@@ -972,10 +1004,15 @@ impl Editor {
     }
 
     fn record_frame_change(&mut self, before: Lettering) {
-        if let Some(index) = self.lettering_index(before.id)
-            && self.lettering[index] != before
-        {
-            self.undo.push(LetteringChange::Replace(index, before));
+        if let Some(index) = self.lettering_index(before.id) {
+            self.record_frame_changes(vec![(index, before)]);
+        }
+    }
+
+    fn record_frame_changes(&mut self, mut before: Vec<(usize, Lettering)>) {
+        before.retain(|(index, frame)| self.lettering[*index] != *frame);
+        if !before.is_empty() {
+            self.undo.push(LetteringChange::Replace(before));
             self.redo.clear();
             self.relayout = true;
         }
@@ -983,25 +1020,41 @@ impl Editor {
 
     fn apply_lettering_change(&mut self, change: LetteringChange) -> LetteringChange {
         self.relayout = true;
-        let (selected, inverse) = match change {
-            LetteringChange::Insert(index, frame) => {
-                let selected = Some(frame.id);
-                self.lettering.insert(index, frame);
-                (selected, LetteringChange::Remove(index))
+        self.focus_editor = false;
+        match change {
+            LetteringChange::Insert(frames) => {
+                self.selected.clear();
+                let mut indices = Vec::with_capacity(frames.len());
+                for (index, frame) in frames {
+                    self.selected.insert(frame.id);
+                    self.lettering.insert(index, frame);
+                    indices.push(index);
+                }
+                LetteringChange::Remove(indices)
             }
-            LetteringChange::Remove(index) => {
-                let frame = self.lettering.remove(index);
-                let selected = self.selected.filter(|id| *id != frame.id);
-                (selected, LetteringChange::Insert(index, frame))
+            LetteringChange::Remove(indices) => {
+                let mut frames = Vec::with_capacity(indices.len());
+                // Delete from the back so the remaining indices keep referring to the same boxes.
+                for index in indices.into_iter().rev() {
+                    let frame = self.lettering.remove(index);
+                    self.selected.remove(&frame.id);
+                    frames.push((index, frame));
+                }
+                frames.reverse();
+                LetteringChange::Insert(frames)
             }
-            LetteringChange::Replace(index, frame) => {
-                let selected = Some(frame.id);
-                let before = std::mem::replace(&mut self.lettering[index], frame);
-                (selected, LetteringChange::Replace(index, before))
+            LetteringChange::Replace(frames) => {
+                self.selected = frames.iter().map(|(_, frame)| frame.id).collect();
+                LetteringChange::Replace(
+                    frames
+                        .into_iter()
+                        .map(|(index, frame)| {
+                            (index, std::mem::replace(&mut self.lettering[index], frame))
+                        })
+                        .collect(),
+                )
             }
-        };
-        self.select_lettering(selected, false);
-        inverse
+        }
     }
 
     fn undo(&mut self) {
@@ -1023,8 +1076,12 @@ impl Editor {
     }
 
     fn fit_text(&mut self) {
+        self.finish_drag();
         self.end_edit();
-        if let Some(index) = self.selected.and_then(|id| self.lettering_index(id)) {
+        if let Some(index) = self
+            .single_selection()
+            .and_then(|id| self.lettering_index(id))
+        {
             let frame = &mut self.lettering[index];
             let previous = frame.clone();
             if !self.renderer.fit(frame) {
@@ -1037,9 +1094,26 @@ impl Editor {
     }
 
     fn finish_drag(&mut self) {
-        if let Some(drag) = self.drag.take() {
-            self.record_frame_change(drag.before);
+        if let Some(CanvasDrag::Frames { before, .. }) = self.drag.take() {
+            self.record_frame_changes(before);
         }
+    }
+
+    fn nudge_lettering(&mut self, delta: (i64, i64)) {
+        self.finish_drag();
+        self.end_edit();
+        let Some(page) = &self.page else { return };
+        let before: Vec<_> = self
+            .selected_frames()
+            .map(|(index, frame)| (index, frame.clone()))
+            .collect();
+        translate_frames(
+            &mut self.lettering,
+            &before,
+            page.artwork.pixels.dimensions(),
+            delta,
+        );
+        self.record_frame_changes(before);
     }
 
     fn fit_view(&mut self) {
@@ -1213,43 +1287,64 @@ impl Editor {
         if self.lettering.is_empty() {
             return;
         }
-        let mut selected = self.selected;
-        let selection = selected
-            .and_then(|id| self.lettering_index(id))
-            .map_or_else(
-                || "เลือกกล่องข้อความ".to_owned(),
-                |index| format!("กล่อง {}", index + 1),
-            );
+        let count = self.selected.len();
+        let single = self.single_selection();
+        let selection = if count > 1 {
+            format!("เลือก {} กล่อง", count)
+        } else if let Some(index) = single.and_then(|id| self.lettering_index(id)) {
+            format!("กล่อง {}", index + 1)
+        } else {
+            "เลือกกล่องข้อความ".to_owned()
+        };
         let picker = ui
             .button(format!("{selection} ▾"))
-            .accessible_name(if selected.is_some() {
+            .accessible_name(if count > 0 {
                 format!("เลือกกล่องข้อความ · {selection}")
             } else {
                 selection
             });
+        let mut pick = None;
+        let mut select_all = false;
         egui::Popup::menu(&picker).show(|ui| {
+            if self.lettering.len() > 1 && ui.button("เลือกทุกกล่อง").clicked()
+            {
+                select_all = true;
+                ui.close();
+            }
             egui::ScrollArea::vertical()
                 .max_height(248.0)
                 .show(ui, |ui| {
                     for (index, frame) in self.lettering.iter().enumerate() {
                         if ui
-                            .selectable_value(
-                                &mut selected,
-                                Some(frame.id),
+                            .selectable_label(
+                                self.selected.contains(&frame.id),
                                 format!("กล่อง {}", index + 1),
                             )
                             .on_hover_text(&frame.text)
                             .clicked()
                         {
+                            pick = Some(frame.id);
                             ui.close();
                         }
                     }
                 });
         });
-        if selected != self.selected {
-            self.select_lettering(selected, false);
+        if select_all {
+            self.select_all_lettering();
+        } else if let Some(id) = pick {
+            self.finish_drag();
+            self.select_lettering(Some(id), false);
         }
-        let Some(index) = self.selected.and_then(|id| self.lettering_index(id)) else {
+        if self.selected.len() > 1 {
+            if ui.button("ลบกล่องที่เลือก").clicked() {
+                self.remove_lettering();
+            }
+            return;
+        }
+        let Some(index) = self
+            .single_selection()
+            .and_then(|id| self.lettering_index(id))
+        else {
             return;
         };
         let page_id = self.current_page().unwrap();
@@ -1351,7 +1446,9 @@ impl Editor {
         }
         ui.add_space(10.0);
         let fit = ui.button("จัดข้อความให้พอดี");
-        if self.focus_fit.is_some() && self.focus_fit == self.current_page().zip(self.selected) {
+        if self.focus_fit.is_some()
+            && self.focus_fit == self.current_page().zip(self.single_selection())
+        {
             fit.request_focus();
             fit.scroll_to_me(Some(egui::Align::Center));
             self.focus_fit = None;
@@ -1360,7 +1457,7 @@ impl Editor {
             self.fit_text();
         }
         if self
-            .selected
+            .single_selection()
             .and_then(|id| self.rendered.get(&id))
             .is_some_and(|layer| layer.overflow)
         {
@@ -1433,8 +1530,10 @@ impl Editor {
         let rect = Rect::from_center_size(area.center() + self.pan, pixels * scale);
         let editable = self.opening.is_none() && !panning;
         let selecting = matches!(self.tool, ViewTool::Select);
+        let additive = ui.input(|input| input.modifiers.ctrl);
         let handle = self
-            .selected
+            .single_selection()
+            .filter(|_| !additive)
             .and_then(|id| self.lettering_index(id))
             .map(|index| resize_handle(frame_rect(&self.lettering[index], rect, scale)));
         if editable
@@ -1449,46 +1548,83 @@ impl Editor {
             && selecting
             && response.drag_started_by(egui::PointerButton::Primary)
             && let Some(origin) = ui.input(|input| input.pointer.press_origin())
-            && rect.contains(origin)
         {
             response.request_focus();
             let resize = handle.is_some_and(|handle| handle.contains(origin));
-            let id = if resize {
-                self.selected
+            let hit = if resize {
+                self.single_selection()
             } else {
                 hit_lettering(&self.lettering, rect, scale, origin)
             };
-            if let Some(index) = id.and_then(|id| self.lettering_index(id)) {
-                self.select_lettering(id, false);
+            if let Some(id) = hit {
+                if !additive {
+                    if !self.selected.contains(&id) {
+                        self.select_lettering(Some(id), false);
+                    }
+                    self.end_edit();
+                    let before = self
+                        .selected_frames()
+                        .map(|(index, frame)| (index, frame.clone()))
+                        .collect();
+                    self.drag = Some(CanvasDrag::Frames {
+                        before,
+                        origin,
+                        resize,
+                    });
+                }
+            } else {
                 self.end_edit();
-                self.drag = Some(CanvasDrag {
-                    before: self.lettering[index].clone(),
-                    origin,
-                    resize,
-                });
+                self.drag = Some(CanvasDrag::Marquee { origin, additive });
             }
         }
-        if let Some(drag) = &self.drag
-            && let Some(index) = self.lettering_index(drag.before.id)
-            && let Some(pointer) = response.interact_pointer_pos()
-        {
-            let frame = &mut self.lettering[index];
-            let delta = (pointer - drag.origin) / scale;
-            let clamped = |start: u32, change: f32, min: u32, max: u32| {
-                (i64::from(start) + change.round() as i64).clamp(i64::from(min), i64::from(max))
-                    as u32
-            };
-            if drag.resize {
-                frame.width = clamped(drag.before.width, delta.x, 1, width - frame.x);
-                frame.height = clamped(drag.before.height, delta.y, 1, height - frame.y);
-            } else {
-                frame.x = clamped(drag.before.x, delta.x, 0, width - frame.width);
-                frame.y = clamped(drag.before.y, delta.y, 0, height - frame.height);
+
+        let mut marquee = None;
+        if let (Some(drag), Some(pointer)) = (&self.drag, response.interact_pointer_pos()) {
+            match drag {
+                CanvasDrag::Frames {
+                    before,
+                    origin,
+                    resize,
+                } => {
+                    let points = (pointer - *origin) / scale;
+                    let delta = (points.x.round() as i64, points.y.round() as i64);
+                    if *resize {
+                        let (index, initial) = &before[0];
+                        let frame = &mut self.lettering[*index];
+                        let resized_width = (i64::from(initial.width) + delta.0)
+                            .clamp(1, i64::from(width - frame.x))
+                            as u32;
+                        let resized_height = (i64::from(initial.height) + delta.1)
+                            .clamp(1, i64::from(height - frame.y))
+                            as u32;
+                        self.relayout |=
+                            (frame.width, frame.height) != (resized_width, resized_height);
+                        (frame.width, frame.height) = (resized_width, resized_height);
+                    } else {
+                        translate_frames(&mut self.lettering, before, (width, height), delta);
+                    }
+                }
+                CanvasDrag::Marquee { origin, additive } => {
+                    marquee = Some((Rect::from_two_pos(*origin, pointer), *additive));
+                }
             }
-            self.relayout = true;
         }
         if self.drag.is_some() && !ui.input(|input| input.pointer.primary_down()) {
             self.finish_drag();
+            if let Some((bounds, additive)) = marquee.take() {
+                let mut selected = if additive {
+                    self.selected.clone()
+                } else {
+                    HashSet::new()
+                };
+                selected.extend(
+                    self.lettering
+                        .iter()
+                        .filter(|frame| bounds.intersects(frame_rect(frame, rect, scale)))
+                        .map(|frame| frame.id),
+                );
+                self.set_lettering_selection(selected);
+            }
         }
         if editable
             && response.clicked()
@@ -1498,10 +1634,18 @@ impl Editor {
                 let source = (at - rect.min) / scale;
                 self.add_text(source.x as u32, source.y as u32);
             } else if selecting {
-                self.select_lettering(
-                    hit_lettering(&self.lettering, rect, scale, at),
-                    response.double_clicked(),
-                );
+                let hit = hit_lettering(&self.lettering, rect, scale, at);
+                if additive {
+                    if let Some(id) = hit {
+                        let mut selected = self.selected.clone();
+                        if !selected.remove(&id) {
+                            selected.insert(id);
+                        }
+                        self.set_lettering_selection(selected);
+                    }
+                } else {
+                    self.select_lettering(hit, response.double_clicked());
+                }
             }
         }
 
@@ -1523,16 +1667,28 @@ impl Editor {
                 );
             }
         }
-        if let Some(index) = self.selected.and_then(|id| self.lettering_index(id)) {
-            let frame = &self.lettering[index];
+        for frame in &self.lettering {
             let bounds = frame_rect(frame, rect, scale);
-            let warning = self
-                .rendered
-                .get(&frame.id)
-                .is_some_and(|layer| layer.overflow);
-            let color = if warning { ORANGE } else { BLUE };
-            overlay.rect_stroke(bounds, 0, (1.0, color), egui::StrokeKind::Inside);
-            overlay.rect_filled(resize_handle(bounds), 0, color);
+            let selected = if let Some((selection, additive)) = marquee {
+                selection.intersects(bounds) || (additive && self.selected.contains(&frame.id))
+            } else {
+                self.selected.contains(&frame.id)
+            };
+            if selected {
+                let warning = self
+                    .rendered
+                    .get(&frame.id)
+                    .is_some_and(|layer| layer.overflow);
+                let color = if warning { ORANGE } else { BLUE };
+                overlay.rect_stroke(bounds, 0, (1.0, color), egui::StrokeKind::Inside);
+                if self.selected.len() == 1 && marquee.is_none() {
+                    overlay.rect_filled(resize_handle(bounds), 0, color);
+                }
+            }
+        }
+        if let Some((bounds, _)) = marquee {
+            painter.rect_filled(bounds, 0, BLUE.gamma_multiply(0.16));
+            painter.rect_stroke(bounds, 0, (1.0, BLUE), egui::StrokeKind::Inside);
         }
     }
 
@@ -1742,6 +1898,7 @@ impl Editor {
             &cancel,
             |_, _| {},
         )?;
+        self.select_all_lettering();
         self.screenshot = Some(output.join("workspace.png"));
         Ok(())
     }
@@ -1871,11 +2028,30 @@ impl eframe::App for Editor {
             {
                 self.tool = ViewTool::Text;
             }
-            if shortcut(Modifiers::NONE, Key::Enter) && self.selected.is_some() {
+            if matches!(self.tool, ViewTool::Select) {
+                if shortcut(Modifiers::CTRL, Key::A) {
+                    self.select_all_lettering();
+                }
+                for (key, (x, y)) in [
+                    (Key::ArrowLeft, (-1, 0)),
+                    (Key::ArrowRight, (1, 0)),
+                    (Key::ArrowUp, (0, -1)),
+                    (Key::ArrowDown, (0, 1)),
+                ] {
+                    let step = if shortcut(Modifiers::SHIFT, key) {
+                        10
+                    } else if shortcut(Modifiers::NONE, key) {
+                        1
+                    } else {
+                        continue;
+                    };
+                    self.nudge_lettering((x * step, y * step));
+                }
+            }
+            if shortcut(Modifiers::NONE, Key::Enter) && self.single_selection().is_some() {
                 self.focus_editor = true;
             }
             if shortcut(Modifiers::NONE, Key::Delete) {
-                self.finish_drag();
                 self.remove_lettering();
             }
         }
@@ -2039,6 +2215,7 @@ impl eframe::App for Editor {
             .min_size(252.0)
             .frame(egui::Frame::side_top_panel(ui.style()).fill(INSPECTOR))
             .show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     ui.add_enabled_ui(self.opening.is_none(), |ui| self.inspector(ui));
                 });
@@ -2135,6 +2312,29 @@ fn hit_lettering(frames: &[Lettering], page: Rect, scale: f32, at: Pos2) -> Opti
         .rev()
         .find(|frame| frame_rect(frame, page, scale).contains(at))
         .map(|frame| frame.id)
+}
+
+fn translate_frames(
+    frames: &mut [Lettering],
+    before: &[(usize, Lettering)],
+    (width, height): (u32, u32),
+    (mut dx, mut dy): (i64, i64),
+) {
+    // Clamp one shared movement to keep the gaps between boxes at the page edges.
+    for (_, frame) in before {
+        dx = dx.clamp(
+            -i64::from(frame.x),
+            i64::from(width - frame.x - frame.width),
+        );
+        dy = dy.clamp(
+            -i64::from(frame.y),
+            i64::from(height - frame.y - frame.height),
+        );
+    }
+    for (index, frame) in before {
+        frames[*index].x = (i64::from(frame.x) + dx) as u32;
+        frames[*index].y = (i64::from(frame.y) + dy) as u32;
+    }
 }
 
 fn canvas_shortcuts(ctx: &egui::Context) -> bool {
@@ -2313,6 +2513,40 @@ fn main() -> document::Result<()> {
 mod tests {
     use super::*;
 
+    fn draw_canvas(
+        ctx: &egui::Context,
+        editor: &mut Editor,
+        modifiers: Modifiers,
+        mut events: Vec<egui::Event>,
+    ) -> Rect {
+        events.insert(0, egui::Event::ModifiersChanged(modifiers));
+        let mut canvas = Rect::NOTHING;
+        ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(364.0, 304.0))),
+                events,
+                ..Default::default()
+            },
+            |ui| {
+                canvas = Rect::from_min_size(ui.next_widget_position(), ui.available_size());
+                editor.canvas(ui);
+            },
+        )
+        .textures_delta
+        .clear();
+        let scale = ((canvas.width() - 64.0) / 300.0).min((canvas.height() - 64.0) / 240.0);
+        Rect::from_center_size(canvas.center(), Vec2::new(300.0, 240.0) * scale)
+    }
+
+    fn pointer_button(pos: Pos2, pressed: bool, modifiers: Modifiers) -> egui::Event {
+        egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers,
+        }
+    }
+
     #[test]
     fn overlapping_frames_select_front_and_undo_restores_order() -> document::Result<()> {
         let ctx = egui::Context::default();
@@ -2328,33 +2562,10 @@ mod tests {
         editor.add_text(12, 12);
         editor.add_text(12, 12);
         let expected = editor.lettering.clone();
-        let rect = Rect::from_min_size(Pos2::ZERO, Vec2::new(300.0, 240.0));
-        let mut canvas = Rect::NOTHING;
-        let mut draw = |editor: &mut Editor, events: Vec<egui::Event>| {
-            ctx.run_ui(
-                egui::RawInput {
-                    screen_rect: Some(rect.expand(32.0)),
-                    events,
-                    ..Default::default()
-                },
-                |ui| {
-                    canvas = Rect::from_min_size(ui.next_widget_position(), ui.available_size());
-                    editor.canvas(ui);
-                },
-            )
-            .textures_delta
-            .clear();
-            canvas
-        };
-        let canvas = draw(&mut editor, vec![]);
-        let scale = ((canvas.width() - 64.0) / 300.0).min((canvas.height() - 64.0) / 240.0);
-        let page_area = Rect::from_center_size(canvas.center(), rect.size() * scale);
-        let pointer_button = |pos, pressed| egui::Event::PointerButton {
-            pos,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: Modifiers::NONE,
-        };
+        let draw = |editor: &mut Editor, events| draw_canvas(&ctx, editor, Modifiers::NONE, events);
+        let page_area = draw(&mut editor, vec![]);
+        let scale = page_area.width() / 300.0;
+        let pointer_button = |pos, pressed| pointer_button(pos, pressed, Modifiers::NONE);
         let at = page_area.min + Vec2::splat(20.0) * scale;
         editor.select_lettering(None, false);
         draw(
@@ -2363,7 +2574,7 @@ mod tests {
         );
         draw(&mut editor, vec![pointer_button(at, false)]);
         let selection = Some(expected[1].id);
-        assert_eq!(editor.selected, selection);
+        assert_eq!(editor.single_selection(), selection);
         let to = at + Vec2::new(30.0, 40.0) * scale;
         draw(&mut editor, vec![pointer_button(at, true)]);
         draw(&mut editor, vec![egui::Event::PointerMoved(to)]);
@@ -2387,10 +2598,10 @@ mod tests {
         assert_eq!(editor.lettering, expected);
         editor.remove_lettering();
         assert_eq!(editor.lettering.as_slice(), &expected[..1]);
-        assert_eq!(editor.selected, None);
+        assert!(editor.selected.is_empty());
         editor.undo();
         assert_eq!(editor.lettering, expected);
-        assert_eq!(editor.selected, selection);
+        assert_eq!(editor.single_selection(), selection);
         editor.redo();
         assert_eq!(editor.lettering.as_slice(), &expected[..1]);
 
@@ -2403,8 +2614,104 @@ mod tests {
         draw(&mut editor, vec![pointer_button(at, false)]);
         assert_eq!(editor.lettering.len(), 2);
         assert_ne!(editor.lettering[1].id, expected[1].id);
-        assert_eq!(editor.selected, Some(editor.lettering[1].id));
+        assert_eq!(editor.single_selection(), Some(editor.lettering[1].id));
         assert!(editor.focus_editor && matches!(editor.tool, ViewTool::Select));
+        Ok(())
+    }
+
+    #[test]
+    fn group_selection_moves_together_and_restores_nonadjacent_boxes_in_one_undo()
+    -> document::Result<()> {
+        let ctx = egui::Context::default();
+        let mut editor = Editor::new(&ctx);
+        let directory = tempfile::tempdir()?;
+        let input = directory.path().join("fixture.png");
+        RgbaImage::new(300, 240).save(&input)?;
+        for _ in 0..2 {
+            editor.pages.push(ProjectPage::import(&input)?);
+        }
+        let first = editor.pages[0].id;
+        let second = editor.pages[1].id;
+        editor.show_page(&ctx, first, project::load_page(&editor.pages[0], None)?);
+        for (x, y) in [(12, 12), (100, 90), (205, 180)] {
+            editor.add_text(x, y);
+        }
+        let original = editor.lettering.clone();
+        let page_area = draw_canvas(&ctx, &mut editor, Modifiers::NONE, vec![]);
+        let at = |x, y| page_area.min + Vec2::new(x, y) * (page_area.width() / 300.0);
+        let gesture = |editor: &mut Editor, from, to, mods| {
+            draw_canvas(
+                &ctx,
+                editor,
+                mods,
+                vec![
+                    egui::Event::PointerMoved(from),
+                    pointer_button(from, true, mods),
+                ],
+            );
+            if to != from {
+                draw_canvas(&ctx, editor, mods, vec![egui::Event::PointerMoved(to)]);
+            }
+            draw_canvas(&ctx, editor, mods, vec![pointer_button(to, false, mods)]);
+        };
+        let (a, c) = (at(20.0, 20.0), at(215.0, 190.0));
+        let group = HashSet::from([original[0].id, original[2].id]);
+        gesture(&mut editor, a, a, Modifiers::NONE);
+        gesture(&mut editor, c, c, Modifiers::CTRL);
+        assert_eq!(editor.selected, group);
+        gesture(&mut editor, c, c, Modifiers::CTRL);
+        assert_eq!(editor.single_selection(), Some(original[0].id));
+        gesture(
+            &mut editor,
+            at(295.0, 230.0),
+            at(195.0, 170.0),
+            Modifiers::CTRL,
+        );
+        assert_eq!(editor.selected, group);
+
+        gesture(&mut editor, a, at(90.0, 110.0), Modifiers::NONE);
+        let moved = editor.lettering.clone();
+        for index in [0, 2] {
+            assert_eq!(moved[index].x, original[index].x + 20);
+            assert_eq!(moved[index].y, original[index].y + 26);
+        }
+        assert_eq!(moved[1], original[1]);
+        editor.nudge_lettering((10, 10));
+        assert_eq!(editor.lettering, moved);
+        editor.nudge_lettering((-10, -10));
+        for index in [0, 2] {
+            assert_eq!(editor.lettering[index].x, moved[index].x - 10);
+            assert_eq!(editor.lettering[index].y, moved[index].y - 10);
+        }
+        assert_eq!(editor.lettering[1], moved[1]);
+        editor.undo();
+        assert_eq!(editor.lettering, moved);
+        editor.undo();
+        assert_eq!(editor.lettering, original);
+        editor.redo();
+        assert_eq!(editor.lettering, moved);
+
+        editor.show_page(&ctx, second, project::load_page(&editor.pages[1], None)?);
+        assert!(editor.selected.is_empty());
+        editor.show_page(&ctx, first, project::load_page(&editor.pages[0], None)?);
+        assert_eq!(editor.selected, group);
+        editor.remove_lettering();
+        assert_eq!(editor.lettering, [moved[1].clone()]);
+        assert!(editor.selected.is_empty());
+        editor.undo();
+        assert_eq!(editor.lettering, moved);
+        assert_eq!(editor.selected, group);
+        editor.redo();
+        assert_eq!(editor.lettering, [moved[1].clone()]);
+        editor.undo();
+
+        editor.remember_lettering();
+        let saved = directory.path().join("group.mzk");
+        project::save_new(&saved, &editor.pages, None)?;
+        assert_eq!(project::open(&saved)?.0[0].lettering, moved);
+
+        gesture(&mut editor, at(304.0, 244.0), at(5.0, 5.0), Modifiers::NONE);
+        assert_eq!(editor.selected.len(), 3);
         Ok(())
     }
 
@@ -2425,7 +2732,9 @@ mod tests {
         editor.lettering[0].text = original.into();
         let mut abandoned = editor.lettering[0].clone();
         abandoned.text = "ข้อความที่จะทำซ้ำ".into();
-        editor.redo.push(LetteringChange::Replace(0, abandoned));
+        editor
+            .redo
+            .push(LetteringChange::Replace(vec![(0, abandoned)]));
 
         ctx.run_ui(egui::RawInput::default(), |ui| editor.inspector(ui))
             .textures_delta
