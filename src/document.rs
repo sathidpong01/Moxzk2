@@ -6,8 +6,7 @@ use icu_segmenter::{
     GraphemeClusterSegmenter, LineSegmenter, LineSegmenterBorrowed, options::LineBreakOptions,
 };
 use image::{GrayImage, ImageFormat, ImageReader, Pixel, Rgba, RgbaImage, imageops};
-use std::{error::Error, io::Cursor, path::Path};
-use tempfile::NamedTempFile;
+use std::{error::Error, io::Cursor};
 
 pub type Result<T> = std::result::Result<T, Box<dyn Error>>;
 pub const MAX_TEXT: usize = 4_000;
@@ -226,7 +225,7 @@ impl TextRenderer {
     }
 
     pub fn fit(&mut self, text: &mut Lettering) -> bool {
-        if text.text.is_empty() || !self.layout(text, text.size).2 {
+        if !self.overflows(text) {
             return true;
         }
         let mut low = text.size.min(MIN_AUTOMATIC_FONT);
@@ -244,6 +243,10 @@ impl TextRenderer {
         let Some(size) = best else { return false };
         text.size = size;
         true
+    }
+
+    pub fn overflows(&mut self, text: &Lettering) -> bool {
+        !text.text.trim().is_empty() && self.layout(text, text.size).2
     }
 
     pub fn render(&mut self, text: &Lettering) -> Layer {
@@ -312,32 +315,11 @@ fn covered_alpha(alpha: u8, coverage: u8) -> u8 {
     ((u16::from(alpha) * u16::from(coverage) + 127) / 255) as u8
 }
 
-pub fn export_png(artwork: &Artwork, layer: Option<&Layer>, path: &Path) -> Result<()> {
-    if layer.is_some_and(|layer| layer.overflow) {
-        return Err("ข้อความล้นกรอบ · กดจัดให้พอดีก่อนส่งออก".into());
-    }
-    let parent = path
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    let mut temp = NamedTempFile::new_in(parent)?;
-    if let Some(layer) = layer {
-        let mut pixels = artwork.pixels.clone();
-        imageops::overlay(&mut pixels, &layer.pixels, layer.x, layer.y);
-        pixels.write_to(temp.as_file_mut(), ImageFormat::Png)?;
-    } else {
-        artwork
-            .pixels
-            .write_to(temp.as_file_mut(), ImageFormat::Png)?;
-    }
-    temp.as_file().sync_all()?;
-    temp.persist_noclobber(path)?;
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::export::export_png;
+    use std::sync::atomic::AtomicBool;
 
     #[test]
     fn thai_word_is_kept_whole_when_too_wide() {
@@ -428,6 +410,7 @@ mod tests {
 
     #[test]
     fn fit_and_export_share_the_visible_layer_without_replacing_a_file() -> Result<()> {
+        let cancel = AtomicBool::new(false);
         let parent = tempfile::tempdir()?;
         let path = parent.path().join("proof.png");
         let art = Artwork {
@@ -441,7 +424,7 @@ mod tests {
         text.height = 82;
         text.size = 36;
         assert!(engine.render(&text).overflow);
-        assert!(export_png(&art, Some(&engine.render(&text)), &path).is_err());
+        assert!(export_png(&art, Some(&engine.render(&text)), &path, &cancel).is_err());
         assert!(!path.exists());
         let original = text.text.clone();
         assert!(engine.fit(&mut text));
@@ -452,10 +435,10 @@ mod tests {
         let mut expected = art.pixels.clone();
         imageops::overlay(&mut expected, &layer.pixels, layer.x, layer.y);
         assert_ne!(expected, art.pixels);
-        export_png(&art, Some(&layer), &path)?;
+        export_png(&art, Some(&layer), &path, &cancel)?;
         assert_eq!(image::open(&path)?.to_rgba8(), expected);
         let saved = std::fs::read(&path)?;
-        assert!(export_png(&art, None, &path).is_err());
+        assert!(export_png(&art, None, &path, &cancel).is_err());
         assert_eq!(saved, std::fs::read(&path)?);
         Ok(())
     }

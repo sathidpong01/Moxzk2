@@ -4,6 +4,7 @@
 )]
 
 mod document;
+mod export;
 mod project;
 
 use document::{Artwork, Layer, Lettering, TextRenderer};
@@ -17,6 +18,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc,
+        atomic::{AtomicBool, Ordering},
         mpsc::{self, Receiver, TryRecvError},
     },
 };
@@ -62,6 +64,24 @@ struct History {
 
 type LoadedThumbnails = Vec<(Uuid, Option<RgbaImage>)>;
 
+enum ExportEnd {
+    Png,
+    Zip(usize),
+    Cancelled,
+    Overflow { page: Uuid, message: String },
+}
+
+enum ExportEvent {
+    ChooseZip(mpsc::Sender<Option<PathBuf>>),
+    Progress { done: usize, total: usize },
+    End(Result<ExportEnd, String>),
+}
+
+struct ExportJob {
+    events: Receiver<ExportEvent>,
+    cancel: Arc<AtomicBool>,
+}
+
 struct Editor {
     pages: Vec<ProjectPage>,
     page: Option<CanvasPage>,
@@ -74,7 +94,7 @@ struct Editor {
     visible_thumbnails: HashSet<Uuid>,
     histories: HashMap<Uuid, History>,
     saving: Option<Receiver<Result<SavedProject, String>>>,
-    exporting: Option<Receiver<Result<(), String>>>,
+    exporting: Option<ExportJob>,
     lettering: Option<Lettering>,
     layer: Option<Arc<Layer>>,
     layer_texture: Option<TextureHandle>,
@@ -84,6 +104,7 @@ struct Editor {
     pending_edit: Option<Lettering>,
     relayout: bool,
     focus_editor: bool,
+    focus_fit: Option<Uuid>,
     tool: ViewTool,
     zoom: f32,
     pan: Vec2,
@@ -123,6 +144,7 @@ impl Editor {
             pending_edit: None,
             relayout: false,
             focus_editor: false,
+            focus_fit: None,
             tool: ViewTool::Select,
             zoom: 1.0,
             pan: Vec2::ZERO,
@@ -247,6 +269,7 @@ impl Editor {
         self.pages.clear();
         self.project = None;
         self.wanted_page = None;
+        self.focus_fit = None;
         self.loading_page = None;
         self.histories.clear();
         self.thumbnails.clear();
@@ -545,50 +568,122 @@ impl Editor {
         self.zoom = 1.0;
     }
 
-    fn export(&mut self, ctx: &egui::Context) {
+    fn export_current(&mut self, ctx: &egui::Context) {
         if self.file_operation_running() {
             return;
         }
         self.end_edit();
         self.refresh_layer(ctx);
+        let Some(page) = &self.page else { return };
         if self.layer.as_ref().is_some_and(|layer| layer.overflow) {
+            self.focus_fit = Some(page.id);
             self.message("ข้อความล้นกรอบ · กดจัดให้พอดีก่อนส่งออก", true);
             return;
         }
-        let Some(page) = &self.page else { return };
         let stem = Path::new(&page.artwork.name)
             .file_stem()
             .unwrap_or_default()
             .to_string_lossy();
-        let Some(path) = rfd::FileDialog::new()
-            .set_title("ส่งออก PNG")
-            .set_file_name(format!("{stem}-moxzk.png"))
-            .add_filter("PNG", &["png"])
-            .save_file()
+        let Some(path) =
+            choose_export_path("ส่งออกหน้านี้", &format!("{stem}-moxzk.png"), "PNG", "png")
         else {
             return;
         };
-        let path = if !path
-            .extension()
-            .is_some_and(|extension| extension.eq_ignore_ascii_case("png"))
-        {
-            path.with_extension("png")
-        } else {
-            path
-        };
-        let (tx, rx) = mpsc::channel();
-        let ctx = ctx.clone();
         let artwork = Arc::clone(&page.artwork);
         let layer = self.layer.clone();
-        self.exporting = Some(rx);
+        self.exporting = Some(start_export(ctx, move |cancel, _| {
+            export::export_png(&artwork, layer.as_deref(), &path, cancel)?;
+            Ok(ExportEnd::Png)
+        }));
         self.message("กำลังส่งออก PNG…", false);
-        std::thread::spawn(move || {
-            let _ = tx.send(
-                document::export_png(&artwork, layer.as_deref(), &path)
-                    .map_err(|error| error.to_string()),
-            );
-            ctx.request_repaint();
-        });
+    }
+
+    fn export_all(&mut self, ctx: &egui::Context) {
+        if self.file_operation_running() || self.pages.is_empty() {
+            return;
+        }
+        self.end_edit();
+        self.remember_lettering();
+        let pages = self.pages.clone();
+        let saved = self.project.clone();
+        self.exporting = Some(start_export(ctx, move |cancel, notify| {
+            let mut renderer = TextRenderer::new();
+            if let Some(index) = export::first_overflow(&pages, &mut renderer, cancel)? {
+                let page = &pages[index];
+                return Ok(ExportEnd::Overflow {
+                    page: page.id,
+                    message: format!(
+                        "ยังส่งออกไม่ได้ · หน้า {} · {} · ข้อความล้นกรอบ",
+                        index + 1,
+                        page.name
+                    ),
+                });
+            }
+            let (reply, destination) = mpsc::channel();
+            notify(ExportEvent::ChooseZip(reply));
+            let Some(path) = destination.recv().ok().flatten() else {
+                return Ok(ExportEnd::Cancelled);
+            };
+            export::export_zip(
+                &pages,
+                saved.as_ref(),
+                &mut renderer,
+                &path,
+                cancel,
+                |done, total| {
+                    notify(ExportEvent::Progress { done, total });
+                },
+            )?;
+            Ok(ExportEnd::Zip(pages.len()))
+        }));
+        self.message("กำลังตรวจกรอบคำแปลก่อนส่งออก…", false);
+    }
+
+    fn poll_export(&mut self, ctx: &egui::Context) {
+        while let Some(job) = self.exporting.as_ref() {
+            let event = match job.events.try_recv() {
+                Ok(event) => event,
+                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Disconnected) => ExportEvent::End(Err("งานส่งออกหยุดทำงาน".into())),
+            };
+            match event {
+                ExportEvent::ChooseZip(reply) => {
+                    let path = if job.cancel.load(Ordering::Relaxed) {
+                        None
+                    } else {
+                        choose_export_path("ส่งออกทุกหน้า", "Moxzk-pages.zip", "ZIP", "zip")
+                    };
+                    if path.is_some() {
+                        self.message("กำลังส่งออก ZIP…", false);
+                    }
+                    let _ = reply.send(path);
+                }
+                ExportEvent::Progress { done, total } => {
+                    if !job.cancel.load(Ordering::Relaxed) {
+                        self.message(format!("กำลังส่งออก ZIP · {done}/{total} หน้า"), false);
+                    }
+                }
+                ExportEvent::End(result) => {
+                    self.exporting = None;
+                    match result {
+                        Ok(ExportEnd::Png) => self.message("ส่งออก PNG แล้ว", false),
+                        Ok(ExportEnd::Zip(pages)) => {
+                            self.message(format!("ส่งออก ZIP แล้ว · {pages} หน้า"), false)
+                        }
+                        Ok(ExportEnd::Cancelled) => self.message("ยกเลิกการส่งออกแล้ว", false),
+                        Ok(ExportEnd::Overflow { page, message }) => {
+                            self.focus_fit = Some(page);
+                            if self.current_page() != Some(page) {
+                                self.wanted_page = Some(page);
+                                self.start_page_load(ctx);
+                            }
+                            self.message(message, true);
+                        }
+                        Err(error) => self.message(format!("ส่งออกไม่สำเร็จ · {error}"), true),
+                    }
+                }
+            }
+        }
     }
 
     fn inspector(&mut self, ui: &mut egui::Ui) {
@@ -695,7 +790,13 @@ impl Editor {
             self.end_edit();
         }
         ui.add_space(10.0);
-        if ui.button("จัดข้อความให้พอดี").clicked() {
+        let fit = ui.button("จัดข้อความให้พอดี");
+        if self.focus_fit.is_some() && self.focus_fit == self.current_page() {
+            fit.request_focus();
+            fit.scroll_to_me(Some(egui::Align::Center));
+            self.focus_fit = None;
+        }
+        if fit.clicked() {
             self.fit_text();
         }
         if self.layer.as_ref().is_some_and(|layer| layer.overflow) {
@@ -991,10 +1092,20 @@ impl Editor {
             },
         );
         self.refresh_layer(ctx);
-        document::export_png(
+        let cancel = AtomicBool::new(false);
+        export::export_png(
             &self.page.as_ref().unwrap().artwork,
             self.layer.as_deref(),
             &output.join("export.png"),
+            &cancel,
+        )?;
+        export::export_zip(
+            &self.pages,
+            self.project.as_ref(),
+            &mut self.renderer,
+            &output.join("all-pages.zip"),
+            &cancel,
+            |_, _| {},
         )?;
         self.screenshot = Some(output.join("workspace.png"));
         Ok(())
@@ -1036,13 +1147,7 @@ impl eframe::App for Editor {
                 Err(error) => self.message(format!("บันทึกโปรเจกต์ไม่สำเร็จ · {error}"), true),
             }
         }
-        if let Some(result) = self.exporting.as_ref().and_then(take_result) {
-            self.exporting = None;
-            match result {
-                Ok(()) => self.message("ส่งออก PNG แล้ว", false),
-                Err(error) => self.message(format!("ส่งออกไม่สำเร็จ · {error}"), true),
-            }
-        }
+        self.poll_export(ctx);
         if let Some((id, result)) = self
             .loading_page
             .as_ref()
@@ -1172,6 +1277,17 @@ impl eframe::App for Editor {
                         },
                         &self.status,
                     );
+                    if let Some(job) = &self.exporting
+                        && ui
+                            .add_enabled(
+                                !job.cancel.load(Ordering::Relaxed),
+                                egui::Button::new("ยกเลิกการส่งออก"),
+                            )
+                            .clicked()
+                    {
+                        job.cancel.store(true, Ordering::Relaxed);
+                        self.message("กำลังยกเลิกการส่งออก…", false);
+                    }
                 });
             });
         egui::Panel::left("files").exact_size(48.0).show(ui, |ui| {
@@ -1216,6 +1332,27 @@ impl eframe::App for Editor {
                 "บันทึกเป็น · Ctrl+Shift+S",
             ) {
                 self.save(&ctx, true);
+            }
+            let icon = egui::Image::new(egui::include_image!("../assets/project-export.svg"))
+                .fit_to_exact_size(Vec2::splat(16.0));
+            let export = ui
+                .add_enabled(ready && !self.pages.is_empty(), egui::Button::image(icon))
+                .on_hover_text("ส่งออกภาพ")
+                .accessible_name("ส่งออกภาพ");
+            if export.enabled() {
+                egui::Popup::menu(&export).show(|ui| {
+                    if ui
+                        .add_enabled(has_page, egui::Button::new("หน้านี้ · PNG"))
+                        .clicked()
+                    {
+                        ui.close();
+                        self.export_current(&ctx);
+                    }
+                    if ui.button("ทุกหน้า · ZIP").clicked() {
+                        ui.close();
+                        self.export_all(&ctx);
+                    }
+                });
             }
         });
         egui::Panel::left("pages")
@@ -1263,15 +1400,6 @@ impl eframe::App for Editor {
                         }
                         if ui.button("พอดีหน้า").clicked() {
                             self.fit_view();
-                        }
-                        if ui
-                            .add_enabled(
-                                !self.file_operation_running(),
-                                egui::Button::new("ส่งออก PNG"),
-                            )
-                            .clicked()
-                        {
-                            self.export(&ctx);
                         }
                     });
                     ui.add_space(6.0);
@@ -1333,6 +1461,41 @@ fn import_pages(paths: &[PathBuf], before: Option<Uuid>) -> Opened {
         before,
         failures,
     }
+}
+
+fn choose_export_path(title: &str, name: &str, label: &str, extension: &str) -> Option<PathBuf> {
+    let path = rfd::FileDialog::new()
+        .set_title(title)
+        .set_file_name(name)
+        .add_filter(label, &[extension])
+        .save_file()?;
+    Some(if path.extension().is_none() {
+        path.with_extension(extension)
+    } else {
+        path
+    })
+}
+
+fn start_export(
+    ctx: &egui::Context,
+    work: impl FnOnce(&AtomicBool, &dyn Fn(ExportEvent)) -> document::Result<ExportEnd> + Send + 'static,
+) -> ExportJob {
+    let (tx, events) = mpsc::channel();
+    let ctx = ctx.clone();
+    let cancel = Arc::new(AtomicBool::new(false));
+    let flag = Arc::clone(&cancel);
+    std::thread::spawn(move || {
+        let notify = |event| {
+            let _ = tx.send(event);
+            ctx.request_repaint();
+        };
+        let result = match work(&flag, &notify) {
+            Err(_) if flag.load(Ordering::Relaxed) => Ok(ExportEnd::Cancelled),
+            result => result.map_err(|error| error.to_string()),
+        };
+        notify(ExportEvent::End(result));
+    });
+    ExportJob { events, cancel }
 }
 
 fn background<T: Send + 'static>(

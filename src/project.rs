@@ -317,11 +317,7 @@ pub fn load_page(page: &ProjectPage, saved: Option<&SavedProject>) -> Result<Pre
     } else {
         None
     };
-    let original = read_original(page, db.as_ref())?;
-    let (artwork, format) = Artwork::decode(page.name.clone(), &original)?;
-    if artwork.pixels.dimensions() != (page.width, page.height) || codec(format)? != page.codec {
-        return Err("ชนิดหรือขนาดภาพต้นฉบับไม่ตรงกับข้อมูลหน้า".into());
-    }
+    let artwork = decode_artwork(page, db.as_ref())?;
     let valid_thumbnail =
         read_thumbnail(page, db.as_ref())?.is_some_and(|thumbnail| thumbnail.decode().is_ok());
     let repaired_thumbnail = if valid_thumbnail {
@@ -335,6 +331,24 @@ pub fn load_page(page: &ProjectPage, saved: Option<&SavedProject>) -> Result<Pre
         canvas,
         repaired_thumbnail,
     })
+}
+
+pub fn load_artwork(page: &ProjectPage, saved: Option<&SavedProject>) -> Result<Artwork> {
+    let db = if page.pending_image.is_none() {
+        Some(open_saved(saved)?)
+    } else {
+        None
+    };
+    decode_artwork(page, db.as_ref())
+}
+
+fn decode_artwork(page: &ProjectPage, db: Option<&Connection>) -> Result<Artwork> {
+    let original = read_original(page, db)?;
+    let (artwork, format) = Artwork::decode(page.name.clone(), &original)?;
+    if artwork.pixels.dimensions() != (page.width, page.height) || codec(format)? != page.codec {
+        return Err("ชนิดหรือขนาดภาพต้นฉบับไม่ตรงกับข้อมูลหน้า".into());
+    }
+    Ok(artwork)
 }
 
 pub fn load_thumbnails(
