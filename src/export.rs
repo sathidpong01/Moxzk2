@@ -1,5 +1,5 @@
 use crate::{
-    document::{Artwork, Layer, Result, TextRenderer},
+    document::{Artwork, Lettering, Result, TextRenderer},
     project::{self, ProjectPage, SavedProject},
 };
 use image::{ExtendedColorType, ImageEncoder, codecs::png::PngEncoder, imageops};
@@ -16,15 +16,13 @@ pub fn first_overflow(
     pages: &[ProjectPage],
     renderer: &mut TextRenderer,
     cancel: &AtomicBool,
-) -> Result<Option<usize>> {
+) -> Result<Option<(usize, usize)>> {
     for (index, page) in pages.iter().enumerate() {
-        check_cancelled(cancel)?;
-        if page
-            .lettering
-            .as_ref()
-            .is_some_and(|text| renderer.overflows(text))
-        {
-            return Ok(Some(index));
+        for (frame, text) in page.lettering.iter().enumerate() {
+            check_cancelled(cancel)?;
+            if renderer.overflows(text) {
+                return Ok(Some((index, frame)));
+            }
         }
     }
     Ok(None)
@@ -32,13 +30,14 @@ pub fn first_overflow(
 
 pub fn export_png(
     artwork: &Artwork,
-    layer: Option<&Layer>,
+    lettering: &[Lettering],
+    renderer: &mut TextRenderer,
     path: &Path,
     cancel: &AtomicBool,
 ) -> Result<()> {
     publish(path, "png", cancel, |file| {
         let mut buffered = BufWriter::new(file);
-        write_png(&mut buffered, artwork, layer, cancel)?;
+        write_png(&mut buffered, artwork, lettering, renderer, cancel)?;
         buffered.flush()?;
         Ok(())
     })
@@ -62,9 +61,8 @@ pub fn export_zip(
             check_cancelled(cancel)?;
             let artwork = project::load_artwork(page, saved)
                 .map_err(|error| format!("หน้า {} · {} · {error}", index + 1, page.name))?;
-            let layer = page.lettering.as_ref().map(|text| renderer.render(text));
             zip.start_file(entry_name(index + 1, &page.name), options)?;
-            write_png(&mut zip, &artwork, layer.as_ref(), cancel)
+            write_png(&mut zip, &artwork, &page.lettering, renderer, cancel)
                 .map_err(|error| format!("หน้า {} · {} · {error}", index + 1, page.name))?;
             check_cancelled(cancel)?;
             report(index + 1, pages.len());
@@ -77,18 +75,25 @@ pub fn export_zip(
 fn write_png(
     sink: impl Write,
     artwork: &Artwork,
-    layer: Option<&Layer>,
+    lettering: &[Lettering],
+    renderer: &mut TextRenderer,
     cancel: &AtomicBool,
 ) -> Result<()> {
     check_cancelled(cancel)?;
-    if layer.is_some_and(|layer| layer.overflow) {
-        return Err("ข้อความล้นกรอบ · กดจัดให้พอดีก่อนส่งออก".into());
+    let mut composed = None;
+    for (index, text) in lettering
+        .iter()
+        .enumerate()
+        .filter(|(_, text)| !text.text.trim().is_empty())
+    {
+        check_cancelled(cancel)?;
+        let layer = renderer.render(text);
+        if layer.overflow {
+            return Err(format!("ข้อความกล่องที่ {} ล้นกรอบ · กดจัดให้พอดีก่อนส่งออก", index + 1).into());
+        }
+        let pixels = composed.get_or_insert_with(|| artwork.pixels.clone());
+        imageops::overlay(pixels, &layer.pixels, layer.x, layer.y);
     }
-    let composed = layer.map(|layer| {
-        let mut pixels = artwork.pixels.clone();
-        imageops::overlay(&mut pixels, &layer.pixels, layer.x, layer.y);
-        pixels
-    });
     let pixels = composed.as_ref().unwrap_or(&artwork.pixels);
     check_cancelled(cancel)?;
     PngEncoder::new(Cancellable { sink, cancel }).write_image(
@@ -197,7 +202,7 @@ mod tests {
         frame.width = 200;
         frame.height = 100;
         frame.size = 32;
-        first.lettering = Some(frame);
+        first.lettering.push(frame);
         Ok(vec![first, ProjectPage::import(&b)?])
     }
 
@@ -210,8 +215,19 @@ mod tests {
         let zip_path = temp.path().join("all.zip");
         let png_path = temp.path().join("one.png");
         let art = project::load_artwork(&pages[0], None)?;
-        let layer = renderer.render(pages[0].lettering.as_ref().unwrap());
-        export_png(&art, Some(&layer), &png_path, &cancel)?;
+        // Same glyphs and placement distinguish painter order with fully overlapping ink.
+        let mut top = pages[0].lettering[0].clone();
+        top.id = uuid::Uuid::new_v4();
+        top.fill_color = [4, 29, 244, 255];
+        pages[0].lettering.push(top.clone());
+        export_png(&art, &pages[0].lettering, &mut renderer, &png_path, &cancel)?;
+        let pixels = image::open(&png_path)?.into_rgba8();
+        assert!(pixels.pixels().any(|pixel| pixel.0 == top.fill_color));
+        assert!(
+            !pixels
+                .pixels()
+                .any(|pixel| pixel.0 == pages[0].lettering[0].fill_color)
+        );
         pages.swap(0, 1);
         let mut progress = Vec::new();
         export_zip(
@@ -267,10 +283,15 @@ mod tests {
         assert_eq!(fs::read_dir(temp.path())?.count(), 2);
 
         cancel.store(false, Ordering::Relaxed);
-        let mut overflow = pages[0].lettering.clone().unwrap();
+        let mut overflow = pages[0].lettering[0].clone();
+        pages[1].lettering.push(overflow.clone());
+        overflow.id = uuid::Uuid::new_v4();
         overflow.width = 1;
-        pages[1].lettering = Some(overflow);
-        assert_eq!(first_overflow(&pages, &mut renderer, &cancel)?, Some(1));
+        pages[1].lettering.push(overflow);
+        assert_eq!(
+            first_overflow(&pages, &mut renderer, &cancel)?,
+            Some((1, 1))
+        );
         assert!(export_zip(&pages, None, &mut renderer, &path, &cancel, |_, _| {}).is_err());
         assert!(!path.exists());
         Ok(())

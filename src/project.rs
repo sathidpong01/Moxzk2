@@ -21,7 +21,7 @@ const SCHEMA_VERSION: u32 = 1;
 const THUMBNAIL_EDGE: u32 = 320;
 const THUMBNAIL_VERSION: u32 = 1;
 const MAX_THUMBNAIL_BYTES: usize = 256 * 1024;
-const MAX_EDITS_BYTES: usize = 64 * 1024;
+const MAX_EDITS_BYTES: usize = 16 * 1024 * 1024;
 const MAX_ORDER_BYTES: usize = 1024 * 1024;
 const MAX_DOCUMENT_TEXT_BYTES: usize = 64 * 1024 * 1024;
 
@@ -64,7 +64,7 @@ const SCHEMA: &str = "
         jpeg BLOB NOT NULL
     ) STRICT;";
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PageEdits {
     lettering: Vec<Lettering>,
@@ -111,7 +111,7 @@ impl Thumbnail {
 pub struct ProjectPage {
     pub id: Uuid,
     pub name: String,
-    pub lettering: Option<Lettering>,
+    pub lettering: Vec<Lettering>,
     width: u32,
     height: u32,
     hash: [u8; 32],
@@ -140,7 +140,7 @@ impl ProjectPage {
         Ok(Self {
             id: Uuid::new_v4(),
             name,
-            lettering: None,
+            lettering: Vec::new(),
             width,
             height,
             hash,
@@ -179,15 +179,11 @@ pub struct SavedProject {
     project_id: Uuid,
     revision: i64,
     order: Arc<Vec<Uuid>>,
-    lettering: Arc<HashMap<Uuid, Option<Lettering>>>,
+    lettering: Arc<HashMap<Uuid, Vec<Lettering>>>,
 }
 
 impl SavedProject {
-    pub fn matches(
-        &self,
-        pages: &[ProjectPage],
-        current: Option<(Uuid, Option<&Lettering>)>,
-    ) -> bool {
+    pub fn matches(&self, pages: &[ProjectPage], current: Option<(Uuid, &[Lettering])>) -> bool {
         self.order
             .iter()
             .copied()
@@ -195,10 +191,10 @@ impl SavedProject {
             && pages.iter().all(|page| {
                 let lettering = current
                     .filter(|(id, _)| *id == page.id)
-                    .map_or(page.lettering.as_ref(), |(_, lettering)| lettering);
+                    .map_or(page.lettering.as_slice(), |(_, lettering)| lettering);
                 self.lettering
                     .get(&page.id)
-                    .is_some_and(|saved| saved.as_ref() == lettering)
+                    .is_some_and(|saved| saved.as_slice() == lettering)
             })
     }
 
@@ -273,14 +269,20 @@ pub fn open(path: &Path) -> Result<(Vec<ProjectPage>, SavedProject)> {
                     ))
                 },
             )?;
-            let edits: PageEdits = serde_json::from_str(&edits)?;
-            if edits.lettering.len() > 1 {
-                return Err("รุ่นนี้รองรับกล่องข้อความหนึ่งกล่องต่อหน้า".into());
+            let mut edits: PageEdits = serde_json::from_str(&edits)?;
+            // The first v1 writer stored one frame without an ID. Use its page's stable identity.
+            if let [frame] = edits.lettering.as_mut_slice()
+                && frame.id.is_nil()
+            {
+                frame.id = id;
             }
-            let lettering = edits.lettering.into_iter().next();
+            let lettering = edits.lettering;
             document::validate_dimensions(width, height)?;
-            validate_lettering(lettering.as_ref(), width, height)?;
-            text_bytes += lettering.as_ref().map_or(0, |frame| frame.text.len());
+            validate_lettering(&lettering, width, height)?;
+            text_bytes += lettering
+                .iter()
+                .map(|frame| frame.text.len())
+                .sum::<usize>();
             check_text_budget(text_bytes)?;
             if !matches!(codec.as_str(), "png" | "jpeg" | "webp") {
                 return Err("ชนิดภาพในโปรเจกต์ไม่รองรับ".into());
@@ -553,10 +555,10 @@ pub fn save_with_source(
     for page in pages {
         if let Some(before) = saved.lettering.get(&page.id) {
             if before != &page.lettering {
-                validate_lettering(page.lettering.as_ref(), page.width, page.height)?;
+                validate_lettering(&page.lettering, page.width, page.height)?;
                 let changed = tx.execute(
                     "UPDATE pages SET edits_json = ?1 WHERE page_id = ?2",
-                    params![encode_edits(page.lettering.as_ref())?, page.id.as_bytes()],
+                    params![encode_edits(&page.lettering)?, page.id.as_bytes()],
                 )?;
                 if changed != 1 {
                     return Err("ไม่พบหน้าที่ต้องบันทึก".into());
@@ -578,7 +580,7 @@ pub fn save_with_source(
 fn total_text_bytes(pages: &[ProjectPage]) -> usize {
     pages
         .iter()
-        .filter_map(|page| page.lettering.as_ref())
+        .flat_map(|page| &page.lettering)
         .map(|frame| frame.text.len())
         .sum()
 }
@@ -600,7 +602,7 @@ fn encode_order(pages: &[ProjectPage]) -> Result<String> {
 }
 
 fn insert_page(db: &Connection, page: &ProjectPage, source: Option<&Connection>) -> Result<()> {
-    validate_lettering(page.lettering.as_ref(), page.width, page.height)?;
+    validate_lettering(&page.lettering, page.width, page.height)?;
     let original = read_original(page, source)?;
     let thumbnail = if let Some(thumbnail) =
         read_thumbnail(page, source)?.filter(|value| value.decode().is_ok())
@@ -621,7 +623,7 @@ fn insert_page(db: &Connection, page: &ProjectPage, source: Option<&Connection>)
             page.name,
             page.width,
             page.height,
-            encode_edits(page.lettering.as_ref())?
+            encode_edits(&page.lettering)?
         ],
     )?;
     db.execute(
@@ -715,9 +717,15 @@ fn write_thumbnail(db: &Connection, page: &ProjectPage, thumb: &Thumbnail) -> Re
     Ok(())
 }
 
-fn validate_lettering(lettering: Option<&Lettering>, width: u32, height: u32) -> Result<()> {
-    if let Some(frame) = lettering
-        && (frame.text.chars().count() > document::MAX_TEXT
+fn validate_lettering(lettering: &[Lettering], width: u32, height: u32) -> Result<()> {
+    if lettering.len() > document::MAX_LETTERING_PER_PAGE {
+        return Err("จำนวนกล่องข้อความในหน้ามากเกินขอบเขตของรุ่นนี้".into());
+    }
+    let mut ids = HashSet::new();
+    for frame in lettering {
+        if frame.id.is_nil()
+            || !ids.insert(frame.id)
+            || frame.text.chars().count() > document::MAX_TEXT
             || frame.width == 0
             || frame.height == 0
             || frame
@@ -729,17 +737,20 @@ fn validate_lettering(lettering: Option<&Lettering>, width: u32, height: u32) ->
                 .checked_add(frame.height)
                 .is_none_or(|end| end > height)
             || !(document::MIN_FONT..=document::MAX_FONT).contains(&frame.size)
-            || frame.outline > document::MAX_OUTLINE)
-    {
-        return Err("ข้อมูลกรอบข้อความในโปรเจกต์ไม่ถูกต้องหรือเกินขอบเขตของรุ่นนี้".into());
+            || frame.outline > document::MAX_OUTLINE
+        {
+            return Err("ข้อมูลกรอบข้อความในโปรเจกต์ไม่ถูกต้องหรือเกินขอบเขตของรุ่นนี้".into());
+        }
     }
     Ok(())
 }
 
-fn encode_edits(lettering: Option<&Lettering>) -> Result<String> {
-    let value = serde_json::to_string(&PageEdits {
-        lettering: lettering.cloned().into_iter().collect(),
-    })?;
+fn encode_edits(lettering: &[Lettering]) -> Result<String> {
+    #[derive(Serialize)]
+    struct PageSnapshot<'a> {
+        lettering: &'a [Lettering],
+    }
+    let value = serde_json::to_string(&PageSnapshot { lettering })?;
     if value.len() > MAX_EDITS_BYTES {
         return Err("ข้อมูลกรอบข้อความเกินขอบเขตของไฟล์".into());
     }
@@ -781,6 +792,40 @@ mod tests {
     }
 
     #[test]
+    fn pre_id_frame_can_be_saved_alongside_new_frames_in_order() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let mut page = import_fixture(directory.path(), "fixture.png", 180)?;
+        let page_id = page.id;
+        let mut first = Lettering::at(640, 480, 80, 50);
+        first.text = "กล่องเดิม".into();
+        page.lettering.push(first.clone());
+        let path = directory.path().join("old.mzk");
+        save_new(&path, &[page], None)?;
+
+        let db = Connection::open(&path)?;
+        let mut json = serde_json::to_value(&first)?;
+        json.as_object_mut().unwrap().remove("id");
+        db.execute(
+            "UPDATE pages SET edits_json = ?1",
+            [serde_json::json!({ "lettering": [json] }).to_string()],
+        )?;
+        drop(db);
+
+        let (mut pages, saved) = open(&path)?;
+        first.id = page_id;
+        assert_eq!(pages[0].lettering, [first.clone()]);
+        let mut second = Lettering::at(640, 480, 80, 50);
+        second.text = "กล่องใหม่".into();
+        pages[0].lettering.push(second.clone());
+        let saved = save(saved, &pages)?;
+        assert_eq!(open(&path)?.0[0].lettering, [first, second]);
+        pages[0].lettering[1].id = pages[0].lettering[0].id;
+        assert!(save(saved, &pages).is_err());
+        assert_ne!(open(&path)?.0[0].lettering[1].id, pages[0].lettering[0].id);
+        Ok(())
+    }
+
+    #[test]
     fn multipage_save_keeps_order_originals_and_other_pages_edits() -> Result<()> {
         let directory = tempfile::tempdir()?;
         let mut first = import_fixture(directory.path(), "ต้นฉบับ 1.png", 180)?;
@@ -791,17 +836,17 @@ mod tests {
         frame.text = "สักสองหรือสามเดือนก่อนมั้ง?\nน้ำ เก้าอี้ 123".into();
         frame.outline_color = [244, 199, 29, 200];
         frame.underline = true;
-        first.lettering = Some(frame.clone());
+        first.lettering.push(frame.clone());
         let mut other = frame.clone();
         other.text = "หน้าที่สอง".into();
-        second.lettering = Some(other.clone());
+        second.lettering.push(other.clone());
         let ids = [first.id, second.id, third.id];
         let saved = save_new(&path, &[first, second, third], None)?;
         let (mut opened, read) = open(&path)?;
         assert_eq!(opened.iter().map(|page| page.id).collect::<Vec<_>>(), ids);
         assert_eq!(saved.project_id, read.project_id);
-        assert_eq!(opened[0].lettering.as_ref(), Some(&frame));
-        assert_eq!(opened[1].lettering.as_ref(), Some(&other));
+        assert_eq!(opened[0].lettering.as_slice(), std::slice::from_ref(&frame));
+        assert_eq!(opened[1].lettering.as_slice(), std::slice::from_ref(&other));
         assert!(
             opened
                 .iter()
@@ -821,12 +866,12 @@ mod tests {
             fs::read(directory.path().join(&opened[1].name))?
         );
 
-        opened[0].lettering.as_mut().unwrap().text = "แก้ใหม่แล้วบันทึก".into();
+        opened[0].lettering.first_mut().unwrap().text = "แก้ใหม่แล้วบันทึก".into();
         let second_revision = save(read, &opened)?;
         assert_eq!(second_revision.revision, 2);
         let (mut opened, current) = open(&path)?;
-        assert_eq!(opened[0].lettering.as_ref().unwrap().text, "แก้ใหม่แล้วบันทึก");
-        assert_eq!(opened[1].lettering.as_ref(), Some(&other));
+        assert_eq!(opened[0].lettering.first().unwrap().text, "แก้ใหม่แล้วบันทึก");
+        assert_eq!(opened[1].lettering.as_slice(), std::slice::from_ref(&other));
         assert_eq!(read_original(&opened[1], Some(&db))?, before_original);
         assert_eq!(
             read_thumbnail(&opened[1], Some(&db))?.unwrap().jpeg,
@@ -846,7 +891,7 @@ mod tests {
             opened.iter().map(|page| page.id).collect::<Vec<_>>(),
             [ids[1], added, ids[0]]
         );
-        assert_eq!(opened[0].lettering.as_ref(), Some(&other));
+        assert_eq!(opened[0].lettering.as_slice(), std::slice::from_ref(&other));
         for table in ["pages", "artwork", "thumbnails"] {
             let count: u32 = db.query_row(
                 &format!("SELECT COUNT(*) FROM {table} WHERE page_id=?1"),
@@ -879,20 +924,20 @@ mod tests {
         let lock = locker.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let mut frame = Lettering::at(640, 480, 80, 50);
         frame.text = "ฉบับใหม่".into();
-        fixture[0].lettering = Some(frame.clone());
+        fixture[0].lettering = vec![frame.clone()];
         assert!(save(initial.clone(), &fixture).is_err());
         lock.rollback()?;
         assert_eq!(open(&path)?.1.revision, 1);
 
         let committed = save(initial, &fixture)?;
-        fixture[0].lettering.as_mut().unwrap().text = "อีกหน้าต่าง".into();
+        fixture[0].lettering.first_mut().unwrap().text = "อีกหน้าต่าง".into();
         let conflict = save(stale, &fixture).err().unwrap();
         assert!(conflict.to_string().contains("อีกหน้าต่าง"));
-        fixture[0].lettering.as_mut().unwrap().width = u32::MAX;
+        fixture[0].lettering.first_mut().unwrap().width = u32::MAX;
         assert!(save(committed, &fixture).is_err());
         let (pages, current) = open(&path)?;
         assert_eq!(current.revision, 2);
-        assert_eq!(pages[0].lettering, Some(frame));
+        assert_eq!(pages[0].lettering, [frame]);
         Ok(())
     }
 

@@ -258,7 +258,7 @@ mod tests {
         let (mut pages, saved) = project::open(&original)?;
         let mut lettering = Lettering::at(300, 240, 20, 20);
         lettering.text = "แก้คำก่อนโปรแกรมปิด".into();
-        pages[0].lettering = Some(lettering.clone());
+        pages[0].lettering.push(lettering.clone());
 
         let live = Slot::create(&root, "ต้นทาง.mzk")?;
         live.checkpoint(&pages, Some(&saved), None)?;
@@ -274,14 +274,14 @@ mod tests {
         let resumed = Slot::claim(&root, id)?;
         assert!(abandoned(&root)?.is_empty());
         let (restored, backing) = project::open(&resumed.path())?;
-        assert_eq!(restored[0].lettering.as_ref(), Some(&lettering));
+        assert_eq!(restored[0].lettering.as_slice(), &[lettering.clone()]);
         let new_path = dir.path().join("งานกู้คืนแล้ว.mzk");
         project::save_new(&new_path, &restored, Some(&backing))?;
         assert!(project::save_new(&checkpoint_path, &restored, Some(&backing)).is_err());
         resumed.discard()?;
         assert!(!checkpoint_path.exists());
         assert_eq!(fs::read(original)?, original_bytes);
-        assert_eq!(project::open(&new_path)?.0[0].lettering, Some(lettering));
+        assert_eq!(project::open(&new_path)?.0[0].lettering, [lettering]);
         assert!(abandoned(&root)?.is_empty());
         Ok(())
     }
@@ -308,7 +308,7 @@ mod tests {
         let manual_bytes = fs::read(&original)?;
         let mut lettering = Lettering::at(300, 240, 20, 20);
         lettering.text = "การแก้ไขหลัง Save".into();
-        pages[0].lettering = Some(lettering.clone());
+        pages[0].lettering.push(lettering.clone());
         slot.checkpoint(&pages, Some(&saved_owner), Some(checkpoint))?;
 
         assert_eq!(fs::read(&original)?, manual_bytes);
@@ -317,7 +317,7 @@ mod tests {
             restored.iter().map(|page| page.id).collect::<Vec<_>>(),
             [second_id, id]
         );
-        assert_eq!(restored[0].lettering, Some(lettering));
+        assert_eq!(restored[0].lettering, [lettering]);
         assert_eq!(
             project::load_artwork(&restored[0], Some(&backing))?
                 .pixels

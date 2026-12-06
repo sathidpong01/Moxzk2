@@ -7,9 +7,11 @@ use icu_segmenter::{
 };
 use image::{GrayImage, ImageFormat, ImageReader, Pixel, Rgba, RgbaImage, imageops};
 use std::{error::Error, io::Cursor};
+use uuid::Uuid;
 
 pub type Result<T> = std::result::Result<T, Box<dyn Error>>;
 pub const MAX_TEXT: usize = 4_000;
+pub const MAX_LETTERING_PER_PAGE: usize = 512;
 pub const MAX_ENCODED: u64 = 64 * 1024 * 1024;
 const MAX_PIXELS: u64 = 32_000_000;
 pub const MIN_FONT: u32 = 1;
@@ -54,6 +56,8 @@ pub fn validate_dimensions(width: u32, height: u32) -> Result<()> {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Lettering {
+    #[serde(default)]
+    pub id: Uuid,
     pub text: String,
     pub x: u32,
     pub y: u32,
@@ -71,6 +75,7 @@ impl Lettering {
         let x = x.min(width - 1);
         let y = y.min(height - 1);
         Self {
+            id: Uuid::new_v4(),
             text: String::new(),
             x,
             y,
@@ -82,6 +87,17 @@ impl Lettering {
             outline_color: [255; 4],
             underline: false,
         }
+    }
+
+    pub fn same_raster(&self, other: &Self) -> bool {
+        self.text == other.text
+            && self.width == other.width
+            && self.height == other.height
+            && self.size == other.size
+            && self.outline == other.outline
+            && self.fill_color == other.fill_color
+            && self.outline_color == other.outline_color
+            && self.underline == other.underline
     }
 }
 
@@ -255,25 +271,56 @@ impl TextRenderer {
         let radius = text.outline as i32;
         let inset = radius as u32;
         let mut mask = GrayImage::new(text.width + inset * 2, height + inset * 2);
+        let mut left = text.width;
+        let mut top = height;
+        let mut right = 0;
+        let mut bottom = 0;
         buffer.draw(
             &mut self.fonts,
             &mut self.glyphs,
             Color::rgb(255, 255, 255),
             |x, y, w, h, color| {
-                for py in y.max(0)..(y + h as i32).min(height as i32) {
-                    for px in x.max(0)..(x + w as i32).min(text.width as i32) {
-                        let value =
-                            &mut mask.get_pixel_mut(px as u32 + inset, py as u32 + inset).0[0];
+                let x0 = x.max(0) as u32;
+                let y0 = y.max(0) as u32;
+                let x1 = (x + w as i32).clamp(0, text.width as i32) as u32;
+                let y1 = (y + h as i32).clamp(0, height as i32) as u32;
+                if color.a() == 0 || x0 >= x1 || y0 >= y1 {
+                    return;
+                }
+                left = left.min(x0);
+                top = top.min(y0);
+                right = right.max(x1);
+                bottom = bottom.max(y1);
+                for py in y0..y1 {
+                    for px in x0..x1 {
+                        let value = &mut mask.get_pixel_mut(px + inset, py + inset).0[0];
                         *value = (*value).max(color.a());
                     }
                 }
             },
         );
+        if left >= right || top >= bottom {
+            return Layer {
+                pixels: RgbaImage::new(1, 1),
+                x: i64::from(text.x),
+                y: i64::from(text.y),
+                overflow,
+            };
+        }
+        // Preserve the outline halo while keeping the layer texture proportional to the glyphs.
+        let mask = imageops::crop_imm(
+            &mask,
+            left,
+            top,
+            right - left + inset * 2,
+            bottom - top + inset * 2,
+        )
+        .to_image();
         let pixels = style_mask(&mask, radius, text.fill_color, text.outline_color);
         Layer {
             pixels,
-            x: i64::from(text.x) - i64::from(inset),
-            y: i64::from(text.y) - i64::from(inset),
+            x: i64::from(text.x + left) - i64::from(inset),
+            y: i64::from(text.y + top) - i64::from(inset),
             overflow,
         }
     }
@@ -424,7 +471,16 @@ mod tests {
         text.height = 82;
         text.size = 36;
         assert!(engine.render(&text).overflow);
-        assert!(export_png(&art, Some(&engine.render(&text)), &path, &cancel).is_err());
+        assert!(
+            export_png(
+                &art,
+                std::slice::from_ref(&text),
+                &mut engine,
+                &path,
+                &cancel
+            )
+            .is_err()
+        );
         assert!(!path.exists());
         let original = text.text.clone();
         assert!(engine.fit(&mut text));
@@ -435,10 +491,16 @@ mod tests {
         let mut expected = art.pixels.clone();
         imageops::overlay(&mut expected, &layer.pixels, layer.x, layer.y);
         assert_ne!(expected, art.pixels);
-        export_png(&art, Some(&layer), &path, &cancel)?;
+        export_png(
+            &art,
+            std::slice::from_ref(&text),
+            &mut engine,
+            &path,
+            &cancel,
+        )?;
         assert_eq!(image::open(&path)?.to_rgba8(), expected);
         let saved = std::fs::read(&path)?;
-        assert!(export_png(&art, None, &path, &cancel).is_err());
+        assert!(export_png(&art, &[], &mut engine, &path, &cancel).is_err());
         assert_eq!(saved, std::fs::read(&path)?);
         Ok(())
     }

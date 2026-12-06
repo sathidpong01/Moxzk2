@@ -8,7 +8,7 @@ mod export;
 mod project;
 mod recovery;
 
-use document::{Artwork, Layer, Lettering, TextRenderer};
+use document::{Artwork, Lettering, TextRenderer};
 use eframe::egui::{
     self, Color32, Key, Modifiers, Pos2, Rect, TextureHandle, Vec2, ViewportCommand,
 };
@@ -62,8 +62,29 @@ enum Opened {
 
 #[derive(Default)]
 struct History {
-    undo: Vec<Option<Lettering>>,
-    redo: Vec<Option<Lettering>>,
+    selected: Option<Uuid>,
+    undo: Vec<LetteringChange>,
+    redo: Vec<LetteringChange>,
+}
+
+enum LetteringChange {
+    Insert(usize, Lettering),
+    Remove(usize),
+    Replace(usize, Lettering),
+}
+
+struct CanvasDrag {
+    before: Lettering,
+    origin: Pos2,
+    resize: bool,
+}
+
+struct RenderedLettering {
+    frame: Lettering,
+    texture: TextureHandle,
+    size: Vec2,
+    offset: Vec2,
+    overflow: bool,
 }
 
 type LoadedThumbnails = Vec<(Uuid, Option<RgbaImage>)>;
@@ -72,7 +93,11 @@ enum ExportEnd {
     Png,
     Zip(usize),
     Cancelled,
-    Overflow { page: Uuid, message: String },
+    Overflow {
+        page: Uuid,
+        frame: Uuid,
+        message: String,
+    },
 }
 
 enum ExportEvent {
@@ -133,16 +158,18 @@ struct Editor {
     histories: HashMap<Uuid, History>,
     saving: Option<Receiver<Result<SavedProject, String>>>,
     exporting: Option<ExportJob>,
-    lettering: Option<Lettering>,
-    layer: Option<Arc<Layer>>,
-    layer_texture: Option<TextureHandle>,
+    lettering: Vec<Lettering>,
+    selected: Option<Uuid>,
+    rendered: HashMap<Uuid, RenderedLettering>,
+    preview_edge: u32,
+    drag: Option<CanvasDrag>,
     renderer: TextRenderer,
-    undo: Vec<Option<Lettering>>,
-    redo: Vec<Option<Lettering>>,
+    undo: Vec<LetteringChange>,
+    redo: Vec<LetteringChange>,
     pending_edit: Option<Lettering>,
     relayout: bool,
     focus_editor: bool,
-    focus_fit: Option<Uuid>,
+    focus_fit: Option<(Uuid, Uuid)>,
     tool: ViewTool,
     zoom: f32,
     pan: Vec2,
@@ -174,9 +201,11 @@ impl Editor {
             histories: HashMap::new(),
             saving: None,
             exporting: None,
-            lettering: None,
-            layer: None,
-            layer_texture: None,
+            lettering: Vec::new(),
+            selected: None,
+            rendered: HashMap::new(),
+            preview_edge: 0,
+            drag: None,
             renderer: TextRenderer::new(),
             undo: Vec::new(),
             redo: Vec::new(),
@@ -207,18 +236,20 @@ impl Editor {
     }
 
     fn leave_page(&mut self) {
+        self.finish_drag();
         self.end_edit();
         self.remember_lettering();
         if let Some(page) = self.page.take() {
             let history = History {
+                selected: self.selected,
                 undo: std::mem::take(&mut self.undo),
                 redo: std::mem::take(&mut self.redo),
             };
             self.histories.insert(page.id, history);
         }
-        self.lettering = None;
-        self.layer = None;
-        self.layer_texture = None;
+        self.lettering.clear();
+        self.selected = None;
+        self.rendered.clear();
         self.relayout = false;
         self.focus_editor = false;
         self.tool = ViewTool::Select;
@@ -242,10 +273,21 @@ impl Editor {
             artwork: Arc::new(prepared.artwork),
             canvas: texture(ctx, "original", &prepared.canvas),
         });
-        let history = self.histories.remove(&id).unwrap_or_default();
-        self.undo = history.undo;
-        self.redo = history.redo;
-        self.relayout = self.lettering.is_some();
+        let history = self.histories.remove(&id);
+        self.selected = history.as_ref().map_or_else(
+            || self.lettering.last().map(|frame| frame.id),
+            |history| history.selected,
+        );
+        if let Some(history) = history {
+            self.undo = history.undo;
+            self.redo = history.redo;
+        }
+        if let Some((page, frame)) = self.focus_fit
+            && page == id
+        {
+            self.select_lettering(Some(frame), false);
+        }
+        self.relayout = !self.lettering.is_empty();
         self.fit_view();
         repaired
     }
@@ -426,7 +468,9 @@ impl Editor {
             self.retire_recovery();
             return;
         }
-        let current = self.current_page().map(|id| (id, self.lettering.as_ref()));
+        let current = self
+            .current_page()
+            .map(|id| (id, self.lettering.as_slice()));
         if self
             .recovery
             .active
@@ -446,7 +490,7 @@ impl Editor {
             ctx.request_repaint_after(due - now);
             return;
         }
-        if self.file_operation_running() || self.recovery.entries.is_some() {
+        if self.file_operation_running() || self.recovery.entries.is_some() || self.drag.is_some() {
             return;
         }
 
@@ -656,7 +700,9 @@ impl Editor {
     }
 
     fn dirty(&self) -> bool {
-        let current = self.current_page().map(|id| (id, self.lettering.as_ref()));
+        let current = self
+            .current_page()
+            .map(|id| (id, self.lettering.as_slice()));
         match &self.project {
             Some(saved) => !saved.matches(&self.pages, current),
             None => !self.pages.is_empty() || self.recovery.restored,
@@ -743,6 +789,7 @@ impl Editor {
         {
             return;
         }
+        self.finish_drag();
         self.end_edit();
         self.remember_lettering();
         let destination = if save_as || self.project.is_none() {
@@ -816,78 +863,182 @@ impl Editor {
         self.message("กำลังบันทึกโปรเจกต์…", false);
     }
 
-    fn refresh_layer(&mut self, ctx: &egui::Context) {
+    fn refresh_layers(&mut self, ctx: &egui::Context) {
         if !std::mem::take(&mut self.relayout) {
             return;
         }
-        self.layer = self
+        // Budget the GPU preview cache as a whole; export uses the original resolution.
+        let count = self.lettering.len().max(1).next_power_of_two();
+        let edge = (((64 * 1024 * 1024 / (4 * count)) as f32).sqrt() as u32).min(2048);
+        if edge != self.preview_edge {
+            self.rendered.clear();
+            self.preview_edge = edge;
+        }
+        let visible_ids: HashSet<_> = self
             .lettering
-            .as_ref()
-            .map(|frame| Arc::new(self.renderer.render(frame)));
-        self.layer_texture = self
-            .layer
-            .as_ref()
-            .map(|layer| texture(ctx, "lettering", &layer.pixels));
+            .iter()
+            .filter(|frame| !frame.text.trim().is_empty())
+            .map(|frame| frame.id)
+            .collect();
+        self.rendered.retain(|id, _| visible_ids.contains(id));
+        for frame in self
+            .lettering
+            .iter()
+            .filter(|frame| visible_ids.contains(&frame.id))
+        {
+            if self
+                .rendered
+                .get(&frame.id)
+                .is_some_and(|rendered| rendered.frame.same_raster(frame))
+            {
+                continue;
+            }
+            let layer = self.renderer.render(frame);
+            let size = egui::vec2(layer.pixels.width() as f32, layer.pixels.height() as f32);
+            let image_edge = layer.pixels.width().max(layer.pixels.height());
+            let preview = if image_edge > edge {
+                let scale = edge as f32 / image_edge as f32;
+                image::imageops::resize(
+                    &layer.pixels,
+                    (size.x * scale).round().max(1.0) as u32,
+                    (size.y * scale).round().max(1.0) as u32,
+                    image::imageops::FilterType::Triangle,
+                )
+            } else {
+                layer.pixels
+            };
+            self.rendered.insert(
+                frame.id,
+                RenderedLettering {
+                    frame: frame.clone(),
+                    texture: texture(ctx, "lettering", &preview),
+                    size,
+                    offset: egui::vec2(
+                        (layer.x - i64::from(frame.x)) as f32,
+                        (layer.y - i64::from(frame.y)) as f32,
+                    ),
+                    overflow: layer.overflow,
+                },
+            );
+        }
+    }
+
+    fn lettering_index(&self, id: Uuid) -> Option<usize> {
+        self.lettering.iter().position(|frame| frame.id == id)
+    }
+
+    fn select_lettering(&mut self, id: Option<Uuid>, focus: bool) {
+        if self.selected != id {
+            self.end_edit();
+        }
+        self.selected = id;
+        self.focus_editor = id.is_some() && focus;
     }
 
     fn add_text(&mut self, x: u32, y: u32) {
         let Some(page) = &self.page else { return };
-        if self.lettering.is_some() {
+        if self.lettering.len() >= document::MAX_LETTERING_PER_PAGE {
+            self.message("จำนวนกล่องข้อความในหน้านี้เต็มแล้ว", true);
             return;
         }
-        self.lettering = Some(Lettering::at(
+        let frame = Lettering::at(
             page.artwork.pixels.width(),
             page.artwork.pixels.height(),
             x,
             y,
-        ));
-        self.undo.push(None);
+        );
+        self.end_edit();
+        let inverse =
+            self.apply_lettering_change(LetteringChange::Insert(self.lettering.len(), frame));
+        self.undo.push(inverse);
         self.redo.clear();
-        self.relayout = true;
         self.focus_editor = true;
         self.tool = ViewTool::Select;
     }
 
-    fn end_edit(&mut self) {
-        if let Some(before) = self.pending_edit.take()
-            && self.lettering.as_ref() != Some(&before)
-        {
-            self.undo.push(Some(before));
+    fn remove_lettering(&mut self) {
+        self.end_edit();
+        if let Some(index) = self.selected.and_then(|id| self.lettering_index(id)) {
+            let inverse = self.apply_lettering_change(LetteringChange::Remove(index));
+            self.undo.push(inverse);
             self.redo.clear();
         }
     }
 
-    fn undo(&mut self) {
-        self.end_edit();
-        if let Some(previous) = self.undo.pop() {
-            self.redo
-                .push(std::mem::replace(&mut self.lettering, previous));
+    fn end_edit(&mut self) {
+        if let Some(before) = self.pending_edit.take() {
+            self.record_frame_change(before);
+        }
+    }
+
+    fn record_frame_change(&mut self, before: Lettering) {
+        if let Some(index) = self.lettering_index(before.id)
+            && self.lettering[index] != before
+        {
+            self.undo.push(LetteringChange::Replace(index, before));
+            self.redo.clear();
             self.relayout = true;
         }
     }
 
+    fn apply_lettering_change(&mut self, change: LetteringChange) -> LetteringChange {
+        self.relayout = true;
+        let (selected, inverse) = match change {
+            LetteringChange::Insert(index, frame) => {
+                let selected = Some(frame.id);
+                self.lettering.insert(index, frame);
+                (selected, LetteringChange::Remove(index))
+            }
+            LetteringChange::Remove(index) => {
+                let frame = self.lettering.remove(index);
+                let selected = self.selected.filter(|id| *id != frame.id);
+                (selected, LetteringChange::Insert(index, frame))
+            }
+            LetteringChange::Replace(index, frame) => {
+                let selected = Some(frame.id);
+                let before = std::mem::replace(&mut self.lettering[index], frame);
+                (selected, LetteringChange::Replace(index, before))
+            }
+        };
+        self.select_lettering(selected, false);
+        inverse
+    }
+
+    fn undo(&mut self) {
+        self.finish_drag();
+        self.end_edit();
+        if let Some(previous) = self.undo.pop() {
+            let inverse = self.apply_lettering_change(previous);
+            self.redo.push(inverse);
+        }
+    }
+
     fn redo(&mut self) {
+        self.finish_drag();
         self.end_edit();
         if let Some(next) = self.redo.pop() {
-            self.undo.push(std::mem::replace(&mut self.lettering, next));
-            self.relayout = true;
+            let inverse = self.apply_lettering_change(next);
+            self.undo.push(inverse);
         }
     }
 
     fn fit_text(&mut self) {
         self.end_edit();
-        if let Some(frame) = self.lettering.as_mut() {
+        if let Some(index) = self.selected.and_then(|id| self.lettering_index(id)) {
+            let frame = &mut self.lettering[index];
             let previous = frame.clone();
             if !self.renderer.fit(frame) {
                 self.message("จัดข้อความไม่พอดี · ขยายกรอบหรือแก้ข้อความ", true);
                 return;
             }
-            if previous != *frame {
-                self.undo.push(Some(previous));
-                self.redo.clear();
-                self.relayout = true;
-            }
+            self.record_frame_change(previous);
             self.message("ข้อความพอดีกับกรอบ", false);
+        }
+    }
+
+    fn finish_drag(&mut self) {
+        if let Some(drag) = self.drag.take() {
+            self.record_frame_change(drag.before);
         }
     }
 
@@ -900,12 +1051,21 @@ impl Editor {
         if self.file_operation_running() {
             return;
         }
+        self.finish_drag();
         self.end_edit();
-        self.refresh_layer(ctx);
+        self.refresh_layers(ctx);
         let Some(page) = &self.page else { return };
-        if self.layer.as_ref().is_some_and(|layer| layer.overflow) {
-            self.focus_fit = Some(page.id);
-            self.message("ข้อความล้นกรอบ · กดจัดให้พอดีก่อนส่งออก", true);
+        if let Some((index, frame)) = self.lettering.iter().enumerate().find(|(_, frame)| {
+            self.rendered
+                .get(&frame.id)
+                .is_some_and(|layer| layer.overflow)
+        }) {
+            self.focus_fit = Some((page.id, frame.id));
+            self.select_lettering(Some(frame.id), false);
+            self.message(
+                format!("ข้อความกล่องที่ {} ล้นกรอบ · กดจัดให้พอดีก่อนส่งออก", index + 1),
+                true,
+            );
             return;
         }
         let stem = Path::new(&page.artwork.name)
@@ -918,9 +1078,15 @@ impl Editor {
             return;
         };
         let artwork = Arc::clone(&page.artwork);
-        let layer = self.layer.clone();
+        let lettering = self.lettering.clone();
         self.exporting = Some(start_export(ctx, move |cancel, _| {
-            export::export_png(&artwork, layer.as_deref(), &path, cancel)?;
+            export::export_png(
+                &artwork,
+                &lettering,
+                &mut TextRenderer::new(),
+                &path,
+                cancel,
+            )?;
             Ok(ExportEnd::Png)
         }));
         self.message("กำลังส่งออก PNG…", false);
@@ -930,20 +1096,25 @@ impl Editor {
         if self.file_operation_running() || self.pages.is_empty() {
             return;
         }
+        self.finish_drag();
         self.end_edit();
         self.remember_lettering();
         let pages = self.pages.clone();
         let saved = self.artwork_source().cloned();
         self.exporting = Some(start_export(ctx, move |cancel, notify| {
             let mut renderer = TextRenderer::new();
-            if let Some(index) = export::first_overflow(&pages, &mut renderer, cancel)? {
+            if let Some((index, frame_index)) =
+                export::first_overflow(&pages, &mut renderer, cancel)?
+            {
                 let page = &pages[index];
                 return Ok(ExportEnd::Overflow {
                     page: page.id,
+                    frame: page.lettering[frame_index].id,
                     message: format!(
-                        "ยังส่งออกไม่ได้ · หน้า {} · {} · ข้อความล้นกรอบ",
+                        "ยังส่งออกไม่ได้ · หน้า {} · {} · ข้อความกล่องที่ {} ล้นกรอบ",
                         index + 1,
-                        page.name
+                        page.name,
+                        frame_index + 1,
                     ),
                 });
             }
@@ -999,9 +1170,31 @@ impl Editor {
                             self.message(format!("ส่งออก ZIP แล้ว · {pages} หน้า"), false)
                         }
                         Ok(ExportEnd::Cancelled) => self.message("ยกเลิกการส่งออกแล้ว", false),
-                        Ok(ExportEnd::Overflow { page, message }) => {
-                            self.focus_fit = Some(page);
-                            if self.current_page() != Some(page) {
+                        Ok(ExportEnd::Overflow {
+                            page,
+                            frame,
+                            message,
+                        }) => {
+                            let on_page = self.current_page() == Some(page);
+                            let frames = if on_page {
+                                &self.lettering
+                            } else {
+                                &self
+                                    .pages
+                                    .iter()
+                                    .find(|item| item.id == page)
+                                    .unwrap()
+                                    .lettering
+                            };
+                            if !frames.iter().any(|item| item.id == frame) {
+                                self.message("กล่องข้อความเปลี่ยนระหว่างตรวจ · เริ่มส่งออกอีกครั้ง", true);
+                                continue;
+                            }
+                            self.focus_fit = Some((page, frame));
+                            if on_page {
+                                self.finish_drag();
+                                self.select_lettering(Some(frame), false);
+                            } else {
                                 self.wanted_page = Some(page);
                                 self.start_page_load(ctx);
                             }
@@ -1017,9 +1210,50 @@ impl Editor {
     fn inspector(&mut self, ui: &mut egui::Ui) {
         ui.heading("คุณสมบัติ");
         ui.add_space(8.0);
-        let Some(frame) = self.lettering.as_mut() else {
+        if self.lettering.is_empty() {
+            return;
+        }
+        let mut selected = self.selected;
+        let selection = selected
+            .and_then(|id| self.lettering_index(id))
+            .map_or_else(
+                || "เลือกกล่องข้อความ".to_owned(),
+                |index| format!("กล่อง {}", index + 1),
+            );
+        let picker = ui
+            .button(format!("{selection} ▾"))
+            .accessible_name(if selected.is_some() {
+                format!("เลือกกล่องข้อความ · {selection}")
+            } else {
+                selection
+            });
+        egui::Popup::menu(&picker).show(|ui| {
+            egui::ScrollArea::vertical()
+                .max_height(248.0)
+                .show(ui, |ui| {
+                    for (index, frame) in self.lettering.iter().enumerate() {
+                        if ui
+                            .selectable_value(
+                                &mut selected,
+                                Some(frame.id),
+                                format!("กล่อง {}", index + 1),
+                            )
+                            .on_hover_text(&frame.text)
+                            .clicked()
+                        {
+                            ui.close();
+                        }
+                    }
+                });
+        });
+        if selected != self.selected {
+            self.select_lettering(selected, false);
+        }
+        let Some(index) = self.selected.and_then(|id| self.lettering_index(id)) else {
             return;
         };
+        let page_id = self.current_page().unwrap();
+        let frame = &mut self.lettering[index];
         let image = &self
             .page
             .as_ref()
@@ -1031,7 +1265,7 @@ impl Editor {
         let editor = ui
             .add(
                 egui::TextEdit::multiline(&mut frame.text)
-                    .id_salt(("lettering-editor", self.page.as_ref().unwrap().id))
+                    .id_salt(("lettering-editor", page_id, frame.id))
                     .char_limit(document::MAX_TEXT)
                     .desired_width(f32::INFINITY)
                     .desired_rows(5),
@@ -1111,15 +1345,13 @@ impl Editor {
         fields_changed |= ui.checkbox(&mut frame.underline, "ขีดเส้นใต้").changed();
         if fields_changed {
             self.end_edit();
-            self.undo.push(Some(before_fields));
-            self.redo.clear();
-            self.relayout = true;
+            self.record_frame_change(before_fields);
         } else if editor.lost_focus() {
             self.end_edit();
         }
         ui.add_space(10.0);
         let fit = ui.button("จัดข้อความให้พอดี");
-        if self.focus_fit.is_some() && self.focus_fit == self.current_page() {
+        if self.focus_fit.is_some() && self.focus_fit == self.current_page().zip(self.selected) {
             fit.request_focus();
             fit.scroll_to_me(Some(egui::Align::Center));
             self.focus_fit = None;
@@ -1127,8 +1359,15 @@ impl Editor {
         if fit.clicked() {
             self.fit_text();
         }
-        if self.layer.as_ref().is_some_and(|layer| layer.overflow) {
+        if self
+            .selected
+            .and_then(|id| self.rendered.get(&id))
+            .is_some_and(|layer| layer.overflow)
+        {
             ui.colored_label(ORANGE, "ข้อความล้นกรอบ");
+        }
+        if ui.button("ลบกล่องข้อความ").clicked() {
+            self.remove_lettering();
         }
     }
 
@@ -1162,19 +1401,21 @@ impl Editor {
         let painter = ui.painter_at(area);
         painter.rect_filled(area, 0, CANVAS);
         let page = self.page.as_ref().unwrap();
-        let pixels = egui::vec2(
-            page.artwork.pixels.width() as f32,
-            page.artwork.pixels.height() as f32,
-        );
+        let canvas = page.canvas.id();
+        let (width, height) = page.artwork.pixels.dimensions();
+        let pixels = egui::vec2(width as f32, height as f32);
         let fit = ((size.x - 64.0).max(1.0) / pixels.x).min((size.y - 64.0).max(1.0) / pixels.y);
         let space = canvas_shortcuts(ui.ctx()) && ui.input(|input| input.key_down(Key::Space));
         let panning = space || matches!(self.tool, ViewTool::Pan);
-        if response.dragged_by(egui::PointerButton::Middle) || (panning && response.dragged()) {
+        if self.drag.is_none()
+            && (response.dragged_by(egui::PointerButton::Middle) || (panning && response.dragged()))
+        {
             self.pan += ui.input(|input| input.pointer.delta());
         }
         if response.hovered() {
             let scroll = ui.input(|input| input.smooth_scroll_delta.y);
             if scroll != 0.0
+                && self.drag.is_none()
                 && let Some(pointer) = response.hover_pos()
             {
                 let old_zoom = self.zoom;
@@ -1190,48 +1431,108 @@ impl Editor {
         }
         let scale = self.zoom * fit;
         let rect = Rect::from_center_size(area.center() + self.pan, pixels * scale);
-        painter.rect_filled(rect, 0, Color32::WHITE);
-        painter.image(page.canvas.id(), rect, UV, Color32::WHITE);
-        if let (Some(layer), Some(texture)) = (&self.layer, &self.layer_texture) {
-            let origin = rect.min + egui::vec2(layer.x as f32, layer.y as f32) * scale;
-            painter.with_clip_rect(area.intersect(rect)).image(
-                texture.id(),
-                Rect::from_min_size(origin, texture.resolution_vec2() * scale),
-                UV,
-                Color32::WHITE,
-            );
+        let editable = self.opening.is_none() && !panning;
+        let selecting = matches!(self.tool, ViewTool::Select);
+        let handle = self
+            .selected
+            .and_then(|id| self.lettering_index(id))
+            .map(|index| resize_handle(frame_rect(&self.lettering[index], rect, scale)));
+        if editable
+            && selecting
+            && response
+                .hover_pos()
+                .is_some_and(|at| handle.is_some_and(|handle| handle.contains(at)))
+        {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeNwSe);
+        }
+        if editable
+            && selecting
+            && response.drag_started_by(egui::PointerButton::Primary)
+            && let Some(origin) = ui.input(|input| input.pointer.press_origin())
+            && rect.contains(origin)
+        {
+            response.request_focus();
+            let resize = handle.is_some_and(|handle| handle.contains(origin));
+            let id = if resize {
+                self.selected
+            } else {
+                hit_lettering(&self.lettering, rect, scale, origin)
+            };
+            if let Some(index) = id.and_then(|id| self.lettering_index(id)) {
+                self.select_lettering(id, false);
+                self.end_edit();
+                self.drag = Some(CanvasDrag {
+                    before: self.lettering[index].clone(),
+                    origin,
+                    resize,
+                });
+            }
+        }
+        if let Some(drag) = &self.drag
+            && let Some(index) = self.lettering_index(drag.before.id)
+            && let Some(pointer) = response.interact_pointer_pos()
+        {
+            let frame = &mut self.lettering[index];
+            let delta = (pointer - drag.origin) / scale;
+            let clamped = |start: u32, change: f32, min: u32, max: u32| {
+                (i64::from(start) + change.round() as i64).clamp(i64::from(min), i64::from(max))
+                    as u32
+            };
+            if drag.resize {
+                frame.width = clamped(drag.before.width, delta.x, 1, width - frame.x);
+                frame.height = clamped(drag.before.height, delta.y, 1, height - frame.y);
+            } else {
+                frame.x = clamped(drag.before.x, delta.x, 0, width - frame.width);
+                frame.y = clamped(drag.before.y, delta.y, 0, height - frame.height);
+            }
+            self.relayout = true;
+        }
+        if self.drag.is_some() && !ui.input(|input| input.pointer.primary_down()) {
+            self.finish_drag();
+        }
+        if editable
+            && response.clicked()
+            && let Some(at) = response.interact_pointer_pos()
+        {
+            if matches!(self.tool, ViewTool::Text) && rect.contains(at) {
+                let source = (at - rect.min) / scale;
+                self.add_text(source.x as u32, source.y as u32);
+            } else if selecting {
+                self.select_lettering(
+                    hit_lettering(&self.lettering, rect, scale, at),
+                    response.double_clicked(),
+                );
+            }
         }
 
-        if let Some(frame) = &self.lettering {
-            let origin = rect.min + egui::vec2(frame.x as f32, frame.y as f32) * scale;
-            let frame_rect = Rect::from_min_size(
-                origin,
-                egui::vec2(frame.width as f32, frame.height as f32) * scale,
-            );
-            let warning = self.layer.as_ref().is_some_and(|layer| layer.overflow);
-            painter.with_clip_rect(area.intersect(rect)).rect_stroke(
-                frame_rect,
-                0,
-                (1.0, if warning { ORANGE } else { BLUE }),
-                egui::StrokeKind::Inside,
-            );
-            if self.opening.is_none()
-                && response.double_clicked()
-                && response
-                    .interact_pointer_pos()
-                    .is_some_and(|at| frame_rect.contains(at))
-            {
-                self.focus_editor = true;
+        if self.relayout {
+            self.refresh_layers(ui.ctx());
+            ui.ctx().request_repaint();
+        }
+        painter.rect_filled(rect, 0, Color32::WHITE);
+        painter.image(canvas, rect, UV, Color32::WHITE);
+        let overlay = painter.with_clip_rect(area.intersect(rect));
+        for frame in &self.lettering {
+            if let Some(layer) = self.rendered.get(&frame.id) {
+                let origin = frame_rect(frame, rect, scale).min + layer.offset * scale;
+                overlay.image(
+                    layer.texture.id(),
+                    Rect::from_min_size(origin, layer.size * scale),
+                    UV,
+                    Color32::WHITE,
+                );
             }
-        } else if matches!(self.tool, ViewTool::Text)
-            && self.opening.is_none()
-            && response.clicked()
-            && let Some(at) = response
-                .interact_pointer_pos()
-                .filter(|point| rect.contains(*point))
-        {
-            let source = (at - rect.min) / scale;
-            self.add_text(source.x as u32, source.y as u32);
+        }
+        if let Some(index) = self.selected.and_then(|id| self.lettering_index(id)) {
+            let frame = &self.lettering[index];
+            let bounds = frame_rect(frame, rect, scale);
+            let warning = self
+                .rendered
+                .get(&frame.id)
+                .is_some_and(|layer| layer.overflow);
+            let color = if warning { ORANGE } else { BLUE };
+            overlay.rect_stroke(bounds, 0, (1.0, color), egui::StrokeKind::Inside);
+            overlay.rect_filled(resize_handle(bounds), 0, color);
         }
     }
 
@@ -1382,9 +1683,9 @@ impl Editor {
             .first()
             .ok_or("probe requires at least one image")?;
         self.show_page(ctx, first.id, project::load_page(first, None)?);
-        let page = &self.page.as_ref().unwrap().artwork.pixels;
-        self.add_text(page.width() / 5, page.height() / 6);
-        let frame = self.lettering.as_mut().unwrap();
+        let (width, height) = self.page.as_ref().unwrap().artwork.pixels.dimensions();
+        self.add_text(width / 5, height / 6);
+        let frame = &mut self.lettering[0];
         frame.text = "สักสองหรือสามเดือนก่อนมั้ง?\nน้ำ เก้าอี้ 123".into();
         frame.size = 144;
         frame.underline = true;
@@ -1392,16 +1693,21 @@ impl Editor {
         frame.outline_color = [255, 249, 213, 255];
         frame.outline = 3;
         self.fit_text();
-        if self.lettering.as_ref().unwrap().size >= 144 {
+        if self.lettering[0].size >= 144 {
             return Err("The probe text was expected to shrink".into());
         }
+        self.add_text(width / 2, height / 2);
+        let frame = &mut self.lettering[1];
+        frame.text = "บรรทัดที่สอง".into();
+        frame.size = 26;
+        self.fit_text();
         self.remember_lettering();
         let project_path = output.join("roundtrip.mzk");
         let saved = project::save_new(&project_path, &self.pages, None)?;
         for page in &mut self.pages {
             page.mark_saved();
         }
-        self.lettering.as_mut().unwrap().underline = false;
+        self.lettering[0].underline = false;
         self.remember_lettering();
         project::save(saved, &self.pages)?;
         let expected = self.lettering.clone();
@@ -1420,11 +1726,11 @@ impl Editor {
                 recovery_slot: None,
             },
         );
-        self.refresh_layer(ctx);
         let cancel = AtomicBool::new(false);
         export::export_png(
             &self.page.as_ref().unwrap().artwork,
-            self.layer.as_deref(),
+            &self.lettering,
+            &mut self.renderer,
             &output.join("export.png"),
             &cancel,
         )?;
@@ -1551,15 +1857,26 @@ impl eframe::App for Editor {
             if shortcut(Modifiers::CTRL, Key::Num0) {
                 self.fit_view();
             }
-            if shortcut(Modifiers::NONE, Key::V) || shortcut(Modifiers::NONE, Key::Escape) {
+            if shortcut(Modifiers::NONE, Key::V) {
                 self.tool = ViewTool::Select;
             }
-            if shortcut(Modifiers::NONE, Key::T) && self.page.is_some() && self.lettering.is_none()
+            if shortcut(Modifiers::NONE, Key::Escape) {
+                self.finish_drag();
+                self.tool = ViewTool::Select;
+                self.select_lettering(None, false);
+            }
+            if shortcut(Modifiers::NONE, Key::T)
+                && self.page.is_some()
+                && self.lettering.len() < document::MAX_LETTERING_PER_PAGE
             {
                 self.tool = ViewTool::Text;
             }
-            if shortcut(Modifiers::NONE, Key::Enter) && self.lettering.is_some() {
+            if shortcut(Modifiers::NONE, Key::Enter) && self.selected.is_some() {
                 self.focus_editor = true;
+            }
+            if shortcut(Modifiers::NONE, Key::Delete) {
+                self.finish_drag();
+                self.remove_lettering();
             }
         }
     }
@@ -1746,7 +2063,8 @@ impl eframe::App for Editor {
                         }
                         if ui
                             .add_enabled(
-                                self.lettering.is_none() && self.opening.is_none(),
+                                self.lettering.len() < document::MAX_LETTERING_PER_PAGE
+                                    && self.opening.is_none(),
                                 icon_action(
                                     egui::include_image!("../assets/type.svg"),
                                     "เพิ่มข้อความ · T",
@@ -1762,7 +2080,6 @@ impl eframe::App for Editor {
                     });
                     ui.add_space(6.0);
                 }
-                self.refresh_layer(&ctx);
                 self.canvas(ui);
             });
 
@@ -1796,6 +2113,28 @@ impl eframe::App for Editor {
             });
         }
     }
+}
+
+fn frame_rect(frame: &Lettering, page: Rect, scale: f32) -> Rect {
+    Rect::from_min_size(
+        page.min + egui::vec2(frame.x as f32, frame.y as f32) * scale,
+        egui::vec2(frame.width as f32, frame.height as f32) * scale,
+    )
+}
+
+fn resize_handle(bounds: Rect) -> Rect {
+    Rect::from_min_max(
+        bounds.min.max(bounds.right_bottom() - Vec2::splat(8.0)),
+        bounds.right_bottom(),
+    )
+}
+
+fn hit_lettering(frames: &[Lettering], page: Rect, scale: f32, at: Pos2) -> Option<Uuid> {
+    frames
+        .iter()
+        .rev()
+        .find(|frame| frame_rect(frame, page, scale).contains(at))
+        .map(|frame| frame.id)
 }
 
 fn canvas_shortcuts(ctx: &egui::Context) -> bool {
@@ -1975,6 +2314,101 @@ mod tests {
     use super::*;
 
     #[test]
+    fn overlapping_frames_select_front_and_undo_restores_order() -> document::Result<()> {
+        let ctx = egui::Context::default();
+        let mut editor = Editor::new(&ctx);
+        let directory = tempfile::tempdir()?;
+        let input = directory.path().join("fixture.png");
+        RgbaImage::new(300, 240).save(&input)?;
+        let page = ProjectPage::import(&input)?;
+        let artwork = project::load_page(&page, None)?;
+        let id = page.id;
+        editor.pages.push(page);
+        editor.show_page(&ctx, id, artwork);
+        editor.add_text(12, 12);
+        editor.add_text(12, 12);
+        let expected = editor.lettering.clone();
+        let rect = Rect::from_min_size(Pos2::ZERO, Vec2::new(300.0, 240.0));
+        let mut canvas = Rect::NOTHING;
+        let mut draw = |editor: &mut Editor, events: Vec<egui::Event>| {
+            ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(rect.expand(32.0)),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    canvas = Rect::from_min_size(ui.next_widget_position(), ui.available_size());
+                    editor.canvas(ui);
+                },
+            )
+            .textures_delta
+            .clear();
+            canvas
+        };
+        let canvas = draw(&mut editor, vec![]);
+        let scale = ((canvas.width() - 64.0) / 300.0).min((canvas.height() - 64.0) / 240.0);
+        let page_area = Rect::from_center_size(canvas.center(), rect.size() * scale);
+        let pointer_button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        let at = page_area.min + Vec2::splat(20.0) * scale;
+        editor.select_lettering(None, false);
+        draw(
+            &mut editor,
+            vec![egui::Event::PointerMoved(at), pointer_button(at, true)],
+        );
+        draw(&mut editor, vec![pointer_button(at, false)]);
+        let selection = Some(expected[1].id);
+        assert_eq!(editor.selected, selection);
+        let to = at + Vec2::new(30.0, 40.0) * scale;
+        draw(&mut editor, vec![pointer_button(at, true)]);
+        draw(&mut editor, vec![egui::Event::PointerMoved(to)]);
+        draw(&mut editor, vec![pointer_button(to, false)]);
+        assert_eq!((editor.lettering[1].x, editor.lettering[1].y), (42, 52));
+        let handle = resize_handle(frame_rect(&editor.lettering[1], page_area, scale)).center();
+        let to = handle + Vec2::new(20.0, 15.0) * scale;
+        draw(
+            &mut editor,
+            vec![
+                egui::Event::PointerMoved(handle),
+                pointer_button(handle, true),
+            ],
+        );
+        draw(&mut editor, vec![egui::Event::PointerMoved(to)]);
+        draw(&mut editor, vec![pointer_button(to, false)]);
+        assert_eq!(editor.lettering[1].width, expected[1].width + 20);
+        assert_eq!(editor.lettering[1].height, expected[1].height + 15);
+        editor.undo();
+        editor.undo();
+        assert_eq!(editor.lettering, expected);
+        editor.remove_lettering();
+        assert_eq!(editor.lettering.as_slice(), &expected[..1]);
+        assert_eq!(editor.selected, None);
+        editor.undo();
+        assert_eq!(editor.lettering, expected);
+        assert_eq!(editor.selected, selection);
+        editor.redo();
+        assert_eq!(editor.lettering.as_slice(), &expected[..1]);
+
+        editor.tool = ViewTool::Text;
+        let at = page_area.min + Vec2::new(200.0, 170.0) * scale;
+        draw(
+            &mut editor,
+            vec![egui::Event::PointerMoved(at), pointer_button(at, true)],
+        );
+        draw(&mut editor, vec![pointer_button(at, false)]);
+        assert_eq!(editor.lettering.len(), 2);
+        assert_ne!(editor.lettering[1].id, expected[1].id);
+        assert_eq!(editor.selected, Some(editor.lettering[1].id));
+        assert!(editor.focus_editor && matches!(editor.tool, ViewTool::Select));
+        Ok(())
+    }
+
+    #[test]
     fn inspector_focus_selects_thai_text_and_editing_invalidates_redo() -> document::Result<()> {
         let ctx = egui::Context::default();
         let mut editor = Editor::new(&ctx);
@@ -1988,10 +2422,10 @@ mod tests {
         editor.show_page(&ctx, id, artwork);
         editor.add_text(12, 12);
         let original = "สักสองหรือสามเดือนก่อนมั้ง?";
-        editor.lettering.as_mut().unwrap().text = original.into();
-        let mut abandoned = editor.lettering.clone();
-        abandoned.as_mut().unwrap().text = "ข้อความที่จะทำซ้ำ".into();
-        editor.redo.push(abandoned);
+        editor.lettering[0].text = original.into();
+        let mut abandoned = editor.lettering[0].clone();
+        abandoned.text = "ข้อความที่จะทำซ้ำ".into();
+        editor.redo.push(LetteringChange::Replace(0, abandoned));
 
         ctx.run_ui(egui::RawInput::default(), |ui| editor.inspector(ui))
             .textures_delta
@@ -2006,11 +2440,11 @@ mod tests {
         ctx.run_ui(input, |ui| editor.inspector(ui))
             .textures_delta
             .clear();
-        assert_eq!(editor.lettering.as_ref().unwrap().text, replacement);
+        assert_eq!(editor.lettering[0].text, replacement);
         editor.redo();
-        assert_eq!(editor.lettering.as_ref().unwrap().text, replacement);
+        assert_eq!(editor.lettering[0].text, replacement);
         editor.undo();
-        assert_eq!(editor.lettering.as_ref().unwrap().text, original);
+        assert_eq!(editor.lettering[0].text, original);
 
         ctx.memory_mut(|memory| memory.request_focus(egui::Id::unique("page-canvas")));
         assert!(canvas_shortcuts(&ctx));
