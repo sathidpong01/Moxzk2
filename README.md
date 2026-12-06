@@ -18,11 +18,13 @@ cargo test --locked
 
 ดับเบิลคลิกกรอบข้อความหรือกด Enter เมื่อ Canvas รับคีย์เพื่อเลือกข้อความใน Inspector การทดลองรอบนี้ใช้ภาพและกล่องข้อความอย่างละหนึ่งรายการ เปิดภาพเพื่อทดลองได้ถึง 32 ล้านพิกเซลและ 64 MiB การวาดข้อความใช้ Segoe UI และฟอนต์สำรองของ Windows ร่วมกับตัวแบ่งบรรทัด ICU4X และ HarfRust ผ่าน cosmic-text
 
+กด **Ctrl+S** เพื่อบันทึกงานเป็น `.mzk`, **Ctrl+Shift+O** เพื่อเปิดงานกลับมา หรือ **Ctrl+Shift+S** เพื่อบันทึกเป็นไฟล์ชื่อใหม่ ไฟล์โปรเจกต์เก็บ bytes ภาพที่นำเข้า ข้อความกับรูปแบบ และรูปย่อ JPEG ไว้ด้วยกัน เครื่องหมาย `*` ข้างชื่อไฟล์แสดงว่ายังมีการแก้ไขที่ต้องบันทึก
+
 ```powershell
 cargo run --locked -- --probe 'D:/Project/Moxzk Avalonia/tests/fixtures/Image English/10.png' './phase1-probe'
 ```
 
-Probe เปิดหน้าต่าง Windows แล้วสร้าง `workspace.png` และ `export.png` ในโฟลเดอร์ใหม่ที่กำหนด กรณีนี้ใส่ข้อความผ่านโปรแกรมเพื่อทดสอบการแสดงผลและส่งออก
+Probe สร้างและเปิด `roundtrip.mzk` กลับมาในหน้าต่าง Windows แล้วเขียน `workspace.png` และ `export.png` ลงในโฟลเดอร์ใหม่ที่กำหนด กรณีนี้ใส่ข้อความผ่านโปรแกรม
 
 ## แผนและเกณฑ์ตรวจรับ
 
@@ -33,3 +35,5 @@ Probe เปิดหน้าต่าง Windows แล้วสร้าง `
 - [แหล่งอ้างอิงจาก Storytold และ KhianKrub](docs/research/STORYTOLD_RUST_REFERENCES.md)
 
 ไอคอนนำเข้าภาพและเพิ่มข้อความมาจาก PhotoCraft ของ Storytold และปรับสีเส้นสำหรับพื้นหลังเข้ม [ต้นฉบับ PhotoCraft](https://github.com/storytold/photocraft/tree/1ca26a08e2291610dc44abf6f87eed2ecf8572ee) · [สิทธิ์ Lucide และ Feather](assets/LICENSE-lucide.txt)
+
+ไอคอนเปิด บันทึก และบันทึกเป็นใช้รูปเดิมของ Avalonia [ชุดไอคอนอ้างอิง](https://github.com/sathidpong01/Moxzk2/blob/f859188d8c8d3936975ea9ae566a15ce571e5607/src/Moxzk.Desktop/Resources/EditorIcons.axaml)

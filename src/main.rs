@@ -4,12 +4,14 @@
 )]
 
 mod document;
+mod project;
 
 use document::{Artwork, Layer, Lettering, TextRenderer};
 use eframe::egui::{
     self, Color32, Key, Modifiers, Pos2, Rect, TextureHandle, Vec2, ViewportCommand,
 };
 use image::RgbaImage;
+use project::{PageSource, PreparedArtwork, SavedProject};
 use std::{
     path::{Path, PathBuf},
     sync::{
@@ -31,34 +33,23 @@ enum ViewTool {
     Text,
 }
 
-struct PreparedArtwork {
-    artwork: Artwork,
-    canvas: RgbaImage,
-    thumbnail: RgbaImage,
-}
-
-impl PreparedArtwork {
-    fn open(path: &Path) -> document::Result<Self> {
-        let artwork = Artwork::open(path)?;
-        let canvas = artwork.preview(2_048);
-        let thumbnail = artwork.preview(320);
-        Ok(Self {
-            artwork,
-            canvas,
-            thumbnail,
-        })
-    }
-}
-
 struct Page {
     artwork: Arc<Artwork>,
+    source: Arc<PageSource>,
     canvas: TextureHandle,
     thumbnail: TextureHandle,
 }
 
+struct OpenedPage {
+    artwork: PreparedArtwork,
+    project: Option<SavedProject>,
+}
+
 struct Editor {
     page: Option<Page>,
-    opening: Option<Receiver<Result<PreparedArtwork, String>>>,
+    project: Option<SavedProject>,
+    opening: Option<Receiver<Result<OpenedPage, String>>>,
+    saving: Option<Receiver<Result<SavedProject, String>>>,
     exporting: Option<Receiver<Result<(), String>>>,
     lettering: Option<Lettering>,
     layer: Option<Arc<Layer>>,
@@ -88,7 +79,9 @@ impl Editor {
         ctx.set_visuals(visuals);
         Self {
             page: None,
+            project: None,
             opening: None,
+            saving: None,
             exporting: None,
             lettering: None,
             layer: None,
@@ -109,22 +102,34 @@ impl Editor {
         }
     }
 
-    fn attach_page(&mut self, ctx: &egui::Context, prepared: PreparedArtwork) {
+    fn attach_page(&mut self, ctx: &egui::Context, opened: OpenedPage) {
+        let prepared = opened.artwork;
         self.page = Some(Page {
             artwork: Arc::new(prepared.artwork),
+            source: Arc::new(prepared.source),
             canvas: texture(ctx, "original", &prepared.canvas),
             thumbnail: texture(ctx, "thumbnail", &prepared.thumbnail),
         });
-        self.lettering = None;
+        self.project = opened.project;
+        self.lettering = self
+            .project
+            .as_ref()
+            .and_then(|project| project.lettering.clone());
         self.layer = None;
         self.layer_texture = None;
+        self.relayout = self.lettering.is_some();
         self.pending_edit = None;
         self.focus_editor = false;
         self.undo.clear();
         self.redo.clear();
         self.tool = ViewTool::Select;
         self.fit_view();
-        self.message("เปิดภาพแล้ว", false);
+        let status = match &self.project {
+            Some(project) if project.repair_thumbnail => "เปิดโปรเจกต์และสร้างรูปย่อใหม่แล้ว",
+            Some(_) => "เปิดโปรเจกต์แล้ว",
+            None => "เปิดภาพแล้ว",
+        };
+        self.message(status, false);
     }
 
     fn message(&mut self, text: impl Into<String>, problem: bool) {
@@ -132,36 +137,133 @@ impl Editor {
         self.problem = problem;
     }
 
-    fn open(&mut self, ctx: &egui::Context) {
-        if self.opening.is_some() || self.exporting.is_some() {
-            return;
-        }
-        if self
-            .lettering
-            .as_ref()
-            .is_some_and(|frame| !frame.text.is_empty())
-            && rfd::MessageDialog::new()
-                .set_title("เปิดภาพใหม่")
-                .set_description("การเปิดภาพใหม่จะแทนงานที่กำลังแก้อยู่ ต้องการดำเนินการต่อหรือไม่?")
+    fn file_operation_running(&self) -> bool {
+        self.opening.is_some() || self.saving.is_some() || self.exporting.is_some()
+    }
+
+    fn dirty(&self) -> bool {
+        self.page.is_some()
+            && self
+                .project
+                .as_ref()
+                .is_none_or(|saved| saved.lettering != self.lettering)
+    }
+
+    fn confirm_discard(&self, title: &str) -> bool {
+        !self.dirty()
+            || rfd::MessageDialog::new()
+                .set_title(title)
+                .set_description("โปรเจกต์มีงานที่ยังไม่ได้บันทึก ต้องการละทิ้งงานนี้หรือไม่?")
                 .set_buttons(rfd::MessageButtons::YesNo)
                 .show()
-                != rfd::MessageDialogResult::Yes
-        {
+                == rfd::MessageDialogResult::Yes
+    }
+
+    fn open(&mut self, ctx: &egui::Context, as_project: bool) {
+        if self.file_operation_running() {
             return;
         }
-        let Some(path) = rfd::FileDialog::new()
-            .set_title("นำเข้าภาพ")
-            .add_filter("ภาพ", &["png", "jpg", "jpeg", "webp"])
-            .pick_file()
-        else {
+        let title = if as_project {
+            "เปิดโปรเจกต์"
+        } else {
+            "นำเข้าภาพ"
+        };
+        let dialog = rfd::FileDialog::new().set_title(title);
+        let dialog = if as_project {
+            dialog.add_filter("โปรเจกต์ Moxzk", &["mzk"])
+        } else {
+            dialog.add_filter("ภาพ", &["png", "jpg", "jpeg", "webp"])
+        };
+        let Some(path) = dialog.pick_file() else {
             return;
         };
+        if self.confirm_discard(title) {
+            self.begin_open(ctx, path, as_project);
+        }
+    }
+
+    fn begin_open(&mut self, ctx: &egui::Context, path: PathBuf, as_project: bool) {
         let (tx, rx) = mpsc::channel();
         let ctx = ctx.clone();
         self.opening = Some(rx);
-        self.message("กำลังเปิดภาพ…", false);
+        self.message(
+            if as_project {
+                "กำลังเปิดโปรเจกต์…"
+            } else {
+                "กำลังเปิดภาพ…"
+            },
+            false,
+        );
         std::thread::spawn(move || {
-            let _ = tx.send(PreparedArtwork::open(&path).map_err(|error| error.to_string()));
+            let opened = if as_project {
+                project::open(&path).map(|(artwork, project)| OpenedPage {
+                    artwork,
+                    project: Some(project),
+                })
+            } else {
+                PreparedArtwork::import(&path).map(|artwork| OpenedPage {
+                    artwork,
+                    project: None,
+                })
+            };
+            let _ = tx.send(opened.map_err(|error| error.to_string()));
+            ctx.request_repaint();
+        });
+    }
+
+    fn save(&mut self, ctx: &egui::Context, save_as: bool) {
+        if self.file_operation_running() || self.page.is_none() {
+            return;
+        }
+        self.end_edit();
+        let page = self.page.as_ref().unwrap();
+        let destination = if save_as || self.project.is_none() {
+            let stem = self
+                .project
+                .as_ref()
+                .and_then(|p| p.path.file_stem())
+                .or_else(|| Path::new(&page.artwork.name).file_stem())
+                .unwrap_or_default()
+                .to_string_lossy();
+            let Some(path) = rfd::FileDialog::new()
+                .set_title("บันทึกโปรเจกต์")
+                .set_file_name(format!("{stem}.mzk"))
+                .add_filter("โปรเจกต์ Moxzk", &["mzk"])
+                .save_file()
+            else {
+                return;
+            };
+            let path = match path.extension() {
+                Some(ext) if ext.eq_ignore_ascii_case("mzk") => path,
+                None => path.with_extension("mzk"),
+                Some(_) => {
+                    self.message("เลือกชื่อไฟล์โปรเจกต์ที่ลงท้ายด้วย .mzk", true);
+                    return;
+                }
+            };
+            Some(path)
+        } else {
+            None
+        };
+        let project = self.project.clone();
+        let letter = self.lettering.clone();
+        let artwork = Arc::clone(&page.artwork);
+        let source = Arc::clone(&page.source);
+        let (tx, rx) = mpsc::channel();
+        let ctx = ctx.clone();
+        self.saving = Some(rx);
+        self.message("กำลังบันทึกโปรเจกต์…", false);
+        std::thread::spawn(move || {
+            let result = if let Some(path) = destination {
+                project::save_new(&path, &artwork, &source, letter, project.as_ref())
+            } else {
+                project::save(
+                    project.expect("Save has an existing project"),
+                    &source,
+                    letter,
+                )
+            };
+            let _ = tx.send(result.map_err(|error| error.to_string()));
             ctx.request_repaint();
         });
     }
@@ -247,7 +349,7 @@ impl Editor {
     }
 
     fn export(&mut self, ctx: &egui::Context) {
-        if self.exporting.is_some() || self.opening.is_some() {
+        if self.file_operation_running() {
             return;
         }
         self.end_edit();
@@ -414,7 +516,7 @@ impl Editor {
                     ))
                     .clicked()
                 {
-                    self.open(ui.ctx());
+                    self.open(ui.ctx(), false);
                 }
             });
             return;
@@ -487,7 +589,8 @@ impl Editor {
                 (1.0, if warning { ORANGE } else { BLUE }),
                 egui::StrokeKind::Inside,
             );
-            if response.double_clicked()
+            if self.opening.is_none()
+                && response.double_clicked()
                 && response
                     .interact_pointer_pos()
                     .is_some_and(|at| frame_rect.contains(at))
@@ -495,6 +598,7 @@ impl Editor {
                 self.focus_editor = true;
             }
         } else if matches!(self.tool, ViewTool::Text)
+            && self.opening.is_none()
             && response.clicked()
             && let Some(at) = response
                 .interact_pointer_pos()
@@ -506,7 +610,13 @@ impl Editor {
     }
 
     fn probe(&mut self, ctx: &egui::Context, path: &Path, output: &Path) -> document::Result<()> {
-        self.attach_page(ctx, PreparedArtwork::open(path)?);
+        self.attach_page(
+            ctx,
+            OpenedPage {
+                artwork: PreparedArtwork::import(path)?,
+                project: None,
+            },
+        );
         let page = &self.page.as_ref().unwrap().artwork.pixels;
         self.add_text(page.width() / 5, page.height() / 6);
         let frame = self.lettering.as_mut().unwrap();
@@ -520,6 +630,31 @@ impl Editor {
         if self.lettering.as_ref().unwrap().size >= 144 {
             return Err("The probe text was expected to shrink".into());
         }
+        let project_path = output.join("roundtrip.mzk");
+        let page = self.page.as_ref().unwrap();
+        let saved = project::save_new(
+            &project_path,
+            &page.artwork,
+            &page.source,
+            self.lettering.clone(),
+            None,
+        )?;
+        self.lettering.as_mut().unwrap().underline = false;
+        project::save(saved, &page.source, self.lettering.clone())?;
+        let expected = self.lettering.clone();
+        let (artwork, saved) = project::open(&project_path)?;
+        if saved.lettering != expected || saved.repair_thumbnail {
+            return Err(
+                "Opening the saved project changed the text or failed to read its thumbnail".into(),
+            );
+        }
+        self.attach_page(
+            ctx,
+            OpenedPage {
+                artwork,
+                project: Some(saved),
+            },
+        );
         self.refresh_layer(ctx);
         self.focus_editor = false;
         document::export_png(
@@ -535,20 +670,10 @@ impl Editor {
 impl eframe::App for Editor {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         if self.probe_frames == 0 && ctx.input(|input| input.viewport().close_requested()) {
-            if self.exporting.is_some() {
+            if self.file_operation_running() {
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
-                self.message("รอให้ส่งออก PNG เสร็จก่อนปิด", false);
-            } else if self
-                .lettering
-                .as_ref()
-                .is_some_and(|frame| !frame.text.is_empty())
-                && rfd::MessageDialog::new()
-                    .set_title("ปิดหน้าต่าง")
-                    .set_description("กล่องข้อความที่กำลังแก้อยู่จะหายเมื่อปิดหน้าต่าง ต้องการปิดหรือไม่?")
-                    .set_buttons(rfd::MessageButtons::YesNo)
-                    .show()
-                    != rfd::MessageDialogResult::Yes
-            {
+                self.message("รอให้งานไฟล์เสร็จก่อนปิด", false);
+            } else if !self.confirm_discard("ปิดหน้าต่าง") {
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
             }
         }
@@ -556,7 +681,22 @@ impl eframe::App for Editor {
             self.opening = None;
             match result {
                 Ok(page) => self.attach_page(ctx, page),
-                Err(error) => self.message(format!("เปิดภาพไม่สำเร็จ · {error}"), true),
+                Err(error) => self.message(format!("เปิดไฟล์ไม่สำเร็จ · {error}"), true),
+            }
+        }
+        if let Some(result) = self.saving.as_ref().and_then(take_result) {
+            self.saving = None;
+            match result {
+                Ok(saved) => {
+                    self.project = Some(saved);
+                    let status = if self.dirty() {
+                        "บันทึกแล้ว · ยังมีการแก้ไขใหม่"
+                    } else {
+                        "บันทึกโปรเจกต์แล้ว"
+                    };
+                    self.message(status, false);
+                }
+                Err(error) => self.message(format!("บันทึกโปรเจกต์ไม่สำเร็จ · {error}"), true),
             }
         }
         if let Some(result) = self.exporting.as_ref().and_then(take_result) {
@@ -567,10 +707,17 @@ impl eframe::App for Editor {
             }
         }
         let shortcut = |mods, key| ctx.input_mut(|input| input.consume_key(mods, key));
-        if shortcut(Modifiers::CTRL, Key::O) {
-            self.open(ctx);
+        if shortcut(Modifiers::CTRL | Modifiers::SHIFT, Key::O) {
+            self.open(ctx, true);
+        } else if shortcut(Modifiers::CTRL, Key::O) {
+            self.open(ctx, false);
         }
-        if canvas_shortcuts(ctx) {
+        if shortcut(Modifiers::CTRL | Modifiers::SHIFT, Key::S) {
+            self.save(ctx, true);
+        } else if shortcut(Modifiers::CTRL, Key::S) {
+            self.save(ctx, false);
+        }
+        if self.opening.is_none() && canvas_shortcuts(ctx) {
             if shortcut(Modifiers::CTRL, Key::Z) {
                 self.undo();
             }
@@ -606,7 +753,8 @@ impl eframe::App for Editor {
                     ui.add_space(12.0);
                     if ui
                         .add_enabled(
-                            !self.undo.is_empty() || self.pending_edit.is_some(),
+                            self.opening.is_none()
+                                && (!self.undo.is_empty() || self.pending_edit.is_some()),
                             egui::Button::new("เลิกทำ"),
                         )
                         .clicked()
@@ -614,14 +762,27 @@ impl eframe::App for Editor {
                         self.undo();
                     }
                     if ui
-                        .add_enabled(!self.redo.is_empty(), egui::Button::new("ทำซ้ำ"))
+                        .add_enabled(
+                            self.opening.is_none() && !self.redo.is_empty(),
+                            egui::Button::new("ทำซ้ำ"),
+                        )
                         .clicked()
                     {
                         self.redo();
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if let Some(page) = &self.page {
-                            ui.label(&page.artwork.name);
+                            let name = self
+                                .project
+                                .as_ref()
+                                .and_then(|p| p.path.file_name())
+                                .map(|name| name.to_string_lossy())
+                                .unwrap_or_else(|| page.artwork.name.as_str().into());
+                            if self.dirty() {
+                                ui.label(format!("{name} *"));
+                            } else {
+                                ui.label(name);
+                            }
                         }
                     });
                 });
@@ -641,16 +802,39 @@ impl eframe::App for Editor {
                 });
             });
         egui::Panel::left("files").exact_size(48.0).show(ui, |ui| {
-            let label = "นำเข้าภาพ · Ctrl+O";
-            let open = ui
-                .add(egui::Button::image(
-                    egui::Image::new(egui::include_image!("../assets/image-plus.svg"))
-                        .fit_to_exact_size(Vec2::splat(16.0)),
-                ))
-                .on_hover_text(label);
-            open.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
-            if open.clicked() {
-                self.open(&ctx);
+            let ready = !self.file_operation_running();
+            if file_button(
+                ui,
+                ready,
+                egui::include_image!("../assets/project-open.svg"),
+                "เปิดโปรเจกต์ · Ctrl+Shift+O",
+            ) {
+                self.open(&ctx, true);
+            }
+            if file_button(
+                ui,
+                ready,
+                egui::include_image!("../assets/image-plus.svg"),
+                "นำเข้าภาพ · Ctrl+O",
+            ) {
+                self.open(&ctx, false);
+            }
+            ui.separator();
+            if file_button(
+                ui,
+                ready && has_page,
+                egui::include_image!("../assets/project-save.svg"),
+                "บันทึกโปรเจกต์ · Ctrl+S",
+            ) {
+                self.save(&ctx, false);
+            }
+            if file_button(
+                ui,
+                ready && has_page,
+                egui::include_image!("../assets/project-save-as.svg"),
+                "บันทึกเป็น · Ctrl+Shift+S",
+            ) {
+                self.save(&ctx, true);
             }
         });
         egui::Panel::left("pages")
@@ -672,7 +856,9 @@ impl eframe::App for Editor {
             .min_size(252.0)
             .frame(egui::Frame::side_top_panel(ui.style()).fill(INSPECTOR))
             .show(ui, |ui| {
-                egui::ScrollArea::vertical().show(ui, |ui| self.inspector(ui));
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    ui.add_enabled_ui(self.opening.is_none(), |ui| self.inspector(ui));
+                });
             });
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(CANVAS))
@@ -694,7 +880,7 @@ impl eframe::App for Editor {
                         }
                         if ui
                             .add_enabled(
-                                self.lettering.is_none(),
+                                self.lettering.is_none() && self.opening.is_none(),
                                 icon_action(
                                     egui::include_image!("../assets/type.svg"),
                                     "เพิ่มข้อความ · T",
@@ -709,7 +895,7 @@ impl eframe::App for Editor {
                         }
                         if ui
                             .add_enabled(
-                                self.exporting.is_none() && self.opening.is_none(),
+                                !self.file_operation_running(),
                                 egui::Button::new("ส่งออก PNG"),
                             )
                             .clicked()
@@ -783,16 +969,36 @@ fn icon_action<'a>(source: egui::ImageSource<'a>, text: &'a str) -> egui::Button
     )
 }
 
+fn file_button(
+    ui: &mut egui::Ui,
+    enabled: bool,
+    source: egui::ImageSource<'_>,
+    label: &str,
+) -> bool {
+    let image = egui::Image::new(source).fit_to_exact_size(Vec2::splat(16.0));
+    ui.add_enabled(enabled, egui::Button::image(image))
+        .on_hover_text(label)
+        .accessible_name(label)
+        .clicked()
+}
+
 fn main() -> document::Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
-    let probe = match args.as_slice() {
-        [] => None,
+    let (open, probe) = match args.as_slice() {
+        [] => (None, None),
         [flag, path, output] if flag == "--probe" => {
             let output = PathBuf::from(output);
             std::fs::create_dir(&output)?;
-            Some((PathBuf::from(path), output))
+            (None, Some((PathBuf::from(path), output)))
         }
-        _ => return Err("usage: moxzk [--probe IMAGE NEW_OUTPUT_DIRECTORY]".into()),
+        [path]
+            if Path::new(path)
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("mzk")) =>
+        {
+            (Some(PathBuf::from(path)), None)
+        }
+        _ => return Err("usage: moxzk [PROJECT.mzk | --probe IMAGE NEW_OUTPUT_DIRECTORY]".into()),
     };
     let mut viewport = egui::ViewportBuilder::default()
         .with_inner_size([1440.0, 900.0])
@@ -814,6 +1020,9 @@ fn main() -> document::Result<()> {
                     .probe(&creation.egui_ctx, &path, &output)
                     .map_err(|error| std::io::Error::other(error.to_string()))?;
             }
+            if let Some(path) = open {
+                editor.begin_open(&creation.egui_ctx, path, true);
+            }
             Ok(Box::new(editor))
         }),
     )?;
@@ -825,19 +1034,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn inspector_focus_selects_thai_text_and_editing_invalidates_redo() {
+    fn inspector_focus_selects_thai_text_and_editing_invalidates_redo() -> document::Result<()> {
         let ctx = egui::Context::default();
         let mut editor = Editor::new(&ctx);
-        let pixels = RgbaImage::new(300, 240);
+        let directory = tempfile::tempdir()?;
+        let input = directory.path().join("fixture.png");
+        RgbaImage::new(300, 240).save(&input)?;
         editor.attach_page(
             &ctx,
-            PreparedArtwork {
-                artwork: Artwork {
-                    name: "fixture.png".into(),
-                    pixels: pixels.clone(),
-                },
-                canvas: pixels,
-                thumbnail: RgbaImage::new(32, 24),
+            OpenedPage {
+                artwork: PreparedArtwork::import(&input)?,
+                project: None,
             },
         );
         editor.add_text(12, 12);
@@ -868,5 +1075,6 @@ mod tests {
 
         ctx.memory_mut(|memory| memory.request_focus(egui::Id::unique("page-canvas")));
         assert!(canvas_shortcuts(&ctx));
+        Ok(())
     }
 }

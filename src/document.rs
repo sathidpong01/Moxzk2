@@ -6,17 +6,12 @@ use icu_segmenter::{
     GraphemeClusterSegmenter, LineSegmenter, LineSegmenterBorrowed, options::LineBreakOptions,
 };
 use image::{GrayImage, ImageFormat, ImageReader, Pixel, Rgba, RgbaImage, imageops};
-use std::{
-    error::Error,
-    fs::File,
-    io::{Cursor, Read},
-    path::Path,
-};
+use std::{error::Error, io::Cursor, path::Path};
 use tempfile::NamedTempFile;
 
 pub type Result<T> = std::result::Result<T, Box<dyn Error>>;
 pub const MAX_TEXT: usize = 4_000;
-const MAX_ENCODED: u64 = 64 * 1024 * 1024;
+pub const MAX_ENCODED: u64 = 64 * 1024 * 1024;
 const MAX_PIXELS: u64 = 32_000_000;
 pub const MIN_FONT: u32 = 1;
 const MIN_AUTOMATIC_FONT: u32 = 12;
@@ -29,26 +24,18 @@ pub struct Artwork {
 }
 
 impl Artwork {
-    pub fn open(path: &Path) -> Result<Self> {
-        let mut bytes = Vec::new();
-        File::open(path)?
-            .take(MAX_ENCODED + 1)
-            .read_to_end(&mut bytes)?;
+    pub fn decode(name: String, bytes: &[u8]) -> Result<(Self, ImageFormat)> {
         if bytes.len() as u64 > MAX_ENCODED {
             return Err("ไฟล์ภาพเกิน 64 MiB".into());
         }
-        let reader = || ImageReader::new(Cursor::new(&bytes)).with_guessed_format();
+        let reader = || ImageReader::new(Cursor::new(bytes)).with_guessed_format();
+        let format = reader()?.format().ok_or("ไม่รู้จักชนิดไฟล์ภาพ")?;
         let (width, height) = reader()?.into_dimensions()?;
         if u64::from(width) * u64::from(height) > MAX_PIXELS || width == 0 || height == 0 {
             return Err("ขนาดภาพเกิน 32 ล้านพิกเซลหรือไม่ถูกต้อง".into());
         }
         let pixels = reader()?.decode()?.to_rgba8();
-        let name = path
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .into_owned();
-        Ok(Self { name, pixels })
+        Ok((Self { name, pixels }, format))
     }
 
     pub fn preview(&self, edge: u32) -> RgbaImage {
@@ -60,7 +47,8 @@ impl Artwork {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct Lettering {
     pub text: String,
     pub x: u32,
