@@ -1,5 +1,5 @@
 mod clean_session;
-pub use clean_session::CleanWorker;
+pub use clean_session::{CleanWorker, GpuStatus};
 
 use crate::document::Result;
 use serde::Serialize;
@@ -22,6 +22,7 @@ pub enum Mode {
 }
 
 pub enum CleanMode {
+    ProbeGpu,
     Prepare,
     Suggest,
     Generate,

@@ -15,8 +15,11 @@ if (args is ["--oneocr-worker", var runtime])
 const int version = 1;
 var json = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
 json.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower));
-if (args is ["--clean-session", var directory])
-    return await CleanSession.RunAsync(directory, version, json);
+if (args is ["--gpu-worker", var gpuRuntime])
+    return await CleanGpu.RunWorkerAsync(gpuRuntime);
+if (args is ["--clean-session", var directory, ..] &&
+    (args.Length == 2 || args is [_, _, "--gpu"]))
+    return await CleanSession.RunAsync(directory, version, json, preferGpu: args.Length == 3);
 
 var read = args is ["--read", ..];
 var clean = args is ["--clean", ..];

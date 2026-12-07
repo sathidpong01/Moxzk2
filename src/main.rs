@@ -12,6 +12,7 @@ mod detect;
 mod detect_batch;
 mod document;
 mod export;
+mod gpu_ui;
 mod ocr;
 mod ocr_batch;
 mod project;
@@ -352,6 +353,7 @@ struct Editor {
     ocr_batch: ocr_batch::OcrBatch,
     clean: Option<clean_ui::Session>,
     clean_worker: worker::CleanWorker,
+    gpu_check: Option<gpu_ui::GpuCheck>,
     clean_batch: clean_batch::CleanBatch,
     lettering: Vec<Lettering>,
     regions: Vec<SourceRegion>,
@@ -409,6 +411,7 @@ impl Editor {
             ocr_batch: ocr_batch::OcrBatch::default(),
             clean: None,
             clean_worker: worker::CleanWorker::default(),
+            gpu_check: None,
             clean_batch: clean_batch::CleanBatch::default(),
             lettering: Vec::new(),
             regions: Vec::new(),
@@ -606,6 +609,7 @@ impl Editor {
         self.ocr_batch = ocr_batch::OcrBatch::default();
         self.clean = None;
         self.clean_batch = clean_batch::CleanBatch::default();
+        self.gpu_check = None;
         self.clean_worker.release();
         self.reader = ocr::Reader::default();
         self.retire_recovery();
@@ -3489,6 +3493,7 @@ impl eframe::App for Editor {
         self.poll_export(ctx);
         self.poll_detection();
         self.poll_ocr(ctx);
+        self.poll_gpu_check();
         self.poll_clean(ctx);
         self.refresh_clean_canvas(ctx);
         if let Some((id, result)) = self
@@ -3672,6 +3677,7 @@ impl eframe::App for Editor {
                         self.redo();
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        self.gpu_menu(ui);
                         if can_save {
                             let name = self
                                 .project
@@ -4373,6 +4379,7 @@ fn main() -> document::Result<()> {
         Box::new(move |creation| {
             let mut editor = Editor::new(&creation.egui_ctx);
             if probe.is_none() {
+                editor.load_processing_preferences();
                 editor.recovery.root = recovery::root();
                 if open.is_none() {
                     editor.show_recovery(&creation.egui_ctx, true);

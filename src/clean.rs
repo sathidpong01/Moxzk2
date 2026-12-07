@@ -2,7 +2,7 @@ use crate::{
     clean_patch::{CleanPatch, MAX_EDGE},
     document::{PixelRect, RegionKind, Result, SourceRegion, TextPoint},
     project::{self, ProjectPage, SavedProject},
-    worker::{self, CleanMode, CleanWorker, VERSION},
+    worker::{self, CleanMode, CleanWorker, GpuStatus, VERSION},
 };
 use image::{ImageFormat, ImageReader, RgbaImage};
 use serde::{Deserialize, Serialize};
@@ -58,6 +58,7 @@ struct ReplyHeader {
     backend: Option<Backend>,
     error: Option<String>,
     error_code: Option<ErrorCode>,
+    gpu: Option<GpuStatus>,
 }
 
 #[derive(Deserialize)]
@@ -81,6 +82,7 @@ impl std::error::Error for SetupRequired {}
 #[serde(rename_all = "snake_case")]
 enum Backend {
     Cpu,
+    Gpu,
 }
 
 pub struct Area {
@@ -193,6 +195,32 @@ pub fn generate(
     Ok(Some(Draft { patch, preview }))
 }
 
+pub fn probe_gpu(worker: &CleanWorker, cancel: &AtomicBool) -> Result<()> {
+    let request = serde_json::json!({"version": VERSION, "operation": "probe_gpu"});
+    let Some(reply) = worker.run(CleanMode::ProbeGpu, &request, &[], &[], cancel)? else {
+        return Ok(());
+    };
+    let header: ReplyHeader = serde_json::from_slice(&reply.json)?;
+    if reply.success
+        && header.version == VERSION
+        && header.area.is_none()
+        && header.backend.is_none()
+        && header.error.is_none()
+        && header.error_code.is_none()
+        && let Some(status) = header.gpu.filter(valid_gpu_status)
+    {
+        worker.publish_gpu_status(status);
+        return Ok(());
+    }
+    Err("ผลตรวจ NVIDIA ไม่ถูกต้อง · ตรวจใหม่ได้".into())
+}
+
+fn valid_gpu_status(status: &GpuStatus) -> bool {
+    (!status.ready || status.installed)
+        && !status.message.is_empty()
+        && status.message.len() <= 4096
+}
+
 fn run(
     worker: &CleanWorker,
     mode: CleanMode,
@@ -203,6 +231,7 @@ fn run(
     cancel: &AtomicBool,
 ) -> Result<Option<worker::ReplyFiles>> {
     let generated = matches!(mode, CleanMode::Generate);
+    let processing = generated || matches!(mode, CleanMode::Suggest);
     let Some(output) = worker.run(mode, request, artwork, sidecars, cancel)? else {
         return Ok(None);
     };
@@ -213,6 +242,7 @@ fn run(
     if !output.success
         && header.area.is_none()
         && header.backend.is_none()
+        && header.gpu.is_none()
         && let Some(error) = header
             .error
             .as_ref()
@@ -226,13 +256,31 @@ fn run(
             _ => {}
         }
     }
+    let valid_backend = match header.backend {
+        None => !processing && header.gpu.is_none(),
+        Some(Backend::Cpu) => processing && header.gpu.is_some() == worker.prefers_gpu(),
+        Some(Backend::Gpu) => {
+            processing && worker.prefers_gpu() && header.gpu.as_ref().is_some_and(|gpu| gpu.ready)
+        }
+    };
     if !output.success
         || header.area != Some(area)
         || header.error.is_some()
         || header.error_code.is_some()
-        || header.backend != generated.then_some(Backend::Cpu)
+        || !valid_backend
+        || header
+            .gpu
+            .as_ref()
+            .is_some_and(|gpu| !valid_gpu_status(gpu))
     {
         return Err("ข้อมูลผลลบข้อความไม่ตรงกับพื้นที่ปัจจุบัน".into());
+    }
+    if let Some(mut status) = header.gpu {
+        status.provider = header.backend.map(|backend| match backend {
+            Backend::Cpu => "CPU",
+            Backend::Gpu => "NVIDIA CUDA",
+        });
+        worker.publish_gpu_status(status);
     }
     Ok(Some(output))
 }
@@ -278,4 +326,49 @@ fn checked_png(png: &[u8], area: PixelRect) -> Result<RgbaImage> {
         return Err("ขนาดตัวอย่างไม่ตรงกับพื้นที่ลบข้อความ".into());
     }
     Ok(image::load_from_memory_with_format(png, ImageFormat::Png)?.into_rgba8())
+}
+
+#[cfg(test)]
+mod gpu_tests {
+    use super::*;
+    use std::path::PathBuf;
+    use uuid::Uuid;
+
+    #[test]
+    #[ignore = "requires MOXZK_RUST_DETECT_WORKER, MOXZK_TEST_OCR_IMAGE and the verified NVIDIA add-on"]
+    fn installed_cuda_reports_actual_provider_on_prepared_mask_and_lama() -> Result<()> {
+        let path =
+            PathBuf::from(std::env::var_os("MOXZK_TEST_OCR_IMAGE").ok_or("missing Clean fixture")?);
+        let page = ProjectPage::import(&path)?;
+        let region = SourceRegion {
+            id: Uuid::new_v4(),
+            x: 20,
+            y: 40,
+            width: 550,
+            height: 100,
+            source: String::new(),
+            lettering_id: None,
+            detection: None,
+        };
+        let mut worker = CleanWorker::default();
+        assert!(!worker.prefers_gpu());
+        worker.set_gpu_preference(true);
+        let cancel = AtomicBool::new(false);
+        probe_gpu(&worker, &cancel)?;
+        let probe = worker.gpu_status().expect("status from NVIDIA probe");
+        assert!(probe.ready && probe.installed, "{}", probe.message);
+        let area = prepare(&worker, &page, None, &region, &cancel)?.expect("crop prepared");
+        let mask = suggest(&worker, &page, &region, &area, &cancel)?.expect("mask suggested");
+        assert!(mask.contains(&255));
+        assert_eq!(worker.gpu_status().unwrap().provider, Some("NVIDIA CUDA"));
+        let draft =
+            generate(&worker, &page, &region, &area, &mask, &cancel)?.expect("CUDA preview");
+        assert_eq!(worker.gpu_status().unwrap().provider, Some("NVIDIA CUDA"));
+        assert_eq!(draft.patch.bounds, area.bounds);
+        assert_eq!(draft.preview.dimensions(), area.pixels.dimensions());
+        worker.set_gpu_preference(false);
+        assert!(worker.gpu_status().is_none());
+        assert!(!worker.prefers_gpu());
+        Ok(())
+    }
 }

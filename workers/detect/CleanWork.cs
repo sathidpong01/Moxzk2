@@ -25,7 +25,16 @@ internal static class CleanWork
     {
         var request = JsonSerializer.Deserialize<CleanRequest>(input, json);
         if (request is null || request.Version != version || request.Operation is not { } operation ||
-            !Enum.IsDefined(operation) || !Enum.IsDefined(request.Kind) ||
+            !Enum.IsDefined(operation))
+            throw new CleanException("คำขอลบข้อความไม่ถูกต้อง");
+        if (operation == CleanOperation.ProbeGpu)
+        {
+            var gpu = await CleanGpu.ProbeAsync(token);
+            await File.WriteAllBytesAsync(replyPath, JsonSerializer.SerializeToUtf8Bytes(
+                new { Version = version, Gpu = gpu }, json), token);
+            return;
+        }
+        if (!Enum.IsDefined(request.Kind) ||
             request.Width < 1 || request.Height < 1 || (long)request.Width * request.Height > 32_000_000 ||
             request.Region is not { } box || !box.Within(request.Width, request.Height) ||
             request.Balloon is { } balloon && (!balloon.Within(request.Width, request.Height) || !balloon.Contains(box)) ||
@@ -68,10 +77,12 @@ internal static class CleanWork
         var crop = new CleanArea(area.X, area.Y, area.Width, area.Height, image);
         if (operation == CleanOperation.Suggest)
         {
-            var suggestion = await CleanMaskSuggestion.CreateAsync(crop, region, token, useGpu: false);
+            var useGpu = await CleanGpu.ReadyAsync(token);
+            var suggestion = await CleanMaskSuggestion.CreateAsync(crop, region, token, useGpu);
             await File.WriteAllBytesAsync(Path.ChangeExtension(replyPath, ".mask"), suggestion, token);
             await File.WriteAllBytesAsync(replyPath, JsonSerializer.SerializeToUtf8Bytes(
-                new { Version = version, Area = area }, json), token);
+                new { Version = version, Area = area,
+                    Backend = useGpu && CleanGpu.UsedGpu ? "gpu" : "cpu", Gpu = CleanGpu.Preferred ? CleanGpu.Info() : null }, json), token);
             return;
         }
 
@@ -80,6 +91,7 @@ internal static class CleanWork
         if (mask.Length != size || mask.Any(value => value is not (0 or 255)) || !mask.Contains((byte)255))
             throw new CleanException("ระบายพื้นที่ที่ต้องการลบก่อนสร้างตัวอย่าง · ข้อมูลมาสก์ต้องตรงกับขนาดภาพ");
 
+        await CleanGpu.ReadyAsync(token);
         CleanResult result;
         if (operation == CleanOperation.Detected)
         {
@@ -113,7 +125,7 @@ internal static class CleanWork
         await File.WriteAllBytesAsync(Path.ChangeExtension(replyPath, ".png"), result.Preview, token);
         var resultArea = new Bounds(result.Patch.X, result.Patch.Y, result.Patch.Width, result.Patch.Height);
         await File.WriteAllBytesAsync(replyPath, JsonSerializer.SerializeToUtf8Bytes(
-            new { Version = version, Area = resultArea, Backend = backend }, json), token);
+            new { Version = version, Area = resultArea, Backend = backend, Gpu = CleanGpu.Preferred ? CleanGpu.Info() : null }, json), token);
     }
 
     private static async Task<ImmutableArray<CleanPatch>> ReadPatchesAsync(CleanRequest request,
@@ -158,7 +170,7 @@ internal static class CleanWork
         return bytes;
     }
 
-    private enum CleanOperation { Prepare, Suggest, Manual, Detected }
+    private enum CleanOperation { Prepare, Suggest, Manual, Detected, ProbeGpu }
     private sealed record CleanRequest(int Version, CleanOperation? Operation, int Width, int Height,
         Bounds Region, TextRegionKind Kind, Bounds? Balloon, TextPoint[]? TextShape, Bounds? Area, Bounds?[]? Patches);
 }

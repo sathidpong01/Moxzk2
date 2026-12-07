@@ -2,7 +2,7 @@ use super::{
     CleanMode, ReplyFiles, Result, hidden_command, read_limited, stage_files, stop_child,
     worker_path,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
     io::{self, Read, Write},
     process::{Child, ChildStdin, Stdio},
@@ -18,10 +18,48 @@ use tempfile::{Builder, TempDir};
 
 #[derive(Clone, Default)]
 pub struct CleanWorker {
+    prefer_gpu: bool,
+    gpu_status: Arc<Mutex<Option<GpuStatus>>>,
     session: Arc<Mutex<Option<Session>>>,
 }
 
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GpuStatus {
+    pub ready: bool,
+    pub installed: bool,
+    pub message: String,
+    #[serde(skip)]
+    pub provider: Option<&'static str>,
+}
+
 impl CleanWorker {
+    pub fn prefers_gpu(&self) -> bool {
+        self.prefer_gpu
+    }
+
+    pub fn set_gpu_preference(&mut self, preferred: bool) {
+        if self.prefer_gpu != preferred {
+            self.release();
+            self.prefer_gpu = preferred;
+        }
+    }
+
+    pub fn gpu_status(&self) -> Option<GpuStatus> {
+        self.gpu_status
+            .lock()
+            .ok()
+            .and_then(|status| status.clone())
+    }
+
+    pub fn publish_gpu_status(&self, status: GpuStatus) {
+        if self.prefer_gpu
+            && let Ok(mut current) = self.gpu_status.lock()
+        {
+            *current = Some(status);
+        }
+    }
+
     pub fn run(
         &self,
         mode: CleanMode,
@@ -49,7 +87,7 @@ impl CleanWorker {
             *session = None;
         }
         if session.is_none() {
-            let Some(launched) = Session::start(cancel)? else {
+            let Some(launched) = Session::start(self.prefer_gpu, cancel)? else {
                 return Ok(None);
             };
             *session = Some(launched);
@@ -66,7 +104,11 @@ impl CleanWorker {
     }
 
     pub fn release(&mut self) {
-        let worker = std::mem::take(self);
+        let replacement = Self {
+            prefer_gpu: self.prefer_gpu,
+            ..Self::default()
+        };
+        let worker = std::mem::replace(self, replacement);
         if !worker
             .session
             .try_lock()
@@ -94,13 +136,17 @@ struct Session {
 }
 
 impl Session {
-    fn start(cancel: &AtomicBool) -> Result<Option<Self>> {
+    fn start(prefer_gpu: bool, cancel: &AtomicBool) -> Result<Option<Self>> {
         let root = tempfile::tempdir()?;
         let program = worker_path()?;
         let mut command = hidden_command(program);
-        let mut child = command
+        command
             .arg("--clean-session")
-            .arg(root.path().canonicalize()?)
+            .arg(root.path().canonicalize()?);
+        if prefer_gpu {
+            command.arg("--gpu");
+        }
+        let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -171,6 +217,7 @@ impl Session {
             "{name}"
         )?;
         let timeout = Duration::from_secs(match mode {
+            CleanMode::ProbeGpu => 65,
             CleanMode::Prepare => 300,
             CleanMode::Suggest => 120,
             CleanMode::Generate => 900,
@@ -189,6 +236,7 @@ impl Session {
         };
         if success {
             match mode {
+                CleanMode::ProbeGpu => {}
                 CleanMode::Prepare => {
                     reply.preview = Some(read_limited(
                         &output.with_extension("png"),

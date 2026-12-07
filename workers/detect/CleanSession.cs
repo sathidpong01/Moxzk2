@@ -5,11 +5,12 @@ using Moxzk.Desktop.Cleaning;
 
 internal static class CleanSession
 {
-    public static async Task<int> RunAsync(string directory, int version, JsonSerializerOptions json)
+    public static async Task<int> RunAsync(string directory, int version, JsonSerializerOptions json, bool preferGpu)
     {
         if (!Path.IsPathFullyQualified(directory) || !Directory.Exists(directory))
             return 2;
 
+        CleanGpu.Begin(preferGpu);
         using var parent = new CancellationTokenSource();
         var requests = Channel.CreateBounded<string>(new BoundedChannelOptions(1)
         {
@@ -36,6 +37,7 @@ internal static class CleanSession
         }
         catch (OperationCanceledException) when (parent.IsCancellationRequested) { }
         catch (IOException) { parent.Cancel(); }
+        finally { CleanGpu.End(); }
         return 0;
     }
 
