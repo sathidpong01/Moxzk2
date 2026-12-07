@@ -108,6 +108,7 @@ impl Editor {
     fn ocr_batch_slot_free(&self) -> bool {
         !self.file_operation_running()
             && !self.batch_detect.running()
+            && !self.clean_batch.running()
             && self.detection.is_none()
             && self.ocr.is_none()
             && self.drag.is_none()

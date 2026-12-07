@@ -639,13 +639,10 @@ fn sync_clean_patches(
     Ok(())
 }
 
-pub fn check_clean_budget(pages: &[ProjectPage], extra: Option<(Uuid, u32)>) -> Result<()> {
+pub fn check_clean_budget(pages: &[ProjectPage], added_bytes: impl Fn(Uuid) -> u64) -> Result<()> {
     let mut total = 0;
     for page in pages {
-        let added = extra
-            .filter(|(id, _)| *id == page.id)
-            .map_or(0, |(_, bytes)| bytes);
-        let page_bytes = u64::from(added)
+        let page_bytes = added_bytes(page.id)
             + page
                 .clean_patches
                 .iter()
@@ -663,7 +660,7 @@ pub fn check_clean_budget(pages: &[ProjectPage], extra: Option<(Uuid, u32)>) -> 
 }
 
 fn check_clean_asset_index(db: &Connection, pages: &[ProjectPage]) -> Result<()> {
-    check_clean_budget(pages, None)?;
+    check_clean_budget(pages, |_| 0)?;
     let mut expected: HashMap<_, _> = pages
         .iter()
         .flat_map(|page| {
@@ -735,7 +732,7 @@ pub fn save_new(
     let parent = parent.canonicalize()?;
     let path = parent.join(path.file_name().ok_or("ไม่พบชื่อไฟล์โปรเจกต์")?);
     check_text_budget(total_text_bytes(pages))?;
-    check_clean_budget(pages, None)?;
+    check_clean_budget(pages, |_| 0)?;
     check_destination(&path)?;
     // Each immutable artwork is checked against the snapshot's hash. End reads
     // between pages so the user's project can commit while a draft is copied.
@@ -809,7 +806,7 @@ pub fn save_with_source(
         return Ok(saved);
     }
     check_text_budget(total_text_bytes(pages))?;
-    check_clean_budget(pages, None)?;
+    check_clean_budget(pages, |_| 0)?;
     let source = if pages
         .iter()
         .any(|page| page.pending_image.is_none() && !saved.edits.contains_key(&page.id))

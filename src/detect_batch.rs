@@ -125,6 +125,7 @@ impl Editor {
 
     fn batch_detection_slot_free(&self) -> bool {
         !self.file_operation_running()
+            && !self.clean_batch.running()
             && self.detection.is_none()
             && self.ocr.is_none()
             && self.drag.is_none()
@@ -363,6 +364,21 @@ impl Editor {
                 .clicked()
             {
                 self.ocr_batch.open_report();
+                ui.close();
+            }
+            if ui.button("เลือกหน้าที่จะลบข้อความ").clicked()
+            {
+                self.clean_batch.choose(self.current_page());
+                ui.close();
+            }
+            if ui
+                .add_enabled(
+                    self.clean_batch.has_report(),
+                    egui::Button::new("เปิดผลคิวลบข้อความ"),
+                )
+                .clicked()
+            {
+                self.clean_batch.open_report();
                 ui.close();
             }
             ui.separator();

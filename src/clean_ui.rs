@@ -1,4 +1,4 @@
-use super::{Editor, ObjectChange, PageChange, SourceRegion, background, take_result, texture};
+use super::{Editor, SourceRegion, background, take_result, texture};
 use crate::{
     clean::{self, Area, Draft},
     clean_patch::{CleanPatch, MAX_PATCHES_PER_PAGE},
@@ -55,15 +55,15 @@ enum CleanOutput {
     Generated(Draft),
 }
 
-struct MaskEditor {
+pub(super) struct MaskEditor {
     area: Arc<Area>,
     base: egui::TextureHandle,
     overlay: Option<egui::TextureHandle>,
-    preview: Option<(CleanPatch, egui::TextureHandle)>,
-    mask: Vec<u8>,
+    pub(super) preview: Option<(CleanPatch, egui::TextureHandle)>,
+    pub(super) mask: Vec<u8>,
     brush: u32,
     erase: bool,
-    before: bool,
+    pub(super) before: bool,
     cursor: Pos2,
     previous: Option<Pos2>,
     has_mask: bool,
@@ -72,10 +72,14 @@ struct MaskEditor {
 
 impl MaskEditor {
     fn new(ctx: &egui::Context, area: Area) -> Self {
+        Self::from_area(ctx, Arc::new(area))
+    }
+
+    pub(super) fn from_area(ctx: &egui::Context, area: Arc<Area>) -> Self {
         let base = texture(ctx, "clean-original", &area.pixels);
         let PixelRect { width, height, .. } = area.bounds;
         Self {
-            area: Arc::new(area),
+            area,
             base,
             overlay: None,
             preview: None,
@@ -90,7 +94,7 @@ impl MaskEditor {
         }
     }
 
-    fn mask_changed(&mut self, ctx: &egui::Context) {
+    pub(super) fn mask_changed(&mut self, ctx: &egui::Context) {
         self.preview = None;
         self.before = false;
         self.has_mask = self.mask.contains(&255);
@@ -233,7 +237,32 @@ impl MaskEditor {
         false
     }
 
-    fn canvas(&mut self, ui: &mut egui::Ui, max_size: Vec2) -> bool {
+    pub(super) fn brush_controls(&mut self, ui: &mut egui::Ui) -> bool {
+        let mut cleared = false;
+        ui.horizontal(|ui| {
+            ui.add(egui::Slider::new(&mut self.brush, 1..=150).text("ขนาดแปรง"));
+            ui.checkbox(&mut self.erase, "ยางลบ");
+            if ui
+                .add_enabled(self.has_mask, egui::Button::new("ล้างมาสก์"))
+                .clicked()
+            {
+                self.mask.fill(0);
+                self.mask_changed(ui.ctx());
+                cleared = true;
+            }
+        });
+        cleared
+    }
+
+    pub(super) fn show_preview(&mut self, ctx: &egui::Context, draft: &Draft) {
+        self.preview = Some((
+            draft.patch.clone(),
+            texture(ctx, "clean-preview", &draft.preview),
+        ));
+        self.before = false;
+    }
+
+    pub(super) fn canvas(&mut self, ui: &mut egui::Ui, max_size: Vec2) -> bool {
         let bounds = self.area.bounds;
         let dimensions = egui::vec2(bounds.width as f32, bounds.height as f32);
         let scale = (max_size.x / dimensions.x)
@@ -323,16 +352,7 @@ impl Editor {
     fn clean_target_current(&self, session: &Session) -> bool {
         let id = session.page.id;
         self.current_page() == Some(id)
-            && self
-                .pages
-                .iter()
-                .find(|page| page.id == id)
-                .is_some_and(|page| page.same_clean_base(&session.page))
-            && self.regions.iter().any(|region| {
-                region.id == session.region.id
-                    && region.bounds() == session.region.bounds()
-                    && region.detection == session.region.detection
-            })
+            && self.is_clean_target_current(&session.page, &session.region)
     }
 
     pub(super) fn close_clean(&mut self) {
@@ -382,9 +402,7 @@ impl Editor {
                     }
                     Ok(Some(CleanOutput::Generated(draft))) => {
                         let editor = session.mask.as_mut().unwrap();
-                        editor.preview =
-                            Some((draft.patch, texture(ctx, "clean-preview", &draft.preview)));
-                        editor.before = false;
+                        editor.show_preview(ctx, &draft);
                         session.status = "ตัวอย่างพร้อมแล้ว · ตรวจขอบภาพก่อนใช้ผล".into();
                     }
                     Err(error) => {
@@ -405,21 +423,7 @@ impl Editor {
         if session.job.is_some() || !self.clean_target_current(session) {
             return Err("ภาพหรือกรอบเปลี่ยนไปแล้ว · เปิดเครื่องมือลบข้อความใหม่".into());
         }
-        let page = self
-            .pages
-            .iter()
-            .find(|page| page.id == session.page.id)
-            .unwrap();
-        let (width, height) = page.dimensions();
-        let index = page.clean_patches.len();
-        if index >= MAX_PATCHES_PER_PAGE || !patch.valid(width, height) {
-            return Err("จำนวนชั้นแก้ภาพเต็มแล้วหรือขนาดผลลบข้อความไม่ตรงกับหน้า".into());
-        }
-        project::check_clean_budget(&self.pages, Some((page.id, patch.png_bytes)))?;
-        self.commit_change(
-            PageChange::Clean(ObjectChange::Insert(vec![(index, patch)])),
-            self.selection(),
-        );
+        self.commit_clean_patches(vec![(session.page.id, vec![patch])])?;
         self.message("ใช้ผลลบข้อความแล้ว · เลิกทำได้", false);
         Ok(())
     }
@@ -436,19 +440,7 @@ impl Editor {
             ui.heading("ลบข้อความบนภาพ");
             ui.label(&session.page.name);
             if let Some(editor) = &mut session.mask {
-                let mut cleared = false;
-                ui.horizontal(|ui| {
-                    ui.add(egui::Slider::new(&mut editor.brush, 1..=150).text("ขนาดแปรง"));
-                    ui.checkbox(&mut editor.erase, "ยางลบ");
-                    if ui
-                        .add_enabled(editor.has_mask, egui::Button::new("ล้างมาสก์"))
-                        .clicked()
-                    {
-                        editor.mask.fill(0);
-                        editor.mask_changed(ctx);
-                        cleared = true;
-                    }
-                });
+                let cleared = editor.brush_controls(ui);
                 let screen = ctx.content_rect();
                 let max_size = egui::vec2(
                     (screen.width() - 40.0).clamp(100.0, 850.0),

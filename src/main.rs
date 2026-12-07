@@ -5,6 +5,7 @@
 
 mod batch;
 mod clean;
+mod clean_batch;
 mod clean_patch;
 mod clean_ui;
 mod detect;
@@ -350,6 +351,7 @@ struct Editor {
     reader: ocr::Reader,
     ocr_batch: ocr_batch::OcrBatch,
     clean: Option<clean_ui::Session>,
+    clean_batch: clean_batch::CleanBatch,
     lettering: Vec<Lettering>,
     regions: Vec<SourceRegion>,
     selected: HashSet<Uuid>,
@@ -405,6 +407,7 @@ impl Editor {
             reader: ocr::Reader::default(),
             ocr_batch: ocr_batch::OcrBatch::default(),
             clean: None,
+            clean_batch: clean_batch::CleanBatch::default(),
             lettering: Vec::new(),
             regions: Vec::new(),
             selected: HashSet::new(),
@@ -600,6 +603,7 @@ impl Editor {
         self.batch_detect = detect_batch::BatchDetect::default();
         self.ocr_batch = ocr_batch::OcrBatch::default();
         self.clean = None;
+        self.clean_batch = clean_batch::CleanBatch::default();
         self.reader = ocr::Reader::default();
         self.retire_recovery();
         self.recovery.restored = false;
@@ -926,6 +930,7 @@ impl Editor {
         self.thumbnails.remove(&removed.id);
         self.invalidate_batch_detection();
         self.invalidate_ocr_batch();
+        self.invalidate_clean_batch();
         self.wanted_page = self
             .pages
             .get(at.min(self.pages.len().saturating_sub(1)))
@@ -940,7 +945,7 @@ impl Editor {
     }
 
     fn batch_running(&self) -> bool {
-        self.batch_detect.running() || self.ocr_batch.running()
+        self.batch_detect.running() || self.ocr_batch.running() || self.clean_batch.running()
     }
 
     fn file_operation_running(&self) -> bool {
@@ -1621,6 +1626,7 @@ impl Editor {
             history.redo.clear();
             self.invalidate_batch_detection();
             self.invalidate_ocr_batch();
+            self.invalidate_clean_batch();
         }
     }
 
@@ -1954,6 +1960,7 @@ impl Editor {
         self.invalidate_stale_ocr();
         self.invalidate_batch_detection();
         self.invalidate_ocr_batch();
+        self.invalidate_clean_batch();
         self.undo.push(HistoryEdit {
             change: inverse,
             restore: before,
@@ -2057,6 +2064,7 @@ impl Editor {
         self.invalidate_stale_ocr();
         self.invalidate_batch_detection();
         self.invalidate_ocr_batch();
+        self.invalidate_clean_batch();
         HistoryEdit {
             change: inverse,
             restore: edit.replay,
@@ -3413,6 +3421,7 @@ impl eframe::App for Editor {
             } else if self.batch_running() {
                 self.batch_detect.stop();
                 self.ocr_batch.stop();
+                self.clean_batch.stop();
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
                 self.message("กำลังหยุดคิว…", false);
             } else if self.clean.is_some() {
@@ -3515,10 +3524,12 @@ impl eframe::App for Editor {
         self.poll_recovery(ctx);
         self.poll_batch_detection(ctx);
         self.poll_ocr_batch(ctx);
+        self.poll_clean_batch(ctx);
         if self.recovery.entries.is_some()
             || self.clean.is_some()
             || self.batch_detect.modal_open()
             || self.ocr_batch.modal_open()
+            || self.clean_batch.modal_open()
             || self.recovery.closing
             || self
                 .ocr
@@ -3695,6 +3706,11 @@ impl eframe::App for Editor {
                     {
                         self.ocr_batch.stop();
                         self.message("กำลังหยุดคิวอ่านต้นฉบับ…", false);
+                    }
+                    if self.clean_batch.can_stop() && ui.button("หยุดคิวลบข้อความ").clicked()
+                    {
+                        self.clean_batch.stop();
+                        self.message("กำลังหยุดคิวลบข้อความ…", false);
                     }
                     if let Some(Detection {
                         stage: DetectionStage::Running { cancel, .. },
@@ -3894,6 +3910,7 @@ impl eframe::App for Editor {
         self.detection_dialog(&ctx);
         self.batch_detect_dialogs(&ctx);
         self.ocr_batch_dialogs(&ctx);
+        self.clean_batch_dialogs(&ctx);
         self.ocr_dialog(&ctx);
         self.clean_dialog(&ctx);
         self.recovery_dialog(&ctx);
