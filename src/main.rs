@@ -4,6 +4,7 @@
 )]
 
 mod detect;
+mod detect_batch;
 mod document;
 mod export;
 mod ocr;
@@ -335,6 +336,7 @@ struct Editor {
     saving: Option<Receiver<Result<SavedProject, String>>>,
     exporting: Option<ExportJob>,
     detection: Option<Detection>,
+    batch_detect: detect_batch::BatchDetect,
     ocr: Option<OcrReading>,
     lettering: Vec<Lettering>,
     regions: Vec<SourceRegion>,
@@ -386,6 +388,7 @@ impl Editor {
             saving: None,
             exporting: None,
             detection: None,
+            batch_detect: detect_batch::BatchDetect::default(),
             ocr: None,
             lettering: Vec::new(),
             regions: Vec::new(),
@@ -570,6 +573,7 @@ impl Editor {
     }
 
     fn clear_document(&mut self) {
+        self.batch_detect = detect_batch::BatchDetect::default();
         self.retire_recovery();
         self.recovery.restored = false;
         self.leave_page();
@@ -890,6 +894,7 @@ impl Editor {
         let removed = self.pages.remove(at);
         self.histories.remove(&removed.id);
         self.thumbnails.remove(&removed.id);
+        self.invalidate_batch_detection();
         self.wanted_page = self
             .pages
             .get(at.min(self.pages.len().saturating_sub(1)))
@@ -1158,7 +1163,11 @@ impl Editor {
     }
 
     fn read_source(&mut self, ctx: &egui::Context, index: usize) {
-        if self.file_operation_running() || self.detection.is_some() || self.ocr.is_some() {
+        if self.file_operation_running()
+            || self.detection.is_some()
+            || self.ocr.is_some()
+            || self.batch_detect.running()
+        {
             return;
         }
         self.finish_drag();
@@ -1367,7 +1376,11 @@ impl Editor {
     }
 
     fn begin_detection(&mut self) {
-        if self.file_operation_running() || self.detection.is_some() || self.ocr.is_some() {
+        if self.file_operation_running()
+            || self.detection.is_some()
+            || self.ocr.is_some()
+            || self.batch_detect.running()
+        {
             return;
         }
         self.finish_drag();
@@ -1440,13 +1453,7 @@ impl Editor {
             Ok(candidates) => {
                 let count = candidates.len();
                 self.detection.as_mut().unwrap().stage = DetectionStage::Review {
-                    choices: candidates
-                        .into_iter()
-                        .map(|candidate| DetectionChoice {
-                            candidate,
-                            included: true,
-                        })
-                        .collect(),
+                    choices: included_candidates(candidates),
                     selected: None,
                 };
                 self.message(format!("ตรวจจับพบ {count} กรอบใหม่"), false);
@@ -1466,9 +1473,29 @@ impl Editor {
         let DetectionStage::Review { choices, .. } = detection.stage else {
             return;
         };
-        let first = self.regions.len();
+        self.accept_detection_choices(detection.page, &choices);
+    }
+
+    fn accept_detection_choices(&mut self, page_id: Uuid, choices: &[DetectionChoice]) -> bool {
+        let Some(page) = self.pages.iter().find(|page| page.id == page_id) else {
+            return false;
+        };
+        let current = self.current_page() == Some(page_id);
+        let first = if current {
+            self.regions.len()
+        } else {
+            page.regions.len()
+        };
+        let count = choices.iter().filter(|choice| choice.included).count();
+        if first + count > document::MAX_SOURCE_REGIONS_PER_PAGE {
+            self.message("กรอบที่เลือกเกินพื้นที่ว่างในหน้านี้", true);
+            return false;
+        }
+        if count == 0 {
+            return false;
+        }
         let entries: Vec<_> = choices
-            .into_iter()
+            .iter()
             .filter(|choice| choice.included)
             .enumerate()
             .map(|(index, choice)| {
@@ -1493,20 +1520,29 @@ impl Editor {
                 )
             })
             .collect();
-        if first + entries.len() > document::MAX_SOURCE_REGIONS_PER_PAGE {
-            self.message("กรอบที่เลือกเกินพื้นที่ว่างในหน้านี้", true);
-            return;
-        }
-        if let Some((_, region)) = entries.first() {
-            let count = entries.len();
-            let selection = ObjectSelection::region(region.id);
-            self.commit_change(
-                PageChange::regions(ObjectChange::Insert(entries)),
-                selection,
-            );
+        let selection = ObjectSelection::region(entries[0].1.id);
+        let change = ObjectChange::Insert(entries);
+        if current {
+            self.commit_change(PageChange::regions(change), selection);
             self.inspector_tab = InspectorTab::Layers;
-            self.message(format!("เพิ่มกรอบต้นฉบับ {count} กรอบ"), false);
+        } else {
+            let page = self
+                .pages
+                .iter_mut()
+                .find(|page| page.id == page_id)
+                .unwrap();
+            let inverse = change.apply(&mut page.regions);
+            let history = self.histories.entry(page_id).or_default();
+            let previous = std::mem::replace(&mut history.selection, selection.clone());
+            history.undo.push(HistoryEdit {
+                change: PageChange::regions(inverse),
+                restore: previous,
+                replay: selection,
+            });
+            history.redo.clear();
         }
+        self.message(format!("เพิ่มกรอบต้นฉบับ {count} กรอบ"), false);
+        true
     }
 
     fn detection_dialog(&mut self, ctx: &egui::Context) {
@@ -1531,50 +1567,18 @@ impl Editor {
                     (window.width() * 0.46).min(540.0),
                     (window.height() * 0.64).min(620.0),
                 );
-                let (area, _) = ui.allocate_exact_size(frame, egui::Sense::hover());
-                let (width, height) = (
-                    detection.request.width as f32,
-                    detection.request.height as f32,
+                let preview = DetectionPreview::new(
+                    ui,
+                    frame,
+                    [detection.request.width, detection.request.height],
+                    page.canvas.id(),
+                    &self.regions,
                 );
-                let scale = (area.width() / width).min(area.height() / height);
-                let rect = Rect::from_center_size(area.center(), egui::vec2(width, height) * scale);
-                let painter = ui.painter_at(area);
-                painter.rect_filled(rect, 0, Color32::WHITE);
-                painter.image(page.canvas.id(), rect, UV, Color32::WHITE);
-                for region in &self.regions {
-                    painter.rect_stroke(
-                        source_rect(region, rect, scale),
-                        0,
-                        (1.0, SOURCE_COLOR),
-                        egui::StrokeKind::Inside,
-                    );
-                }
                 if let DetectionStage::Review { choices, selected } = &mut detection.stage {
-                    let clicked = detection_choices(ui, choices, selected, space, frame.y);
-                    if clicked {
+                    if detection_choices(ui, choices, selected, space, frame.y) {
                         actions = Some(DetectionAction::Apply);
                     }
-                    for (index, choice) in choices.iter().enumerate() {
-                        if !choice.included && *selected != Some(index) {
-                            continue;
-                        }
-                        let bounds = pixel_rect(choice.candidate.bounds, rect, scale);
-                        let active = *selected == Some(index);
-                        let color = if choice.included { BLUE } else { Color32::GRAY };
-                        painter.rect_stroke(
-                            bounds,
-                            0,
-                            (if active { 3.0 } else { 1.5 }, color),
-                            egui::StrokeKind::Inside,
-                        );
-                        painter.text(
-                            bounds.left_top(),
-                            egui::Align2::LEFT_BOTTOM,
-                            (index + 1).to_string(),
-                            egui::FontId::proportional(13.0),
-                            color,
-                        );
-                    }
+                    preview.choices(choices, *selected);
                 } else {
                     ui.vertical(|ui| {
                         ui.label("กรอบสีทองคืองานเดิม");
@@ -1605,17 +1609,8 @@ impl Editor {
                     .unwrap()
                     .clone();
                 let saved = self.artwork_source().cloned();
-                let cancel = Arc::new(AtomicBool::new(false));
-                let worker_cancel = Arc::clone(&cancel);
-                let request = detect::Request::new(
-                    detection.request.width,
-                    detection.request.height,
-                    detection.request.regions.clone(),
-                );
-                let results = background(ctx, move || {
-                    let artwork = project::original_bytes(&page, saved.as_ref())?;
-                    detect::run(&request, &artwork, &worker_cancel)
-                });
+                let (results, cancel) =
+                    launch_detection(ctx, page, saved, detection.request.clone());
                 detection.stage = DetectionStage::Running { results, cancel };
                 self.message("กำลังตรวจจับกรอบต้นฉบับ…", false);
                 self.detection = Some(detection);
@@ -1878,6 +1873,7 @@ impl Editor {
         self.restore_selection(after.clone());
         self.invalidate_stale_detection();
         self.invalidate_stale_ocr();
+        self.invalidate_batch_detection();
         self.undo.push(HistoryEdit {
             change: inverse,
             restore: before,
@@ -1970,6 +1966,7 @@ impl Editor {
         self.restore_selection(edit.restore.clone());
         self.invalidate_stale_detection();
         self.invalidate_stale_ocr();
+        self.invalidate_batch_detection();
         HistoryEdit {
             change: inverse,
             restore: edit.replay,
@@ -3289,6 +3286,10 @@ impl eframe::App for Editor {
                 if self.recovery.checkpoint.is_some() {
                     ctx.send_viewport_cmd(ViewportCommand::CancelClose);
                 }
+            } else if self.batch_detect.running() {
+                self.batch_detect.stop();
+                ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+                self.message("กำลังหยุดคิวตรวจจับ…", false);
             } else if self.file_operation_running() {
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
                 if let Some(Detection {
@@ -3382,7 +3383,9 @@ impl eframe::App for Editor {
             }
         }
         self.poll_recovery(ctx);
+        self.poll_batch_detection(ctx);
         if self.recovery.entries.is_some()
+            || self.batch_detect.modal_open()
             || self.recovery.closing
             || self
                 .ocr
@@ -3550,6 +3553,11 @@ impl eframe::App for Editor {
                         },
                         &self.status,
                     );
+                    if self.batch_detect.can_stop() && ui.button("หยุดคิวตรวจจับ").clicked()
+                    {
+                        self.batch_detect.stop();
+                        self.message("กำลังหยุดคิวตรวจจับ…", false);
+                    }
                     if let Some(Detection {
                         stage: DetectionStage::Running { cancel, .. },
                         ..
@@ -3629,12 +3637,13 @@ impl eframe::App for Editor {
             }
             if file_button(
                 ui,
-                ready && has_page,
+                ready && has_page && !self.batch_detect.running(),
                 egui::include_image!("../assets/detect-region.svg"),
                 "ตรวจจับกรอบต้นฉบับหน้านี้",
             ) {
                 self.begin_detection();
             }
+            self.batch_detect_menu(ui);
             ui.separator();
             if file_button(
                 ui,
@@ -3745,6 +3754,7 @@ impl eframe::App for Editor {
             });
 
         self.detection_dialog(&ctx);
+        self.batch_detect_dialogs(&ctx);
         self.ocr_dialog(&ctx);
         self.recovery_dialog(&ctx);
         if self.screenshot.is_some() && self.loading_thumbnails.is_some() {
@@ -3794,6 +3804,94 @@ fn pixel_rect(bounds: PixelRect, page: Rect, scale: f32) -> Rect {
         page.min + egui::vec2(bounds.x as f32, bounds.y as f32) * scale,
         egui::vec2(bounds.width as f32, bounds.height as f32) * scale,
     )
+}
+
+fn included_candidates(candidates: Vec<detect::Candidate>) -> Vec<DetectionChoice> {
+    candidates
+        .into_iter()
+        .map(|candidate| DetectionChoice {
+            candidate,
+            included: true,
+        })
+        .collect()
+}
+
+struct DetectionPreview {
+    painter: egui::Painter,
+    rect: Rect,
+    scale: f32,
+}
+
+impl DetectionPreview {
+    fn new(
+        ui: &mut egui::Ui,
+        size: Vec2,
+        [width, height]: [u32; 2],
+        image: egui::TextureId,
+        regions: &[SourceRegion],
+    ) -> Self {
+        let (area, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+        let image_size = egui::vec2(width as f32, height as f32);
+        let scale = (area.width() / image_size.x).min(area.height() / image_size.y);
+        let rect = Rect::from_center_size(area.center(), image_size * scale);
+        let painter = ui.painter_at(area);
+        painter.rect_filled(rect, 0, Color32::WHITE);
+        painter.image(image, rect, UV, Color32::WHITE);
+        for region in regions {
+            painter.rect_stroke(
+                source_rect(region, rect, scale),
+                0,
+                (1.0, SOURCE_COLOR),
+                egui::StrokeKind::Inside,
+            );
+        }
+        Self {
+            painter,
+            rect,
+            scale,
+        }
+    }
+
+    fn choices(&self, choices: &[DetectionChoice], selected: Option<usize>) {
+        for (index, choice) in choices.iter().enumerate() {
+            let active = selected == Some(index);
+            if !choice.included && !active {
+                continue;
+            }
+            let bounds = pixel_rect(choice.candidate.bounds, self.rect, self.scale);
+            let color = if choice.included { BLUE } else { Color32::GRAY };
+            self.painter.rect_stroke(
+                bounds,
+                0,
+                (if active { 3.0 } else { 1.5 }, color),
+                egui::StrokeKind::Inside,
+            );
+            self.painter.text(
+                bounds.left_top(),
+                egui::Align2::LEFT_BOTTOM,
+                (index + 1).to_string(),
+                egui::FontId::proportional(13.0),
+                color,
+            );
+        }
+    }
+}
+
+type DetectionOutput = Receiver<Result<Vec<detect::Candidate>, String>>;
+
+fn launch_detection(
+    ctx: &egui::Context,
+    page: ProjectPage,
+    saved: Option<SavedProject>,
+    request: detect::Request,
+) -> (DetectionOutput, Arc<AtomicBool>) {
+    let cancel = Arc::new(AtomicBool::new(false));
+    let worker_cancel = Arc::clone(&cancel);
+    let results = background(ctx, move || {
+        let artwork = project::original_bytes(&page, saved.as_ref())?;
+        detect::run(&request, &artwork, &worker_cancel)
+    });
+    (results, cancel)
 }
 
 fn detection_choices(

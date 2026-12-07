@@ -140,6 +140,10 @@ pub struct ProjectPage {
 }
 
 impl ProjectPage {
+    pub fn dimensions(&self) -> (u32, u32) {
+        (self.width, self.height)
+    }
+
     fn edits(&self) -> PageEditsRef<'_> {
         PageEditsRef {
             lettering: &self.lettering,

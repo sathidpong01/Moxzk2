@@ -5,7 +5,7 @@ use std::sync::atomic::AtomicBool;
 
 pub const MAX_CANDIDATES: usize = 256;
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct Request {
     pub version: u32,
     pub width: u32,
