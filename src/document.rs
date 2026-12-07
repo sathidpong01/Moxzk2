@@ -73,7 +73,7 @@ pub struct Lettering {
     pub underline: bool,
 }
 
-#[derive(Clone, Debug, serde::Deserialize, serde::Serialize, PartialEq, Eq)]
+#[derive(Clone, Debug, serde::Deserialize, serde::Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct SourceRegion {
     pub id: Uuid,
@@ -85,6 +85,109 @@ pub struct SourceRegion {
     pub source: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lettering_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detection: Option<DetectionInfo>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct PixelRect {
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl PixelRect {
+    pub fn within(self, width: u32, height: u32) -> bool {
+        self.width > 0
+            && self.height > 0
+            && self
+                .x
+                .checked_add(self.width)
+                .is_some_and(|right| right <= width)
+            && self
+                .y
+                .checked_add(self.height)
+                .is_some_and(|bottom| bottom <= height)
+    }
+
+    fn contains(self, bounds: Self) -> bool {
+        self.x <= bounds.x
+            && self.y <= bounds.y
+            && self.x.saturating_add(self.width) >= bounds.x.saturating_add(bounds.width)
+            && self.y.saturating_add(self.height) >= bounds.y.saturating_add(bounds.height)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RegionKind {
+    Unknown,
+    Balloon,
+    FreeText,
+    SoundEffect,
+    Aside,
+    BackgroundText,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct TextPoint {
+    pub x: f64,
+    pub y: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct DetectionInfo {
+    pub kind: RegionKind,
+    pub confidence: f32,
+    pub balloon: Option<PixelRect>,
+    pub text_shape: Option<[TextPoint; 4]>,
+}
+
+impl DetectionInfo {
+    pub fn valid(self, bounds: PixelRect, width: u32, height: u32) -> bool {
+        (0.30..=1.0).contains(&self.confidence)
+            && self
+                .balloon
+                .is_none_or(|b| b.within(width, height) && b.contains(bounds))
+            && self.text_shape.is_none_or(|points| {
+                matches!(
+                    self.kind,
+                    RegionKind::FreeText
+                        | RegionKind::SoundEffect
+                        | RegionKind::Aside
+                        | RegionKind::BackgroundText
+                ) && points.iter().all(|point| {
+                    (f64::from(bounds.x)..=f64::from(bounds.x + bounds.width)).contains(&point.x)
+                        && (f64::from(bounds.y)..=f64::from(bounds.y + bounds.height))
+                            .contains(&point.y)
+                })
+            })
+    }
+}
+
+impl SourceRegion {
+    pub fn bounds(&self) -> PixelRect {
+        PixelRect {
+            x: self.x,
+            y: self.y,
+            width: self.width,
+            height: self.height,
+        }
+    }
+
+    pub fn update_detection_bounds(&mut self, before: PixelRect) {
+        let bounds = self.bounds();
+        if bounds != before
+            && let Some(info) = &mut self.detection
+        {
+            info.text_shape = None;
+            info.balloon = info.balloon.filter(|balloon| balloon.contains(bounds));
+        }
+    }
 }
 
 impl Lettering {

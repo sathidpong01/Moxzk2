@@ -64,7 +64,7 @@ const SCHEMA: &str = "
         jpeg BLOB NOT NULL
     ) STRICT;";
 
-#[derive(Debug, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 struct PageEdits {
     lettering: Vec<Lettering>,
@@ -378,6 +378,15 @@ pub fn load_artwork(page: &ProjectPage, saved: Option<&SavedProject>) -> Result<
         None
     };
     decode_artwork(page, db.as_ref())
+}
+
+pub fn original_bytes(page: &ProjectPage, saved: Option<&SavedProject>) -> Result<Vec<u8>> {
+    let db = if page.pending_image.is_none() {
+        Some(open_saved(saved)?)
+    } else {
+        None
+    };
+    read_original(page, db.as_ref())
 }
 
 fn decode_artwork(page: &ProjectPage, db: Option<&Connection>) -> Result<Artwork> {
@@ -793,7 +802,10 @@ fn validate_edits(edits: PageEditsRef<'_>, width: u32, height: u32) -> Result<()
             || !region_ids.insert(region.id)
             || lettering.contains_key(&region.id)
             || region.source.chars().count() > document::MAX_TEXT
-            || !inside(region.x, region.y, region.width, region.height)
+            || !region.bounds().within(width, height)
+            || region
+                .detection
+                .is_some_and(|info| !info.valid(region.bounds(), width, height))
             || region
                 .lettering_id
                 .is_some_and(|id| lettering.get(&id) != Some(&true) || !links.insert(id))
@@ -860,6 +872,7 @@ mod tests {
             height: 59,
             source: "น้ำ เก้าอี้".into(),
             lettering_id: Some(frame.id),
+            detection: None,
         };
         page.lettering.push(frame);
         page.regions.push(region.clone());

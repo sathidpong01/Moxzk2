@@ -3,12 +3,13 @@
     windows_subsystem = "windows"
 )]
 
+mod detect;
 mod document;
 mod export;
 mod project;
 mod recovery;
 
-use document::{Artwork, Lettering, SourceRegion, TextRenderer};
+use document::{Artwork, Lettering, PixelRect, SourceRegion, TextRenderer};
 use eframe::egui::{
     self, Color32, Key, Modifiers, Pos2, Rect, TextureHandle, Vec2, ViewportCommand,
 };
@@ -266,6 +267,37 @@ enum RecoveryChoice {
     Delete(Uuid),
 }
 
+struct Detection {
+    page: Uuid,
+    request: detect::Request,
+    stage: DetectionStage,
+    invalidated: bool,
+}
+
+enum DetectionStage {
+    Ready,
+    Running {
+        results: Receiver<Result<Vec<detect::Candidate>, String>>,
+        cancel: Arc<AtomicBool>,
+    },
+    Review {
+        choices: Vec<DetectionChoice>,
+        selected: Option<usize>,
+    },
+}
+
+struct DetectionChoice {
+    candidate: detect::Candidate,
+    included: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DetectionAction {
+    Start,
+    Apply,
+    Close,
+}
+
 struct Editor {
     pages: Vec<ProjectPage>,
     page: Option<CanvasPage>,
@@ -280,6 +312,7 @@ struct Editor {
     histories: HashMap<Uuid, History>,
     saving: Option<Receiver<Result<SavedProject, String>>>,
     exporting: Option<ExportJob>,
+    detection: Option<Detection>,
     lettering: Vec<Lettering>,
     regions: Vec<SourceRegion>,
     selected: HashSet<Uuid>,
@@ -329,6 +362,7 @@ impl Editor {
             histories: HashMap::new(),
             saving: None,
             exporting: None,
+            detection: None,
             lettering: Vec::new(),
             regions: Vec::new(),
             selected: HashSet::new(),
@@ -850,6 +884,10 @@ impl Editor {
             || self.loading_page.is_some()
             || self.saving.is_some()
             || self.exporting.is_some()
+            || self
+                .detection
+                .as_ref()
+                .is_some_and(|detect| matches!(detect.stage, DetectionStage::Running { .. }))
     }
 
     fn dirty(&self) -> bool {
@@ -1091,6 +1129,264 @@ impl Editor {
         self.focus_editor = id.is_some() && focus;
     }
 
+    fn begin_detection(&mut self) {
+        if self.file_operation_running() || self.detection.is_some() {
+            return;
+        }
+        self.finish_drag();
+        self.end_edit();
+        if let Some(page) = &self.page {
+            let (width, height) = page.artwork.pixels.dimensions();
+            self.detection = Some(Detection {
+                page: page.id,
+                request: detect::Request::new(
+                    width,
+                    height,
+                    self.regions.iter().map(SourceRegion::bounds).collect(),
+                ),
+                stage: DetectionStage::Ready,
+                invalidated: false,
+            });
+        }
+    }
+
+    fn is_current_detection(&self, detection: &Detection) -> bool {
+        !detection.invalidated
+            && self.current_page() == Some(detection.page)
+            && self.regions.iter().map(SourceRegion::bounds).eq(detection
+                .request
+                .regions
+                .iter()
+                .copied())
+    }
+
+    fn invalidate_stale_detection(&mut self) {
+        if self
+            .detection
+            .as_ref()
+            .is_some_and(|detection| !self.is_current_detection(detection))
+        {
+            let detection = self.detection.as_mut().unwrap();
+            detection.invalidated = true;
+            if let DetectionStage::Running { cancel, .. } = &detection.stage {
+                cancel.store(true, Ordering::Relaxed);
+            }
+        }
+    }
+
+    fn poll_detection(&mut self) {
+        self.invalidate_stale_detection();
+        if self.drag.is_some() {
+            return;
+        }
+        let Some(detection) = self.detection.as_ref() else {
+            return;
+        };
+        let DetectionStage::Running { results, cancel } = &detection.stage else {
+            return;
+        };
+        let Some(result) = take_result(results) else {
+            return;
+        };
+        let cancelled = cancel.load(Ordering::Relaxed);
+        let stale = !self.is_current_detection(detection);
+        if cancelled || stale {
+            self.detection = None;
+            if stale {
+                self.message("หน้าหรือกรอบเปลี่ยนไปแล้ว · ตรวจจับใหม่ได้", true);
+            } else {
+                self.message("หยุดตรวจจับแล้ว", false);
+            }
+            return;
+        }
+        match result {
+            Ok(candidates) => {
+                let count = candidates.len();
+                self.detection.as_mut().unwrap().stage = DetectionStage::Review {
+                    choices: candidates
+                        .into_iter()
+                        .map(|candidate| DetectionChoice {
+                            candidate,
+                            included: true,
+                        })
+                        .collect(),
+                    selected: None,
+                };
+                self.message(format!("ตรวจจับพบ {count} กรอบใหม่"), false);
+            }
+            Err(error) => {
+                self.detection = None;
+                self.message(format!("ตรวจจับไม่สำเร็จ · {error}"), true);
+            }
+        }
+    }
+
+    fn apply_detection(&mut self, detection: Detection) {
+        if !self.is_current_detection(&detection) {
+            self.message("หน้าหรือกรอบเปลี่ยนไปแล้ว · ตรวจจับใหม่ได้", true);
+            return;
+        }
+        let DetectionStage::Review { choices, .. } = detection.stage else {
+            return;
+        };
+        let first = self.regions.len();
+        let entries: Vec<_> = choices
+            .into_iter()
+            .filter(|choice| choice.included)
+            .enumerate()
+            .map(|(index, choice)| {
+                let PixelRect {
+                    x,
+                    y,
+                    width,
+                    height,
+                } = choice.candidate.bounds;
+                (
+                    first + index,
+                    SourceRegion {
+                        id: Uuid::new_v4(),
+                        x,
+                        y,
+                        width,
+                        height,
+                        source: String::new(),
+                        lettering_id: None,
+                        detection: Some(choice.candidate.detection),
+                    },
+                )
+            })
+            .collect();
+        if first + entries.len() > document::MAX_SOURCE_REGIONS_PER_PAGE {
+            self.message("กรอบที่เลือกเกินพื้นที่ว่างในหน้านี้", true);
+            return;
+        }
+        if let Some((_, region)) = entries.first() {
+            let count = entries.len();
+            let selection = ObjectSelection::region(region.id);
+            self.commit_change(
+                PageChange::regions(ObjectChange::Insert(entries)),
+                selection,
+            );
+            self.inspector_tab = InspectorTab::Layers;
+            self.message(format!("เพิ่มกรอบต้นฉบับ {count} กรอบ"), false);
+        }
+    }
+
+    fn detection_dialog(&mut self, ctx: &egui::Context) {
+        let Some(mut detection) = self.detection.take() else {
+            return;
+        };
+        if matches!(detection.stage, DetectionStage::Running { .. }) {
+            self.detection = Some(detection);
+            return;
+        }
+        let Some(page) = self.page.as_ref().filter(|page| page.id == detection.page) else {
+            return;
+        };
+        let mut actions = None;
+        let space = document::MAX_SOURCE_REGIONS_PER_PAGE - self.regions.len();
+        let modal = egui::Modal::new(egui::Id::unique("detect-page")).show(ctx, |ui| {
+            ui.heading("ตรวจจับกรอบต้นฉบับหน้านี้");
+            ui.label(&page.artwork.name);
+            let window = ctx.content_rect();
+            ui.horizontal_top(|ui| {
+                let frame = egui::vec2(
+                    (window.width() * 0.46).min(540.0),
+                    (window.height() * 0.64).min(620.0),
+                );
+                let (area, _) = ui.allocate_exact_size(frame, egui::Sense::hover());
+                let (width, height) = (
+                    detection.request.width as f32,
+                    detection.request.height as f32,
+                );
+                let scale = (area.width() / width).min(area.height() / height);
+                let rect = Rect::from_center_size(area.center(), egui::vec2(width, height) * scale);
+                let painter = ui.painter_at(area);
+                painter.rect_filled(rect, 0, Color32::WHITE);
+                painter.image(page.canvas.id(), rect, UV, Color32::WHITE);
+                for region in &self.regions {
+                    painter.rect_stroke(
+                        source_rect(region, rect, scale),
+                        0,
+                        (1.0, SOURCE_COLOR),
+                        egui::StrokeKind::Inside,
+                    );
+                }
+                if let DetectionStage::Review { choices, selected } = &mut detection.stage {
+                    let clicked = detection_choices(ui, choices, selected, space, frame.y);
+                    if clicked {
+                        actions = Some(DetectionAction::Apply);
+                    }
+                    for (index, choice) in choices.iter().enumerate() {
+                        if !choice.included && *selected != Some(index) {
+                            continue;
+                        }
+                        let bounds = pixel_rect(choice.candidate.bounds, rect, scale);
+                        let active = *selected == Some(index);
+                        let color = if choice.included { BLUE } else { Color32::GRAY };
+                        painter.rect_stroke(
+                            bounds,
+                            0,
+                            (if active { 3.0 } else { 1.5 }, color),
+                            egui::StrokeKind::Inside,
+                        );
+                        painter.text(
+                            bounds.left_top(),
+                            egui::Align2::LEFT_BOTTOM,
+                            (index + 1).to_string(),
+                            egui::FontId::proportional(13.0),
+                            color,
+                        );
+                    }
+                } else {
+                    ui.vertical(|ui| {
+                        ui.label("กรอบสีทองคืองานเดิม");
+                        if ui.button("เริ่มตรวจจับ").clicked() {
+                            actions = Some(DetectionAction::Start);
+                        }
+                    });
+                }
+            });
+            if ui.button("ยกเลิก").clicked() {
+                actions = Some(DetectionAction::Close);
+            }
+        });
+        if modal.should_close() || actions == Some(DetectionAction::Close) {
+            return;
+        }
+        match actions {
+            Some(DetectionAction::Apply) => self.apply_detection(detection),
+            Some(DetectionAction::Start) => {
+                if !self.is_current_detection(&detection) {
+                    self.message("หน้าหรือกรอบเปลี่ยนไปแล้ว · ตรวจจับใหม่ได้", true);
+                    return;
+                }
+                let page = self
+                    .pages
+                    .iter()
+                    .find(|page| page.id == detection.page)
+                    .unwrap()
+                    .clone();
+                let saved = self.artwork_source().cloned();
+                let cancel = Arc::new(AtomicBool::new(false));
+                let worker_cancel = Arc::clone(&cancel);
+                let request = detect::Request::new(
+                    detection.request.width,
+                    detection.request.height,
+                    detection.request.regions.clone(),
+                );
+                let results = background(ctx, move || {
+                    let artwork = project::original_bytes(&page, saved.as_ref())?;
+                    detect::run(&request, &artwork, &worker_cancel)
+                });
+                detection.stage = DetectionStage::Running { results, cancel };
+                self.message("กำลังตรวจจับกรอบต้นฉบับ…", false);
+                self.detection = Some(detection);
+            }
+            _ => self.detection = Some(detection),
+        }
+    }
+
     fn region_index(&self, id: Uuid) -> Option<usize> {
         self.regions.iter().position(|region| region.id == id)
     }
@@ -1114,6 +1410,7 @@ impl Editor {
             height,
             source: String::new(),
             lettering_id: None,
+            detection: None,
         };
         let selection = ObjectSelection::region(region.id);
         self.commit_change(
@@ -1342,6 +1639,7 @@ impl Editor {
         let before = self.selection();
         let inverse = self.apply_page_change(change);
         self.restore_selection(after.clone());
+        self.invalidate_stale_detection();
         self.undo.push(HistoryEdit {
             change: inverse,
             restore: before,
@@ -1432,6 +1730,7 @@ impl Editor {
     fn apply_history_edit(&mut self, edit: HistoryEdit) -> HistoryEdit {
         let inverse = self.apply_page_change(edit.change);
         self.restore_selection(edit.restore.clone());
+        self.invalidate_stale_detection();
         HistoryEdit {
             change: inverse,
             restore: edit.replay,
@@ -1956,6 +2255,7 @@ impl Editor {
             });
         edited.x = edited.x.min(width - edited.width);
         edited.y = edited.y.min(height - edited.height);
+        edited.update_detection_bounds(before.bounds());
         if edited != before {
             self.finish_drag();
             self.commit_change(
@@ -2380,6 +2680,9 @@ impl Editor {
                             region.x = shifted(before.x, delta.x, 0, width - before.width);
                             region.y = shifted(before.y, delta.y, 0, height - before.height);
                         }
+                        // Derive metadata from the drag start so returning to it is a true no-op.
+                        region.detection = before.detection;
+                        region.update_detection_bounds(before.bounds());
                     }
                 }
             }
@@ -2737,7 +3040,16 @@ impl eframe::App for Editor {
                 }
             } else if self.file_operation_running() {
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
-                self.message("รอให้งานไฟล์เสร็จก่อนปิด", false);
+                if let Some(Detection {
+                    stage: DetectionStage::Running { cancel, .. },
+                    ..
+                }) = &self.detection
+                {
+                    cancel.store(true, Ordering::Relaxed);
+                    self.message("กำลังหยุดตรวจจับ…", false);
+                } else {
+                    self.message("รอให้งานไฟล์เสร็จก่อนปิด", false);
+                }
             } else if !self.confirm_discard("ปิดหน้าต่าง") {
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
             } else {
@@ -2776,6 +3088,7 @@ impl eframe::App for Editor {
             }
         }
         self.poll_export(ctx);
+        self.poll_detection();
         if let Some((id, result)) = self
             .loading_page
             .as_ref()
@@ -2810,7 +3123,13 @@ impl eframe::App for Editor {
             }
         }
         self.poll_recovery(ctx);
-        if self.recovery.entries.is_some() || self.recovery.closing {
+        if self.recovery.entries.is_some()
+            || self.recovery.closing
+            || self
+                .detection
+                .as_ref()
+                .is_some_and(|d| !matches!(d.stage, DetectionStage::Running { .. }))
+        {
             return;
         }
         let shortcut = |mods, key| ctx.input_mut(|input| input.consume_key(mods, key));
@@ -2968,6 +3287,20 @@ impl eframe::App for Editor {
                         },
                         &self.status,
                     );
+                    if let Some(Detection {
+                        stage: DetectionStage::Running { cancel, .. },
+                        ..
+                    }) = &self.detection
+                        && ui
+                            .add_enabled(
+                                !cancel.load(Ordering::Relaxed),
+                                egui::Button::new("หยุดตรวจจับ"),
+                            )
+                            .clicked()
+                    {
+                        cancel.store(true, Ordering::Relaxed);
+                        self.message("กำลังหยุดตรวจจับ…", false);
+                    }
                     if let Some(job) = &self.exporting
                         && ui
                             .add_enabled(
@@ -3016,6 +3349,14 @@ impl eframe::App for Editor {
                 "นำเข้าภาพ · Ctrl+O",
             ) {
                 self.import(&ctx, None);
+            }
+            if file_button(
+                ui,
+                ready && has_page,
+                egui::include_image!("../assets/detect-region.svg"),
+                "ตรวจจับกรอบต้นฉบับหน้านี้",
+            ) {
+                self.begin_detection();
             }
             ui.separator();
             if file_button(
@@ -3126,6 +3467,7 @@ impl eframe::App for Editor {
                 self.canvas(ui);
             });
 
+        self.detection_dialog(&ctx);
         self.recovery_dialog(&ctx);
         if self.screenshot.is_some() && self.loading_thumbnails.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_millis(20));
@@ -3166,10 +3508,90 @@ fn frame_rect(frame: &Lettering, page: Rect, scale: f32) -> Rect {
 }
 
 fn source_rect(region: &SourceRegion, page: Rect, scale: f32) -> Rect {
+    pixel_rect(region.bounds(), page, scale)
+}
+
+fn pixel_rect(bounds: PixelRect, page: Rect, scale: f32) -> Rect {
     Rect::from_min_size(
-        page.min + egui::vec2(region.x as f32, region.y as f32) * scale,
-        egui::vec2(region.width as f32, region.height as f32) * scale,
+        page.min + egui::vec2(bounds.x as f32, bounds.y as f32) * scale,
+        egui::vec2(bounds.width as f32, bounds.height as f32) * scale,
     )
+}
+
+fn detection_choices(
+    ui: &mut egui::Ui,
+    choices: &mut [DetectionChoice],
+    selected: &mut Option<usize>,
+    space: usize,
+    height: f32,
+) -> bool {
+    ui.vertical(|ui| {
+        ui.set_width(290.0);
+        if choices.is_empty() {
+            ui.label("ไม่พบกรอบใหม่");
+            return false;
+        }
+        ui.horizontal(|ui| {
+            for (label, included) in [("เลือกทั้งหมด", true), ("ล้างที่เลือก", false)]
+            {
+                if ui.button(label).clicked() {
+                    for choice in choices.iter_mut() {
+                        choice.included = included;
+                    }
+                }
+            }
+        });
+        egui::ScrollArea::vertical()
+            .max_height((height - 92.0).max(52.0))
+            .show(ui, |ui| {
+                for (index, choice) in choices.iter_mut().enumerate() {
+                    ui.horizontal(|ui| {
+                        ui.checkbox(&mut choice.included, format!("เพิ่มกรอบ {}", index + 1));
+                        let PixelRect { width, height, .. } = choice.candidate.bounds;
+                        if ui
+                            .selectable_label(
+                                *selected == Some(index),
+                                format!(
+                                    "{:.0}% · {width} × {height}",
+                                    choice.candidate.detection.confidence * 100.0
+                                ),
+                            )
+                            .accessible_name(format!("ผลตรวจจับ {}", index + 1))
+                            .clicked()
+                        {
+                            *selected = Some(index);
+                        }
+                    });
+                }
+            });
+        ui.horizontal(|ui| {
+            for (label, offset) in [("ขึ้นในลำดับอ่าน", -1), ("ลงในลำดับอ่าน", 1)]
+            {
+                let next = selected
+                    .and_then(|index| index.checked_add_signed(offset))
+                    .filter(|&index| index < choices.len());
+                if ui
+                    .add_enabled(next.is_some(), egui::Button::new(label))
+                    .clicked()
+                {
+                    let next = next.unwrap();
+                    choices.swap(selected.unwrap(), next);
+                    *selected = Some(next);
+                }
+            }
+        });
+        let count = choices.iter().filter(|choice| choice.included).count();
+        ui.label(format!(
+            "เลือก {count}/{} · เพิ่มได้อีก {space} กรอบ",
+            choices.len()
+        ));
+        ui.add_enabled(
+            count > 0 && count <= space,
+            egui::Button::new("เพิ่มกรอบที่เลือก"),
+        )
+        .clicked()
+    })
+    .inner
 }
 
 fn resize_handle(bounds: Rect) -> Rect {
@@ -3780,6 +4202,85 @@ mod tests {
             .textures_delta
             .clear();
         }
+    }
+
+    #[test]
+    fn detection_applies_only_reviewed_current_boxes_as_one_edit() -> document::Result<()> {
+        let ctx = egui::Context::default();
+        let mut editor = Editor::new(&ctx);
+        let directory = tempfile::tempdir()?;
+        let input = directory.path().join("detect.png");
+        RgbaImage::new(300, 240).save(&input)?;
+        let page = ProjectPage::import(&input)?;
+        let id = page.id;
+        let artwork = project::load_page(&page, None)?;
+        editor.pages.push(page);
+        editor.show_page(&ctx, id, artwork);
+        editor.add_region([10, 20, 30, 40]);
+        let existing = editor.regions[0].clone();
+        let detection = document::DetectionInfo {
+            kind: document::RegionKind::FreeText,
+            confidence: 0.81,
+            balloon: None,
+            text_shape: None,
+        };
+        let review = || DetectionStage::Review {
+            choices: [(70, true), (130, false), (190, true)]
+                .into_iter()
+                .map(|(x, included)| DetectionChoice {
+                    candidate: detect::Candidate {
+                        bounds: PixelRect {
+                            x,
+                            y: 90,
+                            width: 40,
+                            height: 30,
+                        },
+                        detection,
+                    },
+                    included,
+                })
+                .collect(),
+            selected: None,
+        };
+
+        editor.begin_detection();
+        editor.regions[0].x = 12;
+        editor.invalidate_stale_detection();
+        editor.regions[0] = existing.clone();
+        let mut stale = editor.detection.take().unwrap();
+        assert!(stale.invalidated);
+        stale.stage = review();
+        editor.apply_detection(stale);
+        assert_eq!(editor.regions.as_slice(), std::slice::from_ref(&existing));
+
+        editor.begin_detection();
+        let mut target = editor.detection.take().unwrap();
+        target.stage = review();
+        let DetectionStage::Review { choices, .. } = &mut target.stage else {
+            unreachable!()
+        };
+        choices.swap(0, 2);
+        editor.apply_detection(target);
+        assert_eq!(
+            editor
+                .regions
+                .iter()
+                .map(|region| region.x)
+                .collect::<Vec<_>>(),
+            [10, 190, 70]
+        );
+        assert_eq!(editor.regions[1].detection, Some(detection));
+        assert_eq!(editor.regions[2].detection, Some(detection));
+        let accepted = editor.regions.clone();
+        editor.undo();
+        assert_eq!(editor.regions, [existing]);
+        editor.redo();
+        assert_eq!(editor.regions, accepted);
+        editor.remember_edits();
+        let path = directory.path().join("detect.mzk");
+        project::save_new(&path, &editor.pages, None)?;
+        assert_eq!(project::open(&path)?.0[0].regions, accepted);
+        Ok(())
     }
 
     #[test]

@@ -318,6 +318,7 @@ mod tests {
             height: 70,
             source: "ข้อความต้นฉบับหลังรอบแรก".into(),
             lettering_id: Some(lettering.id),
+            detection: None,
         };
         pages[0].regions.push(region.clone());
         slot.checkpoint(&pages, Some(&saved_owner), Some(checkpoint))?;
