@@ -177,6 +177,7 @@ mod tests {
             .unwrap(),
             success: false,
             preview: None,
+            ..Default::default()
         };
         assert!(matches!(
             parse(files(Some("one_ocr_setup_required")), Reader::OneOcr)?,
@@ -286,6 +287,7 @@ mod tests {
                 json: json.to_string().into_bytes(),
                 success: true,
                 preview: Some(png.into_inner()),
+                ..Default::default()
             })
         };
         assert!(

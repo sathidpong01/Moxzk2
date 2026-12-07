@@ -117,6 +117,13 @@ impl PixelRect {
                 .is_some_and(|bottom| bottom <= height)
     }
 
+    pub fn intersects(self, other: Self) -> bool {
+        self.x < other.x.saturating_add(other.width)
+            && other.x < self.x.saturating_add(self.width)
+            && self.y < other.y.saturating_add(other.height)
+            && other.y < self.y.saturating_add(self.height)
+    }
+
     fn contains(self, bounds: Self) -> bool {
         self.x <= bounds.x
             && self.y <= bounds.y

@@ -4,6 +4,9 @@
 )]
 
 mod batch;
+mod clean;
+mod clean_patch;
+mod clean_ui;
 mod detect;
 mod detect_batch;
 mod document;
@@ -14,6 +17,7 @@ mod project;
 mod recovery;
 mod worker;
 
+use clean_patch::CleanPatch;
 use document::{Artwork, Lettering, PixelRect, SourceRegion, TextRenderer};
 use eframe::egui::{
     self, Color32, Key, Modifiers, Pos2, Rect, TextureHandle, Vec2, ViewportCommand,
@@ -52,6 +56,8 @@ struct CanvasPage {
     id: Uuid,
     artwork: Arc<Artwork>,
     canvas: TextureHandle,
+    requested_clean_patches: Vec<CleanPatch>,
+    refreshing_canvas: Option<Receiver<Result<RgbaImage, String>>>,
 }
 
 enum Opened {
@@ -149,6 +155,7 @@ enum PageChange {
         regions: ObjectChange<SourceRegion>,
     },
     Reorder(Vec<usize>),
+    Clean(ObjectChange<CleanPatch>),
 }
 
 impl PageChange {
@@ -342,6 +349,7 @@ struct Editor {
     ocr: Option<OcrReading>,
     reader: ocr::Reader,
     ocr_batch: ocr_batch::OcrBatch,
+    clean: Option<clean_ui::Session>,
     lettering: Vec<Lettering>,
     regions: Vec<SourceRegion>,
     selected: HashSet<Uuid>,
@@ -396,6 +404,7 @@ impl Editor {
             ocr: None,
             reader: ocr::Reader::default(),
             ocr_batch: ocr_batch::OcrBatch::default(),
+            clean: None,
             lettering: Vec::new(),
             regions: Vec::new(),
             selected: HashSet::new(),
@@ -435,6 +444,12 @@ impl Editor {
                 project::PageEditsRef {
                     lettering: &self.lettering,
                     regions: &self.regions,
+                    clean_patches: &self
+                        .pages
+                        .iter()
+                        .find(|page| page.id == id)
+                        .unwrap()
+                        .clean_patches,
                 },
             )
         })
@@ -494,7 +509,9 @@ impl Editor {
         self.page = Some(CanvasPage {
             id,
             artwork: Arc::new(prepared.artwork),
-            canvas: texture(ctx, "original", &prepared.canvas),
+            canvas: texture(ctx, "page-artwork", &prepared.canvas),
+            requested_clean_patches: page.clean_patches.clone(),
+            refreshing_canvas: None,
         });
         if let Some(history) = self.histories.remove(&id) {
             self.restore_selection(history.selection);
@@ -582,6 +599,7 @@ impl Editor {
     fn clear_document(&mut self) {
         self.batch_detect = detect_batch::BatchDetect::default();
         self.ocr_batch = ocr_batch::OcrBatch::default();
+        self.clean = None;
         self.reader = ocr::Reader::default();
         self.retire_recovery();
         self.recovery.restored = false;
@@ -930,6 +948,7 @@ impl Editor {
             || self.loading_page.is_some()
             || self.saving.is_some()
             || self.exporting.is_some()
+            || self.clean.is_some()
             || self
                 .ocr
                 .as_ref()
@@ -1952,6 +1971,15 @@ impl Editor {
                     regions: regions.apply(&mut self.regions),
                 }
             }
+            PageChange::Clean(change) => {
+                let id = self.current_page().expect("Clean history has a page");
+                let page = self
+                    .pages
+                    .iter_mut()
+                    .find(|page| page.id == id)
+                    .expect("current page exists");
+                PageChange::Clean(change.apply(&mut page.clean_patches))
+            }
             PageChange::Reorder(order) => {
                 self.reveal_layer = true;
                 let mut previous: Vec<_> = std::mem::take(&mut self.lettering)
@@ -2132,11 +2160,27 @@ impl Editor {
         else {
             return;
         };
-        let artwork = Arc::clone(&page.artwork);
+        let current = self
+            .pages
+            .iter()
+            .find(|entry| entry.id == page.id)
+            .expect("current page exists")
+            .clone();
+        let original = Arc::clone(&page.artwork);
+        let saved = self.artwork_source().cloned();
         let lettering = self.lettering.clone();
         self.exporting = Some(start_export(ctx, move |cancel, _| {
+            let composite = if current.clean_patches.is_empty() {
+                None
+            } else {
+                Some(project::compose_loaded_artwork(
+                    &current,
+                    &original,
+                    saved.as_ref(),
+                )?)
+            };
             export::export_png(
-                &artwork,
+                composite.as_ref().unwrap_or(&original),
                 &lettering,
                 &mut TextRenderer::new(),
                 &path,
@@ -2545,6 +2589,19 @@ impl Editor {
                 .clicked()
         {
             self.read_source(ui.ctx(), index);
+        }
+        if let Some(index) = region
+            && ui
+                .add_enabled(
+                    !self.file_operation_running()
+                        && self.ocr.is_none()
+                        && self.detection.is_none()
+                        && !self.batch_running(),
+                    egui::Button::new("ลบข้อความบนภาพ"),
+                )
+                .clicked()
+        {
+            self.begin_clean(ui.ctx(), index);
         }
     }
 
@@ -3358,6 +3415,9 @@ impl eframe::App for Editor {
                 self.ocr_batch.stop();
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
                 self.message("กำลังหยุดคิว…", false);
+            } else if self.clean.is_some() {
+                ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+                self.close_clean();
             } else if self.file_operation_running() {
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
                 if let Some(Detection {
@@ -3417,6 +3477,8 @@ impl eframe::App for Editor {
         self.poll_export(ctx);
         self.poll_detection();
         self.poll_ocr(ctx);
+        self.poll_clean(ctx);
+        self.refresh_clean_canvas(ctx);
         if let Some((id, result)) = self
             .loading_page
             .as_ref()
@@ -3454,6 +3516,7 @@ impl eframe::App for Editor {
         self.poll_batch_detection(ctx);
         self.poll_ocr_batch(ctx);
         if self.recovery.entries.is_some()
+            || self.clean.is_some()
             || self.batch_detect.modal_open()
             || self.ocr_batch.modal_open()
             || self.recovery.closing
@@ -3832,6 +3895,7 @@ impl eframe::App for Editor {
         self.batch_detect_dialogs(&ctx);
         self.ocr_batch_dialogs(&ctx);
         self.ocr_dialog(&ctx);
+        self.clean_dialog(&ctx);
         self.recovery_dialog(&ctx);
         if self.screenshot.is_some() && self.loading_thumbnails.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_millis(20));

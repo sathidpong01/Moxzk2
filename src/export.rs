@@ -59,7 +59,7 @@ pub fn export_zip(
         let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
         for (index, page) in pages.iter().enumerate() {
             check_cancelled(cancel)?;
-            let artwork = project::load_artwork(page, saved)
+            let artwork = project::load_composited_artwork(page, saved)
                 .map_err(|error| format!("หน้า {} · {} · {error}", index + 1, page.name))?;
             zip.start_file(entry_name(index + 1, &page.name), options)?;
             write_png(&mut zip, &artwork, &page.lettering, renderer, cancel)

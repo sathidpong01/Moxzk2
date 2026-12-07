@@ -1,5 +1,6 @@
 use crate::{
-    document::{self, Artwork, Lettering, Result, SourceRegion},
+    clean_patch::{self, CleanPatch},
+    document::{self, Artwork, Lettering, PixelRect, Result, SourceRegion},
     ocr::Reader,
 };
 use image::{ImageFormat, ImageReader, RgbaImage, codecs::jpeg::JpegEncoder};
@@ -85,6 +86,8 @@ struct PageEdits {
     lettering: Vec<Lettering>,
     #[serde(default)]
     regions: Vec<SourceRegion>,
+    #[serde(default)]
+    clean_patches: Vec<CleanPatch>,
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize)]
@@ -92,6 +95,8 @@ pub struct PageEditsRef<'a> {
     pub lettering: &'a [Lettering],
     #[serde(skip_serializing_if = "<[SourceRegion]>::is_empty")]
     pub regions: &'a [SourceRegion],
+    #[serde(skip_serializing_if = "<[CleanPatch]>::is_empty")]
+    pub clean_patches: &'a [CleanPatch],
 }
 
 impl PageEdits {
@@ -99,6 +104,7 @@ impl PageEdits {
         PageEditsRef {
             lettering: &self.lettering,
             regions: &self.regions,
+            clean_patches: &self.clean_patches,
         }
     }
 }
@@ -146,6 +152,7 @@ pub struct ProjectPage {
     pub name: String,
     pub lettering: Vec<Lettering>,
     pub regions: Vec<SourceRegion>,
+    pub clean_patches: Vec<CleanPatch>,
     width: u32,
     height: u32,
     hash: [u8; 32],
@@ -159,10 +166,15 @@ impl ProjectPage {
         (self.width, self.height)
     }
 
+    pub fn same_clean_base(&self, other: &Self) -> bool {
+        self.id == other.id && self.hash == other.hash && self.clean_patches == other.clean_patches
+    }
+
     fn edits(&self) -> PageEditsRef<'_> {
         PageEditsRef {
             lettering: &self.lettering,
             regions: &self.regions,
+            clean_patches: &self.clean_patches,
         }
     }
 
@@ -187,6 +199,7 @@ impl ProjectPage {
             name,
             lettering: Vec::new(),
             regions: Vec::new(),
+            clean_patches: Vec::new(),
             width,
             height,
             hash,
@@ -263,6 +276,7 @@ impl SavedProject {
                         PageEdits {
                             lettering: page.lettering.clone(),
                             regions: page.regions.clone(),
+                            clean_patches: page.clean_patches.clone(),
                         },
                     )
                 })
@@ -296,10 +310,7 @@ pub fn open(path: &Path) -> Result<(Vec<ProjectPage>, SavedProject)> {
     if revision < 1 {
         return Err("revision ของโปรเจกต์ไม่ถูกต้อง".into());
     }
-    let has_assets: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM page_assets)", [], |row| {
-        row.get(0)
-    })?;
-    if !plain || has_assets {
+    if !plain {
         return Err("รุ่นนี้ยังเปิดโปรเจกต์ที่มีข้อมูลประมวลผลเพิ่มเติมไม่ได้".into());
     }
     let Workflow { reader } = serde_json::from_str(&workflow)
@@ -366,11 +377,13 @@ pub fn open(path: &Path) -> Result<(Vec<ProjectPage>, SavedProject)> {
                 hash,
                 lettering: edits.lettering,
                 regions: edits.regions,
+                clean_patches: edits.clean_patches,
                 pending_image: None,
                 pending_thumbnail: None,
             });
         }
     }
+    check_clean_asset_index(&tx, &pages)?;
     tx.commit()?;
 
     let mut saved = SavedProject {
@@ -399,12 +412,93 @@ pub fn load_page(page: &ProjectPage, saved: Option<&SavedProject>) -> Result<Pre
     } else {
         Some(Arc::new(Thumbnail::create(&artwork)?))
     };
-    let canvas = artwork.preview(2_048);
+    let canvas = clean_canvas(page, &artwork, db.as_ref())?;
     Ok(PreparedArtwork {
         artwork,
         canvas,
         repaired_thumbnail,
     })
+}
+
+pub fn render_canvas(
+    page: &ProjectPage,
+    original: &Artwork,
+    saved: Option<&SavedProject>,
+) -> Result<RgbaImage> {
+    let db = clean_source(page, saved)?;
+    clean_canvas(page, original, db.as_ref())
+}
+
+fn clean_canvas(
+    page: &ProjectPage,
+    original: &Artwork,
+    db: Option<&Connection>,
+) -> Result<RgbaImage> {
+    if page.clean_patches.is_empty() {
+        return Ok(original.preview(2_048));
+    }
+    Ok(compose_from_original(page, original, db)?.preview(2_048))
+}
+
+pub fn compose_loaded_artwork(
+    page: &ProjectPage,
+    original: &Artwork,
+    saved: Option<&SavedProject>,
+) -> Result<Artwork> {
+    let db = clean_source(page, saved)?;
+    compose_from_original(page, original, db.as_ref())
+}
+
+fn compose_from_original(
+    page: &ProjectPage,
+    original: &Artwork,
+    db: Option<&Connection>,
+) -> Result<Artwork> {
+    let mut cleaned = Artwork {
+        name: original.name.clone(),
+        pixels: original.pixels.clone(),
+    };
+    apply_clean_patches(page, &mut cleaned, db)?;
+    Ok(cleaned)
+}
+
+pub fn load_composited_artwork(
+    page: &ProjectPage,
+    saved: Option<&SavedProject>,
+) -> Result<Artwork> {
+    let db = if page.pending_image.is_none() {
+        Some(open_saved(saved)?)
+    } else {
+        clean_source(page, saved)?
+    };
+    let mut artwork = decode_artwork(page, db.as_ref())?;
+    apply_clean_patches(page, &mut artwork, db.as_ref())?;
+    Ok(artwork)
+}
+
+fn apply_clean_patches(
+    page: &ProjectPage,
+    artwork: &mut Artwork,
+    db: Option<&Connection>,
+) -> Result<()> {
+    for patch in &page.clean_patches {
+        let png = read_clean_png(page.id, patch, db)?;
+        let pixels = image::load_from_memory_with_format(&png, ImageFormat::Png)?.into_rgba8();
+        image::imageops::overlay(
+            &mut artwork.pixels,
+            &pixels,
+            i64::from(patch.bounds.x),
+            i64::from(patch.bounds.y),
+        );
+    }
+    Ok(())
+}
+
+fn clean_source(page: &ProjectPage, saved: Option<&SavedProject>) -> Result<Option<Connection>> {
+    if page.clean_patches.iter().any(|patch| !patch.is_staged()) {
+        return open_saved(saved).map(Some);
+    }
+    Ok(None)
 }
 
 pub fn load_artwork(page: &ProjectPage, saved: Option<&SavedProject>) -> Result<Artwork> {
@@ -485,6 +579,120 @@ fn read_original(page: &ProjectPage, db: Option<&Connection>) -> Result<Vec<u8>>
     Ok(original)
 }
 
+pub fn clean_patch_inputs(
+    page: &ProjectPage,
+    saved: Option<&SavedProject>,
+    area: PixelRect,
+) -> Result<Vec<(PixelRect, Vec<u8>)>> {
+    let db = clean_source(page, saved)?;
+    page.clean_patches
+        .iter()
+        .filter(|patch| area.intersects(patch.bounds))
+        .map(|patch| Ok((patch.bounds, read_clean_png(page.id, patch, db.as_ref())?)))
+        .collect()
+}
+
+fn read_clean_png(page: Uuid, patch: &CleanPatch, db: Option<&Connection>) -> Result<Vec<u8>> {
+    let png = if let Some(png) = patch.staged_png()? {
+        png
+    } else {
+        db.ok_or("ไม่พบไฟล์ต้นทางของชั้นแก้ภาพ")?.query_row(
+            "SELECT png FROM page_assets WHERE page_id = ?1 AND asset_key = ?2 AND length(png) = ?3",
+            params![page.as_bytes(), patch.asset_key(), patch.png_bytes],
+            |row| row.get(0),
+        )?
+    };
+    patch.verify_png(&png)?;
+    Ok(png)
+}
+
+fn sync_clean_patches(
+    db: &Connection,
+    page: &ProjectPage,
+    before: &[CleanPatch],
+    source: Option<&Connection>,
+) -> Result<()> {
+    for patch in before {
+        if !page.clean_patches.iter().any(|new| new.id == patch.id) {
+            let changes = db.execute(
+                "DELETE FROM page_assets WHERE page_id = ?1 AND asset_key = ?2",
+                params![page.id.as_bytes(), patch.asset_key()],
+            )?;
+            if changes != 1 {
+                return Err("ไม่พบชั้นแก้ภาพที่ต้องนำออก".into());
+            }
+        }
+    }
+    for patch in &page.clean_patches {
+        if let Some(existing) = before.iter().find(|old| old.id == patch.id) {
+            if existing != patch {
+                return Err("ชั้นแก้ภาพที่ใช้ ID เดิมมีข้อมูลไม่ตรงกัน".into());
+            }
+            continue;
+        }
+        let bytes = read_clean_png(page.id, patch, source)?;
+        db.execute(
+            "INSERT INTO page_assets (page_id, asset_key, png) VALUES (?1, ?2, ?3)",
+            params![page.id.as_bytes(), patch.asset_key(), bytes],
+        )?;
+    }
+    Ok(())
+}
+
+pub fn check_clean_budget(pages: &[ProjectPage], extra: Option<(Uuid, u32)>) -> Result<()> {
+    let mut total = 0;
+    for page in pages {
+        let added = extra
+            .filter(|(id, _)| *id == page.id)
+            .map_or(0, |(_, bytes)| bytes);
+        let page_bytes = u64::from(added)
+            + page
+                .clean_patches
+                .iter()
+                .map(|patch| u64::from(patch.png_bytes))
+                .sum::<u64>();
+        if page_bytes > clean_patch::MAX_PAGE_BYTES {
+            return Err("ชั้นแก้ภาพในหน้ามีขนาดรวมเกิน 64 MiB".into());
+        }
+        total += page_bytes;
+        if total > clean_patch::MAX_PROJECT_BYTES {
+            return Err("ชั้นแก้ภาพในโปรเจกต์มีขนาดรวมเกิน 512 MiB".into());
+        }
+    }
+    Ok(())
+}
+
+fn check_clean_asset_index(db: &Connection, pages: &[ProjectPage]) -> Result<()> {
+    check_clean_budget(pages, None)?;
+    let mut expected: HashMap<_, _> = pages
+        .iter()
+        .flat_map(|page| {
+            page.clean_patches
+                .iter()
+                .map(move |patch| ((page.id, patch.asset_key()), patch.png_bytes))
+        })
+        .collect();
+    let mut select = db.prepare(
+        "SELECT page_id, asset_key, length(png)
+        FROM page_assets WHERE length(page_id) = 16 AND length(asset_key) <= 42",
+    )?;
+    let mut rows = select.query([])?;
+    let mut count = 0_i64;
+    while let Some(row) = rows.next()? {
+        let bytes: Vec<u8> = row.get(0)?;
+        let key = (Uuid::from_slice(&bytes)?, row.get::<_, String>(1)?);
+        if expected.remove(&key).map(i64::from) != Some(row.get::<_, i64>(2)?) {
+            return Err("ชั้นแก้ภาพหรือข้อมูลอ้างอิงในโปรเจกต์ไม่ตรงกัน".into());
+        }
+        count += 1;
+    }
+    let actual: i64 = db.query_row("SELECT COUNT(*) FROM page_assets", [], |row| row.get(0))?;
+    if !expected.is_empty() || count != actual {
+        return Err("ชั้นแก้ภาพหรือข้อมูลอ้างอิงในโปรเจกต์ไม่ครบ".into());
+    }
+    Ok(())
+}
+
 fn read_thumbnail(page: &ProjectPage, db: Option<&Connection>) -> Result<Option<Arc<Thumbnail>>> {
     if let Some(thumbnail) = &page.pending_thumbnail {
         return Ok(Some(Arc::clone(thumbnail)));
@@ -527,10 +735,13 @@ pub fn save_new(
     let parent = parent.canonicalize()?;
     let path = parent.join(path.file_name().ok_or("ไม่พบชื่อไฟล์โปรเจกต์")?);
     check_text_budget(total_text_bytes(pages))?;
+    check_clean_budget(pages, None)?;
     check_destination(&path)?;
     // Each immutable artwork is checked against the snapshot's hash. End reads
     // between pages so the user's project can commit while a draft is copied.
-    let source = if pages.iter().any(|page| page.pending_image.is_none()) {
+    let source = if pages.iter().any(|page| {
+        page.pending_image.is_none() || page.clean_patches.iter().any(|patch| !patch.is_staged())
+    }) {
         Some(open_saved(previous)?)
     } else {
         None
@@ -598,6 +809,7 @@ pub fn save_with_source(
         return Ok(saved);
     }
     check_text_budget(total_text_bytes(pages))?;
+    check_clean_budget(pages, None)?;
     let source = if pages
         .iter()
         .any(|page| page.pending_image.is_none() && !saved.edits.contains_key(&page.id))
@@ -654,6 +866,9 @@ pub fn save_with_source(
                 )?;
                 if changed != 1 {
                     return Err("ไม่พบหน้าที่ต้องบันทึก".into());
+                }
+                if before.clean_patches != page.clean_patches {
+                    sync_clean_patches(&tx, page, &before.clean_patches, source.as_ref())?;
                 }
             }
             if let Some(thumbnail) = &page.pending_thumbnail {
@@ -730,6 +945,7 @@ fn insert_page(db: &Connection, page: &ProjectPage, source: Option<&Connection>)
         params![page.id.as_bytes(), page.codec, page.hash, original],
     )?;
     write_thumbnail(db, page, &thumbnail)?;
+    sync_clean_patches(db, page, &[], source)?;
     Ok(())
 }
 
@@ -860,6 +1076,17 @@ fn validate_edits(edits: PageEditsRef<'_>, width: u32, height: u32) -> Result<()
         {
             return Err("ข้อมูลกรอบต้นฉบับหรือลิงก์คำแปลในโปรเจกต์ไม่ถูกต้อง".into());
         }
+    }
+    let mut patch_ids = HashSet::new();
+    if edits.clean_patches.len() > clean_patch::MAX_PATCHES_PER_PAGE
+        || edits.clean_patches.iter().any(|patch| {
+            !patch.valid(width, height)
+                || lettering.contains_key(&patch.id)
+                || region_ids.contains(&patch.id)
+                || !patch_ids.insert(patch.id)
+        })
+    {
+        return Err("ข้อมูลชั้นแก้ภาพไม่ถูกต้องหรือเกินขอบเขตของรุ่นนี้".into());
     }
     Ok(())
 }
@@ -1071,6 +1298,49 @@ mod tests {
         assert_eq!(open(&copy)?.1.edits, revised.edits);
         assert_eq!(save(revised, &[], Reader::default())?.revision, 4);
         assert!(open(&path)?.0.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn clean_assets_reject_missing_references_and_damaged_png_bytes() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("asset.mzk");
+        let mut page = import_fixture(directory.path(), "page.png", 111)?;
+        let bounds = PixelRect {
+            x: 1,
+            y: 2,
+            width: 3,
+            height: 4,
+        };
+        let first = RgbaImage::from_pixel(3, 4, image::Rgba([255, 1, 3, 255]));
+        let mut png = Cursor::new(Vec::new());
+        first.write_to(&mut png, ImageFormat::Png)?;
+        let bytes = png.into_inner();
+        let patch = CleanPatch::stage(bounds, &bytes, &[255; 12])?;
+        page.clean_patches.push(patch.clone());
+        let saved = save_new(&path, &[page], Reader::Local, None)?;
+        let (opened, _) = open(&path)?;
+        assert_eq!(
+            load_page(&opened[0], Some(&saved))?.canvas.get_pixel(1, 2),
+            first.get_pixel(0, 0)
+        );
+
+        let db = connection(&path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+        let mut corrupted = bytes;
+        let last = corrupted.last_mut().unwrap();
+        *last ^= 1;
+        db.execute(
+            "UPDATE page_assets SET png = ?1 WHERE asset_key = ?2",
+            params![corrupted, patch.asset_key()],
+        )?;
+        let (opened, current) = open(&path)?;
+        assert!(load_page(&opened[0], Some(&current)).is_err());
+        assert!(load_composited_artwork(&opened[0], Some(&current)).is_err());
+        db.execute(
+            "DELETE FROM page_assets WHERE asset_key = ?1",
+            [patch.asset_key()],
+        )?;
+        assert!(open(&path).is_err());
         Ok(())
     }
 
