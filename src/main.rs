@@ -3,11 +3,13 @@
     windows_subsystem = "windows"
 )]
 
+mod batch;
 mod detect;
 mod detect_batch;
 mod document;
 mod export;
 mod ocr;
+mod ocr_batch;
 mod project;
 mod recovery;
 mod worker;
@@ -338,6 +340,7 @@ struct Editor {
     detection: Option<Detection>,
     batch_detect: detect_batch::BatchDetect,
     ocr: Option<OcrReading>,
+    ocr_batch: ocr_batch::OcrBatch,
     lettering: Vec<Lettering>,
     regions: Vec<SourceRegion>,
     selected: HashSet<Uuid>,
@@ -390,6 +393,7 @@ impl Editor {
             detection: None,
             batch_detect: detect_batch::BatchDetect::default(),
             ocr: None,
+            ocr_batch: ocr_batch::OcrBatch::default(),
             lettering: Vec::new(),
             regions: Vec::new(),
             selected: HashSet::new(),
@@ -574,6 +578,7 @@ impl Editor {
 
     fn clear_document(&mut self) {
         self.batch_detect = detect_batch::BatchDetect::default();
+        self.ocr_batch = ocr_batch::OcrBatch::default();
         self.retire_recovery();
         self.recovery.restored = false;
         self.leave_page();
@@ -895,6 +900,7 @@ impl Editor {
         self.histories.remove(&removed.id);
         self.thumbnails.remove(&removed.id);
         self.invalidate_batch_detection();
+        self.invalidate_ocr_batch();
         self.wanted_page = self
             .pages
             .get(at.min(self.pages.len().saturating_sub(1)))
@@ -906,6 +912,10 @@ impl Editor {
     fn message(&mut self, text: impl Into<String>, problem: bool) {
         self.status = text.into();
         self.problem = problem;
+    }
+
+    fn batch_running(&self) -> bool {
+        self.batch_detect.running() || self.ocr_batch.running()
     }
 
     fn file_operation_running(&self) -> bool {
@@ -1166,7 +1176,7 @@ impl Editor {
         if self.file_operation_running()
             || self.detection.is_some()
             || self.ocr.is_some()
-            || self.batch_detect.running()
+            || self.batch_running()
         {
             return;
         }
@@ -1183,15 +1193,8 @@ impl Editor {
             .unwrap()
             .clone();
         let saved = self.artwork_source().cloned();
-        let (width, height) = view.artwork.pixels.dimensions();
-        let cancel = Arc::new(AtomicBool::new(false));
-        let worker_cancel = Arc::clone(&cancel);
-        let request_region = region.clone();
         let page_id = page.id;
-        let results = background(ctx, move || {
-            let artwork = project::original_bytes(&page, saved.as_ref())?;
-            ocr::run(width, height, &request_region, &artwork, &worker_cancel)
-        });
+        let (results, cancel) = launch_ocr(ctx, page, saved, region.clone());
         self.ocr = Some(OcrReading {
             page: page_id,
             region,
@@ -1201,16 +1204,54 @@ impl Editor {
         self.message("กำลังอ่านต้นฉบับในเครื่อง · Local Auto", false);
     }
 
+    fn page_regions(&self, page: Uuid) -> Option<&[SourceRegion]> {
+        if self.current_page() == Some(page) {
+            Some(&self.regions)
+        } else {
+            self.pages
+                .iter()
+                .find(|entry| entry.id == page)
+                .map(|entry| entry.regions.as_slice())
+        }
+    }
+
     fn current_ocr_region(&self, reading: &OcrReading) -> Option<usize> {
-        if reading.invalidated || self.current_page() != Some(reading.page) {
+        if reading.invalidated {
             return None;
         }
-        self.region_index(reading.region.id).filter(|&index| {
-            let live = &self.regions[index];
-            live.bounds() == reading.region.bounds()
-                && live.source == reading.region.source
-                && live.detection == reading.region.detection
-        })
+        self.page_regions(reading.page)?
+            .iter()
+            .position(|region| same_ocr_target(region, &reading.region))
+    }
+
+    fn accept_ocr_text(&mut self, page: Uuid, target: &SourceRegion, text: &str) -> bool {
+        let text = text.trim();
+        if text.is_empty() || !document::valid_source_text(text) {
+            return false;
+        }
+        let Some((index, region)) = self.page_regions(page).and_then(|regions| {
+            regions
+                .iter()
+                .enumerate()
+                .find(|(_, region)| same_ocr_target(region, target))
+        }) else {
+            return false;
+        };
+        if region.source != text {
+            let mut region = region.clone();
+            region.source = text.to_owned();
+            let selection = if self.current_page() == Some(page) {
+                self.selection()
+            } else {
+                ObjectSelection::region(region.id)
+            };
+            self.commit_regions_on(
+                page,
+                ObjectChange::Replace(vec![(index, region)]),
+                selection,
+            );
+        }
+        true
     }
 
     fn invalidate_stale_ocr(&mut self) {
@@ -1276,20 +1317,10 @@ impl Editor {
     }
 
     fn apply_ocr(&mut self, reading: OcrReading) {
-        if let Some(index) = self.current_ocr_region(&reading)
+        if !reading.invalidated
             && let OcrStage::Review { text, .. } = reading.stage
-            && !text.trim().is_empty()
-            && document::valid_source_text(text.trim())
+            && self.accept_ocr_text(reading.page, &reading.region, &text)
         {
-            let text = text.trim();
-            if self.regions[index].source != text {
-                let mut region = self.regions[index].clone();
-                region.source = text.to_owned();
-                self.commit_change(
-                    PageChange::regions(ObjectChange::Replace(vec![(index, region)])),
-                    self.selection(),
-                );
-            }
             self.message("ใช้ข้อความที่ตรวจแล้วเป็นต้นฉบับ", false);
         } else {
             self.message("ใช้ผลการอ่านไม่ได้ · เลือกกรอบแล้วอ่านใหม่", true);
@@ -1379,7 +1410,7 @@ impl Editor {
         if self.file_operation_running()
             || self.detection.is_some()
             || self.ocr.is_some()
-            || self.batch_detect.running()
+            || self.batch_running()
         {
             return;
         }
@@ -1521,16 +1552,28 @@ impl Editor {
             })
             .collect();
         let selection = ObjectSelection::region(entries[0].1.id);
-        let change = ObjectChange::Insert(entries);
+        self.commit_regions_on(page_id, ObjectChange::Insert(entries), selection);
         if current {
-            self.commit_change(PageChange::regions(change), selection);
             self.inspector_tab = InspectorTab::Layers;
+        }
+        self.message(format!("เพิ่มกรอบต้นฉบับ {count} กรอบ"), false);
+        true
+    }
+
+    fn commit_regions_on(
+        &mut self,
+        page_id: Uuid,
+        change: ObjectChange<SourceRegion>,
+        selection: ObjectSelection,
+    ) {
+        if self.current_page() == Some(page_id) {
+            self.commit_change(PageChange::regions(change), selection);
         } else {
             let page = self
                 .pages
                 .iter_mut()
                 .find(|page| page.id == page_id)
-                .unwrap();
+                .expect("validated target page");
             let inverse = change.apply(&mut page.regions);
             let history = self.histories.entry(page_id).or_default();
             let previous = std::mem::replace(&mut history.selection, selection.clone());
@@ -1540,9 +1583,9 @@ impl Editor {
                 replay: selection,
             });
             history.redo.clear();
+            self.invalidate_batch_detection();
+            self.invalidate_ocr_batch();
         }
-        self.message(format!("เพิ่มกรอบต้นฉบับ {count} กรอบ"), false);
-        true
     }
 
     fn detection_dialog(&mut self, ctx: &egui::Context) {
@@ -1874,6 +1917,7 @@ impl Editor {
         self.invalidate_stale_detection();
         self.invalidate_stale_ocr();
         self.invalidate_batch_detection();
+        self.invalidate_ocr_batch();
         self.undo.push(HistoryEdit {
             change: inverse,
             restore: before,
@@ -1967,6 +2011,7 @@ impl Editor {
         self.invalidate_stale_detection();
         self.invalidate_stale_ocr();
         self.invalidate_batch_detection();
+        self.invalidate_ocr_batch();
         HistoryEdit {
             change: inverse,
             restore: edit.replay,
@@ -2472,7 +2517,8 @@ impl Editor {
                 .add_enabled(
                     !self.file_operation_running()
                         && self.ocr.is_none()
-                        && self.detection.is_none(),
+                        && self.detection.is_none()
+                        && !self.batch_running(),
                     egui::Button::new("อ่านต้นฉบับ · Local Auto"),
                 )
                 .clicked()
@@ -3286,10 +3332,11 @@ impl eframe::App for Editor {
                 if self.recovery.checkpoint.is_some() {
                     ctx.send_viewport_cmd(ViewportCommand::CancelClose);
                 }
-            } else if self.batch_detect.running() {
+            } else if self.batch_running() {
                 self.batch_detect.stop();
+                self.ocr_batch.stop();
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
-                self.message("กำลังหยุดคิวตรวจจับ…", false);
+                self.message("กำลังหยุดคิว…", false);
             } else if self.file_operation_running() {
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
                 if let Some(Detection {
@@ -3384,8 +3431,10 @@ impl eframe::App for Editor {
         }
         self.poll_recovery(ctx);
         self.poll_batch_detection(ctx);
+        self.poll_ocr_batch(ctx);
         if self.recovery.entries.is_some()
             || self.batch_detect.modal_open()
+            || self.ocr_batch.modal_open()
             || self.recovery.closing
             || self
                 .ocr
@@ -3558,6 +3607,11 @@ impl eframe::App for Editor {
                         self.batch_detect.stop();
                         self.message("กำลังหยุดคิวตรวจจับ…", false);
                     }
+                    if self.ocr_batch.can_stop() && ui.button("หยุดคิวอ่านต้นฉบับ").clicked()
+                    {
+                        self.ocr_batch.stop();
+                        self.message("กำลังหยุดคิวอ่านต้นฉบับ…", false);
+                    }
                     if let Some(Detection {
                         stage: DetectionStage::Running { cancel, .. },
                         ..
@@ -3637,7 +3691,7 @@ impl eframe::App for Editor {
             }
             if file_button(
                 ui,
-                ready && has_page && !self.batch_detect.running(),
+                ready && has_page && !self.batch_running(),
                 egui::include_image!("../assets/detect-region.svg"),
                 "ตรวจจับกรอบต้นฉบับหน้านี้",
             ) {
@@ -3755,6 +3809,7 @@ impl eframe::App for Editor {
 
         self.detection_dialog(&ctx);
         self.batch_detect_dialogs(&ctx);
+        self.ocr_batch_dialogs(&ctx);
         self.ocr_dialog(&ctx);
         self.recovery_dialog(&ctx);
         if self.screenshot.is_some() && self.loading_thumbnails.is_some() {
@@ -3878,6 +3933,31 @@ impl DetectionPreview {
 }
 
 type DetectionOutput = Receiver<Result<Vec<detect::Candidate>, String>>;
+
+fn same_ocr_target(live: &SourceRegion, target: &SourceRegion) -> bool {
+    live.id == target.id
+        && live.bounds() == target.bounds()
+        && live.source == target.source
+        && live.detection == target.detection
+}
+
+type OcrOutput = Receiver<Result<Option<ocr::Draft>, String>>;
+
+fn launch_ocr(
+    ctx: &egui::Context,
+    page: ProjectPage,
+    saved: Option<SavedProject>,
+    region: SourceRegion,
+) -> (OcrOutput, Arc<AtomicBool>) {
+    let cancel = Arc::new(AtomicBool::new(false));
+    let worker_cancel = Arc::clone(&cancel);
+    let results = background(ctx, move || {
+        let artwork = project::original_bytes(&page, saved.as_ref())?;
+        let (width, height) = page.dimensions();
+        ocr::run(width, height, &region, &artwork, &worker_cancel)
+    });
+    (results, cancel)
+}
 
 fn launch_detection(
     ctx: &egui::Context,

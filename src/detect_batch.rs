@@ -1,17 +1,14 @@
 use super::{
-    DetectionChoice, DetectionOutput, DetectionPreview, Editor, SourceRegion, background, detect,
-    detection_choices, document, included_candidates, launch_detection, project, take_result,
-    texture,
+    DetectionChoice, DetectionPreview, Editor, SourceRegion, background,
+    batch::{Active, choose_pages},
+    detect, detection_choices, document, included_candidates, launch_detection, project,
+    take_result, texture,
 };
 use eframe::egui::{self, TextureHandle};
 use image::RgbaImage;
 use std::{
     collections::{HashMap, HashSet},
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-        mpsc::Receiver,
-    },
+    sync::{atomic::Ordering, mpsc::Receiver},
 };
 use uuid::Uuid;
 
@@ -25,7 +22,7 @@ pub(super) struct BatchDetect {
 struct Queue {
     items: Vec<Item>,
     advancing: bool,
-    active: Option<Active>,
+    active: Option<Active<Vec<detect::Candidate>>>,
     review: usize,
     report_pending: bool,
     preview: Option<(Uuid, Result<TextureHandle, String>)>,
@@ -50,18 +47,6 @@ enum ItemState {
     Applied,
     Failed(String),
     Stale,
-}
-
-struct Active {
-    index: usize,
-    result: DetectionOutput,
-    cancel: Arc<AtomicBool>,
-}
-
-impl Drop for Active {
-    fn drop(&mut self) {
-        self.cancel.store(true, Ordering::Relaxed);
-    }
 }
 
 impl BatchDetect {
@@ -133,7 +118,9 @@ impl Queue {
 
 impl Editor {
     fn batch_can_start(&self) -> bool {
-        self.batch_detection_slot_free() && !self.batch_detect.running()
+        self.batch_detection_slot_free()
+            && !self.batch_detect.running()
+            && !self.ocr_batch.running()
     }
 
     fn batch_detection_slot_free(&self) -> bool {
@@ -218,9 +205,11 @@ impl Editor {
     }
     pub(super) fn poll_batch_detection(&mut self, ctx: &egui::Context) {
         self.invalidate_batch_detection();
-        let can_start = self.batch_detection_slot_free();
-        let can_show_report =
-            can_start && self.recovery.entries.is_none() && self.batch_detect.chosen.is_none();
+        let can_start = self.batch_detection_slot_free() && !self.ocr_batch.running();
+        let can_show_report = can_start
+            && self.recovery.entries.is_none()
+            && !self.ocr_batch.modal_open()
+            && self.batch_detect.chosen.is_none();
         let saved = self.artwork_source().cloned();
         let Some(queue) = &mut self.batch_detect.queue else {
             return;
@@ -343,12 +332,17 @@ impl Editor {
                 self.batch_can_start() && !self.pages.is_empty(),
                 egui::Button::image(icon),
             )
-            .on_hover_text("ตรวจจับหลายหน้า")
-            .accessible_name("ตรวจจับหลายหน้า");
+            .on_hover_text("ประมวลผลหลายหน้า")
+            .accessible_name("ประมวลผลหลายหน้า");
         egui::Popup::menu(&launcher).show(|ui| {
             if ui.button("เลือกหน้าที่จะตรวจจับ").clicked()
             {
                 self.batch_detect.chosen = Some(self.current_page().into_iter().collect());
+                ui.close();
+            }
+            if ui.button("เลือกหน้าที่จะอ่านต้นฉบับ").clicked()
+            {
+                self.ocr_batch.choose(self.current_page());
                 ui.close();
             }
             if ui
@@ -361,70 +355,34 @@ impl Editor {
                 self.batch_detect.report_open = true;
                 ui.close();
             }
+            if ui
+                .add_enabled(
+                    self.ocr_batch.has_report(),
+                    egui::Button::new("เปิดผลคิวอ่านต้นฉบับ"),
+                )
+                .clicked()
+            {
+                self.ocr_batch.open_report();
+                ui.close();
+            }
         });
     }
 
     pub(super) fn batch_detect_dialogs(&mut self, ctx: &egui::Context) {
-        if let Some(mut chosen) = self.batch_detect.chosen.take() {
-            let mut start = false;
-            let mut close = false;
-            let modal =
-                egui::Modal::new(egui::Id::unique("choose-detection-pages")).show(ctx, |ui| {
-                    ui.set_width(360.0);
-                    ui.heading("เลือกหน้าที่จะตรวจจับ");
-                    ui.horizontal(|ui| {
-                        if ui.button("เลือกทุกหน้า").clicked() {
-                            chosen = self.pages.iter().map(|page| page.id).collect();
-                        }
-                        if ui.button("ล้างที่เลือก").clicked() {
-                            chosen.clear();
-                        }
-                    });
-                    let row_height = ui.spacing().interact_size.y;
-                    egui::ScrollArea::vertical().max_height(290.0).show_rows(
-                        ui,
-                        row_height,
-                        self.pages.len(),
-                        |ui, rows| {
-                            for index in rows {
-                                let page = &self.pages[index];
-                                let mut included = chosen.contains(&page.id);
-                                if ui
-                                    .checkbox(
-                                        &mut included,
-                                        format!("หน้า {} · {}", index + 1, page.name),
-                                    )
-                                    .changed()
-                                {
-                                    if included {
-                                        chosen.insert(page.id);
-                                    } else {
-                                        chosen.remove(&page.id);
-                                    }
-                                }
-                            }
-                        },
-                    );
-                    ui.horizontal(|ui| {
-                        start = ui
-                            .add_enabled(
-                                !chosen.is_empty(),
-                                egui::Button::new(format!("ตรวจจับ {} หน้า", chosen.len())),
-                            )
-                            .clicked();
-                        close = ui.button("ยกเลิก").clicked();
-                    });
-                });
-            if start {
-                self.start_batch_detection(&chosen);
-            } else if !close && !modal.should_close() {
-                self.batch_detect.chosen = Some(chosen);
-            }
+        if let Some(chosen) = choose_pages(
+            ctx,
+            "เลือกหน้าที่จะตรวจจับ",
+            "ตรวจจับ",
+            &self.pages,
+            &mut self.batch_detect.chosen,
+        ) {
+            self.start_batch_detection(&chosen);
         }
         if self.batch_detect.report_open {
             self.batch_detection_report(ctx);
         }
     }
+
     fn batch_detection_report(&mut self, ctx: &egui::Context) {
         let Some(mut queue) = self.batch_detect.queue.take() else {
             self.batch_detect.report_open = false;
@@ -541,6 +499,7 @@ impl Editor {
 mod tests {
     use super::*;
     use crate::{ProjectPage, ViewTool};
+    use std::sync::{Arc, atomic::AtomicBool};
     use std::{
         path::Path,
         time::{Duration, Instant},
