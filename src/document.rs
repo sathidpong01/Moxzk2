@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 pub type Result<T> = std::result::Result<T, Box<dyn Error>>;
 pub const MAX_TEXT: usize = 4_000;
+pub const MAX_SOURCE_TEXT: usize = 20_000;
 pub const MAX_LETTERING_PER_PAGE: usize = 512;
 pub const MAX_SOURCE_REGIONS_PER_PAGE: usize = 512;
 pub const MAX_ENCODED: u64 = 64 * 1024 * 1024;
@@ -19,6 +20,10 @@ pub const MIN_FONT: u32 = 1;
 const MIN_AUTOMATIC_FONT: u32 = 12;
 pub const MAX_FONT: u32 = 160;
 pub const MAX_OUTLINE: u32 = 8;
+
+pub fn valid_source_text(value: &str) -> bool {
+    value.encode_utf16().count() <= MAX_SOURCE_TEXT
+}
 
 pub struct Artwork {
     pub name: String,

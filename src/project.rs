@@ -21,7 +21,7 @@ const SCHEMA_VERSION: u32 = 1;
 const THUMBNAIL_EDGE: u32 = 320;
 const THUMBNAIL_VERSION: u32 = 1;
 const MAX_THUMBNAIL_BYTES: usize = 256 * 1024;
-const MAX_EDITS_BYTES: usize = 40 * 1024 * 1024;
+const MAX_EDITS_BYTES: usize = 64 * 1024 * 1024;
 const MAX_ORDER_BYTES: usize = 1024 * 1024;
 const MAX_DOCUMENT_TEXT_BYTES: usize = 64 * 1024 * 1024;
 
@@ -787,7 +787,7 @@ fn validate_edits(edits: PageEditsRef<'_>, width: u32, height: u32) -> Result<()
                 .insert(frame.id, frame.source.is_empty())
                 .is_some()
             || frame.text.chars().count() > document::MAX_TEXT
-            || frame.source.chars().count() > document::MAX_TEXT
+            || !document::valid_source_text(&frame.source)
             || !inside(frame.x, frame.y, frame.width, frame.height)
             || !(document::MIN_FONT..=document::MAX_FONT).contains(&frame.size)
             || frame.outline > document::MAX_OUTLINE
@@ -801,7 +801,7 @@ fn validate_edits(edits: PageEditsRef<'_>, width: u32, height: u32) -> Result<()
         if region.id.is_nil()
             || !region_ids.insert(region.id)
             || lettering.contains_key(&region.id)
-            || region.source.chars().count() > document::MAX_TEXT
+            || !document::valid_source_text(&region.source)
             || !region.bounds().within(width, height)
             || region
                 .detection

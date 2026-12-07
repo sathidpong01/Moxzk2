@@ -6,8 +6,10 @@
 mod detect;
 mod document;
 mod export;
+mod ocr;
 mod project;
 mod recovery;
+mod worker;
 
 use document::{Artwork, Lettering, PixelRect, SourceRegion, TextRenderer};
 use eframe::egui::{
@@ -298,6 +300,26 @@ enum DetectionAction {
     Close,
 }
 
+struct OcrReading {
+    page: Uuid,
+    region: SourceRegion,
+    stage: OcrStage,
+    invalidated: bool,
+}
+
+enum OcrStage {
+    Running {
+        results: Receiver<Result<Option<ocr::Draft>, String>>,
+        cancel: Arc<AtomicBool>,
+    },
+    Review {
+        text: String,
+        language: String,
+        preview: TextureHandle,
+        focus: bool,
+    },
+}
+
 struct Editor {
     pages: Vec<ProjectPage>,
     page: Option<CanvasPage>,
@@ -313,6 +335,7 @@ struct Editor {
     saving: Option<Receiver<Result<SavedProject, String>>>,
     exporting: Option<ExportJob>,
     detection: Option<Detection>,
+    ocr: Option<OcrReading>,
     lettering: Vec<Lettering>,
     regions: Vec<SourceRegion>,
     selected: HashSet<Uuid>,
@@ -363,6 +386,7 @@ impl Editor {
             saving: None,
             exporting: None,
             detection: None,
+            ocr: None,
             lettering: Vec::new(),
             regions: Vec::new(),
             selected: HashSet::new(),
@@ -885,6 +909,10 @@ impl Editor {
             || self.saving.is_some()
             || self.exporting.is_some()
             || self
+                .ocr
+                .as_ref()
+                .is_some_and(|reading| matches!(reading.stage, OcrStage::Running { .. }))
+            || self
                 .detection
                 .as_ref()
                 .is_some_and(|detect| matches!(detect.stage, DetectionStage::Running { .. }))
@@ -1129,8 +1157,217 @@ impl Editor {
         self.focus_editor = id.is_some() && focus;
     }
 
+    fn read_source(&mut self, ctx: &egui::Context, index: usize) {
+        if self.file_operation_running() || self.detection.is_some() || self.ocr.is_some() {
+            return;
+        }
+        self.finish_drag();
+        self.end_edit();
+        let Some(view) = self.page.as_ref() else {
+            return;
+        };
+        let region = self.regions[index].clone();
+        let page = self
+            .pages
+            .iter()
+            .find(|page| page.id == view.id)
+            .unwrap()
+            .clone();
+        let saved = self.artwork_source().cloned();
+        let (width, height) = view.artwork.pixels.dimensions();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let worker_cancel = Arc::clone(&cancel);
+        let request_region = region.clone();
+        let page_id = page.id;
+        let results = background(ctx, move || {
+            let artwork = project::original_bytes(&page, saved.as_ref())?;
+            ocr::run(width, height, &request_region, &artwork, &worker_cancel)
+        });
+        self.ocr = Some(OcrReading {
+            page: page_id,
+            region,
+            stage: OcrStage::Running { results, cancel },
+            invalidated: false,
+        });
+        self.message("กำลังอ่านต้นฉบับในเครื่อง · Local Auto", false);
+    }
+
+    fn current_ocr_region(&self, reading: &OcrReading) -> Option<usize> {
+        if reading.invalidated || self.current_page() != Some(reading.page) {
+            return None;
+        }
+        self.region_index(reading.region.id).filter(|&index| {
+            let live = &self.regions[index];
+            live.bounds() == reading.region.bounds()
+                && live.source == reading.region.source
+                && live.detection == reading.region.detection
+        })
+    }
+
+    fn invalidate_stale_ocr(&mut self) {
+        if self
+            .ocr
+            .as_ref()
+            .is_some_and(|reading| self.current_ocr_region(reading).is_none())
+        {
+            let reading = self.ocr.as_mut().unwrap();
+            reading.invalidated = true;
+            if let OcrStage::Running { cancel, .. } = &reading.stage {
+                cancel.store(true, Ordering::Relaxed);
+            }
+        }
+    }
+
+    fn poll_ocr(&mut self, ctx: &egui::Context) {
+        self.invalidate_stale_ocr();
+        if self.drag.is_some() {
+            return;
+        }
+        let Some(reading) = self.ocr.as_ref() else {
+            return;
+        };
+        let OcrStage::Running { results, cancel } = &reading.stage else {
+            return;
+        };
+        let Some(result) = take_result(results) else {
+            return;
+        };
+        let obsolete = reading.invalidated;
+        if obsolete || cancel.load(Ordering::Relaxed) {
+            self.ocr = None;
+            self.message(
+                if obsolete {
+                    "กรอบหรือต้นฉบับเปลี่ยนไปแล้ว · อ่านใหม่ได้"
+                } else {
+                    "หยุดอ่านต้นฉบับแล้ว"
+                },
+                obsolete,
+            );
+        } else {
+            match result {
+                Ok(Some(draft)) => {
+                    self.ocr.as_mut().unwrap().stage = OcrStage::Review {
+                        text: draft.text,
+                        language: draft.language,
+                        preview: texture(ctx, "ocr-crop", &draft.preview),
+                        focus: true,
+                    };
+                    self.message("อ่านต้นฉบับแล้ว · ตรวจผลก่อนยืนยัน", false);
+                }
+                Ok(None) => {
+                    self.ocr = None;
+                    self.message("หยุดอ่านต้นฉบับแล้ว", false);
+                }
+                Err(error) => {
+                    self.ocr = None;
+                    self.message(format!("อ่านต้นฉบับไม่สำเร็จ · {error}"), true);
+                }
+            }
+        }
+    }
+
+    fn apply_ocr(&mut self, reading: OcrReading) {
+        if let Some(index) = self.current_ocr_region(&reading)
+            && let OcrStage::Review { text, .. } = reading.stage
+            && !text.trim().is_empty()
+            && document::valid_source_text(text.trim())
+        {
+            let text = text.trim();
+            if self.regions[index].source != text {
+                let mut region = self.regions[index].clone();
+                region.source = text.to_owned();
+                self.commit_change(
+                    PageChange::regions(ObjectChange::Replace(vec![(index, region)])),
+                    self.selection(),
+                );
+            }
+            self.message("ใช้ข้อความที่ตรวจแล้วเป็นต้นฉบับ", false);
+        } else {
+            self.message("ใช้ผลการอ่านไม่ได้ · เลือกกรอบแล้วอ่านใหม่", true);
+        }
+    }
+
+    fn ocr_dialog(&mut self, ctx: &egui::Context) {
+        let Some(mut reading) = self.ocr.take() else {
+            return;
+        };
+        if self.current_ocr_region(&reading).is_none()
+            && !matches!(reading.stage, OcrStage::Running { .. })
+        {
+            self.message("กรอบหรือต้นฉบับเปลี่ยนไปแล้ว · อ่านใหม่ได้", true);
+            return;
+        }
+        let OcrStage::Review {
+            text,
+            language,
+            preview,
+            focus,
+        } = &mut reading.stage
+        else {
+            self.ocr = Some(reading);
+            return;
+        };
+        let mut accept = false;
+        let mut cancel = false;
+        let modal = egui::Modal::new(egui::Id::unique("read-source")).show(ctx, |ui| {
+            ui.set_width((ctx.content_rect().width() - 64.0).clamp(280.0, 620.0));
+            ui.heading("ตรวจข้อความต้นฉบับ");
+            ui.add(egui::Image::new((preview.id(), preview.resolution_vec2())));
+            if !reading.region.source.is_empty() {
+                ui.collapsing(
+                    "ข้อความต้นฉบับเดิม",
+                    |ui| {
+                        egui::ScrollArea::vertical()
+                            .max_height(70.0)
+                            .show(ui, |ui| ui.label(&reading.region.source));
+                    },
+                );
+            }
+            let label = ui.label("ข้อความที่อ่านได้");
+            let editor = ui
+                .add(
+                    egui::TextEdit::multiline(text)
+                        .id_salt("ocr-draft")
+                        .desired_width(f32::INFINITY)
+                        .desired_rows(4)
+                        .char_limit(document::MAX_SOURCE_TEXT),
+                )
+                .labelled_by(label.id);
+            if std::mem::take(focus) {
+                editor.request_focus();
+                if let Some(mut state) = egui::TextEdit::load_state(ui.ctx(), editor.id) {
+                    state
+                        .cursor
+                        .set_char_range(Some(egui::text::CCursorRange::select_all_str(text)));
+                    egui::TextEdit::store_state(ui.ctx(), editor.id, state);
+                }
+            }
+            if text.trim().is_empty() {
+                ui.label("พิมพ์ต้นฉบับตามภาพก่อนยืนยัน");
+            } else if !language.is_empty() && language != "und" {
+                ui.label(language.as_str());
+            }
+            ui.horizontal(|ui| {
+                accept = ui
+                    .add_enabled(
+                        !text.trim().is_empty() && document::valid_source_text(text.trim()),
+                        egui::Button::new("ใช้เป็นต้นฉบับ"),
+                    )
+                    .clicked();
+                cancel = ui.button("ยกเลิก").clicked();
+            });
+        });
+        if accept {
+            self.apply_ocr(reading);
+        } else if cancel || modal.should_close() {
+            self.message("ยกเลิกผลการอ่านต้นฉบับแล้ว", false);
+        } else {
+            self.ocr = Some(reading);
+        }
+    }
+
     fn begin_detection(&mut self) {
-        if self.file_operation_running() || self.detection.is_some() {
+        if self.file_operation_running() || self.detection.is_some() || self.ocr.is_some() {
             return;
         }
         self.finish_drag();
@@ -1640,6 +1877,7 @@ impl Editor {
         let inverse = self.apply_page_change(change);
         self.restore_selection(after.clone());
         self.invalidate_stale_detection();
+        self.invalidate_stale_ocr();
         self.undo.push(HistoryEdit {
             change: inverse,
             restore: before,
@@ -1731,6 +1969,7 @@ impl Editor {
         let inverse = self.apply_page_change(edit.change);
         self.restore_selection(edit.restore.clone());
         self.invalidate_stale_detection();
+        self.invalidate_stale_ocr();
         HistoryEdit {
             change: inverse,
             restore: edit.replay,
@@ -2198,7 +2437,7 @@ impl Editor {
             .add(
                 egui::TextEdit::multiline(&mut source)
                     .id_salt(("source-editor", self.current_page(), id))
-                    .char_limit(document::MAX_TEXT)
+                    .char_limit(document::MAX_SOURCE_TEXT)
                     .desired_width(f32::INFINITY)
                     .desired_rows(3),
             )
@@ -2210,7 +2449,7 @@ impl Editor {
         if editor.gained_focus() {
             self.end_edit();
         }
-        if editor.changed() {
+        if editor.changed() && document::valid_source_text(&source) {
             if let Some(index) = region {
                 if !matches!(&self.pending_edit, Some(PendingEdit::Region(before)) if before.id == id)
                 {
@@ -2230,6 +2469,18 @@ impl Editor {
         }
         if editor.lost_focus() {
             self.end_edit();
+        }
+        if let Some(index) = region
+            && ui
+                .add_enabled(
+                    !self.file_operation_running()
+                        && self.ocr.is_none()
+                        && self.detection.is_none(),
+                    egui::Button::new("อ่านต้นฉบับ · Local Auto"),
+                )
+                .clicked()
+        {
+            self.read_source(ui.ctx(), index);
         }
     }
 
@@ -3047,6 +3298,13 @@ impl eframe::App for Editor {
                 {
                     cancel.store(true, Ordering::Relaxed);
                     self.message("กำลังหยุดตรวจจับ…", false);
+                } else if let Some(OcrReading {
+                    stage: OcrStage::Running { cancel, .. },
+                    ..
+                }) = &self.ocr
+                {
+                    cancel.store(true, Ordering::Relaxed);
+                    self.message("กำลังหยุดอ่านต้นฉบับ…", false);
                 } else {
                     self.message("รอให้งานไฟล์เสร็จก่อนปิด", false);
                 }
@@ -3089,6 +3347,7 @@ impl eframe::App for Editor {
         }
         self.poll_export(ctx);
         self.poll_detection();
+        self.poll_ocr(ctx);
         if let Some((id, result)) = self
             .loading_page
             .as_ref()
@@ -3125,6 +3384,10 @@ impl eframe::App for Editor {
         self.poll_recovery(ctx);
         if self.recovery.entries.is_some()
             || self.recovery.closing
+            || self
+                .ocr
+                .as_ref()
+                .is_some_and(|reading| matches!(reading.stage, OcrStage::Review { .. }))
             || self
                 .detection
                 .as_ref()
@@ -3301,6 +3564,20 @@ impl eframe::App for Editor {
                         cancel.store(true, Ordering::Relaxed);
                         self.message("กำลังหยุดตรวจจับ…", false);
                     }
+                    if let Some(OcrReading {
+                        stage: OcrStage::Running { cancel, .. },
+                        ..
+                    }) = &self.ocr
+                        && ui
+                            .add_enabled(
+                                !cancel.load(Ordering::Relaxed),
+                                egui::Button::new("หยุดอ่านต้นฉบับ"),
+                            )
+                            .clicked()
+                    {
+                        cancel.store(true, Ordering::Relaxed);
+                        self.message("กำลังหยุดอ่านต้นฉบับ…", false);
+                    }
                     if let Some(job) = &self.exporting
                         && ui
                             .add_enabled(
@@ -3468,6 +3745,7 @@ impl eframe::App for Editor {
             });
 
         self.detection_dialog(&ctx);
+        self.ocr_dialog(&ctx);
         self.recovery_dialog(&ctx);
         if self.screenshot.is_some() && self.loading_thumbnails.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_millis(20));
@@ -4202,6 +4480,108 @@ mod tests {
             .textures_delta
             .clear();
         }
+    }
+
+    #[test]
+    fn ocr_review_updates_owned_source_only_and_rejects_an_obsolete_draft() -> document::Result<()>
+    {
+        let ctx = egui::Context::default();
+        let mut editor = Editor::new(&ctx);
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("page.png");
+        RgbaImage::new(300, 220).save(&path)?;
+        let page = ProjectPage::import(&path)?;
+        let id = page.id;
+        let artwork = project::load_page(&page, None)?;
+        editor.pages.push(page);
+        editor.show_page(&ctx, id, artwork);
+        editor.add_region([12, 15, 100, 80]);
+        editor.regions[0].source = "ต้นฉบับเดิม".into();
+        editor.add_linked_lettering();
+        editor.lettering[0].text = "คำแปลเดิม".into();
+        let translation = editor.lettering.clone();
+        let make = |region: &SourceRegion, text: &str| OcrReading {
+            page: id,
+            region: region.clone(),
+            invalidated: false,
+            stage: OcrStage::Review {
+                text: text.into(),
+                language: "Latin".into(),
+                preview: texture(&ctx, "crop-test", &RgbaImage::new(8, 8)),
+                focus: false,
+            },
+        };
+        editor.ocr = Some(make(&editor.regions[0], "stale OCR"));
+        editor.regions[0].source = "ต้นฉบับใหม่กว่า".into();
+        editor.invalidate_stale_ocr();
+        editor.regions[0].source = "ต้นฉบับเดิม".into();
+        let stale = editor.ocr.take().unwrap();
+        assert!(stale.invalidated);
+        editor.apply_ocr(stale);
+        assert_eq!(editor.regions[0].source, "ต้นฉบับเดิม");
+
+        editor.apply_ocr(make(&editor.regions[0], "  น้ำ เก้าอี้  "));
+        assert_eq!(editor.regions[0].source, "น้ำ เก้าอี้");
+        assert_eq!(editor.lettering, translation);
+        editor.undo();
+        assert_eq!(editor.regions[0].source, "ต้นฉบับเดิม");
+        editor.redo();
+        assert_eq!(editor.regions[0].source, "น้ำ เก้าอี้");
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires MOXZK_RUST_DETECT_WORKER, MOXZK_TEST_OCR_IMAGE, and installed Local Auto OCR models"]
+    fn installed_worker_returns_original_crop_and_accepts_the_edited_draft_headlessly()
+    -> document::Result<()> {
+        let ctx = egui::Context::default();
+        let mut editor = Editor::new(&ctx);
+        let path =
+            PathBuf::from(std::env::var_os("MOXZK_TEST_OCR_IMAGE").ok_or("missing OCR fixture")?);
+        let page = ProjectPage::import(&path)?;
+        let id = page.id;
+        let artwork = project::load_page(&page, None)?;
+        editor.pages.push(page);
+        editor.show_page(&ctx, id, artwork);
+        editor.add_region([20, 40, 550, 100]);
+        editor.regions[0].source = "ต้นฉบับก่อน OCR".into();
+        editor.add_linked_lettering();
+        editor.lettering[0].text = "คำแปลเดิม".into();
+        let translation = editor.lettering.clone();
+        editor.read_source(&ctx, 0);
+        let deadline = std::time::Instant::now() + Duration::from_secs(30);
+        loop {
+            editor.poll_ocr(&ctx);
+            match editor.ocr.as_ref().map(|reading| &reading.stage) {
+                Some(OcrStage::Review { .. }) => break,
+                None => panic!("{}", editor.status),
+                _ if std::time::Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(25))
+                }
+                _ => panic!("OCR worker timed out in the headless integration test"),
+            }
+        }
+        ctx.run_ui(egui::RawInput::default(), |ui| editor.ocr_dialog(ui.ctx()))
+            .textures_delta
+            .clear();
+        let mut reading = editor.ocr.take().unwrap();
+        let OcrStage::Review { text, preview, .. } = &mut reading.stage else {
+            unreachable!()
+        };
+        assert_eq!(text, "ARE YOU AWAKE?");
+        assert_eq!(preview.resolution(), [320, 58]);
+        assert_eq!(editor.regions[0].source, "ต้นฉบับก่อน OCR");
+        *text = "ARE YOU AWAKE?!".into();
+        editor.apply_ocr(reading);
+        assert_eq!(editor.lettering, translation);
+        editor.remember_edits();
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("ocr-result.mzk");
+        project::save_new(&path, &editor.pages, None)?;
+        let (reopened, _) = project::open(&path)?;
+        assert_eq!(reopened[0].regions[0].source, "ARE YOU AWAKE?!");
+        assert_eq!(reopened[0].lettering, translation);
+        Ok(())
     }
 
     #[test]
