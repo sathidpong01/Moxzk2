@@ -92,7 +92,10 @@ catch (Exception error)
         OperationCanceledException => read ? "หยุดอ่านต้นฉบับแล้ว" : "หยุดตรวจจับแล้ว",
         _ => $"ตัวประมวลผลทำงานไม่สำเร็จ ({error.GetType().Name})"
     };
-    await File.WriteAllBytesAsync(replyPath, JsonSerializer.SerializeToUtf8Bytes(new { Version = version, Error = message }, json));
+    var payload = read && error is OcrException && error.GetType().FullName == "Moxzk.Desktop.Ocr.OneOcrSetupException"
+        ? JsonSerializer.SerializeToUtf8Bytes(new { Version = version, Error = message, ErrorCode = "one_ocr_setup_required" }, json)
+        : JsonSerializer.SerializeToUtf8Bytes(new { Version = version, Error = message }, json);
+    await File.WriteAllBytesAsync(replyPath, payload);
     return 1;
 }
 

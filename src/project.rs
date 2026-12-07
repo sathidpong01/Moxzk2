@@ -1,4 +1,7 @@
-use crate::document::{self, Artwork, Lettering, Result, SourceRegion};
+use crate::{
+    document::{self, Artwork, Lettering, Result, SourceRegion},
+    ocr::Reader,
+};
 use image::{ImageFormat, ImageReader, RgbaImage, codecs::jpeg::JpegEncoder};
 use rusqlite::{
     Connection, OpenFlags, OptionalExtension, TransactionBehavior, limits::Limit, params,
@@ -23,6 +26,7 @@ const THUMBNAIL_VERSION: u32 = 1;
 const MAX_THUMBNAIL_BYTES: usize = 256 * 1024;
 const MAX_EDITS_BYTES: usize = 64 * 1024 * 1024;
 const MAX_ORDER_BYTES: usize = 1024 * 1024;
+const MAX_WORKFLOW_BYTES: usize = 4096;
 const MAX_DOCUMENT_TEXT_BYTES: usize = 64 * 1024 * 1024;
 
 const SCHEMA: &str = "
@@ -63,6 +67,17 @@ const SCHEMA: &str = "
         height INTEGER NOT NULL CHECK (height > 0),
         jpeg BLOB NOT NULL
     ) STRICT;";
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Workflow {
+    #[serde(default, skip_serializing_if = "is_default_reader")]
+    reader: Reader,
+}
+
+fn is_default_reader(reader: &Reader) -> bool {
+    *reader == Reader::default()
+}
 
 #[derive(Debug, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -207,6 +222,7 @@ impl PreparedArtwork {
 #[derive(Clone)]
 pub struct SavedProject {
     pub path: PathBuf,
+    pub reader: Reader,
     project_id: Uuid,
     revision: i64,
     order: Arc<Vec<Uuid>>,
@@ -217,12 +233,15 @@ impl SavedProject {
     pub fn matches(
         &self,
         pages: &[ProjectPage],
+        reader: Reader,
         current: Option<(Uuid, PageEditsRef<'_>)>,
     ) -> bool {
-        self.order
-            .iter()
-            .copied()
-            .eq(pages.iter().map(|page| page.id))
+        self.reader == reader
+            && self
+                .order
+                .iter()
+                .copied()
+                .eq(pages.iter().map(|page| page.id))
             && pages.iter().all(|page| {
                 let edits = current
                     .filter(|(id, _)| *id == page.id)
@@ -257,12 +276,22 @@ pub fn open(path: &Path) -> Result<(Vec<ProjectPage>, SavedProject)> {
     let mut db = open_read(&path)?;
     let tx = db.transaction()?;
     check_format(&tx)?;
-    let (project_id, revision, order, plain): (Vec<u8>, i64, String, bool) = tx.query_row(
+    let (project_id, revision, order, plain, workflow): (Vec<u8>, i64, String, bool, String) = tx
+        .query_row(
         "SELECT project_id, revision, page_order, story_json = '{}' AND glossary_json = '[]'
-         AND memory_json = '[]' AND workflow_json = '{}'
-         FROM project WHERE id = 1 AND length(project_id) = 16 AND length(CAST(page_order AS BLOB)) <= ?1",
-        [MAX_ORDER_BYTES as i64],
-        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+         AND memory_json = '[]', workflow_json
+         FROM project WHERE id = 1 AND length(project_id) = 16
+         AND length(CAST(page_order AS BLOB)) <= ?1 AND length(CAST(workflow_json AS BLOB)) <= ?2",
+        params![MAX_ORDER_BYTES as i64, MAX_WORKFLOW_BYTES as i64],
+        |row| {
+            Ok((
+                row.get(0)?,
+                row.get(1)?,
+                row.get(2)?,
+                row.get(3)?,
+                row.get(4)?,
+            ))
+        },
     )?;
     if revision < 1 {
         return Err("revision ของโปรเจกต์ไม่ถูกต้อง".into());
@@ -273,6 +302,8 @@ pub fn open(path: &Path) -> Result<(Vec<ProjectPage>, SavedProject)> {
     if !plain || has_assets {
         return Err("รุ่นนี้ยังเปิดโปรเจกต์ที่มีข้อมูลประมวลผลเพิ่มเติมไม่ได้".into());
     }
+    let Workflow { reader } = serde_json::from_str(&workflow)
+        .map_err(|error| format!("การตั้งค่าวิธีอ่านของโปรเจกต์ไม่รองรับ · {error}"))?;
     let order: Vec<String> = serde_json::from_str(&order)?;
     let count: i64 = tx.query_row("SELECT COUNT(*) FROM pages", [], |row| row.get(0))?;
     if count != order.len() as i64 {
@@ -344,6 +375,7 @@ pub fn open(path: &Path) -> Result<(Vec<ProjectPage>, SavedProject)> {
 
     let mut saved = SavedProject {
         path,
+        reader,
         project_id: Uuid::from_slice(&project_id)?,
         revision,
         order: Arc::default(),
@@ -485,6 +517,7 @@ fn read_thumbnail(page: &ProjectPage, db: Option<&Connection>) -> Result<Option<
 pub fn save_new(
     path: &Path,
     pages: &[ProjectPage],
+    reader: Reader,
     previous: Option<&SavedProject>,
 ) -> Result<SavedProject> {
     let parent = path
@@ -512,8 +545,8 @@ pub fn save_new(
     tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     tx.execute_batch(SCHEMA)?;
     tx.execute(
-        "INSERT INTO project (id, project_id, revision, page_order) VALUES (1, ?1, 1, ?2)",
-        params![project_id.as_bytes(), encode_order(pages)?],
+        "INSERT INTO project (id, project_id, revision, page_order, workflow_json) VALUES (1, ?1, 1, ?2, ?3)",
+        params![project_id.as_bytes(), encode_order(pages)?, serde_json::to_string(&Workflow { reader })?],
     )?;
     for page in pages {
         insert_page(&tx, page, source.as_ref())?;
@@ -534,6 +567,7 @@ pub fn save_new(
         .map_err(|error| publish_error(error.error))?;
     let mut saved = SavedProject {
         path,
+        reader,
         project_id,
         revision: 1,
         order: Arc::default(),
@@ -543,13 +577,14 @@ pub fn save_new(
     Ok(saved)
 }
 
-pub fn save(saved: SavedProject, pages: &[ProjectPage]) -> Result<SavedProject> {
-    save_with_source(saved, pages, None)
+pub fn save(saved: SavedProject, pages: &[ProjectPage], reader: Reader) -> Result<SavedProject> {
+    save_with_source(saved, pages, reader, None)
 }
 
 pub fn save_with_source(
     mut saved: SavedProject,
     pages: &[ProjectPage],
+    reader: Reader,
     source: Option<&SavedProject>,
 ) -> Result<SavedProject> {
     let structure_changed = !saved
@@ -557,7 +592,9 @@ pub fn save_with_source(
         .iter()
         .copied()
         .eq(pages.iter().map(|page| page.id));
-    if saved.matches(pages, None) && pages.iter().all(|page| page.pending_thumbnail.is_none()) {
+    if saved.matches(pages, reader, None)
+        && pages.iter().all(|page| page.pending_thumbnail.is_none())
+    {
         return Ok(saved);
     }
     check_text_budget(total_text_bytes(pages))?;
@@ -595,6 +632,12 @@ pub fn save_with_source(
     if written != 1 {
         return Err("ไฟล์ถูกบันทึกจากอีกหน้าต่างแล้ว · ใช้บันทึกเป็นเพื่อเก็บงานของหน้าต่างนี้".into());
     }
+    if saved.reader != reader {
+        tx.execute(
+            "UPDATE project SET workflow_json = ?1 WHERE id = 1",
+            [serde_json::to_string(&Workflow { reader })?],
+        )?;
+    }
     if structure_changed {
         let retained: HashSet<_> = pages.iter().map(|page| page.id).collect();
         for removed in saved.order.iter().filter(|id| !retained.contains(id)) {
@@ -622,6 +665,7 @@ pub fn save_with_source(
     }
     tx.commit()?;
     saved.revision = revision;
+    saved.reader = reader;
     saved.update(pages);
     Ok(saved)
 }
@@ -880,19 +924,19 @@ mod tests {
         };
         page.lettering.push(frame);
         page.regions.push(region.clone());
-        let mut saved = save_new(&path, &[page.clone()], None)?;
+        let mut saved = save_new(&path, &[page.clone()], Reader::default(), None)?;
         let duplicate = SourceRegion {
             id: Uuid::new_v4(),
             ..region.clone()
         };
         page.regions.push(duplicate);
-        assert!(save(saved.clone(), &[page.clone()]).is_err());
+        assert!(save(saved.clone(), &[page.clone()], Reader::default()).is_err());
         page.regions.pop();
         page.regions[0].lettering_id = Some(Uuid::new_v4());
-        assert!(save(saved.clone(), &[page.clone()]).is_err());
+        assert!(save(saved.clone(), &[page.clone()], Reader::default()).is_err());
         page.regions[0] = region;
         page.lettering[0].source = "สำเนาที่ขัดแย้ง".into();
-        assert!(save(saved.clone(), &[page.clone()]).is_err());
+        assert!(save(saved.clone(), &[page.clone()], Reader::default()).is_err());
         assert_ne!(
             open(&path)?.0[0].lettering[0].source,
             page.lettering[0].source
@@ -900,7 +944,7 @@ mod tests {
 
         page.lettering[0].source.clear();
         page.regions[0].source.push('ฯ');
-        saved = save(saved, &[page.clone()])?;
+        saved = save(saved, &[page.clone()], Reader::default())?;
         assert_eq!(saved.revision, 2);
         assert_eq!(open(&path)?.0[0].regions, page.regions);
         Ok(())
@@ -915,7 +959,7 @@ mod tests {
         first.text = "กล่องเดิม".into();
         page.lettering.push(first.clone());
         let path = directory.path().join("old.mzk");
-        save_new(&path, &[page], None)?;
+        save_new(&path, &[page], Reader::default(), None)?;
 
         let db = Connection::open(&path)?;
         let mut json = serde_json::to_value(&first)?;
@@ -932,10 +976,10 @@ mod tests {
         let mut second = Lettering::at(640, 480, 80, 50);
         second.text = "กล่องใหม่".into();
         pages[0].lettering.push(second.clone());
-        let saved = save(saved, &pages)?;
+        let saved = save(saved, &pages, Reader::default())?;
         assert_eq!(open(&path)?.0[0].lettering, [first, second]);
         pages[0].lettering[1].id = pages[0].lettering[0].id;
-        assert!(save(saved, &pages).is_err());
+        assert!(save(saved, &pages, Reader::default()).is_err());
         assert_ne!(open(&path)?.0[0].lettering[1].id, pages[0].lettering[0].id);
         Ok(())
     }
@@ -956,7 +1000,7 @@ mod tests {
         other.text = "หน้าที่สอง".into();
         second.lettering.push(other.clone());
         let ids = [first.id, second.id, third.id];
-        let saved = save_new(&path, &[first, second, third], None)?;
+        let saved = save_new(&path, &[first, second, third], Reader::default(), None)?;
         let (mut opened, read) = open(&path)?;
         assert_eq!(opened.iter().map(|page| page.id).collect::<Vec<_>>(), ids);
         assert_eq!(saved.project_id, read.project_id);
@@ -982,7 +1026,7 @@ mod tests {
         );
 
         opened[0].lettering.first_mut().unwrap().text = "แก้ใหม่แล้วบันทึก".into();
-        let second_revision = save(read, &opened)?;
+        let second_revision = save(read, &opened, Reader::default())?;
         assert_eq!(second_revision.revision, 2);
         let (mut opened, current) = open(&path)?;
         assert_eq!(opened[0].lettering.first().unwrap().text, "แก้ใหม่แล้วบันทึก");
@@ -992,14 +1036,17 @@ mod tests {
             read_thumbnail(&opened[1], Some(&db))?.unwrap().jpeg,
             before_thumbnail.jpeg
         );
-        assert_eq!(save(current.clone(), &opened)?.revision, 2);
+        assert_eq!(
+            save(current.clone(), &opened, Reader::default())?.revision,
+            2
+        );
 
         opened.swap(0, 1);
         let removed = opened.remove(2).id;
         let fourth = import_fixture(directory.path(), "ต้นฉบับ 4.png", 9)?;
         let added = fourth.id;
         opened.insert(1, fourth);
-        let committed = save(current, &opened)?;
+        let committed = save(current, &opened, Reader::default())?;
         assert_eq!(committed.revision, 3);
         let (opened, revised) = open(&path)?;
         assert_eq!(
@@ -1016,14 +1063,45 @@ mod tests {
             assert_eq!(count, 0);
         }
         let copy = directory.path().join("สำเนา.mzk");
-        let copied = save_new(&copy, &opened, Some(&revised))?;
+        let copied = save_new(&copy, &opened, Reader::default(), Some(&revised))?;
         assert_ne!(copied.project_id, revised.project_id);
         assert_eq!(copied.order, revised.order);
         assert_eq!(open(&copy)?.1.edits, revised.edits);
-        assert!(save_new(&copy, &opened, Some(&revised)).is_err());
+        assert!(save_new(&copy, &opened, Reader::default(), Some(&revised)).is_err());
         assert_eq!(open(&copy)?.1.edits, revised.edits);
-        assert_eq!(save(revised, &[])?.revision, 4);
+        assert_eq!(save(revised, &[], Reader::default())?.revision, 4);
         assert!(open(&path)?.0.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn reader_only_changes_are_transactional_and_old_documents_default_to_auto() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("workflow.mzk");
+        let page = import_fixture(directory.path(), "artwork.png", 80)?;
+        save_new(&path, &[page], Reader::Local, None)?;
+        let (pages, previous) = open(&path)?;
+        assert_eq!(previous.reader, Reader::Local);
+        assert!(previous.matches(&pages, Reader::Local, None));
+        assert!(!previous.matches(&pages, Reader::Japanese, None));
+
+        let japanese = save(previous.clone(), &pages, Reader::Japanese)?;
+        assert_eq!(japanese.revision, 2);
+        assert!(save(previous, &pages, Reader::English).is_err());
+        assert_eq!(open(&path)?.1.reader, Reader::Japanese);
+        assert_eq!(
+            save(japanese.clone(), &pages, Reader::Japanese)?.revision,
+            2
+        );
+        assert_eq!(save(japanese, &pages, Reader::Local)?.revision, 3);
+        assert_eq!(open(&path)?.1.reader, Reader::Local);
+
+        let db = connection(&path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+        db.execute(
+            "UPDATE project SET workflow_json = ?1",
+            [r#"{"reader":"google"}"#],
+        )?;
+        assert!(open(&path).is_err());
         Ok(())
     }
 
@@ -1032,7 +1110,7 @@ mod tests {
         let directory = tempfile::tempdir()?;
         let path = directory.path().join("test.mzk");
         let mut fixture = vec![import_fixture(directory.path(), "source.png", 1)?];
-        let initial = save_new(&path, &fixture, None)?;
+        let initial = save_new(&path, &fixture, Reader::default(), None)?;
         fixture[0].mark_saved();
         let (_, stale) = open(&path)?;
         let mut locker = connection(&path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
@@ -1040,16 +1118,16 @@ mod tests {
         let mut frame = Lettering::at(640, 480, 80, 50);
         frame.text = "ฉบับใหม่".into();
         fixture[0].lettering = vec![frame.clone()];
-        assert!(save(initial.clone(), &fixture).is_err());
+        assert!(save(initial.clone(), &fixture, Reader::default()).is_err());
         lock.rollback()?;
         assert_eq!(open(&path)?.1.revision, 1);
 
-        let committed = save(initial, &fixture)?;
+        let committed = save(initial, &fixture, Reader::default())?;
         fixture[0].lettering.first_mut().unwrap().text = "อีกหน้าต่าง".into();
-        let conflict = save(stale, &fixture).err().unwrap();
+        let conflict = save(stale, &fixture, Reader::default()).err().unwrap();
         assert!(conflict.to_string().contains("อีกหน้าต่าง"));
         fixture[0].lettering.first_mut().unwrap().width = u32::MAX;
-        assert!(save(committed, &fixture).is_err());
+        assert!(save(committed, &fixture, Reader::default()).is_err());
         let (pages, current) = open(&path)?;
         assert_eq!(current.revision, 2);
         assert_eq!(pages[0].lettering, [frame]);
@@ -1064,7 +1142,7 @@ mod tests {
         let second = import_fixture(directory.path(), "source2.png", 3)?;
         let first_id = first.id;
         let second_id = second.id;
-        save_new(&path, &[first, second], None)?;
+        save_new(&path, &[first, second], Reader::default(), None)?;
         let db = connection(&path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
         db.execute(
             "UPDATE thumbnails SET jpeg = X'FFD80000' WHERE page_id=?1",
@@ -1084,7 +1162,7 @@ mod tests {
                 .to_string()
                 .contains("SHA-256")
         );
-        save(damaged, &pages)?;
+        save(damaged, &pages, Reader::default())?;
         let (mut pages, restored) = open(&path)?;
         let mut artwork = load_page(&pages[0], Some(&restored))?;
         assert!(!artwork.apply_thumbnail_repair(&mut pages[0]));

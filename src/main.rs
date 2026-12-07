@@ -312,7 +312,7 @@ struct OcrReading {
 
 enum OcrStage {
     Running {
-        results: Receiver<Result<Option<ocr::Draft>, String>>,
+        results: OcrOutput,
         cancel: Arc<AtomicBool>,
     },
     Review {
@@ -340,6 +340,7 @@ struct Editor {
     detection: Option<Detection>,
     batch_detect: detect_batch::BatchDetect,
     ocr: Option<OcrReading>,
+    reader: ocr::Reader,
     ocr_batch: ocr_batch::OcrBatch,
     lettering: Vec<Lettering>,
     regions: Vec<SourceRegion>,
@@ -393,6 +394,7 @@ impl Editor {
             detection: None,
             batch_detect: detect_batch::BatchDetect::default(),
             ocr: None,
+            reader: ocr::Reader::default(),
             ocr_batch: ocr_batch::OcrBatch::default(),
             lettering: Vec::new(),
             regions: Vec::new(),
@@ -522,6 +524,7 @@ impl Editor {
             } => {
                 self.clear_document();
                 self.pages = pages;
+                self.reader = saved.reader;
                 if let Some(slot) = recovery_slot {
                     self.recovery.restored = true;
                     self.recovery.active = Some(ActiveRecovery {
@@ -579,6 +582,7 @@ impl Editor {
     fn clear_document(&mut self) {
         self.batch_detect = detect_batch::BatchDetect::default();
         self.ocr_batch = ocr_batch::OcrBatch::default();
+        self.reader = ocr::Reader::default();
         self.retire_recovery();
         self.recovery.restored = false;
         self.leave_page();
@@ -696,7 +700,7 @@ impl Editor {
             .active
             .as_ref()
             .and_then(|draft| draft.saved.as_ref())
-            .is_some_and(|saved| saved.matches(&self.pages, current))
+            .is_some_and(|saved| saved.matches(&self.pages, self.reader, current))
         {
             self.recovery.due = None;
             return;
@@ -743,10 +747,13 @@ impl Editor {
         let draft = self.recovery.active.as_ref().unwrap();
         let slot = Arc::clone(&draft.slot);
         let saved = draft.saved.clone();
+        let reader = self.reader;
         self.recovery.checkpoint = Some(Checkpoint {
             id: slot.id,
             discard: None,
-            result: background(ctx, move || slot.checkpoint(&pages, source.as_ref(), saved)),
+            result: background(ctx, move || {
+                slot.checkpoint(&pages, reader, source.as_ref(), saved)
+            }),
         });
     }
 
@@ -936,8 +943,12 @@ impl Editor {
     fn dirty(&self) -> bool {
         let current = self.current_edits();
         match &self.project {
-            Some(saved) => !saved.matches(&self.pages, current),
-            None => !self.pages.is_empty() || self.recovery.restored,
+            Some(saved) => !saved.matches(&self.pages, self.reader, current),
+            None => {
+                !self.pages.is_empty()
+                    || self.reader != ocr::Reader::default()
+                    || self.recovery.restored
+            }
         }
     }
 
@@ -1015,10 +1026,15 @@ impl Editor {
         self.message("กำลังนำเข้าภาพ…", false);
     }
 
+    fn can_save(&self) -> bool {
+        !self.pages.is_empty()
+            || self.project.is_some()
+            || self.recovery.restored
+            || self.reader != ocr::Reader::default()
+    }
+
     fn save(&mut self, ctx: &egui::Context, save_as: bool) {
-        if self.file_operation_running()
-            || (self.pages.is_empty() && self.project.is_none() && !self.recovery.restored)
-        {
+        if self.file_operation_running() || !self.can_save() {
             return;
         }
         self.finish_drag();
@@ -1072,6 +1088,7 @@ impl Editor {
         let source = self.artwork_source().cloned();
         let root = self.recovery.root.clone();
         let pages = self.pages.clone();
+        let reader = self.reader;
         self.saving = Some(background(ctx, move || {
             if let Some(path) = destination {
                 if root
@@ -1085,11 +1102,11 @@ impl Editor {
                         .canonicalize()
                         .is_ok_and(|absolute| absolute == saved.path)
                 {
-                    return project::save(saved, &pages);
+                    return project::save(saved, &pages, reader);
                 }
-                project::save_new(&path, &pages, source.as_ref())
+                project::save_new(&path, &pages, reader, source.as_ref())
             } else {
-                project::save(saved.expect("Save has an existing project"), &pages)
+                project::save(saved.expect("Save has an existing project"), &pages, reader)
             }
         }));
         self.message("กำลังบันทึกโปรเจกต์…", false);
@@ -1194,14 +1211,14 @@ impl Editor {
             .clone();
         let saved = self.artwork_source().cloned();
         let page_id = page.id;
-        let (results, cancel) = launch_ocr(ctx, page, saved, region.clone());
+        let (results, cancel) = launch_ocr(ctx, page, saved, region.clone(), self.reader);
         self.ocr = Some(OcrReading {
             page: page_id,
             region,
             stage: OcrStage::Running { results, cancel },
             invalidated: false,
         });
-        self.message("กำลังอ่านต้นฉบับในเครื่อง · Local Auto", false);
+        self.message(format!("กำลังอ่านต้นฉบับ · {}", self.reader.label()), false);
     }
 
     fn page_regions(&self, page: Uuid) -> Option<&[SourceRegion]> {
@@ -1295,7 +1312,7 @@ impl Editor {
             );
         } else {
             match result {
-                Ok(Some(draft)) => {
+                Ok(Some(ocr::Outcome::Draft(draft))) => {
                     self.ocr.as_mut().unwrap().stage = OcrStage::Review {
                         text: draft.text,
                         language: draft.language,
@@ -1308,7 +1325,7 @@ impl Editor {
                     self.ocr = None;
                     self.message("หยุดอ่านต้นฉบับแล้ว", false);
                 }
-                Err(error) => {
+                Ok(Some(ocr::Outcome::OneOcrSetupRequired(error))) | Err(error) => {
                     self.ocr = None;
                     self.message(format!("อ่านต้นฉบับไม่สำเร็จ · {error}"), true);
                 }
@@ -2519,7 +2536,11 @@ impl Editor {
                         && self.ocr.is_none()
                         && self.detection.is_none()
                         && !self.batch_running(),
-                    egui::Button::new("อ่านต้นฉบับ · Local Auto"),
+                    egui::Button::new(if self.reader == ocr::Reader::Local {
+                        "อ่านต้นฉบับ".to_owned()
+                    } else {
+                        format!("อ่านต้นฉบับ · {}", self.reader.label())
+                    }),
                 )
                 .clicked()
         {
@@ -3275,13 +3296,13 @@ impl Editor {
         self.regions[0].source = "ข้อความต้นฉบับสำหรับตรวจงาน".into();
         self.remember_edits();
         let project_path = output.join("roundtrip.mzk");
-        let saved = project::save_new(&project_path, &self.pages, None)?;
+        let saved = project::save_new(&project_path, &self.pages, self.reader, None)?;
         for page in &mut self.pages {
             page.mark_saved();
         }
         self.lettering[0].underline = false;
         self.remember_edits();
-        project::save(saved, &self.pages)?;
+        project::save(saved, &self.pages, self.reader)?;
         let expected = self.lettering.clone();
         let expected_regions = self.regions.clone();
         let expected_order: Vec<_> = self.pages.iter().map(|page| page.id).collect();
@@ -3547,7 +3568,7 @@ impl eframe::App for Editor {
         }
         let ctx = ui.ctx().clone();
         let has_page = self.page.is_some();
-        let can_save = !self.pages.is_empty() || self.project.is_some() || self.recovery.restored;
+        let can_save = self.can_save();
         egui::Panel::top("window-tools")
             .exact_size(42.0)
             .show(ui, |ui| {
@@ -3941,20 +3962,21 @@ fn same_ocr_target(live: &SourceRegion, target: &SourceRegion) -> bool {
         && live.detection == target.detection
 }
 
-type OcrOutput = Receiver<Result<Option<ocr::Draft>, String>>;
+type OcrOutput = Receiver<Result<Option<ocr::Outcome>, String>>;
 
 fn launch_ocr(
     ctx: &egui::Context,
     page: ProjectPage,
     saved: Option<SavedProject>,
     region: SourceRegion,
+    reader: ocr::Reader,
 ) -> (OcrOutput, Arc<AtomicBool>) {
     let cancel = Arc::new(AtomicBool::new(false));
     let worker_cancel = Arc::clone(&cancel);
     let results = background(ctx, move || {
         let artwork = project::original_bytes(&page, saved.as_ref())?;
         let (width, height) = page.dimensions();
-        ocr::run(width, height, &region, &artwork, &worker_cancel)
+        ocr::run(width, height, &region, reader, &artwork, &worker_cancel)
     });
     (results, cancel)
 }
@@ -4484,7 +4506,7 @@ mod tests {
 
         editor.remember_edits();
         let saved = directory.path().join("group.mzk");
-        project::save_new(&saved, &editor.pages, None)?;
+        project::save_new(&saved, &editor.pages, ocr::Reader::default(), None)?;
         assert_eq!(project::open(&saved)?.0[0].lettering, moved);
 
         gesture(&mut editor, at(304.0, 244.0), at(5.0, 5.0), Modifiers::NONE);
@@ -4584,7 +4606,7 @@ mod tests {
 
         editor.remember_edits();
         let path = directory.path().join("layers.mzk");
-        project::save_new(&path, &editor.pages, None)?;
+        project::save_new(&path, &editor.pages, ocr::Reader::default(), None)?;
         let (pages, saved) = project::open(&path)?;
         assert_eq!(pages[0].lettering, editor.lettering);
         let png = directory.path().join("page.png");
@@ -4755,7 +4777,7 @@ mod tests {
         editor.remember_edits();
         let directory = tempfile::tempdir()?;
         let path = directory.path().join("ocr-result.mzk");
-        project::save_new(&path, &editor.pages, None)?;
+        project::save_new(&path, &editor.pages, ocr::Reader::default(), None)?;
         let (reopened, _) = project::open(&path)?;
         assert_eq!(reopened[0].regions[0].source, "ARE YOU AWAKE?!");
         assert_eq!(reopened[0].lettering, translation);
@@ -4836,7 +4858,7 @@ mod tests {
         assert_eq!(editor.regions, accepted);
         editor.remember_edits();
         let path = directory.path().join("detect.mzk");
-        project::save_new(&path, &editor.pages, None)?;
+        project::save_new(&path, &editor.pages, ocr::Reader::default(), None)?;
         assert_eq!(project::open(&path)?.0[0].regions, accepted);
         Ok(())
     }
@@ -4930,8 +4952,8 @@ mod tests {
 
         editor.remember_edits();
         let project_path = directory.path().join("sources.mzk");
-        let saved = project::save_new(&project_path, &editor.pages, None)?;
-        assert!(saved.matches(&editor.pages, editor.current_edits()));
+        let saved = project::save_new(&project_path, &editor.pages, ocr::Reader::default(), None)?;
+        assert!(saved.matches(&editor.pages, editor.reader, editor.current_edits()));
         let (pages, _) = project::open(&project_path)?;
         assert_eq!(pages[0].regions.as_slice(), std::slice::from_ref(&linked));
         assert_eq!(
@@ -4954,7 +4976,7 @@ mod tests {
         let mut detached = translated.clone();
         detached.source = source.into();
         assert_eq!(editor.lettering, [detached.clone()]);
-        assert!(!saved.matches(&editor.pages, editor.current_edits()));
+        assert!(!saved.matches(&editor.pages, editor.reader, editor.current_edits()));
         editor.undo();
         assert_eq!(editor.regions, [linked]);
         assert_eq!(editor.lettering, [translated]);
@@ -4962,7 +4984,7 @@ mod tests {
         assert!(editor.regions.is_empty());
         assert_eq!(editor.lettering, [detached]);
         editor.remember_edits();
-        project::save(saved, &editor.pages)?;
+        project::save(saved, &editor.pages, ocr::Reader::default())?;
         let (pages, _) = project::open(&project_path)?;
         assert!(pages[0].regions.is_empty());
         assert_eq!(pages[0].lettering[0].source, source);

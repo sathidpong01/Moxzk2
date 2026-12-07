@@ -365,6 +365,17 @@ impl Editor {
                 self.ocr_batch.open_report();
                 ui.close();
             }
+            ui.separator();
+            ui.label("วิธีอ่านต้นฉบับ");
+            for reader in super::ocr::Reader::ALL {
+                if ui
+                    .selectable_label(self.reader == reader, reader.label())
+                    .clicked()
+                {
+                    self.reader = reader;
+                    ui.close();
+                }
+            }
         });
     }
 
@@ -714,7 +725,7 @@ mod tests {
         editor.redo();
         editor.remember_edits();
         let saved = dir.path().join("detected.mzk");
-        project::save_new(&saved, &editor.pages, None)?;
+        project::save_new(&saved, &editor.pages, crate::ocr::Reader::default(), None)?;
         let (reopened, _) = project::open(&saved)?;
         assert_eq!(
             reopened

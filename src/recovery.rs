@@ -1,3 +1,4 @@
+use crate::ocr::Reader;
 use crate::{
     document::Result,
     project::{self, ProjectPage, SavedProject},
@@ -103,12 +104,13 @@ impl Slot {
     pub fn checkpoint(
         &self,
         pages: &[ProjectPage],
+        reader: Reader,
         source: Option<&SavedProject>,
         previous: Option<SavedProject>,
     ) -> Result<SavedProject> {
         match previous {
-            Some(saved) => project::save_with_source(saved, pages, source),
-            None => project::save_new(&self.path(), pages, source),
+            Some(saved) => project::save_with_source(saved, pages, reader, source),
+            None => project::save_new(&self.path(), pages, reader, source),
         }
     }
 
@@ -239,6 +241,7 @@ fn read_title(directory: &Path) -> String {
 mod tests {
     use super::*;
     use crate::document::{Lettering, SourceRegion};
+    use crate::ocr::Reader;
     use image::RgbaImage;
 
     fn import(root: &Path, name: &str) -> Result<ProjectPage> {
@@ -253,7 +256,7 @@ mod tests {
         let root = dir.path().join("recovery");
         let original = dir.path().join("ต้นทาง.mzk");
         let page = import(dir.path(), "ต้นฉบับ.png")?;
-        project::save_new(&original, &[page], None)?;
+        project::save_new(&original, &[page], Reader::default(), None)?;
         let original_bytes = fs::read(&original)?;
         let (mut pages, saved) = project::open(&original)?;
         let mut lettering = Lettering::at(300, 240, 20, 20);
@@ -261,7 +264,8 @@ mod tests {
         pages[0].lettering.push(lettering.clone());
 
         let live = Slot::create(&root, "ต้นทาง.mzk")?;
-        live.checkpoint(&pages, Some(&saved), None)?;
+        let first = live.checkpoint(&pages, Reader::English, Some(&saved), None)?;
+        live.checkpoint(&pages, Reader::Chinese, Some(&saved), Some(first))?;
         let id = live.id;
         let checkpoint_path = live.path();
         assert!(abandoned(&root)?.is_empty());
@@ -275,13 +279,24 @@ mod tests {
         assert!(abandoned(&root)?.is_empty());
         let (restored, backing) = project::open(&resumed.path())?;
         assert_eq!(restored[0].lettering.as_slice(), &[lettering.clone()]);
+        assert_eq!(backing.reader, Reader::Chinese);
         let new_path = dir.path().join("งานกู้คืนแล้ว.mzk");
-        project::save_new(&new_path, &restored, Some(&backing))?;
-        assert!(project::save_new(&checkpoint_path, &restored, Some(&backing)).is_err());
+        project::save_new(&new_path, &restored, backing.reader, Some(&backing))?;
+        assert!(
+            project::save_new(
+                &checkpoint_path,
+                &restored,
+                Reader::default(),
+                Some(&backing)
+            )
+            .is_err()
+        );
         resumed.discard()?;
         assert!(!checkpoint_path.exists());
         assert_eq!(fs::read(original)?, original_bytes);
-        assert_eq!(project::open(&new_path)?.0[0].lettering, [lettering]);
+        let (copied, reopened) = project::open(&new_path)?;
+        assert_eq!(copied[0].lettering, [lettering]);
+        assert_eq!(reopened.reader, Reader::Chinese);
         assert!(abandoned(&root)?.is_empty());
         Ok(())
     }
@@ -293,15 +308,15 @@ mod tests {
         let original = dir.path().join("งาน.mzk");
         let first = import(dir.path(), "หน้าแรก.png")?;
         let id = first.id;
-        let source = project::save_new(&original, &[first], None)?;
+        let source = project::save_new(&original, &[first], Reader::default(), None)?;
         let (mut pages, _) = project::open(&original)?;
         let slot = Slot::create(&root, "งาน.mzk")?;
-        let checkpoint = slot.checkpoint(&pages, Some(&source), None)?;
+        let checkpoint = slot.checkpoint(&pages, Reader::default(), Some(&source), None)?;
 
         let second = import(dir.path(), "หน้าที่เพิ่ม.png")?;
         let second_id = second.id;
         pages.insert(0, second);
-        let saved_owner = project::save(source, &pages)?;
+        let saved_owner = project::save(source, &pages, Reader::default())?;
         for page in &mut pages {
             page.mark_saved();
         }
@@ -309,7 +324,12 @@ mod tests {
         let mut lettering = Lettering::at(300, 240, 20, 20);
         lettering.text = "การแก้ไขหลัง Save".into();
         pages[0].lettering.push(lettering.clone());
-        let checkpoint = slot.checkpoint(&pages, Some(&saved_owner), Some(checkpoint))?;
+        let checkpoint = slot.checkpoint(
+            &pages,
+            Reader::default(),
+            Some(&saved_owner),
+            Some(checkpoint),
+        )?;
         let region = SourceRegion {
             id: Uuid::new_v4(),
             x: 10,
@@ -321,7 +341,12 @@ mod tests {
             detection: None,
         };
         pages[0].regions.push(region.clone());
-        slot.checkpoint(&pages, Some(&saved_owner), Some(checkpoint))?;
+        slot.checkpoint(
+            &pages,
+            Reader::default(),
+            Some(&saved_owner),
+            Some(checkpoint),
+        )?;
 
         assert_eq!(fs::read(&original)?, manual_bytes);
         let (restored, backing) = project::open(&slot.path())?;

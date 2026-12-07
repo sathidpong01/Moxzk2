@@ -16,8 +16,9 @@ const MAX_BATCH: usize = 256;
 pub(super) struct OcrBatch {
     chosen: Option<HashSet<Uuid>>,
     items: Vec<Item>,
+    reader: ocr::Reader,
     advancing: bool,
-    active: Option<Active<Option<ocr::Draft>>>,
+    active: Option<Active<Option<ocr::Outcome>>>,
     report_open: bool,
     report_pending: bool,
     review: usize,
@@ -148,11 +149,12 @@ impl Editor {
         }
         self.ocr_batch = OcrBatch {
             items,
+            reader: self.reader,
             advancing: true,
             report_pending: true,
             ..OcrBatch::default()
         };
-        self.message("เริ่มคิวอ่านต้นฉบับ · Local Auto", false);
+        self.message(format!("เริ่มคิวอ่านต้นฉบับ · {}", self.reader.label()), false);
     }
 
     pub(super) fn invalidate_ocr_batch(&mut self) {
@@ -210,7 +212,11 @@ impl Editor {
             let item = &mut self.ocr_batch.items[active.index];
             if !matches!(item.state, State::Stale(_)) && !active.cancel.load(Ordering::Relaxed) {
                 item.state = match result {
-                    Ok(Some(draft)) => State::Review(draft),
+                    Ok(Some(ocr::Outcome::Draft(draft))) => State::Review(draft),
+                    Ok(Some(ocr::Outcome::OneOcrSetupRequired(error))) => {
+                        self.ocr_batch.advancing = false;
+                        State::Failed(error)
+                    }
                     Ok(None) => State::Failed("ตัวอ่านไม่ส่งผลกลับ".into()),
                     Err(error) => State::Failed(error),
                 };
@@ -233,7 +239,8 @@ impl Editor {
                         .expect("missing pages are stale")
                         .clone();
                     let saved = self.artwork_source().cloned();
-                    let (result, cancel) = launch_ocr(ctx, page, saved, item.region.clone());
+                    let (result, cancel) =
+                        launch_ocr(ctx, page, saved, item.region.clone(), self.ocr_batch.reader);
                     self.ocr_batch.active = Some(Active {
                         index,
                         result,
@@ -260,6 +267,12 @@ impl Editor {
                 .items
                 .iter()
                 .position(|item| matches!(item.state, State::Review(_)))
+                .or_else(|| {
+                    self.ocr_batch
+                        .items
+                        .iter()
+                        .position(|item| matches!(item.state, State::Failed(_)))
+                })
                 .unwrap_or(0);
             self.ocr_batch.report_open = true;
             self.message("ตรวจข้อความก่อนยืนยันต้นฉบับ", false);
@@ -316,6 +329,7 @@ impl Editor {
         let mut close = false;
         let modal = egui::Modal::new(egui::Id::unique("ocr-batch-review")).show(ctx, |ui| {
             ui.heading("ผลคิวอ่านต้นฉบับ");
+            ui.label(batch.reader.label());
             ui.horizontal_top(|ui| {
                 ui.vertical(|ui| {
                     ui.set_width(245.0);
@@ -503,7 +517,7 @@ mod tests {
         });
         editor.ocr_batch.stop();
         assert!(cancel.load(Ordering::Relaxed));
-        sender.send(Ok(Some(draft("stopped"))))?;
+        sender.send(Ok(Some(ocr::Outcome::Draft(draft("stopped")))))?;
         editor.poll_ocr_batch(&ctx);
         assert!(!editor.ocr_batch.running() && editor.ocr_batch.report_open);
         assert!(matches!(editor.ocr_batch.items[3].state, State::Waiting));
@@ -525,6 +539,45 @@ mod tests {
         editor.ocr_batch.stop();
         editor.clear_document();
         assert!(!editor.ocr_batch.has_report());
+        Ok(())
+    }
+
+    #[test]
+    fn one_ocr_setup_failure_stops_the_queue_and_preserves_drafts() -> document::Result<()> {
+        let ctx = egui::Context::default();
+        let mut editor = Editor::new(&ctx);
+        let directory = tempfile::tempdir()?;
+        let input = directory.path().join("test.png");
+        RgbaImage::new(100, 90).save(&input)?;
+        let page = import(&mut editor, &input)?;
+        show(&ctx, &mut editor, page)?;
+        for x in [1, 4, 7] {
+            editor.add_region([x, 1, 50, 35]);
+        }
+        editor.reader = ocr::Reader::OneOcr;
+        editor.start_ocr_batch(&HashSet::from([page]));
+        editor.ocr_batch.items[0].state = State::Review(draft("Keep draft"));
+        let (sender, result) = std::sync::mpsc::channel();
+        editor.ocr_batch.active = Some(Active {
+            index: 1,
+            result,
+            cancel: Arc::new(AtomicBool::new(false)),
+        });
+        sender.send(Ok(Some(ocr::Outcome::OneOcrSetupRequired(
+            "Install Snipping Tool".into(),
+        ))))?;
+        editor.poll_ocr_batch(&ctx);
+        assert!(!editor.ocr_batch.running() && editor.ocr_batch.report_open);
+        assert!(
+            matches!(&editor.ocr_batch.items[0].state, State::Review(draft) if draft.text == "Keep draft")
+        );
+        assert!(
+            matches!(&editor.ocr_batch.items[1].state, State::Failed(message) if message == "Install Snipping Tool")
+        );
+        assert!(matches!(&editor.ocr_batch.items[2].state, State::Waiting));
+        editor.ocr_batch.retry();
+        assert!(matches!(&editor.ocr_batch.items[1].state, State::Waiting));
+        assert_eq!(editor.ocr_batch.reader, ocr::Reader::OneOcr);
         Ok(())
     }
 
@@ -577,7 +630,9 @@ mod tests {
         editor.add_region([20, 154, 550, 80]);
         editor.add_region([20, 270, 550, 75]);
         editor.regions[2].source = "ต้นฉบับที่รับแล้ว".into();
+        editor.reader = ocr::Reader::English;
         editor.start_ocr_batch(&HashSet::from([a, b]));
+        editor.reader = ocr::Reader::Japanese;
         assert_eq!(
             editor
                 .ocr_batch
@@ -602,13 +657,14 @@ mod tests {
             panic!("expected OCR text");
         };
         assert_eq!(edited.text, "ARE YOU AWAKE?");
+        assert_eq!(edited.language, "Latin");
         assert_eq!(edited.preview.dimensions(), (320, 58));
         edited.text = "Edited and reviewed".into();
         assert!(
             matches!(&editor.ocr_batch.items[1].state, State::Review(draft) if draft.text.is_empty())
         );
         assert!(
-            matches!(&editor.ocr_batch.items[2].state, State::Review(draft) if draft.text == "ARE YOU AWAKE?")
+            matches!(&editor.ocr_batch.items[2].state, State::Review(draft) if draft.text == "ARE YOU AWAKE?" && draft.language == "Latin")
         );
         assert!(
             editor.pages.iter().find(|p| p.id == a).unwrap().regions[0]
@@ -671,7 +727,7 @@ mod tests {
         editor.remember_edits();
         let dir = tempfile::tempdir()?;
         let output = dir.path().join("reviewed.mzk");
-        project::save_new(&output, &editor.pages, None)?;
+        project::save_new(&output, &editor.pages, ocr::Reader::default(), None)?;
         let (reopened, _) = project::open(&output)?;
         let accepted = reopened.iter().find(|p| p.id == a).unwrap();
         assert_eq!(accepted.regions[0].source, "Edited and reviewed");

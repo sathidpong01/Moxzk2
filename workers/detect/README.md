@@ -23,6 +23,6 @@ The input is the encoded original page. A v1 request identifies one rectangle an
 
 Use `local` for Local Auto. The other local routes are `english`, `japanese`, `chinese` and `one_ocr`. For detected outside-balloon text, pass `text_shape` as four points with absolute `x` and `y` in their detected order.
 
-Exit 0 writes a draft in `reply.json` with `version`, `text`, `status`, `script` and `language`. Both `readable` and `empty` return a cropped preview in `reply.png`. An error returns exit 1 and a JSON error. The worker produces suggestions and previews in the caller's temporary directory.
+Exit 0 writes a draft in `reply.json` with `version`, `text`, `status`, `script` and `language`. Both `readable` and `empty` return a cropped preview in `reply.png`. An error returns exit 1 and a JSON error. A Windows OneOCR setup failure also returns `error_code: "one_ocr_setup_required"` so an OCR queue can pause and keep its completed drafts. The worker produces suggestions and previews in the caller's temporary directory.
 
 Pass the optional final `--watch-parent` flag when launching with piped standard input. Closing the parent end requests cooperative cancellation. The read timeout is 120 seconds, matching Avalonia's local reader.
