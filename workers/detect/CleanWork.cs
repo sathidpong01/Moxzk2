@@ -88,8 +88,25 @@ internal static class CleanWork
         }
         else
         {
-            await LocalClean.EnsureModelAsync(null, token);
-            result = await LocalClean.GenerateAsync(crop, mask, token);
+            try
+            {
+                await LocalClean.EnsureModelAsync(null, token);
+            }
+            catch (Exception error) when (error is CleanException or IOException or UnauthorizedAccessException or HttpRequestException)
+            {
+                token.ThrowIfCancellationRequested();
+                throw new CleanSetupException(error is CleanException ? error.Message :
+                    "เตรียมโมเดลลบข้อความไม่สำเร็จ · ตรวจอินเทอร์เน็ตและพื้นที่ว่าง แล้วลองใหม่", error);
+            }
+
+            try
+            {
+                result = await LocalClean.GenerateAsync(crop, mask, token);
+            }
+            catch (CleanException error) when (!File.Exists(LocalClean.ModelPath))
+            {
+                throw new CleanSetupException(error.Message, error);
+            }
         }
         var backend = BackendProperty.GetValue(result) ?? throw new CleanException("ตัวประมวลผลไม่แจ้งวิธีลบข้อความ");
         await File.WriteAllBytesAsync(Path.ChangeExtension(replyPath, ".patch.png"), result.Patch.Image, token);

@@ -67,6 +67,7 @@ struct Prepared {
 enum Output {
     Mask(Prepared),
     Preview(Draft),
+    SetupRequired(String),
 }
 
 impl Prepared {
@@ -174,6 +175,7 @@ impl CleanBatch {
         let added = match &output {
             Output::Mask(prepared) => prepared.bytes(),
             Output::Preview(draft) => preview_bytes(draft),
+            Output::SetupRequired(_) => 0,
         };
         let fits = self.draft_bytes() + added <= MAX_DRAFT_BYTES;
         let item = &mut self.items[index];
@@ -196,6 +198,11 @@ impl CleanBatch {
                 if let State::Prepared(prepared) = &mut item.state {
                     prepared.draft = Some(draft);
                 }
+            }
+            Output::SetupRequired(error) => {
+                self.selected = index;
+                item.error = error;
+                self.phase = None;
             }
         }
     }
@@ -385,16 +392,19 @@ impl Editor {
         let region = item.region.clone();
         let cancel = Arc::new(AtomicBool::new(false));
         let worker_cancel = Arc::clone(&cancel);
+        let worker = self.clean_worker.clone();
         let result = match phase {
             Phase::Mask => {
                 let saved = self.artwork_source().cloned();
                 background(ctx, move || {
                     let Some(area) =
-                        clean::prepare(&page, saved.as_ref(), &region, &worker_cancel)?
+                        clean::prepare(&worker, &page, saved.as_ref(), &region, &worker_cancel)?
                     else {
                         return Ok(None);
                     };
-                    let Some(mask) = clean::suggest(&page, &region, &area, &worker_cancel)? else {
+                    let Some(mask) =
+                        clean::suggest(&worker, &page, &region, &area, &worker_cancel)?
+                    else {
                         return Ok(None);
                     };
                     Ok(Some(Output::Mask(Prepared {
@@ -409,10 +419,13 @@ impl Editor {
                 let area = Arc::clone(&prepared.area);
                 let mask = prepared.mask.clone();
                 background(ctx, move || {
-                    Ok(
-                        clean::generate(&page, &region, &area, &mask, &worker_cancel)?
-                            .map(Output::Preview),
-                    )
+                    match clean::generate(&worker, &page, &region, &area, &mask, &worker_cancel) {
+                        Ok(draft) => Ok(draft.map(Output::Preview)),
+                        Err(error) if error.is::<clean::SetupRequired>() => {
+                            Ok(Some(Output::SetupRequired(error.to_string())))
+                        }
+                        Err(error) => Err(error),
+                    }
                 })
             }
         };
@@ -879,6 +892,54 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn model_setup_failure_pauses_the_pass_without_losing_masks() -> document::Result<()> {
+        let ctx = egui::Context::default();
+        let mut editor = Editor::new(&ctx);
+        let directory = tempfile::tempdir()?;
+        let input = directory.path().join("page.png");
+        RgbaImage::new(160, 180).save(&input)?;
+        let page = add_page(&mut editor, &input)?;
+        show_page(&ctx, &mut editor, page)?;
+        for x in [5, 15, 25] {
+            editor.add_region([x, 5, 20, 20]);
+        }
+        editor.start_clean_batch(&HashSet::from([page]));
+        for (index, item) in editor.clean_batch.items.iter_mut().enumerate() {
+            let mut draft = completed(5 + index as u32 * 10, 5, vec![255, 0, 0, 0])?;
+            if index > 0 {
+                draft.draft = None;
+            }
+            item.state = State::Prepared(draft);
+        }
+        editor.clean_batch.start(Phase::Preview);
+        let (sender, result) = std::sync::mpsc::channel();
+        editor.clean_batch.active = Some(Active {
+            index: 1,
+            result,
+            cancel: Arc::new(AtomicBool::new(false)),
+        });
+        sender.send(Ok(Some(Output::SetupRequired("model unavailable".into()))))?;
+        editor.poll_clean_batch(&ctx);
+        assert!(!editor.clean_batch.running());
+        assert!(editor.clean_batch.report_open);
+        assert!(
+            editor.clean_batch.items[0]
+                .prepared()
+                .unwrap()
+                .draft
+                .is_some()
+        );
+        assert_eq!(editor.clean_batch.items[1].error, "model unavailable");
+        assert_eq!(
+            editor.clean_batch.items[2].prepared().unwrap().mask,
+            [255, 0, 0, 0]
+        );
+        editor.clean_batch.start(Phase::Preview);
+        assert!(editor.clean_batch.items[1].error.is_empty());
+        Ok(())
+    }
+
     fn finish(ctx: &egui::Context, editor: &mut Editor) {
         let deadline = Instant::now() + Duration::from_secs(100);
         while editor.clean_batch.running() {
@@ -917,6 +978,10 @@ mod tests {
         );
         finish(&ctx, &mut editor);
 
+        let worker = editor
+            .clean_worker
+            .process_id()
+            .expect("Clean session remains available");
         let item = editor.clean_batch.items[0]
             .prepared()
             .expect("first prepared");
@@ -960,6 +1025,7 @@ mod tests {
                 .draft
                 .is_none()
         );
+        assert_eq!(editor.clean_worker.process_id(), Some(worker));
         editor.clean_batch.start(Phase::Preview);
         finish(&ctx, &mut editor);
         assert!(
@@ -975,6 +1041,7 @@ mod tests {
                 .iter()
                 .all(|page| page.clean_patches.is_empty())
         );
+        assert_eq!(editor.clean_worker.process_id(), Some(worker));
         assert_eq!(editor.accept_clean_batch()?, 2);
         assert_eq!(editor.current_page(), Some(third));
         assert_eq!(
@@ -1010,6 +1077,8 @@ mod tests {
             );
         }
         assert!(pages[2].clean_patches.is_empty());
+        editor.clear_document();
+        assert_eq!(editor.clean_worker.process_id(), None);
         Ok(())
     }
 }

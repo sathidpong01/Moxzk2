@@ -2,7 +2,7 @@ use crate::{
     clean_patch::{CleanPatch, MAX_EDGE},
     document::{PixelRect, RegionKind, Result, SourceRegion, TextPoint},
     project::{self, ProjectPage, SavedProject},
-    worker::{self, CleanMode, VERSION},
+    worker::{self, CleanMode, CleanWorker, VERSION},
 };
 use image::{ImageFormat, ImageReader, RgbaImage};
 use serde::{Deserialize, Serialize};
@@ -57,7 +57,25 @@ struct ReplyHeader {
     area: Option<PixelRect>,
     backend: Option<Backend>,
     error: Option<String>,
+    error_code: Option<ErrorCode>,
 }
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum ErrorCode {
+    CleanSetupRequired,
+}
+
+#[derive(Debug)]
+pub struct SetupRequired(String);
+
+impl std::fmt::Display for SetupRequired {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for SetupRequired {}
 
 #[derive(Clone, Copy, Deserialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
@@ -77,6 +95,7 @@ pub struct Draft {
 }
 
 pub fn prepare(
+    worker: &CleanWorker,
     page: &ProjectPage,
     saved: Option<&SavedProject>,
     region: &SourceRegion,
@@ -96,6 +115,7 @@ pub fn prepare(
         .collect();
     request.patches = (!patch_bounds.is_empty()).then_some(&patch_bounds);
     let Some(reply) = run(
+        worker,
         CleanMode::Prepare,
         &request,
         bounds,
@@ -116,6 +136,7 @@ pub fn prepare(
 }
 
 pub fn suggest(
+    worker: &CleanWorker,
     page: &ProjectPage,
     region: &SourceRegion,
     area: &Area,
@@ -124,6 +145,7 @@ pub fn suggest(
     let mut request = Request::new(page, region, Operation::Suggest);
     request.area = Some(area.bounds);
     let Some(reply) = run(
+        worker,
         CleanMode::Suggest,
         &request,
         area.bounds,
@@ -140,6 +162,7 @@ pub fn suggest(
 }
 
 pub fn generate(
+    worker: &CleanWorker,
     page: &ProjectPage,
     region: &SourceRegion,
     area: &Area,
@@ -153,6 +176,7 @@ pub fn generate(
     let mut request = Request::new(page, region, Operation::Manual);
     request.area = Some(area.bounds);
     let Some(reply) = run(
+        worker,
         CleanMode::Generate,
         &request,
         area.bounds,
@@ -170,6 +194,7 @@ pub fn generate(
 }
 
 fn run(
+    worker: &CleanWorker,
     mode: CleanMode,
     request: &Request<'_>,
     area: PixelRect,
@@ -178,14 +203,7 @@ fn run(
     cancel: &AtomicBool,
 ) -> Result<Option<worker::ReplyFiles>> {
     let generated = matches!(mode, CleanMode::Generate);
-    let Some(output) = worker::run_with_files(
-        worker::Mode::Clean(mode),
-        request,
-        artwork,
-        sidecars,
-        cancel,
-    )?
-    else {
+    let Some(output) = worker.run(mode, request, artwork, sidecars, cancel)? else {
         return Ok(None);
     };
     let header: ReplyHeader = serde_json::from_slice(&output.json)?;
@@ -200,11 +218,18 @@ fn run(
             .as_ref()
             .filter(|text| !text.is_empty() && text.len() <= 4096)
     {
-        return Err(error.clone().into());
+        match header.error_code {
+            Some(ErrorCode::CleanSetupRequired) if generated => {
+                return Err(SetupRequired(error.clone()).into());
+            }
+            None => return Err(error.clone().into()),
+            _ => {}
+        }
     }
     if !output.success
         || header.area != Some(area)
         || header.error.is_some()
+        || header.error_code.is_some()
         || header.backend != generated.then_some(Backend::Cpu)
     {
         return Err("ข้อมูลผลลบข้อความไม่ตรงกับพื้นที่ปัจจุบัน".into());

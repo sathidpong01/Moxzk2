@@ -4,7 +4,6 @@ using Moxzk.Desktop.Ocr;
 using Moxzk.Desktop.Processing;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Moxzk.Desktop.Cleaning;
 using Moxzk.Desktop.Detection;
 using Moxzk.Desktop.Editing;
 
@@ -13,6 +12,12 @@ if (args is ["--oneocr-worker", var runtime])
     var oneOcr = typeof(LocalOcr).Assembly.GetType("Moxzk.Desktop.Ocr.OneOcr", throwOnError: true)!;
     return await Invoke<Task<int>>(oneOcr, "RunWorkerAsync", runtime);
 }
+const int version = 1;
+var json = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
+json.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower));
+if (args is ["--clean-session", var directory])
+    return await CleanSession.RunAsync(directory, version, json);
+
 var read = args is ["--read", ..];
 var clean = args is ["--clean", ..];
 if (read || clean)
@@ -21,22 +26,22 @@ if (args is not ([_, _, _] or [_, _, _, "--watch-parent"]))
     return 2;
 var (requestPath, artworkPath, replyPath) = (args[0], args[1], args[2]);
 
-const int version = 1;
-var json = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
-json.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower));
+if (clean)
+{
+    using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(15));
+    if (args.Length == 4)
+        _ = Task.Run(() => StopWhenParentClosesAsync(timeout));
+    return await CleanSession.ProcessAsync(requestPath, artworkPath, replyPath, version, json, timeout.Token) - '0';
+}
+
 try
 {
     if (new FileInfo(requestPath).Length > 128 * 1024 || new FileInfo(artworkPath).Length is < 1 or > 64 * 1024 * 1024)
         throw new DetectionException("ขนาดคำขอหรือภาพต้นฉบับไม่ถูกต้อง");
-    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(clean ? 900 : read ? 120 : 300));
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(read ? 120 : 300));
     if (args.Length == 4)
         _ = Task.Run(() => StopWhenParentClosesAsync(timeout));
     var input = await File.ReadAllBytesAsync(requestPath, timeout.Token);
-    if (clean)
-    {
-        await CleanWork.RunAsync(input, requestPath, artworkPath, replyPath, version, json, timeout.Token);
-        return 0;
-    }
     if (read)
     {
         var draft = JsonSerializer.Deserialize<ReadRequest>(input, json);
@@ -94,9 +99,9 @@ catch (Exception error)
 {
     var message = error switch
     {
-        DetectionException or OcrException or CleanException => error.Message,
+        DetectionException or OcrException => error.Message,
         HttpRequestException => "ดาวน์โหลดโมเดลไม่สำเร็จ",
-        OperationCanceledException => clean ? "หยุดเตรียมงานลบข้อความแล้ว" : read ? "หยุดอ่านต้นฉบับแล้ว" : "หยุดตรวจจับแล้ว",
+        OperationCanceledException => read ? "หยุดอ่านต้นฉบับแล้ว" : "หยุดตรวจจับแล้ว",
         _ => $"ตัวประมวลผลทำงานไม่สำเร็จ ({error.GetType().Name})"
     };
     var payload = read && error is OcrException && error.GetType().FullName == "Moxzk.Desktop.Ocr.OneOcrSetupException"

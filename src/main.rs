@@ -351,6 +351,7 @@ struct Editor {
     reader: ocr::Reader,
     ocr_batch: ocr_batch::OcrBatch,
     clean: Option<clean_ui::Session>,
+    clean_worker: worker::CleanWorker,
     clean_batch: clean_batch::CleanBatch,
     lettering: Vec<Lettering>,
     regions: Vec<SourceRegion>,
@@ -407,6 +408,7 @@ impl Editor {
             reader: ocr::Reader::default(),
             ocr_batch: ocr_batch::OcrBatch::default(),
             clean: None,
+            clean_worker: worker::CleanWorker::default(),
             clean_batch: clean_batch::CleanBatch::default(),
             lettering: Vec::new(),
             regions: Vec::new(),
@@ -604,6 +606,7 @@ impl Editor {
         self.ocr_batch = ocr_batch::OcrBatch::default();
         self.clean = None;
         self.clean_batch = clean_batch::CleanBatch::default();
+        self.clean_worker.release();
         self.reader = ocr::Reader::default();
         self.retire_recovery();
         self.recovery.restored = false;

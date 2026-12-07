@@ -13,6 +13,7 @@ use std::sync::{
 };
 
 pub(super) struct Session {
+    worker: crate::worker::CleanWorker,
     page: ProjectPage,
     region: SourceRegion,
     mask: Option<MaskEditor>,
@@ -334,13 +335,15 @@ impl Editor {
         let work_page = page.clone();
         let work_region = region.clone();
         let saved = self.artwork_source().cloned();
+        let worker = self.clean_worker.clone();
         let job = Job::start(ctx, move |cancel| {
             Ok(
-                clean::prepare(&work_page, saved.as_ref(), &work_region, cancel)?
+                clean::prepare(&worker, &work_page, saved.as_ref(), &work_region, cancel)?
                     .map(CleanOutput::Prepared),
             )
         });
         self.clean = Some(Session {
+            worker: self.clean_worker.clone(),
             page,
             region,
             mask: None,
@@ -548,8 +551,9 @@ impl Session {
         let area = Arc::clone(&editor.area);
         let page = self.page.clone();
         let region = self.region.clone();
+        let worker = self.worker.clone();
         self.job = Some(Job::start(ctx, move |cancel| {
-            Ok(clean::suggest(&page, &region, &area, cancel)?.map(CleanOutput::Suggested))
+            Ok(clean::suggest(&worker, &page, &region, &area, cancel)?.map(CleanOutput::Suggested))
         }));
         self.status = "กำลังเตรียมมาสก์ข้อความในเครื่อง…".into();
     }
@@ -564,8 +568,12 @@ impl Session {
         let mask = editor.mask.clone();
         let page = self.page.clone();
         let region = self.region.clone();
+        let worker = self.worker.clone();
         self.job = Some(Job::start(ctx, move |cancel| {
-            Ok(clean::generate(&page, &region, &area, &mask, cancel)?.map(CleanOutput::Generated))
+            Ok(
+                clean::generate(&worker, &page, &region, &area, &mask, cancel)?
+                    .map(CleanOutput::Generated),
+            )
         }));
         self.status = "กำลังสร้างตัวอย่างในเครื่อง · ครั้งแรกอาจดาวน์โหลด LaMa".into();
     }
