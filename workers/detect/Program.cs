@@ -4,6 +4,7 @@ using Moxzk.Desktop.Ocr;
 using Moxzk.Desktop.Processing;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Moxzk.Desktop.Cleaning;
 using Moxzk.Desktop.Detection;
 using Moxzk.Desktop.Editing;
 
@@ -13,7 +14,8 @@ if (args is ["--oneocr-worker", var runtime])
     return await Invoke<Task<int>>(oneOcr, "RunWorkerAsync", runtime);
 }
 var read = args is ["--read", ..];
-if (read)
+var clean = args is ["--clean", ..];
+if (read || clean)
     args = args[1..];
 if (args is not ([_, _, _] or [_, _, _, "--watch-parent"]))
     return 2;
@@ -26,10 +28,15 @@ try
 {
     if (new FileInfo(requestPath).Length > 128 * 1024 || new FileInfo(artworkPath).Length is < 1 or > 64 * 1024 * 1024)
         throw new DetectionException("ขนาดคำขอหรือภาพต้นฉบับไม่ถูกต้อง");
-    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(read ? 120 : 300));
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(clean ? 900 : read ? 120 : 300));
     if (args.Length == 4)
         _ = Task.Run(() => StopWhenParentClosesAsync(timeout));
     var input = await File.ReadAllBytesAsync(requestPath, timeout.Token);
+    if (clean)
+    {
+        await CleanWork.RunAsync(input, requestPath, artworkPath, replyPath, version, json, timeout.Token);
+        return 0;
+    }
     if (read)
     {
         var draft = JsonSerializer.Deserialize<ReadRequest>(input, json);
@@ -87,9 +94,9 @@ catch (Exception error)
 {
     var message = error switch
     {
-        DetectionException or OcrException => error.Message,
+        DetectionException or OcrException or CleanException => error.Message,
         HttpRequestException => "ดาวน์โหลดโมเดลไม่สำเร็จ",
-        OperationCanceledException => read ? "หยุดอ่านต้นฉบับแล้ว" : "หยุดตรวจจับแล้ว",
+        OperationCanceledException => clean ? "หยุดเตรียมงานลบข้อความแล้ว" : read ? "หยุดอ่านต้นฉบับแล้ว" : "หยุดตรวจจับแล้ว",
         _ => $"ตัวประมวลผลทำงานไม่สำเร็จ ({error.GetType().Name})"
     };
     var payload = read && error is OcrException && error.GetType().FullName == "Moxzk.Desktop.Ocr.OneOcrSetupException"
@@ -128,6 +135,10 @@ sealed record Bounds(int X, int Y, int Width, int Height)
 {
     public bool Within(int width, int height) =>
         X >= 0 && Y >= 0 && Width > 0 && Height > 0 && (long)X + Width <= width && (long)Y + Height <= height;
+
+    public bool Contains(Bounds other) =>
+        other.X >= X && other.Y >= Y && (long)other.X + other.Width <= (long)X + Width &&
+        (long)other.Y + other.Height <= (long)Y + Height;
 
     public bool Contains(TextPoint point) =>
         double.IsFinite(point.X) && double.IsFinite(point.Y) &&

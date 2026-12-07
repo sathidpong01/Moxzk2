@@ -26,3 +26,20 @@ Use `local` for Local Auto. The other local routes are `english`, `japanese`, `c
 Exit 0 writes a draft in `reply.json` with `version`, `text`, `status`, `script` and `language`. Both `readable` and `empty` return a cropped preview in `reply.png`. An error returns exit 1 and a JSON error. A Windows OneOCR setup failure also returns `error_code: "one_ocr_setup_required"` so an OCR queue can pause and keep its completed drafts. The worker produces suggestions and previews in the caller's temporary directory.
 
 Pass the optional final `--watch-parent` flag when launching with piped standard input. Closing the parent end requests cooperative cancellation. The read timeout is 120 seconds, matching Avalonia's local reader.
+
+## Prepare and preview a Clean patch
+
+```text
+Moxzk.DetectWorker.exe --clean request.json input.png reply.json
+```
+
+Every v1 request includes `operation`, the original page `width` and `height`, and a `region` rectangle. Rectangles have integer `x`, `y`, `width`, and `height` in page pixels. The optional `kind`, `balloon`, and `text_shape` describe the same detected region used by OCR. `balloon` uses a rectangle and `text_shape` is four points in page coordinates.
+
+| Operation | Input | Reply |
+| --- | --- | --- |
+| `prepare` | Original encoded page. Optional `patches` lists already accepted patch rectangles in paint order. Stage their PNG files beside the request as `request.patch-0.png`, `request.patch-1.png`, and so on. | `area` and the cropped `reply.png`. The area includes up to 96 pixels of context on each side, clipped to the page and limited to 1024 × 1024. Prior Clean patches are composited over the original. |
+| `suggest` | Crop PNG from Prepare and its returned rectangle as `area`. | `area` and `reply.mask` with one byte per pixel in row order. Values are 0 or 255. An empty suggestion is valid. |
+| `manual` | Prepared crop, `area`, and nonempty binary mask at `request.mask`. | `area`, `backend`, a transparent `reply.patch.png`, and the composited preview in `reply.png`. Uses CPU LaMa with the full prepared crop. |
+| `detected` | Same input as Manual, with the region metadata retained from Detect. | Same reply as Manual, using Avalonia's flat fill, adaptive LaMa or full-context LaMa. Values for `backend` are `flat_fill` and `cpu`. |
+
+All sidecar names use the stem of the supplied request or reply JSON. Exit 1 returns a v1 JSON error. Stage inputs and outputs in a fresh directory per job. The worker accepts the optional `--watch-parent` flag with piped standard input and cancels on EOF. Clean operations have a 15-minute deadline to accommodate the first LaMa download. A mask byte of 0 produces a transparent pixel in the patch. The caller controls review, acceptance, and project updates.
