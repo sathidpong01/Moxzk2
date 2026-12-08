@@ -1,10 +1,11 @@
-use super::{Editor, background, document, google, google_credential as credential, take_result};
+use super::{
+    Editor, background, document, google, google_credential as credential,
+    google_preferences::{self as prefs, Preferences, Profile},
+    take_result,
+};
 use eframe::egui;
-use serde::{Deserialize, Serialize};
 use std::{
-    fs::{self, File},
-    io::{self, Read, Write},
-    path::{Path, PathBuf},
+    collections::BTreeMap,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -12,125 +13,18 @@ use std::{
     },
     time::Duration,
 };
-
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-struct Preferences {
-    model: String,
-    thinking: String,
-    timeout_seconds: u64,
-}
-
-impl Default for Preferences {
-    fn default() -> Self {
-        Self {
-            model: String::new(),
-            thinking: "low".into(),
-            timeout_seconds: 300,
-        }
-    }
-}
-
-impl Preferences {
-    fn check(&self) -> document::Result<()> {
-        if !(30..=600).contains(&self.timeout_seconds)
-            || if self.model.is_empty() {
-                !matches!(self.thinking.as_str(), "low" | "default")
-            } else {
-                !google::valid_model(&self.model)
-                    || !google::thinking_levels(&self.model).contains(&self.thinking.as_str())
-            }
-        {
-            return Err("เลือกโมเดล ระดับความคิด และเวลารอที่รองรับ".into());
-        }
-        Ok(())
-    }
-
-    fn select_model(&mut self, model: String) {
-        self.model = model;
-        self.adjust_thinking();
-    }
-
-    fn adjust_thinking(&mut self) {
-        if self.model.is_empty() {
-            return;
-        }
-        let options = google::thinking_levels(&self.model);
-        if !options.contains(&self.thinking.as_str()) {
-            self.thinking = if options.contains(&"low") {
-                "low"
-            } else {
-                "default"
-            }
-            .into();
-        }
-    }
-}
-
-fn preferences_path() -> Option<PathBuf> {
-    std::env::var_os("LOCALAPPDATA")
-        .filter(|p| !p.is_empty())
-        .map(|p| {
-            PathBuf::from(p)
-                .join("Moxzk")
-                .join("Rust")
-                .join("google.json")
-        })
-}
-
-fn read_preferences(path: &Path) -> document::Result<Preferences> {
-    let file = match File::open(path) {
-        Ok(file) => file,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Preferences::default()),
-        Err(error) => return Err(error.into()),
-    };
-    let mut bytes = Vec::new();
-    file.take(4097).read_to_end(&mut bytes)?;
-    if bytes.len() > 4096 {
-        return Err("ไฟล์ตั้งค่า Google มีขนาดเกินขอบเขต".into());
-    }
-    let prefs: Preferences = serde_json::from_slice(&bytes)?;
-    prefs.check()?;
-    Ok(prefs)
-}
-
-fn save_preferences(
-    path: &Path,
-    prefs: &Preferences,
-    target: &str,
-    key: &str,
-) -> document::Result<()> {
-    prefs.check()?;
-    if !key.is_empty() && !google::valid_key(key) {
-        return Err("Google API key มีรูปแบบไม่ถูกต้อง".into());
-    }
-    let directory = path.parent().ok_or("ไม่พบโฟลเดอร์ตั้งค่า Google")?;
-    fs::create_dir_all(directory)?;
-    let mut staged = tempfile::NamedTempFile::new_in(directory)?;
-    serde_json::to_writer(&mut staged, prefs)?;
-    staged.flush()?;
-    staged.as_file().sync_all()?;
-    let before = credential::read(target)?;
-    let after = (!key.is_empty()).then_some(key);
-    let edited = before.as_deref() != after;
-    if edited {
-        credential::write(target, after)?;
-    }
-    if let Err(error) = staged.persist(path) {
-        if edited && credential::write(target, before.as_deref()).is_err() {
-            return Err("บันทึกการตั้งค่าไม่สำเร็จและคืน API key เดิมไม่ได้ · ตรวจ Credential Manager".into());
-        }
-        return Err(error.into());
-    }
-    Ok(())
-}
+use uuid::Uuid;
 
 #[derive(Default)]
 pub(super) struct GoogleSettings {
     pub open: bool,
+    saved: Option<Preferences>,
     prefs: Preferences,
     key: String,
-    models: Vec<String>,
+    keys: BTreeMap<Uuid, Option<String>>,
+    has_saved_key: bool,
+    models: BTreeMap<Uuid, Vec<String>>,
+    confirmation: Option<Delete>,
     job: Option<Job>,
     status: String,
     error: bool,
@@ -153,6 +47,12 @@ enum Action {
     Test,
 }
 
+#[derive(Clone, Copy)]
+enum Delete {
+    Key,
+    Profile,
+}
+
 enum Output {
     Models(Vec<String>),
     Translation(String),
@@ -172,17 +72,106 @@ impl GoogleSettings {
         }
     }
 
+    fn selected_profile(&self) -> &Profile {
+        self.prefs
+            .profiles
+            .iter()
+            .find(|p| p.id == self.prefs.active_profile)
+            .expect("settings always have a selected profile")
+    }
+
+    fn select_profile(&mut self, id: Uuid) {
+        self.prefs.active_profile = id;
+        self.confirmation = None;
+        self.key = self
+            .keys
+            .get(&id)
+            .and_then(|key| key.clone())
+            .unwrap_or_default();
+        let target = prefs::credential_target(credential::GOOGLE, id);
+        self.has_saved_key = false;
+        self.error = false;
+        self.status.clear();
+        match credential::read(&target) {
+            Ok(key) => self.has_saved_key = key.is_some(),
+            Err(error) => self.show_error(&error),
+        }
+    }
+
+    fn show_error(&mut self, error: &dyn std::fmt::Display) {
+        self.error = true;
+        self.status = error.to_string();
+    }
+
+    fn add_profile(&mut self) {
+        let id = Uuid::new_v4();
+        let name = (self.prefs.profiles.len() + 1..)
+            .map(|number| format!("โปรไฟล์ {number}"))
+            .find(|name| {
+                !self
+                    .prefs
+                    .profiles
+                    .iter()
+                    .any(|profile| profile.name.trim() == name)
+            })
+            .expect("bounded profile count");
+        self.prefs.profiles.push(Profile { id, name });
+        self.select_profile(id);
+    }
+
+    fn edit_key(&mut self) {
+        let id = self.prefs.active_profile;
+        self.models.remove(&id);
+        if !self.key.trim().is_empty() {
+            self.keys.insert(id, Some(self.key.trim().into()));
+        } else if self.keys.get(&id).is_some_and(Option::is_some) {
+            self.keys.remove(&id);
+        }
+    }
+
+    fn confirm_delete(&mut self, kind: Delete) {
+        let id = self.prefs.active_profile;
+        self.confirmation = None;
+        self.key.clear();
+        self.models.remove(&id);
+        match kind {
+            Delete::Key => {
+                self.keys.insert(id, None);
+            }
+            Delete::Profile => {
+                self.keys.remove(&id);
+                self.prefs.profiles.retain(|p| p.id != id);
+                self.select_profile(self.prefs.profiles[0].id);
+            }
+        }
+        self.error = false;
+        self.status = "จะลบเมื่อกดบันทึกการตั้งค่า".into();
+    }
+
+    fn draft_key(&self, prefix: &str) -> document::Result<Option<String>> {
+        let id = self.prefs.active_profile;
+        match self.keys.get(&id) {
+            Some(key) => Ok(key.clone()),
+            None => credential::read(&prefs::credential_target(prefix, id)),
+        }
+    }
+
     fn start(&mut self, ctx: &egui::Context, action: Action) {
         if self.job.is_some() {
             return;
         }
         let prefs = self.prefs.clone();
-        let key = self.key.trim().to_owned();
-        if !google::valid_key(&key) {
-            self.error = true;
-            self.status = "ใส่ Google API key ก่อนทำรายการ".into();
-            return;
-        }
+        let key = match self.draft_key(credential::GOOGLE) {
+            Ok(Some(key)) if google::valid_key(&key) => key,
+            Ok(_) => {
+                self.show_error(&"ใส่ Google API key ที่ถูกต้องให้โปรไฟล์นี้ก่อนทำรายการ");
+                return;
+            }
+            Err(error) => {
+                self.show_error(&error);
+                return;
+            }
+        };
         if matches!(action, Action::Test) && (prefs.model.is_empty() || prefs.check().is_err()) {
             self.error = true;
             self.status = "เลือกโมเดลและระดับความคิดก่อนทดสอบ".into();
@@ -208,6 +197,7 @@ impl GoogleSettings {
                             .test_text(
                                 &prefs.model,
                                 &prefs.thinking,
+                                prefs.language,
                                 Duration::from_secs(prefs.timeout_seconds),
                                 &token,
                             )
@@ -229,16 +219,14 @@ impl Editor {
             open: true,
             ..Default::default()
         };
-        let result = (|| -> document::Result<()> {
-            if let Some(path) = preferences_path() {
-                self.google_settings.prefs = read_preferences(&path)?;
+        match prefs::preferences_path().and_then(|path| prefs::read_preferences(&path)) {
+            Ok(preferences) => {
+                let id = preferences.active_profile;
+                self.google_settings.prefs = preferences.clone();
+                self.google_settings.saved = Some(preferences);
+                self.google_settings.select_profile(id);
             }
-            self.google_settings.key = credential::read(credential::GOOGLE)?.unwrap_or_default();
-            Ok(())
-        })();
-        if let Err(error) = result {
-            self.google_settings.error = true;
-            self.google_settings.status = error.to_string();
+            Err(error) => self.google_settings.show_error(&error),
         }
     }
 
@@ -257,7 +245,7 @@ impl Editor {
         match result {
             Ok(Output::Models(names)) => {
                 settings.status = format!("โหลดรายชื่อแล้ว {} โมเดล", names.len());
-                settings.models = names;
+                settings.models.insert(settings.prefs.active_profile, names);
             }
             Ok(Output::Translation(text)) => {
                 let preview: String = text.chars().take(512).collect();
@@ -280,87 +268,248 @@ impl Editor {
         let mut save = false;
         let mut action = None;
         let modal = egui::Modal::new(egui::Id::unique("google-settings")).show(ctx, |ui| {
-            ui.set_min_width(430.0);
+            ui.set_width((ctx.content_rect().width() - 64.0).clamp(300.0, 510.0));
             ui.heading("ตั้งค่า Google API");
-            ui.add_enabled_ui(!busy, |ui| {
-                let label = ui.label("Google API key");
-                ui.add(
-                    egui::TextEdit::singleline(&mut settings.key)
-                        .password(true)
-                        .char_limit(1024),
-                )
-                .labelled_by(label.id);
-                let label = ui.label("โมเดลแปล");
-                let model_edit = ui
-                    .add(egui::TextEdit::singleline(&mut settings.prefs.model).char_limit(256))
-                    .labelled_by(label.id);
-                if model_edit.lost_focus() {
-                    settings.prefs.model = settings.prefs.model.trim().to_owned();
-                    settings.prefs.adjust_thinking();
-                }
-                ui.horizontal(|ui| {
-                    if ui.button("โหลดรายชื่อโมเดล").clicked() {
-                        action = Some(Action::List);
-                    }
-                    if !settings.models.is_empty() {
-                        egui::ComboBox::from_id_salt("google-loaded-models")
-                            .selected_text("เลือกจากรายชื่อ")
-                            .show_ui(ui, |ui| {
-                                for name in &settings.models {
-                                    if ui
-                                        .selectable_label(settings.prefs.model == *name, name)
-                                        .clicked()
-                                    {
-                                        settings.prefs.select_model(name.clone());
-                                    }
+            egui::ScrollArea::vertical()
+                .max_height((ctx.content_rect().height() - 120.0).max(140.0))
+                .show(ui, |ui| {
+                    ui.add_enabled_ui(
+                        !busy && settings.saved.is_some() && settings.confirmation.is_none(),
+                        |ui| {
+                            let mut selected = settings.prefs.active_profile;
+                            ui.horizontal(|ui| {
+                                egui::ComboBox::from_label("โปรไฟล์ API")
+                                    .selected_text(&settings.selected_profile().name)
+                                    .show_ui(ui, |ui| {
+                                        for profile in &settings.prefs.profiles {
+                                            ui.selectable_value(
+                                                &mut selected,
+                                                profile.id,
+                                                &profile.name,
+                                            );
+                                        }
+                                    });
+                                if ui
+                                    .add_enabled(
+                                        settings.prefs.profiles.len() < prefs::MAX_PROFILES,
+                                        egui::Button::new("เพิ่มโปรไฟล์"),
+                                    )
+                                    .clicked()
+                                {
+                                    settings.add_profile();
+                                    selected = settings.prefs.active_profile;
+                                }
+                                if ui
+                                    .add_enabled(
+                                        settings.prefs.profiles.len() > 1,
+                                        egui::Button::new("ลบโปรไฟล์…"),
+                                    )
+                                    .clicked()
+                                {
+                                    settings.confirmation = Some(Delete::Profile);
                                 }
                             });
+                            if selected != settings.prefs.active_profile {
+                                settings.select_profile(selected);
+                            }
+                            let name = &mut settings
+                                .prefs
+                                .profiles
+                                .iter_mut()
+                                .find(|p| p.id == selected)
+                                .unwrap()
+                                .name;
+                            ui.horizontal(|ui| {
+                                let label = ui.label("ชื่อโปรไฟล์");
+                                ui.add(
+                                    egui::TextEdit::singleline(name)
+                                        .id_salt(("google-profile-name", selected))
+                                        .char_limit(prefs::MAX_PROFILE_NAME),
+                                )
+                                .labelled_by(label.id);
+                            });
+                            ui.horizontal(|ui| {
+                                let label = ui.label("Google API key");
+                                let pending_delete =
+                                    settings.keys.get(&selected).is_some_and(Option::is_none);
+                                let hint = if pending_delete {
+                                    "รอลบเมื่อบันทึก"
+                                } else if settings.has_saved_key {
+                                    "มีคีย์ที่บันทึกไว้"
+                                } else {
+                                    "วาง Google API key"
+                                };
+                                let mut edit = egui::TextEdit::singleline(&mut settings.key)
+                                    .id_salt(("google-profile-key", selected))
+                                    .password(true)
+                                    .char_limit(1024)
+                                    .hint_text(hint)
+                                    .show(ui);
+                                // Keep key drafts out of the widget's persisted undo history.
+                                edit.state.clear_undoer();
+                                edit.state.store(ui.ctx(), edit.response.id);
+                                if edit.response.response.labelled_by(label.id).changed() {
+                                    settings.edit_key();
+                                }
+                                if ui
+                                    .add_enabled(
+                                        settings.has_saved_key && !pending_delete,
+                                        egui::Button::new("ลบคีย์…"),
+                                    )
+                                    .clicked()
+                                {
+                                    settings.confirmation = Some(Delete::Key);
+                                }
+                            });
+                            ui.separator();
+                            let models = settings
+                                .models
+                                .get(&selected)
+                                .map_or(&[][..], Vec::as_slice);
+                            let (translation_changed, reading_changed) = (
+                                model_picker(
+                                    ui,
+                                    "โมเดลแปล",
+                                    "google-translation-model",
+                                    &mut settings.prefs.model,
+                                    models,
+                                    "",
+                                ),
+                                model_picker(
+                                    ui,
+                                    "โมเดลอ่านภาพ",
+                                    "google-reading-model",
+                                    &mut settings.prefs.reading_model,
+                                    models,
+                                    "ใช้โมเดลแปล",
+                                ),
+                            );
+                            if translation_changed || reading_changed {
+                                settings.prefs.adjust_thinking();
+                            }
+                            thinking_picker(
+                                ui,
+                                "ระดับความคิดสำหรับแปล",
+                                &settings.prefs.model,
+                                &mut settings.prefs.thinking,
+                            );
+                            let (reading_model, level) = settings.prefs.reader();
+                            let mut reading_level = level.to_owned();
+                            thinking_picker(
+                                ui,
+                                "ระดับความคิดสำหรับอ่านภาพ",
+                                reading_model,
+                                &mut reading_level,
+                            );
+                            if reading_level != level {
+                                settings.prefs.reading_thinking = Some(reading_level);
+                            }
+                            ui.horizontal(|ui| {
+                                if ui.button("โหลดรายชื่อโมเดล").clicked()
+                                {
+                                    action = Some(Action::List);
+                                }
+                                egui::ComboBox::from_label("ภาษาคำแปล")
+                                    .selected_text(settings.prefs.language.name())
+                                    .show_ui(ui, |ui| {
+                                        for language in google::Language::ALL {
+                                            ui.selectable_value(
+                                                &mut settings.prefs.language,
+                                                language,
+                                                language.name(),
+                                            );
+                                        }
+                                    });
+                            });
+                            ui.add(
+                                egui::Slider::new(&mut settings.prefs.timeout_seconds, 30..=600)
+                                    .text("เวลารอ (วินาที)"),
+                            );
+                            ui.collapsing(
+                                "การส่งภาพขั้นสูง",
+                                |ui| {
+                                    ui.add(
+                                        egui::Slider::new(
+                                            &mut settings.prefs.image_request_mib,
+                                            1..=16,
+                                        )
+                                        .text("ขนาดสูงสุดต่อคำขอ (MiB)"),
+                                    );
+                                    ui.add(
+                                        egui::Slider::new(
+                                            &mut settings.prefs.crops_per_request,
+                                            1..=8,
+                                        )
+                                        .text("จำนวนภาพครอปต่อคำขอ"),
+                                    );
+                                },
+                            );
+                        },
+                    );
+                    if let Some(kind) = settings.confirmation {
+                        let item = match kind {
+                            Delete::Key => "API key ของโปรไฟล์",
+                            Delete::Profile => "โปรไฟล์และ API key ของ",
+                        };
+                        ui.label(format!(
+                            "ลบ{item} “{}” เมื่อบันทึกหรือไม่?",
+                            settings.selected_profile().name
+                        ));
+                        ui.horizontal(|ui| {
+                            if ui.button("ยืนยันการลบ").clicked() {
+                                settings.confirm_delete(kind);
+                            }
+                            if ui.button("เก็บไว้").clicked() {
+                                settings.confirmation = None;
+                            }
+                        });
+                    }
+                    if !settings.status.is_empty() {
+                        ui.colored_label(
+                            if settings.error {
+                                super::ORANGE
+                            } else {
+                                ui.visuals().text_color()
+                            },
+                            &settings.status,
+                        );
                     }
                 });
-                egui::ComboBox::from_label("ระดับความคิด")
-                    .selected_text(&settings.prefs.thinking)
-                    .show_ui(ui, |ui| {
-                        for &level in google::thinking_levels(&settings.prefs.model) {
-                            ui.selectable_value(&mut settings.prefs.thinking, level.into(), level);
-                        }
-                    });
-                ui.add(
-                    egui::Slider::new(&mut settings.prefs.timeout_seconds, 30..=600)
-                        .text("เวลารอ (วินาที)"),
-                );
-                ui.label("ปุ่มทดสอบส่งเฉพาะประโยคตัวอย่างเพื่อแปลเป็นภาษาไทย");
-            });
-            if !settings.status.is_empty() {
-                ui.colored_label(
-                    if settings.error {
-                        super::ORANGE
-                    } else {
-                        ui.visuals().text_color()
-                    },
-                    &settings.status,
-                );
-            }
             ui.horizontal(|ui| {
                 if busy {
                     ui.spinner();
                     close = ui.button("หยุดคำขอ").clicked();
                 } else {
-                    if ui.button("ทดสอบข้อความ").clicked() {
-                        action = Some(Action::Test);
-                    }
-                    save = ui.button("บันทึกการตั้งค่า").clicked();
+                    ui.add_enabled_ui(
+                        settings.saved.is_some() && settings.confirmation.is_none(),
+                        |ui| {
+                            if ui
+                                .button("ทดสอบข้อความ")
+                                .on_hover_text("ส่งเพียงประโยคภาษาอังกฤษตัวอย่าง")
+                                .clicked()
+                            {
+                                action = Some(Action::Test);
+                            }
+                            save = ui.button("บันทึกการตั้งค่า").clicked();
+                        },
+                    );
                     close = ui.button("ยกเลิก").clicked();
                 }
             });
         });
         if save {
             let saved = (|| {
-                let path = preferences_path().ok_or("ไม่พบโฟลเดอร์ตั้งค่า Google")?;
-                save_preferences(
+                let path = prefs::preferences_path()?;
+                let before = settings.saved.as_ref().ok_or("อ่านการตั้งค่า Google ไม่สำเร็จ")?;
+                for profile in &mut settings.prefs.profiles {
+                    profile.name = profile.name.trim().to_owned();
+                }
+                prefs::save_preferences(
                     &path,
+                    before,
                     &settings.prefs,
                     credential::GOOGLE,
-                    settings.key.trim(),
+                    &settings.keys,
                 )
             })();
             match saved {
@@ -381,33 +530,85 @@ impl Editor {
     }
 }
 
-#[cfg(all(windows, test))]
+fn model_picker(
+    ui: &mut egui::Ui,
+    label: &str,
+    id: &str,
+    model: &mut String,
+    models: &[String],
+    fallback: &str,
+) -> bool {
+    ui.horizontal(|ui| {
+        let label = ui.label(label);
+        let edited = ui
+            .add(
+                egui::TextEdit::singleline(model)
+                    .char_limit(256)
+                    .hint_text(fallback),
+            )
+            .labelled_by(label.id);
+        let mut changed = edited.changed();
+        if edited.lost_focus() {
+            *model = model.trim().to_owned();
+            changed = true;
+        }
+        if !models.is_empty() || !fallback.is_empty() {
+            egui::ComboBox::from_id_salt(id)
+                .selected_text("เลือกโมเดล")
+                .show_ui(ui, |ui| {
+                    if !fallback.is_empty() {
+                        changed |= ui
+                            .selectable_value(model, String::new(), fallback)
+                            .changed();
+                    }
+                    for name in models {
+                        changed |= ui.selectable_value(model, name.clone(), name).changed();
+                    }
+                });
+        }
+        changed
+    })
+    .inner
+}
+
+fn thinking_picker(ui: &mut egui::Ui, label: &str, model: &str, level: &mut String) {
+    egui::ComboBox::from_label(label)
+        .selected_text(level.as_str())
+        .show_ui(ui, |ui| {
+            for &choice in prefs::levels(model) {
+                ui.selectable_value(level, choice.into(), choice);
+            }
+        });
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn preferences_store_no_key_and_restore_it_when_publish_fails() -> document::Result<()> {
-        let temp = tempfile::tempdir()?;
-        let path = temp.path().join("google.json");
-        let blocked = temp.path().join("blocked.json");
-        fs::create_dir(&blocked)?;
-        let target = format!("{}.Test.{}", credential::GOOGLE, uuid::Uuid::new_v4());
-        let mut prefs = Preferences::default();
-        assert!(prefs.model.is_empty());
-        assert_eq!(prefs.timeout_seconds, 300);
-        prefs.select_model("gemini-3.8-flash".into());
-        let result = (|| -> document::Result<()> {
-            save_preferences(&path, &prefs, &target, "fixture-secret")?;
-            let serialized = fs::read_to_string(&path)?;
-            assert!(!serialized.contains("fixture-secret") && !serialized.contains("key"));
-            assert_eq!(read_preferences(&path)?.model, "gemini-3.8-flash");
-            assert!(save_preferences(&blocked, &prefs, &target, "new-fixture-secret").is_err());
-            if credential::read(&target)?.as_deref() != Some("fixture-secret") {
-                return Err("cannot restore previous test key".into());
-            }
-            Ok(())
-        })();
-        credential::write(&target, None)?;
-        result
+    fn cancelling_settings_discards_profile_key_drafts_and_staged_deletion() -> document::Result<()>
+    {
+        let id = Uuid::new_v4();
+        let prefix = format!("Moxzk.Rust.Test.{}", Uuid::new_v4());
+        let mut settings = GoogleSettings {
+            open: true,
+            ..Default::default()
+        };
+        settings.prefs.profiles.push(Profile {
+            id,
+            name: "Draft".into(),
+        });
+        settings.prefs.active_profile = id;
+        settings.key = "  fixture-only  ".into();
+        settings.edit_key();
+        assert!(settings.draft_key(&prefix)?.as_deref() == Some("fixture-only"));
+        settings.confirm_delete(Delete::Key);
+        assert!(settings.draft_key(&prefix)?.is_none());
+        assert!(settings.keys.contains_key(&id));
+        settings.stop_or_close();
+        assert!(!settings.open && settings.keys.is_empty());
+        assert_eq!(settings.prefs.profiles.len(), 1);
+        assert!(credential::read(&prefs::credential_target(&prefix, id))?.is_none());
+        Ok(())
     }
 }

@@ -14,6 +14,7 @@ mod document;
 mod export;
 mod google;
 mod google_credential;
+mod google_preferences;
 mod google_ui;
 mod gpu_ui;
 mod model_ui;
