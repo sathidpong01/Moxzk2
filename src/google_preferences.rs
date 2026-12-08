@@ -30,6 +30,7 @@ pub struct Preferences {
     pub timeout_seconds: u64,
     pub image_request_mib: u8,
     pub crops_per_request: u8,
+    pub read_overview: bool,
     pub profiles: Vec<Profile>,
     pub active_profile: Uuid,
     revision: Uuid,
@@ -46,6 +47,7 @@ impl Default for Preferences {
             timeout_seconds: 300,
             image_request_mib: 8,
             crops_per_request: 4,
+            read_overview: false,
             profiles: vec![Profile {
                 id: Uuid::nil(),
                 name: "ค่าเริ่มต้น".into(),
@@ -170,13 +172,23 @@ pub fn credential_target(prefix: &str, id: Uuid) -> String {
 }
 
 pub fn saved_translation() -> Result<Option<(Preferences, google::Google)>> {
+    saved_connection(|prefs| !prefs.model.is_empty())
+}
+
+pub fn saved_reading() -> Result<Option<(Preferences, google::Google)>> {
+    saved_connection(|prefs| !prefs.reader().0.is_empty())
+}
+
+fn saved_connection(
+    ready: impl FnOnce(&Preferences) -> bool,
+) -> Result<Option<(Preferences, google::Google)>> {
     let path = preferences_path()?;
     if !path.try_exists()? {
         return Ok(None);
     }
     let _lock = lock_settings(&path)?;
     let prefs = read_preferences(&path)?;
-    if prefs.model.is_empty() {
+    if !ready(&prefs) {
         return Ok(None);
     }
     let client = client_for_profile(&prefs, credential::GOOGLE, prefs.active_profile)?;

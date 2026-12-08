@@ -14,6 +14,7 @@ mod document;
 mod export;
 mod google;
 mod google_credential;
+mod google_ocr;
 mod google_preferences;
 mod google_ui;
 mod gpu_ui;
@@ -629,6 +630,13 @@ impl Editor {
     }
 
     fn clear_document(&mut self) {
+        if let Some(OcrReading {
+            stage: OcrStage::Running { cancel, .. },
+            ..
+        }) = self.ocr.take()
+        {
+            cancel.store(true, Ordering::Relaxed);
+        }
         self.translation = None;
         self.translation_batch = translate_batch::Batch::default();
         self.batch_detect = detect_batch::BatchDetect::default();
@@ -2646,6 +2654,20 @@ impl Editor {
                 .clicked()
         {
             self.read_source(ui.ctx(), index);
+        }
+        if let Some(index) = region
+            && ui
+                .add_enabled(
+                    !self.file_operation_running()
+                        && self.ocr.is_none()
+                        && self.detection.is_none()
+                        && !self.batch_running(),
+                    egui::Button::new("อ่านกรอบนี้ · Google"),
+                )
+                .on_hover_text("ส่งครอปต้นฉบับไป Google · แนบภาพรวมเฉพาะเมื่อเปิดในตั้งค่า")
+                .clicked()
+        {
+            self.begin_google_read(ui.ctx(), index);
         }
         if let Some(index) = region
             && ui

@@ -1,3 +1,4 @@
+use super::google_ocr::CropInput;
 use super::{
     Editor, background, document, google, google_credential as credential,
     google_preferences::{self as prefs, Preferences, Profile},
@@ -45,6 +46,7 @@ impl Drop for Job {
 enum Action {
     List,
     Test,
+    Image,
 }
 
 #[derive(Clone, Copy)]
@@ -56,6 +58,7 @@ enum Delete {
 enum Output {
     Models(Vec<String>),
     Translation(String),
+    Reading(String),
 }
 
 impl GoogleSettings {
@@ -156,7 +159,7 @@ impl GoogleSettings {
         }
     }
 
-    fn start(&mut self, ctx: &egui::Context, action: Action) {
+    fn start(&mut self, ctx: &egui::Context, action: Action, crop: Option<CropInput>) {
         if self.job.is_some() {
             return;
         }
@@ -172,9 +175,19 @@ impl GoogleSettings {
                 return;
             }
         };
-        if matches!(action, Action::Test) && (prefs.model.is_empty() || prefs.check().is_err()) {
-            self.error = true;
-            self.status = "เลือกโมเดลและระดับความคิดก่อนทดสอบ".into();
+        let ready = match action {
+            Action::List => true,
+            Action::Test => !prefs.model.is_empty() && prefs.check().is_ok(),
+            Action::Image => {
+                !prefs.reader().0.is_empty() && prefs.check().is_ok() && crop.is_some()
+            }
+        };
+        if !ready {
+            let message = match action {
+                Action::Image => "เลือกกรอบต้นฉบับ โมเดลอ่านภาพ และระดับความคิดก่อนทดสอบ",
+                _ => "เลือกโมเดลและระดับความคิดก่อนทดสอบ",
+            };
+            self.show_error(&message);
             return;
         }
         let cancel = Arc::new(AtomicBool::new(false));
@@ -183,6 +196,7 @@ impl GoogleSettings {
         self.status = match action {
             Action::List => "กำลังโหลดรายชื่อโมเดลจาก Google…".into(),
             Action::Test => "กำลังทดสอบด้วยข้อความตัวอย่าง…".into(),
+            Action::Image => "กำลังทดสอบอ่านภาพต้นฉบับ…".into(),
         };
         let result = background(ctx, move || {
             let runtime = tokio::runtime::Builder::new_current_thread()
@@ -203,6 +217,11 @@ impl GoogleSettings {
                             )
                             .await?,
                     )),
+                    Action::Image => {
+                        let input = crop.ok_or("ไม่พบกรอบต้นฉบับสำหรับทดสอบ")?;
+                        let draft = input.read(&prefs, &client, &token).await?;
+                        Ok(Output::Reading(draft.text))
+                    }
                 }
             })
         });
@@ -251,6 +270,14 @@ impl Editor {
                 let preview: String = text.chars().take(512).collect();
                 settings.status = format!("ทดสอบแปลสำเร็จ\n{preview}");
             }
+            Ok(Output::Reading(text)) => {
+                let preview: String = text.chars().take(512).collect();
+                settings.status = if preview.is_empty() {
+                    "ทดสอบอ่านภาพเสร็จแล้ว · ไม่พบข้อความที่อ่านได้".into()
+                } else {
+                    format!("ทดสอบอ่านภาพสำเร็จ\n{preview}")
+                };
+            }
             Err(error) => {
                 settings.error = true;
                 settings.status = error;
@@ -259,10 +286,11 @@ impl Editor {
     }
 
     pub(super) fn google_settings_dialog(&mut self, ctx: &egui::Context) {
-        let settings = &mut self.google_settings;
-        if !settings.open {
+        if !self.google_settings.open {
             return;
         }
+        let crop_index = self.google_crop_target();
+        let settings = &mut self.google_settings;
         let busy = settings.busy();
         let mut close = false;
         let mut save = false;
@@ -428,6 +456,10 @@ impl Editor {
                             ui.collapsing(
                                 "การส่งภาพขั้นสูง",
                                 |ui| {
+                                    ui.checkbox(
+                                        &mut settings.prefs.read_overview,
+                                        "แนบภาพรวมหน้าต้นฉบับเมื่ออ่านด้วย Google",
+                                    );
                                     ui.add(
                                         egui::Slider::new(
                                             &mut settings.prefs.image_request_mib,
@@ -490,6 +522,14 @@ impl Editor {
                             {
                                 action = Some(Action::Test);
                             }
+                            if ui
+                                .add_enabled(crop_index.is_some(), egui::Button::new("ทดสอบอ่านภาพ"))
+                                .on_hover_text("ส่งครอปต้นฉบับของกรอบที่เลือก · ใช้ภาพรวมเมื่อเปิดตัวเลือก")
+                                .on_disabled_hover_text("เลือกกรอบต้นฉบับก่อนเปิดการตั้งค่า")
+                                .clicked()
+                            {
+                                action = Some(Action::Image);
+                            }
                             save = ui.button("บันทึกการตั้งค่า").clicked();
                         },
                     );
@@ -525,7 +565,12 @@ impl Editor {
         } else if close || modal.should_close() {
             settings.stop_or_close();
         } else if let Some(action) = action {
-            settings.start(ctx, action);
+            let crop = if matches!(action, Action::Image) {
+                crop_index.and_then(|index| self.capture_google_crop(index))
+            } else {
+                None
+            };
+            self.google_settings.start(ctx, action, crop);
         }
     }
 }
