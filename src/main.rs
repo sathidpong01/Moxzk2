@@ -124,6 +124,7 @@ enum ObjectChange<T> {
     Insert(Vec<(usize, T)>),
     Remove(Vec<usize>),
     Replace(Vec<(usize, T)>),
+    Sequence(Vec<Self>),
 }
 
 impl<T> ObjectChange<T> {
@@ -153,6 +154,14 @@ impl<T> ObjectChange<T> {
                     .map(|(index, object)| (index, std::mem::replace(&mut objects[index], object)))
                     .collect(),
             ),
+            Self::Sequence(changes) => {
+                let mut inverses: Vec<_> = changes
+                    .into_iter()
+                    .map(|change| change.apply(objects))
+                    .collect();
+                inverses.reverse();
+                Self::Sequence(inverses)
+            }
         }
     }
 }
@@ -3959,6 +3968,7 @@ impl eframe::App for Editor {
                             self.fit_view();
                         }
                         self.translate_selected_button(ui, true);
+                        self.translate_page_button(ui);
                     });
                     ui.add_space(6.0);
                 }

@@ -8,6 +8,7 @@ use super::{
 use eframe::egui;
 use std::{
     collections::{HashMap, HashSet},
+    ops::Range,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -17,16 +18,29 @@ use std::{
 };
 use uuid::Uuid;
 
+const MAX_PAGE_OUTPUT: usize = 200_000;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Scope {
+    Selected(Uuid),
+    Page,
+}
+
+#[derive(PartialEq, Eq)]
+struct Frame {
+    dialogue: Dialogue,
+    lettering: Option<Uuid>,
+}
+
 #[derive(PartialEq, Eq)]
 struct Target {
     page: Uuid,
-    id: Uuid,
-    lettering: Option<Uuid>,
-    dialogue: Vec<Dialogue>,
+    scope: Scope,
+    frames: Vec<Frame>,
 }
 
 impl Target {
-    fn capture(editor: &Editor, page: Uuid, id: Uuid) -> Result<Self> {
+    fn capture(editor: &Editor, page: Uuid, scope: Scope) -> Result<Self> {
         let regions = editor
             .page_regions(page)
             .ok_or("หน้าที่เลือกไม่อยู่ในโปรเจกต์แล้ว")?;
@@ -44,84 +58,140 @@ impl Target {
             .collect();
         standalone.sort_unstable_by_key(|frame| (frame.y, frame.x, frame.id));
 
+        let make_frame = |id, source: &str, output: Option<&Lettering>, can_create| {
+            let text = output.map_or("", |frame| frame.text.as_str());
+            let translate = match scope {
+                Scope::Selected(selected) => id == selected,
+                Scope::Page => (output.is_some() || can_create) && text.trim().is_empty(),
+            };
+            Frame {
+                dialogue: Dialogue {
+                    id,
+                    source: source.to_owned(),
+                    existing_translation: text.to_owned(),
+                    translate,
+                },
+                lettering: output.map(|frame| frame.id),
+            }
+        };
         let frames: Vec<_> = regions
             .iter()
             .filter(|region| !region.source.trim().is_empty())
             .map(|region| {
-                let output = region.lettering_id.and_then(|id| by_id.get(&id));
-                (
-                    region.id,
-                    region.source.as_str(),
-                    output.map_or("", |frame| frame.text.as_str()),
-                    region.lettering_id,
-                )
+                let output = region.lettering_id.and_then(|id| by_id.get(&id).copied());
+                let can_create = region
+                    .detection
+                    .is_none_or(|info| info.kind != document::RegionKind::BackgroundText);
+                make_frame(region.id, &region.source, output, can_create)
             })
-            .chain(standalone.into_iter().map(|frame| {
-                (
-                    frame.id,
-                    frame.source.as_str(),
-                    frame.text.as_str(),
-                    Some(frame.id),
-                )
-            }))
+            .chain(
+                standalone
+                    .into_iter()
+                    .map(|frame| make_frame(frame.id, &frame.source, Some(frame), true)),
+            )
             .collect();
-        let selected = frames
+        if !frames.iter().any(|frame| frame.dialogue.translate) {
+            return Err(match scope {
+                Scope::Selected(_) => "ใส่ข้อความต้นฉบับให้กรอบที่เลือกก่อนแปล",
+                Scope::Page => "หน้านี้ไม่มีต้นฉบับที่ยังไม่ได้แปล",
+            }
+            .into());
+        }
+        let creating = frames
             .iter()
-            .position(|frame| frame.0 == id)
-            .ok_or("ใส่ข้อความต้นฉบับให้กรอบที่เลือกก่อนแปล")?;
-        let sizes: Vec<_> = frames
+            .filter(|frame| frame.dialogue.translate && frame.lettering.is_none())
+            .count();
+        if lettering.len() + creating > document::MAX_LETTERING_PER_PAGE {
+            return Err("จำนวนกล่องข้อความเกินพื้นที่ที่เหลือในหน้านี้".into());
+        }
+        Ok(Self {
+            page,
+            scope,
+            frames,
+        })
+    }
+
+    fn chunks(&self) -> Result<Vec<Chunk>> {
+        let sizes: Vec<_> = self
+            .frames
             .iter()
-            .map(|(_, source, text, _)| source.encode_utf16().count() + text.encode_utf16().count())
+            .map(|frame| {
+                frame.dialogue.source.encode_utf16().count()
+                    + frame.dialogue.existing_translation.encode_utf16().count()
+            })
             .collect();
         if sizes.iter().any(|&size| size > CHUNK_CHARACTERS) {
             return Err("กรอบหนึ่งยาวเกิน 20,000 ตัวอักษร · ย่อหรือแยกข้อความก่อนแปล".into());
         }
-        let range = selected_chunk(&sizes, selected);
-        let dialogue = frames[range]
-            .iter()
-            .map(|&(frame, source, existing, _)| Dialogue {
-                id: frame,
-                source: source.to_owned(),
-                existing_translation: existing.to_owned(),
-                translate: frame == id,
+        Ok(chunk_ranges(&sizes)
+            .into_iter()
+            .filter(|chunk| {
+                self.frames[chunk.writable.clone()]
+                    .iter()
+                    .any(|frame| frame.dialogue.translate)
             })
-            .collect();
-        Ok(Self {
-            page,
-            id,
-            lettering: frames[selected].3,
-            dialogue,
-        })
+            .collect())
+    }
+
+    fn request_frames(&self, chunk: &Chunk) -> Vec<Dialogue> {
+        chunk
+            .context
+            .clone()
+            .map(|index| {
+                let mut frame = self.frames[index].dialogue.clone();
+                frame.translate &= chunk.writable.contains(&index);
+                frame
+            })
+            .collect()
     }
 }
 
-fn selected_chunk(sizes: &[usize], selected: usize) -> std::ops::Range<usize> {
+struct Chunk {
+    writable: Range<usize>,
+    context: Range<usize>,
+}
+
+fn chunk_ranges(sizes: &[usize]) -> Vec<Chunk> {
+    let mut chunks = Vec::new();
     let mut start = 0;
-    let mut end = sizes.len();
     let mut used = 0;
-    for (index, &size) in sizes.iter().enumerate() {
-        if index - start == CHUNK_FRAMES || used + size > CHUNK_CHARACTERS {
-            if selected < index {
-                end = index;
-                break;
-            }
-            start = index;
-            used = 0;
+    for end in 0..=sizes.len() {
+        let next = sizes.get(end).copied();
+        if let Some(size) = next
+            && end - start < CHUNK_FRAMES
+            && used + size <= CHUNK_CHARACTERS
+        {
+            used += size;
+            continue;
         }
-        used += size;
+        if start < end {
+            let mut context = start..end;
+            if start > 0
+                && context.len() < CHUNK_FRAMES
+                && used + sizes[start - 1] <= CHUNK_CHARACTERS
+            {
+                context.start -= 1;
+                used += sizes[start - 1];
+            }
+            if let Some(size) = next
+                && context.len() < CHUNK_FRAMES
+                && used + size <= CHUNK_CHARACTERS
+            {
+                context.end += 1;
+            }
+            chunks.push(Chunk {
+                writable: start..end,
+                context,
+            });
+        }
+        start = end;
+        used = next.unwrap_or(0);
     }
-    if start > 0 && end - start < CHUNK_FRAMES && used + sizes[start - 1] <= CHUNK_CHARACTERS {
-        start -= 1;
-        used += sizes[start];
-    }
-    if end < sizes.len() && end - start < CHUNK_FRAMES && used + sizes[end] <= CHUNK_CHARACTERS {
-        end += 1;
-    }
-    start..end
+    chunks
 }
 
 pub(super) struct Job {
-    target: Target,
+    target: Arc<Target>,
     result: Receiver<std::result::Result<Vec<google::Translated>, String>>,
     cancel: Arc<AtomicBool>,
 }
@@ -163,16 +233,13 @@ impl Editor {
             .map(|index| (id, self.lettering[index].source.as_str()))
     }
 
-    fn can_translate_selected(&self) -> bool {
+    fn translation_available(&self) -> bool {
         self.translation.is_none()
             && !self.file_operation_running()
             && !self.batch_running()
             && self.ocr.is_none()
             && self.detection.is_none()
             && !self.google_settings.open
-            && self
-                .selected_source_for_translation()
-                .is_some_and(|(_, source)| !source.trim().is_empty())
     }
 
     pub(super) fn translate_selected_button(&mut self, ui: &mut egui::Ui, icon: bool) {
@@ -182,33 +249,48 @@ impl Editor {
         } else {
             egui::Button::new("แปลกรอบนี้ · Google")
         };
+        let selected = self
+            .selected_source_for_translation()
+            .and_then(|(id, source)| (!source.trim().is_empty()).then_some(id));
         if ui
-            .add_enabled(self.can_translate_selected(), button)
+            .add_enabled(self.translation_available() && selected.is_some(), button)
             .on_hover_text("ส่งต้นฉบับและบทสนทนาอ้างอิงจากหน้านี้ไป Google Gemini API")
             .clicked()
         {
-            self.begin_selected_translation(ui.ctx());
+            self.begin_translation(ui.ctx(), Scope::Selected(selected.unwrap()));
         }
     }
 
-    fn begin_selected_translation(&mut self, ctx: &egui::Context) {
-        if !self.can_translate_selected() {
+    pub(super) fn translate_page_button(&mut self, ui: &mut egui::Ui) {
+        if ui
+            .add_enabled(
+                self.translation_available() && self.current_page().is_some(),
+                egui::Button::new("แปลหน้านี้ · Google"),
+            )
+            .on_hover_text("ส่งข้อความจากหน้านี้เพื่อแปลกรอบที่ยังไม่มีคำแปล")
+            .clicked()
+        {
+            self.begin_translation(ui.ctx(), Scope::Page);
+        }
+    }
+
+    fn begin_translation(&mut self, ctx: &egui::Context, scope: Scope) {
+        if !self.translation_available() {
             return;
         }
         self.finish_drag();
         self.end_edit();
-        let Some((page, (id, _))) = self
-            .current_page()
-            .zip(self.selected_source_for_translation())
-        else {
+        let Some(page) = self.current_page() else {
             return;
         };
-        let prepared = Target::capture(self, page, id).and_then(|target| {
-            Ok(prefs::saved_translation()?.map(|(prefs, client)| (target, prefs, client)))
-        });
+        let prepared = (|| -> Result<_> {
+            let target = Target::capture(self, page, scope)?;
+            let chunks = target.chunks()?;
+            Ok(prefs::saved_translation()?.map(|(prefs, client)| (target, chunks, prefs, client)))
+        })();
         match prepared {
-            Ok(Some((target, prefs, client))) => {
-                self.launch_translation(ctx, target, prefs, client)
+            Ok(Some((target, chunks, prefs, client))) => {
+                self.launch_translation(ctx, target, chunks, prefs, client)
             }
             Ok(None) => self.open_google_settings(),
             Err(error) => self.message(format!("เริ่มแปลไม่ได้ · {error}"), true),
@@ -219,31 +301,56 @@ impl Editor {
         &mut self,
         ctx: &egui::Context,
         target: Target,
+        chunks: Vec<Chunk>,
         prefs: Preferences,
         client: Google,
     ) {
-        let dialogue = target.dialogue.clone();
+        let target = Arc::new(target);
+        let snapshot = Arc::clone(&target);
         let cancel = Arc::new(AtomicBool::new(false));
         let token = Arc::clone(&cancel);
         let result = background(ctx, move || {
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()?;
-            runtime.block_on(client.translate(
-                &prefs.model,
-                &prefs.thinking,
-                prefs.language,
-                &dialogue,
-                Duration::from_secs(prefs.timeout_seconds),
-                &token,
-            ))
+            runtime.block_on(async {
+                let mut outputs = Vec::new();
+                let mut output_size = 0;
+                for (index, chunk) in chunks.iter().enumerate() {
+                    let frames = snapshot.request_frames(chunk);
+                    let replies = client
+                        .translate(
+                            &prefs.model,
+                            &prefs.thinking,
+                            prefs.language,
+                            &frames,
+                            Duration::from_secs(prefs.timeout_seconds),
+                            &token,
+                        )
+                        .await
+                        .map_err(|error| format!("ชุด {}/{} · {error}", index + 1, chunks.len()))?;
+                    output_size += replies
+                        .iter()
+                        .map(|reply| reply.text.encode_utf16().count())
+                        .sum::<usize>();
+                    if output_size > MAX_PAGE_OUTPUT {
+                        return Err("ผลแปลหนึ่งหน้าใหญ่เกินกำหนด".into());
+                    }
+                    outputs.extend(replies);
+                }
+                Ok(outputs)
+            })
         });
+        let status = match target.scope {
+            Scope::Selected(_) => "กำลังแปลกรอบที่เลือก · แก้ข้อความหรือเปลี่ยนหน้าได้",
+            Scope::Page => "กำลังแปลหน้านี้ · ผลจะถูกใช้เมื่อครบทั้งหน้า",
+        };
         self.translation = Some(Job {
             target,
             result,
             cancel,
         });
-        self.message("กำลังแปลกรอบที่เลือก · แก้ข้อความหรือเปลี่ยนหน้าได้", false);
+        self.message(status, false);
     }
 
     pub(super) fn stop_translation(&mut self) {
@@ -273,26 +380,58 @@ impl Editor {
             self.message("หยุดแปลแล้ว", false);
             return;
         }
-        let result = result.and_then(|mut replies| {
-            if replies.len() != 1 || replies[0].id != job.target.id {
-                return Err("คำตอบไม่มีผลสำหรับกรอบที่เลือก".into());
-            }
-            self.accept_translation(&job.target, replies.remove(0).text)
+        let result = result.and_then(|replies| {
+            self.accept_translation(&job.target, replies)
                 .map_err(|error| error.to_string())
         });
         match result {
-            Ok(false) => self.message("แปลกรอบที่เลือกแล้ว · Ctrl+Z เพื่อเลิกทำ", false),
-            Ok(true) => self.message("แปลแล้ว แต่ข้อความล้นกรอบ · ขยายกรอบหรือปรับขนาดอักษร", true),
+            Ok(false) => self.message(
+                match job.target.scope {
+                    Scope::Selected(_) => "แปลกรอบที่เลือกแล้ว · Ctrl+Z เพื่อเลิกทำ",
+                    Scope::Page => "แปลครบหน้านี้แล้ว · Ctrl+Z เพื่อเลิกทำ",
+                },
+                false,
+            ),
+            Ok(true) => self.message("แปลแล้ว แต่บางข้อความล้นกรอบ · ขยายกรอบหรือปรับขนาดอักษร", true),
             Err(error) => self.message(format!("ไม่ได้ใช้ผลแปล · {error}"), true),
         }
     }
 
-    fn accept_translation(&mut self, target: &Target, text: String) -> Result<bool> {
-        if Target::capture(self, target.page, target.id).as_ref().ok() != Some(target) {
+    fn accept_translation(
+        &mut self,
+        target: &Target,
+        replies: Vec<google::Translated>,
+    ) -> Result<bool> {
+        if Target::capture(self, target.page, target.scope)
+            .as_ref()
+            .ok()
+            != Some(target)
+        {
             return Err("ต้นฉบับ บริบท หรือคำแปลเดิมเปลี่ยนไประหว่างรอ".into());
         }
-        if text.trim().is_empty() || text.chars().count() > document::MAX_TEXT {
-            return Err("คำแปลว่างหรือยาวเกินขนาดที่กล่องรองรับ".into());
+        let mut outputs = HashMap::new();
+        let mut output_size = 0;
+        for reply in replies {
+            output_size += reply.text.encode_utf16().count();
+            if reply.text.trim().is_empty()
+                || reply.text.chars().count() > document::MAX_TEXT
+                || output_size > MAX_PAGE_OUTPUT
+                || outputs.insert(reply.id, reply.text).is_some()
+            {
+                return Err("คำแปลว่าง ยาวเกินขนาด หรือมีกรอบซ้ำ".into());
+            }
+        }
+        let writable: Vec<_> = target
+            .frames
+            .iter()
+            .filter(|frame| frame.dialogue.translate)
+            .collect();
+        if outputs.len() != writable.len()
+            || writable
+                .iter()
+                .any(|frame| !outputs.contains_key(&frame.dialogue.id))
+        {
+            return Err("คำตอบไม่ครบหรือมีผลสำหรับกรอบนอกขอบเขต".into());
         }
 
         let page = self
@@ -300,8 +439,9 @@ impl Editor {
             .iter()
             .find(|page| page.id == target.page)
             .unwrap();
+        let (width, height) = page.dimensions();
         let active = self.current_page() == Some(target.page);
-        let selection = if active {
+        let mut selection = if active {
             self.selection()
         } else {
             self.histories
@@ -309,56 +449,71 @@ impl Editor {
                 .map(|history| history.selection.clone())
                 .unwrap_or_default()
         };
-        let lettering = self.page_lettering(target.page).unwrap();
-        if let Some(id) = target.lettering {
-            let (index, before) = lettering
-                .iter()
-                .enumerate()
-                .find(|(_, frame)| frame.id == id)
-                .ok_or("กล่องคำแปลเดิมถูกนำออกแล้ว")?;
-            let mut frame = before.clone();
-            if frame.text == text {
-                return Ok(self.renderer.overflows(&frame));
-            }
-            frame.text = text;
-            let overflow = self.renderer.overflows(&frame);
-            self.commit_objects_on(
-                target.page,
-                ObjectChange::Replace(vec![(index, frame)]),
-                ObjectChange::Unchanged,
-                selection,
-            );
-            return Ok(overflow);
-        }
-        let count = lettering.len();
-        if count >= document::MAX_LETTERING_PER_PAGE {
-            return Err("จำนวนกล่องข้อความในหน้านี้เต็มแล้ว".into());
-        }
-        let (index, region) = self
-            .page_regions(target.page)
-            .unwrap()
+        let lettering = if active {
+            &self.lettering
+        } else {
+            &page.lettering
+        };
+        let regions = if active { &self.regions } else { &page.regions };
+        let by_lettering: HashMap<_, _> = lettering
             .iter()
             .enumerate()
-            .find(|(_, region)| region.id == target.id)
-            .ok_or("กรอบต้นฉบับถูกนำออกแล้ว")?;
-        let mut region = region.clone();
-        let (width, height) = page.dimensions();
-        let mut frame = Lettering::at(width, height, region.x, region.y);
-        (frame.width, frame.height) = (region.width, region.height);
-        frame.text = text;
-        let overflow = !self.renderer.fit(&mut frame);
-        region.lettering_id = Some(frame.id);
-        let selection = if selection.region == Some(region.id) {
-            ObjectSelection::lettering(frame.id)
-        } else {
-            selection
+            .map(|(i, frame)| (frame.id, (i, frame)))
+            .collect();
+        let by_region: HashMap<_, _> = regions
+            .iter()
+            .enumerate()
+            .map(|(i, region)| (region.id, (i, region)))
+            .collect();
+        let mut replace_lettering = Vec::new();
+        let mut add_lettering = Vec::new();
+        let mut replace_regions = Vec::new();
+        let mut overflow = false;
+        for frame in writable {
+            let text = outputs.remove(&frame.dialogue.id).unwrap();
+            if let Some(id) = frame.lettering {
+                let &(index, before) = by_lettering.get(&id).ok_or("กล่องคำแปลเดิมถูกนำออกแล้ว")?;
+                let mut next = before.clone();
+                if next.text == text {
+                    overflow |= self.renderer.overflows(&next);
+                    continue;
+                }
+                next.text = text;
+                overflow |= self.renderer.overflows(&next);
+                replace_lettering.push((index, next));
+            } else {
+                let &(index, region) = by_region
+                    .get(&frame.dialogue.id)
+                    .ok_or("กรอบต้นฉบับถูกนำออกแล้ว")?;
+                let mut region = region.clone();
+                let mut next = Lettering::at(width, height, region.x, region.y);
+                (next.width, next.height) = (region.width, region.height);
+                next.text = text;
+                overflow |= !self.renderer.fit(&mut next);
+                region.lettering_id = Some(next.id);
+                if selection.region == Some(region.id) && matches!(target.scope, Scope::Selected(_))
+                {
+                    selection = ObjectSelection::lettering(next.id);
+                }
+                add_lettering.push((lettering.len() + add_lettering.len(), next));
+                replace_regions.push((index, region));
+            }
+        }
+        let lettering_change = match (replace_lettering.is_empty(), add_lettering.is_empty()) {
+            (true, true) => return Ok(overflow),
+            (true, false) => ObjectChange::Insert(add_lettering),
+            (false, true) => ObjectChange::Replace(replace_lettering),
+            (false, false) => ObjectChange::Sequence(vec![
+                ObjectChange::Replace(replace_lettering),
+                ObjectChange::Insert(add_lettering),
+            ]),
         };
-        self.commit_objects_on(
-            target.page,
-            ObjectChange::Insert(vec![(count, frame)]),
-            ObjectChange::Replace(vec![(index, region)]),
-            selection,
-        );
+        let region_change = if replace_regions.is_empty() {
+            ObjectChange::Unchanged
+        } else {
+            ObjectChange::Replace(replace_regions)
+        };
+        self.commit_objects_on(target.page, lettering_change, region_change, selection);
         Ok(overflow)
     }
 }
@@ -449,8 +604,9 @@ mod tests {
                 (200, reply(selected, "คำแปลรอบสอง"))
             }),
         ])?;
-        let target = Target::capture(&editor, page, selected)?;
-        editor.launch_translation(&ctx, target, prefs.clone(), replay_client(&base)?);
+        let target = Target::capture(&editor, page, Scope::Selected(selected))?;
+        let chunks = target.chunks()?;
+        editor.launch_translation(&ctx, target, chunks, prefs.clone(), replay_client(&base)?);
         show(&ctx, &mut editor, 1)?;
         editor.add_region([4, 4, 45, 20]);
         editor.regions[0].source = "Private other page".into();
@@ -478,8 +634,9 @@ mod tests {
         editor.lettering[0].x = 21;
         editor.lettering.push(Lettering::at(240, 200, 4, 10));
         let before = editor.lettering.clone();
-        let target = Target::capture(&editor, page, selected)?;
-        editor.launch_translation(&ctx, target, prefs, replay_client(&base)?);
+        let target = Target::capture(&editor, page, Scope::Selected(selected))?;
+        let chunks = target.chunks()?;
+        editor.launch_translation(&ctx, target, chunks, prefs, replay_client(&base)?);
         poll_until_done(&mut editor);
         handle.join().unwrap();
         let mut after = before.clone();
@@ -516,7 +673,7 @@ mod tests {
         let send = |editor: &mut Editor| -> Result<_> {
             let (sender, result) = std::sync::mpsc::channel();
             editor.translation = Some(Job {
-                target: Target::capture(editor, page, id)?,
+                target: Arc::new(Target::capture(editor, page, Scope::Selected(id))?),
                 result,
                 cancel: Arc::new(AtomicBool::new(false)),
             });
@@ -551,14 +708,26 @@ mod tests {
         assert_eq!(editor.lettering[0].text, "Kept manual text");
         assert_eq!(editor.status, "หยุดแปลแล้ว");
 
-        let target = Target::capture(&editor, page, id)?;
+        let target = Target::capture(&editor, page, Scope::Selected(id))?;
         assert!(
             editor
-                .accept_translation(&target, "x".repeat(document::MAX_TEXT + 1))
+                .accept_translation(
+                    &target,
+                    vec![google::Translated {
+                        id,
+                        text: "x".repeat(document::MAX_TEXT + 1)
+                    }]
+                )
                 .is_err()
         );
         assert!(editor.undo.is_empty());
-        editor.accept_translation(&target, "New standalone translation".into())?;
+        editor.accept_translation(
+            &target,
+            vec![google::Translated {
+                id,
+                text: "New standalone translation".into(),
+            }],
+        )?;
         assert_eq!(editor.lettering[0].id, id);
         assert_eq!(editor.lettering[0].source, "Changed source");
         editor.undo();
@@ -579,11 +748,152 @@ mod tests {
     }
 
     #[test]
-    fn selected_chunk_keeps_reference_neighbors_when_limits_allow() {
-        assert_eq!(selected_chunk(&[100, 19_900, 90, 12], 1), 0..2);
-        assert_eq!(selected_chunk(&[100, 19_900, 90, 12], 2), 2..4);
-        assert_eq!(selected_chunk(&[1, 19_990, 9, 20], 3), 2..4);
-        assert_eq!(selected_chunk(&[1; 65], 63), 0..64);
-        assert_eq!(selected_chunk(&[1; 65], 64), 63..65);
+    fn page_translation_waits_for_every_chunk_and_commits_one_undo() -> Result<()> {
+        let ctx = egui::Context::default();
+        let mut editor = Editor::new(&ctx);
+        let mut prefs = Preferences::default();
+        prefs.model = "gemini-3.8-flash".into();
+        let directory = tempfile::tempdir()?;
+        let input = directory.path().join("fixture.png");
+        RgbaImage::from_pixel(200, 160, Rgba([240, 240, 240, 255])).save(&input)?;
+        let page = import(&mut editor, &input)?;
+        show(&ctx, &mut editor, 0)?;
+        for index in 0..67 {
+            editor.add_region([5, 10, 140, 60]);
+            editor.regions[index].source = format!("Original {index}");
+        }
+        editor.regions[66].detection = Some(document::DetectionInfo {
+            kind: document::RegionKind::BackgroundText,
+            confidence: 0.90,
+            balloon: None,
+            text_shape: None,
+        });
+        editor.select_region(editor.regions[0].id, false);
+        editor.add_linked_lettering();
+        editor.lettering[0].text = "คำแปลเดิม".into();
+        editor.select_region(editor.regions[1].id, false);
+        editor.add_linked_lettering();
+        editor.lettering[1].fill_color = [20, 40, 60, 255];
+        editor.lettering[1].x = 15;
+        let before_regions = editor.regions.clone();
+        let before_lettering = editor.lettering.clone();
+        let before_undo = editor.undo.len();
+        let targets: Vec<_> = editor.regions.iter().map(|region| region.id).collect();
+
+        let read_request = |body: &[u8]| -> Vec<Value> {
+            let request: Value = serde_json::from_slice(body).unwrap();
+            let input: Value = serde_json::from_str(request["input"].as_str().unwrap()).unwrap();
+            input["frames"].as_array().unwrap().clone()
+        };
+        let valid_reply = |frames: &[Value]| -> String {
+            let items: Vec<_> = frames
+                .iter()
+                .filter(|frame| frame["translate"] == true)
+                .map(|frame| json!({"id":frame["id"], "text":"แปลแล้ว"}))
+                .collect();
+            let output = json!({"translations":items}).to_string();
+            json!({"status":"completed","steps":[{"type":"model_output",
+                "content":[{"type":"text","text":output}]}]})
+            .to_string()
+        };
+        let previous = targets[0].to_string();
+        let boundary = targets[63].to_string();
+        let background = targets[66].to_string();
+        let first_chunk = move |headers: &str, body: &[u8]| -> (u16, String) {
+            mock_key(headers);
+            let frames = read_request(body);
+            assert_eq!(frames.len(), CHUNK_FRAMES);
+            assert_eq!(frames[0]["id"], previous);
+            assert_eq!(frames[0]["existingTranslation"], "คำแปลเดิม");
+            assert_eq!(frames[0]["translate"], false);
+            assert!(frames[1..].iter().all(|frame| frame["translate"] == true));
+            (200, valid_reply(&frames))
+        };
+        let (reached, second_request) = std::sync::mpsc::channel();
+        let (release, wait) = std::sync::mpsc::channel();
+        let (base, handle) = server(vec![
+            Box::new(first_chunk.clone()),
+            Box::new(move |_, _| {
+                reached.send(()).unwrap();
+                wait.recv_timeout(Duration::from_secs(8)).unwrap();
+                (200, reply(Uuid::new_v4(), "Unexpected ID"))
+            }),
+            Box::new(first_chunk),
+            Box::new(move |headers, body| {
+                mock_key(headers);
+                let frames = read_request(body);
+                assert_eq!(frames.len(), 4);
+                assert_eq!(frames[0]["id"], boundary);
+                assert_eq!(frames[0]["translate"], false);
+                assert_eq!(frames[1]["translate"], true);
+                assert_eq!(frames[2]["translate"], true);
+                assert_eq!(frames[3]["id"], background);
+                assert_eq!(frames[3]["translate"], false);
+                (200, valid_reply(&frames))
+            }),
+        ])?;
+
+        let target = Target::capture(&editor, page, Scope::Page)?;
+        let chunks = target.chunks()?;
+        editor.launch_translation(&ctx, target, chunks, prefs.clone(), replay_client(&base)?);
+        second_request.recv_timeout(Duration::from_secs(8))?;
+        editor.poll_translation();
+        assert!(editor.translation.is_some());
+        assert_eq!(editor.lettering, before_lettering);
+        assert_eq!(editor.regions, before_regions);
+        release.send(())?;
+        poll_until_done(&mut editor);
+        assert!(editor.problem && editor.status.contains("ชุด 2/2"));
+        assert_eq!(editor.lettering, before_lettering);
+        assert_eq!(editor.regions, before_regions);
+        assert_eq!(editor.undo.len(), before_undo);
+
+        let target = Target::capture(&editor, page, Scope::Page)?;
+        let chunks = target.chunks()?;
+        editor.launch_translation(&ctx, target, chunks, prefs, replay_client(&base)?);
+        poll_until_done(&mut editor);
+        handle.join().unwrap();
+        assert!(!editor.problem, "{}", editor.status);
+        assert_eq!(editor.undo.len(), before_undo + 1);
+        assert_eq!(editor.lettering.len(), 66);
+        assert_eq!(editor.lettering[0], before_lettering[0]);
+        let mut filled = before_lettering[1].clone();
+        filled.text = "แปลแล้ว".into();
+        assert_eq!(editor.lettering[1], filled);
+        assert!(
+            editor.lettering[2..]
+                .iter()
+                .all(|frame| frame.text == "แปลแล้ว")
+        );
+        assert!(editor.regions[66].lettering_id.is_none());
+        assert!(Target::capture(&editor, page, Scope::Page).is_err());
+        let after = editor.lettering.clone();
+        let after_regions = editor.regions.clone();
+        editor.undo();
+        assert_eq!(editor.lettering, before_lettering);
+        assert_eq!(editor.regions, before_regions);
+        editor.redo();
+        assert_eq!(editor.lettering, after);
+        assert_eq!(editor.regions, after_regions);
+        editor.remember_edits();
+        let output = directory.path().join("translated-page.mzk");
+        project::save_new(&output, &editor.pages, ocr::Reader::default(), None)?;
+        let (saved, _) = project::open(&output)?;
+        assert_eq!(saved[0].lettering, after);
+        assert_eq!(saved[0].regions, after_regions);
+        Ok(())
+    }
+
+    #[test]
+    fn chunks_keep_reference_neighbors_when_limits_allow() {
+        let contexts = |sizes: &[usize]| {
+            chunk_ranges(sizes)
+                .into_iter()
+                .map(|chunk| chunk.context)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(contexts(&[100, 19_900, 90, 12]), [0..2, 2..4]);
+        assert_eq!(contexts(&[1, 19_990, 9, 20]), [0..3, 2..4]);
+        assert_eq!(contexts(&[1; 65]), [0..64, 63..65]);
     }
 }
