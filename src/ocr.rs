@@ -26,15 +26,17 @@ pub enum Reader {
     Chinese,
     English,
     OneOcr,
+    Google,
 }
 
 impl Reader {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Local,
         Self::Japanese,
         Self::Chinese,
         Self::English,
         Self::OneOcr,
+        Self::Google,
     ];
 
     pub fn label(self) -> &'static str {
@@ -44,6 +46,7 @@ impl Reader {
             Self::Chinese => "จีน",
             Self::English => "อังกฤษ",
             Self::OneOcr => "Windows OneOCR",
+            Self::Google => "Google Gemini",
         }
     }
 }
@@ -92,6 +95,9 @@ pub fn run(
     artwork: &[u8],
     cancel: &AtomicBool,
 ) -> Result<Option<Outcome>> {
+    if reader == Reader::Google {
+        return Err("ตัวอ่านในเครื่องไม่สามารถส่งภาพไป Google".into());
+    }
     let request = Request {
         version: VERSION,
         width,

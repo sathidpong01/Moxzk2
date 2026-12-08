@@ -1,7 +1,7 @@
 use super::{
     Artwork, Editor, OcrReading, OcrStage, SourceRegion, background,
     document::{PixelRect, Result},
-    google::{self, CropRequest, Google},
+    google::{self, CropFrame, CropRequest, Google},
     google_preferences::{self as prefs, Preferences},
     ocr::{Draft, Outcome},
 };
@@ -13,6 +13,7 @@ use image::{
 };
 use std::{
     io::{self, Write},
+    ops::Range,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -34,43 +35,161 @@ impl CropInput {
         client: &Google,
         cancel: &AtomicBool,
     ) -> Result<Draft> {
+        let mut group = read_group(
+            &self.artwork,
+            std::slice::from_ref(&self.region),
+            prefs,
+            client,
+            cancel,
+        )
+        .await?;
+        group
+            .items
+            .pop()
+            .ok_or(google::CANCELLED)?
+            .1
+            .map_err(Into::into)
+    }
+}
+
+struct PreparedCrop {
+    id: Uuid,
+    png: Vec<u8>,
+    preview: RgbaImage,
+}
+
+#[derive(Default)]
+pub(super) struct GroupRead {
+    pub items: Vec<(Uuid, std::result::Result<Draft, String>)>,
+    pub pause: bool,
+}
+
+pub(super) async fn read_group(
+    artwork: &Artwork,
+    regions: &[SourceRegion],
+    prefs: &Preferences,
+    client: &Google,
+    cancel: &AtomicBool,
+) -> Result<GroupRead> {
+    let mut result = GroupRead::default();
+    if cancel.load(Ordering::Relaxed) {
+        return Ok(result);
+    }
+    if !(1..=8).contains(&regions.len()) {
+        return Err("จำนวนภาพครอป Google ต้องอยู่ระหว่าง 1 ถึง 8".into());
+    }
+    let original = &artwork.pixels;
+    let budget = google::image_budget(prefs.image_request_mib)? - 65_536;
+    let overview = if prefs.read_overview {
+        let image = resize_to_fit(original, 1600, 1600);
+        Some(encode_png(&image, budget - 128, cancel)?)
+    } else {
+        None
+    };
+    let available = budget.saturating_sub(overview.as_deref().map_or(0, google::image_part_bytes));
+    let mut prepared = Vec::new();
+    for region in regions {
         if cancel.load(Ordering::Relaxed) {
-            return Err(google::CANCELLED.into());
+            return Ok(result);
         }
-        let original = &self.artwork.pixels;
-        let bounds = crop_bounds(self.region.bounds(), original.width(), original.height())?;
-        let crop = imageops::crop_imm(original, bounds.x, bounds.y, bounds.width, bounds.height)
-            .to_image();
-        let budget = google::image_budget(prefs.image_request_mib)? - 65_536;
-        let crop_png = encode_png(&crop, budget.saturating_sub(128), cancel)?;
-        let overview = if prefs.read_overview {
-            let remaining = budget.saturating_sub(crop_png.len().div_ceil(3) * 4 + 256);
-            let image = resize_to_fit(original, 1600, 1600);
-            Some(encode_png(&image, remaining, cancel)?)
-        } else {
-            None
-        };
-        let (model, thinking) = prefs.reader();
-        let reading = client
-            .read_crop(
+        match prepare_crop(original, region, available, cancel) {
+            Ok(crop) => prepared.push(crop),
+            Err(error) => result.items.push((region.id, Err(error.to_string()))),
+        }
+    }
+
+    let costs: Vec<_> = prepared
+        .iter()
+        .map(|crop| google::image_part_bytes(&crop.png))
+        .collect();
+    let (model, thinking) = prefs.reader();
+    for range in split_groups(&costs, available) {
+        if cancel.load(Ordering::Relaxed) {
+            break;
+        }
+        let crops = &prepared[range];
+        let request: Vec<_> = crops
+            .iter()
+            .map(|crop| CropFrame {
+                id: crop.id,
+                png: &crop.png,
+            })
+            .collect();
+        let reply = client
+            .read_crops(
                 CropRequest {
-                    id: self.region.id,
+                    crops: &request,
                     model,
                     thinking,
-                    png: &crop_png,
                     overview: overview.as_deref(),
                     maximum_mib: prefs.image_request_mib,
                     timeout: Duration::from_secs(prefs.timeout_seconds),
                 },
                 cancel,
             )
-            .await?;
-        Ok(Draft {
-            text: reading.text,
-            language: reading.language,
-            preview: resize_to_fit(&crop, 320, 180),
-        })
+            .await;
+        if cancel.load(Ordering::Relaxed) {
+            break;
+        }
+        match reply {
+            Ok(mut readings) => {
+                for crop in crops {
+                    let reading = readings.remove(&crop.id).expect("validated crop IDs");
+                    result.items.push((
+                        crop.id,
+                        Ok(Draft {
+                            text: reading.text,
+                            language: reading.language,
+                            preview: crop.preview.clone(),
+                        }),
+                    ));
+                }
+            }
+            Err(error) => {
+                let message = error.to_string();
+                result
+                    .items
+                    .extend(crops.iter().map(|crop| (crop.id, Err(message.clone()))));
+                result.pause = true;
+                break;
+            }
+        }
     }
+    Ok(result)
+}
+
+fn prepare_crop(
+    original: &RgbaImage,
+    region: &SourceRegion,
+    budget: usize,
+    cancel: &AtomicBool,
+) -> Result<PreparedCrop> {
+    let bounds = crop_bounds(region.bounds(), original.width(), original.height())?;
+    let crop =
+        imageops::crop_imm(original, bounds.x, bounds.y, bounds.width, bounds.height).to_image();
+    Ok(PreparedCrop {
+        id: region.id,
+        png: encode_png(&crop, budget.saturating_sub(128), cancel)?,
+        preview: resize_to_fit(&crop, 320, 180),
+    })
+}
+
+fn split_groups(costs: &[usize], budget: usize) -> Vec<Range<usize>> {
+    if costs.is_empty() {
+        return Vec::new();
+    }
+    let mut waiting: Vec<_> = std::iter::once(0..costs.len()).collect();
+    let mut groups = Vec::new();
+    while let Some(range) = waiting.pop() {
+        if range.len() == 1 || costs[range.clone()].iter().sum::<usize>() <= budget {
+            groups.push(range);
+        } else {
+            let middle = range.start + range.len() / 2;
+            waiting.push(middle..range.end);
+            waiting.push(range.start..middle);
+        }
+    }
+    groups
 }
 
 fn crop_bounds(bounds: PixelRect, width: u32, height: u32) -> Result<PixelRect> {
@@ -380,6 +499,69 @@ mod tests {
         handle.join().unwrap();
         assert!(result.text.is_empty());
         assert_eq!(result.preview.dimensions(), (18, 18));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn request_budget_splits_a_group_and_keeps_readings_before_later_failure() -> Result<()> {
+        let mut seed = 0x71a8_b2c3u32;
+        let image = RgbaImage::from_fn(470, 390, |_, _| {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            Rgba(seed.to_le_bytes())
+        });
+        let artwork = Artwork {
+            name: "noise".into(),
+            pixels: image,
+        };
+        let first = Uuid::new_v4();
+        let second = Uuid::new_v4();
+        let regions = [first, second].map(|id| SourceRegion {
+            id,
+            x: 8,
+            y: 8,
+            width: 440,
+            height: 360,
+            source: String::new(),
+            lettering_id: None,
+            detection: None,
+        });
+        let mut prefs = Preferences::default();
+        prefs.model = "gemini-3.8-flash".into();
+        prefs.image_request_mib = 1;
+        let check = move |body: &[u8], id: Uuid| {
+            assert!(body.len() <= 1024 * 1024);
+            let request: Value = serde_json::from_slice(body).unwrap();
+            let parts = request["input"].as_array().unwrap();
+            assert_eq!(parts.len(), 3);
+            let scope: Value = serde_json::from_str(parts[0]["text"].as_str().unwrap()).unwrap();
+            assert_eq!(scope["regions"], json!([{"id":id}]));
+        };
+        let (base, handle) = server(vec![
+            Box::new(move |_, body| {
+                check(body, first);
+                (200, mock_reading(first, "readable", "ร่างชุดแรก"))
+            }),
+            Box::new(move |_, body| {
+                check(body, second);
+                (200, mock_reading(first, "readable", "ID ผิด"))
+            }),
+        ])?;
+        let result = read_group(
+            &artwork,
+            &regions,
+            &prefs,
+            &replay_client(&base)?,
+            &AtomicBool::new(false),
+        )
+        .await?;
+        handle.join().unwrap();
+        assert!(result.pause);
+        assert_eq!(result.items[0].0, first);
+        assert!(matches!(&result.items[0].1, Ok(draft) if draft.text == "ร่างชุดแรก"));
+        assert_eq!(result.items[1].0, second);
+        assert!(result.items[1].1.is_err());
         Ok(())
     }
 

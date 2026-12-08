@@ -4,7 +4,7 @@ use reqwest::{Client, StatusCode, Url, header::HeaderValue};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::{
-    collections::{BTreeSet, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     future::Future,
     sync::atomic::{AtomicBool, Ordering},
     time::Duration,
@@ -244,14 +244,15 @@ impl Google {
         parse_translation(response, expected)
     }
 
-    pub(crate) async fn read_crop(
+    pub(crate) async fn read_crops(
         &self,
         request: CropRequest<'_>,
         cancel: &AtomicBool,
-    ) -> Result<Reading> {
+    ) -> Result<HashMap<Uuid, Reading>> {
         let body = crop_body(&request)?;
         let response = self.interact(body, request.timeout, cancel).await?;
-        parse_reading(response, request.id)
+        let expected = request.crops.iter().map(|crop| crop.id).collect();
+        parse_readings(response, expected)
     }
 
     async fn interact(
@@ -437,11 +438,15 @@ fn translation_body(
     Ok(bytes)
 }
 
-pub(crate) struct CropRequest<'a> {
+pub(crate) struct CropFrame<'a> {
     pub id: Uuid,
+    pub png: &'a [u8],
+}
+
+pub(crate) struct CropRequest<'a> {
+    pub crops: &'a [CropFrame<'a>],
     pub model: &'a str,
     pub thinking: &'a str,
-    pub png: &'a [u8],
     pub overview: Option<&'a [u8]>,
     pub maximum_mib: u8,
     pub timeout: Duration,
@@ -456,31 +461,44 @@ pub(crate) fn image_budget(maximum_mib: u8) -> Result<usize> {
     Ok(usize::from(maximum_mib) * 1024 * 1024)
 }
 
+pub(crate) fn image_part_bytes(png: &[u8]) -> usize {
+    png.len().div_ceil(3) * 4 + 128
+}
+
 fn crop_body(request: &CropRequest<'_>) -> Result<Vec<u8>> {
-    if request.id.is_nil()
+    let ids: Vec<_> = request.crops.iter().map(|part| part.id).collect();
+    if !(1..=8).contains(&ids.len())
+        || ids.iter().any(Uuid::is_nil)
+        || ids.iter().collect::<HashSet<_>>().len() != ids.len()
         || !valid_model(request.model)
         || !thinking_levels(request.model).contains(&request.thinking)
     {
         return Err("ข้อมูลกรอบหรือโมเดลสำหรับอ่านภาพไม่ถูกต้อง".into());
     }
     let budget = image_budget(request.maximum_mib)?;
-    let images = [Some(request.png), request.overview];
     let mut image_bytes = 0;
-    for data in images.into_iter().flatten() {
+    for data in request
+        .crops
+        .iter()
+        .map(|crop| crop.png)
+        .chain(request.overview)
+    {
         if !data.starts_with(b"\x89PNG\r\n\x1a\n") {
             return Err("ภาพสำหรับอ่าน Google ต้องเป็น PNG".into());
         }
-        image_bytes += data.len().div_ceil(3) * 4 + 128;
+        image_bytes += image_part_bytes(data);
     }
     if image_bytes > budget - 65_536 {
         return Err(IMAGE_TOO_LARGE.into());
     }
-    let id = request.id;
-    let mut input = vec![
-        json!({"type":"text", "text":json!({"regions":[{"id":id}]}).to_string()}),
-        json!({"type":"text", "text":format!("Original crop for region id {id}")}),
-        json!({"type":"image", "mime_type":"image/png", "data":STANDARD.encode(request.png)}),
-    ];
+    let manifest: Vec<_> = ids.iter().map(|id| json!({"id":id})).collect();
+    let mut input = vec![json!({"type":"text", "text":json!({"regions":manifest}).to_string()})];
+    for crop in request.crops {
+        input
+            .push(json!({"type":"text","text":format!("Original crop for region id {}", crop.id)}));
+        input
+            .push(json!({"type":"image","mime_type":"image/png","data":STANDARD.encode(crop.png)}));
+    }
     if let Some(overview) = request.overview {
         input.push(json!({"type":"text", "text":"Original page overview, context only."}));
         input.push(
@@ -498,10 +516,10 @@ fn crop_body(request: &CropRequest<'_>) -> Result<Vec<u8>> {
         "input":input,
         "response_format":{"type":"text","mime_type":"application/json","schema":{
             "type":"object","additionalProperties":false,"required":["readings"],"properties":{
-                "readings":{"type":"array","minItems":1,"maxItems":1,"items":{
+                "readings":{"type":"array","minItems":ids.len(),"maxItems":ids.len(),"items":{
                     "type":"object","additionalProperties":false,
                     "required":["id","text","status","language"],"properties":{
-                        "id":{"type":"string","enum":[id]},"text":{"type":"string"},
+                        "id":{"type":"string","enum":ids},"text":{"type":"string"},
                         "status":{"type":"string","enum":["readable","empty"]},"language":{"type":"string"}
                     }
                 }}
@@ -542,24 +560,35 @@ pub(crate) struct Reading {
     pub language: String,
 }
 
-fn parse_reading(response: Interaction, expected: Uuid) -> Result<Reading> {
-    let mut reply: ReadingReply =
+fn parse_readings(
+    response: Interaction,
+    mut expected: HashSet<Uuid>,
+) -> Result<HashMap<Uuid, Reading>> {
+    let reply: ReadingReply =
         serde_json::from_str(&model_output(response)?).map_err(|_| BAD_REPLY)?;
-    let row = reply.readings.pop().ok_or(BAD_REPLY)?;
-    if !reply.readings.is_empty()
-        || row.id != expected
-        || !document::valid_source_text(&row.text)
-        || row.language.encode_utf16().count() > 64
-        || row.language.chars().any(char::is_control)
-        || matches!(row.status, ReadStatus::Readable) && row.text.trim().is_empty()
-        || matches!(row.status, ReadStatus::Empty) && !row.text.is_empty()
-    {
+    let mut readings = HashMap::new();
+    for row in reply.readings {
+        if !expected.remove(&row.id)
+            || !document::valid_source_text(&row.text)
+            || row.language.encode_utf16().count() > 64
+            || row.language.chars().any(char::is_control)
+            || matches!(row.status, ReadStatus::Readable) && row.text.trim().is_empty()
+            || matches!(row.status, ReadStatus::Empty) && !row.text.is_empty()
+        {
+            return Err(BAD_REPLY.into());
+        }
+        readings.insert(
+            row.id,
+            Reading {
+                text: row.text.trim().into(),
+                language: row.language,
+            },
+        );
+    }
+    if !expected.is_empty() {
         return Err(BAD_REPLY.into());
     }
-    Ok(Reading {
-        text: row.text.trim().into(),
-        language: row.language,
-    })
+    Ok(readings)
 }
 
 #[derive(Deserialize)]
@@ -676,6 +705,8 @@ pub(crate) mod tests {
                         Err(error) => panic!("mock request did not arrive: {error}"),
                     }
                 };
+                // The accepted Windows socket can inherit the listener's nonblocking mode.
+                stream.set_nonblocking(false).unwrap();
                 stream
                     .set_read_timeout(Some(Duration::from_secs(3)))
                     .unwrap();
@@ -735,7 +766,7 @@ pub(crate) mod tests {
             }
         };
         assert_eq!(
-            parse_reading(interaction(vec![valid.clone()]), id)?.text,
+            parse_readings(interaction(vec![valid.clone()]), HashSet::from([id]))?[&id].text,
             "ทดสอบ"
         );
         for rows in [
@@ -748,7 +779,7 @@ pub(crate) mod tests {
             vec![json!({"id":id, "status":"readable", "language":"th", "text":"  "})],
             vec![json!({"id":id, "status":"readable", "language":"th", "text":"x".repeat(20_001)})],
         ] {
-            assert!(parse_reading(interaction(rows), id).is_err());
+            assert!(parse_readings(interaction(rows), HashSet::from([id])).is_err());
         }
         Ok(())
     }

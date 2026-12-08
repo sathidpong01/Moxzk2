@@ -1260,6 +1260,10 @@ impl Editor {
     }
 
     fn read_source(&mut self, ctx: &egui::Context, index: usize) {
+        if self.reader == ocr::Reader::Google {
+            self.begin_google_read(ctx, index);
+            return;
+        }
         if self.file_operation_running()
             || self.detection.is_some()
             || self.ocr.is_some()
@@ -2656,6 +2660,7 @@ impl Editor {
             self.read_source(ui.ctx(), index);
         }
         if let Some(index) = region
+            && self.reader != ocr::Reader::Google
             && ui
                 .add_enabled(
                     !self.file_operation_running()

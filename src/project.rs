@@ -1366,7 +1366,7 @@ mod tests {
         let db = connection(&path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
         db.execute(
             "UPDATE project SET workflow_json = ?1",
-            [r#"{"reader":"google"}"#],
+            [r#"{"reader":"unknown_reader"}"#],
         )?;
         assert!(open(&path).is_err());
         Ok(())
