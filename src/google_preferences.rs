@@ -169,6 +169,35 @@ pub fn credential_target(prefix: &str, id: Uuid) -> String {
     }
 }
 
+pub fn saved_translation() -> Result<Option<(Preferences, google::Google)>> {
+    let path = preferences_path()?;
+    if !path.try_exists()? {
+        return Ok(None);
+    }
+    let _lock = lock_settings(&path)?;
+    let prefs = read_preferences(&path)?;
+    if prefs.model.is_empty() {
+        return Ok(None);
+    }
+    let target = credential_target(credential::GOOGLE, prefs.active_profile);
+    let client = credential::read(&target)?
+        .map(|key| google::Google::new(&key))
+        .transpose()?;
+    Ok(client.map(|client| (prefs, client)))
+}
+
+fn lock_settings(path: &Path) -> Result<File> {
+    let lock = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path.with_extension("lock"))?;
+    lock.try_lock()
+        .map_err(|_| "อีกหน้าต่างกำลังบันทึกการตั้งค่า Google · ลองใหม่อีกครั้ง")?;
+    Ok(lock)
+}
+
 pub fn save_preferences(
     path: &Path,
     before: &Preferences,
@@ -179,14 +208,7 @@ pub fn save_preferences(
     prefs.check()?;
     let directory = path.parent().ok_or("ไม่พบโฟลเดอร์ตั้งค่า Google")?;
     fs::create_dir_all(directory)?;
-    let lock = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(path.with_extension("lock"))?;
-    lock.try_lock()
-        .map_err(|_| "อีกหน้าต่างกำลังบันทึกการตั้งค่า Google · ลองใหม่อีกครั้ง")?;
+    let _lock = lock_settings(path)?;
     if read_preferences(path)? != *before {
         return Err("การตั้งค่า Google เปลี่ยนในอีกหน้าต่าง · เปิดการตั้งค่าใหม่ก่อนบันทึก".into());
     }

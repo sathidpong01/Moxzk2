@@ -36,6 +36,8 @@
 
 ปุ่มกรอบต้นฉบับใช้ geometry ของ IconOcr จาก Avalonia รุ่นอ้างอิงตามหน้าที่วาดและเลือกกรอบ ตรวจรายการไอคอนของ PhotoCraft ณ commit ในตารางแล้ว [ไอคอนของ Avalonia](https://github.com/sathidpong01/Moxzk2/blob/f859188d8c8d3936975ea9ae566a15ce571e5607/src/Moxzk.Desktop/Resources/EditorIcons.axaml)
 
+ปุ่มแปลกรอบที่เลือกใช้ geometry ของ IconTranslate จาก Avalonia รุ่นอ้างอิง [ไอคอนของ Avalonia](https://github.com/sathidpong01/Moxzk2/blob/f859188d8c8d3936975ea9ae566a15ce571e5607/src/Moxzk.Desktop/Resources/EditorIcons.axaml)
+
 ## ข้อกำหนดก่อนเลือก dependency
 
 ### ข้อความและภาษาไทย

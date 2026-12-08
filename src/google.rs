@@ -12,6 +12,8 @@ use uuid::Uuid;
 
 const BASE: &str = "https://generativelanguage.googleapis.com/v1beta/";
 const API_REVISION: &str = "2026-05-20";
+pub(crate) const CHUNK_FRAMES: usize = 64;
+pub(crate) const CHUNK_CHARACTERS: usize = 20_000;
 const MAX_RESPONSE: usize = 1024 * 1024;
 const MAX_REQUEST: usize = 8 * 1024 * 1024;
 const BAD_REPLY: &str = "คำตอบจาก Google API ไม่สมบูรณ์หรือรูปแบบไม่ถูกต้อง · งานเดิมยังอยู่";
@@ -212,8 +214,8 @@ impl Google {
         let id = Uuid::new_v4();
         let frames = [Dialogue {
             id,
-            source: HELLO,
-            existing_translation: "",
+            source: HELLO.into(),
+            existing_translation: String::new(),
             translate: true,
         }];
         let mut translated = self
@@ -222,12 +224,12 @@ impl Google {
         Ok(translated.remove(0).text)
     }
 
-    async fn translate(
+    pub(crate) async fn translate(
         &self,
         model: &str,
         thinking: &str,
         language: Language,
-        frames: &[Dialogue<'_>],
+        frames: &[Dialogue],
         timeout: Duration,
         cancel: &AtomicBool,
     ) -> Result<Vec<Translated>> {
@@ -347,26 +349,26 @@ struct Model {
     supported_generation_methods: Option<Vec<String>>,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Dialogue<'a> {
-    id: Uuid,
-    source: &'a str,
-    existing_translation: &'a str,
-    translate: bool,
+pub(crate) struct Dialogue {
+    pub id: Uuid,
+    pub source: String,
+    pub existing_translation: String,
+    pub translate: bool,
 }
 
 fn translation_body(
     model: &str,
     thinking: &str,
     language: Language,
-    frames: &[Dialogue<'_>],
+    frames: &[Dialogue],
 ) -> Result<Vec<u8>> {
     if !valid_model(model) || !thinking_levels(model).contains(&thinking) {
-        return Err("เลือกโมเดลและระดับความคิดที่รองรับก่อนทดสอบ".into());
+        return Err("เลือกโมเดลและระดับความคิดที่รองรับก่อนแปล".into());
     }
     if frames.is_empty()
-        || frames.len() > 64
+        || frames.len() > CHUNK_FRAMES
         || !frames.iter().any(|f| f.translate)
         || frames
             .iter()
@@ -377,7 +379,7 @@ fn translation_body(
                 f.source.encode_utf16().count() + f.existing_translation.encode_utf16().count()
             })
             .sum::<usize>()
-            > 20_000
+            > CHUNK_CHARACTERS
         || frames.iter().map(|f| f.id).collect::<HashSet<_>>().len() != frames.len()
     {
         return Err("ข้อมูลกรอบสำหรับแปลไม่ถูกต้อง".into());
@@ -441,9 +443,9 @@ struct TranslationReply {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Translated {
-    id: Uuid,
-    text: String,
+pub(crate) struct Translated {
+    pub id: Uuid,
+    pub text: String,
 }
 
 fn parse_translation(
@@ -488,7 +490,7 @@ fn parse_translation(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::{
         io::{BufRead, BufReader, Read, Write},
@@ -497,9 +499,13 @@ mod tests {
         time::Instant,
     };
 
-    type Handler = Box<dyn FnOnce(&str, &[u8]) -> (u16, String) + Send>;
+    pub(crate) fn replay_client(base: &str) -> Result<Google> {
+        Google::build(base, "fixture-key", false)
+    }
 
-    fn server(handlers: Vec<Handler>) -> Result<(String, thread::JoinHandle<()>)> {
+    pub(crate) type Handler = Box<dyn FnOnce(&str, &[u8]) -> (u16, String) + Send>;
+
+    pub(crate) fn server(handlers: Vec<Handler>) -> Result<(String, thread::JoinHandle<()>)> {
         let listener = TcpListener::bind(("127.0.0.1", 0))?;
         listener.set_nonblocking(true)?;
         let base = format!("http://{}/v1beta/", listener.local_addr()?);
@@ -553,7 +559,7 @@ mod tests {
         (headers, body)
     }
 
-    fn mock_key(headers: &str) {
+    pub(crate) fn mock_key(headers: &str) {
         assert!(
             headers
                 .lines()
@@ -660,8 +666,8 @@ mod tests {
     fn translation_prompt_uses_the_selected_language() -> Result<()> {
         let frames = [Dialogue {
             id: Uuid::new_v4(),
-            source: HELLO,
-            existing_translation: "",
+            source: HELLO.into(),
+            existing_translation: String::new(),
             translate: true,
         }];
         let body = translation_body("gemini-3.8-flash", "low", Language::Japanese, &frames)?;

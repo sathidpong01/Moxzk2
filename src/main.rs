@@ -22,6 +22,7 @@ mod ocr;
 mod ocr_batch;
 mod project;
 mod recovery;
+mod translate;
 mod worker;
 
 use clean_patch::CleanPatch;
@@ -361,6 +362,7 @@ struct Editor {
     gpu_check: Option<gpu_ui::GpuCheck>,
     model_settings: model_ui::ModelSettings,
     google_settings: google_ui::GoogleSettings,
+    translation: Option<translate::Job>,
     clean_batch: clean_batch::CleanBatch,
     lettering: Vec<Lettering>,
     regions: Vec<SourceRegion>,
@@ -421,6 +423,7 @@ impl Editor {
             gpu_check: None,
             model_settings: model_ui::ModelSettings::default(),
             google_settings: google_ui::GoogleSettings::default(),
+            translation: None,
             clean_batch: clean_batch::CleanBatch::default(),
             lettering: Vec::new(),
             regions: Vec::new(),
@@ -614,6 +617,7 @@ impl Editor {
     }
 
     fn clear_document(&mut self) {
+        self.translation = None;
         self.batch_detect = detect_batch::BatchDetect::default();
         self.ocr_batch = ocr_batch::OcrBatch::default();
         self.clean = None;
@@ -1304,8 +1308,9 @@ impl Editor {
             } else {
                 ObjectSelection::region(region.id)
             };
-            self.commit_regions_on(
+            self.commit_objects_on(
                 page,
+                ObjectChange::Unchanged,
                 ObjectChange::Replace(vec![(index, region)]),
                 selection,
             );
@@ -1611,7 +1616,12 @@ impl Editor {
             })
             .collect();
         let selection = ObjectSelection::region(entries[0].1.id);
-        self.commit_regions_on(page_id, ObjectChange::Insert(entries), selection);
+        self.commit_objects_on(
+            page_id,
+            ObjectChange::Unchanged,
+            ObjectChange::Insert(entries),
+            selection,
+        );
         if current {
             self.inspector_tab = InspectorTab::Layers;
         }
@@ -1619,25 +1629,29 @@ impl Editor {
         true
     }
 
-    fn commit_regions_on(
+    fn commit_objects_on(
         &mut self,
         page_id: Uuid,
-        change: ObjectChange<SourceRegion>,
+        lettering: ObjectChange<Lettering>,
+        regions: ObjectChange<SourceRegion>,
         selection: ObjectSelection,
     ) {
         if self.current_page() == Some(page_id) {
-            self.commit_change(PageChange::regions(change), selection);
+            self.commit_change(PageChange::Objects { lettering, regions }, selection);
         } else {
             let page = self
                 .pages
                 .iter_mut()
                 .find(|page| page.id == page_id)
                 .expect("validated target page");
-            let inverse = change.apply(&mut page.regions);
+            let inverse = PageChange::Objects {
+                lettering: lettering.apply(&mut page.lettering),
+                regions: regions.apply(&mut page.regions),
+            };
             let history = self.histories.entry(page_id).or_default();
             let previous = std::mem::replace(&mut history.selection, selection.clone());
             history.undo.push(HistoryEdit {
-                change: PageChange::regions(inverse),
+                change: inverse,
                 restore: previous,
                 replay: selection,
             });
@@ -2599,6 +2613,7 @@ impl Editor {
         if editor.lost_focus() {
             self.end_edit();
         }
+        self.translate_selected_button(ui, false);
         if let Some(index) = region
             && ui
                 .add_enabled(
@@ -3442,6 +3457,9 @@ impl eframe::App for Editor {
                 self.clean_batch.stop();
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
                 self.message("กำลังหยุดคิว…", false);
+            } else if self.translation.is_some() {
+                ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+                self.stop_translation();
             } else if self.google_settings.open {
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
                 self.google_settings.stop_or_close();
@@ -3535,6 +3553,7 @@ impl eframe::App for Editor {
             }
         }
         self.start_page_load(ctx);
+        self.poll_translation();
         if let Some(result) = self.loading_thumbnails.as_ref().and_then(take_result) {
             self.loading_thumbnails = None;
             if let Ok(loaded) = result {
@@ -3770,6 +3789,14 @@ impl eframe::App for Editor {
                         cancel.store(true, Ordering::Relaxed);
                         self.message("กำลังหยุดอ่านต้นฉบับ…", false);
                     }
+                    if self
+                        .translation
+                        .as_ref()
+                        .is_some_and(translate::Job::can_stop)
+                        && ui.button("หยุดแปล").clicked()
+                    {
+                        self.stop_translation();
+                    }
                     if let Some(job) = &self.exporting
                         && ui
                             .add_enabled(
@@ -3931,6 +3958,7 @@ impl eframe::App for Editor {
                         if ui.button("พอดีหน้า").clicked() {
                             self.fit_view();
                         }
+                        self.translate_selected_button(ui, true);
                     });
                     ui.add_space(6.0);
                 }
