@@ -116,6 +116,13 @@ impl Editor {
         ui.menu_button("ตั้งค่าแอป", |ui| {
             ui.set_min_width(255.0);
             if ui
+                .add_enabled(available, egui::Button::new("Google API…"))
+                .clicked()
+            {
+                self.open_google_settings();
+                ui.close();
+            }
+            if ui
                 .add_enabled(available, egui::Button::new("โมเดลในเครื่อง…"))
                 .clicked()
             {

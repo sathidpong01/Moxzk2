@@ -12,6 +12,9 @@ mod detect;
 mod detect_batch;
 mod document;
 mod export;
+mod google;
+mod google_credential;
+mod google_ui;
 mod gpu_ui;
 mod model_ui;
 mod ocr;
@@ -356,6 +359,7 @@ struct Editor {
     clean_worker: worker::CleanWorker,
     gpu_check: Option<gpu_ui::GpuCheck>,
     model_settings: model_ui::ModelSettings,
+    google_settings: google_ui::GoogleSettings,
     clean_batch: clean_batch::CleanBatch,
     lettering: Vec<Lettering>,
     regions: Vec<SourceRegion>,
@@ -415,6 +419,7 @@ impl Editor {
             clean_worker: worker::CleanWorker::default(),
             gpu_check: None,
             model_settings: model_ui::ModelSettings::default(),
+            google_settings: google_ui::GoogleSettings::default(),
             clean_batch: clean_batch::CleanBatch::default(),
             lettering: Vec::new(),
             regions: Vec::new(),
@@ -964,6 +969,7 @@ impl Editor {
             || self.saving.is_some()
             || self.exporting.is_some()
             || self.model_settings.busy()
+            || self.google_settings.busy()
             || self.clean.is_some()
             || self
                 .ocr
@@ -3435,6 +3441,9 @@ impl eframe::App for Editor {
                 self.clean_batch.stop();
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
                 self.message("กำลังหยุดคิว…", false);
+            } else if self.google_settings.open {
+                ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+                self.google_settings.stop_or_close();
             } else if self.model_settings.open {
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
                 self.model_settings.stop_or_close();
@@ -3502,6 +3511,7 @@ impl eframe::App for Editor {
         self.poll_ocr(ctx);
         self.poll_gpu_check();
         self.poll_model_settings();
+        self.poll_google_settings();
         self.poll_clean(ctx);
         self.refresh_clean_canvas(ctx);
         if let Some((id, result)) = self
@@ -3547,6 +3557,7 @@ impl eframe::App for Editor {
             || self.ocr_batch.modal_open()
             || self.clean_batch.modal_open()
             || self.model_settings.open
+            || self.google_settings.open
             || self.recovery.closing
             || self
                 .ocr
@@ -3932,6 +3943,7 @@ impl eframe::App for Editor {
         self.ocr_dialog(&ctx);
         self.clean_dialog(&ctx);
         self.model_settings_dialog(&ctx);
+        self.google_settings_dialog(&ctx);
         self.recovery_dialog(&ctx);
         if self.screenshot.is_some() && self.loading_thumbnails.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_millis(20));
