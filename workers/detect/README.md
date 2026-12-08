@@ -55,3 +55,9 @@ The Clean session retains Avalonia's CPU model caches and still uses Avalonia's 
 Add `--gpu` to the Clean session command to enable the pinned Avalonia NVIDIA controller. The worker reuses the existing verified Avalonia optional runtime. GPU inference runs in its own process and keeps the same adapter selection, VRAM budgeting, model caches, and CPU fallback as the reference. The default Clean session uses CPU. Detect and OCR keep their separate worker entry points.
 
 Send a request with `version: 1` and `operation: "probe_gpu"` to check or recheck readiness. A successful reply includes `gpu.ready`, `gpu.installed`, and `gpu.message`. Suggest and Generate replies include the actual `backend` and also include `gpu` status when NVIDIA is enabled. Rust displays the provider after each returned result. Cancelling a request closes the session and its GPU worker without retrying the cancelled crop on CPU.
+
+### Check and prepare model files
+
+A Clean session accepts `check_models` to verify the pinned Detect, LaMa, Local Auto and NVIDIA files. The reply lists each set's `health`, `bytes`, `verified`, and `files`. NVIDIA reports one verified add-on, with `bytes` representing its total download size. The request includes `version: 1`.
+
+Use `install_model` with `model` set to `detect`, `lama`, `auto_ocr` or `nvidia`. A ready set is reused when no local file is supplied. Detect and LaMa accept `from_file: true` with the ONNX file at `artwork` in the job staging directory. The pinned installers validate content before publishing. Install returns the checked status of the selected set. Close standard input to cancel. The session gives model operations up to an hour.

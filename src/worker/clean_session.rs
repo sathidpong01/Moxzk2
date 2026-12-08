@@ -4,7 +4,9 @@ use super::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
+    fs::File,
     io::{self, Read, Write},
+    path::Path,
     process::{Child, ChildStdin, Stdio},
     sync::{
         Arc, Mutex, TryLockError,
@@ -68,6 +70,26 @@ impl CleanWorker {
         sidecars: &[(&str, &[u8])],
         cancel: &AtomicBool,
     ) -> Result<Option<ReplyFiles>> {
+        self.execute(mode, request, JobSource::Bytes(artwork, sidecars), cancel)
+    }
+
+    pub fn models(
+        &self,
+        request: &impl Serialize,
+        local_model: Option<&Path>,
+        cancel: &AtomicBool,
+    ) -> Result<Option<ReplyFiles>> {
+        let source = local_model.map_or(JobSource::Bytes(&[], &[]), JobSource::ModelFile);
+        self.execute(CleanMode::Models, request, source, cancel)
+    }
+
+    fn execute(
+        &self,
+        mode: CleanMode,
+        request: &impl Serialize,
+        source: JobSource<'_>,
+        cancel: &AtomicBool,
+    ) -> Result<Option<ReplyFiles>> {
         let mut session = loop {
             if cancel.load(Ordering::Relaxed) {
                 return Ok(None);
@@ -92,10 +114,7 @@ impl CleanWorker {
             };
             *session = Some(launched);
         }
-        let result = session
-            .as_mut()
-            .unwrap()
-            .run(mode, request, artwork, sidecars, cancel);
+        let result = session.as_mut().unwrap().run(mode, request, source, cancel);
         if !matches!(result, Ok(Some(_))) {
             // An interrupted exchange may still own native tensors or pipe replies.
             *session = None;
@@ -126,6 +145,41 @@ impl CleanWorker {
             .as_ref()
             .map(|session| session.child.id())
     }
+}
+
+enum JobSource<'a> {
+    Bytes(&'a [u8], &'a [(&'a str, &'a [u8])]),
+    ModelFile(&'a Path),
+}
+
+fn stage_model(
+    directory: &Path,
+    request: &impl Serialize,
+    model: &Path,
+    cancel: &AtomicBool,
+) -> Result<bool> {
+    const MAX_MODEL: u64 = 206_291_843;
+    let mut input = File::open(model)?;
+    let metadata = input.metadata()?;
+    if !metadata.is_file() || !(1..=MAX_MODEL).contains(&metadata.len()) {
+        return Err("ขนาดไฟล์โมเดลไม่ถูกต้อง".into());
+    }
+    std::fs::write(directory.join("request.json"), serde_json::to_vec(request)?)?;
+    let mut output = File::create(directory.join("artwork"))?;
+    let mut buffer = vec![0; 256 * 1024];
+    let mut total = 0;
+    while !cancel.load(Ordering::Relaxed) {
+        let size = input.read(&mut buffer)?;
+        if size == 0 {
+            return Ok(true);
+        }
+        total += size as u64;
+        if total > MAX_MODEL {
+            return Err("ขนาดไฟล์โมเดลเกินขอบเขต".into());
+        }
+        output.write_all(&buffer[..size])?;
+    }
+    Ok(false)
 }
 
 struct Session {
@@ -196,15 +250,20 @@ impl Session {
         &mut self,
         mode: CleanMode,
         request: &impl Serialize,
-        artwork: &[u8],
-        sidecars: &[(&str, &[u8])],
+        source: JobSource<'_>,
         cancel: &AtomicBool,
     ) -> Result<Option<ReplyFiles>> {
         let directory = Builder::new()
             .prefix("clean-")
             .rand_bytes(16)
             .tempdir_in(self.root.path())?;
-        if !stage_files(directory.path(), request, artwork, sidecars, cancel)? {
+        let staged = match source {
+            JobSource::Bytes(artwork, sidecars) => {
+                stage_files(directory.path(), request, artwork, sidecars, cancel)?
+            }
+            JobSource::ModelFile(path) => stage_model(directory.path(), request, path, cancel)?,
+        };
+        if !staged || cancel.load(Ordering::Relaxed) {
             return Ok(None);
         }
         let name = directory
@@ -217,6 +276,7 @@ impl Session {
             "{name}"
         )?;
         let timeout = Duration::from_secs(match mode {
+            CleanMode::Models => 3_600,
             CleanMode::ProbeGpu => 65,
             CleanMode::Prepare => 300,
             CleanMode::Suggest => 120,
@@ -236,7 +296,7 @@ impl Session {
         };
         if success {
             match mode {
-                CleanMode::ProbeGpu => {}
+                CleanMode::Models | CleanMode::ProbeGpu => {}
                 CleanMode::Prepare => {
                     reply.preview = Some(read_limited(
                         &output.with_extension("png"),

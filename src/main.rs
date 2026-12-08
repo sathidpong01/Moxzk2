@@ -13,6 +13,7 @@ mod detect_batch;
 mod document;
 mod export;
 mod gpu_ui;
+mod model_ui;
 mod ocr;
 mod ocr_batch;
 mod project;
@@ -354,6 +355,7 @@ struct Editor {
     clean: Option<clean_ui::Session>,
     clean_worker: worker::CleanWorker,
     gpu_check: Option<gpu_ui::GpuCheck>,
+    model_settings: model_ui::ModelSettings,
     clean_batch: clean_batch::CleanBatch,
     lettering: Vec<Lettering>,
     regions: Vec<SourceRegion>,
@@ -412,6 +414,7 @@ impl Editor {
             clean: None,
             clean_worker: worker::CleanWorker::default(),
             gpu_check: None,
+            model_settings: model_ui::ModelSettings::default(),
             clean_batch: clean_batch::CleanBatch::default(),
             lettering: Vec::new(),
             regions: Vec::new(),
@@ -960,6 +963,7 @@ impl Editor {
             || self.loading_page.is_some()
             || self.saving.is_some()
             || self.exporting.is_some()
+            || self.model_settings.busy()
             || self.clean.is_some()
             || self
                 .ocr
@@ -3431,6 +3435,9 @@ impl eframe::App for Editor {
                 self.clean_batch.stop();
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
                 self.message("กำลังหยุดคิว…", false);
+            } else if self.model_settings.open {
+                ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+                self.model_settings.stop_or_close();
             } else if self.clean.is_some() {
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
                 self.close_clean();
@@ -3494,6 +3501,7 @@ impl eframe::App for Editor {
         self.poll_detection();
         self.poll_ocr(ctx);
         self.poll_gpu_check();
+        self.poll_model_settings();
         self.poll_clean(ctx);
         self.refresh_clean_canvas(ctx);
         if let Some((id, result)) = self
@@ -3538,6 +3546,7 @@ impl eframe::App for Editor {
             || self.batch_detect.modal_open()
             || self.ocr_batch.modal_open()
             || self.clean_batch.modal_open()
+            || self.model_settings.open
             || self.recovery.closing
             || self
                 .ocr
@@ -3922,6 +3931,7 @@ impl eframe::App for Editor {
         self.clean_batch_dialogs(&ctx);
         self.ocr_dialog(&ctx);
         self.clean_dialog(&ctx);
+        self.model_settings_dialog(&ctx);
         self.recovery_dialog(&ctx);
         if self.screenshot.is_some() && self.loading_thumbnails.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_millis(20));

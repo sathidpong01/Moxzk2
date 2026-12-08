@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
 using Moxzk.Desktop.Cleaning;
+using Moxzk.Desktop.Detection;
 
 internal static class CleanSession
 {
@@ -29,7 +30,7 @@ internal static class CleanSession
                 var input = Path.Combine(root, "request.json");
                 var reply = Path.Combine(root, "reply.json");
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(parent.Token);
-                timeout.CancelAfter(TimeSpan.FromMinutes(15));
+                timeout.CancelAfter(TimeSpan.FromMinutes(60));
                 var status = await ProcessAsync(input, Path.Combine(root, "artwork"), reply, version, json, timeout.Token);
                 await output.WriteAsync(new[] { status }, parent.Token);
                 await output.FlushAsync(parent.Token);
@@ -58,7 +59,8 @@ internal static class CleanSession
         {
             var message = error switch
             {
-                CleanException or CleanSetupException => error.Message,
+                CleanException or CleanSetupException or DetectionException => error.Message,
+                HttpRequestException => "ดาวน์โหลดโมเดลไม่สำเร็จ · ตรวจการเชื่อมต่อแล้วลองใหม่",
                 OperationCanceledException => "หยุดเตรียมงานลบข้อความแล้ว",
                 _ => $"ตัวประมวลผลทำงานไม่สำเร็จ ({error.GetType().Name})"
             };

@@ -22,6 +22,7 @@ pub enum Mode {
 }
 
 pub enum CleanMode {
+    Models,
     ProbeGpu,
     Prepare,
     Suggest,

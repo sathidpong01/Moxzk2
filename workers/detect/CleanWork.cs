@@ -27,6 +27,14 @@ internal static class CleanWork
         if (request is null || request.Version != version || request.Operation is not { } operation ||
             !Enum.IsDefined(operation))
             throw new CleanException("คำขอลบข้อความไม่ถูกต้อง");
+        if (operation is CleanOperation.CheckModels or CleanOperation.InstallModel)
+        {
+            var model = JsonSerializer.Deserialize<ModelRequest>(input, json)!;
+            var models = await ModelWork.RunAsync(operation == CleanOperation.InstallModel, model, imagePath, token);
+            await File.WriteAllBytesAsync(replyPath, JsonSerializer.SerializeToUtf8Bytes(
+                new { Version = version, Models = models }, json), token);
+            return;
+        }
         if (operation == CleanOperation.ProbeGpu)
         {
             var gpu = await CleanGpu.ProbeAsync(token);
@@ -170,7 +178,7 @@ internal static class CleanWork
         return bytes;
     }
 
-    private enum CleanOperation { Prepare, Suggest, Manual, Detected, ProbeGpu }
+    private enum CleanOperation { Prepare, Suggest, Manual, Detected, ProbeGpu, CheckModels, InstallModel }
     private sealed record CleanRequest(int Version, CleanOperation? Operation, int Width, int Height,
         Bounds Region, TextRegionKind Kind, Bounds? Balloon, TextPoint[]? TextShape, Bounds? Area, Bounds?[]? Patches);
 }

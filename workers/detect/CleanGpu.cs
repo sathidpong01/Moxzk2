@@ -50,6 +50,12 @@ internal static class CleanGpu
 
     public static void End() => Stop();
 
+    public static void Invalidate()
+    {
+        Stop();
+        _probed = false;
+    }
+
     public static Task<int> RunWorkerAsync(string path) =>
         Bind<Func<string, Task<int>>>(Desktop.GetType("Moxzk.Desktop.Processing.Gpu.GpuWorker", throwOnError: true)!,
             "RunAsync")(path);

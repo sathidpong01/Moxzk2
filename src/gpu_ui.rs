@@ -115,6 +115,14 @@ impl Editor {
         let available = !self.file_operation_running() && !self.batch_running();
         ui.menu_button("ตั้งค่าแอป", |ui| {
             ui.set_min_width(255.0);
+            if ui
+                .add_enabled(available, egui::Button::new("โมเดลในเครื่อง…"))
+                .clicked()
+            {
+                self.open_model_settings(ui.ctx());
+                ui.close();
+            }
+            ui.separator();
             let mut preferred = self.clean_worker.prefers_gpu();
             if ui
                 .add_enabled(
