@@ -254,7 +254,8 @@ impl Editor {
     }
 
     fn clean_batch_available(&self) -> bool {
-        !self.file_operation_running()
+        !self.translation_batch.running()
+            && !self.file_operation_running()
             && !self.batch_detect.running()
             && !self.ocr_batch.running()
             && self.detection.is_none()

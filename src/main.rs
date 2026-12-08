@@ -23,6 +23,7 @@ mod ocr_batch;
 mod project;
 mod recovery;
 mod translate;
+mod translate_batch;
 mod worker;
 
 use clean_patch::CleanPatch;
@@ -372,6 +373,7 @@ struct Editor {
     model_settings: model_ui::ModelSettings,
     google_settings: google_ui::GoogleSettings,
     translation: Option<translate::Job>,
+    translation_batch: translate_batch::Batch,
     clean_batch: clean_batch::CleanBatch,
     lettering: Vec<Lettering>,
     regions: Vec<SourceRegion>,
@@ -433,6 +435,7 @@ impl Editor {
             model_settings: model_ui::ModelSettings::default(),
             google_settings: google_ui::GoogleSettings::default(),
             translation: None,
+            translation_batch: translate_batch::Batch::default(),
             clean_batch: clean_batch::CleanBatch::default(),
             lettering: Vec::new(),
             regions: Vec::new(),
@@ -627,6 +630,7 @@ impl Editor {
 
     fn clear_document(&mut self) {
         self.translation = None;
+        self.translation_batch = translate_batch::Batch::default();
         self.batch_detect = detect_batch::BatchDetect::default();
         self.ocr_batch = ocr_batch::OcrBatch::default();
         self.clean = None;
@@ -974,7 +978,10 @@ impl Editor {
     }
 
     fn batch_running(&self) -> bool {
-        self.batch_detect.running() || self.ocr_batch.running() || self.clean_batch.running()
+        self.batch_detect.running()
+            || self.ocr_batch.running()
+            || self.clean_batch.running()
+            || self.translation_batch.running()
     }
 
     fn file_operation_running(&self) -> bool {
@@ -3464,6 +3471,7 @@ impl eframe::App for Editor {
                 self.batch_detect.stop();
                 self.ocr_batch.stop();
                 self.clean_batch.stop();
+                self.translation_batch.stop();
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
                 self.message("กำลังหยุดคิว…", false);
             } else if self.translation.is_some() {
@@ -3580,11 +3588,13 @@ impl eframe::App for Editor {
         self.poll_batch_detection(ctx);
         self.poll_ocr_batch(ctx);
         self.poll_clean_batch(ctx);
+        self.poll_translation_batch(ctx);
         if self.recovery.entries.is_some()
             || self.clean.is_some()
             || self.batch_detect.modal_open()
             || self.ocr_batch.modal_open()
             || self.clean_batch.modal_open()
+            || self.translation_batch.modal_open()
             || self.model_settings.open
             || self.google_settings.open
             || self.recovery.closing
@@ -3798,6 +3808,11 @@ impl eframe::App for Editor {
                         cancel.store(true, Ordering::Relaxed);
                         self.message("กำลังหยุดอ่านต้นฉบับ…", false);
                     }
+                    if self.translation_batch.can_stop() && ui.button("หยุดคิวแปล").clicked()
+                    {
+                        self.translation_batch.stop();
+                        self.message("กำลังหยุดคิวแปล…", false);
+                    }
                     if self
                         .translation
                         .as_ref()
@@ -3969,6 +3984,7 @@ impl eframe::App for Editor {
                         }
                         self.translate_selected_button(ui, true);
                         self.translate_page_button(ui);
+                        self.translation_batch_menu(ui);
                     });
                     ui.add_space(6.0);
                 }
@@ -3979,6 +3995,7 @@ impl eframe::App for Editor {
         self.batch_detect_dialogs(&ctx);
         self.ocr_batch_dialogs(&ctx);
         self.clean_batch_dialogs(&ctx);
+        self.translation_batch_dialogs(&ctx);
         self.ocr_dialog(&ctx);
         self.clean_dialog(&ctx);
         self.model_settings_dialog(&ctx);

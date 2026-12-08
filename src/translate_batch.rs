@@ -1,0 +1,649 @@
+use super::{
+    Editor,
+    batch::choose_pages,
+    google::Google,
+    google_preferences::{self as prefs, Preferences},
+    translate::{Job, Scope, Staged, Target},
+};
+use eframe::egui;
+use std::{collections::HashSet, sync::Arc};
+use uuid::Uuid;
+
+#[derive(Default)]
+pub(super) struct Batch {
+    picker: Option<Picker>,
+    queue: Option<Queue>,
+    report_open: bool,
+    report_pending: bool,
+}
+
+struct Picker {
+    scope: Scope,
+    pages: Option<HashSet<Uuid>>,
+}
+
+struct Queue {
+    prefs: Preferences,
+    scope: Scope,
+    items: Vec<Item>,
+    client: Option<Google>,
+    active: Option<(usize, Job)>,
+}
+
+struct Item {
+    label: String,
+    target: Option<Arc<Target>>,
+    staged: Staged,
+    state: State,
+}
+
+enum State {
+    Waiting,
+    Applied { overflow: bool },
+    Failed(String),
+    Stale,
+    Skipped(String),
+}
+
+impl Item {
+    fn retryable(&self) -> bool {
+        matches!(self.state, State::Waiting | State::Failed(_))
+    }
+}
+
+impl Batch {
+    pub fn running(&self) -> bool {
+        self.queue
+            .as_ref()
+            .is_some_and(|queue| queue.client.is_some() || queue.active.is_some())
+    }
+
+    pub fn can_stop(&self) -> bool {
+        self.queue
+            .as_ref()
+            .is_some_and(|queue| queue.client.is_some())
+    }
+
+    pub fn modal_open(&self) -> bool {
+        self.picker.is_some() || self.report_open
+    }
+
+    pub fn stop(&mut self) {
+        if !self.running() {
+            return;
+        }
+        if let Some(queue) = &mut self.queue {
+            queue.client = None;
+            if let Some((_, job)) = &queue.active {
+                job.stop();
+            } else {
+                self.report_pending = !self.report_open;
+            }
+        }
+    }
+}
+
+impl Queue {
+    fn new(
+        editor: &Editor,
+        pages: &HashSet<Uuid>,
+        scope: Scope,
+        prefs: Preferences,
+        client: Google,
+    ) -> Self {
+        let items = editor
+            .pages
+            .iter()
+            .enumerate()
+            .filter(|(_, page)| pages.contains(&page.id))
+            .map(|(index, page)| {
+                let label = format!("หน้า {} · {}", index + 1, page.name);
+                let prepared = Target::capture(editor, page.id, scope).and_then(|target| {
+                    target.chunks()?;
+                    Ok(target)
+                });
+                let (target, state) = match prepared {
+                    Ok(target) => (Some(Arc::new(target)), State::Waiting),
+                    Err(error) => (None, State::Skipped(error.to_string())),
+                };
+                Item {
+                    label,
+                    target,
+                    staged: Staged::default(),
+                    state,
+                }
+            })
+            .collect();
+        Self {
+            prefs,
+            scope,
+            items,
+            client: Some(client),
+            active: None,
+        }
+    }
+
+    fn resume(&mut self, client: Google) {
+        self.client = Some(client);
+    }
+
+    fn next(&self) -> Option<usize> {
+        self.items.iter().position(Item::retryable)
+    }
+
+    fn advance(&mut self, editor: &mut Editor, ctx: &egui::Context) {
+        let edit_in_progress = editor.drag.is_some() || editor.file_operation_running();
+        if let Some((index, job)) = &self.active {
+            if !editor.pages.iter().any(|page| page.id == job.target.page) {
+                self.items[*index].state = State::Stale;
+                self.active = None;
+                self.client = None;
+                return;
+            }
+            if job.can_stop() && edit_in_progress {
+                return;
+            }
+            let Some(result) = job.poll() else { return };
+            let (index, job) = self.active.take().unwrap();
+            let item = &mut self.items[index];
+            if !job.target.is_current(editor) {
+                item.state = State::Stale;
+                self.client = None;
+                return;
+            }
+            match result {
+                Ok(attempt) if !job.can_stop() => {
+                    item.staged = attempt.staged;
+                    item.state = State::Waiting;
+                }
+                Ok(attempt) if attempt.error.is_some() => {
+                    item.state = State::Failed(attempt.error.unwrap());
+                    item.staged = attempt.staged;
+                    self.client = None;
+                }
+                Ok(attempt) => {
+                    match attempt.finish().and_then(|outputs| {
+                        editor
+                            .accept_translation(&job.target, outputs)
+                            .map_err(|error| error.to_string())
+                    }) {
+                        Ok(overflow) => item.state = State::Applied { overflow },
+                        Err(error) => {
+                            item.state = State::Failed(error);
+                            self.client = None;
+                        }
+                    }
+                }
+                Err(error) => {
+                    item.state = State::Failed(error);
+                    self.client = None;
+                }
+            }
+        }
+        if edit_in_progress {
+            return;
+        }
+        let Some(client) = &self.client else { return };
+        let Some(index) = self.next() else {
+            self.client = None;
+            return;
+        };
+        let item = &mut self.items[index];
+        let target = item
+            .target
+            .as_ref()
+            .expect("retryable items have a captured page");
+        if !target.is_current(editor) {
+            item.state = State::Stale;
+            item.staged = Staged::default();
+            self.client = None;
+            return;
+        }
+        match target.chunks() {
+            Ok(chunks) => {
+                self.active = Some((
+                    index,
+                    Job::launch(
+                        ctx,
+                        Arc::clone(target),
+                        chunks,
+                        self.prefs.clone(),
+                        client.clone(),
+                        std::mem::take(&mut item.staged),
+                    ),
+                ));
+                editor.message(
+                    format!(
+                        "กำลังแปลคิว {}/{} · {}",
+                        index + 1,
+                        self.items.len(),
+                        self.items[index].label
+                    ),
+                    false,
+                );
+            }
+            Err(error) => {
+                item.state = State::Failed(error.to_string());
+                self.client = None;
+            }
+        }
+    }
+}
+
+impl Editor {
+    pub(super) fn translation_batch_menu(&mut self, ui: &mut egui::Ui) {
+        ui.menu_button("คิวแปล ▾", |ui| {
+            let can_start = self.translation_available() && !self.pages.is_empty();
+            for (scope, label) in [
+                (Scope::Page, "แปลหลายหน้า…"),
+                (Scope::Retranslate, "แปลใหม่หลายหน้า…"),
+            ] {
+                if ui
+                    .add_enabled(can_start, egui::Button::new(label))
+                    .clicked()
+                {
+                    self.translation_batch.report_open = false;
+                    self.translation_batch.picker = Some(Picker {
+                        scope,
+                        pages: Some(self.current_page().into_iter().collect()),
+                    });
+                    ui.close();
+                }
+            }
+            if ui
+                .add_enabled(
+                    self.translation_batch.queue.is_some(),
+                    egui::Button::new("รายงานคิวแปล"),
+                )
+                .clicked()
+            {
+                self.translation_batch.report_open = true;
+                self.translation_batch.report_pending = false;
+                ui.close();
+            }
+        });
+    }
+
+    pub(super) fn poll_translation_batch(&mut self, ctx: &egui::Context) {
+        if self.translation_batch.running() {
+            let mut queue = self.translation_batch.queue.take().unwrap();
+            queue.advance(self, ctx);
+            let finished = queue
+                .items
+                .iter()
+                .all(|item| matches!(item.state, State::Applied { .. } | State::Skipped(_)));
+            self.translation_batch.queue = Some(queue);
+            if !self.translation_batch.running() {
+                self.translation_batch.report_pending = !self.translation_batch.report_open;
+                self.message(
+                    if finished {
+                        "คิวแปลสิ้นสุดแล้ว · ตรวจผลแยกหน้าในรายงาน"
+                    } else {
+                        "คิวแปลหยุดแล้ว · ตรวจผลหรือลองใหม่ในรายงาน"
+                    },
+                    false,
+                );
+            }
+        }
+        if self.translation_batch.report_pending
+            && !self.file_operation_running()
+            && !self.translation_batch.modal_open()
+            && !self.google_settings.open
+            && !self.model_settings.open
+            && !self.batch_detect.modal_open()
+            && !self.ocr_batch.modal_open()
+            && !self.clean_batch.modal_open()
+            && self.detection.is_none()
+            && self.ocr.is_none()
+            && self.recovery.entries.is_none()
+        {
+            self.translation_batch.report_pending = false;
+            self.translation_batch.report_open = true;
+        }
+    }
+
+    pub(super) fn translation_batch_dialogs(&mut self, ctx: &egui::Context) {
+        if self.google_settings.open {
+            return;
+        }
+        if let Some(mut picker) = self.translation_batch.picker.take() {
+            let (title, action) = match picker.scope {
+                Scope::Retranslate => ("เลือกหน้าที่จะแปลใหม่ · ทับคำแปลเดิม", "ยืนยันและทับคำแปลเดิม"),
+                _ => ("เลือกหน้าที่จะแปล · เก็บคำแปลเดิม", "เริ่มแปล"),
+            };
+            if let Some(chosen) = choose_pages(ctx, title, action, &self.pages, &mut picker.pages) {
+                self.finish_drag();
+                self.end_edit();
+                match prefs::saved_translation() {
+                    Ok(Some((prefs, client))) => {
+                        self.translation_batch.queue =
+                            Some(Queue::new(self, &chosen, picker.scope, prefs, client));
+                        ctx.request_repaint();
+                    }
+                    Ok(None) => {
+                        picker.pages = Some(chosen);
+                        self.translation_batch.picker = Some(picker);
+                        self.open_google_settings();
+                    }
+                    Err(error) => {
+                        self.message(format!("เริ่มคิวแปลไม่ได้ · {error}"), true);
+                        picker.pages = Some(chosen);
+                        self.translation_batch.picker = Some(picker);
+                    }
+                }
+            } else if picker.pages.is_some() {
+                self.translation_batch.picker = Some(picker);
+            }
+        }
+
+        if !self.translation_batch.report_open {
+            return;
+        }
+        let Some(queue) = &self.translation_batch.queue else {
+            return;
+        };
+        let mut close = false;
+        let mut retry = false;
+        let mut stop = false;
+        let retry_available = self.translation_available() && queue.next().is_some();
+        let profile_id = queue.prefs.active_profile;
+        let profile_name = queue
+            .prefs
+            .profiles
+            .iter()
+            .find(|profile| profile.id == profile_id)
+            .map(|profile| profile.name.as_str())
+            .unwrap_or_default();
+        let report =
+            egui::Modal::new(egui::Id::unique("translation-batch-report")).show(ctx, |ui| {
+                ui.set_width(450.0);
+                ui.heading(if queue.scope == Scope::Retranslate {
+                    "ผลคิวแปลใหม่"
+                } else {
+                    "ผลคิวแปลหลายหน้า"
+                });
+                ui.label(format!("โปรไฟล์ API · {profile_name}"));
+                egui::ScrollArea::vertical()
+                    .max_height(320.0)
+                    .show(ui, |ui| {
+                        for (index, item) in queue.items.iter().enumerate() {
+                            ui.strong(&item.label);
+                            let status = if queue
+                                .active
+                                .as_ref()
+                                .is_some_and(|(active, _)| *active == index)
+                            {
+                                "กำลังแปล"
+                            } else {
+                                match &item.state {
+                                    State::Waiting => "ยังไม่เสร็จ",
+                                    State::Applied { overflow: false } => "แปลและใช้ผลแล้ว",
+                                    State::Applied { overflow: true } => {
+                                        "แปลและใช้ผลแล้ว · มีข้อความล้นกรอบ"
+                                    }
+                                    State::Failed(_) => "ไม่สำเร็จ · ลองใหม่ได้",
+                                    State::Skipped(_) => "ข้ามหน้านี้",
+                                    State::Stale => "ข้าม · ข้อมูลเปลี่ยนระหว่างคิว",
+                                }
+                            };
+                            ui.label(status);
+                            if let State::Failed(reason) | State::Skipped(reason) = &item.state {
+                                ui.label(reason);
+                            }
+                            ui.separator();
+                        }
+                    });
+                ui.horizontal(|ui| {
+                    retry = ui
+                        .add_enabled(retry_available, egui::Button::new("ลองเฉพาะหน้าที่ยังไม่สำเร็จ"))
+                        .clicked();
+                    stop = ui
+                        .add_enabled(
+                            self.translation_batch.can_stop(),
+                            egui::Button::new("หยุดคิวแปล"),
+                        )
+                        .clicked();
+                    close = ui.button("ปิดรายงาน").clicked();
+                });
+            });
+        if stop {
+            self.translation_batch.stop();
+            ctx.request_repaint();
+        }
+        if close || report.should_close() {
+            self.translation_batch.report_open = false;
+        }
+        if retry {
+            let result = prefs::saved_client(profile_id);
+            match result {
+                Ok(Some(client)) => {
+                    self.translation_batch
+                        .queue
+                        .as_mut()
+                        .unwrap()
+                        .resume(client);
+                    self.translation_batch.report_open = false;
+                    ctx.request_repaint();
+                }
+                Ok(None) => {
+                    self.message(
+                        "โปรไฟล์ Google ของคิวเดิมไม่มีคีย์ · ตั้งค่าโปรไฟล์นั้นแล้วลองอีกครั้ง",
+                        true,
+                    );
+                    self.open_google_settings();
+                }
+                Err(error) => self.message(format!("ลองคิวแปลใหม่ไม่ได้ · {error}"), true),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        ProjectPage, document,
+        google::tests::{mock_key, replay_client, server},
+        ocr, project,
+    };
+    use image::{Rgba, RgbaImage};
+    use serde_json::{Value, json};
+    use std::{
+        thread,
+        time::{Duration, Instant},
+    };
+
+    fn show(ctx: &egui::Context, editor: &mut Editor, index: usize) -> document::Result<Uuid> {
+        let page = &editor.pages[index];
+        let id = page.id;
+        let artwork = project::load_page(page, None)?;
+        editor.show_page(ctx, id, artwork);
+        Ok(id)
+    }
+
+    fn finish(ctx: &egui::Context, editor: &mut Editor) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while editor.translation_batch.running() {
+            assert!(Instant::now() < deadline, "batch did not finish");
+            editor.poll_translation_batch(ctx);
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn cancelling_retranslation_picker_creates_no_batch() {
+        let ctx = egui::Context::default();
+        let mut editor = Editor::new(&ctx);
+        editor.translation_batch.picker = Some(Picker {
+            scope: Scope::Retranslate,
+            pages: Some(HashSet::new()),
+        });
+        ctx.run_ui(egui::RawInput::default(), |_| {
+            editor.translation_batch_dialogs(&ctx)
+        })
+        .textures_delta
+        .clear();
+        assert!(editor.translation_batch.modal_open());
+        ctx.run_ui(
+            egui::RawInput {
+                events: vec![egui::Event::Key {
+                    key: egui::Key::Escape,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+                ..Default::default()
+            },
+            |_| editor.translation_batch_dialogs(&ctx),
+        )
+        .textures_delta
+        .clear();
+        assert!(!editor.translation_batch.modal_open());
+        assert!(editor.translation_batch.queue.is_none());
+        assert!(!editor.translation_batch.running());
+    }
+
+    #[test]
+    fn retranslation_resumes_failed_chunk_and_never_sends_unselected_or_obsolete_pages()
+    -> document::Result<()> {
+        let ctx = egui::Context::default();
+        let mut editor = Editor::new(&ctx);
+        let mut prefs = Preferences::default();
+        prefs.model = "gemini-3.8-flash".into();
+        let directory = tempfile::tempdir()?;
+        let input = directory.path().join("queue.png");
+        RgbaImage::from_pixel(240, 180, Rgba([240, 240, 240, 255])).save(&input)?;
+        for _ in 0..4 {
+            editor.pages.push(ProjectPage::import(&input)?);
+        }
+        for (index, name) in ["first", "retry", "excluded", "stale"]
+            .into_iter()
+            .enumerate()
+        {
+            show(&ctx, &mut editor, index)?;
+            let count = if index == 1 { 65 } else { 1 };
+            for frame in 0..count {
+                editor.add_region([15, 20, 190, 95]);
+                editor.regions[frame].source = format!("{name} {frame}");
+            }
+            editor.select_region(editor.regions[0].id, false);
+            editor.add_linked_lettering();
+            editor.lettering[0].text = format!("Old {name}");
+            editor.lettering[0].fill_color = [22, 60, 88, 255];
+            editor.lettering[0].outline = 1;
+            editor.remember_edits();
+        }
+        let first = editor.pages[0].id;
+        let retry = editor.pages[1].id;
+        let stale = editor.pages[3].id;
+        let excluded = editor.pages[2].lettering.clone();
+        let old_first = editor.pages[0].lettering[0].clone();
+        let old_retry = editor.pages[1].lettering.clone();
+        let make_response = |headers: &str,
+                             body: &[u8],
+                             first: &str,
+                             writable: usize,
+                             fail|
+         -> (u16, String) {
+            mock_key(headers);
+            let request: Value = serde_json::from_slice(body).unwrap();
+            assert_eq!(request["model"], "gemini-3.8-flash");
+            let input: Value = serde_json::from_str(request["input"].as_str().unwrap()).unwrap();
+            let frames = input["frames"].as_array().unwrap();
+            let writing: Vec<_> = frames
+                .iter()
+                .filter(|frame| frame["translate"] == true)
+                .collect();
+            assert_eq!(writing.len(), writable);
+            assert_eq!(writing[0]["source"], first);
+            if let Some(name) = first.strip_suffix(" 0") {
+                assert_eq!(writing[0]["existingTranslation"], format!("Old {name}"));
+            }
+            if fail {
+                return (403, r#"{"error":"simulated second chunk failure"}"#.into());
+            }
+            let translations: Vec<_> = writing.into_iter().map(|frame| {
+                json!({"id": frame["id"], "text": format!("แปล {}", frame["source"].as_str().unwrap())})
+            }).collect();
+            let text = json!({"translations":translations}).to_string();
+            (
+                200,
+                json!({"status":"completed","steps":[{"type":"model_output",
+                "content":[{"type":"text","text":text}]}]})
+                .to_string(),
+            )
+        };
+        let (base, handle) = server(vec![
+            Box::new(move |headers, body| make_response(headers, body, "first 0", 1, false)),
+            Box::new(move |headers, body| make_response(headers, body, "retry 0", 64, false)),
+            Box::new(move |headers, body| make_response(headers, body, "retry 64", 1, true)),
+            Box::new(move |headers, body| make_response(headers, body, "retry 64", 1, false)),
+        ])?;
+
+        editor.translation_batch.queue = Some(Queue::new(
+            &editor,
+            &HashSet::from([stale, retry, first]),
+            Scope::Retranslate,
+            prefs,
+            replay_client(&base)?,
+        ));
+        finish(&ctx, &mut editor);
+        let queue = editor.translation_batch.queue.as_ref().unwrap();
+        assert!(matches!(queue.items[0].state, State::Applied { .. }));
+        assert!(
+            matches!(&queue.items[1].state, State::Failed(reason) if reason.contains("ชุด 2/2"))
+        );
+        assert!(matches!(queue.items[2].state, State::Waiting));
+        let mut expected_first = old_first.clone();
+        expected_first.text = "แปล first 0".into();
+        assert_eq!(
+            editor.pages[0].lettering.as_slice(),
+            std::slice::from_ref(&expected_first)
+        );
+        assert_eq!(editor.pages[1].lettering, old_retry);
+        assert_eq!(editor.pages[2].lettering, excluded);
+        editor.regions[0].source = "Edited while queued".into();
+
+        editor
+            .translation_batch
+            .queue
+            .as_mut()
+            .unwrap()
+            .resume(replay_client(&base)?);
+        finish(&ctx, &mut editor);
+        handle.join().unwrap();
+        let queue = editor.translation_batch.queue.as_ref().unwrap();
+        assert!(matches!(queue.items[1].state, State::Applied { .. }));
+        assert!(matches!(queue.items[2].state, State::Stale));
+        assert!(queue.next().is_none());
+        assert_eq!(editor.lettering[0].text, "Old stale");
+        assert_eq!(editor.pages[2].lettering, excluded);
+        assert_eq!(
+            editor.pages[0].lettering.as_slice(),
+            std::slice::from_ref(&expected_first)
+        );
+        assert_eq!(editor.pages[1].lettering.len(), 65);
+        assert_eq!(editor.pages[1].lettering[0].text, "แปล retry 0");
+        assert_eq!(editor.pages[1].lettering[64].text, "แปล retry 64");
+        assert_eq!(editor.pages[1].lettering[0].id, old_retry[0].id);
+        assert_eq!(
+            editor.pages[1].lettering[0].fill_color,
+            old_retry[0].fill_color
+        );
+        show(&ctx, &mut editor, 1)?;
+        editor.undo();
+        assert_eq!(editor.lettering, old_retry);
+        assert_eq!(editor.pages[0].lettering, [expected_first]);
+        editor.redo();
+        assert_eq!(editor.lettering.len(), 65);
+        editor.remember_edits();
+        let output = directory.path().join("queue.mzk");
+        project::save_new(&output, &editor.pages, ocr::Reader::default(), None)?;
+        let (pages, _) = project::open(&output)?;
+        assert_eq!(pages[1].lettering[64].text, "แปล retry 64");
+        assert_eq!(pages[2].lettering, excluded);
+        assert_eq!(pages[3].regions[0].source, "Edited while queued");
+        Ok(())
+    }
+}

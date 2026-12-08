@@ -124,7 +124,8 @@ impl Editor {
     }
 
     fn batch_detection_slot_free(&self) -> bool {
-        !self.file_operation_running()
+        !self.translation_batch.running()
+            && !self.file_operation_running()
             && !self.clean_batch.running()
             && self.detection.is_none()
             && self.ocr.is_none()

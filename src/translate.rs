@@ -21,9 +21,10 @@ use uuid::Uuid;
 const MAX_PAGE_OUTPUT: usize = 200_000;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Scope {
+pub(super) enum Scope {
     Selected(Uuid),
     Page,
+    Retranslate,
 }
 
 #[derive(PartialEq, Eq)]
@@ -33,14 +34,14 @@ struct Frame {
 }
 
 #[derive(PartialEq, Eq)]
-struct Target {
-    page: Uuid,
+pub(super) struct Target {
+    pub page: Uuid,
     scope: Scope,
     frames: Vec<Frame>,
 }
 
 impl Target {
-    fn capture(editor: &Editor, page: Uuid, scope: Scope) -> Result<Self> {
+    pub(super) fn capture(editor: &Editor, page: Uuid, scope: Scope) -> Result<Self> {
         let regions = editor
             .page_regions(page)
             .ok_or("หน้าที่เลือกไม่อยู่ในโปรเจกต์แล้ว")?;
@@ -63,6 +64,7 @@ impl Target {
             let translate = match scope {
                 Scope::Selected(selected) => id == selected,
                 Scope::Page => (output.is_some() || can_create) && text.trim().is_empty(),
+                Scope::Retranslate => output.is_some() || can_create,
             };
             Frame {
                 dialogue: Dialogue {
@@ -94,6 +96,7 @@ impl Target {
             return Err(match scope {
                 Scope::Selected(_) => "ใส่ข้อความต้นฉบับให้กรอบที่เลือกก่อนแปล",
                 Scope::Page => "หน้านี้ไม่มีต้นฉบับที่ยังไม่ได้แปล",
+                Scope::Retranslate => "หน้านี้ไม่มีกรอบต้นฉบับพร้อมแปล",
             }
             .into());
         }
@@ -111,7 +114,11 @@ impl Target {
         })
     }
 
-    fn chunks(&self) -> Result<Vec<Chunk>> {
+    pub(super) fn is_current(&self, editor: &Editor) -> bool {
+        Self::capture(editor, self.page, self.scope).as_ref().ok() == Some(self)
+    }
+
+    pub(super) fn chunks(&self) -> Result<Vec<Chunk>> {
         let sizes: Vec<_> = self
             .frames
             .iter()
@@ -146,7 +153,7 @@ impl Target {
     }
 }
 
-struct Chunk {
+pub(super) struct Chunk {
     writable: Range<usize>,
     context: Range<usize>,
 }
@@ -190,21 +197,118 @@ fn chunk_ranges(sizes: &[usize]) -> Vec<Chunk> {
     chunks
 }
 
+#[derive(Default)]
+pub(super) struct Staged {
+    next_chunk: usize,
+    outputs: Vec<google::Translated>,
+    output_size: usize,
+}
+
+pub(super) struct Attempt {
+    pub staged: Staged,
+    pub error: Option<String>,
+}
+
+impl Attempt {
+    pub fn finish(self) -> std::result::Result<Vec<google::Translated>, String> {
+        match self.error {
+            Some(error) => Err(error),
+            None => Ok(self.staged.outputs),
+        }
+    }
+}
+
 pub(super) struct Job {
-    target: Arc<Target>,
-    result: Receiver<std::result::Result<Vec<google::Translated>, String>>,
+    pub target: Arc<Target>,
+    result: Receiver<std::result::Result<Attempt, String>>,
     cancel: Arc<AtomicBool>,
 }
 
 impl Job {
+    pub(super) fn launch(
+        ctx: &egui::Context,
+        target: Arc<Target>,
+        chunks: Vec<Chunk>,
+        prefs: Preferences,
+        client: Google,
+        mut staged: Staged,
+    ) -> Self {
+        let snapshot = Arc::clone(&target);
+        let cancel = Arc::new(AtomicBool::new(false));
+        let token = Arc::clone(&cancel);
+        let result = background(ctx, move || {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()?;
+            let outcome: Result<()> = runtime.block_on(async {
+                for (index, chunk) in chunks.iter().enumerate().skip(staged.next_chunk) {
+                    let frames = snapshot.request_frames(chunk);
+                    let replies = client
+                        .translate(
+                            &prefs.model,
+                            &prefs.thinking,
+                            prefs.language,
+                            &frames,
+                            Duration::from_secs(prefs.timeout_seconds),
+                            &token,
+                        )
+                        .await
+                        .map_err(|error| format!("ชุด {}/{} · {error}", index + 1, chunks.len()))?;
+                    if token.load(Ordering::Relaxed) {
+                        return Err("หยุดแปลแล้ว".into());
+                    }
+                    if replies
+                        .iter()
+                        .any(|reply| reply.text.chars().count() > document::MAX_TEXT)
+                    {
+                        return Err(format!(
+                            "ชุด {}/{} · คำแปลยาวเกินขนาดกล่อง",
+                            index + 1,
+                            chunks.len()
+                        )
+                        .into());
+                    }
+                    let size = replies
+                        .iter()
+                        .map(|reply| reply.text.encode_utf16().count())
+                        .sum::<usize>();
+                    if staged.output_size + size > MAX_PAGE_OUTPUT {
+                        return Err("ผลแปลหนึ่งหน้าใหญ่เกินกำหนด".into());
+                    }
+                    staged.output_size += size;
+                    staged.outputs.extend(replies);
+                    staged.next_chunk += 1;
+                }
+                Ok(())
+            });
+            Ok(Attempt {
+                staged,
+                error: outcome.err().map(|error| error.to_string()),
+            })
+        });
+        Self {
+            target,
+            result,
+            cancel,
+        }
+    }
+
+    pub(super) fn poll(&self) -> Option<std::result::Result<Attempt, String>> {
+        take_result(&self.result)
+    }
+
     pub(super) fn can_stop(&self) -> bool {
         !self.cancel.load(Ordering::Relaxed)
+    }
+
+    pub(super) fn stop(&self) {
+        self.cancel.store(true, Ordering::Relaxed);
     }
 }
 
 impl Drop for Job {
     fn drop(&mut self) {
-        self.cancel.store(true, Ordering::Relaxed);
+        self.stop();
     }
 }
 
@@ -233,7 +337,7 @@ impl Editor {
             .map(|index| (id, self.lettering[index].source.as_str()))
     }
 
-    fn translation_available(&self) -> bool {
+    pub(super) fn translation_available(&self) -> bool {
         self.translation.is_none()
             && !self.file_operation_running()
             && !self.batch_running()
@@ -305,57 +409,24 @@ impl Editor {
         prefs: Preferences,
         client: Google,
     ) {
-        let target = Arc::new(target);
-        let snapshot = Arc::clone(&target);
-        let cancel = Arc::new(AtomicBool::new(false));
-        let token = Arc::clone(&cancel);
-        let result = background(ctx, move || {
-            let runtime = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()?;
-            runtime.block_on(async {
-                let mut outputs = Vec::new();
-                let mut output_size = 0;
-                for (index, chunk) in chunks.iter().enumerate() {
-                    let frames = snapshot.request_frames(chunk);
-                    let replies = client
-                        .translate(
-                            &prefs.model,
-                            &prefs.thinking,
-                            prefs.language,
-                            &frames,
-                            Duration::from_secs(prefs.timeout_seconds),
-                            &token,
-                        )
-                        .await
-                        .map_err(|error| format!("ชุด {}/{} · {error}", index + 1, chunks.len()))?;
-                    output_size += replies
-                        .iter()
-                        .map(|reply| reply.text.encode_utf16().count())
-                        .sum::<usize>();
-                    if output_size > MAX_PAGE_OUTPUT {
-                        return Err("ผลแปลหนึ่งหน้าใหญ่เกินกำหนด".into());
-                    }
-                    outputs.extend(replies);
-                }
-                Ok(outputs)
-            })
-        });
         let status = match target.scope {
             Scope::Selected(_) => "กำลังแปลกรอบที่เลือก · แก้ข้อความหรือเปลี่ยนหน้าได้",
-            Scope::Page => "กำลังแปลหน้านี้ · ผลจะถูกใช้เมื่อครบทั้งหน้า",
+            Scope::Page | Scope::Retranslate => "กำลังแปลหน้านี้ · ผลจะถูกใช้เมื่อครบทั้งหน้า",
         };
-        self.translation = Some(Job {
-            target,
-            result,
-            cancel,
-        });
+        self.translation = Some(Job::launch(
+            ctx,
+            Arc::new(target),
+            chunks,
+            prefs,
+            client,
+            Staged::default(),
+        ));
         self.message(status, false);
     }
 
     pub(super) fn stop_translation(&mut self) {
         if let Some(job) = &self.translation {
-            job.cancel.store(true, Ordering::Relaxed);
+            job.stop();
             self.message("กำลังหยุดแปล…", false);
         }
     }
@@ -372,7 +443,7 @@ impl Editor {
         {
             return;
         }
-        let Some(result) = take_result(&job.result) else {
+        let Some(result) = job.poll() else {
             return;
         };
         let job = self.translation.take().unwrap();
@@ -380,7 +451,7 @@ impl Editor {
             self.message("หยุดแปลแล้ว", false);
             return;
         }
-        let result = result.and_then(|replies| {
+        let result = result.and_then(Attempt::finish).and_then(|replies| {
             self.accept_translation(&job.target, replies)
                 .map_err(|error| error.to_string())
         });
@@ -388,7 +459,7 @@ impl Editor {
             Ok(false) => self.message(
                 match job.target.scope {
                     Scope::Selected(_) => "แปลกรอบที่เลือกแล้ว · Ctrl+Z เพื่อเลิกทำ",
-                    Scope::Page => "แปลครบหน้านี้แล้ว · Ctrl+Z เพื่อเลิกทำ",
+                    Scope::Page | Scope::Retranslate => "แปลครบหน้านี้แล้ว · Ctrl+Z เพื่อเลิกทำ",
                 },
                 false,
             ),
@@ -397,16 +468,12 @@ impl Editor {
         }
     }
 
-    fn accept_translation(
+    pub(super) fn accept_translation(
         &mut self,
         target: &Target,
         replies: Vec<google::Translated>,
     ) -> Result<bool> {
-        if Target::capture(self, target.page, target.scope)
-            .as_ref()
-            .ok()
-            != Some(target)
-        {
+        if !target.is_current(self) {
             return Err("ต้นฉบับ บริบท หรือคำแปลเดิมเปลี่ยนไประหว่างรอ".into());
         }
         let mut outputs = HashMap::new();
@@ -679,31 +746,36 @@ mod tests {
             });
             Ok(sender)
         };
+        let completed = |text: &str| {
+            Ok(Attempt {
+                staged: Staged {
+                    next_chunk: 1,
+                    outputs: vec![google::Translated {
+                        id,
+                        text: text.into(),
+                    }],
+                    output_size: text.len(),
+                },
+                error: None,
+            })
+        };
+
         let late = send(&mut editor)?;
         editor.lettering[0].text = "Kept manual text".into();
-        late.send(Ok(vec![google::Translated {
-            id,
-            text: "Late translation".into(),
-        }]))?;
+        late.send(completed("Late translation"))?;
         editor.poll_translation();
         assert_eq!(editor.lettering[0].text, "Kept manual text");
         assert!(editor.problem && editor.undo.is_empty());
 
         let late = send(&mut editor)?;
         editor.lettering[0].source = "Changed source".into();
-        late.send(Ok(vec![google::Translated {
-            id,
-            text: "Wrong source".into(),
-        }]))?;
+        late.send(completed("Wrong source"))?;
         editor.poll_translation();
         assert_eq!(editor.lettering[0].text, "Kept manual text");
 
         let late = send(&mut editor)?;
         editor.stop_translation();
-        late.send(Ok(vec![google::Translated {
-            id,
-            text: "Cancelled".into(),
-        }]))?;
+        late.send(completed("Cancelled"))?;
         editor.poll_translation();
         assert_eq!(editor.lettering[0].text, "Kept manual text");
         assert_eq!(editor.status, "หยุดแปลแล้ว");
@@ -737,13 +809,7 @@ mod tests {
         let cancel = Arc::clone(&editor.translation.as_ref().unwrap().cancel);
         editor.clear_document();
         assert!(cancel.load(Ordering::Relaxed));
-        assert!(
-            late.send(Ok(vec![google::Translated {
-                id,
-                text: "Old project".into()
-            }]))
-            .is_err()
-        );
+        assert!(late.send(completed("Old project")).is_err());
         Ok(())
     }
 

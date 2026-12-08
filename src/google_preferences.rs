@@ -179,11 +179,30 @@ pub fn saved_translation() -> Result<Option<(Preferences, google::Google)>> {
     if prefs.model.is_empty() {
         return Ok(None);
     }
-    let target = credential_target(credential::GOOGLE, prefs.active_profile);
-    let client = credential::read(&target)?
-        .map(|key| google::Google::new(&key))
-        .transpose()?;
+    let client = client_for_profile(&prefs, credential::GOOGLE, prefs.active_profile)?;
     Ok(client.map(|client| (prefs, client)))
+}
+
+pub fn saved_client(profile: Uuid) -> Result<Option<google::Google>> {
+    let path = preferences_path()?;
+    if !path.try_exists()? {
+        return Ok(None);
+    }
+    let _lock = lock_settings(&path)?;
+    client_for_profile(&read_preferences(&path)?, credential::GOOGLE, profile)
+}
+
+fn client_for_profile(
+    prefs: &Preferences,
+    prefix: &str,
+    profile: Uuid,
+) -> Result<Option<google::Google>> {
+    if !prefs.profiles.iter().any(|entry| entry.id == profile) {
+        return Ok(None);
+    }
+    credential::read(&credential_target(prefix, profile))?
+        .map(|key| google::Google::new(&key))
+        .transpose()
 }
 
 fn lock_settings(path: &Path) -> Result<File> {
@@ -371,6 +390,7 @@ mod tests {
             );
             let saved = read_preferences(&path)?;
             assert_eq!(saved.active_profile, id);
+            assert!(client_for_profile(&saved, &prefix, Uuid::nil())?.is_some());
             assert!(saved.language == google::Language::Japanese);
             assert_eq!(saved.reader(), ("gemini-3.1-flash-lite", "minimal"));
             if credential::read(&prefix)?.as_deref() != Some("fixture-old-key")
@@ -382,7 +402,9 @@ mod tests {
             prefs.profiles.retain(|profile| profile.id.is_nil());
             save_preferences(&path, &saved, &prefs, &prefix, &BTreeMap::new())?;
             assert!(credential::read(&other_target)?.is_none());
-            assert_eq!(read_preferences(&path)?.active_profile, Uuid::nil());
+            let after = read_preferences(&path)?;
+            assert_eq!(after.active_profile, Uuid::nil());
+            assert!(client_for_profile(&after, &prefix, id)?.is_none());
             if credential::read(&prefix)?.as_deref() != Some("fixture-old-key") {
                 return Err("profile deletion changed the remaining credential".into());
             }

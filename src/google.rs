@@ -113,6 +113,7 @@ pub fn thinking_levels(model: &str) -> &'static [&'static str] {
     }
 }
 
+#[derive(Clone)]
 pub struct Google {
     client: Client,
     base: Url,
