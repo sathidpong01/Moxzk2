@@ -1393,15 +1393,77 @@ impl Editor {
         }
     }
 
-    fn mark_workflow_issue_reviewed(&mut self, ctx: &egui::Context, stamp: [u8; 32]) {
+    fn queue_reviewed_source(&mut self, issue: &Issue) -> bool {
+        let IssueTarget::Source(region) = issue.target else {
+            return false;
+        };
+        let Some(run) = self.guided.run.as_ref() else {
+            return false;
+        };
+        if !run.complete
+            || run.ended
+            || self.current_page() != Some(issue.page)
+            || !run.jobs.iter().any(|job| {
+                job.page == issue.page
+                    && job.step == Step::Translate
+                    && job.state == Outcome::NoInput
+            })
+        {
+            return false;
+        }
+        let target = crate::translate::Target::capture_classified(
+            self,
+            issue.page,
+            crate::translate::Scope::Page,
+            run.recipe.translate_page_image,
+        );
+        if !target.is_ok_and(|target| target.translates(region)) {
+            return false;
+        }
+        if !self.workflow_owner_current()
+            || run
+                .predecessors
+                .get(&issue.page)
+                .is_some_and(|order| *order != crate::story::order_stamp(self, issue.page))
+        {
+            self.message("บริบทหรือลำดับหน้าเปลี่ยน · เริ่มรอบใหม่เพื่อแปลต้นฉบับที่แก้", true);
+            return false;
+        }
+        let run = self
+            .guided
+            .run
+            .as_mut()
+            .expect("checked completed workflow");
+        for job in &mut run.jobs {
+            if job.page == issue.page
+                && job.state == Outcome::NoInput
+                && matches!(job.step, Step::Translate | Step::Clean | Step::Fit)
+            {
+                job.state = Outcome::Waiting;
+            }
+        }
+        run.complete = false;
+        run.paused = true;
+        true
+    }
+
+    fn mark_workflow_issue_reviewed(&mut self, ctx: &egui::Context, issue: &Issue) {
+        self.end_edit();
+        let queued = self.queue_reviewed_source(issue);
         if let Some(run) = &mut self.guided.run
             && run.reviewed.len() < workflow_cache::MAX_REVIEWED_ISSUES
         {
-            run.reviewed.insert(stamp);
+            run.reviewed.insert(issue.stamp);
         }
         self.checkpoint_workflow_run();
-        self.refresh_issues();
-        self.reveal_issue(ctx);
+        if queued {
+            self.guided.issues_open = false;
+            self.guided.pending_issue = None;
+            self.message("เพิ่มหน้าที่แก้เข้าคิวแล้ว · กดทำงานต่อเพื่อแปล", false);
+        } else {
+            self.refresh_issues();
+            self.reveal_issue(ctx);
+        }
     }
 
     fn workflow_issue_panel(&mut self, ui: &mut egui::Ui) {
@@ -1433,7 +1495,7 @@ impl Editor {
                     )
                     .clicked()
                 {
-                    self.mark_workflow_issue_reviewed(&ctx, issue.stamp);
+                    self.mark_workflow_issue_reviewed(&ctx, &issue);
                 }
                 if ui
                     .add_enabled(
@@ -2572,8 +2634,8 @@ mod tests {
         assert!(!editor.workflow_ready_pages().unwrap().contains(&first));
         editor.reveal_issue(&ctx);
         assert_eq!(editor.selected_region, Some(region));
-        let stamp = editor.guided.issues[0].stamp;
-        editor.mark_workflow_issue_reviewed(&ctx, stamp);
+        let issue = editor.guided.issues[0].clone();
+        editor.mark_workflow_issue_reviewed(&ctx, &issue);
         assert!(editor.workflow_ready_pages().unwrap().contains(&first));
         assert_eq!(editor.guided.issues[0].page, second);
         assert_eq!(editor.guided.pending_issue.as_ref().unwrap().page, second);
@@ -2587,6 +2649,110 @@ mod tests {
         assert_eq!(
             crate::export::first_overflow(&reopened.pages, &mut renderer, &cancel)?,
             Some((1, 0))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn workflow_reviewed_source_requeues_only_downstream_no_input_jobs() -> document::Result<()> {
+        use crate::google::tests::{mock_key, replay_client, server};
+        use serde_json::{Value, json};
+        let ctx = egui::Context::default();
+        let mut editor = Editor::new(&ctx);
+        let dir = tempfile::tempdir()?;
+        let image = dir.path().join("page.png");
+        RgbaImage::new(300, 220).save(&image)?;
+        for _ in 0..2 {
+            editor.pages.push(ProjectPage::import(&image)?);
+        }
+        open_page(&mut editor, &ctx, 0)?;
+        editor.add_region([15, 15, 180, 100]);
+        let source = editor.regions[0].id;
+        let second = editor.pages[1].id;
+        let mut kept = Lettering::at(300, 220, 15, 15);
+        kept.text = "คำแปลรับแล้ว".into();
+        kept.source = "Existing".into();
+        editor.pages[1].lettering.push(kept.clone());
+        editor.remember_edits();
+
+        let (request, received) = std::sync::mpsc::channel();
+        let (base, handle) = server(vec![Box::new(move |headers, body| {
+            mock_key(headers);
+            let value: Value = serde_json::from_slice(body).unwrap();
+            let input: Value = serde_json::from_str(value["input"].as_str().unwrap()).unwrap();
+            assert_eq!(input["frames"].as_array().unwrap().len(), 1);
+            assert_eq!(input["frames"][0]["id"], source.to_string());
+            assert_eq!(input["frames"][0]["source"], "Newly typed source");
+            request.send(()).unwrap();
+            let text = json!({"translations":[{"id":source,"text":"คำแปลใหม่"}]}).to_string();
+            (200,json!({"status":"completed","steps":[{"type":"model_output","content":[{"type":"text","text":text}]}]}).to_string())
+        })])?;
+        let recipe = Recipe {
+            detect: Policy::Skip,
+            read: Policy::Automatic,
+            translate: Policy::Automatic,
+            clean: Policy::Skip,
+            fit: Policy::Automatic,
+            ..Default::default()
+        };
+        let pages: Vec<_> = editor
+            .pages
+            .iter()
+            .map(|page| (page.id, page.name.clone()))
+            .collect();
+        let mut jobs = workflow::plan(&pages, recipe)?;
+        for job in &mut jobs {
+            job.state = if job.page == second {
+                Outcome::Applied
+            } else {
+                Outcome::NoInput
+            };
+        }
+        let mut prefs = Preferences::default();
+        prefs.model = "gemini-3.8-flash".into();
+        editor.install_workflow_run(
+            &ctx,
+            recipe,
+            pages,
+            jobs,
+            None,
+            Some((prefs, replay_client(&base)?)),
+        );
+        editor.guided.run.as_mut().unwrap().complete = true;
+        editor.refresh_issues();
+        let issue = editor.guided.issues[0].clone();
+        editor.regions[0].source = "Newly typed source".into();
+        editor.mark_workflow_issue_reviewed(&ctx, &issue);
+        let run = editor.guided.run.as_ref().unwrap();
+        assert!(run.paused && !run.complete);
+        assert_eq!(
+            run.jobs
+                .iter()
+                .filter(|job| job.state == Outcome::Waiting)
+                .map(|job| job.step)
+                .collect::<Vec<_>>(),
+            [Step::Translate, Step::Fit]
+        );
+        editor.poll_workflow_run(&ctx);
+        editor.poll_translation_batch(&ctx);
+        assert!(received.try_recv().is_err());
+        assert!(!editor.translation_batch.running());
+
+        editor.resume_workflow_run(&ctx, false);
+        drive_workflow(&ctx, &mut editor, |run| run.complete);
+        received.recv_timeout(Duration::from_secs(1))?;
+        handle.join().unwrap();
+        assert_eq!(editor.lettering[0].text, "คำแปลใหม่");
+        assert_eq!(editor.pages[1].lettering, [kept]);
+        assert!(
+            editor
+                .guided
+                .run
+                .as_ref()
+                .unwrap()
+                .jobs
+                .iter()
+                .all(|job| !matches!(job.state, Outcome::Waiting | Outcome::Stale))
         );
         Ok(())
     }

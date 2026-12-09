@@ -287,6 +287,12 @@ impl Target {
         Ok(serde_json::to_string(&layout)?)
     }
 
+    pub(super) fn translates(&self, id: Uuid) -> bool {
+        self.frames
+            .iter()
+            .any(|frame| frame.dialogue.id == id && frame.dialogue.translate)
+    }
+
     pub(super) fn chunks(&self) -> Result<Vec<Chunk>> {
         let sizes: Vec<_> = self
             .frames
