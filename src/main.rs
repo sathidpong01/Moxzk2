@@ -119,6 +119,7 @@ struct History {
 struct HistoryEdit {
     order: u64,
     change: PageChange,
+    memory: Option<story::MemoryEdit>,
     restore: ObjectSelection,
     replay: ObjectSelection,
 }
@@ -195,6 +196,20 @@ impl PageChange {
             regions: edit,
         }
     }
+}
+
+enum StoryChange {
+    Owner(Arc<story::Story>),
+    Memory(story::MemoryEdit),
+}
+
+struct StoryPreview {
+    page: Uuid,
+    order: [u8; 32],
+    history: u64,
+    story: Arc<story::Story>,
+    language: google::Language,
+    text: String,
 }
 
 enum PendingEdit {
@@ -398,8 +413,11 @@ struct Editor {
     history_order: u64,
     story: Arc<story::Story>,
     story_before: Option<Arc<story::Story>>,
-    story_undo: Vec<(u64, Arc<story::Story>)>,
-    story_redo: Vec<(u64, Arc<story::Story>)>,
+    story_undo: Vec<(u64, StoryChange)>,
+    story_redo: Vec<(u64, StoryChange)>,
+    story_selection: Option<(Option<Uuid>, Uuid)>,
+    story_language: google::Language,
+    story_preview: Option<StoryPreview>,
     relayout: bool,
     focus_editor: bool,
     focus_source: bool,
@@ -467,6 +485,9 @@ impl Editor {
             story_before: None,
             story_undo: Vec::new(),
             story_redo: Vec::new(),
+            story_selection: None,
+            story_language: google_preferences::Preferences::default().language,
+            story_preview: None,
             relayout: false,
             focus_editor: false,
             focus_source: false,
@@ -516,6 +537,7 @@ impl Editor {
     }
 
     fn leave_page(&mut self) {
+        self.story_selection = None;
         self.finish_drag();
         self.end_edit();
         self.remember_edits();
@@ -671,6 +693,8 @@ impl Editor {
         self.story = Arc::default();
         self.story_undo.clear();
         self.story_redo.clear();
+        self.story_selection = None;
+        self.story_preview = None;
         self.history_order = 0;
         self.pages.clear();
         self.project = None;
@@ -991,6 +1015,9 @@ impl Editor {
         }
         self.leave_page();
         let removed = self.pages.remove(at);
+        if self.story.memories.contains_key(&removed.id) {
+            Arc::make_mut(&mut Arc::make_mut(&mut self.story).memories).remove(&removed.id);
+        }
         self.histories.remove(&removed.id);
         self.thumbnails.remove(&removed.id);
         self.invalidate_batch_detection();
@@ -1327,6 +1354,17 @@ impl Editor {
         self.message(format!("กำลังอ่านต้นฉบับ · {}", self.reader.label()), false);
     }
 
+    fn page_lettering(&self, page: Uuid) -> Option<&[Lettering]> {
+        if self.current_page() == Some(page) {
+            Some(&self.lettering)
+        } else {
+            self.pages
+                .iter()
+                .find(|item| item.id == page)
+                .map(|item| item.lettering.as_slice())
+        }
+    }
+
     fn page_regions(&self, page: Uuid) -> Option<&[SourceRegion]> {
         if self.current_page() == Some(page) {
             Some(&self.regions)
@@ -1373,6 +1411,7 @@ impl Editor {
                 ObjectChange::Unchanged,
                 ObjectChange::Replace(vec![(index, region)]),
                 selection,
+                None,
             );
         }
         true
@@ -1681,6 +1720,7 @@ impl Editor {
             ObjectChange::Unchanged,
             ObjectChange::Insert(entries),
             selection,
+            None,
         );
         if current {
             self.inspector_tab = InspectorTab::Layers;
@@ -1695,8 +1735,10 @@ impl Editor {
         lettering: ObjectChange<Lettering>,
         regions: ObjectChange<SourceRegion>,
         selection: ObjectSelection,
+        memory: Option<(Arc<story::Reference>, story::Memory)>,
     ) {
-        if self.current_page() == Some(page_id) {
+        let active = self.current_page() == Some(page_id);
+        if active {
             self.commit_change(PageChange::Objects { lettering, regions }, selection);
         } else {
             self.finish_story_edit();
@@ -1715,6 +1757,7 @@ impl Editor {
             history.undo.push(HistoryEdit {
                 order,
                 change: inverse,
+                memory: None,
                 restore: previous,
                 replay: selection,
             });
@@ -1723,6 +1766,32 @@ impl Editor {
             self.invalidate_batch_detection();
             self.invalidate_ocr_batch();
             self.invalidate_clean_batch();
+        }
+        if let Some((reference, memory)) = memory {
+            let edit = story::MemoryEdit {
+                page: page_id,
+                before: self.story.memories.get(&page_id).cloned(),
+                after: Some(Arc::new(story::PageMemory {
+                    page: page_id,
+                    source_stamp: story::source_stamp(self, page_id),
+                    prefix_stamp: reference.prefix_stamp.clone(),
+                    owner_stamp: reference.owner_stamp.clone(),
+                    memory,
+                })),
+            }
+            .apply(&mut self.story);
+            let undo = if active {
+                &mut self.undo
+            } else {
+                &mut self
+                    .histories
+                    .get_mut(&page_id)
+                    .expect("translated page has history")
+                    .undo
+            };
+            undo.last_mut()
+                .expect("translation recorded one edit")
+                .memory = Some(edit);
         }
     }
 
@@ -2049,7 +2118,28 @@ impl Editor {
                 self.end_edit();
                 self.story_before = Some(Arc::clone(&self.story));
             }
-            self.story = Arc::new(story);
+            self.replace_story_owner(Arc::new(story));
+        }
+    }
+
+    fn replace_story_owner(&mut self, mut target: Arc<story::Story>) -> Arc<story::Story> {
+        if target.accumulate != self.story.accumulate {
+            self.stop_translation();
+            self.translation_batch.invalidate_story_mode();
+        }
+        if !Arc::ptr_eq(&target.memories, &self.story.memories) {
+            Arc::make_mut(&mut target).memories = Arc::clone(&self.story.memories);
+        }
+        std::mem::replace(&mut self.story, target)
+    }
+
+    fn apply_story_history(&mut self, change: StoryChange) -> StoryChange {
+        match change {
+            StoryChange::Owner(previous) => StoryChange::Owner(self.replace_story_owner(previous)),
+            StoryChange::Memory(edit) if self.pages.iter().any(|page| page.id == edit.page) => {
+                StoryChange::Memory(edit.apply(&mut self.story))
+            }
+            removed_page => removed_page,
         }
     }
 
@@ -2058,10 +2148,14 @@ impl Editor {
             && before != self.story
         {
             let order = self.next_history_order();
-            self.story_undo.push((order, before));
-            self.story_redo.clear();
-            self.redo.clear();
+            self.push_story_change(order, StoryChange::Owner(before));
         }
+    }
+
+    fn push_story_change(&mut self, order: u64, change: StoryChange) {
+        self.story_undo.push((order, change));
+        self.story_redo.clear();
+        self.redo.clear();
     }
 
     fn record_applied(&mut self, inverse: PageChange) {
@@ -2093,6 +2187,7 @@ impl Editor {
         self.undo.push(HistoryEdit {
             order,
             change,
+            memory: None,
             restore,
             replay,
         });
@@ -2199,6 +2294,7 @@ impl Editor {
         HistoryEdit {
             order: self.next_history_order(),
             change: inverse,
+            memory: edit.memory.map(|memory| memory.apply(&mut self.story)),
             restore: edit.replay,
             replay: edit.restore,
         }
@@ -2210,7 +2306,7 @@ impl Editor {
         if self.story_undo.last().map(|(order, _)| *order) > self.undo.last().map(|edit| edit.order)
         {
             let (_, before) = self.story_undo.pop().unwrap();
-            let after = std::mem::replace(&mut self.story, before);
+            let after = self.apply_story_history(before);
             let order = self.next_history_order();
             self.story_redo.push((order, after));
         } else if let Some(previous) = self.undo.pop() {
@@ -2225,7 +2321,7 @@ impl Editor {
         if self.story_redo.last().map(|(order, _)| *order) > self.redo.last().map(|edit| edit.order)
         {
             let (_, after) = self.story_redo.pop().unwrap();
-            let before = std::mem::replace(&mut self.story, after);
+            let before = self.apply_story_history(after);
             let order = self.next_history_order();
             self.story_undo.push((order, before));
         } else if let Some(next) = self.redo.pop() {
@@ -2236,12 +2332,7 @@ impl Editor {
 
     fn history_shortcuts(&mut self, ctx: &egui::Context, page_shortcuts: bool) {
         let shortcut = |mods, key| ctx.input_mut(|input| input.consume_key(mods, key));
-        let story_focused = self.inspector_tab == InspectorTab::Story
-            && ctx.memory(|memory| {
-                [STORY_NOTES, STORY_GLOSSARY]
-                    .into_iter()
-                    .any(|id| memory.has_focus(egui::Id::unique(id)))
-            });
+        let story_focused = self.inspector_tab == InspectorTab::Story;
         if self.opening.is_none() && (page_shortcuts || story_focused) {
             if shortcut(Modifiers::CTRL | Modifiers::SHIFT, Key::Z)
                 || shortcut(Modifiers::CTRL, Key::Y)
@@ -2515,6 +2606,14 @@ impl Editor {
                     {
                         self.end_edit();
                         self.inspector_tab = tab;
+                        if tab == InspectorTab::Story {
+                            self.story_selection = None;
+                            if let Ok(preferences) = google_preferences::preferences_path()
+                                .and_then(|path| google_preferences::read_preferences(&path))
+                            {
+                                self.story_language = preferences.language;
+                            }
+                        }
                     }
                 }
             });
@@ -2570,6 +2669,147 @@ impl Editor {
                 self.finish_story_edit();
             }
         }
+        let mut accumulate = self.story.accumulate;
+        if ui
+            .checkbox(&mut accumulate, "สะสมบริบทอัตโนมัติ")
+            .on_hover_text("ปิดแล้วสรุปเดิมยังอยู่ · เปลี่ยนระหว่างแปลจะหยุดคิว")
+            .changed()
+        {
+            self.end_edit();
+            self.edit_story(story::Story {
+                accumulate,
+                ..self.story.as_ref().clone()
+            });
+            self.finish_story_edit();
+        }
+        self.story_memory_panel(ui);
+    }
+
+    fn remove_story_memory(&mut self, page: Uuid) {
+        self.end_edit();
+        let Some(record) = self.story.memories.get(&page).cloned() else {
+            return;
+        };
+        let inverse = story::MemoryEdit {
+            page,
+            before: Some(record),
+            after: None,
+        }
+        .apply(&mut self.story);
+        let order = self.next_history_order();
+        self.push_story_change(order, StoryChange::Memory(inverse));
+    }
+
+    fn story_memory_panel(&mut self, ui: &mut egui::Ui) {
+        let current = self.current_page();
+        let selected = self
+            .story_selection
+            .filter(|(anchor, id)| *anchor == current && self.story.memories.contains_key(id))
+            .map(|(_, id)| id)
+            .or_else(|| {
+                let end = current
+                    .and_then(|id| self.pages.iter().position(|p| p.id == id))
+                    .map_or(self.pages.len(), |i| i + 1);
+                self.pages[..end]
+                    .iter()
+                    .rev()
+                    .find(|p| self.story.memories.contains_key(&p.id))
+                    .map(|p| p.id)
+            });
+        let label = |index, page: &ProjectPage| format!("{}. {}", index + 1, page.name);
+        let selected_label = self
+            .pages
+            .iter()
+            .enumerate()
+            .find(|(_, p)| Some(p.id) == selected)
+            .map_or_else(|| "หน้าที่มีสรุป".into(), |(index, page)| label(index, page));
+        ui.horizontal(|ui| {
+            ui.add_enabled_ui(!self.story.memories.is_empty(), |ui| {
+                egui::ComboBox::from_id_salt("story-memory-page")
+                    .selected_text(selected_label)
+                    .show_ui(ui, |ui| {
+                        for (index, page) in self
+                            .pages
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, p)| self.story.memories.contains_key(&p.id))
+                        {
+                            if ui
+                                .selectable_label(Some(page.id) == selected, label(index, page))
+                                .clicked()
+                            {
+                                self.story_selection = Some((current, page.id));
+                            }
+                        }
+                    });
+            });
+            if let Some(page) = selected
+                && ui
+                    .button("ลบสรุป")
+                    .on_hover_text("ลบบริบทสะสมหน้านี้ · Undo ได้")
+                    .clicked()
+            {
+                self.remove_story_memory(page);
+            }
+        });
+        let Some(page) = selected.or(current) else {
+            ui.label("ยังไม่มีบริบทสะสม");
+            return;
+        };
+        let order = story::order_stamp(self, page);
+        if self.story_preview.as_ref().is_none_or(|preview| {
+            preview.page != page
+                || preview.order != order
+                || preview.history != self.history_order
+                || preview.language != self.story_language
+                || !Arc::ptr_eq(&preview.story, &self.story)
+        }) {
+            let reference = story::Reference::capture(self, page, &self.story, self.story_language);
+            let text = if let Some(record) = self.story.memories.get(&page) {
+                let stale = record.owner_stamp != reference.owner_stamp
+                    || record.prefix_stamp != reference.prefix_stamp
+                    || record.source_stamp != story::source_stamp(self, page);
+                let warning = if stale {
+                    "สรุปนี้ใช้กับข้อมูลเดิม\n\n"
+                } else {
+                    ""
+                };
+                let mut text = format!("{warning}{}", record.memory.summary);
+                for term in &record.memory.terms {
+                    text.push_str(&format!("\n{} → {}", term.source, term.translation));
+                }
+                text
+            } else if reference.automatic.neighboring_dialogue.is_empty() {
+                "ยังไม่มีบริบทสะสม".into()
+            } else {
+                let label = if self.story.accumulate {
+                    "ต้นฉบับก่อนหน้า"
+                } else {
+                    "ต้นฉบับก่อนหน้า · ปิดใช้งาน"
+                };
+                format!("{label}\n\n{}", reference.automatic.neighboring_dialogue)
+            };
+            self.story_preview = Some(StoryPreview {
+                page,
+                order,
+                history: self.history_order,
+                story: Arc::clone(&self.story),
+                language: self.story_language,
+                text,
+            });
+        }
+        let mut text = self.story_preview.as_ref().unwrap().text.as_str();
+        egui::ScrollArea::vertical()
+            .id_salt("automatic-story-preview")
+            .max_height(180.0)
+            .show(ui, |ui| {
+                ui.add(
+                    egui::TextEdit::multiline(&mut text)
+                        .desired_width(f32::INFINITY)
+                        .desired_rows(2),
+                )
+                .accessible_name("บริบทที่ AI สะสม");
+            });
     }
 
     fn layers(&mut self, ui: &mut egui::Ui) {
@@ -4718,6 +4958,7 @@ mod tests {
         editor.edit_story(story::Story {
             notes: editor.story.notes.clone(),
             glossary: "Robin → โรบิน".into(),
+            ..Default::default()
         });
         editor.undo();
         assert!(editor.story.glossary.is_empty());
@@ -5440,6 +5681,7 @@ mod tests {
         let selection = editor.selection();
         editor.redo.push(HistoryEdit {
             order: 0,
+            memory: None,
             change: PageChange::lettering(ObjectChange::Replace(vec![(0, abandoned)])),
             restore: selection.clone(),
             replay: selection,

@@ -10,7 +10,7 @@ use super::{
     google_image,
     google_preferences::{self as prefs, Preferences},
     project,
-    story::Story,
+    story::{self, Memory, Reference, Story},
     take_result,
 };
 use eframe::egui;
@@ -42,13 +42,13 @@ struct Frame {
     image_bounds: Option<PixelRect>,
 }
 
-#[derive(PartialEq, Eq)]
 pub(super) struct Target {
     pub page: Uuid,
     scope: Scope,
     frames: Vec<Frame>,
     image: Option<([u8; 32], (u32, u32))>,
     story: Arc<Story>,
+    predecessor_order: Option<[u8; 32]>,
 }
 
 impl Target {
@@ -151,12 +151,19 @@ impl Target {
             frames,
             image,
             story: Arc::clone(&editor.story),
+            predecessor_order: editor
+                .story
+                .accumulate
+                .then(|| story::order_stamp(editor, page)),
         })
     }
 
     pub(super) fn is_current(&self, editor: &Editor) -> bool {
-        Self::capture(editor, self.page, self.scope, self.image.is_some())
-            .is_ok_and(|current| current.frames == self.frames && current.image == self.image)
+        Self::capture(editor, self.page, self.scope, self.image.is_some()).is_ok_and(|current| {
+            current.frames == self.frames
+                && current.image == self.image
+                && current.predecessor_order == self.predecessor_order
+        })
     }
 
     fn image_layout(&self, dimensions: (u32, u32)) -> Result<String> {
@@ -263,6 +270,18 @@ pub(super) struct Staged {
     next_chunk: usize,
     outputs: Vec<google::Translated>,
     output_size: usize,
+    reference: Option<Arc<Reference>>,
+    memory: Option<Memory>,
+    memory_missing: bool,
+    collect_memory: bool,
+}
+
+impl Staged {
+    pub fn context_is_current(&self, editor: &Editor, page: Uuid) -> bool {
+        self.reference
+            .as_ref()
+            .is_none_or(|reference| reference.is_current(editor, page))
+    }
 }
 
 pub(super) struct Attempt {
@@ -275,6 +294,9 @@ pub(super) struct Attempt {
 pub(super) struct PreparedTranslation {
     outputs: Vec<google::Translated>,
     appearance: HashMap<Uuid, Appearance>,
+    reference: Option<Arc<Reference>>,
+    memory: Option<Memory>,
+    collect_memory: bool,
 }
 
 impl Attempt {
@@ -284,6 +306,11 @@ impl Attempt {
             None => Ok(PreparedTranslation {
                 outputs: self.staged.outputs,
                 appearance: self.appearance,
+                reference: self.staged.reference,
+                memory: (!self.staged.memory_missing)
+                    .then_some(self.staged.memory)
+                    .flatten(),
+                collect_memory: self.staged.collect_memory,
             }),
         }
     }
@@ -291,6 +318,7 @@ impl Attempt {
 
 pub(super) struct Job {
     pub target: Arc<Target>,
+    reference: Option<Arc<Reference>>,
     result: Receiver<std::result::Result<Attempt, String>>,
     cancel: Arc<AtomicBool>,
 }
@@ -306,6 +334,17 @@ impl Job {
         mut staged: Staged,
     ) -> Self {
         let snapshot = Arc::clone(&target);
+        if target.story.accumulate && staged.reference.is_none() {
+            staged.reference = Some(Arc::new(Reference::capture(
+                editor,
+                target.page,
+                &target.story,
+                prefs.language,
+            )));
+            staged.collect_memory = !matches!(target.scope, Scope::Selected(_))
+                && editor.story.has_room_for(target.page);
+        }
+        let reference = staged.reference.clone();
         let new_boxes: HashSet<_> = target
             .frames
             .iter()
@@ -348,12 +387,20 @@ impl Job {
                         return Err("ภาพต้นฉบับเปลี่ยนไประหว่างรอ".into());
                     }
                     let layout = snapshot.image_layout(dimensions)?;
+                    let story_reserve = google::story_image_reserve(
+                        &snapshot.story,
+                        staged
+                            .reference
+                            .as_ref()
+                            .map(|reference| &reference.automatic),
+                        staged.collect_memory && chunks.len() > 1,
+                    )?;
                     let bytes = project::original_bytes(page, saved.as_ref())?;
                     let png = google_image::prepare_translation_page(
                         bytes,
                         dimensions,
                         prefs.image_request_mib,
-                        layout.len(),
+                        layout.len() + story_reserve,
                         &token,
                     )?;
                     Some((png, layout))
@@ -367,6 +414,17 @@ impl Job {
                         layout,
                         maximum_mib: prefs.image_request_mib,
                     });
+                    let automatic = staged.reference.as_ref().map(|reference| {
+                        let mut automatic = reference.automatic.clone();
+                        if let Some(draft) = &staged.memory {
+                            automatic.summary = story::summaries(
+                                [automatic.summary.as_str(), draft.summary.as_str()],
+                                story::REFERENCE_SUMMARY,
+                            );
+                            automatic.terms.clone_from(&draft.terms);
+                        }
+                        automatic
+                    });
                     let replies = client
                         .translate(
                             TranslationRequest {
@@ -376,6 +434,8 @@ impl Job {
                                 frames: &frames,
                                 timeout: Duration::from_secs(prefs.timeout_seconds),
                                 story: &snapshot.story,
+                                automatic: automatic.as_ref(),
+                                collect_memory: staged.collect_memory,
                                 image,
                             },
                             &token,
@@ -386,6 +446,7 @@ impl Job {
                         return Err("หยุดแปลแล้ว".into());
                     }
                     if replies
+                        .outputs
                         .iter()
                         .any(|reply| reply.text.chars().count() > document::MAX_TEXT)
                     {
@@ -397,6 +458,7 @@ impl Job {
                         .into());
                     }
                     let size = replies
+                        .outputs
                         .iter()
                         .map(|reply| reply.text.encode_utf16().count())
                         .sum::<usize>();
@@ -404,7 +466,18 @@ impl Job {
                         return Err("ผลแปลหนึ่งหน้าใหญ่เกินกำหนด".into());
                     }
                     staged.output_size += size;
-                    staged.outputs.extend(replies);
+                    staged.outputs.extend(replies.outputs);
+                    if let Some(mut memory) = replies.memory {
+                        if let Some(draft) = &staged.memory {
+                            memory.summary = story::summaries(
+                                [draft.summary.as_str(), memory.summary.as_str()],
+                                story::MAX_SUMMARY,
+                            );
+                        }
+                        staged.memory = Some(memory);
+                    } else if staged.collect_memory {
+                        staged.memory_missing = true;
+                    }
                     staged.next_chunk += 1;
                 }
                 Ok(())
@@ -428,9 +501,18 @@ impl Job {
         });
         Self {
             target,
+            reference,
             result,
             cancel,
         }
+    }
+
+    pub(super) fn is_current(&self, editor: &Editor) -> bool {
+        self.target.is_current(editor)
+            && self
+                .reference
+                .as_ref()
+                .is_none_or(|reference| reference.is_current(editor, self.target.page))
     }
 
     pub(super) fn poll(&self) -> Option<std::result::Result<Attempt, String>> {
@@ -453,17 +535,6 @@ impl Drop for Job {
 }
 
 impl Editor {
-    fn page_lettering(&self, page: Uuid) -> Option<&[Lettering]> {
-        if self.current_page() == Some(page) {
-            Some(&self.lettering)
-        } else {
-            self.pages
-                .iter()
-                .find(|item| item.id == page)
-                .map(|item| item.lettering.as_slice())
-        }
-    }
-
     fn selected_source_for_translation(&self) -> Option<(Uuid, &str)> {
         if let Some(region) = self.selected_region.and_then(|id| self.region_index(id)) {
             let region = &self.regions[region];
@@ -618,9 +689,29 @@ impl Editor {
         target: &Target,
         prepared: PreparedTranslation,
     ) -> Result<bool> {
-        if !target.is_current(self) {
+        if !target.is_current(self)
+            || prepared
+                .reference
+                .as_ref()
+                .is_some_and(|reference| !reference.is_current(self, target.page))
+        {
             return Err("ต้นฉบับ บริบท หรือคำแปลเดิมเปลี่ยนไประหว่างรอ".into());
         }
+        let memory = if prepared.collect_memory && self.story.has_room_for(target.page) {
+            prepared.reference.map(|reference| {
+                let memory = prepared.memory.unwrap_or_else(|| {
+                    story::fallback(
+                        target
+                            .frames
+                            .iter()
+                            .map(|frame| frame.dialogue.source.as_str()),
+                    )
+                });
+                (reference, memory)
+            })
+        } else {
+            None
+        };
         let mut outputs = HashMap::new();
         let mut output_size = 0;
         for reply in prepared.outputs {
@@ -722,7 +813,8 @@ impl Editor {
             }
         }
         let lettering_change = match (replace_lettering.is_empty(), add_lettering.is_empty()) {
-            (true, true) => return Ok(overflow),
+            (true, true) if memory.is_none() => return Ok(overflow),
+            (true, true) => ObjectChange::Unchanged,
             (true, false) => ObjectChange::Insert(add_lettering),
             (false, true) => ObjectChange::Replace(replace_lettering),
             (false, false) => ObjectChange::Sequence(vec![
@@ -735,7 +827,13 @@ impl Editor {
         } else {
             ObjectChange::Replace(replace_regions)
         };
-        self.commit_objects_on(target.page, lettering_change, region_change, selection);
+        self.commit_objects_on(
+            target.page,
+            lettering_change,
+            region_change,
+            selection,
+            memory,
+        );
         Ok(overflow)
     }
 }
@@ -802,15 +900,17 @@ mod tests {
         let initial_story = Story {
             notes: "ใช้สรรพนาม \"ฉัน\"\nน้ำเสียงอบอุ่น".into(),
             glossary: "Robin → โรบิน\nB → บี".into(),
+            ..Story::default()
         };
         editor.edit_story(initial_story.clone());
         editor.end_edit();
         let later_story = Story {
             notes: "แก้เป็นกันเองหลังเริ่มแปล".into(),
             glossary: initial_story.glossary.clone(),
+            ..Story::default()
         };
-        let expected_first = json!(initial_story);
-        let expected_later = json!(later_story);
+        let expected_first = json!({"notes":initial_story.notes,"glossary":initial_story.glossary});
+        let expected_later = json!({"notes":later_story.notes,"glossary":later_story.glossary});
 
         let (base, handle) = server(vec![
             Box::new(move |headers, body| {
@@ -829,7 +929,12 @@ mod tests {
                 assert_eq!(input["frames"][1]["translate"], true);
                 assert_eq!(input["frames"].as_array().unwrap().len(), 2);
                 assert_eq!(input["outsideBalloon"], json!([selected]));
-                let translated = json!({"translations":[{"id":selected, "text":"ลองแปลดู", "kind":"sound_effect"}]});
+                assert!(google::tests::automatic_reference(&request).is_some());
+                assert_eq!(
+                    request["response_format"]["schema"]["required"],
+                    json!(["translations"])
+                );
+                let translated = json!({"translations":[{"id":selected, "text":"ลองแปลดู", "kind":"sound_effect"}],"memory":{"summary":"ignore a selected-frame summary","terms":[]}});
                 (200, json!({"status":"completed","steps":[{"type":"model_output","content":[{"type":"text","text":translated.to_string()}]}]}).to_string())
             }),
             Box::new(move |_, body| {
@@ -1046,6 +1151,7 @@ mod tests {
             let (sender, result) = std::sync::mpsc::channel();
             editor.translation = Some(Job {
                 target: Arc::new(Target::capture(editor, page, Scope::Selected(id), false)?),
+                reference: None,
                 result,
                 cancel: Arc::new(AtomicBool::new(false)),
             });
@@ -1061,6 +1167,7 @@ mod tests {
                         kind: None,
                     }],
                     output_size: text.len(),
+                    ..Default::default()
                 },
                 error: None,
                 appearance: HashMap::new(),
@@ -1081,11 +1188,16 @@ mod tests {
         assert_eq!(editor.lettering[0].text, "Kept manual text");
 
         let late = send(&mut editor)?;
-        editor.stop_translation();
+        editor.edit_story(Story {
+            accumulate: false,
+            ..Story::default()
+        });
         late.send(completed("Cancelled"))?;
         editor.poll_translation();
         assert_eq!(editor.lettering[0].text, "Kept manual text");
         assert_eq!(editor.status, "หยุดแปลแล้ว");
+        assert!(editor.story.memories.is_empty());
+        editor.end_edit();
 
         let target = Target::capture(&editor, page, Scope::Selected(id), false)?;
         let prepared = |text| PreparedTranslation {
@@ -1160,7 +1272,7 @@ mod tests {
                 .filter(|frame| frame["translate"] == true)
                 .map(|frame| json!({"id":frame["id"], "text":"แปลแล้ว"}))
                 .collect();
-            let output = json!({"translations":items}).to_string();
+            let output = json!({"translations":items,"memory":{"summary":"unsupported term","terms":[{"source":"completely unrelated","translation":"ชื่อแต่ง"}]}}).to_string();
             json!({"status":"completed","steps":[{"type":"model_output",
                 "content":[{"type":"text","text":output}]}]})
             .to_string()
@@ -1238,16 +1350,27 @@ mod tests {
         assert!(Target::capture(&editor, page, Scope::Page, false).is_err());
         let after = editor.lettering.clone();
         let after_regions = editor.regions.clone();
+        let record = editor.story.memories[&page].clone();
+        assert!(record.memory.summary.starts_with("อ้างอิงต้นฉบับ"));
+        assert_eq!(record.source_stamp, story::source_stamp(&editor, page));
         editor.undo();
+        assert!(!editor.story.memories.contains_key(&page));
         assert_eq!(editor.lettering, before_lettering);
         assert_eq!(editor.regions, before_regions);
         editor.redo();
         assert_eq!(editor.lettering, after);
         assert_eq!(editor.regions, after_regions);
         editor.remember_edits();
+        assert_eq!(editor.story.memories[&page], record);
         let output = directory.path().join("translated-page.mzk");
-        project::save_new(&output, &editor.pages, ocr::Reader::default(), None)?;
-        let (saved, _) = project::open(&output)?;
+        project::save_new(
+            &output,
+            &editor.pages,
+            (ocr::Reader::default(), &editor.story),
+            None,
+        )?;
+        let (saved, metadata) = project::open(&output)?;
+        assert_eq!(metadata.story.memories[&page], record);
         assert_eq!(saved[0].lettering, after);
         assert_eq!(saved[0].regions, after_regions);
         Ok(())

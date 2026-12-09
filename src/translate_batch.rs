@@ -28,6 +28,7 @@ struct Queue {
     items: Vec<Item>,
     client: Option<Google>,
     active: Option<(usize, Job)>,
+    story_mode_changed: bool,
 }
 
 struct Item {
@@ -66,6 +67,19 @@ impl Batch {
 
     pub fn modal_open(&self) -> bool {
         self.picker.is_some() || self.report_open
+    }
+
+    pub fn invalidate_story_mode(&mut self) {
+        self.stop();
+        if let Some(queue) = &mut self.queue {
+            queue.story_mode_changed = true;
+            for item in &mut queue.items {
+                if item.retryable() {
+                    item.state = State::Stale;
+                    item.staged = Staged::default();
+                }
+            }
+        }
     }
 
     pub fn stop(&mut self) {
@@ -121,6 +135,7 @@ impl Queue {
             items,
             client: Some(client),
             active: None,
+            story_mode_changed: false,
         }
     }
 
@@ -147,8 +162,9 @@ impl Queue {
             let Some(result) = job.poll() else { return };
             let (index, job) = self.active.take().unwrap();
             let item = &mut self.items[index];
-            if !job.target.is_current(editor) {
+            if self.story_mode_changed || !job.is_current(editor) {
                 item.state = State::Stale;
+                item.staged = Staged::default();
                 self.client = None;
                 return;
             }
@@ -194,7 +210,7 @@ impl Queue {
             .target
             .as_ref()
             .expect("retryable items have a captured page");
-        if !target.is_current(editor) {
+        if !target.is_current(editor) || !item.staged.context_is_current(editor, target.page) {
             item.state = State::Stale;
             item.staged = Staged::default();
             self.client = None;
@@ -543,10 +559,12 @@ mod tests {
         let excluded = editor.pages[2].lettering.clone();
         let old_first = editor.pages[0].lettering[0].clone();
         let old_retry = editor.pages[1].lettering.clone();
-        editor.edit_story(crate::story::Story {
+        let owner = crate::story::Story {
             notes: "ใช้ชื่อที่กำหนดในคลังคำศัพท์".into(),
             glossary: "Robin → โรบิน".into(),
-        });
+            ..Default::default()
+        };
+        editor.edit_story(owner.clone());
         editor.end_edit();
         let make_response = |headers: &str,
                              body: &[u8],
@@ -561,6 +579,20 @@ mod tests {
                 crate::google::tests::owner_reference(&request),
                 json!({"notes":"ใช้ชื่อที่กำหนดในคลังคำศัพท์","glossary":"Robin → โรบิน"}),
             );
+            let automatic = crate::google::tests::automatic_reference(&request).unwrap();
+            let summary = automatic["summary"].as_str().unwrap();
+            let neighboring = automatic["neighboringDialogue"].as_str().unwrap();
+            assert_eq!(
+                request["response_format"]["schema"]["required"],
+                json!(["translations", "memory"])
+            );
+            if first == "first 0" {
+                assert!(summary.is_empty() && neighboring.is_empty());
+            } else {
+                assert!(summary.contains("เหตุการณ์หน้าแรก"));
+                assert!(neighboring.contains("first 0 → แปล first 0"));
+                assert_eq!(summary.contains("เหตุการณ์ต้นหน้าสอง"), first == "retry 64");
+            }
             let parts = request["input"].as_array().unwrap();
             assert_eq!(parts[3]["mime_type"], "image/png");
             let input: Value = serde_json::from_str(parts[0]["text"].as_str().unwrap()).unwrap();
@@ -591,7 +623,20 @@ mod tests {
             let translations: Vec<_> = writing.into_iter().map(|frame| {
                 json!({"id": frame["id"], "text": format!("แปล {}", frame["source"].as_str().unwrap())})
             }).collect();
-            let text = json!({"translations":translations}).to_string();
+            let memory = match first {
+                "first 0" => json!({"summary":"เหตุการณ์หน้าแรก","terms":[]}),
+                "retry 0" => {
+                    json!({"summary":"เหตุการณ์ต้นหน้าสอง","terms":[{"source":"retry","translation":"ลองใหม่"}]})
+                }
+                _ => {
+                    assert_eq!(
+                        automatic["terms"],
+                        json!([{"source":"retry","translation":"ลองใหม่"}])
+                    );
+                    json!({"summary":"เหตุการณ์ท้ายหน้าสอง","terms":[{"source":"RETRY","translation":"คำใหม่"}]})
+                }
+            };
+            let text = json!({"translations":translations,"memory":memory}).to_string();
             (
                 200,
                 json!({"status":"completed","steps":[{"type":"model_output",
@@ -627,11 +672,13 @@ mod tests {
             std::slice::from_ref(&expected_first)
         );
         assert_eq!(editor.pages[1].lettering, old_retry);
+        assert!(!editor.story.memories.contains_key(&retry));
         assert_eq!(editor.pages[2].lettering, excluded);
         editor.regions[0].source = "Edited while queued".into();
         editor.edit_story(crate::story::Story {
             notes: "ใช้กับงานแปลรอบถัดไป".into(),
             glossary: "Robin → โรบิ้น".into(),
+            ..Default::default()
         });
 
         editor
@@ -661,16 +708,90 @@ mod tests {
             editor.pages[1].lettering[0].fill_color,
             old_retry[0].fill_color
         );
+        let first_record = editor.story.memories[&first].clone();
+        let record = editor.story.memories[&retry].clone();
+        assert_eq!(record.memory.summary, "เหตุการณ์ต้นหน้าสอง\n\nเหตุการณ์ท้ายหน้าสอง");
+        assert_eq!(record.memory.terms[0].translation, "ลองใหม่");
+        assert_eq!(record.memory.terms.len(), 1);
+        assert_eq!(
+            record.source_stamp,
+            crate::story::source_stamp(&editor, retry)
+        );
+
+        let language = crate::google::Language::Thai;
+        let pinned = crate::story::Reference::capture(&editor, retry, &owner, language);
+        assert!(pinned.automatic.summary.contains("เหตุการณ์หน้าแรก"));
+        let fresh = crate::story::Reference::capture(&editor, retry, &editor.story, language);
+        assert!(fresh.automatic.summary.is_empty());
+        assert!(fresh.automatic.neighboring_dialogue.contains("first 0"));
+        let old = std::mem::replace(
+            &mut editor.pages[0].regions[0].source,
+            "Edited first source".into(),
+        );
+        assert!(!pinned.is_current(&editor, retry));
+        let changed = crate::story::Reference::capture(&editor, retry, &owner, language);
+        assert!(changed.automatic.summary.is_empty());
+        assert!(
+            changed
+                .automatic
+                .neighboring_dialogue
+                .contains("Edited first source")
+        );
+        editor.pages[0].regions[0].source = old;
+        assert!(pinned.is_current(&editor, retry));
+        let target = Target::capture(&editor, retry, Scope::Retranslate, false)?;
+        assert!(target.is_current(&editor));
+        assert!(pinned.is_current(&editor, retry));
+        let previous = std::mem::replace(
+            &mut editor.pages[0].lettering[0].text,
+            "Edited first translation".into(),
+        );
+        assert!(target.is_current(&editor));
+        assert!(!pinned.is_current(&editor, retry));
+        editor.pages[0].lettering[0].text = previous;
+        editor.pages.swap(0, 1);
+        assert!(!target.is_current(&editor));
+        assert!(!pinned.is_current(&editor, retry));
+        editor.pages.swap(0, 1);
+        assert!(pinned.is_current(&editor, retry));
+
         show(&ctx, &mut editor, 1)?;
         editor.undo();
         assert_eq!(editor.lettering, old_retry);
+        assert!(!editor.story.memories.contains_key(&retry));
+        assert_eq!(editor.story.memories[&first], first_record);
+        assert_eq!(editor.story.glossary, "Robin → โรบิ้น");
         assert_eq!(editor.pages[0].lettering, [expected_first]);
         editor.redo();
         assert_eq!(editor.lettering.len(), 65);
         editor.remember_edits();
         let output = directory.path().join("queue.mzk");
-        project::save_new(&output, &editor.pages, ocr::Reader::default(), None)?;
-        let (pages, _) = project::open(&output)?;
+        editor.edit_story(crate::story::Story {
+            accumulate: false,
+            ..editor.story.as_ref().clone()
+        });
+        editor.end_edit();
+        assert!(!editor.story.accumulate);
+        assert_eq!(editor.story.memories[&retry], record);
+        editor.undo();
+        assert!(editor.story.accumulate);
+        editor.redo();
+        assert!(!editor.story.accumulate);
+        editor.remove_story_memory(first);
+        assert!(!editor.story.memories.contains_key(&first));
+        assert_eq!(editor.story.memories[&retry], record);
+        editor.undo();
+        assert_eq!(editor.story.memories[&first], first_record);
+        project::save_new(
+            &output,
+            &editor.pages,
+            (ocr::Reader::default(), &editor.story),
+            None,
+        )?;
+        let (pages, metadata) = project::open(&output)?;
+        assert!(!metadata.story.accumulate);
+        assert_eq!(metadata.story.memories[&first], first_record);
+        assert_eq!(metadata.story.memories[&retry], record);
         assert_eq!(pages[1].lettering[64].text, "แปล retry 64");
         assert_eq!(pages[2].lettering, excluded);
         assert_eq!(pages[3].regions[0].source, "Edited while queued");

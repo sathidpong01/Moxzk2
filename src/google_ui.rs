@@ -558,6 +558,7 @@ impl Editor {
             })();
             match saved {
                 Ok(()) => {
+                    self.story_language = settings.prefs.language;
                     *settings = GoogleSettings::default();
                     self.message("บันทึกการตั้งค่า Google แล้ว", false);
                 }

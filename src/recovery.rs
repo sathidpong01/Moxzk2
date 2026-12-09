@@ -267,11 +267,13 @@ mod tests {
         let story = Arc::new(crate::story::Story {
             notes: "บันทึกจากฉบับกู้คืน".into(),
             glossary: "A → เอ".into(),
+            ..Default::default()
         });
         let first = live.checkpoint(&pages, (Reader::English, &story), Some(&saved), None)?;
         let second_story = Arc::new(crate::story::Story {
             notes: "แก้บริบทในรอบถัดไป".into(),
             glossary: story.glossary.clone(),
+            ..Default::default()
         });
         live.checkpoint(
             &pages,

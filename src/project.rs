@@ -322,24 +322,26 @@ pub fn open(path: &Path) -> Result<(Vec<ProjectPage>, SavedProject)> {
     let mut db = open_read(&path)?;
     let tx = db.transaction()?;
     check_format(&tx)?;
-    let (project_id, revision, order, plain, workflow, notes, glossary): (
+    let (project_id, revision, order, memory, workflow, notes, glossary): (
         Vec<u8>,
         i64,
         String,
-        bool,
+        String,
         String,
         String,
         String,
     ) = tx.query_row(
-        "SELECT project_id, revision, page_order, memory_json = '[]', workflow_json,
+        "SELECT project_id, revision, page_order, memory_json, workflow_json,
                 story_json, glossary_json
          FROM project WHERE id = 1 AND length(project_id) = 16
          AND length(CAST(page_order AS BLOB)) <= ?1 AND length(CAST(workflow_json AS BLOB)) <= ?2
-         AND length(CAST(story_json AS BLOB)) <= ?3 AND length(CAST(glossary_json AS BLOB)) <= ?3",
+         AND length(CAST(story_json AS BLOB)) <= ?3 AND length(CAST(glossary_json AS BLOB)) <= ?3
+         AND length(CAST(memory_json AS BLOB)) <= ?4",
         params![
             MAX_ORDER_BYTES as i64,
             MAX_WORKFLOW_BYTES as i64,
-            story::MAX_JSON_BYTES as i64
+            story::MAX_JSON_BYTES as i64,
+            story::MAX_MEMORY_BYTES as i64,
         ],
         |row| {
             Ok((
@@ -356,11 +358,8 @@ pub fn open(path: &Path) -> Result<(Vec<ProjectPage>, SavedProject)> {
     if revision < 1 {
         return Err("revision ของโปรเจกต์ไม่ถูกต้อง".into());
     }
-    if !plain {
-        return Err("รุ่นนี้ยังเปิดโปรเจกต์ที่มีข้อมูลประมวลผลเพิ่มเติมไม่ได้".into());
-    }
     let story = Arc::new(
-        Story::decode(&notes, &glossary)
+        Story::decode(&notes, &glossary, &memory)
             .map_err(|error| format!("อ่านบริบทเรื่องของโปรเจกต์ไม่สำเร็จ · {error}"))?,
     );
     let Workflow { reader } = serde_json::from_str(&workflow)
@@ -432,6 +431,9 @@ pub fn open(path: &Path) -> Result<(Vec<ProjectPage>, SavedProject)> {
                 pending_thumbnail: None,
             });
         }
+    }
+    if story.memories.keys().any(|id| !seen.contains(id)) {
+        return Err("บริบทสะสมอ้างถึงหน้าที่ไม่มีอยู่".into());
     }
     check_clean_asset_index(&tx, &pages)?;
     tx.commit()?;
@@ -781,7 +783,8 @@ pub fn save_new<'a>(
         .or_else(|| previous.map(|project| &project.story))
         .cloned()
         .unwrap_or_default();
-    let (notes, glossary) = story.encode()?;
+    check_story_pages(&story, pages)?;
+    let (notes, glossary, memory) = story.encode()?;
     let parent = path
         .parent()
         .filter(|part| !part.as_os_str().is_empty())
@@ -810,9 +813,9 @@ pub fn save_new<'a>(
     tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     tx.execute_batch(SCHEMA)?;
     tx.execute(
-        "INSERT INTO project (id, project_id, revision, page_order, workflow_json, story_json, glossary_json)
-         VALUES (1, ?1, 1, ?2, ?3, ?4, ?5)",
-        params![project_id.as_bytes(), encode_order(pages)?, serde_json::to_string(&Workflow { reader })?, notes, glossary],
+        "INSERT INTO project (id, project_id, revision, page_order, workflow_json, story_json, glossary_json, memory_json)
+         VALUES (1, ?1, 1, ?2, ?3, ?4, ?5, ?6)",
+        params![project_id.as_bytes(), encode_order(pages)?, serde_json::to_string(&Workflow { reader })?, notes, glossary, memory],
     )?;
     for page in pages {
         insert_page(&tx, page, source.as_ref())?;
@@ -873,6 +876,9 @@ pub fn save_with_source<'a>(
     }
     check_text_budget(total_text_bytes(pages))?;
     check_clean_budget(pages, |_| 0)?;
+    if structure_changed || story.is_some() {
+        check_story_pages(story.unwrap_or(&saved.story), pages)?;
+    }
     let source = if pages
         .iter()
         .any(|page| page.pending_image.is_none() && !saved.edits.contains_key(&page.id))
@@ -908,10 +914,10 @@ pub fn save_with_source<'a>(
         return Err("ไฟล์ถูกบันทึกจากอีกหน้าต่างแล้ว · ใช้บันทึกเป็นเพื่อเก็บงานของหน้าต่างนี้".into());
     }
     if let Some(story) = story {
-        let (notes, glossary) = story.encode()?;
+        let (notes, glossary, memory) = story.encode()?;
         tx.execute(
-            "UPDATE project SET story_json = ?1, glossary_json = ?2 WHERE id = 1",
-            params![notes, glossary],
+            "UPDATE project SET story_json = ?1, glossary_json = ?2, memory_json = ?3 WHERE id = 1",
+            params![notes, glossary, memory],
         )?;
     }
     if saved.reader != reader {
@@ -956,6 +962,16 @@ pub fn save_with_source<'a>(
     }
     saved.update(pages);
     Ok(saved)
+}
+
+fn check_story_pages(story: &Story, pages: &[ProjectPage]) -> Result<()> {
+    if !story.memories.is_empty() {
+        let ids: HashSet<_> = pages.iter().map(|page| page.id).collect();
+        if story.memories.keys().any(|page| !ids.contains(page)) {
+            return Err("บริบทสะสมอ้างถึงหน้าที่ไม่มีอยู่".into());
+        }
+    }
+    Ok(())
 }
 
 impl PageEditsRef<'_> {
@@ -1210,6 +1226,7 @@ mod tests {
         let story = Arc::new(Story {
             notes: "โทนอบอุ่น\r\n\nใช้คำว่า ฉัน🦊".into(),
             glossary: " Robin → โรบิน\r\n\nA → B\n".into(),
+            ..Default::default()
         });
         let saved = save(old.clone(), &[], (reader, &story))?;
         assert!(!old.matches(&[], (reader, &story), None));
@@ -1224,7 +1241,7 @@ mod tests {
 
         let oversized = Arc::new(Story {
             notes: "🦊".repeat(4_001),
-            glossary: String::new(),
+            ..Default::default()
         });
         assert!(save(saved, &[], (reader, &oversized)).is_err());
         assert_eq!(open(&path)?.1.story, story);
@@ -1238,6 +1255,19 @@ mod tests {
             [r#"["a\nb"]"#],
         )?;
         assert!(open(&copy).is_err());
+        let stamp = "0".repeat(64);
+        let record = story::PageMemory {
+            page: Uuid::new_v4(),
+            source_stamp: stamp.clone(),
+            prefix_stamp: stamp.clone(),
+            owner_stamp: stamp,
+            memory: story::Memory::default(),
+        };
+        db.execute(
+            "UPDATE project SET glossary_json='[]', memory_json=?1",
+            [serde_json::to_string(&[&record])?],
+        )?;
+        assert!(open(&copy).err().unwrap().to_string().contains("หน้าที่ไม่มีอยู่"));
         Ok(())
     }
 

@@ -497,6 +497,7 @@ impl Editor {
                 history.undo.push(HistoryEdit {
                     order,
                     change: PageChange::Clean(inverse),
+                    memory: None,
                     restore: selection.clone(),
                     replay: selection,
                 });
