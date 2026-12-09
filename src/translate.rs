@@ -52,6 +52,20 @@ pub(super) struct Target {
     pub(super) guided: bool,
 }
 
+pub(super) enum CaptureError {
+    NoInput(&'static str),
+    Failed(String),
+}
+
+impl From<CaptureError> for Box<dyn std::error::Error> {
+    fn from(error: CaptureError) -> Self {
+        match error {
+            CaptureError::NoInput(message) => message.into(),
+            CaptureError::Failed(message) => message.into(),
+        }
+    }
+}
+
 impl Target {
     pub(super) fn capture(
         editor: &Editor,
@@ -59,12 +73,21 @@ impl Target {
         scope: Scope,
         with_image: bool,
     ) -> Result<Self> {
+        Self::capture_classified(editor, page, scope, with_image).map_err(Into::into)
+    }
+
+    pub(super) fn capture_classified(
+        editor: &Editor,
+        page: Uuid,
+        scope: Scope,
+        with_image: bool,
+    ) -> std::result::Result<Self, CaptureError> {
         let regions = editor
             .page_regions(page)
-            .ok_or("หน้าที่เลือกไม่อยู่ในโปรเจกต์แล้ว")?;
+            .ok_or_else(|| CaptureError::Failed("หน้าที่เลือกไม่อยู่ในโปรเจกต์แล้ว".into()))?;
         let lettering = editor
             .page_lettering(page)
-            .ok_or("หน้าที่เลือกไม่อยู่ในโปรเจกต์แล้ว")?;
+            .ok_or_else(|| CaptureError::Failed("หน้าที่เลือกไม่อยู่ในโปรเจกต์แล้ว".into()))?;
         let by_id: HashMap<_, _> = lettering.iter().map(|frame| (frame.id, frame)).collect();
         let links: HashSet<_> = regions
             .iter()
@@ -122,26 +145,27 @@ impl Target {
             }))
             .collect();
         if !frames.iter().any(|frame| frame.dialogue.translate) {
-            return Err(match scope {
+            return Err(CaptureError::NoInput(match scope {
                 Scope::Selected(_) => "ใส่ข้อความต้นฉบับให้กรอบที่เลือกก่อนแปล",
                 Scope::Page => "หน้านี้ไม่มีต้นฉบับที่ยังไม่ได้แปล",
                 Scope::Retranslate => "หน้านี้ไม่มีกรอบต้นฉบับพร้อมแปล",
-            }
-            .into());
+            }));
         }
         let creating = frames
             .iter()
             .filter(|frame| frame.dialogue.translate && frame.lettering.is_none())
             .count();
         if lettering.len() + creating > document::MAX_LETTERING_PER_PAGE {
-            return Err("จำนวนกล่องข้อความเกินพื้นที่ที่เหลือในหน้านี้".into());
+            return Err(CaptureError::Failed(
+                "จำนวนกล่องข้อความเกินพื้นที่ที่เหลือในหน้านี้".into(),
+            ));
         }
         let image = if with_image {
             let original = editor
                 .pages
                 .iter()
                 .find(|entry| entry.id == page)
-                .ok_or("ไม่พบภาพต้นฉบับของหน้า")?;
+                .ok_or_else(|| CaptureError::Failed("ไม่พบภาพต้นฉบับของหน้า".into()))?;
             Some((original.artwork_identity(), original.dimensions()))
         } else {
             None

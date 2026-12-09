@@ -3,7 +3,7 @@ use super::{
     batch::choose_pages,
     google::Google,
     google_preferences::{self as prefs, Preferences},
-    translate::{Job, PreparedTranslation, Scope, Staged, Target},
+    translate::{CaptureError, Job, PreparedTranslation, Scope, Staged, Target},
 };
 use eframe::egui;
 use std::{collections::HashSet, sync::Arc};
@@ -25,6 +25,7 @@ struct Picker {
 struct Queue {
     prefs: Preferences,
     scope: Scope,
+    guided: bool,
     items: Vec<Item>,
     client: Option<Google>,
     active: Option<(usize, Job)>,
@@ -34,6 +35,7 @@ struct Queue {
 }
 
 struct Item {
+    page: Uuid,
     label: String,
     target: Option<Arc<Target>>,
     staged: Staged,
@@ -98,9 +100,9 @@ impl Batch {
         self.report_open = self.queue.is_some();
     }
 
-    pub(super) fn resume_workflow(&mut self, client: Google) {
+    pub(super) fn resume_workflow(&mut self, client: Google, retry: bool) {
         if let Some(queue) = &mut self.queue {
-            queue.resume(client);
+            queue.resume(client, retry);
             self.report_open = false;
         }
     }
@@ -173,7 +175,9 @@ impl Batch {
         self.queue = Some(Queue {
             prefs,
             scope: Scope::Page,
+            guided: target.guided,
             items: vec![Item {
+                page: target.page,
                 label: draft.label,
                 target: Some(target),
                 staged,
@@ -227,24 +231,31 @@ impl Queue {
         client: Google,
         guided: bool,
     ) -> Self {
-        let items = editor
+        let items: Vec<_> = editor
             .pages
             .iter()
             .enumerate()
             .filter(|(_, page)| pages.contains(&page.id))
             .map(|(index, page)| {
                 let label = format!("หน้า {} · {}", index + 1, page.name);
-                let prepared = Target::capture(editor, page.id, scope, prefs.translate_page_image)
-                    .and_then(|mut target| {
+                let (target, state) = match Target::capture_classified(
+                    editor,
+                    page.id,
+                    scope,
+                    prefs.translate_page_image,
+                ) {
+                    Ok(mut target) => {
                         target.guided = guided;
-                        target.chunks()?;
-                        Ok(target)
-                    });
-                let (target, state) = match prepared {
-                    Ok(target) => (Some(Arc::new(target)), State::Waiting),
-                    Err(error) => (None, State::Skipped(error.to_string())),
+                        match target.chunks() {
+                            Ok(_) => (Some(Arc::new(target)), State::Waiting),
+                            Err(error) => (None, State::Failed(error.to_string())),
+                        }
+                    }
+                    Err(CaptureError::NoInput(reason)) => (None, State::Skipped(reason.to_owned())),
+                    Err(CaptureError::Failed(error)) => (None, State::Failed(error)),
                 };
                 Item {
+                    page: page.id,
                     label,
                     target,
                     staged: Staged::default(),
@@ -252,11 +263,15 @@ impl Queue {
                 }
             })
             .collect();
+        let has_waiting = items
+            .iter()
+            .any(|item| matches!(item.state, State::Waiting));
         Self {
             prefs,
             scope,
+            guided,
             items,
-            client: Some(client),
+            client: has_waiting.then_some(client),
             active: None,
             story_mode_changed: false,
             review: false,
@@ -264,12 +279,21 @@ impl Queue {
         }
     }
 
-    fn resume(&mut self, client: Google) {
+    fn resume(&mut self, client: Google, retry: bool) {
+        if retry {
+            for item in &mut self.items {
+                if matches!(item.state, State::Failed(_)) {
+                    item.state = State::Waiting;
+                }
+            }
+        }
         self.client = Some(client);
     }
 
     fn next(&self) -> Option<usize> {
-        self.items.iter().position(Item::retryable)
+        self.items
+            .iter()
+            .position(|item| matches!(item.state, State::Waiting))
     }
 
     fn advance(&mut self, editor: &mut Editor, ctx: &egui::Context) {
@@ -351,6 +375,28 @@ impl Queue {
             return;
         };
         let item = &mut self.items[index];
+        if item.target.is_none() {
+            match Target::capture_classified(
+                editor,
+                item.page,
+                self.scope,
+                self.prefs.translate_page_image,
+            ) {
+                Ok(mut captured) => {
+                    captured.guided = self.guided;
+                    item.target = Some(Arc::new(captured));
+                }
+                Err(CaptureError::NoInput(reason)) => {
+                    item.state = State::Skipped(reason.to_owned());
+                    return;
+                }
+                Err(CaptureError::Failed(error)) => {
+                    item.state = State::Failed(error);
+                    self.client = None;
+                    return;
+                }
+            }
+        }
         let target = item
             .target
             .as_ref()
@@ -582,8 +628,9 @@ impl Editor {
                 .items
                 .iter()
                 .any(|item| matches!(item.state, State::Review(_)));
-        let retry_available =
-            !self.guided_run_locked() && self.translation_available() && queue.next().is_some();
+        let retry_available = !self.guided_run_locked()
+            && self.translation_available()
+            && queue.items.iter().any(Item::retryable);
         let profile_id = queue.prefs.active_profile;
         let profile_name = queue
             .prefs
@@ -671,7 +718,7 @@ impl Editor {
                         .queue
                         .as_mut()
                         .unwrap()
-                        .resume(client);
+                        .resume(client, true);
                     self.translation_batch.report_open = false;
                     ctx.request_repaint();
                 }
@@ -919,7 +966,7 @@ mod tests {
             .queue
             .as_mut()
             .unwrap()
-            .resume(replay_client(&base)?);
+            .resume(replay_client(&base)?, true);
         finish(&ctx, &mut editor);
         handle.join().unwrap();
         let queue = editor.translation_batch.queue.as_ref().unwrap();

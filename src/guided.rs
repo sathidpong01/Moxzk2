@@ -990,7 +990,8 @@ impl Editor {
                     .resume_workflow(run.read.as_ref().map(|(_, client)| client.clone()), retry),
                 Step::Translate => {
                     if let Some((_, client)) = &run.translation {
-                        self.translation_batch.resume_workflow(client.clone());
+                        self.translation_batch
+                            .resume_workflow(client.clone(), retry);
                     }
                 }
                 Step::Clean => self.clean_batch.resume_workflow(retry),
@@ -2522,6 +2523,131 @@ mod tests {
         assert!(run.paused);
         assert_eq!(run.jobs[0].state, Outcome::Waiting);
         assert!(reopened.status.contains("เสียหาย"));
+        Ok(())
+    }
+
+    #[test]
+    fn workflow_translation_separates_no_input_from_preflight_failure_and_retries()
+    -> document::Result<()> {
+        use crate::google::tests::{mock_key, replay_client, server};
+        use serde_json::{Value, json};
+        let ctx = egui::Context::default();
+        let dir = tempfile::tempdir()?;
+        let png = dir.path().join("preflight.png");
+        RgbaImage::new(250, 200).save(&png)?;
+        let mut editor = Editor::new(&ctx);
+        editor.guided.cache_root = Some(dir.path().join("cache"));
+
+        // Page 0: genuinely empty (no source regions -> NoInput).
+        editor.pages.push(ProjectPage::import(&png)?);
+        // Page 1: 512 existing lettering boxes + 1 unread source region -> preflight failure (box limit).
+        let mut full_page = ProjectPage::import(&png)?;
+        for index in 0..document::MAX_LETTERING_PER_PAGE {
+            let mut frame = Lettering::at(250, 200, (index % 200) as u32, (index % 150) as u32);
+            frame.text = format!("box {index}");
+            full_page.lettering.push(frame);
+        }
+        editor.pages.push(full_page);
+        open_page(&mut editor, &ctx, 1)?;
+        editor.add_region([20, 20, 140, 75]);
+        editor.regions[0].source = "Needs room".into();
+        let full_region_id = editor.regions[0].id;
+        editor.remember_edits();
+
+        // Page 2: one oversized source + existing translation exceeding 20,000 UTF-16 units -> preflight failure.
+        editor.pages.push(ProjectPage::import(&png)?);
+        open_page(&mut editor, &ctx, 2)?;
+        editor.add_region([20, 20, 140, 75]);
+        editor.regions[0].source = "a".repeat(18_000);
+        editor.select_region(editor.regions[0].id, false);
+        editor.add_linked_lettering();
+        editor.lettering[0].text = "b".repeat(3_000);
+        // Add a second writable region so Page scope has work to translate and runs chunking.
+        editor.add_region([20, 100, 140, 75]);
+        editor.regions[1].source = "Second frame".into();
+        editor.remember_edits();
+
+        let (base, handle) = server(vec![Box::new(move |headers, body| {
+            mock_key(headers);
+            let request: Value = serde_json::from_slice(body).unwrap();
+            let input: Value = serde_json::from_str(request["input"].as_str().unwrap()).unwrap();
+            assert_eq!(input["frames"][0]["id"], full_region_id.to_string());
+            let text = json!({
+                "translations": [{"id": full_region_id, "text": "แปลหลังเพิ่มพื้นที่"}],
+                "memory": {"summary": "สรุป", "terms": []}
+            })
+            .to_string();
+            (
+                200,
+                json!({"status":"completed","steps":[{"type":"model_output","content":[{"type":"text","text":text}]}]}).to_string(),
+            )
+        })])?;
+        let recipe = Recipe {
+            detect: Policy::Skip,
+            read: Policy::Skip,
+            translate: Policy::Automatic,
+            clean: Policy::Skip,
+            fit: Policy::Skip,
+            ..Recipe::default()
+        };
+        let pages: Vec<_> = editor
+            .pages
+            .iter()
+            .map(|page| (page.id, page.name.clone()))
+            .collect();
+        let mut prefs = Preferences::default();
+        prefs.model = "gemini-3.8-flash".into();
+        editor.install_workflow_run(
+            &ctx,
+            recipe,
+            pages.clone(),
+            workflow::plan(&pages, recipe)?,
+            None,
+            Some((prefs, replay_client(&base)?)),
+        );
+
+        // Page 0 must be NoInput, and Page 1 must fail preflight (NOT NoInput).
+        drive_workflow(&ctx, &mut editor, |run| {
+            run.active == Some(1) && matches!(run.jobs[1].state, Outcome::Failed(_))
+        });
+        assert_eq!(
+            editor.guided.run.as_ref().unwrap().jobs[0].state,
+            Outcome::NoInput
+        );
+        assert!(matches!(
+            &editor.guided.run.as_ref().unwrap().jobs[1].state,
+            Outcome::Failed(message) if message.contains("เกินพื้นที่")
+        ));
+
+        // Free one lettering box on Page 1 and Retry -> succeeds and advances to Page 2 preflight failure.
+        editor.pages[1].lettering.pop();
+        editor.resume_workflow_run(&ctx, true);
+        drive_workflow(&ctx, &mut editor, |run| {
+            run.active == Some(2) && matches!(run.jobs[2].state, Outcome::Failed(_))
+        });
+        assert_eq!(
+            editor.guided.run.as_ref().unwrap().jobs[1].state,
+            Outcome::Applied
+        );
+        assert!(
+            editor.pages[1]
+                .lettering
+                .iter()
+                .any(|frame| frame.text == "แปลหลังเพิ่มพื้นที่")
+        );
+        assert!(matches!(
+            &editor.guided.run.as_ref().unwrap().jobs[2].state,
+            Outcome::Failed(message) if message.contains("20,000")
+        ));
+
+        // Skip the oversized Page 2 failure -> run finishes cleanly.
+        editor.skip_workflow_job(&ctx, false);
+        drive_workflow(&ctx, &mut editor, |run| run.complete);
+        handle.join().unwrap();
+        assert_eq!(
+            editor.guided.run.as_ref().unwrap().jobs[2].state,
+            Outcome::Skipped
+        );
         Ok(())
     }
 }
