@@ -20,6 +20,7 @@ mod google_ocr;
 mod google_preferences;
 mod google_ui;
 mod gpu_ui;
+mod guided;
 mod model_ui;
 mod ocr;
 mod ocr_batch;
@@ -29,6 +30,7 @@ mod story;
 mod translate;
 mod translate_batch;
 mod worker;
+mod workflow;
 
 use clean_patch::CleanPatch;
 use document::{Artwork, Lettering, PixelRect, SourceRegion, TextRenderer};
@@ -390,6 +392,9 @@ struct Editor {
     batch_detect: detect_batch::BatchDetect,
     ocr: Option<OcrReading>,
     reader: ocr::Reader,
+    guided: guided::Guided,
+    project_workflow: Option<workflow::Recipe>,
+    machine_workflow: workflow::Recipe,
     ocr_batch: ocr_batch::OcrBatch,
     clean: Option<clean_ui::Session>,
     clean_worker: worker::CleanWorker,
@@ -460,6 +465,9 @@ impl Editor {
             batch_detect: detect_batch::BatchDetect::default(),
             ocr: None,
             reader: ocr::Reader::default(),
+            guided: guided::Guided::default(),
+            project_workflow: None,
+            machine_workflow: workflow::Recipe::default(),
             ocr_batch: ocr_batch::OcrBatch::default(),
             clean: None,
             clean_worker: worker::CleanWorker::default(),
@@ -615,6 +623,7 @@ impl Editor {
                 self.clear_document();
                 self.pages = pages;
                 self.reader = saved.reader;
+                self.project_workflow = saved.recipe;
                 self.story = Arc::clone(&saved.story);
                 if let Some(slot) = recovery_slot {
                     self.recovery.restored = true;
@@ -687,6 +696,8 @@ impl Editor {
         self.gpu_check = None;
         self.clean_worker.release();
         self.reader = ocr::Reader::default();
+        self.guided = guided::Guided::default();
+        self.project_workflow = None;
         self.retire_recovery();
         self.recovery.restored = false;
         self.leave_page();
@@ -810,7 +821,13 @@ impl Editor {
             .active
             .as_ref()
             .and_then(|draft| draft.saved.as_ref())
-            .is_some_and(|saved| saved.matches(&self.pages, (self.reader, &self.story), current))
+            .is_some_and(|saved| {
+                saved.matches(
+                    &self.pages,
+                    (self.reader, &self.story, self.project_workflow),
+                    current,
+                )
+            })
         {
             self.recovery.due = None;
             return;
@@ -859,11 +876,12 @@ impl Editor {
         let saved = draft.saved.clone();
         let reader = self.reader;
         let story = Arc::clone(&self.story);
+        let recipe = self.project_workflow;
         self.recovery.checkpoint = Some(Checkpoint {
             id: slot.id,
             discard: None,
             result: background(ctx, move || {
-                slot.checkpoint(&pages, (reader, &story), source.as_ref(), saved)
+                slot.checkpoint(&pages, (reader, &story, recipe), source.as_ref(), saved)
             }),
         });
     }
@@ -1041,6 +1059,7 @@ impl Editor {
             || self.ocr_batch.running()
             || self.clean_batch.running()
             || self.translation_batch.running()
+            || self.guided_fit_running()
     }
 
     fn file_operation_running(&self) -> bool {
@@ -1064,11 +1083,16 @@ impl Editor {
     fn dirty(&self) -> bool {
         let current = self.current_edits();
         match &self.project {
-            Some(saved) => !saved.matches(&self.pages, (self.reader, &self.story), current),
+            Some(saved) => !saved.matches(
+                &self.pages,
+                (self.reader, &self.story, self.project_workflow),
+                current,
+            ),
             None => {
                 !self.pages.is_empty()
                     || !self.story.is_empty()
                     || self.reader != ocr::Reader::default()
+                    || self.project_workflow.is_some()
                     || self.recovery.restored
             }
         }
@@ -1154,6 +1178,7 @@ impl Editor {
             || self.project.is_some()
             || self.recovery.restored
             || self.reader != ocr::Reader::default()
+            || self.project_workflow.is_some()
     }
 
     fn save(&mut self, ctx: &egui::Context, save_as: bool) {
@@ -1213,8 +1238,9 @@ impl Editor {
         let pages = self.pages.clone();
         let reader = self.reader;
         let story = Arc::clone(&self.story);
+        let recipe = self.project_workflow;
         self.saving = Some(background(ctx, move || {
-            let metadata = (reader, &story);
+            let metadata = (reader, &story, recipe);
             if let Some(path) = destination {
                 if root
                     .as_ref()
@@ -3895,6 +3921,7 @@ impl eframe::App for Editor {
                 self.ocr_batch.stop();
                 self.clean_batch.stop();
                 self.translation_batch.stop();
+                self.stop_guided_fit();
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
                 self.message("กำลังหยุดคิว…", false);
             } else if self.translation.is_some() {
@@ -4012,12 +4039,14 @@ impl eframe::App for Editor {
         self.poll_ocr_batch(ctx);
         self.poll_clean_batch(ctx);
         self.poll_translation_batch(ctx);
+        self.poll_guided_fit();
         if self.recovery.entries.is_some()
             || self.clean.is_some()
             || self.batch_detect.modal_open()
             || self.ocr_batch.modal_open()
             || self.clean_batch.modal_open()
             || self.translation_batch.modal_open()
+            || self.guided_modal()
             || self.model_settings.open
             || self.google_settings.open
             || self.recovery.closing
@@ -4408,6 +4437,7 @@ impl eframe::App for Editor {
                     });
                     ui.add_space(6.0);
                 }
+                self.guided_toolbar(ui);
                 self.canvas(ui);
             });
 
@@ -4416,6 +4446,7 @@ impl eframe::App for Editor {
         self.ocr_batch_dialogs(&ctx);
         self.clean_batch_dialogs(&ctx);
         self.translation_batch_dialogs(&ctx);
+        self.guided_dialogs(&ctx);
         self.ocr_dialog(&ctx);
         self.clean_dialog(&ctx);
         self.model_settings_dialog(&ctx);

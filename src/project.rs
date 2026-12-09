@@ -3,6 +3,7 @@ use crate::{
     document::{self, Artwork, Lettering, PixelRect, Result, SourceRegion},
     ocr::Reader,
     story::{self, Story},
+    workflow::Recipe,
 };
 use image::{ImageFormat, ImageReader, RgbaImage, codecs::jpeg::JpegEncoder};
 use rusqlite::{
@@ -75,6 +76,8 @@ const SCHEMA: &str = "
 struct Workflow {
     #[serde(default, skip_serializing_if = "is_default_reader")]
     reader: Reader,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    recipe: Option<Recipe>,
 }
 
 fn is_default_reader(reader: &Reader) -> bool {
@@ -241,6 +244,7 @@ impl PreparedArtwork {
 pub struct SavedProject {
     pub path: PathBuf,
     pub reader: Reader,
+    pub recipe: Option<Recipe>,
     pub story: Arc<Story>,
     project_id: Uuid,
     revision: i64,
@@ -252,6 +256,7 @@ pub struct SavedProject {
 pub struct SaveMetadata<'a> {
     reader: Reader,
     story: Option<&'a Arc<Story>>,
+    recipe: Option<Option<Recipe>>,
 }
 
 impl From<Reader> for SaveMetadata<'_> {
@@ -259,6 +264,7 @@ impl From<Reader> for SaveMetadata<'_> {
         Self {
             reader,
             story: None,
+            recipe: None,
         }
     }
 }
@@ -268,6 +274,17 @@ impl<'a> From<(Reader, &'a Arc<Story>)> for SaveMetadata<'a> {
         Self {
             reader,
             story: Some(story),
+            recipe: None,
+        }
+    }
+}
+
+impl<'a> From<(Reader, &'a Arc<Story>, Option<Recipe>)> for SaveMetadata<'a> {
+    fn from((reader, story, recipe): (Reader, &'a Arc<Story>, Option<Recipe>)) -> Self {
+        Self {
+            reader,
+            story: Some(story),
+            recipe: Some(recipe),
         }
     }
 }
@@ -281,6 +298,7 @@ impl SavedProject {
     ) -> bool {
         let metadata = metadata.into();
         self.reader == metadata.reader
+            && metadata.recipe.is_none_or(|recipe| recipe == self.recipe)
             && metadata.story.is_none_or(|story| *story == self.story)
             && self
                 .order
@@ -362,7 +380,7 @@ pub fn open(path: &Path) -> Result<(Vec<ProjectPage>, SavedProject)> {
         Story::decode(&notes, &glossary, &memory)
             .map_err(|error| format!("อ่านบริบทเรื่องของโปรเจกต์ไม่สำเร็จ · {error}"))?,
     );
-    let Workflow { reader } = serde_json::from_str(&workflow)
+    let Workflow { reader, recipe } = serde_json::from_str(&workflow)
         .map_err(|error| format!("การตั้งค่าวิธีอ่านของโปรเจกต์ไม่รองรับ · {error}"))?;
     let order: Vec<String> = serde_json::from_str(&order)?;
     let count: i64 = tx.query_row("SELECT COUNT(*) FROM pages", [], |row| row.get(0))?;
@@ -441,6 +459,7 @@ pub fn open(path: &Path) -> Result<(Vec<ProjectPage>, SavedProject)> {
     let mut saved = SavedProject {
         path,
         reader,
+        recipe,
         story,
         project_id: Uuid::from_slice(&project_id)?,
         revision,
@@ -778,7 +797,12 @@ pub fn save_new<'a>(
     metadata: impl Into<SaveMetadata<'a>>,
     previous: Option<&SavedProject>,
 ) -> Result<SavedProject> {
-    let SaveMetadata { reader, story } = metadata.into();
+    let SaveMetadata {
+        reader,
+        story,
+        recipe,
+    } = metadata.into();
+    let recipe = recipe.unwrap_or_else(|| previous.and_then(|project| project.recipe));
     let story = story
         .or_else(|| previous.map(|project| &project.story))
         .cloned()
@@ -815,7 +839,7 @@ pub fn save_new<'a>(
     tx.execute(
         "INSERT INTO project (id, project_id, revision, page_order, workflow_json, story_json, glossary_json, memory_json)
          VALUES (1, ?1, 1, ?2, ?3, ?4, ?5, ?6)",
-        params![project_id.as_bytes(), encode_order(pages)?, serde_json::to_string(&Workflow { reader })?, notes, glossary, memory],
+        params![project_id.as_bytes(), encode_order(pages)?, serde_json::to_string(&Workflow { reader, recipe })?, notes, glossary, memory],
     )?;
     for page in pages {
         insert_page(&tx, page, source.as_ref())?;
@@ -837,6 +861,7 @@ pub fn save_new<'a>(
     let mut saved = SavedProject {
         path,
         reader,
+        recipe,
         story,
         project_id,
         revision: 1,
@@ -862,7 +887,12 @@ pub fn save_with_source<'a>(
     source: Option<&SavedProject>,
 ) -> Result<SavedProject> {
     let metadata = metadata.into();
-    let SaveMetadata { reader, story } = metadata;
+    let SaveMetadata {
+        reader,
+        story,
+        recipe,
+    } = metadata;
+    let recipe = recipe.unwrap_or(saved.recipe);
     let story = story.filter(|story| **story != saved.story);
     let structure_changed = !saved
         .order
@@ -920,10 +950,10 @@ pub fn save_with_source<'a>(
             params![notes, glossary, memory],
         )?;
     }
-    if saved.reader != reader {
+    if saved.reader != reader || saved.recipe != recipe {
         tx.execute(
             "UPDATE project SET workflow_json = ?1 WHERE id = 1",
-            [serde_json::to_string(&Workflow { reader })?],
+            [serde_json::to_string(&Workflow { reader, recipe })?],
         )?;
     }
     if structure_changed {
@@ -957,6 +987,7 @@ pub fn save_with_source<'a>(
     tx.commit()?;
     saved.revision = revision;
     saved.reader = reader;
+    saved.recipe = recipe;
     if let Some(story) = story {
         saved.story = Arc::clone(story);
     }

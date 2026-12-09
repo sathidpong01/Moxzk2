@@ -49,6 +49,7 @@ pub(super) struct Target {
     image: Option<([u8; 32], (u32, u32))>,
     story: Arc<Story>,
     predecessor_order: Option<[u8; 32]>,
+    pub(super) guided: bool,
 }
 
 impl Target {
@@ -155,6 +156,7 @@ impl Target {
                 .story
                 .accumulate
                 .then(|| story::order_stamp(editor, page)),
+            guided: false,
         })
     }
 
@@ -790,6 +792,15 @@ impl Editor {
                     .get(&frame.dialogue.id)
                     .ok_or("กรอบต้นฉบับถูกนำออกแล้ว")?;
                 let mut region = region.clone();
+                if target.guided
+                    && output.kind == Some(RegionKind::BackgroundText)
+                    && let Some(info) = &mut region.detection
+                    && info.kind == RegionKind::FreeText
+                {
+                    info.kind = RegionKind::BackgroundText;
+                    replace_regions.push((index, region));
+                    continue;
+                }
                 let mut next = Lettering::at(width, height, region.x, region.y);
                 (next.width, next.height) = (region.width, region.height);
                 next.text = text;
@@ -802,7 +813,11 @@ impl Editor {
                 {
                     info.kind = kind;
                 }
-                overflow |= !self.renderer.fit(&mut next);
+                overflow |= if target.guided {
+                    self.renderer.overflows(&next)
+                } else {
+                    !self.renderer.fit(&mut next)
+                };
                 region.lettering_id = Some(next.id);
                 if selection.region == Some(region.id) && matches!(target.scope, Scope::Selected(_))
                 {
@@ -813,7 +828,7 @@ impl Editor {
             }
         }
         let lettering_change = match (replace_lettering.is_empty(), add_lettering.is_empty()) {
-            (true, true) if memory.is_none() => return Ok(overflow),
+            (true, true) if memory.is_none() && replace_regions.is_empty() => return Ok(overflow),
             (true, true) => ObjectChange::Unchanged,
             (true, false) => ObjectChange::Insert(add_lettering),
             (false, true) => ObjectChange::Replace(replace_lettering),
@@ -1373,6 +1388,62 @@ mod tests {
         assert_eq!(metadata.story.memories[&page], record);
         assert_eq!(saved[0].lettering, after);
         assert_eq!(saved[0].regions, after_regions);
+        Ok(())
+    }
+
+    #[test]
+    fn guided_translation_preserves_artwork_text_and_leaves_fit_for_its_own_step() -> Result<()> {
+        let ctx = egui::Context::default();
+        let mut editor = Editor::new(&ctx);
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("chapter.png");
+        RgbaImage::new(640, 300).save(&path)?;
+        let page = import(&mut editor, &path)?;
+        show(&ctx, &mut editor, 0)?;
+        editor.add_region([5, 5, 90, 30]);
+        editor.regions[0].source = "Shop sign".into();
+        editor.regions[0].detection = Some(document::DetectionInfo {
+            kind: RegionKind::FreeText,
+            confidence: 0.9,
+            balloon: None,
+            text_shape: None,
+        });
+        editor.add_region([5, 55, 90, 30]);
+        editor.regions[1].source = "Long dialogue".into();
+        let mut target = Target::capture(&editor, page, Scope::Page, false)?;
+        target.guided = true;
+        let prepared = PreparedTranslation {
+            outputs: vec![
+                google::Translated {
+                    id: editor.regions[0].id,
+                    text: "ป้ายร้าน".into(),
+                    kind: Some(RegionKind::BackgroundText),
+                },
+                google::Translated {
+                    id: editor.regions[1].id,
+                    text: "สักสองหรือสามเดือนก่อนมั้ง? ".repeat(8),
+                    kind: None,
+                },
+            ],
+            ..Default::default()
+        };
+        assert!(editor.accept_translation(&target, prepared)?);
+        assert_eq!(
+            editor.regions[0].detection.as_ref().unwrap().kind,
+            RegionKind::BackgroundText
+        );
+        assert!(editor.regions[0].lettering_id.is_none());
+        assert_eq!(editor.lettering.len(), 1);
+        assert_eq!(
+            editor.lettering[0].size,
+            Lettering::at(640, 300, 5, 55).size
+        );
+        editor.undo();
+        assert!(editor.lettering.is_empty());
+        assert_eq!(
+            editor.regions[0].detection.as_ref().unwrap().kind,
+            RegionKind::FreeText
+        );
         Ok(())
     }
 

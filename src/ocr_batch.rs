@@ -26,6 +26,8 @@ pub(super) struct OcrBatch {
     items: Vec<Item>,
     reader: ocr::Reader,
     advancing: bool,
+    automatic: bool,
+    automatic_pending: bool,
     active: Option<Active<Option<ocr::Outcome>>>,
     cloud: Option<CloudRun>,
     cloud_active: Option<CloudActive>,
@@ -65,6 +67,7 @@ enum State {
     Waiting,
     Review(ocr::Draft),
     Applied(ocr::Draft),
+    Automatic(String),
     Failed(String),
     Stale(Option<ocr::Draft>),
 }
@@ -78,6 +81,8 @@ impl Item {
             State::Waiting => "ยังไม่ทำ",
             State::Review(_) => "รอตรวจ",
             State::Applied(_) => "ใช้ต้นฉบับแล้ว",
+            State::Automatic(ref text) if text.is_empty() => "อ่านไม่ได้ · เก็บต้นฉบับเดิม",
+            State::Automatic(_) => "ใช้ต้นฉบับแล้ว",
             State::Failed(_) => "ไม่สำเร็จ",
             State::Stale(_) => "ข้าม · ข้อมูลเปลี่ยน",
         }
@@ -125,6 +130,7 @@ impl OcrBatch {
 
     pub(super) fn stop(&mut self) {
         self.advancing = false;
+        self.automatic_pending = false;
         if let Some(active) = &self.active {
             active.cancel.store(true, Ordering::Relaxed);
         }
@@ -174,19 +180,46 @@ impl Editor {
     }
 
     fn start_ocr_batch(&mut self, chosen: &HashSet<Uuid>) {
+        self.start_ocr_batch_mode(chosen, self.reader, None);
+    }
+
+    pub(super) fn start_guided_ocr(
+        &mut self,
+        chosen: &HashSet<Uuid>,
+        reader: ocr::Reader,
+        overview: bool,
+    ) {
+        self.start_ocr_batch_mode(chosen, reader, Some(overview));
+    }
+
+    fn start_ocr_batch_mode(
+        &mut self,
+        chosen: &HashSet<Uuid>,
+        reader: ocr::Reader,
+        automatic_overview: Option<bool>,
+    ) {
         if chosen.is_empty() || !self.ocr_batch_slot_free() || self.ocr_batch.running() {
             return;
         }
-        let cloud = if self.reader == ocr::Reader::Google {
+        let cloud = if reader == ocr::Reader::Google {
             match prefs::saved_reading() {
-                Ok(Some((prefs, client))) => Some((prefs, client)),
+                Ok(Some((mut prefs, client))) => {
+                    if let Some(overview) = automatic_overview {
+                        prefs.read_overview = overview;
+                    }
+                    Some((prefs, client))
+                }
                 Ok(None) => {
-                    self.ocr_batch.chosen = Some(chosen.clone());
+                    if automatic_overview.is_none() {
+                        self.ocr_batch.chosen = Some(chosen.clone());
+                    }
                     self.open_google_settings();
                     return;
                 }
                 Err(error) => {
-                    self.ocr_batch.chosen = Some(chosen.clone());
+                    if automatic_overview.is_none() {
+                        self.ocr_batch.chosen = Some(chosen.clone());
+                    }
                     self.message(format!("เริ่มคิวอ่านด้วย Google ไม่ได้ · {error}"), true);
                     return;
                 }
@@ -194,13 +227,15 @@ impl Editor {
         } else {
             None
         };
-        self.start_ocr_batch_using(chosen, cloud);
+        self.start_ocr_batch_using(chosen, reader, cloud, automatic_overview.is_some());
     }
 
     fn start_ocr_batch_using(
         &mut self,
         chosen: &HashSet<Uuid>,
+        reader: ocr::Reader,
         cloud: Option<(Preferences, Google)>,
+        automatic: bool,
     ) {
         self.end_edit();
         self.remember_edits();
@@ -213,7 +248,13 @@ impl Editor {
                 page.regions
                     .iter()
                     .enumerate()
-                    .filter(|(_, region)| region.source.trim().is_empty())
+                    .filter(|(_, region)| {
+                        region.source.trim().is_empty()
+                            && (!automatic
+                                || region.detection.as_ref().is_none_or(|info| {
+                                    info.kind != document::RegionKind::BackgroundText
+                                }))
+                    })
                     .map(move |(region_index, region)| Item {
                         page: page.id,
                         region: region.clone(),
@@ -227,7 +268,7 @@ impl Editor {
                         draft_edited: false,
                     })
             })
-            .take(MAX_BATCH)
+            .take(if automatic { usize::MAX } else { MAX_BATCH })
             .collect();
         if items.is_empty() {
             self.message("ไม่มีกรอบต้นฉบับว่างในหน้าที่เลือก", false);
@@ -235,7 +276,8 @@ impl Editor {
         }
         self.ocr_batch = OcrBatch {
             items,
-            reader: self.reader,
+            reader,
+            automatic,
             cloud: cloud.map(|(prefs, client)| CloudRun {
                 prefs,
                 client: Some(client),
@@ -244,7 +286,7 @@ impl Editor {
             report_pending: true,
             ..OcrBatch::default()
         };
-        self.message(format!("เริ่มคิวอ่านต้นฉบับ · {}", self.reader.label()), false);
+        self.message(format!("เริ่มคิวอ่านต้นฉบับ · {}", reader.label()), false);
     }
 
     fn retry_ocr_batch(&mut self, switch_to_google: bool) {
@@ -303,7 +345,10 @@ impl Editor {
             })
             .collect();
         for item in &mut self.ocr_batch.items {
-            if matches!(item.state, State::Applied(_) | State::Stale(_)) {
+            if matches!(
+                item.state,
+                State::Applied(_) | State::Automatic(_) | State::Stale(_)
+            ) {
                 continue;
             }
             if pages.get(&item.page).is_none_or(|regions| {
@@ -333,6 +378,12 @@ impl Editor {
     }
 
     pub(super) fn poll_ocr_batch(&mut self, ctx: &egui::Context) {
+        if !self.ocr_batch.running()
+            && !self.ocr_batch.report_pending
+            && !self.ocr_batch.report_open
+        {
+            return;
+        }
         self.invalidate_ocr_batch();
         let available = self.ocr_batch_slot_free();
         let can_show = available
@@ -344,7 +395,9 @@ impl Editor {
                 return;
             };
             let item = &mut self.ocr_batch.items[active.index];
-            if !matches!(item.state, State::Stale(_)) && !active.cancel.load(Ordering::Relaxed) {
+            let received =
+                !matches!(item.state, State::Stale(_)) && !active.cancel.load(Ordering::Relaxed);
+            if received {
                 item.state = match result {
                     Ok(Some(ocr::Outcome::Draft(draft))) => State::Review(draft),
                     Ok(Some(ocr::Outcome::OneOcrSetupRequired(error))) => {
@@ -356,9 +409,23 @@ impl Editor {
                 };
             }
             self.ocr_batch.active = None;
+            self.ocr_batch.automatic_pending |= received && self.ocr_batch.automatic;
         }
+        let cloud_received = self
+            .ocr_batch
+            .cloud_active
+            .as_ref()
+            .is_some_and(|active| !active.cancel.load(Ordering::Relaxed));
         if !self.finish_cloud_group() {
             return;
+        }
+        self.ocr_batch.automatic_pending |= cloud_received && self.ocr_batch.automatic;
+        if self.ocr_batch.automatic_pending {
+            if !available {
+                return;
+            }
+            self.ocr_batch.automatic_pending = false;
+            self.apply_automatic_reads();
         }
         if self.ocr_batch.advancing {
             if let Some(index) = self
@@ -406,6 +473,22 @@ impl Editor {
         }
         if self.ocr_batch.report_pending && can_show {
             self.ocr_batch.report_pending = false;
+            if self.ocr_batch.automatic {
+                let accepted = self
+                    .ocr_batch
+                    .items
+                    .iter()
+                    .filter(
+                        |item| matches!(&item.state, State::Automatic(text) if !text.is_empty()),
+                    )
+                    .count();
+                let total = self.ocr_batch.items.len();
+                self.message(
+                    format!("อ่านต้นฉบับเสร็จ · ใช้ผล {accepted}/{total} กรอบ"),
+                    false,
+                );
+                return;
+            }
             if !self.ocr_batch.report_open {
                 self.ocr_batch.review = self
                     .ocr_batch
@@ -533,6 +616,24 @@ impl Editor {
             self.ocr_batch.stop();
         }
         true
+    }
+
+    fn apply_automatic_reads(&mut self) {
+        let mut batch = std::mem::take(&mut self.ocr_batch);
+        for item in &mut batch.items {
+            if !matches!(item.state, State::Review(_)) {
+                continue;
+            }
+            let State::Review(draft) = std::mem::replace(&mut item.state, State::Stale(None))
+            else {
+                unreachable!()
+            };
+            let text = draft.text;
+            if text.trim().is_empty() || self.accept_ocr_text(item.page, &item.region, &text) {
+                item.state = State::Automatic(text);
+            }
+        }
+        self.ocr_batch = batch;
     }
 
     fn accept_ocr_batch(&mut self, only: Option<usize>) -> usize {
@@ -675,6 +776,9 @@ impl Editor {
                         }
                         State::Failed(error) => {
                             ui.label(error.as_str());
+                        }
+                        State::Automatic(text) => {
+                            ui.label(if text.is_empty() { item.status(false) } else { text.as_str() });
                         }
                         State::Waiting | State::Stale(None) => {
                             ui.label(item.status(false));
@@ -869,7 +973,9 @@ mod tests {
         editor.reader = ocr::Reader::Google;
         editor.start_ocr_batch_using(
             &HashSet::from([later, page]),
+            ocr::Reader::Google,
             Some((prefs, replay_client(&base)?)),
+            false,
         );
         drive(&mut editor);
         for (index, id) in ids[..4].iter().enumerate() {
@@ -913,6 +1019,65 @@ mod tests {
         assert_eq!(pages[0].regions[0].source, "ร่างที่แก้เอง");
         assert_eq!(pages[1].regions[0].source, format!("อ่าน {later_id}"));
         assert!(pages[2].regions[0].source.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn guided_ocr_applies_only_current_results_for_the_requested_reader_and_pages()
+    -> document::Result<()> {
+        let ctx = egui::Context::default();
+        let mut editor = Editor::new(&ctx);
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("guided.png");
+        RgbaImage::new(150, 100).save(&path)?;
+        let selected = import(&mut editor, &path)?;
+        let excluded = import(&mut editor, &path)?;
+        show(&ctx, &mut editor, excluded)?;
+        editor.add_region([5, 5, 35, 30]);
+        show(&ctx, &mut editor, selected)?;
+        editor.add_region([5, 5, 35, 30]);
+        editor.add_region([55, 5, 35, 30]);
+        editor.reader = ocr::Reader::English;
+        editor.start_ocr_batch_using(
+            &HashSet::from([selected]),
+            ocr::Reader::Japanese,
+            None,
+            true,
+        );
+        assert_eq!(editor.ocr_batch.reader, ocr::Reader::Japanese);
+        assert_eq!(editor.ocr_batch.items.len(), 2);
+        assert!(
+            editor
+                .ocr_batch
+                .items
+                .iter()
+                .all(|item| item.page == selected)
+        );
+        editor.regions[1].source = "ต้นฉบับที่แก้เองระหว่างรอ".into();
+        let (sender, result) = std::sync::mpsc::channel();
+        sender.send(Ok(Some(ocr::Outcome::Draft(ocr::Draft {
+            text: "読み取り".into(),
+            language: "ja".into(),
+            preview: RgbaImage::new(20, 20),
+        }))))?;
+        editor.ocr_batch.active = Some(Active {
+            index: 0,
+            result,
+            cancel: Arc::new(AtomicBool::new(false)),
+        });
+        editor.poll_ocr_batch(&ctx);
+        assert!(!editor.ocr_batch.running());
+        assert!(
+            matches!(&editor.ocr_batch.items[0].state, State::Automatic(text) if text == "読み取り")
+        );
+        assert!(matches!(&editor.ocr_batch.items[1].state, State::Stale(_)));
+        assert_eq!(editor.regions[0].source, "読み取り");
+        assert_eq!(editor.regions[1].source, "ต้นฉบับที่แก้เองระหว่างรอ");
+        assert_eq!(editor.reader, ocr::Reader::English);
+        assert!(editor.pages[1].regions[0].source.is_empty());
+        editor.undo();
+        assert!(editor.regions[0].source.is_empty());
+        assert_eq!(editor.regions[1].source, "ต้นฉบับที่แก้เองระหว่างรอ");
         Ok(())
     }
 
@@ -971,10 +1136,12 @@ mod tests {
         editor.reader = ocr::Reader::Google;
         editor.start_ocr_batch_using(
             &HashSet::from([page]),
+            ocr::Reader::Google,
             Some((
                 Preferences::default(),
                 crate::google::tests::replay_client("http://127.0.0.1:1/v1beta/")?,
             )),
+            false,
         );
         let (sender, result) = std::sync::mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));

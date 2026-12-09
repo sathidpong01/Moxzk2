@@ -31,6 +31,7 @@ pub(super) struct CleanBatch {
     selected: usize,
     editor: Option<(usize, MaskEditor)>,
     finished: bool,
+    automatic: bool,
     status: String,
 }
 
@@ -38,6 +39,7 @@ pub(super) struct CleanBatch {
 enum Phase {
     Mask,
     Preview,
+    Automatic,
 }
 
 struct Item {
@@ -86,7 +88,7 @@ fn preview_bytes(draft: &Draft) -> usize {
 impl Item {
     fn pending(&self, phase: Phase) -> bool {
         match phase {
-            Phase::Mask => matches!(self.state, State::Waiting | State::Failed),
+            Phase::Mask | Phase::Automatic => matches!(self.state, State::Waiting | State::Failed),
             Phase::Preview => {
                 self.included
                     && matches!(&self.state, State::Prepared(draft) if draft.draft.is_none() && draft.mask.contains(&255))
@@ -264,6 +266,14 @@ impl Editor {
     }
 
     fn start_clean_batch(&mut self, chosen: &HashSet<Uuid>) {
+        self.start_clean_batch_mode(chosen, false);
+    }
+
+    pub(super) fn start_guided_clean(&mut self, chosen: &HashSet<Uuid>) {
+        self.start_clean_batch_mode(chosen, true);
+    }
+
+    fn start_clean_batch_mode(&mut self, chosen: &HashSet<Uuid>, automatic: bool) {
         if !self.clean_batch_available() || self.clean_batch.running() {
             return;
         }
@@ -281,6 +291,14 @@ impl Editor {
             }
             let snapshot = Arc::new(page.clone());
             for (region_index, region) in page.regions.iter().enumerate() {
+                if automatic
+                    && region
+                        .detection
+                        .as_ref()
+                        .is_some_and(|info| info.kind == document::RegionKind::BackgroundText)
+                {
+                    continue;
+                }
                 items.push(Item {
                     page: Arc::clone(&snapshot),
                     region: region.clone(),
@@ -294,11 +312,11 @@ impl Editor {
                     included: true,
                     error: String::new(),
                 });
-                if items.len() == MAX_ITEMS {
+                if !automatic && items.len() == MAX_ITEMS {
                     break;
                 }
             }
-            if items.len() == MAX_ITEMS {
+            if !automatic && items.len() == MAX_ITEMS {
                 break;
             }
         }
@@ -308,9 +326,14 @@ impl Editor {
         }
         self.clean_batch = CleanBatch {
             items,
+            automatic,
             ..Default::default()
         };
-        self.clean_batch.start(Phase::Mask);
+        self.clean_batch.start(if automatic {
+            Phase::Automatic
+        } else {
+            Phase::Mask
+        });
     }
 
     pub(super) fn poll_clean_batch(&mut self, ctx: &egui::Context) {
@@ -342,16 +365,22 @@ impl Editor {
             }
         }
         if let Some(phase) = self.clean_batch.phase {
-            // In a single pass, a failed region remains available for the user's next retry.
-            if let Some(index) = self
+            if !self.clean_batch_available() {
+                return;
+            }
+            // A failed region stays in the report instead of re-entering the same pass.
+            let next = self
                 .clean_batch
                 .items
                 .iter()
-                .position(|item| item.error.is_empty() && item.pending(phase))
-            {
-                if self.clean_batch_available() {
-                    self.launch_clean_item(ctx, index, phase);
-                }
+                .position(|item| item.error.is_empty() && item.pending(phase));
+            if matches!(phase, Phase::Automatic) {
+                self.apply_completed_clean_pages(
+                    next.map(|index| self.clean_batch.items[index].page.id),
+                );
+            }
+            if let Some(index) = next {
+                self.launch_clean_item(ctx, index, phase);
                 return;
             }
             self.clean_batch.phase = None;
@@ -364,9 +393,60 @@ impl Editor {
             && self.clean_batch.chosen.is_none()
         {
             self.clean_batch.report_pending = false;
-            self.clean_batch.open_report();
-            self.message("ตรวจมาสก์และตัวอย่างก่อนใช้ผลลบข้อความ", false);
+            if self.clean_batch.automatic {
+                let count = self
+                    .clean_batch
+                    .items
+                    .iter()
+                    .filter(|item| matches!(item.state, State::Applied))
+                    .count();
+                let total = self.clean_batch.items.len();
+                self.message(
+                    format!("คิวลบข้อความ · ใช้ผล {count}/{total} กรอบ"),
+                    count < total,
+                );
+            } else {
+                self.clean_batch.open_report();
+                self.message("ตรวจมาสก์และตัวอย่างก่อนใช้ผลลบข้อความ", false);
+            }
         }
+    }
+
+    fn apply_completed_clean_pages(&mut self, next: Option<Uuid>) {
+        let mut batch = std::mem::take(&mut self.clean_batch);
+        let end = next
+            .and_then(|page| batch.items.iter().position(|item| item.page.id == page))
+            .unwrap_or(batch.items.len());
+        for page in batch.items[..end].chunk_by_mut(|first, second| first.page.id == second.page.id)
+        {
+            let patches: Vec<_> = page
+                .iter()
+                .filter(|item| item.error.is_empty())
+                .filter_map(|item| {
+                    item.prepared()?
+                        .draft
+                        .as_ref()
+                        .map(|draft| draft.patch.clone())
+                })
+                .collect();
+            if patches.is_empty() {
+                continue;
+            }
+            let result = if masks_overlap(page, true) {
+                Err("มาสก์ซ้อนกัน · ตรวจและแก้มาสก์จากรายงานก่อนใช้ผล".into())
+            } else {
+                self.commit_clean_patches(vec![(page[0].page.id, patches)])
+            };
+            for item in page.iter_mut().filter(|item| {
+                item.error.is_empty() && item.prepared().is_some_and(|draft| draft.draft.is_some())
+            }) {
+                match &result {
+                    Ok(()) => item.state = State::Applied,
+                    Err(error) => item.error = error.to_string(),
+                }
+            }
+        }
+        self.clean_batch = batch;
     }
 
     fn preview_clean_item(&mut self, ctx: &egui::Context, index: usize) {
@@ -395,7 +475,7 @@ impl Editor {
         let worker_cancel = Arc::clone(&cancel);
         let worker = self.clean_worker.clone();
         let result = match phase {
-            Phase::Mask => {
+            Phase::Mask | Phase::Automatic => {
                 let saved = self.artwork_source().cloned();
                 background(ctx, move || {
                     let Some(area) =
@@ -408,10 +488,28 @@ impl Editor {
                     else {
                         return Ok(None);
                     };
+                    let draft = if matches!(phase, Phase::Automatic) && mask.contains(&255) {
+                        match clean::generate_detected(
+                            &worker,
+                            &page,
+                            &region,
+                            &area,
+                            &mask,
+                            &worker_cancel,
+                        ) {
+                            Ok(draft) => draft,
+                            Err(error) if error.is::<clean::SetupRequired>() => {
+                                return Ok(Some(Output::SetupRequired(error.to_string())));
+                            }
+                            Err(error) => return Err(error),
+                        }
+                    } else {
+                        None
+                    };
                     Ok(Some(Output::Mask(Prepared {
                         area: Arc::new(area),
                         mask,
-                        draft: None,
+                        draft,
                     })))
                 })
             }
@@ -438,6 +536,7 @@ impl Editor {
         let stage = match phase {
             Phase::Mask => "เตรียมมาสก์",
             Phase::Preview => "สร้างตัวอย่าง Clean",
+            Phase::Automatic => "เตรียมมาสก์และลบข้อความ",
         };
         self.message(
             format!(
@@ -1082,6 +1181,25 @@ mod tests {
             );
         }
         assert!(pages[2].clean_patches.is_empty());
+
+        editor.start_guided_clean(&HashSet::from([third]));
+        let deadline = Instant::now() + Duration::from_secs(90);
+        while editor.clean_batch.running() {
+            assert!(Instant::now() < deadline, "guided Clean timed out");
+            editor.poll_clean_batch(&ctx);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(
+            matches!(editor.clean_batch.items[0].state, State::Applied),
+            "{} · {}",
+            editor.status,
+            editor.clean_batch.items[0].error
+        );
+        assert_eq!(editor.pages[2].clean_patches.len(), 1);
+        assert_eq!(editor.clean_worker.process_id(), Some(worker));
+        show_page(&ctx, &mut editor, third)?;
+        editor.undo();
+        assert!(editor.pages[2].clean_patches.is_empty());
         editor.clear_document();
         assert_eq!(editor.clean_worker.process_id(), None);
         Ok(())

@@ -22,6 +22,7 @@ pub(super) struct BatchDetect {
 struct Queue {
     items: Vec<Item>,
     advancing: bool,
+    automatic: bool,
     active: Option<Active<Vec<detect::Candidate>>>,
     review: usize,
     report_pending: bool,
@@ -133,6 +134,10 @@ impl Editor {
     }
 
     pub(super) fn start_batch_detection(&mut self, chosen: &HashSet<Uuid>) {
+        self.start_batch_detection_mode(chosen, false);
+    }
+
+    pub(super) fn start_batch_detection_mode(&mut self, chosen: &HashSet<Uuid>, automatic: bool) {
         if !self.batch_can_start() || chosen.is_empty() {
             return;
         }
@@ -163,6 +168,7 @@ impl Editor {
         self.batch_detect.queue = Some(Queue {
             items,
             advancing: true,
+            automatic,
             active: None,
             review: 0,
             report_pending: true,
@@ -259,6 +265,15 @@ impl Editor {
                 return;
             }
             queue.advancing = false;
+            if queue.automatic {
+                queue.report_pending = false;
+                let total = queue.items.len();
+                let accepted = (0..total)
+                    .filter(|index| self.accept_batch_detection(*index))
+                    .count();
+                self.message(format!("ตรวจกรอบเสร็จ · ใช้ผล {accepted}/{total} หน้า"), false);
+                return;
+            }
         }
         if queue.report_pending && can_show_report {
             queue.report_pending = false;
@@ -762,6 +777,19 @@ mod tests {
                 .len(),
             4
         );
+        let auto = ProjectPage::import(&input)?;
+        let auto_id = auto.id;
+        editor.pages.push(auto);
+        editor.start_batch_detection_mode(&HashSet::from([auto_id]), true);
+        let deadline = Instant::now() + Duration::from_secs(90);
+        while editor.batch_detect.running() {
+            assert!(Instant::now() < deadline, "guided Detect timed out");
+            editor.poll_batch_detection(&context);
+            std::thread::sleep(Duration::from_millis(30));
+        }
+        assert!(matches!(item(&mut editor, 0).state, ItemState::Applied));
+        assert_eq!(editor.pages.last().unwrap().regions.len(), 4);
+        assert!(!editor.batch_detect.report_open);
         Ok(())
     }
 }

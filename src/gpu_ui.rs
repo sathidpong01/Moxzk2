@@ -2,7 +2,7 @@ use super::{Editor, background, clean, document, take_result};
 use eframe::egui;
 use serde::{Deserialize, Serialize};
 use std::{
-    fs::{self, File},
+    fs::{self, File, OpenOptions},
     io::{self, Read, Write},
     path::{Path, PathBuf},
     sync::{
@@ -16,6 +16,7 @@ use std::{
 #[serde(default, deny_unknown_fields)]
 struct ProcessingPreferences {
     nvidia_clean: bool,
+    workflow: crate::workflow::Recipe,
 }
 
 pub(super) struct GpuCheck {
@@ -57,15 +58,27 @@ fn read_preferences(path: &Path) -> document::Result<ProcessingPreferences> {
 }
 
 fn write_preferences(path: &Path, preferred: bool) -> document::Result<()> {
+    update_preferences(path, |settings| settings.nvidia_clean = preferred)
+}
+
+fn update_preferences(
+    path: &Path,
+    change: impl FnOnce(&mut ProcessingPreferences),
+) -> document::Result<()> {
     let directory = path.parent().ok_or("ไม่พบโฟลเดอร์การตั้งค่า")?;
     fs::create_dir_all(directory)?;
+    let lock = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path.with_extension("lock"))?;
+    lock.try_lock()
+        .map_err(|_| "อีกหน้าต่างกำลังบันทึกการตั้งค่าการประมวลผล")?;
+    let mut settings = read_preferences(path)?;
+    change(&mut settings);
     let mut staged = tempfile::NamedTempFile::new_in(directory)?;
-    serde_json::to_writer(
-        &mut staged,
-        &ProcessingPreferences {
-            nvidia_clean: preferred,
-        },
-    )?;
+    serde_json::to_writer(&mut staged, &settings)?;
     staged.flush()?;
     staged.as_file().sync_all()?;
     staged.persist(path)?;
@@ -73,12 +86,25 @@ fn write_preferences(path: &Path, preferred: bool) -> document::Result<()> {
 }
 
 impl Editor {
+    pub(super) fn save_machine_workflow(
+        &mut self,
+        recipe: crate::workflow::Recipe,
+    ) -> document::Result<()> {
+        let path = preferences_path().ok_or("ไม่พบโฟลเดอร์การตั้งค่า Moxzk")?;
+        update_preferences(&path, |settings| settings.workflow = recipe)?;
+        self.machine_workflow = recipe;
+        Ok(())
+    }
+
     pub(super) fn load_processing_preferences(&mut self) {
         let Some(path) = preferences_path() else {
             return;
         };
         match read_preferences(&path) {
-            Ok(settings) => self.clean_worker.set_gpu_preference(settings.nvidia_clean),
+            Ok(settings) => {
+                self.clean_worker.set_gpu_preference(settings.nvidia_clean);
+                self.machine_workflow = settings.workflow;
+            }
             Err(error) => self.message(format!("เปิดการตั้งค่าการประมวลผลไม่สำเร็จ · {error}"), true),
         }
     }
@@ -190,8 +216,17 @@ mod tests {
         assert!(!read_preferences(&path)?.nvidia_clean);
         write_preferences(&path, true)?;
         assert!(read_preferences(&path)?.nvidia_clean);
+        let recipe = crate::workflow::Recipe {
+            detect: crate::workflow::Policy::Review,
+            traversal: crate::workflow::Traversal::ByPage,
+            ..Default::default()
+        };
+        update_preferences(&path, |settings| settings.workflow = recipe)?;
+        assert!(read_preferences(&path)?.nvidia_clean);
         write_preferences(&path, false)?;
-        assert!(!read_preferences(&path)?.nvidia_clean);
+        let saved = read_preferences(&path)?;
+        assert!(!saved.nvidia_clean);
+        assert_eq!(saved.workflow, recipe);
         Ok(())
     }
 }

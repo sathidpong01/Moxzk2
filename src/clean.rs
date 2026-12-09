@@ -14,6 +14,7 @@ enum Operation {
     Prepare,
     Suggest,
     Manual,
+    Detected,
 }
 
 #[derive(Serialize)]
@@ -83,6 +84,7 @@ impl std::error::Error for SetupRequired {}
 enum Backend {
     Cpu,
     Gpu,
+    FlatFill,
 }
 
 pub struct Area {
@@ -171,11 +173,42 @@ pub fn generate(
     mask: &[u8],
     cancel: &AtomicBool,
 ) -> Result<Option<Draft>> {
+    generate_with_mode(worker, page, region, area, mask, cancel, Operation::Manual)
+}
+
+pub fn generate_detected(
+    worker: &CleanWorker,
+    page: &ProjectPage,
+    region: &SourceRegion,
+    area: &Area,
+    mask: &[u8],
+    cancel: &AtomicBool,
+) -> Result<Option<Draft>> {
+    generate_with_mode(
+        worker,
+        page,
+        region,
+        area,
+        mask,
+        cancel,
+        Operation::Detected,
+    )
+}
+
+fn generate_with_mode(
+    worker: &CleanWorker,
+    page: &ProjectPage,
+    region: &SourceRegion,
+    area: &Area,
+    mask: &[u8],
+    cancel: &AtomicBool,
+    operation: Operation,
+) -> Result<Option<Draft>> {
     validate_mask(area.bounds, mask)?;
     if !mask.contains(&255) {
         return Err("ระบายพื้นที่ที่ต้องการลบก่อนสร้างตัวอย่าง".into());
     }
-    let mut request = Request::new(page, region, Operation::Manual);
+    let mut request = Request::new(page, region, operation);
     request.area = Some(area.bounds);
     let Some(reply) = run(
         worker,
@@ -259,6 +292,10 @@ fn run(
     let valid_backend = match header.backend {
         None => !processing && header.gpu.is_none(),
         Some(Backend::Cpu) => processing && header.gpu.is_some() == worker.prefers_gpu(),
+        Some(Backend::FlatFill) => {
+            matches!(request.operation, Operation::Detected)
+                && header.gpu.is_some() == worker.prefers_gpu()
+        }
         Some(Backend::Gpu) => {
             processing && worker.prefers_gpu() && header.gpu.as_ref().is_some_and(|gpu| gpu.ready)
         }
@@ -277,7 +314,7 @@ fn run(
     }
     if let Some(mut status) = header.gpu {
         status.provider = header.backend.map(|backend| match backend {
-            Backend::Cpu => "CPU",
+            Backend::Cpu | Backend::FlatFill => "CPU",
             Backend::Gpu => "NVIDIA CUDA",
         });
         worker.publish_gpu_status(status);

@@ -104,6 +104,7 @@ impl Queue {
         scope: Scope,
         prefs: Preferences,
         client: Google,
+        guided: bool,
     ) -> Self {
         let items = editor
             .pages
@@ -113,7 +114,8 @@ impl Queue {
             .map(|(index, page)| {
                 let label = format!("หน้า {} · {}", index + 1, page.name);
                 let prepared = Target::capture(editor, page.id, scope, prefs.translate_page_image)
-                    .and_then(|target| {
+                    .and_then(|mut target| {
+                        target.guided = guided;
                         target.chunks()?;
                         Ok(target)
                     });
@@ -249,6 +251,26 @@ impl Queue {
 }
 
 impl Editor {
+    pub(super) fn start_guided_translation(
+        &mut self,
+        ctx: &egui::Context,
+        chosen: &HashSet<Uuid>,
+        visual: bool,
+    ) {
+        match prefs::saved_translation() {
+            Ok(Some((mut prefs, client))) => {
+                prefs.translate_page_image = visual;
+                self.translation_batch = Batch {
+                    queue: Some(Queue::new(self, chosen, Scope::Page, prefs, client, true)),
+                    ..Batch::default()
+                };
+                ctx.request_repaint();
+            }
+            Ok(None) => self.open_google_settings(),
+            Err(error) => self.message(format!("เริ่มคิวแปลไม่ได้ · {error}"), true),
+        }
+    }
+
     pub(super) fn translation_batch_menu(&mut self, ui: &mut egui::Ui) {
         ui.menu_button("คิวแปล ▾", |ui| {
             let can_start = self.translation_available() && !self.pages.is_empty();
@@ -334,8 +356,14 @@ impl Editor {
                 self.end_edit();
                 match prefs::saved_translation() {
                     Ok(Some((prefs, client))) => {
-                        self.translation_batch.queue =
-                            Some(Queue::new(self, &chosen, picker.scope, prefs, client));
+                        self.translation_batch.queue = Some(Queue::new(
+                            self,
+                            &chosen,
+                            picker.scope,
+                            prefs,
+                            client,
+                            false,
+                        ));
                         ctx.request_repaint();
                     }
                     Ok(None) => {
@@ -657,6 +685,7 @@ mod tests {
             Scope::Retranslate,
             prefs,
             replay_client(&base)?,
+            false,
         ));
         finish(&ctx, &mut editor);
         let queue = editor.translation_batch.queue.as_ref().unwrap();
