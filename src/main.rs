@@ -217,9 +217,10 @@ impl PageChange {
     }
 }
 
-enum StoryChange {
+enum ProjectChange {
     Owner(Arc<story::Story>),
     Memory(story::MemoryEdit),
+    Text(search::TextChange),
 }
 
 struct StoryPreview {
@@ -445,8 +446,8 @@ struct Editor {
     history_order: u64,
     story: Arc<story::Story>,
     story_before: Option<Arc<story::Story>>,
-    story_undo: Vec<(u64, StoryChange)>,
-    story_redo: Vec<(u64, StoryChange)>,
+    project_undo: Vec<(u64, ProjectChange)>,
+    project_redo: Vec<(u64, ProjectChange)>,
     story_selection: Option<(Option<Uuid>, Uuid)>,
     story_language: google::Language,
     story_preview: Option<StoryPreview>,
@@ -521,8 +522,8 @@ impl Editor {
             history_order: 0,
             story: Arc::default(),
             story_before: None,
-            story_undo: Vec::new(),
-            story_redo: Vec::new(),
+            project_undo: Vec::new(),
+            project_redo: Vec::new(),
             story_selection: None,
             story_language: google_preferences::Preferences::default().language,
             story_preview: None,
@@ -747,8 +748,8 @@ impl Editor {
         self.recovery.restored = false;
         self.leave_page();
         self.story = Arc::default();
-        self.story_undo.clear();
-        self.story_redo.clear();
+        self.project_undo.clear();
+        self.project_redo.clear();
         self.story_selection = None;
         self.story_preview = None;
         self.history_order = 0;
@@ -1078,6 +1079,16 @@ impl Editor {
         }
         self.leave_page();
         let removed = self.pages.remove(at);
+        for history in [&mut self.project_undo, &mut self.project_redo] {
+            history.retain_mut(|(_, change)| {
+                if let ProjectChange::Text(change) = change {
+                    change.remove_page(removed.id);
+                    !change.is_empty()
+                } else {
+                    true
+                }
+            });
+        }
         if self.story.memories.contains_key(&removed.id) {
             Arc::make_mut(&mut Arc::make_mut(&mut self.story).memories).remove(&removed.id);
         }
@@ -1839,7 +1850,7 @@ impl Editor {
                 replay: selection,
             });
             history.redo.clear();
-            self.story_redo.clear();
+            self.project_redo.clear();
             self.invalidate_batch_detection();
             self.invalidate_ocr_batch();
             self.invalidate_clean_batch();
@@ -2211,12 +2222,15 @@ impl Editor {
         std::mem::replace(&mut self.story, target)
     }
 
-    fn apply_story_history(&mut self, change: StoryChange) -> StoryChange {
+    fn apply_project_history(&mut self, change: ProjectChange) -> ProjectChange {
         match change {
-            StoryChange::Owner(previous) => StoryChange::Owner(self.replace_story_owner(previous)),
-            StoryChange::Memory(edit) if self.pages.iter().any(|page| page.id == edit.page) => {
-                StoryChange::Memory(edit.apply(&mut self.story))
+            ProjectChange::Owner(previous) => {
+                ProjectChange::Owner(self.replace_story_owner(previous))
             }
+            ProjectChange::Memory(edit) if self.pages.iter().any(|page| page.id == edit.page) => {
+                ProjectChange::Memory(edit.apply(&mut self.story))
+            }
+            ProjectChange::Text(change) => ProjectChange::Text(self.swap_project_text(change)),
             removed_page => removed_page,
         }
     }
@@ -2226,13 +2240,13 @@ impl Editor {
             && before != self.story
         {
             let order = self.next_history_order();
-            self.push_story_change(order, StoryChange::Owner(before));
+            self.push_project_change(order, ProjectChange::Owner(before));
         }
     }
 
-    fn push_story_change(&mut self, order: u64, change: StoryChange) {
-        self.story_undo.push((order, change));
-        self.story_redo.clear();
+    fn push_project_change(&mut self, order: u64, change: ProjectChange) {
+        self.project_undo.push((order, change));
+        self.project_redo.clear();
         self.redo.clear();
     }
 
@@ -2270,7 +2284,7 @@ impl Editor {
             replay,
         });
         self.redo.clear();
-        self.story_redo.clear();
+        self.project_redo.clear();
     }
 
     fn apply_page_change(&mut self, change: PageChange) -> PageChange {
@@ -2391,12 +2405,19 @@ impl Editor {
         self.paint.cancel();
         self.finish_drag();
         self.end_edit();
-        if self.story_undo.last().map(|(order, _)| *order) > self.undo.last().map(|edit| edit.order)
+        if self.project_undo.last().map(|(order, _)| *order)
+            > self.undo.last().map(|edit| edit.order)
         {
-            let (_, before) = self.story_undo.pop().unwrap();
-            let after = self.apply_story_history(before);
+            if let Some((_, ProjectChange::Text(change))) = self.project_undo.last()
+                && let Err(error) = self.validate_text_change(change)
+            {
+                self.message(error.to_string(), true);
+                return;
+            }
+            let (_, before) = self.project_undo.pop().unwrap();
+            let after = self.apply_project_history(before);
             let order = self.next_history_order();
-            self.story_redo.push((order, after));
+            self.project_redo.push((order, after));
         } else if let Some(previous) = self.undo.pop() {
             let inverse = self.apply_history_edit(previous);
             self.redo.push(inverse);
@@ -2407,12 +2428,19 @@ impl Editor {
         self.paint.cancel();
         self.finish_drag();
         self.end_edit();
-        if self.story_redo.last().map(|(order, _)| *order) > self.redo.last().map(|edit| edit.order)
+        if self.project_redo.last().map(|(order, _)| *order)
+            > self.redo.last().map(|edit| edit.order)
         {
-            let (_, after) = self.story_redo.pop().unwrap();
-            let before = self.apply_story_history(after);
+            if let Some((_, ProjectChange::Text(change))) = self.project_redo.last()
+                && let Err(error) = self.validate_text_change(change)
+            {
+                self.message(error.to_string(), true);
+                return;
+            }
+            let (_, after) = self.project_redo.pop().unwrap();
+            let before = self.apply_project_history(after);
             let order = self.next_history_order();
-            self.story_undo.push((order, before));
+            self.project_undo.push((order, before));
         } else if let Some(next) = self.redo.pop() {
             let inverse = self.apply_history_edit(next);
             self.undo.push(inverse);
@@ -2422,7 +2450,12 @@ impl Editor {
     fn history_shortcuts(&mut self, ctx: &egui::Context, page_shortcuts: bool) {
         let shortcut = |mods, key| ctx.input_mut(|input| input.consume_key(mods, key));
         let story_focused = self.inspector_tab == InspectorTab::Story;
-        if self.opening.is_none() && (page_shortcuts || story_focused) {
+        let search_history = self.inspector_tab == InspectorTab::Search
+            && !ctx.memory(|memory| {
+                memory.has_focus(egui::Id::unique("search-query"))
+                    || memory.has_focus(egui::Id::unique("search-replacement"))
+            });
+        if self.opening.is_none() && (page_shortcuts || story_focused || search_history) {
             if shortcut(Modifiers::CTRL | Modifiers::SHIFT, Key::Z)
                 || shortcut(Modifiers::CTRL, Key::Y)
             {
@@ -2838,7 +2871,7 @@ impl Editor {
         }
         .apply(&mut self.story);
         let order = self.next_history_order();
-        self.push_story_change(order, StoryChange::Memory(inverse));
+        self.push_project_change(order, ProjectChange::Memory(inverse));
     }
 
     fn story_memory_panel(&mut self, ui: &mut egui::Ui) {
@@ -4208,6 +4241,7 @@ impl eframe::App for Editor {
         self.poll_translation_batch(ctx);
         self.poll_guided_fit();
         self.poll_workflow_run(ctx);
+        self.poll_replacement(ctx);
         self.refresh_search(ctx);
         if self.recovery.entries.is_some()
             || self.clean.is_some()
@@ -4348,7 +4382,7 @@ impl eframe::App for Editor {
                             self.opening.is_none()
                                 && (!self.undo.is_empty()
                                     || self.pending_edit.is_some()
-                                    || !self.story_undo.is_empty()
+                                    || !self.project_undo.is_empty()
                                     || self.story_before.is_some()),
                             egui::Button::new("เลิกทำ"),
                         )
@@ -4359,7 +4393,7 @@ impl eframe::App for Editor {
                     if ui
                         .add_enabled(
                             self.opening.is_none()
-                                && (!self.redo.is_empty() || !self.story_redo.is_empty()),
+                                && (!self.redo.is_empty() || !self.project_redo.is_empty()),
                             egui::Button::new("ทำซ้ำ"),
                         )
                         .clicked()

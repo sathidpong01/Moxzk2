@@ -1,5 +1,8 @@
-use super::{Editor, InspectorTab, ViewTool, background, egui, take_result};
-use crate::document::{Lettering, PixelRect, SourceRegion};
+use super::{Editor, InspectorTab, ProjectChange, ViewTool, background, egui, take_result};
+use crate::{
+    document::{self, Lettering, PixelRect, SourceRegion},
+    project,
+};
 use egui::{Color32, Id, Key, Modifiers, Rect, RichText, Ui};
 use std::{
     collections::{HashMap, HashSet},
@@ -52,7 +55,7 @@ struct Options {
     match_case: bool,
 }
 
-#[derive(PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 struct Stamp {
     options: Options,
     history: u64,
@@ -64,6 +67,7 @@ struct Match {
     label: String,
     preview: String,
     hit: Range<usize>,
+    first_offset: usize,
 }
 
 #[derive(Default)]
@@ -73,25 +77,29 @@ struct Results {
     rows: Vec<Match>,
 }
 
-struct Work {
+struct Work<T> {
     cancel: Arc<AtomicBool>,
-    rx: Receiver<Result<Results, String>>,
+    rx: Receiver<Result<T, String>>,
 }
 
-impl Drop for Work {
+impl<T> Drop for Work<T> {
     fn drop(&mut self) {
         self.cancel.store(true, Ordering::Relaxed);
     }
 }
 
-type Highlights = HashMap<Uuid, Vec<([f32; 4], bool)>>;
+type Highlights = HashMap<Uuid, Vec<([f32; 4], usize)>>;
 
 #[derive(Default)]
 pub(super) struct Search {
     options: Options,
     stamp: Option<Stamp>,
     due: Option<Instant>,
-    job: Option<Work>,
+    job: Option<Work<Results>>,
+    replacement: String,
+    replacing: Option<(Stamp, Work<Replacement>)>,
+    continuation: Option<(Options, Continuation)>,
+    offset: usize,
     results: Results,
     error: Option<String>,
     selected: Option<Location>,
@@ -272,10 +280,140 @@ fn search(pages: Vec<PageText>, options: &Options, cancel: &AtomicBool) -> Resul
                 ),
                 preview: text[start..end].replace(['\r', '\n'], " "),
                 hit: first.start - start..first.end.min(end) - start,
+                first_offset: first.start,
             });
         }
     }
     results
+}
+
+#[derive(Clone, Copy)]
+enum ReplaceMode {
+    One(Location, usize),
+    Frame(Location),
+    All,
+}
+
+struct Continuation {
+    location: Location,
+    row: usize,
+    from: usize,
+}
+
+struct TextSwap {
+    location: Location,
+    before: String,
+    after: String,
+}
+
+pub(super) struct TextChange {
+    field: Field,
+    values: Vec<TextSwap>,
+}
+
+impl TextChange {
+    pub fn remove_page(&mut self, page: Uuid) {
+        self.values.retain(|value| value.location.page != page);
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.values.is_empty()
+    }
+}
+
+struct Replacement {
+    change: TextChange,
+    occurrences: usize,
+    continuation: Option<Continuation>,
+}
+
+fn prepare_replacement(
+    pages: Vec<PageText>,
+    options: &Options,
+    mode: ReplaceMode,
+    replacement: &str,
+    selected_row: usize,
+    cancel: &AtomicBool,
+) -> document::Result<Replacement> {
+    const MAX_CHANGED_BYTES: usize = 16 * 1024 * 1024;
+    let needle = Needle::new(&options.text, options.match_case);
+    let mut plan = Replacement {
+        change: TextChange {
+            field: options.field,
+            values: Vec::new(),
+        },
+        occurrences: 0,
+        continuation: None,
+    };
+    let mut changed_bytes = 0;
+    for page in pages {
+        for (target, _, text) in page.values {
+            if cancel.load(Ordering::Relaxed) {
+                return Err("ยกเลิกการแทนที่".into());
+            }
+            let location = Location {
+                page: page.id,
+                target,
+            };
+            if matches!(mode, ReplaceMode::One(wanted, _) | ReplaceMode::Frame(wanted) if wanted != location)
+            {
+                continue;
+            }
+            let mut ranges = Vec::new();
+            needle.matches(&text, |hit| {
+                if !matches!(mode, ReplaceMode::One(_, offset) if hit.start != offset) {
+                    ranges.push(hit);
+                }
+            });
+            if ranges.is_empty() {
+                continue;
+            }
+            let length = text.len() - ranges.iter().map(Range::len).sum::<usize>()
+                + ranges.len() * replacement.len();
+            let field_limit = if options.field == Field::Source {
+                document::MAX_SOURCE_TEXT
+            } else {
+                document::MAX_TEXT
+            };
+            if length > field_limit * 4 {
+                return Err("ข้อความหลังแทนที่ยาวเกินขีดจำกัดของกรอบ".into());
+            }
+            let mut next = String::with_capacity(length);
+            let mut start = 0;
+            for hit in &ranges {
+                next.push_str(&text[start..hit.start]);
+                next.push_str(replacement);
+                start = hit.end;
+            }
+            next.push_str(&text[start..]);
+            if let ReplaceMode::One(_, offset) = mode {
+                plan.continuation = Some(Continuation {
+                    location,
+                    row: selected_row,
+                    from: offset + replacement.len(),
+                });
+            }
+            if next == text {
+                continue;
+            }
+            let valid = if options.field == Field::Source {
+                document::valid_source_text(&next)
+            } else {
+                next.chars().count() <= document::MAX_TEXT
+            };
+            changed_bytes += next.len() + text.len();
+            if !valid || changed_bytes > MAX_CHANGED_BYTES {
+                return Err("ผลแทนที่เกินขีดจำกัด · ลดข้อความแทนที่หรือทำทีละกรอบ".into());
+            }
+            plan.occurrences += ranges.len();
+            plan.change.values.push(TextSwap {
+                location,
+                before: text,
+                after: next,
+            });
+        }
+    }
+    Ok(plan)
 }
 
 impl Editor {
@@ -298,6 +436,27 @@ impl Editor {
                     .copied()
                     .eq(self.pages.iter().map(|page| page.id))
         })
+    }
+
+    fn search_snapshot(&self, field: Field) -> Vec<PageText> {
+        self.pages
+            .iter()
+            .map(|page| {
+                let (regions, lettering) = if Some(page.id) == self.current_page() {
+                    (&self.regions, &self.lettering)
+                } else {
+                    (&page.regions, &page.lettering)
+                };
+                PageText {
+                    id: page.id,
+                    name: page.name.clone(),
+                    values: fields(field, regions, lettering)
+                        .filter(|(_, _, value)| !value.is_empty())
+                        .map(|(target, index, value)| (target, index, value.to_owned()))
+                        .collect(),
+                }
+            })
+            .collect()
     }
 
     pub(super) fn refresh_search(&mut self, ctx: &egui::Context) {
@@ -336,25 +495,7 @@ impl Editor {
             } else {
                 self.search.due = None;
                 let options = self.search.options.clone();
-                let pages = self
-                    .pages
-                    .iter()
-                    .map(|page| {
-                        let (regions, lettering) = if Some(page.id) == self.current_page() {
-                            (&self.regions, &self.lettering)
-                        } else {
-                            (&page.regions, &page.lettering)
-                        };
-                        PageText {
-                            id: page.id,
-                            name: page.name.clone(),
-                            values: fields(options.field, regions, lettering)
-                                .filter(|(_, _, value)| !value.is_empty())
-                                .map(|(target, index, value)| (target, index, value.to_owned()))
-                                .collect(),
-                        }
-                    })
-                    .collect();
+                let pages = self.search_snapshot(options.field);
                 let cancel = Arc::new(AtomicBool::new(false));
                 let signal = Arc::clone(&cancel);
                 self.search.job = Some(Work {
@@ -377,6 +518,19 @@ impl Editor {
                     });
                     self.search.scroll = self.search.selected.is_some();
                     self.search.results = results;
+                    if let Some((options, continuation)) = self.search.continuation.take()
+                        && options == self.search.options
+                    {
+                        self.continue_replacement(ctx, continuation);
+                    } else if let Some(row) = self
+                        .search
+                        .results
+                        .rows
+                        .iter()
+                        .find(|row| Some(row.location) == self.search.selected)
+                    {
+                        self.search.offset = row.first_offset;
+                    }
                 }
                 Err(error) => self.search.error = Some(error),
             }
@@ -422,7 +576,8 @@ impl Editor {
         self.finish_drag();
         self.paint.cancel();
         self.end_edit();
-        if self.opening.is_some()
+        if self.search.replacing.is_some()
+            || self.opening.is_some()
             || self.saving.is_some()
             || self.exporting.is_some()
             || !self.search_is_current()
@@ -431,6 +586,15 @@ impl Editor {
         }
         self.cancel_workflow_issue_reveal();
         self.search.selected = Some(location);
+        if let Some(row) = self
+            .search
+            .results
+            .rows
+            .iter()
+            .find(|row| row.location == location)
+        {
+            self.search.offset = row.first_offset;
+        }
         self.search.scroll = true;
         self.search.pending = Some(location);
         self.wanted_page = (self.current_page() != Some(location.page)).then_some(location.page);
@@ -479,8 +643,248 @@ impl Editor {
         self.search.reveal = Some((page, bounds));
     }
 
+    fn text_at(&self, field: Field, location: Location) -> Option<&str> {
+        let page = self.pages.iter().find(|page| page.id == location.page)?;
+        let (regions, lettering) = if self.current_page() == Some(location.page) {
+            (&self.regions, &self.lettering)
+        } else {
+            (&page.regions, &page.lettering)
+        };
+        match location.target {
+            Target::Region(id) => regions
+                .iter()
+                .find(|region| region.id == id)
+                .map(|region| region.source.as_str()),
+            Target::Lettering(id) => {
+                let frame = lettering.iter().find(|frame| frame.id == id)?;
+                match field {
+                    Field::Source
+                        if regions.iter().any(|region| region.lettering_id == Some(id)) =>
+                    {
+                        None
+                    }
+                    Field::Source => Some(frame.source.as_str()),
+                    Field::Lettering => Some(frame.text.as_str()),
+                }
+            }
+        }
+    }
+
+    pub(super) fn validate_text_change(&self, change: &TextChange) -> document::Result<()> {
+        let mut delta = 0isize;
+        for edit in &change.values {
+            if self.text_at(change.field, edit.location) != Some(edit.before.as_str()) {
+                let name = self
+                    .pages
+                    .iter()
+                    .find(|page| page.id == edit.location.page)
+                    .map_or("ไม่พบหน้า", |page| page.name.as_str());
+                return Err(format!("ข้อความในหน้า {name} เปลี่ยนแล้ว · ตรวจหน้านั้นก่อนลองอีกครั้ง").into());
+            }
+            delta += edit.after.len() as isize - edit.before.len() as isize;
+        }
+        let current = self.current_edits();
+        let total: usize = self
+            .pages
+            .iter()
+            .map(|page| {
+                current
+                    .filter(|(id, _)| *id == page.id)
+                    .map_or_else(|| page.edits(), |(_, edits)| edits)
+                    .text_bytes()
+            })
+            .sum();
+        project::check_text_budget(total.saturating_add_signed(delta))
+    }
+
+    pub(super) fn swap_project_text(&mut self, mut change: TextChange) -> TextChange {
+        let current = self.current_page();
+        for edit in &mut change.values {
+            let (regions, lettering) = if Some(edit.location.page) == current {
+                (&mut self.regions, &mut self.lettering)
+            } else {
+                let page = self
+                    .pages
+                    .iter_mut()
+                    .find(|page| page.id == edit.location.page)
+                    .expect("validated text page");
+                (&mut page.regions, &mut page.lettering)
+            };
+            let slot = match edit.location.target {
+                Target::Region(id) => {
+                    &mut regions
+                        .iter_mut()
+                        .find(|region| region.id == id)
+                        .expect("validated region")
+                        .source
+                }
+                Target::Lettering(id) => {
+                    let frame = lettering
+                        .iter_mut()
+                        .find(|frame| frame.id == id)
+                        .expect("validated frame");
+                    if change.field == Field::Source {
+                        &mut frame.source
+                    } else {
+                        &mut frame.text
+                    }
+                }
+            };
+            slot.clone_from(&edit.after);
+            std::mem::swap(&mut edit.before, &mut edit.after);
+        }
+        self.remember_edits();
+        self.relayout = true;
+        self.invalidate_stale_detection();
+        self.invalidate_stale_ocr();
+        self.invalidate_batch_detection();
+        self.invalidate_ocr_batch();
+        self.invalidate_clean_batch();
+        change
+    }
+
+    fn start_replacement(&mut self, ctx: &egui::Context, mode: ReplaceMode) {
+        self.finish_drag();
+        self.paint.cancel();
+        self.end_edit();
+        if self.file_operation_running()
+            || !self.search_is_current()
+            || self.search.replacing.is_some()
+            || self.search.results.frames == 0
+        {
+            return;
+        }
+        let stamp = self
+            .search
+            .stamp
+            .as_ref()
+            .expect("search stamp checked")
+            .clone();
+        let pages = self.search_snapshot(stamp.options.field);
+        let row = self
+            .search
+            .results
+            .rows
+            .iter()
+            .position(|row| Some(row.location) == self.search.selected)
+            .unwrap_or(0);
+        let options = stamp.options.clone();
+        let replacement = self.search.replacement.clone();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let signal = Arc::clone(&cancel);
+        self.search.replacing = Some((
+            stamp,
+            Work {
+                cancel,
+                rx: background(ctx, move || {
+                    prepare_replacement(pages, &options, mode, &replacement, row, &signal)
+                }),
+            },
+        ));
+    }
+
+    fn cancel_replacement(&mut self) {
+        self.search.replacing = None;
+        self.message("ยกเลิกการแทนที่ข้อความ", false);
+    }
+
+    pub(super) fn poll_replacement(&mut self, ctx: &egui::Context) {
+        if self.search.replacing.is_none() {
+            return;
+        }
+        if self.inspector_tab != InspectorTab::Search
+            || ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape))
+        {
+            self.cancel_replacement();
+            return;
+        }
+        let Some(result) = self
+            .search
+            .replacing
+            .as_ref()
+            .and_then(|(_, job)| take_result(&job.rx))
+        else {
+            return;
+        };
+        let (stamp, _) = self.search.replacing.take().unwrap();
+        if self.file_operation_running()
+            || self.drag.is_some()
+            || self.paint.active()
+            || self.pending_edit.is_some()
+            || !self.search_is_current()
+            || self.search.stamp.as_ref() != Some(&stamp)
+        {
+            self.message("ข้อมูลเปลี่ยนระหว่างเตรียมแทนที่ · ค้นหาแล้วลองใหม่", true);
+            return;
+        }
+        let plan = match result {
+            Ok(plan) => plan,
+            Err(error) => {
+                self.message(error, true);
+                return;
+            }
+        };
+        if let Err(error) = self.validate_text_change(&plan.change) {
+            self.message(error.to_string(), true);
+            return;
+        }
+        if !plan.change.is_empty() {
+            let count = plan.change.values.len();
+            let inverse = self.swap_project_text(plan.change);
+            for history in self.histories.values_mut() {
+                history.redo.clear();
+            }
+            let order = self.next_history_order();
+            self.push_project_change(order, ProjectChange::Text(inverse));
+            self.message(
+                format!(
+                    "แทนที่ {} จุดใน {count} กรอบแล้ว · Ctrl+Z ย้อนทั้งชุด",
+                    plan.occurrences
+                ),
+                false,
+            );
+        } else if plan.continuation.is_none() {
+            self.message("ไม่มีข้อความที่ต้องเปลี่ยน", false);
+        }
+        if let Some(continuation) = plan.continuation {
+            self.search.continuation = Some((stamp.options, continuation));
+            self.search.stamp = None;
+        }
+    }
+
+    fn continue_replacement(&mut self, ctx: &egui::Context, continuation: Continuation) {
+        let options = &self.search.options;
+        let matching = self
+            .search
+            .results
+            .rows
+            .iter()
+            .position(|item| item.location == continuation.location);
+        if let Some(index) = matching
+            && let Some(text) = self.text_at(options.field, continuation.location)
+        {
+            let mut next = None;
+            Needle::new(&options.text, options.match_case).matches(text, |hit| {
+                if hit.start >= continuation.from && next.is_none() {
+                    next = Some(hit.start);
+                }
+            });
+            if let Some(offset) = next {
+                let location = self.search.results.rows[index].location;
+                self.reveal_search_result(ctx, location);
+                self.search.offset = offset;
+                return;
+            }
+        }
+        let rows = &self.search.results.rows;
+        if !rows.is_empty() {
+            let next = matching.map_or(continuation.row, |index| index + 1) % rows.len();
+            self.reveal_search_result(ctx, rows[next].location);
+        }
+    }
+
     pub(super) fn search_panel(&mut self, ui: &mut Ui) {
-        ui.heading("ค้นหา");
+        ui.heading("ค้นหาและแทนที่");
         let query = ui
             .add(
                 egui::TextEdit::singleline(&mut self.search.options.text)
@@ -511,7 +915,51 @@ impl Editor {
         ui.checkbox(&mut self.search.options.match_case, "ตรงตัวพิมพ์เล็ก–ใหญ่");
         self.refresh_search(ui.ctx());
         let results = &self.search.results;
-        let enabled = !results.rows.is_empty();
+        let enabled = self.search.replacing.is_none() && !results.rows.is_empty();
+        ui.add_enabled(
+            self.search.replacing.is_none(),
+            egui::TextEdit::singleline(&mut self.search.replacement)
+                .id(Id::unique("search-replacement"))
+                .hint_text("แทนที่ด้วย")
+                .char_limit(QUERY_LIMIT)
+                .desired_width(f32::INFINITY),
+        )
+        .accessible_name("ข้อความแทนที่");
+        let actions = self.search.replacing.is_none()
+            && self.search_is_current()
+            && !self.file_operation_running();
+        let target = self.search.selected;
+        if self.search.replacing.is_some() {
+            if ui.button("ยกเลิกการแทนที่").clicked() {
+                self.cancel_replacement();
+            }
+        } else {
+            if ui
+                .add_enabled(
+                    actions && target.is_some(),
+                    egui::Button::new("แทนที่แล้วไปต่อ"),
+                )
+                .clicked()
+                && let Some(target) = target
+            {
+                self.start_replacement(ui.ctx(), ReplaceMode::One(target, self.search.offset));
+            }
+            ui.horizontal(|ui| {
+                if ui
+                    .add_enabled(actions && target.is_some(), egui::Button::new("แทนที่ในกรอบ"))
+                    .clicked()
+                    && let Some(target) = target
+                {
+                    self.start_replacement(ui.ctx(), ReplaceMode::Frame(target));
+                }
+                if ui
+                    .add_enabled(actions && enabled, egui::Button::new("แทนที่ทั้งหมด"))
+                    .clicked()
+                {
+                    self.start_replacement(ui.ctx(), ReplaceMode::All);
+                }
+            });
+        }
         let mut step = 0;
         ui.horizontal(|ui| {
             if ui
@@ -535,6 +983,8 @@ impl Editor {
         let results = &self.search.results;
         let status = if self.search.options.text.is_empty() {
             "พิมพ์คำหรือข้อความที่ต้องการค้นหา".into()
+        } else if self.search.replacing.is_some() {
+            "กำลังเตรียมแทนที่…".into()
         } else if self.search.due.is_some() || self.search.job.is_some() {
             "กำลังค้นหา…".into()
         } else if let Some(error) = &self.search.error {
@@ -664,12 +1114,16 @@ impl Editor {
                     self.renderer.search_highlights(frame, &hits)
                 });
                 if !highlights.is_empty() {
-                    for &([x, y, right, bottom], first) in highlights.iter() {
+                    for &([x, y, right, bottom], offset) in highlights.iter() {
                         let highlight = Rect::from_min_max(
                             bounds.min + egui::vec2(x, y) * scale,
                             bounds.min + egui::vec2(right, bottom) * scale,
                         );
-                        let alpha = if active && first { 126 } else { 70 };
+                        let alpha = if active && offset == self.search.offset {
+                            126
+                        } else {
+                            70
+                        };
                         painter.rect_filled(
                             highlight,
                             0.0,
@@ -830,6 +1284,151 @@ mod tests {
         Ok(())
     }
 
+    fn wait_replacement(editor: &mut Editor, ctx: &egui::Context) {
+        let deadline = Instant::now() + Duration::from_secs(6);
+        while editor.search.replacing.is_some() {
+            editor.poll_replacement(ctx);
+            assert!(Instant::now() < deadline);
+            thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    #[test]
+    fn replacement_selects_one_match_and_undoes_the_entire_project_change() -> Result<()> {
+        let ctx = egui::Context::default();
+        let mut editor = Editor::new(&ctx);
+        let directory = tempfile::tempdir()?;
+        let input = directory.path().join("page.png");
+        image::RgbaImage::new(300, 240).save(&input)?;
+        let mut first = ProjectPage::import(&input)?;
+        let mut second = ProjectPage::import(&input)?;
+        let mut linked = Lettering::at(300, 240, 20, 20);
+        linked.text = "Hero แปล".into();
+        let region = SourceRegion {
+            id: Uuid::new_v4(),
+            x: 10,
+            y: 10,
+            width: 20,
+            height: 20,
+            source: "น้ำ HERO hero".into(),
+            lettering_id: Some(linked.id),
+            detection: None,
+        };
+        let mut standalone = Lettering::at(300, 240, 15, 15);
+        standalone.source = "hero hero".into();
+        standalone.text = "Hero เดิม".into();
+        first.regions.push(region.clone());
+        first.lettering.push(linked.clone());
+        second.lettering.push(standalone.clone());
+        let ready = project::load_page(&first, None)?;
+        let id = first.id;
+        editor.pages = vec![first, second];
+        editor.show_page(&ctx, id, ready);
+        editor.open_search();
+        editor.search.options = Options {
+            text: "hero".into(),
+            field: Field::Source,
+            match_case: false,
+        };
+        editor.search.replacement = "คน".into();
+        refresh(&mut editor, &ctx);
+        editor.step_search(&ctx, 1);
+        let target = editor.search.selected.unwrap();
+        editor.start_replacement(&ctx, ReplaceMode::One(target, editor.search.offset));
+        wait_replacement(&mut editor, &ctx);
+        assert_eq!(editor.regions[0].source, "น้ำ คน hero");
+        assert_eq!(editor.pages[1].lettering[0].source, "hero hero");
+        refresh(&mut editor, &ctx);
+        assert_eq!(editor.search.selected, Some(target));
+        assert_eq!(editor.search.offset, "น้ำ คน ".len());
+        editor.undo();
+        assert_eq!(editor.regions[0], region);
+
+        refresh(&mut editor, &ctx);
+        editor.start_replacement(&ctx, ReplaceMode::Frame(target));
+        wait_replacement(&mut editor, &ctx);
+        assert_eq!(editor.regions[0].source, "น้ำ คน คน");
+        assert_eq!(editor.pages[1].lettering[0], standalone);
+        editor.undo();
+        refresh(&mut editor, &ctx);
+
+        editor.start_replacement(&ctx, ReplaceMode::All);
+        wait_replacement(&mut editor, &ctx);
+        assert_eq!(editor.regions[0].source, "น้ำ คน คน");
+        assert_eq!(editor.lettering[0], linked);
+        assert_eq!(editor.pages[1].lettering[0].source, "คน คน");
+        let path = directory.path().join("replace.mzk");
+        let saved = project::save_new(&path, &editor.pages, crate::ocr::Reader::default(), None)?;
+        let (pages, _) = project::open(&path)?;
+        assert_eq!(pages[1].lettering[0].source, "คน คน");
+        editor.undo();
+        assert_eq!(editor.regions[0], region);
+        assert_eq!(editor.pages[1].lettering[0], standalone);
+        project::save(saved, &editor.pages, crate::ocr::Reader::default())?;
+        let (pages, _) = project::open(&path)?;
+        assert_eq!(pages[0].regions[0], region);
+        assert_eq!(pages[1].lettering[0], standalone);
+        editor.redo();
+        assert_eq!(editor.regions[0].source, "น้ำ คน คน");
+        assert_eq!(editor.pages[1].lettering[0].source, "คน คน");
+
+        refresh(&mut editor, &ctx);
+        editor.search.options.text = "คน".into();
+        refresh(&mut editor, &ctx);
+        editor.start_replacement(&ctx, ReplaceMode::All);
+        let previous = editor.regions[0].clone();
+        editor.regions[0].source = "แก้ระหว่างรอ คน".into();
+        editor.record_region_change(previous);
+        wait_replacement(&mut editor, &ctx);
+        assert!(editor.problem);
+        assert_eq!(editor.regions[0].source, "แก้ระหว่างรอ คน");
+        assert_eq!(editor.pages[1].lettering[0].source, "คน คน");
+
+        refresh(&mut editor, &ctx);
+        editor.search.replacement = "".into();
+        editor.start_replacement(&ctx, ReplaceMode::All);
+        assert!(editor.search.replacing.is_some());
+        editor.cancel_replacement();
+        editor.poll_replacement(&ctx);
+        assert_eq!(editor.regions[0].source, "แก้ระหว่างรอ คน");
+        assert_eq!(editor.pages[1].lettering[0].source, "คน คน");
+        Ok(())
+    }
+
+    #[test]
+    fn replacing_all_includes_unlisted_results_and_rejects_oversize_output() -> Result<()> {
+        let pages = || {
+            vec![PageText {
+                id: Uuid::new_v4(),
+                name: "page".into(),
+                values: (0..DISPLAY_LIMIT + 1)
+                    .map(|index| (Target::Lettering(Uuid::new_v4()), index, "aa".into()))
+                    .collect(),
+            }]
+        };
+        let options = Options {
+            text: "a".into(),
+            field: Field::Lettering,
+            match_case: true,
+        };
+        let token = AtomicBool::new(false);
+        let plan = prepare_replacement(pages(), &options, ReplaceMode::All, "", 0, &token)?;
+        assert_eq!(plan.change.values.len(), DISPLAY_LIMIT + 1);
+        assert_eq!(plan.occurrences, 2 * (DISPLAY_LIMIT + 1));
+        assert!(
+            prepare_replacement(
+                pages(),
+                &options,
+                ReplaceMode::All,
+                &"ก".repeat(3000),
+                0,
+                &token
+            )
+            .is_err()
+        );
+        Ok(())
+    }
+
     #[test]
     fn glyph_highlights_track_thai_and_original_offsets_after_line_breaks() {
         let mut renderer = crate::document::TextRenderer::new();
@@ -841,8 +1440,16 @@ mod tests {
         let mut hits = Vec::new();
         needle.matches(&frame.text, |hit| hits.push(hit));
         let graphics = renderer.search_highlights(&frame, &hits);
-        let first = graphics.iter().find(|(_, first)| *first).unwrap().0;
-        let second = graphics.iter().find(|(_, first)| !*first).unwrap().0;
+        let first = graphics
+            .iter()
+            .find(|(_, at)| *at == hits[0].start)
+            .unwrap()
+            .0;
+        let second = graphics
+            .iter()
+            .find(|(_, at)| *at == hits[1].start)
+            .unwrap()
+            .0;
         assert!(first[1] >= frame.size as f32);
         assert!(second[1] > first[1]);
         assert!(

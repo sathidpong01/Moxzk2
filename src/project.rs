@@ -194,7 +194,7 @@ impl ProjectPage {
         self.id == other.id && self.hash == other.hash && self.clean_patches == other.clean_patches
     }
 
-    fn edits(&self) -> PageEditsRef<'_> {
+    pub(super) fn edits(&self) -> PageEditsRef<'_> {
         PageEditsRef {
             lettering: &self.lettering,
             regions: &self.regions,
@@ -1191,7 +1191,7 @@ fn check_story_pages(story: &Story, pages: &[ProjectPage]) -> Result<()> {
 }
 
 impl PageEditsRef<'_> {
-    fn text_bytes(self) -> usize {
+    pub(super) fn text_bytes(self) -> usize {
         self.lettering
             .iter()
             .map(|frame| frame.text.len() + frame.source.len())
@@ -1204,7 +1204,7 @@ fn total_text_bytes(pages: &[ProjectPage]) -> usize {
     pages.iter().map(|page| page.edits().text_bytes()).sum()
 }
 
-fn check_text_budget(bytes: usize) -> Result<()> {
+pub(super) fn check_text_budget(bytes: usize) -> Result<()> {
     if bytes > MAX_DOCUMENT_TEXT_BYTES {
         return Err("ข้อความรวมในโปรเจกต์เกิน 64 MiB".into());
     }

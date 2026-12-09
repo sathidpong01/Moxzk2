@@ -886,7 +886,7 @@ impl Editor {
                     replay: selection,
                 });
                 history.redo.clear();
-                self.story_redo.clear();
+                self.project_redo.clear();
             }
         }
         self.invalidate_clean_batch();

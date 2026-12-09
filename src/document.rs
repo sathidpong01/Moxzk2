@@ -437,7 +437,7 @@ impl TextRenderer {
         &mut self,
         text: &Lettering,
         matches: &[std::ops::Range<usize>],
-    ) -> Vec<([f32; 4], bool)> {
+    ) -> Vec<([f32; 4], usize)> {
         let mut offsets = Vec::new();
         let (buffer, _, _) = self.layout(text, text.size, Some(&mut offsets));
         let mut rectangles = Vec::new();
@@ -454,11 +454,11 @@ impl TextRenderer {
                 let start = offset + glyph.start;
                 let end = offset + glyph.end;
                 let index = matches.partition_point(|hit| hit.end <= start);
-                if matches.get(index).is_some_and(|hit| hit.start < end) {
+                if let Some(hit) = matches.get(index).filter(|hit| hit.start < end) {
                     let left = glyph.x.max(0.0);
                     let right = (glyph.x + glyph.w).min(text.width as f32);
                     if left < right {
-                        rectangles.push(([left, top, right, bottom], index == 0));
+                        rectangles.push(([left, top, right, bottom], hit.start));
                     }
                 }
             }
