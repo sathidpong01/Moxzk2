@@ -1222,6 +1222,7 @@ mod tests {
         let mut frame = Lettering::at(640, 480, 80, 50);
         frame.text = "สักสองหรือสามเดือนก่อนมั้ง?\nน้ำ เก้าอี้ 123".into();
         frame.outline_color = [244, 199, 29, 200];
+        frame.bold = true;
         frame.underline = true;
         first.lettering.push(frame.clone());
         let mut other = frame.clone();

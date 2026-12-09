@@ -3,6 +3,7 @@
     windows_subsystem = "windows"
 )]
 
+mod automatic_lettering;
 mod batch;
 mod clean;
 mod clean_batch;
@@ -2911,6 +2912,7 @@ impl Editor {
                     .changed();
                 ui.end_row();
             });
+        fields_changed |= ui.checkbox(&mut frame.bold, "ตัวหนา").changed();
         fields_changed |= ui.checkbox(&mut frame.underline, "ขีดเส้นใต้").changed();
         if fields_changed {
             self.end_edit();

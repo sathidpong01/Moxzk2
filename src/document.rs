@@ -1,6 +1,6 @@
 use cosmic_text::{
     Align, Attrs, Buffer, Color, Family, FontSystem, Metrics, Shaping, SwashCache, UnderlineStyle,
-    Wrap,
+    Weight, Wrap,
 };
 use icu_segmenter::{
     GraphemeClusterSegmenter, LineSegmenter, LineSegmenterBorrowed, options::LineBreakOptions,
@@ -75,6 +75,8 @@ pub struct Lettering {
     pub outline: u32,
     pub fill_color: [u8; 4],
     pub outline_color: [u8; 4],
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub bold: bool,
     pub underline: bool,
 }
 
@@ -132,7 +134,7 @@ impl PixelRect {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RegionKind {
     Unknown,
@@ -218,6 +220,7 @@ impl Lettering {
             outline: 0,
             fill_color: [0, 0, 0, 255],
             outline_color: [255; 4],
+            bold: false,
             underline: false,
         }
     }
@@ -230,6 +233,7 @@ impl Lettering {
             && self.outline == other.outline
             && self.fill_color == other.fill_color
             && self.outline_color == other.outline_color
+            && self.bold == other.bold
             && self.underline == other.underline
     }
 }
@@ -262,13 +266,14 @@ impl TextRenderer {
         size: u32,
         width: Option<u32>,
         wrap: Wrap,
+        weight: Weight,
         underline: bool,
     ) -> Buffer {
         let metrics = Metrics::new(size as f32, size as f32 * 1.20);
         let mut buffer = Buffer::new_empty(metrics);
         buffer.set_wrap(wrap);
         buffer.set_size(width.map(|w| w as f32), None);
-        let mut attrs = Attrs::new().family(Family::Name("Segoe UI"));
+        let mut attrs = Attrs::new().family(Family::Name("Segoe UI")).weight(weight);
         if underline {
             attrs = attrs.underline(UnderlineStyle::Single);
         }
@@ -286,14 +291,14 @@ impl TextRenderer {
         buffer
     }
 
-    fn measure(&mut self, text: &str, size: u32) -> f32 {
-        self.buffer(text, size, None, Wrap::None, false)
+    fn measure(&mut self, text: &str, size: u32, weight: Weight) -> f32 {
+        self.buffer(text, size, None, Wrap::None, weight, false)
             .layout_runs()
             .map(|run| run.line_w)
             .fold(0.0, f32::max)
     }
 
-    fn wrap_thai(&mut self, text: &str, width: u32, size: u32) -> String {
+    fn wrap_thai(&mut self, text: &str, width: u32, size: u32, weight: Weight) -> String {
         let mut output = String::with_capacity(text.len());
         let graphemes = GraphemeClusterSegmenter::new();
         for (index, paragraph) in text.split('\n').enumerate() {
@@ -324,7 +329,7 @@ impl TextRenderer {
                     let candidate = paragraph[start..end].trim_end();
                     if last > start
                         && start + candidate.len() > last
-                        && self.measure(candidate, size) > width as f32
+                        && self.measure(candidate, size, weight) > width as f32
                     {
                         output.push_str(&paragraph[start..last]);
                         output.push('\n');
@@ -344,8 +349,13 @@ impl TextRenderer {
             .text
             .chars()
             .any(|c| ('\u{0e00}'..='\u{0e7f}').contains(&c));
+        let weight = if text.bold {
+            Weight::BOLD
+        } else {
+            Weight::NORMAL
+        };
         let wrapped = if has_thai {
-            self.wrap_thai(&text.text, text.width, size)
+            self.wrap_thai(&text.text, text.width, size, weight)
         } else {
             text.text.clone()
         };
@@ -359,6 +369,7 @@ impl TextRenderer {
             } else {
                 Wrap::WordOrGlyph
             },
+            weight,
             text.underline,
         );
         let height = buffer
@@ -502,23 +513,43 @@ mod tests {
     use std::sync::atomic::AtomicBool;
 
     #[test]
+    fn bold_lettering_changes_the_shared_raster() {
+        let mut engine = TextRenderer::new();
+        let mut normal = Lettering::at(300, 200, 0, 0);
+        normal.text = "Sound!".into();
+        normal.width = 220;
+        normal.height = 120;
+        normal.size = 36;
+        let mut bold = normal.clone();
+        bold.bold = true;
+        assert!(!normal.same_raster(&bold));
+        assert_ne!(engine.render(&normal).pixels, engine.render(&bold).pixels);
+    }
+
+    #[test]
     fn thai_word_is_kept_whole_when_too_wide() {
         let mut engine = TextRenderer::new();
         let mut text = Lettering::at(320, 320, 12, 12);
         text.text = "ก่อน".into();
         text.width = 1;
-        assert_eq!(engine.wrap_thai(&text.text, 1, text.size), "ก่อน");
+        assert_eq!(
+            engine.wrap_thai(&text.text, 1, text.size, Weight::NORMAL),
+            "ก่อน"
+        );
         assert!(engine.render(&text).overflow);
         assert!(!engine.fit(&mut text));
-        assert_eq!(engine.wrap_thai("ก่อน  \r\nหลัง", 1, 32), "ก่อน  \r\nหลัง");
+        assert_eq!(
+            engine.wrap_thai("ก่อน  \r\nหลัง", 1, 32, Weight::NORMAL),
+            "ก่อน  \r\nหลัง"
+        );
     }
 
     #[test]
     fn thai_wrapping_preserves_graphemes_spaces_and_sentence_endings() {
         let mut engine = TextRenderer::new();
-        let width = engine.measure("ทดสอบก", 32).ceil() as u32;
+        let width = engine.measure("ทดสอบก", 32, Weight::NORMAL).ceil() as u32;
         let phrase = "ทดสอบการตัดคำภาษาไทย";
-        let wrapped = engine.wrap_thai(phrase, width, 32);
+        let wrapped = engine.wrap_thai(phrase, width, 32, Weight::NORMAL);
         assert_eq!(wrapped, "ทดสอบ\nการตัด\nคำภาษา\nไทย");
         for sample in [
             "อืม...\nสักสองหรือสามเดือนก่อนมั้ง?",
@@ -526,7 +557,7 @@ mod tests {
             "ภาษาไทย\r\nEnglish  two spaces\nคำใหม่",
             "ไทย\u{200b}ไทย\u{00a0}ไทย\u{2060}ไทย",
         ] {
-            let wrapped = engine.wrap_thai(sample, width, 32);
+            let wrapped = engine.wrap_thai(sample, width, 32, Weight::NORMAL);
             // The underlying string and existing newlines must survive inserted layout breaks.
             let boundaries: Vec<_> = GraphemeClusterSegmenter::new()
                 .segment_str(sample)
@@ -541,7 +572,10 @@ mod tests {
                 }
             }
             assert_eq!(offset, sample.len(), "{wrapped:?}");
-            assert_eq!(engine.wrap_thai(&wrapped, width, 32), wrapped);
+            assert_eq!(
+                engine.wrap_thai(&wrapped, width, 32, Weight::NORMAL),
+                wrapped
+            );
             if sample.contains("ก่อน") {
                 assert!(wrapped.contains("ก่อน"), "{wrapped:?}");
             }
