@@ -1345,6 +1345,9 @@ impl Editor {
     }
 
     fn read_source(&mut self, ctx: &egui::Context, index: usize) {
+        if self.guided_run_locked() {
+            return;
+        }
         if self.reader == ocr::Reader::Google {
             self.begin_google_read(ctx, index);
             return;
@@ -1596,6 +1599,9 @@ impl Editor {
     }
 
     fn begin_detection(&mut self) {
+        if self.guided_run_locked() {
+            return;
+        }
         if self.file_operation_running()
             || self.detection.is_some()
             || self.ocr.is_some()
@@ -3917,6 +3923,7 @@ impl eframe::App for Editor {
                     ctx.send_viewport_cmd(ViewportCommand::CancelClose);
                 }
             } else if self.batch_running() {
+                self.pause_workflow_run();
                 self.batch_detect.stop();
                 self.ocr_batch.stop();
                 self.clean_batch.stop();
@@ -4040,6 +4047,7 @@ impl eframe::App for Editor {
         self.poll_clean_batch(ctx);
         self.poll_translation_batch(ctx);
         self.poll_guided_fit();
+        self.poll_workflow_run(ctx);
         if self.recovery.entries.is_some()
             || self.clean.is_some()
             || self.batch_detect.modal_open()

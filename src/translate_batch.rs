@@ -3,7 +3,7 @@ use super::{
     batch::choose_pages,
     google::Google,
     google_preferences::{self as prefs, Preferences},
-    translate::{Job, Scope, Staged, Target},
+    translate::{Job, PreparedTranslation, Scope, Staged, Target},
 };
 use eframe::egui;
 use std::{collections::HashSet, sync::Arc};
@@ -29,6 +29,8 @@ struct Queue {
     client: Option<Google>,
     active: Option<(usize, Job)>,
     story_mode_changed: bool,
+    review: bool,
+    workflow: bool,
 }
 
 struct Item {
@@ -41,6 +43,7 @@ struct Item {
 enum State {
     Waiting,
     Applied { overflow: bool },
+    Review(PreparedTranslation),
     Failed(String),
     Stale,
     Skipped(String),
@@ -67,6 +70,39 @@ impl Batch {
 
     pub fn modal_open(&self) -> bool {
         self.picker.is_some() || self.report_open
+    }
+
+    pub(super) fn close_workflow_report(&mut self) {
+        self.report_open = false;
+    }
+
+    pub(super) fn workflow_state(&self) -> crate::workflow::ResultState {
+        use crate::workflow::ResultState as Outcome;
+        if self.running() {
+            return Outcome::Working;
+        }
+        let Some(item) = self.queue.as_ref().and_then(|queue| queue.items.first()) else {
+            return Outcome::NoInput;
+        };
+        match &item.state {
+            State::Waiting => Outcome::Waiting,
+            State::Review(_) => Outcome::Review,
+            State::Applied { .. } => Outcome::Applied,
+            State::Failed(error) => Outcome::Failed(error.clone()),
+            State::Stale => Outcome::Stale,
+            State::Skipped(_) => Outcome::NoInput,
+        }
+    }
+
+    pub(super) fn open_workflow_review(&mut self) {
+        self.report_open = self.queue.is_some();
+    }
+
+    pub(super) fn resume_workflow(&mut self, client: Google) {
+        if let Some(queue) = &mut self.queue {
+            queue.resume(client);
+            self.report_open = false;
+        }
     }
 
     pub fn invalidate_story_mode(&mut self) {
@@ -138,6 +174,8 @@ impl Queue {
             client: Some(client),
             active: None,
             story_mode_changed: false,
+            review: false,
+            workflow: false,
         }
     }
 
@@ -150,6 +188,18 @@ impl Queue {
     }
 
     fn advance(&mut self, editor: &mut Editor, ctx: &egui::Context) {
+        if self.workflow && !editor.workflow_owner_current() {
+            if let Some((index, _)) = self.active.take() {
+                self.items[index].state = State::Stale;
+            }
+            for item in &mut self.items {
+                if item.retryable() {
+                    item.state = State::Stale;
+                }
+            }
+            self.client = None;
+            return;
+        }
         let edit_in_progress = editor.drag.is_some() || editor.file_operation_running();
         if let Some((index, job)) = &self.active {
             if !editor.pages.iter().any(|page| page.id == job.target.page) {
@@ -179,6 +229,14 @@ impl Queue {
                     item.state = State::Failed(attempt.error.unwrap());
                     item.staged = attempt.staged;
                     self.client = None;
+                }
+                Ok(attempt) if self.review => {
+                    match attempt.finish() {
+                        Ok(prepared) => item.state = State::Review(prepared),
+                        Err(error) => item.state = State::Failed(error),
+                    }
+                    self.client = None;
+                    return;
                 }
                 Ok(attempt) => {
                     match attempt.finish().and_then(|outputs| {
@@ -271,9 +329,50 @@ impl Editor {
         }
     }
 
+    pub(super) fn start_workflow_translation(
+        &mut self,
+        chosen: &HashSet<Uuid>,
+        connection: (Preferences, Google),
+        review: bool,
+    ) {
+        let (prefs, client) = connection;
+        let mut queue = Queue::new(self, chosen, Scope::Page, prefs, client, true);
+        queue.review = review;
+        queue.workflow = true;
+        self.translation_batch = Batch {
+            queue: Some(queue),
+            ..Batch::default()
+        };
+    }
+
+    pub(super) fn accept_workflow_translation(&mut self) {
+        let Some(mut queue) = self.translation_batch.queue.take() else {
+            return;
+        };
+        if let Some(item) = queue.items.first_mut()
+            && matches!(item.state, State::Review(_))
+        {
+            let State::Review(prepared) = std::mem::replace(&mut item.state, State::Stale) else {
+                unreachable!()
+            };
+            if let Some(target) = &item.target
+                && self.workflow_owner_current()
+                && prepared.is_current(target, self)
+            {
+                item.state = match self.accept_translation(target, prepared) {
+                    Ok(overflow) => State::Applied { overflow },
+                    Err(error) => State::Failed(error.to_string()),
+                };
+            }
+            self.translation_batch.report_open = false;
+        }
+        self.translation_batch.queue = Some(queue);
+    }
+
     pub(super) fn translation_batch_menu(&mut self, ui: &mut egui::Ui) {
         ui.menu_button("คิวแปล ▾", |ui| {
-            let can_start = self.translation_available() && !self.pages.is_empty();
+            let can_start =
+                !self.guided_run_locked() && self.translation_available() && !self.pages.is_empty();
             for (scope, label) in [
                 (Scope::Page, "แปลหลายหน้า…"),
                 (Scope::Retranslate, "แปลใหม่หลายหน้า…"),
@@ -292,7 +391,7 @@ impl Editor {
             }
             if ui
                 .add_enabled(
-                    self.translation_batch.queue.is_some(),
+                    !self.guided_run_locked() && self.translation_batch.queue.is_some(),
                     egui::Button::new("รายงานคิวแปล"),
                 )
                 .clicked()
@@ -314,7 +413,8 @@ impl Editor {
                 .all(|item| matches!(item.state, State::Applied { .. } | State::Skipped(_)));
             self.translation_batch.queue = Some(queue);
             if !self.translation_batch.running() {
-                self.translation_batch.report_pending = !self.translation_batch.report_open;
+                self.translation_batch.report_pending =
+                    !self.guided_run_locked() && !self.translation_batch.report_open;
                 self.message(
                     if finished {
                         "คิวแปลสิ้นสุดแล้ว · ตรวจผลแยกหน้าในรายงาน"
@@ -391,7 +491,14 @@ impl Editor {
         let mut close = false;
         let mut retry = false;
         let mut stop = false;
-        let retry_available = self.translation_available() && queue.next().is_some();
+        let mut accept = false;
+        let can_accept = queue.client.is_none()
+            && queue
+                .items
+                .iter()
+                .any(|item| matches!(item.state, State::Review(_)));
+        let retry_available =
+            !self.guided_run_locked() && self.translation_available() && queue.next().is_some();
         let profile_id = queue.prefs.active_profile;
         let profile_name = queue
             .prefs
@@ -423,6 +530,7 @@ impl Editor {
                             } else {
                                 match &item.state {
                                     State::Waiting => "ยังไม่เสร็จ",
+                                    State::Review(_) => "รอตรวจคำแปล",
                                     State::Applied { overflow: false } => "แปลและใช้ผลแล้ว",
                                     State::Applied { overflow: true } => {
                                         "แปลและใช้ผลแล้ว · มีข้อความล้นกรอบ"
@@ -433,6 +541,11 @@ impl Editor {
                                 }
                             };
                             ui.label(status);
+                            if let State::Review(draft) = &item.state {
+                                for line in draft.review_text() {
+                                    ui.label(line);
+                                }
+                            }
                             if let State::Failed(reason) | State::Skipped(reason) = &item.state {
                                 ui.label(reason);
                             }
@@ -440,6 +553,9 @@ impl Editor {
                         }
                     });
                 ui.horizontal(|ui| {
+                    if can_accept {
+                        accept = ui.button("รับผลแปลหน้านี้").clicked();
+                    }
                     retry = ui
                         .add_enabled(retry_available, egui::Button::new("ลองเฉพาะหน้าที่ยังไม่สำเร็จ"))
                         .clicked();
@@ -458,6 +574,9 @@ impl Editor {
         }
         if close || report.should_close() {
             self.translation_batch.report_open = false;
+        }
+        if accept {
+            self.accept_workflow_translation();
         }
         if retry {
             let result = prefs::saved_client(profile_id);

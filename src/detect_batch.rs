@@ -75,6 +75,43 @@ impl BatchDetect {
     }
 }
 
+impl BatchDetect {
+    pub(super) fn close_workflow_report(&mut self) {
+        self.report_open = false;
+    }
+
+    pub(super) fn workflow_state(&self) -> crate::workflow::ResultState {
+        use crate::workflow::ResultState as Outcome;
+        if self.running() {
+            return Outcome::Working;
+        }
+        let Some(item) = self.queue.as_ref().and_then(|queue| queue.items.first()) else {
+            return Outcome::NoInput;
+        };
+        match &item.state {
+            ItemState::Waiting => Outcome::Waiting,
+            ItemState::Review { choices, .. } if choices.iter().any(|choice| choice.included) => {
+                Outcome::Review
+            }
+            ItemState::Review { .. } => Outcome::NoInput,
+            ItemState::Applied => Outcome::Applied,
+            ItemState::Stale => Outcome::Stale,
+            ItemState::Failed(error) => Outcome::Failed(error.clone()),
+        }
+    }
+
+    pub(super) fn open_workflow_review(&mut self) {
+        self.report_open = self.queue.is_some();
+    }
+
+    pub(super) fn resume_workflow(&mut self) {
+        if let Some(queue) = &mut self.queue {
+            queue.retry();
+            self.report_open = false;
+        }
+    }
+}
+
 impl Queue {
     fn next(&self) -> Option<usize> {
         self.items
@@ -119,7 +156,8 @@ impl Queue {
 
 impl Editor {
     fn batch_can_start(&self) -> bool {
-        self.batch_detection_slot_free()
+        !self.guided_run_locked()
+            && self.batch_detection_slot_free()
             && !self.batch_detect.running()
             && !self.ocr_batch.running()
     }
@@ -134,6 +172,9 @@ impl Editor {
     }
 
     pub(super) fn start_batch_detection(&mut self, chosen: &HashSet<Uuid>) {
+        if self.guided_run_locked() {
+            return;
+        }
         self.start_batch_detection_mode(chosen, false);
     }
 
@@ -219,6 +260,7 @@ impl Editor {
             && !self.ocr_batch.modal_open()
             && self.batch_detect.chosen.is_none();
         let saved = self.artwork_source().cloned();
+        let guided = self.guided_run_locked();
         let Some(queue) = &mut self.batch_detect.queue else {
             return;
         };
@@ -277,6 +319,9 @@ impl Editor {
         }
         if queue.report_pending && can_show_report {
             queue.report_pending = false;
+            if guided {
+                return;
+            }
             queue.review = queue
                 .items
                 .iter()

@@ -1,12 +1,14 @@
 use crate::{
     Editor, Lettering, ObjectChange, ObjectSelection, ProjectPage, background, batch,
+    google::Google,
+    google_preferences::{self, Preferences},
     ocr::Reader,
     take_result,
-    workflow::{Policy, Recipe, Step, Traversal},
+    workflow::{self, Job, Policy, Recipe, ResultState as Outcome, Step, Traversal},
 };
 use eframe::egui;
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet, VecDeque},
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -40,7 +42,46 @@ pub(super) struct Guided {
     setup: Option<Setup>,
     transient: Option<Recipe>,
     fit: Option<batch::Active<FitResult>>,
+    fit_review: bool,
+    fit_draft: Option<FitResult>,
+    fit_outcome: Option<Outcome>,
+    run: Option<Run>,
+    run_report: bool,
 }
+
+type Connection = (Preferences, Google);
+
+struct Run {
+    recipe: Recipe,
+    jobs: Vec<Job>,
+    active: Option<usize>,
+    paused: bool,
+    complete: bool,
+    ended: bool,
+    story: Arc<crate::story::Story>,
+    predecessors: HashMap<Uuid, [u8; 32]>,
+    read: Option<Connection>,
+    translation: Option<Connection>,
+    updated: HashSet<Uuid>,
+    translation_before: Vec<(Uuid, String)>,
+    deferred: VecDeque<DeferredReview>,
+    deferred_bytes: usize,
+}
+
+enum ReviewDraft {
+    Detect(crate::detect_batch::BatchDetect),
+    Read(crate::ocr_batch::OcrBatch),
+    Clean(crate::clean_batch::CleanBatch),
+    Fit(FitResult),
+}
+
+struct DeferredReview {
+    index: usize,
+    draft: ReviewDraft,
+    bytes: usize,
+}
+
+const REVIEW_BUFFER_BYTES: usize = 64 * 1024 * 1024;
 
 type FitResult = Vec<(Uuid, Vec<(Lettering, u32)>)>;
 
@@ -103,12 +144,16 @@ impl Editor {
             && !self.google_settings.open
             && !self.model_settings.open
             && self.recovery.entries.is_none()
+            && !self.batch_detect.modal_open()
+            && !self.ocr_batch.modal_open()
+            && !self.clean_batch.modal_open()
+            && !self.translation_batch.modal_open()
             && self.ocr.is_none()
             && self.detection.is_none()
     }
 
     pub(super) fn guided_modal(&self) -> bool {
-        self.guided.picking.is_some() || self.guided.setup.is_some()
+        self.guided.picking.is_some() || self.guided.setup.is_some() || self.guided.run_report
     }
 
     pub(super) fn guided_fit_running(&self) -> bool {
@@ -121,8 +166,9 @@ impl Editor {
         }
         ui.horizontal(|ui| {
             let available = self.guided_available();
+            let can_configure = available && !self.guided_run_locked();
             let scope = self.guided.scope;
-            ui.add_enabled_ui(available, |ui| {
+            ui.add_enabled_ui(can_configure, |ui| {
                 egui::ComboBox::from_id_salt("guided-scope")
                     .selected_text(scope.label())
                     .show_ui(ui, |ui| {
@@ -141,7 +187,7 @@ impl Editor {
                     });
             });
             let pages = self.guided_pages();
-            ui.add_enabled_ui(available && !pages.is_empty(), |ui| {
+            ui.add_enabled_ui(can_configure && !pages.is_empty(), |ui| {
                 ui.menu_button("ทำทีละขั้น ▾", |ui| {
                     ui.label(format!(
                         "{} · {} หน้า",
@@ -157,7 +203,7 @@ impl Editor {
                 });
             });
             if ui
-                .add_enabled(available, egui::Button::new("ปรับขั้นตอน…"))
+                .add_enabled(can_configure, egui::Button::new("ปรับขั้นตอน…"))
                 .clicked()
             {
                 self.guided.setup = Some(Setup {
@@ -169,7 +215,10 @@ impl Editor {
                     machine_default: false,
                 });
             }
-            if self.guided.fit.is_some() && ui.button("หยุดจัดข้อความ").clicked()
+            self.workflow_toolbar(ui, available, pages.len());
+            if !self.guided_run_locked()
+                && self.guided.fit.is_some()
+                && ui.button("หยุดจัดข้อความ").clicked()
             {
                 self.stop_guided_fit();
             }
@@ -177,6 +226,7 @@ impl Editor {
     }
 
     pub(super) fn guided_dialogs(&mut self, ctx: &egui::Context) {
+        self.workflow_report(ctx);
         if let Some(selected) = batch::choose_pages(
             ctx,
             "เลือกหน้าที่จะทำ",
@@ -259,7 +309,7 @@ impl Editor {
     }
 
     fn launch_guided_step(&mut self, ctx: &egui::Context, step: Step, pages: &[Uuid]) {
-        if !self.guided_available() || pages.is_empty() {
+        if self.guided_run_locked() || !self.guided_available() || pages.is_empty() {
             return;
         }
         self.end_edit();
@@ -278,11 +328,33 @@ impl Editor {
     }
 
     fn start_guided_fit(&mut self, ctx: &egui::Context, chosen: &HashSet<Uuid>) {
+        self.start_guided_fit_mode(ctx, chosen, None, false);
+    }
+
+    fn start_guided_fit_mode(
+        &mut self,
+        ctx: &egui::Context,
+        chosen: &HashSet<Uuid>,
+        translated: Option<&HashSet<Uuid>>,
+        review: bool,
+    ) {
+        self.guided.fit_review = review;
+        self.guided.fit_draft = None;
+        self.guided.fit_outcome = None;
         let pages: Vec<_> = self
             .pages
             .iter()
             .filter(|page| chosen.contains(&page.id))
-            .map(|page| (page.id, page.lettering.clone()))
+            .map(|page| {
+                (
+                    page.id,
+                    page.lettering
+                        .iter()
+                        .filter(|frame| translated.is_none_or(|ids| ids.contains(&frame.id)))
+                        .cloned()
+                        .collect::<Vec<_>>(),
+                )
+            })
             .collect();
         let cancel = Arc::new(AtomicBool::new(false));
         let token = Arc::clone(&cancel);
@@ -331,15 +403,687 @@ impl Editor {
         let stopped = active.cancel.load(Ordering::Relaxed);
         self.guided.fit = None;
         if stopped {
+            self.guided.fit_outcome = Some(Outcome::Waiting);
             self.message("หยุดจัดข้อความแล้ว", false);
             return;
         }
         match result {
+            Ok(pages) if pages.iter().all(|(_, frames)| frames.is_empty()) => {
+                self.guided.fit_outcome = Some(Outcome::NoInput);
+                self.message("ไม่มีกล่องที่ต้องลดขนาด", false);
+            }
+            Ok(pages) if self.guided.fit_review => {
+                self.guided.fit_draft = Some(pages);
+                self.message("ตรวจขนาดข้อความก่อนใช้ผล", false);
+            }
             Ok(pages) => {
                 let count = self.apply_guided_fit(pages);
+                self.guided.fit_outcome = Some(if count > 0 {
+                    Outcome::Applied
+                } else {
+                    Outcome::Stale
+                });
                 self.message(format!("จัดขนาดข้อความแล้ว {count} กล่อง"), false);
             }
-            Err(error) => self.message(format!("จัดข้อความไม่ได้ · {error}"), true),
+            Err(error) => {
+                self.message(format!("จัดข้อความไม่ได้ · {error}"), true);
+                self.guided.fit_outcome = Some(Outcome::Failed(error));
+            }
+        }
+    }
+
+    pub(super) fn guided_run_locked(&self) -> bool {
+        self.guided
+            .run
+            .as_ref()
+            .is_some_and(|run| !run.complete && !run.ended)
+    }
+
+    pub(super) fn workflow_owner_current(&self) -> bool {
+        self.guided.run.as_ref().is_none_or(|run| {
+            run.story.notes == self.story.notes
+                && run.story.glossary == self.story.glossary
+                && run.story.accumulate == self.story.accumulate
+        })
+    }
+
+    fn start_workflow_run(&mut self, ctx: &egui::Context) {
+        if !self.guided_available() || self.guided_run_locked() {
+            return;
+        }
+        let pages: HashSet<_> = self.guided_pages().into_iter().collect();
+        let pages: Vec<_> = self
+            .pages
+            .iter()
+            .enumerate()
+            .filter(|(_, page)| pages.contains(&page.id))
+            .map(|(index, page)| (page.id, format!("หน้า {} · {}", index + 1, page.name)))
+            .collect();
+        let recipe = self.guided_recipe();
+        let jobs = match workflow::plan(&pages, recipe) {
+            Ok(jobs) => jobs,
+            Err(error) => {
+                self.message(error.to_string(), true);
+                return;
+            }
+        };
+        let selected_read = recipe.reader == Reader::Google && recipe.read != Policy::Skip;
+        let selected_translate = recipe.translate != Policy::Skip;
+        let read = if selected_read {
+            match self.workflow_connection(google_preferences::saved_reading()) {
+                Some((mut prefs, client)) => {
+                    prefs.read_overview = recipe.read_overview;
+                    Some((prefs, client))
+                }
+                None => return,
+            }
+        } else {
+            None
+        };
+        let translation = if selected_translate {
+            match self.workflow_connection(google_preferences::saved_translation()) {
+                Some((mut prefs, client)) => {
+                    prefs.translate_page_image = recipe.translate_page_image;
+                    Some((prefs, client))
+                }
+                None => return,
+            }
+        } else {
+            None
+        };
+        self.install_workflow_run(ctx, recipe, jobs, read, translation);
+    }
+
+    fn install_workflow_run(
+        &mut self,
+        ctx: &egui::Context,
+        recipe: Recipe,
+        jobs: Vec<Job>,
+        read: Option<Connection>,
+        translation: Option<Connection>,
+    ) {
+        let predecessors = if self.story.accumulate {
+            jobs.iter()
+                .filter(|job| job.step == Step::Translate)
+                .map(|job| (job.page, crate::story::order_stamp(self, job.page)))
+                .collect()
+        } else {
+            HashMap::new()
+        };
+        self.guided.run = Some(Run {
+            recipe,
+            jobs,
+            active: None,
+            paused: false,
+            complete: false,
+            ended: false,
+            read,
+            translation,
+            story: Arc::clone(&self.story),
+            predecessors,
+            updated: HashSet::new(),
+            translation_before: Vec::new(),
+            deferred: VecDeque::new(),
+            deferred_bytes: 0,
+        });
+        ctx.request_repaint();
+    }
+
+    fn workflow_connection(
+        &mut self,
+        result: crate::document::Result<Option<Connection>>,
+    ) -> Option<Connection> {
+        match result {
+            Ok(Some(connection)) => Some(connection),
+            Ok(None) => {
+                self.open_google_settings();
+                None
+            }
+            Err(error) => {
+                self.message(format!("เริ่มงานไม่ได้ · {error}"), true);
+                None
+            }
+        }
+    }
+
+    pub(super) fn poll_workflow_run(&mut self, ctx: &egui::Context) {
+        let Some(mut run) = self.guided.run.take() else {
+            return;
+        };
+        self.advance_workflow(ctx, &mut run);
+        self.guided.run = Some(run);
+    }
+
+    fn stage_outcome(&self, step: Step) -> Outcome {
+        match step {
+            Step::Detect => self.batch_detect.workflow_state(),
+            Step::Read => self.ocr_batch.workflow_state(),
+            Step::Clean => self.clean_batch.workflow_state(),
+            Step::Translate => self.translation_batch.workflow_state(),
+            Step::Fit if self.guided.fit.is_some() => Outcome::Working,
+            Step::Fit if self.guided.fit_draft.is_some() => Outcome::Review,
+            Step::Fit => match &self.guided.fit_outcome {
+                Some(Outcome::Failed(error)) => Outcome::Failed(error.clone()),
+                Some(Outcome::Applied) => Outcome::Applied,
+                Some(Outcome::Stale) => Outcome::Stale,
+                Some(Outcome::Waiting) => Outcome::Waiting,
+                _ => Outcome::NoInput,
+            },
+        }
+    }
+
+    fn defer_workflow_review(&mut self, run: &mut Run, index: usize) {
+        let (draft, bytes) = match run.jobs[index].step {
+            Step::Detect => (
+                ReviewDraft::Detect(std::mem::take(&mut self.batch_detect)),
+                0,
+            ),
+            Step::Read => {
+                let batch = std::mem::take(&mut self.ocr_batch);
+                let bytes = batch.workflow_review_bytes();
+                (ReviewDraft::Read(batch), bytes)
+            }
+            Step::Clean => {
+                let batch = std::mem::take(&mut self.clean_batch);
+                let bytes = batch.draft_bytes();
+                (ReviewDraft::Clean(batch), bytes)
+            }
+            Step::Fit => {
+                let draft = self
+                    .guided
+                    .fit_draft
+                    .take()
+                    .expect("review exposes its Fit draft");
+                let bytes = draft
+                    .iter()
+                    .flat_map(|(_, frames)| frames)
+                    .map(|(frame, _)| frame.text.len() + frame.source.len())
+                    .sum();
+                (ReviewDraft::Fit(draft), bytes)
+            }
+            Step::Translate => unreachable!("translation review gates the next page's reference"),
+        };
+        run.active = None;
+        run.deferred_bytes += bytes;
+        run.deferred.push_back(DeferredReview {
+            index,
+            draft,
+            bytes,
+        });
+    }
+
+    fn restore_workflow_review(&mut self, run: &mut Run) -> bool {
+        let Some(review) = run.deferred.pop_front() else {
+            return false;
+        };
+        match review.draft {
+            ReviewDraft::Detect(batch) => self.batch_detect = batch,
+            ReviewDraft::Read(batch) => self.ocr_batch = batch,
+            ReviewDraft::Clean(batch) => self.clean_batch = batch,
+            ReviewDraft::Fit(draft) => self.guided.fit_draft = Some(draft),
+        }
+        run.deferred_bytes -= review.bytes;
+        run.active = Some(review.index);
+        true
+    }
+
+    fn advance_workflow(&mut self, ctx: &egui::Context, run: &mut Run) {
+        if run.ended || run.complete {
+            return;
+        }
+        if let Some(index) = run.active {
+            let job = &mut run.jobs[index];
+            let outcome = self.stage_outcome(job.step);
+            if outcome == Outcome::Working {
+                return;
+            }
+            if run.paused && outcome == Outcome::Waiting {
+                job.state = Outcome::Waiting;
+                return;
+            }
+            let can_defer = run.recipe.traversal == Traversal::ByStage
+                && job.step != Step::Translate
+                && job.state != Outcome::Review
+                && !run.paused;
+            if outcome == Outcome::Review && can_defer {
+                job.state = Outcome::Review;
+                self.defer_workflow_review(run, index);
+            } else {
+                match outcome {
+                    Outcome::Review | Outcome::Failed(_) => {
+                        job.state = outcome;
+                        return;
+                    }
+                    Outcome::Waiting => {
+                        run.paused = true;
+                        job.state = Outcome::Waiting;
+                        return;
+                    }
+                    Outcome::Applied if job.step == Step::Translate => {
+                        for frame in self.page_lettering(job.page).unwrap_or_default() {
+                            if !run
+                                .translation_before
+                                .iter()
+                                .any(|(id, text)| *id == frame.id && *text == frame.text)
+                            {
+                                run.updated.insert(frame.id);
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+                let step = job.step;
+                job.state = outcome;
+                self.close_workflow_stage_report(step);
+                run.active = None;
+            }
+        }
+        if run.paused || !self.guided_available() || self.guided.run_report {
+            return;
+        }
+        self.end_edit();
+        self.remember_edits();
+        let barrier = run
+            .deferred
+            .front()
+            .map(|review| run.jobs[review.index].step);
+        let next = run
+            .jobs
+            .iter()
+            .find(|job| job.state == Outcome::Waiting)
+            .map(|job| job.step);
+        if barrier.is_some() && (next != barrier || run.deferred_bytes >= REVIEW_BUFFER_BYTES) {
+            self.restore_workflow_review(run);
+            return;
+        }
+        for (index, job) in run.jobs.iter_mut().enumerate() {
+            if job.state != Outcome::Waiting {
+                continue;
+            }
+            if barrier.is_some_and(|step| step != job.step) {
+                break;
+            }
+            let Some(page) = self.pages.iter().find(|page| page.id == job.page) else {
+                job.state = Outcome::Stale;
+                continue;
+            };
+            if job.step == Step::Detect && !page.regions.is_empty() {
+                job.state = Outcome::NoInput;
+                continue;
+            }
+            let chosen = HashSet::from([job.page]);
+            let automatic = run.recipe.for_step(job.step) == Policy::Automatic;
+            match job.step {
+                Step::Detect => self.start_batch_detection_mode(&chosen, automatic),
+                Step::Read => self.start_ocr_batch_configured(
+                    &chosen,
+                    run.recipe.reader,
+                    run.read.clone(),
+                    automatic,
+                    true,
+                ),
+                Step::Translate => {
+                    if run.story.notes != self.story.notes
+                        || run.story.glossary != self.story.glossary
+                        || run.story.accumulate != self.story.accumulate
+                        || run.predecessors.get(&job.page).is_some_and(|order| {
+                            *order != crate::story::order_stamp(self, job.page)
+                        })
+                    {
+                        job.state = Outcome::Stale;
+                        self.message("บริบทเรื่องเปลี่ยน · เริ่มรอบใหม่เพื่อใช้บริบทล่าสุด", true);
+                        continue;
+                    }
+                    let Some(connection) = run.translation.clone() else {
+                        job.state = Outcome::Stale;
+                        continue;
+                    };
+                    run.translation_before = page
+                        .lettering
+                        .iter()
+                        .map(|frame| (frame.id, frame.text.clone()))
+                        .collect();
+                    self.start_workflow_translation(&chosen, connection, !automatic);
+                }
+                Step::Clean => self.start_clean_batch_mode(
+                    &chosen,
+                    automatic,
+                    true,
+                    run.recipe.translate != Policy::Skip,
+                ),
+                Step::Fit => self.start_guided_fit_mode(
+                    ctx,
+                    &chosen,
+                    (run.recipe.translate != Policy::Skip).then_some(&run.updated),
+                    !automatic,
+                ),
+            }
+            run.active = Some(index);
+            job.state = Outcome::Working;
+            ctx.request_repaint();
+            return;
+        }
+        if self.restore_workflow_review(run) {
+            return;
+        }
+        run.complete = true;
+        let applied = run
+            .jobs
+            .iter()
+            .filter(|job| job.state == Outcome::Applied)
+            .count();
+        self.message(
+            format!("จบรอบงาน · ใช้ผล {applied}/{} งาน", run.jobs.len()),
+            false,
+        );
+    }
+
+    pub(super) fn pause_workflow_run(&mut self) {
+        let Some(run) = self
+            .guided
+            .run
+            .as_mut()
+            .filter(|run| !run.complete && !run.ended)
+        else {
+            return;
+        };
+        run.paused = true;
+        if let Some(index) = run.active {
+            match run.jobs[index].step {
+                Step::Detect => self.batch_detect.stop(),
+                Step::Read => self.ocr_batch.stop(),
+                Step::Translate => self.translation_batch.stop(),
+                Step::Clean => self.clean_batch.stop(),
+                Step::Fit => self.stop_guided_fit(),
+            }
+        }
+        self.message("พักงานแล้ว · ผลที่ใช้แล้วยังอยู่", false);
+    }
+
+    fn resume_workflow_run(&mut self, ctx: &egui::Context, retry: bool) {
+        if !self.guided_available() {
+            return;
+        }
+        let Some(run) = &mut self.guided.run else {
+            return;
+        };
+        run.paused = false;
+        if let Some(index) = run.active {
+            let job = &mut run.jobs[index];
+            let can_resume =
+                job.state == Outcome::Waiting || retry && matches!(job.state, Outcome::Failed(_));
+            if !can_resume {
+                return;
+            }
+            match job.step {
+                Step::Detect => self.batch_detect.resume_workflow(),
+                Step::Read => self
+                    .ocr_batch
+                    .resume_workflow(run.read.as_ref().map(|(_, client)| client.clone()), retry),
+                Step::Translate => {
+                    if let Some((_, client)) = &run.translation {
+                        self.translation_batch.resume_workflow(client.clone());
+                    }
+                }
+                Step::Clean => self.clean_batch.resume_workflow(retry),
+                Step::Fit => {
+                    // Fit has no partially applied results. Re-enter its original slot after cancellation.
+                    run.active = None;
+                    job.state = Outcome::Waiting;
+                    ctx.request_repaint();
+                    return;
+                }
+            }
+            job.state = Outcome::Working;
+        }
+        ctx.request_repaint();
+    }
+
+    fn close_workflow_stage_report(&mut self, step: Step) {
+        match step {
+            Step::Detect => self.batch_detect.close_workflow_report(),
+            Step::Read => self.ocr_batch.close_workflow_report(),
+            Step::Translate => self.translation_batch.close_workflow_report(),
+            Step::Clean => self.clean_batch.close_workflow_report(),
+            Step::Fit => (),
+        }
+    }
+
+    fn clear_workflow_adapter(&mut self, step: Step) {
+        match step {
+            Step::Detect => self.batch_detect = Default::default(),
+            Step::Read => self.ocr_batch = Default::default(),
+            Step::Translate => self.translation_batch = Default::default(),
+            Step::Clean => self.clean_batch = Default::default(),
+            Step::Fit => {
+                self.guided.fit = None;
+                self.guided.fit_draft = None;
+                self.guided.fit_outcome = None;
+            }
+        }
+    }
+
+    fn skip_workflow_job(&mut self, ctx: &egui::Context, end: bool) {
+        if self.batch_running() {
+            return;
+        }
+        let Some(mut run) = self.guided.run.take() else {
+            return;
+        };
+        if let Some(index) = run.active.take() {
+            let job = &mut run.jobs[index];
+            self.clear_workflow_adapter(job.step);
+            job.state = Outcome::Skipped;
+        }
+        run.ended = end;
+        if end {
+            for review in run.deferred.drain(..) {
+                run.jobs[review.index].state = Outcome::Skipped;
+            }
+            for job in &mut run.jobs {
+                if job.state == Outcome::Waiting {
+                    job.state = Outcome::Skipped;
+                }
+            }
+            run.deferred_bytes = 0;
+            self.message("จบรอบงาน · เก็บผลที่ใช้แล้ว", false);
+        }
+        self.guided.run = Some(run);
+        ctx.request_repaint();
+    }
+
+    fn open_workflow_review(&mut self, ctx: &egui::Context) {
+        let Some(job) = self
+            .guided
+            .run
+            .as_ref()
+            .and_then(|run| run.active.map(|i| &run.jobs[i]))
+        else {
+            return;
+        };
+        let step = job.step;
+        let page = job.page;
+        if self.current_page() != Some(page) {
+            self.wanted_page = Some(page);
+            self.start_page_load(ctx);
+        }
+        match step {
+            Step::Detect => self.batch_detect.open_workflow_review(),
+            Step::Read => self.ocr_batch.open_report(),
+            Step::Translate => self.translation_batch.open_workflow_review(),
+            Step::Clean => self.clean_batch.open_report(),
+            Step::Fit => {
+                self.guided.run_report = true;
+                return;
+            }
+        }
+        self.guided.run_report = false;
+    }
+
+    fn workflow_toolbar(&mut self, ui: &mut egui::Ui, available: bool, pages: usize) {
+        let locked = self.guided_run_locked();
+        if !locked
+            && ui
+                .add_enabled(
+                    available && pages > 0 && self.guided_recipe().has_work(),
+                    egui::Button::new(format!("เริ่มงาน {pages} หน้า")),
+                )
+                .clicked()
+        {
+            self.start_workflow_run(ui.ctx());
+        }
+        let status = self
+            .guided
+            .run
+            .as_ref()
+            .and_then(|run| run.active.map(|i| &run.jobs[i].state));
+        let running = locked && (self.batch_running() || status == Some(&Outcome::Working));
+        let review = locked && status == Some(&Outcome::Review);
+        let failed = locked && matches!(status, Some(Outcome::Failed(_)));
+        let paused = locked && self.guided.run.as_ref().is_some_and(|run| run.paused);
+        if running && !paused && ui.button("พักงาน").clicked() {
+            self.pause_workflow_run();
+        }
+        if review && ui.button("ตรวจผล").clicked() {
+            self.open_workflow_review(ui.ctx());
+        }
+        if failed
+            && ui
+                .add_enabled(available, egui::Button::new("ลองใหม่"))
+                .clicked()
+        {
+            self.resume_workflow_run(ui.ctx(), true);
+        }
+        if paused
+            && !running
+            && !review
+            && !failed
+            && ui
+                .add_enabled(available, egui::Button::new("ทำงานต่อ"))
+                .clicked()
+        {
+            self.resume_workflow_run(ui.ctx(), false);
+        }
+        if self.guided.run.is_some() && ui.button("รายงานงาน").clicked() {
+            self.guided.run_report = true;
+        }
+    }
+
+    fn accept_workflow_fit(&mut self) {
+        if let Some(draft) = self.guided.fit_draft.take() {
+            self.guided.fit_outcome = Some(if self.apply_guided_fit(draft) > 0 {
+                Outcome::Applied
+            } else {
+                Outcome::Stale
+            });
+        }
+    }
+
+    fn workflow_report(&mut self, ctx: &egui::Context) {
+        if !self.guided.run_report {
+            return;
+        }
+        let Some(run) = &self.guided.run else {
+            return;
+        };
+        let mut close = false;
+        let mut review = false;
+        let mut accept_fit = false;
+        let mut skip = false;
+        let mut end = false;
+        let active = run.active.map(|i| &run.jobs[i]);
+        let ready = !self.batch_running() && !self.file_operation_running() && self.drag.is_none();
+        let report = egui::Modal::new(egui::Id::unique("guided-run-report")).show(ctx, |ui| {
+            ui.set_width(610.0_f32.min((ctx.content_rect().width() - 64.0).max(280.0)));
+            ui.heading("งานอัตโนมัติ");
+            let complete = run
+                .jobs
+                .iter()
+                .filter(|job| {
+                    matches!(
+                        job.state,
+                        Outcome::Applied | Outcome::NoInput | Outcome::Stale | Outcome::Skipped
+                    )
+                })
+                .count();
+            ui.add(
+                egui::ProgressBar::new(complete as f32 / run.jobs.len() as f32)
+                    .text(format!("{complete} / {} งาน", run.jobs.len())),
+            );
+            if let Some(job) = active {
+                ui.strong(format!("{} · {}", job.label, job.step.label()));
+                if let Outcome::Failed(error) = &job.state {
+                    ui.label(error);
+                }
+            }
+            egui::ScrollArea::vertical()
+                .max_height(300.0)
+                .show(ui, |ui| {
+                    if let Some(draft) = &self.guided.fit_draft {
+                        for (_, frames) in draft {
+                            for (before, size) in frames {
+                                ui.label(format!(
+                                    "{} → {} px · {}",
+                                    before.size, size, before.text
+                                ));
+                            }
+                        }
+                        ui.separator();
+                    }
+                    let height =
+                        ui.text_style_height(&egui::TextStyle::Body) + ui.spacing().item_spacing.y;
+                    for job in &run.jobs {
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(ui.available_width(), height),
+                            *ui.layout(),
+                            |ui| {
+                                ui.label(format!(
+                                    "{} · {} · {}",
+                                    job.label,
+                                    job.step.label(),
+                                    job.state.label()
+                                ));
+                            },
+                        );
+                    }
+                });
+            ui.horizontal_wrapped(|ui| {
+                if let Some(job) = active.filter(|job| {
+                    job.state == Outcome::Review || matches!(job.state, Outcome::Failed(_))
+                }) {
+                    if job.step == Step::Fit && job.state == Outcome::Review {
+                        accept_fit = ui
+                            .add_enabled(ready, egui::Button::new("รับผลจัดข้อความ"))
+                            .clicked();
+                    } else if job.step != Step::Fit {
+                        review = ui
+                            .add_enabled(ready, egui::Button::new("เปิดผลขั้นนี้"))
+                            .clicked();
+                    }
+                    skip = ui
+                        .add_enabled(ready, egui::Button::new("ข้ามขั้นนี้ของหน้า"))
+                        .clicked();
+                }
+                if !run.ended && !run.complete {
+                    end = ui.add_enabled(ready, egui::Button::new("จบรอบ")).clicked();
+                }
+                close = ui.button("ปิดรายงาน").clicked();
+            });
+        });
+        if accept_fit {
+            self.accept_workflow_fit();
+            close = true;
+        }
+        if review {
+            self.open_workflow_review(ctx);
+            return;
+        }
+        if skip || end {
+            self.skip_workflow_job(ctx, end);
+            close = true;
+        }
+        if close || report.should_close() {
+            self.guided.run_report = false;
         }
     }
 
@@ -624,6 +1368,198 @@ mod tests {
         editor.undo();
         assert_eq!(editor.lettering[0].size, 40);
         assert_eq!(editor.lettering[1].size, 23);
+        Ok(())
+    }
+
+    fn drive_workflow(ctx: &egui::Context, editor: &mut Editor, until: impl Fn(&Run) -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(12);
+        while !until(editor.guided.run.as_ref().unwrap()) {
+            assert!(
+                Instant::now() < deadline,
+                "guided run stalled: {}",
+                editor.status
+            );
+            editor.poll_batch_detection(ctx);
+            editor.poll_ocr_batch(ctx);
+            editor.poll_clean_batch(ctx);
+            editor.poll_translation_batch(ctx);
+            editor.poll_guided_fit();
+            editor.poll_workflow_run(ctx);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn workflow_pause_keeps_original_scope_and_by_stage_prepares_both_reviews()
+    -> document::Result<()> {
+        let ctx = egui::Context::default();
+        let mut editor = Editor::new(&ctx);
+        let dir = tempfile::tempdir()?;
+        let png = dir.path().join("guide.png");
+        RgbaImage::new(300, 200).save(&png)?;
+        let add_page = || -> document::Result<ProjectPage> {
+            let mut page = ProjectPage::import(&png)?;
+            let mut frame = Lettering::at(300, 200, 20, 20);
+            frame.width = 180;
+            frame.height = 48;
+            frame.size = 40;
+            frame.text = "สักสองหรือสามเดือนก่อนมั้ง?".into();
+            page.lettering.push(frame);
+            Ok(page)
+        };
+        for _ in 0..2 {
+            editor.pages.push(add_page()?);
+        }
+        let first = editor.pages[0].id;
+        let second = editor.pages[1].id;
+        editor.machine_workflow = Recipe {
+            detect: Policy::Skip,
+            read: Policy::Skip,
+            translate: Policy::Skip,
+            clean: Policy::Skip,
+            fit: Policy::Review,
+            traversal: Traversal::ByStage,
+            ..Recipe::default()
+        };
+        editor.start_workflow_run(&ctx);
+        editor.poll_workflow_run(&ctx);
+        assert!(editor.guided_fit_running());
+        editor.pause_workflow_run();
+        drive_workflow(&ctx, &mut editor, |run| {
+            run.paused && run.jobs[0].state == Outcome::Waiting
+        });
+        assert_eq!(editor.pages[0].lettering[0].size, 40);
+        editor.pages.push(add_page()?);
+        let excluded = editor.pages[2].id;
+        open_page(&mut editor, &ctx, 2)?;
+        editor.resume_workflow_run(&ctx, false);
+        drive_workflow(&ctx, &mut editor, |run| {
+            run.active == Some(0) && run.deferred.len() == 1
+        });
+        let run = editor.guided.run.as_ref().unwrap();
+        assert_eq!(
+            run.jobs.iter().map(|job| job.page).collect::<Vec<_>>(),
+            [first, second]
+        );
+        assert!(run.jobs.iter().all(|job| job.state == Outcome::Review));
+        assert_eq!(editor.pages[0].lettering[0].size, 40);
+        editor.accept_workflow_fit();
+        drive_workflow(&ctx, &mut editor, |run| {
+            run.active == Some(1) && run.jobs[0].state == Outcome::Applied
+        });
+        assert!(editor.pages[0].lettering[0].size < 40);
+        editor.skip_workflow_job(&ctx, false);
+        drive_workflow(&ctx, &mut editor, |run| run.complete);
+        assert_eq!(
+            editor.guided.run.as_ref().unwrap().jobs[1].state,
+            Outcome::Skipped
+        );
+        assert_eq!(editor.pages[1].lettering[0].size, 40);
+        assert_eq!(editor.current_page(), Some(excluded));
+        assert_eq!(editor.lettering[0].size, 40);
+        open_page(&mut editor, &ctx, 0)?;
+        editor.undo();
+        assert_eq!(editor.lettering[0].size, 40);
+        assert_eq!(
+            editor.guided.run.as_ref().unwrap().jobs[0].state,
+            Outcome::Applied
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn workflow_translation_review_gates_retry_and_rejects_obsolete_draft() -> document::Result<()>
+    {
+        use crate::google::tests::{mock_key, replay_client, server};
+        use serde_json::{Value, json};
+        let ctx = egui::Context::default();
+        let mut editor = Editor::new(&ctx);
+        let dir = tempfile::tempdir()?;
+        let png = dir.path().join("chapter.png");
+        RgbaImage::new(250, 200).save(&png)?;
+        let mut regions = Vec::new();
+        for (index, source) in ["First page", "Second page"].into_iter().enumerate() {
+            editor.pages.push(ProjectPage::import(&png)?);
+            open_page(&mut editor, &ctx, index)?;
+            editor.add_region([20, 20, 140, 75]);
+            editor.regions[0].source = source.into();
+            regions.push(editor.regions[0].id);
+        }
+        let first = regions[0];
+        let second = regions[1];
+        let validate = |headers: &str, body: &[u8], id: Uuid| {
+            mock_key(headers);
+            let request: Value = serde_json::from_slice(body).unwrap();
+            let input: Value = serde_json::from_str(request["input"].as_str().unwrap()).unwrap();
+            assert_eq!(input["frames"][0]["id"], id.to_string());
+            assert_eq!(input["frames"].as_array().unwrap().len(), 1);
+        };
+        let reply = |id: Uuid, value: &str| {
+            let text = json!({"translations":[{"id":id,"text":value}],"memory":{"summary":value,"terms":[]}}).to_string();
+            (200, json!({"status":"completed","steps":[{"type":"model_output","content":[{"type":"text","text":text}]}]}).to_string())
+        };
+        let (base, handle) = server(vec![
+            Box::new(move |headers, body| {
+                validate(headers, body, first);
+                reply(first, "คำแปลหน้าแรก")
+            }),
+            Box::new(move |headers, body| {
+                validate(headers, body, second);
+                (403, r#"{"error":"fixture failure"}"#.into())
+            }),
+            Box::new(move |headers, body| {
+                validate(headers, body, second);
+                reply(second, "คำแปลหน้าสอง")
+            }),
+        ])?;
+        let recipe = Recipe {
+            detect: Policy::Skip,
+            read: Policy::Skip,
+            translate: Policy::Review,
+            clean: Policy::Skip,
+            fit: Policy::Skip,
+            ..Recipe::default()
+        };
+        let pages: Vec<_> = editor
+            .pages
+            .iter()
+            .map(|page| (page.id, page.name.clone()))
+            .collect();
+        let mut prefs = Preferences::default();
+        prefs.model = "gemini-3.8-flash".into();
+        editor.install_workflow_run(
+            &ctx,
+            recipe,
+            workflow::plan(&pages, recipe)?,
+            None,
+            Some((prefs, replay_client(&base)?)),
+        );
+        drive_workflow(&ctx, &mut editor, |run| {
+            run.jobs[0].state == Outcome::Review
+        });
+        assert_eq!(
+            editor.guided.run.as_ref().unwrap().jobs[1].state,
+            Outcome::Waiting
+        );
+        assert!(editor.pages[0].lettering.is_empty());
+        editor.accept_workflow_translation();
+        drive_workflow(&ctx, &mut editor, |run| {
+            matches!(run.jobs[1].state, Outcome::Failed(_))
+        });
+        assert_eq!(editor.pages[0].lettering[0].text, "คำแปลหน้าแรก");
+        editor.resume_workflow_run(&ctx, true);
+        drive_workflow(&ctx, &mut editor, |run| {
+            run.jobs[1].state == Outcome::Review
+        });
+        editor.regions[0].source = "Edited after review".into();
+        editor.accept_workflow_translation();
+        drive_workflow(&ctx, &mut editor, |run| run.complete);
+        handle.join().unwrap();
+        let run = editor.guided.run.as_ref().unwrap();
+        assert_eq!(run.jobs[0].state, Outcome::Applied);
+        assert_eq!(run.jobs[1].state, Outcome::Stale);
+        assert!(editor.lettering.is_empty());
+        assert_eq!(editor.regions[0].source, "Edited after review");
         Ok(())
     }
 }

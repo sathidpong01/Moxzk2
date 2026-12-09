@@ -152,6 +152,69 @@ impl CleanBatch {
         self.report_open = self.has_report();
     }
 
+    pub(super) fn close_workflow_report(&mut self) {
+        self.report_open = false;
+    }
+
+    pub(super) fn workflow_state(&self) -> crate::workflow::ResultState {
+        use crate::workflow::ResultState as Outcome;
+        if self.running() {
+            return Outcome::Working;
+        }
+        if !self.finished
+            && !self.automatic
+            && self
+                .items
+                .iter()
+                .any(|item| item.included && item.prepared().is_some())
+        {
+            return Outcome::Review;
+        }
+        if let Some(problem) = self.items.iter().find(|item| {
+            matches!(item.state, State::Failed)
+                || !item.error.is_empty()
+                    && !matches!(item.state, State::Stale | State::Applied | State::Dismissed)
+        }) {
+            return Outcome::Failed(problem.error.clone());
+        }
+        if self
+            .items
+            .iter()
+            .any(|item| matches!(item.state, State::Waiting))
+        {
+            return Outcome::Waiting;
+        }
+        if self
+            .items
+            .iter()
+            .any(|item| matches!(item.state, State::Applied))
+        {
+            Outcome::Applied
+        } else if self
+            .items
+            .iter()
+            .any(|item| matches!(item.state, State::Stale))
+        {
+            Outcome::Stale
+        } else {
+            Outcome::NoInput
+        }
+    }
+
+    pub(super) fn resume_workflow(&mut self, retry: bool) {
+        for item in &mut self.items {
+            if retry && matches!(item.state, State::Waiting | State::Failed) {
+                item.error.clear();
+            }
+        }
+        if self.automatic {
+            self.phase = Some(Phase::Automatic);
+            self.report_open = false;
+        } else {
+            self.start(Phase::Mask);
+        }
+    }
+
     fn start(&mut self, phase: Phase) {
         if !self.finished && self.items.iter().any(|item| item.pending(phase)) {
             for item in self.items.iter_mut().filter(|item| item.pending(phase)) {
@@ -165,7 +228,7 @@ impl CleanBatch {
         }
     }
 
-    fn draft_bytes(&self) -> usize {
+    pub(super) fn draft_bytes(&self) -> usize {
         self.items
             .iter()
             .filter_map(Item::prepared)
@@ -266,14 +329,23 @@ impl Editor {
     }
 
     fn start_clean_batch(&mut self, chosen: &HashSet<Uuid>) {
-        self.start_clean_batch_mode(chosen, false);
+        if self.guided_run_locked() {
+            return;
+        }
+        self.start_clean_batch_mode(chosen, false, false, false);
     }
 
     pub(super) fn start_guided_clean(&mut self, chosen: &HashSet<Uuid>) {
-        self.start_clean_batch_mode(chosen, true);
+        self.start_clean_batch_mode(chosen, true, true, false);
     }
 
-    fn start_clean_batch_mode(&mut self, chosen: &HashSet<Uuid>, automatic: bool) {
+    pub(super) fn start_clean_batch_mode(
+        &mut self,
+        chosen: &HashSet<Uuid>,
+        automatic: bool,
+        workflow: bool,
+        translated_only: bool,
+    ) {
         if !self.clean_batch_available() || self.clean_batch.running() {
             return;
         }
@@ -291,11 +363,18 @@ impl Editor {
             }
             let snapshot = Arc::new(page.clone());
             for (region_index, region) in page.regions.iter().enumerate() {
-                if automatic
+                if (workflow || automatic)
                     && region
                         .detection
                         .as_ref()
                         .is_some_and(|info| info.kind == document::RegionKind::BackgroundText)
+                {
+                    continue;
+                }
+                if translated_only
+                    && (!page.lettering.iter().any(|frame| {
+                        Some(frame.id) == region.lettering_id && !frame.text.trim().is_empty()
+                    }) || region.source.trim().is_empty())
                 {
                     continue;
                 }
@@ -312,15 +391,18 @@ impl Editor {
                     included: true,
                     error: String::new(),
                 });
-                if !automatic && items.len() == MAX_ITEMS {
+                if !workflow && !automatic && items.len() == MAX_ITEMS {
                     break;
                 }
             }
-            if !automatic && items.len() == MAX_ITEMS {
+            if !workflow && !automatic && items.len() == MAX_ITEMS {
                 break;
             }
         }
         if items.is_empty() {
+            if workflow {
+                self.clean_batch = CleanBatch::default();
+            }
             self.message("ไม่มีกรอบสำหรับลบข้อความในหน้าที่เลือก", false);
             return;
         }
@@ -393,6 +475,9 @@ impl Editor {
             && self.clean_batch.chosen.is_none()
         {
             self.clean_batch.report_pending = false;
+            if self.guided_run_locked() {
+                return;
+            }
             if self.clean_batch.automatic {
                 let count = self
                     .clean_batch

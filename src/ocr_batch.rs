@@ -20,6 +20,21 @@ use uuid::Uuid;
 
 const MAX_BATCH: usize = 256;
 
+fn workflow_preview(mut draft: ocr::Draft, workflow: bool) -> ocr::Draft {
+    const EDGE: u32 = 384;
+    let (width, height) = draft.preview.dimensions();
+    let longest = width.max(height);
+    if workflow && longest > EDGE {
+        draft.preview = image::imageops::resize(
+            &draft.preview,
+            (width * EDGE / longest).max(1),
+            (height * EDGE / longest).max(1),
+            image::imageops::FilterType::Triangle,
+        );
+    }
+    draft
+}
+
 #[derive(Default)]
 pub(super) struct OcrBatch {
     chosen: Option<HashSet<Uuid>>,
@@ -27,6 +42,7 @@ pub(super) struct OcrBatch {
     reader: ocr::Reader,
     advancing: bool,
     automatic: bool,
+    workflow: bool,
     automatic_pending: bool,
     active: Option<Active<Option<ocr::Outcome>>>,
     cloud: Option<CloudRun>,
@@ -142,6 +158,71 @@ impl OcrBatch {
         }
     }
 
+    pub(super) fn close_workflow_report(&mut self) {
+        self.report_open = false;
+    }
+
+    pub(super) fn workflow_state(&self) -> crate::workflow::ResultState {
+        use crate::workflow::ResultState as Outcome;
+        if self.running() || self.automatic_pending {
+            return Outcome::Working;
+        }
+        if self.items.iter().any(Item::acceptable) {
+            return Outcome::Review;
+        }
+        if let Some(error) = self.items.iter().find_map(|item| match &item.state {
+            State::Failed(error) => Some(error.clone()),
+            _ => None,
+        }) {
+            return Outcome::Failed(error);
+        }
+        if self
+            .items
+            .iter()
+            .any(|item| matches!(item.state, State::Waiting))
+        {
+            return Outcome::Waiting;
+        }
+        if self.items.iter().any(|item| {
+            matches!(item.state, State::Applied(_))
+                || matches!(&item.state, State::Automatic(text) if !text.is_empty())
+        }) {
+            Outcome::Applied
+        } else if self
+            .items
+            .iter()
+            .any(|item| matches!(item.state, State::Stale(_)))
+        {
+            Outcome::Stale
+        } else {
+            Outcome::NoInput
+        }
+    }
+
+    pub(super) fn workflow_review_bytes(&self) -> usize {
+        self.items
+            .iter()
+            .filter_map(|item| match &item.state {
+                State::Review(draft) | State::Applied(draft) | State::Stale(Some(draft)) => {
+                    Some(draft.preview.as_raw().len() + draft.text.len())
+                }
+                _ => None,
+            })
+            .sum()
+    }
+
+    pub(super) fn resume_workflow(&mut self, client: Option<Google>, retry: bool) {
+        if let Some(cloud) = &mut self.cloud {
+            cloud.client = client;
+        }
+        if retry {
+            self.retry();
+        } else {
+            self.advancing = true;
+            self.report_open = false;
+        }
+    }
+
     fn use_google_for_remaining(&mut self, prefs: Preferences, client: Google) {
         for item in &mut self.items {
             if item.unread_draft() {
@@ -180,6 +261,9 @@ impl Editor {
     }
 
     fn start_ocr_batch(&mut self, chosen: &HashSet<Uuid>) {
+        if self.guided_run_locked() {
+            return;
+        }
         self.start_ocr_batch_mode(chosen, self.reader, None);
     }
 
@@ -237,6 +321,17 @@ impl Editor {
         cloud: Option<(Preferences, Google)>,
         automatic: bool,
     ) {
+        self.start_ocr_batch_configured(chosen, reader, cloud, automatic, false);
+    }
+
+    pub(super) fn start_ocr_batch_configured(
+        &mut self,
+        chosen: &HashSet<Uuid>,
+        reader: ocr::Reader,
+        cloud: Option<(Preferences, Google)>,
+        automatic: bool,
+        workflow: bool,
+    ) {
         self.end_edit();
         self.remember_edits();
         let items: Vec<_> = self
@@ -250,7 +345,7 @@ impl Editor {
                     .enumerate()
                     .filter(|(_, region)| {
                         region.source.trim().is_empty()
-                            && (!automatic
+                            && (!(automatic || workflow)
                                 || region.detection.as_ref().is_none_or(|info| {
                                     info.kind != document::RegionKind::BackgroundText
                                 }))
@@ -268,9 +363,16 @@ impl Editor {
                         draft_edited: false,
                     })
             })
-            .take(if automatic { usize::MAX } else { MAX_BATCH })
+            .take(if automatic || workflow {
+                usize::MAX
+            } else {
+                MAX_BATCH
+            })
             .collect();
         if items.is_empty() {
+            if workflow {
+                self.ocr_batch = OcrBatch::default();
+            }
             self.message("ไม่มีกรอบต้นฉบับว่างในหน้าที่เลือก", false);
             return;
         }
@@ -278,6 +380,7 @@ impl Editor {
             items,
             reader,
             automatic,
+            workflow,
             cloud: cloud.map(|(prefs, client)| CloudRun {
                 prefs,
                 client: Some(client),
@@ -290,6 +393,9 @@ impl Editor {
     }
 
     fn retry_ocr_batch(&mut self, switch_to_google: bool) {
+        if self.guided_run_locked() {
+            return;
+        }
         if self.ocr_batch.running() || !self.ocr_batch_slot_free() {
             return;
         }
@@ -399,7 +505,9 @@ impl Editor {
                 !matches!(item.state, State::Stale(_)) && !active.cancel.load(Ordering::Relaxed);
             if received {
                 item.state = match result {
-                    Ok(Some(ocr::Outcome::Draft(draft))) => State::Review(draft),
+                    Ok(Some(ocr::Outcome::Draft(draft))) => {
+                        State::Review(workflow_preview(draft, self.ocr_batch.workflow))
+                    }
                     Ok(Some(ocr::Outcome::OneOcrSetupRequired(error))) => {
                         self.ocr_batch.advancing = false;
                         State::Failed(error)
@@ -473,6 +581,9 @@ impl Editor {
         }
         if self.ocr_batch.report_pending && can_show {
             self.ocr_batch.report_pending = false;
+            if self.guided_run_locked() {
+                return;
+            }
             if self.ocr_batch.automatic {
                 let accepted = self
                     .ocr_batch
@@ -595,7 +706,9 @@ impl Editor {
                         && matches!(self.ocr_batch.items[index].state, State::Waiting)
                     {
                         self.ocr_batch.items[index].state = match draft {
-                            Ok(draft) => State::Review(draft),
+                            Ok(draft) => {
+                                State::Review(workflow_preview(draft, self.ocr_batch.workflow))
+                            }
                             Err(error) => State::Failed(error),
                         };
                     }

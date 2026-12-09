@@ -311,6 +311,9 @@ impl MaskEditor {
 
 impl Editor {
     pub(super) fn begin_clean(&mut self, ctx: &egui::Context, index: usize) {
+        if self.guided_run_locked() {
+            return;
+        }
         if self.file_operation_running()
             || self.batch_running()
             || self.ocr.is_some()

@@ -301,6 +301,20 @@ pub(super) struct PreparedTranslation {
     collect_memory: bool,
 }
 
+impl PreparedTranslation {
+    pub(super) fn is_current(&self, target: &Target, editor: &Editor) -> bool {
+        target.is_current(editor)
+            && self
+                .reference
+                .as_ref()
+                .is_none_or(|reference| reference.is_current(editor, target.page))
+    }
+
+    pub(super) fn review_text(&self) -> impl Iterator<Item = &str> {
+        self.outputs.iter().map(|frame| frame.text.as_str())
+    }
+}
+
 impl Attempt {
     pub fn finish(self) -> std::result::Result<PreparedTranslation, String> {
         match self.error {
@@ -592,7 +606,7 @@ impl Editor {
     }
 
     fn begin_translation(&mut self, ctx: &egui::Context, scope: Scope) {
-        if !self.translation_available() {
+        if self.guided_run_locked() || !self.translation_available() {
             return;
         }
         self.finish_drag();
@@ -691,12 +705,7 @@ impl Editor {
         target: &Target,
         prepared: PreparedTranslation,
     ) -> Result<bool> {
-        if !target.is_current(self)
-            || prepared
-                .reference
-                .as_ref()
-                .is_some_and(|reference| !reference.is_current(self, target.page))
-        {
+        if !prepared.is_current(target, self) {
             return Err("ต้นฉบับ บริบท หรือคำแปลเดิมเปลี่ยนไประหว่างรอ".into());
         }
         let memory = if prepared.collect_memory && self.story.has_room_for(target.page) {
