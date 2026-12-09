@@ -344,7 +344,12 @@ impl TextRenderer {
         output
     }
 
-    fn layout(&mut self, text: &Lettering, size: u32) -> (Buffer, f32, bool) {
+    fn layout(
+        &mut self,
+        text: &Lettering,
+        size: u32,
+        line_offsets: Option<&mut Vec<usize>>,
+    ) -> (Buffer, f32, bool) {
         let has_thai = text
             .text
             .chars()
@@ -360,8 +365,27 @@ impl TextRenderer {
             text.text.clone()
         };
         let visible: Vec<_> = wrapped.split('\n').map(str::trim_end).collect();
+        let prepared = visible.join("\n");
+        if let Some(offsets) = line_offsets {
+            let mut original = 0;
+            let mut prepared_offset = 0;
+            let mut starts = Vec::with_capacity(visible.len());
+            for (line, trimmed) in wrapped.split('\n').zip(visible) {
+                starts.push((prepared_offset, original));
+                prepared_offset += trimmed.len() + 1;
+                original += line.len();
+                if text.text.as_bytes().get(original) == Some(&b'\n') {
+                    original += 1;
+                }
+            }
+            offsets.extend(cosmic_text::LineIter::new(&prepared).map(|(line, _)| {
+                let (rendered, original) =
+                    starts[starts.partition_point(|&(start, _)| start <= line.start) - 1];
+                original + line.start - rendered
+            }));
+        }
         let buffer = self.buffer(
-            &visible.join("\n"),
+            &prepared,
             size,
             Some(text.width),
             if has_thai {
@@ -393,7 +417,7 @@ impl TextRenderer {
         let mut best = None;
         while low <= high {
             let middle = low + (high - low) / 2;
-            if self.layout(text, middle).2 {
+            if self.layout(text, middle, None).2 {
                 high = middle - 1;
             } else {
                 best = Some(middle);
@@ -406,11 +430,44 @@ impl TextRenderer {
     }
 
     pub fn overflows(&mut self, text: &Lettering) -> bool {
-        !text.text.trim().is_empty() && self.layout(text, text.size).2
+        !text.text.trim().is_empty() && self.layout(text, text.size, None).2
+    }
+
+    pub fn search_highlights(
+        &mut self,
+        text: &Lettering,
+        matches: &[std::ops::Range<usize>],
+    ) -> Vec<([f32; 4], bool)> {
+        let mut offsets = Vec::new();
+        let (buffer, _, _) = self.layout(text, text.size, Some(&mut offsets));
+        let mut rectangles = Vec::new();
+        for run in buffer.layout_runs() {
+            let Some(&offset) = offsets.get(run.line_i) else {
+                continue;
+            };
+            let top = run.line_top.max(0.0);
+            let bottom = (run.line_top + run.line_height).min(text.height as f32);
+            if top >= bottom {
+                continue;
+            }
+            for glyph in run.glyphs {
+                let start = offset + glyph.start;
+                let end = offset + glyph.end;
+                let index = matches.partition_point(|hit| hit.end <= start);
+                if matches.get(index).is_some_and(|hit| hit.start < end) {
+                    let left = glyph.x.max(0.0);
+                    let right = (glyph.x + glyph.w).min(text.width as f32);
+                    if left < right {
+                        rectangles.push(([left, top, right, bottom], index == 0));
+                    }
+                }
+            }
+        }
+        rectangles
     }
 
     pub fn render(&mut self, text: &Lettering) -> Layer {
-        let (mut buffer, measured, overflow) = self.layout(text, text.size);
+        let (mut buffer, measured, overflow) = self.layout(text, text.size, None);
         let height = text.height.min(measured.ceil() as u32).max(1);
         let radius = text.outline as i32;
         let inset = radius as u32;

@@ -82,3 +82,5 @@
 ปุ่มแปรงและยางลบสีใช้ Lucide ISC จาก VectorCraft `paintbrush.svg` และ `eraser.svg` โดยใช้สีเส้นเดียวกับไอคอนใน Rust [แปรง](https://github.com/storytold/vectorcraft/blob/93749901fa78d548fc576b0516b16d8f337a909f/assets/icons/paintbrush.svg) · [ยางลบ](https://github.com/storytold/vectorcraft/blob/93749901fa78d548fc576b0516b16d8f337a909f/assets/icons/eraser.svg) · [สิทธิ์ Lucide](../../assets/LICENSE-lucide.txt)
 
 ปุ่มดูภาพก่อนและหลังทาสีและเครื่องมือดูดสีใช้ไอคอน Lucide ISC จาก VectorCraft โดยใช้สีเส้นของ Moxzk [eye](https://github.com/storytold/vectorcraft/blob/93749901fa78d548fc576b0516b16d8f337a909f/assets/icons/eye.svg) · [eye-off](https://github.com/storytold/vectorcraft/blob/93749901fa78d548fc576b0516b16d8f337a909f/assets/icons/eye-off.svg) · [pipette](https://github.com/storytold/vectorcraft/blob/93749901fa78d548fc576b0516b16d8f337a909f/assets/icons/pipette.svg)
+
+แท็บค้นหาใช้ไอคอน Lucide ISC จาก VectorCraft โดยใช้สีเส้นของ Moxzk [search](https://github.com/storytold/vectorcraft/blob/93749901fa78d548fc576b0516b16d8f337a909f/assets/icons/search.svg)

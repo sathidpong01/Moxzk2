@@ -1352,6 +1352,11 @@ impl Editor {
         }
     }
 
+    pub(super) fn cancel_workflow_issue_reveal(&mut self) {
+        self.guided.pending_issue = None;
+        self.guided.issue_bounds = None;
+    }
+
     pub(super) fn focus_pending_workflow_issue(&mut self, page: Uuid) {
         let Some(issue) = self
             .guided

@@ -29,6 +29,7 @@ mod paint;
 mod paint_ui;
 mod project;
 mod recovery;
+mod search;
 mod story;
 mod translate;
 mod translate_batch;
@@ -248,6 +249,7 @@ enum LayerMove {
 enum InspectorTab {
     Properties,
     Layers,
+    Search,
     Story,
 }
 
@@ -453,6 +455,7 @@ struct Editor {
     focus_source: bool,
     focus_fit: Option<(Uuid, Uuid)>,
     inspector_tab: InspectorTab,
+    search: search::Search,
     layer_anchor: Option<Uuid>,
     reveal_layer: bool,
     tool: ViewTool,
@@ -528,6 +531,7 @@ impl Editor {
             focus_source: false,
             focus_fit: None,
             inspector_tab: InspectorTab::Properties,
+            search: search::Search::default(),
             layer_anchor: None,
             reveal_layer: false,
             tool: ViewTool::Select,
@@ -641,6 +645,7 @@ impl Editor {
         self.relayout = !self.lettering.is_empty();
         self.fit_view();
         self.focus_pending_workflow_issue(id);
+        self.focus_search_result(id);
         repaired
     }
 
@@ -719,6 +724,7 @@ impl Editor {
     }
 
     fn clear_document(&mut self) {
+        self.search = search::Search::default();
         if let Some(OcrReading {
             stage: OcrStage::Running { cancel, .. },
             ..
@@ -2712,6 +2718,11 @@ impl Editor {
                         "ต้นฉบับและชั้นข้อความ",
                     ),
                     (
+                        InspectorTab::Search,
+                        egui::include_image!("../assets/inspector-search.svg"),
+                        "ค้นหา · Ctrl+F",
+                    ),
+                    (
                         InspectorTab::Story,
                         egui::include_image!("../assets/inspector-story.svg"),
                         "บริบทเรื่อง",
@@ -2724,8 +2735,12 @@ impl Editor {
                         .accessible_name(label)
                         .clicked()
                     {
-                        self.end_edit();
-                        self.inspector_tab = tab;
+                        if tab == InspectorTab::Search {
+                            self.open_search();
+                        } else {
+                            self.end_edit();
+                            self.inspector_tab = tab;
+                        }
                         if tab == InspectorTab::Story {
                             self.story_selection = None;
                             if let Ok(preferences) = google_preferences::preferences_path()
@@ -2747,6 +2762,7 @@ impl Editor {
                 });
             }
             InspectorTab::Layers => self.layers(ui),
+            InspectorTab::Search => self.search_panel(ui),
             InspectorTab::Story => {
                 egui::ScrollArea::vertical().show(ui, |ui| self.story_panel(ui));
             }
@@ -3513,6 +3529,17 @@ impl Editor {
             );
             self.pan = (pixels / 2.0 - center) * (self.zoom * fit);
         }
+        if let Some((id, bounds)) = self.search.reveal.take()
+            && id == page.id
+        {
+            let center = egui::vec2(
+                bounds.x as f32 + bounds.width as f32 / 2.0,
+                bounds.y as f32 + bounds.height as f32 / 2.0,
+            );
+            let scale = self.zoom * fit;
+            let limit = ((pixels * scale - size) / 2.0).max(Vec2::ZERO);
+            self.pan = ((pixels / 2.0 - center) * scale).clamp(-limit, limit);
+        }
         let space = canvas_shortcuts(ui.ctx()) && ui.input(|input| input.key_down(Key::Space));
         let panning = !self.color.picking() && (space || matches!(self.tool, ViewTool::Pan));
         if self.drag.is_none()
@@ -3758,6 +3785,7 @@ impl Editor {
         painter.image(canvas, rect, UV, Color32::WHITE);
         let overlay = painter.with_clip_rect(area.intersect(rect));
         self.draw_paint(&overlay, rect, scale);
+        self.draw_search_matches(&overlay, rect, scale);
         for frame in &self.lettering {
             if let Some(layer) = self.rendered.get(&frame.id) {
                 let origin = frame_rect(frame, rect, scale).min + layer.offset * scale;
@@ -4180,6 +4208,7 @@ impl eframe::App for Editor {
         self.poll_translation_batch(ctx);
         self.poll_guided_fit();
         self.poll_workflow_run(ctx);
+        self.refresh_search(ctx);
         if self.recovery.entries.is_some()
             || self.clean.is_some()
             || self.batch_detect.modal_open()
@@ -4201,7 +4230,7 @@ impl eframe::App for Editor {
         {
             return;
         }
-        if self.color.picking() && self.opening.is_none() {
+        if (self.color.picking() && self.opening.is_none()) || self.search_shortcuts(ctx) {
             return;
         }
         let shortcut = |mods, key| ctx.input_mut(|input| input.consume_key(mods, key));
