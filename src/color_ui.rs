@@ -16,12 +16,72 @@ pub(super) enum Target {
     Outline(Uuid),
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct Pick {
     page: Uuid,
     target: Target,
     anchor: Id,
     popup: Id,
+}
+
+struct ColorDraft {
+    owner: Pick,
+    original: [u8; 4],
+    pending: Option<[u8; 4]>,
+    hsva: egui::ecolor::Hsva,
+    hex: String,
+    hex_edited: bool,
+    dragging: bool,
+}
+
+impl ColorDraft {
+    fn new(owner: Pick, original: [u8; 4]) -> Self {
+        Self {
+            owner,
+            original,
+            pending: None,
+            hsva: egui::ecolor::Hsva::from_srgba_unmultiplied(original),
+            hex: format_hex(original),
+            hex_edited: false,
+            dragging: false,
+        }
+    }
+
+    fn update_hex(&mut self) {
+        self.hex_edited = true;
+        self.pending = parse_hex(&self.hex, self.original[3]);
+        self.hsva =
+            egui::ecolor::Hsva::from_srgba_unmultiplied(self.pending.unwrap_or(self.original));
+    }
+
+    fn commit(&mut self, value: &mut [u8; 4]) -> bool {
+        let changed = self.pending.take().is_some_and(|ready| {
+            if ready == *value {
+                return false;
+            }
+            *value = ready;
+            true
+        });
+        self.original = *value;
+        self.hex = format_hex(*value);
+        self.hex_edited = false;
+        self.dragging = false;
+        changed
+    }
+}
+
+fn format_hex([r, g, b, _]: [u8; 4]) -> String {
+    format!("#{r:02X}{g:02X}{b:02X}")
+}
+
+fn parse_hex(value: &str, alpha: u8) -> Option<[u8; 4]> {
+    let value = value.trim();
+    let value = value.strip_prefix('#').unwrap_or(value);
+    if value.len() != 6 || !value.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    let [_, r, g, b] = u32::from_str_radix(value, 16).ok()?.to_be_bytes();
+    Some([r, g, b, alpha])
 }
 
 struct SampleArea {
@@ -38,6 +98,7 @@ pub(super) struct ColorUi {
     pub compare: bool,
     average: bool,
     pick: Option<Pick>,
+    draft: Option<ColorDraft>,
     cache: Option<SampleArea>,
 }
 
@@ -45,11 +106,34 @@ impl ColorUi {
     pub fn reset_page(&mut self) {
         self.compare = false;
         self.pick = None;
+        self.draft = None;
         self.cache = None;
     }
 
     pub fn picking(&self) -> bool {
         self.pick.is_some()
+    }
+
+    fn preview(&self) -> Option<(Pick, [u8; 4])> {
+        let draft = self.draft.as_ref()?;
+        Some((draft.owner, draft.pending?))
+    }
+
+    pub fn frame_preview(&self, page: Option<Uuid>, id: Uuid) -> Option<(bool, [u8; 4])> {
+        let (owner, color) = self.preview()?;
+        if Some(owner.page) != page {
+            return None;
+        }
+        match owner.target {
+            Target::Fill(target) if target == id => Some((false, color)),
+            Target::Outline(target) if target == id => Some((true, color)),
+            _ => None,
+        }
+    }
+
+    pub fn brush_preview(&self, page: Option<Uuid>) -> Option<[u8; 3]> {
+        let (owner, [r, g, b, _]) = self.preview()?;
+        (Some(owner.page) == page && owner.target == Target::Brush).then_some([r, g, b])
     }
 }
 
@@ -61,10 +145,14 @@ impl Editor {
         value: &mut [u8; 4],
         label: &str,
     ) -> bool {
-        let popup = ui
-            .scope_id()
-            .with(("page-color", self.current_page(), target));
-        let [r, g, b, _] = *value;
+        let Some(page) = self.current_page() else {
+            return false;
+        };
+        let popup = ui.scope_id().with(("page-color", page, target));
+        let before = self.color.preview();
+        let [r, g, b, _] = before
+            .filter(|(owner, _)| owner.page == page && owner.target == target)
+            .map_or(*value, |(_, color)| color);
         let anchor = ui
             .add(
                 egui::Button::new("")
@@ -73,30 +161,80 @@ impl Editor {
             )
             .accessible_name(label)
             .on_hover_text(label);
+        let owner = Pick {
+            page,
+            target,
+            anchor: anchor.id,
+            popup,
+        };
         let mut changed = false;
         let mut sample = false;
-        egui::Popup::menu(&anchor)
+        let opened = egui::Popup::menu(&anchor)
             .id(popup)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
             .show(|ui| {
                 use egui::color_picker::{Alpha, color_picker_hsva_2d};
-                use egui::ecolor::Hsva;
                 ui.spacing_mut().slider_width = 250.0;
-                let state = popup.with("hsva");
-                let mut color = ui
-                    .data_mut(|data| data.get_temp::<([u8; 4], Hsva)>(state))
-                    .filter(|(previous, _)| previous == value)
-                    .map_or_else(|| Hsva::from_srgba_unmultiplied(*value), |(_, color)| color);
+                let mut draft = self
+                    .color
+                    .draft
+                    .take()
+                    .filter(|draft| draft.owner == owner && draft.original == *value)
+                    .unwrap_or_else(|| ColorDraft::new(owner, *value));
+                let (down, released, lost) = ui.input(|input| {
+                    (
+                        input.pointer.primary_down(),
+                        input.pointer.primary_released(),
+                        !input.focused
+                            || input
+                                .events
+                                .iter()
+                                .any(|event| matches!(event, egui::Event::PointerGone)),
+                    )
+                });
+                if draft.dragging && (lost || (!down && !released)) {
+                    draft = ColorDraft::new(owner, *value);
+                }
+                let hex = ui
+                    .add(
+                        egui::TextEdit::singleline(&mut draft.hex)
+                            .id(popup.with("hex"))
+                            .char_limit(16)
+                            .hint_text("#RRGGBB"),
+                    )
+                    .accessible_name("รหัสสี HEX");
+                if hex.changed() {
+                    draft.update_hex();
+                }
+                if draft.hex_edited && draft.pending.is_none() {
+                    ui.colored_label(super::ORANGE, "ใช้รหัสสี HEX 6 หลัก");
+                }
+                if draft.hex_edited
+                    && (hex.lost_focus()
+                        || hex.has_focus()
+                            && ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Enter)))
+                {
+                    changed |= draft.commit(value);
+                }
                 let alpha = if target == Target::Brush {
                     Alpha::Opaque
                 } else {
                     Alpha::OnlyBlend
                 };
-                if color_picker_hsva_2d(ui, &mut color, alpha) {
-                    *value = color.to_srgba_unmultiplied();
-                    changed = true;
+                if color_picker_hsva_2d(ui, &mut draft.hsva, alpha) && !lost {
+                    let color = draft.hsva.to_srgba_unmultiplied();
+                    draft.pending = Some(color);
+                    draft.hex = format_hex(color);
+                    draft.hex_edited = false;
+                    if down {
+                        draft.dragging = true;
+                    } else {
+                        changed |= draft.commit(value);
+                    }
                 }
-                ui.data_mut(|data| data.insert_temp(state, (*value, color)));
+                if draft.dragging && released && !lost {
+                    changed |= draft.commit(value);
+                }
                 ui.horizontal(|ui| {
                     sample = ui
                         .add(egui::Button::image_and_text(
@@ -107,11 +245,59 @@ impl Editor {
                         .clicked();
                     ui.checkbox(&mut self.color.average, "เฉลี่ย 3 × 3");
                 });
+                if sample && !draft.dragging {
+                    changed |= draft.commit(value);
+                }
+                self.color.draft = Some(draft);
             });
+        if (opened.is_none() || sample)
+            && self
+                .color
+                .draft
+                .as_ref()
+                .is_some_and(|draft| draft.owner == owner)
+        {
+            self.color.draft = None;
+        }
         if sample {
             self.begin_color_pick(ui.ctx(), target, anchor.id, popup);
         }
+        self.relayout |= before != self.color.preview();
         changed
+    }
+
+    fn color_owner_is_current(&self, owner: Pick) -> bool {
+        Some(owner.page) == self.current_page()
+            && self.inspector_tab == super::InspectorTab::Properties
+            && match owner.target {
+                Target::Brush => true,
+                Target::Fill(id) | Target::Outline(id) => self.single_selection() == Some(id),
+            }
+    }
+
+    pub(super) fn prune_color_draft(&mut self, ctx: &egui::Context) {
+        if let Some(draft) = &self.color.draft
+            && (!self.color_owner_is_current(draft.owner)
+                || !egui::Popup::is_id_open(ctx, draft.owner.popup))
+        {
+            self.relayout |= draft.pending.is_some();
+            self.color.draft = None;
+        }
+    }
+
+    pub(super) fn color_popup_escape(&mut self, ctx: &egui::Context) -> bool {
+        let Some(draft) = &self.color.draft else {
+            return false;
+        };
+        if !ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape)) {
+            return false;
+        }
+        let owner = draft.owner;
+        self.relayout |= draft.pending.is_some();
+        self.color.draft = None;
+        egui::Popup::close_id(ctx, owner.popup);
+        ctx.memory_mut(|memory| memory.request_focus(owner.anchor));
+        true
     }
 
     pub(super) fn begin_color_pick(
@@ -220,12 +406,7 @@ impl Editor {
         scale: f32,
     ) -> bool {
         if let Some(pick) = self.color.pick
-            && (Some(pick.page) != self.current_page()
-                || self.inspector_tab != super::InspectorTab::Properties
-                || match pick.target {
-                    Target::Brush => false,
-                    Target::Fill(id) | Target::Outline(id) => self.single_selection() != Some(id),
-                })
+            && !self.color_owner_is_current(pick)
         {
             self.color.pick = None;
         }
@@ -371,6 +552,129 @@ mod tests {
     };
     use image::{ImageFormat, Rgba};
     use std::io::Cursor;
+
+    #[test]
+    fn hex_and_drag_preview_are_scoped_and_a_release_records_one_change() -> Result<()> {
+        use crate::document::Lettering;
+        let ctx = egui::Context::default();
+        let mut editor = Editor::new(&ctx);
+        let directory = tempfile::tempdir()?;
+        let input = directory.path().join("page.png");
+        RgbaImage::new(300, 240).save(&input)?;
+        let mut first = ProjectPage::import(&input)?;
+        let second = ProjectPage::import(&input)?;
+        let mut text = Lettering::at(300, 240, 16, 20);
+        text.text = "ก่อน".into();
+        text.fill_color = [14, 24, 32, 170];
+        let mut other = Lettering::at(300, 240, 50, 80);
+        other.text = "อีกกรอบ".into();
+        let id = first.id;
+        let other_id = other.id;
+        first.lettering = vec![text.clone(), other.clone()];
+        let prepared = project::load_page(&first, None)?;
+        editor.pages = vec![first, second];
+        editor.show_page(&ctx, id, prepared);
+        editor.select_lettering(Some(text.id), false);
+        let target = Target::Fill(text.id);
+        let anchor = Id::unique("test-color-draft-anchor");
+        let owner = Pick {
+            page: id,
+            target,
+            anchor,
+            popup: anchor.with("popup"),
+        };
+
+        let mut draft = ColorDraft::new(owner, text.fill_color);
+        draft.hex = "#FFX002".into();
+        draft.update_hex();
+        let mut color = text.fill_color;
+        assert!(!draft.commit(&mut color));
+        assert_eq!(color, text.fill_color);
+        assert_eq!(parse_hex(" #a1b2f0 ", 170), Some([161, 178, 240, 170]));
+        assert_eq!(parse_hex("น้ำสี", 255), None);
+
+        draft.hex = "#3456AB".into();
+        draft.update_hex();
+        editor.color.draft = Some(draft);
+        egui::Popup::open_id(&ctx, owner.popup);
+        editor.refresh_layers(&ctx);
+        assert_eq!(
+            editor.rendered[&text.id].frame.fill_color,
+            [52, 86, 171, 170]
+        );
+        assert_eq!(
+            editor.rendered[&other_id].frame.fill_color,
+            other.fill_color
+        );
+        assert_eq!(editor.lettering[0].fill_color, text.fill_color);
+        assert!(editor.undo.is_empty());
+
+        editor.select_lettering(Some(other_id), false);
+        editor.prune_color_draft(&ctx);
+        assert!(editor.color.draft.is_none());
+        editor.refresh_layers(&ctx);
+        assert_eq!(editor.rendered[&text.id].frame.fill_color, text.fill_color);
+
+        editor.select_lettering(Some(text.id), false);
+        let paint_picker = |editor: &mut Editor, open, events| {
+            ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(520.0, 480.0))),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    if open {
+                        let popup = ui.scope_id().with(("page-color", id, target));
+                        egui::Popup::open_id(ui.ctx(), popup);
+                    }
+                    let before = editor.lettering[0].clone();
+                    let mut value = before.fill_color;
+                    if editor.color_swatch(ui, target, &mut value, "สีข้อความ") {
+                        editor.lettering[0].fill_color = value;
+                        editor.record_frame_change(before);
+                    }
+                },
+            )
+            .textures_delta
+            .clear();
+        };
+        paint_picker(&mut editor, true, vec![]);
+        assert!(editor.color.draft.is_some());
+        let pointer = Pos2::new(500.0, 460.0);
+        paint_picker(
+            &mut editor,
+            false,
+            vec![
+                egui::Event::PointerMoved(pointer),
+                pointer_button(pointer, true, Modifiers::NONE),
+            ],
+        );
+        let draft = editor.color.draft.as_mut().unwrap();
+        draft.pending = Some([240, 215, 11, 170]);
+        draft.dragging = true;
+        assert!(editor.undo.is_empty());
+        paint_picker(
+            &mut editor,
+            false,
+            vec![pointer_button(pointer, false, Modifiers::NONE)],
+        );
+        assert_eq!(editor.lettering[0].fill_color, [240, 215, 11, 170]);
+        assert_eq!(editor.undo.len(), 1);
+        editor.undo();
+        assert_eq!(editor.lettering[0].fill_color, text.fill_color);
+
+        let mut draft = ColorDraft::new(owner, text.fill_color);
+        draft.hex = "#FF0000".into();
+        draft.update_hex();
+        editor.color.draft = Some(draft);
+        let second_id = editor.pages[1].id;
+        let second_ready = project::load_page(&editor.pages[1], None)?;
+        editor.show_page(&ctx, second_id, second_ready);
+        assert!(editor.color.draft.is_none());
+        assert_eq!(editor.pages[0].lettering[0].fill_color, text.fill_color);
+        Ok(())
+    }
 
     #[test]
     fn eyedropper_respects_compare_and_restores_the_target_picker() -> Result<()> {

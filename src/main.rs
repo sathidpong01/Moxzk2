@@ -1341,11 +1341,24 @@ impl Editor {
             .map(|frame| frame.id)
             .collect();
         self.rendered.retain(|id, _| visible_ids.contains(id));
+        let page = self.current_page();
         for frame in self
             .lettering
             .iter()
             .filter(|frame| visible_ids.contains(&frame.id))
         {
+            let mut preview;
+            let frame = if let Some((outline, color)) = self.color.frame_preview(page, frame.id) {
+                preview = frame.clone();
+                if outline {
+                    preview.outline_color = color;
+                } else {
+                    preview.fill_color = color;
+                }
+                &preview
+            } else {
+                frame
+            };
             if self
                 .rendered
                 .get(&frame.id)
@@ -3517,6 +3530,7 @@ impl Editor {
     }
 
     fn canvas(&mut self, ui: &mut egui::Ui) {
+        self.prune_color_draft(ui.ctx());
         if self.page.is_none() {
             ui.centered_and_justified(|ui| {
                 if ui
@@ -3875,6 +3889,12 @@ impl Editor {
             let radius = self.paint.radius() * scale;
             overlay.circle_stroke(pointer, radius, (2.5, Color32::BLACK));
             overlay.circle_stroke(pointer, radius, (1.0, Color32::WHITE));
+            if let Some([r, g, b]) = self.color.brush_preview(self.current_page()) {
+                let swatch =
+                    Rect::from_min_size(pointer + egui::vec2(10.0, 10.0), Vec2::splat(14.0));
+                overlay.rect_filled(swatch, 2.0, Color32::from_rgb(r, g, b));
+                overlay.rect_stroke(swatch, 2.0, (1.0, Color32::WHITE), egui::StrokeKind::Inside);
+            }
         }
         if let Some((bounds, _)) = marquee {
             painter.rect_filled(bounds, 0, BLUE.gamma_multiply(0.16));
@@ -4264,7 +4284,10 @@ impl eframe::App for Editor {
         {
             return;
         }
-        if (self.color.picking() && self.opening.is_none()) || self.search_shortcuts(ctx) {
+        if (self.color.picking() && self.opening.is_none())
+            || self.color_popup_escape(ctx)
+            || self.search_shortcuts(ctx)
+        {
             return;
         }
         let shortcut = |mods, key| ctx.input_mut(|input| input.consume_key(mods, key));
