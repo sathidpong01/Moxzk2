@@ -2,6 +2,7 @@ use crate::{
     clean_patch::{self, CleanPatch},
     document::{self, Artwork, Lettering, PixelRect, Result, SourceRegion},
     ocr::Reader,
+    paint::Tile,
     story::{self, Story},
     workflow::Recipe,
 };
@@ -92,6 +93,8 @@ struct PageEdits {
     regions: Vec<SourceRegion>,
     #[serde(default)]
     clean_patches: Vec<CleanPatch>,
+    #[serde(default)]
+    paint_tiles: Vec<Tile>,
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize)]
@@ -101,6 +104,8 @@ pub struct PageEditsRef<'a> {
     pub regions: &'a [SourceRegion],
     #[serde(skip_serializing_if = "<[CleanPatch]>::is_empty")]
     pub clean_patches: &'a [CleanPatch],
+    #[serde(skip_serializing_if = "<[Tile]>::is_empty")]
+    pub paint_tiles: &'a [Tile],
 }
 
 impl PageEdits {
@@ -109,6 +114,7 @@ impl PageEdits {
             lettering: &self.lettering,
             regions: &self.regions,
             clean_patches: &self.clean_patches,
+            paint_tiles: &self.paint_tiles,
         }
     }
 }
@@ -157,6 +163,7 @@ pub struct ProjectPage {
     pub lettering: Vec<Lettering>,
     pub regions: Vec<SourceRegion>,
     pub clean_patches: Vec<CleanPatch>,
+    pub paint_tiles: Vec<Tile>,
     width: u32,
     height: u32,
     hash: [u8; 32],
@@ -174,6 +181,15 @@ impl ProjectPage {
         self.hash
     }
 
+    pub fn has_artwork_edits(&self) -> bool {
+        !self.clean_patches.is_empty() || !self.paint_tiles.is_empty()
+    }
+
+    fn needs_asset_source(&self) -> bool {
+        self.clean_patches.iter().any(|patch| !patch.is_staged())
+            || self.paint_tiles.iter().any(|tile| !tile.is_staged())
+    }
+
     pub fn same_clean_base(&self, other: &Self) -> bool {
         self.id == other.id && self.hash == other.hash && self.clean_patches == other.clean_patches
     }
@@ -183,6 +199,7 @@ impl ProjectPage {
             lettering: &self.lettering,
             regions: &self.regions,
             clean_patches: &self.clean_patches,
+            paint_tiles: &self.paint_tiles,
         }
     }
 
@@ -208,6 +225,7 @@ impl ProjectPage {
             lettering: Vec::new(),
             regions: Vec::new(),
             clean_patches: Vec::new(),
+            paint_tiles: Vec::new(),
             width,
             height,
             hash,
@@ -331,6 +349,7 @@ impl SavedProject {
                             lettering: page.lettering.clone(),
                             regions: page.regions.clone(),
                             clean_patches: page.clean_patches.clone(),
+                            paint_tiles: page.paint_tiles.clone(),
                         },
                     )
                 })
@@ -449,6 +468,7 @@ pub fn open(path: &Path) -> Result<(Vec<ProjectPage>, SavedProject)> {
                 lettering: edits.lettering,
                 regions: edits.regions,
                 clean_patches: edits.clean_patches,
+                paint_tiles: edits.paint_tiles,
                 pending_image: None,
                 pending_thumbnail: None,
             });
@@ -457,7 +477,7 @@ pub fn open(path: &Path) -> Result<(Vec<ProjectPage>, SavedProject)> {
     if story.memories.keys().any(|id| !seen.contains(id)) {
         return Err("บริบทสะสมอ้างถึงหน้าที่ไม่มีอยู่".into());
     }
-    check_clean_asset_index(&tx, &pages)?;
+    check_asset_index(&tx, &pages)?;
     tx.commit()?;
 
     let mut saved = SavedProject {
@@ -501,7 +521,7 @@ pub fn render_canvas(
     original: &Artwork,
     saved: Option<&SavedProject>,
 ) -> Result<RgbaImage> {
-    let db = clean_source(page, saved)?;
+    let db = artwork_asset_source(page, saved)?;
     clean_canvas(page, original, db.as_ref())
 }
 
@@ -510,7 +530,7 @@ fn clean_canvas(
     original: &Artwork,
     db: Option<&Connection>,
 ) -> Result<RgbaImage> {
-    if page.clean_patches.is_empty() {
+    if !page.has_artwork_edits() {
         return Ok(original.preview(2_048));
     }
     Ok(compose_from_original(page, original, db)?.preview(2_048))
@@ -521,7 +541,7 @@ pub fn compose_loaded_artwork(
     original: &Artwork,
     saved: Option<&SavedProject>,
 ) -> Result<Artwork> {
-    let db = clean_source(page, saved)?;
+    let db = artwork_asset_source(page, saved)?;
     compose_from_original(page, original, db.as_ref())
 }
 
@@ -534,7 +554,7 @@ fn compose_from_original(
         name: original.name.clone(),
         pixels: original.pixels.clone(),
     };
-    apply_clean_patches(page, &mut cleaned, db)?;
+    apply_artwork_edits(page, &mut cleaned, db)?;
     Ok(cleaned)
 }
 
@@ -545,14 +565,14 @@ pub fn load_composited_artwork(
     let db = if page.pending_image.is_none() {
         Some(open_saved(saved)?)
     } else {
-        clean_source(page, saved)?
+        artwork_asset_source(page, saved)?
     };
     let mut artwork = decode_artwork(page, db.as_ref())?;
-    apply_clean_patches(page, &mut artwork, db.as_ref())?;
+    apply_artwork_edits(page, &mut artwork, db.as_ref())?;
     Ok(artwork)
 }
 
-fn apply_clean_patches(
+fn apply_artwork_edits(
     page: &ProjectPage,
     artwork: &mut Artwork,
     db: Option<&Connection>,
@@ -567,7 +587,28 @@ fn apply_clean_patches(
             i64::from(patch.bounds.y),
         );
     }
+    for tile in &page.paint_tiles {
+        let png = paint_png(page.id, tile, db)?;
+        let pixels = tile.decode(&png)?;
+        image::imageops::overlay(
+            &mut artwork.pixels,
+            &pixels,
+            i64::from(tile.bounds.x),
+            i64::from(tile.bounds.y),
+        );
+    }
     Ok(())
+}
+
+fn artwork_asset_source(
+    page: &ProjectPage,
+    saved: Option<&SavedProject>,
+) -> Result<Option<Connection>> {
+    if page.needs_asset_source() {
+        open_saved(saved).map(Some)
+    } else {
+        Ok(None)
+    }
 }
 
 fn clean_source(page: &ProjectPage, saved: Option<&SavedProject>) -> Result<Option<Connection>> {
@@ -672,14 +713,64 @@ fn read_clean_png(page: Uuid, patch: &CleanPatch, db: Option<&Connection>) -> Re
     let png = if let Some(png) = patch.staged_png()? {
         png
     } else {
-        db.ok_or("ไม่พบไฟล์ต้นทางของชั้นแก้ภาพ")?.query_row(
-            "SELECT png FROM page_assets WHERE page_id = ?1 AND asset_key = ?2 AND length(png) = ?3",
-            params![page.as_bytes(), patch.asset_key(), patch.png_bytes],
-            |row| row.get(0),
-        )?
+        read_asset_png(page, &patch.asset_key(), patch.png_bytes, db)?
     };
     patch.verify_png(&png)?;
     Ok(png)
+}
+
+fn read_asset_png(page: Uuid, key: &str, size: u32, db: Option<&Connection>) -> Result<Vec<u8>> {
+    Ok(db.ok_or("ไม่พบไฟล์ต้นทางของชั้นแก้ภาพ")?.query_row(
+        "SELECT png FROM page_assets WHERE page_id = ?1 AND asset_key = ?2 AND length(png) = ?3",
+        params![page.as_bytes(), key, size],
+        |row| row.get(0),
+    )?)
+}
+
+fn paint_png(page: Uuid, tile: &Tile, db: Option<&Connection>) -> Result<Vec<u8>> {
+    if let Some(png) = tile.staged_png()? {
+        Ok(png)
+    } else {
+        read_asset_png(page, &tile.asset_key(), tile.png_bytes, db)
+    }
+}
+
+fn sync_paint_tiles(
+    db: &Connection,
+    page: &ProjectPage,
+    before: &[Tile],
+    source: Option<&Connection>,
+) -> Result<()> {
+    let old: HashMap<_, _> = before.iter().map(|tile| (tile.origin(), tile)).collect();
+    let current: HashSet<_> = page.paint_tiles.iter().map(Tile::origin).collect();
+    for tile in before
+        .iter()
+        .filter(|tile| !current.contains(&tile.origin()))
+    {
+        if db.execute(
+            "DELETE FROM page_assets WHERE page_id = ?1 AND asset_key = ?2",
+            params![page.id.as_bytes(), tile.asset_key()],
+        )? != 1
+        {
+            return Err("ไม่พบ tile Paint ที่ต้องลบ".into());
+        }
+    }
+    for tile in &page.paint_tiles {
+        if old
+            .get(&tile.origin())
+            .is_some_and(|existing| *existing == tile)
+        {
+            continue;
+        }
+        let png = paint_png(page.id, tile, source)?;
+        tile.verify_png(&png)?;
+        db.execute(
+            "INSERT INTO page_assets (page_id, asset_key, png) VALUES (?1, ?2, ?3)
+                    ON CONFLICT (page_id, asset_key) DO UPDATE SET png = excluded.png",
+            params![page.id.as_bytes(), tile.asset_key(), png],
+        )?;
+    }
+    Ok(())
 }
 
 fn sync_clean_patches(
@@ -723,6 +814,11 @@ pub fn check_clean_budget(pages: &[ProjectPage], added_bytes: impl Fn(Uuid) -> u
                 .clean_patches
                 .iter()
                 .map(|patch| u64::from(patch.png_bytes))
+                .chain(
+                    page.paint_tiles
+                        .iter()
+                        .map(|tile| u64::from(tile.png_bytes)),
+                )
                 .sum::<u64>();
         if page_bytes > clean_patch::MAX_PAGE_BYTES {
             return Err("ชั้นแก้ภาพในหน้ามีขนาดรวมเกิน 64 MiB".into());
@@ -735,7 +831,7 @@ pub fn check_clean_budget(pages: &[ProjectPage], added_bytes: impl Fn(Uuid) -> u
     Ok(())
 }
 
-fn check_clean_asset_index(db: &Connection, pages: &[ProjectPage]) -> Result<()> {
+fn check_asset_index(db: &Connection, pages: &[ProjectPage]) -> Result<()> {
     check_clean_budget(pages, |_| 0)?;
     let mut expected: HashMap<_, _> = pages
         .iter()
@@ -743,6 +839,11 @@ fn check_clean_asset_index(db: &Connection, pages: &[ProjectPage]) -> Result<()>
             page.clean_patches
                 .iter()
                 .map(move |patch| ((page.id, patch.asset_key()), patch.png_bytes))
+                .chain(
+                    page.paint_tiles
+                        .iter()
+                        .map(move |tile| ((page.id, tile.asset_key()), tile.png_bytes)),
+                )
         })
         .collect();
     let mut select = db.prepare(
@@ -824,9 +925,10 @@ pub fn save_new<'a>(
     check_destination(&path)?;
     // Each immutable artwork is checked against the snapshot's hash. End reads
     // between pages so the user's project can commit while a draft is copied.
-    let source = if pages.iter().any(|page| {
-        page.pending_image.is_none() || page.clean_patches.iter().any(|patch| !patch.is_staged())
-    }) {
+    let source = if pages
+        .iter()
+        .any(|page| page.pending_image.is_none() || page.needs_asset_source())
+    {
         Some(open_saved(previous)?)
     } else {
         None
@@ -980,6 +1082,9 @@ pub fn save_with_source<'a>(
                 if before.clean_patches != page.clean_patches {
                     sync_clean_patches(&tx, page, &before.clean_patches, source.as_ref())?;
                 }
+                if before.paint_tiles != page.paint_tiles {
+                    sync_paint_tiles(&tx, page, &before.paint_tiles, source.as_ref())?;
+                }
             }
             if let Some(thumbnail) = &page.pending_thumbnail {
                 write_thumbnail(&tx, page, thumbnail)?;
@@ -1070,6 +1175,7 @@ fn insert_page(db: &Connection, page: &ProjectPage, source: Option<&Connection>)
     )?;
     write_thumbnail(db, page, &thumbnail)?;
     sync_clean_patches(db, page, &[], source)?;
+    sync_paint_tiles(db, page, &[], source)?;
     Ok(())
 }
 
@@ -1200,6 +1306,14 @@ fn validate_edits(edits: PageEditsRef<'_>, width: u32, height: u32) -> Result<()
         {
             return Err("ข้อมูลกรอบต้นฉบับหรือลิงก์คำแปลในโปรเจกต์ไม่ถูกต้อง".into());
         }
+    }
+    let mut paint_origins = HashSet::new();
+    if edits
+        .paint_tiles
+        .iter()
+        .any(|tile| !tile.valid(width, height) || !paint_origins.insert(tile.origin()))
+    {
+        return Err("ตำแหน่งหรือขนาด tile Paint ไม่ถูกต้อง".into());
     }
     let mut patch_ids = HashSet::new();
     if edits.clean_patches.len() > clean_patch::MAX_PATCHES_PER_PAGE
@@ -1523,6 +1637,93 @@ mod tests {
             [patch.asset_key()],
         )?;
         assert!(open(&path).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn paint_tiles_round_trip_and_composite_over_clean() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("paint.mzk");
+        let mut page = import_fixture(directory.path(), "source.png", 180)?;
+        let original = original_bytes(&page, None)?;
+        let red = image::Rgba([255, 0, 0, 255]);
+        let green = image::Rgba([0, 255, 0, 255]);
+        let blue = image::Rgba([0, 0, 255, 255]);
+        let clean_bounds = PixelRect {
+            x: 0,
+            y: 0,
+            width: 2,
+            height: 1,
+        };
+        let mut clean = Cursor::new(Vec::new());
+        RgbaImage::from_pixel(2, 1, red).write_to(&mut clean, ImageFormat::Png)?;
+        page.clean_patches
+            .push(CleanPatch::stage(clean_bounds, clean.get_ref(), &[255; 2])?);
+
+        let bounds = PixelRect {
+            x: 0,
+            y: 0,
+            width: 256,
+            height: 256,
+        };
+        let mut paint = RgbaImage::new(256, 256);
+        paint.put_pixel(0, 0, green);
+        let edge = PixelRect {
+            x: 512,
+            y: 256,
+            width: 128,
+            height: 224,
+        };
+        page.paint_tiles = vec![
+            Tile::stage(bounds, &paint)?,
+            Tile::stage(edge, &RgbaImage::from_pixel(128, 224, blue))?,
+        ];
+        let mut duplicate = page.clone();
+        duplicate.paint_tiles.push(page.paint_tiles[0].clone());
+        assert!(save_new(&path, &[duplicate], Reader::Local, None).is_err());
+        save_new(&path, &[page], Reader::Local, None)?;
+
+        let (mut pages, saved) = open(&path)?;
+        assert_eq!(original_bytes(&pages[0], Some(&saved))?, original);
+        let artwork = load_composited_artwork(&pages[0], Some(&saved))?;
+        assert_eq!(*artwork.pixels.get_pixel(0, 0), green);
+        assert_eq!(*artwork.pixels.get_pixel(1, 0), red);
+        assert_eq!(*artwork.pixels.get_pixel(639, 479), blue);
+        assert_eq!(load_page(&pages[0], Some(&saved))?.canvas, artwork.pixels);
+        let png_path = directory.path().join("paint.png");
+        crate::export::export_png(
+            &artwork,
+            &[],
+            &mut crate::document::TextRenderer::new(),
+            &png_path,
+            &std::sync::atomic::AtomicBool::new(false),
+        )?;
+        assert_eq!(image::open(&png_path)?.into_rgba8(), artwork.pixels);
+
+        let copy_path = directory.path().join("copy.mzk");
+        save_new(&copy_path, &pages, Reader::Local, Some(&saved))?;
+        let (copy_pages, copy) = open(&copy_path)?;
+        assert_eq!(
+            load_composited_artwork(&copy_pages[0], Some(&copy))?.pixels,
+            artwork.pixels
+        );
+
+        paint.put_pixel(0, 0, blue);
+        pages[0].paint_tiles = vec![Tile::stage(bounds, &paint)?];
+        save(saved, &pages, Reader::Local)?;
+        let (pages, saved) = open(&path)?;
+        let updated = load_composited_artwork(&pages[0], Some(&saved))?;
+        assert_eq!(*updated.pixels.get_pixel(0, 0), blue);
+        assert_eq!(*updated.pixels.get_pixel(639, 479), image::Rgba([0; 4]));
+
+        let db = connection(&path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+        db.execute(
+            "UPDATE page_assets SET png = zeroblob(length(png)) WHERE asset_key = ?1",
+            ["paint-0-0"],
+        )?;
+        let (pages, saved) = open(&path)?;
+        assert!(load_composited_artwork(&pages[0], Some(&saved)).is_err());
+        assert_eq!(original_bytes(&pages[0], Some(&saved))?, original);
         Ok(())
     }
 

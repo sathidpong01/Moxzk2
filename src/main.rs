@@ -24,6 +24,7 @@ mod guided;
 mod model_ui;
 mod ocr;
 mod ocr_batch;
+mod paint;
 mod project;
 mod recovery;
 mod story;
@@ -526,20 +527,17 @@ impl Editor {
     }
 
     fn current_edits(&self) -> Option<(Uuid, project::PageEditsRef<'_>)> {
-        self.current_page().map(|id| {
-            (
+        self.current_page().and_then(|id| {
+            let page = self.pages.iter().find(|page| page.id == id)?;
+            Some((
                 id,
                 project::PageEditsRef {
                     lettering: &self.lettering,
                     regions: &self.regions,
-                    clean_patches: &self
-                        .pages
-                        .iter()
-                        .find(|page| page.id == id)
-                        .unwrap()
-                        .clean_patches,
+                    clean_patches: &page.clean_patches,
+                    paint_tiles: &page.paint_tiles,
                 },
-            )
+            ))
         })
     }
 
@@ -2480,7 +2478,7 @@ impl Editor {
         let saved = self.artwork_source().cloned();
         let lettering = self.lettering.clone();
         self.exporting = Some(start_export(ctx, move |cancel, _| {
-            let composite = if current.clean_patches.is_empty() {
+            let composite = if !current.has_artwork_edits() {
                 None
             } else {
                 Some(project::compose_loaded_artwork(

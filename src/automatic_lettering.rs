@@ -62,7 +62,7 @@ pub(super) fn prepare(
     }
     let composed;
     let pixels = match original {
-        Some(original) if page.clean_patches.is_empty() => &original.pixels,
+        Some(original) if !page.has_artwork_edits() => &original.pixels,
         cached => {
             let loaded = match cached {
                 Some(original) => project::compose_loaded_artwork(page, original, saved),

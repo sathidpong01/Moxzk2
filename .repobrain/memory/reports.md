@@ -166,3 +166,7 @@ Guided end-of-run review adds a toolbar and report entry with Change, Reviewed a
 ## 2026-12-09 15:59:52 UTC
 
 W79 follow-up requeues the reviewed page when its newly completed source is writable and the original Guided Translate job concluded NoInput. Only Translate, Clean and Fit jobs with NoInput on that page are reopened. Story and predecessor checks still apply. The workflow checkpoints paused and requires explicit Continue before cloud traffic. Loopback regression verifies zero sends while paused, exact new source, page scope and accepted translation preservation on other pages. Headless 81 passed, 9 installed-worker tests skipped. Format and Clippy passed. Evidence artifacts/guided-review-resume.log. No Computer Use or push.
+
+## 2026-12-09 16:05:49 UTC
+
+Paint storage for W08/W32/W85 uses 256 px clipped PNG tiles in the same SQLite transaction as page metadata. Shared canvas and export compositing place Paint above Clean and below lettering. The round-trip verifies Save, Save As, replacement, deletion, tile bounds and corrupt assets without altering the source artwork. Brush/Eraser gesture and Undo UI remain W32. Format and Clippy passed. Default headless: 82 passed, 9 installed-worker tests skipped. No Computer Use. Evidence artifacts/paint-storage-headless.log and artifacts/paint-storage-clippy.log.
