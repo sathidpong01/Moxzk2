@@ -29,6 +29,24 @@ impl Appearance {
         frame.outline = self.outline;
         frame.bold = self.bold;
     }
+
+    pub(super) fn to_draft(&self) -> crate::workflow_cache::AppearanceDraft {
+        crate::workflow_cache::AppearanceDraft {
+            fill_color: self.fill_color,
+            outline_color: self.outline_color,
+            outline: self.outline,
+            bold: self.bold,
+        }
+    }
+
+    pub(super) fn from_draft(draft: crate::workflow_cache::AppearanceDraft) -> Self {
+        Self {
+            fill_color: draft.fill_color,
+            outline_color: draft.outline_color,
+            outline: draft.outline,
+            bold: draft.bold,
+        }
+    }
 }
 
 pub(super) fn prepare(

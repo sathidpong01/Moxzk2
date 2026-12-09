@@ -110,6 +110,88 @@ impl BatchDetect {
             self.report_open = false;
         }
     }
+
+    pub(super) fn workflow_snapshot(&self) -> Option<crate::workflow_cache::DetectDraft> {
+        let item = self.queue.as_ref()?.items.first()?;
+        let ItemState::Review { choices, selected } = &item.state else {
+            return None;
+        };
+        Some(crate::workflow_cache::DetectDraft {
+            page: item.page,
+            label: item.label.clone(),
+            request: item.request.clone(),
+            choices: choices
+                .iter()
+                .map(|choice| crate::workflow_cache::DetectChoiceDraft {
+                    candidate: choice.candidate,
+                    included: choice.included,
+                })
+                .collect(),
+            selected: *selected,
+        })
+    }
+
+    pub(super) fn restore_workflow(
+        &mut self,
+        draft: crate::workflow_cache::DetectDraft,
+        editor: &Editor,
+    ) -> crate::workflow::ResultState {
+        use crate::workflow::ResultState as Outcome;
+        let Some(page) = editor.pages.iter().find(|page| page.id == draft.page) else {
+            *self = Self::default();
+            return Outcome::Stale;
+        };
+        let (width, height) = page.dimensions();
+        if draft.request.version != crate::worker::VERSION
+            || (draft.request.width, draft.request.height) != (width, height)
+            || draft.choices.len() > detect::MAX_CANDIDATES
+            || !draft.choices.iter().all(|choice| {
+                choice.candidate.bounds.within(width, height)
+                    && choice
+                        .candidate
+                        .detection
+                        .valid(choice.candidate.bounds, width, height)
+            })
+        {
+            *self = Self::default();
+            return Outcome::Stale;
+        }
+        let regions = editor.page_regions(draft.page).unwrap_or(&[]);
+        if !regions
+            .iter()
+            .map(SourceRegion::bounds)
+            .eq(draft.request.regions.iter().copied())
+        {
+            *self = Self::default();
+            return Outcome::Stale;
+        }
+        let choices: Vec<_> = draft
+            .choices
+            .into_iter()
+            .map(|choice| DetectionChoice {
+                candidate: choice.candidate,
+                included: choice.included,
+            })
+            .collect();
+        let selected = draft.selected.filter(|&index| index < choices.len());
+        self.queue = Some(Queue {
+            items: vec![Item {
+                page: draft.page,
+                label: draft.label,
+                request: draft.request,
+                state: ItemState::Review { choices, selected },
+            }],
+            advancing: false,
+            automatic: false,
+            active: None,
+            review: 0,
+            report_pending: false,
+            preview: None,
+            loading_preview: None,
+        });
+        self.report_open = false;
+        self.workflow_state()
+    }
 }
 
 impl Queue {

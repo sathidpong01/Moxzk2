@@ -31,6 +31,7 @@ mod translate;
 mod translate_batch;
 mod worker;
 mod workflow;
+mod workflow_cache;
 
 use clean_patch::CleanPatch;
 use document::{Artwork, Lettering, PixelRect, SourceRegion, TextRenderer};
@@ -639,13 +640,20 @@ impl Editor {
                 } else {
                     false
                 };
+                let workflow_notice = if !self.recovery.restored {
+                    self.restore_workflow_run()
+                } else {
+                    None
+                };
                 self.message(
                     if self.recovery.restored {
-                        "กู้คืนงานแล้ว · Ctrl+S เพื่อเลือกไฟล์บันทึกใหม่"
+                        "กู้คืนงานแล้ว · Ctrl+S เพื่อเลือกไฟล์บันทึกใหม่".to_owned()
+                    } else if let Some(notice) = workflow_notice {
+                        notice
                     } else if repaired {
-                        "เปิดโปรเจกต์และสร้างรูปย่อใหม่แล้ว"
+                        "เปิดโปรเจกต์และสร้างรูปย่อใหม่แล้ว".to_owned()
                     } else {
-                        "เปิดโปรเจกต์แล้ว"
+                        "เปิดโปรเจกต์แล้ว".to_owned()
                     },
                     false,
                 );
@@ -696,7 +704,7 @@ impl Editor {
         self.gpu_check = None;
         self.clean_worker.release();
         self.reader = ocr::Reader::default();
-        self.guided = guided::Guided::default();
+        self.guided.reset_for_document();
         self.project_workflow = None;
         self.retire_recovery();
         self.recovery.restored = false;
@@ -3989,6 +3997,7 @@ impl eframe::App for Editor {
                     for page in &mut self.pages {
                         page.mark_saved();
                     }
+                    self.checkpoint_workflow_run();
                     let status = if self.dirty() {
                         "บันทึกแล้ว · ยังมีการแก้ไขใหม่"
                     } else {

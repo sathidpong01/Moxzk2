@@ -105,6 +105,91 @@ impl Batch {
         }
     }
 
+    pub(super) fn workflow_snapshot(&self) -> Option<crate::workflow_cache::TranslateDraft> {
+        use crate::workflow_cache::{TranslateDraft, TranslateItemState};
+        let queue = self.queue.as_ref()?;
+        let item = queue.items.first()?;
+        let target = item.target.as_ref()?;
+        let state = match &item.state {
+            State::Waiting => TranslateItemState::Waiting,
+            State::Applied { overflow } => TranslateItemState::Applied {
+                overflow: *overflow,
+            },
+            State::Review(prepared) => TranslateItemState::Review(Box::new(prepared.to_draft())),
+            State::Failed(error) => TranslateItemState::Failed(error.clone()),
+            State::Stale => TranslateItemState::Stale,
+            State::Skipped(reason) => TranslateItemState::Skipped(reason.clone()),
+        };
+        Some(TranslateDraft {
+            label: item.label.clone(),
+            review: queue.review,
+            target: target.to_draft(),
+            state,
+            staged: item.staged.to_draft(),
+        })
+    }
+
+    pub(super) fn restore_workflow(
+        &mut self,
+        draft: crate::workflow_cache::TranslateDraft,
+        editor: &Editor,
+        prefs: Preferences,
+    ) -> crate::document::Result<crate::workflow::ResultState> {
+        use crate::workflow_cache::TranslateItemState;
+        let target = Arc::new(Target::from_draft(draft.target, Arc::clone(&editor.story))?);
+        let mut staged = Staged::from_draft(draft.staged)?;
+        let owner_matches = editor.workflow_owner_current();
+        let target_current = owner_matches && target.is_current(editor);
+        let state = match draft.state {
+            TranslateItemState::Waiting => {
+                if target_current && staged.context_is_current(editor, target.page) {
+                    State::Waiting
+                } else {
+                    staged = Staged::default();
+                    State::Stale
+                }
+            }
+            TranslateItemState::Applied { overflow } => State::Applied { overflow },
+            TranslateItemState::Review(prepared) => {
+                let prepared = PreparedTranslation::from_draft(*prepared)?;
+                if owner_matches && prepared.is_current(&target, editor) {
+                    State::Review(prepared)
+                } else {
+                    staged = Staged::default();
+                    State::Stale
+                }
+            }
+            TranslateItemState::Failed(error) => {
+                if target_current && staged.context_is_current(editor, target.page) {
+                    State::Failed(error)
+                } else {
+                    staged = Staged::default();
+                    State::Stale
+                }
+            }
+            TranslateItemState::Stale => State::Stale,
+            TranslateItemState::Skipped(reason) => State::Skipped(reason),
+        };
+        self.queue = Some(Queue {
+            prefs,
+            scope: Scope::Page,
+            items: vec![Item {
+                label: draft.label,
+                target: Some(target),
+                staged,
+                state,
+            }],
+            client: None,
+            active: None,
+            story_mode_changed: false,
+            review: draft.review,
+            workflow: true,
+        });
+        self.report_open = false;
+        self.report_pending = false;
+        Ok(self.workflow_state())
+    }
+
     pub fn invalidate_story_mode(&mut self) {
         self.stop();
         if let Some(queue) = &mut self.queue {

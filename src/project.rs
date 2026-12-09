@@ -290,6 +290,10 @@ impl<'a> From<(Reader, &'a Arc<Story>, Option<Recipe>)> for SaveMetadata<'a> {
 }
 
 impl SavedProject {
+    pub fn id(&self) -> Uuid {
+        self.project_id
+    }
+
     pub fn matches<'a>(
         &self,
         pages: &[ProjectPage],

@@ -38,16 +38,37 @@ impl PartialEq for CleanPatch {
 
 impl CleanPatch {
     pub fn stage(bounds: PixelRect, png: &[u8], mask: &[u8]) -> Result<Self> {
+        Self::stage_with_id(Uuid::new_v4(), bounds, png, mask, None)
+    }
+
+    pub fn restage(&self, png: &[u8], mask: &[u8]) -> Result<Self> {
+        Self::stage_with_id(self.id, self.bounds, png, mask, Some(self.sha256))
+    }
+
+    fn stage_with_id(
+        id: Uuid,
+        bounds: PixelRect,
+        png: &[u8],
+        mask: &[u8],
+        expected_sha256: Option<[u8; 32]>,
+    ) -> Result<Self> {
+        if id.is_nil() {
+            return Err("รหัสชั้นแก้ภาพไม่ถูกต้อง".into());
+        }
         if png.len() > MAX_PNG_BYTES {
             return Err("ภาพผลลบข้อความเกินขนาดที่รองรับ".into());
+        }
+        let digest: [u8; 32] = Sha256::digest(png).into();
+        if expected_sha256.is_some_and(|expected| expected != digest) {
+            return Err("ข้อมูลชั้นแก้ภาพไม่ตรงกับที่บันทึกไว้".into());
         }
         let mut staged = NamedTempFile::new()?;
         staged.write_all(png)?;
         let patch = Self {
-            id: Uuid::new_v4(),
+            id,
             bounds,
             png_bytes: png.len() as u32,
-            sha256: Sha256::digest(png).into(),
+            sha256: digest,
             staged: Some(Arc::new(staged)),
         };
         patch.verify_png(png)?;

@@ -223,6 +223,153 @@ impl OcrBatch {
         }
     }
 
+    pub(super) fn workflow_snapshot(
+        &self,
+        cache: &crate::workflow_cache::Cache,
+    ) -> document::Result<Option<crate::workflow_cache::ReadDraft>> {
+        use crate::workflow_cache::{ReadDraft, ReadItemDraft, ReadItemState};
+        if self.items.is_empty() {
+            return Ok(None);
+        }
+        let mut items = Vec::with_capacity(self.items.len());
+        for item in &self.items {
+            let state = match &item.state {
+                State::Waiting => ReadItemState::Waiting,
+                State::Review(draft) => ReadItemState::Review {
+                    text: draft.text.clone(),
+                    language: draft.language.clone(),
+                    preview_blob: cache.put_rgba_png(&draft.preview)?,
+                },
+                State::Applied(draft) => ReadItemState::Applied {
+                    text: draft.text.clone(),
+                    language: draft.language.clone(),
+                    preview_blob: cache.put_rgba_png(&draft.preview)?,
+                },
+                State::Automatic(text) => ReadItemState::Automatic(text.clone()),
+                State::Failed(error) => ReadItemState::Failed(error.clone()),
+                State::Stale(_) => ReadItemState::Stale,
+            };
+            items.push(ReadItemDraft {
+                page: item.page,
+                region: item.region.clone(),
+                label: item.label.clone(),
+                draft_edited: item.draft_edited,
+                state,
+            });
+        }
+        Ok(Some(ReadDraft {
+            reader: self.reader,
+            automatic: self.automatic,
+            items,
+            review: self.review,
+        }))
+    }
+
+    pub(super) fn restore_workflow(
+        &mut self,
+        draft: crate::workflow_cache::ReadDraft,
+        cache: &crate::workflow_cache::Cache,
+        editor: &Editor,
+        prefs: Option<Preferences>,
+    ) -> document::Result<crate::workflow::ResultState> {
+        use crate::workflow_cache::ReadItemState;
+        if draft.items.len() > MAX_BATCH {
+            return Err("จำนวนรายการอ่านต้นฉบับในแคชเกินกำหนด".into());
+        }
+        let mut items = Vec::with_capacity(draft.items.len());
+        for entry in draft.items {
+            let current = editor.page_regions(entry.page).is_some_and(|regions| {
+                regions
+                    .iter()
+                    .find(|region| region.id == entry.region.id)
+                    .is_some_and(|live| same_ocr_target(live, &entry.region))
+            });
+            let state = match entry.state {
+                ReadItemState::Waiting => {
+                    if current {
+                        State::Waiting
+                    } else {
+                        State::Stale(None)
+                    }
+                }
+                ReadItemState::Review {
+                    text,
+                    language,
+                    preview_blob,
+                } => {
+                    if !document::valid_source_text(&text) {
+                        return Err("ข้อความต้นฉบับในแคชเกินขอบเขต".into());
+                    }
+                    let preview = cache.read_rgba_png(&preview_blob)?;
+                    let restored = ocr::Draft {
+                        text,
+                        language,
+                        preview,
+                    };
+                    if current {
+                        State::Review(restored)
+                    } else {
+                        State::Stale(Some(restored))
+                    }
+                }
+                ReadItemState::Applied {
+                    text,
+                    language,
+                    preview_blob,
+                } => {
+                    let preview = cache.read_rgba_png(&preview_blob)?;
+                    State::Applied(ocr::Draft {
+                        text,
+                        language,
+                        preview,
+                    })
+                }
+                ReadItemState::Automatic(text) => State::Automatic(text),
+                ReadItemState::Failed(error) => {
+                    if current {
+                        State::Failed(error)
+                    } else {
+                        State::Stale(None)
+                    }
+                }
+                ReadItemState::Stale => State::Stale(None),
+            };
+            items.push(Item {
+                page: entry.page,
+                region: entry.region,
+                label: entry.label,
+                state,
+                draft_edited: entry.draft_edited,
+            });
+        }
+        let review = draft.review.min(items.len().saturating_sub(1));
+        *self = Self {
+            chosen: None,
+            items,
+            reader: draft.reader,
+            advancing: false,
+            automatic: draft.automatic,
+            workflow: true,
+            automatic_pending: false,
+            active: None,
+            cloud: (draft.reader == ocr::Reader::Google)
+                .then(|| {
+                    prefs.map(|prefs| CloudRun {
+                        prefs,
+                        client: None,
+                    })
+                })
+                .flatten(),
+            cloud_active: None,
+            switch_confirm: false,
+            report_open: false,
+            report_pending: false,
+            review,
+            preview: None,
+        };
+        Ok(self.workflow_state())
+    }
+
     fn use_google_for_remaining(&mut self, prefs: Preferences, client: Google) {
         for item in &mut self.items {
             if item.unread_draft() {

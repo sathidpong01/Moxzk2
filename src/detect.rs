@@ -5,7 +5,8 @@ use std::sync::atomic::AtomicBool;
 
 pub const MAX_CANDIDATES: usize = 256;
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Request {
     pub version: u32,
     pub width: u32,
@@ -24,7 +25,7 @@ impl Request {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Candidate {
     pub bounds: PixelRect,

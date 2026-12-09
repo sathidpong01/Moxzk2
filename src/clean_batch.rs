@@ -215,6 +215,206 @@ impl CleanBatch {
         }
     }
 
+    pub(super) fn workflow_snapshot(
+        &self,
+        cache: &crate::workflow_cache::Cache,
+    ) -> document::Result<Option<crate::workflow_cache::CleanDraft>> {
+        use crate::workflow_cache::{
+            CleanDraft, CleanItemDraft, CleanItemState, CleanPreviewDraft,
+        };
+        if self.items.is_empty() {
+            return Ok(None);
+        }
+        let mut items = Vec::with_capacity(self.items.len());
+        for item in &self.items {
+            let state = match &item.state {
+                State::Waiting => CleanItemState::Waiting,
+                State::Prepared(prepared) => {
+                    let area_png_blob = cache.put_blob(&prepared.area.png)?;
+                    let mask_blob = cache.put_blob(&prepared.mask)?;
+                    let preview = match &prepared.draft {
+                        Some(draft) => {
+                            let patch_png = draft
+                                .patch
+                                .staged_png()?
+                                .ok_or("ไม่พบไฟล์ร่างชั้นแก้ภาพสำหรับเก็บแคช")?;
+                            Some(CleanPreviewDraft {
+                                patch: draft.patch.clone(),
+                                patch_png_blob: cache.put_blob(&patch_png)?,
+                                preview_png_blob: cache.put_rgba_png(&draft.preview)?,
+                            })
+                        }
+                        None => None,
+                    };
+                    CleanItemState::Prepared {
+                        bounds: prepared.area.bounds,
+                        area_png_blob,
+                        mask_blob,
+                        preview,
+                    }
+                }
+                State::Failed => CleanItemState::Failed,
+                State::Stale => CleanItemState::Stale,
+                State::Applied => CleanItemState::Applied,
+                State::Dismissed => CleanItemState::Dismissed,
+            };
+            items.push(CleanItemDraft {
+                page: item.page.id,
+                region: item.region.clone(),
+                base_patches: item.page.clean_patches.clone(),
+                label: item.label.clone(),
+                included: item.included,
+                error: item.error.clone(),
+                state,
+            });
+        }
+        Ok(Some(CleanDraft {
+            automatic: self.automatic,
+            items,
+            selected: self.selected,
+        }))
+    }
+
+    pub(super) fn restore_workflow(
+        &mut self,
+        draft: crate::workflow_cache::CleanDraft,
+        cache: &crate::workflow_cache::Cache,
+        editor: &Editor,
+    ) -> document::Result<crate::workflow::ResultState> {
+        use crate::workflow_cache::CleanItemState;
+        if draft.items.len() > MAX_ITEMS {
+            return Err("จำนวนรายการลบข้อความในแคชเกินกำหนด".into());
+        }
+        let mut items = Vec::with_capacity(draft.items.len());
+        let mut total_bytes = 0usize;
+        for entry in draft.items {
+            let Some(live_page) = editor.pages.iter().find(|page| page.id == entry.page) else {
+                continue;
+            };
+            let (width, height) = live_page.dimensions();
+            let current = live_page.clean_patches == entry.base_patches
+                && editor.page_regions(entry.page).is_some_and(|regions| {
+                    regions.iter().any(|live| {
+                        live.id == entry.region.id
+                            && live.bounds() == entry.region.bounds()
+                            && live.detection == entry.region.detection
+                    })
+                });
+            let mut error = entry.error;
+            let state = match entry.state {
+                CleanItemState::Waiting => {
+                    if current {
+                        State::Waiting
+                    } else {
+                        error.clear();
+                        State::Stale
+                    }
+                }
+                CleanItemState::Prepared {
+                    bounds,
+                    area_png_blob,
+                    mask_blob,
+                    preview,
+                } => {
+                    if !bounds.within(width, height)
+                        || bounds.width > crate::clean_patch::MAX_EDGE
+                        || bounds.height > crate::clean_patch::MAX_EDGE
+                    {
+                        return Err("ขอบเขตร่างลบข้อความในแคชไม่ถูกต้อง".into());
+                    }
+                    let area_png = cache.read_blob(&area_png_blob)?;
+                    let pixels =
+                        image::load_from_memory_with_format(&area_png, image::ImageFormat::Png)?
+                            .into_rgba8();
+                    if pixels.dimensions() != (bounds.width, bounds.height) {
+                        return Err("ขนาดภาพร่างลบข้อความในแคชไม่ตรงกัน".into());
+                    }
+                    let mask = cache.read_blob(&mask_blob)?;
+                    let expected_mask = (bounds.width as usize) * (bounds.height as usize);
+                    if mask.len() != expected_mask
+                        || !mask.iter().all(|&byte| byte == 0 || byte == 255)
+                    {
+                        return Err("มาสก์ร่างลบข้อความในแคชไม่ถูกต้อง".into());
+                    }
+                    let restored_draft = match preview {
+                        Some(preview_draft) => {
+                            if !preview_draft.patch.valid(width, height)
+                                || preview_draft.patch.bounds != bounds
+                            {
+                                return Err("ข้อมูลชั้นแก้ภาพในแคชไม่ถูกต้อง".into());
+                            }
+                            let patch_png = cache.read_blob(&preview_draft.patch_png_blob)?;
+                            let patch = preview_draft.patch.restage(&patch_png, &mask)?;
+                            let preview_image =
+                                cache.read_rgba_png(&preview_draft.preview_png_blob)?;
+                            if preview_image.dimensions() != (bounds.width, bounds.height) {
+                                return Err("ขนาดภาพตัวอย่างลบข้อความในแคชไม่ตรงกัน".into());
+                            }
+                            Some(Draft {
+                                patch,
+                                preview: preview_image,
+                            })
+                        }
+                        None => None,
+                    };
+                    let prepared = Prepared {
+                        area: Arc::new(Area {
+                            bounds,
+                            png: area_png,
+                            pixels,
+                        }),
+                        mask,
+                        draft: restored_draft,
+                    };
+                    total_bytes = total_bytes.saturating_add(prepared.bytes());
+                    if total_bytes > MAX_DRAFT_BYTES {
+                        return Err("ขนาดร่างลบข้อความรวมเกิน 64 MiB".into());
+                    }
+                    if current {
+                        State::Prepared(prepared)
+                    } else {
+                        error.clear();
+                        State::Stale
+                    }
+                }
+                CleanItemState::Failed => {
+                    if current {
+                        State::Failed
+                    } else {
+                        error.clear();
+                        State::Stale
+                    }
+                }
+                CleanItemState::Stale => State::Stale,
+                CleanItemState::Applied => State::Applied,
+                CleanItemState::Dismissed => State::Dismissed,
+            };
+            items.push(Item {
+                page: Arc::new(live_page.clone()),
+                region: entry.region,
+                label: entry.label,
+                state,
+                included: entry.included,
+                error,
+            });
+        }
+        let selected = draft.selected.min(items.len().saturating_sub(1));
+        *self = Self {
+            chosen: None,
+            items,
+            phase: None,
+            active: None,
+            report_open: false,
+            report_pending: false,
+            selected,
+            editor: None,
+            finished: false,
+            automatic: draft.automatic,
+            status: String::new(),
+        };
+        Ok(self.workflow_state())
+    }
+
     fn start(&mut self, phase: Phase) {
         if !self.finished && self.items.iter().any(|item| item.pending(phase)) {
             for item in self.items.iter_mut().filter(|item| item.pending(phase)) {
