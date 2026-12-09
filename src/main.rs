@@ -9,6 +9,7 @@ mod clean;
 mod clean_batch;
 mod clean_patch;
 mod clean_ui;
+mod color_ui;
 mod detect;
 mod detect_batch;
 mod document;
@@ -71,6 +72,7 @@ enum ViewTool {
     Region,
     Brush,
     Eraser,
+    Eyedropper,
 }
 
 impl ViewTool {
@@ -433,6 +435,7 @@ struct Editor {
     preview_edge: u32,
     drag: Option<CanvasDrag>,
     paint: paint_ui::PaintUi,
+    color: color_ui::ColorUi,
     renderer: TextRenderer,
     undo: Vec<HistoryEdit>,
     redo: Vec<HistoryEdit>,
@@ -507,6 +510,7 @@ impl Editor {
             preview_edge: 0,
             drag: None,
             paint: paint_ui::PaintUi::default(),
+            color: color_ui::ColorUi::default(),
             renderer: TextRenderer::new(),
             undo: Vec::new(),
             redo: Vec::new(),
@@ -565,6 +569,7 @@ impl Editor {
     }
 
     fn leave_page(&mut self) {
+        self.color.reset_page();
         self.paint.cancel();
         self.story_selection = None;
         self.finish_drag();
@@ -3366,9 +3371,9 @@ impl Editor {
             self.lettering[index].text = translation;
             self.relayout = true;
         }
-        let image = &self.page.as_ref().unwrap().artwork.pixels;
-        let frame = &mut self.lettering[index];
-        let before_fields = frame.clone();
+        let (width, height) = self.page.as_ref().unwrap().artwork.pixels.dimensions();
+        let before_fields = self.lettering[index].clone();
+        let mut frame = before_fields.clone();
         ui.add_space(10.0);
         ui.label("รูปแบบข้อความ");
         let mut fields_changed = false;
@@ -3376,17 +3381,21 @@ impl Editor {
             .num_columns(2)
             .spacing([12.0, 8.0])
             .show(ui, |ui| {
-                let fill_label = ui.label("สีข้อความ");
-                fields_changed |= ui
-                    .color_edit_button_srgba_unmultiplied(&mut frame.fill_color)
-                    .labelled_by(fill_label.id)
-                    .changed();
+                ui.label("สีข้อความ");
+                fields_changed |= self.color_swatch(
+                    ui,
+                    color_ui::Target::Fill(frame.id),
+                    &mut frame.fill_color,
+                    "สีข้อความ",
+                );
                 ui.end_row();
-                let outline_label = ui.label("สีเส้นขอบ");
-                fields_changed |= ui
-                    .color_edit_button_srgba_unmultiplied(&mut frame.outline_color)
-                    .labelled_by(outline_label.id)
-                    .changed();
+                ui.label("สีเส้นขอบ");
+                fields_changed |= self.color_swatch(
+                    ui,
+                    color_ui::Target::Outline(frame.id),
+                    &mut frame.outline_color,
+                    "สีเส้นขอบ",
+                );
                 ui.end_row();
                 ui.label("ขนาดตัวอักษร");
                 fields_changed |= ui
@@ -3410,7 +3419,7 @@ impl Editor {
                 fields_changed |= ui
                     .add(
                         egui::DragValue::new(&mut frame.width)
-                            .range(1..=image.width() - frame.x)
+                            .range(1..=width - frame.x)
                             .suffix(" px"),
                     )
                     .changed();
@@ -3419,7 +3428,7 @@ impl Editor {
                 fields_changed |= ui
                     .add(
                         egui::DragValue::new(&mut frame.height)
-                            .range(1..=image.height() - frame.y)
+                            .range(1..=height - frame.y)
                             .suffix(" px"),
                     )
                     .changed();
@@ -3429,6 +3438,7 @@ impl Editor {
         fields_changed |= ui.checkbox(&mut frame.underline, "ขีดเส้นใต้").changed();
         if fields_changed {
             self.end_edit();
+            self.lettering[index] = frame;
             self.record_frame_change(before_fields);
         } else if editor.lost_focus() {
             self.end_edit();
@@ -3504,7 +3514,7 @@ impl Editor {
             self.pan = (pixels / 2.0 - center) * (self.zoom * fit);
         }
         let space = canvas_shortcuts(ui.ctx()) && ui.input(|input| input.key_down(Key::Space));
-        let panning = space || matches!(self.tool, ViewTool::Pan);
+        let panning = !self.color.picking() && (space || matches!(self.tool, ViewTool::Pan));
         if self.drag.is_none()
             && !self.paint.active()
             && (response.dragged_by(egui::PointerButton::Middle) || (panning && response.dragged()))
@@ -3531,7 +3541,14 @@ impl Editor {
         }
         let scale = self.zoom * fit;
         let rect = Rect::from_center_size(area.center() + self.pan, pixels * scale);
-        let editable = self.opening.is_none() && !panning;
+        let sample_overlay = ui
+            .painter_at(area.intersect(rect))
+            .with_layer_id(egui::LayerId::new(
+                egui::Order::Foreground,
+                response.id.with("color-preview"),
+            ));
+        let sampling = !panning && self.color_input(ui, &sample_overlay, &response, rect, scale);
+        let editable = self.opening.is_none() && !panning && !sampling;
         self.paint_input(ui, &response, rect, scale, editable);
         let selecting = matches!(self.tool, ViewTool::Select);
         let additive = ui.input(|input| input.modifiers.ctrl);
@@ -4184,6 +4201,9 @@ impl eframe::App for Editor {
         {
             return;
         }
+        if self.color.picking() && self.opening.is_none() {
+            return;
+        }
         let shortcut = |mods, key| ctx.input_mut(|input| input.consume_key(mods, key));
         if shortcut(Modifiers::CTRL, Key::N) {
             self.new_project();
@@ -4226,6 +4246,8 @@ impl eframe::App for Editor {
                     self.use_paint_tool(ViewTool::Brush, ctx);
                 } else if shortcut(Modifiers::NONE, Key::E) {
                     self.use_paint_tool(ViewTool::Eraser, ctx);
+                } else if shortcut(Modifiers::NONE, Key::I) {
+                    self.use_paint_tool(ViewTool::Eyedropper, ctx);
                 }
             }
             if shortcut(Modifiers::NONE, Key::R) && self.page.is_some() {
@@ -4263,7 +4285,7 @@ impl eframe::App for Editor {
                     self.nudge_lettering((x * step, y * step));
                 }
             }
-            if shortcut(Modifiers::NONE, Key::Enter) {
+            if self.tool != ViewTool::Eyedropper && shortcut(Modifiers::NONE, Key::Enter) {
                 if self.selected_region.is_some() {
                     self.focus_source = true;
                 } else if matches!(self.tool, ViewTool::Region)
@@ -5158,7 +5180,7 @@ mod tests {
         Ok(())
     }
 
-    fn draw_canvas(
+    pub(super) fn draw_canvas(
         ctx: &egui::Context,
         editor: &mut Editor,
         modifiers: Modifiers,
@@ -5183,7 +5205,7 @@ mod tests {
         Rect::from_center_size(canvas.center(), Vec2::new(300.0, 240.0) * scale)
     }
 
-    fn pointer_button(pos: Pos2, pressed: bool, modifiers: Modifiers) -> egui::Event {
+    pub(super) fn pointer_button(pos: Pos2, pressed: bool, modifiers: Modifiers) -> egui::Event {
         egui::Event::PointerButton {
             pos,
             button: egui::PointerButton::Primary,

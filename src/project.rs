@@ -549,7 +549,7 @@ fn clean_canvas(
         name: original.name.clone(),
         pixels: original.pixels.clone(),
     };
-    apply_clean_patches(page, &mut clean, db)?;
+    composite_layers(page, &mut clean.pixels, page_bounds(page), db, false)?;
     Ok(clean.preview(2_048))
 }
 
@@ -571,7 +571,7 @@ fn compose_from_original(
         name: original.name.clone(),
         pixels: original.pixels.clone(),
     };
-    apply_artwork_edits(page, &mut cleaned, db)?;
+    composite_layers(page, &mut cleaned.pixels, page_bounds(page), db, true)?;
     Ok(cleaned)
 }
 
@@ -585,43 +585,81 @@ pub fn load_composited_artwork(
         artwork_asset_source(page, saved)?
     };
     let mut artwork = decode_artwork(page, db.as_ref())?;
-    apply_artwork_edits(page, &mut artwork, db.as_ref())?;
+    composite_layers(
+        page,
+        &mut artwork.pixels,
+        page_bounds(page),
+        db.as_ref(),
+        true,
+    )?;
     Ok(artwork)
 }
 
-fn apply_artwork_edits(
+pub fn sample_area(
     page: &ProjectPage,
-    artwork: &mut Artwork,
-    db: Option<&Connection>,
-) -> Result<()> {
-    apply_clean_patches(page, artwork, db)?;
-    for tile in &page.paint_tiles {
-        let png = paint_png(page.id, tile, db)?;
-        let pixels = tile.decode(&png)?;
-        image::imageops::overlay(
-            &mut artwork.pixels,
-            &pixels,
-            i64::from(tile.bounds.x),
-            i64::from(tile.bounds.y),
-        );
+    original: &Artwork,
+    saved: Option<&SavedProject>,
+    area: PixelRect,
+    include_paint: bool,
+) -> Result<RgbaImage> {
+    let (width, height) = original.pixels.dimensions();
+    if !area.within(width, height) {
+        return Err("ตำแหน่งดูดสีอยู่นอกภาพ".into());
     }
-    Ok(())
+    let db = if include_paint {
+        artwork_asset_source(page, saved)?
+    } else {
+        clean_source(page, saved)?
+    };
+    let mut sample = RgbaImage::from_pixel(area.width, area.height, image::Rgba([255; 4]));
+    let crop = image::imageops::crop_imm(&original.pixels, area.x, area.y, area.width, area.height);
+    image::imageops::overlay(&mut sample, &crop.to_image(), 0, 0);
+    composite_layers(page, &mut sample, area, db.as_ref(), include_paint)?;
+    Ok(sample)
 }
 
-fn apply_clean_patches(
+fn page_bounds(page: &ProjectPage) -> PixelRect {
+    PixelRect {
+        x: 0,
+        y: 0,
+        width: page.width,
+        height: page.height,
+    }
+}
+
+fn composite_layers(
     page: &ProjectPage,
-    artwork: &mut Artwork,
+    target: &mut RgbaImage,
+    area: PixelRect,
     db: Option<&Connection>,
+    include_paint: bool,
 ) -> Result<()> {
-    for patch in &page.clean_patches {
+    let mut place = |pixels: &RgbaImage, bounds: PixelRect| {
+        image::imageops::overlay(
+            target,
+            pixels,
+            i64::from(bounds.x) - i64::from(area.x),
+            i64::from(bounds.y) - i64::from(area.y),
+        );
+    };
+    for patch in page
+        .clean_patches
+        .iter()
+        .filter(|patch| patch.bounds.intersects(area))
+    {
         let png = read_clean_png(page.id, patch, db)?;
         let pixels = image::load_from_memory_with_format(&png, ImageFormat::Png)?.into_rgba8();
-        image::imageops::overlay(
-            &mut artwork.pixels,
-            &pixels,
-            i64::from(patch.bounds.x),
-            i64::from(patch.bounds.y),
-        );
+        place(&pixels, patch.bounds);
+    }
+    if include_paint {
+        for tile in page
+            .paint_tiles
+            .iter()
+            .filter(|tile| tile.bounds.intersects(area))
+        {
+            let pixels = tile.decode(&paint_png(page.id, tile, db)?)?;
+            place(&pixels, tile.bounds);
+        }
     }
     Ok(())
 }

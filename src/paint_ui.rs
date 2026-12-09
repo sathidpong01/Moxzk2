@@ -11,7 +11,7 @@ pub(super) type Tiles = HashMap<Origin, (Tile, TextureHandle)>;
 
 #[derive(Default)]
 pub(super) struct PaintUi {
-    settings: Settings,
+    pub(super) settings: Settings,
     draft: Option<Stroke>,
     preview: HashMap<Origin, (PixelRect, TextureHandle)>,
 }
@@ -37,6 +37,9 @@ impl Editor {
         self.end_edit();
         self.paint.cancel();
         self.tool = tool;
+        if tool.paints() {
+            self.color.compare = false;
+        }
         ctx.memory_mut(|memory| memory.request_focus(egui::Id::unique("page-canvas")));
     }
 
@@ -50,14 +53,20 @@ impl Editor {
                 egui::include_image!("../assets/paint-brush.svg"),
                 "แปรงทาสี · B",
             );
-            ui.color_edit_button_srgb(&mut self.paint.settings.color)
-                .accessible_name("สีแปรง");
+            let [r, g, b] = self.paint.settings.color;
+            let mut color = [r, g, b, 255];
+            if self.color_swatch(ui, crate::color_ui::Target::Brush, &mut color, "สีแปรง")
+            {
+                let [r, g, b, _] = color;
+                self.paint.settings.color = [r, g, b];
+            }
             self.paint_button(
                 ui,
                 ViewTool::Eraser,
                 egui::include_image!("../assets/paint-eraser.svg"),
                 "ยางลบสีที่ทา · E",
             );
+            self.paint_compare_button(ui);
         });
         let settings = &mut self.paint.settings;
         ui.add(
@@ -250,6 +259,9 @@ impl Editor {
         let Some(page) = self.pages.iter().find(|page| page.id == view.id) else {
             return;
         };
+        if page.paint_tiles.is_empty() {
+            self.color.compare = false;
+        }
         if view.paint.len() == page.paint_tiles.len()
             && page.paint_tiles.iter().all(|tile| {
                 view.paint
@@ -285,6 +297,9 @@ impl Editor {
     }
 
     pub(super) fn draw_paint(&self, painter: &egui::Painter, rect: Rect, scale: f32) {
+        if self.color.compare {
+            return;
+        }
         let Some(view) = &self.page else { return };
         let draw = |bounds: PixelRect, texture: &TextureHandle| {
             let area = Rect::from_min_size(
