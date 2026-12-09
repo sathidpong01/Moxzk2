@@ -543,6 +543,11 @@ mod tests {
         let excluded = editor.pages[2].lettering.clone();
         let old_first = editor.pages[0].lettering[0].clone();
         let old_retry = editor.pages[1].lettering.clone();
+        editor.edit_story(crate::story::Story {
+            notes: "ใช้ชื่อที่กำหนดในคลังคำศัพท์".into(),
+            glossary: "Robin → โรบิน".into(),
+        });
+        editor.end_edit();
         let make_response = |headers: &str,
                              body: &[u8],
                              first: &str,
@@ -552,6 +557,10 @@ mod tests {
             mock_key(headers);
             let request: Value = serde_json::from_slice(body).unwrap();
             assert_eq!(request["model"], "gemini-3.8-flash");
+            assert_eq!(
+                crate::google::tests::owner_reference(&request),
+                json!({"notes":"ใช้ชื่อที่กำหนดในคลังคำศัพท์","glossary":"Robin → โรบิน"}),
+            );
             let parts = request["input"].as_array().unwrap();
             assert_eq!(parts[3]["mime_type"], "image/png");
             let input: Value = serde_json::from_str(parts[0]["text"].as_str().unwrap()).unwrap();
@@ -620,6 +629,10 @@ mod tests {
         assert_eq!(editor.pages[1].lettering, old_retry);
         assert_eq!(editor.pages[2].lettering, excluded);
         editor.regions[0].source = "Edited while queued".into();
+        editor.edit_story(crate::story::Story {
+            notes: "ใช้กับงานแปลรอบถัดไป".into(),
+            glossary: "Robin → โรบิ้น".into(),
+        });
 
         editor
             .translation_batch
@@ -634,6 +647,7 @@ mod tests {
         assert!(matches!(queue.items[2].state, State::Stale));
         assert!(queue.next().is_none());
         assert_eq!(editor.lettering[0].text, "Old stale");
+        assert_eq!(editor.story.glossary, "Robin → โรบิ้น");
         assert_eq!(editor.pages[2].lettering, excluded);
         assert_eq!(
             editor.pages[0].lettering.as_slice(),

@@ -1,7 +1,6 @@
-use crate::ocr::Reader;
 use crate::{
     document::Result,
-    project::{self, ProjectPage, SavedProject},
+    project::{self, ProjectPage, SaveMetadata, SavedProject},
 };
 use std::{
     env,
@@ -101,16 +100,16 @@ impl Slot {
         })
     }
 
-    pub fn checkpoint(
+    pub fn checkpoint<'a>(
         &self,
         pages: &[ProjectPage],
-        reader: Reader,
+        metadata: impl Into<SaveMetadata<'a>>,
         source: Option<&SavedProject>,
         previous: Option<SavedProject>,
     ) -> Result<SavedProject> {
         match previous {
-            Some(saved) => project::save_with_source(saved, pages, reader, source),
-            None => project::save_new(&self.path(), pages, reader, source),
+            Some(saved) => project::save_with_source(saved, pages, metadata, source),
+            None => project::save_new(&self.path(), pages, metadata, source),
         }
     }
 
@@ -243,6 +242,7 @@ mod tests {
     use crate::document::{Lettering, SourceRegion};
     use crate::ocr::Reader;
     use image::RgbaImage;
+    use std::sync::Arc;
 
     fn import(root: &Path, name: &str) -> Result<ProjectPage> {
         let file = root.join(name);
@@ -264,8 +264,22 @@ mod tests {
         pages[0].lettering.push(lettering.clone());
 
         let live = Slot::create(&root, "ต้นทาง.mzk")?;
-        let first = live.checkpoint(&pages, Reader::English, Some(&saved), None)?;
-        live.checkpoint(&pages, Reader::Chinese, Some(&saved), Some(first))?;
+        let story = Arc::new(crate::story::Story {
+            notes: "บันทึกจากฉบับกู้คืน".into(),
+            glossary: "A → เอ".into(),
+        });
+        let first = live.checkpoint(&pages, (Reader::English, &story), Some(&saved), None)?;
+        let second_story = Arc::new(crate::story::Story {
+            notes: "แก้บริบทในรอบถัดไป".into(),
+            glossary: story.glossary.clone(),
+        });
+        live.checkpoint(
+            &pages,
+            (Reader::Chinese, &second_story),
+            Some(&saved),
+            Some(first),
+        )?;
+        assert_eq!(project::open(&live.path())?.1.story, second_story);
         let id = live.id;
         let checkpoint_path = live.path();
         assert!(abandoned(&root)?.is_empty());

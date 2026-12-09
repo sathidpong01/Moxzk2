@@ -86,6 +86,8 @@ dotnet build workers/detect/Moxzk.DetectWorker.csproj -c Release --artifacts-pat
 
 ### แปลทั้งหน้า
 
+เปิดแท็บ **บริบทเรื่อง** ทางขวาเพื่อใส่โน้ตเรื่องและคลังคำศัพท์ ข้อมูลทั้งสองช่องบันทึกในไฟล์ `.mzk` ได้แม้ยังไม่มีหน้าภาพ ใช้ **Ctrl+Z** และ **Ctrl+Y** ย้อนหรือทำซ้ำจากช่องพิมพ์ได้ เมื่อกดแปลด้วย Gemini โปรแกรมส่งบริบทที่มีตอนเริ่มงาน คิวเดิมและการลองซ้ำในคิวนั้นใช้บริบทชุดเดิม
+
 กด **แปลหน้านี้ · Google** เหนือภาพเพื่อแปลกรอบที่มีต้นฉบับและยังไม่มีคำแปล คำแปลเดิมในหน้านั้นใช้เป็นบริบทได้และจะถูกเก็บไว้ โปรแกรมแบ่งข้อความตามขนาดคำขอและลงผลเมื่อครบทั้งหน้า หากหยุด งานล้มเหลว หรือแก้ข้อความต้นฉบับหรือคำแปลระหว่างรอ โปรแกรมจะทิ้งผลของรอบนั้น เมื่อแปลสำเร็จ กด **Ctrl+Z** หนึ่งครั้งบนหน้าต้นทางเพื่อย้อนผลทั้งหน้า
 
 ### คิวแปลและแปลใหม่หลายหน้า
@@ -120,6 +122,6 @@ Probe รับภาพหนึ่งไฟล์ขึ้นไป ตาม�
 - [ค่าพื้นฐานของโมเดลและ pipeline](docs/RUST_PROCESSING_BASELINE.md)
 - [แหล่งอ้างอิงจาก Storytold และ KhianKrub](docs/research/STORYTOLD_RUST_REFERENCES.md)
 
-ไอคอนนำเข้าภาพและเพิ่มข้อความมาจาก PhotoCraft ของ Storytold และปรับสีเส้นสำหรับพื้นหลังเข้ม [ต้นฉบับ PhotoCraft](https://github.com/storytold/photocraft/tree/1ca26a08e2291610dc44abf6f87eed2ecf8572ee) · [สิทธิ์ Lucide และ Feather](assets/LICENSE-lucide.txt)
+ไอคอนนำเข้าภาพ เพิ่มข้อความ และบริบทเรื่องมาจาก PhotoCraft ของ Storytold และปรับสีเส้นสำหรับพื้นหลังเข้ม [ต้นฉบับ PhotoCraft](https://github.com/storytold/photocraft/tree/1ca26a08e2291610dc44abf6f87eed2ecf8572ee) · [สิทธิ์ Lucide และ Feather](assets/LICENSE-lucide.txt)
 
 ไอคอนโปรเจกต์และการจัดลำดับหน้าใช้รูปเดิมของ Avalonia [ชุดไอคอนอ้างอิง](https://github.com/sathidpong01/Moxzk2/blob/f859188d8c8d3936975ea9ae566a15ce571e5607/src/Moxzk.Desktop/Resources/EditorIcons.axaml)

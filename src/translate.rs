@@ -9,7 +9,9 @@ use super::{
     },
     google_image,
     google_preferences::{self as prefs, Preferences},
-    project, take_result,
+    project,
+    story::Story,
+    take_result,
 };
 use eframe::egui;
 use std::{
@@ -46,6 +48,7 @@ pub(super) struct Target {
     scope: Scope,
     frames: Vec<Frame>,
     image: Option<([u8; 32], (u32, u32))>,
+    story: Arc<Story>,
 }
 
 impl Target {
@@ -147,14 +150,13 @@ impl Target {
             scope,
             frames,
             image,
+            story: Arc::clone(&editor.story),
         })
     }
 
     pub(super) fn is_current(&self, editor: &Editor) -> bool {
         Self::capture(editor, self.page, self.scope, self.image.is_some())
-            .as_ref()
-            .ok()
-            == Some(self)
+            .is_ok_and(|current| current.frames == self.frames && current.image == self.image)
     }
 
     fn image_layout(&self, dimensions: (u32, u32)) -> Result<String> {
@@ -373,6 +375,7 @@ impl Job {
                                 language: prefs.language,
                                 frames: &frames,
                                 timeout: Duration::from_secs(prefs.timeout_seconds),
+                                story: &snapshot.story,
                                 image,
                             },
                             &token,
@@ -741,7 +744,7 @@ impl Editor {
 mod tests {
     use super::*;
     use crate::{ProjectPage, ocr, project};
-    use google::tests::{mock_key, replay_client, server};
+    use google::tests::{mock_key, owner_reference, replay_client, server};
     use image::{Rgba, RgbaImage};
     use serde_json::{Value, json};
     use std::{path::Path, thread, time::Instant};
@@ -796,6 +799,18 @@ mod tests {
         editor.add_region([18, 90, 140, 80]);
         editor.regions[1].source = "Translate me".into();
         let selected = editor.regions[1].id;
+        let initial_story = Story {
+            notes: "ใช้สรรพนาม \"ฉัน\"\nน้ำเสียงอบอุ่น".into(),
+            glossary: "Robin → โรบิน\nB → บี".into(),
+        };
+        editor.edit_story(initial_story.clone());
+        editor.end_edit();
+        let later_story = Story {
+            notes: "แก้เป็นกันเองหลังเริ่มแปล".into(),
+            glossary: initial_story.glossary.clone(),
+        };
+        let expected_first = json!(initial_story);
+        let expected_later = json!(later_story);
 
         let (base, handle) = server(vec![
             Box::new(move |headers, body| {
@@ -803,6 +818,7 @@ mod tests {
                 let request: Value = serde_json::from_slice(body).unwrap();
                 assert_eq!(request["model"], "gemini-3.8-flash");
                 assert_eq!(request["store"], false);
+                assert_eq!(owner_reference(&request), expected_first);
                 let input: Value =
                     serde_json::from_str(request["input"].as_str().unwrap()).unwrap();
                 assert_eq!(input["frames"][0]["id"], context.to_string());
@@ -818,6 +834,7 @@ mod tests {
             }),
             Box::new(move |_, body| {
                 let request: Value = serde_json::from_slice(body).unwrap();
+                assert_eq!(owner_reference(&request), expected_later);
                 let input: Value =
                     serde_json::from_str(request["input"].as_str().unwrap()).unwrap();
                 assert_eq!(input["frames"][1]["id"], selected.to_string());
@@ -849,11 +866,13 @@ mod tests {
         let chunks = target.chunks()?;
         editor.launch_translation(&ctx, target, chunks, prefs.clone(), replay_client(&base)?);
         show(&ctx, &mut editor, 1)?;
+        editor.edit_story(later_story.clone());
         editor.add_region([4, 4, 45, 20]);
         editor.regions[0].source = "Private other page".into();
         let unrelated = editor.regions[0].clone();
         poll_until_done(&mut editor);
         assert_eq!(editor.current_page(), Some(other));
+        assert_eq!(*editor.story, later_story);
         assert_eq!(editor.regions.as_slice(), std::slice::from_ref(&unrelated));
         assert!(editor.lettering.is_empty());
         show(&ctx, &mut editor, 0)?;
@@ -875,6 +894,7 @@ mod tests {
         );
         editor.undo();
         assert!(editor.lettering.is_empty() && editor.regions[1].lettering_id.is_none());
+        assert_eq!(*editor.story, later_story);
         editor.redo();
 
         editor.lettering[0].fill_color = [22, 130, 120, 255];

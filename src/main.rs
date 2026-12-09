@@ -25,6 +25,7 @@ mod ocr;
 mod ocr_batch;
 mod project;
 mod recovery;
+mod story;
 mod translate;
 mod translate_batch;
 mod worker;
@@ -116,6 +117,7 @@ struct History {
 }
 
 struct HistoryEdit {
+    order: u64,
     change: PageChange,
     restore: ObjectSelection,
     replay: ObjectSelection,
@@ -213,7 +215,11 @@ enum LayerMove {
 enum InspectorTab {
     Properties,
     Layers,
+    Story,
 }
+
+const STORY_NOTES: &str = "project-story-notes";
+const STORY_GLOSSARY: &str = "project-story-glossary";
 
 enum CanvasDrag {
     Frames {
@@ -389,6 +395,11 @@ struct Editor {
     undo: Vec<HistoryEdit>,
     redo: Vec<HistoryEdit>,
     pending_edit: Option<PendingEdit>,
+    history_order: u64,
+    story: Arc<story::Story>,
+    story_before: Option<Arc<story::Story>>,
+    story_undo: Vec<(u64, Arc<story::Story>)>,
+    story_redo: Vec<(u64, Arc<story::Story>)>,
     relayout: bool,
     focus_editor: bool,
     focus_source: bool,
@@ -451,6 +462,11 @@ impl Editor {
             undo: Vec::new(),
             redo: Vec::new(),
             pending_edit: None,
+            history_order: 0,
+            story: Arc::default(),
+            story_before: None,
+            story_undo: Vec::new(),
+            story_redo: Vec::new(),
             relayout: false,
             focus_editor: false,
             focus_source: false,
@@ -577,6 +593,7 @@ impl Editor {
                 self.clear_document();
                 self.pages = pages;
                 self.reader = saved.reader;
+                self.story = Arc::clone(&saved.story);
                 if let Some(slot) = recovery_slot {
                     self.recovery.restored = true;
                     self.recovery.active = Some(ActiveRecovery {
@@ -651,6 +668,10 @@ impl Editor {
         self.retire_recovery();
         self.recovery.restored = false;
         self.leave_page();
+        self.story = Arc::default();
+        self.story_undo.clear();
+        self.story_redo.clear();
+        self.history_order = 0;
         self.pages.clear();
         self.project = None;
         self.wanted_page = None;
@@ -765,7 +786,7 @@ impl Editor {
             .active
             .as_ref()
             .and_then(|draft| draft.saved.as_ref())
-            .is_some_and(|saved| saved.matches(&self.pages, self.reader, current))
+            .is_some_and(|saved| saved.matches(&self.pages, (self.reader, &self.story), current))
         {
             self.recovery.due = None;
             return;
@@ -813,11 +834,12 @@ impl Editor {
         let slot = Arc::clone(&draft.slot);
         let saved = draft.saved.clone();
         let reader = self.reader;
+        let story = Arc::clone(&self.story);
         self.recovery.checkpoint = Some(Checkpoint {
             id: slot.id,
             discard: None,
             result: background(ctx, move || {
-                slot.checkpoint(&pages, reader, source.as_ref(), saved)
+                slot.checkpoint(&pages, (reader, &story), source.as_ref(), saved)
             }),
         });
     }
@@ -1015,9 +1037,10 @@ impl Editor {
     fn dirty(&self) -> bool {
         let current = self.current_edits();
         match &self.project {
-            Some(saved) => !saved.matches(&self.pages, self.reader, current),
+            Some(saved) => !saved.matches(&self.pages, (self.reader, &self.story), current),
             None => {
                 !self.pages.is_empty()
+                    || !self.story.is_empty()
                     || self.reader != ocr::Reader::default()
                     || self.recovery.restored
             }
@@ -1100,6 +1123,7 @@ impl Editor {
 
     fn can_save(&self) -> bool {
         !self.pages.is_empty()
+            || !self.story.is_empty()
             || self.project.is_some()
             || self.recovery.restored
             || self.reader != ocr::Reader::default()
@@ -1129,7 +1153,7 @@ impl Editor {
                         .first()
                         .and_then(|page| Path::new(&page.name).file_stem())
                 })
-                .unwrap_or_default()
+                .unwrap_or_else(|| std::ffi::OsStr::new("Moxzk"))
                 .to_string_lossy();
             let filename = if self.recovery.restored {
                 format!("{stem}-recovered.mzk")
@@ -1161,7 +1185,9 @@ impl Editor {
         let root = self.recovery.root.clone();
         let pages = self.pages.clone();
         let reader = self.reader;
+        let story = Arc::clone(&self.story);
         self.saving = Some(background(ctx, move || {
+            let metadata = (reader, &story);
             if let Some(path) = destination {
                 if root
                     .as_ref()
@@ -1174,11 +1200,15 @@ impl Editor {
                         .canonicalize()
                         .is_ok_and(|absolute| absolute == saved.path)
                 {
-                    return project::save(saved, &pages, reader);
+                    return project::save(saved, &pages, metadata);
                 }
-                project::save_new(&path, &pages, reader, source.as_ref())
+                project::save_new(&path, &pages, metadata, source.as_ref())
             } else {
-                project::save(saved.expect("Save has an existing project"), &pages, reader)
+                project::save(
+                    saved.expect("Save has an existing project"),
+                    &pages,
+                    metadata,
+                )
             }
         }));
         self.message("กำลังบันทึกโปรเจกต์…", false);
@@ -1669,6 +1699,8 @@ impl Editor {
         if self.current_page() == Some(page_id) {
             self.commit_change(PageChange::Objects { lettering, regions }, selection);
         } else {
+            self.finish_story_edit();
+            let order = self.next_history_order();
             let page = self
                 .pages
                 .iter_mut()
@@ -1681,11 +1713,13 @@ impl Editor {
             let history = self.histories.entry(page_id).or_default();
             let previous = std::mem::replace(&mut history.selection, selection.clone());
             history.undo.push(HistoryEdit {
+                order,
                 change: inverse,
                 restore: previous,
                 replay: selection,
             });
             history.redo.clear();
+            self.story_redo.clear();
             self.invalidate_batch_detection();
             self.invalidate_ocr_batch();
             self.invalidate_clean_batch();
@@ -1970,6 +2004,7 @@ impl Editor {
     }
 
     fn end_edit(&mut self) {
+        self.finish_story_edit();
         match self.pending_edit.take() {
             Some(PendingEdit::Translation(before) | PendingEdit::StandaloneSource(before)) => {
                 self.record_frame_change(before)
@@ -2003,14 +2038,36 @@ impl Editor {
         }
     }
 
+    fn next_history_order(&mut self) -> u64 {
+        self.history_order += 1;
+        self.history_order
+    }
+
+    fn edit_story(&mut self, story: story::Story) {
+        if *self.story != story {
+            if self.story_before.is_none() {
+                self.end_edit();
+                self.story_before = Some(Arc::clone(&self.story));
+            }
+            self.story = Arc::new(story);
+        }
+    }
+
+    fn finish_story_edit(&mut self) {
+        if let Some(before) = self.story_before.take()
+            && before != self.story
+        {
+            let order = self.next_history_order();
+            self.story_undo.push((order, before));
+            self.story_redo.clear();
+            self.redo.clear();
+        }
+    }
+
     fn record_applied(&mut self, inverse: PageChange) {
+        self.finish_story_edit();
         let selection = self.selection();
-        self.undo.push(HistoryEdit {
-            change: inverse,
-            restore: selection.clone(),
-            replay: selection,
-        });
-        self.redo.clear();
+        self.push_page_edit(inverse, selection.clone(), selection);
     }
 
     fn commit_change(&mut self, change: PageChange, after: ObjectSelection) {
@@ -2023,12 +2080,24 @@ impl Editor {
         self.invalidate_batch_detection();
         self.invalidate_ocr_batch();
         self.invalidate_clean_batch();
+        self.push_page_edit(inverse, before, after);
+    }
+
+    fn push_page_edit(
+        &mut self,
+        change: PageChange,
+        restore: ObjectSelection,
+        replay: ObjectSelection,
+    ) {
+        let order = self.next_history_order();
         self.undo.push(HistoryEdit {
-            change: inverse,
-            restore: before,
-            replay: after,
+            order,
+            change,
+            restore,
+            replay,
         });
         self.redo.clear();
+        self.story_redo.clear();
     }
 
     fn apply_page_change(&mut self, change: PageChange) -> PageChange {
@@ -2128,6 +2197,7 @@ impl Editor {
         self.invalidate_ocr_batch();
         self.invalidate_clean_batch();
         HistoryEdit {
+            order: self.next_history_order(),
             change: inverse,
             restore: edit.replay,
             replay: edit.restore,
@@ -2137,7 +2207,13 @@ impl Editor {
     fn undo(&mut self) {
         self.finish_drag();
         self.end_edit();
-        if let Some(previous) = self.undo.pop() {
+        if self.story_undo.last().map(|(order, _)| *order) > self.undo.last().map(|edit| edit.order)
+        {
+            let (_, before) = self.story_undo.pop().unwrap();
+            let after = std::mem::replace(&mut self.story, before);
+            let order = self.next_history_order();
+            self.story_redo.push((order, after));
+        } else if let Some(previous) = self.undo.pop() {
             let inverse = self.apply_history_edit(previous);
             self.redo.push(inverse);
         }
@@ -2146,9 +2222,34 @@ impl Editor {
     fn redo(&mut self) {
         self.finish_drag();
         self.end_edit();
-        if let Some(next) = self.redo.pop() {
+        if self.story_redo.last().map(|(order, _)| *order) > self.redo.last().map(|edit| edit.order)
+        {
+            let (_, after) = self.story_redo.pop().unwrap();
+            let before = std::mem::replace(&mut self.story, after);
+            let order = self.next_history_order();
+            self.story_undo.push((order, before));
+        } else if let Some(next) = self.redo.pop() {
             let inverse = self.apply_history_edit(next);
             self.undo.push(inverse);
+        }
+    }
+
+    fn history_shortcuts(&mut self, ctx: &egui::Context, page_shortcuts: bool) {
+        let shortcut = |mods, key| ctx.input_mut(|input| input.consume_key(mods, key));
+        let story_focused = self.inspector_tab == InspectorTab::Story
+            && ctx.memory(|memory| {
+                [STORY_NOTES, STORY_GLOSSARY]
+                    .into_iter()
+                    .any(|id| memory.has_focus(egui::Id::unique(id)))
+            });
+        if self.opening.is_none() && (page_shortcuts || story_focused) {
+            if shortcut(Modifiers::CTRL | Modifiers::SHIFT, Key::Z)
+                || shortcut(Modifiers::CTRL, Key::Y)
+            {
+                self.redo();
+            } else if shortcut(Modifiers::CTRL, Key::Z) {
+                self.undo();
+            }
         }
     }
 
@@ -2399,6 +2500,11 @@ impl Editor {
                         egui::include_image!("../assets/inspector-layers.svg"),
                         "ต้นฉบับและชั้นข้อความ",
                     ),
+                    (
+                        InspectorTab::Story,
+                        egui::include_image!("../assets/inspector-story.svg"),
+                        "บริบทเรื่อง",
+                    ),
                 ] {
                     let image = egui::Image::new(icon).fit_to_exact_size(Vec2::splat(16.0));
                     if ui
@@ -2407,6 +2513,7 @@ impl Editor {
                         .accessible_name(label)
                         .clicked()
                     {
+                        self.end_edit();
                         self.inspector_tab = tab;
                     }
                 }
@@ -2416,6 +2523,52 @@ impl Editor {
                 egui::ScrollArea::vertical().show(ui, |ui| self.inspector(ui));
             }
             InspectorTab::Layers => self.layers(ui),
+            InspectorTab::Story => {
+                egui::ScrollArea::vertical().show(ui, |ui| self.story_panel(ui));
+            }
+        }
+    }
+
+    fn story_panel(&mut self, ui: &mut egui::Ui) {
+        ui.heading("บริบทโปรเจกต์");
+        ui.label("ส่งให้ Gemini เมื่อกดแปล");
+        for (id, title, hint) in [
+            (STORY_NOTES, "บริบทเรื่อง", "ตัวละคร สรรพนาม น้ำเสียง"),
+            (STORY_GLOSSARY, "คลังคำศัพท์", "เช่น Robin → โรบิน"),
+        ] {
+            let label = ui.label(title);
+            let mut story = self.story.as_ref().clone();
+            let text = if id == STORY_NOTES {
+                &mut story.notes
+            } else {
+                &mut story.glossary
+            };
+            let response = egui::ScrollArea::vertical()
+                .id_salt(id)
+                .max_height(180.0)
+                .show(ui, |ui| {
+                    ui.add(
+                        egui::TextEdit::multiline(text)
+                            .id(egui::Id::unique(id))
+                            .desired_width(f32::INFINITY)
+                            .desired_rows(5)
+                            .hint_text(hint),
+                    )
+                    .labelled_by(label.id)
+                })
+                .inner;
+            if response.gained_focus() {
+                self.finish_story_edit();
+            }
+            if response.changed() {
+                match story.validate() {
+                    Ok(()) => self.edit_story(story),
+                    Err(error) => self.message(error.to_string(), true),
+                }
+            }
+            if response.lost_focus() {
+                self.finish_story_edit();
+            }
         }
     }
 
@@ -3654,6 +3807,7 @@ impl eframe::App for Editor {
         }
         let canvas_keys = canvas_shortcuts(ctx);
         let layers_active = self.inspector_tab == InspectorTab::Layers;
+        self.history_shortcuts(ctx, canvas_keys || layers_active);
         if self.opening.is_none() && (canvas_keys || layers_active) {
             if layers_active {
                 if let Some(movement) = ctx.input_mut(layer_move_shortcut) {
@@ -3662,14 +3816,6 @@ impl eframe::App for Editor {
                 if shortcut(Modifiers::CTRL, Key::A) {
                     self.select_all_lettering();
                 }
-            }
-            if shortcut(Modifiers::CTRL, Key::Z) {
-                self.undo();
-            }
-            if shortcut(Modifiers::CTRL, Key::Y)
-                || shortcut(Modifiers::CTRL | Modifiers::SHIFT, Key::Z)
-            {
-                self.redo();
             }
             if shortcut(Modifiers::NONE, Key::Delete) {
                 self.delete_selection();
@@ -3749,7 +3895,10 @@ impl eframe::App for Editor {
                     if ui
                         .add_enabled(
                             self.opening.is_none()
-                                && (!self.undo.is_empty() || self.pending_edit.is_some()),
+                                && (!self.undo.is_empty()
+                                    || self.pending_edit.is_some()
+                                    || !self.story_undo.is_empty()
+                                    || self.story_before.is_some()),
                             egui::Button::new("เลิกทำ"),
                         )
                         .clicked()
@@ -3758,7 +3907,8 @@ impl eframe::App for Editor {
                     }
                     if ui
                         .add_enabled(
-                            self.opening.is_none() && !self.redo.is_empty(),
+                            self.opening.is_none()
+                                && (!self.redo.is_empty() || !self.story_redo.is_empty()),
                             egui::Button::new("ทำซ้ำ"),
                         )
                         .clicked()
@@ -4511,6 +4661,77 @@ fn main() -> document::Result<()> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn story_typing_and_history_work_without_pages_and_interleave_with_page_edits()
+    -> document::Result<()> {
+        let ctx = egui::Context::default();
+        let mut editor = Editor::new(&ctx);
+        editor.inspector_tab = InspectorTab::Story;
+        let draw = |editor: &mut Editor, events| {
+            ctx.run_ui(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    editor.history_shortcuts(&ctx, false);
+                    editor.story_panel(ui);
+                },
+            )
+            .textures_delta
+            .clear();
+        };
+        let key = |key| {
+            vec![egui::Event::Key {
+                key,
+                physical_key: Some(key),
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers {
+                    ctrl: true,
+                    command: true,
+                    ..Default::default()
+                },
+            }]
+        };
+        assert!(!editor.dirty() && !editor.can_save());
+        draw(&mut editor, vec![]);
+        ctx.memory_mut(|memory| memory.request_focus(egui::Id::unique(STORY_NOTES)));
+        draw(&mut editor, vec![egui::Event::Text("โทนอบอุ่น".into())]);
+        assert_eq!(editor.story.notes, "โทนอบอุ่น");
+        assert!(editor.dirty() && editor.can_save());
+        draw(&mut editor, key(Key::Z));
+        assert!(!editor.dirty() && !editor.can_save());
+        draw(&mut editor, key(Key::Y));
+        assert_eq!(editor.story.notes, "โทนอบอุ่น");
+
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("chapter.png");
+        RgbaImage::new(240, 160).save(&path)?;
+        let page = ProjectPage::import(&path)?;
+        let artwork = project::load_page(&page, None)?;
+        let id = page.id;
+        editor.pages.push(page);
+        editor.show_page(&ctx, id, artwork);
+        editor.add_text(30, 25);
+        let lettering = editor.lettering.clone();
+        editor.edit_story(story::Story {
+            notes: editor.story.notes.clone(),
+            glossary: "Robin → โรบิน".into(),
+        });
+        editor.undo();
+        assert!(editor.story.glossary.is_empty());
+        assert_eq!(editor.lettering, lettering);
+        editor.undo();
+        assert!(editor.lettering.is_empty());
+        assert_eq!(editor.story.notes, "โทนอบอุ่น");
+        editor.redo();
+        assert_eq!(editor.lettering, lettering);
+        editor.redo();
+        assert_eq!(editor.story.glossary, "Robin → โรบิน");
+        Ok(())
+    }
+
     fn draw_canvas(
         ctx: &egui::Context,
         editor: &mut Editor,
@@ -5218,6 +5439,7 @@ mod tests {
         abandoned.text = "ข้อความที่จะทำซ้ำ".into();
         let selection = editor.selection();
         editor.redo.push(HistoryEdit {
+            order: 0,
             change: PageChange::lettering(ObjectChange::Replace(vec![(0, abandoned)])),
             restore: selection.clone(),
             replay: selection,

@@ -489,16 +489,19 @@ impl Editor {
             if self.current_page() == Some(id) {
                 self.commit_change(PageChange::Clean(insert), self.selection());
             } else {
+                let order = self.next_history_order();
                 let page = self.pages.iter_mut().find(|page| page.id == id).unwrap();
                 let inverse = insert.apply(&mut page.clean_patches);
                 let history = self.histories.entry(id).or_default();
                 let selection = history.selection.clone();
                 history.undo.push(HistoryEdit {
+                    order,
                     change: PageChange::Clean(inverse),
                     restore: selection.clone(),
                     replay: selection,
                 });
                 history.redo.clear();
+                self.story_redo.clear();
             }
         }
         self.invalidate_clean_batch();

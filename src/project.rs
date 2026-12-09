@@ -2,6 +2,7 @@ use crate::{
     clean_patch::{self, CleanPatch},
     document::{self, Artwork, Lettering, PixelRect, Result, SourceRegion},
     ocr::Reader,
+    story::{self, Story},
 };
 use image::{ImageFormat, ImageReader, RgbaImage, codecs::jpeg::JpegEncoder};
 use rusqlite::{
@@ -240,20 +241,47 @@ impl PreparedArtwork {
 pub struct SavedProject {
     pub path: PathBuf,
     pub reader: Reader,
+    pub story: Arc<Story>,
     project_id: Uuid,
     revision: i64,
     order: Arc<Vec<Uuid>>,
     edits: Arc<HashMap<Uuid, PageEdits>>,
 }
 
+#[derive(Clone, Copy)]
+pub struct SaveMetadata<'a> {
+    reader: Reader,
+    story: Option<&'a Arc<Story>>,
+}
+
+impl From<Reader> for SaveMetadata<'_> {
+    fn from(reader: Reader) -> Self {
+        Self {
+            reader,
+            story: None,
+        }
+    }
+}
+
+impl<'a> From<(Reader, &'a Arc<Story>)> for SaveMetadata<'a> {
+    fn from((reader, story): (Reader, &'a Arc<Story>)) -> Self {
+        Self {
+            reader,
+            story: Some(story),
+        }
+    }
+}
+
 impl SavedProject {
-    pub fn matches(
+    pub fn matches<'a>(
         &self,
         pages: &[ProjectPage],
-        reader: Reader,
+        metadata: impl Into<SaveMetadata<'a>>,
         current: Option<(Uuid, PageEditsRef<'_>)>,
     ) -> bool {
-        self.reader == reader
+        let metadata = metadata.into();
+        self.reader == metadata.reader
+            && metadata.story.is_none_or(|story| *story == self.story)
             && self
                 .order
                 .iter()
@@ -294,13 +322,25 @@ pub fn open(path: &Path) -> Result<(Vec<ProjectPage>, SavedProject)> {
     let mut db = open_read(&path)?;
     let tx = db.transaction()?;
     check_format(&tx)?;
-    let (project_id, revision, order, plain, workflow): (Vec<u8>, i64, String, bool, String) = tx
-        .query_row(
-        "SELECT project_id, revision, page_order, story_json = '{}' AND glossary_json = '[]'
-         AND memory_json = '[]', workflow_json
+    let (project_id, revision, order, plain, workflow, notes, glossary): (
+        Vec<u8>,
+        i64,
+        String,
+        bool,
+        String,
+        String,
+        String,
+    ) = tx.query_row(
+        "SELECT project_id, revision, page_order, memory_json = '[]', workflow_json,
+                story_json, glossary_json
          FROM project WHERE id = 1 AND length(project_id) = 16
-         AND length(CAST(page_order AS BLOB)) <= ?1 AND length(CAST(workflow_json AS BLOB)) <= ?2",
-        params![MAX_ORDER_BYTES as i64, MAX_WORKFLOW_BYTES as i64],
+         AND length(CAST(page_order AS BLOB)) <= ?1 AND length(CAST(workflow_json AS BLOB)) <= ?2
+         AND length(CAST(story_json AS BLOB)) <= ?3 AND length(CAST(glossary_json AS BLOB)) <= ?3",
+        params![
+            MAX_ORDER_BYTES as i64,
+            MAX_WORKFLOW_BYTES as i64,
+            story::MAX_JSON_BYTES as i64
+        ],
         |row| {
             Ok((
                 row.get(0)?,
@@ -308,6 +348,8 @@ pub fn open(path: &Path) -> Result<(Vec<ProjectPage>, SavedProject)> {
                 row.get(2)?,
                 row.get(3)?,
                 row.get(4)?,
+                row.get(5)?,
+                row.get(6)?,
             ))
         },
     )?;
@@ -317,6 +359,10 @@ pub fn open(path: &Path) -> Result<(Vec<ProjectPage>, SavedProject)> {
     if !plain {
         return Err("รุ่นนี้ยังเปิดโปรเจกต์ที่มีข้อมูลประมวลผลเพิ่มเติมไม่ได้".into());
     }
+    let story = Arc::new(
+        Story::decode(&notes, &glossary)
+            .map_err(|error| format!("อ่านบริบทเรื่องของโปรเจกต์ไม่สำเร็จ · {error}"))?,
+    );
     let Workflow { reader } = serde_json::from_str(&workflow)
         .map_err(|error| format!("การตั้งค่าวิธีอ่านของโปรเจกต์ไม่รองรับ · {error}"))?;
     let order: Vec<String> = serde_json::from_str(&order)?;
@@ -393,6 +439,7 @@ pub fn open(path: &Path) -> Result<(Vec<ProjectPage>, SavedProject)> {
     let mut saved = SavedProject {
         path,
         reader,
+        story,
         project_id: Uuid::from_slice(&project_id)?,
         revision,
         order: Arc::default(),
@@ -723,12 +770,18 @@ fn read_thumbnail(page: &ProjectPage, db: Option<&Connection>) -> Result<Option<
     Ok(thumbnail.map(Arc::new))
 }
 
-pub fn save_new(
+pub fn save_new<'a>(
     path: &Path,
     pages: &[ProjectPage],
-    reader: Reader,
+    metadata: impl Into<SaveMetadata<'a>>,
     previous: Option<&SavedProject>,
 ) -> Result<SavedProject> {
+    let SaveMetadata { reader, story } = metadata.into();
+    let story = story
+        .or_else(|| previous.map(|project| &project.story))
+        .cloned()
+        .unwrap_or_default();
+    let (notes, glossary) = story.encode()?;
     let parent = path
         .parent()
         .filter(|part| !part.as_os_str().is_empty())
@@ -757,8 +810,9 @@ pub fn save_new(
     tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     tx.execute_batch(SCHEMA)?;
     tx.execute(
-        "INSERT INTO project (id, project_id, revision, page_order, workflow_json) VALUES (1, ?1, 1, ?2, ?3)",
-        params![project_id.as_bytes(), encode_order(pages)?, serde_json::to_string(&Workflow { reader })?],
+        "INSERT INTO project (id, project_id, revision, page_order, workflow_json, story_json, glossary_json)
+         VALUES (1, ?1, 1, ?2, ?3, ?4, ?5)",
+        params![project_id.as_bytes(), encode_order(pages)?, serde_json::to_string(&Workflow { reader })?, notes, glossary],
     )?;
     for page in pages {
         insert_page(&tx, page, source.as_ref())?;
@@ -780,6 +834,7 @@ pub fn save_new(
     let mut saved = SavedProject {
         path,
         reader,
+        story,
         project_id,
         revision: 1,
         order: Arc::default(),
@@ -789,22 +844,29 @@ pub fn save_new(
     Ok(saved)
 }
 
-pub fn save(saved: SavedProject, pages: &[ProjectPage], reader: Reader) -> Result<SavedProject> {
-    save_with_source(saved, pages, reader, None)
+pub fn save<'a>(
+    saved: SavedProject,
+    pages: &[ProjectPage],
+    metadata: impl Into<SaveMetadata<'a>>,
+) -> Result<SavedProject> {
+    save_with_source(saved, pages, metadata, None)
 }
 
-pub fn save_with_source(
+pub fn save_with_source<'a>(
     mut saved: SavedProject,
     pages: &[ProjectPage],
-    reader: Reader,
+    metadata: impl Into<SaveMetadata<'a>>,
     source: Option<&SavedProject>,
 ) -> Result<SavedProject> {
+    let metadata = metadata.into();
+    let SaveMetadata { reader, story } = metadata;
+    let story = story.filter(|story| **story != saved.story);
     let structure_changed = !saved
         .order
         .iter()
         .copied()
         .eq(pages.iter().map(|page| page.id));
-    if saved.matches(pages, reader, None)
+    if saved.matches(pages, metadata, None)
         && pages.iter().all(|page| page.pending_thumbnail.is_none())
     {
         return Ok(saved);
@@ -845,6 +907,13 @@ pub fn save_with_source(
     if written != 1 {
         return Err("ไฟล์ถูกบันทึกจากอีกหน้าต่างแล้ว · ใช้บันทึกเป็นเพื่อเก็บงานของหน้าต่างนี้".into());
     }
+    if let Some(story) = story {
+        let (notes, glossary) = story.encode()?;
+        tx.execute(
+            "UPDATE project SET story_json = ?1, glossary_json = ?2 WHERE id = 1",
+            params![notes, glossary],
+        )?;
+    }
     if saved.reader != reader {
         tx.execute(
             "UPDATE project SET workflow_json = ?1 WHERE id = 1",
@@ -882,6 +951,9 @@ pub fn save_with_source(
     tx.commit()?;
     saved.revision = revision;
     saved.reader = reader;
+    if let Some(story) = story {
+        saved.story = Arc::clone(story);
+    }
     saved.update(pages);
     Ok(saved)
 }
@@ -1125,6 +1197,49 @@ fn publish_error(error: io::Error) -> Box<dyn std::error::Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn story_only_save_conflict_save_as_and_invalid_metadata() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("only-story.mzk");
+        let copy = dir.path().join("copy.mzk");
+        let reader = Reader::default();
+        let old = save_new(&path, &[], reader, None)?;
+        assert!(open(&path)?.1.story.is_empty());
+
+        let story = Arc::new(Story {
+            notes: "โทนอบอุ่น\r\n\nใช้คำว่า ฉัน🦊".into(),
+            glossary: " Robin → โรบิน\r\n\nA → B\n".into(),
+        });
+        let saved = save(old.clone(), &[], (reader, &story))?;
+        assert!(!old.matches(&[], (reader, &story), None));
+        assert!(saved.matches(&[], (reader, &story), None));
+        assert_eq!(saved.revision, old.revision + 1);
+        let (pages, opened) = open(&path)?;
+        assert!(pages.is_empty());
+        assert_eq!(opened.story, story);
+        assert!(save(old, &[], (reader, &story)).is_err());
+        save_new(&copy, &[], reader, Some(&opened))?;
+        assert_eq!(open(&copy)?.1.story, story);
+
+        let oversized = Arc::new(Story {
+            notes: "🦊".repeat(4_001),
+            glossary: String::new(),
+        });
+        assert!(save(saved, &[], (reader, &oversized)).is_err());
+        assert_eq!(open(&path)?.1.story, story);
+        let db = Connection::open(&copy)?;
+        for bad in [r#"[]"#, r#"{"extra":1}"#, r#"{"notes":17}"#] {
+            db.execute("UPDATE project SET story_json=?1", [bad])?;
+            assert!(open(&copy).is_err());
+        }
+        db.execute(
+            "UPDATE project SET story_json='{}', glossary_json=?1",
+            [r#"["a\nb"]"#],
+        )?;
+        assert!(open(&copy).is_err());
+        Ok(())
+    }
 
     fn import_fixture(directory: &Path, name: &str, tint: u8) -> Result<ProjectPage> {
         let path = directory.join(name);

@@ -38,6 +38,8 @@
 
 ปุ่มแปลกรอบที่เลือกใช้ geometry ของ IconTranslate จาก Avalonia รุ่นอ้างอิง [ไอคอนของ Avalonia](https://github.com/sathidpong01/Moxzk2/blob/f859188d8c8d3936975ea9ae566a15ce571e5607/src/Moxzk.Desktop/Resources/EditorIcons.axaml)
 
+แท็บบริบทเรื่องใช้ไอคอน `message-square.svg` ของ Lucide จาก PhotoCraft โดยปรับสีเส้นสำหรับพื้นหลังเข้ม [ไอคอนต้นทาง](https://github.com/storytold/photocraft/blob/1ca26a08e2291610dc44abf6f87eed2ecf8572ee/assets/icons/message-square.svg) · [สิทธิ์ Lucide](../../assets/LICENSE-lucide.txt)
+
 ## ข้อกำหนดก่อนเลือก dependency
 
 ### ข้อความและภาษาไทย
