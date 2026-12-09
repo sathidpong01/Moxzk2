@@ -21,6 +21,7 @@ use tempfile::NamedTempFile;
 use uuid::Uuid;
 
 pub const VERSION: u32 = 1;
+pub const MAX_REVIEWED_ISSUES: usize = 20_000;
 const RUN_FILE: &str = "run.json";
 const MAX_RUN_BYTES: usize = 16 * 1024 * 1024;
 const MAX_BLOB_BYTES: usize = 16 * 1024 * 1024;
@@ -260,6 +261,8 @@ pub struct RunSnapshot {
     pub read_prefs: Option<Preferences>,
     pub translation_prefs: Option<Preferences>,
     pub drafts: Vec<DraftEntry>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reviewed: Vec<[u8; 32]>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -525,6 +528,9 @@ impl RunSnapshot {
                 .any(|(id, _)| !self.artwork.contains_key(id))
         {
             return Err("ข้อมูลภาพอ้างอิงของงานอัตโนมัติไม่ครบ".into());
+        }
+        if self.reviewed.len() > MAX_REVIEWED_ISSUES {
+            return Err("รายการตรวจแล้วในแคชงานอัตโนมัติเกินขอบเขต".into());
         }
         if self.active.is_some_and(|index| index >= self.jobs.len()) {
             return Err("ตำแหน่งงานที่ค้างไม่ถูกต้อง".into());

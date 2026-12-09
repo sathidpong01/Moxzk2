@@ -617,6 +617,7 @@ impl Editor {
         }
         self.relayout = !self.lettering.is_empty();
         self.fit_view();
+        self.focus_pending_workflow_issue(id);
         repaired
     }
 
@@ -3455,6 +3456,18 @@ impl Editor {
         let (width, height) = page.artwork.pixels.dimensions();
         let pixels = egui::vec2(width as f32, height as f32);
         let fit = ((size.x - 64.0).max(1.0) / pixels.x).min((size.y - 64.0).max(1.0) / pixels.y);
+        if let Some((id, bounds)) = self.guided.issue_bounds.take()
+            && id == page.id
+        {
+            let target_fit = ((size.x * 0.65) / bounds.width.max(1) as f32)
+                .min((size.y * 0.65) / bounds.height.max(1) as f32);
+            self.zoom = (target_fit / fit).clamp(1.0, 6.0);
+            let center = egui::vec2(
+                bounds.x as f32 + bounds.width as f32 / 2.0,
+                bounds.y as f32 + bounds.height as f32 / 2.0,
+            );
+            self.pan = (pixels / 2.0 - center) * (self.zoom * fit);
+        }
         let space = canvas_shortcuts(ui.ctx()) && ui.input(|input| input.key_down(Key::Space));
         let panning = space || matches!(self.tool, ViewTool::Pan);
         if self.drag.is_none()

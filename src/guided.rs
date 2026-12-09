@@ -50,6 +50,11 @@ pub(super) struct Guided {
     fit_outcome: Option<Outcome>,
     run: Option<Run>,
     run_report: bool,
+    issues_open: bool,
+    issues: Vec<Issue>,
+    issue_index: usize,
+    pending_issue: Option<Issue>,
+    pub(super) issue_bounds: Option<(Uuid, crate::document::PixelRect)>,
     pub(super) cache_root: Option<PathBuf>,
 }
 
@@ -67,6 +72,11 @@ impl Default for Guided {
             fit_outcome: None,
             run: None,
             run_report: false,
+            issues_open: false,
+            issues: Vec::new(),
+            issue_index: 0,
+            pending_issue: None,
+            issue_bounds: None,
             cache_root: workflow_cache::root(),
         }
     }
@@ -80,6 +90,27 @@ impl Guided {
             ..Self::default()
         };
     }
+}
+
+#[derive(Clone, Copy)]
+enum IssueTarget {
+    Page,
+    Source(Uuid),
+    Fit(Uuid),
+    Text(Uuid),
+}
+
+#[derive(Clone)]
+struct Issue {
+    page: Uuid,
+    target: IssueTarget,
+    label: String,
+    stamp: [u8; 32],
+}
+
+fn issue_stamp(page: Uuid, kind: &str, value: &impl serde::Serialize) -> [u8; 32] {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(serde_json::to_vec(&(page, kind, value)).expect("serializable issue")).into()
 }
 
 type Connection = (Preferences, Google);
@@ -103,6 +134,7 @@ struct Run {
     translation_before: Vec<(Uuid, String)>,
     deferred: VecDeque<DeferredReview>,
     deferred_bytes: usize,
+    reviewed: HashSet<[u8; 32]>,
 }
 
 enum ReviewDraft {
@@ -184,6 +216,7 @@ impl Editor {
                 && !lettering.iter().any(|frame| !frame.text.trim().is_empty())
                 && regions.iter().any(|region| {
                     region.source.trim().is_empty()
+                        && !run.reviewed.contains(&issue_stamp(id, "unread", region))
                         && region.detection.is_none_or(|info| {
                             info.kind != crate::document::RegionKind::BackgroundText
                         })
@@ -307,6 +340,7 @@ impl Editor {
                 self.stop_guided_fit();
             }
         });
+        self.workflow_issue_panel(ui);
     }
 
     pub(super) fn guided_dialogs(&mut self, ctx: &egui::Context) {
@@ -606,6 +640,10 @@ impl Editor {
         };
         let read_prefs = read.as_ref().map(|(prefs, _)| prefs.clone());
         let translation_prefs = translation.as_ref().map(|(prefs, _)| prefs.clone());
+        self.guided.issues_open = false;
+        self.guided.issues.clear();
+        self.guided.issue_index = 0;
+        self.guided.pending_issue = None;
         self.guided.run = Some(Run {
             recipe,
             pages,
@@ -625,6 +663,7 @@ impl Editor {
             translation_before: Vec::new(),
             deferred: VecDeque::new(),
             deferred_bytes: 0,
+            reviewed: HashSet::new(),
         });
         self.checkpoint_workflow_run();
         ctx.request_repaint();
@@ -1133,6 +1172,17 @@ impl Editor {
 
     fn workflow_toolbar(&mut self, ui: &mut egui::Ui, available: bool, pages: usize) {
         let locked = self.guided_run_locked();
+        if self
+            .guided
+            .run
+            .as_ref()
+            .is_some_and(|run| run.complete || run.ended)
+            && ui
+                .add_enabled(available, egui::Button::new("ตรวจหน้าที่เหลือ"))
+                .clicked()
+        {
+            self.open_workflow_issues(ui.ctx());
+        }
         if !locked
             && ui
                 .add_enabled(
@@ -1178,6 +1228,237 @@ impl Editor {
         if self.guided.run.is_some() && ui.button("รายงานงาน").clicked() {
             self.guided.run_report = true;
         }
+    }
+
+    fn workflow_issues(&self) -> Vec<Issue> {
+        let Some(run) = &self.guided.run else {
+            return Vec::new();
+        };
+        if !run.complete && !run.ended {
+            return Vec::new();
+        }
+        let mut renderer = crate::document::TextRenderer::new();
+        let mut issues = Vec::new();
+        for page in &self.pages {
+            let id = page.id;
+            if run.artwork.get(&id) != Some(&page.artwork_identity()) {
+                continue;
+            }
+            let mut add = |target, label: String, stamp| {
+                if !run.reviewed.contains(&stamp) {
+                    issues.push(Issue {
+                        page: id,
+                        target,
+                        label,
+                        stamp,
+                    });
+                }
+            };
+            for job in run.jobs.iter().filter(|job| job.page == id) {
+                let message = match &job.state {
+                    Outcome::Stale => "ข้อมูลเปลี่ยนระหว่างทำงาน",
+                    Outcome::Waiting if run.ended => "ยังทำไม่เสร็จ",
+                    Outcome::Failed(message) => message,
+                    _ => continue,
+                };
+                add(
+                    IssueTarget::Page,
+                    format!("{} · {message}", job.step.label()),
+                    issue_stamp(id, "step", &(job.step.label(), message)),
+                );
+            }
+            let frames = self.page_lettering(id).unwrap_or_default();
+            let regions = self.page_regions(id).unwrap_or_default();
+            for frame in frames {
+                if renderer.overflows(frame) {
+                    add(
+                        IssueTarget::Fit(frame.id),
+                        "ข้อความล้นกรอบ".into(),
+                        issue_stamp(id, "fit", frame),
+                    );
+                }
+                if run.recipe.translate != Policy::Skip
+                    && frame.text.trim().is_empty()
+                    && !frame.source.trim().is_empty()
+                    && !regions.iter().any(|r| r.lettering_id == Some(frame.id))
+                {
+                    add(
+                        IssueTarget::Text(frame.id),
+                        "ยังไม่มีคำแปล".into(),
+                        issue_stamp(id, "text", frame),
+                    );
+                }
+            }
+            for region in regions {
+                if region
+                    .detection
+                    .is_some_and(|info| info.kind == crate::document::RegionKind::BackgroundText)
+                {
+                    continue;
+                }
+                let kind = if region.source.trim().is_empty() && run.recipe.read != Policy::Skip {
+                    Some(("unread", "ยังไม่มีข้อความต้นฉบับ"))
+                } else if run.recipe.translate != Policy::Skip
+                    && !region.source.trim().is_empty()
+                    && frames
+                        .iter()
+                        .find(|frame| Some(frame.id) == region.lettering_id)
+                        .is_none_or(|frame| frame.text.trim().is_empty())
+                {
+                    Some(("translation", "ยังไม่มีคำแปล"))
+                } else {
+                    None
+                };
+                if let Some((kind, label)) = kind {
+                    add(
+                        IssueTarget::Source(region.id),
+                        label.into(),
+                        issue_stamp(id, kind, region),
+                    );
+                }
+            }
+        }
+        issues
+    }
+
+    fn open_workflow_issues(&mut self, ctx: &egui::Context) {
+        self.guided.issue_index = 0;
+        self.refresh_issues();
+        self.guided.issues_open = true;
+        self.reveal_issue(ctx);
+    }
+
+    fn refresh_issues(&mut self) {
+        self.end_edit();
+        self.guided.issues = self.workflow_issues();
+        self.guided.issue_index = self
+            .guided
+            .issue_index
+            .min(self.guided.issues.len().saturating_sub(1));
+    }
+
+    fn reveal_issue(&mut self, ctx: &egui::Context) {
+        let Some(issue) = self.guided.issues.get(self.guided.issue_index).cloned() else {
+            return;
+        };
+        self.finish_drag();
+        self.end_edit();
+        self.guided.pending_issue = Some(issue.clone());
+        if self.current_page() == Some(issue.page) {
+            self.focus_pending_workflow_issue(issue.page);
+        } else if self.pages.iter().any(|page| page.id == issue.page) {
+            self.wanted_page = Some(issue.page);
+            self.start_page_load(ctx);
+        }
+    }
+
+    pub(super) fn focus_pending_workflow_issue(&mut self, page: Uuid) {
+        let Some(issue) = self
+            .guided
+            .pending_issue
+            .take()
+            .filter(|issue| issue.page == page)
+        else {
+            return;
+        };
+        self.inspector_tab = crate::InspectorTab::Properties;
+        match issue.target {
+            IssueTarget::Source(id) if let Some(index) = self.region_index(id) => {
+                self.guided.issue_bounds = Some((page, self.regions[index].bounds()));
+                self.tool = crate::ViewTool::Region;
+                self.select_region(id, true);
+            }
+            IssueTarget::Fit(id) | IssueTarget::Text(id)
+                if let Some(index) = self.lettering_index(id) =>
+            {
+                let frame = &self.lettering[index];
+                self.guided.issue_bounds = Some((
+                    page,
+                    crate::document::PixelRect {
+                        x: frame.x,
+                        y: frame.y,
+                        width: frame.width,
+                        height: frame.height,
+                    },
+                ));
+                self.tool = crate::ViewTool::Select;
+                self.select_lettering(Some(id), false);
+                if matches!(issue.target, IssueTarget::Fit(_)) {
+                    self.focus_fit = Some((page, id));
+                } else {
+                    self.focus_editor = true;
+                }
+            }
+            _ => (),
+        }
+    }
+
+    fn mark_workflow_issue_reviewed(&mut self, ctx: &egui::Context, stamp: [u8; 32]) {
+        if let Some(run) = &mut self.guided.run
+            && run.reviewed.len() < workflow_cache::MAX_REVIEWED_ISSUES
+        {
+            run.reviewed.insert(stamp);
+        }
+        self.checkpoint_workflow_run();
+        self.refresh_issues();
+        self.reveal_issue(ctx);
+    }
+
+    fn workflow_issue_panel(&mut self, ui: &mut egui::Ui) {
+        if !self.guided.issues_open {
+            return;
+        }
+        let ctx = ui.ctx().clone();
+        let ready = !self.file_operation_running() && self.drag.is_none();
+        ui.horizontal_wrapped(|ui| {
+            if let Some(issue) = self.guided.issues.get(self.guided.issue_index).cloned() {
+                let n = self
+                    .pages
+                    .iter()
+                    .position(|page| page.id == issue.page)
+                    .map_or(0, |i| i + 1);
+                ui.label(format!(
+                    "{}/{} · หน้า {n} · {}",
+                    self.guided.issue_index + 1,
+                    self.guided.issues.len(),
+                    issue.label
+                ));
+                if ui.add_enabled(ready, egui::Button::new("ไปแก้")).clicked() {
+                    self.reveal_issue(&ctx);
+                }
+                if ui
+                    .add_enabled(
+                        ready && self.current_page() == Some(issue.page),
+                        egui::Button::new("ตรวจแล้ว"),
+                    )
+                    .clicked()
+                {
+                    self.mark_workflow_issue_reviewed(&ctx, issue.stamp);
+                }
+                if ui
+                    .add_enabled(
+                        ready && self.guided.issue_index + 1 < self.guided.issues.len(),
+                        egui::Button::new("ถัดไป"),
+                    )
+                    .clicked()
+                {
+                    self.guided.issue_index += 1;
+                    self.reveal_issue(&ctx);
+                }
+            } else {
+                ui.label("ไม่มีจุดที่ต้องตรวจ");
+            }
+            if ui
+                .add_enabled(ready, egui::Button::new("ตรวจใหม่"))
+                .clicked()
+            {
+                self.refresh_issues();
+            }
+            if ui.button("ปิด").clicked() {
+                self.guided.issues_open = false;
+                self.guided.pending_issue = None;
+            }
+        });
     }
 
     fn accept_workflow_fit(&mut self) {
@@ -1306,6 +1587,7 @@ impl Editor {
             read_prefs: run.read_prefs.clone(),
             translation_prefs: run.translation_prefs.clone(),
             drafts,
+            reviewed: run.reviewed.iter().copied().collect(),
         })
     }
 
@@ -1390,6 +1672,7 @@ impl Editor {
             translation_before: snapshot.translation_before,
             deferred: VecDeque::new(),
             deferred_bytes: 0,
+            reviewed: snapshot.reviewed.into_iter().collect(),
         };
         // Temporarily expose owner context for translation_batch::restore_workflow.
         self.guided.run = Some(Run {
@@ -1411,6 +1694,7 @@ impl Editor {
             translation_before: Vec::new(),
             deferred: VecDeque::new(),
             deferred_bytes: 0,
+            reviewed: HashSet::new(),
         });
 
         let mut corrupt_draft = false;
@@ -1630,6 +1914,7 @@ impl Editor {
         };
         let mut close = false;
         let mut review = false;
+        let mut issues = false;
         let mut accept_fit = false;
         let mut skip = false;
         let mut end = false;
@@ -1709,9 +1994,18 @@ impl Editor {
                 if !run.ended && !run.complete {
                     end = ui.add_enabled(ready, egui::Button::new("จบรอบ")).clicked();
                 }
+                if run.complete || run.ended {
+                    issues = ui
+                        .add_enabled(ready, egui::Button::new("ตรวจหน้าที่เหลือ"))
+                        .clicked();
+                }
                 close = ui.button("ปิดรายงาน").clicked();
             });
         });
+        if issues {
+            self.open_workflow_issues(ctx);
+            close = true;
+        }
         if accept_fit {
             self.accept_workflow_fit();
             close = true;
@@ -2222,6 +2516,81 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn workflow_issue_review_focuses_source_and_survives_reopen_without_bypassing_overflow()
+    -> document::Result<()> {
+        let ctx = egui::Context::default();
+        let mut editor = Editor::new(&ctx);
+        let dir = tempfile::tempdir()?;
+        let image = dir.path().join("page.png");
+        RgbaImage::new(250, 200).save(&image)?;
+        let cache = dir.path().join("workflow-cache");
+        editor.guided.cache_root = Some(cache.clone());
+        editor.pages.push(ProjectPage::import(&image)?);
+        editor.pages.push(ProjectPage::import(&image)?);
+        open_page(&mut editor, &ctx, 0)?;
+        editor.add_region([10, 10, 110, 70]);
+        let region = editor.regions[0].id;
+        let first = editor.pages[0].id;
+        let second = editor.pages[1].id;
+        let mut long = Lettering::at(250, 200, 10, 10);
+        long.text = "ข้อความล้น".repeat(15);
+        long.width = 14;
+        long.height = 14;
+        editor.pages[1].lettering.push(long.clone());
+        editor.remember_edits();
+        let recipe = Recipe {
+            detect: Policy::Skip,
+            read: Policy::Automatic,
+            translate: Policy::Automatic,
+            clean: Policy::Skip,
+            fit: Policy::Skip,
+            ..Default::default()
+        };
+        let pages: Vec<_> = editor
+            .pages
+            .iter()
+            .map(|page| (page.id, page.name.clone()))
+            .collect();
+        let mut jobs = workflow::plan(&pages, recipe)?;
+        for job in &mut jobs {
+            job.state = Outcome::Applied;
+        }
+        editor.install_workflow_run(&ctx, recipe, pages, jobs, None, None);
+        editor.guided.run.as_mut().unwrap().complete = true;
+        let path = dir.path().join("issues.mzk");
+        editor.project = Some(project::save_new(
+            &path,
+            &editor.pages,
+            Reader::Local,
+            None,
+        )?);
+
+        editor.guided.issues_open = true;
+        editor.refresh_issues();
+        assert_eq!(editor.guided.issues.len(), 2);
+        assert!(!editor.workflow_ready_pages().unwrap().contains(&first));
+        editor.reveal_issue(&ctx);
+        assert_eq!(editor.selected_region, Some(region));
+        let stamp = editor.guided.issues[0].stamp;
+        editor.mark_workflow_issue_reviewed(&ctx, stamp);
+        assert!(editor.workflow_ready_pages().unwrap().contains(&first));
+        assert_eq!(editor.guided.issues[0].page, second);
+        assert_eq!(editor.guided.pending_issue.as_ref().unwrap().page, second);
+
+        let reopened = reopen_into(&ctx, &path, &cache)?;
+        assert!(reopened.workflow_ready_pages().unwrap().contains(&first));
+        assert_eq!(reopened.workflow_issues().len(), 1);
+        assert_eq!(reopened.workflow_issues()[0].page, second);
+        let mut renderer = crate::document::TextRenderer::new();
+        let cancel = AtomicBool::new(false);
+        assert_eq!(
+            crate::export::first_overflow(&reopened.pages, &mut renderer, &cancel)?,
+            Some((1, 0))
+        );
+        Ok(())
+    }
+
     fn reopen_into(
         ctx: &egui::Context,
         path: &std::path::Path,
@@ -2570,6 +2939,7 @@ mod tests {
                     review: 0,
                 }),
             }],
+            reviewed: Vec::new(),
         };
         cache.save(&snapshot)?;
 
