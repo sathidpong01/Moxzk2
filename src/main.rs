@@ -25,6 +25,7 @@ mod model_ui;
 mod ocr;
 mod ocr_batch;
 mod paint;
+mod paint_ui;
 mod project;
 mod recovery;
 mod story;
@@ -62,17 +63,27 @@ const SOURCE_COLOR: Color32 = Color32::from_rgb(232, 183, 93);
 const ORANGE: Color32 = Color32::from_rgb(255, 154, 86);
 const UV: Rect = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
 
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum ViewTool {
     Select,
     Pan,
     Text,
     Region,
+    Brush,
+    Eraser,
+}
+
+impl ViewTool {
+    fn paints(self) -> bool {
+        matches!(self, Self::Brush | Self::Eraser)
+    }
 }
 
 struct CanvasPage {
     id: Uuid,
     artwork: Arc<Artwork>,
     canvas: TextureHandle,
+    paint: paint_ui::Tiles,
     requested_clean_patches: Vec<CleanPatch>,
     refreshing_canvas: Option<Receiver<Result<RgbaImage, String>>>,
 }
@@ -184,6 +195,7 @@ enum PageChange {
     },
     Reorder(Vec<usize>),
     Clean(ObjectChange<CleanPatch>),
+    Paint(paint::Change),
 }
 
 impl PageChange {
@@ -420,6 +432,7 @@ struct Editor {
     rendered: HashMap<Uuid, RenderedLettering>,
     preview_edge: u32,
     drag: Option<CanvasDrag>,
+    paint: paint_ui::PaintUi,
     renderer: TextRenderer,
     undo: Vec<HistoryEdit>,
     redo: Vec<HistoryEdit>,
@@ -493,6 +506,7 @@ impl Editor {
             rendered: HashMap::new(),
             preview_edge: 0,
             drag: None,
+            paint: paint_ui::PaintUi::default(),
             renderer: TextRenderer::new(),
             undo: Vec::new(),
             redo: Vec::new(),
@@ -551,6 +565,7 @@ impl Editor {
     }
 
     fn leave_page(&mut self) {
+        self.paint.cancel();
         self.story_selection = None;
         self.finish_drag();
         self.end_edit();
@@ -597,6 +612,11 @@ impl Editor {
             id,
             artwork: Arc::new(prepared.artwork),
             canvas: texture(ctx, "page-artwork", &prepared.canvas),
+            paint: prepared
+                .paint
+                .into_iter()
+                .map(|(tile, pixels)| (tile.origin(), (tile, texture(ctx, "page-paint", &pixels))))
+                .collect(),
             requested_clean_patches: page.clean_patches.clone(),
             refreshing_canvas: None,
         });
@@ -2003,6 +2023,7 @@ impl Editor {
     }
 
     fn use_select_tool(&mut self) {
+        self.paint.cancel();
         self.finish_drag();
         self.tool = ViewTool::Select;
         if let Some(index) = self.selected_region.and_then(|id| self.region_index(id)) {
@@ -2259,6 +2280,15 @@ impl Editor {
                     .expect("current page exists");
                 PageChange::Clean(change.apply(&mut page.clean_patches))
             }
+            PageChange::Paint(change) => {
+                let id = self.current_page().expect("Paint history has a page");
+                let page = self
+                    .pages
+                    .iter_mut()
+                    .find(|page| page.id == id)
+                    .expect("current page exists");
+                PageChange::Paint(change.apply(&mut page.paint_tiles))
+            }
             PageChange::Reorder(order) => {
                 self.reveal_layer = true;
                 let mut previous: Vec<_> = std::mem::take(&mut self.lettering)
@@ -2347,6 +2377,7 @@ impl Editor {
     }
 
     fn undo(&mut self) {
+        self.paint.cancel();
         self.finish_drag();
         self.end_edit();
         if self.story_undo.last().map(|(order, _)| *order) > self.undo.last().map(|edit| edit.order)
@@ -2362,6 +2393,7 @@ impl Editor {
     }
 
     fn redo(&mut self) {
+        self.paint.cancel();
         self.finish_drag();
         self.end_edit();
         if self.story_redo.last().map(|(order, _)| *order) > self.redo.last().map(|edit| edit.order)
@@ -2702,7 +2734,12 @@ impl Editor {
             });
         match self.inspector_tab {
             InspectorTab::Properties => {
-                egui::ScrollArea::vertical().show(ui, |ui| self.inspector(ui));
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    self.inspector(ui);
+                    if self.page.is_some() {
+                        self.paint_controls(ui);
+                    }
+                });
             }
             InspectorTab::Layers => self.layers(ui),
             InspectorTab::Story => {
@@ -3469,6 +3506,7 @@ impl Editor {
         let space = canvas_shortcuts(ui.ctx()) && ui.input(|input| input.key_down(Key::Space));
         let panning = space || matches!(self.tool, ViewTool::Pan);
         if self.drag.is_none()
+            && !self.paint.active()
             && (response.dragged_by(egui::PointerButton::Middle) || (panning && response.dragged()))
         {
             self.pan += ui.input(|input| input.pointer.delta());
@@ -3477,6 +3515,7 @@ impl Editor {
             let scroll = ui.input(|input| input.smooth_scroll_delta.y);
             if scroll != 0.0
                 && self.drag.is_none()
+                && !self.paint.active()
                 && let Some(pointer) = response.hover_pos()
             {
                 let old_zoom = self.zoom;
@@ -3493,6 +3532,7 @@ impl Editor {
         let scale = self.zoom * fit;
         let rect = Rect::from_center_size(area.center() + self.pan, pixels * scale);
         let editable = self.opening.is_none() && !panning;
+        self.paint_input(ui, &response, rect, scale, editable);
         let selecting = matches!(self.tool, ViewTool::Select);
         let additive = ui.input(|input| input.modifiers.ctrl);
         let region_tool = matches!(self.tool, ViewTool::Region);
@@ -3700,6 +3740,7 @@ impl Editor {
         painter.rect_filled(rect, 0, Color32::WHITE);
         painter.image(canvas, rect, UV, Color32::WHITE);
         let overlay = painter.with_clip_rect(area.intersect(rect));
+        self.draw_paint(&overlay, rect, scale);
         for frame in &self.lettering {
             if let Some(layer) = self.rendered.get(&frame.id) {
                 let origin = frame_rect(frame, rect, scale).min + layer.offset * scale;
@@ -3747,6 +3788,15 @@ impl Editor {
         }
         if let Some(bounds) = crop {
             overlay.rect_stroke(bounds, 0, (2.0, SOURCE_COLOR), egui::StrokeKind::Inside);
+        }
+        if editable
+            && self.tool.paints()
+            && let Some(pointer) = response.hover_pos().filter(|at| rect.contains(*at))
+        {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::None);
+            let radius = self.paint.radius() * scale;
+            overlay.circle_stroke(pointer, radius, (2.5, Color32::BLACK));
+            overlay.circle_stroke(pointer, radius, (1.0, Color32::WHITE));
         }
         if let Some((bounds, _)) = marquee {
             painter.rect_filled(bounds, 0, BLUE.gamma_multiply(0.16));
@@ -4071,6 +4121,7 @@ impl eframe::App for Editor {
         self.poll_google_settings();
         self.poll_clean(ctx);
         self.refresh_clean_canvas(ctx);
+        self.refresh_paint(ctx);
         if let Some((id, result)) = self
             .loading_page
             .as_ref()
@@ -4170,10 +4221,18 @@ impl eframe::App for Editor {
             if shortcut(Modifiers::NONE, Key::V) {
                 self.use_select_tool();
             }
+            if self.page.is_some() {
+                if shortcut(Modifiers::NONE, Key::B) {
+                    self.use_paint_tool(ViewTool::Brush, ctx);
+                } else if shortcut(Modifiers::NONE, Key::E) {
+                    self.use_paint_tool(ViewTool::Eraser, ctx);
+                }
+            }
             if shortcut(Modifiers::NONE, Key::R) && self.page.is_some() {
                 self.tool = ViewTool::Region;
             }
             if shortcut(Modifiers::NONE, Key::Escape) {
+                self.paint.cancel();
                 self.finish_drag();
                 self.tool = ViewTool::Select;
                 self.select_lettering(None, false);
@@ -5131,6 +5190,128 @@ mod tests {
             pressed,
             modifiers,
         }
+    }
+
+    #[test]
+    fn brush_and_eraser_gestures_keep_draft_history_and_saved_tiles() -> document::Result<()> {
+        let ctx = egui::Context::default();
+        let mut editor = Editor::new(&ctx);
+        let directory = tempfile::tempdir()?;
+        let input = directory.path().join("source.png");
+        let path = directory.path().join("paint.mzk");
+        let source = image::Rgba([30, 50, 70, 255]);
+        RgbaImage::from_pixel(300, 240, source).save(&input)?;
+        let page = ProjectPage::import(&input)?;
+        project::save_new(&path, &[page], ocr::Reader::default(), None)?;
+        let reopen = |editor: &mut Editor| -> document::Result<()> {
+            let (pages, saved) = project::open(&path)?;
+            let id = pages[0].id;
+            let artwork = project::load_page(&pages[0], Some(&saved))?;
+            editor.clear_document();
+            editor.pages = pages;
+            editor.project = Some(saved);
+            editor.show_page(&ctx, id, artwork);
+            Ok(())
+        };
+        let save = |editor: &mut Editor| -> document::Result<()> {
+            editor.project = Some(project::save(
+                editor.project.take().unwrap(),
+                &editor.pages,
+                ocr::Reader::default(),
+            )?);
+            Ok(())
+        };
+        reopen(&mut editor)?;
+        editor.use_paint_tool(ViewTool::Brush, &ctx);
+        let area = draw_canvas(&ctx, &mut editor, Modifiers::NONE, vec![]);
+        let scale = area.width() / 300.0;
+        let from = area.min + egui::vec2(240.5, 100.5) * scale;
+        let to = area.min + egui::vec2(305.5, 100.5) * scale;
+        let press = || {
+            vec![
+                egui::Event::PointerMoved(from),
+                pointer_button(from, true, Modifiers::NONE),
+            ]
+        };
+        let lift = || {
+            vec![
+                egui::Event::PointerMoved(to),
+                pointer_button(to, false, Modifiers::NONE),
+            ]
+        };
+
+        draw_canvas(&ctx, &mut editor, Modifiers::NONE, press());
+        assert!(editor.paint.active());
+        draw_canvas(
+            &ctx,
+            &mut editor,
+            Modifiers::NONE,
+            vec![egui::Event::PointerMoved(to)],
+        );
+        assert!(editor.paint.active());
+        assert!(editor.pages[0].paint_tiles.is_empty() && editor.undo.is_empty());
+        draw_canvas(
+            &ctx,
+            &mut editor,
+            Modifiers::NONE,
+            vec![egui::Event::PointerGone],
+        );
+        draw_canvas(&ctx, &mut editor, Modifiers::NONE, lift());
+        assert!(editor.pages[0].paint_tiles.is_empty() && editor.undo.is_empty());
+
+        draw_canvas(&ctx, &mut editor, Modifiers::NONE, press());
+        draw_canvas(&ctx, &mut editor, Modifiers::NONE, lift());
+        assert_eq!(editor.undo.len(), 1);
+        assert_eq!(editor.pages[0].paint_tiles.len(), 2);
+        assert_eq!(editor.page.as_ref().unwrap().paint.len(), 2);
+        editor.undo();
+        assert!(editor.pages[0].paint_tiles.is_empty());
+        editor.redo();
+        save(&mut editor)?;
+        reopen(&mut editor)?;
+
+        let artwork = project::load_composited_artwork(&editor.pages[0], editor.artwork_source())?;
+        for x in 245..300 {
+            assert_eq!(*artwork.pixels.get_pixel(x, 100), image::Rgba([255; 4]));
+        }
+        assert_eq!(*artwork.pixels.get_pixel(260, 120), source);
+        let png = directory.path().join("export.png");
+        export::export_png(
+            &artwork,
+            &[],
+            &mut editor.renderer,
+            &png,
+            &std::sync::atomic::AtomicBool::new(false),
+        )?;
+        assert_eq!(image::open(png)?.into_rgba8(), artwork.pixels);
+
+        editor.use_paint_tool(ViewTool::Eraser, &ctx);
+        draw_canvas(&ctx, &mut editor, Modifiers::NONE, press());
+        draw_canvas(&ctx, &mut editor, Modifiers::NONE, lift());
+        assert_eq!(editor.undo.len(), 1);
+        save(&mut editor)?;
+        let erased = project::load_composited_artwork(&editor.pages[0], editor.artwork_source())?;
+        assert_eq!(*erased.pixels.get_pixel(256, 100), source);
+        assert_eq!(*erased.pixels.get_pixel(299, 100), source);
+        editor.undo();
+        save(&mut editor)?;
+        let (pages, saved) = project::open(&path)?;
+        assert_eq!(
+            project::load_composited_artwork(&pages[0], Some(&saved))?.pixels,
+            artwork.pixels
+        );
+        editor.redo();
+        save(&mut editor)?;
+        let (pages, saved) = project::open(&path)?;
+        assert_eq!(
+            project::load_composited_artwork(&pages[0], Some(&saved))?.pixels,
+            erased.pixels
+        );
+        assert_eq!(
+            project::original_bytes(&pages[0], Some(&saved))?,
+            std::fs::read(input)?
+        );
+        Ok(())
     }
 
     #[test]

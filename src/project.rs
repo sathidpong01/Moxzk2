@@ -244,6 +244,7 @@ impl ProjectPage {
 pub struct PreparedArtwork {
     pub artwork: Artwork,
     pub canvas: RgbaImage,
+    pub paint: Vec<(Tile, RgbaImage)>,
     repaired_thumbnail: Option<Arc<Thumbnail>>,
 }
 
@@ -509,9 +510,20 @@ pub fn load_page(page: &ProjectPage, saved: Option<&SavedProject>) -> Result<Pre
         Some(Arc::new(Thumbnail::create(&artwork)?))
     };
     let canvas = clean_canvas(page, &artwork, db.as_ref())?;
+    let paint = page
+        .paint_tiles
+        .iter()
+        .map(|tile| {
+            Ok((
+                tile.clone(),
+                tile.decode(&paint_png(page.id, tile, db.as_ref())?)?,
+            ))
+        })
+        .collect::<Result<_>>()?;
     Ok(PreparedArtwork {
         artwork,
         canvas,
+        paint,
         repaired_thumbnail,
     })
 }
@@ -521,7 +533,7 @@ pub fn render_canvas(
     original: &Artwork,
     saved: Option<&SavedProject>,
 ) -> Result<RgbaImage> {
-    let db = artwork_asset_source(page, saved)?;
+    let db = clean_source(page, saved)?;
     clean_canvas(page, original, db.as_ref())
 }
 
@@ -530,10 +542,15 @@ fn clean_canvas(
     original: &Artwork,
     db: Option<&Connection>,
 ) -> Result<RgbaImage> {
-    if !page.has_artwork_edits() {
+    if page.clean_patches.is_empty() {
         return Ok(original.preview(2_048));
     }
-    Ok(compose_from_original(page, original, db)?.preview(2_048))
+    let mut clean = Artwork {
+        name: original.name.clone(),
+        pixels: original.pixels.clone(),
+    };
+    apply_clean_patches(page, &mut clean, db)?;
+    Ok(clean.preview(2_048))
 }
 
 pub fn compose_loaded_artwork(
@@ -577,16 +594,7 @@ fn apply_artwork_edits(
     artwork: &mut Artwork,
     db: Option<&Connection>,
 ) -> Result<()> {
-    for patch in &page.clean_patches {
-        let png = read_clean_png(page.id, patch, db)?;
-        let pixels = image::load_from_memory_with_format(&png, ImageFormat::Png)?.into_rgba8();
-        image::imageops::overlay(
-            &mut artwork.pixels,
-            &pixels,
-            i64::from(patch.bounds.x),
-            i64::from(patch.bounds.y),
-        );
-    }
+    apply_clean_patches(page, artwork, db)?;
     for tile in &page.paint_tiles {
         let png = paint_png(page.id, tile, db)?;
         let pixels = tile.decode(&png)?;
@@ -595,6 +603,24 @@ fn apply_artwork_edits(
             &pixels,
             i64::from(tile.bounds.x),
             i64::from(tile.bounds.y),
+        );
+    }
+    Ok(())
+}
+
+fn apply_clean_patches(
+    page: &ProjectPage,
+    artwork: &mut Artwork,
+    db: Option<&Connection>,
+) -> Result<()> {
+    for patch in &page.clean_patches {
+        let png = read_clean_png(page.id, patch, db)?;
+        let pixels = image::load_from_memory_with_format(&png, ImageFormat::Png)?.into_rgba8();
+        image::imageops::overlay(
+            &mut artwork.pixels,
+            &pixels,
+            i64::from(patch.bounds.x),
+            i64::from(patch.bounds.y),
         );
     }
     Ok(())
@@ -725,6 +751,18 @@ fn read_asset_png(page: Uuid, key: &str, size: u32, db: Option<&Connection>) -> 
         params![page.as_bytes(), key, size],
         |row| row.get(0),
     )?)
+}
+
+pub fn read_paint_tile(page: Uuid, tile: &Tile, saved: Option<&SavedProject>) -> Result<Vec<u8>> {
+    if let Some(png) = tile.staged_png()? {
+        return Ok(png);
+    }
+    read_asset_png(
+        page,
+        &tile.asset_key(),
+        tile.png_bytes,
+        Some(&open_saved(saved)?),
+    )
 }
 
 fn paint_png(page: Uuid, tile: &Tile, db: Option<&Connection>) -> Result<Vec<u8>> {
@@ -1689,7 +1727,17 @@ mod tests {
         assert_eq!(*artwork.pixels.get_pixel(0, 0), green);
         assert_eq!(*artwork.pixels.get_pixel(1, 0), red);
         assert_eq!(*artwork.pixels.get_pixel(639, 479), blue);
-        assert_eq!(load_page(&pages[0], Some(&saved))?.canvas, artwork.pixels);
+        let prepared = load_page(&pages[0], Some(&saved))?;
+        let mut layered = prepared.canvas;
+        for (tile, pixels) in prepared.paint {
+            image::imageops::overlay(
+                &mut layered,
+                &pixels,
+                i64::from(tile.bounds.x),
+                i64::from(tile.bounds.y),
+            );
+        }
+        assert_eq!(layered, artwork.pixels);
         let png_path = directory.path().join("paint.png");
         crate::export::export_png(
             &artwork,
