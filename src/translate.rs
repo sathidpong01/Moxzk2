@@ -1,9 +1,13 @@
 use super::{
     Editor, Lettering, ObjectChange, ObjectSelection, background,
-    document::{self, Result},
-    google::{self, CHUNK_CHARACTERS, CHUNK_FRAMES, Dialogue, Google},
+    document::{self, PixelRect, Result},
+    google::{
+        self, CHUNK_CHARACTERS, CHUNK_FRAMES, Dialogue, Google, TranslationImage,
+        TranslationRequest,
+    },
+    google_image,
     google_preferences::{self as prefs, Preferences},
-    take_result,
+    project, take_result,
 };
 use eframe::egui;
 use std::{
@@ -31,6 +35,7 @@ pub(super) enum Scope {
 struct Frame {
     dialogue: Dialogue,
     lettering: Option<Uuid>,
+    image_bounds: Option<PixelRect>,
 }
 
 #[derive(PartialEq, Eq)]
@@ -38,10 +43,16 @@ pub(super) struct Target {
     pub page: Uuid,
     scope: Scope,
     frames: Vec<Frame>,
+    image: Option<([u8; 32], (u32, u32))>,
 }
 
 impl Target {
-    pub(super) fn capture(editor: &Editor, page: Uuid, scope: Scope) -> Result<Self> {
+    pub(super) fn capture(
+        editor: &Editor,
+        page: Uuid,
+        scope: Scope,
+        with_image: bool,
+    ) -> Result<Self> {
         let regions = editor
             .page_regions(page)
             .ok_or("หน้าที่เลือกไม่อยู่ในโปรเจกต์แล้ว")?;
@@ -59,7 +70,7 @@ impl Target {
             .collect();
         standalone.sort_unstable_by_key(|frame| (frame.y, frame.x, frame.id));
 
-        let make_frame = |id, source: &str, output: Option<&Lettering>, can_create| {
+        let make_frame = |id, source: &str, output: Option<&Lettering>, can_create, bounds| {
             let text = output.map_or("", |frame| frame.text.as_str());
             let translate = match scope {
                 Scope::Selected(selected) => id == selected,
@@ -74,6 +85,7 @@ impl Target {
                     translate,
                 },
                 lettering: output.map(|frame| frame.id),
+                image_bounds: (with_image && translate).then_some(bounds),
             }
         };
         let frames: Vec<_> = regions
@@ -84,13 +96,28 @@ impl Target {
                 let can_create = region
                     .detection
                     .is_none_or(|info| info.kind != document::RegionKind::BackgroundText);
-                make_frame(region.id, &region.source, output, can_create)
+                make_frame(
+                    region.id,
+                    &region.source,
+                    output,
+                    can_create,
+                    region.bounds(),
+                )
             })
-            .chain(
-                standalone
-                    .into_iter()
-                    .map(|frame| make_frame(frame.id, &frame.source, Some(frame), true)),
-            )
+            .chain(standalone.into_iter().map(|frame| {
+                make_frame(
+                    frame.id,
+                    &frame.source,
+                    Some(frame),
+                    true,
+                    PixelRect {
+                        x: frame.x,
+                        y: frame.y,
+                        width: frame.width,
+                        height: frame.height,
+                    },
+                )
+            }))
             .collect();
         if !frames.iter().any(|frame| frame.dialogue.translate) {
             return Err(match scope {
@@ -107,15 +134,49 @@ impl Target {
         if lettering.len() + creating > document::MAX_LETTERING_PER_PAGE {
             return Err("จำนวนกล่องข้อความเกินพื้นที่ที่เหลือในหน้านี้".into());
         }
+        let image = if with_image {
+            let original = editor
+                .pages
+                .iter()
+                .find(|entry| entry.id == page)
+                .ok_or("ไม่พบภาพต้นฉบับของหน้า")?;
+            Some((original.artwork_identity(), original.dimensions()))
+        } else {
+            None
+        };
         Ok(Self {
             page,
             scope,
             frames,
+            image,
         })
     }
 
     pub(super) fn is_current(&self, editor: &Editor) -> bool {
-        Self::capture(editor, self.page, self.scope).as_ref().ok() == Some(self)
+        Self::capture(editor, self.page, self.scope, self.image.is_some())
+            .as_ref()
+            .ok()
+            == Some(self)
+    }
+
+    fn image_layout(&self, dimensions: (u32, u32)) -> Result<String> {
+        let (width, height) = dimensions;
+        let normalized = |value: u32, extent: u32| {
+            (f64::from(value) / f64::from(extent) * 100_000.0).round_ties_even() / 100_000.0
+        };
+        let mut layout = Vec::new();
+        for frame in &self.frames {
+            if let Some(rect) = frame.image_bounds {
+                if !rect.within(width, height) {
+                    return Err("กรอบสำหรับแปลด้วยภาพต้องอยู่ภายในหน้าต้นฉบับ".into());
+                }
+                layout.push(serde_json::json!({
+                    "id":frame.dialogue.id,"x":normalized(rect.x, width),"y":normalized(rect.y, height),
+                    "width":normalized(rect.width, width),"height":normalized(rect.height, height),
+                }));
+            }
+        }
+        Ok(serde_json::to_string(&layout)?)
     }
 
     pub(super) fn chunks(&self) -> Result<Vec<Chunk>> {
@@ -226,6 +287,7 @@ pub(super) struct Job {
 
 impl Job {
     pub(super) fn launch(
+        editor: &Editor,
         ctx: &egui::Context,
         target: Arc<Target>,
         chunks: Vec<Chunk>,
@@ -234,6 +296,13 @@ impl Job {
         mut staged: Staged,
     ) -> Self {
         let snapshot = Arc::clone(&target);
+        let source = target.image.and_then(|_| {
+            editor
+                .pages
+                .iter()
+                .find(|page| page.id == target.page)
+                .map(|page| (page.clone(), editor.artwork_source().cloned()))
+        });
         let cancel = Arc::new(AtomicBool::new(false));
         let token = Arc::clone(&cancel);
         let result = background(ctx, move || {
@@ -241,15 +310,43 @@ impl Job {
                 .enable_all()
                 .build()?;
             let outcome: Result<()> = runtime.block_on(async {
+                let visual = if let Some((hash, dimensions)) = snapshot.image
+                    && staged.next_chunk < chunks.len()
+                {
+                    let (page, saved) = source.ok_or("ไม่พบภาพต้นฉบับสำหรับแปล")?;
+                    if page.artwork_identity() != hash {
+                        return Err("ภาพต้นฉบับเปลี่ยนไประหว่างรอ".into());
+                    }
+                    let layout = snapshot.image_layout(dimensions)?;
+                    let bytes = project::original_bytes(&page, saved.as_ref())?;
+                    let png = google_image::prepare_translation_page(
+                        bytes,
+                        dimensions,
+                        prefs.image_request_mib,
+                        layout.len(),
+                        &token,
+                    )?;
+                    Some((png, layout))
+                } else {
+                    None
+                };
                 for (index, chunk) in chunks.iter().enumerate().skip(staged.next_chunk) {
                     let frames = snapshot.request_frames(chunk);
+                    let image = visual.as_ref().map(|(png, layout)| TranslationImage {
+                        png,
+                        layout,
+                        maximum_mib: prefs.image_request_mib,
+                    });
                     let replies = client
                         .translate(
-                            &prefs.model,
-                            &prefs.thinking,
-                            prefs.language,
-                            &frames,
-                            Duration::from_secs(prefs.timeout_seconds),
+                            TranslationRequest {
+                                model: &prefs.model,
+                                thinking: &prefs.thinking,
+                                language: prefs.language,
+                                frames: &frames,
+                                timeout: Duration::from_secs(prefs.timeout_seconds),
+                                image,
+                            },
                             &token,
                         )
                         .await
@@ -358,7 +455,7 @@ impl Editor {
             .and_then(|(id, source)| (!source.trim().is_empty()).then_some(id));
         if ui
             .add_enabled(self.translation_available() && selected.is_some(), button)
-            .on_hover_text("ส่งต้นฉบับและบทสนทนาอ้างอิงจากหน้านี้ไป Google Gemini API")
+            .on_hover_text("ส่งข้อความจากหน้านี้ไป Google · แนบภาพเต็มหน้าเฉพาะเมื่อเปิดในตั้งค่า")
             .clicked()
         {
             self.begin_translation(ui.ctx(), Scope::Selected(selected.unwrap()));
@@ -371,7 +468,7 @@ impl Editor {
                 self.translation_available() && self.current_page().is_some(),
                 egui::Button::new("แปลหน้านี้ · Google"),
             )
-            .on_hover_text("ส่งข้อความจากหน้านี้เพื่อแปลกรอบที่ยังไม่มีคำแปล")
+            .on_hover_text("แปลกรอบที่ยังว่าง · แนบภาพเต็มหน้าเฉพาะเมื่อเปิดในตั้งค่า")
             .clicked()
         {
             self.begin_translation(ui.ctx(), Scope::Page);
@@ -388,9 +485,13 @@ impl Editor {
             return;
         };
         let prepared = (|| -> Result<_> {
-            let target = Target::capture(self, page, scope)?;
+            let Some((prefs, client)) = prefs::saved_translation()? else {
+                Target::capture(self, page, scope, false)?.chunks()?;
+                return Ok(None);
+            };
+            let target = Target::capture(self, page, scope, prefs.translate_page_image)?;
             let chunks = target.chunks()?;
-            Ok(prefs::saved_translation()?.map(|(prefs, client)| (target, chunks, prefs, client)))
+            Ok(Some((target, chunks, prefs, client)))
         })();
         match prepared {
             Ok(Some((target, chunks, prefs, client))) => {
@@ -414,6 +515,7 @@ impl Editor {
             Scope::Page | Scope::Retranslate => "กำลังแปลหน้านี้ · ผลจะถูกใช้เมื่อครบทั้งหน้า",
         };
         self.translation = Some(Job::launch(
+            self,
             ctx,
             Arc::new(target),
             chunks,
@@ -671,7 +773,7 @@ mod tests {
                 (200, reply(selected, "คำแปลรอบสอง"))
             }),
         ])?;
-        let target = Target::capture(&editor, page, Scope::Selected(selected))?;
+        let target = Target::capture(&editor, page, Scope::Selected(selected), false)?;
         let chunks = target.chunks()?;
         editor.launch_translation(&ctx, target, chunks, prefs.clone(), replay_client(&base)?);
         show(&ctx, &mut editor, 1)?;
@@ -701,7 +803,7 @@ mod tests {
         editor.lettering[0].x = 21;
         editor.lettering.push(Lettering::at(240, 200, 4, 10));
         let before = editor.lettering.clone();
-        let target = Target::capture(&editor, page, Scope::Selected(selected))?;
+        let target = Target::capture(&editor, page, Scope::Selected(selected), false)?;
         let chunks = target.chunks()?;
         editor.launch_translation(&ctx, target, chunks, prefs, replay_client(&base)?);
         poll_until_done(&mut editor);
@@ -723,6 +825,108 @@ mod tests {
     }
 
     #[test]
+    fn visual_translation_uses_original_page_and_rejects_moved_targets() -> Result<()> {
+        use base64::{Engine as _, engine::general_purpose::STANDARD};
+
+        let ctx = egui::Context::default();
+        let mut editor = Editor::new(&ctx);
+        let folder = tempfile::tempdir()?;
+        let file = folder.path().join("original.png");
+        let original = RgbaImage::from_fn(160, 100, |x, y| Rgba([x as u8, y as u8, 90, 255]));
+        original.save(&file)?;
+        let bytes = std::fs::read(&file)?;
+        let page = import(&mut editor, &file)?;
+        let patch = RgbaImage::from_pixel(40, 20, Rgba([255, 234, 221, 255]));
+        let patch_png = google_image::encode_png(&patch, 65_536, &AtomicBool::new(false))?;
+        editor.pages[0].clean_patches.push(crate::CleanPatch::stage(
+            PixelRect {
+                x: 20,
+                y: 10,
+                width: 40,
+                height: 20,
+            },
+            &patch_png,
+            &[255; 40 * 20],
+        )?);
+        show(&ctx, &mut editor, 0)?;
+        editor.add_region([4, 3, 12, 10]);
+        editor.regions[0].source = "reference".into();
+        editor.add_region([20, 10, 40, 20]);
+        editor.regions[1].source = "translate me".into();
+        let id = editor.regions[1].id;
+        let scope = Scope::Selected(id);
+        let check = move |headers: &str, body: &[u8], x: f64| {
+            mock_key(headers);
+            let request: Value = serde_json::from_slice(body).unwrap();
+            let inputs = request["input"].as_array().unwrap();
+            assert_eq!(inputs.len(), 4);
+            let input: Value = serde_json::from_str(inputs[0]["text"].as_str().unwrap()).unwrap();
+            assert_eq!(input["frames"].as_array().unwrap().len(), 2);
+            assert_eq!(input["frames"][0]["translate"], false);
+            assert_eq!(input["frames"][1]["id"], id.to_string());
+            let layout = inputs[1]["text"]
+                .as_str()
+                .unwrap()
+                .split_once(": ")
+                .unwrap()
+                .1;
+            let bounds: Value = serde_json::from_str(layout).unwrap();
+            assert_eq!(
+                bounds,
+                json!([{"id":id,"x":x,"y":0.1,"width":0.25,"height":0.2}])
+            );
+            assert_eq!(inputs[2]["text"], "Original page overview, context only.");
+            assert_eq!(inputs[3]["mime_type"], "image/png");
+            assert_eq!(
+                STANDARD
+                    .decode(inputs[3]["data"].as_str().unwrap())
+                    .unwrap(),
+                bytes
+            );
+            assert!(
+                request["system_instruction"]
+                    .as_str()
+                    .unwrap()
+                    .contains("Do not transcribe the page again")
+            );
+        };
+        let check_previous = check.clone();
+        let (base, handle) = server(vec![
+            Box::new(move |headers, body| {
+                check_previous(headers, body, 0.125);
+                (200, reply(id, "ผลเก่า"))
+            }),
+            Box::new(move |headers, body| {
+                check(headers, body, 0.25);
+                (200, reply(id, "ผลใหม่"))
+            }),
+        ])?;
+        let mut prefs = Preferences::default();
+        prefs.model = "gemini-3.8-flash".into();
+        prefs.translate_page_image = true;
+        assert!(!prefs.read_overview);
+
+        let target = Target::capture(&editor, page, scope, true)?;
+        let chunks = target.chunks()?;
+        editor.launch_translation(&ctx, target, chunks, prefs.clone(), replay_client(&base)?);
+        editor.regions[1].x = 40;
+        poll_until_done(&mut editor);
+        assert!(editor.problem && editor.lettering.is_empty());
+
+        let target = Target::capture(&editor, page, scope, true)?;
+        let chunks = target.chunks()?;
+        editor.launch_translation(&ctx, target, chunks, prefs, replay_client(&base)?);
+        poll_until_done(&mut editor);
+        handle.join().unwrap();
+        assert_eq!(editor.lettering[0].text, "ผลใหม่");
+        assert_eq!(editor.lettering[0].x, 40);
+        assert_eq!(editor.pages[0].clean_patches.len(), 1);
+        editor.undo();
+        assert!(editor.lettering.is_empty());
+        Ok(())
+    }
+
+    #[test]
     fn leaves_manual_edits_and_discarded_jobs_untouched() -> Result<()> {
         let ctx = egui::Context::default();
         let mut editor = Editor::new(&ctx);
@@ -740,7 +944,7 @@ mod tests {
         let send = |editor: &mut Editor| -> Result<_> {
             let (sender, result) = std::sync::mpsc::channel();
             editor.translation = Some(Job {
-                target: Arc::new(Target::capture(editor, page, Scope::Selected(id))?),
+                target: Arc::new(Target::capture(editor, page, Scope::Selected(id), false)?),
                 result,
                 cancel: Arc::new(AtomicBool::new(false)),
             });
@@ -780,7 +984,7 @@ mod tests {
         assert_eq!(editor.lettering[0].text, "Kept manual text");
         assert_eq!(editor.status, "หยุดแปลแล้ว");
 
-        let target = Target::capture(&editor, page, Scope::Selected(id))?;
+        let target = Target::capture(&editor, page, Scope::Selected(id), false)?;
         assert!(
             editor
                 .accept_translation(
@@ -899,7 +1103,7 @@ mod tests {
             }),
         ])?;
 
-        let target = Target::capture(&editor, page, Scope::Page)?;
+        let target = Target::capture(&editor, page, Scope::Page, false)?;
         let chunks = target.chunks()?;
         editor.launch_translation(&ctx, target, chunks, prefs.clone(), replay_client(&base)?);
         second_request.recv_timeout(Duration::from_secs(8))?;
@@ -914,7 +1118,7 @@ mod tests {
         assert_eq!(editor.regions, before_regions);
         assert_eq!(editor.undo.len(), before_undo);
 
-        let target = Target::capture(&editor, page, Scope::Page)?;
+        let target = Target::capture(&editor, page, Scope::Page, false)?;
         let chunks = target.chunks()?;
         editor.launch_translation(&ctx, target, chunks, prefs, replay_client(&base)?);
         poll_until_done(&mut editor);
@@ -932,7 +1136,7 @@ mod tests {
                 .all(|frame| frame.text == "แปลแล้ว")
         );
         assert!(editor.regions[66].lettering_id.is_none());
-        assert!(Target::capture(&editor, page, Scope::Page).is_err());
+        assert!(Target::capture(&editor, page, Scope::Page, false).is_err());
         let after = editor.lettering.clone();
         let after_regions = editor.regions.clone();
         editor.undo();

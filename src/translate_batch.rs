@@ -98,10 +98,11 @@ impl Queue {
             .filter(|(_, page)| pages.contains(&page.id))
             .map(|(index, page)| {
                 let label = format!("หน้า {} · {}", index + 1, page.name);
-                let prepared = Target::capture(editor, page.id, scope).and_then(|target| {
-                    target.chunks()?;
-                    Ok(target)
-                });
+                let prepared = Target::capture(editor, page.id, scope, prefs.translate_page_image)
+                    .and_then(|target| {
+                        target.chunks()?;
+                        Ok(target)
+                    });
                 let (target, state) = match prepared {
                     Ok(target) => (Some(Arc::new(target)), State::Waiting),
                     Err(error) => (None, State::Skipped(error.to_string())),
@@ -204,6 +205,7 @@ impl Queue {
                 self.active = Some((
                     index,
                     Job::launch(
+                        editor,
                         ctx,
                         Arc::clone(target),
                         chunks,
@@ -511,6 +513,7 @@ mod tests {
         let mut editor = Editor::new(&ctx);
         let mut prefs = Preferences::default();
         prefs.model = "gemini-3.8-flash".into();
+        prefs.translate_page_image = true;
         let directory = tempfile::tempdir()?;
         let input = directory.path().join("queue.png");
         RgbaImage::from_pixel(240, 180, Rgba([240, 240, 240, 255])).save(&input)?;
@@ -549,7 +552,20 @@ mod tests {
             mock_key(headers);
             let request: Value = serde_json::from_slice(body).unwrap();
             assert_eq!(request["model"], "gemini-3.8-flash");
-            let input: Value = serde_json::from_str(request["input"].as_str().unwrap()).unwrap();
+            let parts = request["input"].as_array().unwrap();
+            assert_eq!(parts[3]["mime_type"], "image/png");
+            let input: Value = serde_json::from_str(parts[0]["text"].as_str().unwrap()).unwrap();
+            let layout = parts[1]["text"]
+                .as_str()
+                .unwrap()
+                .split_once(": ")
+                .unwrap()
+                .1;
+            let locations: Value = serde_json::from_str(layout).unwrap();
+            assert_eq!(
+                locations.as_array().unwrap().len(),
+                if first == "first 0" { 1 } else { 65 }
+            );
             let frames = input["frames"].as_array().unwrap();
             let writing: Vec<_> = frames
                 .iter()

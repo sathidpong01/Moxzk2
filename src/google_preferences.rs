@@ -31,6 +31,7 @@ pub struct Preferences {
     pub image_request_mib: u8,
     pub crops_per_request: u8,
     pub read_overview: bool,
+    pub translate_page_image: bool,
     pub profiles: Vec<Profile>,
     pub active_profile: Uuid,
     revision: Uuid,
@@ -48,6 +49,7 @@ impl Default for Preferences {
             image_request_mib: 8,
             crops_per_request: 4,
             read_overview: false,
+            translate_page_image: false,
             profiles: vec![Profile {
                 id: Uuid::nil(),
                 name: "ค่าเริ่มต้น".into(),
@@ -307,6 +309,17 @@ fn update_credentials(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_ocr_overview_setting_does_not_enable_visual_translation() -> Result<()> {
+        let prefs: Preferences = serde_json::from_str(r#"{"read_overview":true}"#)?;
+        assert!(prefs.read_overview);
+        assert!(!prefs.translate_page_image);
+        let prefs: Preferences = serde_json::from_str(r#"{"translate_page_image":true}"#)?;
+        assert!(!prefs.read_overview);
+        assert!(prefs.translate_page_image);
+        Ok(())
+    }
 
     #[test]
     fn loads_single_connection_and_validates_profiles_and_independent_reading_options() -> Result<()>

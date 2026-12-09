@@ -2,17 +2,16 @@ use super::{
     Artwork, Editor, OcrReading, OcrStage, SourceRegion, background,
     document::{PixelRect, Result},
     google::{self, CropFrame, CropRequest, Google},
+    google_image::encode_png,
     google_preferences::{self as prefs, Preferences},
     ocr::{Draft, Outcome},
 };
 use eframe::egui;
 use image::{
-    ExtendedColorType, ImageEncoder, RgbaImage,
-    codecs::png::{CompressionType, FilterType, PngEncoder},
+    RgbaImage,
     imageops::{self, FilterType as ResizeFilter},
 };
 use std::{
-    io::{self, Write},
     ops::Range,
     sync::{
         Arc,
@@ -217,45 +216,6 @@ fn resize_to_fit(image: &RgbaImage, width: u32, height: u32) -> RgbaImage {
         let h = (f64::from(image.height()) * scale).max(1.0) as u32;
         imageops::resize(image, w, h, ResizeFilter::Triangle)
     }
-}
-
-struct PngBuffer<'a> {
-    bytes: Vec<u8>,
-    limit: usize,
-    cancel: &'a AtomicBool,
-}
-
-impl Write for PngBuffer<'_> {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        if self.cancel.load(Ordering::Relaxed) {
-            return Err(io::Error::other(google::CANCELLED));
-        }
-        if bytes.len() > self.limit - self.bytes.len() {
-            return Err(io::Error::other(google::IMAGE_TOO_LARGE));
-        }
-        self.bytes.extend_from_slice(bytes);
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
-fn encode_png(image: &RgbaImage, base64_limit: usize, cancel: &AtomicBool) -> Result<Vec<u8>> {
-    let mut buffer = PngBuffer {
-        bytes: Vec::new(),
-        limit: base64_limit / 4 * 3,
-        cancel,
-    };
-    PngEncoder::new_with_quality(&mut buffer, CompressionType::Default, FilterType::Adaptive)
-        .write_image(
-            image.as_raw(),
-            image.width(),
-            image.height(),
-            ExtendedColorType::Rgba8,
-        )?;
-    Ok(buffer.bytes)
 }
 
 impl Editor {

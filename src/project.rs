@@ -166,6 +166,10 @@ impl ProjectPage {
         (self.width, self.height)
     }
 
+    pub fn artwork_identity(&self) -> [u8; 32] {
+        self.hash
+    }
+
     pub fn same_clean_base(&self, other: &Self) -> bool {
         self.id == other.id && self.hash == other.hash && self.clean_patches == other.clean_patches
     }

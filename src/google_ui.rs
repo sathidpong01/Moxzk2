@@ -460,6 +460,10 @@ impl Editor {
                                         &mut settings.prefs.read_overview,
                                         "แนบภาพรวมหน้าต้นฉบับเมื่ออ่านด้วย Google",
                                     );
+                                    ui.checkbox(
+                                        &mut settings.prefs.translate_page_image,
+                                        "ส่งภาพต้นฉบับเต็มหน้าไป Google เวลาแปล",
+                                    );
                                     ui.add(
                                         egui::Slider::new(
                                             &mut settings.prefs.image_request_mib,
