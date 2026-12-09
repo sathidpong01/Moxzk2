@@ -281,8 +281,15 @@ enum ExportEnd {
 }
 
 enum ExportEvent {
-    ChooseZip(mpsc::Sender<Option<PathBuf>>),
-    Progress { done: usize, total: usize },
+    ChooseZip {
+        reply: mpsc::Sender<Option<PathBuf>>,
+        ready_only: bool,
+        count: usize,
+    },
+    Progress {
+        done: usize,
+        total: usize,
+    },
     End(Result<ExportEnd, String>),
 }
 
@@ -2493,39 +2500,62 @@ impl Editor {
         self.message("กำลังส่งออก PNG…", false);
     }
 
-    fn export_all(&mut self, ctx: &egui::Context) {
+    fn export_pages(&mut self, ctx: &egui::Context, ready_only: bool) {
         if self.file_operation_running() || self.pages.is_empty() {
             return;
         }
         self.finish_drag();
         self.end_edit();
         self.remember_edits();
-        let pages = self.pages.clone();
+        let ready = if ready_only {
+            let Some(ready) = self
+                .workflow_ready_pages()
+                .filter(|pages| !pages.is_empty())
+            else {
+                self.message("ยังไม่มีหน้าที่พร้อมส่งออก", true);
+                return;
+            };
+            Some(ready)
+        } else {
+            None
+        };
+        let pages: Vec<_> = self
+            .pages
+            .iter()
+            .enumerate()
+            .filter(|(_, page)| ready.as_ref().is_none_or(|ids| ids.contains(&page.id)))
+            .map(|(index, page)| (index + 1, page.clone()))
+            .collect();
         let saved = self.artwork_source().cloned();
         self.exporting = Some(start_export(ctx, move |cancel, notify| {
             let mut renderer = TextRenderer::new();
             if let Some((index, frame_index)) =
-                export::first_overflow(&pages, &mut renderer, cancel)?
+                export::first_overflow(pages.iter().map(|(_, page)| page), &mut renderer, cancel)?
             {
-                let page = &pages[index];
+                let (number, page) = &pages[index];
                 return Ok(ExportEnd::Overflow {
                     page: page.id,
                     frame: page.lettering[frame_index].id,
                     message: format!(
                         "ยังส่งออกไม่ได้ · หน้า {} · {} · ข้อความกล่องที่ {} ล้นกรอบ",
-                        index + 1,
+                        number,
                         page.name,
                         frame_index + 1,
                     ),
                 });
             }
             let (reply, destination) = mpsc::channel();
-            notify(ExportEvent::ChooseZip(reply));
+            notify(ExportEvent::ChooseZip {
+                reply,
+                ready_only,
+                count: pages.len(),
+            });
             let Some(path) = destination.recv().ok().flatten() else {
                 return Ok(ExportEnd::Cancelled);
             };
-            export::export_zip(
-                &pages,
+            let numbered: Vec<_> = pages.iter().map(|(number, page)| (*number, page)).collect();
+            export::export_numbered_zip(
+                &numbered,
                 saved.as_ref(),
                 &mut renderer,
                 &path,
@@ -2547,11 +2577,25 @@ impl Editor {
                 Err(TryRecvError::Disconnected) => ExportEvent::End(Err("งานส่งออกหยุดทำงาน".into())),
             };
             match event {
-                ExportEvent::ChooseZip(reply) => {
+                ExportEvent::ChooseZip {
+                    reply,
+                    ready_only,
+                    count,
+                } => {
                     let path = if job.cancel.load(Ordering::Relaxed) {
                         None
                     } else {
-                        choose_export_path("ส่งออกทุกหน้า", "Moxzk-pages.zip", "ZIP", "zip")
+                        let title = if ready_only {
+                            format!("ส่งออก {count} หน้าที่พร้อม")
+                        } else {
+                            "ส่งออกทุกหน้า".into()
+                        };
+                        let name = if ready_only {
+                            "Moxzk-ready-pages.zip"
+                        } else {
+                            "Moxzk-pages.zip"
+                        };
+                        choose_export_path(&title, name, "ZIP", "zip")
                     };
                     if path.is_some() {
                         self.message("กำลังส่งออก ZIP…", false);
@@ -4370,16 +4414,39 @@ impl eframe::App for Editor {
                 .accessible_name("ส่งออกภาพ");
             if export.enabled() {
                 egui::Popup::menu(&export).show(|ui| {
+                    let ready = self.workflow_ready_pages();
+                    let pending = ready.as_ref().map_or(0, |ids| self.pages.len() - ids.len());
+                    let current_pending = self
+                        .current_page()
+                        .is_some_and(|page| ready.as_ref().is_some_and(|ids| !ids.contains(&page)));
+                    let current_label = if current_pending {
+                        "หน้านี้ · ยังมีงานค้าง · PNG"
+                    } else {
+                        "หน้านี้ · PNG"
+                    };
                     if ui
-                        .add_enabled(has_page, egui::Button::new("หน้านี้ · PNG"))
+                        .add_enabled(has_page, egui::Button::new(current_label))
                         .clicked()
                     {
                         ui.close();
                         self.export_current(&ctx);
                     }
-                    if ui.button("ทุกหน้า · ZIP").clicked() {
+                    if let Some(ids) = ready.as_ref().filter(|ids| !ids.is_empty() && pending > 0)
+                        && ui
+                            .button(format!("เฉพาะ {} หน้าที่พร้อม · ZIP", ids.len()))
+                            .clicked()
+                    {
                         ui.close();
-                        self.export_all(&ctx);
+                        self.export_pages(&ctx, true);
+                    }
+                    let all_label = if pending > 0 {
+                        format!("ทุกหน้า · รวม {pending} หน้าที่ยังค้าง · ZIP")
+                    } else {
+                        "ทุกหน้า · ZIP".into()
+                    };
+                    if ui.button(all_label).clicked() {
+                        ui.close();
+                        self.export_pages(&ctx, false);
                     }
                 });
             }

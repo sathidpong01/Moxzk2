@@ -157,6 +157,53 @@ fn scoped_pages(
 }
 
 impl Editor {
+    pub(super) fn workflow_ready_pages(&self) -> Option<HashSet<Uuid>> {
+        let run = self.guided.run.as_ref()?;
+        if run.recipe.translate == Policy::Skip {
+            return None;
+        }
+        let mut candidates: HashSet<_> = run.artwork.keys().copied().collect();
+        for job in &run.jobs {
+            if !matches!(
+                job.state,
+                Outcome::Applied | Outcome::NoInput | Outcome::Skipped
+            ) {
+                candidates.remove(&job.page);
+            }
+        }
+        candidates.retain(|&id| {
+            let Some(page) = self.pages.iter().find(|page| page.id == id) else {
+                return false;
+            };
+            if run.artwork.get(&id) != Some(&page.artwork_identity()) {
+                return false;
+            }
+            let lettering = self.page_lettering(id).unwrap_or_default();
+            let regions = self.page_regions(id).unwrap_or_default();
+            if run.recipe.read != Policy::Skip
+                && !lettering.iter().any(|frame| !frame.text.trim().is_empty())
+                && regions.iter().any(|region| {
+                    region.source.trim().is_empty()
+                        && region.detection.is_none_or(|info| {
+                            info.kind != crate::document::RegionKind::BackgroundText
+                        })
+                })
+            {
+                return false;
+            }
+            matches!(
+                crate::translate::Target::capture_classified(
+                    self,
+                    id,
+                    crate::translate::Scope::Page,
+                    false
+                ),
+                Err(crate::translate::CaptureError::NoInput(_))
+            )
+        });
+        Some(candidates)
+    }
+
     fn guided_recipe(&self) -> Recipe {
         self.project_workflow
             .or(self.guided.transient)
@@ -1037,17 +1084,16 @@ impl Editor {
         if let Some(index) = run.active.take() {
             let job = &mut run.jobs[index];
             self.clear_workflow_adapter(job.step);
-            job.state = Outcome::Skipped;
+            job.state = if end {
+                Outcome::Waiting
+            } else {
+                Outcome::Skipped
+            };
         }
         run.ended = end;
         if end {
             for review in run.deferred.drain(..) {
-                run.jobs[review.index].state = Outcome::Skipped;
-            }
-            for job in &mut run.jobs {
-                if job.state == Outcome::Waiting {
-                    job.state = Outcome::Skipped;
-                }
+                run.jobs[review.index].state = Outcome::Waiting;
             }
             run.deferred_bytes = 0;
             self.message("จบรอบงาน · เก็บผลที่ใช้แล้ว", false);
@@ -2157,6 +2203,22 @@ mod tests {
         assert_eq!(run.jobs[1].state, Outcome::Stale);
         assert!(editor.lettering.is_empty());
         assert_eq!(editor.regions[0].source, "Edited after review");
+        assert_eq!(
+            editor.workflow_ready_pages(),
+            Some(HashSet::from([pages[0].0]))
+        );
+        open_page(&mut editor, &ctx, 0)?;
+        editor.undo();
+        assert_eq!(editor.workflow_ready_pages(), Some(HashSet::new()));
+        editor.redo();
+        assert_eq!(
+            editor.workflow_ready_pages(),
+            Some(HashSet::from([pages[0].0]))
+        );
+        // Ending a partially finished round must not turn unresolved jobs into approved skips.
+        editor.guided.run.as_mut().unwrap().jobs[0].state = Outcome::Waiting;
+        editor.skip_workflow_job(&ctx, true);
+        assert_eq!(editor.workflow_ready_pages(), Some(HashSet::new()));
         Ok(())
     }
 

@@ -12,12 +12,12 @@ use std::{
 use tempfile::NamedTempFile;
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
-pub fn first_overflow(
-    pages: &[ProjectPage],
+pub fn first_overflow<'a>(
+    pages: impl IntoIterator<Item = &'a ProjectPage>,
     renderer: &mut TextRenderer,
     cancel: &AtomicBool,
 ) -> Result<Option<(usize, usize)>> {
-    for (index, page) in pages.iter().enumerate() {
+    for (index, page) in pages.into_iter().enumerate() {
         for (frame, text) in page.lettering.iter().enumerate() {
             check_cancelled(cancel)?;
             if renderer.overflows(text) {
@@ -49,6 +49,22 @@ pub fn export_zip(
     renderer: &mut TextRenderer,
     path: &Path,
     cancel: &AtomicBool,
+    report: impl FnMut(usize, usize),
+) -> Result<()> {
+    let numbered: Vec<_> = pages
+        .iter()
+        .enumerate()
+        .map(|(i, page)| (i + 1, page))
+        .collect();
+    export_numbered_zip(&numbered, saved, renderer, path, cancel, report)
+}
+
+pub fn export_numbered_zip(
+    pages: &[(usize, &ProjectPage)],
+    saved: Option<&SavedProject>,
+    renderer: &mut TextRenderer,
+    path: &Path,
+    cancel: &AtomicBool,
     mut report: impl FnMut(usize, usize),
 ) -> Result<()> {
     if pages.is_empty() {
@@ -57,13 +73,13 @@ pub fn export_zip(
     publish(path, "zip", cancel, |file| {
         let mut zip = ZipWriter::new(BufWriter::new(file));
         let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
-        for (index, page) in pages.iter().enumerate() {
+        for (index, &(number, page)) in pages.iter().enumerate() {
             check_cancelled(cancel)?;
             let artwork = project::load_composited_artwork(page, saved)
-                .map_err(|error| format!("หน้า {} · {} · {error}", index + 1, page.name))?;
-            zip.start_file(entry_name(index + 1, &page.name), options)?;
+                .map_err(|error| format!("หน้า {number} · {} · {error}", page.name))?;
+            zip.start_file(entry_name(number, &page.name), options)?;
             write_png(&mut zip, &artwork, &page.lettering, renderer, cancel)
-                .map_err(|error| format!("หน้า {} · {} · {error}", index + 1, page.name))?;
+                .map_err(|error| format!("หน้า {number} · {} · {error}", page.name))?;
             check_cancelled(cancel)?;
             report(index + 1, pages.len());
         }
@@ -294,6 +310,37 @@ mod tests {
         );
         assert!(export_zip(&pages, None, &mut renderer, &path, &cancel, |_, _| {}).is_err());
         assert!(!path.exists());
+
+        // Exporting a ready subset ignores overflow on the excluded page and retains numbering.
+        pages.swap(0, 1);
+        let numbered = [(2, &pages[1])];
+        assert_eq!(
+            first_overflow(
+                numbered.iter().map(|(_, page)| *page),
+                &mut renderer,
+                &cancel
+            )?,
+            None
+        );
+        export_numbered_zip(&numbered, None, &mut renderer, &path, &cancel, |_, _| {})?;
+        let mut zip = ZipArchive::new(File::open(&path)?)?;
+        assert_eq!(zip.len(), 1);
+        assert_eq!(zip.by_index(0)?.name()?, "0002-ภาษาไทย.png");
+        let cancelled = temp.path().join("cancelled-subset.zip");
+        assert!(
+            export_numbered_zip(
+                &numbered,
+                None,
+                &mut renderer,
+                &cancelled,
+                &cancel,
+                |_, _| {
+                    cancel.store(true, Ordering::Relaxed);
+                }
+            )
+            .is_err()
+        );
+        assert!(!cancelled.exists());
         Ok(())
     }
 }
