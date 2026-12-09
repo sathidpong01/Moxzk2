@@ -134,6 +134,16 @@ Moxzk เก็บสำเนากู้คืนเมื่อมีกา�
 
 Recovery เปิดงานจากรอบล่าสุดที่เขียนเสร็จ เวลาเขียนจริงขึ้นกับขนาดโปรเจกต์ สำเนาอยู่ใน `%LOCALAPPDATA%\Moxzk\Rust\recovery` และแยกจากไฟล์ `.mzk` ที่ผู้ใช้บันทึกเอง
 
+## แพ็กเกจ Windows x64
+
+ใช้ PowerShell 7, Rust แบบ MSVC และ .NET SDK 10.0.403 แล้วรันจาก checkout Rust ที่ commit แล้ว ระบุที่เก็บ Git ของ Avalonia เพื่อให้สคริปต์ดึงซอร์ส worker ที่ commit อ้างอิงไว้ ถ้าต้องการไฟล์ติดตั้ง ให้ส่งพาธ `ISCC.exe` ของ Inno Setup ผ่าน `-InnoCompiler`
+
+```powershell
+pwsh -File packaging/build.ps1 -AvaloniaRoot 'D:/Project/Moxzk Avalonia'
+```
+
+ผลอยู่ใน `artifacts/windows/` แต่ละชุดมี ZIP, manifest และ SHA-256 ให้ตรวจอีกครั้งด้วย `packaging/verify.ps1 -Archive <ไฟล์ ZIP>` ชุด portable มี Rust editor และ worker แบบ self-contained อยู่ด้วยกัน โมเดลที่ต้องดาวน์โหลดและค่าตั้งโปรเจกต์ยังเก็บแยกในข้อมูลผู้ใช้ ส่วนตัวติดตั้งติดตั้งเฉพาะบัญชีปัจจุบัน และมีตัวเลือกลงทะเบียน Moxzk Rust เป็นหนึ่งในแอปที่ผู้ใช้เลือกเปิด `.mzk` ได้
+
 ## ทดสอบจากภาพตัวอย่าง
 
 ```powershell
