@@ -32,6 +32,7 @@ mod project;
 mod recovery;
 mod search;
 mod story;
+mod toast;
 mod translate;
 mod translate_batch;
 mod typography_ui;
@@ -444,6 +445,7 @@ struct Editor {
     paint: paint_ui::PaintUi,
     color: color_ui::ColorUi,
     typography: typography_ui::TypographyUi,
+    toasts: toast::ToastHost,
     renderer: TextRenderer,
     undo: Vec<HistoryEdit>,
     redo: Vec<HistoryEdit>,
@@ -524,6 +526,7 @@ impl Editor {
             paint: paint_ui::PaintUi::default(),
             color: color_ui::ColorUi::default(),
             typography: typography_ui::TypographyUi::new(installed_fonts),
+            toasts: toast::ToastHost::default(),
             renderer,
             undo: Vec::new(),
             redo: Vec::new(),
@@ -1122,8 +1125,51 @@ impl Editor {
     }
 
     fn message(&mut self, text: impl Into<String>, problem: bool) {
-        self.status = text.into();
+        let message = text.into();
+        self.status = message.clone();
         self.problem = problem;
+        if message.trim().is_empty() {
+            return;
+        }
+        let kind = if problem {
+            toast::ToastKind::Error
+        } else if message.contains("คำเตือน") || message.contains("ค้าง") {
+            toast::ToastKind::Warning
+        } else if message.ends_with("แล้ว") || message.contains("สำเร็จ") {
+            toast::ToastKind::Success
+        } else {
+            toast::ToastKind::Info
+        };
+        let (title, detail) = if let Some((head, tail)) = message.split_once('\n') {
+            (head.trim().to_owned(), Some(tail.trim().to_owned()))
+        } else if problem && message.chars().count() > 90 {
+            let short: String = message.chars().take(88).collect();
+            (format!("{short}…"), Some(message))
+        } else {
+            (message, None)
+        };
+        self.toasts.publish(kind, title, detail);
+    }
+
+    fn modal_open(&self) -> bool {
+        self.recovery.entries.is_some()
+            || self.clean.is_some()
+            || self.batch_detect.modal_open()
+            || self.ocr_batch.modal_open()
+            || self.clean_batch.modal_open()
+            || self.translation_batch.modal_open()
+            || self.guided_modal()
+            || self.model_settings.open
+            || self.google_settings.open
+            || self.recovery.closing
+            || self
+                .ocr
+                .as_ref()
+                .is_some_and(|reading| matches!(reading.stage, OcrStage::Review { .. }))
+            || self
+                .detection
+                .as_ref()
+                .is_some_and(|d| !matches!(d.stage, DetectionStage::Running { .. }))
     }
 
     fn batch_running(&self) -> bool {
@@ -4424,28 +4470,11 @@ impl eframe::App for Editor {
         self.poll_workflow_run(ctx);
         self.poll_replacement(ctx);
         self.refresh_search(ctx);
-        if self.recovery.entries.is_some()
-            || self.clean.is_some()
-            || self.batch_detect.modal_open()
-            || self.ocr_batch.modal_open()
-            || self.clean_batch.modal_open()
-            || self.translation_batch.modal_open()
-            || self.guided_modal()
-            || self.model_settings.open
-            || self.google_settings.open
-            || self.recovery.closing
-            || self
-                .ocr
-                .as_ref()
-                .is_some_and(|reading| matches!(reading.stage, OcrStage::Review { .. }))
-            || self
-                .detection
-                .as_ref()
-                .is_some_and(|d| !matches!(d.stage, DetectionStage::Running { .. }))
-        {
+        if self.modal_open() {
             return;
         }
         if (self.color.picking() && self.opening.is_none())
+            || self.toasts.handle_escape(ctx)
             || self.color_popup_escape(ctx)
             || self.search_shortcuts(ctx)
         {
@@ -4461,7 +4490,7 @@ impl eframe::App for Editor {
         let ctx = ui.ctx().clone();
         let has_page = self.page.is_some();
         let can_save = self.can_save();
-        egui::Panel::top("window-tools")
+        let top_bar = egui::Panel::top("window-tools")
             .exact_size(42.0)
             .show(ui, |ui| {
                 ui.horizontal_centered(|ui| {
@@ -4492,6 +4521,7 @@ impl eframe::App for Editor {
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         self.gpu_menu(ui);
+                        self.toasts.history_button(ui);
                         if can_save {
                             let name = self
                                 .project
@@ -4781,6 +4811,8 @@ impl eframe::App for Editor {
         self.model_settings_dialog(&ctx);
         self.google_settings_dialog(&ctx);
         self.recovery_dialog(&ctx);
+        self.toasts
+            .show_overlay(&ctx, top_bar.response.rect.bottom(), self.modal_open());
         if self.screenshot.is_some() && self.loading_thumbnails.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_millis(20));
         } else if self.screenshot.is_some() && self.probe_frames < 3 {
