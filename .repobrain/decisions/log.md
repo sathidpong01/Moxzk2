@@ -40,3 +40,9 @@
 **Decision:** Use one leased .mzk draft per Recovery session
 
 **Rationale:** Recovery uses the Avalonia default 30-second interval with independent local SQLite checkpoint files. The original artwork hashes validate short reads from the source .mzk, which avoids holding a read transaction across the whole copy and permits normal Save between pages. First checkpoint is self-contained and later checkpoints update changes transactionally. A held OS file lease keeps active drafts out of other windows. Restore treats the draft as image backing only and requires a new user destination; clean Save or confirmed discard retires the draft.
+
+## 2026-12-10 13:17:00 UTC
+
+**Decision:** Retain only the latest build, package, and real-test artifacts to prevent workspace bloat
+
+**Rationale:** Repeated Rust builds, .NET worker publishes, Windows packages, and multi-page test dumps quickly accumulate multi-gigabyte bloat (over 15 GiB combined in `target/` and `artifacts/`). Enforce a latest-only retention rule in `AGENTS.md` and `packaging/build.ps1`: prune previous `artifacts/windows/Moxzk-Rust-*` packages, always remove temporary `.work-*` and `worker-publish-*` staging directories, and retain only minimal reusable test fixtures (`ocr-worker-cli`, `detect-review-proof`, `clean-worker-cli`, `ocr-readers-cli`) plus the latest verified package and logs.

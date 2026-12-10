@@ -206,7 +206,13 @@ try {
     }
     [IO.File]::WriteAllText((Join-Path $delivery 'SHA256SUMS.txt'), ($sums -join "`n") + "`n", [Text.UTF8Encoding]::new($false))
     Move-Item -LiteralPath $delivery -Destination $output
+    Get-ChildItem -LiteralPath $outputRoot -Directory -Filter 'Moxzk-Rust-*' |
+        Where-Object { $_.FullName -ne $output } |
+        Remove-Item -Recurse -Force
     Write-Output $output
 } finally {
+    if ($stage -and (Test-Path -LiteralPath $stage)) {
+        Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
+    }
     Pop-Location
 }
