@@ -13,6 +13,7 @@ mod color_ui;
 mod detect;
 mod detect_batch;
 mod document;
+mod edit_history;
 mod export;
 mod fit_ui;
 mod google;
@@ -448,6 +449,7 @@ struct Editor {
     typography: typography_ui::TypographyUi,
     toasts: toast::ToastHost,
     workspace: workspace_ui::WorkspaceState,
+    history_popup: edit_history::EditHistoryPopup,
     renderer: TextRenderer,
     undo: Vec<HistoryEdit>,
     redo: Vec<HistoryEdit>,
@@ -530,6 +532,7 @@ impl Editor {
             typography: typography_ui::TypographyUi::new(installed_fonts),
             toasts: toast::ToastHost::default(),
             workspace: workspace_ui::WorkspaceState::default(),
+            history_popup: edit_history::EditHistoryPopup::default(),
             renderer,
             undo: Vec::new(),
             redo: Vec::new(),
@@ -2554,6 +2557,31 @@ impl Editor {
         typography_ui::floating_input_focused(ctx) || self.color.hex_input_focused(ctx)
     }
 
+    fn history_revision(&self) -> u64 {
+        self.history_order
+            .wrapping_mul(1_000_003)
+            .wrapping_add((self.undo.len() as u64) << 24)
+            .wrapping_add((self.redo.len() as u64) << 16)
+            .wrapping_add((self.project_undo.len() as u64) << 8)
+            .wrapping_add(self.project_redo.len() as u64)
+    }
+
+    fn apply_history_jump(&mut self, plan: edit_history::JumpPlan) {
+        match plan {
+            edit_history::JumpPlan::Noop => {}
+            edit_history::JumpPlan::Undo(steps) => {
+                for _ in 0..steps {
+                    self.undo();
+                }
+            }
+            edit_history::JumpPlan::Redo(steps) => {
+                for _ in 0..steps {
+                    self.redo();
+                }
+            }
+        }
+    }
+
     fn history_shortcuts(&mut self, ctx: &egui::Context, page_shortcuts: bool) {
         if self.floating_text_focused(ctx) {
             return;
@@ -4556,8 +4584,17 @@ impl eframe::App for Editor {
         self.poll_workflow_run(ctx);
         self.poll_replacement(ctx);
         self.refresh_search(ctx);
+        self.history_popup
+            .sync_revision(ctx, self.history_revision());
         let modal_open = self.modal_open();
         if modal_open {
+            self.history_popup.close(ctx, false);
+            return;
+        }
+        if self.history_popup.is_open() {
+            if let Some(plan) = self.history_popup.handle_keys(ctx) {
+                self.apply_history_jump(plan);
+            }
             return;
         }
         if self.workspace.handle_help_keys(ctx, modal_open) {
@@ -4663,6 +4700,63 @@ impl eframe::App for Editor {
                     {
                         self.redo();
                     }
+                    let has_history = !self.undo.is_empty()
+                        || !self.redo.is_empty()
+                        || !self.project_undo.is_empty()
+                        || !self.project_redo.is_empty();
+                    let history_rev = self.history_revision();
+                    let has_project = self.project.is_some();
+                    let page_number = self
+                        .current_page()
+                        .and_then(|id| self.pages.iter().position(|p| p.id == id))
+                        .map(|idx| idx + 1);
+                    let undo_ref = &self.undo;
+                    let redo_ref = &self.redo;
+                    let project_undo_ref = &self.project_undo;
+                    let project_redo_ref = &self.project_redo;
+                    self.history_popup
+                        .button(ui, self.opening.is_none() && has_history, || {
+                            let page_undo: Vec<_> = undo_ref
+                                .iter()
+                                .map(|edit| edit_history::TimelineItem {
+                                    order: edit.order,
+                                    action: page_change_action(&edit.change),
+                                    page_number,
+                                })
+                                .collect();
+                            let page_redo: Vec<_> = redo_ref
+                                .iter()
+                                .map(|edit| edit_history::TimelineItem {
+                                    order: edit.order,
+                                    action: page_change_action(&edit.change),
+                                    page_number,
+                                })
+                                .collect();
+                            let project_undo: Vec<_> = project_undo_ref
+                                .iter()
+                                .map(|(order, change)| edit_history::TimelineItem {
+                                    order: *order,
+                                    action: project_change_action(change),
+                                    page_number: None,
+                                })
+                                .collect();
+                            let project_redo: Vec<_> = project_redo_ref
+                                .iter()
+                                .map(|(order, change)| edit_history::TimelineItem {
+                                    order: *order,
+                                    action: project_change_action(change),
+                                    page_number: None,
+                                })
+                                .collect();
+                            edit_history::TimelineSnapshot::from_stacks(
+                                history_rev,
+                                has_project,
+                                &page_undo,
+                                &project_undo,
+                                &page_redo,
+                                &project_redo,
+                            )
+                        });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let inspector_toggle = ui
                             .push_id(workspace_ui::inspector_dock_toggle_id(), |ui| {
@@ -5064,6 +5158,9 @@ impl eframe::App for Editor {
             }
         }
         self.workspace.show_help_flyout(&ctx, help_anchor);
+        if let Some(plan) = self.history_popup.show(&ctx) {
+            self.apply_history_jump(plan);
+        }
         self.toasts
             .show_overlay(&ctx, top_bar.response.rect.bottom(), self.modal_open());
         if self.screenshot.is_some() && self.loading_thumbnails.is_some() {
@@ -5367,6 +5464,43 @@ fn layer_move_shortcut(input: &mut egui::InputState) -> Option<LayerMove> {
         }
     }
     None
+}
+
+fn page_change_action(change: &PageChange) -> edit_history::EditAction {
+    use edit_history::{EditAction, EditKind};
+    match change {
+        PageChange::Clean(_) => EditAction::new(EditKind::Clean),
+        PageChange::Paint(_) => EditAction::new(EditKind::Paint),
+        PageChange::Reorder(_) => EditAction::new(EditKind::ArrangeText),
+        PageChange::Objects { lettering, regions } => match (lettering, regions) {
+            (ObjectChange::Insert(_), ObjectChange::Unchanged) => {
+                EditAction::new(EditKind::AddText)
+            }
+            (ObjectChange::Remove(_), _) => EditAction::new(EditKind::RemoveText),
+            (ObjectChange::Replace(_), ObjectChange::Unchanged) => {
+                EditAction::new(EditKind::EditText)
+            }
+            (ObjectChange::Unchanged, ObjectChange::Insert(_)) => {
+                EditAction::new(EditKind::AddRegion)
+            }
+            (ObjectChange::Unchanged, ObjectChange::Remove(_)) => {
+                EditAction::new(EditKind::RemoveRegion)
+            }
+            (ObjectChange::Unchanged, ObjectChange::Replace(_)) => {
+                EditAction::new(EditKind::EditRegion)
+            }
+            _ => EditAction::new(EditKind::GroupedEdit),
+        },
+    }
+}
+
+fn project_change_action(change: &ProjectChange) -> edit_history::EditAction {
+    use edit_history::{EditAction, EditKind};
+    match change {
+        ProjectChange::Owner(_) | ProjectChange::Memory(_) => EditAction::new(EditKind::Story),
+        ProjectChange::Text(_) => EditAction::with_count(EditKind::ReplaceText, 1),
+        ProjectChange::Typography(_) => EditAction::new(EditKind::ApplyTypography),
+    }
 }
 
 fn canvas_shortcuts(ctx: &egui::Context) -> bool {
