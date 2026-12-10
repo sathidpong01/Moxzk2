@@ -14,6 +14,7 @@ mod detect;
 mod detect_batch;
 mod document;
 mod export;
+mod fit_ui;
 mod google;
 mod google_credential;
 mod google_image;
@@ -455,6 +456,7 @@ struct Editor {
     focus_editor: bool,
     focus_source: bool,
     focus_fit: Option<(Uuid, Uuid)>,
+    selected_fit: Option<fit_ui::SelectedFit>,
     inspector_tab: InspectorTab,
     search: search::Search,
     layer_anchor: Option<Uuid>,
@@ -531,6 +533,7 @@ impl Editor {
             focus_editor: false,
             focus_source: false,
             focus_fit: None,
+            selected_fit: None,
             inspector_tab: InspectorTab::Properties,
             search: search::Search::default(),
             layer_anchor: None,
@@ -574,6 +577,7 @@ impl Editor {
     }
 
     fn leave_page(&mut self) {
+        self.stop_selected_fit(true);
         self.color.reset_page();
         self.paint.cancel();
         self.story_selection = None;
@@ -747,6 +751,7 @@ impl Editor {
         self.retire_recovery();
         self.recovery.restored = false;
         self.leave_page();
+        self.selected_fit = None;
         self.story = Arc::default();
         self.project_undo.clear();
         self.project_redo.clear();
@@ -1116,6 +1121,7 @@ impl Editor {
             || self.clean_batch.running()
             || self.translation_batch.running()
             || self.guided_fit_running()
+            || self.selected_fit.is_some()
     }
 
     fn file_operation_running(&self) -> bool {
@@ -2074,6 +2080,9 @@ impl Editor {
     }
 
     fn restore_selection(&mut self, selection: ObjectSelection) {
+        if self.selected != selection.lettering || self.selected_region != selection.region {
+            self.stop_selected_fit(true);
+        }
         self.selected = selection.lettering;
         self.selected_region = selection.region;
         if self.selected_region.is_some() {
@@ -2476,24 +2485,6 @@ impl Editor {
             } else if shortcut(Modifiers::CTRL, Key::Z) {
                 self.undo();
             }
-        }
-    }
-
-    fn fit_text(&mut self) {
-        self.finish_drag();
-        self.end_edit();
-        if let Some(index) = self
-            .single_selection()
-            .and_then(|id| self.lettering_index(id))
-        {
-            let frame = &mut self.lettering[index];
-            let previous = frame.clone();
-            if !self.renderer.fit(frame) {
-                self.message("จัดข้อความไม่พอดี · ขยายกรอบหรือแก้ข้อความ", true);
-                return;
-            }
-            self.record_frame_change(previous);
-            self.message("ข้อความพอดีกับกรอบ", false);
         }
     }
 
@@ -3379,6 +3370,7 @@ impl Editor {
             self.select_lettering(Some(id), false);
         }
         if self.selected.len() > 1 {
+            self.selected_fit_button(ui);
             if ui.button("ลบกล่องที่เลือก").clicked() {
                 self.remove_lettering();
             }
@@ -3506,17 +3498,7 @@ impl Editor {
             self.end_edit();
         }
         ui.add_space(10.0);
-        let fit = ui.button("จัดข้อความให้พอดี");
-        if self.focus_fit.is_some()
-            && self.focus_fit == self.current_page().zip(self.single_selection())
-        {
-            fit.request_focus();
-            fit.scroll_to_me(Some(egui::Align::Center));
-            self.focus_fit = None;
-        }
-        if fit.clicked() {
-            self.fit_text();
-        }
+        self.selected_fit_button(ui);
         if self
             .single_selection()
             .and_then(|id| self.rendered.get(&id))
@@ -4058,7 +4040,7 @@ impl Editor {
         frame.fill_color = [22, 55, 130, 255];
         frame.outline_color = [255, 249, 213, 255];
         frame.outline = 3;
-        self.fit_text();
+        self.fit_probe_text();
         if self.lettering[0].size >= 144 {
             return Err("The probe text was expected to shrink".into());
         }
@@ -4066,7 +4048,7 @@ impl Editor {
         let frame = &mut self.lettering[1];
         frame.text = "บรรทัดที่สอง".into();
         frame.size = 26;
-        self.fit_text();
+        self.fit_probe_text();
         self.add_region([
             width / 10,
             height / 10,
@@ -4140,6 +4122,7 @@ impl eframe::App for Editor {
                 self.clean_batch.stop();
                 self.translation_batch.stop();
                 self.stop_guided_fit();
+                self.stop_selected_fit(false);
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
                 self.message("กำลังหยุดคิว…", false);
             } else if self.translation.is_some() {
@@ -4259,6 +4242,12 @@ impl eframe::App for Editor {
         self.poll_ocr_batch(ctx);
         self.poll_clean_batch(ctx);
         self.poll_translation_batch(ctx);
+        if self.selected_fit.is_some()
+            && ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape))
+        {
+            self.stop_selected_fit(false);
+        }
+        self.poll_selected_fit();
         self.poll_guided_fit();
         self.poll_workflow_run(ctx);
         self.poll_replacement(ctx);
