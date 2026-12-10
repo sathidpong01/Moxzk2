@@ -27,6 +27,7 @@ mod guided;
 mod model_ui;
 mod ocr;
 mod ocr_batch;
+mod page_ops;
 mod paint;
 mod paint_ui;
 mod project;
@@ -227,6 +228,7 @@ enum ProjectChange {
     Memory(story::MemoryEdit),
     Text(search::TextChange),
     Typography(typography_ui::ProjectTypographyChange),
+    PageStructure(page_ops::PageStructureChange<ProjectPage>),
 }
 
 struct StoryPreview {
@@ -450,6 +452,9 @@ struct Editor {
     toasts: toast::ToastHost,
     workspace: workspace_ui::WorkspaceState,
     history_popup: edit_history::EditHistoryPopup,
+    page_leases: page_ops::PageLeaseTracker,
+    unsaved_prompt: page_ops::UnsavedPrompt,
+    allow_close: bool,
     renderer: TextRenderer,
     undo: Vec<HistoryEdit>,
     redo: Vec<HistoryEdit>,
@@ -533,6 +538,9 @@ impl Editor {
             toasts: toast::ToastHost::default(),
             workspace: workspace_ui::WorkspaceState::default(),
             history_popup: edit_history::EditHistoryPopup::default(),
+            page_leases: page_ops::PageLeaseTracker::default(),
+            unsaved_prompt: page_ops::UnsavedPrompt::default(),
+            allow_close: false,
             renderer,
             undo: Vec::new(),
             redo: Vec::new(),
@@ -733,12 +741,22 @@ impl Editor {
             } => {
                 let first = pages.first().map(|page| page.id);
                 let count = pages.len();
-                let at = before
-                    .and_then(|id| self.pages.iter().position(|page| page.id == id))
-                    .unwrap_or(self.pages.len());
-                self.pages.splice(at..at, pages);
-                if self.page.is_none() {
-                    self.wanted_page = first;
+                if count > 0 {
+                    let previous_selection = self.wanted_page.or_else(|| self.current_page());
+                    let change = page_ops::PageStructureChange::insert_before(
+                        &self.pages,
+                        before,
+                        pages,
+                        previous_selection,
+                    );
+                    let mut selected = previous_selection;
+                    let inverse =
+                        change.apply(&mut self.pages, &mut selected, &mut self.page_leases);
+                    let order = self.next_history_order();
+                    self.push_project_change(order, ProjectChange::PageStructure(inverse));
+                    if first.is_some() {
+                        self.wanted_page = first;
+                    }
                 }
                 if let Some(problem) = failures.first() {
                     self.message(
@@ -793,15 +811,77 @@ impl Editor {
         self.histories.clear();
         self.thumbnails.clear();
         self.workspace.clear_viewports();
+        self.page_leases.clear();
         self.loading_thumbnails = None;
         self.visible_thumbnails.clear();
     }
 
-    fn new_project(&mut self) {
-        if !self.file_operation_running() && self.confirm_discard("โปรเจกต์ใหม่")
-        {
-            self.clear_document();
-            self.message("เริ่มโปรเจกต์ใหม่แล้ว", false);
+    fn request_new_project(&mut self, ctx: &egui::Context) {
+        if self.file_operation_running() {
+            return;
+        }
+        let prior = ctx.memory(|m| m.focused());
+        if let Some(action) = self.unsaved_prompt.request(
+            page_ops::PendingFileAction::NewProject,
+            self.dirty(),
+            prior,
+        ) {
+            self.execute_pending_file_action(ctx, action);
+        }
+    }
+
+    fn execute_pending_file_action(
+        &mut self,
+        ctx: &egui::Context,
+        action: page_ops::PendingFileAction,
+    ) {
+        match action {
+            page_ops::PendingFileAction::NewProject => {
+                self.clear_document();
+                self.message("เริ่มโปรเจกต์ใหม่แล้ว", false);
+            }
+            page_ops::PendingFileAction::OpenProject(Some(path)) => {
+                self.begin_open(ctx, path);
+            }
+            page_ops::PendingFileAction::OpenProject(None) => {
+                if let Some(path) = rfd::FileDialog::new()
+                    .set_title("เปิดโปรเจกต์")
+                    .add_filter("โปรเจกต์ Moxzk", &["mzk"])
+                    .pick_file()
+                {
+                    self.begin_open(ctx, path);
+                }
+            }
+            page_ops::PendingFileAction::CloseApp => {
+                self.allow_close = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            page_ops::PendingFileAction::RecoverProject(_id) => {
+                self.show_recovery(ctx, false);
+            }
+        }
+    }
+
+    fn handle_unsaved_decision(
+        &mut self,
+        ctx: &egui::Context,
+        decision: page_ops::UnsavedDecision,
+    ) {
+        match decision {
+            page_ops::UnsavedDecision::Proceed(action) => {
+                self.execute_pending_file_action(ctx, action);
+            }
+            page_ops::UnsavedDecision::StartSave => {
+                self.save(ctx, false);
+                if self.saving.is_none()
+                    && let Some(cancelled) = self.unsaved_prompt.on_save_cancelled()
+                {
+                    self.handle_unsaved_decision(ctx, cancelled);
+                }
+            }
+            page_ops::UnsavedDecision::Aborted { message } => {
+                self.message(message, false);
+            }
         }
     }
 
@@ -1084,7 +1164,15 @@ impl Editor {
                 .checked_add_signed(offset)
                 .filter(|index| *index < self.pages.len())
         {
-            self.pages.swap(at, target);
+            let page_id = self.pages[at].id;
+            let mut selected = Some(page_id);
+            let inverse = page_ops::PageStructureChange::move_page(page_id, at, target).apply(
+                &mut self.pages,
+                &mut selected,
+                &mut self.page_leases,
+            );
+            let order = self.next_history_order();
+            self.push_project_change(order, ProjectChange::PageStructure(inverse));
         }
     }
 
@@ -1099,46 +1187,34 @@ impl Editor {
         else {
             return;
         };
-        if rfd::MessageDialog::new()
-            .set_title("นำหน้าออกจากโปรเจกต์")
-            .set_description(format!(
-                "นำ {} และคำแปลของหน้านี้ออกจากโปรเจกต์หรือไม่?",
-                self.pages[at].name
-            ))
-            .set_buttons(rfd::MessageButtons::YesNo)
-            .show()
-            != rfd::MessageDialogResult::Yes
-        {
-            return;
-        }
+        let removed_id = self.pages[at].id;
         self.leave_page();
-        let removed = self.pages.remove(at);
-        for history in [&mut self.project_undo, &mut self.project_redo] {
-            history.retain_mut(|(_, change)| {
-                if let ProjectChange::Text(change) = change {
-                    change.remove_page(removed.id);
-                    !change.is_empty()
-                } else if let ProjectChange::Typography(change) = change {
-                    change.remove_page(removed.id);
-                    !change.is_empty()
-                } else {
-                    true
-                }
-            });
-        }
-        if self.story.memories.contains_key(&removed.id) {
-            Arc::make_mut(&mut Arc::make_mut(&mut self.story).memories).remove(&removed.id);
-        }
-        self.histories.remove(&removed.id);
-        self.thumbnails.remove(&removed.id);
-        self.workspace.remove_page_viewport(removed.id);
+        let mut selected = Some(removed_id);
+        let inverse = page_ops::PageStructureChange::remove_at(at, Some(removed_id)).apply(
+            &mut self.pages,
+            &mut selected,
+            &mut self.page_leases,
+        );
+        self.project_redo.retain_mut(|(_, change)| {
+            if let ProjectChange::Text(change) = change {
+                change.remove_page(removed_id);
+                !change.is_empty()
+            } else if let ProjectChange::Typography(change) = change {
+                change.remove_page(removed_id);
+                !change.is_empty()
+            } else {
+                true
+            }
+        });
+        let order = self.next_history_order();
+        self.push_project_change(order, ProjectChange::PageStructure(inverse));
+        self.histories.remove(&removed_id);
+        self.thumbnails.remove(&removed_id);
+        self.workspace.remove_page_viewport(removed_id);
         self.invalidate_batch_detection();
         self.invalidate_ocr_batch();
         self.invalidate_clean_batch();
-        self.wanted_page = self
-            .pages
-            .get(at.min(self.pages.len().saturating_sub(1)))
-            .map(|page| page.id);
+        self.wanted_page = selected;
         self.start_page_load(ctx);
         self.message("นำหน้าออกจากโปรเจกต์แล้ว", false);
     }
@@ -1180,6 +1256,7 @@ impl Editor {
             || self.guided_modal()
             || self.model_settings.open
             || self.google_settings.open
+            || self.unsaved_prompt.is_open()
             || self.recovery.closing
             || self
                 .ocr
@@ -1257,8 +1334,13 @@ impl Editor {
         else {
             return;
         };
-        if self.confirm_discard("เปิดโปรเจกต์") {
-            self.begin_open(ctx, path);
+        let prior = ctx.memory(|m| m.focused());
+        if let Some(action) = self.unsaved_prompt.request(
+            page_ops::PendingFileAction::OpenProject(Some(path)),
+            self.dirty(),
+            prior,
+        ) {
+            self.execute_pending_file_action(ctx, action);
         }
     }
 
@@ -1305,7 +1387,8 @@ impl Editor {
         self.begin_import(ctx, paths, before);
     }
 
-    fn begin_import(&mut self, ctx: &egui::Context, paths: Vec<PathBuf>, before: Option<Uuid>) {
+    fn begin_import(&mut self, ctx: &egui::Context, mut paths: Vec<PathBuf>, before: Option<Uuid>) {
+        page_ops::natural_sort_paths(&mut paths);
         self.opening = Some(background(ctx, move || Ok(import_pages(&paths, before))));
         self.message("กำลังนำเข้าภาพ…", false);
     }
@@ -2335,6 +2418,16 @@ impl Editor {
             ProjectChange::Typography(change) => {
                 ProjectChange::Typography(self.swap_project_typography(change))
             }
+            ProjectChange::PageStructure(change) => {
+                self.leave_page();
+                let mut selected = self.wanted_page.or_else(|| self.current_page());
+                let inverse = change.apply(&mut self.pages, &mut selected, &mut self.page_leases);
+                self.wanted_page = selected;
+                self.invalidate_batch_detection();
+                self.invalidate_ocr_batch();
+                self.invalidate_clean_batch();
+                ProjectChange::PageStructure(inverse)
+            }
             removed_page => removed_page,
         }
     }
@@ -2607,7 +2700,7 @@ impl Editor {
     fn handle_shortcuts(&mut self, ctx: &egui::Context) {
         let shortcut = |mods, key| ctx.input_mut(|input| input.consume_key(mods, key));
         if shortcut(Modifiers::CTRL, Key::N) {
-            self.new_project();
+            self.request_new_project(ctx);
         } else if shortcut(Modifiers::CTRL | Modifiers::SHIFT, Key::O) {
             self.open(ctx);
         } else if shortcut(Modifiers::CTRL, Key::O) {
@@ -2621,6 +2714,24 @@ impl Editor {
             self.open_model_settings(ctx);
         }
         let floating_text_focused = self.floating_text_focused(ctx);
+        let pages_focused = ctx.memory(|m| {
+            m.has_focus(workspace_ui::pages_panel_id())
+                || m.has_focus(workspace_ui::pages_dock_toggle_id())
+        });
+        if self.opening.is_none() && pages_focused && !floating_text_focused {
+            if shortcut(Modifiers::ALT, Key::ArrowUp) {
+                self.move_page(-1);
+                return;
+            }
+            if shortcut(Modifiers::ALT, Key::ArrowDown) {
+                self.move_page(1);
+                return;
+            }
+            if shortcut(Modifiers::NONE, Key::Delete) {
+                self.remove_page(ctx);
+                return;
+            }
+        }
         let canvas_keys = canvas_shortcuts(ctx) && !floating_text_focused;
         let layers_active = self.inspector_tab == InspectorTab::Layers && !floating_text_focused;
         self.history_shortcuts(ctx, canvas_keys || layers_active);
@@ -4506,7 +4617,7 @@ impl eframe::App for Editor {
         }
         if let Some(result) = self.saving.as_ref().and_then(take_result) {
             self.saving = None;
-            match result {
+            let save_ok = match result {
                 Ok(saved) => {
                     self.project = Some(saved);
                     self.recovery.restored = false;
@@ -4520,8 +4631,18 @@ impl eframe::App for Editor {
                         "บันทึกโปรเจกต์แล้ว"
                     };
                     self.message(status, false);
+                    true
                 }
-                Err(error) => self.message(format!("บันทึกโปรเจกต์ไม่สำเร็จ · {error}"), true),
+                Err(error) => {
+                    self.message(format!("บันทึกโปรเจกต์ไม่สำเร็จ · {error}"), true);
+                    false
+                }
+            };
+            if let Some(decision) =
+                self.unsaved_prompt
+                    .on_save_finished(save_ok, self.dirty(), self.history_revision())
+            {
+                self.handle_unsaved_decision(ctx, decision);
             }
         }
         self.poll_export(ctx);
@@ -4584,9 +4705,44 @@ impl eframe::App for Editor {
         self.poll_workflow_run(ctx);
         self.poll_replacement(ctx);
         self.refresh_search(ctx);
+        if ctx.input(|input| input.viewport().close_requested())
+            && !self.allow_close
+            && self.dirty()
+        {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            let prior = ctx.memory(|m| m.focused());
+            if let Some(action) =
+                self.unsaved_prompt
+                    .request(page_ops::PendingFileAction::CloseApp, true, prior)
+            {
+                self.execute_pending_file_action(ctx, action);
+            }
+        }
         self.history_popup
             .sync_revision(ctx, self.history_revision());
         let modal_open = self.modal_open();
+        if !modal_open && !self.file_operation_running() {
+            let dropped: Vec<PathBuf> = ctx.input(|input| {
+                input
+                    .raw
+                    .dropped_files
+                    .iter()
+                    .map(|file| file.path().to_path_buf())
+                    .collect()
+            });
+            if !dropped.is_empty() {
+                let mut supported: Vec<PathBuf> = dropped
+                    .into_iter()
+                    .filter(|path| page_ops::is_supported_page_image(path))
+                    .collect();
+                if supported.is_empty() {
+                    self.message("ไม่รองรับไฟล์ประเภทนี้ · ใช้ PNG, JPG, WebP, BMP หรือ GIF", true);
+                } else {
+                    page_ops::natural_sort_paths(&mut supported);
+                    self.begin_import(ctx, supported, None);
+                }
+            }
+        }
         if modal_open {
             self.history_popup.close(ctx, false);
             return;
@@ -4905,7 +5061,7 @@ impl eframe::App for Editor {
                 egui::include_image!("../assets/project-new.svg"),
                 "โปรเจกต์ใหม่ · Ctrl+N",
             ) {
-                self.new_project();
+                self.request_new_project(&ctx);
             }
             if file_button(
                 ui,
@@ -5122,6 +5278,12 @@ impl eframe::App for Editor {
         self.model_settings_dialog(&ctx);
         self.google_settings_dialog(&ctx);
         self.recovery_dialog(&ctx);
+        if let Some(decision) = self
+            .unsaved_prompt
+            .show_dialog(&ctx, self.history_revision())
+        {
+            self.handle_unsaved_decision(&ctx, decision);
+        }
         if !self.workspace.pages_docked && self.workspace.pages_preview_open {
             let preview_anchor = Pos2::new(
                 files_panel.response.rect.right() + 4.0,
@@ -5500,6 +5662,16 @@ fn project_change_action(change: &ProjectChange) -> edit_history::EditAction {
         ProjectChange::Owner(_) | ProjectChange::Memory(_) => EditAction::new(EditKind::Story),
         ProjectChange::Text(_) => EditAction::with_count(EditKind::ReplaceText, 1),
         ProjectChange::Typography(_) => EditAction::new(EditKind::ApplyTypography),
+        ProjectChange::PageStructure(change) => match change {
+            page_ops::PageStructureChange::InsertPages { pages, .. } => {
+                EditAction::with_count(EditKind::Insert, pages.len().max(1))
+            }
+            page_ops::PageStructureChange::MovePage { .. } => EditAction::new(EditKind::MovePage),
+            page_ops::PageStructureChange::RemovePage { .. }
+            | page_ops::PageStructureChange::RemoveRange { .. } => {
+                EditAction::new(EditKind::RemovePage)
+            }
+        },
     }
 }
 
