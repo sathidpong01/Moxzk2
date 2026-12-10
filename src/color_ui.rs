@@ -14,6 +14,8 @@ pub(super) enum Target {
     Brush,
     Fill(Uuid),
     Outline(Uuid),
+    GroupFill,
+    GroupOutline,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -119,7 +121,12 @@ impl ColorUi {
         Some((draft.owner, draft.pending?))
     }
 
-    pub fn frame_preview(&self, page: Option<Uuid>, id: Uuid) -> Option<(bool, [u8; 4])> {
+    pub fn frame_preview(
+        &self,
+        page: Option<Uuid>,
+        id: Uuid,
+        selected: bool,
+    ) -> Option<(bool, [u8; 4])> {
         let (owner, color) = self.preview()?;
         if Some(owner.page) != page {
             return None;
@@ -127,6 +134,8 @@ impl ColorUi {
         match owner.target {
             Target::Fill(target) if target == id => Some((false, color)),
             Target::Outline(target) if target == id => Some((true, color)),
+            Target::GroupFill if selected => Some((false, color)),
+            Target::GroupOutline if selected => Some((true, color)),
             _ => None,
         }
     }
@@ -272,6 +281,7 @@ impl Editor {
             && match owner.target {
                 Target::Brush => true,
                 Target::Fill(id) | Target::Outline(id) => self.single_selection() == Some(id),
+                Target::GroupFill | Target::GroupOutline => self.selected.len() > 1,
             }
     }
 
@@ -329,6 +339,22 @@ impl Editor {
         if let Some(rgb) = picked {
             match target {
                 Target::Brush => self.paint.settings.color = rgb,
+                Target::GroupFill | Target::GroupOutline => {
+                    let change = if target == Target::GroupFill {
+                        crate::document::TypographyChange {
+                            fill_color: Some([rgb[0], rgb[1], rgb[2], 255]),
+                            preserve_color_alpha: true,
+                            ..crate::document::TypographyChange::default()
+                        }
+                    } else {
+                        crate::document::TypographyChange {
+                            outline_color: Some([rgb[0], rgb[1], rgb[2], 255]),
+                            preserve_color_alpha: true,
+                            ..crate::document::TypographyChange::default()
+                        }
+                    };
+                    self.apply_typography_now(change);
+                }
                 Target::Fill(id) | Target::Outline(id) => {
                     if let Some(index) = self.lettering_index(id) {
                         self.end_edit();

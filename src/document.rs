@@ -212,7 +212,6 @@ impl TypographyChange {
     }
 }
 
-#[allow(dead_code)]
 #[derive(Clone, Debug, PartialEq)]
 pub struct TypographyStyle {
     pub font_family: String,
@@ -380,7 +379,6 @@ impl Lettering {
         }
     }
 
-    #[allow(dead_code)]
     pub fn typography_style(&self) -> TypographyStyle {
         TypographyStyle {
             font_family: self.font_family.clone(),
@@ -396,7 +394,6 @@ impl Lettering {
         }
     }
 
-    #[allow(dead_code)]
     pub fn apply_style(&mut self, style: &TypographyStyle) -> bool {
         let before = self.clone();
         self.font_family = style.font_family.clone();

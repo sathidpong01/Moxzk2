@@ -1,7 +1,8 @@
-use super::{Editor, ViewTool, egui};
+use super::{Editor, ProjectChange, ViewTool, egui};
 use crate::document::{
     DEFAULT_LINE_SPACING, DEFAULT_OUTLINE_SLIDER_MAX, Lettering, MAX_FONT, MAX_LINE_SPACING,
-    MAX_OUTLINE, MIN_FONT, MIN_LINE_SPACING, TextAlignment, TypographyChange, round_hundredths,
+    MAX_OUTLINE, MIN_FONT, MIN_LINE_SPACING, TextAlignment, TypographyChange, TypographyStyle,
+    round_hundredths,
 };
 use egui::{Color32, Id, Key, Order, Pos2, Rect, Response, RichText, Ui, Vec2, vec2};
 use uuid::Uuid;
@@ -162,6 +163,20 @@ impl TypographyUi {
     }
 }
 
+pub(super) struct ProjectTypographyChange {
+    entries: Vec<(Uuid, Uuid, TypographyStyle)>,
+}
+
+impl ProjectTypographyChange {
+    pub fn remove_page(&mut self, page_id: Uuid) {
+        self.entries.retain(|(page, _, _)| *page != page_id);
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+}
+
 pub(super) struct TypographySummary {
     pub count: usize,
     pub font_family: Option<String>,
@@ -173,12 +188,16 @@ pub(super) struct TypographySummary {
     pub italic: Option<bool>,
     pub underline: Option<bool>,
     pub alignment: Option<TextAlignment>,
+    pub fill_color: Option<[u8; 4]>,
+    pub outline_color: Option<[u8; 4]>,
     pub all_bold: bool,
     pub all_italic: bool,
     pub all_underline: bool,
     pub primary_size: u32,
     pub primary_outline: f32,
     pub primary_line_spacing: f32,
+    pub primary_fill_color: [u8; 4],
+    pub primary_outline_color: [u8; 4],
 }
 
 impl TypographySummary {
@@ -195,12 +214,16 @@ impl TypographySummary {
                 italic: Some(false),
                 underline: Some(false),
                 alignment: None,
+                fill_color: None,
+                outline_color: None,
                 all_bold: false,
                 all_italic: false,
                 all_underline: false,
                 primary_size: 32,
                 primary_outline: 0.0,
                 primary_line_spacing: DEFAULT_LINE_SPACING,
+                primary_fill_color: [0, 0, 0, 255],
+                primary_outline_color: [255; 4],
             };
         };
         let font_family = frames
@@ -236,6 +259,14 @@ impl TypographySummary {
             .iter()
             .all(|f| f.alignment == first.alignment)
             .then_some(first.alignment);
+        let fill_color = frames
+            .iter()
+            .all(|f| f.fill_color == first.fill_color)
+            .then_some(first.fill_color);
+        let outline_color = frames
+            .iter()
+            .all(|f| f.outline_color == first.outline_color)
+            .then_some(first.outline_color);
         Self {
             count: frames.len(),
             font_family,
@@ -247,12 +278,16 @@ impl TypographySummary {
             italic,
             underline,
             alignment,
+            fill_color,
+            outline_color,
             all_bold: frames.iter().all(|f| f.bold),
             all_italic: frames.iter().all(|f| f.italic),
             all_underline: frames.iter().all(|f| f.underline),
             primary_size: first.size,
             primary_outline: first.outline,
             primary_line_spacing: first.line_spacing,
+            primary_fill_color: first.fill_color,
+            primary_outline_color: first.outline_color,
         }
     }
 }
@@ -380,6 +415,97 @@ impl Editor {
             self.relayout = true;
         }
         changed
+    }
+
+    pub(super) fn apply_selected_typography(&mut self, whole_project: bool) -> usize {
+        let Some(source_id) = self.single_selection() else {
+            return 0;
+        };
+        let Some(source_index) = self.lettering_index(source_id) else {
+            return 0;
+        };
+        let style = self.lettering[source_index].typography_style();
+        self.end_edit();
+
+        if !whole_project {
+            let before: Vec<(usize, Lettering)> = self
+                .lettering
+                .iter()
+                .enumerate()
+                .map(|(idx, frame)| (idx, frame.clone()))
+                .collect();
+            let mut changed = 0;
+            for frame in &mut self.lettering {
+                if frame.apply_style(&style) {
+                    changed += 1;
+                }
+            }
+            if changed > 0 {
+                self.record_frame_changes(before);
+            }
+            return changed;
+        }
+
+        let current_page = self.current_page();
+        let mut entries = Vec::new();
+        for page in &mut self.pages {
+            let frames = if Some(page.id) == current_page {
+                &mut self.lettering
+            } else {
+                &mut page.lettering
+            };
+            for frame in frames.iter_mut() {
+                let previous = frame.typography_style();
+                if frame.apply_style(&style) {
+                    entries.push((page.id, frame.id, previous));
+                }
+            }
+            if Some(page.id) == current_page {
+                page.lettering = self.lettering.clone();
+            }
+        }
+        let changed = entries.len();
+        if changed > 0 {
+            self.relayout = true;
+            let order = self.next_history_order();
+            self.push_project_change(
+                order,
+                ProjectChange::Typography(ProjectTypographyChange { entries }),
+            );
+        }
+        changed
+    }
+
+    pub(super) fn swap_project_typography(
+        &mut self,
+        change: ProjectTypographyChange,
+    ) -> ProjectTypographyChange {
+        let current_page = self.current_page();
+        let mut inverse = Vec::with_capacity(change.entries.len());
+        let mut touched_current = false;
+        for (page_id, frame_id, target_style) in change.entries {
+            if Some(page_id) == current_page {
+                if let Some(frame) = self.lettering.iter_mut().find(|f| f.id == frame_id) {
+                    let previous = frame.typography_style();
+                    frame.apply_style(&target_style);
+                    inverse.push((page_id, frame_id, previous));
+                    touched_current = true;
+                }
+            } else if let Some(page) = self.pages.iter_mut().find(|p| p.id == page_id)
+                && let Some(frame) = page.lettering.iter_mut().find(|f| f.id == frame_id)
+            {
+                let previous = frame.typography_style();
+                frame.apply_style(&target_style);
+                inverse.push((page_id, frame_id, previous));
+            }
+        }
+        if touched_current {
+            if let Some(page) = self.pages.iter_mut().find(|p| Some(p.id) == current_page) {
+                page.lettering = self.lettering.clone();
+            }
+            self.relayout = true;
+        }
+        ProjectTypographyChange { entries: inverse }
     }
 
     pub(super) fn inspector_typography(&mut self, ui: &mut Ui) {
@@ -513,34 +639,8 @@ impl Editor {
         });
 
         ui.add_space(4.0);
-        // Row 3: Fill & Outline color swatches (single-frame for now; W25 extends to group)
-        if let Some(id) = self.single_selection()
-            && let Some(index) = self.lettering_index(id)
-        {
-            let before = self.lettering[index].clone();
-            let mut fill = before.fill_color;
-            let mut outline_color = before.outline_color;
-            let mut color_changed = false;
-            ui.horizontal(|ui| {
-                ui.label("สีข้อความ");
-                color_changed |=
-                    self.color_swatch(ui, crate::color_ui::Target::Fill(id), &mut fill, "สีข้อความ");
-                ui.add_space(6.0);
-                ui.label("สีเส้นขอบ");
-                color_changed |= self.color_swatch(
-                    ui,
-                    crate::color_ui::Target::Outline(id),
-                    &mut outline_color,
-                    "สีเส้นขอบ",
-                );
-            });
-            if color_changed {
-                self.end_edit();
-                self.lettering[index].fill_color = fill;
-                self.lettering[index].outline_color = outline_color;
-                self.record_frame_change(before);
-            }
-        }
+        // Row 3: Fill & Outline color swatches (single and group)
+        self.typography_color_row(ui, &summary, false);
 
         ui.add_space(4.0);
         // Row 4: Outline width slider + stepper
@@ -549,6 +649,130 @@ impl Editor {
         ui.add_space(2.0);
         // Row 5: Line spacing slider + stepper
         self.line_spacing_controls(ui, summary.line_spacing, summary.primary_line_spacing);
+
+        ui.add_space(6.0);
+        // Row 6: Propagate selected typography to current page or whole project
+        let can_apply = summary.count == 1;
+        let apply_btn = ui
+            .add_enabled(can_apply, egui::Button::new("ใช้รูปแบบข้อความที่เลือก ▾"))
+            .accessible_name("ใช้รูปแบบข้อความที่เลือกกับกรอบอื่น")
+            .on_hover_text("คัดลอกรูปแบบข้อความของกรอบนี้ไปยังหน้านี้หรือทั้งเรื่อง");
+        let mut apply_scope: Option<bool> = None;
+        if can_apply {
+            egui::Popup::menu(&apply_btn).show(|ui| {
+                if ui.button("ใช้กับหน้านี้").clicked() {
+                    apply_scope = Some(false);
+                    ui.close();
+                }
+                if ui.button("ใช้กับทั้งเรื่อง").clicked() {
+                    apply_scope = Some(true);
+                    ui.close();
+                }
+            });
+        }
+        if let Some(whole_project) = apply_scope {
+            self.apply_selected_typography(whole_project);
+        }
+    }
+
+    fn typography_color_row(&mut self, ui: &mut Ui, summary: &TypographySummary, floating: bool) {
+        if let Some(id) = self.single_selection()
+            && let Some(index) = self.lettering_index(id)
+        {
+            let before = self.lettering[index].clone();
+            let mut fill = before.fill_color;
+            let mut outline_color = before.outline_color;
+            let mut color_changed = false;
+            ui.horizontal(|ui| {
+                if !floating {
+                    ui.label("สีข้อความ");
+                }
+                color_changed |= self.color_swatch(
+                    ui,
+                    crate::color_ui::Target::Fill(id),
+                    &mut fill,
+                    if floating {
+                        "สีข้อความบนภาพ"
+                    } else {
+                        "สีข้อความ"
+                    },
+                );
+                if !floating {
+                    ui.add_space(6.0);
+                    ui.label("สีเส้นขอบ");
+                }
+                color_changed |= self.color_swatch(
+                    ui,
+                    crate::color_ui::Target::Outline(id),
+                    &mut outline_color,
+                    if floating {
+                        "สีเส้นขอบบนภาพ"
+                    } else {
+                        "สีเส้นขอบ"
+                    },
+                );
+            });
+            if color_changed {
+                self.end_edit();
+                self.lettering[index].fill_color = fill;
+                self.lettering[index].outline_color = outline_color;
+                self.record_frame_change(before);
+            }
+        } else if summary.count > 1 {
+            let mut fill = summary.fill_color.unwrap_or(summary.primary_fill_color);
+            let mut outline_color = summary
+                .outline_color
+                .unwrap_or(summary.primary_outline_color);
+            let mut fill_changed = false;
+            let mut outline_changed = false;
+            ui.horizontal(|ui| {
+                if !floating {
+                    ui.label("สีข้อความ");
+                }
+                let fill_label = if summary.fill_color.is_none() {
+                    "สีข้อความ · หลายค่า"
+                } else if floating {
+                    "สีข้อความบนภาพ"
+                } else {
+                    "สีข้อความ"
+                };
+                fill_changed |= self.color_swatch(
+                    ui,
+                    crate::color_ui::Target::GroupFill,
+                    &mut fill,
+                    fill_label,
+                );
+                if !floating {
+                    ui.add_space(6.0);
+                    ui.label("สีเส้นขอบ");
+                }
+                let outline_label = if summary.outline_color.is_none() {
+                    "สีเส้นขอบ · หลายค่า"
+                } else if floating {
+                    "สีเส้นขอบบนภาพ"
+                } else {
+                    "สีเส้นขอบ"
+                };
+                outline_changed |= self.color_swatch(
+                    ui,
+                    crate::color_ui::Target::GroupOutline,
+                    &mut outline_color,
+                    outline_label,
+                );
+            });
+            if fill_changed {
+                self.apply_typography_now(TypographyChange {
+                    fill_color: Some(fill),
+                    ..TypographyChange::default()
+                });
+            }
+            if outline_changed {
+                self.apply_typography_now(TypographyChange {
+                    outline_color: Some(outline_color),
+                    ..TypographyChange::default()
+                });
+            }
+        }
     }
 
     pub(super) fn floating_toolbar(
@@ -575,10 +799,12 @@ impl Editor {
                     image_rect.min + vec2(frame.x as f32, frame.y as f32) * scale,
                     vec2(frame.width as f32, frame.height as f32) * scale,
                 );
-                selected_bounds = Some(match selected_bounds {
-                    Some(existing) => existing.union(r),
-                    None => r,
-                });
+                if viewport.intersects(r) {
+                    selected_bounds = Some(match selected_bounds {
+                        Some(existing) => existing.union(r),
+                        None => r,
+                    });
+                }
             }
         }
         let Some(frame_bounds) = selected_bounds else {
@@ -728,33 +954,8 @@ impl Editor {
                                     ..TypographyChange::default()
                                 });
                             }
-                            if let Some(id) = self.single_selection()
-                                && let Some(index) = self.lettering_index(id)
-                            {
-                                ui.separator();
-                                let before = self.lettering[index].clone();
-                                let mut fill = before.fill_color;
-                                let mut outline_color = before.outline_color;
-                                let mut changed = false;
-                                changed |= self.color_swatch(
-                                    ui,
-                                    crate::color_ui::Target::Fill(id),
-                                    &mut fill,
-                                    "สีข้อความบนภาพ",
-                                );
-                                changed |= self.color_swatch(
-                                    ui,
-                                    crate::color_ui::Target::Outline(id),
-                                    &mut outline_color,
-                                    "สีเส้นขอบบนภาพ",
-                                );
-                                if changed {
-                                    self.end_edit();
-                                    self.lettering[index].fill_color = fill;
-                                    self.lettering[index].outline_color = outline_color;
-                                    self.record_frame_change(before);
-                                }
-                            }
+                            ui.separator();
+                            self.typography_color_row(ui, &summary, true);
                             ui.separator();
                             let fit_icon =
                                 egui::Image::new(egui::include_image!("../assets/text-fit.svg"))
@@ -1634,6 +1835,162 @@ mod tests {
         editor.select_lettering(None, false);
         run_canvas_and_inspector(&ctx, &mut editor, vec![]);
         assert!(editor.typography.floating_rect().is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn w25_group_typography_mixed_states_and_project_propagation_preserve_content_and_undo()
+    -> Result<()> {
+        let (ctx, mut editor, dir) = test_editor()?;
+        // Build 3 frames on page 0 (a, b, c) and 1 frame on page 1.
+        let mut a = editor.lettering[0].clone();
+        a.text = "น้ำไทย\nOne".into();
+        a.size = 26;
+        a.bold = true;
+        a.outline = 2.0;
+        a.alignment = TextAlignment::Left;
+
+        let mut b = Lettering::at(720, 900, 380, 140);
+        b.text = "สวัสดี\nTwo".into();
+        b.size = 32;
+        b.bold = false;
+        b.italic = true;
+        b.line_spacing = 140.0;
+        b.fill_color = [51, 68, 85, 255];
+        b.outline = 4.0;
+        b.outline_color = [0, 0, 0, 255];
+        b.alignment = TextAlignment::Right;
+
+        let mut c = Lettering::at(720, 900, 100, 500);
+        c.text = "Three".into();
+        c.source = "Standalone".into();
+        c.size = 20;
+
+        editor.lettering = vec![a.clone(), b.clone(), c.clone()];
+        editor.pages[0].lettering = editor.lettering.clone();
+
+        let second_path = dir.path().join("02.png");
+        RgbaImage::from_pixel(720, 900, Rgba([255, 255, 255, 255])).save(&second_path)?;
+        let mut page2 = ProjectPage::import(&second_path)?;
+        let mut p2_frame = Lettering::at(720, 900, 80, 80);
+        p2_frame.text = "หน้าถัดไป".into();
+        p2_frame.source = "Next page".into();
+        p2_frame.size = 20;
+        page2.lettering.push(p2_frame.clone());
+        editor.pages.push(page2);
+
+        // Select group [a, b].
+        editor.selected.clear();
+        editor.selected.insert(a.id);
+        editor.selected.insert(b.id);
+        run_canvas_and_inspector(&ctx, &mut editor, vec![]);
+
+        // Verify mixed summary states.
+        let refs = editor.selected_lettering_refs();
+        let summary = TypographySummary::from_frames(&refs);
+        assert_eq!(summary.count, 2);
+        assert_eq!(summary.size, None);
+        assert_eq!(summary.bold, None);
+        assert_eq!(summary.italic, None);
+        assert_eq!(summary.alignment, None);
+        assert_eq!(summary.fill_color, None);
+        assert_eq!(summary.outline, None);
+        assert_eq!(summary.line_spacing, None);
+
+        // Propagation must be a no-op when multiple frames are selected.
+        assert_eq!(editor.apply_selected_typography(true), 0);
+        assert_eq!(editor.undo.len(), 0);
+        assert_eq!(editor.project_undo.len(), 0);
+
+        // Group field-only edit updates ONLY size on [a, b], leaving c, text, geometry & other fields untouched.
+        let changed = editor.apply_typography_now(TypographyChange {
+            size: Some(30),
+            ..TypographyChange::default()
+        });
+        assert_eq!(changed, 2);
+        assert_eq!(editor.lettering[0].size, 30);
+        assert_eq!(editor.lettering[1].size, 30);
+        assert_eq!(editor.lettering[2], c);
+        assert_eq!(editor.lettering[0].text, a.text);
+        assert!(editor.lettering[0].bold);
+        assert!(!editor.lettering[1].bold);
+        assert_eq!(editor.lettering[1].line_spacing, 140.0);
+        assert_eq!(editor.undo.len(), 1);
+
+        // No-op group edit creates no extra Undo entry.
+        assert_eq!(
+            editor.apply_typography_now(TypographyChange {
+                size: Some(30),
+                ..TypographyChange::default()
+            }),
+            0
+        );
+        assert_eq!(editor.undo.len(), 1);
+
+        // Undo restores individual sizes atomically and keeps multi-selection.
+        editor.undo();
+        assert_eq!(editor.lettering[0].size, 26);
+        assert_eq!(editor.lettering[1].size, 32);
+        assert_eq!(editor.selected.len(), 2);
+
+        // Live group outline drag commits as one Undo entry restoring individual outlines [2.0, 4.0].
+        editor.apply_typography_live(TypographyChange {
+            outline: Some(10.0),
+            ..TypographyChange::default()
+        });
+        editor.apply_typography_live(TypographyChange {
+            outline: Some(12.0),
+            ..TypographyChange::default()
+        });
+        editor.end_edit();
+        assert_eq!(editor.undo.len(), 1);
+        assert!((editor.lettering[0].outline - 12.0).abs() < 0.01);
+        assert!((editor.lettering[1].outline - 12.0).abs() < 0.01);
+        editor.undo();
+        assert!((editor.lettering[0].outline - 2.0).abs() < 0.01);
+        assert!((editor.lettering[1].outline - 4.0).abs() < 0.01);
+
+        // Single-selection style propagation: current page only.
+        editor.select_lettering(Some(b.id), false);
+        assert_eq!(editor.apply_selected_typography(false), 2);
+        assert_eq!(editor.lettering[0].typography_style(), b.typography_style());
+        assert_eq!(editor.lettering[2].typography_style(), b.typography_style());
+        assert_eq!(editor.lettering[0].text, a.text);
+        assert_eq!(editor.lettering[2].source, c.source);
+        assert_eq!(editor.lettering[2].x, c.x);
+        assert_eq!(editor.pages[1].lettering[0], p2_frame);
+        editor.undo();
+        assert_eq!(editor.lettering[0], a);
+        assert_eq!(editor.lettering[2], c);
+
+        // Single-selection style propagation: whole project (atomic ProjectChange Undo/Redo + .mzk roundtrip).
+        assert_eq!(editor.apply_selected_typography(true), 3);
+        assert_eq!(editor.lettering[0].typography_style(), b.typography_style());
+        assert_eq!(editor.lettering[2].typography_style(), b.typography_style());
+        assert_eq!(
+            editor.pages[1].lettering[0].typography_style(),
+            b.typography_style()
+        );
+        assert_eq!(editor.pages[1].lettering[0].text, p2_frame.text);
+        assert_eq!(editor.pages[1].lettering[0].source, p2_frame.source);
+
+        let saved_path = dir.path().join("w25-propagated.mzk");
+        project::save_new(&saved_path, &editor.pages, Reader::default(), None)?;
+        let (reopened, _) = project::open(&saved_path)?;
+        assert_eq!(
+            reopened[1].lettering[0].typography_style(),
+            b.typography_style()
+        );
+
+        editor.undo();
+        assert_eq!(editor.lettering[0], a);
+        assert_eq!(editor.lettering[2], c);
+        assert_eq!(editor.pages[1].lettering[0], p2_frame);
+        editor.redo();
+        assert_eq!(
+            editor.pages[1].lettering[0].typography_style(),
+            b.typography_style()
+        );
         Ok(())
     }
 }

@@ -223,6 +223,7 @@ enum ProjectChange {
     Owner(Arc<story::Story>),
     Memory(story::MemoryEdit),
     Text(search::TextChange),
+    Typography(typography_ui::ProjectTypographyChange),
 }
 
 struct StoryPreview {
@@ -1096,6 +1097,9 @@ impl Editor {
                 if let ProjectChange::Text(change) = change {
                     change.remove_page(removed.id);
                     !change.is_empty()
+                } else if let ProjectChange::Typography(change) = change {
+                    change.remove_page(removed.id);
+                    !change.is_empty()
                 } else {
                     true
                 }
@@ -1361,7 +1365,10 @@ impl Editor {
             .filter(|frame| visible_ids.contains(&frame.id))
         {
             let mut preview;
-            let frame = if let Some((outline, color)) = self.color.frame_preview(page, frame.id) {
+            let frame = if let Some((outline, color)) =
+                self.color
+                    .frame_preview(page, frame.id, self.selected.contains(&frame.id))
+            {
                 preview = frame.clone();
                 if outline {
                     preview.outline_color = color;
@@ -2259,6 +2266,9 @@ impl Editor {
                 ProjectChange::Memory(edit.apply(&mut self.story))
             }
             ProjectChange::Text(change) => ProjectChange::Text(self.swap_project_text(change)),
+            ProjectChange::Typography(change) => {
+                ProjectChange::Typography(self.swap_project_typography(change))
+            }
             removed_page => removed_page,
         }
     }
@@ -3428,6 +3438,8 @@ impl Editor {
             self.select_lettering(Some(id), false);
         }
         if self.selected.len() > 1 {
+            self.inspector_typography(ui);
+            ui.add_space(8.0);
             self.selected_fit_button(ui);
             if ui.button("ลบกล่องที่เลือก").clicked() {
                 self.remove_lettering();
@@ -3929,7 +3941,7 @@ impl Editor {
             painter.rect_filled(bounds, 0, BLUE.gamma_multiply(0.16));
             painter.rect_stroke(bounds, 0, (1.0, BLUE), egui::StrokeKind::Inside);
         }
-        self.floating_toolbar(ui.ctx(), area, rect, scale, panning, true);
+        self.floating_toolbar(ui.ctx(), area, rect, scale, panning, false);
     }
 
     fn pages_panel(&mut self, ui: &mut egui::Ui) {
@@ -5716,7 +5728,8 @@ mod tests {
         project::save_new(&saved, &editor.pages, ocr::Reader::default(), None)?;
         assert_eq!(project::open(&saved)?.0[0].lettering, moved);
 
-        gesture(&mut editor, at(304.0, 244.0), at(5.0, 5.0), Modifiers::NONE);
+        // Start from exposed canvas outside the floating toolbar to marquee-select all 3 boxes.
+        gesture(&mut editor, at(304.0, 2.0), at(5.0, 238.0), Modifiers::NONE);
         assert_eq!(editor.selected.len(), 3);
         Ok(())
     }
