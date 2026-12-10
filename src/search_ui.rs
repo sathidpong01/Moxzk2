@@ -1,8 +1,9 @@
 use crate::{
     document::{Lettering, SourceRegion},
+    icons::{self, Icon},
     project::ProjectPage,
 };
-use eframe::egui::{self, Color32, Key, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
+use eframe::egui::{self, Color32, Key, Rect, Sense, Stroke, StrokeKind, Vec2};
 use std::collections::HashSet;
 use uuid::Uuid;
 
@@ -10,13 +11,18 @@ pub const DISPLAY_LIMIT: usize = 500;
 const MAX_REPLACED_TEXT_BYTES: usize = 1_000_000;
 const MAX_TOTAL_REPLACED_BYTES: usize = 16_000_000;
 
-const BUTTON_BG: Color32 = Color32::from_rgb(50, 51, 57);
-const BUTTON_HOVER: Color32 = Color32::from_rgb(64, 66, 74);
-const ROW_SELECTED_BG: Color32 = Color32::from_rgb(56, 92, 152);
-const ROW_HOVER_BG: Color32 = Color32::from_rgb(58, 60, 68);
+const ACCENT_BLUE: Color32 = Color32::from_rgb(78, 161, 255);
+const INPUT_BG: Color32 = Color32::from_rgb(67, 68, 74);
+const INPUT_BORDER: Color32 = Color32::from_rgb(84, 86, 94);
+const BUTTON_BG: Color32 = Color32::from_rgb(67, 68, 74);
+const BUTTON_HOVER: Color32 = Color32::from_rgb(79, 81, 89);
+const BUTTON_DISABLED_BG: Color32 = Color32::from_rgb(58, 60, 66);
+const CARD_BG: Color32 = Color32::from_rgb(60, 62, 69);
+const CARD_HOVER_BG: Color32 = Color32::from_rgb(67, 69, 77);
+const CARD_SELECTED_BG: Color32 = Color32::from_rgb(47, 74, 114);
 const ICON_ENABLED: Color32 = Color32::from_rgb(230, 232, 238);
 const ICON_DISABLED: Color32 = Color32::from_rgb(112, 116, 126);
-const META_TEXT: Color32 = Color32::from_rgb(168, 173, 184);
+const META_TEXT: Color32 = Color32::from_rgb(154, 160, 174);
 const HIT_HIGHLIGHT: Color32 = Color32::from_rgb(245, 184, 77);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -33,7 +39,7 @@ impl SearchScope {
     pub fn label(self) -> &'static str {
         match self {
             Self::Lettering => "ข้อความบนหน้า",
-            Self::Source => "ต้นฉบับ",
+            Self::Source => "ข้อความต้นฉบับ",
             Self::All => "ทั้งหมด",
         }
     }
@@ -648,14 +654,14 @@ pub fn search_panel_ui(
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = 8.0;
 
-        ui.label(egui::RichText::new("ค้นหาและแทนที่").strong().size(14.0));
-
-        let query_resp = ui.add_sized(
-            Vec2::new(ui.available_width(), 30.0),
-            egui::TextEdit::singleline(&mut state.query)
-                .hint_text("ค้นหาทั้งโปรเจกต์")
-                .char_limit(2000),
+        ui.label(
+            egui::RichText::new("ค้นหาและแทนที่")
+                .strong()
+                .size(14.0)
+                .color(Color32::from_rgb(240, 242, 246)),
         );
+
+        let query_resp = styled_search_input(ui, &mut state.query, "ค้นหาทั้งโปรเจกต์");
         if query_resp.changed() {
             needs_search = true;
         }
@@ -668,52 +674,86 @@ pub fn search_panel_ui(
         }
 
         let scope_before = state.scope;
-        egui::ComboBox::from_id_salt("moxzk_search_scope")
-            .width(ui.available_width())
-            .selected_text(state.scope.label())
-            .show_ui(ui, |ui| {
-                for variant in SearchScope::ALL_VARIANTS {
-                    ui.selectable_value(&mut state.scope, variant, variant.label());
-                }
-            });
+        ui.scope(|ui| {
+            apply_search_input_visuals(ui);
+            ui.spacing_mut().button_padding = Vec2::new(10.0, 6.0);
+            egui::ComboBox::from_id_salt("moxzk_search_scope")
+                .width(ui.available_width())
+                .height(32.0)
+                .selected_text(state.scope.label())
+                .show_ui(ui, |ui| {
+                    for variant in SearchScope::ALL_VARIANTS {
+                        ui.selectable_value(&mut state.scope, variant, variant.label());
+                    }
+                });
+        });
         if state.scope != scope_before {
             needs_search = true;
         }
 
-        if ui
-            .checkbox(&mut state.case_sensitive, "ตรงตัวพิมพ์เล็ก–ใหญ่")
-            .changed()
-        {
-            needs_search = true;
-        }
+        ui.scope(|ui| {
+            let visuals = &mut ui.visuals_mut().widgets;
+            visuals.inactive.bg_fill = INPUT_BG;
+            visuals.inactive.weak_bg_fill = INPUT_BG;
+            visuals.inactive.bg_stroke = Stroke::new(1.0, INPUT_BORDER);
+            visuals.hovered.bg_fill = BUTTON_HOVER;
+            visuals.hovered.bg_stroke = Stroke::new(1.0, ACCENT_BLUE);
+            visuals.active.bg_fill = ACCENT_BLUE;
+            visuals.active.bg_stroke = Stroke::new(1.0, ACCENT_BLUE);
+            if ui
+                .checkbox(
+                    &mut state.case_sensitive,
+                    egui::RichText::new("ตรงตัวพิมพ์เล็ก–ใหญ่")
+                        .size(13.0)
+                        .color(Color32::from_rgb(232, 234, 240)),
+                )
+                .changed()
+            {
+                needs_search = true;
+            }
+        });
 
         if needs_search {
             state.search(pages);
         }
 
-        ui.add_sized(
-            Vec2::new(ui.available_width(), 30.0),
-            egui::TextEdit::singleline(&mut state.replace_with)
-                .hint_text("แทนที่ด้วย")
-                .char_limit(2000),
-        );
+        styled_search_input(ui, &mut state.replace_with, "แทนที่ด้วย");
 
         let has_matches = !state.matches.is_empty();
         let has_selected = state.current_match().is_some();
         let can_replace = !state.query.is_empty() && has_matches;
 
-        ui.horizontal(|ui| {
-            let btn_w = 116.0;
-            let pad = ((ui.available_width() - btn_w) * 0.5).max(0.0);
-            if pad > 0.0 {
-                ui.add_space(pad);
-            }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let enabled = can_replace && has_selected;
+            let btn = egui::Button::new(
+                egui::RichText::new("แทนที่แล้วไปต่อ")
+                    .size(12.5)
+                    .color(if enabled {
+                        Color32::from_rgb(236, 238, 244)
+                    } else {
+                        ICON_DISABLED
+                    }),
+            )
+            .fill(if enabled {
+                BUTTON_BG
+            } else {
+                BUTTON_DISABLED_BG
+            })
+            .stroke(Stroke::new(
+                1.0,
+                if enabled {
+                    INPUT_BORDER
+                } else {
+                    Color32::from_rgb(66, 68, 75)
+                },
+            ))
+            .corner_radius(6.0)
+            .min_size(Vec2::new(112.0, 30.0));
+
             let replace_next_resp = ui
-                .add_enabled(
-                    can_replace && has_selected,
-                    egui::Button::new("แทนที่แล้วไปต่อ").min_size(Vec2::new(btn_w, 30.0)),
-                )
-                .on_hover_text("แทนที่เฉพาะคำที่เลือก แล้วไปคำถัดไป");
+                .add_enabled(enabled, btn)
+                .on_hover_text("แทนที่เฉพาะคำที่เลือก แล้วไปคำถัดไป")
+                .on_disabled_hover_text("แทนที่เฉพาะคำที่เลือก แล้วไปคำถัดไป");
             if replace_next_resp.clicked() {
                 let res = state.prepare_replace_next(pages);
                 if !res.is_empty() {
@@ -723,13 +763,13 @@ pub fn search_panel_ui(
         });
 
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
+            ui.spacing_mut().item_spacing.x = 4.0;
 
             if search_icon_button(
                 ui,
                 can_replace && has_selected,
                 "แทนที่ทุกจุดในกรอบที่เลือก · เลิกทำได้ในครั้งเดียว",
-                draw_arrow_right_icon,
+                Icon::ArrowRight,
             )
             .clicked()
             {
@@ -743,7 +783,7 @@ pub fn search_panel_ui(
                 ui,
                 can_replace,
                 "แทนที่ทั้งหมดในโปรเจกต์ · รวมผลที่ไม่แสดง · เลิกทำได้ทั้งชุด",
-                draw_layers_icon,
+                Icon::Layers,
             )
             .clicked()
             {
@@ -757,7 +797,7 @@ pub fn search_panel_ui(
                 ui,
                 has_matches,
                 "ผลก่อนหน้า · Shift+F3",
-                draw_arrow_up_icon,
+                Icon::ArrowUp,
             )
             .clicked()
                 && let Some(m) = state.select_prev().cloned()
@@ -769,7 +809,7 @@ pub fn search_panel_ui(
                 ui,
                 has_matches,
                 "ผลถัดไป · F3",
-                draw_arrow_down_icon,
+                Icon::ArrowDown,
             )
             .clicked()
                 && let Some(m) = state.select_next().cloned()
@@ -784,63 +824,109 @@ pub fn search_panel_ui(
                 .size(12.0),
         );
 
-        let footer_reserve = 42.0;
-        let list_height = (ui.available_height() - footer_reserve).max(120.0);
-
         let mut clicked_index: Option<usize> = None;
-        egui::ScrollArea::vertical()
-            .id_salt("moxzk_search_results")
-            .max_height(list_height)
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                ui.spacing_mut().item_spacing.y = 4.0;
-                for (idx, item) in state.matches.iter().enumerate() {
-                    let selected = state.current_index == Some(idx);
-                    let row_resp = search_result_row(ui, item, selected);
-                    if row_resp.clicked() {
-                        clicked_index = Some(idx);
-                    }
-                }
+        ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
+            ui.add_space(2.0);
+            ui.label(
+                egui::RichText::new(
+                    "เลือกผลเพื่อไปยังกรอบ · เปิดคุณสมบัติเพื่อแก้ไข · Ctrl+Z ย้อนการแทนที่",
+                )
+                .color(META_TEXT)
+                .size(11.5),
+            );
+            ui.add_space(6.0);
+
+            let list_height = ui.available_height().max(80.0);
+            ui.with_layout(egui::Layout::top_down(egui::Align::LEFT), |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("moxzk_search_results")
+                    .max_height(list_height)
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.y = 6.0;
+                        for (idx, item) in state.matches.iter().enumerate() {
+                            let selected = state.current_index == Some(idx);
+                            let row_resp = search_result_row(ui, item, selected);
+                            if row_resp.clicked() {
+                                clicked_index = Some(idx);
+                            }
+                        }
+                    });
             });
+        });
 
         if let Some(idx) = clicked_index
             && let Some(m) = state.select_index(idx).cloned()
         {
             action = Some(SearchAction::SelectMatch(m));
         }
-
-        ui.add_space(4.0);
-        ui.label(
-            egui::RichText::new(
-                "เลือกผลเพื่อไปยังกรอบ · เปิดคุณสมบัติเพื่อแก้ไข · Ctrl+Z ย้อนการแทนที่",
-            )
-            .color(META_TEXT)
-            .size(11.5),
-        );
     });
 
     action
 }
 
+fn apply_search_input_visuals(ui: &mut egui::Ui) {
+    let visuals = ui.visuals_mut();
+    visuals.extreme_bg_color = INPUT_BG;
+    visuals.selection.stroke = Stroke::new(1.5, ACCENT_BLUE);
+    visuals.widgets.inactive.bg_fill = INPUT_BG;
+    visuals.widgets.inactive.weak_bg_fill = INPUT_BG;
+    visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, INPUT_BORDER);
+    visuals.widgets.inactive.corner_radius = egui::CornerRadius::same(6);
+    visuals.widgets.hovered.bg_fill = BUTTON_HOVER;
+    visuals.widgets.hovered.weak_bg_fill = BUTTON_HOVER;
+    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, ACCENT_BLUE);
+    visuals.widgets.hovered.corner_radius = egui::CornerRadius::same(6);
+    visuals.widgets.open.bg_fill = INPUT_BG;
+    visuals.widgets.open.weak_bg_fill = INPUT_BG;
+    visuals.widgets.open.bg_stroke = Stroke::new(1.5, ACCENT_BLUE);
+    visuals.widgets.open.corner_radius = egui::CornerRadius::same(6);
+}
+
+fn styled_search_input(ui: &mut egui::Ui, value: &mut String, hint: &str) -> egui::Response {
+    ui.scope(|ui| {
+        apply_search_input_visuals(ui);
+        ui.add_sized(
+            Vec2::new(ui.available_width(), 32.0),
+            egui::TextEdit::singleline(value)
+                .hint_text(egui::RichText::new(hint).color(META_TEXT))
+                .margin(egui::Margin::symmetric(10, 7))
+                .char_limit(2000),
+        )
+    })
+    .inner
+}
+
 fn search_result_row(ui: &mut egui::Ui, item: &SearchMatch, selected: bool) -> egui::Response {
     let available_w = ui.available_width();
+    let card_id = ui.next_auto_id();
+    let hovered = ui
+        .ctx()
+        .read_response(card_id)
+        .is_some_and(|r| r.hovered());
+
+    let (fill, stroke) = if selected {
+        (CARD_SELECTED_BG, Stroke::new(1.0, ACCENT_BLUE))
+    } else if hovered {
+        (CARD_HOVER_BG, Stroke::new(1.0, INPUT_BORDER))
+    } else {
+        (CARD_BG, Stroke::new(1.0, Color32::from_rgb(70, 72, 80)))
+    };
+
     let frame = egui::Frame::NONE
-        .inner_margin(egui::Margin::symmetric(8, 6))
+        .inner_margin(egui::Margin::symmetric(10, 7))
         .corner_radius(6.0)
-        .fill(if selected {
-            ROW_SELECTED_BG
-        } else {
-            Color32::TRANSPARENT
-        });
+        .fill(fill)
+        .stroke(stroke);
 
     let inner = frame.show(ui, |ui| {
-        ui.set_min_width((available_w - 16.0).max(40.0));
+        ui.set_min_width((available_w - 20.0).max(40.0));
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 3.0;
             ui.label(
                 egui::RichText::new(&item.label)
                     .color(if selected {
-                        Color32::from_rgb(228, 236, 250)
+                        Color32::from_rgb(218, 232, 252)
                     } else {
                         META_TEXT
                     })
@@ -856,6 +942,7 @@ fn search_result_row(ui: &mut egui::Ui, item: &SearchMatch, selected: bool) -> e
             let hit_fmt = egui::TextFormat {
                 font_id: egui::FontId::proportional(13.0),
                 color: HIT_HIGHLIGHT,
+                background: Color32::from_rgba_unmultiplied(245, 184, 77, 32),
                 ..Default::default()
             };
             if !item.preview_before.is_empty() {
@@ -871,115 +958,39 @@ fn search_result_row(ui: &mut egui::Ui, item: &SearchMatch, selected: bool) -> e
         });
     });
 
-    let resp = ui.interact(inner.response.rect, ui.next_auto_id(), Sense::click());
-    if !selected && resp.hovered() {
-        ui.painter().rect_filled(inner.response.rect, 6.0, ROW_HOVER_BG.gamma_multiply(0.4));
-    }
-    resp
+    ui.interact(inner.response.rect, card_id, Sense::click())
 }
 
 fn search_icon_button(
     ui: &mut egui::Ui,
     enabled: bool,
     tooltip: &str,
-    draw_icon: fn(&egui::Painter, Rect, Color32),
+    icon: Icon,
 ) -> egui::Response {
     let sense = if enabled {
         Sense::click()
     } else {
         Sense::hover()
     };
-    let (rect, response) = ui.allocate_exact_size(Vec2::splat(32.0), sense);
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(30.0), sense);
     if ui.is_rect_visible(rect) {
         let bg = if enabled && response.hovered() {
             BUTTON_HOVER
         } else {
-            BUTTON_BG
+            Color32::TRANSPARENT
         };
         ui.painter()
             .rect(rect, 6.0, bg, Stroke::NONE, StrokeKind::Inside);
         let fg = if enabled { ICON_ENABLED } else { ICON_DISABLED };
-        draw_icon(ui.painter(), rect.shrink(8.0), fg);
+        let icon_rect = Rect::from_center_size(rect.center(), Vec2::splat(16.0));
+        icons::sized_image(icon, 16.0)
+            .tint(fg)
+            .paint_at(ui, icon_rect);
     }
-    response.on_hover_text(tooltip)
-}
-
-fn draw_arrow_right_icon(painter: &egui::Painter, r: Rect, color: Color32) {
-    let s = Stroke::new(1.6, color);
-    let cy = r.center().y;
-    painter.line_segment([Pos2::new(r.left() + 1.0, cy), Pos2::new(r.right() - 1.0, cy)], s);
-    painter.line_segment(
-        [
-            Pos2::new(r.center().x + 1.0, r.top() + 2.0),
-            Pos2::new(r.right() - 1.0, cy),
-        ],
-        s,
-    );
-    painter.line_segment(
-        [
-            Pos2::new(r.center().x + 1.0, r.bottom() - 2.0),
-            Pos2::new(r.right() - 1.0, cy),
-        ],
-        s,
-    );
-}
-
-fn draw_layers_icon(painter: &egui::Painter, r: Rect, color: Color32) {
-    let s = Stroke::new(1.5, color);
-    let cx = r.center().x;
-    let top_diamond = vec![
-        Pos2::new(cx, r.top() + 1.0),
-        Pos2::new(r.right() - 1.0, r.top() + 5.0),
-        Pos2::new(cx, r.top() + 9.0),
-        Pos2::new(r.left() + 1.0, r.top() + 5.0),
-    ];
-    painter.add(egui::Shape::closed_line(top_diamond, s));
-    let mid = vec![
-        Pos2::new(r.left() + 1.0, r.center().y + 1.5),
-        Pos2::new(cx, r.center().y + 5.0),
-        Pos2::new(r.right() - 1.0, r.center().y + 1.5),
-    ];
-    painter.add(egui::Shape::line(mid, s));
-}
-
-fn draw_arrow_up_icon(painter: &egui::Painter, r: Rect, color: Color32) {
-    let s = Stroke::new(1.6, color);
-    let cx = r.center().x;
-    painter.line_segment([Pos2::new(cx, r.bottom() - 1.0), Pos2::new(cx, r.top() + 1.0)], s);
-    painter.line_segment(
-        [
-            Pos2::new(r.left() + 2.0, r.center().y - 1.0),
-            Pos2::new(cx, r.top() + 1.0),
-        ],
-        s,
-    );
-    painter.line_segment(
-        [
-            Pos2::new(r.right() - 2.0, r.center().y - 1.0),
-            Pos2::new(cx, r.top() + 1.0),
-        ],
-        s,
-    );
-}
-
-fn draw_arrow_down_icon(painter: &egui::Painter, r: Rect, color: Color32) {
-    let s = Stroke::new(1.6, color);
-    let cx = r.center().x;
-    painter.line_segment([Pos2::new(cx, r.top() + 1.0), Pos2::new(cx, r.bottom() - 1.0)], s);
-    painter.line_segment(
-        [
-            Pos2::new(r.left() + 2.0, r.center().y + 1.0),
-            Pos2::new(cx, r.bottom() - 1.0),
-        ],
-        s,
-    );
-    painter.line_segment(
-        [
-            Pos2::new(r.right() - 2.0, r.center().y + 1.0),
-            Pos2::new(cx, r.bottom() - 1.0),
-        ],
-        s,
-    );
+    response
+        .on_hover_text(tooltip)
+        .on_disabled_hover_text(tooltip)
+        .accessible_name(tooltip)
 }
 
 #[cfg(test)]

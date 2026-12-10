@@ -1,3 +1,4 @@
+use crate::icons::{self, Icon};
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
 use image::{Rgba, RgbaImage};
 use std::collections::HashMap;
@@ -8,14 +9,20 @@ pub const MIN_BRUSH_SIZE: f32 = 1.0;
 pub const MAX_BRUSH_SIZE: f32 = 512.0;
 pub const MIN_OPACITY: f32 = 0.01;
 
-const BUTTON_BG: Color32 = Color32::from_rgb(50, 51, 57);
-const BUTTON_HOVER: Color32 = Color32::from_rgb(64, 66, 74);
-const BUTTON_ACTIVE: Color32 = Color32::from_rgb(56, 92, 152);
-const BUTTON_ACTIVE_BORDER: Color32 = Color32::from_rgb(107, 159, 255);
+const ACCENT_BLUE: Color32 = Color32::from_rgb(78, 161, 255);
+const SLIDER_TRACK_BG: Color32 = Color32::from_rgb(62, 64, 71);
+const INPUT_BG: Color32 = Color32::from_rgb(67, 68, 74);
+const INPUT_BORDER: Color32 = Color32::from_rgb(84, 86, 94);
+const BUTTON_HOVER: Color32 = Color32::from_rgb(67, 68, 74);
+const BUTTON_ACTIVE: Color32 = Color32::from_rgba_premultiplied(15, 30, 48, 48);
+const BUTTON_ACTIVE_BORDER: Color32 = Color32::from_rgb(78, 161, 255);
 const ICON_ENABLED: Color32 = Color32::from_rgb(230, 232, 238);
 const ICON_DISABLED: Color32 = Color32::from_rgb(112, 116, 126);
 const SEPARATOR_COLOR: Color32 = Color32::from_rgb(76, 79, 88);
-const META_TEXT: Color32 = Color32::from_rgb(168, 173, 184);
+const META_TEXT: Color32 = Color32::from_rgb(154, 160, 174);
+const LABEL_COL_WIDTH: f32 = 80.0;
+const NUMERIC_BOX_WIDTH: f32 = 88.0;
+const ROW_HEIGHT: f32 = 28.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PaintTool {
@@ -595,14 +602,19 @@ pub fn paint_controls_ui(
     }
 
     ui.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 7.0;
-        ui.label(egui::RichText::new("เก็บรอยภาพ").strong().size(14.0));
+        ui.spacing_mut().item_spacing.y = 8.0;
+        ui.label(
+            egui::RichText::new("เก็บรอยภาพ")
+                .strong()
+                .size(14.0)
+                .color(Color32::from_rgb(240, 242, 246)),
+        );
 
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
+            ui.spacing_mut().item_spacing.x = 6.0;
 
             let brush_selected = *active_tool == Some(PaintTool::Brush);
-            if paint_icon_button(ui, brush_selected, true, "แปรงทาสี · B", draw_brush_icon)
+            if paint_icon_button(ui, brush_selected, true, "แปรงทาสี · B", Icon::PaintBrush)
                 .clicked()
             {
                 let next = if brush_selected {
@@ -618,17 +630,7 @@ pub fn paint_controls_ui(
                 event.tool_changed = Some(next);
             }
 
-            let mut swatch = Color32::from_rgba_unmultiplied(
-                settings.color[0],
-                settings.color[1],
-                settings.color[2],
-                255,
-            );
-            let color_resp = ui
-                .color_edit_button_srgba(&mut swatch)
-                .on_hover_text("สีแปรง");
-            if color_resp.changed() {
-                settings.color = [swatch.r(), swatch.g(), swatch.b(), 255];
+            if paint_color_swatch_button(ui, &mut settings.color) {
                 event.color_changed = true;
                 event.settings_changed = true;
             }
@@ -639,7 +641,7 @@ pub fn paint_controls_ui(
                 eyedropper_selected,
                 true,
                 "ดูดสีจากภาพ · I",
-                draw_eyedropper_icon,
+                Icon::Eyedropper,
             )
             .clicked()
             {
@@ -658,7 +660,7 @@ pub fn paint_controls_ui(
                 eraser_selected,
                 true,
                 "ยางลบสีที่ทา · E",
-                draw_eraser_icon,
+                Icon::ErasePaint,
             )
             .clicked()
             {
@@ -675,7 +677,7 @@ pub fn paint_controls_ui(
                 event.tool_changed = Some(next);
             }
 
-            let (sep_rect, _) = ui.allocate_exact_size(Vec2::new(7.0, 24.0), Sense::hover());
+            let (sep_rect, _) = ui.allocate_exact_size(Vec2::new(6.0, 24.0), Sense::hover());
             ui.painter().line_segment(
                 [
                     Pos2::new(sep_rect.center().x, sep_rect.top() + 3.0),
@@ -697,11 +699,7 @@ pub fn paint_controls_ui(
                 comparing,
                 has_paint,
                 compare_tip,
-                if comparing {
-                    draw_eye_off_icon
-                } else {
-                    draw_eye_icon
-                },
+                if comparing { Icon::EyeOff } else { Icon::Eye },
             );
             if compare_resp.clicked() && has_paint {
                 settings.compare_before = !settings.compare_before;
@@ -745,38 +743,283 @@ fn parameter_row(
     suffix: &str,
 ) -> bool {
     let mut changed = false;
+    let min = *range.start();
+    let max = *range.end();
+
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
-        ui.add_sized(
-            Vec2::new(56.0, 24.0),
-            egui::Label::new(egui::RichText::new(label).color(META_TEXT).size(12.5)),
+
+        // Flush-left label matching section heading & inspector labels above.
+        ui.allocate_ui_with_layout(
+            Vec2::new(LABEL_COL_WIDTH, ROW_HEIGHT),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.label(egui::RichText::new(label).color(META_TEXT).size(12.0));
+            },
         );
-        let slider_w = (ui.available_width() - 82.0).max(60.0);
-        ui.spacing_mut().slider_width = slider_w;
-        if ui
-            .add(
-                egui::Slider::new(value, range.clone())
-                    .show_value(false)
-                    .step_by(1.0),
-            )
-            .changed()
-        {
+
+        let slider_w = (ui.available_width() - NUMERIC_BOX_WIDTH - 8.0).max(48.0);
+        if avalonia_slider(ui, value, min..=max, slider_w) {
             changed = true;
         }
-        if ui
-            .add_sized(
-                Vec2::new(72.0, 24.0),
-                egui::DragValue::new(value)
-                    .range(range)
-                    .speed(1.0)
-                    .fixed_decimals(0)
-                    .suffix(suffix),
-            )
-            .changed()
-        {
+
+        if avalonia_numeric_box(ui, value, min..=max, suffix) {
             changed = true;
         }
     });
+    changed
+}
+
+fn avalonia_slider(
+    ui: &mut egui::Ui,
+    value: &mut f32,
+    range: std::ops::RangeInclusive<f32>,
+    width: f32,
+) -> bool {
+    let min = *range.start();
+    let max = *range.end();
+    let span = (max - min).max(f32::EPSILON);
+
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, ROW_HEIGHT), Sense::click_and_drag());
+    let thumb_radius = 6.0;
+    let track_left = rect.left() + thumb_radius;
+    let track_right = (rect.right() - thumb_radius).max(track_left + 1.0);
+    let track_width = track_right - track_left;
+
+    let mut changed = false;
+    if (response.dragged() || response.clicked())
+        && let Some(pointer) = response.interact_pointer_pos()
+    {
+        let t = ((pointer.x - track_left) / track_width).clamp(0.0, 1.0);
+        let next = (min + t * span).round().clamp(min, max);
+        if (next - *value).abs() > f32::EPSILON {
+            *value = next;
+            changed = true;
+        }
+    }
+
+    if ui.is_rect_visible(rect) {
+        let painter = ui.painter();
+        let t = ((*value - min) / span).clamp(0.0, 1.0);
+        let thumb_x = track_left + t * track_width;
+        let cy = rect.center().y;
+        let track_half_h = 1.75;
+
+        // Inactive track
+        let inactive_rect = Rect::from_min_max(
+            Pos2::new(track_left, cy - track_half_h),
+            Pos2::new(track_right, cy + track_half_h),
+        );
+        painter.rect_filled(inactive_rect, track_half_h, SLIDER_TRACK_BG);
+
+        // Active blue-filled track
+        if thumb_x > track_left {
+            let active_rect = Rect::from_min_max(
+                Pos2::new(track_left, cy - track_half_h),
+                Pos2::new(thumb_x, cy + track_half_h),
+            );
+            painter.rect_filled(active_rect, track_half_h, ACCENT_BLUE);
+        }
+
+        // Clean white circular thumb (12px) with subtle blue ring
+        let thumb_center = Pos2::new(thumb_x, cy);
+        let ring_width = if response.dragged() || response.hovered() {
+            2.0
+        } else {
+            1.25
+        };
+        painter.circle_filled(thumb_center, thumb_radius, Color32::WHITE);
+        painter.circle_stroke(thumb_center, thumb_radius, Stroke::new(ring_width, ACCENT_BLUE));
+    }
+
+    changed
+}
+
+fn avalonia_numeric_box(
+    ui: &mut egui::Ui,
+    value: &mut f32,
+    range: std::ops::RangeInclusive<f32>,
+    suffix: &str,
+) -> bool {
+    let min = *range.start();
+    let max = *range.end();
+    let mut changed = false;
+
+    let (box_rect, _) = ui.allocate_exact_size(Vec2::new(NUMERIC_BOX_WIDTH, ROW_HEIGHT), Sense::hover());
+
+    // Paint the #43444A rounded numeric input container.
+    if ui.is_rect_visible(box_rect) {
+        ui.painter().rect(
+            box_rect,
+            6.0,
+            INPUT_BG,
+            Stroke::new(1.0, INPUT_BORDER),
+            StrokeKind::Inside,
+        );
+    }
+
+    let stepper_w = 18.0;
+    let value_rect = Rect::from_min_max(
+        Pos2::new(box_rect.left() + 4.0, box_rect.top() + 2.0),
+        Pos2::new(box_rect.right() - stepper_w - 2.0, box_rect.bottom() - 2.0),
+    );
+
+    let mut value_ui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(value_rect)
+            .layout(egui::Layout::right_to_left(egui::Align::Center)),
+    );
+    {
+        let visuals = &mut value_ui.visuals_mut().widgets;
+        visuals.inactive.bg_fill = Color32::TRANSPARENT;
+        visuals.inactive.weak_bg_fill = Color32::TRANSPARENT;
+        visuals.inactive.bg_stroke = Stroke::NONE;
+        visuals.hovered.bg_fill = Color32::TRANSPARENT;
+        visuals.hovered.weak_bg_fill = Color32::TRANSPARENT;
+        visuals.hovered.bg_stroke = Stroke::NONE;
+        visuals.active.bg_fill = Color32::TRANSPARENT;
+        visuals.active.weak_bg_fill = Color32::TRANSPARENT;
+        visuals.active.bg_stroke = Stroke::NONE;
+        value_ui.visuals_mut().extreme_bg_color = INPUT_BG;
+        value_ui.visuals_mut().selection.stroke = Stroke::new(1.0, ACCENT_BLUE);
+    }
+    let drag_resp = value_ui.add_sized(
+        value_rect.size(),
+        egui::DragValue::new(value)
+            .range(min..=max)
+            .speed(1.0)
+            .fixed_decimals(0)
+            .suffix(suffix),
+    );
+    if drag_resp.changed() {
+        *value = value.round().clamp(min, max);
+        changed = true;
+    }
+
+    // Subtle up/down stepper arrows on the right edge of the numeric box.
+    let mid_y = box_rect.center().y;
+    let up_rect = Rect::from_min_max(
+        Pos2::new(box_rect.right() - stepper_w, box_rect.top() + 1.0),
+        Pos2::new(box_rect.right() - 2.0, mid_y),
+    );
+    let down_rect = Rect::from_min_max(
+        Pos2::new(box_rect.right() - stepper_w, mid_y),
+        Pos2::new(box_rect.right() - 2.0, box_rect.bottom() - 1.0),
+    );
+
+    let up_resp = ui.interact(up_rect, ui.next_auto_id(), Sense::click());
+    let down_resp = ui.interact(down_rect, ui.next_auto_id(), Sense::click());
+
+    if up_resp.clicked() {
+        let next = (*value + 1.0).round().clamp(min, max);
+        if (next - *value).abs() > f32::EPSILON {
+            *value = next;
+            changed = true;
+        }
+    }
+    if down_resp.clicked() {
+        let next = (*value - 1.0).round().clamp(min, max);
+        if (next - *value).abs() > f32::EPSILON {
+            *value = next;
+            changed = true;
+        }
+    }
+
+    if ui.is_rect_visible(box_rect) {
+        let painter = ui.painter();
+        let up_color = if up_resp.hovered() {
+            ICON_ENABLED
+        } else {
+            META_TEXT
+        };
+        let down_color = if down_resp.hovered() {
+            ICON_ENABLED
+        } else {
+            META_TEXT
+        };
+        let cx = up_rect.center().x;
+        let up_cy = up_rect.center().y + 1.0;
+        let down_cy = down_rect.center().y - 1.0;
+        let chev_stroke_up = Stroke::new(1.2, up_color);
+        let chev_stroke_down = Stroke::new(1.2, down_color);
+        painter.add(egui::Shape::line(
+            vec![
+                Pos2::new(cx - 2.5, up_cy + 1.2),
+                Pos2::new(cx, up_cy - 1.3),
+                Pos2::new(cx + 2.5, up_cy + 1.2),
+            ],
+            chev_stroke_up,
+        ));
+        painter.add(egui::Shape::line(
+            vec![
+                Pos2::new(cx - 2.5, down_cy - 1.2),
+                Pos2::new(cx, down_cy + 1.3),
+                Pos2::new(cx + 2.5, down_cy - 1.2),
+            ],
+            chev_stroke_down,
+        ));
+    }
+
+    changed
+}
+
+fn paint_color_swatch_button(ui: &mut egui::Ui, color: &mut [u8; 4]) -> bool {
+    let mut changed = false;
+    let size = Vec2::new(42.0, 30.0);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    let resp = response.on_hover_text("สีแปรง").accessible_name("สีแปรง");
+
+    if ui.is_rect_visible(rect) {
+        let painter = ui.painter();
+        let bg = if resp.hovered() || resp.is_pointer_button_down_on() {
+            Color32::from_rgb(76, 78, 86)
+        } else {
+            INPUT_BG
+        };
+        let border = if resp.hovered() {
+            Stroke::new(1.0, ACCENT_BLUE)
+        } else {
+            Stroke::new(1.0, INPUT_BORDER)
+        };
+        painter.rect(rect, 6.0, bg, border, StrokeKind::Inside);
+
+        let swatch_rect = Rect::from_center_size(
+            Pos2::new(rect.left() + 14.0, rect.center().y),
+            Vec2::splat(16.0),
+        );
+        let swatch_color = Color32::from_rgba_unmultiplied(color[0], color[1], color[2], 255);
+        painter.rect(
+            swatch_rect,
+            3.5,
+            swatch_color,
+            Stroke::new(1.0, Color32::from_rgba_unmultiplied(20, 22, 28, 120)),
+            StrokeKind::Inside,
+        );
+
+        let chev_rect = Rect::from_center_size(
+            Pos2::new(rect.right() - 10.0, rect.center().y),
+            Vec2::splat(12.0),
+        );
+        icons::sized_image(Icon::ChevronDown, 12.0)
+            .tint(META_TEXT)
+            .paint_at(ui, chev_rect);
+    }
+
+    egui::Popup::menu(&resp)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| {
+            ui.set_min_width(220.0);
+            let mut swatch = Color32::from_rgba_unmultiplied(color[0], color[1], color[2], 255);
+            if egui::color_picker::color_picker_color32(
+                ui,
+                &mut swatch,
+                egui::color_picker::Alpha::Opaque,
+            ) {
+                *color = [swatch.r(), swatch.g(), swatch.b(), 255];
+                changed = true;
+            }
+        });
+
     changed
 }
 
@@ -785,21 +1028,21 @@ fn paint_icon_button(
     selected: bool,
     enabled: bool,
     tooltip: &str,
-    draw_icon: fn(&egui::Painter, Rect, Color32),
+    icon: Icon,
 ) -> egui::Response {
     let sense = if enabled {
         Sense::click()
     } else {
         Sense::hover()
     };
-    let (rect, response) = ui.allocate_exact_size(Vec2::splat(32.0), sense);
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(30.0), sense);
     if ui.is_rect_visible(rect) {
         let bg = if selected {
             BUTTON_ACTIVE
         } else if enabled && response.hovered() {
             BUTTON_HOVER
         } else {
-            BUTTON_BG
+            Color32::TRANSPARENT
         };
         let border = if selected {
             Stroke::new(1.0, BUTTON_ACTIVE_BORDER)
@@ -807,93 +1050,22 @@ fn paint_icon_button(
             Stroke::NONE
         };
         ui.painter().rect(rect, 6.0, bg, border, StrokeKind::Inside);
-        let fg = if enabled { ICON_ENABLED } else { ICON_DISABLED };
-        draw_icon(ui.painter(), rect.shrink(7.0), fg);
+        let fg = if selected {
+            ACCENT_BLUE
+        } else if enabled {
+            ICON_ENABLED
+        } else {
+            ICON_DISABLED
+        };
+        let icon_rect = Rect::from_center_size(rect.center(), Vec2::splat(16.0));
+        icons::sized_image(icon, 16.0)
+            .tint(fg)
+            .paint_at(ui, icon_rect);
     }
-    response.on_hover_text(tooltip)
-}
-
-fn draw_brush_icon(painter: &egui::Painter, r: Rect, color: Color32) {
-    let s = Stroke::new(1.6, color);
-    let head = Rect::from_min_max(
-        Pos2::new(r.left() + 2.0, r.top() + 1.0),
-        Pos2::new(r.right() - 2.0, r.center().y),
-    );
-    painter.rect_stroke(head, 1.5, s, StrokeKind::Middle);
-    painter.line_segment(
-        [
-            Pos2::new(r.center().x, r.center().y),
-            Pos2::new(r.center().x, r.bottom() - 1.0),
-        ],
-        Stroke::new(2.2, color),
-    );
-}
-
-fn draw_eyedropper_icon(painter: &egui::Painter, r: Rect, color: Color32) {
-    let s = Stroke::new(1.6, color);
-    painter.line_segment(
-        [
-            Pos2::new(r.left() + 2.0, r.bottom() - 2.0),
-            Pos2::new(r.right() - 3.0, r.top() + 3.0),
-        ],
-        s,
-    );
-    painter.line_segment(
-        [
-            Pos2::new(r.center().x - 1.0, r.center().y - 3.0),
-            Pos2::new(r.center().x + 3.0, r.center().y + 1.0),
-        ],
-        s,
-    );
-    painter.circle_filled(Pos2::new(r.right() - 2.5, r.top() + 2.5), 2.5, color);
-}
-
-fn draw_eraser_icon(painter: &egui::Painter, r: Rect, color: Color32) {
-    let s = Stroke::new(1.6, color);
-    let poly = vec![
-        Pos2::new(r.left() + 5.0, r.bottom() - 2.0),
-        Pos2::new(r.left() + 1.5, r.center().y + 1.0),
-        Pos2::new(r.center().x + 1.0, r.top() + 2.0),
-        Pos2::new(r.right() - 1.5, r.center().y - 1.5),
-        Pos2::new(r.center().x + 2.0, r.bottom() - 2.0),
-    ];
-    painter.add(egui::Shape::closed_line(poly, s));
-    painter.line_segment(
-        [
-            Pos2::new(r.left() + 2.0, r.bottom() - 2.0),
-            Pos2::new(r.right() - 1.5, r.bottom() - 2.0),
-        ],
-        s,
-    );
-}
-
-fn draw_eye_icon(painter: &egui::Painter, r: Rect, color: Color32) {
-    let s = Stroke::new(1.5, color);
-    let cy = r.center().y;
-    let pts_top = vec![
-        Pos2::new(r.left() + 1.0, cy),
-        Pos2::new(r.center().x, r.top() + 3.0),
-        Pos2::new(r.right() - 1.0, cy),
-    ];
-    let pts_bot = vec![
-        Pos2::new(r.left() + 1.0, cy),
-        Pos2::new(r.center().x, r.bottom() - 3.0),
-        Pos2::new(r.right() - 1.0, cy),
-    ];
-    painter.add(egui::Shape::line(pts_top, s));
-    painter.add(egui::Shape::line(pts_bot, s));
-    painter.circle_stroke(r.center(), 2.5, s);
-}
-
-fn draw_eye_off_icon(painter: &egui::Painter, r: Rect, color: Color32) {
-    draw_eye_icon(painter, r, color);
-    painter.line_segment(
-        [
-            Pos2::new(r.left() + 2.0, r.top() + 2.0),
-            Pos2::new(r.right() - 2.0, r.bottom() - 2.0),
-        ],
-        Stroke::new(1.7, color),
-    );
+    response
+        .on_hover_text(tooltip)
+        .on_disabled_hover_text(tooltip)
+        .accessible_name(tooltip)
 }
 
 #[cfg(test)]
