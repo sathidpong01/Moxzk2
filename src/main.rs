@@ -44,6 +44,8 @@ mod translate_batch;
 #[allow(dead_code)]
 mod worker;
 mod workflow;
+#[allow(dead_code)]
+mod workflow_runner;
 
 use clean_patch::CleanPatch;
 use document::{Artwork, Lettering, PixelRect, SourceRegion, TextRenderer};

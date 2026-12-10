@@ -3,6 +3,7 @@ use crate::{
     ocr::Reader,
     take_result,
     workflow::{Policy, Recipe, Step, Traversal},
+    workflow_runner::WorkflowRun,
 };
 use eframe::egui;
 use std::{
@@ -40,6 +41,8 @@ pub(super) struct Guided {
     setup: Option<Setup>,
     transient: Option<Recipe>,
     fit: Option<batch::Active<FitResult>>,
+    run: Option<WorkflowRun>,
+    active_stage: Option<usize>,
 }
 
 type FitResult = Vec<(Uuid, Vec<(Lettering, u32)>)>;
@@ -122,6 +125,17 @@ impl Editor {
         let warning_orange = egui::Color32::from_rgb(255, 154, 86);
         let muted = egui::Color32::from_rgb(154, 160, 174);
 
+        // Sync active WorkflowRun stage completion when batch finishes
+        if !self.batch_running()
+            && let Some(active_idx) = self.guided.active_stage.take()
+            && let Some(run) = &mut self.guided.run
+        {
+            if !run.is_stopped() {
+                run.complete_stage(active_idx, false);
+                self.dispatch_next_workflow_stage(ui.ctx());
+            }
+        }
+
         egui::Frame::new()
             .fill(surface_fill)
             .inner_margin(egui::Margin {
@@ -197,18 +211,31 @@ impl Editor {
                                     }
 
                                     // GuidedPrimary (blue primary button)
-                                    let (primary_label, primary_fill, primary_enabled) = if running
-                                    {
-                                        ("หยุด", egui::Color32::from_rgb(198, 78, 78), true)
-                                    } else if missing_google.is_some() {
-                                        ("ตั้งค่า Google", accent, available)
-                                    } else {
-                                        (
-                                            "เริ่มงาน",
-                                            accent,
-                                            available && !pages.is_empty() && recipe.has_work(),
-                                        )
-                                    };
+                                    let run_active = self
+                                        .guided
+                                        .run
+                                        .as_ref()
+                                        .is_some_and(|run| run.is_running());
+                                    let (primary_label, primary_fill, primary_enabled) =
+                                        if running || run_active {
+                                            ("หยุด", egui::Color32::from_rgb(198, 78, 78), true)
+                                        } else if missing_google.is_some() {
+                                            ("ตั้งค่า Google", accent, available)
+                                        } else if let Some(run) =
+                                            self.guided.run.as_ref().filter(|r| !r.is_finished())
+                                        {
+                                            (
+                                                run.primary_label(),
+                                                accent,
+                                                available && !pages.is_empty(),
+                                            )
+                                        } else {
+                                            (
+                                                "เริ่มงาน",
+                                                accent,
+                                                available && !pages.is_empty() && recipe.has_work(),
+                                            )
+                                        };
                                     let primary_text = egui::RichText::new(primary_label)
                                         .color(egui::Color32::WHITE)
                                         .strong();
@@ -222,19 +249,35 @@ impl Editor {
                                         )
                                         .accessible_name(primary_label);
                                     if primary_btn.clicked() {
-                                        if running {
+                                        if running || run_active {
+                                            if let Some(run) = &mut self.guided.run {
+                                                run.stop();
+                                            }
+                                            self.guided.active_stage = None;
                                             self.stop_all_batches();
                                         } else if missing_google.is_some() {
                                             self.open_unified_settings(
                                                 crate::settings_ui::SettingsTab::GoogleAi,
                                             );
-                                        } else if let Some(step) =
-                                            Step::ALL.into_iter().find(|&s| {
-                                                let mut r = recipe;
-                                                *r.policy(s) != Policy::Skip
-                                            })
-                                        {
-                                            self.launch_guided_step(ui.ctx(), step, &pages);
+                                        } else {
+                                            let needs_new_run = self
+                                                .guided
+                                                .run
+                                                .as_ref()
+                                                .is_none_or(|run| run.is_finished());
+                                            if needs_new_run {
+                                                self.guided.run = Some(WorkflowRun::start(
+                                                    pages.clone(),
+                                                    recipe,
+                                                ));
+                                            } else if let Some(run) = &mut self.guided.run {
+                                                if run.is_stopped() {
+                                                    run.continue_run();
+                                                } else if run.has_failed() {
+                                                    run.retry_failed();
+                                                }
+                                            }
+                                            self.dispatch_next_workflow_stage(ui.ctx());
                                         }
                                     }
 
@@ -277,6 +320,17 @@ impl Editor {
                             egui::RichText::new(warning)
                                 .color(warning_orange)
                                 .size(12.5),
+                        );
+                    } else if let Some(run) = &self.guided.run {
+                        let color = if running || run.is_running() {
+                            accent
+                        } else {
+                            muted
+                        };
+                        ui.label(
+                            egui::RichText::new(run.progress_summary())
+                                .color(color)
+                                .size(12.0),
                         );
                     } else if running {
                         ui.label(
@@ -394,6 +448,25 @@ impl Editor {
         self.project_workflow = setup.remember.then_some(setup.recipe);
         self.guided.transient = Some(setup.recipe);
         self.message("ใช้ชุดขั้นตอนแล้ว", false);
+    }
+
+    fn dispatch_next_workflow_stage(&mut self, ctx: &egui::Context) {
+        if !self.guided_available() {
+            return;
+        }
+        let next = self
+            .guided
+            .run
+            .as_ref()
+            .and_then(|run| run.next_actionable());
+        let Some((index, page_id, step, _policy)) = next else {
+            return;
+        };
+        if let Some(run) = &mut self.guided.run {
+            run.mark_running(index);
+        }
+        self.guided.active_stage = Some(index);
+        self.launch_guided_step(ctx, step, &[page_id]);
     }
 
     fn launch_guided_step(&mut self, ctx: &egui::Context, step: Step, pages: &[Uuid]) {
