@@ -24,6 +24,7 @@ struct Pick {
     target: Target,
     anchor: Id,
     popup: Id,
+    floating: bool,
 }
 
 struct ColorDraft {
@@ -116,6 +117,12 @@ impl ColorUi {
         self.pick.is_some()
     }
 
+    pub fn hex_input_focused(&self, ctx: &egui::Context) -> bool {
+        self.draft.as_ref().is_some_and(|draft| {
+            ctx.memory(|memory| memory.has_focus(draft.owner.popup.with("hex")))
+        })
+    }
+
     fn preview(&self) -> Option<(Pick, [u8; 4])> {
         let draft = self.draft.as_ref()?;
         Some((draft.owner, draft.pending?))
@@ -154,6 +161,17 @@ impl Editor {
         value: &mut [u8; 4],
         label: &str,
     ) -> bool {
+        self.color_swatch_with_scope(ui, target, value, label, false)
+    }
+
+    pub(super) fn color_swatch_with_scope(
+        &mut self,
+        ui: &mut Ui,
+        target: Target,
+        value: &mut [u8; 4],
+        label: &str,
+        floating: bool,
+    ) -> bool {
         let Some(page) = self.current_page() else {
             return false;
         };
@@ -175,6 +193,7 @@ impl Editor {
             target,
             anchor: anchor.id,
             popup,
+            floating,
         };
         let mut changed = false;
         let mut sample = false;
@@ -269,17 +288,22 @@ impl Editor {
             self.color.draft = None;
         }
         if sample {
-            self.begin_color_pick(ui.ctx(), target, anchor.id, popup);
+            self.begin_color_pick(ui.ctx(), target, anchor.id, popup, floating);
         }
         self.relayout |= before != self.color.preview();
         changed
     }
 
     fn color_owner_is_current(&self, owner: Pick) -> bool {
+        let host_visible = if owner.floating {
+            !matches!(self.tool, ViewTool::Region | ViewTool::Text) && !self.tool.paints()
+        } else {
+            self.inspector_tab == super::InspectorTab::Properties
+        };
         Some(owner.page) == self.current_page()
-            && self.inspector_tab == super::InspectorTab::Properties
+            && host_visible
             && match owner.target {
-                Target::Brush => true,
+                Target::Brush => !owner.floating,
                 Target::Fill(id) | Target::Outline(id) => self.single_selection() == Some(id),
                 Target::GroupFill | Target::GroupOutline => self.selected.len() > 1,
             }
@@ -316,6 +340,7 @@ impl Editor {
         target: Target,
         anchor: Id,
         popup: Id,
+        floating: bool,
     ) {
         let Some(page) = self.current_page() else {
             return;
@@ -329,6 +354,7 @@ impl Editor {
             target,
             anchor,
             popup,
+            floating,
         });
         ctx.memory_mut(|memory| memory.request_focus(Id::unique("page-canvas")));
     }
@@ -608,6 +634,7 @@ mod tests {
             target,
             anchor,
             popup: anchor.with("popup"),
+            floating: false,
         };
 
         let mut draft = ColorDraft::new(owner, text.fill_color);
@@ -799,7 +826,7 @@ mod tests {
         let anchor = Id::unique("fill-swatch");
         let popup = anchor.with("popup");
         let undo = editor.undo.len();
-        editor.begin_color_pick(&ctx, Target::Fill(frame), anchor, popup);
+        editor.begin_color_pick(&ctx, Target::Fill(frame), anchor, popup, false);
         click(&mut editor, Modifiers::NONE);
         assert_eq!(editor.lettering[0].fill_color, [180, 30, 9, 192]);
         assert_eq!(editor.undo.len(), undo + 1);
@@ -807,7 +834,7 @@ mod tests {
         assert!(egui::Popup::is_id_open(&ctx, popup));
 
         let outline = editor.lettering[0].outline_color;
-        editor.begin_color_pick(&ctx, Target::Outline(frame), anchor, popup);
+        editor.begin_color_pick(&ctx, Target::Outline(frame), anchor, popup, false);
         draw_canvas(
             &ctx,
             &mut editor,
@@ -824,7 +851,7 @@ mod tests {
         assert_eq!(editor.undo.len(), undo + 1);
         assert!(ctx.memory(|memory| memory.has_focus(anchor)));
 
-        editor.begin_color_pick(&ctx, Target::Outline(frame), anchor, popup);
+        editor.begin_color_pick(&ctx, Target::Outline(frame), anchor, popup, false);
         draw_canvas(
             &ctx,
             &mut editor,
@@ -847,6 +874,91 @@ mod tests {
         assert!(!editor.color.compare);
         assert!(canvas_displays_paint(&mut editor));
         assert_eq!(editor.sample_page_color((256, 20))?, [0, 210, 99]);
+        Ok(())
+    }
+
+    #[test]
+    fn floating_color_swatch_and_eyedropper_stay_active_outside_properties_tab() -> Result<()> {
+        let ctx = egui::Context::default();
+        let mut editor = Editor::new(&ctx);
+        let directory = tempfile::tempdir()?;
+        let input = directory.path().join("floating-color.png");
+        RgbaImage::from_pixel(300, 240, Rgba([40, 120, 200, 255])).save(&input)?;
+        let mut page = ProjectPage::import(&input)?;
+        let mut frame = crate::document::Lettering::at(300, 240, 20, 20);
+        frame.text = "สีลอย".into();
+        frame.fill_color = [10, 20, 30, 200];
+        let frame_id = frame.id;
+        let page_id = page.id;
+        page.lettering.push(frame);
+        let prepared = project::load_page(&page, None)?;
+        editor.pages.push(page);
+        editor.show_page(&ctx, page_id, prepared);
+        editor.select_lettering(Some(frame_id), false);
+
+        for tab in [
+            crate::InspectorTab::Layers,
+            crate::InspectorTab::Search,
+            crate::InspectorTab::Story,
+        ] {
+            editor.inspector_tab = tab;
+
+            // Floating color draft survives prune_color_draft outside Properties tab.
+            let anchor = Id::unique("floating-fill-swatch");
+            let popup = anchor.with("popup");
+            let floating_owner = Pick {
+                page: page_id,
+                target: Target::Fill(frame_id),
+                anchor,
+                popup,
+                floating: true,
+            };
+            let mut draft = ColorDraft::new(floating_owner, editor.lettering[0].fill_color);
+            draft.hex = "#123456".into();
+            draft.update_hex();
+            editor.color.draft = Some(draft);
+            egui::Popup::open_id(&ctx, popup);
+            editor.prune_color_draft(&ctx);
+            assert!(editor.color.draft.is_some());
+
+            // Non-floating (Inspector) color draft is still pruned outside Properties tab.
+            let inspector_owner = Pick {
+                floating: false,
+                ..floating_owner
+            };
+            editor.color.draft = Some(ColorDraft::new(
+                inspector_owner,
+                editor.lettering[0].fill_color,
+            ));
+            editor.prune_color_draft(&ctx);
+            assert!(editor.color.draft.is_none());
+        }
+
+        // Eyedropper launched from floating toolbar works on Layers tab.
+        editor.inspector_tab = crate::InspectorTab::Layers;
+        let anchor = Id::unique("floating-fill-pick");
+        let popup = anchor.with("popup");
+        editor.begin_color_pick(&ctx, Target::Fill(frame_id), anchor, popup, true);
+        let area = draw_canvas(&ctx, &mut editor, Modifiers::NONE, vec![]);
+        assert!(editor.color.picking());
+        let point = area.center();
+        draw_canvas(
+            &ctx,
+            &mut editor,
+            Modifiers::NONE,
+            vec![
+                egui::Event::PointerMoved(point),
+                pointer_button(point, true, Modifiers::NONE),
+            ],
+        );
+        draw_canvas(
+            &ctx,
+            &mut editor,
+            Modifiers::NONE,
+            vec![pointer_button(point, false, Modifiers::NONE)],
+        );
+        assert_eq!(editor.lettering[0].fill_color, [40, 120, 200, 200]);
+        assert!(egui::Popup::is_id_open(&ctx, popup));
         Ok(())
     }
 }

@@ -7,6 +7,72 @@ use crate::document::{
 use egui::{Color32, Id, Key, Order, Pos2, Rect, Response, RichText, Ui, Vec2, vec2};
 use uuid::Uuid;
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum TypographyField {
+    FontFamily,
+    Size,
+    LineSpacing,
+    Bold,
+    Italic,
+    Underline,
+    Alignment,
+    FillColor,
+    Outline,
+    OutlineColor,
+    Multiple,
+}
+
+impl TypographyField {
+    pub(super) fn from_change(change: &TypographyChange) -> Self {
+        let mut field: Option<Self> = None;
+        let mut pick = |next: Self| {
+            field = Some(match field {
+                None => next,
+                Some(existing) if existing == next => existing,
+                Some(_) => Self::Multiple,
+            });
+        };
+        if change.font_family.is_some() {
+            pick(Self::FontFamily);
+        }
+        if change.size.is_some() {
+            pick(Self::Size);
+        }
+        if change.line_spacing.is_some() {
+            pick(Self::LineSpacing);
+        }
+        if change.bold.is_some() {
+            pick(Self::Bold);
+        }
+        if change.italic.is_some() {
+            pick(Self::Italic);
+        }
+        if change.underline.is_some() {
+            pick(Self::Underline);
+        }
+        if change.alignment.is_some() {
+            pick(Self::Alignment);
+        }
+        if change.fill_color.is_some() {
+            pick(Self::FillColor);
+        }
+        if change.outline.is_some() {
+            pick(Self::Outline);
+        }
+        if change.outline_color.is_some() {
+            pick(Self::OutlineColor);
+        }
+        field.unwrap_or(Self::Multiple)
+    }
+}
+
+pub(super) fn floating_input_focused(ctx: &egui::Context) -> bool {
+    ctx.memory(|memory| {
+        memory.has_focus(Id::unique("floating-font-search"))
+            || memory.has_focus(Id::unique("floating-font-size"))
+    })
+}
+
 #[derive(Default)]
 struct FontSearchState {
     query: String,
@@ -34,6 +100,7 @@ impl FontSearchState {
 struct NumericDraft {
     text: String,
     editing: bool,
+    rect: Option<Rect>,
 }
 
 impl NumericDraft {
@@ -59,6 +126,7 @@ impl NumericDraft {
 pub(super) struct TypographyUi {
     installed_fonts: Vec<String>,
     targets: Vec<Uuid>,
+    last_common_font: Option<String>,
     inspector_font: FontSearchState,
     floating_font: FontSearchState,
     size_draft: NumericDraft,
@@ -75,6 +143,7 @@ impl TypographyUi {
         Self {
             installed_fonts,
             targets: Vec::new(),
+            last_common_font: None,
             inspector_font: FontSearchState::default(),
             floating_font: FontSearchState::default(),
             size_draft: NumericDraft::default(),
@@ -90,7 +159,28 @@ impl TypographyUi {
     pub fn close_floating_popup(&mut self) {
         self.floating_font.open = false;
         self.floating_font.editing = false;
+        self.floating_size_draft.rect = None;
         self.floating_rect = None;
+    }
+
+    pub fn close_popups(&mut self) {
+        let common = self.last_common_font.as_deref();
+        self.inspector_font.reset(common);
+        self.floating_font.reset(common);
+    }
+
+    pub fn focused_stepper_hovered(&self, ctx: &egui::Context) -> bool {
+        let Some(pos) = ctx.input(|input| input.pointer.hover_pos()) else {
+            return false;
+        };
+        let check = |id_salt: &'static str, rect: Option<Rect>| {
+            rect.is_some_and(|r| r.contains(pos))
+                && ctx.memory(|memory| memory.has_focus(Id::unique(id_salt)))
+        };
+        check("floating-font-size", self.floating_size_draft.rect)
+            || check("inspector-font-size", self.size_draft.rect)
+            || check("inspector-outline-width", self.outline_draft.rect)
+            || check("inspector-line-spacing", self.spacing_draft.rect)
     }
 
     #[cfg(test)]
@@ -100,18 +190,25 @@ impl TypographyUi {
 
     pub fn reset_page(&mut self) {
         self.targets.clear();
+        self.last_common_font = None;
         self.inspector_font.reset(None);
         self.floating_font.reset(None);
         self.size_draft.sync_u32(None, true);
+        self.size_draft.rect = None;
         self.floating_size_draft.sync_u32(None, true);
+        self.floating_size_draft.rect = None;
         self.outline_draft.sync_f32(None, true);
+        self.outline_draft.rect = None;
         self.outline_slider_max = DEFAULT_OUTLINE_SLIDER_MAX;
         self.spacing_draft.sync_f32(None, true);
+        self.spacing_draft.rect = None;
         self.floating_rect = None;
     }
 
     pub fn sync(&mut self, frames: &[&Lettering]) {
-        let ids: Vec<Uuid> = frames.iter().map(|frame| frame.id).collect();
+        let mut ids: Vec<Uuid> = frames.iter().map(|frame| frame.id).collect();
+        ids.sort_unstable();
+        ids.dedup();
         let same_targets = self.targets == ids;
         for frame in frames {
             if !frame.font_family.trim().is_empty()
@@ -121,6 +218,7 @@ impl TypographyUi {
             }
         }
         let summary = TypographySummary::from_frames(frames);
+        self.last_common_font = summary.font_family.clone();
         let outline_range = DEFAULT_OUTLINE_SLIDER_MAX.max(summary.max_outline);
         self.outline_slider_max = if same_targets {
             self.outline_slider_max.max(outline_range)
@@ -366,7 +464,14 @@ impl Editor {
     }
 
     fn active_lettering_id(&self) -> Option<Uuid> {
-        self.selected.iter().copied().next()
+        self.layer_anchor
+            .filter(|id| self.selected.contains(id) && self.lettering_index(*id).is_some())
+            .or_else(|| {
+                self.lettering
+                    .iter()
+                    .find(|frame| self.selected.contains(&frame.id))
+                    .map(|frame| frame.id)
+            })
     }
 
     fn selected_lettering_snapshot(&self) -> Vec<(usize, Lettering)> {
@@ -400,10 +505,16 @@ impl Editor {
         if self.selected.is_empty() || !change.is_valid() {
             return 0;
         }
-        if !matches!(self.pending_edit, Some(super::PendingEdit::Typography(_))) {
+        let field = TypographyField::from_change(&change);
+        let same_field = matches!(
+            self.pending_edit,
+            Some(super::PendingEdit::Typography(active, _))
+                if active == field && field != TypographyField::Multiple
+        );
+        if !same_field {
             self.end_edit();
             let before = self.selected_lettering_snapshot();
-            self.pending_edit = Some(super::PendingEdit::Typography(before));
+            self.pending_edit = Some(super::PendingEdit::Typography(field, before));
         }
         let mut changed = 0;
         for frame in &mut self.lettering {
@@ -687,7 +798,7 @@ impl Editor {
                 if !floating {
                     ui.label("สีข้อความ");
                 }
-                color_changed |= self.color_swatch(
+                color_changed |= self.color_swatch_with_scope(
                     ui,
                     crate::color_ui::Target::Fill(id),
                     &mut fill,
@@ -696,12 +807,13 @@ impl Editor {
                     } else {
                         "สีข้อความ"
                     },
+                    floating,
                 );
                 if !floating {
                     ui.add_space(6.0);
                     ui.label("สีเส้นขอบ");
                 }
-                color_changed |= self.color_swatch(
+                color_changed |= self.color_swatch_with_scope(
                     ui,
                     crate::color_ui::Target::Outline(id),
                     &mut outline_color,
@@ -710,6 +822,7 @@ impl Editor {
                     } else {
                         "สีเส้นขอบ"
                     },
+                    floating,
                 );
             });
             if color_changed {
@@ -736,11 +849,12 @@ impl Editor {
                 } else {
                     "สีข้อความ"
                 };
-                fill_changed |= self.color_swatch(
+                fill_changed |= self.color_swatch_with_scope(
                     ui,
                     crate::color_ui::Target::GroupFill,
                     &mut fill,
                     fill_label,
+                    floating,
                 );
                 if !floating {
                     ui.add_space(6.0);
@@ -753,11 +867,12 @@ impl Editor {
                 } else {
                     "สีเส้นขอบ"
                 };
-                outline_changed |= self.color_swatch(
+                outline_changed |= self.color_swatch_with_scope(
                     ui,
                     crate::color_ui::Target::GroupOutline,
                     &mut outline_color,
                     outline_label,
+                    floating,
                 );
             });
             if fill_changed {
@@ -1041,6 +1156,12 @@ impl Editor {
                     });
                 }
             });
+        } else if state.open
+            && ui
+                .ctx()
+                .input_mut(|input| input.consume_key(egui::Modifiers::NONE, Key::Escape))
+        {
+            cancelled = true;
         }
 
         let response = ui
@@ -1117,15 +1238,26 @@ impl Editor {
             return Some(family);
         }
 
-        if response.lost_focus() && !popup_interacted {
-            let clicked_popup = ui.ctx().input(|input| {
-                input
-                    .pointer
-                    .interact_pos()
-                    .is_some_and(|pos| popup_rect.contains(pos))
+        if state.open && !popup_interacted && !response.gained_focus() {
+            let outside_click = ui.ctx().input(|input| {
+                let clicked = input.pointer.any_pressed() || input.pointer.any_click();
+                clicked
+                    && input.pointer.interact_pos().is_some_and(|pos| {
+                        !response.rect.contains(pos) && !popup_rect.contains(pos)
+                    })
             });
-            if !clicked_popup {
+            if outside_click {
                 state.reset(common);
+            } else if response.lost_focus() {
+                let clicked_popup = ui.ctx().input(|input| {
+                    input
+                        .pointer
+                        .interact_pos()
+                        .is_some_and(|pos| popup_rect.contains(pos))
+                });
+                if !clicked_popup {
+                    state.reset(common);
+                }
             }
         }
         None
@@ -1161,25 +1293,11 @@ impl Editor {
                 if input.consume_key(egui::Modifiers::NONE, Key::Enter) {
                     commit = true;
                 }
-                let mut wheel_steps = 0_i32;
-                input.events.retain(|event| {
-                    if let egui::Event::MouseWheel { delta, .. } = event
-                        && delta.y.abs() > 0.0
-                    {
-                        wheel_steps += if delta.y > 0.0 { 1 } else { -1 };
-                        false
-                    } else {
-                        true
-                    }
-                });
-                if wheel_steps != 0 {
-                    step_delta += wheel_steps;
-                    input.smooth_scroll_delta.y = 0.0;
-                }
             });
         }
 
         let mut next_value: Option<u32> = None;
+        let mut stepper_rect = Rect::NOTHING;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
             let response = ui
@@ -1192,19 +1310,43 @@ impl Editor {
                 .accessible_name(accessible_name)
                 .on_hover_text("ขนาดตัวอักษร · ↑↓ · หมุนล้อเมื่อโฟกัส");
 
-            if ui
+            let minus = ui
                 .add(egui::Button::new("−").min_size(vec2(20.0, 22.0)))
-                .accessible_name("ลดขนาดตัวอักษร")
-                .clicked()
-            {
+                .accessible_name("ลดขนาดตัวอักษร");
+            if minus.clicked() {
                 step_delta -= 1;
             }
-            if ui
+            let plus = ui
                 .add(egui::Button::new("+").min_size(vec2(20.0, 22.0)))
-                .accessible_name("เพิ่มขนาดตัวอักษร")
-                .clicked()
-            {
+                .accessible_name("เพิ่มขนาดตัวอักษร");
+            if plus.clicked() {
                 step_delta += 1;
+            }
+            stepper_rect = response.rect.union(minus.rect).union(plus.rect);
+            let hovered = ui.ctx().input(|input| {
+                input
+                    .pointer
+                    .hover_pos()
+                    .is_some_and(|pos| stepper_rect.contains(pos))
+            });
+            if has_focus && hovered {
+                ui.ctx().input_mut(|input| {
+                    let mut wheel_steps = 0_i32;
+                    input.events.retain(|event| {
+                        if let egui::Event::MouseWheel { delta, .. } = event
+                            && delta.y.abs() > 0.0
+                        {
+                            wheel_steps += if delta.y > 0.0 { 1 } else { -1 };
+                            false
+                        } else {
+                            true
+                        }
+                    });
+                    if wheel_steps != 0 {
+                        step_delta += wheel_steps;
+                        input.smooth_scroll_delta.y = 0.0;
+                    }
+                });
             }
 
             if response.changed() {
@@ -1244,6 +1386,7 @@ impl Editor {
                 commit = true;
             }
         });
+        draft.rect = Some(stepper_rect);
         if let Some(value) = next_value {
             Some((value, commit))
         } else if commit {
@@ -1392,25 +1535,11 @@ impl Editor {
                 if input.consume_key(egui::Modifiers::NONE, Key::Enter) {
                     commit = true;
                 }
-                let mut wheel_steps = 0_i32;
-                input.events.retain(|event| {
-                    if let egui::Event::MouseWheel { delta, .. } = event
-                        && delta.y.abs() > 0.0
-                    {
-                        wheel_steps += if delta.y > 0.0 { 1 } else { -1 };
-                        false
-                    } else {
-                        true
-                    }
-                });
-                if wheel_steps != 0 {
-                    step_delta += wheel_steps as f32 * increment;
-                    input.smooth_scroll_delta.y = 0.0;
-                }
             });
         }
 
         let mut next_value: Option<f32> = None;
+        let mut stepper_rect = Rect::NOTHING;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
             let response = ui
@@ -1421,19 +1550,43 @@ impl Editor {
                 )
                 .accessible_name(accessible_name);
             ui.weak(unit);
-            if ui
+            let minus = ui
                 .add(egui::Button::new("−").min_size(vec2(18.0, 20.0)))
-                .accessible_name(format!("ลด{accessible_name}"))
-                .clicked()
-            {
+                .accessible_name(format!("ลด{accessible_name}"));
+            if minus.clicked() {
                 step_delta -= increment;
             }
-            if ui
+            let plus = ui
                 .add(egui::Button::new("+").min_size(vec2(18.0, 20.0)))
-                .accessible_name(format!("เพิ่ม{accessible_name}"))
-                .clicked()
-            {
+                .accessible_name(format!("เพิ่ม{accessible_name}"));
+            if plus.clicked() {
                 step_delta += increment;
+            }
+            stepper_rect = response.rect.union(minus.rect).union(plus.rect);
+            let hovered = ui.ctx().input(|input| {
+                input
+                    .pointer
+                    .hover_pos()
+                    .is_some_and(|pos| stepper_rect.contains(pos))
+            });
+            if has_focus && hovered {
+                ui.ctx().input_mut(|input| {
+                    let mut wheel_steps = 0_i32;
+                    input.events.retain(|event| {
+                        if let egui::Event::MouseWheel { delta, .. } = event
+                            && delta.y.abs() > 0.0
+                        {
+                            wheel_steps += if delta.y > 0.0 { 1 } else { -1 };
+                            false
+                        } else {
+                            true
+                        }
+                    });
+                    if wheel_steps != 0 {
+                        step_delta += wheel_steps as f32 * increment;
+                        input.smooth_scroll_delta.y = 0.0;
+                    }
+                });
             }
 
             if response.changed() {
@@ -1480,6 +1633,7 @@ impl Editor {
                 commit = true;
             }
         });
+        draft.rect = Some(stepper_rect);
         if let Some(value) = next_value {
             Some((value, commit))
         } else if commit {
@@ -1618,19 +1772,28 @@ mod tests {
         assert_eq!(editor.lettering[0].font_family, alternate_family);
         assert_eq!(editor.undo.len(), 1);
 
-        // Focused font size wheel steps size up and consumes wheel event.
+        // Focused font size wheel steps size up when hovered and consumes wheel event.
         let size_id = Id::unique("inspector-font-size");
+        let size_center = editor
+            .typography
+            .size_draft
+            .rect
+            .expect("inspector font size rect should be recorded")
+            .center();
         ctx.memory_mut(|m| m.request_focus(size_id));
         run_inspector(
             &ctx,
             &mut editor,
-            vec![Event::MouseWheel {
-                unit: egui::MouseWheelUnit::Line,
-                delta: vec2(0.0, 1.0),
-                phase: egui::TouchPhase::Move,
-                source: egui::MouseWheelSource::Wheel,
-                modifiers: Modifiers::NONE,
-            }],
+            vec![
+                Event::PointerMoved(size_center),
+                Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Line,
+                    delta: vec2(0.0, 1.0),
+                    phase: egui::TouchPhase::Move,
+                    source: egui::MouseWheelSource::Wheel,
+                    modifiers: Modifiers::NONE,
+                },
+            ],
         );
         assert_eq!(editor.lettering[0].size, 37);
         // Pressing Enter commits the coalesced live size edit as one Undo entry.
@@ -1991,6 +2154,309 @@ mod tests {
             editor.pages[1].lettering[0].typography_style(),
             b.typography_style()
         );
+        Ok(())
+    }
+
+    #[test]
+    fn w22_w25_live_edits_on_different_fields_do_not_coalesce_undo() -> Result<()> {
+        let (_ctx, mut editor, _dir) = test_editor()?;
+        assert_eq!(editor.lettering[0].size, 36);
+        assert!((editor.lettering[0].outline - 0.0).abs() < 0.01);
+        assert!((editor.lettering[0].line_spacing - DEFAULT_LINE_SPACING).abs() < 0.01);
+
+        // Live-step size twice without committing, then switch directly to outline, then line spacing.
+        editor.apply_typography_live(TypographyChange {
+            size: Some(38),
+            ..TypographyChange::default()
+        });
+        editor.apply_typography_live(TypographyChange {
+            size: Some(40),
+            ..TypographyChange::default()
+        });
+        editor.apply_typography_live(TypographyChange {
+            outline: Some(4.0),
+            ..TypographyChange::default()
+        });
+        editor.apply_typography_live(TypographyChange {
+            outline: Some(6.0),
+            ..TypographyChange::default()
+        });
+        editor.apply_typography_live(TypographyChange {
+            line_spacing: Some(150.0),
+            ..TypographyChange::default()
+        });
+        editor.end_edit();
+
+        assert_eq!(editor.undo.len(), 3);
+        editor.undo();
+        assert!((editor.lettering[0].line_spacing - DEFAULT_LINE_SPACING).abs() < 0.01);
+        assert!((editor.lettering[0].outline - 6.0).abs() < 0.01);
+        assert_eq!(editor.lettering[0].size, 40);
+
+        editor.undo();
+        assert!((editor.lettering[0].outline - 0.0).abs() < 0.01);
+        assert_eq!(editor.lettering[0].size, 40);
+
+        editor.undo();
+        assert_eq!(editor.lettering[0].size, 36);
+        Ok(())
+    }
+
+    #[test]
+    fn w22_w25_floating_inputs_block_document_shortcuts_on_non_properties_tabs() -> Result<()> {
+        let (ctx, mut editor, _dir) = test_editor()?;
+        let mut second = Lettering::at(720, 900, 320, 200);
+        second.text = "Second".into();
+        editor.lettering.push(second);
+        editor.pages[0].lettering = editor.lettering.clone();
+        editor.apply_typography_now(TypographyChange {
+            size: Some(42),
+            ..TypographyChange::default()
+        });
+        assert_eq!(editor.undo.len(), 1);
+        assert_eq!(editor.lettering.len(), 2);
+        assert_eq!(editor.selected.len(), 1);
+
+        let run_shortcuts = |ctx: &egui::Context, editor: &mut Editor, events: Vec<Event>| {
+            let input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1100.0, 650.0))),
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                editor.handle_shortcuts(ui.ctx());
+            });
+            output.textures_delta.clear();
+        };
+
+        let key_with = |key: Key, modifiers: Modifiers| Event::Key {
+            key,
+            physical_key: Some(key),
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+
+        // Layers tab + focus in floating-font-search: Delete, Ctrl+A, Ctrl+Z must not leak.
+        editor.inspector_tab = crate::InspectorTab::Layers;
+        let search_id = Id::unique("floating-font-search");
+        ctx.memory_mut(|m| m.request_focus(search_id));
+        run_shortcuts(
+            &ctx,
+            &mut editor,
+            vec![
+                key_with(Key::Delete, Modifiers::NONE),
+                key_with(Key::A, Modifiers::CTRL),
+                key_with(Key::Z, Modifiers::CTRL),
+            ],
+        );
+        assert_eq!(editor.lettering.len(), 2);
+        assert_eq!(editor.selected.len(), 1);
+        assert_eq!(editor.lettering[0].size, 42);
+
+        // Story & Search tabs + focus in floating-font-size: Ctrl+Z / Ctrl+Y must not leak.
+        let size_id = Id::unique("floating-font-size");
+        for tab in [crate::InspectorTab::Story, crate::InspectorTab::Search] {
+            editor.inspector_tab = tab;
+            ctx.memory_mut(|m| m.request_focus(size_id));
+            run_shortcuts(
+                &ctx,
+                &mut editor,
+                vec![
+                    key_with(Key::Z, Modifiers::CTRL),
+                    key_with(Key::Y, Modifiers::CTRL),
+                ],
+            );
+            assert_eq!(editor.lettering[0].size, 42);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn w22_w25_numeric_stepper_wheel_requires_hover_and_isolates_canvas_zoom() -> Result<()> {
+        let (ctx, mut editor, _dir) = test_editor()?;
+        editor.lettering[0].y = 400;
+        run_canvas_and_inspector(&ctx, &mut editor, vec![]);
+        run_canvas_and_inspector(&ctx, &mut editor, vec![]);
+
+        let wheel_up = || Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Line,
+            delta: vec2(0.0, 1.0),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+            modifiers: Modifiers::NONE,
+        };
+        let canvas_point = Pos2::new(60.0, 60.0);
+
+        // Inspector font-size focused, pointer over canvas -> canvas zooms, font size unchanged.
+        let inspector_size_id = Id::unique("inspector-font-size");
+        let inspector_size_rect = editor
+            .typography
+            .size_draft
+            .rect
+            .expect("inspector size rect");
+        ctx.memory_mut(|m| m.request_focus(inspector_size_id));
+        let zoom_before = editor.zoom;
+        run_canvas_and_inspector(
+            &ctx,
+            &mut editor,
+            vec![Event::PointerMoved(canvas_point), wheel_up()],
+        );
+        assert_eq!(editor.lettering[0].size, 36);
+        assert!(editor.zoom > zoom_before);
+
+        // Inspector font-size focused AND hovered -> font size steps, canvas zoom unchanged.
+        let zoom_before = editor.zoom;
+        run_canvas_and_inspector(
+            &ctx,
+            &mut editor,
+            vec![
+                Event::PointerMoved(inspector_size_rect.center()),
+                wheel_up(),
+            ],
+        );
+        assert_eq!(editor.lettering[0].size, 37);
+        assert!((editor.zoom - zoom_before).abs() < 1e-6);
+
+        // Floating font-size focused, pointer over canvas -> canvas zooms, font size unchanged.
+        let floating_size_id = Id::unique("floating-font-size");
+        ctx.memory_mut(|m| m.request_focus(floating_size_id));
+        let zoom_before = editor.zoom;
+        run_canvas_and_inspector(
+            &ctx,
+            &mut editor,
+            vec![Event::PointerMoved(canvas_point), wheel_up()],
+        );
+        assert_eq!(editor.lettering[0].size, 37);
+        assert!(editor.zoom > zoom_before);
+
+        // Floating font-size focused AND hovered -> font size steps, canvas zoom unchanged.
+        let floating_size_rect = editor
+            .typography
+            .floating_size_draft
+            .rect
+            .expect("floating size rect after zoom");
+        let zoom_before = editor.zoom;
+        run_canvas_and_inspector(
+            &ctx,
+            &mut editor,
+            vec![Event::PointerMoved(floating_size_rect.center()), wheel_up()],
+        );
+        assert_eq!(editor.lettering[0].size, 38);
+        assert!((editor.zoom - zoom_before).abs() < 1e-6);
+
+        // Float stepper (outline width) focused, pointer outside -> unchanged; hovered -> steps.
+        let outline_id = Id::unique("inspector-outline-width");
+        let outline_rect = editor
+            .typography
+            .outline_draft
+            .rect
+            .expect("inspector outline rect");
+        ctx.memory_mut(|m| m.request_focus(outline_id));
+        run_canvas_and_inspector(
+            &ctx,
+            &mut editor,
+            vec![Event::PointerMoved(canvas_point), wheel_up()],
+        );
+        assert!((editor.lettering[0].outline - 0.0).abs() < 0.01);
+        run_canvas_and_inspector(
+            &ctx,
+            &mut editor,
+            vec![Event::PointerMoved(outline_rect.center()), wheel_up()],
+        );
+        assert!((editor.lettering[0].outline - 0.5).abs() < 0.01);
+        Ok(())
+    }
+
+    #[test]
+    fn w22_w25_active_lettering_and_sync_targets_are_deterministic() -> Result<()> {
+        let (_ctx, mut editor, _dir) = test_editor()?;
+        let mut a = editor.lettering[0].clone();
+        a.size = 26;
+        a.outline = 120.0;
+        let mut b = Lettering::at(720, 900, 320, 200);
+        b.size = 48;
+        b.outline = 2.0;
+        editor.lettering = vec![a.clone(), b.clone()];
+        editor.selected.clear();
+        editor.selected.insert(b.id);
+        editor.selected.insert(a.id);
+        editor.layer_anchor = None;
+
+        // Deterministic primary selection: index 0 in self.lettering when layer_anchor is None.
+        assert_eq!(editor.active_lettering_id(), Some(a.id));
+        let refs = editor.selected_lettering_refs();
+        assert_eq!(refs[0].id, a.id);
+        assert_eq!(refs[1].id, b.id);
+
+        // Sync establishes outline_slider_max >= 120.0 and active draft.
+        editor.typography.sync(&[&a, &b]);
+        assert!(editor.typography.outline_slider_max() >= 120.0);
+        editor.typography.outline_draft.editing = true;
+        editor.typography.outline_draft.text = "135".into();
+
+        // Syncing the same target set in reversed order must NOT reset outline_slider_max or open draft.
+        editor.typography.sync(&[&b, &a]);
+        assert!(editor.typography.outline_slider_max() >= 120.0);
+        assert!(editor.typography.outline_draft.editing);
+        assert_eq!(editor.typography.outline_draft.text, "135");
+        Ok(())
+    }
+
+    #[test]
+    fn w22_w25_font_popup_closes_on_outside_click_after_scrollbar_and_on_save() -> Result<()> {
+        let (ctx, mut editor, dir) = test_editor()?;
+        run_inspector(&ctx, &mut editor, vec![]);
+        let committed_family = editor.lettering[0].font_family.clone();
+
+        // Open inspector font popup with an unfinished query, then lose TextEdit focus (simulating scrollbar click).
+        let font_id = Id::unique("inspector-font-search");
+        ctx.memory_mut(|m| m.request_focus(font_id));
+        run_inspector(&ctx, &mut editor, vec![]);
+        editor.typography.inspector_font.query = "Unfinished".into();
+        editor.typography.inspector_font.editing = true;
+        editor.typography.inspector_font.open = true;
+        ctx.memory_mut(|m| m.surrender_focus(font_id));
+        // Still open after scrollbar interaction (lost_focus while inside popup).
+        editor.typography.inspector_font.open = true;
+
+        // Outside click must close the popup and restore committed font family.
+        let outside = Pos2::new(20.0, 20.0);
+        run_inspector(
+            &ctx,
+            &mut editor,
+            vec![
+                Event::PointerMoved(outside),
+                Event::PointerButton {
+                    pos: outside,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: Modifiers::NONE,
+                },
+            ],
+        );
+        assert!(!editor.typography.inspector_font.open);
+        assert!(!editor.typography.inspector_font.editing);
+        assert_eq!(editor.typography.font_query(), committed_family);
+
+        // Re-open both popups with unfinished queries and verify Editor::save() closes & resets them.
+        let save_path = dir.path().join("save-closes-popups.mzk");
+        let saved = project::save_new(&save_path, &editor.pages, Reader::default(), None)?;
+        editor.project = Some(saved);
+        editor.typography.inspector_font.query = "DraftA".into();
+        editor.typography.inspector_font.editing = true;
+        editor.typography.inspector_font.open = true;
+        editor.typography.floating_font.query = "DraftB".into();
+        editor.typography.floating_font.editing = true;
+        editor.typography.floating_font.open = true;
+
+        editor.save(&ctx, false);
+        assert!(!editor.typography.inspector_font.open);
+        assert!(!editor.typography.inspector_font.editing);
+        assert_eq!(editor.typography.inspector_font.query, committed_family);
+        assert!(!editor.typography.floating_font.open);
+        assert!(!editor.typography.floating_font.editing);
+        assert_eq!(editor.typography.floating_font.query, committed_family);
         Ok(())
     }
 }

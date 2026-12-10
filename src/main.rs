@@ -239,7 +239,7 @@ enum PendingEdit {
     Translation(Lettering),
     StandaloneSource(Lettering),
     Region(SourceRegion),
-    Typography(Vec<(usize, Lettering)>),
+    Typography(typography_ui::TypographyField, Vec<(usize, Lettering)>),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -1260,6 +1260,7 @@ impl Editor {
         }
         self.cancel_drag();
         self.end_edit();
+        self.typography.close_popups();
         self.remember_edits();
         let destination = if save_as || self.project.is_none() {
             let stem = self
@@ -2202,7 +2203,7 @@ impl Editor {
                 self.record_frame_change(before)
             }
             Some(PendingEdit::Region(before)) => self.record_region_change(before),
-            Some(PendingEdit::Typography(before)) => self.record_frame_changes(before),
+            Some(PendingEdit::Typography(_, before)) => self.record_frame_changes(before),
             None => {}
         }
     }
@@ -2487,7 +2488,14 @@ impl Editor {
         }
     }
 
+    fn floating_text_focused(&self, ctx: &egui::Context) -> bool {
+        typography_ui::floating_input_focused(ctx) || self.color.hex_input_focused(ctx)
+    }
+
     fn history_shortcuts(&mut self, ctx: &egui::Context, page_shortcuts: bool) {
+        if self.floating_text_focused(ctx) {
+            return;
+        }
         let shortcut = |mods, key| ctx.input_mut(|input| input.consume_key(mods, key));
         let story_focused = self.inspector_tab == InspectorTab::Story;
         let search_history = self.inspector_tab == InspectorTab::Search
@@ -2502,6 +2510,106 @@ impl Editor {
                 self.redo();
             } else if shortcut(Modifiers::CTRL, Key::Z) {
                 self.undo();
+            }
+        }
+    }
+
+    fn handle_shortcuts(&mut self, ctx: &egui::Context) {
+        let shortcut = |mods, key| ctx.input_mut(|input| input.consume_key(mods, key));
+        if shortcut(Modifiers::CTRL, Key::N) {
+            self.new_project();
+        } else if shortcut(Modifiers::CTRL | Modifiers::SHIFT, Key::O) {
+            self.open(ctx);
+        } else if shortcut(Modifiers::CTRL, Key::O) {
+            self.import(ctx, None);
+        }
+        if shortcut(Modifiers::CTRL | Modifiers::SHIFT, Key::S) {
+            self.save(ctx, true);
+        } else if shortcut(Modifiers::CTRL, Key::S) {
+            self.save(ctx, false);
+        }
+        let floating_text_focused = self.floating_text_focused(ctx);
+        let canvas_keys = canvas_shortcuts(ctx) && !floating_text_focused;
+        let layers_active = self.inspector_tab == InspectorTab::Layers && !floating_text_focused;
+        self.history_shortcuts(ctx, canvas_keys || layers_active);
+        if self.opening.is_none() && (canvas_keys || layers_active) {
+            if layers_active {
+                if let Some(movement) = ctx.input_mut(layer_move_shortcut) {
+                    self.arrange_lettering(movement);
+                }
+                if shortcut(Modifiers::CTRL, Key::A) {
+                    self.select_all_lettering();
+                }
+            }
+            if shortcut(Modifiers::NONE, Key::Delete) {
+                self.delete_selection();
+            }
+            if !canvas_keys {
+                return;
+            }
+            if shortcut(Modifiers::CTRL, Key::Num0) {
+                self.fit_view();
+            }
+            if shortcut(Modifiers::NONE, Key::V) {
+                self.use_select_tool();
+            }
+            if self.page.is_some() {
+                if shortcut(Modifiers::NONE, Key::B) {
+                    self.use_paint_tool(ViewTool::Brush, ctx);
+                } else if shortcut(Modifiers::NONE, Key::E) {
+                    self.use_paint_tool(ViewTool::Eraser, ctx);
+                } else if shortcut(Modifiers::NONE, Key::I) {
+                    self.use_paint_tool(ViewTool::Eyedropper, ctx);
+                }
+            }
+            if shortcut(Modifiers::NONE, Key::R) && self.page.is_some() {
+                self.set_canvas_tool(ViewTool::Region);
+            }
+            if shortcut(Modifiers::NONE, Key::Escape) {
+                if self.cancel_canvas_gesture() {
+                    return;
+                }
+                self.tool = ViewTool::Select;
+                self.select_lettering(None, false);
+            }
+            if shortcut(Modifiers::NONE, Key::T)
+                && self.page.is_some()
+                && self.lettering.len() < document::MAX_LETTERING_PER_PAGE
+            {
+                self.set_canvas_tool(ViewTool::Text);
+            }
+            if matches!(self.tool, ViewTool::Select) && !ctx.input(|input| input.modifiers.alt) {
+                if shortcut(Modifiers::CTRL, Key::A) {
+                    self.select_all_lettering();
+                }
+                for (key, (x, y)) in [
+                    (Key::ArrowLeft, (-1, 0)),
+                    (Key::ArrowRight, (1, 0)),
+                    (Key::ArrowUp, (0, -1)),
+                    (Key::ArrowDown, (0, 1)),
+                ] {
+                    let step = if shortcut(Modifiers::SHIFT, key) {
+                        10
+                    } else if shortcut(Modifiers::NONE, key) {
+                        1
+                    } else {
+                        continue;
+                    };
+                    self.nudge_lettering((x * step, y * step));
+                }
+            }
+            if self.tool != ViewTool::Eyedropper && shortcut(Modifiers::NONE, Key::Enter) {
+                if self.selected_region.is_some() {
+                    self.focus_source = true;
+                } else if matches!(self.tool, ViewTool::Region)
+                    && let Some(page) = &self.page
+                {
+                    let (width, height) = page.artwork.pixels.dimensions();
+                    let (w, h) = (width.min(260), height.min(140));
+                    self.add_region([(width - w) / 2, (height - h) / 2, w, h]);
+                } else if self.single_selection().is_some() {
+                    self.focus_editor = true;
+                }
             }
         }
     }
@@ -2653,6 +2761,7 @@ impl Editor {
         }
         self.cancel_drag();
         self.end_edit();
+        self.typography.close_popups();
         self.remember_edits();
         let ready = if ready_only {
             let Some(ready) = self
@@ -3640,6 +3749,7 @@ impl Editor {
             if scroll != 0.0
                 && self.drag.is_none()
                 && !self.paint.active()
+                && !self.typography.focused_stepper_hovered(ui.ctx())
                 && let Some(pointer) = response.hover_pos()
             {
                 let old_zoom = self.zoom;
@@ -4341,102 +4451,7 @@ impl eframe::App for Editor {
         {
             return;
         }
-        let shortcut = |mods, key| ctx.input_mut(|input| input.consume_key(mods, key));
-        if shortcut(Modifiers::CTRL, Key::N) {
-            self.new_project();
-        } else if shortcut(Modifiers::CTRL | Modifiers::SHIFT, Key::O) {
-            self.open(ctx);
-        } else if shortcut(Modifiers::CTRL, Key::O) {
-            self.import(ctx, None);
-        }
-        if shortcut(Modifiers::CTRL | Modifiers::SHIFT, Key::S) {
-            self.save(ctx, true);
-        } else if shortcut(Modifiers::CTRL, Key::S) {
-            self.save(ctx, false);
-        }
-        let canvas_keys = canvas_shortcuts(ctx);
-        let layers_active = self.inspector_tab == InspectorTab::Layers;
-        self.history_shortcuts(ctx, canvas_keys || layers_active);
-        if self.opening.is_none() && (canvas_keys || layers_active) {
-            if layers_active {
-                if let Some(movement) = ctx.input_mut(layer_move_shortcut) {
-                    self.arrange_lettering(movement);
-                }
-                if shortcut(Modifiers::CTRL, Key::A) {
-                    self.select_all_lettering();
-                }
-            }
-            if shortcut(Modifiers::NONE, Key::Delete) {
-                self.delete_selection();
-            }
-            if !canvas_keys {
-                return;
-            }
-            if shortcut(Modifiers::CTRL, Key::Num0) {
-                self.fit_view();
-            }
-            if shortcut(Modifiers::NONE, Key::V) {
-                self.use_select_tool();
-            }
-            if self.page.is_some() {
-                if shortcut(Modifiers::NONE, Key::B) {
-                    self.use_paint_tool(ViewTool::Brush, ctx);
-                } else if shortcut(Modifiers::NONE, Key::E) {
-                    self.use_paint_tool(ViewTool::Eraser, ctx);
-                } else if shortcut(Modifiers::NONE, Key::I) {
-                    self.use_paint_tool(ViewTool::Eyedropper, ctx);
-                }
-            }
-            if shortcut(Modifiers::NONE, Key::R) && self.page.is_some() {
-                self.set_canvas_tool(ViewTool::Region);
-            }
-            if shortcut(Modifiers::NONE, Key::Escape) {
-                if self.cancel_canvas_gesture() {
-                    return;
-                }
-                self.tool = ViewTool::Select;
-                self.select_lettering(None, false);
-            }
-            if shortcut(Modifiers::NONE, Key::T)
-                && self.page.is_some()
-                && self.lettering.len() < document::MAX_LETTERING_PER_PAGE
-            {
-                self.set_canvas_tool(ViewTool::Text);
-            }
-            if matches!(self.tool, ViewTool::Select) && !ctx.input(|input| input.modifiers.alt) {
-                if shortcut(Modifiers::CTRL, Key::A) {
-                    self.select_all_lettering();
-                }
-                for (key, (x, y)) in [
-                    (Key::ArrowLeft, (-1, 0)),
-                    (Key::ArrowRight, (1, 0)),
-                    (Key::ArrowUp, (0, -1)),
-                    (Key::ArrowDown, (0, 1)),
-                ] {
-                    let step = if shortcut(Modifiers::SHIFT, key) {
-                        10
-                    } else if shortcut(Modifiers::NONE, key) {
-                        1
-                    } else {
-                        continue;
-                    };
-                    self.nudge_lettering((x * step, y * step));
-                }
-            }
-            if self.tool != ViewTool::Eyedropper && shortcut(Modifiers::NONE, Key::Enter) {
-                if self.selected_region.is_some() {
-                    self.focus_source = true;
-                } else if matches!(self.tool, ViewTool::Region)
-                    && let Some(page) = &self.page
-                {
-                    let (width, height) = page.artwork.pixels.dimensions();
-                    let (w, h) = (width.min(260), height.min(140));
-                    self.add_region([(width - w) / 2, (height - h) / 2, w, h]);
-                } else if self.single_selection().is_some() {
-                    self.focus_editor = true;
-                }
-            }
-        }
+        self.handle_shortcuts(ctx);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
