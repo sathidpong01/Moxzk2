@@ -139,6 +139,7 @@ impl Default for SearchState {
 }
 
 impl SearchState {
+    #[allow(dead_code)]
     pub fn new() -> Self {
         Self::default()
     }
@@ -402,6 +403,7 @@ impl SearchState {
     }
 }
 
+#[allow(dead_code)]
 pub fn apply_changes(pages: &mut [ProjectPage], changes: &[TextChange]) -> usize {
     let mut applied = 0usize;
     for change in changes {

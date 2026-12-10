@@ -5,12 +5,16 @@
 
 mod automatic_lettering;
 mod batch;
+#[allow(dead_code)]
 mod clean;
+#[allow(dead_code)]
 mod clean_batch;
 mod clean_patch;
 mod clean_ui;
 mod detect;
+#[allow(dead_code)]
 mod detect_batch;
+#[allow(dead_code)]
 mod document;
 mod export;
 mod google;
@@ -19,11 +23,13 @@ mod google_image;
 mod google_ocr;
 mod google_preferences;
 mod google_ui;
+#[allow(dead_code)]
 mod gpu_ui;
 mod guided;
 mod icons;
 mod model_ui;
 mod ocr;
+#[allow(dead_code)]
 mod ocr_batch;
 mod paint;
 mod project;
@@ -31,8 +37,11 @@ mod recovery;
 mod search_ui;
 mod settings_ui;
 mod story;
+#[allow(dead_code)]
 mod translate;
+#[allow(dead_code)]
 mod translate_batch;
+#[allow(dead_code)]
 mod worker;
 mod workflow;
 
@@ -55,13 +64,14 @@ use std::{
 };
 use uuid::Uuid;
 
-const SHELL: Color32 = Color32::from_rgb(31, 32, 36);
-const RAIL_BG: Color32 = Color32::from_rgb(37, 38, 43);
-const INSPECTOR: Color32 = Color32::from_rgb(46, 48, 54);
-const BORDER_COLOR: Color32 = Color32::from_rgb(47, 49, 57);
+const SHELL: Color32 = Color32::from_rgb(35, 36, 41);
+const RAIL_BG: Color32 = Color32::from_rgb(35, 36, 41);
+const INSPECTOR: Color32 = Color32::from_rgb(53, 54, 60);
+const BORDER_COLOR: Color32 = Color32::from_rgb(51, 53, 57);
 const MUTED_TEXT: Color32 = Color32::from_rgb(154, 160, 174);
 const RECOVERY_INTERVAL: Duration = Duration::from_secs(30);
-const CANVAS: Color32 = Color32::from_rgb(23, 24, 29);
+const CANVAS: Color32 = Color32::from_rgb(22, 22, 26);
+const WORKSPACE_CANVAS_CORNER_RADIUS: f32 = 16.0;
 const BLUE: Color32 = Color32::from_rgb(78, 161, 255);
 const SOURCE_COLOR: Color32 = Color32::from_rgb(232, 183, 93);
 const ORANGE: Color32 = Color32::from_rgb(255, 154, 86);
@@ -350,6 +360,7 @@ struct Detection {
 }
 
 enum DetectionStage {
+    #[allow(dead_code)]
     Ready,
     Running {
         results: Receiver<Result<Vec<detect::Candidate>, String>>,
@@ -1756,6 +1767,7 @@ impl Editor {
         }
     }
 
+    #[allow(dead_code)]
     fn begin_detection(&mut self) {
         if self.file_operation_running()
             || self.detection.is_some()
@@ -2911,8 +2923,7 @@ impl Editor {
             .frame(
                 egui::Frame::new()
                     .fill(INSPECTOR)
-                    .inner_margin(egui::Margin::symmetric(8, 5))
-                    .stroke(egui::Stroke::new(1.0, BORDER_COLOR)),
+                    .inner_margin(egui::Margin::symmetric(8, 5)),
             )
             .show(ui, |ui| {
                 ui.horizontal_centered(|ui| {
@@ -2998,18 +3009,25 @@ impl Editor {
             });
 
         // Right vertical tab rail (36px)
-        egui::Panel::right("inspector-tabs")
+        let inspector_tabs = egui::Panel::right("inspector-tabs")
             .exact_size(36.0)
             .frame(
                 egui::Frame::new()
                     .fill(INSPECTOR)
-                    .inner_margin(egui::Margin::symmetric(3, 8))
-                    .stroke(egui::Stroke::new(1.0, BORDER_COLOR)),
+                    .inner_margin(egui::Margin::symmetric(3, 8)),
             )
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 6.0;
                 self.inspector_tab_buttons(ui, false);
             });
+        let tab_rect = inspector_tabs.response.rect;
+        ui.painter().line_segment(
+            [
+                Pos2::new(tab_rect.left() + 0.5, tab_rect.top()),
+                Pos2::new(tab_rect.left() + 0.5, tab_rect.bottom()),
+            ],
+            egui::Stroke::new(1.0, BORDER_COLOR),
+        );
 
         egui::Frame::new()
             .fill(INSPECTOR)
@@ -5802,14 +5820,13 @@ impl eframe::App for Editor {
         let can_redo =
             self.opening.is_none() && (!self.redo.is_empty() || !self.story_redo.is_empty());
 
-        // 1. Window Title Bar (42px)
+        // 1. Window Title Bar (42px) — seamless SemiColorBackground1 surface (no bottom border)
         egui::Panel::top("window-tools")
             .exact_size(42.0)
             .frame(
                 egui::Frame::new()
                     .fill(SHELL)
-                    .inner_margin(egui::Margin::symmetric(12, 5))
-                    .stroke(egui::Stroke::new(1.0, BORDER_COLOR)),
+                    .inner_margin(egui::Margin::symmetric(12, 5)),
             )
             .show(ui, |ui| {
                 let bar_rect = ui.max_rect();
@@ -5965,14 +5982,13 @@ impl eframe::App for Editor {
                 );
             });
 
-        // 6. Status Bar (28px)
-        egui::Panel::bottom("status")
+        // 6. Status Bar (28px) — subtle top border only
+        let status_bar = egui::Panel::bottom("status")
             .exact_size(28.0)
             .frame(
                 egui::Frame::new()
                     .fill(SHELL)
-                    .inner_margin(egui::Margin::symmetric(12, 4))
-                    .stroke(egui::Stroke::new(1.0, BORDER_COLOR)),
+                    .inner_margin(egui::Margin::symmetric(12, 4)),
             )
             .show(ui, |ui| {
                 ui.horizontal_centered(|ui| {
@@ -6091,15 +6107,22 @@ impl eframe::App for Editor {
                     });
                 });
             });
+        let status_rect = status_bar.response.rect;
+        ui.painter().line_segment(
+            [
+                Pos2::new(status_rect.left(), status_rect.top() + 0.5),
+                Pos2::new(status_rect.right(), status_rect.top() + 0.5),
+            ],
+            egui::Stroke::new(1.0, BORDER_COLOR),
+        );
 
-        // 2. Command Rail Left (44px)
-        egui::Panel::left("files")
+        // 2. Command Rail Left (44px) — seamless with WindowTitleBar; subtle right divider only when PagesPanel is docked
+        let command_rail = egui::Panel::left("files")
             .exact_size(44.0)
             .frame(
                 egui::Frame::new()
                     .fill(SHELL)
-                    .inner_margin(egui::Margin::symmetric(6, 6))
-                    .stroke(egui::Stroke::new(1.0, BORDER_COLOR)),
+                    .inner_margin(egui::Margin::symmetric(6, 6)),
             )
             .show(ui, |ui| {
                 let ready = !self.file_operation_running();
@@ -6223,56 +6246,102 @@ impl eframe::App for Editor {
                     }
                 });
             });
+        if self.pages_docked {
+            let rail_rect = command_rail.response.rect;
+            ui.painter().line_segment(
+                [
+                    Pos2::new(rail_rect.right() - 0.5, rail_rect.top()),
+                    Pos2::new(rail_rect.right() - 0.5, rail_rect.bottom()),
+                ],
+                egui::Stroke::new(1.0, BORDER_COLOR),
+            );
+        }
 
-        // Pages Panel (200px, collapsible via PagesDockToggle)
+        // Pages Panel (200px, collapsible via PagesDockToggle) — seamless SemiColorBackground1 surface
         if self.pages_docked {
             egui::Panel::left("pages")
                 .default_size(200.0)
                 .min_size(148.0)
                 .frame(
                     egui::Frame::new()
-                        .fill(RAIL_BG)
-                        .inner_margin(egui::Margin::symmetric(8, 8))
-                        .stroke(egui::Stroke::new(1.0, BORDER_COLOR)),
+                        .fill(SHELL)
+                        .inner_margin(egui::Margin::symmetric(8, 8)),
                 )
                 .show(ui, |ui| self.pages_panel(ui));
         }
 
-        // 5. Inspector Right (360px when docked, 44px shortcut rail when collapsed)
-        if self.inspector_docked {
+        // 5. Inspector Right (360px when docked, 44px shortcut rail when collapsed) — subtle left seam only
+        let inspector_rect = if self.inspector_docked {
             egui::Panel::right("inspector")
                 .default_size(360.0)
                 .min_size(300.0)
-                .frame(
-                    egui::Frame::new()
-                        .fill(INSPECTOR)
-                        .stroke(egui::Stroke::new(1.0, BORDER_COLOR)),
-                )
+                .frame(egui::Frame::new().fill(INSPECTOR))
                 .show(ui, |ui| {
                     ui.set_min_width(ui.available_width());
                     ui.add_enabled_ui(self.opening.is_none(), |ui| self.inspector_panel(ui));
-                });
+                })
+                .response
+                .rect
         } else {
             egui::Panel::right("inspector-collapsed")
                 .exact_size(44.0)
                 .frame(
                     egui::Frame::new()
                         .fill(INSPECTOR)
-                        .inner_margin(egui::Margin::symmetric(6, 8))
-                        .stroke(egui::Stroke::new(1.0, BORDER_COLOR)),
+                        .inner_margin(egui::Margin::symmetric(6, 8)),
                 )
                 .show(ui, |ui| {
                     self.inspector_collapsed_rail(ui);
-                });
-        }
+                })
+                .response
+                .rect
+        };
+        ui.painter().line_segment(
+            [
+                Pos2::new(inspector_rect.left() + 0.5, inspector_rect.top()),
+                Pos2::new(inspector_rect.left() + 0.5, inspector_rect.bottom()),
+            ],
+            egui::Stroke::new(1.0, BORDER_COLOR),
+        );
 
-        // 3 & 4. Central Panel: GuidedToolbarSurface (81px) + Canvas
+        // 3 & 4. Central Panel: CanvasZone (darker SemiColorBackground0 with 16px rounded top-left inner corner)
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(CANVAS))
+            .frame(egui::Frame::new().fill(SHELL))
             .show(ui, |ui| {
+                let zone_rect = ui.max_rect();
+                ui.painter().rect_filled(
+                    zone_rect,
+                    egui::CornerRadius {
+                        nw: WORKSPACE_CANVAS_CORNER_RADIUS as u8,
+                        ne: 0,
+                        sw: 0,
+                        se: 0,
+                    },
+                    CANVAS,
+                );
                 ui.spacing_mut().item_spacing.y = 0.0;
+                let toolbar_top = ui.cursor().top();
                 self.guided_toolbar(ui);
+                let toolbar_bottom = ui.cursor().top();
                 self.canvas(ui);
+                // Mask GuidedToolbar's outer top/left stroke so it blends seamlessly with the outer chrome,
+                // then paint the concave 16px top-left fillet in SHELL matching Avalonia WorkspaceCanvasCornerRadius.
+                let painter = ui.painter();
+                painter.line_segment(
+                    [
+                        Pos2::new(zone_rect.left(), zone_rect.top() + 0.5),
+                        Pos2::new(zone_rect.right(), zone_rect.top() + 0.5),
+                    ],
+                    egui::Stroke::new(1.0, SHELL),
+                );
+                painter.line_segment(
+                    [
+                        Pos2::new(zone_rect.left() + 0.5, toolbar_top),
+                        Pos2::new(zone_rect.left() + 0.5, toolbar_bottom),
+                    ],
+                    egui::Stroke::new(1.0, SHELL),
+                );
+                paint_top_left_fillet(painter, zone_rect, WORKSPACE_CANVAS_CORNER_RADIUS, SHELL);
             });
 
         // Floating ToastHost banner below title bar
@@ -6325,6 +6394,32 @@ impl eframe::App for Editor {
             });
         }
     }
+}
+
+fn paint_top_left_fillet(painter: &egui::Painter, rect: Rect, radius: f32, fill: Color32) {
+    let r = radius.min(rect.width() * 0.5).min(rect.height() * 0.5);
+    if r <= 0.0 {
+        return;
+    }
+    let origin = rect.min;
+    let center = Pos2::new(origin.x + r, origin.y + r);
+    const SEGMENTS: usize = 16;
+    let mut mesh = egui::Mesh::default();
+    mesh.colored_vertex(origin, fill);
+    let mut arc_points = Vec::with_capacity(SEGMENTS + 1);
+    for i in 0..=SEGMENTS {
+        let t = i as f32 / SEGMENTS as f32;
+        // Quarter-circle arc from top (3*PI/2) to left (PI) in screen coordinates (+y down).
+        let angle = std::f32::consts::FRAC_PI_2 * (3.0 - t);
+        let p = Pos2::new(center.x + r * angle.cos(), center.y + r * angle.sin());
+        mesh.colored_vertex(p, fill);
+        arc_points.push(p);
+    }
+    for i in 1..=SEGMENTS as u32 {
+        mesh.add_triangle(0, i, i + 1);
+    }
+    painter.add(egui::Shape::mesh(mesh));
+    painter.add(egui::Shape::line(arc_points, egui::Stroke::new(1.0, fill)));
 }
 
 fn frame_rect(frame: &Lettering, page: Rect, scale: f32) -> Rect {

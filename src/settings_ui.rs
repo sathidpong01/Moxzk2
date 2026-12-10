@@ -125,6 +125,7 @@ impl LocalModelKind {
     }
 }
 
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LocalModelHealth {
     #[default]
@@ -392,6 +393,7 @@ impl SettingsDraft {
         self.google.timeout_seconds = clamp_timeout_seconds(seconds);
     }
 
+    #[allow(dead_code)]
     pub fn is_dirty(&self) -> bool {
         self.google != self.baseline.google
             || self.workflow != self.baseline.workflow

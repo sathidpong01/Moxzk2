@@ -7,6 +7,7 @@
 use eframe::egui;
 
 /// Every UI icon available in Moxzk.
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Icon {
     // Tools & navigation
@@ -117,6 +118,7 @@ pub enum Icon {
 
 impl Icon {
     /// Complete list of all icon variants for verification and tooling.
+    #[allow(dead_code)]
     pub const ALL: &'static [Icon] = &[
         Icon::Select,
         Icon::Hand,
@@ -317,6 +319,7 @@ pub fn button(
 
 /// Renders an icon + text button with consistent 16px glyph sizing, hover tooltip,
 /// and accessible name.
+#[allow(dead_code)]
 pub fn text_button(
     ui: &mut egui::Ui,
     icon: Icon,

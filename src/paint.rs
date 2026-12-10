@@ -106,6 +106,7 @@ impl PaintLayer {
         }
     }
 
+    #[allow(dead_code)]
     pub fn from_tiles(tiles: HashMap<(u32, u32), Vec<u8>>) -> Self {
         Self { tiles }
     }
@@ -114,14 +115,17 @@ impl PaintLayer {
         self.tiles.is_empty()
     }
 
+    #[allow(dead_code)]
     pub fn tile_count(&self) -> usize {
         self.tiles.len()
     }
 
+    #[allow(dead_code)]
     pub fn tiles(&self) -> &HashMap<(u32, u32), Vec<u8>> {
         &self.tiles
     }
 
+    #[allow(dead_code)]
     pub fn clear(&mut self) {
         self.tiles.clear();
     }
@@ -237,6 +241,7 @@ impl PaintStrokeDraft {
         })
     }
 
+    #[allow(dead_code)]
     pub fn tool(&self) -> PaintTool {
         self.tool
     }
@@ -245,10 +250,12 @@ impl PaintStrokeDraft {
         self.draft_tiles.contains_key(&(tx, ty))
     }
 
+    #[allow(dead_code)]
     pub fn draft_tile(&self, tx: u32, ty: u32) -> Option<&[u8]> {
         self.draft_tiles.get(&(tx, ty)).map(Vec::as_slice)
     }
 
+    #[allow(dead_code)]
     pub fn touched_tiles(&self) -> impl Iterator<Item = (u32, u32)> + '_ {
         self.draft_tiles.keys().copied()
     }
