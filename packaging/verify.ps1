@@ -6,6 +6,15 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+function Get-RelativePath([string]$Base, [string]$Target) {
+    $root = [IO.Path]::GetFullPath($Base).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+    $full = [IO.Path]::GetFullPath($Target)
+    if ($full.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) {
+        return $full.Substring($root.Length)
+    }
+    return $full
+}
 $archivePath = (Resolve-Path -LiteralPath $Archive).Path
 $verification = Join-Path ([IO.Path]::GetTempPath()) ('moxzk-package-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $verification | Out-Null
@@ -15,7 +24,7 @@ try {
     if ($manifest.target -ne 'x86_64-pc-windows-msvc') { throw 'Unexpected package target.' }
     $actual = @(
         Get-ChildItem -LiteralPath $verification -Recurse -File |
-            ForEach-Object { [IO.Path]::GetRelativePath($verification, $_.FullName).Replace('\', '/') }
+            ForEach-Object { (Get-RelativePath $verification $_.FullName).Replace('\', '/') }
     )
     $expected = @($manifest.files.path) + 'package.json'
     if (Compare-Object ($expected | Sort-Object) ($actual | Sort-Object) -CaseSensitive) {
@@ -57,7 +66,7 @@ try {
         finally { $image.Dispose() }
         $requestPath = Join-Path $verification 'worker-request.json'
         $replyPath = Join-Path $verification 'worker-reply.json'
-        $request | ConvertTo-Json -Compress | Set-Content -LiteralPath $requestPath -Encoding utf8
+        [IO.File]::WriteAllText($requestPath, ($request | ConvertTo-Json -Compress), [Text.UTF8Encoding]::new($false))
         & $worker $requestPath (Resolve-Path -LiteralPath $WorkerFixture).Path $replyPath
         if ($LASTEXITCODE -ne 0) { throw "Bundled worker Detect failed with exit code $LASTEXITCODE." }
         $reply = Get-Content -LiteralPath $replyPath -Raw | ConvertFrom-Json

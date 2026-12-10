@@ -10,6 +10,16 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
+Add-Type -AssemblyName System.IO.Compression
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+function Get-RelativePath([string]$Base, [string]$Target) {
+    $root = [IO.Path]::GetFullPath($Base).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+    $full = [IO.Path]::GetFullPath($Target)
+    if ($full.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) {
+        return $full.Substring($root.Length)
+    }
+    return $full
+}
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $AvaloniaRoot = (Resolve-Path -LiteralPath $AvaloniaRoot).Path
 if ($WorkerFixture) { $WorkerFixture = (Resolve-Path -LiteralPath $WorkerFixture).Path }
@@ -23,7 +33,7 @@ $avaloniaCommit = 'f859188d8c8d3936975ea9ae566a15ce571e5607'
 $triple = 'x86_64-pc-windows-msvc'
 Push-Location -LiteralPath $repo
 try {
-    if (-not $IsWindows) { throw 'Run this script in PowerShell 7 on Windows.' }
+    if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) { throw 'Run this script on Windows.' }
     if (git status --porcelain) { throw 'Commit the Rust source before packaging to record an exact revision.' }
     $commit = git rev-parse HEAD
     if ((git rev-parse --is-shallow-repository) -eq 'true') {
@@ -105,7 +115,7 @@ try {
     Get-ChildItem -LiteralPath $workerPublish -Recurse -File |
         Where-Object { $_.Extension -ne '.pdb' -and $_.Name -ne 'Moxzk.Desktop.exe' } |
         ForEach-Object {
-            $destination = Join-Path $worker ([IO.Path]::GetRelativePath($workerPublish, $_.FullName))
+            $destination = Join-Path $worker (Get-RelativePath $workerPublish $_.FullName)
             New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force | Out-Null
             Copy-Item -LiteralPath $_.FullName -Destination $destination
         }
@@ -149,11 +159,11 @@ try {
         }
         [pscustomobject]@{ name = $crate.name; version = $crate.version; license = $crate.license; files = if ($licenseFiles.Count) { $folder } else { $null } }
     }
-    $crateList | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $documents 'cargo-dependencies.json') -Encoding utf8
+    [IO.File]::WriteAllText((Join-Path $documents 'cargo-dependencies.json'), ($crateList | ConvertTo-Json -Depth 4), [Text.UTF8Encoding]::new($false))
 
     $files = @(
         Get-ChildItem -LiteralPath $payload -Recurse -File | ForEach-Object {
-            $name = [IO.Path]::GetRelativePath($payload, $_.FullName).Replace('\', '/')
+            $name = (Get-RelativePath $payload $_.FullName).Replace('\', '/')
             [pscustomobject]@{ path = $name; bytes = $_.Length; sha256 = (Get-FileHash -LiteralPath $_.FullName).Hash.ToLowerInvariant() }
         } | Sort-Object path
     )
@@ -169,7 +179,7 @@ try {
         files = $files
     }
     $manifestPath = Join-Path $payload 'package.json'
-    $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath -Encoding utf8
+    [IO.File]::WriteAllText($manifestPath, ($manifest | ConvertTo-Json -Depth 5), [Text.UTF8Encoding]::new($false))
     Copy-Item -LiteralPath $manifestPath -Destination $delivery
 
     $zipPath = Join-Path $delivery "$packageName.zip"
@@ -191,9 +201,10 @@ try {
     if ($InnoCompiler) {
         & $InnoCompiler "/DPayload=$payload" "/DOutputDir=$delivery" "/DPackageName=$packageName" "/DDisplayVersion=$version" "/DFileVersion=$fileVersion" (Join-Path $PSScriptRoot 'Moxzk.Rust.iss')
     }
-    Get-ChildItem -LiteralPath $delivery -File | Sort-Object Name | ForEach-Object {
+    $sums = Get-ChildItem -LiteralPath $delivery -File | Sort-Object Name | ForEach-Object {
         "$((Get-FileHash -LiteralPath $_.FullName).Hash.ToLowerInvariant())  $($_.Name)"
-    } | Set-Content -LiteralPath (Join-Path $delivery 'SHA256SUMS.txt') -Encoding utf8
+    }
+    [IO.File]::WriteAllText((Join-Path $delivery 'SHA256SUMS.txt'), ($sums -join "`n") + "`n", [Text.UTF8Encoding]::new($false))
     Move-Item -LiteralPath $delivery -Destination $output
     Write-Output $output
 } finally {
