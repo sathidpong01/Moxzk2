@@ -1,6 +1,6 @@
 use cosmic_text::{
-    Align, Attrs, Buffer, Color, Family, FontSystem, Metrics, Shaping, SwashCache, UnderlineStyle,
-    Weight, Wrap,
+    Align, Attrs, Buffer, Color, Family, FontSystem, Metrics, Shaping, Style, SwashCache,
+    UnderlineStyle, Weight, Wrap,
 };
 use icu_segmenter::{
     GraphemeClusterSegmenter, LineSegmenter, LineSegmenterBorrowed, options::LineBreakOptions,
@@ -20,6 +20,31 @@ pub const MIN_FONT: u32 = 1;
 const MIN_AUTOMATIC_FONT: u32 = 12;
 pub const MAX_FONT: u32 = 160;
 pub const MAX_OUTLINE: u32 = 8;
+pub const MIN_LINE_SPACING: u32 = 80;
+pub const DEFAULT_LINE_SPACING: u32 = 120;
+pub const MAX_LINE_SPACING: u32 = 250;
+pub const DEFAULT_FONT_FAMILY: &str = "Segoe UI";
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TextAlignment {
+    Left,
+    #[default]
+    Center,
+    Right,
+}
+
+fn is_default_alignment(alignment: &TextAlignment) -> bool {
+    *alignment == TextAlignment::Center
+}
+
+fn default_line_spacing() -> u32 {
+    DEFAULT_LINE_SPACING
+}
+
+fn is_default_line_spacing(value: &u32) -> bool {
+    *value == DEFAULT_LINE_SPACING
+}
 
 pub fn valid_source_text(value: &str) -> bool {
     value.encode_utf16().count() <= MAX_SOURCE_TEXT
@@ -77,7 +102,18 @@ pub struct Lettering {
     pub outline_color: [u8; 4],
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub bold: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub italic: bool,
     pub underline: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub font_family: String,
+    #[serde(default, skip_serializing_if = "is_default_alignment")]
+    pub alignment: TextAlignment,
+    #[serde(
+        default = "default_line_spacing",
+        skip_serializing_if = "is_default_line_spacing"
+    )]
+    pub line_spacing: u32,
 }
 
 #[derive(Clone, Debug, serde::Deserialize, serde::Serialize, PartialEq)]
@@ -221,7 +257,19 @@ impl Lettering {
             fill_color: [0, 0, 0, 255],
             outline_color: [255; 4],
             bold: false,
+            italic: false,
             underline: false,
+            font_family: String::new(),
+            alignment: TextAlignment::Center,
+            line_spacing: DEFAULT_LINE_SPACING,
+        }
+    }
+
+    pub fn effective_font_family(&self) -> &str {
+        if self.font_family.trim().is_empty() {
+            DEFAULT_FONT_FAMILY
+        } else {
+            self.font_family.trim()
         }
     }
 
@@ -234,7 +282,11 @@ impl Lettering {
             && self.fill_color == other.fill_color
             && self.outline_color == other.outline_color
             && self.bold == other.bold
+            && self.italic == other.italic
             && self.underline == other.underline
+            && self.font_family == other.font_family
+            && self.alignment == other.alignment
+            && self.line_spacing == other.line_spacing
     }
 }
 
@@ -260,45 +312,108 @@ impl TextRenderer {
         }
     }
 
+    pub fn font_families(&self) -> Vec<String> {
+        let mut names: Vec<String> = self
+            .fonts
+            .db()
+            .faces()
+            .filter_map(|face| face.families.first().map(|(name, _)| name.clone()))
+            .collect();
+        names.sort_unstable();
+        names.dedup();
+        if !names.iter().any(|n| n == DEFAULT_FONT_FAMILY) {
+            names.insert(0, DEFAULT_FONT_FAMILY.to_owned());
+        }
+        names
+    }
+
+    #[allow(clippy::too_many_arguments)]
     fn buffer(
         &mut self,
         text: &str,
         size: u32,
         width: Option<u32>,
         wrap: Wrap,
+        family: &str,
         weight: Weight,
+        style: Style,
         underline: bool,
+        alignment: TextAlignment,
+        line_spacing: u32,
     ) -> Buffer {
-        let metrics = Metrics::new(size as f32, size as f32 * 1.20);
+        let spacing = line_spacing.clamp(MIN_LINE_SPACING, MAX_LINE_SPACING) as f32 / 100.0;
+        let metrics = Metrics::new(size as f32, size as f32 * spacing);
         let mut buffer = Buffer::new_empty(metrics);
         buffer.set_wrap(wrap);
         buffer.set_size(width.map(|w| w as f32), None);
-        let mut attrs = Attrs::new().family(Family::Name("Segoe UI")).weight(weight);
+        let effective_family = if family.trim().is_empty() {
+            DEFAULT_FONT_FAMILY
+        } else {
+            family.trim()
+        };
+        let mut attrs = Attrs::new()
+            .family(Family::Name(effective_family))
+            .weight(weight)
+            .style(style);
         if underline {
             attrs = attrs.underline(UnderlineStyle::Single);
         }
-        buffer.set_text(
-            text,
-            &attrs,
-            Shaping::Advanced,
-            Some(if width.is_some() {
-                Align::Center
-            } else {
-                Align::Left
-            }),
-        );
+        let align = if width.is_some() {
+            match alignment {
+                TextAlignment::Left => Align::Left,
+                TextAlignment::Center => Align::Center,
+                TextAlignment::Right => Align::Right,
+            }
+        } else {
+            Align::Left
+        };
+        buffer.set_text(text, &attrs, Shaping::Advanced, Some(align));
         buffer.shape_until_scroll(&mut self.fonts, false);
         buffer
     }
 
     fn measure(&mut self, text: &str, size: u32, weight: Weight) -> f32 {
-        self.buffer(text, size, None, Wrap::None, weight, false)
-            .layout_runs()
-            .map(|run| run.line_w)
-            .fold(0.0, f32::max)
+        self.measure_styled(text, size, DEFAULT_FONT_FAMILY, weight, Style::Normal)
+    }
+
+    fn measure_styled(
+        &mut self,
+        text: &str,
+        size: u32,
+        family: &str,
+        weight: Weight,
+        style: Style,
+    ) -> f32 {
+        self.buffer(
+            text,
+            size,
+            None,
+            Wrap::None,
+            family,
+            weight,
+            style,
+            false,
+            TextAlignment::Left,
+            DEFAULT_LINE_SPACING,
+        )
+        .layout_runs()
+        .map(|run| run.line_w)
+        .fold(0.0, f32::max)
     }
 
     fn wrap_thai(&mut self, text: &str, width: u32, size: u32, weight: Weight) -> String {
+        self.wrap_thai_styled(text, width, size, DEFAULT_FONT_FAMILY, weight, Style::Normal)
+    }
+
+    fn wrap_thai_styled(
+        &mut self,
+        text: &str,
+        width: u32,
+        size: u32,
+        family: &str,
+        weight: Weight,
+        style: Style,
+    ) -> String {
         let mut output = String::with_capacity(text.len());
         let graphemes = GraphemeClusterSegmenter::new();
         for (index, paragraph) in text.split('\n').enumerate() {
@@ -329,7 +444,8 @@ impl TextRenderer {
                     let candidate = paragraph[start..end].trim_end();
                     if last > start
                         && start + candidate.len() > last
-                        && self.measure(candidate, size, weight) > width as f32
+                        && self.measure_styled(candidate, size, family, weight, style)
+                            > width as f32
                     {
                         output.push_str(&paragraph[start..last]);
                         output.push('\n');
@@ -354,8 +470,14 @@ impl TextRenderer {
         } else {
             Weight::NORMAL
         };
+        let style = if text.italic {
+            Style::Italic
+        } else {
+            Style::Normal
+        };
+        let family = text.effective_font_family();
         let wrapped = if has_thai {
-            self.wrap_thai(&text.text, text.width, size, weight)
+            self.wrap_thai_styled(&text.text, text.width, size, family, weight, style)
         } else {
             text.text.clone()
         };
@@ -369,8 +491,12 @@ impl TextRenderer {
             } else {
                 Wrap::WordOrGlyph
             },
+            family,
             weight,
+            style,
             text.underline,
+            text.alignment,
+            text.line_spacing,
         );
         let height = buffer
             .layout_runs()

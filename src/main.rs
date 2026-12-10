@@ -51,14 +51,18 @@ use std::{
 };
 use uuid::Uuid;
 
-const SHELL: Color32 = Color32::from_rgb(33, 34, 39);
-const INSPECTOR: Color32 = Color32::from_rgb(50, 51, 57);
+const SHELL: Color32 = Color32::from_rgb(31, 32, 36);
+const RAIL_BG: Color32 = Color32::from_rgb(37, 38, 43);
+const INSPECTOR: Color32 = Color32::from_rgb(46, 48, 54);
+const BORDER_COLOR: Color32 = Color32::from_rgb(47, 49, 57);
+const MUTED_TEXT: Color32 = Color32::from_rgb(154, 160, 174);
 const RECOVERY_INTERVAL: Duration = Duration::from_secs(30);
 const CANVAS: Color32 = Color32::from_rgb(23, 24, 29);
-const BLUE: Color32 = Color32::from_rgb(107, 159, 255);
+const BLUE: Color32 = Color32::from_rgb(78, 161, 255);
 const SOURCE_COLOR: Color32 = Color32::from_rgb(232, 183, 93);
 const ORANGE: Color32 = Color32::from_rgb(255, 154, 86);
 const UV: Rect = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
+const TOAST_DURATION: Duration = Duration::from_secs(4);
 
 enum ViewTool {
     Select,
@@ -232,7 +236,14 @@ enum LayerMove {
 enum InspectorTab {
     Properties,
     Layers,
+    Search,
     Story,
+}
+
+struct ToastEntry {
+    text: String,
+    problem: bool,
+    created: Instant,
 }
 
 const STORY_NOTES: &str = "project-story-notes";
@@ -435,6 +446,17 @@ struct Editor {
     pan: Vec2,
     status: String,
     problem: bool,
+    pages_docked: bool,
+    inspector_docked: bool,
+    help_open: bool,
+    toast_history_open: bool,
+    toasts: Vec<ToastEntry>,
+    active_toast: Option<Instant>,
+    google_profile_name: String,
+    google_missing_prereq: Option<String>,
+    font_families: Vec<String>,
+    font_search: String,
+    focus_zone: usize,
     screenshot: Option<PathBuf>,
     probe_frames: u32,
 }
@@ -445,9 +467,17 @@ impl Editor {
         let mut visuals = egui::Visuals::dark();
         visuals.panel_fill = SHELL;
         visuals.selection.bg_fill = Color32::from_rgb(45, 76, 122);
-        visuals.window_fill = SHELL;
+        visuals.selection.stroke = egui::Stroke::new(1.0, BLUE);
+        visuals.window_fill = RAIL_BG;
+        visuals.window_stroke = egui::Stroke::new(1.0, BORDER_COLOR);
+        visuals.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0, BORDER_COLOR);
+        visuals.widgets.inactive.weak_bg_fill = Color32::from_rgb(43, 45, 52);
+        visuals.widgets.hovered.weak_bg_fill = Color32::from_rgb(56, 59, 68);
+        visuals.widgets.active.weak_bg_fill = Color32::from_rgb(65, 70, 82);
         ctx.set_visuals(visuals);
-        Self {
+        let renderer = TextRenderer::new();
+        let font_families = renderer.font_families();
+        let mut editor = Self {
             pages: Vec::new(),
             page: None,
             project: None,
@@ -484,7 +514,7 @@ impl Editor {
             rendered: HashMap::new(),
             preview_edge: 0,
             drag: None,
-            renderer: TextRenderer::new(),
+            renderer,
             undo: Vec::new(),
             redo: Vec::new(),
             pending_edit: None,
@@ -508,9 +538,22 @@ impl Editor {
             pan: Vec2::ZERO,
             status: String::new(),
             problem: false,
+            pages_docked: true,
+            inspector_docked: true,
+            help_open: false,
+            toast_history_open: false,
+            toasts: Vec::new(),
+            active_toast: None,
+            google_profile_name: "ค่าเริ่มต้น".into(),
+            google_missing_prereq: Some("ยังไม่มี Google API key และ โมเดลแปล".into()),
+            font_families,
+            font_search: String::new(),
+            focus_zone: 2,
             screenshot: None,
             probe_frames: 0,
-        }
+        };
+        editor.refresh_google_status();
+        editor
     }
 
     fn current_page(&self) -> Option<Uuid> {
@@ -1050,8 +1093,92 @@ impl Editor {
     }
 
     fn message(&mut self, text: impl Into<String>, problem: bool) {
-        self.status = text.into();
+        let text = text.into();
+        let now = Instant::now();
+        if !text.is_empty() {
+            self.toasts.push(ToastEntry {
+                text: text.clone(),
+                problem,
+                created: now,
+            });
+            if self.toasts.len() > 64 {
+                self.toasts.remove(0);
+            }
+            self.active_toast = Some(now);
+        }
+        self.status = text;
         self.problem = problem;
+    }
+
+    fn refresh_google_status(&mut self) {
+        let Ok(prefs) = google_preferences::preferences_path()
+            .and_then(|path| google_preferences::read_preferences(&path))
+        else {
+            self.google_profile_name = "ค่าเริ่มต้น".into();
+            self.google_missing_prereq = Some("ยังไม่มี Google API key และ โมเดลแปล".into());
+            return;
+        };
+        self.google_profile_name = prefs
+            .profiles
+            .iter()
+            .find(|p| p.id == prefs.active_profile)
+            .map(|p| p.name.clone())
+            .unwrap_or_else(|| "ค่าเริ่มต้น".into());
+        let target = google_preferences::credential_target(
+            google_credential::GOOGLE,
+            prefs.active_profile,
+        );
+        let has_key = google_credential::read(&target)
+            .ok()
+            .flatten()
+            .is_some();
+        let has_model = !prefs.model.trim().is_empty();
+        self.google_missing_prereq = match (has_key, has_model) {
+            (false, false) => Some("ยังไม่มี Google API key และ โมเดลแปล".into()),
+            (false, true) => Some("ยังไม่มี Google API key".into()),
+            (true, false) => Some("ยังไม่มี โมเดลแปล".into()),
+            (true, true) => None,
+        };
+    }
+
+    fn stop_all_batches(&mut self) {
+        self.batch_detect.stop();
+        self.ocr_batch.stop();
+        self.clean_batch.stop();
+        self.translation_batch.stop();
+        self.stop_guided_fit();
+        self.message("กำลังหยุดคิว…", false);
+    }
+
+    fn cycle_focus_zone(&mut self, ctx: &egui::Context, forward: bool) {
+        // 0: Pages, 1: Workflow, 2: Canvas, 3: Inspector
+        let mut zones = Vec::with_capacity(4);
+        if self.pages_docked {
+            zones.push(0);
+        }
+        zones.push(1);
+        zones.push(2);
+        if self.inspector_docked {
+            zones.push(3);
+        }
+        let pos = zones
+            .iter()
+            .position(|&z| z == self.focus_zone)
+            .unwrap_or(0);
+        let next = if forward {
+            zones[(pos + 1) % zones.len()]
+        } else {
+            zones[(pos + zones.len() - 1) % zones.len()]
+        };
+        self.focus_zone = next;
+        match next {
+            2 => {
+                ctx.memory_mut(|m| m.request_focus(egui::Id::unique("page-canvas")));
+            }
+            _ => {
+                ctx.memory_mut(|m| m.surrender_focus(egui::Id::unique("page-canvas")));
+            }
+        }
     }
 
     fn batch_running(&self) -> bool {
@@ -2525,6 +2652,66 @@ impl Editor {
         self.message("กำลังตรวจกรอบคำแปลก่อนส่งออก…", false);
     }
 
+    fn export_ready(&mut self, ctx: &egui::Context) {
+        if self.file_operation_running() || self.pages.is_empty() {
+            return;
+        }
+        self.finish_drag();
+        self.end_edit();
+        self.remember_edits();
+        let ready_pages: Vec<(usize, ProjectPage)> = self
+            .pages
+            .iter()
+            .enumerate()
+            .filter(|(_, page)| export::page_is_ready(page))
+            .map(|(index, page)| (index + 1, page.clone()))
+            .collect();
+        if ready_pages.is_empty() {
+            self.message("ยังไม่มีหน้าที่พร้อมส่งออก", true);
+            return;
+        }
+        let saved = self.artwork_source().cloned();
+        self.exporting = Some(start_export(ctx, move |cancel, notify| {
+            let mut renderer = TextRenderer::new();
+            for (number, page) in &ready_pages {
+                for (frame_index, frame) in page.lettering.iter().enumerate() {
+                    if renderer.overflows(frame) {
+                        return Ok(ExportEnd::Overflow {
+                            page: page.id,
+                            frame: frame.id,
+                            message: format!(
+                                "ยังส่งออกไม่ได้ · หน้า {number} · {} · ข้อความกล่องที่ {} ล้นกรอบ",
+                                page.name,
+                                frame_index + 1,
+                            ),
+                        });
+                    }
+                }
+            }
+            let (reply, destination) = mpsc::channel();
+            notify(ExportEvent::ChooseZip(reply));
+            let Some(path) = destination.recv().ok().flatten() else {
+                return Ok(ExportEnd::Cancelled);
+            };
+            let refs: Vec<(usize, &ProjectPage)> = ready_pages
+                .iter()
+                .map(|(num, page)| (*num, page))
+                .collect();
+            export::export_numbered_zip(
+                &refs,
+                saved.as_ref(),
+                &mut renderer,
+                &path,
+                cancel,
+                |done, total| {
+                    notify(ExportEvent::Progress { done, total });
+                },
+            )?;
+            Ok(ExportEnd::Zip(ready_pages.len()))
+        }));
+        self.message("กำลังตรวจหน้าพร้อมก่อนส่งออก…", false);
+    }
+
     fn poll_export(&mut self, ctx: &egui::Context) {
         while let Some(job) = self.exporting.as_ref() {
             let event = match job.events.try_recv() {
@@ -2594,6 +2781,81 @@ impl Editor {
         }
     }
 
+    fn inspector_collapsed_rail(&mut self, ui: &mut egui::Ui) {
+        ui.spacing_mut().item_spacing.y = 6.0;
+        if ui
+            .add(
+                egui::Button::new("◨")
+                    .selected(false)
+                    .min_size(egui::vec2(32.0, 32.0)),
+            )
+            .on_hover_text("แผงเครื่องมือขวา")
+            .accessible_name("แผงเครื่องมือขวา")
+            .clicked()
+        {
+            self.inspector_docked = true;
+        }
+        ui.separator();
+        self.inspector_tab_buttons(ui, true);
+    }
+
+    fn inspector_tab_buttons(&mut self, ui: &mut egui::Ui, expand_on_click: bool) {
+        for (tab, icon, fallback_glyph, label) in [
+            (
+                InspectorTab::Properties,
+                Some(egui::include_image!("../assets/inspector-properties.svg")),
+                "",
+                "คุณสมบัติ",
+            ),
+            (
+                InspectorTab::Layers,
+                Some(egui::include_image!("../assets/inspector-layers.svg")),
+                "",
+                "ต้นฉบับและชั้นข้อความ",
+            ),
+            (InspectorTab::Search, None, "🔍", "ค้นหาและแทนที่ · Ctrl+F"),
+            (
+                InspectorTab::Story,
+                Some(egui::include_image!("../assets/inspector-story.svg")),
+                "",
+                "บริบทเรื่องและคลังคำศัพท์",
+            ),
+        ] {
+            let selected = self.inspector_docked && self.inspector_tab == tab;
+            let resp = if let Some(src) = icon {
+                let image = egui::Image::new(src).fit_to_exact_size(Vec2::splat(16.0));
+                ui.add(
+                    egui::Button::image(image)
+                        .selected(selected)
+                        .min_size(egui::vec2(30.0, 30.0)),
+                )
+            } else {
+                ui.add(
+                    egui::Button::new(fallback_glyph)
+                        .selected(selected)
+                        .min_size(egui::vec2(30.0, 30.0)),
+                )
+            }
+            .on_hover_text(label)
+            .accessible_name(label);
+            if resp.clicked() {
+                self.end_edit();
+                self.inspector_tab = tab;
+                if expand_on_click {
+                    self.inspector_docked = true;
+                }
+                if tab == InspectorTab::Story {
+                    self.story_selection = None;
+                    if let Ok(preferences) = google_preferences::preferences_path()
+                        .and_then(|path| google_preferences::read_preferences(&path))
+                    {
+                        self.story_language = preferences.language;
+                    }
+                }
+            }
+        }
+    }
+
     fn inspector_panel(&mut self, ui: &mut egui::Ui) {
         if self.focus_editor
             || self.focus_source
@@ -2602,56 +2864,144 @@ impl Editor {
                 .is_some_and(|(page, _)| self.current_page() == Some(page))
         {
             self.inspector_tab = InspectorTab::Properties;
+            self.inspector_docked = true;
         }
-        egui::Panel::right("inspector-tabs")
-            .exact_size(40.0)
+        let has_page = self.page.is_some();
+
+        // Top header row inside Inspector: EditorTools (left) + InspectorDockToggle (right)
+        egui::Panel::top("inspector-header")
+            .exact_size(42.0)
+            .frame(
+                egui::Frame::new()
+                    .fill(INSPECTOR)
+                    .inner_margin(egui::Margin::symmetric(8, 5))
+                    .stroke(egui::Stroke::new(1.0, BORDER_COLOR)),
+            )
             .show(ui, |ui| {
-                for (tab, icon, label) in [
-                    (
-                        InspectorTab::Properties,
-                        egui::include_image!("../assets/inspector-properties.svg"),
-                        "คุณสมบัติ",
-                    ),
-                    (
-                        InspectorTab::Layers,
-                        egui::include_image!("../assets/inspector-layers.svg"),
-                        "ต้นฉบับและชั้นข้อความ",
-                    ),
-                    (
-                        InspectorTab::Story,
-                        egui::include_image!("../assets/inspector-story.svg"),
-                        "บริบทเรื่อง",
-                    ),
-                ] {
-                    let image = egui::Image::new(icon).fit_to_exact_size(Vec2::splat(16.0));
+                ui.horizontal_centered(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    // SelectTool (V)
                     if ui
-                        .add(egui::Button::image(image).selected(self.inspector_tab == tab))
-                        .on_hover_text(label)
-                        .accessible_name(label)
+                        .add_enabled(
+                            has_page,
+                            egui::Button::new("➤")
+                                .selected(has_page && matches!(self.tool, ViewTool::Select))
+                                .min_size(egui::vec2(32.0, 32.0)),
+                        )
+                        .on_hover_text("เลือกและย้าย · V")
+                        .accessible_name("เลือกและย้าย · V")
                         .clicked()
                     {
-                        self.end_edit();
-                        self.inspector_tab = tab;
-                        if tab == InspectorTab::Story {
-                            self.story_selection = None;
-                            if let Ok(preferences) = google_preferences::preferences_path()
-                                .and_then(|path| google_preferences::read_preferences(&path))
-                            {
-                                self.story_language = preferences.language;
-                            }
-                        }
+                        self.use_select_tool();
                     }
+                    // HandTool (H)
+                    if ui
+                        .add_enabled(
+                            has_page,
+                            egui::Button::new("✋")
+                                .selected(has_page && matches!(self.tool, ViewTool::Pan))
+                                .min_size(egui::vec2(32.0, 32.0)),
+                        )
+                        .on_hover_text("เลื่อนหน้า · H")
+                        .accessible_name("เลื่อนหน้า · H")
+                        .clicked()
+                    {
+                        self.tool = ViewTool::Pan;
+                    }
+                    // TextTool (T)
+                    let text_icon = egui::Image::new(egui::include_image!("../assets/type.svg"))
+                        .fit_to_exact_size(Vec2::splat(16.0));
+                    if ui
+                        .add_enabled(
+                            has_page
+                                && self.lettering.len() < document::MAX_LETTERING_PER_PAGE
+                                && self.opening.is_none(),
+                            egui::Button::image(text_icon)
+                                .selected(has_page && matches!(self.tool, ViewTool::Text))
+                                .min_size(egui::vec2(32.0, 32.0)),
+                        )
+                        .on_hover_text("เพิ่มข้อความ · T, Enter วางกลางมุมมอง")
+                        .accessible_name("เพิ่มข้อความ · T")
+                        .clicked()
+                    {
+                        self.tool = ViewTool::Text;
+                    }
+                    // SourceRegionTool (R)
+                    let region_icon =
+                        egui::Image::new(egui::include_image!("../assets/source-region.svg"))
+                            .fit_to_exact_size(Vec2::splat(16.0));
+                    if ui
+                        .add_enabled(
+                            has_page && self.opening.is_none(),
+                            egui::Button::image(region_icon)
+                                .selected(has_page && matches!(self.tool, ViewTool::Region))
+                                .min_size(egui::vec2(32.0, 32.0)),
+                        )
+                        .on_hover_text("กรอบต้นฉบับ · R")
+                        .accessible_name("กรอบต้นฉบับ · R")
+                        .clicked()
+                    {
+                        self.tool = ViewTool::Region;
+                        ui.ctx().memory_mut(|memory| {
+                            memory.request_focus(egui::Id::unique("page-canvas"))
+                        });
+                    }
+
+                    // Right: InspectorDockToggle
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui
+                            .add(
+                                egui::Button::new("◨")
+                                    .selected(self.inspector_docked)
+                                    .min_size(egui::vec2(32.0, 32.0)),
+                            )
+                            .on_hover_text("แผงเครื่องมือขวา")
+                            .accessible_name("แผงเครื่องมือขวา")
+                            .clicked()
+                        {
+                            self.inspector_docked = false;
+                        }
+                    });
+                });
+            });
+
+        // Right vertical tab rail (36px)
+        egui::Panel::right("inspector-tabs")
+            .exact_size(36.0)
+            .frame(
+                egui::Frame::new()
+                    .fill(INSPECTOR)
+                    .inner_margin(egui::Margin::symmetric(3, 8))
+                    .stroke(egui::Stroke::new(1.0, BORDER_COLOR)),
+            )
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 6.0;
+                self.inspector_tab_buttons(ui, false);
+            });
+
+        egui::Frame::new()
+            .fill(INSPECTOR)
+            .inner_margin(egui::Margin::symmetric(10, 8))
+            .show(ui, |ui| match self.inspector_tab {
+                InspectorTab::Properties => {
+                    egui::ScrollArea::vertical().show(ui, |ui| self.inspector(ui));
+                }
+                InspectorTab::Layers => self.layers(ui),
+                InspectorTab::Search => self.search_placeholder_panel(ui),
+                InspectorTab::Story => {
+                    egui::ScrollArea::vertical().show(ui, |ui| self.story_panel(ui));
                 }
             });
-        match self.inspector_tab {
-            InspectorTab::Properties => {
-                egui::ScrollArea::vertical().show(ui, |ui| self.inspector(ui));
-            }
-            InspectorTab::Layers => self.layers(ui),
-            InspectorTab::Story => {
-                egui::ScrollArea::vertical().show(ui, |ui| self.story_panel(ui));
-            }
-        }
+    }
+
+    fn search_placeholder_panel(&mut self, ui: &mut egui::Ui) {
+        ui.strong("ค้นหาและแทนที่");
+        ui.add_space(8.0);
+        ui.label(
+            egui::RichText::new("กำลังรอเชื่อมต่อโมดูลค้นหาและแทนที่ (Ctrl+F)")
+                .color(MUTED_TEXT)
+                .size(12.5),
+        );
     }
 
     fn story_panel(&mut self, ui: &mut egui::Ui) {
@@ -3024,16 +3374,45 @@ impl Editor {
         } else {
             return;
         };
-        let label = ui.label("ข้อความต้นฉบับ");
+        let can_read = !self.file_operation_running()
+            && self.ocr.is_none()
+            && self.detection.is_none()
+            && !self.batch_running();
+        let mut label_id = egui::Id::unique("source-editor-label");
+        ui.horizontal(|ui| {
+            let label = ui.label(egui::RichText::new("ต้นฉบับ").color(MUTED_TEXT).size(12.0));
+            label_id = label.id;
+            if let Some(index) = region {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .add_enabled(
+                            can_read,
+                            egui::Button::new(
+                                egui::RichText::new("อ่านต้นฉบับ")
+                                    .color(BLUE)
+                                    .size(12.0),
+                            )
+                            .min_size(egui::vec2(80.0, 24.0)),
+                        )
+                        .on_hover_text(format!("อ่านต้นฉบับ · {}", self.reader.label()))
+                        .accessible_name("อ่านต้นฉบับ")
+                        .clicked()
+                    {
+                        self.read_source(ui.ctx(), index);
+                    }
+                });
+            }
+        });
         let editor = ui
             .add(
                 egui::TextEdit::multiline(&mut source)
                     .id_salt(("source-editor", self.current_page(), id))
                     .char_limit(document::MAX_SOURCE_TEXT)
                     .desired_width(f32::INFINITY)
-                    .desired_rows(3),
+                    .desired_rows(4)
+                    .hint_text("พิมพ์ข้อความต้นฉบับ"),
             )
-            .labelled_by(label.id);
+            .labelled_by(label_id);
         if self.focus_source {
             editor.request_focus();
             self.focus_source = false;
@@ -3062,88 +3441,443 @@ impl Editor {
         if editor.lost_focus() {
             self.end_edit();
         }
-        self.translate_selected_button(ui, false);
-        if let Some(index) = region
-            && ui
-                .add_enabled(
-                    !self.file_operation_running()
-                        && self.ocr.is_none()
-                        && self.detection.is_none()
-                        && !self.batch_running(),
-                    egui::Button::new(if self.reader == ocr::Reader::Local {
-                        "อ่านต้นฉบับ".to_owned()
+        ui.add_space(4.0);
+        ui.horizontal_wrapped(|ui| {
+            self.translate_selected_button(ui, false);
+            if let Some(index) = region
+                && self.reader != ocr::Reader::Google
+                && ui
+                    .add_enabled(can_read, egui::Button::new("อ่านกรอบนี้ · Google"))
+                    .on_hover_text("ส่งครอปต้นฉบับไป Google · แนบภาพรวมเฉพาะเมื่อเปิดในตั้งค่า")
+                    .clicked()
+            {
+                self.begin_google_read(ui.ctx(), index);
+            }
+            if let Some(index) = region
+                && ui
+                    .add_enabled(can_read, egui::Button::new("ลบข้อความบนภาพ"))
+                    .clicked()
+            {
+                self.begin_clean(ui.ctx(), index);
+            }
+        });
+    }
+
+    fn selected_object_header(
+        &mut self,
+        ui: &mut egui::Ui,
+        subtitle: &str,
+        lettering_index: Option<usize>,
+        region_index: Option<usize>,
+    ) {
+        let mut do_fit = false;
+        let mut do_delete = false;
+        ui.horizontal(|ui| {
+            ui.vertical(|ui| {
+                ui.label(
+                    egui::RichText::new("ข้อความที่เลือก")
+                        .strong()
+                        .size(13.5)
+                        .color(Color32::WHITE),
+                );
+                let display_sub = if subtitle.trim().is_empty() {
+                    "(ว่าง)"
+                } else {
+                    subtitle
+                };
+                ui.add(
+                    egui::Label::new(egui::RichText::new(display_sub).color(MUTED_TEXT).size(12.0))
+                        .truncate(),
+                );
+            });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                if ui
+                    .add(
+                        egui::Button::new("🗑")
+                            .frame(false)
+                            .min_size(egui::vec2(30.0, 30.0)),
+                    )
+                    .on_hover_text(if region_index.is_some() {
+                        "ลบกรอบต้นฉบับ เก็บคำแปลไว้ · Delete"
                     } else {
-                        format!("อ่านต้นฉบับ · {}", self.reader.label())
-                    }),
-                )
-                .clicked()
-        {
-            self.read_source(ui.ctx(), index);
+                        "ลบข้อความ · Delete"
+                    })
+                    .accessible_name("ลบที่เลือก")
+                    .clicked()
+                {
+                    do_delete = true;
+                }
+
+                // GeometryButton opening popover with X/Y/W/H
+                let geo_btn = ui
+                    .add(
+                        egui::Button::new("⌖")
+                            .frame(false)
+                            .min_size(egui::vec2(30.0, 30.0)),
+                    )
+                    .on_hover_text("ตำแหน่งและขนาด")
+                    .accessible_name("ตำแหน่งและขนาด");
+                egui::Popup::menu(&geo_btn).show(|ui| {
+                    ui.set_min_width(210.0);
+                    ui.strong("ตำแหน่งและขนาด");
+                    ui.separator();
+                    let (img_w, img_h) = self.page.as_ref().unwrap().artwork.pixels.dimensions();
+                    if let Some(idx) = region_index {
+                        let before = self.regions[idx].clone();
+                        let mut edited = before.clone();
+                        egui::Grid::new("region-geo-pop")
+                            .num_columns(2)
+                            .spacing([10.0, 6.0])
+                            .show(ui, |ui| {
+                                for (name, val, range) in [
+                                    ("X", &mut edited.x, 0..=img_w - before.width),
+                                    ("Y", &mut edited.y, 0..=img_h - before.height),
+                                    ("กว้าง", &mut edited.width, 1..=img_w - before.x),
+                                    ("สูง", &mut edited.height, 1..=img_h - before.y),
+                                ] {
+                                    ui.label(name);
+                                    ui.add(egui::DragValue::new(val).range(range).suffix(" px"));
+                                    ui.end_row();
+                                }
+                            });
+                        edited.x = edited.x.min(img_w - edited.width);
+                        edited.y = edited.y.min(img_h - edited.height);
+                        edited.update_detection_bounds(before.bounds());
+                        if edited != before {
+                            self.finish_drag();
+                            self.commit_change(
+                                PageChange::regions(ObjectChange::Replace(vec![(idx, edited)])),
+                                self.selection(),
+                            );
+                        }
+                    } else if let Some(idx) = lettering_index {
+                        let before = self.lettering[idx].clone();
+                        let frame = &mut self.lettering[idx];
+                        let mut changed = false;
+                        egui::Grid::new("lettering-geo-pop")
+                            .num_columns(2)
+                            .spacing([10.0, 6.0])
+                            .show(ui, |ui| {
+                                ui.label("X");
+                                changed |= ui
+                                    .add(
+                                        egui::DragValue::new(&mut frame.x)
+                                            .range(0..=img_w - frame.width)
+                                            .suffix(" px"),
+                                    )
+                                    .changed();
+                                ui.end_row();
+                                ui.label("Y");
+                                changed |= ui
+                                    .add(
+                                        egui::DragValue::new(&mut frame.y)
+                                            .range(0..=img_h - frame.height)
+                                            .suffix(" px"),
+                                    )
+                                    .changed();
+                                ui.end_row();
+                                ui.label("กว้าง");
+                                changed |= ui
+                                    .add(
+                                        egui::DragValue::new(&mut frame.width)
+                                            .range(1..=img_w - frame.x)
+                                            .suffix(" px"),
+                                    )
+                                    .changed();
+                                ui.end_row();
+                                ui.label("สูง");
+                                changed |= ui
+                                    .add(
+                                        egui::DragValue::new(&mut frame.height)
+                                            .range(1..=img_h - frame.y)
+                                            .suffix(" px"),
+                                    )
+                                    .changed();
+                                ui.end_row();
+                            });
+                        if changed {
+                            self.end_edit();
+                            self.record_frame_change(before);
+                        }
+                    }
+                });
+
+                let fit_btn = ui
+                    .add_enabled(
+                        lettering_index.is_some(),
+                        egui::Button::new("⤢")
+                            .frame(false)
+                            .min_size(egui::vec2(30.0, 30.0)),
+                    )
+                    .on_hover_text("ย่ออักษรให้พอดีกรอบ · ไม่ต่ำกว่า 12 px อัตโนมัติ")
+                    .accessible_name("ย่ออักษรให้พอดีกรอบ");
+                if self.focus_fit.is_some()
+                    && self.focus_fit == self.current_page().zip(self.single_selection())
+                {
+                    fit_btn.request_focus();
+                    fit_btn.scroll_to_me(Some(egui::Align::Center));
+                    self.focus_fit = None;
+                }
+                if fit_btn.clicked() {
+                    do_fit = true;
+                }
+            });
+        });
+        if do_fit {
+            self.fit_text();
         }
-        if let Some(index) = region
-            && self.reader != ocr::Reader::Google
-            && ui
-                .add_enabled(
-                    !self.file_operation_running()
-                        && self.ocr.is_none()
-                        && self.detection.is_none()
-                        && !self.batch_running(),
-                    egui::Button::new("อ่านกรอบนี้ · Google"),
-                )
-                .on_hover_text("ส่งครอปต้นฉบับไป Google · แนบภาพรวมเฉพาะเมื่อเปิดในตั้งค่า")
-                .clicked()
-        {
-            self.begin_google_read(ui.ctx(), index);
+        if do_delete {
+            self.delete_selection();
         }
-        if let Some(index) = region
-            && ui
-                .add_enabled(
-                    !self.file_operation_running()
-                        && self.ocr.is_none()
-                        && self.detection.is_none()
-                        && !self.batch_running(),
-                    egui::Button::new("ลบข้อความบนภาพ"),
-                )
-                .clicked()
-        {
-            self.begin_clean(ui.ctx(), index);
+    }
+
+    fn typography_controls(&mut self, ui: &mut egui::Ui, lettering_index: Option<usize>) {
+        ui.label(
+            egui::RichText::new("รูปแบบข้อความ")
+                .strong()
+                .size(13.0)
+                .color(Color32::WHITE),
+        );
+        ui.add_space(6.0);
+
+        let mut dummy = Lettering::at(100, 100, 0, 0);
+        let enabled = lettering_index.is_some();
+        let before = lettering_index.map(|i| self.lettering[i].clone());
+        let mut changed = false;
+
+        ui.add_enabled_ui(enabled, |ui| {
+            let frame = if let Some(idx) = lettering_index {
+                &mut self.lettering[idx]
+            } else {
+                &mut dummy
+            };
+
+            // Row 1: Font family searchable combo + Font size numeric
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                let current_font = if enabled {
+                    frame.effective_font_family().to_owned()
+                } else {
+                    "ค้นหาฟอนต์".to_owned()
+                };
+                egui::ComboBox::from_id_salt("inspector-font-family")
+                    .width(190.0)
+                    .selected_text(&current_font)
+                    .show_ui(ui, |ui| {
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.font_search)
+                                .hint_text("ค้นหาฟอนต์…")
+                                .desired_width(180.0),
+                        );
+                        let filter = self.font_search.trim().to_lowercase();
+                        egui::ScrollArea::vertical()
+                            .max_height(220.0)
+                            .show(ui, |ui| {
+                                for name in &self.font_families {
+                                    if !filter.is_empty()
+                                        && !name.to_lowercase().contains(&filter)
+                                    {
+                                        continue;
+                                    }
+                                    let is_selected = name == &current_font;
+                                    if ui.selectable_label(is_selected, name).clicked() {
+                                        frame.font_family =
+                                            if name == document::DEFAULT_FONT_FAMILY {
+                                                String::new()
+                                            } else {
+                                                name.clone()
+                                            };
+                                        changed = true;
+                                    }
+                                }
+                            });
+                    })
+                    .response
+                    .accessible_name("ค้นหาฟอนต์");
+
+                changed |= ui
+                    .add_sized(
+                        [82.0, 28.0],
+                        egui::DragValue::new(&mut frame.size)
+                            .range(document::MIN_FONT..=document::MAX_FONT)
+                            .suffix(" px"),
+                    )
+                    .on_hover_text("ขนาดตัวอักษร")
+                    .accessible_name("ขนาดตัวอักษร")
+                    .changed();
+            });
+
+            ui.add_space(6.0);
+
+            // Row 2: FormatToolbar — Align L/C/R + B/I/U
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 3.0;
+                for (align, icon, label) in [
+                    (document::TextAlignment::Left, "⫷", "ชิดซ้าย"),
+                    (document::TextAlignment::Center, "≡", "กึ่งกลาง"),
+                    (document::TextAlignment::Right, "⫸", "ชิดขวา"),
+                ] {
+                    if ui
+                        .add(
+                            egui::Button::new(icon)
+                                .selected(enabled && frame.alignment == align)
+                                .min_size(egui::vec2(28.0, 28.0)),
+                        )
+                        .on_hover_text(label)
+                        .accessible_name(label)
+                        .clicked()
+                    {
+                        frame.alignment = align;
+                        changed = true;
+                    }
+                }
+                ui.add_space(4.0);
+                if ui
+                    .add(
+                        egui::Button::new(egui::RichText::new("B").strong())
+                            .selected(enabled && frame.bold)
+                            .min_size(egui::vec2(28.0, 28.0)),
+                    )
+                    .on_hover_text("ตัวหนา")
+                    .accessible_name("ตัวหนา")
+                    .clicked()
+                {
+                    frame.bold = !frame.bold;
+                    changed = true;
+                }
+                if ui
+                    .add(
+                        egui::Button::new(egui::RichText::new("I").italics())
+                            .selected(enabled && frame.italic)
+                            .min_size(egui::vec2(28.0, 28.0)),
+                    )
+                    .on_hover_text("ตัวเอียง")
+                    .accessible_name("ตัวเอียง")
+                    .clicked()
+                {
+                    frame.italic = !frame.italic;
+                    changed = true;
+                }
+                if ui
+                    .add(
+                        egui::Button::new(egui::RichText::new("U").underline())
+                            .selected(enabled && frame.underline)
+                            .min_size(egui::vec2(28.0, 28.0)),
+                    )
+                    .on_hover_text("ขีดเส้นใต้")
+                    .accessible_name("ขีดเส้นใต้")
+                    .clicked()
+                {
+                    frame.underline = !frame.underline;
+                    changed = true;
+                }
+            });
+
+            ui.add_space(6.0);
+
+            // Row 3: Color row (TextColor + OutlineColor swatches)
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                ui.label("A");
+                changed |= ui
+                    .color_edit_button_srgba_unmultiplied(&mut frame.fill_color)
+                    .on_hover_text("สีตัวอักษร")
+                    .accessible_name("สีตัวอักษร")
+                    .changed();
+                ui.add_space(8.0);
+                ui.label("T");
+                changed |= ui
+                    .color_edit_button_srgba_unmultiplied(&mut frame.outline_color)
+                    .on_hover_text("สีเส้นขอบ")
+                    .accessible_name("สีเส้นขอบ")
+                    .changed();
+            });
+
+            ui.add_space(6.0);
+
+            // Row 4 & 5: OutlineWidth + LineSpacing slider + numeric
+            egui::Grid::new("typography-sliders")
+                .num_columns(3)
+                .spacing([8.0, 6.0])
+                .show(ui, |ui| {
+                    ui.label(egui::RichText::new("ความหนาขอบ").size(12.0).color(MUTED_TEXT));
+                    changed |= ui
+                        .add(
+                            egui::Slider::new(&mut frame.outline, 0..=document::MAX_OUTLINE)
+                                .show_value(false),
+                        )
+                        .changed();
+                    changed |= ui
+                        .add_sized(
+                            [64.0, 24.0],
+                            egui::DragValue::new(&mut frame.outline)
+                                .range(0..=document::MAX_OUTLINE)
+                                .suffix(" px"),
+                        )
+                        .changed();
+                    ui.end_row();
+
+                    ui.label(egui::RichText::new("ระยะบรรทัด").size(12.0).color(MUTED_TEXT));
+                    changed |= ui
+                        .add(
+                            egui::Slider::new(
+                                &mut frame.line_spacing,
+                                document::MIN_LINE_SPACING..=document::MAX_LINE_SPACING,
+                            )
+                            .show_value(false),
+                        )
+                        .changed();
+                    changed |= ui
+                        .add_sized(
+                            [64.0, 24.0],
+                            egui::DragValue::new(&mut frame.line_spacing)
+                                .range(document::MIN_LINE_SPACING..=document::MAX_LINE_SPACING)
+                                .suffix(" %"),
+                        )
+                        .changed();
+                    ui.end_row();
+                });
+        });
+
+        if changed && let Some(before_frame) = before {
+            self.end_edit();
+            self.record_frame_change(before_frame);
         }
     }
 
     fn region_inspector(&mut self, ui: &mut egui::Ui, index: usize) {
-        self.source_editor(ui, Some(index), None);
-        let (width, height) = self.page.as_ref().unwrap().artwork.pixels.dimensions();
-        let before = self.regions[index].clone();
-        let mut edited = before.clone();
-        egui::Grid::new("source-region-geometry")
-            .num_columns(2)
-            .show(ui, |ui| {
-                for (name, value, range) in [
-                    ("ตำแหน่ง X", &mut edited.x, 0..=width - before.width),
-                    ("ตำแหน่ง Y", &mut edited.y, 0..=height - before.height),
-                    ("ความกว้างกรอบต้นฉบับ", &mut edited.width, 1..=width - before.x),
-                    ("ความสูงกรอบต้นฉบับ", &mut edited.height, 1..=height - before.y),
-                ] {
-                    let label = ui.label(name);
-                    ui.add(egui::DragValue::new(value).range(range).suffix(" px"))
-                        .labelled_by(label.id);
-                    ui.end_row();
-                }
-            });
-        edited.x = edited.x.min(width - edited.width);
-        edited.y = edited.y.min(height - edited.height);
-        edited.update_detection_bounds(before.bounds());
-        if edited != before {
-            self.finish_drag();
-            self.commit_change(
-                PageChange::regions(ObjectChange::Replace(vec![(index, edited)])),
-                self.selection(),
-            );
+        let preview = self.regions[index]
+            .source
+            .lines()
+            .map(str::trim)
+            .find(|l| !l.is_empty())
+            .map(|l| format!("ต้นฉบับ · {l}"))
+            .unwrap_or_else(|| format!("กรอบต้นฉบับ {}", index + 1));
+        self.selected_object_header(ui, &preview, None, Some(index));
+        if self.selected_region.is_none() {
+            return;
         }
+        ui.add_space(8.0);
+        ui.label(
+            egui::RichText::new("ต้นฉบับและคำแปล")
+                .strong()
+                .size(13.0)
+                .color(Color32::WHITE),
+        );
+        ui.label(
+            egui::RichText::new("ต้นฉบับอัตโนมัติ → ไทย")
+                .color(MUTED_TEXT)
+                .size(12.0),
+        );
+        ui.add_space(4.0);
+        self.source_editor(ui, Some(index), None);
+        ui.add_space(6.0);
         if let Some(id) = self.regions[index].lettering_id {
             if ui.button("เลือกกล่องคำแปล").clicked() {
                 self.finish_drag();
                 self.select_lettering(Some(id), true);
+                return;
             }
         } else if ui
             .add_enabled(
@@ -3153,71 +3887,40 @@ impl Editor {
             .clicked()
         {
             self.add_linked_lettering();
+            return;
         }
-        if ui.button("ลบกรอบต้นฉบับ").clicked() {
-            self.delete_selection();
-        }
+        ui.add_space(8.0);
+        ui.separator();
+        ui.add_space(6.0);
+        self.typography_controls(ui, None);
+        ui.add_space(8.0);
+        let r = &self.regions[index];
+        ui.label(
+            egui::RichText::new(format!(
+                "กรอบต้นฉบับ {} × {} px · X {} / Y {}\nกรอบสีทองใช้ระบุพื้นที่ต้นฉบับ · ไม่ปรากฏในภาพส่งออก",
+                r.width, r.height, r.x, r.y
+            ))
+            .color(MUTED_TEXT)
+            .size(11.5),
+        );
     }
 
     fn inspector(&mut self, ui: &mut egui::Ui) {
-        ui.heading("คุณสมบัติ");
-        ui.add_space(8.0);
+        if self.page.is_none() {
+            ui.label(
+                egui::RichText::new("เพิ่มภาพเพื่อเริ่ม")
+                    .color(MUTED_TEXT)
+                    .size(13.0),
+            );
+            return;
+        }
         if let Some(index) = self.selected_region.and_then(|id| self.region_index(id)) {
             self.region_inspector(ui, index);
             return;
         }
-        if self.lettering.is_empty() {
-            return;
-        }
-        let count = self.selected.len();
-        let single = self.single_selection();
-        let selection = if count > 1 {
-            format!("เลือก {} กล่อง", count)
-        } else if let Some(index) = single.and_then(|id| self.lettering_index(id)) {
-            format!("กล่อง {}", index + 1)
-        } else {
-            "เลือกกล่องข้อความ".to_owned()
-        };
-        let picker = ui
-            .button(format!("{selection} ▾"))
-            .accessible_name(if count > 0 {
-                format!("เลือกกล่องข้อความ · {selection}")
-            } else {
-                selection
-            });
-        let mut pick = None;
-        let mut select_all = false;
-        egui::Popup::menu(&picker).show(|ui| {
-            if self.lettering.len() > 1 && ui.button("เลือกทุกกล่อง").clicked()
-            {
-                select_all = true;
-                ui.close();
-            }
-            egui::ScrollArea::vertical()
-                .max_height(248.0)
-                .show(ui, |ui| {
-                    for (index, frame) in self.lettering.iter().enumerate() {
-                        if ui
-                            .selectable_label(
-                                self.selected.contains(&frame.id),
-                                format!("กล่อง {}", index + 1),
-                            )
-                            .on_hover_text(&frame.text)
-                            .clicked()
-                        {
-                            pick = Some(frame.id);
-                            ui.close();
-                        }
-                    }
-                });
-        });
-        if select_all {
-            self.select_all_lettering();
-        } else if let Some(id) = pick {
-            self.finish_drag();
-            self.select_lettering(Some(id), false);
-        }
         if self.selected.len() > 1 {
+            ui.strong(format!("เลือก {} กล่อง", self.selected.len()));
+            ui.add_space(8.0);
             if ui.button("ลบกล่องที่เลือก").clicked() {
                 self.remove_lettering();
             }
@@ -3227,8 +3930,42 @@ impl Editor {
             .single_selection()
             .and_then(|id| self.lettering_index(id))
         else {
+            ui.label(
+                egui::RichText::new("เลือกกรอบข้อความหรือกรอบต้นฉบับบนภาพ")
+                    .color(MUTED_TEXT)
+                    .size(12.5),
+            );
+            ui.add_space(8.0);
+            self.typography_controls(ui, None);
             return;
         };
+
+        let preview = self.lettering[index]
+            .text
+            .lines()
+            .map(str::trim)
+            .find(|l| !l.is_empty())
+            .map(ToOwned::to_owned)
+            .unwrap_or_else(|| format!("กล่อง {}", index + 1));
+        self.selected_object_header(ui, &preview, Some(index), None);
+        if self.single_selection().is_none() {
+            return;
+        }
+
+        ui.add_space(8.0);
+        ui.label(
+            egui::RichText::new("ต้นฉบับและคำแปล")
+                .strong()
+                .size(13.0)
+                .color(Color32::WHITE),
+        );
+        ui.label(
+            egui::RichText::new("ต้นฉบับอัตโนมัติ → ไทย")
+                .color(MUTED_TEXT)
+                .size(12.0),
+        );
+        ui.add_space(4.0);
+
         let linked = self
             .linked_region(self.lettering[index].id)
             .and_then(|region| self.region_index(region.id));
@@ -3240,17 +3977,21 @@ impl Editor {
             self.select_region(self.regions[region].id, true);
             return;
         }
+
+        ui.add_space(6.0);
         let page_id = self.current_page().unwrap();
         let before = self.lettering[index].clone();
         let mut translation = before.text.clone();
-        let translation_label = ui.label("คำแปล");
+        let translation_label =
+            ui.label(egui::RichText::new("คำแปล").color(MUTED_TEXT).size(12.0));
         let editor = ui
             .add(
                 egui::TextEdit::multiline(&mut translation)
                     .id_salt(("lettering-editor", page_id, before.id))
                     .char_limit(document::MAX_TEXT)
                     .desired_width(f32::INFINITY)
-                    .desired_rows(5),
+                    .desired_rows(4)
+                    .hint_text("พิมพ์คำแปล"),
             )
             .labelled_by(translation_label.id);
         if self.focus_editor {
@@ -3272,110 +4013,69 @@ impl Editor {
             self.lettering[index].text = translation;
             self.relayout = true;
         }
-        let image = &self.page.as_ref().unwrap().artwork.pixels;
-        let frame = &mut self.lettering[index];
-        let before_fields = frame.clone();
-        ui.add_space(10.0);
-        ui.label("รูปแบบข้อความ");
-        let mut fields_changed = false;
-        egui::Grid::new("lettering-properties")
-            .num_columns(2)
-            .spacing([12.0, 8.0])
-            .show(ui, |ui| {
-                let fill_label = ui.label("สีข้อความ");
-                fields_changed |= ui
-                    .color_edit_button_srgba_unmultiplied(&mut frame.fill_color)
-                    .labelled_by(fill_label.id)
-                    .changed();
-                ui.end_row();
-                let outline_label = ui.label("สีเส้นขอบ");
-                fields_changed |= ui
-                    .color_edit_button_srgba_unmultiplied(&mut frame.outline_color)
-                    .labelled_by(outline_label.id)
-                    .changed();
-                ui.end_row();
-                ui.label("ขนาดตัวอักษร");
-                fields_changed |= ui
-                    .add(
-                        egui::DragValue::new(&mut frame.size)
-                            .range(document::MIN_FONT..=document::MAX_FONT)
-                            .suffix(" px"),
-                    )
-                    .changed();
-                ui.end_row();
-                ui.label("ความหนาขอบ");
-                fields_changed |= ui
-                    .add(
-                        egui::DragValue::new(&mut frame.outline)
-                            .range(0..=document::MAX_OUTLINE)
-                            .suffix(" px"),
-                    )
-                    .changed();
-                ui.end_row();
-                ui.label("ความกว้างกรอบ");
-                fields_changed |= ui
-                    .add(
-                        egui::DragValue::new(&mut frame.width)
-                            .range(1..=image.width() - frame.x)
-                            .suffix(" px"),
-                    )
-                    .changed();
-                ui.end_row();
-                ui.label("ความสูงกรอบ");
-                fields_changed |= ui
-                    .add(
-                        egui::DragValue::new(&mut frame.height)
-                            .range(1..=image.height() - frame.y)
-                            .suffix(" px"),
-                    )
-                    .changed();
-                ui.end_row();
-            });
-        fields_changed |= ui.checkbox(&mut frame.bold, "ตัวหนา").changed();
-        fields_changed |= ui.checkbox(&mut frame.underline, "ขีดเส้นใต้").changed();
-        if fields_changed {
-            self.end_edit();
-            self.record_frame_change(before_fields);
-        } else if editor.lost_focus() {
+        if editor.lost_focus() {
             self.end_edit();
         }
-        ui.add_space(10.0);
-        let fit = ui.button("จัดข้อความให้พอดี");
-        if self.focus_fit.is_some()
-            && self.focus_fit == self.current_page().zip(self.single_selection())
-        {
-            fit.request_focus();
-            fit.scroll_to_me(Some(egui::Align::Center));
-            self.focus_fit = None;
-        }
-        if fit.clicked() {
-            self.fit_text();
-        }
+
         if self
             .single_selection()
             .and_then(|id| self.rendered.get(&id))
             .is_some_and(|layer| layer.overflow)
         {
+            ui.add_space(4.0);
             ui.colored_label(ORANGE, "ข้อความล้นกรอบ");
         }
-        if ui.button("ลบกล่องข้อความ").clicked() {
-            self.remove_lettering();
-        }
+
+        ui.add_space(8.0);
+        ui.separator();
+        ui.add_space(6.0);
+        self.typography_controls(ui, Some(index));
     }
 
     fn canvas(&mut self, ui: &mut egui::Ui) {
         if self.page.is_none() {
-            ui.centered_and_justified(|ui| {
-                if ui
-                    .add(icon_action(
-                        egui::include_image!("../assets/image-plus.svg"),
-                        "นำเข้าภาพ",
-                    ))
-                    .clicked()
-                {
-                    self.import(ui.ctx(), None);
-                }
-            });
+            let area = ui.available_rect_before_wrap();
+            ui.painter().rect_filled(area, 0, CANVAS);
+            ui.scope_builder(
+                egui::UiBuilder::new().max_rect(area),
+                |ui| {
+                    ui.centered_and_justified(|ui| {
+                        ui.vertical_centered(|ui| {
+                            let y_pad = ((area.height() - 120.0) * 0.45).max(16.0);
+                            ui.add_space(y_pad);
+                            ui.label(
+                                egui::RichText::new("เพิ่มหน้ามังงะ")
+                                    .size(18.0)
+                                    .strong()
+                                    .color(Color32::WHITE),
+                            );
+                            ui.add_space(6.0);
+                            ui.label(
+                                egui::RichText::new("ลากไฟล์ภาพมาที่นี่ หรือกด Ctrl+O")
+                                    .size(13.0)
+                                    .color(MUTED_TEXT),
+                            );
+                            ui.add_space(16.0);
+                            if ui
+                                .add(
+                                    egui::Button::new(
+                                        egui::RichText::new("นำเข้าภาพ")
+                                            .color(Color32::WHITE)
+                                            .strong(),
+                                    )
+                                    .fill(BLUE)
+                                    .corner_radius(4.0)
+                                    .min_size(egui::vec2(96.0, 38.0)),
+                                )
+                                .accessible_name("นำเข้าภาพ")
+                                .clicked()
+                            {
+                                self.import(ui.ctx(), None);
+                            }
+                        });
+                    });
+                },
+            );
             return;
         }
         let size = ui.available_size().max(Vec2::splat(1.0));
@@ -3683,20 +4383,442 @@ impl Editor {
             painter.rect_filled(bounds, 0, BLUE.gamma_multiply(0.16));
             painter.rect_stroke(bounds, 0, (1.0, BLUE), egui::StrokeKind::Inside);
         }
+
+        // Bottom-center floating ZoomBar over Canvas
+        self.canvas_zoom_bar(ui.ctx(), area, scale);
+
+        // Floating FloatingToolbar above selected lettering box
+        if self.drag.is_none()
+            && self.selected_region.is_none()
+            && let Some(selected_id) = self.single_selection()
+            && let Some(index) = self.lettering_index(selected_id)
+        {
+            let bounds = frame_rect(&self.lettering[index], rect, scale);
+            self.canvas_floating_toolbar(ui.ctx(), area, bounds, index);
+        }
+    }
+
+    fn canvas_zoom_bar(&mut self, ctx: &egui::Context, area: Rect, scale: f32) {
+        let bar_w = 182.0;
+        let bar_h = 38.0;
+        let pos = Pos2::new(
+            (area.center().x - bar_w * 0.5).max(area.left() + 8.0),
+            (area.bottom() - bar_h - 12.0).max(area.top() + 8.0),
+        );
+        egui::Area::new(egui::Id::unique("canvas-zoom-bar"))
+            .fixed_pos(pos)
+            .order(egui::Order::Foreground)
+            .show(ctx, |ui| {
+                egui::Frame::new()
+                    .fill(Color32::from_rgba_unmultiplied(37, 38, 43, 240))
+                    .stroke(egui::Stroke::new(1.0, Color32::from_rgb(62, 65, 76)))
+                    .corner_radius(6.0)
+                    .inner_margin(egui::Margin::symmetric(4, 3))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 2.0;
+                            if ui
+                                .add(
+                                    egui::Button::new("−")
+                                        .frame(false)
+                                        .min_size(egui::vec2(32.0, 30.0)),
+                                )
+                                .on_hover_text("ย่อ")
+                                .accessible_name("ย่อ")
+                                .clicked()
+                            {
+                                self.zoom = (self.zoom / 1.25).clamp(0.25, 6.0);
+                            }
+                            ui.add_sized(
+                                [54.0, 30.0],
+                                egui::Label::new(
+                                    egui::RichText::new(format!("{:.0}%", (scale * 100.0).round()))
+                                        .size(12.5)
+                                        .color(Color32::from_rgb(230, 232, 238)),
+                                ),
+                            );
+                            if ui
+                                .add(
+                                    egui::Button::new("+")
+                                        .frame(false)
+                                        .min_size(egui::vec2(32.0, 30.0)),
+                                )
+                                .on_hover_text("ขยาย")
+                                .accessible_name("ขยาย")
+                                .clicked()
+                            {
+                                self.zoom = (self.zoom * 1.25).clamp(0.25, 6.0);
+                            }
+                            if ui
+                                .add(
+                                    egui::Button::new("⛶")
+                                        .frame(false)
+                                        .min_size(egui::vec2(32.0, 30.0)),
+                                )
+                                .on_hover_text("พอดีหน้า · Ctrl+0")
+                                .accessible_name("พอดีหน้า · Ctrl+0")
+                                .clicked()
+                            {
+                                self.fit_view();
+                            }
+                        });
+                    });
+            });
+    }
+
+    fn canvas_floating_toolbar(
+        &mut self,
+        ctx: &egui::Context,
+        area: Rect,
+        bounds: Rect,
+        index: usize,
+    ) {
+        let bar_w = 640.0_f32.min((area.width() - 16.0).max(260.0));
+        let bar_h = 42.0;
+        let preferred_y = if bounds.top() - bar_h - 12.0 >= area.top() + 8.0 {
+            bounds.top() - bar_h - 12.0
+        } else {
+            (bounds.bottom() + 12.0).min(area.bottom() - bar_h - 56.0)
+        };
+        let pos = Pos2::new(
+            (bounds.center().x - bar_w * 0.5).clamp(area.left() + 8.0, (area.right() - bar_w - 8.0).max(area.left() + 8.0)),
+            preferred_y.clamp(area.top() + 8.0, (area.bottom() - bar_h - 56.0).max(area.top() + 8.0)),
+        );
+        let mut do_fit = false;
+        let mut do_delete = false;
+        let before = self.lettering[index].clone();
+        let mut changed = false;
+
+        egui::Area::new(egui::Id::unique("canvas-floating-toolbar"))
+            .fixed_pos(pos)
+            .order(egui::Order::Foreground)
+            .show(ctx, |ui| {
+                egui::Frame::new()
+                    .fill(Color32::from_rgba_unmultiplied(37, 38, 43, 246))
+                    .stroke(egui::Stroke::new(1.0, Color32::from_rgb(66, 70, 82)))
+                    .corner_radius(6.0)
+                    .inner_margin(egui::Margin::symmetric(6, 5))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 4.0;
+                            let frame = &mut self.lettering[index];
+                            let current_font = frame.effective_font_family().to_owned();
+                            egui::ComboBox::from_id_salt("floating-font-family")
+                                .width(152.0)
+                                .selected_text(&current_font)
+                                .show_ui(ui, |ui| {
+                                    egui::ScrollArea::vertical()
+                                        .max_height(240.0)
+                                        .show(ui, |ui| {
+                                            for name in &self.font_families {
+                                                let selected = name == &current_font;
+                                                if ui.selectable_label(selected, name).clicked() {
+                                                    frame.font_family = if name == document::DEFAULT_FONT_FAMILY {
+                                                        String::new()
+                                                    } else {
+                                                        name.clone()
+                                                    };
+                                                    changed = true;
+                                                }
+                                            }
+                                        });
+                                });
+
+                            changed |= ui
+                                .add_sized(
+                                    [58.0, 28.0],
+                                    egui::DragValue::new(&mut frame.size)
+                                        .range(document::MIN_FONT..=document::MAX_FONT),
+                                )
+                                .on_hover_text("ขนาดตัวอักษร")
+                                .changed();
+
+                            if ui
+                                .add(
+                                    egui::Button::new(egui::RichText::new("B").strong())
+                                        .selected(frame.bold)
+                                        .min_size(egui::vec2(28.0, 28.0)),
+                                )
+                                .on_hover_text("ตัวหนา")
+                                .clicked()
+                            {
+                                frame.bold = !frame.bold;
+                                changed = true;
+                            }
+                            if ui
+                                .add(
+                                    egui::Button::new(egui::RichText::new("I").italics())
+                                        .selected(frame.italic)
+                                        .min_size(egui::vec2(28.0, 28.0)),
+                                )
+                                .on_hover_text("ตัวเอียง")
+                                .clicked()
+                            {
+                                frame.italic = !frame.italic;
+                                changed = true;
+                            }
+                            if ui
+                                .add(
+                                    egui::Button::new(egui::RichText::new("U").underline())
+                                        .selected(frame.underline)
+                                        .min_size(egui::vec2(28.0, 28.0)),
+                                )
+                                .on_hover_text("ขีดเส้นใต้")
+                                .clicked()
+                            {
+                                frame.underline = !frame.underline;
+                                changed = true;
+                            }
+
+                            ui.separator();
+
+                            for (align, icon, tip) in [
+                                (document::TextAlignment::Left, "⫷", "ชิดซ้าย"),
+                                (document::TextAlignment::Center, "≡", "กึ่งกลาง"),
+                                (document::TextAlignment::Right, "⫸", "ชิดขวา"),
+                            ] {
+                                if ui
+                                    .add(
+                                        egui::Button::new(icon)
+                                            .selected(frame.alignment == align)
+                                            .min_size(egui::vec2(28.0, 28.0)),
+                                    )
+                                    .on_hover_text(tip)
+                                    .clicked()
+                                {
+                                    frame.alignment = align;
+                                    changed = true;
+                                }
+                            }
+
+                            ui.separator();
+
+                            ui.label("A");
+                            changed |= ui
+                                .color_edit_button_srgba_unmultiplied(&mut frame.fill_color)
+                                .on_hover_text("สีตัวอักษร")
+                                .changed();
+                            ui.label("T");
+                            changed |= ui
+                                .color_edit_button_srgba_unmultiplied(&mut frame.outline_color)
+                                .on_hover_text("สีเส้นขอบ")
+                                .changed();
+
+                            ui.separator();
+
+                            if ui
+                                .add(
+                                    egui::Button::new("⤢")
+                                        .frame(false)
+                                        .min_size(egui::vec2(28.0, 28.0)),
+                                )
+                                .on_hover_text("ย่ออักษรให้พอดีกรอบ")
+                                .accessible_name("ย่ออักษรให้พอดีกรอบ")
+                                .clicked()
+                            {
+                                do_fit = true;
+                            }
+                            if ui
+                                .add(
+                                    egui::Button::new("🗑")
+                                        .frame(false)
+                                        .min_size(egui::vec2(28.0, 28.0)),
+                                )
+                                .on_hover_text("ลบข้อความ · Delete")
+                                .accessible_name("ลบข้อความ · Delete")
+                                .clicked()
+                            {
+                                do_delete = true;
+                            }
+                        });
+                    });
+            });
+
+        if changed {
+            self.end_edit();
+            self.record_frame_change(before);
+        }
+        if do_fit {
+            self.fit_text();
+        }
+        if do_delete {
+            self.remove_lettering();
+        }
+    }
+
+    fn toast_host(&mut self, ctx: &egui::Context) {
+        let Some(shown_at) = self.active_toast else {
+            return;
+        };
+        let elapsed = shown_at.elapsed();
+        if elapsed >= TOAST_DURATION {
+            self.active_toast = None;
+            return;
+        }
+        ctx.request_repaint_after(TOAST_DURATION - elapsed);
+        let Some(latest) = self.toasts.last() else {
+            self.active_toast = None;
+            return;
+        };
+        let text = latest.text.clone();
+        let problem = latest.problem;
+        let win = ctx.content_rect();
+        let mut dismiss = false;
+        egui::Area::new(egui::Id::unique("toast-host"))
+            .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 48.0))
+            .order(egui::Order::Foreground)
+            .show(ctx, |ui| {
+                egui::Frame::new()
+                    .fill(Color32::from_rgba_unmultiplied(36, 38, 45, 245))
+                    .stroke(egui::Stroke::new(
+                        1.0,
+                        if problem { ORANGE } else { BLUE },
+                    ))
+                    .corner_radius(6.0)
+                    .inner_margin(egui::Margin::symmetric(12, 7))
+                    .show(ui, |ui| {
+                        ui.set_max_width((win.width() - 120.0).clamp(240.0, 520.0));
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                egui::RichText::new(if problem { "⚠" } else { "●" })
+                                    .color(if problem { ORANGE } else { BLUE }),
+                            );
+                            ui.label(
+                                egui::RichText::new(&text)
+                                    .color(Color32::from_rgb(235, 238, 245))
+                                    .size(12.5),
+                            );
+                            if ui
+                                .add(egui::Button::new("×").frame(false))
+                                .on_hover_text("ปิดการแจ้งเตือน")
+                                .clicked()
+                            {
+                                dismiss = true;
+                            }
+                        });
+                    });
+            });
+        if dismiss {
+            self.active_toast = None;
+        }
+    }
+
+    fn toast_history_dialog(&mut self, ctx: &egui::Context) {
+        if !self.toast_history_open {
+            return;
+        }
+        let mut close = false;
+        let modal = egui::Modal::new(egui::Id::unique("toast-history-modal")).show(ctx, |ui| {
+            ui.set_width(440.0);
+            ui.horizontal(|ui| {
+                ui.heading("ประวัติการแจ้งเตือน");
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button("ปิด").clicked() {
+                        close = true;
+                    }
+                    if !self.toasts.is_empty() && ui.button("ล้างประวัติ").clicked() {
+                        self.toasts.clear();
+                        self.active_toast = None;
+                    }
+                });
+            });
+            ui.separator();
+            if self.toasts.is_empty() {
+                ui.label(egui::RichText::new("ยังไม่มีการแจ้งเตือน").color(MUTED_TEXT));
+            } else {
+                egui::ScrollArea::vertical()
+                    .max_height(320.0)
+                    .show(ui, |ui| {
+                        for entry in self.toasts.iter().rev() {
+                            let secs = entry.created.elapsed().as_secs();
+                            let ago = if secs < 60 {
+                                format!("{secs} วินาทีที่แล้ว")
+                            } else {
+                                format!("{} นาทีที่แล้ว", secs / 60)
+                            };
+                            ui.horizontal(|ui| {
+                                ui.label(
+                                    egui::RichText::new(if entry.problem { "⚠" } else { "●" })
+                                        .color(if entry.problem { ORANGE } else { BLUE }),
+                                );
+                                ui.label(&entry.text);
+                            });
+                            ui.label(egui::RichText::new(ago).color(MUTED_TEXT).size(11.0));
+                            ui.separator();
+                        }
+                    });
+            }
+        });
+        if close || modal.should_close() {
+            self.toast_history_open = false;
+        }
+    }
+
+    fn help_dialog(&mut self, ctx: &egui::Context) {
+        if !self.help_open {
+            return;
+        }
+        let mut close = false;
+        let modal = egui::Modal::new(egui::Id::unique("help-shortcuts-modal")).show(ctx, |ui| {
+            ui.set_width(480.0);
+            ui.heading("วิธีใช้และคีย์ลัด");
+            ui.separator();
+            egui::ScrollArea::vertical()
+                .max_height(360.0)
+                .show(ui, |ui| {
+                    egui::Grid::new("help-shortcuts-grid")
+                        .num_columns(2)
+                        .spacing([24.0, 6.0])
+                        .show(ui, |ui| {
+                            for (key, desc) in [
+                                ("Ctrl+N", "โปรเจกต์ใหม่"),
+                                ("Ctrl+O", "นำเข้าภาพ"),
+                                ("Ctrl+Shift+O", "เปิดโปรเจกต์ (.mzk)"),
+                                ("Ctrl+S / Ctrl+Shift+S", "บันทึก / บันทึกเป็น"),
+                                ("Ctrl+Z / Ctrl+Shift+Z", "เลิกทำ / ทำซ้ำ"),
+                                ("Ctrl+,", "ตั้งค่าแอป"),
+                                ("Ctrl+F", "ค้นหาและแทนที่"),
+                                ("F1", "เปิด/ปิดหน้าต่างวิธีใช้และคีย์ลัด"),
+                                ("F6 / Shift+F6", "สลับโฟกัส Pages → Workflow → Canvas → Inspector"),
+                                ("V / H / T / R", "เลือก / เลื่อนหน้า / เพิ่มข้อความ / กรอบต้นฉบับ"),
+                                ("Ctrl+0", "พอดีหน้า"),
+                                ("Space (กดค้าง)", "เลื่อนภาพชั่วคราว"),
+                                ("ลูกศร / Shift+ลูกศร", "ขยับกรอบ 1 px / 10 px"),
+                                ("Alt+↑ / ↓", "จัดลำดับชั้นข้อความขึ้น/ลง"),
+                                ("Delete / Escape", "ลบที่เลือก / ยกเลิก"),
+                            ] {
+                                ui.strong(key);
+                                ui.label(desc);
+                                ui.end_row();
+                            }
+                        });
+                });
+            ui.separator();
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.button("ปิด").clicked() {
+                    close = true;
+                }
+            });
+        });
+        if close || modal.should_close() {
+            self.help_open = false;
+        }
     }
 
     fn pages_panel(&mut self, ui: &mut egui::Ui) {
         let can_change = !self.file_operation_running();
         ui.horizontal(|ui| {
             ui.strong(format!("{} หน้า", self.pages.len()));
-            if file_button(
-                ui,
-                can_change,
-                egui::include_image!("../assets/image-plus.svg"),
-                "เพิ่มภาพต่อท้ายโปรเจกต์",
-            ) {
-                self.import(ui.ctx(), None);
-            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if file_button(
+                    ui,
+                    can_change,
+                    egui::include_image!("../assets/image-plus.svg"),
+                    "เพิ่มภาพต่อท้ายโปรเจกต์ · Ctrl+O",
+                ) {
+                    self.import(ui.ctx(), None);
+                }
+            });
         });
         ui.separator();
         let active = self.current_page();
@@ -3704,51 +4826,74 @@ impl Editor {
         let mut pick = None;
         let rows_enabled =
             self.opening.is_none() && self.saving.is_none() && self.exporting.is_none();
-        egui::ScrollArea::vertical()
-            .id_salt("project-pages")
-            .max_height((ui.available_height() - 36.0).max(0.0))
-            .auto_shrink([false, false])
-            .show_rows(ui, 155.0, self.pages.len(), |ui, rows| {
-                for index in rows {
-                    let page = &self.pages[index];
-                    visible.insert(page.id);
-                    ui.allocate_ui(egui::vec2(ui.available_width(), 155.0), |ui| {
-                        let selected = self.wanted_page.or(active) == Some(page.id);
-                        let label = format!("หน้า {} · {}", index + 1, page.name);
-                        let name = ui
-                            .add_enabled(
-                                rows_enabled,
-                                egui::Button::new(egui::RichText::new(&label).strong())
-                                    .selected(selected)
-                                    .truncate(),
-                            )
-                            .on_hover_text(&page.name);
-                        if name.clicked() {
-                            pick = Some(page.id);
-                        }
-                        if let Some(Some(texture)) = self.thumbnails.get(&page.id) {
-                            if ui
-                                .add(
-                                    egui::Image::new((texture.id(), texture.resolution_vec2()))
-                                        .max_size(egui::vec2(ui.available_width(), 128.0))
-                                        .alt_text(format!("รูปย่อหน้า {}", index + 1))
-                                        .sense(egui::Sense::click()),
+        let list_height = (ui.available_height() - 40.0).max(0.0);
+        if self.pages.is_empty() {
+            ui.allocate_ui_with_layout(
+                egui::vec2(ui.available_width(), list_height),
+                egui::Layout::centered_and_justified(egui::Direction::TopDown),
+                |ui| {
+                    ui.vertical_centered(|ui| {
+                        ui.add_space((list_height * 0.42).max(12.0));
+                        ui.add(
+                            egui::Image::new(egui::include_image!("../assets/image-plus.svg"))
+                                .fit_to_exact_size(Vec2::splat(22.0)),
+                        );
+                        ui.add_space(6.0);
+                        ui.label(
+                            egui::RichText::new("ลากไฟล์ภาพมาที่นี่")
+                                .color(MUTED_TEXT)
+                                .size(12.0),
+                        );
+                    });
+                },
+            );
+        } else {
+            egui::ScrollArea::vertical()
+                .id_salt("project-pages")
+                .max_height(list_height)
+                .auto_shrink([false, false])
+                .show_rows(ui, 155.0, self.pages.len(), |ui, rows| {
+                    for index in rows {
+                        let page = &self.pages[index];
+                        visible.insert(page.id);
+                        ui.allocate_ui(egui::vec2(ui.available_width(), 155.0), |ui| {
+                            let selected = self.wanted_page.or(active) == Some(page.id);
+                            let label = format!("หน้า {} · {}", index + 1, page.name);
+                            let name = ui
+                                .add_enabled(
+                                    rows_enabled,
+                                    egui::Button::new(egui::RichText::new(&label).strong())
+                                        .selected(selected)
+                                        .truncate(),
                                 )
-                                .clicked()
-                                && rows_enabled
-                            {
+                                .on_hover_text(&page.name);
+                            if name.clicked() {
                                 pick = Some(page.id);
                             }
-                        } else {
-                            ui.label(if self.thumbnails.contains_key(&page.id) {
-                                "รอเปิดหน้าเพื่อสร้างรูปย่อ"
+                            if let Some(Some(texture)) = self.thumbnails.get(&page.id) {
+                                if ui
+                                    .add(
+                                        egui::Image::new((texture.id(), texture.resolution_vec2()))
+                                            .max_size(egui::vec2(ui.available_width(), 128.0))
+                                            .alt_text(format!("รูปย่อหน้า {}", index + 1))
+                                            .sense(egui::Sense::click()),
+                                    )
+                                    .clicked()
+                                    && rows_enabled
+                                {
+                                    pick = Some(page.id);
+                                }
                             } else {
-                                "กำลังโหลดรูปย่อ…"
-                            });
-                        }
-                    });
-                }
-            });
+                                ui.label(if self.thumbnails.contains_key(&page.id) {
+                                    "รอเปิดหน้าเพื่อสร้างรูปย่อ"
+                                } else {
+                                    "กำลังโหลดรูปย่อ…"
+                                });
+                            }
+                        });
+                    }
+                });
+        }
         self.visible_thumbnails = visible;
         self.thumbnails
             .retain(|id, _| self.visible_thumbnails.contains(id));
@@ -3776,6 +4921,8 @@ impl Editor {
         let chosen = self.pages.iter().position(|page| Some(page.id) == active);
         ui.separator();
         ui.horizontal(|ui| {
+            let pad = ((ui.available_width() - 140.0) * 0.5).max(0.0);
+            ui.add_space(pad);
             if file_button(
                 ui,
                 can_change && chosen.is_some(),
@@ -3788,7 +4935,7 @@ impl Editor {
                 ui,
                 can_change && chosen.is_some_and(|page| page > 0),
                 egui::include_image!("../assets/page-up.svg"),
-                "ย้ายหน้าขึ้น",
+                "ย้ายหน้าขึ้น · Alt+↑",
             ) {
                 self.move_page(-1);
             }
@@ -3796,7 +4943,7 @@ impl Editor {
                 ui,
                 can_change && chosen.is_some_and(|page| page + 1 < self.pages.len()),
                 egui::include_image!("../assets/page-down.svg"),
-                "ย้ายหน้าลง",
+                "ย้ายหน้าลง · Alt+↓",
             ) {
                 self.move_page(1);
             }
@@ -3997,7 +5144,11 @@ impl eframe::App for Editor {
         self.poll_ocr(ctx);
         self.poll_gpu_check();
         self.poll_model_settings();
+        let google_was_open = self.google_settings.open;
         self.poll_google_settings();
+        if google_was_open && !self.google_settings.open {
+            self.refresh_google_status();
+        }
         self.poll_clean(ctx);
         self.refresh_clean_canvas(ctx);
         if let Some((id, result)) = self
@@ -4062,6 +5213,36 @@ impl eframe::App for Editor {
             return;
         }
         let shortcut = |mods, key| ctx.input_mut(|input| input.consume_key(mods, key));
+        if shortcut(Modifiers::NONE, Key::F1) {
+            self.help_open = !self.help_open;
+            return;
+        }
+        if self.help_open || self.toast_history_open {
+            if shortcut(Modifiers::NONE, Key::Escape) {
+                self.help_open = false;
+                self.toast_history_open = false;
+            }
+            return;
+        }
+        if shortcut(Modifiers::CTRL, Key::Comma)
+            && !self.file_operation_running()
+            && !self.batch_running()
+        {
+            self.open_google_settings();
+            return;
+        }
+        if shortcut(Modifiers::CTRL, Key::F) {
+            self.inspector_docked = true;
+            self.inspector_tab = InspectorTab::Search;
+            return;
+        }
+        if shortcut(Modifiers::SHIFT, Key::F6) {
+            self.cycle_focus_zone(ctx, false);
+            return;
+        } else if shortcut(Modifiers::NONE, Key::F6) {
+            self.cycle_focus_zone(ctx, true);
+            return;
+        }
         if shortcut(Modifiers::CTRL, Key::N) {
             self.new_project();
         } else if shortcut(Modifiers::CTRL | Modifiers::SHIFT, Key::O) {
@@ -4097,6 +5278,10 @@ impl eframe::App for Editor {
             }
             if shortcut(Modifiers::NONE, Key::V) {
                 self.use_select_tool();
+            }
+            if shortcut(Modifiers::NONE, Key::H) && self.page.is_some() {
+                self.finish_drag();
+                self.tool = ViewTool::Pan;
             }
             if shortcut(Modifiers::NONE, Key::R) && self.page.is_some() {
                 self.tool = ViewTool::Region;
@@ -4155,64 +5340,216 @@ impl eframe::App for Editor {
         let ctx = ui.ctx().clone();
         let has_page = self.page.is_some();
         let can_save = self.can_save();
+        let is_dirty = self.dirty();
+        let can_undo = self.opening.is_none()
+            && (!self.undo.is_empty()
+                || self.pending_edit.is_some()
+                || !self.story_undo.is_empty()
+                || self.story_before.is_some());
+        let can_redo =
+            self.opening.is_none() && (!self.redo.is_empty() || !self.story_redo.is_empty());
+
+        // 1. Window Title Bar (42px)
         egui::Panel::top("window-tools")
             .exact_size(42.0)
+            .frame(
+                egui::Frame::new()
+                    .fill(SHELL)
+                    .inner_margin(egui::Margin::symmetric(12, 5))
+                    .stroke(egui::Stroke::new(1.0, BORDER_COLOR)),
+            )
             .show(ui, |ui| {
+                let bar_rect = ui.max_rect();
                 ui.horizontal_centered(|ui| {
-                    ui.strong("MOXZK");
-                    ui.add_space(12.0);
-                    if ui
+                    ui.label(
+                        egui::RichText::new("MOXZK")
+                            .strong()
+                            .size(14.0)
+                            .color(Color32::WHITE),
+                    );
+                    ui.add_space(10.0);
+                    ui.separator();
+                    ui.add_space(6.0);
+
+                    // UndoGroup: [ Undo | EditHistory ▾ ]
+                    egui::Frame::new()
+                        .fill(Color32::from_rgb(38, 40, 46))
+                        .stroke(egui::Stroke::new(1.0, BORDER_COLOR))
+                        .corner_radius(4.0)
+                        .inner_margin(egui::Margin::symmetric(2, 0))
+                        .show(ui, |ui| {
+                            ui.spacing_mut().item_spacing.x = 0.0;
+                            let undo_btn = ui
+                                .add_enabled(
+                                    can_undo,
+                                    egui::Button::new("↶")
+                                        .frame(false)
+                                        .min_size(egui::vec2(28.0, 28.0)),
+                                )
+                                .on_hover_text("เลิกทำ · Ctrl+Z")
+                                .accessible_name("เลิกทำ · Ctrl+Z");
+                            if undo_btn.clicked() {
+                                self.undo();
+                            }
+                            let hist_btn = ui
+                                .add_enabled(
+                                    can_undo || can_redo,
+                                    egui::Button::new("▾")
+                                        .frame(false)
+                                        .min_size(egui::vec2(20.0, 28.0)),
+                                )
+                                .on_hover_text("ประวัติการแก้ไข")
+                                .accessible_name("ประวัติการแก้ไข");
+                            if hist_btn.enabled() {
+                                egui::Popup::menu(&hist_btn).show(|ui| {
+                                    ui.set_min_width(180.0);
+                                    ui.strong("ประวัติการแก้ไข");
+                                    ui.separator();
+                                    let undo_count = self.undo.len() + self.story_undo.len();
+                                    let redo_count = self.redo.len() + self.story_redo.len();
+                                    ui.label(format!("ย้อนกลับได้ {undo_count} ขั้น"));
+                                    if undo_count > 0 && ui.button("เลิกทำล่าสุด · Ctrl+Z").clicked() {
+                                        self.undo();
+                                        ui.close();
+                                    }
+                                    if redo_count > 0 {
+                                        ui.separator();
+                                        ui.label(format!("ทำซ้ำได้ {redo_count} ขั้น"));
+                                        if ui.button("ทำซ้ำ · Ctrl+Shift+Z").clicked() {
+                                            self.redo();
+                                            ui.close();
+                                        }
+                                    }
+                                });
+                            }
+                        });
+
+                    ui.add_space(4.0);
+                    let redo_btn = ui
                         .add_enabled(
-                            self.opening.is_none()
-                                && (!self.undo.is_empty()
-                                    || self.pending_edit.is_some()
-                                    || !self.story_undo.is_empty()
-                                    || self.story_before.is_some()),
-                            egui::Button::new("เลิกทำ"),
+                            can_redo,
+                            egui::Button::new("↷")
+                                .frame(false)
+                                .min_size(egui::vec2(30.0, 30.0)),
                         )
-                        .clicked()
-                    {
-                        self.undo();
-                    }
-                    if ui
-                        .add_enabled(
-                            self.opening.is_none()
-                                && (!self.redo.is_empty() || !self.story_redo.is_empty()),
-                            egui::Button::new("ทำซ้ำ"),
-                        )
-                        .clicked()
-                    {
+                        .on_hover_text("ทำซ้ำ · Ctrl+Shift+Z")
+                        .accessible_name("ทำซ้ำ · Ctrl+Shift+Z");
+                    if redo_btn.clicked() {
                         self.redo();
                     }
+
+                    // Right side: Settings gear, GoogleProfileButton, HeaderSaveState
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        self.gpu_menu(ui);
-                        if can_save {
-                            let name = self
-                                .project
-                                .as_ref()
-                                .and_then(|p| p.path.file_name())
-                                .map(|name| name.to_string_lossy())
-                                .unwrap_or_else(|| "ยังไม่ได้บันทึก".into());
-                            if self.dirty() {
-                                ui.label(format!("{name} *"));
-                            } else {
-                                ui.label(name);
+                        ui.spacing_mut().item_spacing.x = 10.0;
+                        let settings_btn = ui
+                            .add_enabled(
+                                !self.file_operation_running() && !self.batch_running(),
+                                egui::Button::new("⚙")
+                                    .frame(false)
+                                    .min_size(egui::vec2(32.0, 32.0)),
+                            )
+                            .on_hover_text("ตั้งค่าแอป · Ctrl+,")
+                            .accessible_name("ตั้งค่าแอป");
+                        egui::Popup::menu(&settings_btn).show(|ui| {
+                            ui.set_min_width(240.0);
+                            let available = !self.file_operation_running() && !self.batch_running();
+                            if ui
+                                .add_enabled(available, egui::Button::new("Google AI…"))
+                                .clicked()
+                            {
+                                self.open_google_settings();
+                                ui.close();
                             }
+                            if ui
+                                .add_enabled(available, egui::Button::new("โมเดลในเครื่อง…"))
+                                .clicked()
+                            {
+                                self.open_model_settings(ui.ctx());
+                                ui.close();
+                            }
+                            ui.separator();
+                            self.gpu_menu(ui);
+                        });
+
+                        let profile_text = egui::RichText::new(format!(
+                            "API · {}",
+                            self.google_profile_name
+                        ))
+                        .color(BLUE)
+                        .underline()
+                        .size(12.5);
+                        if ui
+                            .add(egui::Button::new(profile_text).frame(false))
+                            .on_hover_text(format!(
+                                "เปิดการตั้งค่าโปรไฟล์ API {}",
+                                self.google_profile_name
+                            ))
+                            .accessible_name("เปิดการตั้งค่าโปรไฟล์ API")
+                            .clicked()
+                        {
+                            self.open_google_settings();
+                        }
+
+                        if is_dirty {
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 4.0;
+                                ui.label(egui::RichText::new("●").color(ORANGE).size(10.0));
+                                ui.label(
+                                    egui::RichText::new("ยังไม่บันทึก")
+                                        .color(MUTED_TEXT)
+                                        .size(12.0),
+                                );
+                            });
                         }
                     });
                 });
+
+                // Center: DocumentIdentity painted truly centered across Title Bar
+                let doc_name = self
+                    .project
+                    .as_ref()
+                    .and_then(|p| p.path.file_name())
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| "โปรเจกต์ใหม่".to_owned());
+                let doc_label = if is_dirty {
+                    format!("{doc_name} *")
+                } else {
+                    doc_name
+                };
+                ui.painter().text(
+                    bar_rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    doc_label,
+                    egui::FontId::proportional(13.0),
+                    Color32::from_rgb(230, 232, 238),
+                );
             });
+
+        // 6. Status Bar (28px)
         egui::Panel::bottom("status")
             .exact_size(28.0)
+            .frame(
+                egui::Frame::new()
+                    .fill(SHELL)
+                    .inner_margin(egui::Margin::symmetric(12, 4))
+                    .stroke(egui::Stroke::new(1.0, BORDER_COLOR)),
+            )
             .show(ui, |ui| {
                 ui.horizontal_centered(|ui| {
+                    let default_hint = if self.status.is_empty() && has_page {
+                        "T เพื่อวางข้อความ"
+                    } else {
+                        &self.status
+                    };
                     ui.colored_label(
                         if self.problem {
                             ORANGE
+                        } else if self.status.is_empty() {
+                            MUTED_TEXT
                         } else {
-                            ui.visuals().text_color()
+                            Color32::from_rgb(220, 224, 232)
                         },
-                        &self.status,
+                        default_hint,
                     );
                     if self.batch_detect.can_stop() && ui.button("หยุดคิวตรวจจับ").clicked()
                     {
@@ -4281,165 +5618,224 @@ impl eframe::App for Editor {
                         job.cancel.store(true, Ordering::Relaxed);
                         self.message("กำลังยกเลิกการส่งออก…", false);
                     }
+
+                    // Right side: FileSaveState + ToastHistoryButton
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        let save_state_text = if is_dirty {
+                            "มีการแก้ไข · Ctrl+S เพื่อบันทึก"
+                        } else if self.project.is_some() {
+                            "บันทึกแล้ว"
+                        } else {
+                            ""
+                        };
+                        if !save_state_text.is_empty() {
+                            ui.label(
+                                egui::RichText::new(save_state_text)
+                                    .color(MUTED_TEXT)
+                                    .size(12.0),
+                            );
+                        }
+                        let toast_btn = ui
+                            .add(
+                                egui::Button::new("📋")
+                                    .frame(false)
+                                    .min_size(egui::vec2(22.0, 22.0)),
+                            )
+                            .on_hover_text("ประวัติการแจ้งเตือน")
+                            .accessible_name("ประวัติการแจ้งเตือน");
+                        if toast_btn.clicked() {
+                            self.toast_history_open = !self.toast_history_open;
+                        }
+                    });
                 });
             });
-        egui::Panel::left("files").exact_size(48.0).show(ui, |ui| {
-            let ready = !self.file_operation_running();
-            if file_button(
-                ui,
-                ready,
-                egui::include_image!("../assets/project-new.svg"),
-                "โปรเจกต์ใหม่ · Ctrl+N",
-            ) {
-                self.new_project();
-            }
-            if file_button(
-                ui,
-                ready,
-                egui::include_image!("../assets/project-open.svg"),
-                "เปิดโปรเจกต์ · Ctrl+Shift+O",
-            ) {
-                self.open(&ctx);
-            }
-            if self.recovery.root.is_some()
-                && file_button(
+
+        // 2. Command Rail Left (44px)
+        egui::Panel::left("files")
+            .exact_size(44.0)
+            .frame(
+                egui::Frame::new()
+                    .fill(SHELL)
+                    .inner_margin(egui::Margin::symmetric(6, 6))
+                    .stroke(egui::Stroke::new(1.0, BORDER_COLOR)),
+            )
+            .show(ui, |ui| {
+                let ready = !self.file_operation_running();
+                ui.spacing_mut().item_spacing.y = 5.0;
+                // PagesDockToggle at top
+                let dock_btn = ui
+                    .add(
+                        egui::Button::new("◧")
+                            .selected(self.pages_docked)
+                            .min_size(egui::vec2(32.0, 32.0)),
+                    )
+                    .on_hover_text("ตรึงรายการหน้า")
+                    .accessible_name("ตรึงรายการหน้า");
+                if dock_btn.clicked() {
+                    self.pages_docked = !self.pages_docked;
+                }
+                ui.add_space(4.0);
+                if file_button(
                     ui,
-                    ready && self.recovery.scan.is_none(),
+                    ready,
+                    egui::include_image!("../assets/project-new.svg"),
+                    "โปรเจกต์ใหม่ · Ctrl+N",
+                ) {
+                    self.new_project();
+                }
+                if file_button(
+                    ui,
+                    ready,
+                    egui::include_image!("../assets/project-open.svg"),
+                    "เปิดโปรเจกต์ · Ctrl+Shift+O",
+                ) {
+                    self.open(&ctx);
+                }
+                if file_button(
+                    ui,
+                    ready && self.recovery.root.is_some() && self.recovery.scan.is_none(),
                     egui::include_image!("../assets/project-recovery.svg"),
                     "กู้คืนงานที่ยังไม่บันทึก",
-                )
-            {
-                self.show_recovery(&ctx, false);
-            }
-            if file_button(
-                ui,
-                ready,
-                egui::include_image!("../assets/image-plus.svg"),
-                "นำเข้าภาพ · Ctrl+O",
-            ) {
-                self.import(&ctx, None);
-            }
-            if file_button(
-                ui,
-                ready && has_page && !self.batch_running(),
-                egui::include_image!("../assets/detect-region.svg"),
-                "ตรวจจับกรอบต้นฉบับหน้านี้",
-            ) {
-                self.begin_detection();
-            }
-            self.batch_detect_menu(ui);
-            ui.separator();
-            if file_button(
-                ui,
-                ready && can_save,
-                egui::include_image!("../assets/project-save.svg"),
-                "บันทึกโปรเจกต์ · Ctrl+S",
-            ) {
-                self.save(&ctx, false);
-            }
-            if file_button(
-                ui,
-                ready && can_save,
-                egui::include_image!("../assets/project-save-as.svg"),
-                "บันทึกเป็น · Ctrl+Shift+S",
-            ) {
-                self.save(&ctx, true);
-            }
-            let icon = egui::Image::new(egui::include_image!("../assets/project-export.svg"))
-                .fit_to_exact_size(Vec2::splat(16.0));
-            let export = ui
-                .add_enabled(ready && !self.pages.is_empty(), egui::Button::image(icon))
-                .on_hover_text("ส่งออกภาพ")
-                .accessible_name("ส่งออกภาพ");
-            if export.enabled() {
-                egui::Popup::menu(&export).show(|ui| {
-                    if ui
-                        .add_enabled(has_page, egui::Button::new("หน้านี้ · PNG"))
-                        .clicked()
-                    {
-                        ui.close();
-                        self.export_current(&ctx);
-                    }
-                    if ui.button("ทุกหน้า · ZIP").clicked() {
-                        ui.close();
-                        self.export_all(&ctx);
+                ) {
+                    self.show_recovery(&ctx, false);
+                }
+                if file_button(
+                    ui,
+                    ready,
+                    egui::include_image!("../assets/image-plus.svg"),
+                    "นำเข้าภาพ · Ctrl+O",
+                ) {
+                    self.import(&ctx, None);
+                }
+                ui.separator();
+                if file_button(
+                    ui,
+                    ready && can_save,
+                    egui::include_image!("../assets/project-save.svg"),
+                    "บันทึกโปรเจกต์ · Ctrl+S",
+                ) {
+                    self.save(&ctx, false);
+                }
+                if file_button(
+                    ui,
+                    ready && can_save,
+                    egui::include_image!("../assets/project-save-as.svg"),
+                    "บันทึกเป็น · Ctrl+Shift+S",
+                ) {
+                    self.save(&ctx, true);
+                }
+                let icon = egui::Image::new(egui::include_image!("../assets/project-export.svg"))
+                    .fit_to_exact_size(Vec2::splat(16.0));
+                let export = ui
+                    .add_enabled(
+                        ready && !self.pages.is_empty(),
+                        egui::Button::image(icon).min_size(egui::vec2(32.0, 32.0)),
+                    )
+                    .on_hover_text("ส่งออกภาพ")
+                    .accessible_name("ส่งออกภาพ");
+                if export.enabled() {
+                    let ready_count = self
+                        .pages
+                        .iter()
+                        .filter(|p| export::page_is_ready(p))
+                        .count();
+                    egui::Popup::menu(&export).show(|ui| {
+                        if ui
+                            .add_enabled(has_page, egui::Button::new("หน้านี้ · PNG"))
+                            .clicked()
+                        {
+                            ui.close();
+                            self.export_current(&ctx);
+                        }
+                        if ui.button("ทุกหน้า · ZIP").clicked() {
+                            ui.close();
+                            self.export_all(&ctx);
+                        }
+                        if ui
+                            .add_enabled(
+                                ready_count > 0,
+                                egui::Button::new(format!("เฉพาะหน้าพร้อม · ZIP ({ready_count})")),
+                            )
+                            .clicked()
+                        {
+                            ui.close();
+                            self.export_ready(&ctx);
+                        }
+                    });
+                }
+
+                // Bottom-aligned HelpButton ("?" / F1)
+                ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
+                    let help_btn = ui
+                        .add(
+                            egui::Button::new("?")
+                                .frame(false)
+                                .min_size(egui::vec2(32.0, 32.0)),
+                        )
+                        .on_hover_text("วิธีใช้และคีย์ลัด · F1")
+                        .accessible_name("วิธีใช้และคีย์ลัด · F1");
+                    if help_btn.clicked() {
+                        self.help_open = !self.help_open;
                     }
                 });
-            }
-        });
-        egui::Panel::left("pages")
-            .default_size(206.0)
-            .min_size(138.0)
-            .show(ui, |ui| self.pages_panel(ui));
-        egui::Panel::right("inspector")
-            .default_size(350.0)
-            .min_size(252.0)
-            .frame(egui::Frame::side_top_panel(ui.style()).fill(INSPECTOR))
-            .show(ui, |ui| {
-                ui.set_min_width(ui.available_width());
-                ui.add_enabled_ui(self.opening.is_none(), |ui| self.inspector_panel(ui));
             });
+
+        // Pages Panel (200px, collapsible via PagesDockToggle)
+        if self.pages_docked {
+            egui::Panel::left("pages")
+                .default_size(200.0)
+                .min_size(148.0)
+                .frame(
+                    egui::Frame::new()
+                        .fill(RAIL_BG)
+                        .inner_margin(egui::Margin::symmetric(8, 8))
+                        .stroke(egui::Stroke::new(1.0, BORDER_COLOR)),
+                )
+                .show(ui, |ui| self.pages_panel(ui));
+        }
+
+        // 5. Inspector Right (360px when docked, 44px shortcut rail when collapsed)
+        if self.inspector_docked {
+            egui::Panel::right("inspector")
+                .default_size(360.0)
+                .min_size(300.0)
+                .frame(
+                    egui::Frame::new()
+                        .fill(INSPECTOR)
+                        .stroke(egui::Stroke::new(1.0, BORDER_COLOR)),
+                )
+                .show(ui, |ui| {
+                    ui.set_min_width(ui.available_width());
+                    ui.add_enabled_ui(self.opening.is_none(), |ui| self.inspector_panel(ui));
+                });
+        } else {
+            egui::Panel::right("inspector-collapsed")
+                .exact_size(44.0)
+                .frame(
+                    egui::Frame::new()
+                        .fill(INSPECTOR)
+                        .inner_margin(egui::Margin::symmetric(6, 8))
+                        .stroke(egui::Stroke::new(1.0, BORDER_COLOR)),
+                )
+                .show(ui, |ui| {
+                    self.inspector_collapsed_rail(ui);
+                });
+        }
+
+        // 3 & 4. Central Panel: GuidedToolbarSurface (81px) + Canvas
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(CANVAS))
             .show(ui, |ui| {
-                if has_page {
-                    ui.add_space(6.0);
-                    ui.horizontal(|ui| {
-                        if ui
-                            .selectable_label(matches!(self.tool, ViewTool::Select), "เลือก")
-                            .clicked()
-                        {
-                            self.use_select_tool();
-                        }
-                        if ui
-                            .selectable_label(matches!(self.tool, ViewTool::Pan), "แพน")
-                            .clicked()
-                        {
-                            self.tool = ViewTool::Pan;
-                        }
-                        if ui
-                            .add_enabled(
-                                self.lettering.len() < document::MAX_LETTERING_PER_PAGE
-                                    && self.opening.is_none(),
-                                icon_action(
-                                    egui::include_image!("../assets/type.svg"),
-                                    "เพิ่มข้อความ · T",
-                                ),
-                            )
-                            .clicked()
-                        {
-                            self.tool = ViewTool::Text;
-                        }
-                        let icon =
-                            egui::Image::new(egui::include_image!("../assets/source-region.svg"))
-                                .fit_to_exact_size(Vec2::splat(16.0));
-                        if ui
-                            .add_enabled(
-                                self.opening.is_none(),
-                                egui::Button::image(icon)
-                                    .selected(matches!(self.tool, ViewTool::Region)),
-                            )
-                            .accessible_name("กรอบต้นฉบับ · R")
-                            .on_hover_text("กรอบต้นฉบับ · R · ลากวาดหรือกด Enter")
-                            .clicked()
-                        {
-                            self.tool = ViewTool::Region;
-                            ui.ctx().memory_mut(|memory| {
-                                memory.request_focus(egui::Id::unique("page-canvas"))
-                            });
-                        }
-                        if ui.button("พอดีหน้า").clicked() {
-                            self.fit_view();
-                        }
-                        self.translate_selected_button(ui, true);
-                        self.translate_page_button(ui);
-                        self.translation_batch_menu(ui);
-                    });
-                    ui.add_space(6.0);
-                }
+                ui.spacing_mut().item_spacing.y = 0.0;
                 self.guided_toolbar(ui);
                 self.canvas(ui);
             });
+
+        // Floating ToastHost banner below title bar
+        self.toast_host(&ctx);
+        self.toast_history_dialog(&ctx);
+        self.help_dialog(&ctx);
 
         self.detection_dialog(&ctx);
         self.batch_detect_dialogs(&ctx);
@@ -4450,7 +5846,11 @@ impl eframe::App for Editor {
         self.ocr_dialog(&ctx);
         self.clean_dialog(&ctx);
         self.model_settings_dialog(&ctx);
+        let google_dialog_open = self.google_settings.open;
         self.google_settings_dialog(&ctx);
+        if google_dialog_open && !self.google_settings.open {
+            self.refresh_google_status();
+        }
         self.recovery_dialog(&ctx);
         if self.screenshot.is_some() && self.loading_thumbnails.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_millis(20));
@@ -4860,10 +6260,13 @@ fn file_button(
     label: &str,
 ) -> bool {
     let image = egui::Image::new(source).fit_to_exact_size(Vec2::splat(16.0));
-    ui.add_enabled(enabled, egui::Button::image(image))
-        .on_hover_text(label)
-        .accessible_name(label)
-        .clicked()
+    ui.add_enabled(
+        enabled,
+        egui::Button::image(image).min_size(egui::vec2(32.0, 32.0)),
+    )
+    .on_hover_text(label)
+    .accessible_name(label)
+    .clicked()
 }
 
 fn main() -> document::Result<()> {

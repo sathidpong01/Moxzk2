@@ -116,63 +116,194 @@ impl Editor {
     }
 
     pub(super) fn guided_toolbar(&mut self, ui: &mut egui::Ui) {
-        if self.pages.is_empty() {
-            return;
-        }
-        ui.horizontal(|ui| {
-            let available = self.guided_available();
-            let scope = self.guided.scope;
-            ui.add_enabled_ui(available, |ui| {
-                egui::ComboBox::from_id_salt("guided-scope")
-                    .selected_text(scope.label())
-                    .show_ui(ui, |ui| {
-                        for option in [Scope::All, Scope::Current, Scope::Selected] {
-                            if ui
-                                .selectable_label(scope == option, option.label())
-                                .clicked()
-                            {
-                                if option == Scope::Selected {
-                                    self.guided.picking = Some(self.guided.selected.clone());
-                                } else {
-                                    self.guided.scope = option;
-                                }
-                            }
+        let surface_fill = egui::Color32::from_rgb(30, 32, 37);
+        let border_color = egui::Color32::from_rgb(45, 48, 56);
+        let accent = egui::Color32::from_rgb(78, 161, 255);
+        let warning_orange = egui::Color32::from_rgb(255, 154, 86);
+        let muted = egui::Color32::from_rgb(154, 160, 174);
+
+        egui::Frame::new()
+            .fill(surface_fill)
+            .inner_margin(egui::Margin {
+                left: 12,
+                right: 12,
+                top: 6,
+                bottom: 6,
+            })
+            .stroke(egui::Stroke::new(1.0, border_color))
+            .show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                ui.set_min_height(69.0);
+                ui.set_max_height(69.0);
+
+                let has_pages = !self.pages.is_empty();
+                let available = self.guided_available();
+                let running = self.batch_running();
+                let pages = self.guided_pages();
+                let recipe = self.guided_recipe();
+                let needs_google = recipe.translate != Policy::Skip
+                    || (recipe.read != Policy::Skip && recipe.reader == Reader::Google);
+                let missing_google = if needs_google {
+                    self.google_missing_prereq.clone()
+                } else {
+                    None
+                };
+
+                // Top row: GuidedTaskbar (36px)
+                ui.allocate_ui_with_layout(
+                    egui::vec2(ui.available_width(), 36.0),
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| {
+                        let scope = self.guided.scope;
+                        ui.add_enabled_ui(has_pages && available, |ui| {
+                            egui::ComboBox::from_id_salt("guided-scope")
+                                .width(84.0)
+                                .selected_text(scope.label())
+                                .show_ui(ui, |ui| {
+                                    for option in [Scope::All, Scope::Current, Scope::Selected] {
+                                        if ui
+                                            .selectable_label(scope == option, option.label())
+                                            .clicked()
+                                        {
+                                            if option == Scope::Selected {
+                                                self.guided.picking =
+                                                    Some(self.guided.selected.clone());
+                                            } else {
+                                                self.guided.scope = option;
+                                            }
+                                        }
+                                    }
+                                })
+                                .response
+                                .accessible_name("ขอบเขตงาน");
+                        });
+
+                        if has_pages {
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    ui.spacing_mut().item_spacing.x = 8.0;
+                                    // GuidedOptions ("...")
+                                    let options_btn = ui
+                                        .add_enabled(
+                                            available,
+                                            egui::Button::new("…")
+                                                .min_size(egui::vec2(32.0, 32.0))
+                                                .frame(false),
+                                        )
+                                        .on_hover_text("ตัวเลือกงาน · ปรับขั้นตอน")
+                                        .accessible_name("ตัวเลือกงาน");
+                                    if options_btn.clicked() {
+                                        self.open_guided_setup();
+                                    }
+
+                                    // GuidedPrimary (blue primary button)
+                                    let (primary_label, primary_fill, primary_enabled) = if running
+                                    {
+                                        ("หยุด", egui::Color32::from_rgb(198, 78, 78), true)
+                                    } else if missing_google.is_some() {
+                                        ("ตั้งค่า Google", accent, available)
+                                    } else {
+                                        (
+                                            "เริ่มงาน",
+                                            accent,
+                                            available && !pages.is_empty() && recipe.has_work(),
+                                        )
+                                    };
+                                    let primary_text = egui::RichText::new(primary_label)
+                                        .color(egui::Color32::WHITE)
+                                        .strong();
+                                    let primary_btn = ui
+                                        .add_enabled(
+                                            primary_enabled,
+                                            egui::Button::new(primary_text)
+                                                .fill(primary_fill)
+                                                .corner_radius(4.0)
+                                                .min_size(egui::vec2(180.0, 32.0)),
+                                        )
+                                        .accessible_name(primary_label);
+                                    if primary_btn.clicked() {
+                                        if running {
+                                            self.stop_all_batches();
+                                        } else if missing_google.is_some() {
+                                            self.open_google_settings();
+                                        } else if let Some(step) =
+                                            Step::ALL.into_iter().find(|&s| {
+                                                let mut r = recipe;
+                                                *r.policy(s) != Policy::Skip
+                                            })
+                                        {
+                                            self.launch_guided_step(ui.ctx(), step, &pages);
+                                        }
+                                    }
+
+                                    // GuidedSingleStep ("ทำขั้นเดียว ▾")
+                                    ui.add_enabled_ui(available && !pages.is_empty(), |ui| {
+                                        let label = egui::RichText::new("ทำขั้นเดียว ▾")
+                                            .color(accent);
+                                        ui.menu_button(label, |ui| {
+                                            ui.label(format!(
+                                                "{} · {} หน้า",
+                                                self.guided.scope.label(),
+                                                pages.len()
+                                            ));
+                                            ui.separator();
+                                            for step in Step::ALL {
+                                                if ui.button(step.label()).clicked() {
+                                                    self.launch_guided_step(
+                                                        ui.ctx(),
+                                                        step,
+                                                        &pages,
+                                                    );
+                                                    ui.close();
+                                                }
+                                            }
+                                        });
+                                    });
+                                },
+                            );
                         }
-                    });
-            });
-            let pages = self.guided_pages();
-            ui.add_enabled_ui(available && !pages.is_empty(), |ui| {
-                ui.menu_button("ทำทีละขั้น ▾", |ui| {
-                    ui.label(format!(
-                        "{} · {} หน้า",
-                        self.guided.scope.label(),
-                        pages.len()
-                    ));
-                    for step in Step::ALL {
-                        if ui.button(step.label()).clicked() {
-                            self.launch_guided_step(ui.ctx(), step, &pages);
-                            ui.close();
-                        }
+                    },
+                );
+
+                // Second row: GuidedStatus (18px)
+                ui.add_space(4.0);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if !has_pages {
+                        ui.label("");
+                    } else if let Some(warning) = missing_google {
+                        ui.label(
+                            egui::RichText::new(warning)
+                                .color(warning_orange)
+                                .size(12.5),
+                        );
+                    } else if running {
+                        ui.label(
+                            egui::RichText::new(&self.status)
+                                .color(accent)
+                                .size(12.5),
+                        );
+                    } else {
+                        let summary = format!(
+                            "{} · {} หน้า · {}",
+                            self.guided.scope.label(),
+                            pages.len(),
+                            recipe.traversal.label()
+                        );
+                        ui.label(egui::RichText::new(summary).color(muted).size(12.0));
                     }
                 });
             });
-            if ui
-                .add_enabled(available, egui::Button::new("ปรับขั้นตอน…"))
-                .clicked()
-            {
-                self.guided.setup = Some(Setup {
-                    recipe: self.guided_recipe(),
-                    panel: Panel::Steps,
-                    scope: self.guided.scope,
-                    selected: self.guided.selected.clone(),
-                    remember: self.project_workflow.is_some(),
-                    machine_default: false,
-                });
-            }
-            if self.guided.fit.is_some() && ui.button("หยุดจัดข้อความ").clicked()
-            {
-                self.stop_guided_fit();
-            }
+    }
+
+    pub(super) fn open_guided_setup(&mut self) {
+        self.guided.setup = Some(Setup {
+            recipe: self.guided_recipe(),
+            panel: Panel::Steps,
+            scope: self.guided.scope,
+            selected: self.guided.selected.clone(),
+            remember: self.project_workflow.is_some(),
+            machine_default: false,
         });
     }
 
@@ -231,9 +362,15 @@ impl Editor {
                 .is_empty();
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 apply = ui
-                    .add_enabled(enabled, egui::Button::new("ใช้ขั้นตอน"))
+                    .add_enabled(
+                        enabled,
+                        egui::Button::new(
+                            egui::RichText::new("ใช้ขั้นตอนนี้").color(egui::Color32::WHITE),
+                        )
+                        .fill(egui::Color32::from_rgb(78, 161, 255)),
+                    )
                     .clicked();
-                cancel = ui.button("กลับไปแก้งาน").clicked();
+                cancel = ui.button("ยกเลิก").clicked();
             });
         });
         if apply {

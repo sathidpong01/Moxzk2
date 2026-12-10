@@ -43,8 +43,39 @@ pub fn export_png(
     })
 }
 
+pub fn page_is_ready(page: &ProjectPage) -> bool {
+    if page.lettering.is_empty() && page.regions.is_empty() {
+        return false;
+    }
+    let has_non_empty_lettering = page.lettering.iter().any(|l| !l.text.trim().is_empty());
+    let all_regions_translated = page.regions.iter().all(|region| {
+        region.lettering_id.is_some_and(|id| {
+            page.lettering
+                .iter()
+                .any(|l| l.id == id && !l.text.trim().is_empty())
+        })
+    });
+    has_non_empty_lettering && all_regions_translated
+}
+
 pub fn export_zip(
     pages: &[ProjectPage],
+    saved: Option<&SavedProject>,
+    renderer: &mut TextRenderer,
+    path: &Path,
+    cancel: &AtomicBool,
+    report: impl FnMut(usize, usize),
+) -> Result<()> {
+    let numbered: Vec<(usize, &ProjectPage)> = pages
+        .iter()
+        .enumerate()
+        .map(|(i, p)| (i + 1, p))
+        .collect();
+    export_numbered_zip(&numbered, saved, renderer, path, cancel, report)
+}
+
+pub fn export_numbered_zip(
+    pages: &[(usize, &ProjectPage)],
     saved: Option<&SavedProject>,
     renderer: &mut TextRenderer,
     path: &Path,
@@ -57,15 +88,15 @@ pub fn export_zip(
     publish(path, "zip", cancel, |file| {
         let mut zip = ZipWriter::new(BufWriter::new(file));
         let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
-        for (index, page) in pages.iter().enumerate() {
+        for (done, &(number, page)) in pages.iter().enumerate() {
             check_cancelled(cancel)?;
             let artwork = project::load_composited_artwork(page, saved)
-                .map_err(|error| format!("หน้า {} · {} · {error}", index + 1, page.name))?;
-            zip.start_file(entry_name(index + 1, &page.name), options)?;
+                .map_err(|error| format!("หน้า {number} · {} · {error}", page.name))?;
+            zip.start_file(entry_name(number, &page.name), options)?;
             write_png(&mut zip, &artwork, &page.lettering, renderer, cancel)
-                .map_err(|error| format!("หน้า {} · {} · {error}", index + 1, page.name))?;
+                .map_err(|error| format!("หน้า {number} · {} · {error}", page.name))?;
             check_cancelled(cancel)?;
-            report(index + 1, pages.len());
+            report(done + 1, pages.len());
         }
         zip.finish()?.flush()?;
         Ok(())
