@@ -28,7 +28,12 @@ try {
             throw "Archive payload differs from the manifest: $($asset.path)"
         }
     }
-    foreach ($relative in @('moxzk.exe', 'detect-worker/Moxzk.DetectWorker.exe', 'detect-worker/hostfxr.dll', 'detect-worker/coreclr.dll')) {
+    $required = @(
+        'moxzk.exe', 'vcruntime140.dll', 'detect-worker/Moxzk.DetectWorker.exe',
+        'detect-worker/hostfxr.dll', 'detect-worker/coreclr.dll', 'detect-worker/vcruntime140.dll',
+        'detect-worker/vcruntime140_1.dll', 'detect-worker/msvcp140.dll', 'detect-worker/msvcp140_1.dll'
+    )
+    foreach ($relative in $required) {
         if (-not ($actual -ccontains $relative)) { throw "Required payload file missing: $relative" }
     }
     $exe = Join-Path $verification 'moxzk.exe'

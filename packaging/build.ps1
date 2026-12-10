@@ -4,6 +4,7 @@ param(
     [string]$AvaloniaRoot,
     [string]$Dotnet,
     [string]$InnoCompiler,
+    [string]$VcRedist,
     [string]$WorkerFixture
 )
 
@@ -58,6 +59,43 @@ try {
     $sdk = & $Dotnet --version
     if ($sdk -ne $expectedSdk) { throw "Expected .NET SDK $expectedSdk, found $sdk." }
 
+    if (-not $VcRedist -and $env:VCToolsRedistDir) {
+        $candidate = Join-Path $env:VCToolsRedistDir 'x64/Microsoft.VC143.CRT'
+        if (Test-Path -LiteralPath (Join-Path $candidate 'vcruntime140.dll')) {
+            $VcRedist = $candidate
+        }
+    }
+    if (-not $VcRedist) {
+        $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+        if (Test-Path -LiteralPath $vswhere) {
+            $installation = & $vswhere -products '*' -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+            if ($installation) {
+                $redistRoot = Join-Path $installation 'VC/Redist/MSVC'
+                if (Test-Path -LiteralPath $redistRoot) {
+                    $VcRedist = Get-ChildItem -LiteralPath $redistRoot -Directory |
+                        Where-Object { $_.Name -as [Version] } |
+                        Sort-Object { [Version]$_.Name } -Descending |
+                        ForEach-Object { Join-Path $_.FullName 'x64/Microsoft.VC143.CRT' } |
+                        Where-Object { Test-Path -LiteralPath (Join-Path $_ 'vcruntime140.dll') } |
+                        Select-Object -First 1
+                }
+            }
+        }
+    }
+    if (-not $VcRedist) {
+        throw 'The Visual Studio x64 Microsoft.VC143.CRT redistributable directory was not found. Specify it with -VcRedist.'
+    }
+    $VcRedist = (Resolve-Path -LiteralPath $VcRedist).Path
+    $crtNames = @('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll', 'msvcp140_1.dll')
+    $crtFiles = foreach ($name in $crtNames) {
+        $file = Get-Item -LiteralPath (Join-Path $VcRedist $name)
+        $signature = Get-AuthenticodeSignature -LiteralPath $file.FullName
+        if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') {
+            throw "Expected a Microsoft-signed Visual C++ runtime: $name"
+        }
+        $file
+    }
+
     cargo build --locked --release --target $triple
     $metadata = cargo metadata --locked --format-version 1 --filter-platform $triple | ConvertFrom-Json
     $exe = Join-Path $metadata.target_directory "$triple/release/moxzk.exe"
@@ -72,6 +110,9 @@ try {
             Copy-Item -LiteralPath $_.FullName -Destination $destination
         }
 
+    # The editor and the worker are separate native processes with different DLL search roots.
+    Copy-Item -LiteralPath (Join-Path $VcRedist 'vcruntime140.dll') -Destination $payload
+    Copy-Item -LiteralPath @($crtFiles.FullName) -Destination $worker
     Copy-Item -LiteralPath 'README.md' -Destination $payload
     Copy-Item -LiteralPath 'LICENSE','assets/LICENSE-lucide.txt' -Destination $documents
     Copy-Item -LiteralPath (Join-Path $reference 'THIRD_PARTY_NOTICES.md') -Destination (Join-Path $documents 'avalonia-worker-notices.md')
@@ -124,6 +165,7 @@ try {
         avalonia_worker_source = $avaloniaCommit
         rustc = rustc --version
         dotnet_sdk = $sdk
+        msvc_runtime = ($crtFiles | Where-Object Name -EQ 'vcruntime140.dll').VersionInfo.FileVersion
         files = $files
     }
     $manifestPath = Join-Path $payload 'package.json'

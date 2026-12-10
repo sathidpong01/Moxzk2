@@ -144,7 +144,7 @@ Recovery เปิดงานจากรอบล่าสุดที่เ�
 pwsh -File packaging/build.ps1 -AvaloniaRoot 'D:/Project/Moxzk Avalonia'
 ```
 
-ผลอยู่ใน `artifacts/windows/` แต่ละชุดมี ZIP, manifest และ SHA-256 ให้ตรวจอีกครั้งด้วย `packaging/verify.ps1 -Archive <ไฟล์ ZIP>` ชุด portable มี Rust editor และ worker แบบ self-contained อยู่ด้วยกัน โมเดลที่ต้องดาวน์โหลดและค่าตั้งโปรเจกต์ยังเก็บแยกในข้อมูลผู้ใช้ ส่วนตัวติดตั้งติดตั้งเฉพาะบัญชีปัจจุบัน และมีตัวเลือกลงทะเบียน Moxzk Rust เป็นหนึ่งในแอปที่ผู้ใช้เลือกเปิด `.mzk` ได้
+ผลอยู่ใน `artifacts/windows/` แต่ละชุดมี ZIP, manifest และ SHA-256 ให้ตรวจอีกครั้งด้วย `packaging/verify.ps1 -Archive <ไฟล์ ZIP>` ชุด portable มี Rust editor, worker แบบ self-contained และ Visual C++ Runtime ที่ใช้จริงอยู่ในโฟลเดอร์แอป โมเดลที่ต้องดาวน์โหลดและค่าตั้งโปรเจกต์ยังเก็บแยกในข้อมูลผู้ใช้ ส่วนตัวติดตั้งติดตั้งเฉพาะบัญชีปัจจุบัน และมีตัวเลือกลงทะเบียน Moxzk Rust เป็นหนึ่งในแอปที่ผู้ใช้เลือกเปิด `.mzk` ได้
 
 ## ทดสอบจากภาพตัวอย่าง
 

@@ -198,3 +198,7 @@ W26 fits one selected frame or a group asynchronously using the existing Thai-aw
 ## 2026-12-10 10:29:11 UTC
 
 W19 separates committing an ordinary primary-button release from cancelling interrupted geometry. Capture loss, mode switches, page navigation, Escape and Undo/Redo during a draft restore original frame or region coordinates without an extra history entry; committed text and style remain intact. Search, Fit, model operations, Save and Export discard a pointer draft before capturing their snapshots. The headless canvas regression drives real pointer events, and the complete suite passed 102 tests with the build.48 packaged worker, including Detect, LaMa, OCR, OneOCR and CUDA. A previous overlapping W26 test run timed out in CUDA; the serial retry passed. Format and Clippy passed. See artifacts/canvas-cancel-full.log and artifacts/canvas-cancel-clippy.log. No Computer Use.
+
+## 2026-12-10 10:29:14 UTC
+
+Windows package audit used MSVC dumpbin on the release editor and all Windows worker binaries. The editor imports vcruntime140.dll, and the worker imports vcruntime140.dll, vcruntime140_1.dll, msvcp140.dll and msvcp140_1.dll. The package now copies the matching Microsoft-signed x64 Visual Studio redistributables into the respective executable directories and checks their inclusion in the archive. Native clean-machine install/upgrade/uninstall and UI acceptance remain open.
