@@ -39,6 +39,7 @@ mod typography_ui;
 mod worker;
 mod workflow;
 mod workflow_cache;
+mod workspace_ui;
 
 use clean_patch::CleanPatch;
 use document::{Artwork, Lettering, PixelRect, SourceRegion, TextRenderer};
@@ -446,6 +447,7 @@ struct Editor {
     color: color_ui::ColorUi,
     typography: typography_ui::TypographyUi,
     toasts: toast::ToastHost,
+    workspace: workspace_ui::WorkspaceState,
     renderer: TextRenderer,
     undo: Vec<HistoryEdit>,
     redo: Vec<HistoryEdit>,
@@ -527,6 +529,7 @@ impl Editor {
             color: color_ui::ColorUi::default(),
             typography: typography_ui::TypographyUi::new(installed_fonts),
             toasts: toast::ToastHost::default(),
+            workspace: workspace_ui::WorkspaceState::default(),
             renderer,
             undo: Vec::new(),
             redo: Vec::new(),
@@ -658,7 +661,18 @@ impl Editor {
             self.select_lettering(Some(frame), false);
         }
         self.relayout = !self.lettering.is_empty();
-        self.fit_view();
+        if let Some(saved) = self.workspace.viewports.get(&id).copied() {
+            self.pan = saved.pan;
+            if saved.fit_to_page {
+                self.zoom = 1.0;
+                self.pan = Vec2::ZERO;
+            }
+            self.workspace
+                .zoom_bar
+                .notify_viewport_activity(Instant::now());
+        } else {
+            self.fit_view();
+        }
         self.focus_pending_workflow_issue(id);
         self.focus_search_result(id);
         repaired
@@ -775,6 +789,7 @@ impl Editor {
         self.loading_page = None;
         self.histories.clear();
         self.thumbnails.clear();
+        self.workspace.clear_viewports();
         self.loading_thumbnails = None;
         self.visible_thumbnails.clear();
     }
@@ -1113,6 +1128,7 @@ impl Editor {
         }
         self.histories.remove(&removed.id);
         self.thumbnails.remove(&removed.id);
+        self.workspace.remove_page_viewport(removed.id);
         self.invalidate_batch_detection();
         self.invalidate_ocr_batch();
         self.invalidate_clean_batch();
@@ -2573,6 +2589,8 @@ impl Editor {
             self.save(ctx, true);
         } else if shortcut(Modifiers::CTRL, Key::S) {
             self.save(ctx, false);
+        } else if shortcut(Modifiers::CTRL, Key::Comma) {
+            self.open_model_settings(ctx);
         }
         let floating_text_focused = self.floating_text_focused(ctx);
         let canvas_keys = canvas_shortcuts(ctx) && !floating_text_focused;
@@ -2738,6 +2756,15 @@ impl Editor {
     fn fit_view(&mut self) {
         self.pan = Vec2::ZERO;
         self.zoom = 1.0;
+        if let Some(id) = self.current_page()
+            && let Some(view) = self.workspace.viewports.get_mut(&id)
+        {
+            view.fit_to_page = true;
+            view.pan = Vec2::ZERO;
+        }
+        self.workspace
+            .zoom_bar
+            .notify_viewport_activity(Instant::now());
     }
 
     fn export_current(&mut self, ctx: &egui::Context) {
@@ -3755,12 +3782,24 @@ impl Editor {
             self.cancel_canvas_gesture();
         }
         let page = self.page.as_ref().unwrap();
+        let page_id = page.id;
         let canvas = page.canvas.id();
         let (width, height) = page.artwork.pixels.dimensions();
         let pixels = egui::vec2(width as f32, height as f32);
-        let fit = ((size.x - 64.0).max(1.0) / pixels.x).min((size.y - 64.0).max(1.0) / pixels.y);
+        let fit = workspace_ui::PageViewport::fit_scale(size, pixels);
+        let resized = self.workspace.on_canvas_resize(Some(page_id), size, pixels);
+        if resized && let Some(view) = self.workspace.viewports.get(&page_id).copied() {
+            if view.fit_to_page {
+                self.zoom = 1.0;
+                self.pan = Vec2::ZERO;
+            } else {
+                self.zoom = (view.scale / fit).clamp(0.25, 6.0);
+                self.pan = view.pan;
+            }
+        }
+        let mut viewport_edited = false;
         if let Some((id, bounds)) = self.guided.issue_bounds.take()
-            && id == page.id
+            && id == page_id
         {
             let target_fit = ((size.x * 0.65) / bounds.width.max(1) as f32)
                 .min((size.y * 0.65) / bounds.height.max(1) as f32);
@@ -3770,9 +3809,10 @@ impl Editor {
                 bounds.y as f32 + bounds.height as f32 / 2.0,
             );
             self.pan = (pixels / 2.0 - center) * (self.zoom * fit);
+            viewport_edited = true;
         }
         if let Some((id, bounds)) = self.search.reveal.take()
-            && id == page.id
+            && id == page_id
         {
             let center = egui::vec2(
                 bounds.x as f32 + bounds.width as f32 / 2.0,
@@ -3781,6 +3821,7 @@ impl Editor {
             let scale = self.zoom * fit;
             let limit = ((pixels * scale - size) / 2.0).max(Vec2::ZERO);
             self.pan = ((pixels / 2.0 - center) * scale).clamp(-limit, limit);
+            viewport_edited = true;
         }
         let space = canvas_shortcuts(ui.ctx()) && ui.input(|input| input.key_down(Key::Space));
         let panning = !self.color.picking() && (space || matches!(self.tool, ViewTool::Pan));
@@ -3788,7 +3829,11 @@ impl Editor {
             && !self.paint.active()
             && (response.dragged_by(egui::PointerButton::Middle) || (panning && response.dragged()))
         {
-            self.pan += ui.input(|input| input.pointer.delta());
+            let delta = ui.input(|input| input.pointer.delta());
+            if delta != Vec2::ZERO {
+                self.pan += delta;
+                viewport_edited = true;
+            }
         }
         if response.hovered() {
             let scroll = ui.input(|input| input.smooth_scroll_delta.y);
@@ -3802,12 +3847,35 @@ impl Editor {
                 self.zoom = (self.zoom * (scroll * 0.004).exp()).clamp(0.25, 6.0);
                 let before = pointer - area.center() - self.pan;
                 self.pan += before * (1.0 - self.zoom / old_zoom);
+                viewport_edited = true;
             }
             if panning {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
             } else if matches!(self.tool, ViewTool::Text | ViewTool::Region) {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
             }
+        }
+        if viewport_edited {
+            self.workspace.save_viewport(
+                page_id,
+                workspace_ui::PageViewport {
+                    fit_to_page: false,
+                    scale: self.zoom * fit,
+                    pan: self.pan,
+                },
+            );
+            self.workspace
+                .zoom_bar
+                .notify_viewport_activity(Instant::now());
+        } else {
+            self.workspace
+                .viewports
+                .entry(page_id)
+                .or_insert(workspace_ui::PageViewport {
+                    fit_to_page: (self.zoom - 1.0).abs() < 1e-4 && self.pan == Vec2::ZERO,
+                    scale: self.zoom * fit,
+                    pan: self.pan,
+                });
         }
         let scale = self.zoom * fit;
         let rect = Rect::from_center_size(area.center() + self.pan, pixels * scale);
@@ -4097,7 +4165,25 @@ impl Editor {
             painter.rect_filled(bounds, 0, BLUE.gamma_multiply(0.16));
             painter.rect_stroke(bounds, 0, (1.0, BLUE), egui::StrokeKind::Inside);
         }
-        self.floating_toolbar(ui.ctx(), area, rect, scale, panning, false);
+        let zoom_bar_visible =
+            !self.color.picking() && !panning && size.x >= 260.0 && size.y >= 320.0;
+        if zoom_bar_visible
+            && let Some(action) =
+                self.workspace
+                    .zoom_bar
+                    .show(ui.ctx(), area, scale, Instant::now())
+        {
+            let updated =
+                self.workspace
+                    .apply_zoom_bar_action(page_id, action, size, pixels, Instant::now());
+            self.zoom = if updated.fit_to_page {
+                1.0
+            } else {
+                (updated.scale / fit).clamp(0.25, 6.0)
+            };
+            self.pan = updated.pan;
+        }
+        self.floating_toolbar(ui.ctx(), area, rect, scale, panning, zoom_bar_visible);
     }
 
     fn pages_panel(&mut self, ui: &mut egui::Ui) {
@@ -4470,13 +4556,49 @@ impl eframe::App for Editor {
         self.poll_workflow_run(ctx);
         self.poll_replacement(ctx);
         self.refresh_search(ctx);
-        if self.modal_open() {
+        let modal_open = self.modal_open();
+        if modal_open {
+            return;
+        }
+        if self.workspace.handle_help_keys(ctx, modal_open) {
+            return;
+        }
+        if self.workspace.pages_preview_open
+            && ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape))
+        {
+            self.workspace.close_pages_preview(Some(ctx), true);
             return;
         }
         if (self.color.picking() && self.opening.is_none())
             || self.toasts.handle_escape(ctx)
             || self.color_popup_escape(ctx)
             || self.search_shortcuts(ctx)
+        {
+            return;
+        }
+        let focus_targets = workspace_ui::FocusTargets {
+            pages: Some(if self.workspace.pages_docked {
+                workspace_ui::pages_panel_id()
+            } else {
+                workspace_ui::pages_dock_toggle_id()
+            }),
+            workflow: Some(workspace_ui::workflow_toolbar_id()),
+            canvas: self.page.is_some().then(workspace_ui::canvas_id),
+            inspector: Some(if self.workspace.inspector_docked {
+                workspace_ui::inspector_panel_id()
+            } else {
+                workspace_ui::inspector_dock_toggle_id()
+            }),
+        };
+        if self
+            .workspace
+            .handle_focus_cycle_keys(
+                ctx,
+                focus_targets,
+                modal_open,
+                self.drag.is_some() || self.paint.active(),
+            )
+            .is_some()
         {
             return;
         }
@@ -4490,12 +4612,34 @@ impl eframe::App for Editor {
         let ctx = ui.ctx().clone();
         let has_page = self.page.is_some();
         let can_save = self.can_save();
+        let mut pages_toggle_rect = Rect::NOTHING;
+        let mut pages_toggle_hovered = false;
+        let mut help_anchor = Pos2::new(ctx.content_rect().right() - 280.0, 46.0);
         let top_bar = egui::Panel::top("window-tools")
             .exact_size(42.0)
             .show(ui, |ui| {
                 ui.horizontal_centered(|ui| {
                     ui.strong("MOXZK");
-                    ui.add_space(12.0);
+                    ui.add_space(6.0);
+                    let pages_toggle = ui
+                        .push_id(workspace_ui::pages_dock_toggle_id(), |ui| {
+                            ui.add(egui::Button::selectable(self.workspace.pages_docked, "หน้า"))
+                                .on_hover_text(self.workspace.pages_dock_tooltip())
+                                .accessible_name(self.workspace.pages_dock_tooltip())
+                        })
+                        .inner;
+                    pages_toggle_rect = pages_toggle.rect;
+                    pages_toggle_hovered = pages_toggle.hovered();
+                    if pages_toggle.clicked() {
+                        self.workspace.toggle_pages_docked();
+                    } else if pages_toggle_hovered && !self.workspace.pages_docked {
+                        self.workspace.hover_pages_dock(
+                            !self.file_operation_running(),
+                            self.drag.is_some() || self.paint.active(),
+                            ui.input(|i| i.pointer.primary_down()),
+                        );
+                    }
+                    ui.add_space(6.0);
                     if ui
                         .add_enabled(
                             self.opening.is_none()
@@ -4520,6 +4664,46 @@ impl eframe::App for Editor {
                         self.redo();
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let inspector_toggle = ui
+                            .push_id(workspace_ui::inspector_dock_toggle_id(), |ui| {
+                                ui.add(egui::Button::selectable(
+                                    self.workspace.inspector_docked,
+                                    "แผงขวา",
+                                ))
+                                .on_hover_text(self.workspace.inspector_dock_tooltip())
+                                .accessible_name(self.workspace.inspector_dock_tooltip())
+                            })
+                            .inner;
+                        if inspector_toggle.clicked() {
+                            self.workspace.toggle_inspector_docked();
+                        }
+                        if let Some(shortcut) = self
+                            .workspace
+                            .show_inspector_shortcut_rail(ui, self.opening.is_none())
+                        {
+                            self.inspector_tab = match shortcut {
+                                workspace_ui::InspectorShortcut::Properties => {
+                                    InspectorTab::Properties
+                                }
+                                workspace_ui::InspectorShortcut::Layers => InspectorTab::Layers,
+                                workspace_ui::InspectorShortcut::Search => InspectorTab::Search,
+                                workspace_ui::InspectorShortcut::Story => InspectorTab::Story,
+                            };
+                        }
+                        let help_btn = ui
+                            .push_id(workspace_ui::help_button_id(), |ui| {
+                                ui.add(egui::Button::selectable(self.workspace.help_open, "?"))
+                                    .on_hover_text("วิธีใช้และคีย์ลัด · F1")
+                                    .accessible_name("วิธีใช้และคีย์ลัด")
+                            })
+                            .inner;
+                        help_anchor = Pos2::new(
+                            (help_btn.rect.right() - 294.0).max(8.0),
+                            help_btn.rect.bottom() + 4.0,
+                        );
+                        if help_btn.clicked() {
+                            self.workspace.toggle_help(&ctx);
+                        }
                         self.gpu_menu(ui);
                         self.toasts.history_button(ui);
                         if can_save {
@@ -4619,7 +4803,7 @@ impl eframe::App for Editor {
                     }
                 });
             });
-        egui::Panel::left("files").exact_size(48.0).show(ui, |ui| {
+        let files_panel = egui::Panel::left("files").exact_size(48.0).show(ui, |ui| {
             let ready = !self.file_operation_running();
             if file_button(
                 ui,
@@ -4726,18 +4910,46 @@ impl eframe::App for Editor {
                 });
             }
         });
-        egui::Panel::left("pages")
-            .default_size(206.0)
-            .min_size(138.0)
-            .show(ui, |ui| self.pages_panel(ui));
-        egui::Panel::right("inspector")
-            .default_size(350.0)
-            .min_size(252.0)
-            .frame(egui::Frame::side_top_panel(ui.style()).fill(INSPECTOR))
-            .show(ui, |ui| {
-                ui.set_min_width(ui.available_width());
-                ui.add_enabled_ui(self.opening.is_none(), |ui| self.inspector_panel(ui));
-            });
+        let workspace_width = (ctx.content_rect().width() - workspace_ui::LEFT_RAIL_WIDTH).max(0.0);
+        let (pages_w, inspector_w, dock_limits) = workspace_ui::clamp_dock_widths(
+            workspace_width,
+            self.workspace.pages_docked,
+            self.workspace.inspector_docked,
+            self.workspace.pages_width,
+            self.workspace.inspector_width,
+        );
+        if self.workspace.pages_docked {
+            let pages_panel = egui::Panel::left("pages")
+                .default_size(pages_w)
+                .min_size(dock_limits.pages_min)
+                .max_size(dock_limits.pages_max)
+                .show(ui, |ui| {
+                    let _ = ui.interact(
+                        Rect::from_min_size(ui.cursor().min, Vec2::splat(1.0)),
+                        workspace_ui::pages_panel_id(),
+                        egui::Sense::focusable_noninteractive(),
+                    );
+                    self.pages_panel(ui);
+                });
+            self.workspace.pages_width = pages_panel.response.rect.width();
+        }
+        if self.workspace.inspector_docked {
+            let inspector_panel = egui::Panel::right("inspector")
+                .default_size(inspector_w)
+                .min_size(dock_limits.inspector_min)
+                .max_size(dock_limits.inspector_max)
+                .frame(egui::Frame::side_top_panel(ui.style()).fill(INSPECTOR))
+                .show(ui, |ui| {
+                    ui.set_min_width(ui.available_width());
+                    let _ = ui.interact(
+                        Rect::from_min_size(ui.cursor().min, Vec2::splat(1.0)),
+                        workspace_ui::inspector_panel_id(),
+                        egui::Sense::focusable_noninteractive(),
+                    );
+                    ui.add_enabled_ui(self.opening.is_none(), |ui| self.inspector_panel(ui));
+                });
+            self.workspace.inspector_width = inspector_panel.response.rect.width();
+        }
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(CANVAS))
             .show(ui, |ui| {
@@ -4796,6 +5008,11 @@ impl eframe::App for Editor {
                     });
                     ui.add_space(6.0);
                 }
+                let _ = ui.interact(
+                    Rect::from_min_size(ui.cursor().min, Vec2::splat(1.0)),
+                    workspace_ui::workflow_toolbar_id(),
+                    egui::Sense::focusable_noninteractive(),
+                );
                 self.guided_toolbar(ui);
                 self.canvas(ui);
             });
@@ -4811,6 +5028,42 @@ impl eframe::App for Editor {
         self.model_settings_dialog(&ctx);
         self.google_settings_dialog(&ctx);
         self.recovery_dialog(&ctx);
+        if !self.workspace.pages_docked && self.workspace.pages_preview_open {
+            let preview_anchor = Pos2::new(
+                files_panel.response.rect.right() + 4.0,
+                top_bar.response.rect.bottom() + 4.0,
+            );
+            let preview_height =
+                (ctx.content_rect().height() - top_bar.response.rect.bottom() - 40.0).max(160.0);
+            let panel_rect = workspace_ui::show_pages_preview_area(
+                &ctx,
+                preview_anchor,
+                self.workspace.pages_width,
+                preview_height,
+                |ui| self.pages_panel(ui),
+            );
+            let over_panel = ctx
+                .input(|i| i.pointer.hover_pos())
+                .is_some_and(|pos| panel_rect.contains(pos));
+            if let Some(delay) = self.workspace.update_pages_preview_hover(
+                Instant::now(),
+                pages_toggle_hovered,
+                over_panel,
+                false,
+            ) {
+                ctx.request_repaint_after(delay);
+            }
+            if ctx.input(|i| i.pointer.primary_pressed())
+                && let Some(pos) = ctx.input(|i| i.pointer.interact_pos())
+            {
+                self.workspace.dismiss_pages_preview_on_outside_press(
+                    pos,
+                    pages_toggle_rect,
+                    panel_rect,
+                );
+            }
+        }
+        self.workspace.show_help_flyout(&ctx, help_anchor);
         self.toasts
             .show_overlay(&ctx, top_bar.response.rect.bottom(), self.modal_open());
         if self.screenshot.is_some() && self.loading_thumbnails.is_some() {
