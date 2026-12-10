@@ -21,11 +21,15 @@ mod google_preferences;
 mod google_ui;
 mod gpu_ui;
 mod guided;
+mod icons;
 mod model_ui;
 mod ocr;
 mod ocr_batch;
+mod paint;
 mod project;
 mod recovery;
+mod search_ui;
+mod settings_ui;
 mod story;
 mod translate;
 mod translate_batch;
@@ -186,6 +190,10 @@ enum PageChange {
     },
     Reorder(Vec<usize>),
     Clean(ObjectChange<CleanPatch>),
+    Paint {
+        diff: paint::PaintUndoDiff,
+        revert: bool,
+    },
 }
 
 impl PageChange {
@@ -457,6 +465,14 @@ struct Editor {
     font_families: Vec<String>,
     font_search: String,
     focus_zone: usize,
+    search: search_ui::SearchState,
+    paint_layers: HashMap<Uuid, paint::PaintLayer>,
+    paint_settings: paint::PaintSettings,
+    paint_tool: Option<paint::PaintTool>,
+    paint_draft: Option<paint::PaintStrokeDraft>,
+    paint_canvas_dirty: bool,
+    settings_draft: settings_ui::SettingsDraft,
+    recovery_settings: settings_ui::RecoverySettings,
     screenshot: Option<PathBuf>,
     probe_frames: u32,
 }
@@ -549,6 +565,14 @@ impl Editor {
             font_families,
             font_search: String::new(),
             focus_zone: 2,
+            search: search_ui::SearchState::default(),
+            paint_layers: HashMap::new(),
+            paint_settings: paint::PaintSettings::default(),
+            paint_tool: None,
+            paint_draft: None,
+            paint_canvas_dirty: false,
+            settings_draft: settings_ui::SettingsDraft::default(),
+            recovery_settings: settings_ui::RecoverySettings::default(),
             screenshot: None,
             probe_frames: 0,
         };
@@ -614,6 +638,7 @@ impl Editor {
         self.focus_editor = false;
         self.focus_source = false;
         self.tool = ViewTool::Select;
+        self.paint_draft = None;
     }
 
     fn show_page(&mut self, ctx: &egui::Context, id: Uuid, mut prepared: PreparedArtwork) -> bool {
@@ -651,6 +676,10 @@ impl Editor {
             self.select_lettering(Some(frame), false);
         }
         self.relayout = !self.lettering.is_empty();
+        self.paint_canvas_dirty = self
+            .paint_layers
+            .get(&id)
+            .is_some_and(|layer| !layer.is_empty());
         self.fit_view();
         repaired
     }
@@ -759,6 +788,11 @@ impl Editor {
         self.thumbnails.clear();
         self.loading_thumbnails = None;
         self.visible_thumbnails.clear();
+        self.paint_layers.clear();
+        self.paint_draft = None;
+        self.paint_tool = None;
+        self.paint_canvas_dirty = false;
+        self.search.reset();
     }
 
     fn new_project(&mut self) {
@@ -2366,6 +2400,20 @@ impl Editor {
                     .expect("current page exists");
                 PageChange::Clean(change.apply(&mut page.clean_patches))
             }
+            PageChange::Paint { diff, revert } => {
+                let id = self.current_page().expect("Paint history has a page");
+                let layer = self.paint_layers.entry(id).or_default();
+                if revert {
+                    layer.revert_diff(&diff);
+                } else {
+                    layer.apply_diff(&diff);
+                }
+                self.paint_canvas_dirty = true;
+                PageChange::Paint {
+                    diff,
+                    revert: !revert,
+                }
+            }
             PageChange::Reorder(order) => {
                 self.reveal_layer = true;
                 let mut previous: Vec<_> = std::mem::take(&mut self.lettering)
@@ -2584,8 +2632,9 @@ impl Editor {
         let original = Arc::clone(&page.artwork);
         let saved = self.artwork_source().cloned();
         let lettering = self.lettering.clone();
+        let paint_layer = self.paint_layers.get(&page.id).cloned();
         self.exporting = Some(start_export(ctx, move |cancel, _| {
-            let composite = if current.clean_patches.is_empty() {
+            let mut base = if current.clean_patches.is_empty() {
                 None
             } else {
                 Some(project::compose_loaded_artwork(
@@ -2594,8 +2643,15 @@ impl Editor {
                     saved.as_ref(),
                 )?)
             };
+            if let Some(layer) = paint_layer.as_ref().filter(|l| !l.is_empty()) {
+                let target = base.get_or_insert_with(|| Artwork {
+                    name: original.name.clone(),
+                    pixels: original.pixels.clone(),
+                });
+                layer.composite_onto(&mut target.pixels);
+            }
             export::export_png(
-                composite.as_ref().unwrap_or(&original),
+                base.as_ref().unwrap_or(&original),
                 &lettering,
                 &mut TextRenderer::new(),
                 &path,
@@ -2783,15 +2839,15 @@ impl Editor {
 
     fn inspector_collapsed_rail(&mut self, ui: &mut egui::Ui) {
         ui.spacing_mut().item_spacing.y = 6.0;
-        if ui
-            .add(
-                egui::Button::new("◨")
-                    .selected(false)
-                    .min_size(egui::vec2(32.0, 32.0)),
-            )
-            .on_hover_text("แผงเครื่องมือขวา")
-            .accessible_name("แผงเครื่องมือขวา")
-            .clicked()
+        if icons::button(
+            ui,
+            icons::Icon::InspectorPanel,
+            32.0,
+            false,
+            true,
+            "แผงเครื่องมือขวา",
+        )
+        .clicked()
         {
             self.inspector_docked = true;
         }
@@ -2800,45 +2856,26 @@ impl Editor {
     }
 
     fn inspector_tab_buttons(&mut self, ui: &mut egui::Ui, expand_on_click: bool) {
-        for (tab, icon, fallback_glyph, label) in [
-            (
-                InspectorTab::Properties,
-                Some(egui::include_image!("../assets/inspector-properties.svg")),
-                "",
-                "คุณสมบัติ",
-            ),
+        for (tab, icon, label) in [
+            (InspectorTab::Properties, icons::Icon::Properties, "คุณสมบัติ"),
             (
                 InspectorTab::Layers,
-                Some(egui::include_image!("../assets/inspector-layers.svg")),
-                "",
+                icons::Icon::Layers,
                 "ต้นฉบับและชั้นข้อความ",
             ),
-            (InspectorTab::Search, None, "🔍", "ค้นหาและแทนที่ · Ctrl+F"),
+            (
+                InspectorTab::Search,
+                icons::Icon::Search,
+                "ค้นหาและแทนที่ · Ctrl+F",
+            ),
             (
                 InspectorTab::Story,
-                Some(egui::include_image!("../assets/inspector-story.svg")),
-                "",
+                icons::Icon::Story,
                 "บริบทเรื่องและคลังคำศัพท์",
             ),
         ] {
             let selected = self.inspector_docked && self.inspector_tab == tab;
-            let resp = if let Some(src) = icon {
-                let image = egui::Image::new(src).fit_to_exact_size(Vec2::splat(16.0));
-                ui.add(
-                    egui::Button::image(image)
-                        .selected(selected)
-                        .min_size(egui::vec2(30.0, 30.0)),
-                )
-            } else {
-                ui.add(
-                    egui::Button::new(fallback_glyph)
-                        .selected(selected)
-                        .min_size(egui::vec2(30.0, 30.0)),
-                )
-            }
-            .on_hover_text(label)
-            .accessible_name(label);
-            if resp.clicked() {
+            if icons::button(ui, icon, 30.0, selected, true, label).clicked() {
                 self.end_edit();
                 self.inspector_tab = tab;
                 if expand_on_click {
@@ -2881,66 +2918,61 @@ impl Editor {
                 ui.horizontal_centered(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
                     // SelectTool (V)
-                    if ui
-                        .add_enabled(
-                            has_page,
-                            egui::Button::new("➤")
-                                .selected(has_page && matches!(self.tool, ViewTool::Select))
-                                .min_size(egui::vec2(32.0, 32.0)),
-                        )
-                        .on_hover_text("เลือกและย้าย · V")
-                        .accessible_name("เลือกและย้าย · V")
-                        .clicked()
+                    if icons::button(
+                        ui,
+                        icons::Icon::Select,
+                        32.0,
+                        has_page && self.paint_tool.is_none() && matches!(self.tool, ViewTool::Select),
+                        has_page,
+                        "เลือกและย้าย · V",
+                    )
+                    .clicked()
                     {
+                        self.paint_tool = None;
                         self.use_select_tool();
                     }
                     // HandTool (H)
-                    if ui
-                        .add_enabled(
-                            has_page,
-                            egui::Button::new("✋")
-                                .selected(has_page && matches!(self.tool, ViewTool::Pan))
-                                .min_size(egui::vec2(32.0, 32.0)),
-                        )
-                        .on_hover_text("เลื่อนหน้า · H")
-                        .accessible_name("เลื่อนหน้า · H")
-                        .clicked()
+                    if icons::button(
+                        ui,
+                        icons::Icon::Hand,
+                        32.0,
+                        has_page && self.paint_tool.is_none() && matches!(self.tool, ViewTool::Pan),
+                        has_page,
+                        "เลื่อนหน้า · H",
+                    )
+                    .clicked()
                     {
+                        self.paint_tool = None;
                         self.tool = ViewTool::Pan;
                     }
                     // TextTool (T)
-                    let text_icon = egui::Image::new(egui::include_image!("../assets/type.svg"))
-                        .fit_to_exact_size(Vec2::splat(16.0));
-                    if ui
-                        .add_enabled(
-                            has_page
-                                && self.lettering.len() < document::MAX_LETTERING_PER_PAGE
-                                && self.opening.is_none(),
-                            egui::Button::image(text_icon)
-                                .selected(has_page && matches!(self.tool, ViewTool::Text))
-                                .min_size(egui::vec2(32.0, 32.0)),
-                        )
-                        .on_hover_text("เพิ่มข้อความ · T, Enter วางกลางมุมมอง")
-                        .accessible_name("เพิ่มข้อความ · T")
-                        .clicked()
+                    if icons::button(
+                        ui,
+                        icons::Icon::Text,
+                        32.0,
+                        has_page && self.paint_tool.is_none() && matches!(self.tool, ViewTool::Text),
+                        has_page
+                            && self.lettering.len() < document::MAX_LETTERING_PER_PAGE
+                            && self.opening.is_none(),
+                        "เพิ่มข้อความ · T, Enter วางกลางมุมมอง",
+                    )
+                    .clicked()
                     {
+                        self.paint_tool = None;
                         self.tool = ViewTool::Text;
                     }
                     // SourceRegionTool (R)
-                    let region_icon =
-                        egui::Image::new(egui::include_image!("../assets/source-region.svg"))
-                            .fit_to_exact_size(Vec2::splat(16.0));
-                    if ui
-                        .add_enabled(
-                            has_page && self.opening.is_none(),
-                            egui::Button::image(region_icon)
-                                .selected(has_page && matches!(self.tool, ViewTool::Region))
-                                .min_size(egui::vec2(32.0, 32.0)),
-                        )
-                        .on_hover_text("กรอบต้นฉบับ · R")
-                        .accessible_name("กรอบต้นฉบับ · R")
-                        .clicked()
+                    if icons::button(
+                        ui,
+                        icons::Icon::Ocr,
+                        32.0,
+                        has_page && self.paint_tool.is_none() && matches!(self.tool, ViewTool::Region),
+                        has_page && self.opening.is_none(),
+                        "กรอบต้นฉบับ · R",
+                    )
+                    .clicked()
                     {
+                        self.paint_tool = None;
                         self.tool = ViewTool::Region;
                         ui.ctx().memory_mut(|memory| {
                             memory.request_focus(egui::Id::unique("page-canvas"))
@@ -2949,15 +2981,15 @@ impl Editor {
 
                     // Right: InspectorDockToggle
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui
-                            .add(
-                                egui::Button::new("◨")
-                                    .selected(self.inspector_docked)
-                                    .min_size(egui::vec2(32.0, 32.0)),
-                            )
-                            .on_hover_text("แผงเครื่องมือขวา")
-                            .accessible_name("แผงเครื่องมือขวา")
-                            .clicked()
+                        if icons::button(
+                            ui,
+                            icons::Icon::InspectorPanel,
+                            32.0,
+                            self.inspector_docked,
+                            true,
+                            "แผงเครื่องมือขวา",
+                        )
+                        .clicked()
                         {
                             self.inspector_docked = false;
                         }
@@ -2987,20 +3019,127 @@ impl Editor {
                     egui::ScrollArea::vertical().show(ui, |ui| self.inspector(ui));
                 }
                 InspectorTab::Layers => self.layers(ui),
-                InspectorTab::Search => self.search_placeholder_panel(ui),
+                InspectorTab::Search => self.search_panel(ui),
                 InspectorTab::Story => {
                     egui::ScrollArea::vertical().show(ui, |ui| self.story_panel(ui));
                 }
             });
     }
 
-    fn search_placeholder_panel(&mut self, ui: &mut egui::Ui) {
-        ui.strong("ค้นหาและแทนที่");
-        ui.add_space(8.0);
-        ui.label(
-            egui::RichText::new("กำลังรอเชื่อมต่อโมดูลค้นหาและแทนที่ (Ctrl+F)")
-                .color(MUTED_TEXT)
-                .size(12.5),
+    fn search_panel(&mut self, ui: &mut egui::Ui) {
+        self.remember_edits();
+        let action = search_ui::search_panel_ui(ui, &mut self.search, &self.pages);
+        if let Some(action) = action {
+            match action {
+                search_ui::SearchAction::SelectMatch(m) => {
+                    self.select_search_match(ui.ctx(), &m);
+                }
+                search_ui::SearchAction::ReplaceNext(res)
+                | search_ui::SearchAction::ReplaceOne(res)
+                | search_ui::SearchAction::ReplaceAll(res) => {
+                    self.apply_search_replace(res);
+                }
+            }
+        }
+    }
+
+    fn select_search_match(&mut self, ctx: &egui::Context, m: &search_ui::SearchMatch) {
+        if self.current_page() == Some(m.page_id) {
+            if m.is_region {
+                self.select_region(m.object_id, false);
+            } else {
+                self.select_lettering(Some(m.object_id), false);
+            }
+        } else {
+            self.wanted_page = Some(m.page_id);
+            self.start_page_load(ctx);
+            if m.is_region {
+                self.histories
+                    .entry(m.page_id)
+                    .or_default()
+                    .selection = ObjectSelection::region(m.object_id);
+            } else {
+                self.histories
+                    .entry(m.page_id)
+                    .or_default()
+                    .selection = ObjectSelection::lettering(m.object_id);
+            }
+        }
+    }
+
+    fn apply_search_replace(&mut self, res: search_ui::ReplaceResult) {
+        if res.is_empty() {
+            return;
+        }
+        self.finish_drag();
+        self.end_edit();
+        self.remember_edits();
+        let mut by_page: HashMap<Uuid, Vec<search_ui::TextChange>> = HashMap::new();
+        for change in res.changes {
+            by_page.entry(change.page_id).or_default().push(change);
+        }
+        for (page_id, changes) in by_page {
+            let Some(mut lettering) = self.page_lettering(page_id).map(ToOwned::to_owned) else {
+                continue;
+            };
+            let Some(mut regions) = self.page_regions(page_id).map(ToOwned::to_owned) else {
+                continue;
+            };
+            let mut changed_lettering = Vec::new();
+            let mut changed_regions = Vec::new();
+            for change in &changes {
+                if search_ui::apply_change_to_slices(&mut lettering, &mut regions, change) {
+                    match change.field {
+                        search_ui::SearchMatchField::RegionSource => {
+                            if let Some(idx) = regions.iter().position(|r| r.id == change.object_id)
+                            {
+                                changed_regions.push((idx, regions[idx].clone()));
+                            }
+                        }
+                        search_ui::SearchMatchField::LetteringText
+                        | search_ui::SearchMatchField::LetteringSource => {
+                            if let Some(idx) =
+                                lettering.iter().position(|l| l.id == change.object_id)
+                            {
+                                changed_lettering.push((idx, lettering[idx].clone()));
+                            }
+                        }
+                    }
+                }
+            }
+            if !changed_lettering.is_empty() || !changed_regions.is_empty() {
+                let selection = if self.current_page() == Some(page_id) {
+                    self.selection()
+                } else {
+                    self.histories
+                        .get(&page_id)
+                        .map_or_else(ObjectSelection::default, |h| h.selection.clone())
+                };
+                self.commit_objects_on(
+                    page_id,
+                    if changed_lettering.is_empty() {
+                        ObjectChange::Unchanged
+                    } else {
+                        ObjectChange::Replace(changed_lettering)
+                    },
+                    if changed_regions.is_empty() {
+                        ObjectChange::Unchanged
+                    } else {
+                        ObjectChange::Replace(changed_regions)
+                    },
+                    selection,
+                    None,
+                );
+            }
+        }
+        self.remember_edits();
+        self.search.search(&self.pages);
+        self.message(
+            format!(
+                "แทนที่แล้ว {} จุด ({} กรอบ)",
+                res.occurrences_replaced, res.frames_changed
+            ),
+            false,
         );
     }
 
@@ -3492,32 +3631,32 @@ impl Editor {
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
-                if ui
-                    .add(
-                        egui::Button::new("🗑")
-                            .frame(false)
-                            .min_size(egui::vec2(30.0, 30.0)),
-                    )
-                    .on_hover_text(if region_index.is_some() {
+                if icons::button(
+                    ui,
+                    icons::Icon::Delete,
+                    30.0,
+                    false,
+                    true,
+                    if region_index.is_some() {
                         "ลบกรอบต้นฉบับ เก็บคำแปลไว้ · Delete"
                     } else {
                         "ลบข้อความ · Delete"
-                    })
-                    .accessible_name("ลบที่เลือก")
-                    .clicked()
+                    },
+                )
+                .clicked()
                 {
                     do_delete = true;
                 }
 
                 // GeometryButton opening popover with X/Y/W/H
-                let geo_btn = ui
-                    .add(
-                        egui::Button::new("⌖")
-                            .frame(false)
-                            .min_size(egui::vec2(30.0, 30.0)),
-                    )
-                    .on_hover_text("ตำแหน่งและขนาด")
-                    .accessible_name("ตำแหน่งและขนาด");
+                let geo_btn = icons::button(
+                    ui,
+                    icons::Icon::Geometry,
+                    30.0,
+                    false,
+                    true,
+                    "ตำแหน่งและขนาด",
+                );
                 egui::Popup::menu(&geo_btn).show(|ui| {
                     ui.set_min_width(210.0);
                     ui.strong("ตำแหน่งและขนาด");
@@ -3603,15 +3742,14 @@ impl Editor {
                     }
                 });
 
-                let fit_btn = ui
-                    .add_enabled(
-                        lettering_index.is_some(),
-                        egui::Button::new("⤢")
-                            .frame(false)
-                            .min_size(egui::vec2(30.0, 30.0)),
-                    )
-                    .on_hover_text("ย่ออักษรให้พอดีกรอบ · ไม่ต่ำกว่า 12 px อัตโนมัติ")
-                    .accessible_name("ย่ออักษรให้พอดีกรอบ");
+                let fit_btn = icons::button(
+                    ui,
+                    icons::Icon::TextFit,
+                    30.0,
+                    false,
+                    lettering_index.is_some(),
+                    "ย่ออักษรให้พอดีกรอบ · ไม่ต่ำกว่า 12 px อัตโนมัติ",
+                );
                 if self.focus_fit.is_some()
                     && self.focus_fit == self.current_page().zip(self.single_selection())
                 {
@@ -3714,18 +3852,19 @@ impl Editor {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 3.0;
                 for (align, icon, label) in [
-                    (document::TextAlignment::Left, "⫷", "ชิดซ้าย"),
-                    (document::TextAlignment::Center, "≡", "กึ่งกลาง"),
-                    (document::TextAlignment::Right, "⫸", "ชิดขวา"),
+                    (document::TextAlignment::Left, icons::Icon::AlignLeft, "ชิดซ้าย"),
+                    (
+                        document::TextAlignment::Center,
+                        icons::Icon::AlignCenter,
+                        "กึ่งกลาง",
+                    ),
+                    (
+                        document::TextAlignment::Right,
+                        icons::Icon::AlignRight,
+                        "ชิดขวา",
+                    ),
                 ] {
-                    if ui
-                        .add(
-                            egui::Button::new(icon)
-                                .selected(enabled && frame.alignment == align)
-                                .min_size(egui::vec2(28.0, 28.0)),
-                        )
-                        .on_hover_text(label)
-                        .accessible_name(label)
+                    if icons::button(ui, icon, 28.0, enabled && frame.alignment == align, enabled, label)
                         .clicked()
                     {
                         frame.alignment = align;
@@ -3779,14 +3918,14 @@ impl Editor {
             // Row 3: Color row (TextColor + OutlineColor swatches)
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
-                ui.label("A");
+                ui.add(icons::sized_image(icons::Icon::TextColor, 16.0));
                 changed |= ui
                     .color_edit_button_srgba_unmultiplied(&mut frame.fill_color)
                     .on_hover_text("สีตัวอักษร")
                     .accessible_name("สีตัวอักษร")
                     .changed();
                 ui.add_space(8.0);
-                ui.label("T");
+                ui.add(icons::sized_image(icons::Icon::OutlineColor, 16.0));
                 changed |= ui
                     .color_edit_button_srgba_unmultiplied(&mut frame.outline_color)
                     .on_hover_text("สีเส้นขอบ")
@@ -3846,6 +3985,56 @@ impl Editor {
         }
     }
 
+    fn paint_inspector_section(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(8.0);
+        ui.separator();
+        ui.add_space(6.0);
+        let has_paint = self
+            .current_page()
+            .and_then(|id| self.paint_layers.get(&id))
+            .is_some_and(|layer| !layer.is_empty());
+        let event = paint::paint_controls_ui(
+            ui,
+            &mut self.paint_settings,
+            &mut self.paint_tool,
+            has_paint,
+        );
+        if event.compare_toggled.is_some() {
+            self.paint_canvas_dirty = true;
+        }
+    }
+
+    fn refresh_paint_canvas(&mut self, ctx: &egui::Context) {
+        if !std::mem::take(&mut self.paint_canvas_dirty) {
+            return;
+        }
+        let Some(page_id) = self.current_page() else {
+            return;
+        };
+        let Some(project_page) = self.pages.iter().find(|p| p.id == page_id).cloned() else {
+            return;
+        };
+        let saved = self.artwork_source().cloned();
+        let Some(canvas_page) = self.page.as_ref() else {
+            return;
+        };
+        let mut pixels = if project_page.clean_patches.is_empty() {
+            canvas_page.artwork.pixels.clone()
+        } else {
+            project::compose_loaded_artwork(&project_page, &canvas_page.artwork, saved.as_ref())
+                .map(|art| art.pixels)
+                .unwrap_or_else(|_| canvas_page.artwork.pixels.clone())
+        };
+        if !self.paint_settings.compare_before {
+            let empty = paint::PaintLayer::new();
+            let layer = self.paint_layers.get(&page_id).unwrap_or(&empty);
+            layer.composite_with_draft_onto(self.paint_draft.as_ref(), &mut pixels);
+        }
+        if let Some(canvas_page) = self.page.as_mut() {
+            canvas_page.canvas = texture(ctx, "page-artwork", &pixels);
+        }
+    }
+
     fn region_inspector(&mut self, ui: &mut egui::Ui, index: usize) {
         let preview = self.regions[index]
             .source
@@ -3893,6 +4082,7 @@ impl Editor {
         ui.separator();
         ui.add_space(6.0);
         self.typography_controls(ui, None);
+        self.paint_inspector_section(ui);
         ui.add_space(8.0);
         let r = &self.regions[index];
         ui.label(
@@ -3937,6 +4127,7 @@ impl Editor {
             );
             ui.add_space(8.0);
             self.typography_controls(ui, None);
+            self.paint_inspector_section(ui);
             return;
         };
 
@@ -4030,6 +4221,7 @@ impl Editor {
         ui.separator();
         ui.add_space(6.0);
         self.typography_controls(ui, Some(index));
+        self.paint_inspector_section(ui);
     }
 
     fn canvas(&mut self, ui: &mut egui::Ui) {
@@ -4093,7 +4285,6 @@ impl Editor {
         let painter = ui.painter_at(area);
         painter.rect_filled(area, 0, CANVAS);
         let page = self.page.as_ref().unwrap();
-        let canvas = page.canvas.id();
         let (width, height) = page.artwork.pixels.dimensions();
         let pixels = egui::vec2(width as f32, height as f32);
         let fit = ((size.x - 64.0).max(1.0) / pixels.x).min((size.y - 64.0).max(1.0) / pixels.y);
@@ -4124,9 +4315,88 @@ impl Editor {
         let scale = self.zoom * fit;
         let rect = Rect::from_center_size(area.center() + self.pan, pixels * scale);
         let editable = self.opening.is_none() && !panning;
-        let selecting = matches!(self.tool, ViewTool::Select);
+        let alt_down = ui.input(|input| input.modifiers.alt);
+        let active_paint_tool = if editable {
+            if self.paint_tool.is_some() && alt_down {
+                Some(paint::PaintTool::Eyedropper)
+            } else {
+                self.paint_tool
+            }
+        } else {
+            None
+        };
+        if active_paint_tool.is_some() {
+            if response.hovered() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+            }
+            let page_id = self.page.as_ref().unwrap().id;
+            match active_paint_tool {
+                Some(paint::PaintTool::Eyedropper) => {
+                    if (response.clicked_by(egui::PointerButton::Primary)
+                        || response.dragged_by(egui::PointerButton::Primary))
+                        && let Some(pointer) = response.interact_pointer_pos()
+                        && rect.contains(pointer)
+                    {
+                        let p = (pointer - rect.min) / scale;
+                        let empty = paint::PaintLayer::new();
+                        let layer = self.paint_layers.get(&page_id).unwrap_or(&empty);
+                        let base = &self.page.as_ref().unwrap().artwork.pixels;
+                        if let Some(sampled) = paint::sample_eyedropper(
+                            base,
+                            layer,
+                            self.paint_settings.compare_before,
+                            p.x,
+                            p.y,
+                        ) {
+                            self.paint_settings.color = sampled;
+                            if !alt_down {
+                                self.paint_tool = Some(paint::PaintTool::Brush);
+                            }
+                        }
+                    }
+                }
+                Some(tool @ (paint::PaintTool::Brush | paint::PaintTool::Eraser)) => {
+                    let primary_down = ui.input(|input| input.pointer.primary_down());
+                    if (response.drag_started_by(egui::PointerButton::Primary)
+                        || response.clicked_by(egui::PointerButton::Primary)
+                        || (primary_down && response.hovered()))
+                        && let Some(pointer) = response
+                            .interact_pointer_pos()
+                            .or_else(|| response.hover_pos())
+                    {
+                        let p = (pointer - rect.min) / scale;
+                        let layer = self.paint_layers.entry(page_id).or_default();
+                        if self.paint_draft.is_none() {
+                            self.paint_draft = paint::PaintStrokeDraft::begin(
+                                width,
+                                height,
+                                tool,
+                                self.paint_settings,
+                            );
+                        }
+                        if let Some(draft) = self.paint_draft.as_mut() {
+                            draft.add_point(layer, p.x, p.y);
+                            self.paint_canvas_dirty = true;
+                        }
+                    }
+                    if self.paint_draft.is_some() && !primary_down {
+                        if let Some(draft) = self.paint_draft.take() {
+                            let layer = self.paint_layers.entry(page_id).or_default();
+                            if let Some(diff) = draft.commit(layer)
+                                && !diff.is_empty()
+                            {
+                                self.record_applied(PageChange::Paint { diff, revert: true });
+                            }
+                            self.paint_canvas_dirty = true;
+                        }
+                    }
+                }
+                None => {}
+            }
+        }
+        let selecting = active_paint_tool.is_none() && matches!(self.tool, ViewTool::Select);
         let additive = ui.input(|input| input.modifiers.ctrl);
-        let region_tool = matches!(self.tool, ViewTool::Region);
+        let region_tool = active_paint_tool.is_none() && matches!(self.tool, ViewTool::Region);
         let handle = if region_tool {
             self.selected_region
                 .and_then(|id| self.region_index(id))
@@ -4295,6 +4565,7 @@ impl Editor {
             }
         }
         if editable
+            && active_paint_tool.is_none()
             && response.clicked()
             && let Some(at) = response.interact_pointer_pos()
         {
@@ -4324,10 +4595,15 @@ impl Editor {
             }
         }
 
+        if self.paint_canvas_dirty {
+            self.refresh_paint_canvas(ui.ctx());
+            ui.ctx().request_repaint();
+        }
         if self.relayout {
             self.refresh_layers(ui.ctx());
             ui.ctx().request_repaint();
         }
+        let canvas = self.page.as_ref().unwrap().canvas.id();
         painter.rect_filled(rect, 0, Color32::WHITE);
         painter.image(canvas, rect, UV, Color32::WHITE);
         let overlay = painter.with_clip_rect(area.intersect(rect));
@@ -4417,14 +4693,7 @@ impl Editor {
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 2.0;
-                            if ui
-                                .add(
-                                    egui::Button::new("−")
-                                        .frame(false)
-                                        .min_size(egui::vec2(32.0, 30.0)),
-                                )
-                                .on_hover_text("ย่อ")
-                                .accessible_name("ย่อ")
+                            if icons::button(ui, icons::Icon::Minus, 30.0, false, true, "ย่อ")
                                 .clicked()
                             {
                                 self.zoom = (self.zoom / 1.25).clamp(0.25, 6.0);
@@ -4437,27 +4706,20 @@ impl Editor {
                                         .color(Color32::from_rgb(230, 232, 238)),
                                 ),
                             );
-                            if ui
-                                .add(
-                                    egui::Button::new("+")
-                                        .frame(false)
-                                        .min_size(egui::vec2(32.0, 30.0)),
-                                )
-                                .on_hover_text("ขยาย")
-                                .accessible_name("ขยาย")
+                            if icons::button(ui, icons::Icon::Plus, 30.0, false, true, "ขยาย")
                                 .clicked()
                             {
                                 self.zoom = (self.zoom * 1.25).clamp(0.25, 6.0);
                             }
-                            if ui
-                                .add(
-                                    egui::Button::new("⛶")
-                                        .frame(false)
-                                        .min_size(egui::vec2(32.0, 30.0)),
-                                )
-                                .on_hover_text("พอดีหน้า · Ctrl+0")
-                                .accessible_name("พอดีหน้า · Ctrl+0")
-                                .clicked()
+                            if icons::button(
+                                ui,
+                                icons::Icon::Fit,
+                                30.0,
+                                false,
+                                true,
+                                "พอดีหน้า · Ctrl+0",
+                            )
+                            .clicked()
                             {
                                 self.fit_view();
                             }
@@ -4573,17 +4835,19 @@ impl Editor {
                             ui.separator();
 
                             for (align, icon, tip) in [
-                                (document::TextAlignment::Left, "⫷", "ชิดซ้าย"),
-                                (document::TextAlignment::Center, "≡", "กึ่งกลาง"),
-                                (document::TextAlignment::Right, "⫸", "ชิดขวา"),
+                                (document::TextAlignment::Left, icons::Icon::AlignLeft, "ชิดซ้าย"),
+                                (
+                                    document::TextAlignment::Center,
+                                    icons::Icon::AlignCenter,
+                                    "กึ่งกลาง",
+                                ),
+                                (
+                                    document::TextAlignment::Right,
+                                    icons::Icon::AlignRight,
+                                    "ชิดขวา",
+                                ),
                             ] {
-                                if ui
-                                    .add(
-                                        egui::Button::new(icon)
-                                            .selected(frame.alignment == align)
-                                            .min_size(egui::vec2(28.0, 28.0)),
-                                    )
-                                    .on_hover_text(tip)
+                                if icons::button(ui, icon, 28.0, frame.alignment == align, true, tip)
                                     .clicked()
                                 {
                                     frame.alignment = align;
@@ -4593,12 +4857,12 @@ impl Editor {
 
                             ui.separator();
 
-                            ui.label("A");
+                            ui.add(icons::sized_image(icons::Icon::TextColor, 15.0));
                             changed |= ui
                                 .color_edit_button_srgba_unmultiplied(&mut frame.fill_color)
                                 .on_hover_text("สีตัวอักษร")
                                 .changed();
-                            ui.label("T");
+                            ui.add(icons::sized_image(icons::Icon::OutlineColor, 15.0));
                             changed |= ui
                                 .color_edit_button_srgba_unmultiplied(&mut frame.outline_color)
                                 .on_hover_text("สีเส้นขอบ")
@@ -4606,27 +4870,27 @@ impl Editor {
 
                             ui.separator();
 
-                            if ui
-                                .add(
-                                    egui::Button::new("⤢")
-                                        .frame(false)
-                                        .min_size(egui::vec2(28.0, 28.0)),
-                                )
-                                .on_hover_text("ย่ออักษรให้พอดีกรอบ")
-                                .accessible_name("ย่ออักษรให้พอดีกรอบ")
-                                .clicked()
+                            if icons::button(
+                                ui,
+                                icons::Icon::TextFit,
+                                28.0,
+                                false,
+                                true,
+                                "ย่ออักษรให้พอดีกรอบ",
+                            )
+                            .clicked()
                             {
                                 do_fit = true;
                             }
-                            if ui
-                                .add(
-                                    egui::Button::new("🗑")
-                                        .frame(false)
-                                        .min_size(egui::vec2(28.0, 28.0)),
-                                )
-                                .on_hover_text("ลบข้อความ · Delete")
-                                .accessible_name("ลบข้อความ · Delete")
-                                .clicked()
+                            if icons::button(
+                                ui,
+                                icons::Icon::Delete,
+                                28.0,
+                                false,
+                                true,
+                                "ลบข้อความ · Delete",
+                            )
+                            .clicked()
                             {
                                 do_delete = true;
                             }
@@ -4665,7 +4929,7 @@ impl Editor {
         let win = ctx.content_rect();
         let mut dismiss = false;
         egui::Area::new(egui::Id::unique("toast-host"))
-            .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 48.0))
+            .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 128.0))
             .order(egui::Order::Foreground)
             .show(ctx, |ui| {
                 egui::Frame::new()
@@ -4679,19 +4943,28 @@ impl Editor {
                     .show(ui, |ui| {
                         ui.set_max_width((win.width() - 120.0).clamp(240.0, 520.0));
                         ui.horizontal(|ui| {
-                            ui.label(
-                                egui::RichText::new(if problem { "⚠" } else { "●" })
-                                    .color(if problem { ORANGE } else { BLUE }),
-                            );
+                            ui.add(icons::sized_image(
+                                if problem {
+                                    icons::Icon::ToastWarning
+                                } else {
+                                    icons::Icon::ToastInfo
+                                },
+                                15.0,
+                            ));
                             ui.label(
                                 egui::RichText::new(&text)
                                     .color(Color32::from_rgb(235, 238, 245))
                                     .size(12.5),
                             );
-                            if ui
-                                .add(egui::Button::new("×").frame(false))
-                                .on_hover_text("ปิดการแจ้งเตือน")
-                                .clicked()
+                            if icons::button(
+                                ui,
+                                icons::Icon::Close,
+                                22.0,
+                                false,
+                                true,
+                                "ปิดการแจ้งเตือน",
+                            )
+                            .clicked()
                             {
                                 dismiss = true;
                             }
@@ -4737,10 +5010,14 @@ impl Editor {
                                 format!("{} นาทีที่แล้ว", secs / 60)
                             };
                             ui.horizontal(|ui| {
-                                ui.label(
-                                    egui::RichText::new(if entry.problem { "⚠" } else { "●" })
-                                        .color(if entry.problem { ORANGE } else { BLUE }),
-                                );
+                                ui.add(icons::sized_image(
+                                    if entry.problem {
+                                        icons::Icon::ToastWarning
+                                    } else {
+                                        icons::Icon::ToastInfo
+                                    },
+                                    14.0,
+                                ));
                                 ui.label(&entry.text);
                             });
                             ui.label(egui::RichText::new(ago).color(MUTED_TEXT).size(11.0));
@@ -4751,6 +5028,125 @@ impl Editor {
         });
         if close || modal.should_close() {
             self.toast_history_open = false;
+        }
+    }
+
+    fn open_unified_settings(&mut self, tab: settings_ui::SettingsTab) {
+        let google = google_preferences::preferences_path()
+            .and_then(|path| google_preferences::read_preferences(&path))
+            .unwrap_or_default();
+        let storage_path = self
+            .recovery
+            .root
+            .clone()
+            .or_else(|| {
+                std::env::var_os("LOCALAPPDATA")
+                    .map(|p| PathBuf::from(p).join("Moxzk").join("Rust"))
+            })
+            .unwrap_or_default();
+        let snapshot = settings_ui::SettingsSnapshot {
+            google: google.clone(),
+            workflow: self.machine_workflow,
+            gpu_enabled: self.clean_worker.prefers_gpu(),
+            recovery: self.recovery_settings,
+        };
+        let mut draft = settings_ui::SettingsDraft::open_with(snapshot, tab, storage_path);
+        for profile in &google.profiles {
+            let target =
+                google_preferences::credential_target(google_credential::GOOGLE, profile.id);
+            let has_key = google_credential::read(&target).ok().flatten().is_some();
+            draft.saved_key_profiles.insert(profile.id, has_key);
+        }
+        draft.has_selected_crop = self.selected_region.is_some();
+        let gpu_status = self.clean_worker.gpu_status();
+        draft.gpu_state = settings_ui::GpuViewState {
+            available: gpu_status.as_ref().is_some_and(|s| s.provider.is_some()),
+            checking: self.gpu_check.is_some(),
+            installing: false,
+            can_install: true,
+            can_recheck: !self.file_operation_running() && !self.batch_running(),
+            status_text: gpu_status
+                .map(|s| s.message)
+                .unwrap_or_else(|| {
+                    if self.clean_worker.prefers_gpu() {
+                        "จะตรวจ NVIDIA เมื่อเริ่มประมวลผล Clean".into()
+                    } else {
+                        "Clean ใช้ CPU".into()
+                    }
+                }),
+        };
+        self.settings_draft = draft;
+    }
+
+    fn unified_settings_dialog(&mut self, ctx: &egui::Context) {
+        let Some(action) = settings_ui::show_settings_modal(ctx, &mut self.settings_draft) else {
+            return;
+        };
+        match action {
+            settings_ui::SettingsAction::Save { snapshot, keys } => {
+                if let Err(error) = google_preferences::preferences_path().and_then(|path| {
+                    google_preferences::save_preferences(
+                        &path,
+                        &self.settings_draft.baseline.google,
+                        &snapshot.google,
+                        google_credential::GOOGLE,
+                        &keys,
+                    )
+                }) {
+                    self.settings_draft
+                        .set_status(format!("บันทึกการตั้งค่า Google ไม่สำเร็จ · {error}"), true);
+                    return;
+                }
+                if let Err(error) = self.save_machine_workflow(snapshot.workflow) {
+                    self.settings_draft
+                        .set_status(format!("บันทึกค่าเครื่องไม่ได้ · {error}"), true);
+                    return;
+                }
+                self.clean_worker.set_gpu_preference(snapshot.gpu_enabled);
+                self.recovery_settings = snapshot.recovery.clamped();
+                self.story_language = snapshot.google.language;
+                self.settings_draft.apply_saved(snapshot);
+                self.refresh_google_status();
+                self.message("บันทึกการตั้งค่าแล้ว", false);
+            }
+            settings_ui::SettingsAction::Cancel => {
+                self.settings_draft.cancel();
+            }
+            settings_ui::SettingsAction::StopGoogleRequest => {
+                self.settings_draft.google_busy = false;
+                self.settings_draft
+                    .set_status("หยุดคำขอ Google แล้ว", false);
+            }
+            settings_ui::SettingsAction::RefreshModels { .. }
+            | settings_ui::SettingsAction::TestTranslate { .. }
+            | settings_ui::SettingsAction::TestReadSelectedCrop { .. } => {
+                self.settings_draft.open = false;
+                self.open_google_settings();
+            }
+            settings_ui::SettingsAction::PrepareModel(_)
+            | settings_ui::SettingsAction::ImportModelFile(_) => {
+                self.settings_draft.open = false;
+                self.open_model_settings(ctx);
+            }
+            settings_ui::SettingsAction::DownloadGpuRuntime
+            | settings_ui::SettingsAction::RecheckGpu => {
+                self.clean_worker
+                    .set_gpu_preference(self.settings_draft.gpu_enabled);
+                self.settings_draft
+                    .set_status("อัปเดตสถานะ GPU แล้ว", false);
+            }
+            settings_ui::SettingsAction::OpenStorageFolder(path) => {
+                #[cfg(target_os = "windows")]
+                {
+                    let _ = std::process::Command::new("explorer").arg(&path).spawn();
+                }
+            }
+            settings_ui::SettingsAction::OpenToastHistory => {
+                self.toast_history_open = true;
+            }
+            settings_ui::SettingsAction::OpenUrl(url) => {
+                ctx.open_url(egui::OpenUrl::new_tab(url));
+            }
         }
     }
 
@@ -5200,6 +5596,7 @@ impl eframe::App for Editor {
             || self.guided_modal()
             || self.model_settings.open
             || self.google_settings.open
+            || self.settings_draft.open
             || self.recovery.closing
             || self
                 .ocr
@@ -5228,12 +5625,33 @@ impl eframe::App for Editor {
             && !self.file_operation_running()
             && !self.batch_running()
         {
-            self.open_google_settings();
+            self.open_unified_settings(settings_ui::SettingsTab::GoogleAi);
             return;
         }
         if shortcut(Modifiers::CTRL, Key::F) {
             self.inspector_docked = true;
             self.inspector_tab = InspectorTab::Search;
+            self.remember_edits();
+            self.search.search(&self.pages);
+            return;
+        }
+        if shortcut(Modifiers::SHIFT, Key::F3) {
+            self.remember_edits();
+            if self.search.matches.is_empty() && !self.search.query.is_empty() {
+                self.search.search(&self.pages);
+            }
+            if let Some(m) = self.search.select_prev().cloned() {
+                self.select_search_match(ctx, &m);
+            }
+            return;
+        } else if shortcut(Modifiers::NONE, Key::F3) {
+            self.remember_edits();
+            if self.search.matches.is_empty() && !self.search.query.is_empty() {
+                self.search.search(&self.pages);
+            }
+            if let Some(m) = self.search.select_next().cloned() {
+                self.select_search_match(ctx, &m);
+            }
             return;
         }
         if shortcut(Modifiers::SHIFT, Key::F6) {
@@ -5277,24 +5695,59 @@ impl eframe::App for Editor {
                 self.fit_view();
             }
             if shortcut(Modifiers::NONE, Key::V) {
+                self.paint_tool = None;
                 self.use_select_tool();
             }
             if shortcut(Modifiers::NONE, Key::H) && self.page.is_some() {
+                self.paint_tool = None;
                 self.finish_drag();
                 self.tool = ViewTool::Pan;
             }
+            if shortcut(Modifiers::NONE, Key::B) && self.page.is_some() {
+                self.finish_drag();
+                self.paint_tool = if self.paint_tool == Some(paint::PaintTool::Brush) {
+                    None
+                } else {
+                    Some(paint::PaintTool::Brush)
+                };
+            }
+            if shortcut(Modifiers::NONE, Key::E) && self.page.is_some() {
+                self.finish_drag();
+                self.paint_tool = if self.paint_tool == Some(paint::PaintTool::Eraser) {
+                    None
+                } else {
+                    Some(paint::PaintTool::Eraser)
+                };
+            }
+            if shortcut(Modifiers::NONE, Key::I) && self.page.is_some() {
+                self.finish_drag();
+                self.paint_tool = if self.paint_tool == Some(paint::PaintTool::Eyedropper) {
+                    None
+                } else {
+                    Some(paint::PaintTool::Eyedropper)
+                };
+            }
             if shortcut(Modifiers::NONE, Key::R) && self.page.is_some() {
+                self.paint_tool = None;
                 self.tool = ViewTool::Region;
             }
             if shortcut(Modifiers::NONE, Key::Escape) {
-                self.finish_drag();
-                self.tool = ViewTool::Select;
-                self.select_lettering(None, false);
+                if let Some(draft) = self.paint_draft.take() {
+                    draft.cancel();
+                    self.paint_canvas_dirty = true;
+                } else if self.paint_tool.is_some() {
+                    self.paint_tool = None;
+                } else {
+                    self.finish_drag();
+                    self.tool = ViewTool::Select;
+                    self.select_lettering(None, false);
+                }
             }
             if shortcut(Modifiers::NONE, Key::T)
                 && self.page.is_some()
                 && self.lettering.len() < document::MAX_LETTERING_PER_PAGE
             {
+                self.paint_tool = None;
                 self.tool = ViewTool::Text;
             }
             if matches!(self.tool, ViewTool::Select) && !ctx.input(|input| input.modifiers.alt) {
@@ -5379,24 +5832,26 @@ impl eframe::App for Editor {
                         .inner_margin(egui::Margin::symmetric(2, 0))
                         .show(ui, |ui| {
                             ui.spacing_mut().item_spacing.x = 0.0;
-                            let undo_btn = ui
-                                .add_enabled(
-                                    can_undo,
-                                    egui::Button::new("↶")
-                                        .frame(false)
-                                        .min_size(egui::vec2(28.0, 28.0)),
-                                )
-                                .on_hover_text("เลิกทำ · Ctrl+Z")
-                                .accessible_name("เลิกทำ · Ctrl+Z");
+                            let undo_btn = icons::button(
+                                ui,
+                                icons::Icon::Undo,
+                                28.0,
+                                false,
+                                can_undo,
+                                "เลิกทำ · Ctrl+Z",
+                            );
                             if undo_btn.clicked() {
                                 self.undo();
                             }
                             let hist_btn = ui
                                 .add_enabled(
                                     can_undo || can_redo,
-                                    egui::Button::new("▾")
-                                        .frame(false)
-                                        .min_size(egui::vec2(20.0, 28.0)),
+                                    egui::Button::image(icons::sized_image(
+                                        icons::Icon::ChevronDown,
+                                        12.0,
+                                    ))
+                                    .frame(false)
+                                    .min_size(egui::vec2(20.0, 28.0)),
                                 )
                                 .on_hover_text("ประวัติการแก้ไข")
                                 .accessible_name("ประวัติการแก้ไข");
@@ -5425,51 +5880,36 @@ impl eframe::App for Editor {
                         });
 
                     ui.add_space(4.0);
-                    let redo_btn = ui
-                        .add_enabled(
-                            can_redo,
-                            egui::Button::new("↷")
-                                .frame(false)
-                                .min_size(egui::vec2(30.0, 30.0)),
-                        )
-                        .on_hover_text("ทำซ้ำ · Ctrl+Shift+Z")
-                        .accessible_name("ทำซ้ำ · Ctrl+Shift+Z");
-                    if redo_btn.clicked() {
+                    if icons::button(
+                        ui,
+                        icons::Icon::Redo,
+                        30.0,
+                        false,
+                        can_redo,
+                        "ทำซ้ำ · Ctrl+Shift+Z",
+                    )
+                    .clicked()
+                    {
                         self.redo();
                     }
 
                     // Right side: Settings gear, GoogleProfileButton, HeaderSaveState
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = 10.0;
-                        let settings_btn = ui
-                            .add_enabled(
-                                !self.file_operation_running() && !self.batch_running(),
-                                egui::Button::new("⚙")
-                                    .frame(false)
-                                    .min_size(egui::vec2(32.0, 32.0)),
-                            )
-                            .on_hover_text("ตั้งค่าแอป · Ctrl+,")
-                            .accessible_name("ตั้งค่าแอป");
-                        egui::Popup::menu(&settings_btn).show(|ui| {
-                            ui.set_min_width(240.0);
-                            let available = !self.file_operation_running() && !self.batch_running();
-                            if ui
-                                .add_enabled(available, egui::Button::new("Google AI…"))
-                                .clicked()
-                            {
-                                self.open_google_settings();
-                                ui.close();
-                            }
-                            if ui
-                                .add_enabled(available, egui::Button::new("โมเดลในเครื่อง…"))
-                                .clicked()
-                            {
-                                self.open_model_settings(ui.ctx());
-                                ui.close();
-                            }
-                            ui.separator();
-                            self.gpu_menu(ui);
-                        });
+                        let settings_enabled =
+                            !self.file_operation_running() && !self.batch_running();
+                        if icons::button(
+                            ui,
+                            icons::Icon::Settings,
+                            32.0,
+                            self.settings_draft.open,
+                            settings_enabled,
+                            "ตั้งค่าแอป · Ctrl+,",
+                        )
+                        .clicked()
+                        {
+                            self.open_unified_settings(settings_ui::SettingsTab::GoogleAi);
+                        }
 
                         let profile_text = egui::RichText::new(format!(
                             "API · {}",
@@ -5487,13 +5927,13 @@ impl eframe::App for Editor {
                             .accessible_name("เปิดการตั้งค่าโปรไฟล์ API")
                             .clicked()
                         {
-                            self.open_google_settings();
+                            self.open_unified_settings(settings_ui::SettingsTab::GoogleAi);
                         }
 
                         if is_dirty {
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = 4.0;
-                                ui.label(egui::RichText::new("●").color(ORANGE).size(10.0));
+                                ui.add(icons::sized_image(icons::Icon::Warning, 14.0));
                                 ui.label(
                                     egui::RichText::new("ยังไม่บันทึก")
                                         .color(MUTED_TEXT)
@@ -5636,15 +6076,16 @@ impl eframe::App for Editor {
                                     .size(12.0),
                             );
                         }
-                        let toast_btn = ui
-                            .add(
-                                egui::Button::new("📋")
-                                    .frame(false)
-                                    .min_size(egui::vec2(22.0, 22.0)),
-                            )
-                            .on_hover_text("ประวัติการแจ้งเตือน")
-                            .accessible_name("ประวัติการแจ้งเตือน");
-                        if toast_btn.clicked() {
+                        if icons::button(
+                            ui,
+                            icons::Icon::ToastHistory,
+                            22.0,
+                            self.toast_history_open,
+                            true,
+                            "ประวัติการแจ้งเตือน",
+                        )
+                        .clicked()
+                        {
                             self.toast_history_open = !self.toast_history_open;
                         }
                     });
@@ -5664,15 +6105,16 @@ impl eframe::App for Editor {
                 let ready = !self.file_operation_running();
                 ui.spacing_mut().item_spacing.y = 5.0;
                 // PagesDockToggle at top
-                let dock_btn = ui
-                    .add(
-                        egui::Button::new("◧")
-                            .selected(self.pages_docked)
-                            .min_size(egui::vec2(32.0, 32.0)),
-                    )
-                    .on_hover_text("ตรึงรายการหน้า")
-                    .accessible_name("ตรึงรายการหน้า");
-                if dock_btn.clicked() {
+                if icons::button(
+                    ui,
+                    icons::Icon::PagesPanel,
+                    32.0,
+                    self.pages_docked,
+                    true,
+                    "ตรึงรายการหน้า",
+                )
+                .clicked()
+                {
                     self.pages_docked = !self.pages_docked;
                 }
                 ui.add_space(4.0);
@@ -5767,15 +6209,16 @@ impl eframe::App for Editor {
 
                 // Bottom-aligned HelpButton ("?" / F1)
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
-                    let help_btn = ui
-                        .add(
-                            egui::Button::new("?")
-                                .frame(false)
-                                .min_size(egui::vec2(32.0, 32.0)),
-                        )
-                        .on_hover_text("วิธีใช้และคีย์ลัด · F1")
-                        .accessible_name("วิธีใช้และคีย์ลัด · F1");
-                    if help_btn.clicked() {
+                    if icons::button(
+                        ui,
+                        icons::Icon::Help,
+                        32.0,
+                        self.help_open,
+                        true,
+                        "วิธีใช้และคีย์ลัด · F1",
+                    )
+                    .clicked()
+                    {
                         self.help_open = !self.help_open;
                     }
                 });
@@ -5851,6 +6294,7 @@ impl eframe::App for Editor {
         if google_dialog_open && !self.google_settings.open {
             self.refresh_google_status();
         }
+        self.unified_settings_dialog(&ctx);
         self.recovery_dialog(&ctx);
         if self.screenshot.is_some() && self.loading_thumbnails.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_millis(20));

@@ -184,15 +184,14 @@ impl Editor {
                                 |ui| {
                                     ui.spacing_mut().item_spacing.x = 8.0;
                                     // GuidedOptions ("...")
-                                    let options_btn = ui
-                                        .add_enabled(
-                                            available,
-                                            egui::Button::new("…")
-                                                .min_size(egui::vec2(32.0, 32.0))
-                                                .frame(false),
-                                        )
-                                        .on_hover_text("ตัวเลือกงาน · ปรับขั้นตอน")
-                                        .accessible_name("ตัวเลือกงาน");
+                                    let options_btn = crate::icons::button(
+                                        ui,
+                                        crate::icons::Icon::More,
+                                        32.0,
+                                        false,
+                                        available,
+                                        "ตัวเลือกงาน · ปรับขั้นตอน",
+                                    );
                                     if options_btn.clicked() {
                                         self.open_guided_setup();
                                     }
@@ -226,7 +225,9 @@ impl Editor {
                                         if running {
                                             self.stop_all_batches();
                                         } else if missing_google.is_some() {
-                                            self.open_google_settings();
+                                            self.open_unified_settings(
+                                                crate::settings_ui::SettingsTab::GoogleAi,
+                                            );
                                         } else if let Some(step) =
                                             Step::ALL.into_iter().find(|&s| {
                                                 let mut r = recipe;
