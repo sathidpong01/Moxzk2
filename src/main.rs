@@ -70,6 +70,14 @@ const SHELL: Color32 = Color32::from_rgb(35, 36, 41);
 const RAIL_BG: Color32 = Color32::from_rgb(35, 36, 41);
 const INSPECTOR: Color32 = Color32::from_rgb(53, 54, 60);
 const BORDER_COLOR: Color32 = Color32::from_rgb(51, 53, 57);
+const DIVIDER_COLOR: Color32 = Color32::from_rgb(68, 70, 78);
+pub(crate) const INPUT_BG: Color32 = Color32::from_rgb(67, 68, 74); // #43444A
+pub(crate) const INPUT_BG_DISABLED: Color32 = Color32::from_rgb(59, 60, 66);
+pub(crate) const INPUT_BORDER: Color32 = Color32::from_rgb(85, 87, 96); // #555760
+pub(crate) const SLIDER_TRACK_BG: Color32 = Color32::from_rgb(62, 64, 71); // #3E4047
+const LAYER_ROW_BG: Color32 = Color32::from_rgb(58, 60, 66);
+const LAYER_ROW_SELECTED: Color32 = Color32::from_rgb(54, 72, 96);
+const ACTIVE_TINT_FILL: Color32 = Color32::from_rgb(44, 68, 102);
 const MUTED_TEXT: Color32 = Color32::from_rgb(154, 160, 174);
 const RECOVERY_INTERVAL: Duration = Duration::from_secs(30);
 const CANVAS: Color32 = Color32::from_rgb(22, 22, 26);
@@ -79,6 +87,270 @@ const SOURCE_COLOR: Color32 = Color32::from_rgb(232, 183, 93);
 const ORANGE: Color32 = Color32::from_rgb(255, 154, 86);
 const UV: Rect = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
 const TOAST_DURATION: Duration = Duration::from_secs(4);
+
+/// Reusable Avalonia-style slider row: fixed left label (~80px), crisp blue active
+/// track (`#4EA1FF`) over `#3E4047` inactive track with a 12px white circular thumb,
+/// and a right-aligned `#43444A` numeric box (88px wide, 28px tall) with unit suffix.
+pub(crate) fn avalonia_slider_row(
+    ui: &mut egui::Ui,
+    label: &str,
+    value: &mut f32,
+    range: std::ops::RangeInclusive<f32>,
+    suffix: &str,
+    enabled: bool,
+) -> bool {
+    let mut changed = false;
+    let min = *range.start();
+    let max = *range.end();
+    let span = (max - min).max(f32::EPSILON);
+
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+
+        // Fixed-width left label (~80px)
+        ui.allocate_ui_with_layout(
+            Vec2::new(80.0, 28.0),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.label(egui::RichText::new(label).size(12.0).color(MUTED_TEXT));
+            },
+        );
+
+        let numeric_width = 88.0;
+        let slider_width = (ui.available_width() - numeric_width - 8.0).max(56.0);
+
+        // Custom blue-track slider with 12px white circular thumb
+        let sense = if enabled {
+            egui::Sense::click_and_drag()
+        } else {
+            egui::Sense::hover()
+        };
+        let (rect, response) = ui.allocate_exact_size(Vec2::new(slider_width, 28.0), sense);
+        let thumb_radius = 6.0;
+        let track_left = rect.left() + thumb_radius;
+        let track_right = (rect.right() - thumb_radius).max(track_left + 1.0);
+        let track_y = rect.center().y;
+
+        if enabled
+            && (response.clicked() || response.dragged())
+            && let Some(pos) = response.interact_pointer_pos()
+        {
+            let frac = ((pos.x - track_left) / (track_right - track_left)).clamp(0.0, 1.0);
+            let next = (min + frac * span).round().clamp(min, max);
+            if (next - *value).abs() > f32::EPSILON {
+                *value = next;
+                changed = true;
+            }
+        }
+
+        let frac = ((*value - min) / span).clamp(0.0, 1.0);
+        let thumb_x = track_left + frac * (track_right - track_left);
+        let painter = ui.painter();
+
+        // Inactive track
+        let inactive_rect =
+            Rect::from_min_max(Pos2::new(track_left, track_y - 1.5), Pos2::new(track_right, track_y + 1.5));
+        painter.rect_filled(inactive_rect, 1.5, SLIDER_TRACK_BG);
+
+        // Active blue track
+        let active_color = if enabled {
+            BLUE
+        } else {
+            Color32::from_rgb(78, 114, 158)
+        };
+        if thumb_x > track_left {
+            let active_rect = Rect::from_min_max(
+                Pos2::new(track_left, track_y - 1.5),
+                Pos2::new(thumb_x, track_y + 1.5),
+            );
+            painter.rect_filled(active_rect, 1.5, active_color);
+        }
+
+        // White circular thumb (12px diameter)
+        let thumb_fill = if enabled {
+            Color32::WHITE
+        } else {
+            Color32::from_rgb(206, 212, 222)
+        };
+        let thumb_stroke = egui::Stroke::new(
+            if enabled && (response.hovered() || response.dragged()) {
+                2.0
+            } else {
+                1.5
+            },
+            active_color,
+        );
+        painter.circle(Pos2::new(thumb_x, track_y), thumb_radius, thumb_fill, thumb_stroke);
+
+        // Right-aligned #43444A numeric box (88px wide, 28px tall)
+        let bg = if enabled { INPUT_BG } else { INPUT_BG_DISABLED };
+        let border = if enabled {
+            INPUT_BORDER
+        } else {
+            Color32::from_rgb(68, 70, 78)
+        };
+        egui::Frame::new()
+            .fill(bg)
+            .stroke(egui::Stroke::new(1.0, border))
+            .corner_radius(4.0)
+            .inner_margin(egui::Margin::symmetric(8, 3))
+            .show(ui, |ui| {
+                ui.set_min_size(Vec2::new(numeric_width - 18.0, 20.0));
+                ui.set_max_width(numeric_width - 18.0);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if enabled {
+                        ui.scope(|ui| {
+                            let visuals = ui.visuals_mut();
+                            visuals.widgets.inactive.bg_fill = Color32::TRANSPARENT;
+                            visuals.widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
+                            visuals.widgets.inactive.bg_stroke = egui::Stroke::NONE;
+                            visuals.widgets.hovered.bg_fill = Color32::TRANSPARENT;
+                            visuals.widgets.hovered.weak_bg_fill = Color32::TRANSPARENT;
+                            visuals.widgets.hovered.bg_stroke = egui::Stroke::NONE;
+                            visuals.widgets.active.bg_fill = Color32::TRANSPARENT;
+                            visuals.widgets.active.weak_bg_fill = Color32::TRANSPARENT;
+                            visuals.widgets.active.bg_stroke = egui::Stroke::NONE;
+                            let resp = ui.add(
+                                egui::DragValue::new(value)
+                                    .range(min..=max)
+                                    .speed(0.5)
+                                    .max_decimals(0)
+                                    .suffix(suffix),
+                            );
+                            if resp.changed() {
+                                changed = true;
+                            }
+                        });
+                    } else {
+                        let placeholder = if suffix.is_empty() {
+                            "—".to_owned()
+                        } else {
+                            format!("—{suffix}")
+                        };
+                        ui.label(
+                            egui::RichText::new(placeholder)
+                                .size(12.0)
+                                .color(MUTED_TEXT),
+                        );
+                    }
+                });
+            });
+    });
+
+    changed
+}
+
+fn avalonia_multiline_box(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    text: &mut String,
+    hint: &str,
+    char_limit: usize,
+    min_height: f32,
+    label_id: Option<egui::Id>,
+) -> egui::Response {
+    let focused = ui.ctx().memory(|m| m.has_focus(id));
+    let border = if focused { BLUE } else { INPUT_BORDER };
+    let inner_height = (min_height - 16.0).max(40.0);
+    egui::Frame::new()
+        .fill(INPUT_BG)
+        .stroke(egui::Stroke::new(1.0, border))
+        .corner_radius(4.0)
+        .inner_margin(egui::Margin::symmetric(10, 8))
+        .show(ui, |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt((id, "scroll"))
+                .min_scrolled_height(inner_height)
+                .max_height(min_height.max(88.0))
+                .show(ui, |ui| {
+                    let mut edit = egui::TextEdit::multiline(text)
+                        .id(id)
+                        .frame(egui::Frame::NONE)
+                        .desired_width(f32::INFINITY)
+                        .min_size(Vec2::new(0.0, inner_height))
+                        .hint_text(egui::RichText::new(hint).color(MUTED_TEXT));
+                    if char_limit > 0 {
+                        edit = edit.char_limit(char_limit);
+                    }
+                    let resp = ui.add(edit);
+                    if let Some(lid) = label_id {
+                        resp.labelled_by(lid)
+                    } else {
+                        resp
+                    }
+                })
+                .inner
+        })
+        .inner
+}
+
+fn borderless_icon_button(
+    ui: &mut egui::Ui,
+    icon: icons::Icon,
+    size: f32,
+    selected: bool,
+    enabled: bool,
+    tooltip: &str,
+) -> egui::Response {
+    let glyph_size = (size * 0.52).clamp(13.0, 20.0);
+    let mut img = icons::sized_image(icon, glyph_size);
+    if enabled && selected {
+        img = img.tint(BLUE);
+    }
+    let fill = if selected {
+        ACTIVE_TINT_FILL
+    } else {
+        Color32::TRANSPARENT
+    };
+    let stroke = if selected {
+        egui::Stroke::new(1.0, BLUE)
+    } else {
+        egui::Stroke::NONE
+    };
+    let btn = egui::Button::image(img)
+        .fill(fill)
+        .stroke(stroke)
+        .corner_radius(4.0)
+        .min_size(Vec2::splat(size));
+    ui.add_enabled(enabled, btn)
+        .on_hover_text(tooltip)
+        .on_disabled_hover_text(tooltip)
+        .accessible_name(tooltip)
+}
+
+fn inspector_divider(ui: &mut egui::Ui) {
+    ui.add_space(6.0);
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), egui::Sense::hover());
+    ui.painter().line_segment(
+        [
+            Pos2::new(rect.left(), rect.center().y),
+            Pos2::new(rect.right(), rect.center().y),
+        ],
+        egui::Stroke::new(1.0, DIVIDER_COLOR),
+    );
+    ui.add_space(6.0);
+}
+
+fn format_hex_rgb(rgba: [u8; 4]) -> String {
+    format!("#{:02X}{:02X}{:02X}", rgba[0], rgba[1], rgba[2])
+}
+
+fn parse_hex_rgb(input: &str) -> Option<[u8; 4]> {
+    let s = input.trim().strip_prefix('#').unwrap_or(input.trim());
+    if s.len() != 6 || !s.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let r = u8::from_str_radix(&s[0..2], 16).ok()?;
+    let g = u8::from_str_radix(&s[2..4], 16).ok()?;
+    let b = u8::from_str_radix(&s[4..6], 16).ok()?;
+    Some([r, g, b, 255])
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TextColorEyedropper {
+    Fill(Uuid),
+    Outline(Uuid),
+}
 
 enum ViewTool {
     Select,
@@ -482,6 +754,7 @@ struct Editor {
     paint_layers: HashMap<Uuid, paint::PaintLayer>,
     paint_settings: paint::PaintSettings,
     paint_tool: Option<paint::PaintTool>,
+    text_color_eyedropper: Option<TextColorEyedropper>,
     paint_draft: Option<paint::PaintStrokeDraft>,
     paint_canvas_dirty: bool,
     settings_draft: settings_ui::SettingsDraft,
@@ -495,14 +768,19 @@ impl Editor {
         egui_extras::install_image_loaders(ctx);
         let mut visuals = egui::Visuals::dark();
         visuals.panel_fill = SHELL;
+        visuals.extreme_bg_color = INPUT_BG;
         visuals.selection.bg_fill = Color32::from_rgb(45, 76, 122);
         visuals.selection.stroke = egui::Stroke::new(1.0, BLUE);
         visuals.window_fill = RAIL_BG;
         visuals.window_stroke = egui::Stroke::new(1.0, BORDER_COLOR);
         visuals.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0, BORDER_COLOR);
+        visuals.widgets.inactive.bg_fill = INPUT_BG;
         visuals.widgets.inactive.weak_bg_fill = Color32::from_rgb(43, 45, 52);
+        visuals.widgets.inactive.corner_radius = egui::CornerRadius::same(4);
         visuals.widgets.hovered.weak_bg_fill = Color32::from_rgb(56, 59, 68);
+        visuals.widgets.hovered.corner_radius = egui::CornerRadius::same(4);
         visuals.widgets.active.weak_bg_fill = Color32::from_rgb(65, 70, 82);
+        visuals.widgets.active.corner_radius = egui::CornerRadius::same(4);
         ctx.set_visuals(visuals);
         let renderer = TextRenderer::new();
         let font_families = renderer.font_families();
@@ -582,6 +860,7 @@ impl Editor {
             paint_layers: HashMap::new(),
             paint_settings: paint::PaintSettings::default(),
             paint_tool: None,
+            text_color_eyedropper: None,
             paint_draft: None,
             paint_canvas_dirty: false,
             settings_draft: settings_ui::SettingsDraft::default(),
@@ -2853,7 +3132,7 @@ impl Editor {
 
     fn inspector_collapsed_rail(&mut self, ui: &mut egui::Ui) {
         ui.spacing_mut().item_spacing.y = 6.0;
-        if icons::button(
+        if borderless_icon_button(
             ui,
             icons::Icon::InspectorPanel,
             32.0,
@@ -2865,7 +3144,7 @@ impl Editor {
         {
             self.inspector_docked = true;
         }
-        ui.separator();
+        inspector_divider(ui);
         self.inspector_tab_buttons(ui, true);
     }
 
@@ -2889,7 +3168,7 @@ impl Editor {
             ),
         ] {
             let selected = self.inspector_docked && self.inspector_tab == tab;
-            if icons::button(ui, icon, 30.0, selected, true, label).clicked() {
+            if borderless_icon_button(ui, icon, 32.0, selected, true, label).clicked() {
                 self.end_edit();
                 self.inspector_tab = tab;
                 if expand_on_click {
@@ -2919,22 +3198,58 @@ impl Editor {
         }
         let has_page = self.page.is_some();
 
-        // Top header row inside Inspector: EditorTools (left) + InspectorDockToggle (right)
+        // Full-height right vertical tab rail (40px): InspectorDockToggle at top directly above tabs
+        let inspector_tabs = egui::Panel::right("inspector-tabs")
+            .exact_size(40.0)
+            .frame(
+                egui::Frame::new()
+                    .fill(INSPECTOR)
+                    .inner_margin(egui::Margin::symmetric(4, 6)),
+            )
+            .show(ui, |ui| {
+                ui.vertical_centered(|ui| {
+                    ui.spacing_mut().item_spacing.y = 6.0;
+                    if borderless_icon_button(
+                        ui,
+                        icons::Icon::InspectorPanel,
+                        32.0,
+                        self.inspector_docked,
+                        true,
+                        "แผงเครื่องมือขวา",
+                    )
+                    .clicked()
+                    {
+                        self.inspector_docked = false;
+                    }
+                    ui.add_space(4.0);
+                    self.inspector_tab_buttons(ui, false);
+                });
+            });
+        let tab_rect = inspector_tabs.response.rect;
+        ui.painter().line_segment(
+            [
+                Pos2::new(tab_rect.left() + 0.5, tab_rect.top()),
+                Pos2::new(tab_rect.left() + 0.5, tab_rect.bottom()),
+            ],
+            egui::Stroke::new(1.0, DIVIDER_COLOR),
+        );
+
+        // Top EditorTools row inside Inspector content column (left of vertical rail divider)
         egui::Panel::top("inspector-header")
             .exact_size(42.0)
             .frame(
                 egui::Frame::new()
                     .fill(INSPECTOR)
-                    .inner_margin(egui::Margin::symmetric(8, 5)),
+                    .inner_margin(egui::Margin::symmetric(10, 5)),
             )
             .show(ui, |ui| {
                 ui.horizontal_centered(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
                     // SelectTool (V)
-                    if icons::button(
+                    if borderless_icon_button(
                         ui,
                         icons::Icon::Select,
-                        32.0,
+                        30.0,
                         has_page && self.paint_tool.is_none() && matches!(self.tool, ViewTool::Select),
                         has_page,
                         "เลือกและย้าย · V",
@@ -2942,13 +3257,14 @@ impl Editor {
                     .clicked()
                     {
                         self.paint_tool = None;
+                        self.text_color_eyedropper = None;
                         self.use_select_tool();
                     }
                     // HandTool (H)
-                    if icons::button(
+                    if borderless_icon_button(
                         ui,
                         icons::Icon::Hand,
-                        32.0,
+                        30.0,
                         has_page && self.paint_tool.is_none() && matches!(self.tool, ViewTool::Pan),
                         has_page,
                         "เลื่อนหน้า · H",
@@ -2956,13 +3272,14 @@ impl Editor {
                     .clicked()
                     {
                         self.paint_tool = None;
+                        self.text_color_eyedropper = None;
                         self.tool = ViewTool::Pan;
                     }
                     // TextTool (T)
-                    if icons::button(
+                    if borderless_icon_button(
                         ui,
                         icons::Icon::Text,
-                        32.0,
+                        30.0,
                         has_page && self.paint_tool.is_none() && matches!(self.tool, ViewTool::Text),
                         has_page
                             && self.lettering.len() < document::MAX_LETTERING_PER_PAGE
@@ -2972,13 +3289,14 @@ impl Editor {
                     .clicked()
                     {
                         self.paint_tool = None;
+                        self.text_color_eyedropper = None;
                         self.tool = ViewTool::Text;
                     }
                     // SourceRegionTool (R)
-                    if icons::button(
+                    if borderless_icon_button(
                         ui,
                         icons::Icon::Ocr,
-                        32.0,
+                        30.0,
                         has_page && self.paint_tool.is_none() && matches!(self.tool, ViewTool::Region),
                         has_page && self.opening.is_none(),
                         "กรอบต้นฉบับ · R",
@@ -2986,54 +3304,18 @@ impl Editor {
                     .clicked()
                     {
                         self.paint_tool = None;
+                        self.text_color_eyedropper = None;
                         self.tool = ViewTool::Region;
                         ui.ctx().memory_mut(|memory| {
                             memory.request_focus(egui::Id::unique("page-canvas"))
                         });
                     }
-
-                    // Right: InspectorDockToggle
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if icons::button(
-                            ui,
-                            icons::Icon::InspectorPanel,
-                            32.0,
-                            self.inspector_docked,
-                            true,
-                            "แผงเครื่องมือขวา",
-                        )
-                        .clicked()
-                        {
-                            self.inspector_docked = false;
-                        }
-                    });
                 });
             });
 
-        // Right vertical tab rail (36px)
-        let inspector_tabs = egui::Panel::right("inspector-tabs")
-            .exact_size(36.0)
-            .frame(
-                egui::Frame::new()
-                    .fill(INSPECTOR)
-                    .inner_margin(egui::Margin::symmetric(3, 8)),
-            )
-            .show(ui, |ui| {
-                ui.spacing_mut().item_spacing.y = 6.0;
-                self.inspector_tab_buttons(ui, false);
-            });
-        let tab_rect = inspector_tabs.response.rect;
-        ui.painter().line_segment(
-            [
-                Pos2::new(tab_rect.left() + 0.5, tab_rect.top()),
-                Pos2::new(tab_rect.left() + 0.5, tab_rect.bottom()),
-            ],
-            egui::Stroke::new(1.0, BORDER_COLOR),
-        );
-
         egui::Frame::new()
             .fill(INSPECTOR)
-            .inner_margin(egui::Margin::symmetric(10, 8))
+            .inner_margin(egui::Margin::symmetric(12, 6))
             .show(ui, |ui| match self.inspector_tab {
                 InspectorTab::Properties => {
                     egui::ScrollArea::vertical().show(ui, |ui| self.inspector(ui));
@@ -3177,20 +3459,15 @@ impl Editor {
             } else {
                 &mut story.glossary
             };
-            let response = egui::ScrollArea::vertical()
-                .id_salt(id)
-                .max_height(180.0)
-                .show(ui, |ui| {
-                    ui.add(
-                        egui::TextEdit::multiline(text)
-                            .id(egui::Id::unique(id))
-                            .desired_width(f32::INFINITY)
-                            .desired_rows(5)
-                            .hint_text(hint),
-                    )
-                    .labelled_by(label.id)
-                })
-                .inner;
+            let response = avalonia_multiline_box(
+                ui,
+                egui::Id::unique(id),
+                text,
+                hint,
+                0,
+                110.0,
+                Some(label.id),
+            );
             if response.gained_focus() {
                 self.finish_story_edit();
             }
@@ -3334,22 +3611,41 @@ impl Editor {
             });
         }
         let mut text = self.story_preview.as_ref().unwrap().text.as_str();
-        egui::ScrollArea::vertical()
-            .id_salt("automatic-story-preview")
-            .max_height(180.0)
+        egui::Frame::new()
+            .fill(INPUT_BG)
+            .stroke(egui::Stroke::new(1.0, INPUT_BORDER))
+            .corner_radius(4.0)
+            .inner_margin(egui::Margin::symmetric(10, 8))
             .show(ui, |ui| {
-                ui.add(
-                    egui::TextEdit::multiline(&mut text)
-                        .desired_width(f32::INFINITY)
-                        .desired_rows(2),
-                )
-                .accessible_name("บริบทที่ AI สะสม");
+                egui::ScrollArea::vertical()
+                    .id_salt("automatic-story-preview")
+                    .max_height(160.0)
+                    .show(ui, |ui| {
+                        ui.add(
+                            egui::TextEdit::multiline(&mut text)
+                                .frame(egui::Frame::NONE)
+                                .desired_width(f32::INFINITY)
+                                .desired_rows(3),
+                        )
+                        .accessible_name("บริบทที่ AI สะสม");
+                    });
             });
     }
 
     fn layers(&mut self, ui: &mut egui::Ui) {
+        ui.label(
+            egui::RichText::new("ต้นฉบับและชั้นข้อความ")
+                .strong()
+                .size(13.0)
+                .color(Color32::WHITE),
+        );
+        ui.add_space(8.0);
         if self.lettering.is_empty() && self.regions.is_empty() {
-            ui.label("ยังไม่มีกรอบต้นฉบับหรือข้อความ");
+            ui.label(
+                egui::RichText::new("ยังไม่มีกรอบต้นฉบับหรือข้อความ")
+                    .color(MUTED_TEXT)
+                    .size(12.0),
+            );
             return;
         }
 
@@ -3357,57 +3653,77 @@ impl Editor {
         let (forward, backward) = self.layer_directions();
         let ready = !self.file_operation_running() && self.drag.is_none();
         egui::Panel::bottom("lettering-layer-tools")
-            .exact_size(36.0)
+            .exact_size(94.0)
+            .frame(egui::Frame::new().fill(INSPECTOR).inner_margin(egui::Margin::symmetric(0, 4)))
             .show(ui, |ui| {
-                ui.horizontal_centered(|ui| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
                     for (action, allowed, icon, label, key) in [
                         (
                             LayerMove::Front,
                             forward,
-                            egui::include_image!("../assets/layer-front.svg"),
+                            icons::Icon::ChevronsUp,
                             "ข้อความไปหน้าสุด",
                             "Alt+Shift+↑",
                         ),
                         (
                             LayerMove::Forward,
                             forward,
-                            egui::include_image!("../assets/page-up.svg"),
+                            icons::Icon::ArrowUp,
                             "ข้อความขึ้นหนึ่งชั้น",
                             "Alt+↑",
                         ),
                         (
                             LayerMove::Backward,
                             backward,
-                            egui::include_image!("../assets/page-down.svg"),
+                            icons::Icon::ArrowDown,
                             "ข้อความลงหนึ่งชั้น",
                             "Alt+↓",
                         ),
                         (
                             LayerMove::Back,
                             backward,
-                            egui::include_image!("../assets/layer-back.svg"),
+                            icons::Icon::ChevronsDown,
                             "ข้อความไปหลังสุด",
                             "Alt+Shift+↓",
                         ),
                     ] {
-                        let image = egui::Image::new(icon).fit_to_exact_size(Vec2::splat(16.0));
-                        if ui
-                            .add_enabled(ready && allowed, egui::Button::image(image))
-                            .on_hover_text(format!("{label} · {key}"))
-                            .accessible_name(label)
-                            .clicked()
+                        if borderless_icon_button(
+                            ui,
+                            icon,
+                            28.0,
+                            false,
+                            ready && allowed,
+                            &format!("{label} · {key}"),
+                        )
+                        .clicked()
                         {
                             movement = Some(action);
                         }
                     }
                 });
+                ui.add_space(6.0);
+                ui.label(
+                    egui::RichText::new(
+                        "เฉพาะข้อความ: แถวบนอยู่ด้านหน้า · กรอบต้นฉบับคงลำดับเดิม",
+                    )
+                    .size(11.0)
+                    .color(MUTED_TEXT),
+                );
+                ui.add_space(2.0);
+                ui.label(
+                    egui::RichText::new(
+                        "Ctrl/Shift+คลิกเลือกหลายข้อความ → จัดชั้นทั้งชุด · คงลำดับภายในชุด · ต้นฉบับเลือกทีละกรอบ",
+                    )
+                    .size(11.0)
+                    .color(MUTED_TEXT),
+                );
             });
         if let Some(movement) = movement {
             self.arrange_lettering(movement);
         }
 
-        ui.heading("ชั้นข้อความ");
-        let row_height = ui.spacing().interact_size.y;
+        let row_height = 34.0;
         let list_id = ("lettering-layer-list", self.current_page());
         let mut list = egui::ScrollArea::vertical().id_salt(list_id);
         let reveal = if std::mem::take(&mut self.reveal_layer) {
@@ -3429,16 +3745,18 @@ impl Editor {
         let mut pick = None;
         let source_count = self.regions.len();
         let total = source_count + self.lettering.len();
+        ui.spacing_mut().item_spacing.y = 4.0;
         list.show_rows(ui, row_height, total, |ui, rows| {
             for row in rows {
                 let source = row < source_count;
-                let (id, label, full_text, selected) = if source {
+                let (id, fallback_label, full_text, selected, icon) = if source {
                     let region = &self.regions[row];
                     (
                         region.id,
                         format!("ต้นฉบับ {}", row + 1),
                         &region.source,
                         self.selected_region == Some(region.id),
+                        icons::Icon::Ocr,
                     )
                 } else {
                     let index = total - row - 1;
@@ -3448,22 +3766,73 @@ impl Editor {
                         format!("กล่อง {}", index + 1),
                         &frame.text,
                         self.selected.contains(&frame.id),
+                        icons::Icon::Layers,
                     )
                 };
                 let headline = full_text
                     .lines()
                     .map(str::trim)
                     .find(|line| !line.is_empty());
-                let caption =
-                    headline.map_or_else(|| label.clone(), |line| format!("{label} · {line}"));
+                let caption = if source {
+                    headline.map_or_else(|| fallback_label.clone(), |line| format!("ต้นฉบับ · {line}"))
+                } else {
+                    headline.map_or_else(|| fallback_label.clone(), ToOwned::to_owned)
+                };
                 let response = ui
                     .push_id(id, |ui| {
-                        ui.add_sized(
-                            [ui.available_width(), row_height],
-                            egui::Button::new(&caption).selected(selected).truncate(),
-                        )
-                        .accessible_name(&caption)
-                        .on_hover_text(full_text)
+                        let (rect, resp) = ui.allocate_exact_size(
+                            Vec2::new(ui.available_width(), row_height),
+                            egui::Sense::click(),
+                        );
+                        let bg = if selected {
+                            LAYER_ROW_SELECTED
+                        } else if resp.hovered() {
+                            INPUT_BG
+                        } else {
+                            LAYER_ROW_BG
+                        };
+                        let stroke = if selected {
+                            egui::Stroke::new(1.0, Color32::from_rgb(76, 108, 148))
+                        } else {
+                            egui::Stroke::NONE
+                        };
+                        ui.painter().rect(
+                            rect,
+                            4.0,
+                            bg,
+                            stroke,
+                            egui::StrokeKind::Inside,
+                        );
+                        let icon_rect = Rect::from_center_size(
+                            Pos2::new(rect.left() + 18.0, rect.center().y),
+                            Vec2::splat(16.0),
+                        );
+                        icons::sized_image(icon, 16.0).paint_at(ui, icon_rect);
+                        let text_rect = Rect::from_min_max(
+                            Pos2::new(rect.left() + 34.0, rect.top()),
+                            Pos2::new(rect.right() - 8.0, rect.bottom()),
+                        );
+                        ui.scope_builder(egui::UiBuilder::new().max_rect(text_rect), |ui| {
+                            ui.with_layout(
+                                egui::Layout::left_to_right(egui::Align::Center),
+                                |ui| {
+                                    ui.add(
+                                        egui::Label::new(
+                                            egui::RichText::new(&caption)
+                                                .size(12.5)
+                                                .color(if selected {
+                                                    Color32::WHITE
+                                                } else {
+                                                    Color32::from_rgb(220, 224, 232)
+                                                }),
+                                        )
+                                        .truncate()
+                                        .selectable(false),
+                                    );
+                                },
+                            );
+                        });
+                        resp.accessible_name(&caption).on_hover_text(full_text)
                     })
                     .inner;
                 if reveal == Some(id) {
@@ -3518,12 +3887,153 @@ impl Editor {
         self.layer_anchor = Some(id);
     }
 
+    fn apply_style_to_page(&mut self, source: &Lettering) {
+        let mut before = Vec::new();
+        for (idx, frame) in self.lettering.iter_mut().enumerate() {
+            if frame.id == source.id {
+                continue;
+            }
+            let prev = frame.clone();
+            frame.font_family = source.font_family.clone();
+            frame.size = source.size;
+            frame.outline = source.outline;
+            frame.fill_color = source.fill_color;
+            frame.outline_color = source.outline_color;
+            frame.bold = source.bold;
+            frame.italic = source.italic;
+            frame.underline = source.underline;
+            frame.alignment = source.alignment;
+            frame.line_spacing = source.line_spacing;
+            if *frame != prev {
+                before.push((idx, prev));
+            }
+        }
+        if !before.is_empty() {
+            let count = before.len();
+            self.end_edit();
+            self.record_frame_changes(before);
+            self.relayout = true;
+            self.message(format!("ใช้รูปแบบนี้กับ {count} กล่องในหน้านี้แล้ว"), false);
+        } else {
+            self.message("ทุกกล่องในหน้านี้ใช้รูปแบบนี้อยู่แล้ว", false);
+        }
+    }
+
+    fn apply_style_to_all_pages(&mut self, source: &Lettering) {
+        self.finish_drag();
+        self.end_edit();
+        self.remember_edits();
+        let page_ids: Vec<Uuid> = self.pages.iter().map(|p| p.id).collect();
+        let mut total_changed = 0usize;
+        for page_id in page_ids {
+            let Some(mut lettering) = self.page_lettering(page_id).map(ToOwned::to_owned) else {
+                continue;
+            };
+            let mut replacements = Vec::new();
+            for (idx, frame) in lettering.iter_mut().enumerate() {
+                if frame.id == source.id {
+                    continue;
+                }
+                let prev = frame.clone();
+                frame.font_family = source.font_family.clone();
+                frame.size = source.size;
+                frame.outline = source.outline;
+                frame.fill_color = source.fill_color;
+                frame.outline_color = source.outline_color;
+                frame.bold = source.bold;
+                frame.italic = source.italic;
+                frame.underline = source.underline;
+                frame.alignment = source.alignment;
+                frame.line_spacing = source.line_spacing;
+                if *frame != prev {
+                    replacements.push((idx, frame.clone()));
+                }
+            }
+            if !replacements.is_empty() {
+                total_changed += replacements.len();
+                let selection = if self.current_page() == Some(page_id) {
+                    self.selection()
+                } else {
+                    self.histories
+                        .get(&page_id)
+                        .map_or_else(ObjectSelection::default, |h| h.selection.clone())
+                };
+                self.commit_objects_on(
+                    page_id,
+                    ObjectChange::Replace(replacements),
+                    ObjectChange::Unchanged,
+                    selection,
+                    None,
+                );
+            }
+        }
+        if total_changed > 0 {
+            self.relayout = true;
+            self.message(
+                format!("ใช้รูปแบบนี้กับ {total_changed} กล่องทั้งโปรเจกต์แล้ว"),
+                false,
+            );
+        } else {
+            self.message("ทุกกล่องในโปรเจกต์ใช้รูปแบบนี้อยู่แล้ว", false);
+        }
+    }
+
+    fn source_translation_header(&mut self, ui: &mut egui::Ui, lettering_index: Option<usize>) {
+        let mut apply_page = false;
+        let mut apply_all = false;
+        ui.horizontal(|ui| {
+            ui.label(
+                egui::RichText::new("ต้นฉบับและคำแปล")
+                    .strong()
+                    .size(13.0)
+                    .color(Color32::WHITE),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let apply_btn = borderless_icon_button(
+                    ui,
+                    icons::Icon::CopyStyle,
+                    26.0,
+                    false,
+                    lettering_index.is_some(),
+                    "นำรูปแบบไปใช้กับกล่องอื่น",
+                );
+                if lettering_index.is_some() {
+                    egui::Popup::menu(&apply_btn).show(|ui| {
+                        ui.set_min_width(210.0);
+                        if ui.button("ใช้รูปแบบนี้กับทุกกล่องในหน้านี้").clicked() {
+                            apply_page = true;
+                            ui.close();
+                        }
+                        if ui.button("ใช้รูปแบบนี้กับทุกหน้าในโปรเจกต์").clicked() {
+                            apply_all = true;
+                            ui.close();
+                        }
+                    });
+                }
+            });
+        });
+        ui.label(
+            egui::RichText::new("ต้นฉบับอัตโนมัติ → ไทย")
+                .color(MUTED_TEXT)
+                .size(12.0),
+        );
+        if let Some(idx) = lettering_index {
+            if apply_page {
+                let source = self.lettering[idx].clone();
+                self.apply_style_to_page(&source);
+            } else if apply_all {
+                let source = self.lettering[idx].clone();
+                self.apply_style_to_all_pages(&source);
+            }
+        }
+    }
+
     fn source_editor(
         &mut self,
         ui: &mut egui::Ui,
         region: Option<usize>,
         lettering: Option<usize>,
-    ) {
+    ) -> bool {
         let (id, mut source) = if let Some(index) = region {
             let owner = &self.regions[index];
             (owner.id, owner.source.clone())
@@ -3531,47 +4041,116 @@ impl Editor {
             let owner = &self.lettering[index];
             (owner.id, owner.source.clone())
         } else {
-            return;
+            return false;
         };
         let can_read = !self.file_operation_running()
             && self.ocr.is_none()
             && self.detection.is_none()
             && !self.batch_running();
+        let mut selection_changed = false;
         let mut label_id = egui::Id::unique("source-editor-label");
         ui.horizontal(|ui| {
             let label = ui.label(egui::RichText::new("ต้นฉบับ").color(MUTED_TEXT).size(12.0));
             label_id = label.id;
-            if let Some(index) = region {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui
-                        .add_enabled(
-                            can_read,
-                            egui::Button::new(
-                                egui::RichText::new("อ่านต้นฉบับ")
-                                    .color(BLUE)
-                                    .size(12.0),
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                // Compact `…` menu button for secondary region/translation actions
+                let more_btn = borderless_icon_button(
+                    ui,
+                    icons::Icon::More,
+                    24.0,
+                    false,
+                    true,
+                    "เครื่องมือเพิ่มเติม",
+                );
+                egui::Popup::menu(&more_btn).show(|ui| {
+                    ui.set_min_width(190.0);
+                    self.translate_selected_button(ui, false);
+                    if let Some(index) = region
+                        && self.reader != ocr::Reader::Google
+                        && ui
+                            .add_enabled(can_read, egui::Button::new("อ่านกรอบนี้ · Google"))
+                            .on_hover_text(
+                                "ส่งครอปต้นฉบับไป Google · แนบภาพรวมเฉพาะเมื่อเปิดในตั้งค่า",
                             )
-                            .min_size(egui::vec2(80.0, 24.0)),
-                        )
+                            .clicked()
+                    {
+                        self.begin_google_read(ui.ctx(), index);
+                        ui.close();
+                    }
+                    if let Some(index) = region
+                        && ui
+                            .add_enabled(can_read, egui::Button::new("ลบข้อความบนภาพ"))
+                            .clicked()
+                    {
+                        self.begin_clean(ui.ctx(), index);
+                        ui.close();
+                    }
+                    if let Some(index) = region {
+                        ui.separator();
+                        if lettering.is_some() {
+                            if ui.button("เลือกกรอบต้นฉบับ").clicked() {
+                                self.finish_drag();
+                                self.select_region(self.regions[index].id, true);
+                                selection_changed = true;
+                                ui.close();
+                            }
+                        } else if let Some(linked_id) = self.regions[index].lettering_id {
+                            if ui.button("เลือกกล่องคำแปล").clicked() {
+                                self.finish_drag();
+                                self.select_lettering(Some(linked_id), true);
+                                selection_changed = true;
+                                ui.close();
+                            }
+                        } else if ui
+                            .add_enabled(
+                                self.lettering.len() < document::MAX_LETTERING_PER_PAGE,
+                                egui::Button::new("สร้างกล่องคำแปล"),
+                            )
+                            .clicked()
+                        {
+                            self.add_linked_lettering();
+                            selection_changed = true;
+                            ui.close();
+                        }
+                    }
+                });
+
+                if let Some(index) = region {
+                    let read_btn = egui::Button::new(
+                        egui::RichText::new("อ่านต้นฉบับ")
+                            .color(Color32::from_rgb(132, 188, 255))
+                            .size(12.0),
+                    )
+                    .fill(Color32::from_rgb(56, 70, 92))
+                    .stroke(egui::Stroke::new(1.0, Color32::from_rgb(76, 102, 138)))
+                    .corner_radius(4.0)
+                    .min_size(Vec2::new(78.0, 24.0));
+                    if ui
+                        .add_enabled(can_read, read_btn)
                         .on_hover_text(format!("อ่านต้นฉบับ · {}", self.reader.label()))
                         .accessible_name("อ่านต้นฉบับ")
                         .clicked()
                     {
                         self.read_source(ui.ctx(), index);
                     }
-                });
-            }
+                }
+            });
         });
-        let editor = ui
-            .add(
-                egui::TextEdit::multiline(&mut source)
-                    .id_salt(("source-editor", self.current_page(), id))
-                    .char_limit(document::MAX_SOURCE_TEXT)
-                    .desired_width(f32::INFINITY)
-                    .desired_rows(4)
-                    .hint_text("พิมพ์ข้อความต้นฉบับ"),
-            )
-            .labelled_by(label_id);
+        if selection_changed {
+            return true;
+        }
+        ui.add_space(3.0);
+        let editor_id = ui.make_persistent_id(("source-editor", self.current_page(), id));
+        let editor = avalonia_multiline_box(
+            ui,
+            editor_id,
+            &mut source,
+            "พิมพ์ข้อความต้นฉบับ",
+            document::MAX_SOURCE_TEXT,
+            88.0,
+            Some(label_id),
+        );
         if self.focus_source {
             editor.request_focus();
             self.focus_source = false;
@@ -3600,26 +4179,7 @@ impl Editor {
         if editor.lost_focus() {
             self.end_edit();
         }
-        ui.add_space(4.0);
-        ui.horizontal_wrapped(|ui| {
-            self.translate_selected_button(ui, false);
-            if let Some(index) = region
-                && self.reader != ocr::Reader::Google
-                && ui
-                    .add_enabled(can_read, egui::Button::new("อ่านกรอบนี้ · Google"))
-                    .on_hover_text("ส่งครอปต้นฉบับไป Google · แนบภาพรวมเฉพาะเมื่อเปิดในตั้งค่า")
-                    .clicked()
-            {
-                self.begin_google_read(ui.ctx(), index);
-            }
-            if let Some(index) = region
-                && ui
-                    .add_enabled(can_read, egui::Button::new("ลบข้อความบนภาพ"))
-                    .clicked()
-            {
-                self.begin_clean(ui.ctx(), index);
-            }
-        });
+        false
     }
 
     fn selected_object_header(
@@ -3650,11 +4210,11 @@ impl Editor {
                 );
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 4.0;
-                if icons::button(
+                ui.spacing_mut().item_spacing.x = 2.0;
+                if borderless_icon_button(
                     ui,
                     icons::Icon::Delete,
-                    30.0,
+                    28.0,
                     false,
                     true,
                     if region_index.is_some() {
@@ -3668,11 +4228,11 @@ impl Editor {
                     do_delete = true;
                 }
 
-                // GeometryButton opening popover with X/Y/W/H
-                let geo_btn = icons::button(
+                // GeometryButton (corner-frame icon) opening popover with X/Y/W/H
+                let geo_btn = borderless_icon_button(
                     ui,
-                    icons::Icon::Geometry,
-                    30.0,
+                    icons::Icon::Fit,
+                    28.0,
                     false,
                     true,
                     "ตำแหน่งและขนาด",
@@ -3762,10 +4322,10 @@ impl Editor {
                     }
                 });
 
-                let fit_btn = icons::button(
+                let fit_btn = borderless_icon_button(
                     ui,
                     icons::Icon::TextFit,
-                    30.0,
+                    28.0,
                     false,
                     lettering_index.is_some(),
                     "ย่ออักษรให้พอดีกรอบ · ไม่ต่ำกว่า 12 px อัตโนมัติ",
@@ -3802,7 +4362,9 @@ impl Editor {
         let mut dummy = Lettering::at(100, 100, 0, 0);
         let enabled = lettering_index.is_some();
         let before = lettering_index.map(|i| self.lettering[i].clone());
+        let selected_frame_id = lettering_index.map(|i| self.lettering[i].id);
         let mut changed = false;
+        let mut start_eyedropper: Option<TextColorEyedropper> = None;
 
         ui.add_enabled_ui(enabled, |ui| {
             let frame = if let Some(idx) = lettering_index {
@@ -3811,64 +4373,119 @@ impl Editor {
                 &mut dummy
             };
 
-            // Row 1: Font family searchable combo + Font size numeric
+            // Row 1: Font family searchable combo (#43444A) + Font size numeric (#43444A, 84px)
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
+                let size_w = 84.0;
+                let combo_w = (ui.available_width() - size_w - 6.0).max(120.0);
                 let current_font = if enabled {
                     frame.effective_font_family().to_owned()
                 } else {
                     "ค้นหาฟอนต์".to_owned()
                 };
-                egui::ComboBox::from_id_salt("inspector-font-family")
-                    .width(190.0)
-                    .selected_text(&current_font)
-                    .show_ui(ui, |ui| {
-                        ui.add(
-                            egui::TextEdit::singleline(&mut self.font_search)
-                                .hint_text("ค้นหาฟอนต์…")
-                                .desired_width(180.0),
-                        );
-                        let filter = self.font_search.trim().to_lowercase();
-                        egui::ScrollArea::vertical()
-                            .max_height(220.0)
-                            .show(ui, |ui| {
-                                for name in &self.font_families {
-                                    if !filter.is_empty()
-                                        && !name.to_lowercase().contains(&filter)
-                                    {
-                                        continue;
+                ui.scope(|ui| {
+                    let bg = if enabled { INPUT_BG } else { INPUT_BG_DISABLED };
+                    let border = if enabled {
+                        INPUT_BORDER
+                    } else {
+                        DIVIDER_COLOR
+                    };
+                    let visuals = ui.visuals_mut();
+                    visuals.widgets.inactive.weak_bg_fill = bg;
+                    visuals.widgets.inactive.bg_fill = bg;
+                    visuals.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, border);
+                    visuals.widgets.hovered.weak_bg_fill = Color32::from_rgb(76, 78, 86);
+                    visuals.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, INPUT_BORDER);
+                    visuals.widgets.open.weak_bg_fill = bg;
+                    visuals.widgets.open.bg_stroke = egui::Stroke::new(1.0, BLUE);
+                    ui.spacing_mut().interact_size.y = 28.0;
+                    egui::ComboBox::from_id_salt("inspector-font-family")
+                        .width(combo_w)
+                        .selected_text(egui::RichText::new(&current_font).color(if enabled {
+                            Color32::WHITE
+                        } else {
+                            MUTED_TEXT
+                        }))
+                        .show_ui(ui, |ui| {
+                            ui.add(
+                                egui::TextEdit::singleline(&mut self.font_search)
+                                    .hint_text("ค้นหาฟอนต์…")
+                                    .desired_width(combo_w - 12.0),
+                            );
+                            let filter = self.font_search.trim().to_lowercase();
+                            egui::ScrollArea::vertical()
+                                .max_height(220.0)
+                                .show(ui, |ui| {
+                                    for name in &self.font_families {
+                                        if !filter.is_empty()
+                                            && !name.to_lowercase().contains(&filter)
+                                        {
+                                            continue;
+                                        }
+                                        let is_selected = name == &current_font;
+                                        if ui.selectable_label(is_selected, name).clicked() {
+                                            frame.font_family =
+                                                if name == document::DEFAULT_FONT_FAMILY {
+                                                    String::new()
+                                                } else {
+                                                    name.clone()
+                                                };
+                                            changed = true;
+                                        }
                                     }
-                                    let is_selected = name == &current_font;
-                                    if ui.selectable_label(is_selected, name).clicked() {
-                                        frame.font_family =
-                                            if name == document::DEFAULT_FONT_FAMILY {
-                                                String::new()
-                                            } else {
-                                                name.clone()
-                                            };
-                                        changed = true;
-                                    }
-                                }
-                            });
-                    })
-                    .response
-                    .accessible_name("ค้นหาฟอนต์");
+                                });
+                        })
+                        .response
+                        .accessible_name("ค้นหาฟอนต์");
+                });
 
-                changed |= ui
-                    .add_sized(
-                        [82.0, 28.0],
-                        egui::DragValue::new(&mut frame.size)
-                            .range(document::MIN_FONT..=document::MAX_FONT)
-                            .suffix(" px"),
-                    )
-                    .on_hover_text("ขนาดตัวอักษร")
-                    .accessible_name("ขนาดตัวอักษร")
-                    .changed();
+                let bg = if enabled { INPUT_BG } else { INPUT_BG_DISABLED };
+                let border = if enabled {
+                    INPUT_BORDER
+                } else {
+                    DIVIDER_COLOR
+                };
+                egui::Frame::new()
+                    .fill(bg)
+                    .stroke(egui::Stroke::new(1.0, border))
+                    .corner_radius(4.0)
+                    .inner_margin(egui::Margin::symmetric(8, 3))
+                    .show(ui, |ui| {
+                        ui.set_min_size(Vec2::new(size_w - 18.0, 20.0));
+                        ui.set_max_width(size_w - 18.0);
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if enabled {
+                                ui.scope(|ui| {
+                                    let visuals = ui.visuals_mut();
+                                    visuals.widgets.inactive.bg_fill = Color32::TRANSPARENT;
+                                    visuals.widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
+                                    visuals.widgets.inactive.bg_stroke = egui::Stroke::NONE;
+                                    visuals.widgets.hovered.bg_fill = Color32::TRANSPARENT;
+                                    visuals.widgets.hovered.weak_bg_fill = Color32::TRANSPARENT;
+                                    visuals.widgets.hovered.bg_stroke = egui::Stroke::NONE;
+                                    visuals.widgets.active.bg_fill = Color32::TRANSPARENT;
+                                    visuals.widgets.active.weak_bg_fill = Color32::TRANSPARENT;
+                                    visuals.widgets.active.bg_stroke = egui::Stroke::NONE;
+                                    changed |= ui
+                                        .add(
+                                            egui::DragValue::new(&mut frame.size)
+                                                .range(document::MIN_FONT..=document::MAX_FONT)
+                                                .suffix(" px"),
+                                        )
+                                        .on_hover_text("ขนาดตัวอักษร")
+                                        .accessible_name("ขนาดตัวอักษร")
+                                        .changed();
+                                });
+                            } else {
+                                ui.label(egui::RichText::new("—").size(12.0).color(MUTED_TEXT));
+                            }
+                        });
+                    });
             });
 
             ui.add_space(6.0);
 
-            // Row 2: FormatToolbar — Align L/C/R + B/I/U
+            // Row 2: FormatToolbar — Align L/C/R + B/I/U in crisp 28x28 toggle buttons
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 3.0;
                 for (align, icon, label) in [
@@ -3884,120 +4501,328 @@ impl Editor {
                         "ชิดขวา",
                     ),
                 ] {
-                    if icons::button(ui, icon, 28.0, enabled && frame.alignment == align, enabled, label)
-                        .clicked()
+                    if borderless_icon_button(
+                        ui,
+                        icon,
+                        28.0,
+                        enabled && frame.alignment == align,
+                        enabled,
+                        label,
+                    )
+                    .clicked()
                     {
                         frame.alignment = align;
                         changed = true;
                     }
                 }
                 ui.add_space(4.0);
-                if ui
-                    .add(
-                        egui::Button::new(egui::RichText::new("B").strong())
-                            .selected(enabled && frame.bold)
-                            .min_size(egui::vec2(28.0, 28.0)),
-                    )
-                    .on_hover_text("ตัวหนา")
-                    .accessible_name("ตัวหนา")
-                    .clicked()
-                {
-                    frame.bold = !frame.bold;
-                    changed = true;
-                }
-                if ui
-                    .add(
-                        egui::Button::new(egui::RichText::new("I").italics())
-                            .selected(enabled && frame.italic)
-                            .min_size(egui::vec2(28.0, 28.0)),
-                    )
-                    .on_hover_text("ตัวเอียง")
-                    .accessible_name("ตัวเอียง")
-                    .clicked()
-                {
-                    frame.italic = !frame.italic;
-                    changed = true;
-                }
-                if ui
-                    .add(
-                        egui::Button::new(egui::RichText::new("U").underline())
-                            .selected(enabled && frame.underline)
-                            .min_size(egui::vec2(28.0, 28.0)),
-                    )
-                    .on_hover_text("ขีดเส้นใต้")
-                    .accessible_name("ขีดเส้นใต้")
-                    .clicked()
-                {
-                    frame.underline = !frame.underline;
-                    changed = true;
+                for (text, active, tooltip, toggle_kind) in [
+                    (egui::RichText::new("B").strong().size(13.0), enabled && frame.bold, "ตัวหนา", 0u8),
+                    (egui::RichText::new("I").italics().size(13.0), enabled && frame.italic, "ตัวเอียง", 1u8),
+                    (egui::RichText::new("U").underline().size(13.0), enabled && frame.underline, "ขีดเส้นใต้", 2u8),
+                ] {
+                    let fill = if active {
+                        ACTIVE_TINT_FILL
+                    } else {
+                        Color32::TRANSPARENT
+                    };
+                    let stroke = if active {
+                        egui::Stroke::new(1.0, BLUE)
+                    } else {
+                        egui::Stroke::NONE
+                    };
+                    let text_color = if !enabled {
+                        MUTED_TEXT
+                    } else if active {
+                        BLUE
+                    } else {
+                        Color32::from_rgb(224, 228, 236)
+                    };
+                    if ui
+                        .add(
+                            egui::Button::new(text.color(text_color))
+                                .fill(fill)
+                                .stroke(stroke)
+                                .corner_radius(4.0)
+                                .min_size(Vec2::splat(28.0)),
+                        )
+                        .on_hover_text(tooltip)
+                        .accessible_name(tooltip)
+                        .clicked()
+                    {
+                        match toggle_kind {
+                            0 => frame.bold = !frame.bold,
+                            1 => frame.italic = !frame.italic,
+                            _ => frame.underline = !frame.underline,
+                        }
+                        changed = true;
+                    }
                 }
             });
 
             ui.add_space(6.0);
 
-            // Row 3: Color row (TextColor + OutlineColor swatches)
+            // Row 3: Color row — A [swatch] ▾ (TextColorButton) & T [swatch] ▾ (OutlineColorButton)
             ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
-                ui.add(icons::sized_image(icons::Icon::TextColor, 16.0));
-                changed |= ui
-                    .color_edit_button_srgba_unmultiplied(&mut frame.fill_color)
-                    .on_hover_text("สีตัวอักษร")
-                    .accessible_name("สีตัวอักษร")
-                    .changed();
-                ui.add_space(8.0);
-                ui.add(icons::sized_image(icons::Icon::OutlineColor, 16.0));
-                changed |= ui
-                    .color_edit_button_srgba_unmultiplied(&mut frame.outline_color)
-                    .on_hover_text("สีเส้นขอบ")
-                    .accessible_name("สีเส้นขอบ")
-                    .changed();
+                ui.spacing_mut().item_spacing.x = 8.0;
+                for (id_salt, icon, tooltip, color_ref, is_fill) in [
+                    (
+                        "inspector-text-color-pop",
+                        icons::Icon::TextColor,
+                        "สีตัวอักษร",
+                        &mut frame.fill_color,
+                        true,
+                    ),
+                    (
+                        "inspector-outline-color-pop",
+                        icons::Icon::OutlineColor,
+                        "สีเส้นขอบ",
+                        &mut frame.outline_color,
+                        false,
+                    ),
+                ] {
+                    let bg = if enabled { INPUT_BG } else { INPUT_BG_DISABLED };
+                    let border = if enabled {
+                        INPUT_BORDER
+                    } else {
+                        DIVIDER_COLOR
+                    };
+                    let (rect, resp) = ui.allocate_exact_size(
+                        Vec2::new(66.0, 28.0),
+                        if enabled {
+                            egui::Sense::click()
+                        } else {
+                            egui::Sense::hover()
+                        },
+                    );
+                    let painter = ui.painter();
+                    let frame_fill = if enabled && resp.hovered() {
+                        Color32::from_rgb(76, 78, 86)
+                    } else {
+                        bg
+                    };
+                    painter.rect(
+                        rect,
+                        4.0,
+                        frame_fill,
+                        egui::Stroke::new(1.0, border),
+                        egui::StrokeKind::Inside,
+                    );
+                    // Icon (left)
+                    let icon_rect = Rect::from_center_size(
+                        Pos2::new(rect.left() + 14.0, rect.center().y),
+                        Vec2::splat(15.0),
+                    );
+                    let mut icon_img = icons::sized_image(icon, 15.0);
+                    if !enabled {
+                        icon_img = icon_img.tint(Color32::from_rgba_unmultiplied(180, 184, 194, 105));
+                    }
+                    icon_img.paint_at(ui, icon_rect);
+
+                    // Swatch (middle)
+                    let swatch_rect = Rect::from_center_size(
+                        Pos2::new(rect.left() + 34.0, rect.center().y),
+                        Vec2::splat(15.0),
+                    );
+                    let swatch_color = if enabled {
+                        Color32::from_rgba_unmultiplied(
+                            color_ref[0],
+                            color_ref[1],
+                            color_ref[2],
+                            255,
+                        )
+                    } else {
+                        Color32::TRANSPARENT
+                    };
+                    painter.rect(
+                        swatch_rect,
+                        3.0,
+                        swatch_color,
+                        egui::Stroke::new(1.0, Color32::from_rgb(130, 134, 146)),
+                        egui::StrokeKind::Inside,
+                    );
+
+                    // Chevron (right)
+                    let chev_rect = Rect::from_center_size(
+                        Pos2::new(rect.right() - 10.0, rect.center().y),
+                        Vec2::splat(10.0),
+                    );
+                    let mut chev = icons::sized_image(icons::Icon::ChevronDown, 10.0);
+                    if !enabled {
+                        chev = chev.tint(Color32::from_rgba_unmultiplied(180, 184, 194, 105));
+                    }
+                    chev.paint_at(ui, chev_rect);
+
+                    let trigger = resp
+                        .on_hover_text(tooltip)
+                        .on_disabled_hover_text(tooltip)
+                        .accessible_name(tooltip);
+
+                    if enabled {
+                        egui::Popup::menu(&trigger)
+                            .id(ui.make_persistent_id(id_salt))
+                            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                            .show(|ui| {
+                                ui.set_min_width(220.0);
+                                ui.label(egui::RichText::new(tooltip).strong().size(12.5));
+                                ui.add_space(4.0);
+
+                                // HEX #RRGGBB input + Eyedropper button
+                                let hex_id = ui.make_persistent_id((id_salt, "hex"));
+                                let mut hex_buf = ui
+                                    .ctx()
+                                    .data_mut(|d| {
+                                        d.get_temp::<String>(hex_id)
+                                            .unwrap_or_else(|| format_hex_rgb(*color_ref))
+                                    });
+                                let hex_focused = ui.ctx().memory(|m| m.has_focus(hex_id));
+                                if !hex_focused {
+                                    hex_buf = format_hex_rgb(*color_ref);
+                                }
+                                ui.horizontal(|ui| {
+                                    ui.label(egui::RichText::new("HEX").size(11.5).color(MUTED_TEXT));
+                                    let hex_resp = ui.add(
+                                        egui::TextEdit::singleline(&mut hex_buf)
+                                            .id(hex_id)
+                                            .desired_width(92.0)
+                                            .hint_text("#RRGGBB"),
+                                    );
+                                    if hex_resp.changed() {
+                                        if let Some(parsed) = parse_hex_rgb(&hex_buf) {
+                                            *color_ref = parsed;
+                                            changed = true;
+                                        }
+                                    }
+                                    ui.ctx().data_mut(|d| d.insert_temp(hex_id, hex_buf));
+
+                                    if let Some(fid) = selected_frame_id
+                                        && borderless_icon_button(
+                                            ui,
+                                            icons::Icon::Eyedropper,
+                                            26.0,
+                                            false,
+                                            true,
+                                            "ดูดสีจากภาพ",
+                                        )
+                                        .clicked()
+                                    {
+                                        start_eyedropper = Some(if is_fill {
+                                            TextColorEyedropper::Fill(fid)
+                                        } else {
+                                            TextColorEyedropper::Outline(fid)
+                                        });
+                                        ui.close();
+                                    }
+                                });
+
+                                ui.add_space(6.0);
+                                // Quick swatches
+                                const SWATCHES: [[u8; 4]; 12] = [
+                                    [0, 0, 0, 255],
+                                    [255, 255, 255, 255],
+                                    [68, 72, 82, 255],
+                                    [229, 57, 53, 255],
+                                    [251, 140, 0, 255],
+                                    [253, 216, 53, 255],
+                                    [67, 160, 71, 255],
+                                    [0, 172, 193, 255],
+                                    [30, 136, 229, 255],
+                                    [94, 53, 177, 255],
+                                    [216, 27, 96, 255],
+                                    [141, 110, 99, 255],
+                                ];
+                                for row in SWATCHES.chunks(6) {
+                                    ui.horizontal(|ui| {
+                                        ui.spacing_mut().item_spacing.x = 4.0;
+                                        for &sw in row {
+                                            let c = Color32::from_rgba_unmultiplied(
+                                                sw[0], sw[1], sw[2], 255,
+                                            );
+                                            let is_cur = color_ref[0] == sw[0]
+                                                && color_ref[1] == sw[1]
+                                                && color_ref[2] == sw[2];
+                                            let (srect, sresp) = ui.allocate_exact_size(
+                                                Vec2::splat(22.0),
+                                                egui::Sense::click(),
+                                            );
+                                            ui.painter().rect(
+                                                srect,
+                                                3.0,
+                                                c,
+                                                egui::Stroke::new(
+                                                    if is_cur { 2.0 } else { 1.0 },
+                                                    if is_cur { BLUE } else { INPUT_BORDER },
+                                                ),
+                                                egui::StrokeKind::Inside,
+                                            );
+                                            if sresp.clicked() {
+                                                *color_ref = sw;
+                                                changed = true;
+                                            }
+                                        }
+                                    });
+                                    ui.add_space(3.0);
+                                }
+
+                                ui.add_space(4.0);
+                                let mut picker_c = Color32::from_rgba_unmultiplied(
+                                    color_ref[0],
+                                    color_ref[1],
+                                    color_ref[2],
+                                    255,
+                                );
+                                if egui::color_picker::color_picker_color32(
+                                    ui,
+                                    &mut picker_c,
+                                    egui::color_picker::Alpha::Opaque,
+                                ) {
+                                    *color_ref = [picker_c.r(), picker_c.g(), picker_c.b(), 255];
+                                    changed = true;
+                                }
+                            });
+                    }
+                }
             });
 
             ui.add_space(6.0);
 
-            // Row 4 & 5: OutlineWidth + LineSpacing slider + numeric
-            egui::Grid::new("typography-sliders")
-                .num_columns(3)
-                .spacing([8.0, 6.0])
-                .show(ui, |ui| {
-                    ui.label(egui::RichText::new("ความหนาขอบ").size(12.0).color(MUTED_TEXT));
-                    changed |= ui
-                        .add(
-                            egui::Slider::new(&mut frame.outline, 0..=document::MAX_OUTLINE)
-                                .show_value(false),
-                        )
-                        .changed();
-                    changed |= ui
-                        .add_sized(
-                            [64.0, 24.0],
-                            egui::DragValue::new(&mut frame.outline)
-                                .range(0..=document::MAX_OUTLINE)
-                                .suffix(" px"),
-                        )
-                        .changed();
-                    ui.end_row();
-
-                    ui.label(egui::RichText::new("ระยะบรรทัด").size(12.0).color(MUTED_TEXT));
-                    changed |= ui
-                        .add(
-                            egui::Slider::new(
-                                &mut frame.line_spacing,
-                                document::MIN_LINE_SPACING..=document::MAX_LINE_SPACING,
-                            )
-                            .show_value(false),
-                        )
-                        .changed();
-                    changed |= ui
-                        .add_sized(
-                            [64.0, 24.0],
-                            egui::DragValue::new(&mut frame.line_spacing)
-                                .range(document::MIN_LINE_SPACING..=document::MAX_LINE_SPACING)
-                                .suffix(" %"),
-                        )
-                        .changed();
-                    ui.end_row();
-                });
+            // Row 4 & 5: OutlineWidth + LineSpacing via Avalonia-style blue-track slider row
+            let mut outline_f = frame.outline as f32;
+            if avalonia_slider_row(
+                ui,
+                "ความหนาขอบ",
+                &mut outline_f,
+                0.0..=document::MAX_OUTLINE as f32,
+                " px",
+                enabled,
+            ) {
+                frame.outline = outline_f.round().clamp(0.0, document::MAX_OUTLINE as f32) as u32;
+                changed = true;
+            }
+            ui.add_space(4.0);
+            let mut spacing_f = frame.line_spacing as f32;
+            if avalonia_slider_row(
+                ui,
+                "ระยะบรรทัด",
+                &mut spacing_f,
+                document::MIN_LINE_SPACING as f32..=document::MAX_LINE_SPACING as f32,
+                " %",
+                enabled,
+            ) {
+                frame.line_spacing = spacing_f
+                    .round()
+                    .clamp(
+                        document::MIN_LINE_SPACING as f32,
+                        document::MAX_LINE_SPACING as f32,
+                    ) as u32;
+                changed = true;
+            }
         });
+
+        if let Some(target) = start_eyedropper {
+            self.text_color_eyedropper = Some(target);
+            self.paint_tool = Some(paint::PaintTool::Eyedropper);
+        }
 
         if changed && let Some(before_frame) = before {
             self.end_edit();
@@ -4006,9 +4831,7 @@ impl Editor {
     }
 
     fn paint_inspector_section(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(8.0);
-        ui.separator();
-        ui.add_space(6.0);
+        inspector_divider(ui);
         let has_paint = self
             .current_page()
             .and_then(|id| self.paint_layers.get(&id))
@@ -4068,39 +4891,12 @@ impl Editor {
             return;
         }
         ui.add_space(8.0);
-        ui.label(
-            egui::RichText::new("ต้นฉบับและคำแปล")
-                .strong()
-                .size(13.0)
-                .color(Color32::WHITE),
-        );
-        ui.label(
-            egui::RichText::new("ต้นฉบับอัตโนมัติ → ไทย")
-                .color(MUTED_TEXT)
-                .size(12.0),
-        );
-        ui.add_space(4.0);
-        self.source_editor(ui, Some(index), None);
+        self.source_translation_header(ui, None);
         ui.add_space(6.0);
-        if let Some(id) = self.regions[index].lettering_id {
-            if ui.button("เลือกกล่องคำแปล").clicked() {
-                self.finish_drag();
-                self.select_lettering(Some(id), true);
-                return;
-            }
-        } else if ui
-            .add_enabled(
-                self.lettering.len() < document::MAX_LETTERING_PER_PAGE,
-                egui::Button::new("สร้างกล่องคำแปล"),
-            )
-            .clicked()
-        {
-            self.add_linked_lettering();
+        if self.source_editor(ui, Some(index), None) {
             return;
         }
-        ui.add_space(8.0);
-        ui.separator();
-        ui.add_space(6.0);
+        inspector_divider(ui);
         self.typography_controls(ui, None);
         self.paint_inspector_section(ui);
         ui.add_space(8.0);
@@ -4164,47 +4960,33 @@ impl Editor {
         }
 
         ui.add_space(8.0);
-        ui.label(
-            egui::RichText::new("ต้นฉบับและคำแปล")
-                .strong()
-                .size(13.0)
-                .color(Color32::WHITE),
-        );
-        ui.label(
-            egui::RichText::new("ต้นฉบับอัตโนมัติ → ไทย")
-                .color(MUTED_TEXT)
-                .size(12.0),
-        );
-        ui.add_space(4.0);
+        self.source_translation_header(ui, Some(index));
+        ui.add_space(6.0);
 
         let linked = self
             .linked_region(self.lettering[index].id)
             .and_then(|region| self.region_index(region.id));
-        self.source_editor(ui, linked, Some(index));
-        if let Some(region) = linked
-            && ui.button("เลือกกรอบต้นฉบับ").clicked()
-        {
-            self.finish_drag();
-            self.select_region(self.regions[region].id, true);
+        if self.source_editor(ui, linked, Some(index)) {
             return;
         }
 
-        ui.add_space(6.0);
+        ui.add_space(8.0);
         let page_id = self.current_page().unwrap();
         let before = self.lettering[index].clone();
         let mut translation = before.text.clone();
         let translation_label =
             ui.label(egui::RichText::new("คำแปล").color(MUTED_TEXT).size(12.0));
-        let editor = ui
-            .add(
-                egui::TextEdit::multiline(&mut translation)
-                    .id_salt(("lettering-editor", page_id, before.id))
-                    .char_limit(document::MAX_TEXT)
-                    .desired_width(f32::INFINITY)
-                    .desired_rows(4)
-                    .hint_text("พิมพ์คำแปล"),
-            )
-            .labelled_by(translation_label.id);
+        ui.add_space(3.0);
+        let trans_id = ui.make_persistent_id(("lettering-editor", page_id, before.id));
+        let editor = avalonia_multiline_box(
+            ui,
+            trans_id,
+            &mut translation,
+            "พิมพ์คำแปล",
+            document::MAX_TEXT,
+            88.0,
+            Some(translation_label.id),
+        );
         if self.focus_editor {
             editor.request_focus();
             if let Some(mut state) = egui::TextEdit::load_state(ui.ctx(), editor.id) {
@@ -4237,9 +5019,7 @@ impl Editor {
             ui.colored_label(ORANGE, "ข้อความล้นกรอบ");
         }
 
-        ui.add_space(8.0);
-        ui.separator();
-        ui.add_space(6.0);
+        inspector_divider(ui);
         self.typography_controls(ui, Some(index));
         self.paint_inspector_section(ui);
     }
@@ -4368,9 +5148,30 @@ impl Editor {
                             p.x,
                             p.y,
                         ) {
-                            self.paint_settings.color = sampled;
-                            if !alt_down {
-                                self.paint_tool = Some(paint::PaintTool::Brush);
+                            if let Some(target) = self.text_color_eyedropper.take() {
+                                let target_id = match target {
+                                    TextColorEyedropper::Fill(id)
+                                    | TextColorEyedropper::Outline(id) => id,
+                                };
+                                if let Some(idx) = self.lettering_index(target_id) {
+                                    let before = self.lettering[idx].clone();
+                                    match target {
+                                        TextColorEyedropper::Fill(_) => {
+                                            self.lettering[idx].fill_color = sampled;
+                                        }
+                                        TextColorEyedropper::Outline(_) => {
+                                            self.lettering[idx].outline_color = sampled;
+                                        }
+                                    }
+                                    self.end_edit();
+                                    self.record_frame_change(before);
+                                }
+                                self.paint_tool = None;
+                            } else {
+                                self.paint_settings.color = sampled;
+                                if !alt_down {
+                                    self.paint_tool = Some(paint::PaintTool::Brush);
+                                }
                             }
                         }
                     }
