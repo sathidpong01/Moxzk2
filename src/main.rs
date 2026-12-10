@@ -6180,6 +6180,7 @@ impl Editor {
         ctx: &egui::Context,
         paths: &[PathBuf],
         output: &Path,
+        modal: Option<ProbeModal>,
     ) -> document::Result<()> {
         let Opened::Import {
             pages, failures, ..
@@ -6268,6 +6269,15 @@ impl Editor {
         )?;
         self.select_region(expected_regions[0].id, false);
         self.inspector_tab = InspectorTab::Properties;
+        match modal {
+            Some(ProbeModal::Settings) => {
+                self.open_unified_settings(settings_ui::SettingsTab::GoogleAi);
+            }
+            Some(ProbeModal::Workflow) => {
+                self.open_guided_setup();
+            }
+            None => {}
+        }
         self.screenshot = Some(output.join("workspace.png"));
         Ok(())
     }
@@ -7611,32 +7621,86 @@ fn file_button(
     .clicked()
 }
 
+#[derive(Clone, Copy)]
+enum ProbeModal {
+    Settings,
+    Workflow,
+}
+
 fn main() -> document::Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
-    let (open, probe) =
-        match args.as_slice() {
-            [] => (None, None),
-            [flag, rest @ ..] if flag == "--probe" && rest.len() >= 2 => {
-                let (output, images) = rest.split_last().unwrap();
-                let output = PathBuf::from(output);
-                std::fs::create_dir(&output)?;
-                (
+    let (open, probe) = match args.as_slice() {
+        [] => (None, None),
+        [flag, rest @ ..] if flag == "--probe" && rest.len() >= 2 => {
+            let (output, images) = rest.split_last().unwrap();
+            let output = PathBuf::from(output);
+            std::fs::create_dir(&output)?;
+            (
+                None,
+                Some((
+                    images.iter().map(PathBuf::from).collect::<Vec<_>>(),
+                    output,
                     None,
-                    Some((images.iter().map(PathBuf::from).collect::<Vec<_>>(), output)),
-                )
-            }
-            [path]
-                if Path::new(path)
-                    .extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("mzk")) =>
-            {
-                (Some(PathBuf::from(path)), None)
-            }
-            _ => return Err(
-                "usage: moxzk [PROJECT.mzk | --probe IMAGE [MORE_IMAGES ...] NEW_OUTPUT_DIRECTORY]"
+                )),
+            )
+        }
+        [flag, rest @ ..]
+            if (flag == "--probe-settings" || flag == "--probe-workflow") && rest.len() >= 2 =>
+        {
+            let modal = if flag == "--probe-settings" {
+                ProbeModal::Settings
+            } else {
+                ProbeModal::Workflow
+            };
+            let (output, images) = rest.split_last().unwrap();
+            let output = PathBuf::from(output);
+            std::fs::create_dir(&output)?;
+            (
+                None,
+                Some((
+                    images.iter().map(PathBuf::from).collect::<Vec<_>>(),
+                    output,
+                    Some(modal),
+                )),
+            )
+        }
+        [modal_flag, modal_kind, probe_flag, rest @ ..]
+            if modal_flag == "--probe-modal"
+                && probe_flag == "--probe"
+                && rest.len() >= 2
+                && (modal_kind == "settings" || modal_kind == "workflow") =>
+        {
+            let modal = if modal_kind == "settings" {
+                ProbeModal::Settings
+            } else {
+                ProbeModal::Workflow
+            };
+            let (output, images) = rest.split_last().unwrap();
+            let output = PathBuf::from(output);
+            std::fs::create_dir(&output)?;
+            (
+                None,
+                Some((
+                    images.iter().map(PathBuf::from).collect::<Vec<_>>(),
+                    output,
+                    Some(modal),
+                )),
+            )
+        }
+        [path]
+            if Path::new(path)
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("mzk")) =>
+        {
+            (Some(PathBuf::from(path)), None)
+        }
+        _ => {
+            return Err(
+                "usage: moxzk [PROJECT.mzk | [--probe-modal settings|workflow] --probe IMAGE [MORE_IMAGES ...] NEW_OUTPUT_DIRECTORY]"
                     .into(),
-            ),
-        };
+            );
+        }
+    };
     let mut viewport = egui::ViewportBuilder::default()
         .with_inner_size([1440.0, 900.0])
         .with_min_inner_size([1000.0, 560.0]);
@@ -7659,9 +7723,9 @@ fn main() -> document::Result<()> {
                     editor.show_recovery(&creation.egui_ctx, true);
                 }
             }
-            if let Some((paths, output)) = probe {
+            if let Some((paths, output, modal)) = probe {
                 editor
-                    .probe(&creation.egui_ctx, &paths, &output)
+                    .probe(&creation.egui_ctx, &paths, &output, modal)
                     .map_err(|error| std::io::Error::other(error.to_string()))?;
             }
             if let Some(path) = open {
