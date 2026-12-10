@@ -418,7 +418,7 @@ fn prepare_replacement(
 
 impl Editor {
     pub(super) fn open_search(&mut self) {
-        self.finish_drag();
+        self.cancel_drag();
         self.paint.cancel();
         self.end_edit();
         self.cancel_workflow_issue_reveal();
@@ -573,7 +573,7 @@ impl Editor {
     }
 
     fn reveal_search_result(&mut self, ctx: &egui::Context, location: Location) {
-        self.finish_drag();
+        self.cancel_drag();
         self.paint.cancel();
         self.end_edit();
         if self.search.replacing.is_some()
@@ -744,7 +744,7 @@ impl Editor {
     }
 
     fn start_replacement(&mut self, ctx: &egui::Context, mode: ReplaceMode) {
-        self.finish_drag();
+        self.cancel_drag();
         self.paint.cancel();
         self.end_edit();
         if self.file_operation_running()

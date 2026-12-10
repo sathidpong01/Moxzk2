@@ -321,7 +321,7 @@ impl Editor {
         {
             return;
         }
-        self.finish_drag();
+        self.cancel_drag();
         self.end_edit();
         let Some(page) = self
             .current_page()

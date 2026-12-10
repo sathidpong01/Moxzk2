@@ -838,7 +838,7 @@ impl Editor {
         if self.guided_run_locked() || !self.translation_available() {
             return;
         }
-        self.finish_drag();
+        self.cancel_drag();
         self.end_edit();
         let Some(page) = self.current_page() else {
             return;

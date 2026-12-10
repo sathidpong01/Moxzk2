@@ -33,7 +33,7 @@ impl PaintUi {
 
 impl Editor {
     pub(super) fn use_paint_tool(&mut self, tool: ViewTool, ctx: &egui::Context) {
-        self.finish_drag();
+        self.cancel_drag();
         self.end_edit();
         self.paint.cancel();
         self.tool = tool;

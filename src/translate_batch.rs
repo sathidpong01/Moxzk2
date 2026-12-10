@@ -583,7 +583,7 @@ impl Editor {
                 _ => ("เลือกหน้าที่จะแปล · เก็บคำแปลเดิม", "เริ่มแปล"),
             };
             if let Some(chosen) = choose_pages(ctx, title, action, &self.pages, &mut picker.pages) {
-                self.finish_drag();
+                self.cancel_drag();
                 self.end_edit();
                 match prefs::saved_translation() {
                     Ok(Some((prefs, client))) => {

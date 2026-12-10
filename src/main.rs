@@ -579,9 +579,8 @@ impl Editor {
     fn leave_page(&mut self) {
         self.stop_selected_fit(true);
         self.color.reset_page();
-        self.paint.cancel();
+        self.cancel_canvas_gesture();
         self.story_selection = None;
-        self.finish_drag();
         self.end_edit();
         self.remember_edits();
         if let Some(page) = self.page.take() {
@@ -1036,6 +1035,7 @@ impl Editor {
             self.wanted_page = None;
             return;
         };
+        self.cancel_canvas_gesture();
         let saved = self.artwork_source().cloned();
         self.loading_page = Some((
             id,
@@ -1247,7 +1247,7 @@ impl Editor {
         if self.file_operation_running() || !self.can_save() {
             return;
         }
-        self.finish_drag();
+        self.cancel_drag();
         self.end_edit();
         self.remember_edits();
         let destination = if save_as || self.project.is_none() {
@@ -1434,7 +1434,7 @@ impl Editor {
         {
             return;
         }
-        self.finish_drag();
+        self.cancel_drag();
         self.end_edit();
         let Some(view) = self.page.as_ref() else {
             return;
@@ -1684,7 +1684,7 @@ impl Editor {
         {
             return;
         }
-        self.finish_drag();
+        self.cancel_drag();
         self.end_edit();
         if let Some(page) = &self.page {
             let (width, height) = page.artwork.pixels.dimensions();
@@ -2010,7 +2010,7 @@ impl Editor {
     }
 
     fn add_linked_lettering(&mut self) {
-        self.finish_drag();
+        self.cancel_drag();
         let Some(index) = self.selected_region.and_then(|id| self.region_index(id)) else {
             return;
         };
@@ -2039,7 +2039,7 @@ impl Editor {
     }
 
     fn delete_selection(&mut self) {
-        self.finish_drag();
+        self.cancel_drag();
         let Some(index) = self.selected_region.and_then(|id| self.region_index(id)) else {
             self.remove_lettering();
             return;
@@ -2064,9 +2064,7 @@ impl Editor {
     }
 
     fn use_select_tool(&mut self) {
-        self.paint.cancel();
-        self.finish_drag();
-        self.tool = ViewTool::Select;
+        self.set_canvas_tool(ViewTool::Select);
         if let Some(index) = self.selected_region.and_then(|id| self.region_index(id)) {
             self.select_lettering(self.regions[index].lettering_id, false);
         }
@@ -2121,7 +2119,7 @@ impl Editor {
     }
 
     fn select_all_lettering(&mut self) {
-        self.finish_drag();
+        self.cancel_drag();
         self.set_lettering_selection(self.lettering.iter().map(|frame| frame.id).collect());
     }
 
@@ -2154,7 +2152,7 @@ impl Editor {
     }
 
     fn remove_lettering(&mut self) {
-        self.finish_drag();
+        self.cancel_drag();
         let indices: Vec<_> = self.selected_frames().map(|(index, _)| index).collect();
         if indices.is_empty() {
             return;
@@ -2424,8 +2422,9 @@ impl Editor {
     }
 
     fn undo(&mut self) {
-        self.paint.cancel();
-        self.finish_drag();
+        if self.cancel_canvas_gesture() {
+            return;
+        }
         self.end_edit();
         if self.project_undo.last().map(|(order, _)| *order)
             > self.undo.last().map(|edit| edit.order)
@@ -2447,8 +2446,9 @@ impl Editor {
     }
 
     fn redo(&mut self) {
-        self.paint.cancel();
-        self.finish_drag();
+        if self.cancel_canvas_gesture() {
+            return;
+        }
         self.end_edit();
         if self.project_redo.last().map(|(order, _)| *order)
             > self.redo.last().map(|edit| edit.order)
@@ -2488,7 +2488,57 @@ impl Editor {
         }
     }
 
-    fn finish_drag(&mut self) {
+    fn cancel_drag(&mut self) {
+        match self.drag.take() {
+            Some(CanvasDrag::Frames { before, .. }) => {
+                for (_, original) in before {
+                    if let Some(frame) = self
+                        .lettering
+                        .iter_mut()
+                        .find(|frame| frame.id == original.id)
+                    {
+                        self.relayout |=
+                            frame.width != original.width || frame.height != original.height;
+                        (frame.x, frame.y, frame.width, frame.height) =
+                            (original.x, original.y, original.width, original.height);
+                    }
+                }
+            }
+            Some(CanvasDrag::EditRegion { before, .. }) => {
+                if let Some(index) = self.region_index(before.id) {
+                    let region = &mut self.regions[index];
+                    (
+                        region.x,
+                        region.y,
+                        region.width,
+                        region.height,
+                        region.detection,
+                    ) = (
+                        before.x,
+                        before.y,
+                        before.width,
+                        before.height,
+                        before.detection,
+                    );
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn cancel_canvas_gesture(&mut self) -> bool {
+        let active = self.drag.is_some() || self.paint.active();
+        self.cancel_drag();
+        self.paint.cancel();
+        active
+    }
+
+    fn set_canvas_tool(&mut self, tool: ViewTool) {
+        self.cancel_canvas_gesture();
+        self.tool = tool;
+    }
+
+    fn commit_drag(&mut self) {
         match self.drag.take() {
             Some(CanvasDrag::Frames { before, .. }) => self.record_frame_changes(before),
             Some(CanvasDrag::EditRegion { before, .. }) => self.record_region_change(before),
@@ -2497,7 +2547,7 @@ impl Editor {
     }
 
     fn nudge_lettering(&mut self, delta: (i64, i64)) {
-        self.finish_drag();
+        self.cancel_drag();
         self.end_edit();
         let Some(page) = &self.page else { return };
         let before: Vec<_> = self
@@ -2522,7 +2572,7 @@ impl Editor {
         if self.file_operation_running() {
             return;
         }
-        self.finish_drag();
+        self.cancel_drag();
         self.end_edit();
         self.refresh_layers(ctx);
         let Some(page) = &self.page else { return };
@@ -2583,7 +2633,7 @@ impl Editor {
         if self.file_operation_running() || self.pages.is_empty() {
             return;
         }
-        self.finish_drag();
+        self.cancel_drag();
         self.end_edit();
         self.remember_edits();
         let ready = if ready_only {
@@ -2716,7 +2766,7 @@ impl Editor {
                             }
                             self.focus_fit = Some((page, frame));
                             if on_page {
-                                self.finish_drag();
+                                self.cancel_drag();
                                 self.select_lettering(Some(frame), false);
                             } else {
                                 self.wanted_page = Some(page);
@@ -3118,7 +3168,7 @@ impl Editor {
             }
         });
         if let Some((id, source, edit)) = pick {
-            self.finish_drag();
+            self.cancel_drag();
             let modifiers = ui.input(|input| input.modifiers);
             if source {
                 self.select_region(id, edit);
@@ -3286,7 +3336,7 @@ impl Editor {
         edited.y = edited.y.min(height - edited.height);
         edited.update_detection_bounds(before.bounds());
         if edited != before {
-            self.finish_drag();
+            self.cancel_drag();
             self.commit_change(
                 PageChange::regions(ObjectChange::Replace(vec![(index, edited)])),
                 self.selection(),
@@ -3294,7 +3344,7 @@ impl Editor {
         }
         if let Some(id) = self.regions[index].lettering_id {
             if ui.button("เลือกกล่องคำแปล").clicked() {
-                self.finish_drag();
+                self.cancel_drag();
                 self.select_lettering(Some(id), true);
             }
         } else if ui
@@ -3366,7 +3416,7 @@ impl Editor {
         if select_all {
             self.select_all_lettering();
         } else if let Some(id) = pick {
-            self.finish_drag();
+            self.cancel_drag();
             self.select_lettering(Some(id), false);
         }
         if self.selected.len() > 1 {
@@ -3389,7 +3439,7 @@ impl Editor {
         if let Some(region) = linked
             && ui.button("เลือกกรอบต้นฉบับ").clicked()
         {
-            self.finish_drag();
+            self.cancel_drag();
             self.select_region(self.regions[region].id, true);
             return;
         }
@@ -3541,6 +3591,29 @@ impl Editor {
         }
         let painter = ui.painter_at(area);
         painter.rect_filled(area, 0, CANVAS);
+        let lost_capture = ui.input(|input| {
+            !input.focused
+                || input
+                    .events
+                    .iter()
+                    .find_map(|event| match event {
+                        egui::Event::PointerGone => Some(true),
+                        egui::Event::PointerButton {
+                            button: egui::PointerButton::Primary,
+                            pressed: false,
+                            ..
+                        } => Some(false),
+                        _ => None,
+                    })
+                    .unwrap_or(false)
+        });
+        if lost_capture
+            || self.drag.is_some()
+                && !ui
+                    .input(|input| input.pointer.primary_down() || input.pointer.primary_released())
+        {
+            self.cancel_canvas_gesture();
+        }
         let page = self.page.as_ref().unwrap();
         let canvas = page.canvas.id();
         let (width, height) = page.artwork.pixels.dimensions();
@@ -3604,7 +3677,7 @@ impl Editor {
                 response.id.with("color-preview"),
             ));
         let sampling = !panning && self.color_input(ui, &sample_overlay, &response, rect, scale);
-        let editable = self.opening.is_none() && !panning && !sampling;
+        let editable = self.opening.is_none() && !panning && !sampling && !lost_capture;
         self.paint_input(ui, &response, rect, scale, editable);
         let selecting = matches!(self.tool, ViewTool::Select);
         let additive = ui.input(|input| input.modifiers.ctrl);
@@ -3747,8 +3820,9 @@ impl Editor {
                 }
             }
         }
-        if self.drag.is_some() && !ui.input(|input| input.pointer.primary_down()) {
-            self.finish_drag();
+        let released = ui.input(|input| input.pointer.primary_released());
+        if self.drag.is_some() && released {
+            self.commit_drag();
             if let Some(bounds) = crop.take()
                 && bounds.width() >= 4.0
                 && bounds.height() >= 4.0
@@ -4243,6 +4317,8 @@ impl eframe::App for Editor {
         self.poll_clean_batch(ctx);
         self.poll_translation_batch(ctx);
         if self.selected_fit.is_some()
+            && self.drag.is_none()
+            && !self.paint.active()
             && ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape))
         {
             self.stop_selected_fit(false);
@@ -4326,11 +4402,12 @@ impl eframe::App for Editor {
                 }
             }
             if shortcut(Modifiers::NONE, Key::R) && self.page.is_some() {
-                self.tool = ViewTool::Region;
+                self.set_canvas_tool(ViewTool::Region);
             }
             if shortcut(Modifiers::NONE, Key::Escape) {
-                self.paint.cancel();
-                self.finish_drag();
+                if self.cancel_canvas_gesture() {
+                    return;
+                }
                 self.tool = ViewTool::Select;
                 self.select_lettering(None, false);
             }
@@ -4338,7 +4415,7 @@ impl eframe::App for Editor {
                 && self.page.is_some()
                 && self.lettering.len() < document::MAX_LETTERING_PER_PAGE
             {
-                self.tool = ViewTool::Text;
+                self.set_canvas_tool(ViewTool::Text);
             }
             if matches!(self.tool, ViewTool::Select) && !ctx.input(|input| input.modifiers.alt) {
                 if shortcut(Modifiers::CTRL, Key::A) {
@@ -4646,7 +4723,7 @@ impl eframe::App for Editor {
                             .selectable_label(matches!(self.tool, ViewTool::Pan), "แพน")
                             .clicked()
                         {
-                            self.tool = ViewTool::Pan;
+                            self.set_canvas_tool(ViewTool::Pan);
                         }
                         if ui
                             .add_enabled(
@@ -4659,7 +4736,7 @@ impl eframe::App for Editor {
                             )
                             .clicked()
                         {
-                            self.tool = ViewTool::Text;
+                            self.set_canvas_tool(ViewTool::Text);
                         }
                         let icon =
                             egui::Image::new(egui::include_image!("../assets/source-region.svg"))
@@ -4674,7 +4751,7 @@ impl eframe::App for Editor {
                             .on_hover_text("กรอบต้นฉบับ · R · ลากวาดหรือกด Enter")
                             .clicked()
                         {
-                            self.tool = ViewTool::Region;
+                            self.set_canvas_tool(ViewTool::Region);
                             ui.ctx().memory_mut(|memory| {
                                 memory.request_focus(egui::Id::unique("page-canvas"))
                             });
@@ -5480,6 +5557,97 @@ mod tests {
         assert_ne!(editor.lettering[1].id, expected[1].id);
         assert_eq!(editor.single_selection(), Some(editor.lettering[1].id));
         assert!(editor.focus_editor && matches!(editor.tool, ViewTool::Select));
+        Ok(())
+    }
+
+    #[test]
+    fn canvas_interruptions_discard_geometry_without_creating_history() -> document::Result<()> {
+        let ctx = egui::Context::default();
+        let mut editor = Editor::new(&ctx);
+        let directory = tempfile::tempdir()?;
+        let source = directory.path().join("fixture.png");
+        RgbaImage::new(300, 240).save(&source)?;
+        editor.pages = vec![ProjectPage::import(&source)?, ProjectPage::import(&source)?];
+        let first = editor.pages[0].id;
+        let second = editor.pages[1].id;
+        editor.show_page(&ctx, first, project::load_page(&editor.pages[0], None)?);
+        editor.add_text(30, 25);
+        editor.add_region([110, 110, 30, 24]);
+        editor.use_select_tool();
+        editor.select_lettering(Some(editor.lettering[0].id), false);
+        let start = editor.lettering[0].clone();
+        let region = editor.regions[0].clone();
+        let history = editor.undo.len();
+        let area = draw_canvas(&ctx, &mut editor, Modifiers::NONE, Vec::new());
+        let at = |x, y| area.min + Vec2::new(x, y) * (area.width() / 300.0);
+        let drag = |editor: &mut Editor, from, to| {
+            draw_canvas(
+                &ctx,
+                editor,
+                Modifiers::NONE,
+                vec![
+                    egui::Event::PointerMoved(from),
+                    pointer_button(from, true, Modifiers::NONE),
+                ],
+            );
+            draw_canvas(
+                &ctx,
+                editor,
+                Modifiers::NONE,
+                vec![egui::Event::PointerMoved(to)],
+            );
+            assert!(editor.drag.is_some());
+        };
+        let release = |editor: &mut Editor, point| {
+            draw_canvas(
+                &ctx,
+                editor,
+                Modifiers::NONE,
+                vec![pointer_button(point, false, Modifiers::NONE)],
+            );
+        };
+
+        drag(&mut editor, at(42.0, 34.0), at(60.0, 54.0));
+        assert_ne!(editor.lettering[0].x, start.x);
+        draw_canvas(
+            &ctx,
+            &mut editor,
+            Modifiers::NONE,
+            vec![egui::Event::PointerGone],
+        );
+        release(&mut editor, at(60.0, 54.0));
+        assert_eq!(editor.lettering[0], start);
+        assert_eq!(editor.undo.len(), history);
+
+        drag(&mut editor, at(42.0, 34.0), at(60.0, 54.0));
+        assert!(editor.cancel_canvas_gesture());
+        assert_eq!(editor.single_selection(), Some(start.id));
+        release(&mut editor, at(60.0, 54.0));
+        assert_eq!(editor.lettering[0], start);
+
+        drag(&mut editor, at(42.0, 34.0), at(60.0, 54.0));
+        editor.undo();
+        release(&mut editor, at(60.0, 54.0));
+        assert_eq!(editor.lettering[0], start);
+        assert_eq!(editor.undo.len(), history);
+
+        editor.select_region(region.id, false);
+        let scale = area.width() / 300.0;
+        let handle = resize_handle(source_rect(&region, area, scale)).center();
+        drag(&mut editor, handle, handle + Vec2::new(16.0, 19.0) * scale);
+        assert_ne!(editor.regions[0].width, region.width);
+        editor.set_canvas_tool(ViewTool::Pan);
+        release(&mut editor, handle + Vec2::new(16.0, 19.0) * scale);
+        assert_eq!(editor.regions[0], region);
+
+        editor.use_select_tool();
+        editor.select_lettering(Some(start.id), false);
+        drag(&mut editor, at(42.0, 34.0), at(60.0, 54.0));
+        editor.show_page(&ctx, second, project::load_page(&editor.pages[1], None)?);
+        assert_eq!(editor.pages[0].lettering[0], start);
+        editor.show_page(&ctx, first, project::load_page(&editor.pages[0], None)?);
+        assert_eq!(editor.undo.len(), history);
+        assert_eq!(editor.regions[0], region);
         Ok(())
     }
 

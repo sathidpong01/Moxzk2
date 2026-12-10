@@ -1341,7 +1341,7 @@ impl Editor {
         let Some(issue) = self.guided.issues.get(self.guided.issue_index).cloned() else {
             return;
         };
-        self.finish_drag();
+        self.cancel_drag();
         self.end_edit();
         self.guided.pending_issue = Some(issue.clone());
         if self.current_page() == Some(issue.page) {

@@ -310,7 +310,7 @@ impl Editor {
         let Some(page) = self.current_page() else {
             return;
         };
-        self.finish_drag();
+        self.cancel_drag();
         self.end_edit();
         self.paint.cancel();
         egui::Popup::close_id(ctx, popup);
