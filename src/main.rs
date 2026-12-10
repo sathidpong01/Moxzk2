@@ -3929,6 +3929,7 @@ impl Editor {
             painter.rect_filled(bounds, 0, BLUE.gamma_multiply(0.16));
             painter.rect_stroke(bounds, 0, (1.0, BLUE), egui::StrokeKind::Inside);
         }
+        self.floating_toolbar(ui.ctx(), area, rect, scale, panning, true);
     }
 
     fn pages_panel(&mut self, ui: &mut egui::Ui) {

@@ -1,4 +1,4 @@
-use super::{Editor, egui};
+use super::{Editor, ViewTool, egui};
 use crate::document::{
     DEFAULT_LINE_SPACING, DEFAULT_OUTLINE_SLIDER_MAX, Lettering, MAX_FONT, MAX_LINE_SPACING,
     MAX_OUTLINE, MIN_FONT, MIN_LINE_SPACING, TextAlignment, TypographyChange, round_hundredths,
@@ -59,14 +59,14 @@ pub(super) struct TypographyUi {
     installed_fonts: Vec<String>,
     targets: Vec<Uuid>,
     inspector_font: FontSearchState,
-    #[allow(dead_code)]
     floating_font: FontSearchState,
     size_draft: NumericDraft,
-    #[allow(dead_code)]
     floating_size_draft: NumericDraft,
     outline_draft: NumericDraft,
     outline_slider_max: f32,
     spacing_draft: NumericDraft,
+    floating_size: Vec2,
+    floating_rect: Option<Rect>,
 }
 
 impl TypographyUi {
@@ -81,15 +81,20 @@ impl TypographyUi {
             outline_draft: NumericDraft::default(),
             outline_slider_max: DEFAULT_OUTLINE_SLIDER_MAX,
             spacing_draft: NumericDraft::default(),
+            floating_size: vec2(520.0, 36.0),
+            floating_rect: None,
         }
     }
 
-    #[allow(dead_code)]
-    pub fn close_popups(&mut self) {
-        self.inspector_font.open = false;
-        self.inspector_font.editing = false;
+    pub fn close_floating_popup(&mut self) {
         self.floating_font.open = false;
         self.floating_font.editing = false;
+        self.floating_rect = None;
+    }
+
+    #[cfg(test)]
+    pub fn floating_rect(&self) -> Option<Rect> {
+        self.floating_rect
     }
 
     pub fn reset_page(&mut self) {
@@ -101,6 +106,7 @@ impl TypographyUi {
         self.outline_draft.sync_f32(None, true);
         self.outline_slider_max = DEFAULT_OUTLINE_SLIDER_MAX;
         self.spacing_draft.sync_f32(None, true);
+        self.floating_rect = None;
     }
 
     pub fn sync(&mut self, frames: &[&Lettering]) {
@@ -543,6 +549,240 @@ impl Editor {
         ui.add_space(2.0);
         // Row 5: Line spacing slider + stepper
         self.line_spacing_controls(ui, summary.line_spacing, summary.primary_line_spacing);
+    }
+
+    pub(super) fn floating_toolbar(
+        &mut self,
+        ctx: &egui::Context,
+        viewport: Rect,
+        image_rect: Rect,
+        scale: f32,
+        panning: bool,
+        zoom_bar_visible: bool,
+    ) {
+        if matches!(self.tool, ViewTool::Region | ViewTool::Text)
+            || self.tool.paints()
+            || self.color.picking()
+            || self.selected.is_empty()
+        {
+            self.typography.close_floating_popup();
+            return;
+        }
+        let mut selected_bounds: Option<Rect> = None;
+        for frame in &self.lettering {
+            if self.selected.contains(&frame.id) {
+                let r = Rect::from_min_size(
+                    image_rect.min + vec2(frame.x as f32, frame.y as f32) * scale,
+                    vec2(frame.width as f32, frame.height as f32) * scale,
+                );
+                selected_bounds = Some(match selected_bounds {
+                    Some(existing) => existing.union(r),
+                    None => r,
+                });
+            }
+        }
+        let Some(frame_bounds) = selected_bounds else {
+            self.typography.close_floating_popup();
+            return;
+        };
+        let max_width = (viewport.width() - 16.0).max(120.0);
+        let estimated = vec2(
+            self.typography.floating_size.x.min(max_width),
+            self.typography.floating_size.y,
+        );
+        let Some(pos) =
+            floating_toolbar_position(viewport, frame_bounds, estimated, zoom_bar_visible)
+        else {
+            self.typography.close_floating_popup();
+            return;
+        };
+
+        let frames: Vec<Lettering> = self
+            .selected_lettering_refs()
+            .into_iter()
+            .cloned()
+            .collect();
+        let refs: Vec<&Lettering> = frames.iter().collect();
+        self.typography.sync(&refs);
+        let summary = TypographySummary::from_frames(&refs);
+
+        let area = egui::Area::new(Id::unique("floating-typography-toolbar"))
+            .order(Order::Middle)
+            .fixed_pos(pos)
+            .interactable(!panning)
+            .show(ctx, |ui| {
+                egui::Frame::popup(ui.style())
+                    .inner_margin(egui::Margin::same(4))
+                    .show(ui, |ui| {
+                        ui.set_max_width(max_width);
+                        ui.horizontal_wrapped(|ui| {
+                            ui.spacing_mut().item_spacing = vec2(3.0, 4.0);
+                            if let Some(family) = self.font_search_box(
+                                ui,
+                                true,
+                                "floating-font-search",
+                                "ค้นหาฟอนต์บนภาพ",
+                                140.0,
+                                220.0,
+                                summary.font_family.as_deref(),
+                                summary.count > 1,
+                            ) {
+                                self.apply_typography_now(TypographyChange {
+                                    font_family: Some(family),
+                                    ..TypographyChange::default()
+                                });
+                            }
+                            if let Some((next_size, commit)) = self.font_size_stepper(
+                                ui,
+                                true,
+                                "floating-font-size",
+                                "ขนาดตัวอักษรบนภาพ",
+                                summary.size,
+                                summary.primary_size,
+                            ) {
+                                self.apply_typography_live(TypographyChange {
+                                    size: Some(next_size),
+                                    ..TypographyChange::default()
+                                });
+                                if commit {
+                                    self.end_edit();
+                                }
+                            }
+                            ui.separator();
+                            if format_toggle_button(
+                                ui,
+                                summary.bold,
+                                RichText::new("B").strong(),
+                                "ตัวหนา",
+                            )
+                            .clicked()
+                            {
+                                self.apply_typography_now(TypographyChange {
+                                    bold: Some(!summary.all_bold),
+                                    ..TypographyChange::default()
+                                });
+                            }
+                            if format_toggle_button(
+                                ui,
+                                summary.italic,
+                                RichText::new("I").italics(),
+                                "ตัวเอียง",
+                            )
+                            .clicked()
+                            {
+                                self.apply_typography_now(TypographyChange {
+                                    italic: Some(!summary.all_italic),
+                                    ..TypographyChange::default()
+                                });
+                            }
+                            if format_toggle_button(
+                                ui,
+                                summary.underline,
+                                RichText::new("U").underline(),
+                                "ขีดเส้นใต้",
+                            )
+                            .clicked()
+                            {
+                                self.apply_typography_now(TypographyChange {
+                                    underline: Some(!summary.all_underline),
+                                    ..TypographyChange::default()
+                                });
+                            }
+                            ui.separator();
+                            if align_toggle_button(
+                                ui,
+                                summary.alignment == Some(TextAlignment::Left),
+                                egui::include_image!("../assets/align-left.svg"),
+                                "ชิดซ้าย",
+                            )
+                            .clicked()
+                            {
+                                self.apply_typography_now(TypographyChange {
+                                    alignment: Some(TextAlignment::Left),
+                                    ..TypographyChange::default()
+                                });
+                            }
+                            if align_toggle_button(
+                                ui,
+                                summary.alignment == Some(TextAlignment::Center),
+                                egui::include_image!("../assets/align-center.svg"),
+                                "กึ่งกลาง",
+                            )
+                            .clicked()
+                            {
+                                self.apply_typography_now(TypographyChange {
+                                    alignment: Some(TextAlignment::Center),
+                                    ..TypographyChange::default()
+                                });
+                            }
+                            if align_toggle_button(
+                                ui,
+                                summary.alignment == Some(TextAlignment::Right),
+                                egui::include_image!("../assets/align-right.svg"),
+                                "ชิดขวา",
+                            )
+                            .clicked()
+                            {
+                                self.apply_typography_now(TypographyChange {
+                                    alignment: Some(TextAlignment::Right),
+                                    ..TypographyChange::default()
+                                });
+                            }
+                            if let Some(id) = self.single_selection()
+                                && let Some(index) = self.lettering_index(id)
+                            {
+                                ui.separator();
+                                let before = self.lettering[index].clone();
+                                let mut fill = before.fill_color;
+                                let mut outline_color = before.outline_color;
+                                let mut changed = false;
+                                changed |= self.color_swatch(
+                                    ui,
+                                    crate::color_ui::Target::Fill(id),
+                                    &mut fill,
+                                    "สีข้อความบนภาพ",
+                                );
+                                changed |= self.color_swatch(
+                                    ui,
+                                    crate::color_ui::Target::Outline(id),
+                                    &mut outline_color,
+                                    "สีเส้นขอบบนภาพ",
+                                );
+                                if changed {
+                                    self.end_edit();
+                                    self.lettering[index].fill_color = fill;
+                                    self.lettering[index].outline_color = outline_color;
+                                    self.record_frame_change(before);
+                                }
+                            }
+                            ui.separator();
+                            let fit_icon =
+                                egui::Image::new(egui::include_image!("../assets/text-fit.svg"))
+                                    .fit_to_exact_size(vec2(15.0, 15.0));
+                            if ui
+                                .add(egui::Button::image(fit_icon).min_size(vec2(26.0, 26.0)))
+                                .accessible_name("ย่ออักษรให้พอดีกรอบ")
+                                .on_hover_text("ย่ออักษรให้พอดีกรอบ")
+                                .clicked()
+                            {
+                                self.start_selected_fit(ctx);
+                            }
+                            let delete_icon =
+                                egui::Image::new(egui::include_image!("../assets/page-remove.svg"))
+                                    .fit_to_exact_size(vec2(15.0, 15.0));
+                            if ui
+                                .add(egui::Button::image(delete_icon).min_size(vec2(26.0, 26.0)))
+                                .accessible_name("ลบข้อความ")
+                                .on_hover_text("ลบข้อความ")
+                                .clicked()
+                            {
+                                self.remove_lettering();
+                            }
+                        });
+                    });
+            });
+        self.typography.floating_size = area.response.rect.size();
+        self.typography.floating_rect = Some(area.response.rect);
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1050,7 +1290,6 @@ impl Editor {
     }
 }
 
-#[allow(dead_code)]
 pub(super) fn floating_toolbar_position(
     viewport: Rect,
     frame: Rect,
@@ -1286,6 +1525,115 @@ mod tests {
         assert_eq!(editor.lettering[0], original);
         assert_eq!(format_number(155.5), "155.5");
         assert_eq!(format_number(120.0), "120");
+        Ok(())
+    }
+
+    fn run_canvas_and_inspector(ctx: &egui::Context, editor: &mut Editor, events: Vec<Event>) {
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1100.0, 650.0))),
+            events,
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            egui::Panel::right("test-inspector")
+                .default_size(300.0)
+                .show(ui, |ui| {
+                    editor.inspector(ui);
+                });
+            egui::CentralPanel::default().show(ui, |ui| {
+                editor.canvas(ui);
+            });
+        });
+        output.textures_delta.clear();
+    }
+
+    #[test]
+    fn w24_floating_toolbar_flips_clamps_hides_and_shares_selection_with_inspector() -> Result<()> {
+        let viewport = Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0));
+        let bar = vec2(400.0, 36.0);
+
+        // Centered frame -> toolbar sits above frame.
+        let mid = Rect::from_min_size(Pos2::new(250.0, 260.0), vec2(200.0, 80.0));
+        let pos_mid = floating_toolbar_position(viewport, mid, bar, true).unwrap();
+        assert!(pos_mid.y + bar.y <= mid.top());
+        assert!(pos_mid.x >= 8.0 && pos_mid.x + bar.x <= viewport.right() - 8.0);
+
+        // Near top edge -> flips below frame.
+        let top = Rect::from_min_size(Pos2::new(250.0, 10.0), vec2(200.0, 60.0));
+        let pos_top = floating_toolbar_position(viewport, top, bar, true).unwrap();
+        assert!(pos_top.y >= top.bottom());
+
+        // Near bottom edge -> stays above frame and clears zoom bar (56px).
+        let bottom = Rect::from_min_size(Pos2::new(250.0, 520.0), vec2(200.0, 70.0));
+        let pos_bottom = floating_toolbar_position(viewport, bottom, bar, true).unwrap();
+        assert!(pos_bottom.y + bar.y <= viewport.bottom() - 56.0);
+
+        // Near left & right edges -> clamped inside [8, right - 8].
+        let left = Rect::from_min_size(Pos2::new(0.0, 200.0), vec2(60.0, 60.0));
+        assert_eq!(
+            floating_toolbar_position(viewport, left, bar, true)
+                .unwrap()
+                .x,
+            8.0
+        );
+        let right = Rect::from_min_size(Pos2::new(760.0, 200.0), vec2(60.0, 60.0));
+        assert_eq!(
+            floating_toolbar_position(viewport, right, bar, true)
+                .unwrap()
+                .x,
+            viewport.right() - 8.0 - bar.x
+        );
+
+        // Offscreen frame -> hidden.
+        let offscreen = Rect::from_min_size(Pos2::new(1200.0, 1200.0), vec2(100.0, 50.0));
+        assert!(floating_toolbar_position(viewport, offscreen, bar, true).is_none());
+
+        // Headless Canvas + Inspector shared selection and Undo.
+        let (ctx, mut editor, _dir) = test_editor()?;
+        editor.lettering[0].y = 400;
+        run_canvas_and_inspector(&ctx, &mut editor, vec![]);
+        let rect_mid = editor
+            .typography
+            .floating_rect()
+            .expect("floating toolbar should show for selected lettering");
+        assert!(rect_mid.left() >= 8.0);
+
+        // Move frame to top of page and zoom in so above-frame has no room -> flips below.
+        editor.lettering[0].y = 2;
+        editor.zoom = 2.0;
+        editor.pan = vec2(0.0, 800.0);
+        run_canvas_and_inspector(&ctx, &mut editor, vec![]);
+        run_canvas_and_inspector(&ctx, &mut editor, vec![]);
+        let rect_top = editor
+            .typography
+            .floating_rect()
+            .expect("floating toolbar should stay visible near top edge");
+        assert!(rect_top.top() >= 8.0);
+
+        // Edit size from floating toolbar -> updates shared selection and Undo.
+        let float_size_id = Id::unique("floating-font-size");
+        ctx.memory_mut(|m| m.request_focus(float_size_id));
+        run_canvas_and_inspector(&ctx, &mut editor, vec![]);
+        run_canvas_and_inspector(&ctx, &mut editor, vec![key_event(Key::ArrowUp)]);
+        run_canvas_and_inspector(&ctx, &mut editor, vec![key_event(Key::Enter)]);
+        assert_eq!(editor.lettering[0].size, 37);
+        assert_eq!(editor.undo.len(), 1);
+        editor.undo();
+        assert_eq!(editor.lettering[0].size, 36);
+
+        // Region mode, Paint mode, and clearing selection hide the floating toolbar.
+        editor.tool = ViewTool::Region;
+        run_canvas_and_inspector(&ctx, &mut editor, vec![]);
+        assert!(editor.typography.floating_rect().is_none());
+
+        editor.tool = ViewTool::Brush;
+        run_canvas_and_inspector(&ctx, &mut editor, vec![]);
+        assert!(editor.typography.floating_rect().is_none());
+
+        editor.tool = ViewTool::Select;
+        editor.select_lettering(None, false);
+        run_canvas_and_inspector(&ctx, &mut editor, vec![]);
+        assert!(editor.typography.floating_rect().is_none());
         Ok(())
     }
 }
