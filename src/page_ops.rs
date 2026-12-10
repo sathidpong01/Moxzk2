@@ -196,7 +196,6 @@ impl HasPageId for ProjectPage {
 /// starts on a page. If that page is removed, `PageLeaseTracker` increments its generation
 /// permanently so the token remains invalid even after `Undo` restores the page (W06 ◆).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[allow(dead_code)]
 pub(super) struct PageProcessingToken {
     pub page_id: Uuid,
     pub generation: u64,
@@ -208,12 +207,10 @@ pub(super) struct PageLeaseTracker {
 }
 
 impl PageLeaseTracker {
-    #[allow(dead_code)]
     pub(super) fn generation(&self, page_id: Uuid) -> u64 {
         self.generations.get(&page_id).copied().unwrap_or(0)
     }
 
-    #[allow(dead_code)]
     pub(super) fn capture(&self, page_id: Uuid) -> PageProcessingToken {
         PageProcessingToken {
             page_id,
@@ -228,7 +225,6 @@ impl PageLeaseTracker {
         *entry = entry.saturating_add(1);
     }
 
-    #[allow(dead_code)]
     pub(super) fn is_valid(&self, token: &PageProcessingToken, page_exists: bool) -> bool {
         page_exists && self.generation(token.page_id) == token.generation
     }

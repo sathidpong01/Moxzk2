@@ -360,6 +360,7 @@ enum RecoveryChoice {
 
 struct Detection {
     page: Uuid,
+    lease: page_ops::PageProcessingToken,
     request: detect::Request,
     stage: DetectionStage,
     invalidated: bool,
@@ -391,6 +392,7 @@ enum DetectionAction {
 
 struct OcrReading {
     page: Uuid,
+    lease: page_ops::PageProcessingToken,
     region: SourceRegion,
     stage: OcrStage,
     invalidated: bool,
@@ -1612,8 +1614,10 @@ impl Editor {
         let saved = self.artwork_source().cloned();
         let page_id = page.id;
         let (results, cancel) = launch_ocr(ctx, page, saved, region.clone(), self.reader);
+        let lease = self.page_leases.capture(page_id);
         self.ocr = Some(OcrReading {
             page: page_id,
+            lease,
             region,
             stage: OcrStage::Running { results, cancel },
             invalidated: false,
@@ -1685,11 +1689,12 @@ impl Editor {
     }
 
     fn invalidate_stale_ocr(&mut self) {
-        if self
-            .ocr
-            .as_ref()
-            .is_some_and(|reading| self.current_ocr_region(reading).is_none())
-        {
+        if self.ocr.as_ref().is_some_and(|reading| {
+            !self.page_leases.is_valid(
+                &reading.lease,
+                self.pages.iter().any(|p| p.id == reading.page),
+            ) || self.current_ocr_region(reading).is_none()
+        }) {
             let reading = self.ocr.as_mut().unwrap();
             reading.invalidated = true;
             if let OcrStage::Running { cancel, .. } = &reading.stage {
@@ -1851,8 +1856,11 @@ impl Editor {
         self.end_edit();
         if let Some(page) = &self.page {
             let (width, height) = page.artwork.pixels.dimensions();
+            let page_id = page.id;
+            let lease = self.page_leases.capture(page_id);
             self.detection = Some(Detection {
-                page: page.id,
+                page: page_id,
+                lease,
                 request: detect::Request::new(
                     width,
                     height,
@@ -1866,6 +1874,10 @@ impl Editor {
 
     fn is_current_detection(&self, detection: &Detection) -> bool {
         !detection.invalidated
+            && self.page_leases.is_valid(
+                &detection.lease,
+                self.pages.iter().any(|p| p.id == detection.page),
+            )
             && self.current_page() == Some(detection.page)
             && self.regions.iter().map(SourceRegion::bounds).eq(detection
                 .request
@@ -2419,8 +2431,8 @@ impl Editor {
                 ProjectChange::Typography(self.swap_project_typography(change))
             }
             ProjectChange::PageStructure(change) => {
-                self.leave_page();
                 let mut selected = self.wanted_page.or_else(|| self.current_page());
+                self.leave_page();
                 let inverse = change.apply(&mut self.pages, &mut selected, &mut self.page_leases);
                 self.wanted_page = selected;
                 self.invalidate_batch_detection();
@@ -6540,8 +6552,10 @@ mod tests {
         editor.add_linked_lettering();
         editor.lettering[0].text = "คำแปลเดิม".into();
         let translation = editor.lettering.clone();
+        let lease = editor.page_leases.capture(id);
         let make = |region: &SourceRegion, text: &str| OcrReading {
             page: id,
+            lease,
             region: region.clone(),
             invalidated: false,
             stage: OcrStage::Review {
@@ -6887,6 +6901,60 @@ mod tests {
 
         ctx.memory_mut(|memory| memory.request_focus(egui::Id::unique("page-canvas")));
         assert!(canvas_shortcuts(&ctx));
+        Ok(())
+    }
+
+    #[test]
+    fn page_structure_undo_preserves_selection_and_keeps_removed_page_leases_stale()
+    -> document::Result<()> {
+        let ctx = egui::Context::default();
+        let mut editor = Editor::new(&ctx);
+        let dir = tempfile::tempdir()?;
+        let img = dir.path().join("page.png");
+        RgbaImage::from_pixel(120, 120, image::Rgba([255, 255, 255, 255])).save(&img)?;
+        for _ in 0..3 {
+            editor.pages.push(ProjectPage::import(&img)?);
+        }
+        let (p0, p1, p2) = (editor.pages[0].id, editor.pages[1].id, editor.pages[2].id);
+        editor.show_page(&ctx, p1, project::load_page(&editor.pages[1], None)?);
+
+        // Move page 1 down to index 2, then Undo -> order and active selection restore to p1.
+        editor.move_page(1);
+        assert_eq!(
+            editor.pages.iter().map(|p| p.id).collect::<Vec<_>>(),
+            vec![p0, p2, p1]
+        );
+        editor.undo();
+        assert_eq!(
+            editor.pages.iter().map(|p| p.id).collect::<Vec<_>>(),
+            vec![p0, p1, p2]
+        );
+        assert_eq!(editor.wanted_page, Some(p1));
+
+        // Capture a single-page Detection job on p1, remove p1, then Undo removal.
+        editor.show_page(&ctx, p1, project::load_page(&editor.pages[1], None)?);
+        let stale_token = editor.page_leases.capture(p1);
+        editor.begin_detection();
+        let saved_detection = editor.detection.take().expect("detection created");
+        assert!(editor.is_current_detection(&saved_detection));
+
+        editor.remove_page(&ctx);
+        assert_eq!(
+            editor.pages.iter().map(|p| p.id).collect::<Vec<_>>(),
+            vec![p0, p2]
+        );
+        assert!(!editor.page_leases.is_valid(&stale_token, false));
+
+        // Undo restores p1 and selects it, but the pre-removal token & Detection stay stale (W06 ◆).
+        editor.undo();
+        assert_eq!(
+            editor.pages.iter().map(|p| p.id).collect::<Vec<_>>(),
+            vec![p0, p1, p2]
+        );
+        assert_eq!(editor.wanted_page, Some(p1));
+        editor.show_page(&ctx, p1, project::load_page(&editor.pages[1], None)?);
+        assert!(!editor.page_leases.is_valid(&stale_token, true));
+        assert!(!editor.is_current_detection(&saved_detection));
         Ok(())
     }
 }
