@@ -810,8 +810,11 @@ pub(super) struct WorkspaceState {
     pub(super) help_previous_focus: Option<Id>,
 
     pub(super) last_focus_region: Option<FocusRegion>,
+    pub(super) pages_toggle_id: Option<Id>,
+    pub(super) inspector_toggle_id: Option<Id>,
     pub(super) viewports: HashMap<Uuid, PageViewport>,
     last_canvas_size: Option<Vec2>,
+    last_viewport_page: Option<Uuid>,
 
     pub(super) zoom_bar: ZoomBar,
 }
@@ -828,8 +831,11 @@ impl Default for WorkspaceState {
             help_open: false,
             help_previous_focus: None,
             last_focus_region: None,
+            pages_toggle_id: None,
+            inspector_toggle_id: None,
             viewports: HashMap::new(),
             last_canvas_size: None,
+            last_viewport_page: None,
             zoom_bar: ZoomBar::default(),
         }
     }
@@ -938,7 +944,8 @@ impl WorkspaceState {
         }
         self.pages_preview_open = false;
         if restore_focus && let Some(ctx) = ctx {
-            ctx.memory_mut(|m| m.request_focus(pages_dock_toggle_id()));
+            let target = self.pages_toggle_id.unwrap_or_else(pages_dock_toggle_id);
+            ctx.memory_mut(|m| m.request_focus(target));
         }
         true
     }
@@ -1250,6 +1257,18 @@ impl WorkspaceState {
     /// Updates the active page's viewport on canvas resize:
     /// - if `fit_to_page == true`: re-fits to the new canvas size
     /// - if `fit_to_page == false`: preserves manual `scale` and re-clamps `pan`
+    pub(super) fn sync_canvas_viewport(
+        &mut self,
+        active_page: Option<Uuid>,
+        viewport_size: Vec2,
+        image_size: Vec2,
+    ) -> bool {
+        let resized = self.on_canvas_resize(active_page, viewport_size, image_size);
+        let page_switched = self.last_viewport_page != active_page;
+        self.last_viewport_page = active_page;
+        resized || page_switched
+    }
+
     pub(super) fn on_canvas_resize(
         &mut self,
         active_page: Option<Uuid>,
@@ -1307,6 +1326,7 @@ impl WorkspaceState {
 
     pub(super) fn clear_viewports(&mut self) {
         self.viewports.clear();
+        self.last_viewport_page = None;
     }
 }
 

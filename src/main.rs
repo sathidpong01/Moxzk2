@@ -2716,7 +2716,11 @@ impl Editor {
         let floating_text_focused = self.floating_text_focused(ctx);
         let pages_focused = ctx.memory(|m| {
             m.has_focus(workspace_ui::pages_panel_id())
-                || m.has_focus(workspace_ui::pages_dock_toggle_id())
+                || m.has_focus(
+                    self.workspace
+                        .pages_toggle_id
+                        .unwrap_or_else(workspace_ui::pages_dock_toggle_id),
+                )
         });
         if self.opening.is_none() && pages_focused && !floating_text_focused {
             if shortcut(Modifiers::ALT, Key::ArrowUp) {
@@ -3926,13 +3930,15 @@ impl Editor {
         let (width, height) = page.artwork.pixels.dimensions();
         let pixels = egui::vec2(width as f32, height as f32);
         let fit = workspace_ui::PageViewport::fit_scale(size, pixels);
-        let resized = self.workspace.on_canvas_resize(Some(page_id), size, pixels);
-        if resized && let Some(view) = self.workspace.viewports.get(&page_id).copied() {
+        let synced = self
+            .workspace
+            .sync_canvas_viewport(Some(page_id), size, pixels);
+        if synced && let Some(view) = self.workspace.viewports.get(&page_id).copied() {
             if view.fit_to_page {
                 self.zoom = 1.0;
                 self.pan = Vec2::ZERO;
             } else {
-                self.zoom = (view.scale / fit).clamp(0.25, 6.0);
+                self.zoom = view.scale / fit;
                 self.pan = view.pan;
             }
         }
@@ -3983,7 +3989,9 @@ impl Editor {
                 && let Some(pointer) = response.hover_pos()
             {
                 let old_zoom = self.zoom;
-                self.zoom = (self.zoom * (scroll * 0.004).exp()).clamp(0.25, 6.0);
+                let next_scale = (self.zoom * fit * (scroll * 0.004).exp())
+                    .clamp(workspace_ui::MIN_ZOOM_SCALE, workspace_ui::MAX_ZOOM_SCALE);
+                self.zoom = next_scale / fit;
                 let before = pointer - area.center() - self.pan;
                 self.pan += before * (1.0 - self.zoom / old_zoom);
                 viewport_edited = true;
@@ -4318,7 +4326,7 @@ impl Editor {
             self.zoom = if updated.fit_to_page {
                 1.0
             } else {
-                (updated.scale / fit).clamp(0.25, 6.0)
+                updated.scale / fit
             };
             self.pan = updated.pan;
         }
@@ -4773,14 +4781,18 @@ impl eframe::App for Editor {
             pages: Some(if self.workspace.pages_docked {
                 workspace_ui::pages_panel_id()
             } else {
-                workspace_ui::pages_dock_toggle_id()
+                self.workspace
+                    .pages_toggle_id
+                    .unwrap_or_else(workspace_ui::pages_dock_toggle_id)
             }),
             workflow: Some(workspace_ui::workflow_toolbar_id()),
             canvas: self.page.is_some().then(workspace_ui::canvas_id),
             inspector: Some(if self.workspace.inspector_docked {
                 workspace_ui::inspector_panel_id()
             } else {
-                workspace_ui::inspector_dock_toggle_id()
+                self.workspace
+                    .inspector_toggle_id
+                    .unwrap_or_else(workspace_ui::inspector_dock_toggle_id)
             }),
         };
         if self
@@ -4821,6 +4833,7 @@ impl eframe::App for Editor {
                                 .accessible_name(self.workspace.pages_dock_tooltip())
                         })
                         .inner;
+                    self.workspace.pages_toggle_id = Some(pages_toggle.id);
                     pages_toggle_rect = pages_toggle.rect;
                     pages_toggle_hovered = pages_toggle.hovered();
                     if pages_toggle.clicked() {
@@ -4924,6 +4937,7 @@ impl eframe::App for Editor {
                                 .accessible_name(self.workspace.inspector_dock_tooltip())
                             })
                             .inner;
+                        self.workspace.inspector_toggle_id = Some(inspector_toggle.id);
                         if inspector_toggle.clicked() {
                             self.workspace.toggle_inspector_docked();
                         }
