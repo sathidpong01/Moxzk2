@@ -422,296 +422,320 @@ impl Editor {
         let modal = egui::Modal::new(egui::Id::unique("guided-setup"))
             .frame(modal_frame)
             .show(ctx, |ui| {
-                ui.set_min_size(egui::vec2(width, height));
-                ui.set_max_size(egui::vec2(width, height));
-                ui.spacing_mut().item_spacing = egui::vec2(8.0, 0.0);
+                ui.set_width(width);
+                ui.set_max_width(width);
+                ui.allocate_ui_with_layout(
+                    egui::vec2(width, height),
+                    egui::Layout::top_down(egui::Align::Min),
+                    |ui| {
+                        ui.set_width(width);
+                        ui.set_max_width(width);
+                        ui.spacing_mut().item_spacing = egui::vec2(8.0, 0.0);
 
-                // 1. Header row (SHELL)
-                egui::Frame::NONE
-                    .fill(SHELL)
-                    .inner_margin(egui::Margin {
-                        left: 16,
-                        right: 12,
-                        top: 11,
-                        bottom: 11,
-                    })
-                    .show(ui, |ui| {
-                        ui.set_min_width(width - 28.0);
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 10.0;
-                            egui::Frame::NONE
-                                .fill(BLUE_TINT)
-                                .stroke(egui::Stroke::new(1.0, PRIMARY_BLUE.gamma_multiply(0.45)))
-                                .corner_radius(egui::CornerRadius::same(7))
-                                .inner_margin(egui::Margin::same(5))
-                                .show(ui, |ui| {
-                                    ui.add(icons::sized_image(Icon::Run, 16.0).tint(PRIMARY_BLUE));
-                                });
-                            ui.label(
-                                egui::RichText::new("ปรับขั้นตอนการทำงาน")
-                                    .size(15.0)
-                                    .strong()
-                                    .color(TEXT_PRIMARY),
-                            );
-
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| {
-                                    ui.spacing_mut().item_spacing.x = 8.0;
-                                    let close_btn = egui::Button::image(
-                                        icons::sized_image(Icon::Close, 14.0).tint(TEXT_MUTED),
-                                    )
-                                    .fill(egui::Color32::TRANSPARENT)
-                                    .stroke(egui::Stroke::NONE)
-                                    .corner_radius(egui::CornerRadius::same(6))
-                                    .min_size(egui::vec2(28.0, 28.0));
-                                    if ui
-                                        .add(close_btn)
-                                        .on_hover_text("ปิด")
-                                        .accessible_name("ปิดหน้าต่างปรับขั้นตอน")
-                                        .clicked()
-                                    {
-                                        cancel = true;
-                                    }
-
-                                    // Scope pill badge
+                        // 1. Header row (SHELL)
+                        egui::Frame::NONE
+                            .fill(SHELL)
+                            .inner_margin(egui::Margin {
+                                left: 16,
+                                right: 12,
+                                top: 11,
+                                bottom: 11,
+                            })
+                            .show(ui, |ui| {
+                                ui.set_width(width - 28.0);
+                                ui.horizontal(|ui| {
+                                    ui.spacing_mut().item_spacing.x = 10.0;
                                     egui::Frame::NONE
                                         .fill(BLUE_TINT)
                                         .stroke(egui::Stroke::new(
                                             1.0,
                                             PRIMARY_BLUE.gamma_multiply(0.45),
                                         ))
-                                        .corner_radius(egui::CornerRadius::same(12))
-                                        .inner_margin(egui::Margin::symmetric(10, 4))
+                                        .corner_radius(egui::CornerRadius::same(7))
+                                        .inner_margin(egui::Margin::same(5))
                                         .show(ui, |ui| {
-                                            ui.label(
-                                                egui::RichText::new(format!(
-                                                    "{} · {selected_count} หน้า",
-                                                    setup.scope.label()
-                                                ))
-                                                .size(11.5)
-                                                .strong()
-                                                .color(PRIMARY_BLUE),
+                                            ui.add(
+                                                icons::sized_image(Icon::Run, 16.0)
+                                                    .tint(PRIMARY_BLUE),
                                             );
                                         });
-                                },
-                            );
-                        });
-                    });
+                                    ui.label(
+                                        egui::RichText::new("ปรับขั้นตอนการทำงาน")
+                                            .size(15.0)
+                                            .strong()
+                                            .color(TEXT_PRIMARY),
+                                    );
 
-                horizontal_divider(ui, width);
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Center),
+                                        |ui| {
+                                            ui.spacing_mut().item_spacing.x = 8.0;
+                                            let close_btn = egui::Button::image(
+                                                icons::sized_image(Icon::Close, 14.0)
+                                                    .tint(TEXT_MUTED),
+                                            )
+                                            .fill(egui::Color32::TRANSPARENT)
+                                            .stroke(egui::Stroke::NONE)
+                                            .corner_radius(egui::CornerRadius::same(6))
+                                            .min_size(egui::vec2(28.0, 28.0));
+                                            if ui
+                                                .add(close_btn)
+                                                .on_hover_text("ปิด")
+                                                .accessible_name("ปิดหน้าต่างปรับขั้นตอน")
+                                                .clicked()
+                                            {
+                                                cancel = true;
+                                            }
 
-                // 2. Segmented 3-tab navigation bar (SHELL)
-                egui::Frame::NONE
-                    .fill(SHELL)
-                    .inner_margin(egui::Margin {
-                        left: 16,
-                        right: 16,
-                        top: 8,
-                        bottom: 8,
-                    })
-                    .show(ui, |ui| {
-                        let track_w = (width - 32.0).max(200.0);
-                        egui::Frame::NONE
-                            .fill(BACKDROP)
-                            .stroke(egui::Stroke::new(1.0, BORDER))
-                            .corner_radius(egui::CornerRadius::same(8))
-                            .inner_margin(egui::Margin::same(3))
-                            .show(ui, |ui| {
-                                ui.set_min_width(track_w - 6.0);
-                                let tab_w = ((track_w - 6.0 - 8.0) / 3.0).max(80.0);
-                                ui.horizontal(|ui| {
-                                    ui.spacing_mut().item_spacing.x = 4.0;
-                                    for (panel, icon, caption) in [
-                                        (Panel::Steps, Icon::Properties, "ขั้นตอน"),
-                                        (Panel::Pages, Icon::Layers, "เลือกหน้า"),
-                                        (Panel::Advanced, Icon::Settings, "ตัวเลือกขั้นสูง"),
-                                    ] {
-                                        let active = setup.panel == panel;
-                                        let resp = segmented_tab_button(
-                                            ui,
-                                            ("guided-tab", panel as u8),
-                                            icon,
-                                            caption,
-                                            active,
-                                            tab_w,
-                                        );
-                                        if resp.clicked() {
-                                            setup.panel = panel;
-                                        }
-                                    }
+                                            // Scope pill badge
+                                            egui::Frame::NONE
+                                                .fill(BLUE_TINT)
+                                                .stroke(egui::Stroke::new(
+                                                    1.0,
+                                                    PRIMARY_BLUE.gamma_multiply(0.45),
+                                                ))
+                                                .corner_radius(egui::CornerRadius::same(12))
+                                                .inner_margin(egui::Margin::symmetric(10, 4))
+                                                .show(ui, |ui| {
+                                                    ui.label(
+                                                        egui::RichText::new(format!(
+                                                            "{} · {selected_count} หน้า",
+                                                            setup.scope.label()
+                                                        ))
+                                                        .size(11.5)
+                                                        .strong()
+                                                        .color(PRIMARY_BLUE),
+                                                    );
+                                                });
+                                        },
+                                    );
                                 });
                             });
-                    });
 
-                horizontal_divider(ui, width);
+                        horizontal_divider(ui, width);
 
-                // 3. Scrollable body
-                let body_height = (height - 192.0).max(120.0);
-                egui::Frame::NONE
-                    .fill(BACKDROP)
-                    .inner_margin(egui::Margin {
-                        left: 16,
-                        right: 16,
-                        top: 12,
-                        bottom: 10,
-                    })
-                    .show(ui, |ui| {
-                        ui.set_min_width(width - 32.0);
-                        ui.set_max_width(width - 32.0);
-                        egui::ScrollArea::vertical()
-                            .id_salt("guided-setup-body")
-                            .min_scrolled_height(body_height)
-                            .max_height(body_height)
-                            .auto_shrink([false, false])
+                        // 2. Segmented 3-tab navigation bar (SHELL)
+                        egui::Frame::NONE
+                            .fill(SHELL)
+                            .inner_margin(egui::Margin {
+                                left: 16,
+                                right: 16,
+                                top: 8,
+                                bottom: 8,
+                            })
                             .show(ui, |ui| {
-                                ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
-                                match setup.panel {
-                                    Panel::Steps => setup.steps(ui),
-                                    Panel::Pages => setup.pages(ui, &self.pages),
-                                    Panel::Advanced => setup.advanced(ui),
-                                }
+                                let track_w = (width - 32.0).max(200.0);
+                                ui.set_width(track_w);
+                                egui::Frame::NONE
+                                    .fill(BACKDROP)
+                                    .stroke(egui::Stroke::new(1.0, BORDER))
+                                    .corner_radius(egui::CornerRadius::same(8))
+                                    .inner_margin(egui::Margin::same(3))
+                                    .show(ui, |ui| {
+                                        let inner_track_w = (track_w - 8.0).max(180.0);
+                                        ui.set_width(inner_track_w);
+                                        let tab_w = ((inner_track_w - 8.0) / 3.0).max(80.0);
+                                        ui.horizontal(|ui| {
+                                            ui.spacing_mut().item_spacing.x = 4.0;
+                                            for (panel, icon, caption) in [
+                                                (Panel::Steps, Icon::Properties, "ขั้นตอน"),
+                                                (Panel::Pages, Icon::Layers, "เลือกหน้า"),
+                                                (Panel::Advanced, Icon::Settings, "ตัวเลือกขั้นสูง"),
+                                            ] {
+                                                let active = setup.panel == panel;
+                                                let resp = segmented_tab_button(
+                                                    ui,
+                                                    ("guided-tab", panel as u8),
+                                                    icon,
+                                                    caption,
+                                                    active,
+                                                    tab_w,
+                                                );
+                                                if resp.clicked() {
+                                                    setup.panel = panel;
+                                                }
+                                            }
+                                        });
+                                    });
                             });
-                    });
 
-                horizontal_divider(ui, width);
+                        horizontal_divider(ui, width);
 
-                // 4. Status strip
-                let (status_is_warn, status_text) = if !setup.recipe.has_work() {
-                    (
-                        true,
-                        "ยังไม่ได้เลือกขั้นตอนใดเลย — กรุณาเลือกอย่างน้อย 1 ขั้นตอน".to_owned(),
-                    )
-                } else if selected_count == 0 {
-                    (
-                        true,
-                        "ยังไม่ได้เลือกหน้าที่จะทำ — กรุณาเลือกอย่างน้อย 1 หน้าในแท็บเลือกหน้า"
-                            .to_owned(),
-                    )
-                } else if let Some(warning) = missing_google {
-                    (true, warning)
-                } else {
-                    let mut auto_count = 0usize;
-                    let mut review_count = 0usize;
-                    let mut r = setup.recipe;
-                    for step in Step::ALL {
-                        match *r.policy(step) {
-                            Policy::Automatic => auto_count += 1,
-                            Policy::Review => review_count += 1,
-                            Policy::Skip => {}
-                        }
-                    }
-                    let active_steps = auto_count + review_count;
-                    let mut parts = Vec::new();
-                    if auto_count > 0 {
-                        parts.push(format!("อัตโนมัติ {auto_count}"));
-                    }
-                    if review_count > 0 {
-                        parts.push(format!("ตรวจก่อน {review_count}"));
-                    }
-                    (
-                        false,
-                        format!(
-                            "พร้อมใช้งาน · {active_steps} ขั้นตอน ({}) · {} {selected_count} หน้า · {}",
-                            parts.join(", "),
-                            setup.scope.label(),
-                            setup.recipe.traversal.label(),
-                        ),
-                    )
-                };
+                        // 3. Scrollable body
+                        let body_height = (height - 196.0).max(120.0);
+                        egui::Frame::NONE
+                            .fill(BACKDROP)
+                            .inner_margin(egui::Margin {
+                                left: 16,
+                                right: 16,
+                                top: 10,
+                                bottom: 10,
+                            })
+                            .show(ui, |ui| {
+                                let body_w = (width - 32.0).max(200.0);
+                                ui.set_width(body_w);
+                                ui.set_max_width(body_w);
+                                egui::ScrollArea::vertical()
+                                    .id_salt("guided-setup-body")
+                                    .min_scrolled_height(body_height)
+                                    .max_height(body_height)
+                                    .auto_shrink([false, false])
+                                    .show(ui, |ui| {
+                                        ui.set_width(body_w);
+                                        ui.spacing_mut().item_spacing = egui::vec2(8.0, 7.0);
+                                        match setup.panel {
+                                            Panel::Steps => setup.steps(ui),
+                                            Panel::Pages => setup.pages(ui, &self.pages),
+                                            Panel::Advanced => setup.advanced(ui),
+                                        }
+                                    });
+                            });
 
-                egui::Frame::NONE
-                    .fill(if status_is_warn { AMBER_TINT } else { BACKDROP })
-                    .inner_margin(egui::Margin::symmetric(16, 7))
-                    .show(ui, |ui| {
-                        ui.set_min_width(width - 32.0);
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 7.0;
-                            let (icon, tint, text_color) = if status_is_warn {
-                                (Icon::Warning, AMBER, AMBER_TEXT)
-                            } else {
-                                (Icon::ToastInfo, PRIMARY_BLUE, TEXT_MUTED)
-                            };
-                            ui.add(icons::sized_image(icon, 14.0).tint(tint));
-                            ui.add(
-                                egui::Label::new(
-                                    egui::RichText::new(status_text)
-                                        .size(11.5)
-                                        .color(text_color),
-                                )
-                                .truncate(),
-                            );
-                        });
-                    });
+                        horizontal_divider(ui, width);
 
-                horizontal_divider(ui, width);
-
-                // 5. Fixed footer (SHELL)
-                egui::Frame::NONE
-                    .fill(SHELL)
-                    .inner_margin(egui::Margin::symmetric(16, 10))
-                    .show(ui, |ui| {
-                        ui.set_min_width(width - 32.0);
-                        ui.horizontal(|ui| {
-                            let reset_btn = egui::Button::new(
-                                egui::RichText::new("คืนค่าเริ่มต้น")
-                                    .size(12.0)
-                                    .color(TEXT_MUTED),
+                        // 4. Status strip
+                        let (status_is_warn, status_text) = if !setup.recipe.has_work() {
+                            (
+                                true,
+                                "ยังไม่ได้เลือกขั้นตอนใดเลย — กรุณาเลือกอย่างน้อย 1 ขั้นตอน"
+                                    .to_owned(),
                             )
-                            .fill(egui::Color32::TRANSPARENT)
-                            .stroke(egui::Stroke::new(1.0, BORDER))
-                            .corner_radius(egui::CornerRadius::same(6))
-                            .min_size(egui::vec2(92.0, 30.0));
-                            if ui
-                                .add(reset_btn)
-                                .on_hover_text("รีเซ็ตทุกขั้นตอนกลับเป็นค่าเริ่มต้น")
-                                .clicked()
-                            {
-                                setup.recipe = Recipe::default();
+                        } else if selected_count == 0 {
+                            (
+                                true,
+                                "ยังไม่ได้เลือกหน้าที่จะทำ — กรุณาเลือกอย่างน้อย 1 หน้าในแท็บเลือกหน้า"
+                                    .to_owned(),
+                            )
+                        } else if let Some(warning) = missing_google {
+                            (true, warning)
+                        } else {
+                            let mut auto_count = 0usize;
+                            let mut review_count = 0usize;
+                            let mut r = setup.recipe;
+                            for step in Step::ALL {
+                                match *r.policy(step) {
+                                    Policy::Automatic => auto_count += 1,
+                                    Policy::Review => review_count += 1,
+                                    Policy::Skip => {}
+                                }
                             }
+                            let active_steps = auto_count + review_count;
+                            let mut parts = Vec::new();
+                            if auto_count > 0 {
+                                parts.push(format!("อัตโนมัติ {auto_count}"));
+                            }
+                            if review_count > 0 {
+                                parts.push(format!("ตรวจก่อน {review_count}"));
+                            }
+                            (
+                                false,
+                                format!(
+                                    "พร้อมใช้งาน · {active_steps} ขั้นตอน ({}) · {} {selected_count} หน้า · {}",
+                                    parts.join(", "),
+                                    setup.scope.label(),
+                                    setup.recipe.traversal.label(),
+                                ),
+                            )
+                        };
 
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| {
-                                    ui.spacing_mut().item_spacing.x = 8.0;
-                                    let apply_btn = egui::Button::new(
-                                        egui::RichText::new("ใช้ขั้นตอน")
-                                            .size(12.5)
-                                            .strong()
-                                            .color(egui::Color32::WHITE),
-                                    )
-                                    .fill(if apply_enabled {
-                                        PRIMARY_BLUE
+                        egui::Frame::NONE
+                            .fill(if status_is_warn { AMBER_TINT } else { BACKDROP })
+                            .inner_margin(egui::Margin::symmetric(16, 7))
+                            .show(ui, |ui| {
+                                ui.set_width(width - 32.0);
+                                ui.horizontal(|ui| {
+                                    ui.spacing_mut().item_spacing.x = 7.0;
+                                    let (icon, tint, text_color) = if status_is_warn {
+                                        (Icon::Warning, AMBER, AMBER_TEXT)
                                     } else {
-                                        BLUE_TINT
-                                    })
-                                    .stroke(egui::Stroke::NONE)
-                                    .corner_radius(egui::CornerRadius::same(6))
-                                    .min_size(egui::vec2(104.0, 30.0));
-                                    if ui
-                                        .add_enabled(apply_enabled, apply_btn)
-                                        .accessible_name("ใช้ขั้นตอน")
-                                        .clicked()
-                                    {
-                                        apply = true;
-                                    }
+                                        (Icon::ToastInfo, PRIMARY_BLUE, TEXT_MUTED)
+                                    };
+                                    ui.add(icons::sized_image(icon, 14.0).tint(tint));
+                                    ui.add(
+                                        egui::Label::new(
+                                            egui::RichText::new(status_text)
+                                                .size(11.5)
+                                                .color(text_color),
+                                        )
+                                        .truncate(),
+                                    );
+                                });
+                            });
 
-                                    let cancel_btn = egui::Button::new(
-                                        egui::RichText::new("ยกเลิก")
-                                            .size(12.5)
-                                            .color(TEXT_PRIMARY),
+                        horizontal_divider(ui, width);
+
+                        // 5. Fixed footer (SHELL)
+                        egui::Frame::NONE
+                            .fill(SHELL)
+                            .inner_margin(egui::Margin::symmetric(16, 10))
+                            .show(ui, |ui| {
+                                ui.set_width(width - 32.0);
+                                ui.horizontal(|ui| {
+                                    let reset_btn = egui::Button::new(
+                                        egui::RichText::new("คืนค่าเริ่มต้น")
+                                            .size(12.0)
+                                            .color(TEXT_MUTED),
                                     )
-                                    .fill(CARD_BG)
+                                    .fill(egui::Color32::TRANSPARENT)
                                     .stroke(egui::Stroke::new(1.0, BORDER))
                                     .corner_radius(egui::CornerRadius::same(6))
-                                    .min_size(egui::vec2(72.0, 30.0));
-                                    if ui.add(cancel_btn).accessible_name("ยกเลิก").clicked() {
-                                        cancel = true;
+                                    .min_size(egui::vec2(92.0, 30.0));
+                                    if ui
+                                        .add(reset_btn)
+                                        .on_hover_text("รีเซ็ตทุกขั้นตอนกลับเป็นค่าเริ่มต้น")
+                                        .clicked()
+                                    {
+                                        setup.recipe = Recipe::default();
                                     }
-                                },
-                            );
-                        });
-                    });
+
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Center),
+                                        |ui| {
+                                            ui.spacing_mut().item_spacing.x = 8.0;
+                                            let apply_btn = egui::Button::new(
+                                                egui::RichText::new("ใช้ขั้นตอน")
+                                                    .size(12.5)
+                                                    .strong()
+                                                    .color(egui::Color32::WHITE),
+                                            )
+                                            .fill(if apply_enabled {
+                                                PRIMARY_BLUE
+                                            } else {
+                                                BLUE_TINT
+                                            })
+                                            .stroke(egui::Stroke::NONE)
+                                            .corner_radius(egui::CornerRadius::same(6))
+                                            .min_size(egui::vec2(104.0, 30.0));
+                                            if ui
+                                                .add_enabled(apply_enabled, apply_btn)
+                                                .accessible_name("ใช้ขั้นตอน")
+                                                .clicked()
+                                            {
+                                                apply = true;
+                                            }
+
+                                            let cancel_btn = egui::Button::new(
+                                                egui::RichText::new("ยกเลิก")
+                                                    .size(12.5)
+                                                    .color(TEXT_PRIMARY),
+                                            )
+                                            .fill(CARD_BG)
+                                            .stroke(egui::Stroke::new(1.0, BORDER))
+                                            .corner_radius(egui::CornerRadius::same(6))
+                                            .min_size(egui::vec2(72.0, 30.0));
+                                            if ui
+                                                .add(cancel_btn)
+                                                .accessible_name("ยกเลิก")
+                                                .clicked()
+                                            {
+                                                cancel = true;
+                                            }
+                                        },
+                                    );
+                                });
+                            });
+                    },
+                );
             });
         if apply {
             if setup.machine_default
@@ -891,38 +915,26 @@ fn segmented_tab_button(
     width: f32,
 ) -> egui::Response {
     ui.push_id(id, |ui| {
-        let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 28.0), egui::Sense::click());
-        let fill = if active {
-            BLUE_TINT
-        } else if response.hovered() {
-            CARD_BG
-        } else {
-            egui::Color32::TRANSPARENT
-        };
-        let stroke = if active {
-            egui::Stroke::new(1.0, PRIMARY_BLUE.gamma_multiply(0.75))
-        } else {
-            egui::Stroke::NONE
-        };
-        ui.painter()
-            .rect(rect, 6.0, fill, stroke, egui::StrokeKind::Inside);
-
         let text_color = if active { TEXT_PRIMARY } else { TEXT_MUTED };
         let icon_tint = if active { PRIMARY_BLUE } else { TEXT_MUTED };
-        let mut child_ui = ui.new_child(
-            egui::UiBuilder::new()
-                .max_rect(rect)
-                .layout(egui::Layout::centered_and_justified(
-                    egui::Direction::LeftToRight,
-                )),
-        );
-        child_ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            ui.add(icons::sized_image(icon, 14.0).tint(icon_tint));
-            let text = egui::RichText::new(label).size(12.5).color(text_color);
-            ui.label(if active { text.strong() } else { text });
-        });
-        response.accessible_name(label)
+        let text = egui::RichText::new(label).size(12.5).color(text_color);
+        let btn = egui::Button::image_and_text(
+            icons::sized_image(icon, 14.0).tint(icon_tint),
+            if active { text.strong() } else { text },
+        )
+        .fill(if active {
+            BLUE_TINT
+        } else {
+            egui::Color32::TRANSPARENT
+        })
+        .stroke(if active {
+            egui::Stroke::new(1.0, PRIMARY_BLUE.gamma_multiply(0.8))
+        } else {
+            egui::Stroke::NONE
+        })
+        .corner_radius(egui::CornerRadius::same(6))
+        .min_size(egui::vec2(width, 28.0));
+        ui.add(btn).accessible_name(label)
     })
     .inner
 }
@@ -1076,166 +1088,198 @@ fn choose_guided_pages(
     let modal = egui::Modal::new(egui::Id::unique("เลือกหน้าที่จะทำ"))
         .frame(modal_frame)
         .show(ctx, |ui| {
-            ui.set_min_size(egui::vec2(width, height));
-            ui.set_max_size(egui::vec2(width, height));
-            ui.spacing_mut().item_spacing = egui::vec2(8.0, 0.0);
+            ui.set_width(width);
+            ui.set_max_width(width);
+            ui.allocate_ui_with_layout(
+                egui::vec2(width, height),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| {
+                    ui.set_width(width);
+                    ui.set_max_width(width);
+                    ui.spacing_mut().item_spacing = egui::vec2(8.0, 0.0);
 
-            // Header
-            egui::Frame::NONE
-                .fill(SHELL)
-                .inner_margin(egui::Margin {
-                    left: 16,
-                    right: 12,
-                    top: 11,
-                    bottom: 11,
-                })
-                .show(ui, |ui| {
-                    ui.set_min_width(width - 28.0);
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 10.0;
-                        egui::Frame::NONE
-                            .fill(BLUE_TINT)
-                            .stroke(egui::Stroke::new(1.0, PRIMARY_BLUE.gamma_multiply(0.45)))
-                            .corner_radius(egui::CornerRadius::same(7))
-                            .inner_margin(egui::Margin::same(5))
-                            .show(ui, |ui| {
-                                ui.add(icons::sized_image(Icon::Layers, 16.0).tint(PRIMARY_BLUE));
-                            });
-                        ui.label(
-                            egui::RichText::new("เลือกหน้าที่จะทำ")
-                                .size(15.0)
-                                .strong()
-                                .color(TEXT_PRIMARY),
-                        );
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.spacing_mut().item_spacing.x = 8.0;
-                            let close_btn = egui::Button::image(
-                                icons::sized_image(Icon::Close, 14.0).tint(TEXT_MUTED),
-                            )
-                            .fill(egui::Color32::TRANSPARENT)
-                            .stroke(egui::Stroke::NONE)
-                            .corner_radius(egui::CornerRadius::same(6))
-                            .min_size(egui::vec2(28.0, 28.0));
-                            if ui
-                                .add(close_btn)
-                                .on_hover_text("ปิด")
-                                .accessible_name("ปิดหน้าต่างเลือกหน้า")
-                                .clicked()
-                            {
-                                cancel = true;
-                            }
-                            egui::Frame::NONE
-                                .fill(BLUE_TINT)
-                                .stroke(egui::Stroke::new(1.0, PRIMARY_BLUE.gamma_multiply(0.45)))
-                                .corner_radius(egui::CornerRadius::same(12))
-                                .inner_margin(egui::Margin::symmetric(10, 4))
-                                .show(ui, |ui| {
-                                    ui.label(
-                                        egui::RichText::new(format!(
-                                            "เลือกแล้ว {} / {} หน้า",
-                                            chosen.len(),
-                                            pages.len()
-                                        ))
-                                        .size(11.5)
+                    // Header
+                    egui::Frame::NONE
+                        .fill(SHELL)
+                        .inner_margin(egui::Margin {
+                            left: 16,
+                            right: 12,
+                            top: 11,
+                            bottom: 11,
+                        })
+                        .show(ui, |ui| {
+                            ui.set_width(width - 28.0);
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 10.0;
+                                egui::Frame::NONE
+                                    .fill(BLUE_TINT)
+                                    .stroke(egui::Stroke::new(
+                                        1.0,
+                                        PRIMARY_BLUE.gamma_multiply(0.45),
+                                    ))
+                                    .corner_radius(egui::CornerRadius::same(7))
+                                    .inner_margin(egui::Margin::same(5))
+                                    .show(ui, |ui| {
+                                        ui.add(
+                                            icons::sized_image(Icon::Layers, 16.0)
+                                                .tint(PRIMARY_BLUE),
+                                        );
+                                    });
+                                ui.label(
+                                    egui::RichText::new("เลือกหน้าที่จะทำ")
+                                        .size(15.0)
                                         .strong()
-                                        .color(PRIMARY_BLUE),
-                                    );
+                                        .color(TEXT_PRIMARY),
+                                );
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        ui.spacing_mut().item_spacing.x = 8.0;
+                                        let close_btn = egui::Button::image(
+                                            icons::sized_image(Icon::Close, 14.0).tint(TEXT_MUTED),
+                                        )
+                                        .fill(egui::Color32::TRANSPARENT)
+                                        .stroke(egui::Stroke::NONE)
+                                        .corner_radius(egui::CornerRadius::same(6))
+                                        .min_size(egui::vec2(28.0, 28.0));
+                                        if ui
+                                            .add(close_btn)
+                                            .on_hover_text("ปิด")
+                                            .accessible_name("ปิดหน้าต่างเลือกหน้า")
+                                            .clicked()
+                                        {
+                                            cancel = true;
+                                        }
+                                        egui::Frame::NONE
+                                            .fill(BLUE_TINT)
+                                            .stroke(egui::Stroke::new(
+                                                1.0,
+                                                PRIMARY_BLUE.gamma_multiply(0.45),
+                                            ))
+                                            .corner_radius(egui::CornerRadius::same(12))
+                                            .inner_margin(egui::Margin::symmetric(10, 4))
+                                            .show(ui, |ui| {
+                                                ui.label(
+                                                    egui::RichText::new(format!(
+                                                        "เลือกแล้ว {} / {} หน้า",
+                                                        chosen.len(),
+                                                        pages.len()
+                                                    ))
+                                                    .size(11.5)
+                                                    .strong()
+                                                    .color(PRIMARY_BLUE),
+                                                );
+                                            });
+                                    },
+                                );
+                            });
+                        });
+
+                    horizontal_divider(ui, width);
+
+                    // Body
+                    let body_height = (height - 108.0).max(120.0);
+                    egui::Frame::NONE
+                        .fill(BACKDROP)
+                        .inner_margin(egui::Margin::symmetric(16, 12))
+                        .show(ui, |ui| {
+                            let body_w = (width - 32.0).max(200.0);
+                            ui.set_width(body_w);
+                            ui.set_max_width(body_w);
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 6.0;
+                                ui.label(
+                                    egui::RichText::new("คลิกเพื่อเลือกหรือยกเลิกหน้าที่ต้องการ")
+                                        .size(12.0)
+                                        .color(TEXT_MUTED),
+                                );
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        ui.spacing_mut().item_spacing.x = 6.0;
+                                        let clear_btn = egui::Button::new(
+                                            egui::RichText::new("ล้างที่เลือก")
+                                                .size(11.5)
+                                                .color(TEXT_MUTED),
+                                        )
+                                        .fill(CARD_BG)
+                                        .stroke(egui::Stroke::new(1.0, BORDER))
+                                        .corner_radius(egui::CornerRadius::same(6));
+                                        if ui.add(clear_btn).clicked() {
+                                            chosen.clear();
+                                        }
+                                        let all_btn = egui::Button::new(
+                                            egui::RichText::new("เลือกทั้งหมด")
+                                                .size(11.5)
+                                                .color(TEXT_PRIMARY),
+                                        )
+                                        .fill(CARD_BG)
+                                        .stroke(egui::Stroke::new(1.0, BORDER))
+                                        .corner_radius(egui::CornerRadius::same(6));
+                                        if ui.add(all_btn).clicked() {
+                                            chosen = pages.iter().map(|page| page.id).collect();
+                                        }
+                                    },
+                                );
+                            });
+                            ui.add_space(10.0);
+
+                            let list_h = (body_height - 38.0).max(80.0);
+                            egui::ScrollArea::vertical()
+                                .id_salt("guided-picker-pages")
+                                .min_scrolled_height(list_h)
+                                .max_height(list_h)
+                                .auto_shrink([false, false])
+                                .show(ui, |ui| {
+                                    ui.set_width(body_w);
+                                    ui.spacing_mut().item_spacing.y = 8.0;
+                                    page_grid(ui, pages, &mut chosen);
                                 });
                         });
-                    });
-                });
 
-            horizontal_divider(ui, width);
+                    horizontal_divider(ui, width);
 
-            // Body
-            let body_height = (height - 108.0).max(120.0);
-            egui::Frame::NONE
-                .fill(BACKDROP)
-                .inner_margin(egui::Margin::symmetric(16, 12))
-                .show(ui, |ui| {
-                    ui.set_min_width(width - 32.0);
-                    ui.set_max_width(width - 32.0);
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 6.0;
-                        ui.label(
-                            egui::RichText::new("คลิกเพื่อเลือกหรือยกเลิกหน้าที่ต้องการ")
-                                .size(12.0)
-                                .color(TEXT_MUTED),
-                        );
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.spacing_mut().item_spacing.x = 6.0;
-                            let clear_btn = egui::Button::new(
-                                egui::RichText::new("ล้างที่เลือก").size(11.5).color(TEXT_MUTED),
-                            )
-                            .fill(CARD_BG)
-                            .stroke(egui::Stroke::new(1.0, BORDER))
-                            .corner_radius(egui::CornerRadius::same(6));
-                            if ui.add(clear_btn).clicked() {
-                                chosen.clear();
-                            }
-                            let all_btn = egui::Button::new(
-                                egui::RichText::new("เลือกทั้งหมด")
-                                    .size(11.5)
-                                    .color(TEXT_PRIMARY),
-                            )
-                            .fill(CARD_BG)
-                            .stroke(egui::Stroke::new(1.0, BORDER))
-                            .corner_radius(egui::CornerRadius::same(6));
-                            if ui.add(all_btn).clicked() {
-                                chosen = pages.iter().map(|page| page.id).collect();
-                            }
-                        });
-                    });
-                    ui.add_space(10.0);
-
-                    let list_h = (body_height - 38.0).max(80.0);
-                    egui::ScrollArea::vertical()
-                        .id_salt("guided-picker-pages")
-                        .min_scrolled_height(list_h)
-                        .max_height(list_h)
-                        .auto_shrink([false, false])
+                    // Footer
+                    egui::Frame::NONE
+                        .fill(SHELL)
+                        .inner_margin(egui::Margin::symmetric(16, 10))
                         .show(ui, |ui| {
-                            ui.spacing_mut().item_spacing.y = 8.0;
-                            page_grid(ui, pages, &mut chosen);
+                            ui.set_width(width - 32.0);
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    ui.spacing_mut().item_spacing.x = 8.0;
+                                    let enabled = !chosen.is_empty();
+                                    let apply_btn = egui::Button::new(
+                                        egui::RichText::new(format!("ใช้ {} หน้า", chosen.len()))
+                                            .size(12.5)
+                                            .strong()
+                                            .color(egui::Color32::WHITE),
+                                    )
+                                    .fill(if enabled { PRIMARY_BLUE } else { BLUE_TINT })
+                                    .stroke(egui::Stroke::NONE)
+                                    .corner_radius(egui::CornerRadius::same(6))
+                                    .min_size(egui::vec2(96.0, 30.0));
+                                    if ui.add_enabled(enabled, apply_btn).clicked() {
+                                        apply = true;
+                                    }
+                                    let cancel_btn = egui::Button::new(
+                                        egui::RichText::new("ยกเลิก")
+                                            .size(12.5)
+                                            .color(TEXT_PRIMARY),
+                                    )
+                                    .fill(CARD_BG)
+                                    .stroke(egui::Stroke::new(1.0, BORDER))
+                                    .corner_radius(egui::CornerRadius::same(6))
+                                    .min_size(egui::vec2(72.0, 30.0));
+                                    if ui.add(cancel_btn).clicked() {
+                                        cancel = true;
+                                    }
+                                },
+                            );
                         });
-                });
-
-            horizontal_divider(ui, width);
-
-            // Footer
-            egui::Frame::NONE
-                .fill(SHELL)
-                .inner_margin(egui::Margin::symmetric(16, 10))
-                .show(ui, |ui| {
-                    ui.set_min_width(width - 32.0);
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.spacing_mut().item_spacing.x = 8.0;
-                        let enabled = !chosen.is_empty();
-                        let apply_btn = egui::Button::new(
-                            egui::RichText::new(format!("ใช้ {} หน้า", chosen.len()))
-                                .size(12.5)
-                                .strong()
-                                .color(egui::Color32::WHITE),
-                        )
-                        .fill(if enabled { PRIMARY_BLUE } else { BLUE_TINT })
-                        .stroke(egui::Stroke::NONE)
-                        .corner_radius(egui::CornerRadius::same(6))
-                        .min_size(egui::vec2(96.0, 30.0));
-                        if ui.add_enabled(enabled, apply_btn).clicked() {
-                            apply = true;
-                        }
-                        let cancel_btn = egui::Button::new(
-                            egui::RichText::new("ยกเลิก").size(12.5).color(TEXT_PRIMARY),
-                        )
-                        .fill(CARD_BG)
-                        .stroke(egui::Stroke::new(1.0, BORDER))
-                        .corner_radius(egui::CornerRadius::same(6))
-                        .min_size(egui::vec2(72.0, 30.0));
-                        if ui.add(cancel_btn).clicked() {
-                            cancel = true;
-                        }
-                    });
-                });
+                },
+            );
         });
 
     if apply {
@@ -1297,7 +1341,9 @@ impl Setup {
         ui.add_space(2.0);
 
         // 5 grouped step cards
-        let card_inner_w = (ui.available_width() - 24.0).max(200.0);
+        let card_inner_w = (ui.available_width() - 26.0).max(200.0);
+        let selector_w = 198.0;
+        let text_col_w = (card_inner_w - 24.0 - 10.0 - 16.0 - 10.0 - selector_w - 10.0).max(120.0);
         for step in Step::ALL {
             let (number, icon, hint) = step_meta(step);
             let current_policy = *self.recipe.policy(step);
@@ -1305,58 +1351,79 @@ impl Setup {
             let (badge_bg, badge_border, badge_text) = policy_colors(current_policy);
 
             ui.push_id(("guided-step-card", number), |ui| {
-                card_frame().show(ui, |ui| {
-                    ui.set_min_width(card_inner_w);
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 10.0;
+                egui::Frame::NONE
+                    .fill(CARD_BG)
+                    .stroke(egui::Stroke::new(1.0, BORDER))
+                    .corner_radius(egui::CornerRadius::same(8))
+                    .inner_margin(egui::Margin::symmetric(12, 8))
+                    .show(ui, |ui| {
+                        ui.set_width(card_inner_w);
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 10.0;
 
-                        // Step number badge
-                        egui::Frame::NONE
-                            .fill(badge_bg)
-                            .stroke(egui::Stroke::new(1.0, badge_border.gamma_multiply(0.7)))
-                            .corner_radius(egui::CornerRadius::same(11))
-                            .inner_margin(egui::Margin::same(0))
-                            .show(ui, |ui| {
-                                ui.set_min_size(egui::vec2(22.0, 22.0));
-                                ui.centered_and_justified(|ui| {
-                                    ui.label(
-                                        egui::RichText::new(number.to_string())
-                                            .size(11.0)
-                                            .strong()
-                                            .color(badge_text),
+                            // Fixed 24x24 step number badge (never expands)
+                            let (badge_rect, _) = ui.allocate_exact_size(
+                                egui::vec2(24.0, 24.0),
+                                egui::Sense::hover(),
+                            );
+                            ui.painter().rect(
+                                badge_rect,
+                                12.0,
+                                badge_bg,
+                                egui::Stroke::new(1.0, badge_border.gamma_multiply(0.75)),
+                                egui::StrokeKind::Inside,
+                            );
+                            ui.painter().text(
+                                badge_rect.center(),
+                                egui::Align2::CENTER_CENTER,
+                                number.to_string(),
+                                egui::FontId::proportional(11.5),
+                                badge_text,
+                            );
+
+                            // Step icon
+                            ui.add(icons::sized_image(icon, 16.0).tint(if is_skipped {
+                                MUTED_SKIP
+                            } else {
+                                TEXT_PRIMARY
+                            }));
+
+                            // Bounded vertical column: Title + 1-line Thai hint
+                            ui.allocate_ui_with_layout(
+                                egui::vec2(text_col_w, 34.0),
+                                egui::Layout::top_down(egui::Align::Min),
+                                |ui| {
+                                    ui.set_width(text_col_w);
+                                    ui.spacing_mut().item_spacing.y = 1.0;
+                                    ui.add(
+                                        egui::Label::new(
+                                            egui::RichText::new(step.label())
+                                                .size(13.0)
+                                                .strong()
+                                                .color(if is_skipped {
+                                                    MUTED_SKIP
+                                                } else {
+                                                    TEXT_PRIMARY
+                                                }),
+                                        )
+                                        .truncate(),
                                     );
-                                });
-                            });
-
-                        // Step icon
-                        ui.add(icons::sized_image(icon, 16.0).tint(if is_skipped {
-                            MUTED_SKIP
-                        } else {
-                            TEXT_PRIMARY
-                        }));
-
-                        // Title + 1-line Thai hint
-                        ui.vertical(|ui| {
-                            ui.spacing_mut().item_spacing.y = 1.0;
-                            ui.label(
-                                egui::RichText::new(step.label())
-                                    .size(13.0)
-                                    .strong()
-                                    .color(if is_skipped { MUTED_SKIP } else { TEXT_PRIMARY }),
+                                    ui.add(
+                                        egui::Label::new(
+                                            egui::RichText::new(hint).size(11.0).color(
+                                                if is_skipped {
+                                                    MUTED_SKIP.gamma_multiply(0.85)
+                                                } else {
+                                                    TEXT_MUTED
+                                                },
+                                            ),
+                                        )
+                                        .truncate(),
+                                    );
+                                },
                             );
-                            ui.label(
-                                egui::RichText::new(hint)
-                                    .size(11.0)
-                                    .color(if is_skipped {
-                                        MUTED_SKIP.gamma_multiply(0.85)
-                                    } else {
-                                        TEXT_MUTED
-                                    }),
-                            );
-                        });
 
-                        // Right-aligned color-coded 3-way segmented pill selector
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            // Right-aligned color-coded 3-way segmented pill selector (L->R: ข้าม | ตรวจก่อน | อัตโนมัติ)
                             egui::Frame::NONE
                                 .fill(BACKDROP)
                                 .stroke(egui::Stroke::new(1.0, BORDER))
@@ -1390,7 +1457,7 @@ impl Setup {
                                                 egui::Stroke::NONE
                                             })
                                             .corner_radius(egui::CornerRadius::same(5))
-                                            .min_size(egui::vec2(64.0, 24.0));
+                                            .min_size(egui::vec2(62.0, 24.0));
                                             if ui
                                                 .add(btn)
                                                 .accessible_name(format!(
@@ -1407,7 +1474,6 @@ impl Setup {
                                 });
                         });
                     });
-                });
             });
         }
     }
@@ -1417,7 +1483,7 @@ impl Setup {
 
         // Card 1: ขอบเขตหน้า
         card_frame().show(ui, |ui| {
-            ui.set_min_width(card_inner_w);
+            ui.set_width(card_inner_w);
             ui.spacing_mut().item_spacing.y = 8.0;
             ui.horizontal(|ui| {
                 ui.label(
@@ -1462,7 +1528,7 @@ impl Setup {
 
         // Card 2: รายการหน้า
         card_frame().show(ui, |ui| {
-            ui.set_min_width(card_inner_w);
+            ui.set_width(card_inner_w);
             ui.spacing_mut().item_spacing.y = 8.0;
             ui.horizontal(|ui| {
                 ui.label(
@@ -1537,7 +1603,7 @@ impl Setup {
 
         // Card 1: ลำดับการเดินงาน
         card_frame().show(ui, |ui| {
-            ui.set_min_width(card_inner_w);
+            ui.set_width(card_inner_w);
             ui.spacing_mut().item_spacing.y = 8.0;
             ui.label(
                 egui::RichText::new("ลำดับการเดินงาน")
@@ -1603,7 +1669,7 @@ impl Setup {
 
         // Card 2: ตัวอ่านและการส่งภาพ
         card_frame().show(ui, |ui| {
-            ui.set_min_width(card_inner_w);
+            ui.set_width(card_inner_w);
             ui.spacing_mut().item_spacing.y = 8.0;
             ui.label(
                 egui::RichText::new("ตัวอ่านและการส่งภาพ")
@@ -1698,7 +1764,7 @@ impl Setup {
 
         // Card 3: การบันทึกชุดขั้นตอน
         card_frame().show(ui, |ui| {
-            ui.set_min_width(card_inner_w);
+            ui.set_width(card_inner_w);
             ui.spacing_mut().item_spacing.y = 6.0;
             ui.label(
                 egui::RichText::new("การบันทึกชุดขั้นตอน")
