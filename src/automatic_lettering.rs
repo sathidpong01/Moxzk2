@@ -26,7 +26,7 @@ impl Appearance {
     pub(super) fn apply(&self, frame: &mut Lettering) {
         frame.fill_color = self.fill_color;
         frame.outline_color = self.outline_color;
-        frame.outline = self.outline;
+        frame.outline = self.outline as f32;
         frame.bold = self.bold;
     }
 

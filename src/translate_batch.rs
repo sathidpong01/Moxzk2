@@ -829,7 +829,7 @@ mod tests {
             editor.add_linked_lettering();
             editor.lettering[0].text = format!("Old {name}");
             editor.lettering[0].fill_color = [22, 60, 88, 255];
-            editor.lettering[0].outline = 1;
+            editor.lettering[0].outline = 1.0;
             editor.remember_edits();
         }
         let first = editor.pages[0].id;

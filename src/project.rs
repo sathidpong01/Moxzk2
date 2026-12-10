@@ -1359,8 +1359,13 @@ fn validate_edits(edits: PageEditsRef<'_>, width: u32, height: u32) -> Result<()
             || frame.text.chars().count() > document::MAX_TEXT
             || !document::valid_source_text(&frame.source)
             || !inside(frame.x, frame.y, frame.width, frame.height)
+            || frame.font_family.trim().is_empty()
             || !(document::MIN_FONT..=document::MAX_FONT).contains(&frame.size)
-            || frame.outline > document::MAX_OUTLINE
+            || !frame.line_spacing.is_finite()
+            || !(document::MIN_LINE_SPACING..=document::MAX_LINE_SPACING)
+                .contains(&frame.line_spacing)
+            || !frame.outline.is_finite()
+            || !(0.0..=document::MAX_OUTLINE).contains(&frame.outline)
         {
             return Err("ข้อมูลกรอบข้อความในโปรเจกต์ไม่ถูกต้องหรือเกินขอบเขตของรุ่นนี้".into());
         }

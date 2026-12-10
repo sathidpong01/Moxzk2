@@ -34,6 +34,7 @@ mod search;
 mod story;
 mod translate;
 mod translate_batch;
+mod typography_ui;
 mod worker;
 mod workflow;
 mod workflow_cache;
@@ -237,6 +238,7 @@ enum PendingEdit {
     Translation(Lettering),
     StandaloneSource(Lettering),
     Region(SourceRegion),
+    Typography(Vec<(usize, Lettering)>),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -440,6 +442,7 @@ struct Editor {
     drag: Option<CanvasDrag>,
     paint: paint_ui::PaintUi,
     color: color_ui::ColorUi,
+    typography: typography_ui::TypographyUi,
     renderer: TextRenderer,
     undo: Vec<HistoryEdit>,
     redo: Vec<HistoryEdit>,
@@ -478,6 +481,8 @@ impl Editor {
         visuals.selection.bg_fill = Color32::from_rgb(45, 76, 122);
         visuals.window_fill = SHELL;
         ctx.set_visuals(visuals);
+        let renderer = TextRenderer::new();
+        let installed_fonts = renderer.installed_families();
         Self {
             pages: Vec::new(),
             page: None,
@@ -517,7 +522,8 @@ impl Editor {
             drag: None,
             paint: paint_ui::PaintUi::default(),
             color: color_ui::ColorUi::default(),
-            renderer: TextRenderer::new(),
+            typography: typography_ui::TypographyUi::new(installed_fonts),
+            renderer,
             undo: Vec::new(),
             redo: Vec::new(),
             pending_edit: None,
@@ -579,6 +585,7 @@ impl Editor {
     fn leave_page(&mut self) {
         self.stop_selected_fit(true);
         self.color.reset_page();
+        self.typography.reset_page();
         self.cancel_canvas_gesture();
         self.story_selection = None;
         self.end_edit();
@@ -2188,6 +2195,7 @@ impl Editor {
                 self.record_frame_change(before)
             }
             Some(PendingEdit::Region(before)) => self.record_region_change(before),
+            Some(PendingEdit::Typography(before)) => self.record_frame_changes(before),
             None => {}
         }
     }
@@ -3476,49 +3484,18 @@ impl Editor {
             self.relayout = true;
         }
         let (width, height) = self.page.as_ref().unwrap().artwork.pixels.dimensions();
+        if editor.lost_focus() {
+            self.end_edit();
+        }
+        self.inspector_typography(ui);
         let before_fields = self.lettering[index].clone();
         let mut frame = before_fields.clone();
-        ui.add_space(10.0);
-        ui.label("รูปแบบข้อความ");
+        ui.add_space(6.0);
         let mut fields_changed = false;
-        egui::Grid::new("lettering-properties")
+        egui::Grid::new("lettering-geometry")
             .num_columns(2)
             .spacing([12.0, 8.0])
             .show(ui, |ui| {
-                ui.label("สีข้อความ");
-                fields_changed |= self.color_swatch(
-                    ui,
-                    color_ui::Target::Fill(frame.id),
-                    &mut frame.fill_color,
-                    "สีข้อความ",
-                );
-                ui.end_row();
-                ui.label("สีเส้นขอบ");
-                fields_changed |= self.color_swatch(
-                    ui,
-                    color_ui::Target::Outline(frame.id),
-                    &mut frame.outline_color,
-                    "สีเส้นขอบ",
-                );
-                ui.end_row();
-                ui.label("ขนาดตัวอักษร");
-                fields_changed |= ui
-                    .add(
-                        egui::DragValue::new(&mut frame.size)
-                            .range(document::MIN_FONT..=document::MAX_FONT)
-                            .suffix(" px"),
-                    )
-                    .changed();
-                ui.end_row();
-                ui.label("ความหนาขอบ");
-                fields_changed |= ui
-                    .add(
-                        egui::DragValue::new(&mut frame.outline)
-                            .range(0..=document::MAX_OUTLINE)
-                            .suffix(" px"),
-                    )
-                    .changed();
-                ui.end_row();
                 ui.label("ความกว้างกรอบ");
                 fields_changed |= ui
                     .add(
@@ -3538,14 +3515,10 @@ impl Editor {
                     .changed();
                 ui.end_row();
             });
-        fields_changed |= ui.checkbox(&mut frame.bold, "ตัวหนา").changed();
-        fields_changed |= ui.checkbox(&mut frame.underline, "ขีดเส้นใต้").changed();
         if fields_changed {
             self.end_edit();
             self.lettering[index] = frame;
             self.record_frame_change(before_fields);
-        } else if editor.lost_focus() {
-            self.end_edit();
         }
         ui.add_space(10.0);
         self.selected_fit_button(ui);
@@ -4113,7 +4086,7 @@ impl Editor {
         frame.underline = true;
         frame.fill_color = [22, 55, 130, 255];
         frame.outline_color = [255, 249, 213, 255];
-        frame.outline = 3;
+        frame.outline = 3.0;
         self.fit_probe_text();
         if self.lettering[0].size >= 144 {
             return Err("The probe text was expected to shrink".into());

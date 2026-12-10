@@ -1240,7 +1240,7 @@ mod tests {
         assert_eq!(first.text, "ลองแปลดู");
         assert_eq!(first.fill_color, [255; 4]);
         assert_eq!(first.outline_color, [0, 0, 0, 255]);
-        assert_eq!(first.outline, 4);
+        assert_eq!(first.outline, 4.0);
         assert!(first.bold);
         assert_eq!(
             editor.regions[1].detection.unwrap().kind,
@@ -1256,7 +1256,7 @@ mod tests {
         editor.redo();
 
         editor.lettering[0].fill_color = [22, 130, 120, 255];
-        editor.lettering[0].outline = 2;
+        editor.lettering[0].outline = 2.0;
         editor.lettering[0].bold = false;
         editor.lettering[0].size = 17;
         editor.lettering[0].x = 21;
