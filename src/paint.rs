@@ -845,7 +845,8 @@ fn avalonia_numeric_box(
     let max = *range.end();
     let mut changed = false;
 
-    let (box_rect, _) = ui.allocate_exact_size(Vec2::new(NUMERIC_BOX_WIDTH, ROW_HEIGHT), Sense::hover());
+    let (box_rect, box_resp) =
+        ui.allocate_exact_size(Vec2::new(NUMERIC_BOX_WIDTH, ROW_HEIGHT), Sense::hover());
 
     // Paint the #43444A rounded numeric input container.
     if ui.is_rect_visible(box_rect) {
@@ -907,8 +908,8 @@ fn avalonia_numeric_box(
         Pos2::new(box_rect.right() - 2.0, box_rect.bottom() - 1.0),
     );
 
-    let up_resp = ui.interact(up_rect, ui.next_auto_id(), Sense::click());
-    let down_resp = ui.interact(down_rect, ui.next_auto_id(), Sense::click());
+    let up_resp = ui.interact(up_rect, box_resp.id.with("up"), Sense::click());
+    let down_resp = ui.interact(down_rect, box_resp.id.with("down"), Sense::click());
 
     if up_resp.clicked() {
         let next = (*value + 1.0).round().clamp(min, max);
