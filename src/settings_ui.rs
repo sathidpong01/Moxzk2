@@ -1,15 +1,16 @@
 use crate::{
     google::Language,
     google_preferences::{self as prefs, Preferences, Profile},
+    icons::{self, Icon},
     ocr::Reader,
     workflow::{Policy, Recipe, Step, Traversal},
 };
-use eframe::egui::{self, Color32, CornerRadius, Margin, Stroke, Vec2};
+use eframe::egui::{self, Color32, CornerRadius, Margin, Rect, Sense, Stroke, Vec2};
 use std::{collections::BTreeMap, path::PathBuf};
 use uuid::Uuid;
 
-pub const SETTINGS_WIDTH: f32 = 860.0;
-pub const SETTINGS_HEIGHT: f32 = 500.0;
+pub const SETTINGS_WIDTH: f32 = 880.0;
+pub const SETTINGS_HEIGHT: f32 = 540.0;
 
 pub const RECOVERY_INTERVAL_MIN: u64 = 15;
 pub const RECOVERY_INTERVAL_MAX: u64 = 300;
@@ -27,19 +28,40 @@ pub const GOOGLE_QUOTA_URL: &str = "https://aistudio.google.com/rate-limit";
 pub const GOOGLE_TERMS_URL: &str = "https://aistudio.google.com/docs/terms";
 pub const NVIDIA_DRIVER_URL: &str = "https://www.nvidia.com/drivers";
 
-const BG_WINDOW: Color32 = Color32::from_rgb(24, 25, 29);
-const BG_TITLEBAR: Color32 = Color32::from_rgb(31, 32, 36);
-const BG_TAB_SELECTED: Color32 = Color32::from_rgb(36, 48, 66);
-const BG_TAB_HOVER: Color32 = Color32::from_rgb(38, 40, 47);
-const BG_BUTTON: Color32 = Color32::from_rgb(46, 48, 55);
-const BG_PRIMARY: Color32 = Color32::from_rgb(86, 168, 255);
+const NAV_RAIL_WIDTH: f32 = 196.0;
+const HEADER_HEIGHT: f32 = 48.0;
+const FOOTER_HEIGHT: f32 = 56.0;
+
+// Moxzk dark theme palette
+const BG_SHELL: Color32 = Color32::from_rgb(35, 36, 41); // #232429
+const BG_CONTENT: Color32 = Color32::from_rgb(30, 31, 36); // #1E1F24
+const BG_CARD: Color32 = Color32::from_rgb(42, 43, 49); // #2A2B31
+const BG_INSPECTOR: Color32 = Color32::from_rgb(53, 54, 60); // #35363C
+const BG_INPUT: Color32 = Color32::from_rgb(67, 68, 74); // #43444A
+const BG_INPUT_HOVER: Color32 = Color32::from_rgb(76, 78, 86);
+const BG_NAV_ACTIVE: Color32 = Color32::from_rgb(38, 52, 72);
+const BG_NAV_HOVER: Color32 = Color32::from_rgb(44, 46, 54);
 const BG_DANGER: Color32 = Color32::from_rgb(214, 73, 73);
-const BG_PANEL: Color32 = Color32::from_rgb(33, 35, 41);
-const BORDER_SUBTLE: Color32 = Color32::from_rgb(56, 59, 68);
+const BG_CONFIRM_BANNER: Color32 = Color32::from_rgb(52, 34, 38);
+
+const BORDER_SUBTLE: Color32 = Color32::from_rgb(58, 60, 68); // #3A3C44
+const BORDER_CARD: Color32 = Color32::from_rgb(56, 58, 66); // #383A42
+const BORDER_INPUT: Color32 = Color32::from_rgb(85, 87, 96); // #555760
+
+const PRIMARY_BLUE: Color32 = Color32::from_rgb(78, 161, 255); // #4EA1FF
+const EMERALD_READY: Color32 = Color32::from_rgb(52, 211, 153); // #34D399
+const AMBER_WARN: Color32 = Color32::from_rgb(245, 158, 11); // #F59E0B
+const CORAL_ERROR: Color32 = Color32::from_rgb(248, 113, 113); // #F87171
+
+const PILL_GREEN_BG: Color32 = Color32::from_rgb(27, 57, 48);
+const PILL_AMBER_BG: Color32 = Color32::from_rgb(62, 47, 25);
+const PILL_RED_BG: Color32 = Color32::from_rgb(66, 33, 37);
+const PILL_BLUE_BG: Color32 = Color32::from_rgb(33, 49, 71);
+const PILL_NEUTRAL_BG: Color32 = Color32::from_rgb(50, 52, 60);
+
 const TEXT_PRIMARY: Color32 = Color32::from_rgb(240, 242, 246);
+const TEXT_SECONDARY: Color32 = Color32::from_rgb(198, 202, 212);
 const TEXT_META: Color32 = Color32::from_rgb(154, 159, 170);
-const TEXT_ACCENT: Color32 = Color32::from_rgb(98, 172, 255);
-const TEXT_WARN: Color32 = Color32::from_rgb(255, 154, 86);
 
 pub fn clamp_recovery_seconds(seconds: u64) -> u64 {
     seconds.clamp(RECOVERY_INTERVAL_MIN, RECOVERY_INTERVAL_MAX)
@@ -80,6 +102,17 @@ impl SettingsTab {
             Self::Recovery => "ไฟล์และการกู้คืน",
         }
     }
+
+    pub fn icon(self) -> Icon {
+        match self {
+            Self::GoogleAi => Icon::ApiKey,
+            Self::Workflow => Icon::Run,
+            Self::Images => Icon::Import,
+            Self::Models => Icon::InstallModel,
+            Self::Gpu => Icon::Gpu,
+            Self::Recovery => Icon::Recovery,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -97,6 +130,14 @@ impl LocalModelKind {
             Self::Detect => "ตรวจกรอบ",
             Self::Lama => "ลบข้อความ (LaMa)",
             Self::AutoOcr => "อ่านหลายภาษา",
+        }
+    }
+
+    pub fn icon(self) -> Icon {
+        match self {
+            Self::Detect => Icon::Detect,
+            Self::Lama => Icon::Clean,
+            Self::AutoOcr => Icon::InstallReader,
         }
     }
 
@@ -510,217 +551,86 @@ pub fn show_settings_modal(
     let height = (screen.height() - 40.0).clamp(440.0, SETTINGS_HEIGHT);
 
     let frame = egui::Frame::NONE
-        .fill(BG_WINDOW)
+        .fill(BG_SHELL)
         .stroke(Stroke::new(1.0, BORDER_SUBTLE))
-        .corner_radius(CornerRadius::same(8))
+        .corner_radius(CornerRadius::same(10))
         .inner_margin(Margin::same(0));
 
     let modal = egui::Modal::new(egui::Id::unique("moxzk-unified-settings"))
         .frame(frame)
         .show(ctx, |ui| {
+            apply_settings_visuals(ui);
+            ui.spacing_mut().item_spacing = Vec2::ZERO;
             ui.set_min_size(Vec2::new(width, height));
             ui.set_max_size(Vec2::new(width, height));
 
-            // Title bar (42 DIP) matching Avalonia DialogTitleBar
-            egui::Frame::NONE
-                .fill(BG_TITLEBAR)
-                .inner_margin(Margin::symmetric(16, 0))
-                .show(ui, |ui| {
-                    ui.set_min_size(Vec2::new(width, 42.0));
-                    ui.set_max_size(Vec2::new(width, 42.0));
-                    ui.horizontal_centered(|ui| {
-                        ui.label(
-                            egui::RichText::new("MOXZK")
-                                .strong()
-                                .size(14.0)
-                                .color(TEXT_PRIMARY),
-                        );
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let close_btn = egui::Button::new(
-                                egui::RichText::new("×").size(18.0).color(TEXT_PRIMARY),
-                            )
-                            .fill(Color32::TRANSPARENT)
-                            .stroke(Stroke::NONE)
-                            .min_size(Vec2::new(34.0, 34.0));
-                            if ui.add(close_btn).on_hover_text("ปิดหน้าต่าง").clicked() {
-                                request_close = true;
-                            }
-                            ui.centered_and_justified(|ui| {
-                                ui.label(
-                                    egui::RichText::new("ตั้งค่าแอป")
-                                        .size(14.0)
-                                        .color(TEXT_PRIMARY),
-                                );
+            // 1. Clean Header Bar
+            render_header_bar(ui, width, &mut request_close);
+            draw_horizontal_divider(ui, width);
+
+            // 2. Body: Left Navigation Rail (196px) + Divider + Card Content Area
+            let body_height = (height - HEADER_HEIGHT - FOOTER_HEIGHT - 2.0).max(240.0);
+            let content_width = (width - NAV_RAIL_WIDTH - 1.0).max(380.0);
+
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing = Vec2::ZERO;
+                ui.set_min_size(Vec2::new(width, body_height));
+                ui.set_max_size(Vec2::new(width, body_height));
+
+                render_nav_rail(ui, body_height, draft);
+                draw_vertical_divider(ui, body_height);
+
+                egui::Frame::NONE
+                    .fill(BG_CONTENT)
+                    .inner_margin(Margin::symmetric(18, 16))
+                    .show(ui, |ui| {
+                        let inner_w = (content_width - 36.0).max(320.0);
+                        let inner_h = (body_height - 32.0).max(180.0);
+                        ui.set_min_size(Vec2::new(inner_w, inner_h));
+                        ui.set_max_size(Vec2::new(inner_w, inner_h));
+                        ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
+
+                        egui::ScrollArea::vertical()
+                            .id_salt(("settings-tab-scroll", draft.active_tab as u8))
+                            .max_height(inner_h)
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| {
+                                ui.set_width((inner_w - 10.0).max(300.0));
+                                match draft.active_tab {
+                                    SettingsTab::GoogleAi => {
+                                        render_google_tab(ui, draft, &mut action);
+                                    }
+                                    SettingsTab::Workflow => {
+                                        render_workflow_tab(ui, draft);
+                                    }
+                                    SettingsTab::Images => {
+                                        render_images_tab(ui, draft, &mut action);
+                                    }
+                                    SettingsTab::Models => {
+                                        render_models_tab(ui, draft, &mut action);
+                                    }
+                                    SettingsTab::Gpu => {
+                                        render_gpu_tab(ui, draft, &mut action);
+                                    }
+                                    SettingsTab::Recovery => {
+                                        render_recovery_tab(ui, draft, &mut action);
+                                    }
+                                }
+                                ui.add_space(4.0);
                             });
-                        });
                     });
-                });
+            });
 
-            // Main layout (20px horizontal, 16px vertical margin)
-            let body_height = (height - 42.0 - 88.0 - 32.0).max(220.0);
-            egui::Frame::NONE
-                .inner_margin(Margin::symmetric(20, 16))
-                .show(ui, |ui| {
-                    // SettingsBody: left 156px categories + 18px gap + right ScrollViewer
-                    ui.horizontal_top(|ui| {
-                        ui.set_min_height(body_height);
-                        ui.vertical(|ui| {
-                            ui.set_width(156.0);
-                            ui.spacing_mut().item_spacing.y = 4.0;
-                            for tab in SettingsTab::ALL {
-                                let selected = draft.active_tab == tab;
-                                let fill = if selected {
-                                    BG_TAB_SELECTED
-                                } else {
-                                    Color32::TRANSPARENT
-                                };
-                                let btn = egui::Button::new(
-                                    egui::RichText::new(tab.label())
-                                        .size(14.0)
-                                        .color(TEXT_PRIMARY),
-                                )
-                                .fill(fill)
-                                .stroke(Stroke::NONE)
-                                .corner_radius(CornerRadius::same(4))
-                                .min_size(Vec2::new(156.0, 34.0));
-                                let resp = ui.add(btn);
-                                if resp.hovered() && !selected {
-                                    ui.painter().rect_filled(
-                                        resp.rect,
-                                        CornerRadius::same(4),
-                                        BG_TAB_HOVER,
-                                    );
-                                    ui.painter().text(
-                                        egui::pos2(resp.rect.left() + 12.0, resp.rect.center().y),
-                                        egui::Align2::LEFT_CENTER,
-                                        tab.label(),
-                                        egui::FontId::proportional(14.0),
-                                        TEXT_PRIMARY,
-                                    );
-                                }
-                                if resp.clicked() {
-                                    draft.active_tab = tab;
-                                    draft.active_help = None;
-                                }
-                            }
-                        });
-
-                        ui.add_space(18.0);
-
-                        let content_width = (width - 40.0 - 156.0 - 18.0).max(360.0);
-                        ui.vertical(|ui| {
-                            ui.set_width(content_width);
-                            egui::ScrollArea::vertical()
-                                .id_salt(("settings-tab-scroll", draft.active_tab as u8))
-                                .max_height(body_height)
-                                .show(ui, |ui| {
-                                    ui.set_width((content_width - 8.0).max(320.0));
-                                    match draft.active_tab {
-                                        SettingsTab::GoogleAi => {
-                                            render_google_tab(ui, draft, &mut action);
-                                        }
-                                        SettingsTab::Workflow => {
-                                            render_workflow_tab(ui, draft);
-                                        }
-                                        SettingsTab::Images => {
-                                            render_images_tab(ui, draft, &mut action);
-                                        }
-                                        SettingsTab::Models => {
-                                            render_models_tab(ui, draft, &mut action);
-                                        }
-                                        SettingsTab::Gpu => {
-                                            render_gpu_tab(ui, draft, &mut action);
-                                        }
-                                        SettingsTab::Recovery => {
-                                            render_recovery_tab(ui, draft, &mut action);
-                                        }
-                                    }
-                                });
-                        });
-                    });
-
-                    ui.add_space(10.0);
-
-                    // Footer: status / active help + ToastHistory icon on left, Cancel & Save on right
-                    ui.vertical(|ui| {
-                        ui.set_min_height(74.0);
-                        let (footer_text, footer_color) = if !draft.status_message.is_empty() {
-                            (
-                                draft.status_message.as_str(),
-                                if draft.status_is_error {
-                                    TEXT_WARN
-                                } else {
-                                    TEXT_META
-                                },
-                            )
-                        } else if let Some(help) = &draft.active_help {
-                            (help.as_str(), TEXT_META)
-                        } else {
-                            ("", TEXT_META)
-                        };
-
-                        ui.allocate_ui_with_layout(
-                            Vec2::new(width - 40.0, 34.0),
-                            egui::Layout::left_to_right(egui::Align::TOP),
-                            |ui| {
-                                ui.add_space(44.0);
-                                if !footer_text.is_empty() {
-                                    ui.add(
-                                        egui::Label::new(
-                                            egui::RichText::new(footer_text)
-                                                .size(12.5)
-                                                .color(footer_color),
-                                        )
-                                        .wrap(),
-                                    )
-                                    .on_hover_text(footer_text);
-                                }
-                            },
-                        );
-
-                        ui.add_space(6.0);
-
-                        ui.horizontal(|ui| {
-                            let toast_btn = egui::Button::new(
-                                egui::RichText::new("📋").size(15.0).color(TEXT_PRIMARY),
-                            )
-                            .fill(Color32::TRANSPARENT)
-                            .stroke(Stroke::NONE)
-                            .min_size(Vec2::new(32.0, 32.0));
-                            if ui
-                                .add(toast_btn)
-                                .on_hover_text("ประวัติการแจ้งเตือน")
-                                .clicked()
-                            {
-                                action = Some(SettingsAction::OpenToastHistory);
-                            }
-
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| {
-                                    ui.spacing_mut().item_spacing.x = 8.0;
-                                    if draft.google_busy {
-                                        let stop_btn = secondary_button("หยุดคำขอ", 96.0);
-                                        if ui.add(stop_btn).clicked() {
-                                            action = Some(SettingsAction::StopGoogleRequest);
-                                        }
-                                        ui.spinner();
-                                    } else {
-                                        let save_enabled = draft.delete_confirmation.is_none();
-                                        let save_btn = primary_button("บันทึกการตั้งค่า", 107.0);
-                                        if ui.add_enabled(save_enabled, save_btn).clicked() {
-                                            request_save = true;
-                                        }
-                                        let cancel_btn = secondary_button("ยกเลิก", 64.0);
-                                        if ui.add(cancel_btn).clicked() {
-                                            request_close = true;
-                                        }
-                                    }
-                                },
-                            );
-                        });
-                    });
-                });
+            // 3. Fixed Bottom Footer
+            draw_horizontal_divider(ui, width);
+            render_footer_bar(
+                ui,
+                width,
+                draft,
+                &mut action,
+                &mut request_close,
+                &mut request_save,
+            );
         });
 
     if request_save {
@@ -743,261 +653,449 @@ pub fn show_settings_modal(
     action
 }
 
+fn apply_settings_visuals(ui: &mut egui::Ui) {
+    let visuals = ui.visuals_mut();
+    visuals.extreme_bg_color = BG_INPUT;
+    visuals.window_fill = BG_CARD;
+    visuals.panel_fill = BG_SHELL;
+    visuals.popup_shadow = egui::Shadow::NONE;
+
+    visuals.widgets.noninteractive.bg_fill = BG_CARD;
+    visuals.widgets.noninteractive.weak_bg_fill = BG_CARD;
+    visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, BORDER_CARD);
+    visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0, TEXT_PRIMARY);
+
+    visuals.widgets.inactive.bg_fill = BG_INPUT;
+    visuals.widgets.inactive.weak_bg_fill = BG_INPUT;
+    visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, BORDER_INPUT);
+    visuals.widgets.inactive.fg_stroke = Stroke::new(1.0, TEXT_PRIMARY);
+    visuals.widgets.inactive.corner_radius = CornerRadius::same(6);
+
+    visuals.widgets.hovered.bg_fill = BG_INPUT_HOVER;
+    visuals.widgets.hovered.weak_bg_fill = BG_INPUT_HOVER;
+    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, PRIMARY_BLUE);
+    visuals.widgets.hovered.fg_stroke = Stroke::new(1.0, TEXT_PRIMARY);
+    visuals.widgets.hovered.corner_radius = CornerRadius::same(6);
+
+    visuals.widgets.active.bg_fill = BG_INPUT_HOVER;
+    visuals.widgets.active.weak_bg_fill = BG_INPUT_HOVER;
+    visuals.widgets.active.bg_stroke = Stroke::new(1.0, PRIMARY_BLUE);
+    visuals.widgets.active.fg_stroke = Stroke::new(1.0, Color32::WHITE);
+    visuals.widgets.active.corner_radius = CornerRadius::same(6);
+
+    visuals.widgets.open.bg_fill = BG_INPUT;
+    visuals.widgets.open.weak_bg_fill = BG_INPUT;
+    visuals.widgets.open.bg_stroke = Stroke::new(1.0, PRIMARY_BLUE);
+    visuals.widgets.open.fg_stroke = Stroke::new(1.0, TEXT_PRIMARY);
+
+    visuals.selection.bg_fill = Color32::from_rgba_unmultiplied(78, 161, 255, 72);
+    visuals.selection.stroke = Stroke::new(1.0, PRIMARY_BLUE);
+}
+
+fn draw_horizontal_divider(ui: &mut egui::Ui, width: f32) {
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 1.0), Sense::hover());
+    ui.painter().rect_filled(rect, 0.0, BORDER_SUBTLE);
+}
+
+fn draw_vertical_divider(ui: &mut egui::Ui, height: f32) {
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(1.0, height), Sense::hover());
+    ui.painter().rect_filled(rect, 0.0, BORDER_SUBTLE);
+}
+
+fn render_header_bar(ui: &mut egui::Ui, width: f32, request_close: &mut bool) {
+    egui::Frame::NONE
+        .fill(BG_SHELL)
+        .corner_radius(CornerRadius {
+            nw: 10,
+            ne: 10,
+            sw: 0,
+            se: 0,
+        })
+        .inner_margin(Margin::symmetric(16, 0))
+        .show(ui, |ui| {
+            ui.set_min_size(Vec2::new(width - 32.0, HEADER_HEIGHT));
+            ui.set_max_size(Vec2::new(width - 32.0, HEADER_HEIGHT));
+            ui.horizontal_centered(|ui| {
+                ui.spacing_mut().item_spacing.x = 10.0;
+                ui.add(icons::sized_image(Icon::Settings, 18.0).tint(PRIMARY_BLUE));
+                ui.label(
+                    egui::RichText::new("ตั้งค่าแอป")
+                        .strong()
+                        .size(15.0)
+                        .color(TEXT_PRIMARY),
+                );
+
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.push_id("settings-header-close", |ui| {
+                        let close_resp = icon_ghost_button(ui, Icon::Close, 16.0, 32.0, TEXT_META);
+                        if close_resp.on_hover_text("ปิดหน้าต่าง").clicked() {
+                            *request_close = true;
+                        }
+                    });
+                });
+            });
+        });
+}
+
+fn render_nav_rail(ui: &mut egui::Ui, body_height: f32, draft: &mut SettingsDraft) {
+    egui::Frame::NONE
+        .fill(BG_SHELL)
+        .inner_margin(Margin::symmetric(10, 12))
+        .show(ui, |ui| {
+            let inner_w = NAV_RAIL_WIDTH - 20.0;
+            let inner_h = (body_height - 24.0).max(160.0);
+            ui.set_min_size(Vec2::new(inner_w, inner_h));
+            ui.set_max_size(Vec2::new(inner_w, inner_h));
+            ui.spacing_mut().item_spacing = Vec2::new(0.0, 4.0);
+
+            for tab in SettingsTab::ALL {
+                let selected = draft.active_tab == tab;
+                ui.push_id(("settings-nav-tab", tab as u8), |ui| {
+                    let (rect, resp) =
+                        ui.allocate_exact_size(Vec2::new(inner_w, 38.0), Sense::click());
+
+                    let bg = if selected {
+                        BG_NAV_ACTIVE
+                    } else if resp.hovered() {
+                        BG_NAV_HOVER
+                    } else {
+                        Color32::TRANSPARENT
+                    };
+                    if bg != Color32::TRANSPARENT {
+                        ui.painter().rect_filled(rect, CornerRadius::same(6), bg);
+                    }
+
+                    // 3px #4EA1FF left accent bar for active item
+                    if selected {
+                        let bar = Rect::from_min_max(
+                            egui::pos2(rect.left(), rect.top() + 5.0),
+                            egui::pos2(rect.left() + 3.0, rect.bottom() - 5.0),
+                        );
+                        ui.painter()
+                            .rect_filled(bar, CornerRadius::same(2), PRIMARY_BLUE);
+                    }
+
+                    let icon_tint = if selected { PRIMARY_BLUE } else { TEXT_META };
+                    let text_color = if selected {
+                        TEXT_PRIMARY
+                    } else if resp.hovered() {
+                        TEXT_PRIMARY
+                    } else {
+                        TEXT_SECONDARY
+                    };
+
+                    let icon_rect = Rect::from_center_size(
+                        egui::pos2(rect.left() + 20.0, rect.center().y),
+                        Vec2::splat(16.0),
+                    );
+                    icons::sized_image(tab.icon(), 16.0)
+                        .tint(icon_tint)
+                        .paint_at(ui, icon_rect);
+
+                    let mut text = egui::RichText::new(tab.label()).size(13.5).color(text_color);
+                    if selected {
+                        text = text.strong();
+                    }
+                    let galley =
+                        ui.painter()
+                            .layout_no_wrap(text.text().to_owned(), egui::FontId::proportional(13.5), text_color);
+                    let text_pos = egui::pos2(
+                        rect.left() + 36.0,
+                        rect.center().y - galley.size().y * 0.5,
+                    );
+                    ui.painter().galley(text_pos, galley, text_color);
+
+                    if resp.clicked() {
+                        draft.active_tab = tab;
+                        draft.active_help = None;
+                    }
+                });
+            }
+        });
+}
+
+fn render_footer_bar(
+    ui: &mut egui::Ui,
+    width: f32,
+    draft: &SettingsDraft,
+    action: &mut Option<SettingsAction>,
+    request_close: &mut bool,
+    request_save: &mut bool,
+) {
+    egui::Frame::NONE
+        .fill(BG_SHELL)
+        .corner_radius(CornerRadius {
+            nw: 0,
+            ne: 0,
+            sw: 10,
+            se: 10,
+        })
+        .inner_margin(Margin::symmetric(16, 0))
+        .show(ui, |ui| {
+            ui.set_min_size(Vec2::new(width - 32.0, FOOTER_HEIGHT));
+            ui.set_max_size(Vec2::new(width - 32.0, FOOTER_HEIGHT));
+
+            ui.horizontal_centered(|ui| {
+                ui.spacing_mut().item_spacing.x = 10.0;
+
+                // Left: ToastHistory button + inline status/feedback pill
+                ui.push_id("settings-footer-toast-history", |ui| {
+                    let resp =
+                        icon_ghost_button(ui, Icon::ToastHistory, 16.0, 32.0, TEXT_SECONDARY);
+                    if resp.on_hover_text("ประวัติการแจ้งเตือน").clicked() {
+                        *action = Some(SettingsAction::OpenToastHistory);
+                    }
+                });
+
+                if !draft.status_message.is_empty() {
+                    let (fg, bg) = if draft.status_is_error {
+                        (CORAL_ERROR, PILL_RED_BG)
+                    } else {
+                        (EMERALD_READY, PILL_GREEN_BG)
+                    };
+                    inline_feedback_pill(ui, &draft.status_message, fg, bg, (width - 340.0).max(160.0));
+                } else if let Some(help) = &draft.active_help {
+                    let first_line = help.lines().next().unwrap_or(help.as_str());
+                    inline_feedback_pill(
+                        ui,
+                        first_line,
+                        TEXT_SECONDARY,
+                        PILL_NEUTRAL_BG,
+                        (width - 340.0).max(160.0),
+                    )
+                    .on_hover_text(help);
+                }
+
+                // Right: Cancel & Primary Save (or Stop while busy)
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    if draft.google_busy {
+                        ui.push_id("settings-footer-stop", |ui| {
+                            if ui.add(secondary_button("หยุดคำขอ", 96.0)).clicked() {
+                                *action = Some(SettingsAction::StopGoogleRequest);
+                            }
+                        });
+                        ui.spinner();
+                    } else {
+                        let save_enabled = draft.delete_confirmation.is_none();
+                        ui.push_id("settings-footer-save", |ui| {
+                            if ui
+                                .add_enabled(save_enabled, primary_button("บันทึกการตั้งค่า", 122.0))
+                                .clicked()
+                            {
+                                *request_save = true;
+                            }
+                        });
+                        ui.push_id("settings-footer-cancel", |ui| {
+                            if ui.add(secondary_button("ยกเลิก", 76.0)).clicked() {
+                                *request_close = true;
+                            }
+                        });
+                    }
+                });
+            });
+        });
+}
+
 fn render_google_tab(
     ui: &mut egui::Ui,
     draft: &mut SettingsDraft,
     action: &mut Option<SettingsAction>,
 ) {
-    ui.horizontal(|ui| {
-        section_heading(ui, "Google Gemini API");
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let label = if draft.google_advanced {
-                "กลับไปทั่วไป"
-            } else {
-                "ขั้นสูง…"
-            };
-            if ui.add(secondary_button(label, 112.0)).clicked() {
-                draft.google_advanced = !draft.google_advanced;
-            }
-        });
-    });
-
-    ui.add_space(10.0);
-
     let editable = !draft.google_busy && draft.delete_confirmation.is_none();
-    if !draft.google_advanced {
-        ui.add_enabled_ui(editable, |ui| {
-            // Row 1: Profile selector + Rename + Add Profile
-            let mut selected = draft.google.active_profile;
-            let selected_name = draft.selected_profile().name.clone();
-            ui.horizontal(|ui| {
-                fixed_label(ui, "โปรไฟล์ API", 104.0);
-                ui.add_space(12.0);
-                egui::ComboBox::from_id_salt("settings-google-profile")
-                    .width(300.0)
-                    .selected_text(&selected_name)
-                    .show_ui(ui, |ui| {
-                        for profile in &draft.google.profiles {
-                            ui.selectable_value(&mut selected, profile.id, &profile.name);
+    let active_id = draft.google.active_profile;
+
+    // Card 1: โปรไฟล์และคีย์ API
+    settings_card(
+        ui,
+        "settings-card-google-profile",
+        "โปรไฟล์และคีย์ API",
+        Some("จัดการโปรไฟล์และคีย์สำหรับเชื่อมต่อ Google Gemini"),
+        |ui| {
+            ui.add_enabled_ui(editable, |ui| {
+                // Profile selector + compact Rename / Add / Delete buttons
+                let mut selected = draft.google.active_profile;
+                let selected_name = draft.selected_profile().name.clone();
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    field_label(ui, "โปรไฟล์", 86.0);
+                    egui::ComboBox::from_id_salt("settings-google-profile")
+                        .width(220.0)
+                        .selected_text(&selected_name)
+                        .show_ui(ui, |ui| {
+                            for profile in &draft.google.profiles {
+                                ui.selectable_value(&mut selected, profile.id, &profile.name);
+                            }
+                        });
+
+                    ui.push_id("settings-profile-rename-btn", |ui| {
+                        let label = if draft.renaming_profile {
+                            "เสร็จสิ้น"
+                        } else {
+                            "เปลี่ยนชื่อ"
+                        };
+                        if ui.add(compact_button(label, 68.0)).clicked() {
+                            draft.renaming_profile = !draft.renaming_profile;
                         }
                     });
-                if ui.add(secondary_button("เปลี่ยนชื่อ", 77.0)).clicked() {
-                    draft.renaming_profile = !draft.renaming_profile;
-                }
-                if ui
-                    .add_enabled(
-                        draft.google.profiles.len() < prefs::MAX_PROFILES,
-                        secondary_button("เพิ่มโปรไฟล์", 89.0),
-                    )
-                    .clicked()
-                {
-                    if let Some(new_id) = draft.add_profile() {
-                        selected = new_id;
-                    }
-                }
-            });
-            if selected != draft.google.active_profile {
-                draft.select_profile(selected);
-            }
 
-            // Optional inline rename & delete profile row
-            if draft.renaming_profile {
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    ui.add_space(116.0);
-                    let active_id = draft.google.active_profile;
-                    if let Some(profile) = draft
-                        .google
-                        .profiles
-                        .iter_mut()
-                        .find(|p| p.id == active_id)
-                    {
-                        ui.add(
-                            egui::TextEdit::singleline(&mut profile.name)
-                                .id_salt(("settings-profile-name", active_id))
-                                .desired_width(300.0)
-                                .char_limit(prefs::MAX_PROFILE_NAME)
-                                .hint_text("ชื่อโปรไฟล์"),
-                        );
-                    }
-                    if ui
-                        .add_enabled(
-                            draft.google.profiles.len() > 1,
-                            secondary_button("ลบโปรไฟล์…", 96.0),
-                        )
-                        .clicked()
-                    {
-                        draft.delete_confirmation = Some(DeleteConfirmation::Profile);
-                    }
-                });
-            }
-
-            ui.add_space(7.0);
-
-            // Row 2: Masked API key + delete key icon + create key link
-            let active_id = draft.google.active_profile;
-            let pending_delete = draft.staged_keys.get(&active_id).is_some_and(Option::is_none);
-            let has_saved = draft.selected_profile_has_saved_key();
-            let key_hint = if pending_delete {
-                "รอลบเมื่อบันทึก"
-            } else if has_saved {
-                "มีคีย์ที่บันทึกไว้"
-            } else {
-                "วาง Google API key"
-            };
-            ui.horizontal(|ui| {
-                fixed_label(ui, "API key", 104.0);
-                ui.add_space(12.0);
-                let mut edit = egui::TextEdit::singleline(&mut draft.key_input)
-                    .id_salt(("settings-google-key", active_id))
-                    .password(true)
-                    .char_limit(1024)
-                    .desired_width(370.0)
-                    .hint_text(key_hint)
-                    .show(ui);
-                edit.state.clear_undoer();
-                edit.state.store(ui.ctx(), edit.response.id);
-                if edit.response.changed() {
-                    draft.edit_key();
-                }
-
-                let del_btn = egui::Button::new(
-                    egui::RichText::new("🗑").size(14.0).color(if has_saved && !pending_delete {
-                        TEXT_PRIMARY
-                    } else {
-                        TEXT_META
-                    }),
-                )
-                .fill(Color32::TRANSPARENT)
-                .stroke(Stroke::NONE)
-                .min_size(Vec2::new(32.0, 32.0));
-                if ui
-                    .add_enabled(has_saved && !pending_delete, del_btn)
-                    .on_hover_text("ลบ API key ที่บันทึกไว้")
-                    .clicked()
-                {
-                    draft.delete_confirmation = Some(DeleteConfirmation::ApiKey);
-                }
-
-                if ui
-                    .add(link_button("สร้างคีย์"))
-                    .on_hover_text("สร้างคีย์ใน Google AI Studio")
-                    .clicked()
-                {
-                    *action = Some(SettingsAction::OpenUrl(GOOGLE_API_KEY_URL));
-                }
-            });
-
-            // Row 3: Key state text
-            ui.add_space(4.0);
-            let key_state = if pending_delete {
-                "จะลบ API key ของโปรไฟล์นี้เมื่อกดบันทึก"
-            } else if !draft.key_input.trim().is_empty() {
-                "จะบันทึก API key ใหม่เมื่อกดบันทึก"
-            } else if has_saved {
-                "มี API key ที่บันทึกไว้แล้ว"
-            } else {
-                "โปรไฟล์นี้ยังไม่มี API key"
-            };
-            ui.horizontal(|ui| {
-                ui.add_space(116.0);
-                ui.label(egui::RichText::new(key_state).size(12.5).color(TEXT_META));
-            });
-
-            ui.add_space(8.0);
-
-            // Row 4: Model selector + Refresh + Test translate
-            let models = draft
-                .models_by_profile
-                .get(&active_id)
-                .cloned()
-                .unwrap_or_default();
-            let model_display = if draft.google.model.is_empty() {
-                "โหลดรายชื่อแล้วเลือกโมเดล".to_owned()
-            } else {
-                draft.google.model.clone()
-            };
-            ui.horizontal(|ui| {
-                fixed_label(ui, "โมเดล", 104.0);
-                ui.add_space(12.0);
-                let mut model_changed = false;
-                egui::ComboBox::from_id_salt("settings-google-model")
-                    .width(340.0)
-                    .selected_text(&model_display)
-                    .show_ui(ui, |ui| {
-                        if models.is_empty() {
-                            ui.label(
-                                egui::RichText::new("กดปุ่มรีเฟรชเพื่อโหลดรายชื่อโมเดล")
-                                    .color(TEXT_META),
-                            );
-                        } else {
-                            for name in &models {
-                                model_changed |= ui
-                                    .selectable_value(&mut draft.google.model, name.clone(), name)
-                                    .changed();
+                    ui.push_id("settings-profile-add-btn", |ui| {
+                        if ui
+                            .add_enabled(
+                                draft.google.profiles.len() < prefs::MAX_PROFILES,
+                                compact_button("+ เพิ่ม", 60.0),
+                            )
+                            .on_hover_text("เพิ่มโปรไฟล์ใหม่")
+                            .clicked()
+                        {
+                            if let Some(new_id) = draft.add_profile() {
+                                selected = new_id;
                             }
                         }
                     });
-                if model_changed {
-                    draft.google.adjust_thinking();
-                }
 
-                let refresh_btn = egui::Button::new(
-                    egui::RichText::new("⟳").size(16.0).color(TEXT_PRIMARY),
-                )
-                .fill(Color32::TRANSPARENT)
-                .stroke(Stroke::NONE)
-                .min_size(Vec2::new(32.0, 32.0));
-                if ui
-                    .add(refresh_btn)
-                    .on_hover_text("โหลดรายชื่อโมเดล")
-                    .clicked()
-                {
-                    *action = Some(SettingsAction::RefreshModels {
-                        profile_id: active_id,
+                    ui.push_id("settings-profile-delete-btn", |ui| {
+                        let can_delete = draft.google.profiles.len() > 1;
+                        let tint = if can_delete { CORAL_ERROR } else { TEXT_META };
+                        if ui
+                            .add_enabled(can_delete, icon_surface_button(Icon::Delete, 15.0, 30.0, tint))
+                            .on_hover_text("ลบโปรไฟล์นี้")
+                            .on_disabled_hover_text("ต้องมีอย่างน้อย 1 โปรไฟล์")
+                            .clicked()
+                        {
+                            draft.delete_confirmation = Some(DeleteConfirmation::Profile);
+                        }
                     });
+                });
+                if selected != draft.google.active_profile {
+                    draft.select_profile(selected);
                 }
 
-                if ui
-                    .add(secondary_button("ทดสอบแปล", 88.0))
-                    .on_hover_text("ทดสอบแปลข้อความด้วยโปรไฟล์ที่เลือก")
-                    .clicked()
-                {
-                    *action = Some(SettingsAction::TestTranslate {
-                        profile_id: active_id,
-                    });
-                }
-            });
-
-            ui.add_space(7.0);
-
-            // Row 5: Target language
-            ui.horizontal(|ui| {
-                fixed_label(ui, "ภาษาแปล", 104.0);
-                ui.add_space(12.0);
-                egui::ComboBox::from_id_salt("settings-google-language")
-                    .width(180.0)
-                    .selected_text(language_thai_label(draft.google.language))
-                    .show_ui(ui, |ui| {
-                        for lang in Language::ALL {
-                            ui.selectable_value(
-                                &mut draft.google.language,
-                                lang,
-                                language_thai_label(lang),
+                // Inline rename input
+                if draft.renaming_profile {
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        field_label(ui, "ชื่อโปรไฟล์", 86.0);
+                        let current_id = draft.google.active_profile;
+                        if let Some(profile) = draft
+                            .google
+                            .profiles
+                            .iter_mut()
+                            .find(|p| p.id == current_id)
+                        {
+                            ui.add(
+                                egui::TextEdit::singleline(&mut profile.name)
+                                    .id_salt(("settings-profile-name", current_id))
+                                    .desired_width(220.0)
+                                    .char_limit(prefs::MAX_PROFILE_NAME)
+                                    .hint_text("ระบุชื่อโปรไฟล์"),
                             );
                         }
                     });
-            });
-        });
+                }
 
-        // Inline delete confirmation card
-        if let Some(kind) = draft.delete_confirmation {
-            ui.add_space(10.0);
-            ui.horizontal(|ui| {
-                ui.add_space(116.0);
+                ui.add_space(10.0);
+
+                // Masked API key row
+                let current_id = draft.google.active_profile;
+                let pending_delete = draft
+                    .staged_keys
+                    .get(&current_id)
+                    .is_some_and(Option::is_none);
+                let has_saved = draft.selected_profile_has_saved_key();
+                let key_hint = if pending_delete {
+                    "รอลบเมื่อบันทึก"
+                } else if has_saved {
+                    "มีคีย์ที่บันทึกไว้แล้ว (วางใหม่เพื่อเปลี่ยน)"
+                } else {
+                    "วาง Google API key ที่นี่"
+                };
+
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    field_label(ui, "API key", 86.0);
+                    let mut edit = egui::TextEdit::singleline(&mut draft.key_input)
+                        .id_salt(("settings-google-key", current_id))
+                        .password(true)
+                        .char_limit(1024)
+                        .desired_width(276.0)
+                        .hint_text(key_hint)
+                        .show(ui);
+                    edit.state.clear_undoer();
+                    edit.state.store(ui.ctx(), edit.response.id);
+                    if edit.response.changed() {
+                        draft.edit_key();
+                    }
+
+                    ui.push_id("settings-api-key-delete-btn", |ui| {
+                        let can_del_key = has_saved && !pending_delete;
+                        let tint = if can_del_key { CORAL_ERROR } else { TEXT_META };
+                        if ui
+                            .add_enabled(
+                                can_del_key,
+                                icon_surface_button(Icon::Delete, 15.0, 30.0, tint),
+                            )
+                            .on_hover_text("ลบ API key ที่บันทึกไว้")
+                            .clicked()
+                        {
+                            draft.delete_confirmation = Some(DeleteConfirmation::ApiKey);
+                        }
+                    });
+
+                    ui.push_id("settings-create-key-link", |ui| {
+                        if ui
+                            .add(link_button("สร้างคีย์"))
+                            .on_hover_text("เปิด Google AI Studio เพื่อสร้างคีย์")
+                            .clicked()
+                        {
+                            *action = Some(SettingsAction::OpenUrl(GOOGLE_API_KEY_URL));
+                        }
+                    });
+                });
+
+                // Status pill row
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    ui.add_space(92.0);
+                    if pending_delete {
+                        status_pill(ui, "รอลบเมื่อบันทึก", CORAL_ERROR, PILL_RED_BG);
+                        ui.label(
+                            egui::RichText::new("จะลบ API key ของโปรไฟล์นี้เมื่อกดบันทึก")
+                                .size(12.0)
+                                .color(TEXT_META),
+                        );
+                    } else if !draft.key_input.trim().is_empty() {
+                        status_pill(ui, "พร้อมบันทึกคีย์ใหม่", PRIMARY_BLUE, PILL_BLUE_BG);
+                        ui.label(
+                            egui::RichText::new("จะบันทึกคีย์ใหม่เมื่อกดบันทึกการตั้งค่า")
+                                .size(12.0)
+                                .color(TEXT_META),
+                        );
+                    } else if has_saved {
+                        status_pill(ui, "มีคีย์แล้ว", EMERALD_READY, PILL_GREEN_BG);
+                        ui.label(
+                            egui::RichText::new("พร้อมเชื่อมต่อ Google Gemini")
+                                .size(12.0)
+                                .color(TEXT_META),
+                        );
+                    } else {
+                        status_pill(ui, "ยังไม่มีคีย์", AMBER_WARN, PILL_AMBER_BG);
+                        ui.label(
+                            egui::RichText::new("วาง API key เพื่อเริ่มใช้งานแปลและอ่านภาพ")
+                                .size(12.0)
+                                .color(TEXT_META),
+                        );
+                    }
+                });
+            });
+
+            // Inline delete confirmation banner
+            if let Some(kind) = draft.delete_confirmation {
+                ui.add_space(10.0);
                 egui::Frame::NONE
-                    .fill(BG_PANEL)
-                    .stroke(Stroke::new(1.0, BORDER_SUBTLE))
+                    .fill(BG_CONFIRM_BANNER)
+                    .stroke(Stroke::new(1.0, CORAL_ERROR))
                     .corner_radius(CornerRadius::same(6))
                     .inner_margin(Margin::same(10))
                     .show(ui, |ui| {
@@ -1005,162 +1103,381 @@ fn render_google_tab(
                             DeleteConfirmation::ApiKey => "API key ของโปรไฟล์",
                             DeleteConfirmation::Profile => "โปรไฟล์และ API key ของ",
                         };
-                        ui.label(
-                            egui::RichText::new(format!(
-                                "ลบ{item} “{}” เมื่อบันทึกหรือไม่?",
-                                draft.selected_profile().name
-                            ))
-                            .color(TEXT_PRIMARY),
-                        );
-                        ui.add_space(6.0);
                         ui.horizontal(|ui| {
-                            if ui.add(secondary_button("เก็บไว้", 80.0)).clicked() {
-                                draft.delete_confirmation = None;
-                            }
-                            let confirm_label = match kind {
-                                DeleteConfirmation::ApiKey => "ลบ API key",
-                                DeleteConfirmation::Profile => "ลบโปรไฟล์",
-                            };
-                            if ui.add(danger_button(confirm_label, 96.0)).clicked() {
-                                draft.confirm_delete(kind);
-                            }
+                            ui.label(
+                                egui::RichText::new(format!(
+                                    "ลบ{item} “{}” เมื่อบันทึกหรือไม่?",
+                                    draft.selected_profile().name
+                                ))
+                                .size(13.0)
+                                .color(TEXT_PRIMARY),
+                            );
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    ui.spacing_mut().item_spacing.x = 6.0;
+                                    let confirm_label = match kind {
+                                        DeleteConfirmation::ApiKey => "ลบ API key",
+                                        DeleteConfirmation::Profile => "ลบโปรไฟล์",
+                                    };
+                                    ui.push_id("settings-confirm-delete-ok", |ui| {
+                                        if ui.add(danger_button(confirm_label, 88.0)).clicked() {
+                                            draft.confirm_delete(kind);
+                                        }
+                                    });
+                                    ui.push_id("settings-confirm-delete-cancel", |ui| {
+                                        if ui.add(compact_button("เก็บไว้", 68.0)).clicked() {
+                                            draft.delete_confirmation = None;
+                                        }
+                                    });
+                                },
+                            );
                         });
                     });
-            });
-        }
-    } else {
-        // Google AI Advanced pane
-        ui.add_enabled_ui(editable, |ui| {
-            ui.horizontal(|ui| {
-                fixed_label(ui, "ระดับความคิด", 104.0);
-                ui.add_space(12.0);
-                let levels = prefs::levels(&draft.google.model);
-                egui::ComboBox::from_id_salt("settings-google-thinking")
-                    .width(180.0)
-                    .selected_text(thinking_thai_label(&draft.google.thinking))
-                    .show_ui(ui, |ui| {
-                        for &level in levels {
-                            ui.selectable_value(
-                                &mut draft.google.thinking,
-                                level.to_owned(),
-                                thinking_thai_label(level),
-                            );
+            }
+        },
+    );
+
+    ui.add_space(12.0);
+
+    // Card 2: โมเดลและภาษา
+    settings_card(
+        ui,
+        "settings-card-google-model",
+        "โมเดลและภาษา",
+        None,
+        |ui| {
+            ui.add_enabled_ui(editable, |ui| {
+                let models = draft
+                    .models_by_profile
+                    .get(&active_id)
+                    .cloned()
+                    .unwrap_or_default();
+                let model_display = if draft.google.model.is_empty() {
+                    "โหลดรายชื่อแล้วเลือกโมเดล".to_owned()
+                } else {
+                    draft.google.model.clone()
+                };
+
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    field_label(ui, "โมเดลแปล", 86.0);
+                    let mut model_changed = false;
+                    egui::ComboBox::from_id_salt("settings-google-model")
+                        .width(280.0)
+                        .selected_text(&model_display)
+                        .show_ui(ui, |ui| {
+                            if models.is_empty() {
+                                ui.label(
+                                    egui::RichText::new("กดปุ่มรีเฟรชเพื่อโหลดรายชื่อโมเดล")
+                                        .color(TEXT_META),
+                                );
+                            } else {
+                                for name in &models {
+                                    model_changed |= ui
+                                        .selectable_value(
+                                            &mut draft.google.model,
+                                            name.clone(),
+                                            name,
+                                        )
+                                        .changed();
+                                }
+                            }
+                        });
+                    if model_changed {
+                        draft.google.adjust_thinking();
+                    }
+
+                    ui.push_id("settings-google-refresh-models", |ui| {
+                        if ui
+                            .add(icon_surface_button(
+                                Icon::Refresh,
+                                15.0,
+                                30.0,
+                                TEXT_PRIMARY,
+                            ))
+                            .on_hover_text("โหลดรายชื่อโมเดล")
+                            .clicked()
+                        {
+                            *action = Some(SettingsAction::RefreshModels {
+                                profile_id: active_id,
+                            });
                         }
                     });
-            });
 
-            ui.add_space(12.0);
-            ui.label(
-                egui::RichText::new("โควตาและการใช้ข้อมูล")
-                    .strong()
-                    .size(14.0)
-                    .color(TEXT_PRIMARY),
-            );
-            ui.add_space(4.0);
-            ui.label(
-                egui::RichText::new("ส่งต้นฉบับและบริบทเมื่อสั่งงาน ส่วนภาพขึ้นอยู่กับการตั้งค่า")
-                    .size(12.5)
-                    .color(TEXT_META),
-            );
-            ui.label(
-                egui::RichText::new("โควตาและค่าบริการขึ้นกับโมเดลและโปรเจกต์ Google ที่ผูกกับคีย์")
-                    .size(12.5)
-                    .color(TEXT_META),
-            );
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                if ui
-                    .add(link_button("ดูโควตา"))
-                    .on_hover_text("ดูโควตาของโปรเจกต์ Google")
-                    .clicked()
-                {
-                    *action = Some(SettingsAction::OpenUrl(GOOGLE_QUOTA_URL));
-                }
+                    ui.push_id("settings-google-test-translate", |ui| {
+                        if ui
+                            .add(compact_button("ทดสอบแปล", 86.0))
+                            .on_hover_text("ทดสอบแปลข้อความด้วยโปรไฟล์ที่เลือก")
+                            .clicked()
+                        {
+                            *action = Some(SettingsAction::TestTranslate {
+                                profile_id: active_id,
+                            });
+                        }
+                    });
+                });
+
                 ui.add_space(8.0);
-                if ui
-                    .add(link_button("เงื่อนไขข้อมูล"))
-                    .on_hover_text("ดูเงื่อนไขการใช้ข้อมูล Google")
-                    .clicked()
-                {
-                    *action = Some(SettingsAction::OpenUrl(GOOGLE_TERMS_URL));
-                }
+
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    field_label(ui, "ภาษาปลายทาง", 86.0);
+                    egui::ComboBox::from_id_salt("settings-google-language")
+                        .width(190.0)
+                        .selected_text(language_thai_label(draft.google.language))
+                        .show_ui(ui, |ui| {
+                            for lang in Language::ALL {
+                                ui.selectable_value(
+                                    &mut draft.google.language,
+                                    lang,
+                                    language_thai_label(lang),
+                                );
+                            }
+                        });
+                });
             });
-        });
-    }
+        },
+    );
+
+    ui.add_space(12.0);
+
+    // Collapsible Card 3: ตัวเลือกขั้นสูง
+    collapsible_card(
+        ui,
+        "settings-card-google-advanced",
+        "ตัวเลือกขั้นสูง",
+        "โมเดลอ่านภาพ ระดับความคิด และลิงก์โควตา",
+        &mut draft.google_advanced,
+        |ui| {
+            ui.add_enabled_ui(editable, |ui| {
+                let models = draft
+                    .models_by_profile
+                    .get(&active_id)
+                    .cloned()
+                    .unwrap_or_default();
+
+                // Reading model
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    field_label(ui, "โมเดลอ่านภาพ", 150.0);
+                    let display = if draft.google.reading_model.is_empty() {
+                        "ใช้โมเดลแปล".to_owned()
+                    } else {
+                        draft.google.reading_model.clone()
+                    };
+                    let mut changed = false;
+                    egui::ComboBox::from_id_salt("settings-google-reading-model")
+                        .width(240.0)
+                        .selected_text(&display)
+                        .show_ui(ui, |ui| {
+                            changed |= ui
+                                .selectable_value(
+                                    &mut draft.google.reading_model,
+                                    String::new(),
+                                    "ใช้โมเดลแปล",
+                                )
+                                .changed();
+                            for name in &models {
+                                changed |= ui
+                                    .selectable_value(
+                                        &mut draft.google.reading_model,
+                                        name.clone(),
+                                        name,
+                                    )
+                                    .changed();
+                            }
+                        });
+                    if changed {
+                        draft.google.adjust_thinking();
+                    }
+                });
+
+                ui.add_space(8.0);
+
+                // Translation thinking level
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    field_label(ui, "ระดับความคิด (แปล)", 150.0);
+                    let levels = prefs::levels(&draft.google.model);
+                    egui::ComboBox::from_id_salt("settings-google-thinking")
+                        .width(240.0)
+                        .selected_text(thinking_thai_label(&draft.google.thinking))
+                        .show_ui(ui, |ui| {
+                            for &level in levels {
+                                ui.selectable_value(
+                                    &mut draft.google.thinking,
+                                    level.to_owned(),
+                                    thinking_thai_label(level),
+                                );
+                            }
+                        });
+                });
+
+                ui.add_space(8.0);
+
+                // Reading thinking level
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    field_label(ui, "ระดับความคิด (อ่านภาพ)", 150.0);
+                    let (reading_model, current_level) = draft.google.reader();
+                    let reading_model_owned = reading_model.to_owned();
+                    let mut level = current_level.to_owned();
+                    let levels = prefs::levels(&reading_model_owned);
+                    egui::ComboBox::from_id_salt("settings-google-reading-thinking")
+                        .width(240.0)
+                        .selected_text(thinking_thai_label(&level))
+                        .show_ui(ui, |ui| {
+                            for &choice in levels {
+                                ui.selectable_value(
+                                    &mut level,
+                                    choice.to_owned(),
+                                    thinking_thai_label(choice),
+                                );
+                            }
+                        });
+                    if level != current_level {
+                        draft.google.reading_thinking = Some(level);
+                    }
+                });
+
+                ui.add_space(10.0);
+                ui.label(
+                    egui::RichText::new(
+                        "โควตาและค่าบริการขึ้นกับโมเดลและโปรเจกต์ Google ที่ผูกกับ API key",
+                    )
+                    .size(12.0)
+                    .color(TEXT_META),
+                );
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 10.0;
+                    ui.push_id("settings-google-quota-link", |ui| {
+                        if ui
+                            .add(link_button("ดูโควตา"))
+                            .on_hover_text("ดูโควตาของโปรเจกต์ Google")
+                            .clicked()
+                        {
+                            *action = Some(SettingsAction::OpenUrl(GOOGLE_QUOTA_URL));
+                        }
+                    });
+                    ui.push_id("settings-google-terms-link", |ui| {
+                        if ui
+                            .add(link_button("เงื่อนไขข้อมูล"))
+                            .on_hover_text("ดูเงื่อนไขการใช้ข้อมูล Google")
+                            .clicked()
+                        {
+                            *action = Some(SettingsAction::OpenUrl(GOOGLE_TERMS_URL));
+                        }
+                    });
+                });
+            });
+        },
+    );
 }
 
 fn render_workflow_tab(ui: &mut egui::Ui, draft: &mut SettingsDraft) {
-    section_heading(ui, "ค่าเริ่มต้นการทำงาน");
-    ui.add_space(4.0);
-    ui.label(
-        egui::RichText::new("ใช้กับงานที่เริ่มใหม่")
-            .size(12.5)
-            .color(TEXT_META),
-    );
-    ui.add_space(10.0);
+    // Card 1: นโยบายแต่ละขั้น
+    settings_card(
+        ui,
+        "settings-card-workflow-policies",
+        "นโยบายแต่ละขั้น",
+        Some("ใช้เป็นค่าเริ่มต้นสำหรับงานที่เริ่มใหม่"),
+        |ui| {
+            let steps = [
+                (Step::Detect, Icon::Detect, "ตรวจกรอบ"),
+                (Step::Read, Icon::Ocr, "อ่านต้นฉบับ"),
+                (Step::Translate, Icon::Translate, "แปลภาษา"),
+                (Step::Clean, Icon::Clean, "ลบข้อความบนภาพ"),
+                (Step::Fit, Icon::TextFit, "ปรับข้อความให้พอดี"),
+            ];
 
-    let steps = [
-        (Step::Detect, "ตรวจกรอบ"),
-        (Step::Read, "อ่านต้นฉบับ"),
-        (Step::Translate, "แปลภาษา"),
-        (Step::Clean, "ลบข้อความบนภาพ"),
-        (Step::Fit, "ปรับข้อความให้พอดี"),
-    ];
-    for (step, label) in steps {
-        ui.horizontal(|ui| {
-            fixed_label(ui, label, 175.0);
-            ui.add_space(12.0);
-            let policy = draft.workflow.policy(step);
-            egui::ComboBox::from_id_salt(("settings-workflow-step", step as u8))
-                .width(220.0)
-                .selected_text(policy_thai_label(*policy))
-                .show_ui(ui, |ui| {
-                    for choice in Policy::ALL {
-                        ui.selectable_value(policy, choice, policy_thai_label(choice));
+            for (idx, (step, icon, label)) in steps.into_iter().enumerate() {
+                if idx > 0 {
+                    ui.add_space(6.0);
+                }
+                ui.push_id(("settings-workflow-row", step as u8), |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 10.0;
+                        ui.add(icons::sized_image(icon, 16.0).tint(PRIMARY_BLUE));
+                        field_label(ui, label, 170.0);
+
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let policy = draft.workflow.policy(step);
+                            egui::ComboBox::from_id_salt(("settings-workflow-step", step as u8))
+                                .width(210.0)
+                                .selected_text(policy_thai_label(*policy))
+                                .show_ui(ui, |ui| {
+                                    for choice in Policy::ALL {
+                                        ui.selectable_value(
+                                            policy,
+                                            choice,
+                                            policy_thai_label(choice),
+                                        );
+                                    }
+                                });
+                        });
+                    });
+                });
+            }
+        },
+    );
+
+    ui.add_space(12.0);
+
+    // Card 2: ลำดับและการเชื่อมต่อ
+    settings_card(
+        ui,
+        "settings-card-workflow-order",
+        "ลำดับและการเชื่อมต่อ",
+        None,
+        |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 10.0;
+                field_label(ui, "ลำดับการทำงาน", 196.0);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    egui::ComboBox::from_id_salt("settings-workflow-traversal")
+                        .width(210.0)
+                        .selected_text(traversal_thai_label(draft.workflow.traversal))
+                        .show_ui(ui, |ui| {
+                            for choice in [Traversal::ByStage, Traversal::ByPage] {
+                                ui.selectable_value(
+                                    &mut draft.workflow.traversal,
+                                    choice,
+                                    traversal_thai_label(choice),
+                                );
+                            }
+                        });
+                });
+            });
+
+            ui.add_space(10.0);
+
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 10.0;
+                field_label(ui, "เวลารอ Google (วินาที)", 196.0);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    help_button(
+                        ui,
+                        "settings-workflow-timeout-help",
+                        draft,
+                        "Google ทำครั้งละหนึ่งคำขอ และกดหยุดได้ระหว่างรอ",
+                    );
+                    let mut timeout = draft.google.timeout_seconds;
+                    let resp = ui.add_sized(
+                        Vec2::new(96.0, 28.0),
+                        egui::DragValue::new(&mut timeout)
+                            .range(TIMEOUT_MIN..=TIMEOUT_MAX)
+                            .speed(5.0)
+                            .suffix(" วิ"),
+                    );
+                    if resp.changed() {
+                        draft.set_timeout_seconds(timeout);
                     }
                 });
-        });
-        ui.add_space(5.0);
-    }
-
-    ui.horizontal(|ui| {
-        fixed_label(ui, "ลำดับงาน", 175.0);
-        ui.add_space(12.0);
-        egui::ComboBox::from_id_salt("settings-workflow-traversal")
-            .width(220.0)
-            .selected_text(traversal_thai_label(draft.workflow.traversal))
-            .show_ui(ui, |ui| {
-                for choice in [Traversal::ByStage, Traversal::ByPage] {
-                    ui.selectable_value(
-                        &mut draft.workflow.traversal,
-                        choice,
-                        traversal_thai_label(choice),
-                    );
-                }
             });
-    });
-    ui.add_space(5.0);
-
-    ui.horizontal(|ui| {
-        fixed_label(ui, "เวลารอ Google (วินาที)", 175.0);
-        ui.add_space(12.0);
-        let mut timeout = draft.google.timeout_seconds;
-        let resp = ui.add_sized(
-            Vec2::new(96.0, 32.0),
-            egui::DragValue::new(&mut timeout)
-                .range(TIMEOUT_MIN..=TIMEOUT_MAX)
-                .speed(5.0),
-        );
-        if resp.changed() {
-            draft.set_timeout_seconds(timeout);
-        }
-        ui.add_space(8.0);
-        help_button(
-            ui,
-            draft,
-            "Google ทำครั้งละหนึ่งคำขอ และกดหยุดได้ระหว่างรอ",
-        );
-    });
+        },
+    );
 }
 
 fn render_images_tab(
@@ -1168,171 +1485,155 @@ fn render_images_tab(
     draft: &mut SettingsDraft,
     action: &mut Option<SettingsAction>,
 ) {
-    ui.horizontal(|ui| {
-        section_heading(ui, "ภาพสำหรับ Google");
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let label = if draft.images_advanced {
-                "กลับไปทั่วไป"
-            } else {
-                "ขั้นสูง…"
-            };
-            if ui.add(secondary_button(label, 112.0)).clicked() {
-                draft.images_advanced = !draft.images_advanced;
-            }
-        });
-    });
+    let active_id = draft.google.active_profile;
 
-    ui.add_space(10.0);
-
-    if !draft.images_advanced {
-        ui.horizontal(|ui| {
-            fixed_label(ui, "วิธีอ่านต้นฉบับ", 175.0);
-            ui.add_space(12.0);
-            egui::ComboBox::from_id_salt("settings-images-reader")
-                .width(245.0)
-                .selected_text(draft.workflow.reader.label())
-                .show_ui(ui, |ui| {
-                    for reader in Reader::ALL {
-                        ui.selectable_value(&mut draft.workflow.reader, reader, reader.label());
-                    }
-                });
-        });
-        ui.add_space(6.0);
-
-        ui.horizontal(|ui| {
-            fixed_label(ui, "ภาพประกอบการแปล", 175.0);
-            ui.add_space(12.0);
-            let current = draft.google.translate_page_image;
-            let mut next = current;
-            egui::ComboBox::from_id_salt("settings-images-translate")
-                .width(245.0)
-                .selected_text(translation_image_label(current))
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut next, false, translation_image_label(false));
-                    ui.selectable_value(&mut next, true, translation_image_label(true));
-                });
-            if next != current {
-                draft.google.translate_page_image = next;
-                draft.workflow.translate_page_image = next;
-            }
-        });
-
-        ui.add_space(10.0);
-        ui.label(
-            egui::RichText::new("เมื่อแนบภาพ Gemini ใช้ภาพต้นฉบับเต็มหน้าช่วยแปล")
-                .size(12.5)
-                .color(TEXT_META),
-        );
-    } else {
-        let active_id = draft.google.active_profile;
-        let models = draft
-            .models_by_profile
-            .get(&active_id)
-            .cloned()
-            .unwrap_or_default();
-
-        ui.horizontal(|ui| {
-            fixed_label(ui, "โมเดลอ่านภาพ", 175.0);
-            ui.add_space(12.0);
-            let display = if draft.google.reading_model.is_empty() {
-                "ใช้โมเดลแปล".to_owned()
-            } else {
-                draft.google.reading_model.clone()
-            };
-            let mut changed = false;
-            egui::ComboBox::from_id_salt("settings-images-reading-model")
-                .width(245.0)
-                .selected_text(&display)
-                .show_ui(ui, |ui| {
-                    changed |= ui
-                        .selectable_value(
-                            &mut draft.google.reading_model,
-                            String::new(),
-                            "ใช้โมเดลแปล",
-                        )
-                        .changed();
-                    for name in &models {
-                        changed |= ui
-                            .selectable_value(&mut draft.google.reading_model, name.clone(), name)
-                            .changed();
-                    }
-                });
-            if changed {
-                draft.google.adjust_thinking();
-            }
-        });
-        ui.add_space(5.0);
-
-        ui.horizontal(|ui| {
-            fixed_label(ui, "ระดับความคิดสำหรับอ่าน", 175.0);
-            ui.add_space(12.0);
-            let (reading_model, current_level) = draft.google.reader();
-            let reading_model_owned = reading_model.to_owned();
-            let mut level = current_level.to_owned();
-            let levels = prefs::levels(&reading_model_owned);
-            egui::ComboBox::from_id_salt("settings-images-reading-thinking")
-                .width(245.0)
-                .selected_text(thinking_thai_label(&level))
-                .show_ui(ui, |ui| {
-                    for &choice in levels {
-                        ui.selectable_value(
-                            &mut level,
-                            choice.to_owned(),
-                            thinking_thai_label(choice),
-                        );
-                    }
-                });
-            if level != current_level {
-                draft.google.reading_thinking = Some(level);
-            }
-        });
-        ui.add_space(5.0);
-
-        ui.horizontal(|ui| {
-            fixed_label(ui, "กรอบต่อคำขออ่านภาพ", 175.0);
-            ui.add_space(12.0);
-            ui.add_sized(
-                Vec2::new(96.0, 32.0),
-                egui::DragValue::new(&mut draft.google.crops_per_request)
-                    .range(CROPS_MIN..=CROPS_MAX),
-            );
-        });
-        ui.add_space(5.0);
-
-        ui.horizontal(|ui| {
-            fixed_label(ui, "ขนาดคำขอสูงสุด (MiB)", 175.0);
-            ui.add_space(12.0);
-            ui.add_sized(
-                Vec2::new(96.0, 32.0),
-                egui::DragValue::new(&mut draft.google.image_request_mib)
-                    .range(PAYLOAD_MIB_MIN..=PAYLOAD_MIB_MAX),
-            );
-        });
-        ui.add_space(9.0);
-
-        if ui
-            .checkbox(
-                &mut draft.google.read_overview,
-                "แนบภาพรวมหน้าเมื่ออ่านต้นฉบับด้วย Google",
-            )
-            .changed()
-        {
-            draft.workflow.read_overview = draft.google.read_overview;
-        }
-        ui.add_space(8.0);
-
-        let test_btn = secondary_button("ทดสอบอ่านกรอบที่เลือก", 160.0);
-        if ui
-            .add_enabled(draft.has_selected_crop && !draft.google_busy, test_btn)
-            .on_hover_text("ส่งครอปต้นฉบับของกรอบที่เลือก · ใช้ภาพรวมเมื่อเปิดตัวเลือก")
-            .on_disabled_hover_text("เลือกกรอบต้นฉบับก่อนเปิดการตั้งค่า")
-            .clicked()
-        {
-            *action = Some(SettingsAction::TestReadSelectedCrop {
-                profile_id: active_id,
+    // Card 1: การส่งภาพให้ Google
+    settings_card(
+        ui,
+        "settings-card-images-main",
+        "การส่งภาพให้ Google",
+        Some("ควบคุมการส่งภาพต้นฉบับเมื่ออ่านและแปลด้วย Gemini"),
+        |ui| {
+            // Reader selector
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 10.0;
+                field_label(ui, "วิธีอ่านต้นฉบับ", 150.0);
+                egui::ComboBox::from_id_salt("settings-images-reader")
+                    .width(250.0)
+                    .selected_text(draft.workflow.reader.label())
+                    .show_ui(ui, |ui| {
+                        for reader in Reader::ALL {
+                            ui.selectable_value(&mut draft.workflow.reader, reader, reader.label());
+                        }
+                    });
             });
-        }
-    }
+
+            ui.add_space(12.0);
+            card_inner_divider(ui);
+            ui.add_space(10.0);
+
+            // Toggle row 1: Full-page translation image
+            ui.push_id("settings-images-translate-toggle", |ui| {
+                ui.horizontal(|ui| {
+                    if ui
+                        .checkbox(
+                            &mut draft.google.translate_page_image,
+                            egui::RichText::new("แนบภาพต้นฉบับเต็มหน้าช่วยแปล")
+                                .size(13.5)
+                                .color(TEXT_PRIMARY),
+                        )
+                        .changed()
+                    {
+                        draft.workflow.translate_page_image = draft.google.translate_page_image;
+                    }
+                    let (fg, bg) = if draft.google.translate_page_image {
+                        (EMERALD_READY, PILL_GREEN_BG)
+                    } else {
+                        (TEXT_META, PILL_NEUTRAL_BG)
+                    };
+                    status_pill(
+                        ui,
+                        translation_image_label(draft.google.translate_page_image),
+                        fg,
+                        bg,
+                    );
+                });
+                ui.horizontal(|ui| {
+                    ui.add_space(24.0);
+                    ui.label(
+                        egui::RichText::new(
+                            "เมื่อเปิด Gemini จะใช้ภาพต้นฉบับเต็มหน้าช่วยเข้าใจบริบทและน้ำเสียงของตัวละคร",
+                        )
+                        .size(12.0)
+                        .color(TEXT_META),
+                    );
+                });
+            });
+
+            ui.add_space(10.0);
+
+            // Toggle row 2: OCR overview image
+            ui.push_id("settings-images-overview-toggle", |ui| {
+                if ui
+                    .checkbox(
+                        &mut draft.google.read_overview,
+                        egui::RichText::new("แนบภาพรวมหน้าเมื่ออ่านต้นฉบับด้วย Google")
+                            .size(13.5)
+                            .color(TEXT_PRIMARY),
+                    )
+                    .changed()
+                {
+                    draft.workflow.read_overview = draft.google.read_overview;
+                }
+                ui.horizontal(|ui| {
+                    ui.add_space(24.0);
+                    ui.label(
+                        egui::RichText::new(
+                            "ส่งภาพรวมของหน้าควบคู่กับกรอบครอป เพื่อให้ Google อ่านข้อความแม่นยำขึ้น",
+                        )
+                        .size(12.0)
+                        .color(TEXT_META),
+                    );
+                });
+            });
+        },
+    );
+
+    ui.add_space(12.0);
+
+    // Collapsible Card 2: ขีดจำกัดภาพขั้นสูง
+    collapsible_card(
+        ui,
+        "settings-card-images-advanced",
+        "ขีดจำกัดภาพขั้นสูง",
+        "จำกัดจำนวนกรอบ ขนาดคำขอ และทดสอบอ่านกรอบที่เลือก",
+        &mut draft.images_advanced,
+        |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 10.0;
+                field_label(ui, "กรอบต่อคำขออ่านภาพ", 180.0);
+                ui.add_sized(
+                    Vec2::new(96.0, 28.0),
+                    egui::DragValue::new(&mut draft.google.crops_per_request)
+                        .range(CROPS_MIN..=CROPS_MAX)
+                        .suffix(" กรอบ"),
+                );
+            });
+
+            ui.add_space(8.0);
+
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 10.0;
+                field_label(ui, "ขนาดคำขอสูงสุด (MiB)", 180.0);
+                ui.add_sized(
+                    Vec2::new(96.0, 28.0),
+                    egui::DragValue::new(&mut draft.google.image_request_mib)
+                        .range(PAYLOAD_MIB_MIN..=PAYLOAD_MIB_MAX)
+                        .suffix(" MiB"),
+                );
+            });
+
+            ui.add_space(12.0);
+
+            ui.horizontal(|ui| {
+                ui.push_id("settings-images-test-crop", |ui| {
+                    let test_btn = compact_button("ทดสอบอ่านกรอบที่เลือก", 168.0);
+                    if ui
+                        .add_enabled(draft.has_selected_crop && !draft.google_busy, test_btn)
+                        .on_hover_text(
+                            "ส่งครอปต้นฉบับของกรอบที่เลือก · ใช้ภาพรวมเมื่อเปิดตัวเลือก",
+                        )
+                        .on_disabled_hover_text("เลือกกรอบต้นฉบับก่อนเปิดการตั้งค่า")
+                        .clicked()
+                    {
+                        *action = Some(SettingsAction::TestReadSelectedCrop {
+                            profile_id: active_id,
+                        });
+                    }
+                });
+            });
+        },
+    );
 }
 
 fn render_models_tab(
@@ -1340,58 +1641,90 @@ fn render_models_tab(
     draft: &mut SettingsDraft,
     action: &mut Option<SettingsAction>,
 ) {
-    section_heading(ui, "โมเดลในเครื่อง");
-    ui.add_space(12.0);
-
     let rows = draft.model_rows.clone();
-    for row in rows {
-        ui.horizontal(|ui| {
-            fixed_label(ui, row.kind.label(), 128.0);
-            ui.add_space(8.0);
+    for (idx, row) in rows.into_iter().enumerate() {
+        if idx > 0 {
+            ui.add_space(10.0);
+        }
+        let (pill_label, pill_fg, pill_bg) = model_health_badge(row.health);
 
-            let status_width = if row.kind.accepts_file_import() {
-                195.0
-            } else {
-                290.0
-            };
-            ui.allocate_ui_with_layout(
-                Vec2::new(status_width, 32.0),
-                egui::Layout::left_to_right(egui::Align::Center),
-                |ui| {
-                    if row.busy {
-                        ui.spinner();
-                    }
-                    ui.label(
-                        egui::RichText::new(&row.status_text)
-                            .size(13.0)
-                            .color(TEXT_META),
-                    );
-                },
-            );
+        ui.push_id(("settings-model-card", row.kind), |ui| {
+            egui::Frame::NONE
+                .fill(BG_CARD)
+                .stroke(Stroke::new(1.0, BORDER_CARD))
+                .corner_radius(CornerRadius::same(8))
+                .inner_margin(Margin::same(14))
+                .show(ui, |ui| {
+                    ui.set_width((ui.available_width()).max(260.0));
 
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
-                help_button(ui, draft, row.kind.help_text());
+                    // Top row: icon + title + status badge pill on left, action buttons on right
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        ui.add(icons::sized_image(row.kind.icon(), 18.0).tint(PRIMARY_BLUE));
+                        ui.label(
+                            egui::RichText::new(row.kind.label())
+                                .strong()
+                                .size(14.5)
+                                .color(TEXT_PRIMARY),
+                        );
+                        status_pill(ui, pill_label, pill_fg, pill_bg);
+                        if row.busy {
+                            ui.spinner();
+                        }
 
-                let prepare_label = row.kind.action_label(row.health);
-                if ui
-                    .add_enabled(!row.busy, secondary_button(prepare_label, 116.0))
-                    .clicked()
-                {
-                    *action = Some(SettingsAction::PrepareModel(row.kind));
-                }
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.spacing_mut().item_spacing.x = 6.0;
 
-                if row.kind.accepts_file_import()
-                    && ui
-                        .add_enabled(!row.busy, secondary_button("นำเข้าไฟล์…", 88.0))
-                        .on_hover_text("ติดตั้งโมเดลจากไฟล์ .onnx ในเครื่อง")
-                        .clicked()
-                {
-                    *action = Some(SettingsAction::ImportModelFile(row.kind));
-                }
-            });
+                            let prepare_label = row.kind.action_label(row.health);
+                            ui.push_id(("prepare", row.kind), |ui| {
+                                let btn = if row.health == LocalModelHealth::Damaged {
+                                    danger_button(prepare_label, 102.0)
+                                } else {
+                                    compact_button(prepare_label, 102.0)
+                                };
+                                if ui.add_enabled(!row.busy, btn).clicked() {
+                                    *action = Some(SettingsAction::PrepareModel(row.kind));
+                                }
+                            });
+
+                            if row.kind.accepts_file_import() {
+                                ui.push_id(("import", row.kind), |ui| {
+                                    if ui
+                                        .add_enabled(
+                                            !row.busy,
+                                            compact_button("ติดตั้งจากไฟล์…", 108.0),
+                                        )
+                                        .on_hover_text("ติดตั้งโมเดลจากไฟล์ .onnx ในเครื่อง")
+                                        .clicked()
+                                    {
+                                        *action = Some(SettingsAction::ImportModelFile(row.kind));
+                                    }
+                                });
+                            }
+                        });
+                    });
+
+                    ui.add_space(6.0);
+
+                    // Subtitle: status_text (size/file count) + help tooltip icon
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        ui.label(
+                            egui::RichText::new(&row.status_text)
+                                .size(12.5)
+                                .color(TEXT_SECONDARY),
+                        );
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            help_button(
+                                ui,
+                                ("settings-model-help", row.kind),
+                                draft,
+                                row.kind.help_text(),
+                            );
+                        });
+                    });
+                });
         });
-        ui.add_space(8.0);
     }
 }
 
@@ -1400,66 +1733,126 @@ fn render_gpu_tab(
     draft: &mut SettingsDraft,
     action: &mut Option<SettingsAction>,
 ) {
-    section_heading(ui, "เร่งการลบข้อความด้วย GPU");
-    ui.add_space(10.0);
-
     let busy = draft.gpu_state.checking || draft.gpu_state.installing;
-    ui.horizontal(|ui| {
-        ui.add_enabled(
-            draft.gpu_state.available && !busy,
-            egui::Checkbox::new(
-                &mut draft.gpu_enabled,
-                "ใช้ NVIDIA GPU เพื่อลบข้อความและเตรียมมาสก์",
-            ),
-        );
-        ui.add_space(8.0);
-        help_button(
-            ui,
-            draft,
-            "ชุด GPU ดาวน์โหลดแยกโดยไม่ต้องลง CUDA Toolkit\nแอปตรวจ VRAM ตามกรอบและใช้ CPU ต่อเมื่อพื้นที่ GPU ไม่พอ",
-        );
-    });
+    let (badge_text, badge_fg, badge_bg) = if draft.gpu_state.installing {
+        ("กำลังติดตั้ง…", PRIMARY_BLUE, PILL_BLUE_BG)
+    } else if draft.gpu_state.checking {
+        ("กำลังตรวจ…", PRIMARY_BLUE, PILL_BLUE_BG)
+    } else if draft.gpu_state.available {
+        ("พร้อมใช้งาน", EMERALD_READY, PILL_GREEN_BG)
+    } else if draft.gpu_state.can_install {
+        ("ยังไม่ติดตั้งชุด GPU", AMBER_WARN, PILL_AMBER_BG)
+    } else {
+        ("ใช้ CPU", TEXT_META, PILL_NEUTRAL_BG)
+    };
 
-    ui.add_space(10.0);
-    ui.horizontal(|ui| {
-        if busy {
-            ui.spinner();
-        }
-        ui.label(
-            egui::RichText::new(&draft.gpu_state.status_text)
-                .size(13.5)
-                .color(TEXT_PRIMARY),
-        );
-    });
+    ui.push_id("settings-card-gpu", |ui| {
+        egui::Frame::NONE
+            .fill(BG_CARD)
+            .stroke(Stroke::new(1.0, BORDER_CARD))
+            .corner_radius(CornerRadius::same(8))
+            .inner_margin(Margin::same(14))
+            .show(ui, |ui| {
+                ui.set_width((ui.available_width()).max(260.0));
 
-    ui.add_space(10.0);
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-        if ui
-            .add_enabled(
-                draft.gpu_state.can_install && !busy,
-                secondary_button("ดาวน์โหลดชุด GPU", 133.0),
-            )
-            .clicked()
-        {
-            *action = Some(SettingsAction::DownloadGpuRuntime);
-        }
-        if ui
-            .add_enabled(
-                draft.gpu_state.can_recheck && !busy,
-                secondary_button("ตรวจอีกครั้ง", 89.0),
-            )
-            .clicked()
-        {
-            *action = Some(SettingsAction::RecheckGpu);
-        }
-        if ui
-            .add(secondary_button("ไดรเวอร์ NVIDIA", 121.0))
-            .on_hover_text("เปิดหน้าดาวน์โหลดไดรเวอร์ NVIDIA")
-            .clicked()
-        {
-            *action = Some(SettingsAction::OpenUrl(NVIDIA_DRIVER_URL));
-        }
+                // Header with icon + title + status badge pill
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    ui.add(icons::sized_image(Icon::Gpu, 18.0).tint(PRIMARY_BLUE));
+                    ui.label(
+                        egui::RichText::new("เร่งความเร็วด้วย NVIDIA GPU")
+                            .strong()
+                            .size(14.5)
+                            .color(TEXT_PRIMARY),
+                    );
+                    status_pill(ui, badge_text, badge_fg, badge_bg);
+                    if busy {
+                        ui.spinner();
+                    }
+                });
+
+                ui.add_space(12.0);
+
+                // Toggle checkbox
+                ui.horizontal(|ui| {
+                    ui.add_enabled(
+                        draft.gpu_state.available && !busy,
+                        egui::Checkbox::new(
+                            &mut draft.gpu_enabled,
+                            egui::RichText::new("ใช้ NVIDIA GPU เพื่อลบข้อความและเตรียมมาสก์")
+                                .size(13.5)
+                                .color(TEXT_PRIMARY),
+                        ),
+                    );
+                });
+
+                ui.add_space(10.0);
+
+                // Provider / status info panel
+                egui::Frame::NONE
+                    .fill(BG_CONTENT)
+                    .stroke(Stroke::new(1.0, BORDER_SUBTLE))
+                    .corner_radius(CornerRadius::same(6))
+                    .inner_margin(Margin::symmetric(12, 10))
+                    .show(ui, |ui| {
+                        ui.set_width((ui.available_width()).max(220.0));
+                        ui.label(
+                            egui::RichText::new(&draft.gpu_state.status_text)
+                                .size(13.0)
+                                .color(TEXT_PRIMARY),
+                        );
+                        ui.add_space(4.0);
+                        ui.label(
+                            egui::RichText::new(
+                                "ชุด GPU ดาวน์โหลดแยกโดยไม่ต้องลง CUDA Toolkit · แอปตรวจ VRAM ตามกรอบและสลับใช้ CPU เมื่อพื้นที่ไม่พอ",
+                            )
+                            .size(12.0)
+                            .color(TEXT_META),
+                        );
+                    });
+
+                ui.add_space(12.0);
+
+                // Action buttons + NVIDIA driver link
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    ui.push_id("settings-gpu-download", |ui| {
+                        if ui
+                            .add_enabled(
+                                draft.gpu_state.can_install && !busy,
+                                compact_button("ดาวน์โหลดชุด GPU", 136.0),
+                            )
+                            .clicked()
+                        {
+                            *action = Some(SettingsAction::DownloadGpuRuntime);
+                        }
+                    });
+
+                    ui.push_id("settings-gpu-recheck", |ui| {
+                        if ui
+                            .add_enabled(
+                                draft.gpu_state.can_recheck && !busy,
+                                compact_button("ตรวจอีกครั้ง", 98.0),
+                            )
+                            .clicked()
+                        {
+                            *action = Some(SettingsAction::RecheckGpu);
+                        }
+                    });
+
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.push_id("settings-gpu-driver-link", |ui| {
+                            if ui
+                                .add(link_button("ไดรเวอร์ NVIDIA"))
+                                .on_hover_text("เปิดหน้าดาวน์โหลดไดรเวอร์ NVIDIA")
+                                .clicked()
+                            {
+                                *action = Some(SettingsAction::OpenUrl(NVIDIA_DRIVER_URL));
+                            }
+                        });
+                    });
+                });
+            });
     });
 }
 
@@ -1468,126 +1861,328 @@ fn render_recovery_tab(
     draft: &mut SettingsDraft,
     action: &mut Option<SettingsAction>,
 ) {
-    section_heading(ui, "ไฟล์และการกู้คืน");
-    ui.add_space(10.0);
-
-    ui.horizontal(|ui| {
-        ui.checkbox(&mut draft.recovery.enabled, "เก็บสำเนากู้คืนอัตโนมัติ");
-        ui.add_space(8.0);
-        help_button(
-            ui,
-            draft,
-            "สำเนากู้คืนใช้เปิดงานที่ยังไม่ได้บันทึกเมื่อแอปปิดผิดปกติ",
-        );
-    });
-
-    ui.add_space(10.0);
-    ui.horizontal(|ui| {
-        fixed_label(ui, "ช่วงเวลากู้คืน (วินาที)", 175.0);
-        ui.add_space(12.0);
-        let mut secs = draft.recovery.interval_seconds;
-        let resp = ui.add_enabled(
-            draft.recovery.enabled,
-            egui::DragValue::new(&mut secs)
-                .range(RECOVERY_INTERVAL_MIN..=RECOVERY_INTERVAL_MAX)
-                .speed(5.0),
-        );
-        if resp.changed() {
-            draft.set_recovery_interval(secs);
-        }
-    });
-
-    ui.add_space(10.0);
-    let path_str = draft.storage_path.display().to_string();
-    let display_path = if path_str.is_empty() {
-        "-"
-    } else {
-        path_str.as_str()
-    };
-    ui.add(
-        egui::Label::new(
-            egui::RichText::new(display_path)
-                .size(12.5)
-                .color(TEXT_META),
-        )
-        .truncate(),
-    )
-    .on_hover_text(display_path);
-
-    ui.add_space(8.0);
-    if ui
-        .add_enabled(
-            !draft.storage_path.as_os_str().is_empty(),
-            secondary_button("เปิดโฟลเดอร์ข้อมูล", 125.0),
-        )
-        .clicked()
-    {
-        *action = Some(SettingsAction::OpenStorageFolder(draft.storage_path.clone()));
-    }
-}
-
-fn section_heading(ui: &mut egui::Ui, title: &str) {
-    ui.label(
-        egui::RichText::new(title)
-            .size(17.0)
-            .strong()
-            .color(TEXT_PRIMARY),
-    );
-}
-
-fn fixed_label(ui: &mut egui::Ui, text: &str, width: f32) {
-    ui.allocate_ui_with_layout(
-        Vec2::new(width, 32.0),
-        egui::Layout::left_to_right(egui::Align::Center),
+    // Card 1: สำเนาสำรองอัตโนมัติ
+    settings_card(
+        ui,
+        "settings-card-recovery-auto",
+        "สำเนาสำรองอัตโนมัติ",
+        Some("ใช้กู้คืนงานที่ยังไม่ได้บันทึกหากแอปปิดผิดปกติ"),
         |ui| {
-            ui.label(egui::RichText::new(text).size(13.5).color(TEXT_PRIMARY));
+            ui.checkbox(
+                &mut draft.recovery.enabled,
+                egui::RichText::new("เก็บสำเนากู้คืนอัตโนมัติ")
+                    .size(13.5)
+                    .color(TEXT_PRIMARY),
+            );
+
+            ui.add_space(10.0);
+
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 10.0;
+                field_label(ui, "ช่วงเวลาบันทึกซ้ำ (วินาที)", 190.0);
+                let mut secs = draft.recovery.interval_seconds;
+                let resp = ui.add_enabled(
+                    draft.recovery.enabled,
+                    egui::DragValue::new(&mut secs)
+                        .range(RECOVERY_INTERVAL_MIN..=RECOVERY_INTERVAL_MAX)
+                        .speed(5.0)
+                        .suffix(" วิ"),
+                );
+                if resp.changed() {
+                    draft.set_recovery_interval(secs);
+                }
+            });
+        },
+    );
+
+    ui.add_space(12.0);
+
+    // Card 2: ตำแหน่งจัดเก็บข้อมูล
+    settings_card(
+        ui,
+        "settings-card-recovery-storage",
+        "ตำแหน่งจัดเก็บข้อมูล",
+        Some("โฟลเดอร์เก็บค่าตั้งค่า โมเดลในเครื่อง และสำเนากู้คืน"),
+        |ui| {
+            let path_str = draft.storage_path.display().to_string();
+            let display_path = if path_str.is_empty() {
+                "-"
+            } else {
+                path_str.as_str()
+            };
+
+            egui::Frame::NONE
+                .fill(BG_INPUT)
+                .stroke(Stroke::new(1.0, BORDER_INPUT))
+                .corner_radius(CornerRadius::same(6))
+                .inner_margin(Margin::symmetric(10, 8))
+                .show(ui, |ui| {
+                    ui.set_width((ui.available_width()).max(220.0));
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(display_path)
+                                .size(12.5)
+                                .color(TEXT_PRIMARY),
+                        )
+                        .selectable(true)
+                        .truncate(),
+                    )
+                    .on_hover_text(display_path);
+                });
+
+            ui.add_space(10.0);
+
+            ui.horizontal(|ui| {
+                ui.push_id("settings-recovery-open-folder", |ui| {
+                    if ui
+                        .add_enabled(
+                            !draft.storage_path.as_os_str().is_empty(),
+                            compact_button("เปิดโฟลเดอร์ข้อมูล", 140.0),
+                        )
+                        .clicked()
+                    {
+                        *action =
+                            Some(SettingsAction::OpenStorageFolder(draft.storage_path.clone()));
+                    }
+                });
+            });
         },
     );
 }
 
-fn secondary_button(text: &str, min_width: f32) -> egui::Button<'_> {
-    egui::Button::new(egui::RichText::new(text).size(13.5).color(TEXT_ACCENT))
-        .fill(BG_BUTTON)
+fn settings_card(
+    ui: &mut egui::Ui,
+    id_salt: &str,
+    title: &str,
+    subtitle: Option<&str>,
+    add_contents: impl FnOnce(&mut egui::Ui),
+) {
+    ui.push_id(id_salt, |ui| {
+        egui::Frame::NONE
+            .fill(BG_CARD)
+            .stroke(Stroke::new(1.0, BORDER_CARD))
+            .corner_radius(CornerRadius::same(8))
+            .inner_margin(Margin::same(14))
+            .show(ui, |ui| {
+                ui.set_width((ui.available_width()).max(260.0));
+                ui.label(
+                    egui::RichText::new(title)
+                        .strong()
+                        .size(14.5)
+                        .color(TEXT_PRIMARY),
+                );
+                if let Some(sub) = subtitle {
+                    ui.add_space(2.0);
+                    ui.label(egui::RichText::new(sub).size(12.0).color(TEXT_META));
+                }
+                ui.add_space(10.0);
+                add_contents(ui);
+            });
+    });
+}
+
+fn collapsible_card(
+    ui: &mut egui::Ui,
+    id_salt: &str,
+    title: &str,
+    subtitle: &str,
+    expanded: &mut bool,
+    add_contents: impl FnOnce(&mut egui::Ui),
+) {
+    ui.push_id(id_salt, |ui| {
+        egui::Frame::NONE
+            .fill(BG_CARD)
+            .stroke(Stroke::new(1.0, BORDER_CARD))
+            .corner_radius(CornerRadius::same(8))
+            .inner_margin(Margin::same(14))
+            .show(ui, |ui| {
+                let avail_w = ui.available_width().max(260.0);
+                ui.set_width(avail_w);
+
+                let header_resp = ui
+                    .horizontal(|ui| {
+                        ui.set_width(avail_w);
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 2.0;
+                            ui.label(
+                                egui::RichText::new(title)
+                                    .strong()
+                                    .size(14.0)
+                                    .color(TEXT_PRIMARY),
+                            );
+                            ui.label(egui::RichText::new(subtitle).size(12.0).color(TEXT_META));
+                        });
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let toggle_label = if *expanded { "ซ่อน" } else { "แสดง" };
+                            ui.push_id("toggle", |ui| {
+                                if ui.add(compact_button(toggle_label, 62.0)).clicked() {
+                                    *expanded = !*expanded;
+                                }
+                            });
+                        });
+                    })
+                    .response;
+                let _ = header_resp;
+
+                if *expanded {
+                    ui.add_space(10.0);
+                    card_inner_divider(ui);
+                    ui.add_space(10.0);
+                    add_contents(ui);
+                }
+            });
+    });
+}
+
+fn card_inner_divider(ui: &mut egui::Ui) {
+    let w = ui.available_width().max(100.0);
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(w, 1.0), Sense::hover());
+    ui.painter().rect_filled(rect, 0.0, BORDER_SUBTLE);
+}
+
+fn field_label(ui: &mut egui::Ui, text: &str, width: f32) {
+    ui.allocate_ui_with_layout(
+        Vec2::new(width, 28.0),
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            ui.label(egui::RichText::new(text).size(13.0).color(TEXT_SECONDARY));
+        },
+    );
+}
+
+fn status_pill(ui: &mut egui::Ui, text: &str, fg: Color32, bg: Color32) {
+    egui::Frame::NONE
+        .fill(bg)
+        .stroke(Stroke::new(1.0, fg.gamma_multiply(0.35)))
+        .corner_radius(CornerRadius::same(10))
+        .inner_margin(Margin::symmetric(8, 2))
+        .show(ui, |ui| {
+            ui.label(egui::RichText::new(text).size(11.5).strong().color(fg));
+        });
+}
+
+fn inline_feedback_pill(
+    ui: &mut egui::Ui,
+    text: &str,
+    fg: Color32,
+    bg: Color32,
+    max_width: f32,
+) -> egui::Response {
+    egui::Frame::NONE
+        .fill(bg)
+        .stroke(Stroke::new(1.0, fg.gamma_multiply(0.35)))
+        .corner_radius(CornerRadius::same(10))
+        .inner_margin(Margin::symmetric(10, 4))
+        .show(ui, |ui| {
+            ui.set_max_width(max_width);
+            ui.add(
+                egui::Label::new(egui::RichText::new(text).size(12.0).color(fg)).truncate(),
+            )
+            .on_hover_text(text)
+        })
+        .inner
+}
+
+fn model_health_badge(health: LocalModelHealth) -> (&'static str, Color32, Color32) {
+    match health {
+        LocalModelHealth::Ready => ("พร้อม", EMERALD_READY, PILL_GREEN_BG),
+        LocalModelHealth::Missing => ("ยังไม่ติดตั้ง", AMBER_WARN, PILL_AMBER_BG),
+        LocalModelHealth::Partial => ("ติดตั้งบางส่วน", AMBER_WARN, PILL_AMBER_BG),
+        LocalModelHealth::Damaged => ("เสียหาย", CORAL_ERROR, PILL_RED_BG),
+        LocalModelHealth::Unknown => ("กำลังตรวจ", TEXT_META, PILL_NEUTRAL_BG),
+    }
+}
+
+fn icon_ghost_button(
+    ui: &mut egui::Ui,
+    icon: Icon,
+    glyph_size: f32,
+    box_size: f32,
+    tint: Color32,
+) -> egui::Response {
+    let img = icons::sized_image(icon, glyph_size).tint(tint);
+    let btn = egui::Button::image(img)
+        .fill(Color32::TRANSPARENT)
         .stroke(Stroke::NONE)
-        .corner_radius(CornerRadius::same(4))
+        .corner_radius(CornerRadius::same(6))
+        .min_size(Vec2::splat(box_size));
+    ui.add(btn)
+}
+
+fn icon_surface_button(
+    icon: Icon,
+    glyph_size: f32,
+    box_size: f32,
+    tint: Color32,
+) -> egui::Button<'static> {
+    let img = icons::sized_image(icon, glyph_size).tint(tint);
+    egui::Button::image(img)
+        .fill(BG_INSPECTOR)
+        .stroke(Stroke::new(1.0, BORDER_SUBTLE))
+        .corner_radius(CornerRadius::same(6))
+        .min_size(Vec2::splat(box_size))
+}
+
+fn compact_button(text: &str, min_width: f32) -> egui::Button<'_> {
+    egui::Button::new(egui::RichText::new(text).size(13.0).color(TEXT_PRIMARY))
+        .fill(BG_INSPECTOR)
+        .stroke(Stroke::new(1.0, BORDER_SUBTLE))
+        .corner_radius(CornerRadius::same(6))
+        .min_size(Vec2::new(min_width, 30.0))
+}
+
+fn secondary_button(text: &str, min_width: f32) -> egui::Button<'_> {
+    egui::Button::new(egui::RichText::new(text).size(13.5).color(TEXT_PRIMARY))
+        .fill(BG_INSPECTOR)
+        .stroke(Stroke::new(1.0, BORDER_SUBTLE))
+        .corner_radius(CornerRadius::same(6))
         .min_size(Vec2::new(min_width, 32.0))
 }
 
 fn primary_button(text: &str, min_width: f32) -> egui::Button<'_> {
-    egui::Button::new(egui::RichText::new(text).size(13.5).color(Color32::WHITE))
-        .fill(BG_PRIMARY)
-        .stroke(Stroke::NONE)
-        .corner_radius(CornerRadius::same(4))
-        .min_size(Vec2::new(min_width, 32.0))
+    egui::Button::new(
+        egui::RichText::new(text)
+            .size(13.5)
+            .strong()
+            .color(Color32::WHITE),
+    )
+    .fill(PRIMARY_BLUE)
+    .stroke(Stroke::NONE)
+    .corner_radius(CornerRadius::same(6))
+    .min_size(Vec2::new(min_width, 32.0))
 }
 
 fn danger_button(text: &str, min_width: f32) -> egui::Button<'_> {
-    egui::Button::new(egui::RichText::new(text).size(13.5).color(Color32::WHITE))
+    egui::Button::new(egui::RichText::new(text).size(13.0).color(Color32::WHITE))
         .fill(BG_DANGER)
         .stroke(Stroke::NONE)
-        .corner_radius(CornerRadius::same(4))
-        .min_size(Vec2::new(min_width, 32.0))
+        .corner_radius(CornerRadius::same(6))
+        .min_size(Vec2::new(min_width, 30.0))
 }
 
 fn link_button(text: &str) -> egui::Button<'_> {
-    egui::Button::new(egui::RichText::new(text).size(13.5).color(TEXT_ACCENT))
+    egui::Button::new(egui::RichText::new(text).size(13.0).color(PRIMARY_BLUE))
         .fill(Color32::TRANSPARENT)
         .stroke(Stroke::NONE)
         .min_size(Vec2::new(0.0, 28.0))
 }
 
-fn help_button(ui: &mut egui::Ui, draft: &mut SettingsDraft, help_text: &str) {
-    let btn = egui::Button::new(egui::RichText::new("?").size(13.0).color(TEXT_META))
-        .fill(Color32::TRANSPARENT)
-        .stroke(Stroke::NONE)
-        .min_size(Vec2::new(26.0, 26.0));
-    if ui.add(btn).on_hover_text(help_text).clicked() {
-        if draft.active_help.as_deref() == Some(help_text) {
-            draft.active_help = None;
-        } else {
-            draft.active_help = Some(help_text.to_owned());
+fn help_button(
+    ui: &mut egui::Ui,
+    id_salt: impl std::hash::Hash + std::fmt::Debug,
+    draft: &mut SettingsDraft,
+    help_text: &str,
+) {
+    ui.push_id(id_salt, |ui| {
+        let resp = icon_ghost_button(ui, Icon::Help, 14.0, 26.0, TEXT_META);
+        if resp.on_hover_text(help_text).clicked() {
+            if draft.active_help.as_deref() == Some(help_text) {
+                draft.active_help = None;
+            } else {
+                draft.active_help = Some(help_text.to_owned());
+            }
         }
-    }
+    });
 }
 
 pub fn policy_thai_label(policy: Policy) -> &'static str {
@@ -1785,7 +2380,7 @@ mod tests {
             assert!(!output.shapes.is_empty(), "tab {:?} rendered empty", tab);
             output.textures_delta.clear();
         }
-        // Also verify advanced sub-panes
+        // Also verify collapsible advanced cards expanded
         draft.active_tab = SettingsTab::GoogleAi;
         draft.google_advanced = true;
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
@@ -1811,6 +2406,8 @@ mod tests {
             LocalModelHealth::Damaged,
         ] {
             assert!(!LocalModelKind::Detect.action_label(health).is_empty());
+            let (badge, _, _) = model_health_badge(health);
+            assert!(!badge.is_empty());
         }
     }
 }
