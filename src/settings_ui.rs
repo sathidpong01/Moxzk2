@@ -564,73 +564,99 @@ pub fn show_settings_modal(
             ui.set_min_size(Vec2::new(width, height));
             ui.set_max_size(Vec2::new(width, height));
 
-            // 1. Clean Header Bar
-            render_header_bar(ui, width, &mut request_close);
-            draw_horizontal_divider(ui, width);
-
-            // 2. Body: Left Navigation Rail (196px) + Divider + Card Content Area
-            let body_height = (height - HEADER_HEIGHT - FOOTER_HEIGHT - 2.0).max(240.0);
-            let content_width = (width - NAV_RAIL_WIDTH - 1.0).max(380.0);
-
-            ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing = Vec2::ZERO;
-                ui.set_min_size(Vec2::new(width, body_height));
-                ui.set_max_size(Vec2::new(width, body_height));
+                ui.set_min_size(Vec2::new(width, height));
+                ui.set_max_size(Vec2::new(width, height));
 
-                render_nav_rail(ui, body_height, draft);
-                draw_vertical_divider(ui, body_height);
+                // 1. Clean Header Bar
+                render_header_bar(ui, width, &mut request_close);
+                draw_horizontal_divider(ui, width);
 
-                egui::Frame::NONE
-                    .fill(BG_CONTENT)
-                    .inner_margin(Margin::symmetric(18, 16))
-                    .show(ui, |ui| {
-                        let inner_w = (content_width - 36.0).max(320.0);
-                        let inner_h = (body_height - 32.0).max(180.0);
-                        ui.set_min_size(Vec2::new(inner_w, inner_h));
-                        ui.set_max_size(Vec2::new(inner_w, inner_h));
-                        ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
+                // 2. Body: Left Navigation Rail (196px) + Divider + Card Content Area
+                let body_height = (height - HEADER_HEIGHT - FOOTER_HEIGHT - 2.0).max(240.0);
+                let content_width = (width - NAV_RAIL_WIDTH - 1.0).max(380.0);
 
-                        egui::ScrollArea::vertical()
-                            .id_salt(("settings-tab-scroll", draft.active_tab as u8))
-                            .max_height(inner_h)
-                            .auto_shrink([false, false])
-                            .show(ui, |ui| {
-                                ui.set_width((inner_w - 10.0).max(300.0));
-                                match draft.active_tab {
-                                    SettingsTab::GoogleAi => {
-                                        render_google_tab(ui, draft, &mut action);
-                                    }
-                                    SettingsTab::Workflow => {
-                                        render_workflow_tab(ui, draft);
-                                    }
-                                    SettingsTab::Images => {
-                                        render_images_tab(ui, draft, &mut action);
-                                    }
-                                    SettingsTab::Models => {
-                                        render_models_tab(ui, draft, &mut action);
-                                    }
-                                    SettingsTab::Gpu => {
-                                        render_gpu_tab(ui, draft, &mut action);
-                                    }
-                                    SettingsTab::Recovery => {
-                                        render_recovery_tab(ui, draft, &mut action);
-                                    }
-                                }
-                                ui.add_space(4.0);
-                            });
-                    });
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing = Vec2::ZERO;
+                    ui.set_min_size(Vec2::new(width, body_height));
+                    ui.set_max_size(Vec2::new(width, body_height));
+
+                    ui.allocate_ui_with_layout(
+                        Vec2::new(NAV_RAIL_WIDTH, body_height),
+                        egui::Layout::top_down(egui::Align::LEFT),
+                        |ui| {
+                            ui.spacing_mut().item_spacing = Vec2::ZERO;
+                            render_nav_rail(ui, body_height, draft);
+                        },
+                    );
+
+                    draw_vertical_divider(ui, body_height);
+
+                    ui.allocate_ui_with_layout(
+                        Vec2::new(content_width, body_height),
+                        egui::Layout::top_down(egui::Align::LEFT),
+                        |ui| {
+                            ui.spacing_mut().item_spacing = Vec2::ZERO;
+                            egui::Frame::NONE
+                                .fill(BG_CONTENT)
+                                .inner_margin(Margin::symmetric(18, 16))
+                                .show(ui, |ui| {
+                                    let inner_w = (content_width - 36.0).max(320.0);
+                                    let inner_h = (body_height - 32.0).max(180.0);
+                                    ui.set_min_size(Vec2::new(inner_w, inner_h));
+                                    ui.set_max_size(Vec2::new(inner_w, inner_h));
+                                    ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
+
+                                    egui::ScrollArea::vertical()
+                                        .id_salt(("settings-tab-scroll", draft.active_tab as u8))
+                                        .max_width(inner_w)
+                                        .max_height(inner_h)
+                                        .auto_shrink([false, false])
+                                        .show(ui, |ui| {
+                                            let scroll_w = (inner_w - 14.0).max(300.0);
+                                            ui.vertical(|ui| {
+                                                ui.set_width(scroll_w);
+                                                ui.set_max_width(scroll_w);
+                                                match draft.active_tab {
+                                                    SettingsTab::GoogleAi => {
+                                                        render_google_tab(ui, draft, &mut action);
+                                                    }
+                                                    SettingsTab::Workflow => {
+                                                        render_workflow_tab(ui, draft);
+                                                    }
+                                                    SettingsTab::Images => {
+                                                        render_images_tab(ui, draft, &mut action);
+                                                    }
+                                                    SettingsTab::Models => {
+                                                        render_models_tab(ui, draft, &mut action);
+                                                    }
+                                                    SettingsTab::Gpu => {
+                                                        render_gpu_tab(ui, draft, &mut action);
+                                                    }
+                                                    SettingsTab::Recovery => {
+                                                        render_recovery_tab(ui, draft, &mut action);
+                                                    }
+                                                }
+                                                ui.add_space(4.0);
+                                            });
+                                        });
+                                });
+                        },
+                    );
+                });
+
+                // 3. Fixed Bottom Footer
+                draw_horizontal_divider(ui, width);
+                render_footer_bar(
+                    ui,
+                    width,
+                    draft,
+                    &mut action,
+                    &mut request_close,
+                    &mut request_save,
+                );
             });
-
-            // 3. Fixed Bottom Footer
-            draw_horizontal_divider(ui, width);
-            render_footer_bar(
-                ui,
-                width,
-                draft,
-                &mut action,
-                &mut request_close,
-                &mut request_save,
-            );
         });
 
     if request_save {
@@ -744,73 +770,71 @@ fn render_nav_rail(ui: &mut egui::Ui, body_height: f32, draft: &mut SettingsDraf
         .show(ui, |ui| {
             let inner_w = NAV_RAIL_WIDTH - 20.0;
             let inner_h = (body_height - 24.0).max(160.0);
-            ui.set_min_size(Vec2::new(inner_w, inner_h));
-            ui.set_max_size(Vec2::new(inner_w, inner_h));
-            ui.spacing_mut().item_spacing = Vec2::new(0.0, 4.0);
+            ui.vertical(|ui| {
+                ui.set_min_size(Vec2::new(inner_w, inner_h));
+                ui.set_max_size(Vec2::new(inner_w, inner_h));
+                ui.spacing_mut().item_spacing = Vec2::new(0.0, 4.0);
 
-            for tab in SettingsTab::ALL {
-                let selected = draft.active_tab == tab;
-                ui.push_id(("settings-nav-tab", tab as u8), |ui| {
-                    let (rect, resp) =
-                        ui.allocate_exact_size(Vec2::new(inner_w, 38.0), Sense::click());
+                for tab in SettingsTab::ALL {
+                    let selected = draft.active_tab == tab;
+                    ui.push_id(("settings-nav-tab", tab as u8), |ui| {
+                        let (rect, resp) =
+                            ui.allocate_exact_size(Vec2::new(inner_w, 38.0), Sense::click());
 
-                    let bg = if selected {
-                        BG_NAV_ACTIVE
-                    } else if resp.hovered() {
-                        BG_NAV_HOVER
-                    } else {
-                        Color32::TRANSPARENT
-                    };
-                    if bg != Color32::TRANSPARENT {
-                        ui.painter().rect_filled(rect, CornerRadius::same(6), bg);
-                    }
+                        let bg = if selected {
+                            BG_NAV_ACTIVE
+                        } else if resp.hovered() {
+                            BG_NAV_HOVER
+                        } else {
+                            Color32::TRANSPARENT
+                        };
+                        if bg != Color32::TRANSPARENT {
+                            ui.painter().rect_filled(rect, CornerRadius::same(6), bg);
+                        }
 
-                    // 3px #4EA1FF left accent bar for active item
-                    if selected {
-                        let bar = Rect::from_min_max(
-                            egui::pos2(rect.left(), rect.top() + 5.0),
-                            egui::pos2(rect.left() + 3.0, rect.bottom() - 5.0),
+                        // 3px #4EA1FF left accent bar for active item
+                        if selected {
+                            let bar = Rect::from_min_max(
+                                egui::pos2(rect.left(), rect.top() + 5.0),
+                                egui::pos2(rect.left() + 3.0, rect.bottom() - 5.0),
+                            );
+                            ui.painter()
+                                .rect_filled(bar, CornerRadius::same(2), PRIMARY_BLUE);
+                        }
+
+                        let icon_tint = if selected { PRIMARY_BLUE } else { TEXT_META };
+                        let text_color = if selected || resp.hovered() {
+                            TEXT_PRIMARY
+                        } else {
+                            TEXT_SECONDARY
+                        };
+
+                        let icon_rect = Rect::from_center_size(
+                            egui::pos2(rect.left() + 20.0, rect.center().y),
+                            Vec2::splat(16.0),
                         );
-                        ui.painter()
-                            .rect_filled(bar, CornerRadius::same(2), PRIMARY_BLUE);
-                    }
+                        icons::sized_image(tab.icon(), 16.0)
+                            .tint(icon_tint)
+                            .paint_at(ui, icon_rect);
 
-                    let icon_tint = if selected { PRIMARY_BLUE } else { TEXT_META };
-                    let text_color = if selected {
-                        TEXT_PRIMARY
-                    } else if resp.hovered() {
-                        TEXT_PRIMARY
-                    } else {
-                        TEXT_SECONDARY
-                    };
+                        let galley = ui.painter().layout_no_wrap(
+                            tab.label().to_owned(),
+                            egui::FontId::proportional(13.5),
+                            text_color,
+                        );
+                        let text_pos = egui::pos2(
+                            rect.left() + 36.0,
+                            rect.center().y - galley.size().y * 0.5,
+                        );
+                        ui.painter().galley(text_pos, galley, text_color);
 
-                    let icon_rect = Rect::from_center_size(
-                        egui::pos2(rect.left() + 20.0, rect.center().y),
-                        Vec2::splat(16.0),
-                    );
-                    icons::sized_image(tab.icon(), 16.0)
-                        .tint(icon_tint)
-                        .paint_at(ui, icon_rect);
-
-                    let mut text = egui::RichText::new(tab.label()).size(13.5).color(text_color);
-                    if selected {
-                        text = text.strong();
-                    }
-                    let galley =
-                        ui.painter()
-                            .layout_no_wrap(text.text().to_owned(), egui::FontId::proportional(13.5), text_color);
-                    let text_pos = egui::pos2(
-                        rect.left() + 36.0,
-                        rect.center().y - galley.size().y * 0.5,
-                    );
-                    ui.painter().galley(text_pos, galley, text_color);
-
-                    if resp.clicked() {
-                        draft.active_tab = tab;
-                        draft.active_help = None;
-                    }
-                });
-            }
+                        if resp.clicked() {
+                            draft.active_tab = tab;
+                            draft.active_help = None;
+                        }
+                    });
+                }
+            });
         });
 }
 
@@ -1655,72 +1679,76 @@ fn render_models_tab(
                 .corner_radius(CornerRadius::same(8))
                 .inner_margin(Margin::same(14))
                 .show(ui, |ui| {
-                    ui.set_width((ui.available_width()).max(260.0));
+                    let w = ui.available_width().max(260.0);
+                    ui.vertical(|ui| {
+                        ui.set_width(w);
 
-                    // Top row: icon + title + status badge pill on left, action buttons on right
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 8.0;
-                        ui.add(icons::sized_image(row.kind.icon(), 18.0).tint(PRIMARY_BLUE));
-                        ui.label(
-                            egui::RichText::new(row.kind.label())
-                                .strong()
-                                .size(14.5)
-                                .color(TEXT_PRIMARY),
-                        );
-                        status_pill(ui, pill_label, pill_fg, pill_bg);
-                        if row.busy {
-                            ui.spinner();
-                        }
+                        // Top row: icon + title + status badge pill on left, action buttons on right
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 8.0;
+                            ui.add(icons::sized_image(row.kind.icon(), 18.0).tint(PRIMARY_BLUE));
+                            ui.label(
+                                egui::RichText::new(row.kind.label())
+                                    .strong()
+                                    .size(14.5)
+                                    .color(TEXT_PRIMARY),
+                            );
+                            status_pill(ui, pill_label, pill_fg, pill_bg);
+                            if row.busy {
+                                ui.spinner();
+                            }
 
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.spacing_mut().item_spacing.x = 6.0;
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                ui.spacing_mut().item_spacing.x = 6.0;
 
-                            let prepare_label = row.kind.action_label(row.health);
-                            ui.push_id(("prepare", row.kind), |ui| {
-                                let btn = if row.health == LocalModelHealth::Damaged {
-                                    danger_button(prepare_label, 102.0)
-                                } else {
-                                    compact_button(prepare_label, 102.0)
-                                };
-                                if ui.add_enabled(!row.busy, btn).clicked() {
-                                    *action = Some(SettingsAction::PrepareModel(row.kind));
-                                }
-                            });
-
-                            if row.kind.accepts_file_import() {
-                                ui.push_id(("import", row.kind), |ui| {
-                                    if ui
-                                        .add_enabled(
-                                            !row.busy,
-                                            compact_button("ติดตั้งจากไฟล์…", 108.0),
-                                        )
-                                        .on_hover_text("ติดตั้งโมเดลจากไฟล์ .onnx ในเครื่อง")
-                                        .clicked()
-                                    {
-                                        *action = Some(SettingsAction::ImportModelFile(row.kind));
+                                let prepare_label = row.kind.action_label(row.health);
+                                ui.push_id(("prepare", row.kind), |ui| {
+                                    let btn = if row.health == LocalModelHealth::Damaged {
+                                        danger_button(prepare_label, 102.0)
+                                    } else {
+                                        compact_button(prepare_label, 102.0)
+                                    };
+                                    if ui.add_enabled(!row.busy, btn).clicked() {
+                                        *action = Some(SettingsAction::PrepareModel(row.kind));
                                     }
                                 });
-                            }
+
+                                if row.kind.accepts_file_import() {
+                                    ui.push_id(("import", row.kind), |ui| {
+                                        if ui
+                                            .add_enabled(
+                                                !row.busy,
+                                                compact_button("ติดตั้งจากไฟล์…", 108.0),
+                                            )
+                                            .on_hover_text("ติดตั้งโมเดลจากไฟล์ .onnx ในเครื่อง")
+                                            .clicked()
+                                        {
+                                            *action =
+                                                Some(SettingsAction::ImportModelFile(row.kind));
+                                        }
+                                    });
+                                }
+                            });
                         });
-                    });
 
-                    ui.add_space(6.0);
+                        ui.add_space(6.0);
 
-                    // Subtitle: status_text (size/file count) + help tooltip icon
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 6.0;
-                        ui.label(
-                            egui::RichText::new(&row.status_text)
-                                .size(12.5)
-                                .color(TEXT_SECONDARY),
-                        );
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            help_button(
-                                ui,
-                                ("settings-model-help", row.kind),
-                                draft,
-                                row.kind.help_text(),
+                        // Subtitle: status_text (size/file count) + help tooltip icon
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 6.0;
+                            ui.label(
+                                egui::RichText::new(&row.status_text)
+                                    .size(12.5)
+                                    .color(TEXT_SECONDARY),
                             );
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                help_button(
+                                    ui,
+                                    ("settings-model-help", row.kind),
+                                    draft,
+                                    row.kind.help_text(),
+                                );
+                            });
                         });
                     });
                 });
@@ -1753,102 +1781,108 @@ fn render_gpu_tab(
             .corner_radius(CornerRadius::same(8))
             .inner_margin(Margin::same(14))
             .show(ui, |ui| {
-                ui.set_width((ui.available_width()).max(260.0));
+                let w = ui.available_width().max(260.0);
+                ui.vertical(|ui| {
+                    ui.set_width(w);
 
-                // Header with icon + title + status badge pill
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    ui.add(icons::sized_image(Icon::Gpu, 18.0).tint(PRIMARY_BLUE));
-                    ui.label(
-                        egui::RichText::new("เร่งความเร็วด้วย NVIDIA GPU")
-                            .strong()
-                            .size(14.5)
-                            .color(TEXT_PRIMARY),
-                    );
-                    status_pill(ui, badge_text, badge_fg, badge_bg);
-                    if busy {
-                        ui.spinner();
-                    }
-                });
-
-                ui.add_space(12.0);
-
-                // Toggle checkbox
-                ui.horizontal(|ui| {
-                    ui.add_enabled(
-                        draft.gpu_state.available && !busy,
-                        egui::Checkbox::new(
-                            &mut draft.gpu_enabled,
-                            egui::RichText::new("ใช้ NVIDIA GPU เพื่อลบข้อความและเตรียมมาสก์")
-                                .size(13.5)
-                                .color(TEXT_PRIMARY),
-                        ),
-                    );
-                });
-
-                ui.add_space(10.0);
-
-                // Provider / status info panel
-                egui::Frame::NONE
-                    .fill(BG_CONTENT)
-                    .stroke(Stroke::new(1.0, BORDER_SUBTLE))
-                    .corner_radius(CornerRadius::same(6))
-                    .inner_margin(Margin::symmetric(12, 10))
-                    .show(ui, |ui| {
-                        ui.set_width((ui.available_width()).max(220.0));
+                    // Header with icon + title + status badge pill
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        ui.add(icons::sized_image(Icon::Gpu, 18.0).tint(PRIMARY_BLUE));
                         ui.label(
-                            egui::RichText::new(&draft.gpu_state.status_text)
-                                .size(13.0)
+                            egui::RichText::new("เร่งความเร็วด้วย NVIDIA GPU")
+                                .strong()
+                                .size(14.5)
                                 .color(TEXT_PRIMARY),
                         );
-                        ui.add_space(4.0);
-                        ui.label(
-                            egui::RichText::new(
-                                "ชุด GPU ดาวน์โหลดแยกโดยไม่ต้องลง CUDA Toolkit · แอปตรวจ VRAM ตามกรอบและสลับใช้ CPU เมื่อพื้นที่ไม่พอ",
-                            )
-                            .size(12.0)
-                            .color(TEXT_META),
-                        );
-                    });
-
-                ui.add_space(12.0);
-
-                // Action buttons + NVIDIA driver link
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    ui.push_id("settings-gpu-download", |ui| {
-                        if ui
-                            .add_enabled(
-                                draft.gpu_state.can_install && !busy,
-                                compact_button("ดาวน์โหลดชุด GPU", 136.0),
-                            )
-                            .clicked()
-                        {
-                            *action = Some(SettingsAction::DownloadGpuRuntime);
+                        status_pill(ui, badge_text, badge_fg, badge_bg);
+                        if busy {
+                            ui.spinner();
                         }
                     });
 
-                    ui.push_id("settings-gpu-recheck", |ui| {
-                        if ui
-                            .add_enabled(
-                                draft.gpu_state.can_recheck && !busy,
-                                compact_button("ตรวจอีกครั้ง", 98.0),
-                            )
-                            .clicked()
-                        {
-                            *action = Some(SettingsAction::RecheckGpu);
-                        }
+                    ui.add_space(12.0);
+
+                    // Toggle checkbox
+                    ui.horizontal(|ui| {
+                        ui.add_enabled(
+                            draft.gpu_state.available && !busy,
+                            egui::Checkbox::new(
+                                &mut draft.gpu_enabled,
+                                egui::RichText::new("ใช้ NVIDIA GPU เพื่อลบข้อความและเตรียมมาสก์")
+                                    .size(13.5)
+                                    .color(TEXT_PRIMARY),
+                            ),
+                        );
                     });
 
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.push_id("settings-gpu-driver-link", |ui| {
+                    ui.add_space(10.0);
+
+                    // Provider / status info panel
+                    egui::Frame::NONE
+                        .fill(BG_CONTENT)
+                        .stroke(Stroke::new(1.0, BORDER_SUBTLE))
+                        .corner_radius(CornerRadius::same(6))
+                        .inner_margin(Margin::symmetric(12, 10))
+                        .show(ui, |ui| {
+                            let inner_w = ui.available_width().max(220.0);
+                            ui.vertical(|ui| {
+                                ui.set_width(inner_w);
+                                ui.label(
+                                    egui::RichText::new(&draft.gpu_state.status_text)
+                                        .size(13.0)
+                                        .color(TEXT_PRIMARY),
+                                );
+                                ui.add_space(4.0);
+                                ui.label(
+                                    egui::RichText::new(
+                                        "ชุด GPU ดาวน์โหลดแยกโดยไม่ต้องลง CUDA Toolkit · แอปตรวจ VRAM ตามกรอบและสลับใช้ CPU เมื่อพื้นที่ไม่พอ",
+                                    )
+                                    .size(12.0)
+                                    .color(TEXT_META),
+                                );
+                            });
+                        });
+
+                    ui.add_space(12.0);
+
+                    // Action buttons + NVIDIA driver link
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        ui.push_id("settings-gpu-download", |ui| {
                             if ui
-                                .add(link_button("ไดรเวอร์ NVIDIA"))
-                                .on_hover_text("เปิดหน้าดาวน์โหลดไดรเวอร์ NVIDIA")
+                                .add_enabled(
+                                    draft.gpu_state.can_install && !busy,
+                                    compact_button("ดาวน์โหลดชุด GPU", 136.0),
+                                )
                                 .clicked()
                             {
-                                *action = Some(SettingsAction::OpenUrl(NVIDIA_DRIVER_URL));
+                                *action = Some(SettingsAction::DownloadGpuRuntime);
                             }
+                        });
+
+                        ui.push_id("settings-gpu-recheck", |ui| {
+                            if ui
+                                .add_enabled(
+                                    draft.gpu_state.can_recheck && !busy,
+                                    compact_button("ตรวจอีกครั้ง", 98.0),
+                                )
+                                .clicked()
+                            {
+                                *action = Some(SettingsAction::RecheckGpu);
+                            }
+                        });
+
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.push_id("settings-gpu-driver-link", |ui| {
+                                if ui
+                                    .add(link_button("ไดรเวอร์ NVIDIA"))
+                                    .on_hover_text("เปิดหน้าดาวน์โหลดไดรเวอร์ NVIDIA")
+                                    .clicked()
+                                {
+                                    *action = Some(SettingsAction::OpenUrl(NVIDIA_DRIVER_URL));
+                                }
+                            });
                         });
                     });
                 });
@@ -1964,19 +1998,22 @@ fn settings_card(
             .corner_radius(CornerRadius::same(8))
             .inner_margin(Margin::same(14))
             .show(ui, |ui| {
-                ui.set_width((ui.available_width()).max(260.0));
-                ui.label(
-                    egui::RichText::new(title)
-                        .strong()
-                        .size(14.5)
-                        .color(TEXT_PRIMARY),
-                );
-                if let Some(sub) = subtitle {
-                    ui.add_space(2.0);
-                    ui.label(egui::RichText::new(sub).size(12.0).color(TEXT_META));
-                }
-                ui.add_space(10.0);
-                add_contents(ui);
+                let w = ui.available_width().max(260.0);
+                ui.vertical(|ui| {
+                    ui.set_width(w);
+                    ui.label(
+                        egui::RichText::new(title)
+                            .strong()
+                            .size(14.5)
+                            .color(TEXT_PRIMARY),
+                    );
+                    if let Some(sub) = subtitle {
+                        ui.add_space(2.0);
+                        ui.label(egui::RichText::new(sub).size(12.0).color(TEXT_META));
+                    }
+                    ui.add_space(10.0);
+                    add_contents(ui);
+                });
             });
     });
 }
@@ -1997,10 +2034,10 @@ fn collapsible_card(
             .inner_margin(Margin::same(14))
             .show(ui, |ui| {
                 let avail_w = ui.available_width().max(260.0);
-                ui.set_width(avail_w);
+                ui.vertical(|ui| {
+                    ui.set_width(avail_w);
 
-                let header_resp = ui
-                    .horizontal(|ui| {
+                    ui.horizontal(|ui| {
                         ui.set_width(avail_w);
                         ui.vertical(|ui| {
                             ui.spacing_mut().item_spacing.y = 2.0;
@@ -2020,16 +2057,15 @@ fn collapsible_card(
                                 }
                             });
                         });
-                    })
-                    .response;
-                let _ = header_resp;
+                    });
 
-                if *expanded {
-                    ui.add_space(10.0);
-                    card_inner_divider(ui);
-                    ui.add_space(10.0);
-                    add_contents(ui);
-                }
+                    if *expanded {
+                        ui.add_space(10.0);
+                        card_inner_divider(ui);
+                        ui.add_space(10.0);
+                        add_contents(ui);
+                    }
+                });
             });
     });
 }
@@ -2367,6 +2403,10 @@ mod tests {
     #[test]
     fn renders_all_six_tabs_without_panicking() {
         let ctx = egui::Context::default();
+        let raw_input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(1440.0, 900.0))),
+            ..Default::default()
+        };
         let mut draft = SettingsDraft::open_with(
             SettingsSnapshot::default(),
             SettingsTab::GoogleAi,
@@ -2374,16 +2414,35 @@ mod tests {
         );
         for tab in SettingsTab::ALL {
             draft.active_tab = tab;
-            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            // Run two frames so egui layout settles
+            let mut output = ctx.run_ui(raw_input.clone(), |ui| {
+                let _ = show_settings_modal(ui.ctx(), &mut draft);
+            });
+            output.textures_delta.clear();
+            let mut output = ctx.run_ui(raw_input.clone(), |ui| {
                 let _ = show_settings_modal(ui.ctx(), &mut draft);
             });
             assert!(!output.shapes.is_empty(), "tab {:?} rendered empty", tab);
+            // Verify modal shapes stay within the 880x540 modal bounds (ignoring the fullscreen backdrop)
+            let modal_max_w = output
+                .shapes
+                .iter()
+                .map(|s| s.shape.visual_bounding_rect().width())
+                .filter(|&w| w < 1400.0)
+                .fold(0.0_f32, f32::max);
+            assert!(
+                modal_max_w <= SETTINGS_WIDTH + 4.0,
+                "tab {:?} modal width {} exceeded {}",
+                tab,
+                modal_max_w,
+                SETTINGS_WIDTH
+            );
             output.textures_delta.clear();
         }
         // Also verify collapsible advanced cards expanded
         draft.active_tab = SettingsTab::GoogleAi;
         draft.google_advanced = true;
-        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+        let mut output = ctx.run_ui(raw_input.clone(), |ui| {
             let _ = show_settings_modal(ui.ctx(), &mut draft);
         });
         assert!(!output.shapes.is_empty());
@@ -2391,7 +2450,7 @@ mod tests {
 
         draft.active_tab = SettingsTab::Images;
         draft.images_advanced = true;
-        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+        let mut output = ctx.run_ui(raw_input, |ui| {
             let _ = show_settings_modal(ui.ctx(), &mut draft);
         });
         assert!(!output.shapes.is_empty());
