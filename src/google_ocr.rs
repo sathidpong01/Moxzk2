@@ -245,7 +245,7 @@ impl Editor {
         {
             return;
         }
-        self.finish_drag();
+        self.cancel_drag();
         self.end_edit();
         let Some(input) = self.capture_google_crop(index) else {
             return;
@@ -276,8 +276,10 @@ impl Editor {
                 .block_on(input.read(&prefs, &client, &token))
                 .map(|draft| Some(Outcome::Draft(draft)))
         });
+        let lease = self.page_leases.capture(page);
         self.ocr = Some(OcrReading {
             page,
+            lease,
             region,
             stage: OcrStage::Running { results, cancel },
             invalidated: false,

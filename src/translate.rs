@@ -52,6 +52,20 @@ pub(super) struct Target {
     pub(super) guided: bool,
 }
 
+pub(super) enum CaptureError {
+    NoInput(&'static str),
+    Failed(String),
+}
+
+impl From<CaptureError> for Box<dyn std::error::Error> {
+    fn from(error: CaptureError) -> Self {
+        match error {
+            CaptureError::NoInput(message) => message.into(),
+            CaptureError::Failed(message) => message.into(),
+        }
+    }
+}
+
 impl Target {
     pub(super) fn capture(
         editor: &Editor,
@@ -59,12 +73,21 @@ impl Target {
         scope: Scope,
         with_image: bool,
     ) -> Result<Self> {
+        Self::capture_classified(editor, page, scope, with_image).map_err(Into::into)
+    }
+
+    pub(super) fn capture_classified(
+        editor: &Editor,
+        page: Uuid,
+        scope: Scope,
+        with_image: bool,
+    ) -> std::result::Result<Self, CaptureError> {
         let regions = editor
             .page_regions(page)
-            .ok_or("หน้าที่เลือกไม่อยู่ในโปรเจกต์แล้ว")?;
+            .ok_or_else(|| CaptureError::Failed("หน้าที่เลือกไม่อยู่ในโปรเจกต์แล้ว".into()))?;
         let lettering = editor
             .page_lettering(page)
-            .ok_or("หน้าที่เลือกไม่อยู่ในโปรเจกต์แล้ว")?;
+            .ok_or_else(|| CaptureError::Failed("หน้าที่เลือกไม่อยู่ในโปรเจกต์แล้ว".into()))?;
         let by_id: HashMap<_, _> = lettering.iter().map(|frame| (frame.id, frame)).collect();
         let links: HashSet<_> = regions
             .iter()
@@ -122,26 +145,27 @@ impl Target {
             }))
             .collect();
         if !frames.iter().any(|frame| frame.dialogue.translate) {
-            return Err(match scope {
+            return Err(CaptureError::NoInput(match scope {
                 Scope::Selected(_) => "ใส่ข้อความต้นฉบับให้กรอบที่เลือกก่อนแปล",
                 Scope::Page => "หน้านี้ไม่มีต้นฉบับที่ยังไม่ได้แปล",
                 Scope::Retranslate => "หน้านี้ไม่มีกรอบต้นฉบับพร้อมแปล",
-            }
-            .into());
+            }));
         }
         let creating = frames
             .iter()
             .filter(|frame| frame.dialogue.translate && frame.lettering.is_none())
             .count();
         if lettering.len() + creating > document::MAX_LETTERING_PER_PAGE {
-            return Err("จำนวนกล่องข้อความเกินพื้นที่ที่เหลือในหน้านี้".into());
+            return Err(CaptureError::Failed(
+                "จำนวนกล่องข้อความเกินพื้นที่ที่เหลือในหน้านี้".into(),
+            ));
         }
         let image = if with_image {
             let original = editor
                 .pages
                 .iter()
                 .find(|entry| entry.id == page)
-                .ok_or("ไม่พบภาพต้นฉบับของหน้า")?;
+                .ok_or_else(|| CaptureError::Failed("ไม่พบภาพต้นฉบับของหน้า".into()))?;
             Some((original.artwork_identity(), original.dimensions()))
         } else {
             None
@@ -158,6 +182,81 @@ impl Target {
                 .then(|| story::order_stamp(editor, page)),
             guided: false,
         })
+    }
+
+    pub(super) fn to_draft(&self) -> crate::workflow_cache::TranslateTargetDraft {
+        use crate::workflow_cache::{
+            TranslateFrameDraft, TranslateScopeDraft, TranslateTargetDraft,
+        };
+        TranslateTargetDraft {
+            page: self.page,
+            scope: match self.scope {
+                Scope::Selected(id) => TranslateScopeDraft::Selected(id),
+                Scope::Page => TranslateScopeDraft::Page,
+                Scope::Retranslate => TranslateScopeDraft::Retranslate,
+            },
+            frames: self
+                .frames
+                .iter()
+                .map(|frame| TranslateFrameDraft {
+                    id: frame.dialogue.id,
+                    source: frame.dialogue.source.clone(),
+                    existing_translation: frame.dialogue.existing_translation.clone(),
+                    translate: frame.dialogue.translate,
+                    kind: frame.dialogue.kind,
+                    lettering: frame.lettering,
+                    image_bounds: frame.image_bounds,
+                })
+                .collect(),
+            image: self.image,
+            owner_notes: self.story.notes.clone(),
+            owner_glossary: self.story.glossary.clone(),
+            owner_accumulate: self.story.accumulate,
+            predecessor_order: self.predecessor_order,
+            guided: self.guided,
+        }
+    }
+
+    pub(super) fn from_draft(
+        draft: crate::workflow_cache::TranslateTargetDraft,
+        story: Arc<Story>,
+    ) -> Result<Self> {
+        use crate::workflow_cache::TranslateScopeDraft;
+        let target = Self {
+            page: draft.page,
+            scope: match draft.scope {
+                TranslateScopeDraft::Selected(id) => Scope::Selected(id),
+                TranslateScopeDraft::Page => Scope::Page,
+                TranslateScopeDraft::Retranslate => Scope::Retranslate,
+            },
+            frames: draft
+                .frames
+                .into_iter()
+                .map(|frame| Frame {
+                    dialogue: Dialogue {
+                        id: frame.id,
+                        source: frame.source,
+                        existing_translation: frame.existing_translation,
+                        translate: frame.translate,
+                        kind: frame.kind,
+                    },
+                    lettering: frame.lettering,
+                    image_bounds: frame.image_bounds,
+                })
+                .collect(),
+            image: draft.image,
+            story: Arc::new(Story {
+                notes: draft.owner_notes,
+                glossary: draft.owner_glossary,
+                accumulate: draft.owner_accumulate,
+                memories: Arc::clone(&story.memories),
+            }),
+            predecessor_order: draft.predecessor_order,
+            guided: draft.guided,
+        };
+        target.story.validate()?;
+        target.chunks()?;
+        Ok(target)
     }
 
     pub(super) fn is_current(&self, editor: &Editor) -> bool {
@@ -186,6 +285,12 @@ impl Target {
             }
         }
         Ok(serde_json::to_string(&layout)?)
+    }
+
+    pub(super) fn translates(&self, id: Uuid) -> bool {
+        self.frames
+            .iter()
+            .any(|frame| frame.dialogue.id == id && frame.dialogue.translate)
     }
 
     pub(super) fn chunks(&self) -> Result<Vec<Chunk>> {
@@ -284,6 +389,81 @@ impl Staged {
             .as_ref()
             .is_none_or(|reference| reference.is_current(editor, page))
     }
+
+    pub(super) fn to_draft(&self) -> crate::workflow_cache::TranslateStagedDraft {
+        use crate::workflow_cache::{TranslateStagedDraft, TranslatedOutputDraft};
+        TranslateStagedDraft {
+            next_chunk: self.next_chunk,
+            outputs: self
+                .outputs
+                .iter()
+                .map(|item| TranslatedOutputDraft {
+                    id: item.id,
+                    text: item.text.clone(),
+                    kind: item.kind,
+                })
+                .collect(),
+            output_size: self.output_size,
+            reference: self.reference.as_deref().map(reference_to_draft),
+            memory: self.memory.clone(),
+            memory_missing: self.memory_missing,
+            collect_memory: self.collect_memory,
+        }
+    }
+
+    pub(super) fn from_draft(draft: crate::workflow_cache::TranslateStagedDraft) -> Result<Self> {
+        if draft.next_chunk > 4096 || draft.output_size > MAX_PAGE_OUTPUT {
+            return Err("สถานะส่วนที่แปลแล้วในแคชไม่ถูกต้อง".into());
+        }
+        Ok(Self {
+            next_chunk: draft.next_chunk,
+            outputs: draft
+                .outputs
+                .into_iter()
+                .map(|item| google::Translated {
+                    id: item.id,
+                    text: item.text,
+                    kind: item.kind,
+                })
+                .collect(),
+            output_size: draft.output_size,
+            reference: draft
+                .reference
+                .map(reference_from_draft)
+                .transpose()?
+                .map(Arc::new),
+            memory: draft.memory,
+            memory_missing: draft.memory_missing,
+            collect_memory: draft.collect_memory,
+        })
+    }
+}
+
+fn reference_to_draft(reference: &Reference) -> crate::workflow_cache::ReferenceDraft {
+    crate::workflow_cache::ReferenceDraft {
+        summary: reference.automatic.summary.clone(),
+        terms: reference.automatic.terms.clone(),
+        neighboring_dialogue: reference.automatic.neighboring_dialogue.clone(),
+        owner_stamp: reference.owner_stamp.clone(),
+        prefix_stamp: reference.prefix_stamp.clone(),
+    }
+}
+
+fn reference_from_draft(draft: crate::workflow_cache::ReferenceDraft) -> Result<Reference> {
+    let valid_stamp =
+        |stamp: &str| stamp.len() == 64 && stamp.bytes().all(|byte| byte.is_ascii_hexdigit());
+    if !valid_stamp(&draft.owner_stamp) || !valid_stamp(&draft.prefix_stamp) {
+        return Err("ข้อมูลอ้างอิงบริบทในแคชไม่ถูกต้อง".into());
+    }
+    Ok(Reference {
+        automatic: story::AutomaticReference {
+            summary: draft.summary,
+            terms: draft.terms,
+            neighboring_dialogue: draft.neighboring_dialogue,
+        },
+        owner_stamp: draft.owner_stamp,
+        prefix_stamp: draft.prefix_stamp,
+    })
 }
 
 pub(super) struct Attempt {
@@ -299,6 +479,69 @@ pub(super) struct PreparedTranslation {
     reference: Option<Arc<Reference>>,
     memory: Option<Memory>,
     collect_memory: bool,
+}
+
+impl PreparedTranslation {
+    pub(super) fn is_current(&self, target: &Target, editor: &Editor) -> bool {
+        target.is_current(editor)
+            && self
+                .reference
+                .as_ref()
+                .is_none_or(|reference| reference.is_current(editor, target.page))
+    }
+
+    pub(super) fn review_text(&self) -> impl Iterator<Item = &str> {
+        self.outputs.iter().map(|frame| frame.text.as_str())
+    }
+
+    pub(super) fn to_draft(&self) -> crate::workflow_cache::TranslatePreparedDraft {
+        use crate::workflow_cache::{TranslatePreparedDraft, TranslatedOutputDraft};
+        TranslatePreparedDraft {
+            outputs: self
+                .outputs
+                .iter()
+                .map(|item| TranslatedOutputDraft {
+                    id: item.id,
+                    text: item.text.clone(),
+                    kind: item.kind,
+                })
+                .collect(),
+            appearance: self
+                .appearance
+                .iter()
+                .map(|(&id, appearance)| (id, appearance.to_draft()))
+                .collect(),
+            reference: self.reference.as_deref().map(reference_to_draft),
+            memory: self.memory.clone(),
+            collect_memory: self.collect_memory,
+        }
+    }
+
+    pub(super) fn from_draft(draft: crate::workflow_cache::TranslatePreparedDraft) -> Result<Self> {
+        Ok(Self {
+            outputs: draft
+                .outputs
+                .into_iter()
+                .map(|item| google::Translated {
+                    id: item.id,
+                    text: item.text,
+                    kind: item.kind,
+                })
+                .collect(),
+            appearance: draft
+                .appearance
+                .into_iter()
+                .map(|(id, appearance)| (id, Appearance::from_draft(appearance)))
+                .collect(),
+            reference: draft
+                .reference
+                .map(reference_from_draft)
+                .transpose()?
+                .map(Arc::new),
+            memory: draft.memory,
+            collect_memory: draft.collect_memory,
+        })
+    }
 }
 
 impl Attempt {
@@ -578,6 +821,7 @@ impl Editor {
         }
     }
 
+    #[allow(dead_code)]
     pub(super) fn translate_page_button(&mut self, ui: &mut egui::Ui) {
         if ui
             .add_enabled(
@@ -592,10 +836,10 @@ impl Editor {
     }
 
     fn begin_translation(&mut self, ctx: &egui::Context, scope: Scope) {
-        if !self.translation_available() {
+        if self.guided_run_locked() || !self.translation_available() {
             return;
         }
-        self.finish_drag();
+        self.cancel_drag();
         self.end_edit();
         let Some(page) = self.current_page() else {
             return;
@@ -691,12 +935,7 @@ impl Editor {
         target: &Target,
         prepared: PreparedTranslation,
     ) -> Result<bool> {
-        if !target.is_current(self)
-            || prepared
-                .reference
-                .as_ref()
-                .is_some_and(|reference| !reference.is_current(self, target.page))
-        {
+        if !prepared.is_current(target, self) {
             return Err("ต้นฉบับ บริบท หรือคำแปลเดิมเปลี่ยนไประหว่างรอ".into());
         }
         let memory = if prepared.collect_memory && self.story.has_room_for(target.page) {
@@ -1002,7 +1241,7 @@ mod tests {
         assert_eq!(first.text, "ลองแปลดู");
         assert_eq!(first.fill_color, [255; 4]);
         assert_eq!(first.outline_color, [0, 0, 0, 255]);
-        assert_eq!(first.outline, 4);
+        assert_eq!(first.outline, 4.0);
         assert!(first.bold);
         assert_eq!(
             editor.regions[1].detection.unwrap().kind,
@@ -1018,7 +1257,7 @@ mod tests {
         editor.redo();
 
         editor.lettering[0].fill_color = [22, 130, 120, 255];
-        editor.lettering[0].outline = 2;
+        editor.lettering[0].outline = 2.0;
         editor.lettering[0].bold = false;
         editor.lettering[0].size = 17;
         editor.lettering[0].x = 21;

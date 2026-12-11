@@ -3,7 +3,7 @@ use super::{
     batch::choose_pages,
     google::Google,
     google_preferences::{self as prefs, Preferences},
-    translate::{Job, Scope, Staged, Target},
+    translate::{CaptureError, Job, PreparedTranslation, Scope, Staged, Target},
 };
 use eframe::egui;
 use std::{collections::HashSet, sync::Arc};
@@ -25,13 +25,17 @@ struct Picker {
 struct Queue {
     prefs: Preferences,
     scope: Scope,
+    guided: bool,
     items: Vec<Item>,
     client: Option<Google>,
     active: Option<(usize, Job)>,
     story_mode_changed: bool,
+    review: bool,
+    workflow: bool,
 }
 
 struct Item {
+    page: Uuid,
     label: String,
     target: Option<Arc<Target>>,
     staged: Staged,
@@ -41,6 +45,7 @@ struct Item {
 enum State {
     Waiting,
     Applied { overflow: bool },
+    Review(PreparedTranslation),
     Failed(String),
     Stale,
     Skipped(String),
@@ -67,6 +72,126 @@ impl Batch {
 
     pub fn modal_open(&self) -> bool {
         self.picker.is_some() || self.report_open
+    }
+
+    pub(super) fn close_workflow_report(&mut self) {
+        self.report_open = false;
+    }
+
+    pub(super) fn workflow_state(&self) -> crate::workflow::ResultState {
+        use crate::workflow::ResultState as Outcome;
+        if self.running() {
+            return Outcome::Working;
+        }
+        let Some(item) = self.queue.as_ref().and_then(|queue| queue.items.first()) else {
+            return Outcome::NoInput;
+        };
+        match &item.state {
+            State::Waiting => Outcome::Waiting,
+            State::Review(_) => Outcome::Review,
+            State::Applied { .. } => Outcome::Applied,
+            State::Failed(error) => Outcome::Failed(error.clone()),
+            State::Stale => Outcome::Stale,
+            State::Skipped(_) => Outcome::NoInput,
+        }
+    }
+
+    pub(super) fn open_workflow_review(&mut self) {
+        self.report_open = self.queue.is_some();
+    }
+
+    pub(super) fn resume_workflow(&mut self, client: Google, retry: bool) {
+        if let Some(queue) = &mut self.queue {
+            queue.resume(client, retry);
+            self.report_open = false;
+        }
+    }
+
+    pub(super) fn workflow_snapshot(&self) -> Option<crate::workflow_cache::TranslateDraft> {
+        use crate::workflow_cache::{TranslateDraft, TranslateItemState};
+        let queue = self.queue.as_ref()?;
+        let item = queue.items.first()?;
+        let target = item.target.as_ref()?;
+        let state = match &item.state {
+            State::Waiting => TranslateItemState::Waiting,
+            State::Applied { overflow } => TranslateItemState::Applied {
+                overflow: *overflow,
+            },
+            State::Review(prepared) => TranslateItemState::Review(Box::new(prepared.to_draft())),
+            State::Failed(error) => TranslateItemState::Failed(error.clone()),
+            State::Stale => TranslateItemState::Stale,
+            State::Skipped(reason) => TranslateItemState::Skipped(reason.clone()),
+        };
+        Some(TranslateDraft {
+            label: item.label.clone(),
+            review: queue.review,
+            target: target.to_draft(),
+            state,
+            staged: item.staged.to_draft(),
+        })
+    }
+
+    pub(super) fn restore_workflow(
+        &mut self,
+        draft: crate::workflow_cache::TranslateDraft,
+        editor: &Editor,
+        prefs: Preferences,
+    ) -> crate::document::Result<crate::workflow::ResultState> {
+        use crate::workflow_cache::TranslateItemState;
+        let target = Arc::new(Target::from_draft(draft.target, Arc::clone(&editor.story))?);
+        let mut staged = Staged::from_draft(draft.staged)?;
+        let owner_matches = editor.workflow_owner_current();
+        let target_current = owner_matches && target.is_current(editor);
+        let state = match draft.state {
+            TranslateItemState::Waiting => {
+                if target_current && staged.context_is_current(editor, target.page) {
+                    State::Waiting
+                } else {
+                    staged = Staged::default();
+                    State::Stale
+                }
+            }
+            TranslateItemState::Applied { overflow } => State::Applied { overflow },
+            TranslateItemState::Review(prepared) => {
+                let prepared = PreparedTranslation::from_draft(*prepared)?;
+                if owner_matches && prepared.is_current(&target, editor) {
+                    State::Review(prepared)
+                } else {
+                    staged = Staged::default();
+                    State::Stale
+                }
+            }
+            TranslateItemState::Failed(error) => {
+                if target_current && staged.context_is_current(editor, target.page) {
+                    State::Failed(error)
+                } else {
+                    staged = Staged::default();
+                    State::Stale
+                }
+            }
+            TranslateItemState::Stale => State::Stale,
+            TranslateItemState::Skipped(reason) => State::Skipped(reason),
+        };
+        self.queue = Some(Queue {
+            prefs,
+            scope: Scope::Page,
+            guided: target.guided,
+            items: vec![Item {
+                page: target.page,
+                label: draft.label,
+                target: Some(target),
+                staged,
+                state,
+            }],
+            client: None,
+            active: None,
+            story_mode_changed: false,
+            review: draft.review,
+            workflow: true,
+        });
+        self.report_open = false;
+        self.report_pending = false;
+        Ok(self.workflow_state())
     }
 
     pub fn invalidate_story_mode(&mut self) {
@@ -106,24 +231,31 @@ impl Queue {
         client: Google,
         guided: bool,
     ) -> Self {
-        let items = editor
+        let items: Vec<_> = editor
             .pages
             .iter()
             .enumerate()
             .filter(|(_, page)| pages.contains(&page.id))
             .map(|(index, page)| {
                 let label = format!("หน้า {} · {}", index + 1, page.name);
-                let prepared = Target::capture(editor, page.id, scope, prefs.translate_page_image)
-                    .and_then(|mut target| {
+                let (target, state) = match Target::capture_classified(
+                    editor,
+                    page.id,
+                    scope,
+                    prefs.translate_page_image,
+                ) {
+                    Ok(mut target) => {
                         target.guided = guided;
-                        target.chunks()?;
-                        Ok(target)
-                    });
-                let (target, state) = match prepared {
-                    Ok(target) => (Some(Arc::new(target)), State::Waiting),
-                    Err(error) => (None, State::Skipped(error.to_string())),
+                        match target.chunks() {
+                            Ok(_) => (Some(Arc::new(target)), State::Waiting),
+                            Err(error) => (None, State::Failed(error.to_string())),
+                        }
+                    }
+                    Err(CaptureError::NoInput(reason)) => (None, State::Skipped(reason.to_owned())),
+                    Err(CaptureError::Failed(error)) => (None, State::Failed(error)),
                 };
                 Item {
+                    page: page.id,
                     label,
                     target,
                     staged: Staged::default(),
@@ -131,25 +263,52 @@ impl Queue {
                 }
             })
             .collect();
+        let has_waiting = items
+            .iter()
+            .any(|item| matches!(item.state, State::Waiting));
         Self {
             prefs,
             scope,
+            guided,
             items,
-            client: Some(client),
+            client: has_waiting.then_some(client),
             active: None,
             story_mode_changed: false,
+            review: false,
+            workflow: false,
         }
     }
 
-    fn resume(&mut self, client: Google) {
+    fn resume(&mut self, client: Google, retry: bool) {
+        if retry {
+            for item in &mut self.items {
+                if matches!(item.state, State::Failed(_)) {
+                    item.state = State::Waiting;
+                }
+            }
+        }
         self.client = Some(client);
     }
 
     fn next(&self) -> Option<usize> {
-        self.items.iter().position(Item::retryable)
+        self.items
+            .iter()
+            .position(|item| matches!(item.state, State::Waiting))
     }
 
     fn advance(&mut self, editor: &mut Editor, ctx: &egui::Context) {
+        if self.workflow && !editor.workflow_owner_current() {
+            if let Some((index, _)) = self.active.take() {
+                self.items[index].state = State::Stale;
+            }
+            for item in &mut self.items {
+                if item.retryable() {
+                    item.state = State::Stale;
+                }
+            }
+            self.client = None;
+            return;
+        }
         let edit_in_progress = editor.drag.is_some() || editor.file_operation_running();
         if let Some((index, job)) = &self.active {
             if !editor.pages.iter().any(|page| page.id == job.target.page) {
@@ -180,6 +339,14 @@ impl Queue {
                     item.staged = attempt.staged;
                     self.client = None;
                 }
+                Ok(attempt) if self.review => {
+                    match attempt.finish() {
+                        Ok(prepared) => item.state = State::Review(prepared),
+                        Err(error) => item.state = State::Failed(error),
+                    }
+                    self.client = None;
+                    return;
+                }
                 Ok(attempt) => {
                     match attempt.finish().and_then(|outputs| {
                         editor
@@ -208,6 +375,28 @@ impl Queue {
             return;
         };
         let item = &mut self.items[index];
+        if item.target.is_none() {
+            match Target::capture_classified(
+                editor,
+                item.page,
+                self.scope,
+                self.prefs.translate_page_image,
+            ) {
+                Ok(mut captured) => {
+                    captured.guided = self.guided;
+                    item.target = Some(Arc::new(captured));
+                }
+                Err(CaptureError::NoInput(reason)) => {
+                    item.state = State::Skipped(reason.to_owned());
+                    return;
+                }
+                Err(CaptureError::Failed(error)) => {
+                    item.state = State::Failed(error);
+                    self.client = None;
+                    return;
+                }
+            }
+        }
         let target = item
             .target
             .as_ref()
@@ -271,9 +460,50 @@ impl Editor {
         }
     }
 
+    pub(super) fn start_workflow_translation(
+        &mut self,
+        chosen: &HashSet<Uuid>,
+        connection: (Preferences, Google),
+        review: bool,
+    ) {
+        let (prefs, client) = connection;
+        let mut queue = Queue::new(self, chosen, Scope::Page, prefs, client, true);
+        queue.review = review;
+        queue.workflow = true;
+        self.translation_batch = Batch {
+            queue: Some(queue),
+            ..Batch::default()
+        };
+    }
+
+    pub(super) fn accept_workflow_translation(&mut self) {
+        let Some(mut queue) = self.translation_batch.queue.take() else {
+            return;
+        };
+        if let Some(item) = queue.items.first_mut()
+            && matches!(item.state, State::Review(_))
+        {
+            let State::Review(prepared) = std::mem::replace(&mut item.state, State::Stale) else {
+                unreachable!()
+            };
+            if let Some(target) = &item.target
+                && self.workflow_owner_current()
+                && prepared.is_current(target, self)
+            {
+                item.state = match self.accept_translation(target, prepared) {
+                    Ok(overflow) => State::Applied { overflow },
+                    Err(error) => State::Failed(error.to_string()),
+                };
+            }
+            self.translation_batch.report_open = false;
+        }
+        self.translation_batch.queue = Some(queue);
+    }
+
     pub(super) fn translation_batch_menu(&mut self, ui: &mut egui::Ui) {
         ui.menu_button("คิวแปล ▾", |ui| {
-            let can_start = self.translation_available() && !self.pages.is_empty();
+            let can_start =
+                !self.guided_run_locked() && self.translation_available() && !self.pages.is_empty();
             for (scope, label) in [
                 (Scope::Page, "แปลหลายหน้า…"),
                 (Scope::Retranslate, "แปลใหม่หลายหน้า…"),
@@ -292,7 +522,7 @@ impl Editor {
             }
             if ui
                 .add_enabled(
-                    self.translation_batch.queue.is_some(),
+                    !self.guided_run_locked() && self.translation_batch.queue.is_some(),
                     egui::Button::new("รายงานคิวแปล"),
                 )
                 .clicked()
@@ -312,17 +542,21 @@ impl Editor {
                 .items
                 .iter()
                 .all(|item| matches!(item.state, State::Applied { .. } | State::Skipped(_)));
+            let first_error = queue.items.iter().find_map(|item| match &item.state {
+                State::Failed(error) => Some(error.clone()),
+                _ => None,
+            });
             self.translation_batch.queue = Some(queue);
             if !self.translation_batch.running() {
-                self.translation_batch.report_pending = !self.translation_batch.report_open;
-                self.message(
-                    if finished {
-                        "คิวแปลสิ้นสุดแล้ว · ตรวจผลแยกหน้าในรายงาน"
-                    } else {
-                        "คิวแปลหยุดแล้ว · ตรวจผลหรือลองใหม่ในรายงาน"
-                    },
-                    false,
-                );
+                self.translation_batch.report_pending =
+                    !self.guided_run_locked() && !self.translation_batch.report_open;
+                if finished {
+                    self.message("คิวแปลสิ้นสุดแล้ว · ตรวจผลแยกหน้าในรายงาน", false);
+                } else if let Some(error) = first_error {
+                    self.message(format!("คิวแปลหยุดแล้ว · {error}"), true);
+                } else {
+                    self.message("คิวแปลหยุดแล้ว · ตรวจผลหรือลองใหม่ในรายงาน", false);
+                }
             }
         }
         if self.translation_batch.report_pending
@@ -352,7 +586,7 @@ impl Editor {
                 _ => ("เลือกหน้าที่จะแปล · เก็บคำแปลเดิม", "เริ่มแปล"),
             };
             if let Some(chosen) = choose_pages(ctx, title, action, &self.pages, &mut picker.pages) {
-                self.finish_drag();
+                self.cancel_drag();
                 self.end_edit();
                 match prefs::saved_translation() {
                     Ok(Some((prefs, client))) => {
@@ -391,7 +625,15 @@ impl Editor {
         let mut close = false;
         let mut retry = false;
         let mut stop = false;
-        let retry_available = self.translation_available() && queue.next().is_some();
+        let mut accept = false;
+        let can_accept = queue.client.is_none()
+            && queue
+                .items
+                .iter()
+                .any(|item| matches!(item.state, State::Review(_)));
+        let retry_available = !self.guided_run_locked()
+            && self.translation_available()
+            && queue.items.iter().any(Item::retryable);
         let profile_id = queue.prefs.active_profile;
         let profile_name = queue
             .prefs
@@ -423,6 +665,7 @@ impl Editor {
                             } else {
                                 match &item.state {
                                     State::Waiting => "ยังไม่เสร็จ",
+                                    State::Review(_) => "รอตรวจคำแปล",
                                     State::Applied { overflow: false } => "แปลและใช้ผลแล้ว",
                                     State::Applied { overflow: true } => {
                                         "แปลและใช้ผลแล้ว · มีข้อความล้นกรอบ"
@@ -433,6 +676,11 @@ impl Editor {
                                 }
                             };
                             ui.label(status);
+                            if let State::Review(draft) = &item.state {
+                                for line in draft.review_text() {
+                                    ui.label(line);
+                                }
+                            }
                             if let State::Failed(reason) | State::Skipped(reason) = &item.state {
                                 ui.label(reason);
                             }
@@ -440,6 +688,9 @@ impl Editor {
                         }
                     });
                 ui.horizontal(|ui| {
+                    if can_accept {
+                        accept = ui.button("รับผลแปลหน้านี้").clicked();
+                    }
                     retry = ui
                         .add_enabled(retry_available, egui::Button::new("ลองเฉพาะหน้าที่ยังไม่สำเร็จ"))
                         .clicked();
@@ -459,6 +710,9 @@ impl Editor {
         if close || report.should_close() {
             self.translation_batch.report_open = false;
         }
+        if accept {
+            self.accept_workflow_translation();
+        }
         if retry {
             let result = prefs::saved_client(profile_id);
             match result {
@@ -467,7 +721,7 @@ impl Editor {
                         .queue
                         .as_mut()
                         .unwrap()
-                        .resume(client);
+                        .resume(client, true);
                     self.translation_batch.report_open = false;
                     ctx.request_repaint();
                 }
@@ -578,7 +832,7 @@ mod tests {
             editor.add_linked_lettering();
             editor.lettering[0].text = format!("Old {name}");
             editor.lettering[0].fill_color = [22, 60, 88, 255];
-            editor.lettering[0].outline = 1;
+            editor.lettering[0].outline = 1.0;
             editor.remember_edits();
         }
         let first = editor.pages[0].id;
@@ -715,7 +969,7 @@ mod tests {
             .queue
             .as_mut()
             .unwrap()
-            .resume(replay_client(&base)?);
+            .resume(replay_client(&base)?, true);
         finish(&ctx, &mut editor);
         handle.join().unwrap();
         let queue = editor.translation_batch.queue.as_ref().unwrap();
@@ -824,6 +1078,155 @@ mod tests {
         assert_eq!(pages[1].lettering[64].text, "แปล retry 64");
         assert_eq!(pages[2].lettering, excluded);
         assert_eq!(pages[3].regions[0].source, "Edited while queued");
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires .env GOOGLE_API_KEY, MOXZK_LIVE_TEST_IMAGE, and MOXZK_RUST_DETECT_WORKER"]
+    fn live_google_translation_flow_from_env() -> crate::document::Result<()> {
+        let env_text = std::fs::read_to_string(".env")?;
+        let mut env_map = std::collections::HashMap::new();
+        for line in env_text.lines() {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            if let Some((k, v)) = line.split_once('=') {
+                env_map.insert(
+                    k.trim().to_owned(),
+                    v.trim().trim_matches('"').trim_matches('\'').to_owned(),
+                );
+            }
+        }
+        let key = env_map
+            .get("GOOGLE_API_KEY")
+            .filter(|k| !k.is_empty())
+            .ok_or("GOOGLE_API_KEY missing in .env")?
+            .clone();
+        let image_path = std::path::PathBuf::from(
+            std::env::var("MOXZK_LIVE_TEST_IMAGE").map_err(|_| "MOXZK_LIVE_TEST_IMAGE not set")?,
+        );
+        let model = env_map
+            .get("GOOGLE_MODEL")
+            .filter(|m| !m.is_empty())
+            .cloned()
+            .unwrap_or_else(|| "gemini-3.5-flash-lite".to_owned());
+        let thinking = env_map
+            .get("GOOGLE_THINKING")
+            .filter(|t| !t.is_empty())
+            .cloned()
+            .unwrap_or_else(|| "low".to_owned());
+
+        let ctx = egui::Context::default();
+        let mut editor = Editor::new(&ctx);
+        let mut page = ProjectPage::import(&image_path)?;
+        let prepared = project::load_page(&page, None)?;
+        let (width, height) = prepared.artwork.pixels.dimensions();
+        let original = project::original_bytes(&page, None)?;
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+
+        // 1. Real Detect on the uploaded image
+        let req = crate::detect::Request::new(width, height, Vec::new());
+        let candidates = crate::detect::run(&req, &original, &cancel)?;
+        println!("LIVE FLOW: Detect returned {} regions", candidates.len());
+        assert!(!candidates.is_empty(), "Detect returned 0 regions");
+        for cand in candidates {
+            page.regions.push(crate::document::SourceRegion {
+                id: Uuid::new_v4(),
+                x: cand.bounds.x,
+                y: cand.bounds.y,
+                width: cand.bounds.width,
+                height: cand.bounds.height,
+                source: String::new(),
+                lettering_id: None,
+                detection: Some(cand.detection),
+            });
+        }
+
+        // 2. Real Local Japanese OCR on detected regions
+        let mut readable = 0usize;
+        for region in &mut page.regions {
+            if let Ok(Some(crate::ocr::Outcome::Draft(draft))) = crate::ocr::run(
+                width,
+                height,
+                region,
+                crate::ocr::Reader::Japanese,
+                &original,
+                &cancel,
+            ) {
+                region.source = draft.text.trim().to_owned();
+                if !region.source.is_empty() {
+                    readable += 1;
+                }
+            }
+        }
+        println!(
+            "LIVE FLOW: Japanese OCR read {}/{} non-empty regions",
+            readable,
+            page.regions.len()
+        );
+        for (i, r) in page.regions.iter().enumerate() {
+            println!("  region[{}]: {:?}", i, r.source);
+        }
+        assert!(readable > 0, "OCR produced no readable text");
+
+        let page_id = page.id;
+        editor.pages.push(page);
+        editor.show_page(&ctx, page_id, prepared);
+
+        // 3. Real Google Translate Queue through Editor::poll_translation_batch
+        let mut prefs = Preferences::default();
+        prefs.model = model.clone();
+        prefs.thinking = thinking.clone();
+        prefs.language = crate::google::Language::Thai;
+        prefs.translate_page_image = false;
+        let client = crate::google::Google::new(&key)?;
+        let chosen = HashSet::from([page_id]);
+        editor.translation_batch.queue = Some(Queue::new(
+            &editor,
+            &chosen,
+            Scope::Page,
+            prefs,
+            client,
+            false,
+        ));
+        let deadline = Instant::now() + Duration::from_secs(90);
+        while editor.translation_batch.running() {
+            assert!(
+                Instant::now() < deadline,
+                "Live translation queue timed out"
+            );
+            editor.poll_translation_batch(&ctx);
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let queue = editor.translation_batch.queue.as_ref().unwrap();
+        let state = &queue.items[0].state;
+        println!(
+            "LIVE FLOW ({model} / {thinking}) status: {:?}",
+            editor.status
+        );
+        match state {
+            State::Applied { overflow } => {
+                println!(
+                    "LIVE FLOW SUCCESS: {} lettering frames created (overflow={})",
+                    editor.lettering.len(),
+                    overflow
+                );
+                for (i, frame) in editor.lettering.iter().enumerate() {
+                    println!("  lettering[{}]: {:?}", i, frame.text);
+                }
+                assert!(!editor.lettering.is_empty());
+            }
+            State::Failed(err) => {
+                panic!("LIVE FLOW FAILED with error: {err}");
+            }
+            State::Skipped(reason) => {
+                panic!("LIVE FLOW SKIPPED: {reason}");
+            }
+            _ => {
+                panic!("LIVE FLOW ended in non-terminal state");
+            }
+        }
         Ok(())
     }
 }

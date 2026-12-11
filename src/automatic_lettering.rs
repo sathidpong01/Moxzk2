@@ -26,8 +26,26 @@ impl Appearance {
     pub(super) fn apply(&self, frame: &mut Lettering) {
         frame.fill_color = self.fill_color;
         frame.outline_color = self.outline_color;
-        frame.outline = self.outline;
+        frame.outline = self.outline as f32;
         frame.bold = self.bold;
+    }
+
+    pub(super) fn to_draft(&self) -> crate::workflow_cache::AppearanceDraft {
+        crate::workflow_cache::AppearanceDraft {
+            fill_color: self.fill_color,
+            outline_color: self.outline_color,
+            outline: self.outline,
+            bold: self.bold,
+        }
+    }
+
+    pub(super) fn from_draft(draft: crate::workflow_cache::AppearanceDraft) -> Self {
+        Self {
+            fill_color: draft.fill_color,
+            outline_color: draft.outline_color,
+            outline: draft.outline,
+            bold: draft.bold,
+        }
     }
 }
 
@@ -44,7 +62,7 @@ pub(super) fn prepare(
     }
     let composed;
     let pixels = match original {
-        Some(original) if page.clean_patches.is_empty() => &original.pixels,
+        Some(original) if !page.has_artwork_edits() => &original.pixels,
         cached => {
             let loaded = match cached {
                 Some(original) => project::compose_loaded_artwork(page, original, saved),

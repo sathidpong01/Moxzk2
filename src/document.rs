@@ -16,14 +16,31 @@ pub const MAX_LETTERING_PER_PAGE: usize = 512;
 pub const MAX_SOURCE_REGIONS_PER_PAGE: usize = 512;
 pub const MAX_ENCODED: u64 = 64 * 1024 * 1024;
 const MAX_PIXELS: u64 = 32_000_000;
+pub const DEFAULT_FONT_FAMILY: &str = "Segoe UI";
 pub const MIN_FONT: u32 = 1;
 const MIN_AUTOMATIC_FONT: u32 = 12;
-pub const MAX_FONT: u32 = 160;
-pub const MAX_OUTLINE: u32 = 8;
-pub const MIN_LINE_SPACING: u32 = 80;
-pub const DEFAULT_LINE_SPACING: u32 = 120;
-pub const MAX_LINE_SPACING: u32 = 250;
-pub const DEFAULT_FONT_FAMILY: &str = "Segoe UI";
+pub const MAX_FONT: u32 = 999;
+pub const DEFAULT_LINE_SPACING: f32 = 120.0;
+pub const MIN_LINE_SPACING: f32 = 50.0;
+pub const MAX_LINE_SPACING: f32 = 300.0;
+pub const DEFAULT_OUTLINE_SLIDER_MAX: f32 = 100.0;
+pub const MAX_OUTLINE: f32 = 1000.0;
+
+pub fn default_font_family() -> String {
+    DEFAULT_FONT_FAMILY.to_owned()
+}
+
+fn is_default_font_family(value: &str) -> bool {
+    value == DEFAULT_FONT_FAMILY
+}
+
+pub fn default_line_spacing() -> f32 {
+    DEFAULT_LINE_SPACING
+}
+
+fn is_default_line_spacing(value: &f32) -> bool {
+    (*value - DEFAULT_LINE_SPACING).abs() < f32::EPSILON
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -34,16 +51,18 @@ pub enum TextAlignment {
     Right,
 }
 
-fn is_default_alignment(alignment: &TextAlignment) -> bool {
-    *alignment == TextAlignment::Center
-}
+impl TextAlignment {
+    pub fn is_default(&self) -> bool {
+        matches!(self, Self::Center)
+    }
 
-fn default_line_spacing() -> u32 {
-    DEFAULT_LINE_SPACING
-}
-
-fn is_default_line_spacing(value: &u32) -> bool {
-    *value == DEFAULT_LINE_SPACING
+    fn to_cosmic(self) -> Align {
+        match self {
+            Self::Left => Align::Left,
+            Self::Center => Align::Center,
+            Self::Right => Align::Right,
+        }
+    }
 }
 
 pub fn valid_source_text(value: &str) -> bool {
@@ -84,7 +103,7 @@ pub fn validate_dimensions(width: u32, height: u32) -> Result<()> {
     Ok(())
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Lettering {
     #[serde(default)]
@@ -96,8 +115,18 @@ pub struct Lettering {
     pub y: u32,
     pub width: u32,
     pub height: u32,
+    #[serde(
+        default = "default_font_family",
+        skip_serializing_if = "is_default_font_family"
+    )]
+    pub font_family: String,
     pub size: u32,
-    pub outline: u32,
+    #[serde(
+        default = "default_line_spacing",
+        skip_serializing_if = "is_default_line_spacing"
+    )]
+    pub line_spacing: f32,
+    pub outline: f32,
     pub fill_color: [u8; 4],
     pub outline_color: [u8; 4],
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -105,15 +134,100 @@ pub struct Lettering {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub italic: bool,
     pub underline: bool,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub font_family: String,
-    #[serde(default, skip_serializing_if = "is_default_alignment")]
+    #[serde(default, skip_serializing_if = "TextAlignment::is_default")]
     pub alignment: TextAlignment,
-    #[serde(
-        default = "default_line_spacing",
-        skip_serializing_if = "is_default_line_spacing"
-    )]
-    pub line_spacing: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TypographyChange {
+    pub font_family: Option<String>,
+    pub size: Option<u32>,
+    pub line_spacing: Option<f32>,
+    pub bold: Option<bool>,
+    pub italic: Option<bool>,
+    pub underline: Option<bool>,
+    pub alignment: Option<TextAlignment>,
+    pub fill_color: Option<[u8; 4]>,
+    pub outline: Option<f32>,
+    pub outline_color: Option<[u8; 4]>,
+    pub preserve_color_alpha: bool,
+}
+
+impl TypographyChange {
+    fn resolve_color(&self, original: [u8; 4], next: Option<[u8; 4]>) -> [u8; 4] {
+        match next {
+            None => original,
+            Some([r, g, b, _]) if self.preserve_color_alpha => [r, g, b, original[3]],
+            Some(value) => value,
+        }
+    }
+
+    pub fn is_valid(&self) -> bool {
+        self.font_family
+            .as_deref()
+            .is_none_or(|family| !family.trim().is_empty())
+            && self
+                .size
+                .is_none_or(|size| (MIN_FONT..=MAX_FONT).contains(&size))
+            && self.line_spacing.is_none_or(|spacing| {
+                spacing.is_finite() && (MIN_LINE_SPACING..=MAX_LINE_SPACING).contains(&spacing)
+            })
+            && self
+                .outline
+                .is_none_or(|outline| outline.is_finite() && (0.0..=MAX_OUTLINE).contains(&outline))
+    }
+
+    pub fn apply(&self, frame: &mut Lettering) -> bool {
+        if !self.is_valid() {
+            return false;
+        }
+        let before = frame.clone();
+        if let Some(family) = &self.font_family {
+            frame.font_family = family.clone();
+        }
+        if let Some(size) = self.size {
+            frame.size = size;
+        }
+        if let Some(line_spacing) = self.line_spacing {
+            frame.line_spacing = round_hundredths(line_spacing);
+        }
+        if let Some(bold) = self.bold {
+            frame.bold = bold;
+        }
+        if let Some(italic) = self.italic {
+            frame.italic = italic;
+        }
+        if let Some(underline) = self.underline {
+            frame.underline = underline;
+        }
+        if let Some(alignment) = self.alignment {
+            frame.alignment = alignment;
+        }
+        frame.fill_color = self.resolve_color(frame.fill_color, self.fill_color);
+        if let Some(outline) = self.outline {
+            frame.outline = round_hundredths(outline);
+        }
+        frame.outline_color = self.resolve_color(frame.outline_color, self.outline_color);
+        *frame != before
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TypographyStyle {
+    pub font_family: String,
+    pub size: u32,
+    pub line_spacing: f32,
+    pub bold: bool,
+    pub italic: bool,
+    pub underline: bool,
+    pub alignment: TextAlignment,
+    pub fill_color: [u8; 4],
+    pub outline: f32,
+    pub outline_color: [u8; 4],
+}
+
+pub fn round_hundredths(value: f32) -> f32 {
+    (value * 100.0).round() / 100.0
 }
 
 #[derive(Clone, Debug, serde::Deserialize, serde::Serialize, PartialEq)]
@@ -252,41 +366,63 @@ impl Lettering {
             y,
             width: (width / 4).clamp(1, width - x),
             height: (height / 7).clamp(1, height - y),
+            font_family: default_font_family(),
             size: (width / 30).clamp(12, 64),
-            outline: 0,
+            line_spacing: DEFAULT_LINE_SPACING,
+            outline: 0.0,
             fill_color: [0, 0, 0, 255],
             outline_color: [255; 4],
             bold: false,
             italic: false,
             underline: false,
-            font_family: String::new(),
             alignment: TextAlignment::Center,
-            line_spacing: DEFAULT_LINE_SPACING,
         }
     }
 
-    pub fn effective_font_family(&self) -> &str {
-        if self.font_family.trim().is_empty() {
-            DEFAULT_FONT_FAMILY
-        } else {
-            self.font_family.trim()
+    pub fn typography_style(&self) -> TypographyStyle {
+        TypographyStyle {
+            font_family: self.font_family.clone(),
+            size: self.size,
+            line_spacing: self.line_spacing,
+            bold: self.bold,
+            italic: self.italic,
+            underline: self.underline,
+            alignment: self.alignment,
+            fill_color: self.fill_color,
+            outline: self.outline,
+            outline_color: self.outline_color,
         }
+    }
+
+    pub fn apply_style(&mut self, style: &TypographyStyle) -> bool {
+        let before = self.clone();
+        self.font_family = style.font_family.clone();
+        self.size = style.size;
+        self.line_spacing = style.line_spacing;
+        self.bold = style.bold;
+        self.italic = style.italic;
+        self.underline = style.underline;
+        self.alignment = style.alignment;
+        self.fill_color = style.fill_color;
+        self.outline = style.outline;
+        self.outline_color = style.outline_color;
+        *self != before
     }
 
     pub fn same_raster(&self, other: &Self) -> bool {
         self.text == other.text
             && self.width == other.width
             && self.height == other.height
+            && self.font_family == other.font_family
             && self.size == other.size
-            && self.outline == other.outline
+            && self.line_spacing.to_bits() == other.line_spacing.to_bits()
+            && self.outline.to_bits() == other.outline.to_bits()
             && self.fill_color == other.fill_color
             && self.outline_color == other.outline_color
             && self.bold == other.bold
             && self.italic == other.italic
             && self.underline == other.underline
-            && self.font_family == other.font_family
             && self.alignment == other.alignment
-            && self.line_spacing == other.line_spacing
     }
 }
 
@@ -312,105 +448,102 @@ impl TextRenderer {
         }
     }
 
-    pub fn font_families(&self) -> Vec<String> {
-        let mut names: Vec<String> = self
+    pub fn installed_families(&self) -> Vec<String> {
+        let mut families: Vec<String> = self
             .fonts
             .db()
             .faces()
-            .filter_map(|face| face.families.first().map(|(name, _)| name.clone()))
+            .flat_map(|face| face.families.iter().map(|(name, _)| name.clone()))
+            .filter(|name| !name.trim().is_empty())
             .collect();
-        names.sort_unstable();
-        names.dedup();
-        if !names.iter().any(|n| n == DEFAULT_FONT_FAMILY) {
-            names.insert(0, DEFAULT_FONT_FAMILY.to_owned());
-        }
-        names
+        families.push(DEFAULT_FONT_FAMILY.to_owned());
+        families.sort_by(|a, b| {
+            a.to_lowercase()
+                .cmp(&b.to_lowercase())
+                .then_with(|| a.cmp(b))
+        });
+        families.dedup();
+        families
     }
 
     #[allow(clippy::too_many_arguments)]
     fn buffer(
         &mut self,
         text: &str,
+        family: &str,
         size: u32,
+        line_spacing: f32,
         width: Option<u32>,
         wrap: Wrap,
-        family: &str,
         weight: Weight,
         style: Style,
         underline: bool,
         alignment: TextAlignment,
-        line_spacing: u32,
     ) -> Buffer {
-        let spacing = line_spacing.clamp(MIN_LINE_SPACING, MAX_LINE_SPACING) as f32 / 100.0;
-        let metrics = Metrics::new(size as f32, size as f32 * spacing);
+        let metrics = Metrics::new(size as f32, size as f32 * (line_spacing / 100.0));
         let mut buffer = Buffer::new_empty(metrics);
         buffer.set_wrap(wrap);
         buffer.set_size(width.map(|w| w as f32), None);
-        let effective_family = if family.trim().is_empty() {
+        let family_name = if family.trim().is_empty() {
             DEFAULT_FONT_FAMILY
         } else {
-            family.trim()
+            family
         };
         let mut attrs = Attrs::new()
-            .family(Family::Name(effective_family))
+            .family(Family::Name(family_name))
             .weight(weight)
             .style(style);
         if underline {
             attrs = attrs.underline(UnderlineStyle::Single);
         }
-        let align = if width.is_some() {
-            match alignment {
-                TextAlignment::Left => Align::Left,
-                TextAlignment::Center => Align::Center,
-                TextAlignment::Right => Align::Right,
-            }
-        } else {
-            Align::Left
-        };
-        buffer.set_text(text, &attrs, Shaping::Advanced, Some(align));
+        buffer.set_text(
+            text,
+            &attrs,
+            Shaping::Advanced,
+            Some(if width.is_some() {
+                alignment.to_cosmic()
+            } else {
+                Align::Left
+            }),
+        );
         buffer.shape_until_scroll(&mut self.fonts, false);
         buffer
     }
 
-    fn measure(&mut self, text: &str, size: u32, weight: Weight) -> f32 {
-        self.measure_styled(text, size, DEFAULT_FONT_FAMILY, weight, Style::Normal)
-    }
-
-    fn measure_styled(
+    fn measure(
         &mut self,
         text: &str,
-        size: u32,
         family: &str,
+        size: u32,
+        line_spacing: f32,
         weight: Weight,
         style: Style,
     ) -> f32 {
         self.buffer(
             text,
+            family,
             size,
+            line_spacing,
             None,
             Wrap::None,
-            family,
             weight,
             style,
             false,
             TextAlignment::Left,
-            DEFAULT_LINE_SPACING,
         )
         .layout_runs()
         .map(|run| run.line_w)
         .fold(0.0, f32::max)
     }
 
-    fn wrap_thai(&mut self, text: &str, width: u32, size: u32, weight: Weight) -> String {
-        self.wrap_thai_styled(text, width, size, DEFAULT_FONT_FAMILY, weight, Style::Normal)
-    }
-
-    fn wrap_thai_styled(
+    #[allow(clippy::too_many_arguments)]
+    fn wrap_thai(
         &mut self,
         text: &str,
+        family: &str,
         width: u32,
         size: u32,
-        family: &str,
+        line_spacing: f32,
         weight: Weight,
         style: Style,
     ) -> String {
@@ -444,7 +577,7 @@ impl TextRenderer {
                     let candidate = paragraph[start..end].trim_end();
                     if last > start
                         && start + candidate.len() > last
-                        && self.measure_styled(candidate, size, family, weight, style)
+                        && self.measure(candidate, family, size, line_spacing, weight, style)
                             > width as f32
                     {
                         output.push_str(&paragraph[start..last]);
@@ -460,7 +593,12 @@ impl TextRenderer {
         output
     }
 
-    fn layout(&mut self, text: &Lettering, size: u32) -> (Buffer, f32, bool) {
+    fn layout(
+        &mut self,
+        text: &Lettering,
+        size: u32,
+        line_offsets: Option<&mut Vec<usize>>,
+    ) -> (Buffer, f32, bool) {
         let has_thai = text
             .text
             .chars()
@@ -475,28 +613,54 @@ impl TextRenderer {
         } else {
             Style::Normal
         };
-        let family = text.effective_font_family();
         let wrapped = if has_thai {
-            self.wrap_thai_styled(&text.text, text.width, size, family, weight, style)
+            self.wrap_thai(
+                &text.text,
+                &text.font_family,
+                text.width,
+                size,
+                text.line_spacing,
+                weight,
+                style,
+            )
         } else {
             text.text.clone()
         };
         let visible: Vec<_> = wrapped.split('\n').map(str::trim_end).collect();
+        let prepared = visible.join("\n");
+        if let Some(offsets) = line_offsets {
+            let mut original = 0;
+            let mut prepared_offset = 0;
+            let mut starts = Vec::with_capacity(visible.len());
+            for (line, trimmed) in wrapped.split('\n').zip(visible) {
+                starts.push((prepared_offset, original));
+                prepared_offset += trimmed.len() + 1;
+                original += line.len();
+                if text.text.as_bytes().get(original) == Some(&b'\n') {
+                    original += 1;
+                }
+            }
+            offsets.extend(cosmic_text::LineIter::new(&prepared).map(|(line, _)| {
+                let (rendered, original) =
+                    starts[starts.partition_point(|&(start, _)| start <= line.start) - 1];
+                original + line.start - rendered
+            }));
+        }
         let buffer = self.buffer(
-            &visible.join("\n"),
+            &prepared,
+            &text.font_family,
             size,
+            text.line_spacing,
             Some(text.width),
             if has_thai {
                 Wrap::None
             } else {
                 Wrap::WordOrGlyph
             },
-            family,
             weight,
             style,
             text.underline,
             text.alignment,
-            text.line_spacing,
         );
         let height = buffer
             .layout_runs()
@@ -519,7 +683,7 @@ impl TextRenderer {
         let mut best = None;
         while low <= high {
             let middle = low + (high - low) / 2;
-            if self.layout(text, middle).2 {
+            if self.layout(text, middle, None).2 {
                 high = middle - 1;
             } else {
                 best = Some(middle);
@@ -532,14 +696,47 @@ impl TextRenderer {
     }
 
     pub fn overflows(&mut self, text: &Lettering) -> bool {
-        !text.text.trim().is_empty() && self.layout(text, text.size).2
+        !text.text.trim().is_empty() && self.layout(text, text.size, None).2
+    }
+
+    pub fn search_highlights(
+        &mut self,
+        text: &Lettering,
+        matches: &[std::ops::Range<usize>],
+    ) -> Vec<([f32; 4], usize)> {
+        let mut offsets = Vec::new();
+        let (buffer, _, _) = self.layout(text, text.size, Some(&mut offsets));
+        let mut rectangles = Vec::new();
+        for run in buffer.layout_runs() {
+            let Some(&offset) = offsets.get(run.line_i) else {
+                continue;
+            };
+            let top = run.line_top.max(0.0);
+            let bottom = (run.line_top + run.line_height).min(text.height as f32);
+            if top >= bottom {
+                continue;
+            }
+            for glyph in run.glyphs {
+                let start = offset + glyph.start;
+                let end = offset + glyph.end;
+                let index = matches.partition_point(|hit| hit.end <= start);
+                if let Some(hit) = matches.get(index).filter(|hit| hit.start < end) {
+                    let left = glyph.x.max(0.0);
+                    let right = (glyph.x + glyph.w).min(text.width as f32);
+                    if left < right {
+                        rectangles.push(([left, top, right, bottom], hit.start));
+                    }
+                }
+            }
+        }
+        rectangles
     }
 
     pub fn render(&mut self, text: &Lettering) -> Layer {
-        let (mut buffer, measured, overflow) = self.layout(text, text.size);
+        let (mut buffer, measured, overflow) = self.layout(text, text.size, None);
         let height = text.height.min(measured.ceil() as u32).max(1);
-        let radius = text.outline as i32;
-        let inset = radius as u32;
+        let radius = text.outline.clamp(0.0, MAX_OUTLINE);
+        let inset = radius.ceil() as u32;
         let mut mask = GrayImage::new(text.width + inset * 2, height + inset * 2);
         let mut left = text.width;
         let mut top = height;
@@ -596,25 +793,33 @@ impl TextRenderer {
     }
 }
 
-fn style_mask(mask: &GrayImage, radius: i32, fill: [u8; 4], outline: [u8; 4]) -> RgbaImage {
+fn style_mask(mask: &GrayImage, radius: f32, fill: [u8; 4], outline: [u8; 4]) -> RgbaImage {
     let mut layer = RgbaImage::new(mask.width(), mask.height());
     // shortcut: raster outline is a prototype; compare glyph-path coverage before accepting typography parity.
-    let disk: Vec<_> = (-radius..=radius)
-        .flat_map(|dy| {
-            (-radius..=radius)
-                .filter(move |dx| dx * dx + dy * dy <= radius * radius)
-                .map(move |dx| (dx, dy))
-        })
-        .collect();
-    if radius > 0 && outline[3] > 0 {
-        for (x, y, src) in mask.enumerate_pixels().filter(|(_, _, p)| p.0[0] != 0) {
-            let alpha = covered_alpha(outline[3], src.0[0]);
-            for &(dx, dy) in &disk {
-                let pixel = layer.get_pixel_mut((x as i32 + dx) as u32, (y as i32 + dy) as u32);
-                if alpha > pixel.0[3] {
-                    *pixel = Rgba([outline[0], outline[1], outline[2], alpha]);
+    if radius > 0.0 && outline[3] > 0 {
+        if radius <= 8.0 {
+            let ceil = radius.ceil() as i32;
+            let r2 = radius * radius;
+            let disk: Vec<_> = (-ceil..=ceil)
+                .flat_map(|dy| {
+                    (-ceil..=ceil)
+                        .filter(move |dx| {
+                            (*dx as f32) * (*dx as f32) + (dy as f32) * (dy as f32) <= r2
+                        })
+                        .map(move |dx| (dx, dy))
+                })
+                .collect();
+            for (x, y, src) in mask.enumerate_pixels().filter(|(_, _, p)| p.0[0] != 0) {
+                let alpha = covered_alpha(outline[3], src.0[0]);
+                for &(dx, dy) in &disk {
+                    let pixel = layer.get_pixel_mut((x as i32 + dx) as u32, (y as i32 + dy) as u32);
+                    if alpha > pixel.0[3] {
+                        *pixel = Rgba([outline[0], outline[1], outline[2], alpha]);
+                    }
                 }
             }
+        } else {
+            apply_edt_outline(&mut layer, mask, radius, outline);
         }
     }
     for (x, y, pixel) in mask.enumerate_pixels() {
@@ -626,6 +831,94 @@ fn style_mask(mask: &GrayImage, radius: i32, fill: [u8; 4], outline: [u8; 4]) ->
         }
     }
     layer
+}
+
+fn edt_1d(f: &[f32], out: &mut [f32], v: &mut [usize], z: &mut [f32]) {
+    let n = f.len();
+    if n == 0 {
+        return;
+    }
+    let mut k = 0usize;
+    v[0] = 0;
+    z[0] = f32::NEG_INFINITY;
+    z[1] = f32::INFINITY;
+    for q in 1..n {
+        let mut s;
+        loop {
+            let r = v[k];
+            s = ((f[q] + (q * q) as f32) - (f[r] + (r * r) as f32)) / (2.0 * (q as f32 - r as f32));
+            if s <= z[k] {
+                if k == 0 {
+                    break;
+                }
+                k -= 1;
+            } else {
+                break;
+            }
+        }
+        k += 1;
+        v[k] = q;
+        z[k] = s;
+        z[k + 1] = f32::INFINITY;
+    }
+    let mut k = 0usize;
+    for (q, dst) in out.iter_mut().enumerate() {
+        while z[k + 1] < q as f32 {
+            k += 1;
+        }
+        let d = q as f32 - v[k] as f32;
+        *dst = d * d + f[v[k]];
+    }
+}
+
+fn apply_edt_outline(layer: &mut RgbaImage, mask: &GrayImage, radius: f32, outline: [u8; 4]) {
+    let w = mask.width() as usize;
+    let h = mask.height() as usize;
+    if w == 0 || h == 0 {
+        return;
+    }
+    let inf = 1.0e12_f32;
+    let mut dist = vec![inf; w * h];
+    for y in 0..h {
+        for x in 0..w {
+            if mask.get_pixel(x as u32, y as u32).0[0] >= 128 {
+                dist[y * w + x] = 0.0;
+            }
+        }
+    }
+    let max_dim = w.max(h);
+    let mut f = vec![0.0_f32; max_dim];
+    let mut out = vec![0.0_f32; max_dim];
+    let mut v = vec![0usize; max_dim];
+    let mut z = vec![0.0_f32; max_dim + 1];
+    for x in 0..w {
+        for y in 0..h {
+            f[y] = dist[y * w + x];
+        }
+        edt_1d(&f[..h], &mut out[..h], &mut v, &mut z);
+        for y in 0..h {
+            dist[y * w + x] = out[y];
+        }
+    }
+    let r2 = radius * radius;
+    let aa_outer = (radius + 0.75) * (radius + 0.75);
+    for y in 0..h {
+        let row = &dist[y * w..(y + 1) * w];
+        edt_1d(row, &mut out[..w], &mut v, &mut z);
+        for (x, &d2) in out[..w].iter().enumerate() {
+            if d2 <= r2 {
+                *layer.get_pixel_mut(x as u32, y as u32) = Rgba(outline);
+            } else if d2 < aa_outer {
+                let d = d2.sqrt();
+                let cov = ((radius + 0.75 - d) / 0.75).clamp(0.0, 1.0);
+                let alpha = covered_alpha(outline[3], (cov * 255.0).round() as u8);
+                if alpha > 0 {
+                    *layer.get_pixel_mut(x as u32, y as u32) =
+                        Rgba([outline[0], outline[1], outline[2], alpha]);
+                }
+            }
+        }
+    }
 }
 
 fn covered_alpha(alpha: u8, coverage: u8) -> u8 {
@@ -659,13 +952,29 @@ mod tests {
         text.text = "ก่อน".into();
         text.width = 1;
         assert_eq!(
-            engine.wrap_thai(&text.text, 1, text.size, Weight::NORMAL),
+            engine.wrap_thai(
+                &text.text,
+                DEFAULT_FONT_FAMILY,
+                1,
+                text.size,
+                DEFAULT_LINE_SPACING,
+                Weight::NORMAL,
+                Style::Normal,
+            ),
             "ก่อน"
         );
         assert!(engine.render(&text).overflow);
         assert!(!engine.fit(&mut text));
         assert_eq!(
-            engine.wrap_thai("ก่อน  \r\nหลัง", 1, 32, Weight::NORMAL),
+            engine.wrap_thai(
+                "ก่อน  \r\nหลัง",
+                DEFAULT_FONT_FAMILY,
+                1,
+                32,
+                DEFAULT_LINE_SPACING,
+                Weight::NORMAL,
+                Style::Normal,
+            ),
             "ก่อน  \r\nหลัง"
         );
     }
@@ -673,9 +982,26 @@ mod tests {
     #[test]
     fn thai_wrapping_preserves_graphemes_spaces_and_sentence_endings() {
         let mut engine = TextRenderer::new();
-        let width = engine.measure("ทดสอบก", 32, Weight::NORMAL).ceil() as u32;
+        let width = engine
+            .measure(
+                "ทดสอบก",
+                DEFAULT_FONT_FAMILY,
+                32,
+                DEFAULT_LINE_SPACING,
+                Weight::NORMAL,
+                Style::Normal,
+            )
+            .ceil() as u32;
         let phrase = "ทดสอบการตัดคำภาษาไทย";
-        let wrapped = engine.wrap_thai(phrase, width, 32, Weight::NORMAL);
+        let wrapped = engine.wrap_thai(
+            phrase,
+            DEFAULT_FONT_FAMILY,
+            width,
+            32,
+            DEFAULT_LINE_SPACING,
+            Weight::NORMAL,
+            Style::Normal,
+        );
         assert_eq!(wrapped, "ทดสอบ\nการตัด\nคำภาษา\nไทย");
         for sample in [
             "อืม...\nสักสองหรือสามเดือนก่อนมั้ง?",
@@ -683,7 +1009,15 @@ mod tests {
             "ภาษาไทย\r\nEnglish  two spaces\nคำใหม่",
             "ไทย\u{200b}ไทย\u{00a0}ไทย\u{2060}ไทย",
         ] {
-            let wrapped = engine.wrap_thai(sample, width, 32, Weight::NORMAL);
+            let wrapped = engine.wrap_thai(
+                sample,
+                DEFAULT_FONT_FAMILY,
+                width,
+                32,
+                DEFAULT_LINE_SPACING,
+                Weight::NORMAL,
+                Style::Normal,
+            );
             // The underlying string and existing newlines must survive inserted layout breaks.
             let boundaries: Vec<_> = GraphemeClusterSegmenter::new()
                 .segment_str(sample)
@@ -699,7 +1033,15 @@ mod tests {
             }
             assert_eq!(offset, sample.len(), "{wrapped:?}");
             assert_eq!(
-                engine.wrap_thai(&wrapped, width, 32, Weight::NORMAL),
+                engine.wrap_thai(
+                    &wrapped,
+                    DEFAULT_FONT_FAMILY,
+                    width,
+                    32,
+                    DEFAULT_LINE_SPACING,
+                    Weight::NORMAL,
+                    Style::Normal,
+                ),
                 wrapped
             );
             if sample.contains("ก่อน") {
@@ -716,7 +1058,7 @@ mod tests {
         text.size = 32;
         text.fill_color = [34, 65, 168, 255];
         text.outline_color = [245, 213, 116, 176];
-        text.outline = 3;
+        text.outline = 3.0;
         let plain = engine.render(&text);
         text.underline = true;
         let styled = engine.render(&text);
@@ -796,5 +1138,55 @@ mod tests {
         assert!(export_png(&art, &[], &mut engine, &path, &cancel).is_err());
         assert_eq!(saved, std::fs::read(&path)?);
         Ok(())
+    }
+
+    #[test]
+    fn typography_fields_and_large_outline_render_without_causing_overflow() {
+        let mut engine = TextRenderer::new();
+        let mut base = Lettering::at(720, 900, 150, 180);
+        base.width = 300;
+        base.height = 200;
+        base.text = "น้ำไทย\nFont".into();
+        base.size = 40;
+        base.alignment = TextAlignment::Left;
+        base.outline_color = [0, 0, 0, 255];
+
+        let plain = engine.render(&base);
+        assert!(!plain.overflow);
+
+        let mut italic = base.clone();
+        italic.italic = true;
+        assert!(!base.same_raster(&italic));
+        assert_ne!(plain.pixels, engine.render(&italic).pixels);
+
+        let mut right = base.clone();
+        right.alignment = TextAlignment::Right;
+        assert!(!base.same_raster(&right));
+        let right_layer = engine.render(&right);
+        assert!(right_layer.x > plain.x);
+
+        let mut spaced = base.clone();
+        spaced.line_spacing = 180.0;
+        assert!(!base.same_raster(&spaced));
+        let spaced_layer = engine.render(&spaced);
+        assert!(spaced_layer.pixels.height() > plain.pixels.height());
+
+        let mut outlined = base.clone();
+        outlined.outline = 64.0;
+        assert!(!engine.overflows(&outlined));
+        let mut fit_check = outlined.clone();
+        assert!(engine.fit(&mut fit_check));
+        assert_eq!(fit_check.size, base.size);
+        let outlined_layer = engine.render(&outlined);
+        assert!(!outlined_layer.overflow);
+        assert!(outlined_layer.x < i64::from(base.x));
+        assert!(outlined_layer.y < i64::from(base.y));
+
+        let invalid = TypographyChange {
+            size: Some(0),
+            ..TypographyChange::default()
+        };
+        assert!(!invalid.is_valid());
+        assert!(!invalid.apply(&mut fit_check));
     }
 }

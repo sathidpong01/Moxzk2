@@ -75,6 +75,125 @@ impl BatchDetect {
     }
 }
 
+impl BatchDetect {
+    pub(super) fn close_workflow_report(&mut self) {
+        self.report_open = false;
+    }
+
+    pub(super) fn workflow_state(&self) -> crate::workflow::ResultState {
+        use crate::workflow::ResultState as Outcome;
+        if self.running() {
+            return Outcome::Working;
+        }
+        let Some(item) = self.queue.as_ref().and_then(|queue| queue.items.first()) else {
+            return Outcome::NoInput;
+        };
+        match &item.state {
+            ItemState::Waiting => Outcome::Waiting,
+            ItemState::Review { choices, .. } if choices.iter().any(|choice| choice.included) => {
+                Outcome::Review
+            }
+            ItemState::Review { .. } => Outcome::NoInput,
+            ItemState::Applied => Outcome::Applied,
+            ItemState::Stale => Outcome::Stale,
+            ItemState::Failed(error) => Outcome::Failed(error.clone()),
+        }
+    }
+
+    pub(super) fn open_workflow_review(&mut self) {
+        self.report_open = self.queue.is_some();
+    }
+
+    pub(super) fn resume_workflow(&mut self) {
+        if let Some(queue) = &mut self.queue {
+            queue.retry();
+            self.report_open = false;
+        }
+    }
+
+    pub(super) fn workflow_snapshot(&self) -> Option<crate::workflow_cache::DetectDraft> {
+        let item = self.queue.as_ref()?.items.first()?;
+        let ItemState::Review { choices, selected } = &item.state else {
+            return None;
+        };
+        Some(crate::workflow_cache::DetectDraft {
+            page: item.page,
+            label: item.label.clone(),
+            request: item.request.clone(),
+            choices: choices
+                .iter()
+                .map(|choice| crate::workflow_cache::DetectChoiceDraft {
+                    candidate: choice.candidate,
+                    included: choice.included,
+                })
+                .collect(),
+            selected: *selected,
+        })
+    }
+
+    pub(super) fn restore_workflow(
+        &mut self,
+        draft: crate::workflow_cache::DetectDraft,
+        editor: &Editor,
+    ) -> crate::workflow::ResultState {
+        use crate::workflow::ResultState as Outcome;
+        let Some(page) = editor.pages.iter().find(|page| page.id == draft.page) else {
+            *self = Self::default();
+            return Outcome::Stale;
+        };
+        let (width, height) = page.dimensions();
+        if draft.request.version != crate::worker::VERSION
+            || (draft.request.width, draft.request.height) != (width, height)
+            || draft.choices.len() > detect::MAX_CANDIDATES
+            || !draft.choices.iter().all(|choice| {
+                choice.candidate.bounds.within(width, height)
+                    && choice
+                        .candidate
+                        .detection
+                        .valid(choice.candidate.bounds, width, height)
+            })
+        {
+            *self = Self::default();
+            return Outcome::Stale;
+        }
+        let regions = editor.page_regions(draft.page).unwrap_or(&[]);
+        if !regions
+            .iter()
+            .map(SourceRegion::bounds)
+            .eq(draft.request.regions.iter().copied())
+        {
+            *self = Self::default();
+            return Outcome::Stale;
+        }
+        let choices: Vec<_> = draft
+            .choices
+            .into_iter()
+            .map(|choice| DetectionChoice {
+                candidate: choice.candidate,
+                included: choice.included,
+            })
+            .collect();
+        let selected = draft.selected.filter(|&index| index < choices.len());
+        self.queue = Some(Queue {
+            items: vec![Item {
+                page: draft.page,
+                label: draft.label,
+                request: draft.request,
+                state: ItemState::Review { choices, selected },
+            }],
+            advancing: false,
+            automatic: false,
+            active: None,
+            review: 0,
+            report_pending: false,
+            preview: None,
+            loading_preview: None,
+        });
+        self.report_open = false;
+        self.workflow_state()
+    }
+}
+
 impl Queue {
     fn next(&self) -> Option<usize> {
         self.items
@@ -119,7 +238,8 @@ impl Queue {
 
 impl Editor {
     fn batch_can_start(&self) -> bool {
-        self.batch_detection_slot_free()
+        !self.guided_run_locked()
+            && self.batch_detection_slot_free()
             && !self.batch_detect.running()
             && !self.ocr_batch.running()
     }
@@ -134,6 +254,9 @@ impl Editor {
     }
 
     pub(super) fn start_batch_detection(&mut self, chosen: &HashSet<Uuid>) {
+        if self.guided_run_locked() {
+            return;
+        }
         self.start_batch_detection_mode(chosen, false);
     }
 
@@ -219,6 +342,7 @@ impl Editor {
             && !self.ocr_batch.modal_open()
             && self.batch_detect.chosen.is_none();
         let saved = self.artwork_source().cloned();
+        let guided = self.guided_run_locked();
         let Some(queue) = &mut self.batch_detect.queue else {
             return;
         };
@@ -277,6 +401,9 @@ impl Editor {
         }
         if queue.report_pending && can_show_report {
             queue.report_pending = false;
+            if guided {
+                return;
+            }
             queue.review = queue
                 .items
                 .iter()

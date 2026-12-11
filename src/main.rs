@@ -11,12 +11,15 @@ mod clean;
 mod clean_batch;
 mod clean_patch;
 mod clean_ui;
+mod color_ui;
 mod detect;
 #[allow(dead_code)]
 mod detect_batch;
 #[allow(dead_code)]
 mod document;
+mod edit_history;
 mod export;
+mod fit_ui;
 mod google;
 mod google_credential;
 mod google_image;
@@ -31,21 +34,23 @@ mod model_ui;
 mod ocr;
 #[allow(dead_code)]
 mod ocr_batch;
+mod page_ops;
 mod paint;
+mod paint_ui;
 mod project;
 mod recovery;
-mod search_ui;
+mod search;
 mod settings_ui;
 mod story;
-#[allow(dead_code)]
+mod toast;
 mod translate;
 #[allow(dead_code)]
 mod translate_batch;
-#[allow(dead_code)]
+mod typography_ui;
 mod worker;
 mod workflow;
-#[allow(dead_code)]
-mod workflow_runner;
+mod workflow_cache;
+mod workspace_ui;
 
 use clean_patch::CleanPatch;
 use document::{Artwork, Lettering, PixelRect, SourceRegion, TextRenderer};
@@ -86,7 +91,6 @@ const BLUE: Color32 = Color32::from_rgb(78, 161, 255);
 const SOURCE_COLOR: Color32 = Color32::from_rgb(232, 183, 93);
 const ORANGE: Color32 = Color32::from_rgb(255, 154, 86);
 const UV: Rect = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
-const TOAST_DURATION: Duration = Duration::from_secs(4);
 
 /// Reusable Avalonia-style slider row: fixed left label (~80px), crisp blue active
 /// track (`#4EA1FF`) over `#3E4047` inactive track with a 12px white circular thumb,
@@ -347,22 +351,27 @@ fn parse_hex_rgb(input: &str) -> Option<[u8; 4]> {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum TextColorEyedropper {
-    Fill(Uuid),
-    Outline(Uuid),
-}
-
 enum ViewTool {
     Select,
     Pan,
     Text,
     Region,
+    Brush,
+    Eraser,
+    Eyedropper,
+}
+
+impl ViewTool {
+    fn paints(self) -> bool {
+        matches!(self, Self::Brush | Self::Eraser)
+    }
 }
 
 struct CanvasPage {
     id: Uuid,
     artwork: Arc<Artwork>,
     canvas: TextureHandle,
+    paint: paint_ui::Tiles,
     requested_clean_patches: Vec<CleanPatch>,
     refreshing_canvas: Option<Receiver<Result<RgbaImage, String>>>,
 }
@@ -474,10 +483,7 @@ enum PageChange {
     },
     Reorder(Vec<usize>),
     Clean(ObjectChange<CleanPatch>),
-    Paint {
-        diff: paint::PaintUndoDiff,
-        revert: bool,
-    },
+    Paint(paint::Change),
 }
 
 impl PageChange {
@@ -496,9 +502,12 @@ impl PageChange {
     }
 }
 
-enum StoryChange {
+enum ProjectChange {
     Owner(Arc<story::Story>),
     Memory(story::MemoryEdit),
+    Text(search::TextChange),
+    Typography(typography_ui::ProjectTypographyChange),
+    PageStructure(page_ops::PageStructureChange<ProjectPage>),
 }
 
 struct StoryPreview {
@@ -514,6 +523,7 @@ enum PendingEdit {
     Translation(Lettering),
     StandaloneSource(Lettering),
     Region(SourceRegion),
+    Typography(typography_ui::TypographyField, Vec<(usize, Lettering)>),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -530,12 +540,6 @@ enum InspectorTab {
     Layers,
     Search,
     Story,
-}
-
-struct ToastEntry {
-    text: String,
-    problem: bool,
-    created: Instant,
 }
 
 const STORY_NOTES: &str = "project-story-notes";
@@ -583,8 +587,15 @@ enum ExportEnd {
 }
 
 enum ExportEvent {
-    ChooseZip(mpsc::Sender<Option<PathBuf>>),
-    Progress { done: usize, total: usize },
+    ChooseZip {
+        reply: mpsc::Sender<Option<PathBuf>>,
+        ready_only: bool,
+        count: usize,
+    },
+    Progress {
+        done: usize,
+        total: usize,
+    },
     End(Result<ExportEnd, String>),
 }
 
@@ -628,6 +639,7 @@ enum RecoveryChoice {
 
 struct Detection {
     page: Uuid,
+    lease: page_ops::PageProcessingToken,
     request: detect::Request,
     stage: DetectionStage,
     invalidated: bool,
@@ -660,6 +672,7 @@ enum DetectionAction {
 
 struct OcrReading {
     page: Uuid,
+    lease: page_ops::PageProcessingToken,
     region: SourceRegion,
     stage: OcrStage,
     invalidated: bool,
@@ -715,6 +728,15 @@ struct Editor {
     rendered: HashMap<Uuid, RenderedLettering>,
     preview_edge: u32,
     drag: Option<CanvasDrag>,
+    paint: paint_ui::PaintUi,
+    color: color_ui::ColorUi,
+    typography: typography_ui::TypographyUi,
+    toasts: toast::ToastHost,
+    workspace: workspace_ui::WorkspaceState,
+    history_popup: edit_history::EditHistoryPopup,
+    page_leases: page_ops::PageLeaseTracker,
+    unsaved_prompt: page_ops::UnsavedPrompt,
+    allow_close: bool,
     renderer: TextRenderer,
     undo: Vec<HistoryEdit>,
     redo: Vec<HistoryEdit>,
@@ -722,8 +744,8 @@ struct Editor {
     history_order: u64,
     story: Arc<story::Story>,
     story_before: Option<Arc<story::Story>>,
-    story_undo: Vec<(u64, StoryChange)>,
-    story_redo: Vec<(u64, StoryChange)>,
+    project_undo: Vec<(u64, ProjectChange)>,
+    project_redo: Vec<(u64, ProjectChange)>,
     story_selection: Option<(Option<Uuid>, Uuid)>,
     story_language: google::Language,
     story_preview: Option<StoryPreview>,
@@ -731,7 +753,9 @@ struct Editor {
     focus_editor: bool,
     focus_source: bool,
     focus_fit: Option<(Uuid, Uuid)>,
+    selected_fit: Option<fit_ui::SelectedFit>,
     inspector_tab: InspectorTab,
+    search: search::Search,
     layer_anchor: Option<Uuid>,
     reveal_layer: bool,
     tool: ViewTool,
@@ -739,24 +763,9 @@ struct Editor {
     pan: Vec2,
     status: String,
     problem: bool,
-    pages_docked: bool,
-    inspector_docked: bool,
-    help_open: bool,
-    toast_history_open: bool,
-    toasts: Vec<ToastEntry>,
-    active_toast: Option<Instant>,
     google_profile_name: String,
     google_missing_prereq: Option<String>,
-    font_families: Vec<String>,
     font_search: String,
-    focus_zone: usize,
-    search: search_ui::SearchState,
-    paint_layers: HashMap<Uuid, paint::PaintLayer>,
-    paint_settings: paint::PaintSettings,
-    paint_tool: Option<paint::PaintTool>,
-    text_color_eyedropper: Option<TextColorEyedropper>,
-    paint_draft: Option<paint::PaintStrokeDraft>,
-    paint_canvas_dirty: bool,
     settings_draft: settings_ui::SettingsDraft,
     recovery_settings: settings_ui::RecoverySettings,
     screenshot: Option<PathBuf>,
@@ -783,7 +792,7 @@ impl Editor {
         visuals.widgets.active.corner_radius = egui::CornerRadius::same(4);
         ctx.set_visuals(visuals);
         let renderer = TextRenderer::new();
-        let font_families = renderer.font_families();
+        let installed_fonts = renderer.installed_families();
         let mut editor = Self {
             pages: Vec::new(),
             page: None,
@@ -821,6 +830,15 @@ impl Editor {
             rendered: HashMap::new(),
             preview_edge: 0,
             drag: None,
+            paint: paint_ui::PaintUi::default(),
+            color: color_ui::ColorUi::default(),
+            typography: typography_ui::TypographyUi::new(installed_fonts),
+            toasts: toast::ToastHost::default(),
+            workspace: workspace_ui::WorkspaceState::default(),
+            history_popup: edit_history::EditHistoryPopup::default(),
+            page_leases: page_ops::PageLeaseTracker::default(),
+            unsaved_prompt: page_ops::UnsavedPrompt::default(),
+            allow_close: false,
             renderer,
             undo: Vec::new(),
             redo: Vec::new(),
@@ -828,8 +846,8 @@ impl Editor {
             history_order: 0,
             story: Arc::default(),
             story_before: None,
-            story_undo: Vec::new(),
-            story_redo: Vec::new(),
+            project_undo: Vec::new(),
+            project_redo: Vec::new(),
             story_selection: None,
             story_language: google_preferences::Preferences::default().language,
             story_preview: None,
@@ -837,7 +855,9 @@ impl Editor {
             focus_editor: false,
             focus_source: false,
             focus_fit: None,
+            selected_fit: None,
             inspector_tab: InspectorTab::Properties,
+            search: search::Search::default(),
             layer_anchor: None,
             reveal_layer: false,
             tool: ViewTool::Select,
@@ -845,24 +865,9 @@ impl Editor {
             pan: Vec2::ZERO,
             status: String::new(),
             problem: false,
-            pages_docked: true,
-            inspector_docked: true,
-            help_open: false,
-            toast_history_open: false,
-            toasts: Vec::new(),
-            active_toast: None,
             google_profile_name: "ค่าเริ่มต้น".into(),
             google_missing_prereq: Some("ยังไม่มี Google API key และ โมเดลแปล".into()),
-            font_families,
             font_search: String::new(),
-            focus_zone: 2,
-            search: search_ui::SearchState::default(),
-            paint_layers: HashMap::new(),
-            paint_settings: paint::PaintSettings::default(),
-            paint_tool: None,
-            text_color_eyedropper: None,
-            paint_draft: None,
-            paint_canvas_dirty: false,
             settings_draft: settings_ui::SettingsDraft::default(),
             recovery_settings: settings_ui::RecoverySettings::default(),
             screenshot: None,
@@ -877,20 +882,17 @@ impl Editor {
     }
 
     fn current_edits(&self) -> Option<(Uuid, project::PageEditsRef<'_>)> {
-        self.current_page().map(|id| {
-            (
+        self.current_page().and_then(|id| {
+            let page = self.pages.iter().find(|page| page.id == id)?;
+            Some((
                 id,
                 project::PageEditsRef {
                     lettering: &self.lettering,
                     regions: &self.regions,
-                    clean_patches: &self
-                        .pages
-                        .iter()
-                        .find(|page| page.id == id)
-                        .unwrap()
-                        .clean_patches,
+                    clean_patches: &page.clean_patches,
+                    paint_tiles: &page.paint_tiles,
                 },
-            )
+            ))
         })
     }
 
@@ -904,8 +906,11 @@ impl Editor {
     }
 
     fn leave_page(&mut self) {
+        self.stop_selected_fit(true);
+        self.color.reset_page();
+        self.typography.reset_page();
+        self.cancel_canvas_gesture();
         self.story_selection = None;
-        self.finish_drag();
         self.end_edit();
         self.remember_edits();
         if let Some(page) = self.page.take() {
@@ -930,7 +935,6 @@ impl Editor {
         self.focus_editor = false;
         self.focus_source = false;
         self.tool = ViewTool::Select;
-        self.paint_draft = None;
     }
 
     fn show_page(&mut self, ctx: &egui::Context, id: Uuid, mut prepared: PreparedArtwork) -> bool {
@@ -951,6 +955,11 @@ impl Editor {
             id,
             artwork: Arc::new(prepared.artwork),
             canvas: texture(ctx, "page-artwork", &prepared.canvas),
+            paint: prepared
+                .paint
+                .into_iter()
+                .map(|(tile, pixels)| (tile.origin(), (tile, texture(ctx, "page-paint", &pixels))))
+                .collect(),
             requested_clean_patches: page.clean_patches.clone(),
             refreshing_canvas: None,
         });
@@ -968,11 +977,20 @@ impl Editor {
             self.select_lettering(Some(frame), false);
         }
         self.relayout = !self.lettering.is_empty();
-        self.paint_canvas_dirty = self
-            .paint_layers
-            .get(&id)
-            .is_some_and(|layer| !layer.is_empty());
-        self.fit_view();
+        if let Some(saved) = self.workspace.viewports.get(&id).copied() {
+            self.pan = saved.pan;
+            if saved.fit_to_page {
+                self.zoom = 1.0;
+                self.pan = Vec2::ZERO;
+            }
+            self.workspace
+                .zoom_bar
+                .notify_viewport_activity(Instant::now());
+        } else {
+            self.fit_view();
+        }
+        self.focus_pending_workflow_issue(id);
+        self.focus_search_result(id);
         repaired
     }
 
@@ -1003,13 +1021,20 @@ impl Editor {
                 } else {
                     false
                 };
+                let workflow_notice = if !self.recovery.restored {
+                    self.restore_workflow_run()
+                } else {
+                    None
+                };
                 self.message(
                     if self.recovery.restored {
-                        "กู้คืนงานแล้ว · Ctrl+S เพื่อเลือกไฟล์บันทึกใหม่"
+                        "กู้คืนงานแล้ว · Ctrl+S เพื่อเลือกไฟล์บันทึกใหม่".to_owned()
+                    } else if let Some(notice) = workflow_notice {
+                        notice
                     } else if repaired {
-                        "เปิดโปรเจกต์และสร้างรูปย่อใหม่แล้ว"
+                        "เปิดโปรเจกต์และสร้างรูปย่อใหม่แล้ว".to_owned()
                     } else {
-                        "เปิดโปรเจกต์แล้ว"
+                        "เปิดโปรเจกต์แล้ว".to_owned()
                     },
                     false,
                 );
@@ -1021,12 +1046,22 @@ impl Editor {
             } => {
                 let first = pages.first().map(|page| page.id);
                 let count = pages.len();
-                let at = before
-                    .and_then(|id| self.pages.iter().position(|page| page.id == id))
-                    .unwrap_or(self.pages.len());
-                self.pages.splice(at..at, pages);
-                if self.page.is_none() {
-                    self.wanted_page = first;
+                if count > 0 {
+                    let previous_selection = self.wanted_page.or_else(|| self.current_page());
+                    let change = page_ops::PageStructureChange::insert_before(
+                        &self.pages,
+                        before,
+                        pages,
+                        previous_selection,
+                    );
+                    let mut selected = previous_selection;
+                    let inverse =
+                        change.apply(&mut self.pages, &mut selected, &mut self.page_leases);
+                    let order = self.next_history_order();
+                    self.push_project_change(order, ProjectChange::PageStructure(inverse));
+                    if first.is_some() {
+                        self.wanted_page = first;
+                    }
                 }
                 if let Some(problem) = failures.first() {
                     self.message(
@@ -1044,6 +1079,7 @@ impl Editor {
     }
 
     fn clear_document(&mut self) {
+        self.search = search::Search::default();
         if let Some(OcrReading {
             stage: OcrStage::Running { cancel, .. },
             ..
@@ -1060,14 +1096,15 @@ impl Editor {
         self.gpu_check = None;
         self.clean_worker.release();
         self.reader = ocr::Reader::default();
-        self.guided = guided::Guided::default();
+        self.guided.reset_for_document();
         self.project_workflow = None;
         self.retire_recovery();
         self.recovery.restored = false;
         self.leave_page();
+        self.selected_fit = None;
         self.story = Arc::default();
-        self.story_undo.clear();
-        self.story_redo.clear();
+        self.project_undo.clear();
+        self.project_redo.clear();
         self.story_selection = None;
         self.story_preview = None;
         self.history_order = 0;
@@ -1078,20 +1115,78 @@ impl Editor {
         self.loading_page = None;
         self.histories.clear();
         self.thumbnails.clear();
+        self.workspace.clear_viewports();
+        self.page_leases.clear();
         self.loading_thumbnails = None;
         self.visible_thumbnails.clear();
-        self.paint_layers.clear();
-        self.paint_draft = None;
-        self.paint_tool = None;
-        self.paint_canvas_dirty = false;
-        self.search.reset();
     }
 
-    fn new_project(&mut self) {
-        if !self.file_operation_running() && self.confirm_discard("โปรเจกต์ใหม่")
-        {
-            self.clear_document();
-            self.message("เริ่มโปรเจกต์ใหม่แล้ว", false);
+    fn request_new_project(&mut self, ctx: &egui::Context) {
+        if self.file_operation_running() {
+            return;
+        }
+        let prior = ctx.memory(|m| m.focused());
+        if let Some(action) = self.unsaved_prompt.request(
+            page_ops::PendingFileAction::NewProject,
+            self.dirty(),
+            prior,
+        ) {
+            self.execute_pending_file_action(ctx, action);
+        }
+    }
+
+    fn execute_pending_file_action(
+        &mut self,
+        ctx: &egui::Context,
+        action: page_ops::PendingFileAction,
+    ) {
+        match action {
+            page_ops::PendingFileAction::NewProject => {
+                self.clear_document();
+                self.message("เริ่มโปรเจกต์ใหม่แล้ว", false);
+            }
+            page_ops::PendingFileAction::OpenProject(Some(path)) => {
+                self.begin_open(ctx, path);
+            }
+            page_ops::PendingFileAction::OpenProject(None) => {
+                if let Some(path) = rfd::FileDialog::new()
+                    .set_title("เปิดโปรเจกต์")
+                    .add_filter("โปรเจกต์ Moxzk", &["mzk"])
+                    .pick_file()
+                {
+                    self.begin_open(ctx, path);
+                }
+            }
+            page_ops::PendingFileAction::CloseApp => {
+                self.allow_close = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            page_ops::PendingFileAction::RecoverProject(_id) => {
+                self.show_recovery(ctx, false);
+            }
+        }
+    }
+
+    fn handle_unsaved_decision(
+        &mut self,
+        ctx: &egui::Context,
+        decision: page_ops::UnsavedDecision,
+    ) {
+        match decision {
+            page_ops::UnsavedDecision::Proceed(action) => {
+                self.execute_pending_file_action(ctx, action);
+            }
+            page_ops::UnsavedDecision::StartSave => {
+                self.save(ctx, false);
+                if self.saving.is_none()
+                    && let Some(cancelled) = self.unsaved_prompt.on_save_cancelled()
+                {
+                    self.handle_unsaved_decision(ctx, cancelled);
+                }
+            }
+            page_ops::UnsavedDecision::Aborted { message } => {
+                self.message(message, false);
+            }
         }
     }
 
@@ -1354,6 +1449,7 @@ impl Editor {
             self.wanted_page = None;
             return;
         };
+        self.cancel_canvas_gesture();
         let saved = self.artwork_source().cloned();
         self.loading_page = Some((
             id,
@@ -1373,7 +1469,15 @@ impl Editor {
                 .checked_add_signed(offset)
                 .filter(|index| *index < self.pages.len())
         {
-            self.pages.swap(at, target);
+            let page_id = self.pages[at].id;
+            let mut selected = Some(page_id);
+            let inverse = page_ops::PageStructureChange::move_page(page_id, at, target).apply(
+                &mut self.pages,
+                &mut selected,
+                &mut self.page_leases,
+            );
+            let order = self.next_history_order();
+            self.push_project_change(order, ProjectChange::PageStructure(inverse));
         }
     }
 
@@ -1388,52 +1492,85 @@ impl Editor {
         else {
             return;
         };
-        if rfd::MessageDialog::new()
-            .set_title("นำหน้าออกจากโปรเจกต์")
-            .set_description(format!(
-                "นำ {} และคำแปลของหน้านี้ออกจากโปรเจกต์หรือไม่?",
-                self.pages[at].name
-            ))
-            .set_buttons(rfd::MessageButtons::YesNo)
-            .show()
-            != rfd::MessageDialogResult::Yes
-        {
-            return;
-        }
+        let removed_id = self.pages[at].id;
         self.leave_page();
-        let removed = self.pages.remove(at);
-        if self.story.memories.contains_key(&removed.id) {
-            Arc::make_mut(&mut Arc::make_mut(&mut self.story).memories).remove(&removed.id);
-        }
-        self.histories.remove(&removed.id);
-        self.thumbnails.remove(&removed.id);
+        let mut selected = Some(removed_id);
+        let inverse = page_ops::PageStructureChange::remove_at(at, Some(removed_id)).apply(
+            &mut self.pages,
+            &mut selected,
+            &mut self.page_leases,
+        );
+        self.project_redo.retain_mut(|(_, change)| {
+            if let ProjectChange::Text(change) = change {
+                change.remove_page(removed_id);
+                !change.is_empty()
+            } else if let ProjectChange::Typography(change) = change {
+                change.remove_page(removed_id);
+                !change.is_empty()
+            } else {
+                true
+            }
+        });
+        let order = self.next_history_order();
+        self.push_project_change(order, ProjectChange::PageStructure(inverse));
+        self.histories.remove(&removed_id);
+        self.thumbnails.remove(&removed_id);
+        self.workspace.remove_page_viewport(removed_id);
         self.invalidate_batch_detection();
         self.invalidate_ocr_batch();
         self.invalidate_clean_batch();
-        self.wanted_page = self
-            .pages
-            .get(at.min(self.pages.len().saturating_sub(1)))
-            .map(|page| page.id);
+        self.wanted_page = selected;
         self.start_page_load(ctx);
         self.message("นำหน้าออกจากโปรเจกต์แล้ว", false);
     }
 
     fn message(&mut self, text: impl Into<String>, problem: bool) {
-        let text = text.into();
-        let now = Instant::now();
-        if !text.is_empty() {
-            self.toasts.push(ToastEntry {
-                text: text.clone(),
-                problem,
-                created: now,
-            });
-            if self.toasts.len() > 64 {
-                self.toasts.remove(0);
-            }
-            self.active_toast = Some(now);
-        }
-        self.status = text;
+        let message = text.into();
+        self.status = message.clone();
         self.problem = problem;
+        if message.trim().is_empty() {
+            return;
+        }
+        let kind = if problem {
+            toast::ToastKind::Error
+        } else if message.contains("คำเตือน") || message.contains("ค้าง") {
+            toast::ToastKind::Warning
+        } else if message.ends_with("แล้ว") || message.contains("สำเร็จ") {
+            toast::ToastKind::Success
+        } else {
+            toast::ToastKind::Info
+        };
+        let (title, detail) = if let Some((head, tail)) = message.split_once('\n') {
+            (head.trim().to_owned(), Some(tail.trim().to_owned()))
+        } else if problem && message.chars().count() > 90 {
+            let short: String = message.chars().take(88).collect();
+            (format!("{short}…"), Some(message))
+        } else {
+            (message, None)
+        };
+        self.toasts.publish(kind, title, detail);
+    }
+
+    fn modal_open(&self) -> bool {
+        self.recovery.entries.is_some()
+            || self.clean.is_some()
+            || self.batch_detect.modal_open()
+            || self.ocr_batch.modal_open()
+            || self.clean_batch.modal_open()
+            || self.translation_batch.modal_open()
+            || self.guided_modal()
+            || self.model_settings.open
+            || self.google_settings.open
+            || self.unsaved_prompt.is_open()
+            || self.recovery.closing
+            || self
+                .ocr
+                .as_ref()
+                .is_some_and(|reading| matches!(reading.stage, OcrStage::Review { .. }))
+            || self
+                .detection
+                .as_ref()
+                .is_some_and(|d| !matches!(d.stage, DetectionStage::Running { .. }))
     }
 
     fn refresh_google_status(&mut self) {
@@ -1467,52 +1604,13 @@ impl Editor {
         };
     }
 
-    fn stop_all_batches(&mut self) {
-        self.batch_detect.stop();
-        self.ocr_batch.stop();
-        self.clean_batch.stop();
-        self.translation_batch.stop();
-        self.stop_guided_fit();
-        self.message("กำลังหยุดคิว…", false);
-    }
-
-    fn cycle_focus_zone(&mut self, ctx: &egui::Context, forward: bool) {
-        // 0: Pages, 1: Workflow, 2: Canvas, 3: Inspector
-        let mut zones = Vec::with_capacity(4);
-        if self.pages_docked {
-            zones.push(0);
-        }
-        zones.push(1);
-        zones.push(2);
-        if self.inspector_docked {
-            zones.push(3);
-        }
-        let pos = zones
-            .iter()
-            .position(|&z| z == self.focus_zone)
-            .unwrap_or(0);
-        let next = if forward {
-            zones[(pos + 1) % zones.len()]
-        } else {
-            zones[(pos + zones.len() - 1) % zones.len()]
-        };
-        self.focus_zone = next;
-        match next {
-            2 => {
-                ctx.memory_mut(|m| m.request_focus(egui::Id::unique("page-canvas")));
-            }
-            _ => {
-                ctx.memory_mut(|m| m.surrender_focus(egui::Id::unique("page-canvas")));
-            }
-        }
-    }
-
     fn batch_running(&self) -> bool {
         self.batch_detect.running()
             || self.ocr_batch.running()
             || self.clean_batch.running()
             || self.translation_batch.running()
             || self.guided_fit_running()
+            || self.selected_fit.is_some()
     }
 
     fn file_operation_running(&self) -> bool {
@@ -1572,8 +1670,13 @@ impl Editor {
         else {
             return;
         };
-        if self.confirm_discard("เปิดโปรเจกต์") {
-            self.begin_open(ctx, path);
+        let prior = ctx.memory(|m| m.focused());
+        if let Some(action) = self.unsaved_prompt.request(
+            page_ops::PendingFileAction::OpenProject(Some(path)),
+            self.dirty(),
+            prior,
+        ) {
+            self.execute_pending_file_action(ctx, action);
         }
     }
 
@@ -1620,7 +1723,8 @@ impl Editor {
         self.begin_import(ctx, paths, before);
     }
 
-    fn begin_import(&mut self, ctx: &egui::Context, paths: Vec<PathBuf>, before: Option<Uuid>) {
+    fn begin_import(&mut self, ctx: &egui::Context, mut paths: Vec<PathBuf>, before: Option<Uuid>) {
+        page_ops::natural_sort_paths(&mut paths);
         self.opening = Some(background(ctx, move || Ok(import_pages(&paths, before))));
         self.message("กำลังนำเข้าภาพ…", false);
     }
@@ -1638,8 +1742,9 @@ impl Editor {
         if self.file_operation_running() || !self.can_save() {
             return;
         }
-        self.finish_drag();
+        self.cancel_drag();
         self.end_edit();
+        self.typography.close_popups();
         self.remember_edits();
         let destination = if save_as || self.project.is_none() {
             let stem = self
@@ -1738,11 +1843,27 @@ impl Editor {
             .map(|frame| frame.id)
             .collect();
         self.rendered.retain(|id, _| visible_ids.contains(id));
+        let page = self.current_page();
         for frame in self
             .lettering
             .iter()
             .filter(|frame| visible_ids.contains(&frame.id))
         {
+            let mut preview;
+            let frame = if let Some((outline, color)) =
+                self.color
+                    .frame_preview(page, frame.id, self.selected.contains(&frame.id))
+            {
+                preview = frame.clone();
+                if outline {
+                    preview.outline_color = color;
+                } else {
+                    preview.fill_color = color;
+                }
+                &preview
+            } else {
+                frame
+            };
             if self
                 .rendered
                 .get(&frame.id)
@@ -1798,6 +1919,9 @@ impl Editor {
     }
 
     fn read_source(&mut self, ctx: &egui::Context, index: usize) {
+        if self.guided_run_locked() {
+            return;
+        }
         if self.reader == ocr::Reader::Google {
             self.begin_google_read(ctx, index);
             return;
@@ -1809,7 +1933,7 @@ impl Editor {
         {
             return;
         }
-        self.finish_drag();
+        self.cancel_drag();
         self.end_edit();
         let Some(view) = self.page.as_ref() else {
             return;
@@ -1824,8 +1948,10 @@ impl Editor {
         let saved = self.artwork_source().cloned();
         let page_id = page.id;
         let (results, cancel) = launch_ocr(ctx, page, saved, region.clone(), self.reader);
+        let lease = self.page_leases.capture(page_id);
         self.ocr = Some(OcrReading {
             page: page_id,
+            lease,
             region,
             stage: OcrStage::Running { results, cancel },
             invalidated: false,
@@ -1897,11 +2023,12 @@ impl Editor {
     }
 
     fn invalidate_stale_ocr(&mut self) {
-        if self
-            .ocr
-            .as_ref()
-            .is_some_and(|reading| self.current_ocr_region(reading).is_none())
-        {
+        if self.ocr.as_ref().is_some_and(|reading| {
+            !self.page_leases.is_valid(
+                &reading.lease,
+                self.pages.iter().any(|p| p.id == reading.page),
+            ) || self.current_ocr_region(reading).is_none()
+        }) {
             let reading = self.ocr.as_mut().unwrap();
             reading.invalidated = true;
             if let OcrStage::Running { cancel, .. } = &reading.stage {
@@ -2050,6 +2177,9 @@ impl Editor {
 
     #[allow(dead_code)]
     fn begin_detection(&mut self) {
+        if self.guided_run_locked() {
+            return;
+        }
         if self.file_operation_running()
             || self.detection.is_some()
             || self.ocr.is_some()
@@ -2057,12 +2187,15 @@ impl Editor {
         {
             return;
         }
-        self.finish_drag();
+        self.cancel_drag();
         self.end_edit();
         if let Some(page) = &self.page {
             let (width, height) = page.artwork.pixels.dimensions();
+            let page_id = page.id;
+            let lease = self.page_leases.capture(page_id);
             self.detection = Some(Detection {
-                page: page.id,
+                page: page_id,
+                lease,
                 request: detect::Request::new(
                     width,
                     height,
@@ -2076,6 +2209,10 @@ impl Editor {
 
     fn is_current_detection(&self, detection: &Detection) -> bool {
         !detection.invalidated
+            && self.page_leases.is_valid(
+                &detection.lease,
+                self.pages.iter().any(|p| p.id == detection.page),
+            )
             && self.current_page() == Some(detection.page)
             && self.regions.iter().map(SourceRegion::bounds).eq(detection
                 .request
@@ -2242,7 +2379,7 @@ impl Editor {
                 replay: selection,
             });
             history.redo.clear();
-            self.story_redo.clear();
+            self.project_redo.clear();
             self.invalidate_batch_detection();
             self.invalidate_ocr_batch();
             self.invalidate_clean_batch();
@@ -2383,7 +2520,7 @@ impl Editor {
     }
 
     fn add_linked_lettering(&mut self) {
-        self.finish_drag();
+        self.cancel_drag();
         let Some(index) = self.selected_region.and_then(|id| self.region_index(id)) else {
             return;
         };
@@ -2412,7 +2549,7 @@ impl Editor {
     }
 
     fn delete_selection(&mut self) {
-        self.finish_drag();
+        self.cancel_drag();
         let Some(index) = self.selected_region.and_then(|id| self.region_index(id)) else {
             self.remove_lettering();
             return;
@@ -2437,8 +2574,7 @@ impl Editor {
     }
 
     fn use_select_tool(&mut self) {
-        self.finish_drag();
-        self.tool = ViewTool::Select;
+        self.set_canvas_tool(ViewTool::Select);
         if let Some(index) = self.selected_region.and_then(|id| self.region_index(id)) {
             self.select_lettering(self.regions[index].lettering_id, false);
         }
@@ -2452,6 +2588,9 @@ impl Editor {
     }
 
     fn restore_selection(&mut self, selection: ObjectSelection) {
+        if self.selected != selection.lettering || self.selected_region != selection.region {
+            self.stop_selected_fit(true);
+        }
         self.selected = selection.lettering;
         self.selected_region = selection.region;
         if self.selected_region.is_some() {
@@ -2490,7 +2629,7 @@ impl Editor {
     }
 
     fn select_all_lettering(&mut self) {
-        self.finish_drag();
+        self.cancel_drag();
         self.set_lettering_selection(self.lettering.iter().map(|frame| frame.id).collect());
     }
 
@@ -2523,7 +2662,7 @@ impl Editor {
     }
 
     fn remove_lettering(&mut self) {
-        self.finish_drag();
+        self.cancel_drag();
         let indices: Vec<_> = self.selected_frames().map(|(index, _)| index).collect();
         if indices.is_empty() {
             return;
@@ -2559,6 +2698,7 @@ impl Editor {
                 self.record_frame_change(before)
             }
             Some(PendingEdit::Region(before)) => self.record_region_change(before),
+            Some(PendingEdit::Typography(_, before)) => self.record_frame_changes(before),
             None => {}
         }
     }
@@ -2613,11 +2753,27 @@ impl Editor {
         std::mem::replace(&mut self.story, target)
     }
 
-    fn apply_story_history(&mut self, change: StoryChange) -> StoryChange {
+    fn apply_project_history(&mut self, change: ProjectChange) -> ProjectChange {
         match change {
-            StoryChange::Owner(previous) => StoryChange::Owner(self.replace_story_owner(previous)),
-            StoryChange::Memory(edit) if self.pages.iter().any(|page| page.id == edit.page) => {
-                StoryChange::Memory(edit.apply(&mut self.story))
+            ProjectChange::Owner(previous) => {
+                ProjectChange::Owner(self.replace_story_owner(previous))
+            }
+            ProjectChange::Memory(edit) if self.pages.iter().any(|page| page.id == edit.page) => {
+                ProjectChange::Memory(edit.apply(&mut self.story))
+            }
+            ProjectChange::Text(change) => ProjectChange::Text(self.swap_project_text(change)),
+            ProjectChange::Typography(change) => {
+                ProjectChange::Typography(self.swap_project_typography(change))
+            }
+            ProjectChange::PageStructure(change) => {
+                let mut selected = self.wanted_page.or_else(|| self.current_page());
+                self.leave_page();
+                let inverse = change.apply(&mut self.pages, &mut selected, &mut self.page_leases);
+                self.wanted_page = selected;
+                self.invalidate_batch_detection();
+                self.invalidate_ocr_batch();
+                self.invalidate_clean_batch();
+                ProjectChange::PageStructure(inverse)
             }
             removed_page => removed_page,
         }
@@ -2628,13 +2784,13 @@ impl Editor {
             && before != self.story
         {
             let order = self.next_history_order();
-            self.push_story_change(order, StoryChange::Owner(before));
+            self.push_project_change(order, ProjectChange::Owner(before));
         }
     }
 
-    fn push_story_change(&mut self, order: u64, change: StoryChange) {
-        self.story_undo.push((order, change));
-        self.story_redo.clear();
+    fn push_project_change(&mut self, order: u64, change: ProjectChange) {
+        self.project_undo.push((order, change));
+        self.project_redo.clear();
         self.redo.clear();
     }
 
@@ -2672,7 +2828,7 @@ impl Editor {
             replay,
         });
         self.redo.clear();
-        self.story_redo.clear();
+        self.project_redo.clear();
     }
 
     fn apply_page_change(&mut self, change: PageChange) -> PageChange {
@@ -2693,19 +2849,14 @@ impl Editor {
                     .expect("current page exists");
                 PageChange::Clean(change.apply(&mut page.clean_patches))
             }
-            PageChange::Paint { diff, revert } => {
+            PageChange::Paint(change) => {
                 let id = self.current_page().expect("Paint history has a page");
-                let layer = self.paint_layers.entry(id).or_default();
-                if revert {
-                    layer.revert_diff(&diff);
-                } else {
-                    layer.apply_diff(&diff);
-                }
-                self.paint_canvas_dirty = true;
-                PageChange::Paint {
-                    diff,
-                    revert: !revert,
-                }
+                let page = self
+                    .pages
+                    .iter_mut()
+                    .find(|page| page.id == id)
+                    .expect("current page exists");
+                PageChange::Paint(change.apply(&mut page.paint_tiles))
             }
             PageChange::Reorder(order) => {
                 self.reveal_layer = true;
@@ -2795,14 +2946,23 @@ impl Editor {
     }
 
     fn undo(&mut self) {
-        self.finish_drag();
+        if self.cancel_canvas_gesture() {
+            return;
+        }
         self.end_edit();
-        if self.story_undo.last().map(|(order, _)| *order) > self.undo.last().map(|edit| edit.order)
+        if self.project_undo.last().map(|(order, _)| *order)
+            > self.undo.last().map(|edit| edit.order)
         {
-            let (_, before) = self.story_undo.pop().unwrap();
-            let after = self.apply_story_history(before);
+            if let Some((_, ProjectChange::Text(change))) = self.project_undo.last()
+                && let Err(error) = self.validate_text_change(change)
+            {
+                self.message(error.to_string(), true);
+                return;
+            }
+            let (_, before) = self.project_undo.pop().unwrap();
+            let after = self.apply_project_history(before);
             let order = self.next_history_order();
-            self.story_redo.push((order, after));
+            self.project_redo.push((order, after));
         } else if let Some(previous) = self.undo.pop() {
             let inverse = self.apply_history_edit(previous);
             self.redo.push(inverse);
@@ -2810,24 +2970,70 @@ impl Editor {
     }
 
     fn redo(&mut self) {
-        self.finish_drag();
+        if self.cancel_canvas_gesture() {
+            return;
+        }
         self.end_edit();
-        if self.story_redo.last().map(|(order, _)| *order) > self.redo.last().map(|edit| edit.order)
+        if self.project_redo.last().map(|(order, _)| *order)
+            > self.redo.last().map(|edit| edit.order)
         {
-            let (_, after) = self.story_redo.pop().unwrap();
-            let before = self.apply_story_history(after);
+            if let Some((_, ProjectChange::Text(change))) = self.project_redo.last()
+                && let Err(error) = self.validate_text_change(change)
+            {
+                self.message(error.to_string(), true);
+                return;
+            }
+            let (_, after) = self.project_redo.pop().unwrap();
+            let before = self.apply_project_history(after);
             let order = self.next_history_order();
-            self.story_undo.push((order, before));
+            self.project_undo.push((order, before));
         } else if let Some(next) = self.redo.pop() {
             let inverse = self.apply_history_edit(next);
             self.undo.push(inverse);
         }
     }
 
+    fn floating_text_focused(&self, ctx: &egui::Context) -> bool {
+        typography_ui::floating_input_focused(ctx) || self.color.hex_input_focused(ctx)
+    }
+
+    fn history_revision(&self) -> u64 {
+        self.history_order
+            .wrapping_mul(1_000_003)
+            .wrapping_add((self.undo.len() as u64) << 24)
+            .wrapping_add((self.redo.len() as u64) << 16)
+            .wrapping_add((self.project_undo.len() as u64) << 8)
+            .wrapping_add(self.project_redo.len() as u64)
+    }
+
+    fn apply_history_jump(&mut self, plan: edit_history::JumpPlan) {
+        match plan {
+            edit_history::JumpPlan::Noop => {}
+            edit_history::JumpPlan::Undo(steps) => {
+                for _ in 0..steps {
+                    self.undo();
+                }
+            }
+            edit_history::JumpPlan::Redo(steps) => {
+                for _ in 0..steps {
+                    self.redo();
+                }
+            }
+        }
+    }
+
     fn history_shortcuts(&mut self, ctx: &egui::Context, page_shortcuts: bool) {
+        if self.floating_text_focused(ctx) {
+            return;
+        }
         let shortcut = |mods, key| ctx.input_mut(|input| input.consume_key(mods, key));
         let story_focused = self.inspector_tab == InspectorTab::Story;
-        if self.opening.is_none() && (page_shortcuts || story_focused) {
+        let search_history = self.inspector_tab == InspectorTab::Search
+            && !ctx.memory(|memory| {
+                memory.has_focus(egui::Id::unique("search-query"))
+                    || memory.has_focus(egui::Id::unique("search-replacement"))
+            });
+        if self.opening.is_none() && (page_shortcuts || story_focused || search_history) {
             if shortcut(Modifiers::CTRL | Modifiers::SHIFT, Key::Z)
                 || shortcut(Modifiers::CTRL, Key::Y)
             {
@@ -2838,25 +3044,181 @@ impl Editor {
         }
     }
 
-    fn fit_text(&mut self) {
-        self.finish_drag();
-        self.end_edit();
-        if let Some(index) = self
-            .single_selection()
-            .and_then(|id| self.lettering_index(id))
-        {
-            let frame = &mut self.lettering[index];
-            let previous = frame.clone();
-            if !self.renderer.fit(frame) {
-                self.message("จัดข้อความไม่พอดี · ขยายกรอบหรือแก้ข้อความ", true);
+    fn handle_shortcuts(&mut self, ctx: &egui::Context) {
+        let shortcut = |mods, key| ctx.input_mut(|input| input.consume_key(mods, key));
+        if shortcut(Modifiers::CTRL, Key::N) {
+            self.request_new_project(ctx);
+        } else if shortcut(Modifiers::CTRL | Modifiers::SHIFT, Key::O) {
+            self.open(ctx);
+        } else if shortcut(Modifiers::CTRL, Key::O) {
+            self.import(ctx, None);
+        }
+        if shortcut(Modifiers::CTRL | Modifiers::SHIFT, Key::S) {
+            self.save(ctx, true);
+        } else if shortcut(Modifiers::CTRL, Key::S) {
+            self.save(ctx, false);
+        } else if shortcut(Modifiers::CTRL, Key::Comma) {
+            self.open_model_settings(ctx);
+        }
+        let floating_text_focused = self.floating_text_focused(ctx);
+        let pages_focused = ctx.memory(|m| {
+            m.has_focus(workspace_ui::pages_panel_id())
+                || m.has_focus(
+                    self.workspace
+                        .pages_toggle_id
+                        .unwrap_or_else(workspace_ui::pages_dock_toggle_id),
+                )
+        });
+        if self.opening.is_none() && pages_focused && !floating_text_focused {
+            if shortcut(Modifiers::ALT, Key::ArrowUp) {
+                self.move_page(-1);
                 return;
             }
-            self.record_frame_change(previous);
-            self.message("ข้อความพอดีกับกรอบ", false);
+            if shortcut(Modifiers::ALT, Key::ArrowDown) {
+                self.move_page(1);
+                return;
+            }
+            if shortcut(Modifiers::NONE, Key::Delete) {
+                self.remove_page(ctx);
+                return;
+            }
+        }
+        let canvas_keys = canvas_shortcuts(ctx) && !floating_text_focused;
+        let layers_active = self.inspector_tab == InspectorTab::Layers && !floating_text_focused;
+        self.history_shortcuts(ctx, canvas_keys || layers_active);
+        if self.opening.is_none() && (canvas_keys || layers_active) {
+            if layers_active {
+                if let Some(movement) = ctx.input_mut(layer_move_shortcut) {
+                    self.arrange_lettering(movement);
+                }
+                if shortcut(Modifiers::CTRL, Key::A) {
+                    self.select_all_lettering();
+                }
+            }
+            if shortcut(Modifiers::NONE, Key::Delete) {
+                self.delete_selection();
+            }
+            if !canvas_keys {
+                return;
+            }
+            if shortcut(Modifiers::CTRL, Key::Num0) {
+                self.fit_view();
+            }
+            if shortcut(Modifiers::NONE, Key::V) {
+                self.use_select_tool();
+            }
+            if self.page.is_some() {
+                if shortcut(Modifiers::NONE, Key::B) {
+                    self.use_paint_tool(ViewTool::Brush, ctx);
+                } else if shortcut(Modifiers::NONE, Key::E) {
+                    self.use_paint_tool(ViewTool::Eraser, ctx);
+                } else if shortcut(Modifiers::NONE, Key::I) {
+                    self.use_paint_tool(ViewTool::Eyedropper, ctx);
+                }
+            }
+            if shortcut(Modifiers::NONE, Key::R) && self.page.is_some() {
+                self.set_canvas_tool(ViewTool::Region);
+            }
+            if shortcut(Modifiers::NONE, Key::Escape) {
+                if self.cancel_canvas_gesture() {
+                    return;
+                }
+                self.tool = ViewTool::Select;
+                self.select_lettering(None, false);
+            }
+            if shortcut(Modifiers::NONE, Key::T)
+                && self.page.is_some()
+                && self.lettering.len() < document::MAX_LETTERING_PER_PAGE
+            {
+                self.set_canvas_tool(ViewTool::Text);
+            }
+            if matches!(self.tool, ViewTool::Select) && !ctx.input(|input| input.modifiers.alt) {
+                if shortcut(Modifiers::CTRL, Key::A) {
+                    self.select_all_lettering();
+                }
+                for (key, (x, y)) in [
+                    (Key::ArrowLeft, (-1, 0)),
+                    (Key::ArrowRight, (1, 0)),
+                    (Key::ArrowUp, (0, -1)),
+                    (Key::ArrowDown, (0, 1)),
+                ] {
+                    let step = if shortcut(Modifiers::SHIFT, key) {
+                        10
+                    } else if shortcut(Modifiers::NONE, key) {
+                        1
+                    } else {
+                        continue;
+                    };
+                    self.nudge_lettering((x * step, y * step));
+                }
+            }
+            if self.tool != ViewTool::Eyedropper && shortcut(Modifiers::NONE, Key::Enter) {
+                if self.selected_region.is_some() {
+                    self.focus_source = true;
+                } else if matches!(self.tool, ViewTool::Region)
+                    && let Some(page) = &self.page
+                {
+                    let (width, height) = page.artwork.pixels.dimensions();
+                    let (w, h) = (width.min(260), height.min(140));
+                    self.add_region([(width - w) / 2, (height - h) / 2, w, h]);
+                } else if self.single_selection().is_some() {
+                    self.focus_editor = true;
+                }
+            }
         }
     }
 
-    fn finish_drag(&mut self) {
+    fn cancel_drag(&mut self) {
+        match self.drag.take() {
+            Some(CanvasDrag::Frames { before, .. }) => {
+                for (_, original) in before {
+                    if let Some(frame) = self
+                        .lettering
+                        .iter_mut()
+                        .find(|frame| frame.id == original.id)
+                    {
+                        self.relayout |=
+                            frame.width != original.width || frame.height != original.height;
+                        (frame.x, frame.y, frame.width, frame.height) =
+                            (original.x, original.y, original.width, original.height);
+                    }
+                }
+            }
+            Some(CanvasDrag::EditRegion { before, .. }) => {
+                if let Some(index) = self.region_index(before.id) {
+                    let region = &mut self.regions[index];
+                    (
+                        region.x,
+                        region.y,
+                        region.width,
+                        region.height,
+                        region.detection,
+                    ) = (
+                        before.x,
+                        before.y,
+                        before.width,
+                        before.height,
+                        before.detection,
+                    );
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn cancel_canvas_gesture(&mut self) -> bool {
+        let active = self.drag.is_some() || self.paint.active();
+        self.cancel_drag();
+        self.paint.cancel();
+        active
+    }
+
+    fn set_canvas_tool(&mut self, tool: ViewTool) {
+        self.cancel_canvas_gesture();
+        self.tool = tool;
+    }
+
+    fn commit_drag(&mut self) {
         match self.drag.take() {
             Some(CanvasDrag::Frames { before, .. }) => self.record_frame_changes(before),
             Some(CanvasDrag::EditRegion { before, .. }) => self.record_region_change(before),
@@ -2865,7 +3227,7 @@ impl Editor {
     }
 
     fn nudge_lettering(&mut self, delta: (i64, i64)) {
-        self.finish_drag();
+        self.cancel_drag();
         self.end_edit();
         let Some(page) = &self.page else { return };
         let before: Vec<_> = self
@@ -2884,13 +3246,22 @@ impl Editor {
     fn fit_view(&mut self) {
         self.pan = Vec2::ZERO;
         self.zoom = 1.0;
+        if let Some(id) = self.current_page()
+            && let Some(view) = self.workspace.viewports.get_mut(&id)
+        {
+            view.fit_to_page = true;
+            view.pan = Vec2::ZERO;
+        }
+        self.workspace
+            .zoom_bar
+            .notify_viewport_activity(Instant::now());
     }
 
     fn export_current(&mut self, ctx: &egui::Context) {
         if self.file_operation_running() {
             return;
         }
-        self.finish_drag();
+        self.cancel_drag();
         self.end_edit();
         self.refresh_layers(ctx);
         let Some(page) = &self.page else { return };
@@ -2925,9 +3296,8 @@ impl Editor {
         let original = Arc::clone(&page.artwork);
         let saved = self.artwork_source().cloned();
         let lettering = self.lettering.clone();
-        let paint_layer = self.paint_layers.get(&page.id).cloned();
         self.exporting = Some(start_export(ctx, move |cancel, _| {
-            let mut base = if current.clean_patches.is_empty() {
+            let composite = if !current.has_artwork_edits() {
                 None
             } else {
                 Some(project::compose_loaded_artwork(
@@ -2936,15 +3306,8 @@ impl Editor {
                     saved.as_ref(),
                 )?)
             };
-            if let Some(layer) = paint_layer.as_ref().filter(|l| !l.is_empty()) {
-                let target = base.get_or_insert_with(|| Artwork {
-                    name: original.name.clone(),
-                    pixels: original.pixels.clone(),
-                });
-                layer.composite_onto(&mut target.pixels);
-            }
             export::export_png(
-                base.as_ref().unwrap_or(&original),
+                composite.as_ref().unwrap_or(&original),
                 &lettering,
                 &mut TextRenderer::new(),
                 &path,
@@ -2955,39 +3318,63 @@ impl Editor {
         self.message("กำลังส่งออก PNG…", false);
     }
 
-    fn export_all(&mut self, ctx: &egui::Context) {
+    fn export_pages(&mut self, ctx: &egui::Context, ready_only: bool) {
         if self.file_operation_running() || self.pages.is_empty() {
             return;
         }
-        self.finish_drag();
+        self.cancel_drag();
         self.end_edit();
+        self.typography.close_popups();
         self.remember_edits();
-        let pages = self.pages.clone();
+        let ready = if ready_only {
+            let Some(ready) = self
+                .workflow_ready_pages()
+                .filter(|pages| !pages.is_empty())
+            else {
+                self.message("ยังไม่มีหน้าที่พร้อมส่งออก", true);
+                return;
+            };
+            Some(ready)
+        } else {
+            None
+        };
+        let pages: Vec<_> = self
+            .pages
+            .iter()
+            .enumerate()
+            .filter(|(_, page)| ready.as_ref().is_none_or(|ids| ids.contains(&page.id)))
+            .map(|(index, page)| (index + 1, page.clone()))
+            .collect();
         let saved = self.artwork_source().cloned();
         self.exporting = Some(start_export(ctx, move |cancel, notify| {
             let mut renderer = TextRenderer::new();
             if let Some((index, frame_index)) =
-                export::first_overflow(&pages, &mut renderer, cancel)?
+                export::first_overflow(pages.iter().map(|(_, page)| page), &mut renderer, cancel)?
             {
-                let page = &pages[index];
+                let (number, page) = &pages[index];
                 return Ok(ExportEnd::Overflow {
                     page: page.id,
                     frame: page.lettering[frame_index].id,
                     message: format!(
                         "ยังส่งออกไม่ได้ · หน้า {} · {} · ข้อความกล่องที่ {} ล้นกรอบ",
-                        index + 1,
+                        number,
                         page.name,
                         frame_index + 1,
                     ),
                 });
             }
             let (reply, destination) = mpsc::channel();
-            notify(ExportEvent::ChooseZip(reply));
+            notify(ExportEvent::ChooseZip {
+                reply,
+                ready_only,
+                count: pages.len(),
+            });
             let Some(path) = destination.recv().ok().flatten() else {
                 return Ok(ExportEnd::Cancelled);
             };
-            export::export_zip(
-                &pages,
+            let numbered: Vec<_> = pages.iter().map(|(number, page)| (*number, page)).collect();
+            export::export_numbered_zip(
+                &numbered,
                 saved.as_ref(),
                 &mut renderer,
                 &path,
@@ -3001,66 +3388,6 @@ impl Editor {
         self.message("กำลังตรวจกรอบคำแปลก่อนส่งออก…", false);
     }
 
-    fn export_ready(&mut self, ctx: &egui::Context) {
-        if self.file_operation_running() || self.pages.is_empty() {
-            return;
-        }
-        self.finish_drag();
-        self.end_edit();
-        self.remember_edits();
-        let ready_pages: Vec<(usize, ProjectPage)> = self
-            .pages
-            .iter()
-            .enumerate()
-            .filter(|(_, page)| export::page_is_ready(page))
-            .map(|(index, page)| (index + 1, page.clone()))
-            .collect();
-        if ready_pages.is_empty() {
-            self.message("ยังไม่มีหน้าที่พร้อมส่งออก", true);
-            return;
-        }
-        let saved = self.artwork_source().cloned();
-        self.exporting = Some(start_export(ctx, move |cancel, notify| {
-            let mut renderer = TextRenderer::new();
-            for (number, page) in &ready_pages {
-                for (frame_index, frame) in page.lettering.iter().enumerate() {
-                    if renderer.overflows(frame) {
-                        return Ok(ExportEnd::Overflow {
-                            page: page.id,
-                            frame: frame.id,
-                            message: format!(
-                                "ยังส่งออกไม่ได้ · หน้า {number} · {} · ข้อความกล่องที่ {} ล้นกรอบ",
-                                page.name,
-                                frame_index + 1,
-                            ),
-                        });
-                    }
-                }
-            }
-            let (reply, destination) = mpsc::channel();
-            notify(ExportEvent::ChooseZip(reply));
-            let Some(path) = destination.recv().ok().flatten() else {
-                return Ok(ExportEnd::Cancelled);
-            };
-            let refs: Vec<(usize, &ProjectPage)> = ready_pages
-                .iter()
-                .map(|(num, page)| (*num, page))
-                .collect();
-            export::export_numbered_zip(
-                &refs,
-                saved.as_ref(),
-                &mut renderer,
-                &path,
-                cancel,
-                |done, total| {
-                    notify(ExportEvent::Progress { done, total });
-                },
-            )?;
-            Ok(ExportEnd::Zip(ready_pages.len()))
-        }));
-        self.message("กำลังตรวจหน้าพร้อมก่อนส่งออก…", false);
-    }
-
     fn poll_export(&mut self, ctx: &egui::Context) {
         while let Some(job) = self.exporting.as_ref() {
             let event = match job.events.try_recv() {
@@ -3069,11 +3396,25 @@ impl Editor {
                 Err(TryRecvError::Disconnected) => ExportEvent::End(Err("งานส่งออกหยุดทำงาน".into())),
             };
             match event {
-                ExportEvent::ChooseZip(reply) => {
+                ExportEvent::ChooseZip {
+                    reply,
+                    ready_only,
+                    count,
+                } => {
                     let path = if job.cancel.load(Ordering::Relaxed) {
                         None
                     } else {
-                        choose_export_path("ส่งออกทุกหน้า", "Moxzk-pages.zip", "ZIP", "zip")
+                        let title = if ready_only {
+                            format!("ส่งออก {count} หน้าที่พร้อม")
+                        } else {
+                            "ส่งออกทุกหน้า".into()
+                        };
+                        let name = if ready_only {
+                            "Moxzk-ready-pages.zip"
+                        } else {
+                            "Moxzk-pages.zip"
+                        };
+                        choose_export_path(&title, name, "ZIP", "zip")
                     };
                     if path.is_some() {
                         self.message("กำลังส่งออก ZIP…", false);
@@ -3115,7 +3456,7 @@ impl Editor {
                             }
                             self.focus_fit = Some((page, frame));
                             if on_page {
-                                self.finish_drag();
+                                self.cancel_drag();
                                 self.select_lettering(Some(frame), false);
                             } else {
                                 self.wanted_page = Some(page);
@@ -3142,7 +3483,7 @@ impl Editor {
         )
         .clicked()
         {
-            self.inspector_docked = true;
+            self.workspace.inspector_docked = true;
         }
         inspector_divider(ui);
         self.inspector_tab_buttons(ui, true);
@@ -3167,12 +3508,16 @@ impl Editor {
                 "บริบทเรื่องและคลังคำศัพท์",
             ),
         ] {
-            let selected = self.inspector_docked && self.inspector_tab == tab;
+            let selected = self.workspace.inspector_docked && self.inspector_tab == tab;
             if borderless_icon_button(ui, icon, 32.0, selected, true, label).clicked() {
-                self.end_edit();
-                self.inspector_tab = tab;
+                if tab == InspectorTab::Search {
+                    self.open_search();
+                } else {
+                    self.end_edit();
+                    self.inspector_tab = tab;
+                }
                 if expand_on_click {
-                    self.inspector_docked = true;
+                    self.workspace.inspector_docked = true;
                 }
                 if tab == InspectorTab::Story {
                     self.story_selection = None;
@@ -3194,7 +3539,7 @@ impl Editor {
                 .is_some_and(|(page, _)| self.current_page() == Some(page))
         {
             self.inspector_tab = InspectorTab::Properties;
-            self.inspector_docked = true;
+            self.workspace.inspector_docked = true;
         }
         let has_page = self.page.is_some();
 
@@ -3213,13 +3558,13 @@ impl Editor {
                         ui,
                         icons::Icon::InspectorPanel,
                         32.0,
-                        self.inspector_docked,
+                        self.workspace.inspector_docked,
                         true,
                         "แผงเครื่องมือขวา",
                     )
                     .clicked()
                     {
-                        self.inspector_docked = false;
+                        self.workspace.inspector_docked = false;
                     }
                     ui.add_space(4.0);
                     self.inspector_tab_buttons(ui, false);
@@ -3250,14 +3595,12 @@ impl Editor {
                         ui,
                         icons::Icon::Select,
                         30.0,
-                        has_page && self.paint_tool.is_none() && matches!(self.tool, ViewTool::Select),
+                        has_page && !self.paint.active() && matches!(self.tool, ViewTool::Select),
                         has_page,
                         "เลือกและย้าย · V",
                     )
                     .clicked()
                     {
-                        self.paint_tool = None;
-                        self.text_color_eyedropper = None;
                         self.use_select_tool();
                     }
                     // HandTool (H)
@@ -3265,22 +3608,20 @@ impl Editor {
                         ui,
                         icons::Icon::Hand,
                         30.0,
-                        has_page && self.paint_tool.is_none() && matches!(self.tool, ViewTool::Pan),
+                        has_page && !self.paint.active() && matches!(self.tool, ViewTool::Pan),
                         has_page,
                         "เลื่อนหน้า · H",
                     )
                     .clicked()
                     {
-                        self.paint_tool = None;
-                        self.text_color_eyedropper = None;
-                        self.tool = ViewTool::Pan;
+                        self.set_canvas_tool(ViewTool::Pan);
                     }
                     // TextTool (T)
                     if borderless_icon_button(
                         ui,
                         icons::Icon::Text,
                         30.0,
-                        has_page && self.paint_tool.is_none() && matches!(self.tool, ViewTool::Text),
+                        has_page && !self.paint.active() && matches!(self.tool, ViewTool::Text),
                         has_page
                             && self.lettering.len() < document::MAX_LETTERING_PER_PAGE
                             && self.opening.is_none(),
@@ -3288,24 +3629,20 @@ impl Editor {
                     )
                     .clicked()
                     {
-                        self.paint_tool = None;
-                        self.text_color_eyedropper = None;
-                        self.tool = ViewTool::Text;
+                        self.set_canvas_tool(ViewTool::Text);
                     }
                     // SourceRegionTool (R)
                     if borderless_icon_button(
                         ui,
                         icons::Icon::Ocr,
                         30.0,
-                        has_page && self.paint_tool.is_none() && matches!(self.tool, ViewTool::Region),
+                        has_page && !self.paint.active() && matches!(self.tool, ViewTool::Region),
                         has_page && self.opening.is_none(),
                         "กรอบต้นฉบับ · R",
                     )
                     .clicked()
                     {
-                        self.paint_tool = None;
-                        self.text_color_eyedropper = None;
-                        self.tool = ViewTool::Region;
+                        self.set_canvas_tool(ViewTool::Region);
                         ui.ctx().memory_mut(|memory| {
                             memory.request_focus(egui::Id::unique("page-canvas"))
                         });
@@ -3318,7 +3655,12 @@ impl Editor {
             .inner_margin(egui::Margin::symmetric(12, 6))
             .show(ui, |ui| match self.inspector_tab {
                 InspectorTab::Properties => {
-                    egui::ScrollArea::vertical().show(ui, |ui| self.inspector(ui));
+                    egui::ScrollArea::vertical().show(ui, |ui| {
+                        self.inspector(ui);
+                        if self.page.is_some() {
+                            self.paint_controls(ui);
+                        }
+                    });
                 }
                 InspectorTab::Layers => self.layers(ui),
                 InspectorTab::Search => self.search_panel(ui),
@@ -3326,123 +3668,6 @@ impl Editor {
                     egui::ScrollArea::vertical().show(ui, |ui| self.story_panel(ui));
                 }
             });
-    }
-
-    fn search_panel(&mut self, ui: &mut egui::Ui) {
-        self.remember_edits();
-        let action = search_ui::search_panel_ui(ui, &mut self.search, &self.pages);
-        if let Some(action) = action {
-            match action {
-                search_ui::SearchAction::SelectMatch(m) => {
-                    self.select_search_match(ui.ctx(), &m);
-                }
-                search_ui::SearchAction::ReplaceNext(res)
-                | search_ui::SearchAction::ReplaceOne(res)
-                | search_ui::SearchAction::ReplaceAll(res) => {
-                    self.apply_search_replace(res);
-                }
-            }
-        }
-    }
-
-    fn select_search_match(&mut self, ctx: &egui::Context, m: &search_ui::SearchMatch) {
-        if self.current_page() == Some(m.page_id) {
-            if m.is_region {
-                self.select_region(m.object_id, false);
-            } else {
-                self.select_lettering(Some(m.object_id), false);
-            }
-        } else {
-            self.wanted_page = Some(m.page_id);
-            self.start_page_load(ctx);
-            if m.is_region {
-                self.histories
-                    .entry(m.page_id)
-                    .or_default()
-                    .selection = ObjectSelection::region(m.object_id);
-            } else {
-                self.histories
-                    .entry(m.page_id)
-                    .or_default()
-                    .selection = ObjectSelection::lettering(m.object_id);
-            }
-        }
-    }
-
-    fn apply_search_replace(&mut self, res: search_ui::ReplaceResult) {
-        if res.is_empty() {
-            return;
-        }
-        self.finish_drag();
-        self.end_edit();
-        self.remember_edits();
-        let mut by_page: HashMap<Uuid, Vec<search_ui::TextChange>> = HashMap::new();
-        for change in res.changes {
-            by_page.entry(change.page_id).or_default().push(change);
-        }
-        for (page_id, changes) in by_page {
-            let Some(mut lettering) = self.page_lettering(page_id).map(ToOwned::to_owned) else {
-                continue;
-            };
-            let Some(mut regions) = self.page_regions(page_id).map(ToOwned::to_owned) else {
-                continue;
-            };
-            let mut changed_lettering = Vec::new();
-            let mut changed_regions = Vec::new();
-            for change in &changes {
-                if search_ui::apply_change_to_slices(&mut lettering, &mut regions, change) {
-                    match change.field {
-                        search_ui::SearchMatchField::RegionSource => {
-                            if let Some(idx) = regions.iter().position(|r| r.id == change.object_id)
-                            {
-                                changed_regions.push((idx, regions[idx].clone()));
-                            }
-                        }
-                        search_ui::SearchMatchField::LetteringText
-                        | search_ui::SearchMatchField::LetteringSource => {
-                            if let Some(idx) =
-                                lettering.iter().position(|l| l.id == change.object_id)
-                            {
-                                changed_lettering.push((idx, lettering[idx].clone()));
-                            }
-                        }
-                    }
-                }
-            }
-            if !changed_lettering.is_empty() || !changed_regions.is_empty() {
-                let selection = if self.current_page() == Some(page_id) {
-                    self.selection()
-                } else {
-                    self.histories
-                        .get(&page_id)
-                        .map_or_else(ObjectSelection::default, |h| h.selection.clone())
-                };
-                self.commit_objects_on(
-                    page_id,
-                    if changed_lettering.is_empty() {
-                        ObjectChange::Unchanged
-                    } else {
-                        ObjectChange::Replace(changed_lettering)
-                    },
-                    if changed_regions.is_empty() {
-                        ObjectChange::Unchanged
-                    } else {
-                        ObjectChange::Replace(changed_regions)
-                    },
-                    selection,
-                    None,
-                );
-            }
-        }
-        self.remember_edits();
-        self.search.search(&self.pages);
-        self.message(
-            format!(
-                "แทนที่แล้ว {} จุด ({} กรอบ)",
-                res.occurrences_replaced, res.frames_changed
-            ),
-            false,
-        );
     }
 
     fn story_panel(&mut self, ui: &mut egui::Ui) {
@@ -3509,7 +3734,7 @@ impl Editor {
         }
         .apply(&mut self.story);
         let order = self.next_history_order();
-        self.push_story_change(order, StoryChange::Memory(inverse));
+        self.push_project_change(order, ProjectChange::Memory(inverse));
     }
 
     fn story_memory_panel(&mut self, ui: &mut egui::Ui) {
@@ -3844,7 +4069,7 @@ impl Editor {
             }
         });
         if let Some((id, source, edit)) = pick {
-            self.finish_drag();
+            self.cancel_drag();
             let modifiers = ui.input(|input| input.modifiers);
             if source {
                 self.select_region(id, edit);
@@ -3920,7 +4145,7 @@ impl Editor {
     }
 
     fn apply_style_to_all_pages(&mut self, source: &Lettering) {
-        self.finish_drag();
+        self.cancel_drag();
         self.end_edit();
         self.remember_edits();
         let page_ids: Vec<Uuid> = self.pages.iter().map(|p| p.id).collect();
@@ -4090,14 +4315,14 @@ impl Editor {
                         ui.separator();
                         if lettering.is_some() {
                             if ui.button("เลือกกรอบต้นฉบับ").clicked() {
-                                self.finish_drag();
+                                self.cancel_drag();
                                 self.select_region(self.regions[index].id, true);
                                 selection_changed = true;
                                 ui.close();
                             }
                         } else if let Some(linked_id) = self.regions[index].lettering_id {
                             if ui.button("เลือกกล่องคำแปล").clicked() {
-                                self.finish_drag();
+                                self.cancel_drag();
                                 self.select_lettering(Some(linked_id), true);
                                 selection_changed = true;
                                 ui.close();
@@ -4264,7 +4489,7 @@ impl Editor {
                         edited.y = edited.y.min(img_h - edited.height);
                         edited.update_detection_bounds(before.bounds());
                         if edited != before {
-                            self.finish_drag();
+                            self.cancel_drag();
                             self.commit_change(
                                 PageChange::regions(ObjectChange::Replace(vec![(idx, edited)])),
                                 self.selection(),
@@ -4343,7 +4568,7 @@ impl Editor {
             });
         });
         if do_fit {
-            self.fit_text();
+            self.start_selected_fit(ui.ctx());
         }
         if do_delete {
             self.delete_selection();
@@ -4364,7 +4589,8 @@ impl Editor {
         let before = lettering_index.map(|i| self.lettering[i].clone());
         let selected_frame_id = lettering_index.map(|i| self.lettering[i].id);
         let mut changed = false;
-        let mut start_eyedropper: Option<TextColorEyedropper> = None;
+        let installed_fonts = self.typography.installed_fonts().to_vec();
+        let mut start_eyedropper: Option<color_ui::Target> = None;
 
         ui.add_enabled_ui(enabled, |ui| {
             let frame = if let Some(idx) = lettering_index {
@@ -4379,7 +4605,11 @@ impl Editor {
                 let size_w = 84.0;
                 let combo_w = (ui.available_width() - size_w - 6.0).max(120.0);
                 let current_font = if enabled {
-                    frame.effective_font_family().to_owned()
+                    if frame.font_family.trim().is_empty() {
+                        document::DEFAULT_FONT_FAMILY.to_owned()
+                    } else {
+                        frame.font_family.trim().to_owned()
+                    }
                 } else {
                     "ค้นหาฟอนต์".to_owned()
                 };
@@ -4416,7 +4646,7 @@ impl Editor {
                             egui::ScrollArea::vertical()
                                 .max_height(220.0)
                                 .show(ui, |ui| {
-                                    for name in &self.font_families {
+                                    for name in &installed_fonts {
                                         if !filter.is_empty()
                                             && !name.to_lowercase().contains(&filter)
                                         {
@@ -4707,9 +4937,9 @@ impl Editor {
                                         .clicked()
                                     {
                                         start_eyedropper = Some(if is_fill {
-                                            TextColorEyedropper::Fill(fid)
+                                            color_ui::Target::Fill(fid)
                                         } else {
-                                            TextColorEyedropper::Outline(fid)
+                                            color_ui::Target::Outline(fid)
                                         });
                                         ui.close();
                                     }
@@ -4787,94 +5017,42 @@ impl Editor {
             ui.add_space(6.0);
 
             // Row 4 & 5: OutlineWidth + LineSpacing via Avalonia-style blue-track slider row
-            let mut outline_f = frame.outline as f32;
+            let mut outline_f = frame.outline;
             if avalonia_slider_row(
                 ui,
                 "ความหนาขอบ",
                 &mut outline_f,
-                0.0..=document::MAX_OUTLINE as f32,
+                0.0..=document::DEFAULT_OUTLINE_SLIDER_MAX,
                 " px",
                 enabled,
             ) {
-                frame.outline = outline_f.round().clamp(0.0, document::MAX_OUTLINE as f32) as u32;
+                frame.outline = outline_f.clamp(0.0, document::MAX_OUTLINE);
                 changed = true;
             }
             ui.add_space(4.0);
-            let mut spacing_f = frame.line_spacing as f32;
+            let mut spacing_f = frame.line_spacing;
             if avalonia_slider_row(
                 ui,
                 "ระยะบรรทัด",
                 &mut spacing_f,
-                document::MIN_LINE_SPACING as f32..=document::MAX_LINE_SPACING as f32,
+                document::MIN_LINE_SPACING..=document::MAX_LINE_SPACING,
                 " %",
                 enabled,
             ) {
                 frame.line_spacing = spacing_f
-                    .round()
-                    .clamp(
-                        document::MIN_LINE_SPACING as f32,
-                        document::MAX_LINE_SPACING as f32,
-                    ) as u32;
+                    .clamp(document::MIN_LINE_SPACING, document::MAX_LINE_SPACING);
                 changed = true;
             }
         });
 
         if let Some(target) = start_eyedropper {
-            self.text_color_eyedropper = Some(target);
-            self.paint_tool = Some(paint::PaintTool::Eyedropper);
+            let dummy_id = egui::Id::unique("inspector-color-eyedropper");
+            self.begin_color_pick(ui.ctx(), target, dummy_id, dummy_id, false);
         }
 
         if changed && let Some(before_frame) = before {
             self.end_edit();
             self.record_frame_change(before_frame);
-        }
-    }
-
-    fn paint_inspector_section(&mut self, ui: &mut egui::Ui) {
-        inspector_divider(ui);
-        let has_paint = self
-            .current_page()
-            .and_then(|id| self.paint_layers.get(&id))
-            .is_some_and(|layer| !layer.is_empty());
-        let event = paint::paint_controls_ui(
-            ui,
-            &mut self.paint_settings,
-            &mut self.paint_tool,
-            has_paint,
-        );
-        if event.compare_toggled.is_some() {
-            self.paint_canvas_dirty = true;
-        }
-    }
-
-    fn refresh_paint_canvas(&mut self, ctx: &egui::Context) {
-        if !std::mem::take(&mut self.paint_canvas_dirty) {
-            return;
-        }
-        let Some(page_id) = self.current_page() else {
-            return;
-        };
-        let Some(project_page) = self.pages.iter().find(|p| p.id == page_id).cloned() else {
-            return;
-        };
-        let saved = self.artwork_source().cloned();
-        let Some(canvas_page) = self.page.as_ref() else {
-            return;
-        };
-        let mut pixels = if project_page.clean_patches.is_empty() {
-            canvas_page.artwork.pixels.clone()
-        } else {
-            project::compose_loaded_artwork(&project_page, &canvas_page.artwork, saved.as_ref())
-                .map(|art| art.pixels)
-                .unwrap_or_else(|_| canvas_page.artwork.pixels.clone())
-        };
-        if !self.paint_settings.compare_before {
-            let empty = paint::PaintLayer::new();
-            let layer = self.paint_layers.get(&page_id).unwrap_or(&empty);
-            layer.composite_with_draft_onto(self.paint_draft.as_ref(), &mut pixels);
-        }
-        if let Some(canvas_page) = self.page.as_mut() {
-            canvas_page.canvas = texture(ctx, "page-artwork", &pixels);
         }
     }
 
@@ -4898,7 +5076,6 @@ impl Editor {
         }
         inspector_divider(ui);
         self.typography_controls(ui, None);
-        self.paint_inspector_section(ui);
         ui.add_space(8.0);
         let r = &self.regions[index];
         ui.label(
@@ -4926,7 +5103,10 @@ impl Editor {
         }
         if self.selected.len() > 1 {
             ui.strong(format!("เลือก {} กล่อง", self.selected.len()));
+            ui.add_space(6.0);
+            self.inspector_typography(ui);
             ui.add_space(8.0);
+            self.selected_fit_button(ui);
             if ui.button("ลบกล่องที่เลือก").clicked() {
                 self.remove_lettering();
             }
@@ -4943,7 +5123,6 @@ impl Editor {
             );
             ui.add_space(8.0);
             self.typography_controls(ui, None);
-            self.paint_inspector_section(ui);
             return;
         };
 
@@ -5009,7 +5188,8 @@ impl Editor {
         if editor.lost_focus() {
             self.end_edit();
         }
-
+        ui.add_space(6.0);
+        self.selected_fit_button(ui);
         if self
             .single_selection()
             .and_then(|id| self.rendered.get(&id))
@@ -5020,11 +5200,11 @@ impl Editor {
         }
 
         inspector_divider(ui);
-        self.typography_controls(ui, Some(index));
-        self.paint_inspector_section(ui);
+        self.inspector_typography(ui);
     }
 
     fn canvas(&mut self, ui: &mut egui::Ui) {
+        self.prune_color_draft(ui.ctx());
         if self.page.is_none() {
             let area = ui.available_rect_before_wrap();
             ui.painter().rect_filled(area, 0, CANVAS);
@@ -5084,27 +5264,99 @@ impl Editor {
         }
         let painter = ui.painter_at(area);
         painter.rect_filled(area, 0, CANVAS);
+        let lost_capture = ui.input(|input| {
+            !input.focused
+                || input
+                    .events
+                    .iter()
+                    .find_map(|event| match event {
+                        egui::Event::PointerGone => Some(true),
+                        egui::Event::PointerButton {
+                            button: egui::PointerButton::Primary,
+                            pressed: false,
+                            ..
+                        } => Some(false),
+                        _ => None,
+                    })
+                    .unwrap_or(false)
+        });
+        if lost_capture
+            || self.drag.is_some()
+                && !ui
+                    .input(|input| input.pointer.primary_down() || input.pointer.primary_released())
+        {
+            self.cancel_canvas_gesture();
+        }
         let page = self.page.as_ref().unwrap();
+        let page_id = page.id;
         let (width, height) = page.artwork.pixels.dimensions();
         let pixels = egui::vec2(width as f32, height as f32);
-        let fit = ((size.x - 64.0).max(1.0) / pixels.x).min((size.y - 64.0).max(1.0) / pixels.y);
+        let fit = workspace_ui::PageViewport::fit_scale(size, pixels);
+        let synced = self
+            .workspace
+            .sync_canvas_viewport(Some(page_id), size, pixels);
+        if synced && let Some(view) = self.workspace.viewports.get(&page_id).copied() {
+            if view.fit_to_page {
+                self.zoom = 1.0;
+                self.pan = Vec2::ZERO;
+            } else {
+                self.zoom = view.scale / fit;
+                self.pan = view.pan;
+            }
+        }
+        let mut viewport_edited = false;
+        if let Some((id, bounds)) = self.guided.issue_bounds.take()
+            && id == page_id
+        {
+            let target_fit = ((size.x * 0.65) / bounds.width.max(1) as f32)
+                .min((size.y * 0.65) / bounds.height.max(1) as f32);
+            self.zoom = (target_fit / fit).clamp(1.0, 6.0);
+            let center = egui::vec2(
+                bounds.x as f32 + bounds.width as f32 / 2.0,
+                bounds.y as f32 + bounds.height as f32 / 2.0,
+            );
+            self.pan = (pixels / 2.0 - center) * (self.zoom * fit);
+            viewport_edited = true;
+        }
+        if let Some((id, bounds)) = self.search.reveal.take()
+            && id == page_id
+        {
+            let center = egui::vec2(
+                bounds.x as f32 + bounds.width as f32 / 2.0,
+                bounds.y as f32 + bounds.height as f32 / 2.0,
+            );
+            let scale = self.zoom * fit;
+            let limit = ((pixels * scale - size) / 2.0).max(Vec2::ZERO);
+            self.pan = ((pixels / 2.0 - center) * scale).clamp(-limit, limit);
+            viewport_edited = true;
+        }
         let space = canvas_shortcuts(ui.ctx()) && ui.input(|input| input.key_down(Key::Space));
-        let panning = space || matches!(self.tool, ViewTool::Pan);
+        let panning = !self.color.picking() && (space || matches!(self.tool, ViewTool::Pan));
         if self.drag.is_none()
+            && !self.paint.active()
             && (response.dragged_by(egui::PointerButton::Middle) || (panning && response.dragged()))
         {
-            self.pan += ui.input(|input| input.pointer.delta());
+            let delta = ui.input(|input| input.pointer.delta());
+            if delta != Vec2::ZERO {
+                self.pan += delta;
+                viewport_edited = true;
+            }
         }
         if response.hovered() {
             let scroll = ui.input(|input| input.smooth_scroll_delta.y);
             if scroll != 0.0
                 && self.drag.is_none()
+                && !self.paint.active()
+                && !self.typography.focused_stepper_hovered(ui.ctx())
                 && let Some(pointer) = response.hover_pos()
             {
                 let old_zoom = self.zoom;
-                self.zoom = (self.zoom * (scroll * 0.004).exp()).clamp(0.25, 6.0);
+                let next_scale = (self.zoom * fit * (scroll * 0.004).exp())
+                    .clamp(workspace_ui::MIN_ZOOM_SCALE, workspace_ui::MAX_ZOOM_SCALE);
+                self.zoom = next_scale / fit;
                 let before = pointer - area.center() - self.pan;
                 self.pan += before * (1.0 - self.zoom / old_zoom);
+                viewport_edited = true;
             }
             if panning {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
@@ -5112,112 +5364,42 @@ impl Editor {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
             }
         }
+        if viewport_edited {
+            self.workspace.save_viewport(
+                page_id,
+                workspace_ui::PageViewport {
+                    fit_to_page: false,
+                    scale: self.zoom * fit,
+                    pan: self.pan,
+                },
+            );
+            self.workspace
+                .zoom_bar
+                .notify_viewport_activity(Instant::now());
+        } else {
+            self.workspace
+                .viewports
+                .entry(page_id)
+                .or_insert(workspace_ui::PageViewport {
+                    fit_to_page: (self.zoom - 1.0).abs() < 1e-4 && self.pan == Vec2::ZERO,
+                    scale: self.zoom * fit,
+                    pan: self.pan,
+                });
+        }
         let scale = self.zoom * fit;
         let rect = Rect::from_center_size(area.center() + self.pan, pixels * scale);
-        let editable = self.opening.is_none() && !panning;
-        let alt_down = ui.input(|input| input.modifiers.alt);
-        let active_paint_tool = if editable {
-            if self.paint_tool.is_some() && alt_down {
-                Some(paint::PaintTool::Eyedropper)
-            } else {
-                self.paint_tool
-            }
-        } else {
-            None
-        };
-        if active_paint_tool.is_some() {
-            if response.hovered() {
-                ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
-            }
-            let page_id = self.page.as_ref().unwrap().id;
-            match active_paint_tool {
-                Some(paint::PaintTool::Eyedropper) => {
-                    if (response.clicked_by(egui::PointerButton::Primary)
-                        || response.dragged_by(egui::PointerButton::Primary))
-                        && let Some(pointer) = response.interact_pointer_pos()
-                        && rect.contains(pointer)
-                    {
-                        let p = (pointer - rect.min) / scale;
-                        let empty = paint::PaintLayer::new();
-                        let layer = self.paint_layers.get(&page_id).unwrap_or(&empty);
-                        let base = &self.page.as_ref().unwrap().artwork.pixels;
-                        if let Some(sampled) = paint::sample_eyedropper(
-                            base,
-                            layer,
-                            self.paint_settings.compare_before,
-                            p.x,
-                            p.y,
-                        ) {
-                            if let Some(target) = self.text_color_eyedropper.take() {
-                                let target_id = match target {
-                                    TextColorEyedropper::Fill(id)
-                                    | TextColorEyedropper::Outline(id) => id,
-                                };
-                                if let Some(idx) = self.lettering_index(target_id) {
-                                    let before = self.lettering[idx].clone();
-                                    match target {
-                                        TextColorEyedropper::Fill(_) => {
-                                            self.lettering[idx].fill_color = sampled;
-                                        }
-                                        TextColorEyedropper::Outline(_) => {
-                                            self.lettering[idx].outline_color = sampled;
-                                        }
-                                    }
-                                    self.end_edit();
-                                    self.record_frame_change(before);
-                                }
-                                self.paint_tool = None;
-                            } else {
-                                self.paint_settings.color = sampled;
-                                if !alt_down {
-                                    self.paint_tool = Some(paint::PaintTool::Brush);
-                                }
-                            }
-                        }
-                    }
-                }
-                Some(tool @ (paint::PaintTool::Brush | paint::PaintTool::Eraser)) => {
-                    let primary_down = ui.input(|input| input.pointer.primary_down());
-                    if (response.drag_started_by(egui::PointerButton::Primary)
-                        || response.clicked_by(egui::PointerButton::Primary)
-                        || (primary_down && response.hovered()))
-                        && let Some(pointer) = response
-                            .interact_pointer_pos()
-                            .or_else(|| response.hover_pos())
-                    {
-                        let p = (pointer - rect.min) / scale;
-                        let layer = self.paint_layers.entry(page_id).or_default();
-                        if self.paint_draft.is_none() {
-                            self.paint_draft = paint::PaintStrokeDraft::begin(
-                                width,
-                                height,
-                                tool,
-                                self.paint_settings,
-                            );
-                        }
-                        if let Some(draft) = self.paint_draft.as_mut() {
-                            draft.add_point(layer, p.x, p.y);
-                            self.paint_canvas_dirty = true;
-                        }
-                    }
-                    if self.paint_draft.is_some() && !primary_down {
-                        if let Some(draft) = self.paint_draft.take() {
-                            let layer = self.paint_layers.entry(page_id).or_default();
-                            if let Some(diff) = draft.commit(layer)
-                                && !diff.is_empty()
-                            {
-                                self.record_applied(PageChange::Paint { diff, revert: true });
-                            }
-                            self.paint_canvas_dirty = true;
-                        }
-                    }
-                }
-                None => {}
-            }
-        }
-        let selecting = active_paint_tool.is_none() && matches!(self.tool, ViewTool::Select);
+        let sample_overlay = ui
+            .painter_at(area.intersect(rect))
+            .with_layer_id(egui::LayerId::new(
+                egui::Order::Foreground,
+                response.id.with("color-preview"),
+            ));
+        let sampling = !panning && self.color_input(ui, &sample_overlay, &response, rect, scale);
+        let editable = self.opening.is_none() && !panning && !sampling && !lost_capture;
+        self.paint_input(ui, &response, rect, scale, editable);
+        let selecting = !self.paint.active() && matches!(self.tool, ViewTool::Select);
         let additive = ui.input(|input| input.modifiers.ctrl);
-        let region_tool = active_paint_tool.is_none() && matches!(self.tool, ViewTool::Region);
+        let region_tool = !self.paint.active() && matches!(self.tool, ViewTool::Region);
         let handle = if region_tool {
             self.selected_region
                 .and_then(|id| self.region_index(id))
@@ -5356,8 +5538,9 @@ impl Editor {
                 }
             }
         }
-        if self.drag.is_some() && !ui.input(|input| input.pointer.primary_down()) {
-            self.finish_drag();
+        let released = ui.input(|input| input.pointer.primary_released());
+        if self.drag.is_some() && released {
+            self.commit_drag();
             if let Some(bounds) = crop.take()
                 && bounds.width() >= 4.0
                 && bounds.height() >= 4.0
@@ -5386,7 +5569,7 @@ impl Editor {
             }
         }
         if editable
-            && active_paint_tool.is_none()
+            && !self.paint.active()
             && response.clicked()
             && let Some(at) = response.interact_pointer_pos()
         {
@@ -5416,10 +5599,6 @@ impl Editor {
             }
         }
 
-        if self.paint_canvas_dirty {
-            self.refresh_paint_canvas(ui.ctx());
-            ui.ctx().request_repaint();
-        }
         if self.relayout {
             self.refresh_layers(ui.ctx());
             ui.ctx().request_repaint();
@@ -5428,6 +5607,8 @@ impl Editor {
         painter.rect_filled(rect, 0, Color32::WHITE);
         painter.image(canvas, rect, UV, Color32::WHITE);
         let overlay = painter.with_clip_rect(area.intersect(rect));
+        self.draw_paint(&overlay, rect, scale);
+        self.draw_search_matches(&overlay, rect, scale);
         for frame in &self.lettering {
             if let Some(layer) = self.rendered.get(&frame.id) {
                 let origin = frame_rect(frame, rect, scale).min + layer.offset * scale;
@@ -5476,380 +5657,44 @@ impl Editor {
         if let Some(bounds) = crop {
             overlay.rect_stroke(bounds, 0, (2.0, SOURCE_COLOR), egui::StrokeKind::Inside);
         }
+        if editable
+            && self.tool.paints()
+            && let Some(pointer) = response.hover_pos().filter(|at| rect.contains(*at))
+        {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::None);
+            let radius = self.paint.radius() * scale;
+            overlay.circle_stroke(pointer, radius, (2.5, Color32::BLACK));
+            overlay.circle_stroke(pointer, radius, (1.0, Color32::WHITE));
+            if let Some([r, g, b]) = self.color.brush_preview(self.current_page()) {
+                let swatch =
+                    Rect::from_min_size(pointer + egui::vec2(10.0, 10.0), Vec2::splat(14.0));
+                overlay.rect_filled(swatch, 2.0, Color32::from_rgb(r, g, b));
+                overlay.rect_stroke(swatch, 2.0, (1.0, Color32::WHITE), egui::StrokeKind::Inside);
+            }
+        }
         if let Some((bounds, _)) = marquee {
             painter.rect_filled(bounds, 0, BLUE.gamma_multiply(0.16));
             painter.rect_stroke(bounds, 0, (1.0, BLUE), egui::StrokeKind::Inside);
         }
-
-        // Bottom-center floating ZoomBar over Canvas
-        self.canvas_zoom_bar(ui.ctx(), area, scale);
-
-        // Floating FloatingToolbar above selected lettering box
-        if self.drag.is_none()
-            && self.selected_region.is_none()
-            && let Some(selected_id) = self.single_selection()
-            && let Some(index) = self.lettering_index(selected_id)
+        let zoom_bar_visible =
+            !self.color.picking() && !panning && size.x >= 260.0 && size.y >= 320.0;
+        if zoom_bar_visible
+            && let Some(action) =
+                self.workspace
+                    .zoom_bar
+                    .show(ui.ctx(), area, scale, Instant::now())
         {
-            let bounds = frame_rect(&self.lettering[index], rect, scale);
-            self.canvas_floating_toolbar(ui.ctx(), area, bounds, index);
-        }
-    }
-
-    fn canvas_zoom_bar(&mut self, ctx: &egui::Context, area: Rect, scale: f32) {
-        let bar_w = 182.0;
-        let bar_h = 38.0;
-        let pos = Pos2::new(
-            (area.center().x - bar_w * 0.5).max(area.left() + 8.0),
-            (area.bottom() - bar_h - 12.0).max(area.top() + 8.0),
-        );
-        egui::Area::new(egui::Id::unique("canvas-zoom-bar"))
-            .fixed_pos(pos)
-            .order(egui::Order::Foreground)
-            .show(ctx, |ui| {
-                egui::Frame::new()
-                    .fill(Color32::from_rgba_unmultiplied(37, 38, 43, 240))
-                    .stroke(egui::Stroke::new(1.0, Color32::from_rgb(62, 65, 76)))
-                    .corner_radius(6.0)
-                    .inner_margin(egui::Margin::symmetric(4, 3))
-                    .show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 2.0;
-                            if icons::button(ui, icons::Icon::Minus, 30.0, false, true, "ย่อ")
-                                .clicked()
-                            {
-                                self.zoom = (self.zoom / 1.25).clamp(0.25, 6.0);
-                            }
-                            ui.add_sized(
-                                [54.0, 30.0],
-                                egui::Label::new(
-                                    egui::RichText::new(format!("{:.0}%", (scale * 100.0).round()))
-                                        .size(12.5)
-                                        .color(Color32::from_rgb(230, 232, 238)),
-                                ),
-                            );
-                            if icons::button(ui, icons::Icon::Plus, 30.0, false, true, "ขยาย")
-                                .clicked()
-                            {
-                                self.zoom = (self.zoom * 1.25).clamp(0.25, 6.0);
-                            }
-                            if icons::button(
-                                ui,
-                                icons::Icon::Fit,
-                                30.0,
-                                false,
-                                true,
-                                "พอดีหน้า · Ctrl+0",
-                            )
-                            .clicked()
-                            {
-                                self.fit_view();
-                            }
-                        });
-                    });
-            });
-    }
-
-    fn canvas_floating_toolbar(
-        &mut self,
-        ctx: &egui::Context,
-        area: Rect,
-        bounds: Rect,
-        index: usize,
-    ) {
-        let bar_w = 640.0_f32.min((area.width() - 16.0).max(260.0));
-        let bar_h = 42.0;
-        let preferred_y = if bounds.top() - bar_h - 12.0 >= area.top() + 8.0 {
-            bounds.top() - bar_h - 12.0
-        } else {
-            (bounds.bottom() + 12.0).min(area.bottom() - bar_h - 56.0)
-        };
-        let pos = Pos2::new(
-            (bounds.center().x - bar_w * 0.5).clamp(area.left() + 8.0, (area.right() - bar_w - 8.0).max(area.left() + 8.0)),
-            preferred_y.clamp(area.top() + 8.0, (area.bottom() - bar_h - 56.0).max(area.top() + 8.0)),
-        );
-        let mut do_fit = false;
-        let mut do_delete = false;
-        let before = self.lettering[index].clone();
-        let mut changed = false;
-
-        egui::Area::new(egui::Id::unique("canvas-floating-toolbar"))
-            .fixed_pos(pos)
-            .order(egui::Order::Foreground)
-            .show(ctx, |ui| {
-                egui::Frame::new()
-                    .fill(Color32::from_rgba_unmultiplied(37, 38, 43, 246))
-                    .stroke(egui::Stroke::new(1.0, Color32::from_rgb(66, 70, 82)))
-                    .corner_radius(6.0)
-                    .inner_margin(egui::Margin::symmetric(6, 5))
-                    .show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 4.0;
-                            let frame = &mut self.lettering[index];
-                            let current_font = frame.effective_font_family().to_owned();
-                            egui::ComboBox::from_id_salt("floating-font-family")
-                                .width(152.0)
-                                .selected_text(&current_font)
-                                .show_ui(ui, |ui| {
-                                    egui::ScrollArea::vertical()
-                                        .max_height(240.0)
-                                        .show(ui, |ui| {
-                                            for name in &self.font_families {
-                                                let selected = name == &current_font;
-                                                if ui.selectable_label(selected, name).clicked() {
-                                                    frame.font_family = if name == document::DEFAULT_FONT_FAMILY {
-                                                        String::new()
-                                                    } else {
-                                                        name.clone()
-                                                    };
-                                                    changed = true;
-                                                }
-                                            }
-                                        });
-                                });
-
-                            changed |= ui
-                                .add_sized(
-                                    [58.0, 28.0],
-                                    egui::DragValue::new(&mut frame.size)
-                                        .range(document::MIN_FONT..=document::MAX_FONT),
-                                )
-                                .on_hover_text("ขนาดตัวอักษร")
-                                .changed();
-
-                            if ui
-                                .add(
-                                    egui::Button::new(egui::RichText::new("B").strong())
-                                        .selected(frame.bold)
-                                        .min_size(egui::vec2(28.0, 28.0)),
-                                )
-                                .on_hover_text("ตัวหนา")
-                                .clicked()
-                            {
-                                frame.bold = !frame.bold;
-                                changed = true;
-                            }
-                            if ui
-                                .add(
-                                    egui::Button::new(egui::RichText::new("I").italics())
-                                        .selected(frame.italic)
-                                        .min_size(egui::vec2(28.0, 28.0)),
-                                )
-                                .on_hover_text("ตัวเอียง")
-                                .clicked()
-                            {
-                                frame.italic = !frame.italic;
-                                changed = true;
-                            }
-                            if ui
-                                .add(
-                                    egui::Button::new(egui::RichText::new("U").underline())
-                                        .selected(frame.underline)
-                                        .min_size(egui::vec2(28.0, 28.0)),
-                                )
-                                .on_hover_text("ขีดเส้นใต้")
-                                .clicked()
-                            {
-                                frame.underline = !frame.underline;
-                                changed = true;
-                            }
-
-                            ui.separator();
-
-                            for (align, icon, tip) in [
-                                (document::TextAlignment::Left, icons::Icon::AlignLeft, "ชิดซ้าย"),
-                                (
-                                    document::TextAlignment::Center,
-                                    icons::Icon::AlignCenter,
-                                    "กึ่งกลาง",
-                                ),
-                                (
-                                    document::TextAlignment::Right,
-                                    icons::Icon::AlignRight,
-                                    "ชิดขวา",
-                                ),
-                            ] {
-                                if icons::button(ui, icon, 28.0, frame.alignment == align, true, tip)
-                                    .clicked()
-                                {
-                                    frame.alignment = align;
-                                    changed = true;
-                                }
-                            }
-
-                            ui.separator();
-
-                            ui.add(icons::sized_image(icons::Icon::TextColor, 15.0));
-                            changed |= ui
-                                .color_edit_button_srgba_unmultiplied(&mut frame.fill_color)
-                                .on_hover_text("สีตัวอักษร")
-                                .changed();
-                            ui.add(icons::sized_image(icons::Icon::OutlineColor, 15.0));
-                            changed |= ui
-                                .color_edit_button_srgba_unmultiplied(&mut frame.outline_color)
-                                .on_hover_text("สีเส้นขอบ")
-                                .changed();
-
-                            ui.separator();
-
-                            if icons::button(
-                                ui,
-                                icons::Icon::TextFit,
-                                28.0,
-                                false,
-                                true,
-                                "ย่ออักษรให้พอดีกรอบ",
-                            )
-                            .clicked()
-                            {
-                                do_fit = true;
-                            }
-                            if icons::button(
-                                ui,
-                                icons::Icon::Delete,
-                                28.0,
-                                false,
-                                true,
-                                "ลบข้อความ · Delete",
-                            )
-                            .clicked()
-                            {
-                                do_delete = true;
-                            }
-                        });
-                    });
-            });
-
-        if changed {
-            self.end_edit();
-            self.record_frame_change(before);
-        }
-        if do_fit {
-            self.fit_text();
-        }
-        if do_delete {
-            self.remove_lettering();
-        }
-    }
-
-    fn toast_host(&mut self, ctx: &egui::Context) {
-        let Some(shown_at) = self.active_toast else {
-            return;
-        };
-        let elapsed = shown_at.elapsed();
-        if elapsed >= TOAST_DURATION {
-            self.active_toast = None;
-            return;
-        }
-        ctx.request_repaint_after(TOAST_DURATION - elapsed);
-        let Some(latest) = self.toasts.last() else {
-            self.active_toast = None;
-            return;
-        };
-        let text = latest.text.clone();
-        let problem = latest.problem;
-        let win = ctx.content_rect();
-        let mut dismiss = false;
-        egui::Area::new(egui::Id::unique("toast-host"))
-            .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 128.0))
-            .order(egui::Order::Foreground)
-            .show(ctx, |ui| {
-                egui::Frame::new()
-                    .fill(Color32::from_rgba_unmultiplied(36, 38, 45, 245))
-                    .stroke(egui::Stroke::new(
-                        1.0,
-                        if problem { ORANGE } else { BLUE },
-                    ))
-                    .corner_radius(6.0)
-                    .inner_margin(egui::Margin::symmetric(12, 7))
-                    .show(ui, |ui| {
-                        ui.set_max_width((win.width() - 120.0).clamp(240.0, 520.0));
-                        ui.horizontal(|ui| {
-                            ui.add(icons::sized_image(
-                                if problem {
-                                    icons::Icon::ToastWarning
-                                } else {
-                                    icons::Icon::ToastInfo
-                                },
-                                15.0,
-                            ));
-                            ui.label(
-                                egui::RichText::new(&text)
-                                    .color(Color32::from_rgb(235, 238, 245))
-                                    .size(12.5),
-                            );
-                            if icons::button(
-                                ui,
-                                icons::Icon::Close,
-                                22.0,
-                                false,
-                                true,
-                                "ปิดการแจ้งเตือน",
-                            )
-                            .clicked()
-                            {
-                                dismiss = true;
-                            }
-                        });
-                    });
-            });
-        if dismiss {
-            self.active_toast = None;
-        }
-    }
-
-    fn toast_history_dialog(&mut self, ctx: &egui::Context) {
-        if !self.toast_history_open {
-            return;
-        }
-        let mut close = false;
-        let modal = egui::Modal::new(egui::Id::unique("toast-history-modal")).show(ctx, |ui| {
-            ui.set_width(440.0);
-            ui.horizontal(|ui| {
-                ui.heading("ประวัติการแจ้งเตือน");
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("ปิด").clicked() {
-                        close = true;
-                    }
-                    if !self.toasts.is_empty() && ui.button("ล้างประวัติ").clicked() {
-                        self.toasts.clear();
-                        self.active_toast = None;
-                    }
-                });
-            });
-            ui.separator();
-            if self.toasts.is_empty() {
-                ui.label(egui::RichText::new("ยังไม่มีการแจ้งเตือน").color(MUTED_TEXT));
+            let updated =
+                self.workspace
+                    .apply_zoom_bar_action(page_id, action, size, pixels, Instant::now());
+            self.zoom = if updated.fit_to_page {
+                1.0
             } else {
-                egui::ScrollArea::vertical()
-                    .max_height(320.0)
-                    .show(ui, |ui| {
-                        for entry in self.toasts.iter().rev() {
-                            let secs = entry.created.elapsed().as_secs();
-                            let ago = if secs < 60 {
-                                format!("{secs} วินาทีที่แล้ว")
-                            } else {
-                                format!("{} นาทีที่แล้ว", secs / 60)
-                            };
-                            ui.horizontal(|ui| {
-                                ui.add(icons::sized_image(
-                                    if entry.problem {
-                                        icons::Icon::ToastWarning
-                                    } else {
-                                        icons::Icon::ToastInfo
-                                    },
-                                    14.0,
-                                ));
-                                ui.label(&entry.text);
-                            });
-                            ui.label(egui::RichText::new(ago).color(MUTED_TEXT).size(11.0));
-                            ui.separator();
-                        }
-                    });
-            }
-        });
-        if close || modal.should_close() {
-            self.toast_history_open = false;
+                updated.scale / fit
+            };
+            self.pan = updated.pan;
         }
+        self.floating_toolbar(ui.ctx(), area, rect, scale, panning, zoom_bar_visible);
     }
 
     fn open_unified_settings(&mut self, tab: settings_ui::SettingsTab) {
@@ -5963,62 +5808,11 @@ impl Editor {
                 }
             }
             settings_ui::SettingsAction::OpenToastHistory => {
-                self.toast_history_open = true;
+                self.toasts.open_history(ctx);
             }
             settings_ui::SettingsAction::OpenUrl(url) => {
                 ctx.open_url(egui::OpenUrl::new_tab(url));
             }
-        }
-    }
-
-    fn help_dialog(&mut self, ctx: &egui::Context) {
-        if !self.help_open {
-            return;
-        }
-        let mut close = false;
-        let modal = egui::Modal::new(egui::Id::unique("help-shortcuts-modal")).show(ctx, |ui| {
-            ui.set_width(480.0);
-            ui.heading("วิธีใช้และคีย์ลัด");
-            ui.separator();
-            egui::ScrollArea::vertical()
-                .max_height(360.0)
-                .show(ui, |ui| {
-                    egui::Grid::new("help-shortcuts-grid")
-                        .num_columns(2)
-                        .spacing([24.0, 6.0])
-                        .show(ui, |ui| {
-                            for (key, desc) in [
-                                ("Ctrl+N", "โปรเจกต์ใหม่"),
-                                ("Ctrl+O", "นำเข้าภาพ"),
-                                ("Ctrl+Shift+O", "เปิดโปรเจกต์ (.mzk)"),
-                                ("Ctrl+S / Ctrl+Shift+S", "บันทึก / บันทึกเป็น"),
-                                ("Ctrl+Z / Ctrl+Shift+Z", "เลิกทำ / ทำซ้ำ"),
-                                ("Ctrl+,", "ตั้งค่าแอป"),
-                                ("Ctrl+F", "ค้นหาและแทนที่"),
-                                ("F1", "เปิด/ปิดหน้าต่างวิธีใช้และคีย์ลัด"),
-                                ("F6 / Shift+F6", "สลับโฟกัส Pages → Workflow → Canvas → Inspector"),
-                                ("V / H / T / R", "เลือก / เลื่อนหน้า / เพิ่มข้อความ / กรอบต้นฉบับ"),
-                                ("Ctrl+0", "พอดีหน้า"),
-                                ("Space (กดค้าง)", "เลื่อนภาพชั่วคราว"),
-                                ("ลูกศร / Shift+ลูกศร", "ขยับกรอบ 1 px / 10 px"),
-                                ("Alt+↑ / ↓", "จัดลำดับชั้นข้อความขึ้น/ลง"),
-                                ("Delete / Escape", "ลบที่เลือก / ยกเลิก"),
-                            ] {
-                                ui.strong(key);
-                                ui.label(desc);
-                                ui.end_row();
-                            }
-                        });
-                });
-            ui.separator();
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("ปิด").clicked() {
-                    close = true;
-                }
-            });
-        });
-        if close || modal.should_close() {
-            self.help_open = false;
         }
     }
 
@@ -6205,8 +5999,8 @@ impl Editor {
         frame.underline = true;
         frame.fill_color = [22, 55, 130, 255];
         frame.outline_color = [255, 249, 213, 255];
-        frame.outline = 3;
-        self.fit_text();
+        frame.outline = 3.0;
+        self.fit_probe_text();
         if self.lettering[0].size >= 144 {
             return Err("The probe text was expected to shrink".into());
         }
@@ -6214,7 +6008,7 @@ impl Editor {
         let frame = &mut self.lettering[1];
         frame.text = "บรรทัดที่สอง".into();
         frame.size = 26;
-        self.fit_text();
+        self.fit_probe_text();
         self.add_region([
             width / 10,
             height / 10,
@@ -6291,11 +6085,13 @@ impl eframe::App for Editor {
                     ctx.send_viewport_cmd(ViewportCommand::CancelClose);
                 }
             } else if self.batch_running() {
+                self.pause_workflow_run();
                 self.batch_detect.stop();
                 self.ocr_batch.stop();
                 self.clean_batch.stop();
                 self.translation_batch.stop();
                 self.stop_guided_fit();
+                self.stop_selected_fit(false);
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
                 self.message("กำลังหยุดคิว…", false);
             } else if self.translation.is_some() {
@@ -6349,21 +6145,32 @@ impl eframe::App for Editor {
         }
         if let Some(result) = self.saving.as_ref().and_then(take_result) {
             self.saving = None;
-            match result {
+            let save_ok = match result {
                 Ok(saved) => {
                     self.project = Some(saved);
                     self.recovery.restored = false;
                     for page in &mut self.pages {
                         page.mark_saved();
                     }
+                    self.checkpoint_workflow_run();
                     let status = if self.dirty() {
                         "บันทึกแล้ว · ยังมีการแก้ไขใหม่"
                     } else {
                         "บันทึกโปรเจกต์แล้ว"
                     };
                     self.message(status, false);
+                    true
                 }
-                Err(error) => self.message(format!("บันทึกโปรเจกต์ไม่สำเร็จ · {error}"), true),
+                Err(error) => {
+                    self.message(format!("บันทึกโปรเจกต์ไม่สำเร็จ · {error}"), true);
+                    false
+                }
+            };
+            if let Some(decision) =
+                self.unsaved_prompt
+                    .on_save_finished(save_ok, self.dirty(), self.history_revision())
+            {
+                self.handle_unsaved_decision(ctx, decision);
             }
         }
         self.poll_export(ctx);
@@ -6378,6 +6185,7 @@ impl eframe::App for Editor {
         }
         self.poll_clean(ctx);
         self.refresh_clean_canvas(ctx);
+        self.refresh_paint(ctx);
         if let Some((id, result)) = self
             .loading_page
             .as_ref()
@@ -6417,204 +6225,120 @@ impl eframe::App for Editor {
         self.poll_ocr_batch(ctx);
         self.poll_clean_batch(ctx);
         self.poll_translation_batch(ctx);
-        self.poll_guided_fit();
-        if self.recovery.entries.is_some()
-            || self.clean.is_some()
-            || self.batch_detect.modal_open()
-            || self.ocr_batch.modal_open()
-            || self.clean_batch.modal_open()
-            || self.translation_batch.modal_open()
-            || self.guided_modal()
-            || self.model_settings.open
-            || self.google_settings.open
-            || self.settings_draft.open
-            || self.recovery.closing
-            || self
-                .ocr
-                .as_ref()
-                .is_some_and(|reading| matches!(reading.stage, OcrStage::Review { .. }))
-            || self
-                .detection
-                .as_ref()
-                .is_some_and(|d| !matches!(d.stage, DetectionStage::Running { .. }))
+        if self.selected_fit.is_some()
+            && self.drag.is_none()
+            && !self.paint.active()
+            && ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape))
         {
-            return;
+            self.stop_selected_fit(false);
         }
-        let shortcut = |mods, key| ctx.input_mut(|input| input.consume_key(mods, key));
-        if shortcut(Modifiers::NONE, Key::F1) {
-            self.help_open = !self.help_open;
-            return;
-        }
-        if self.help_open || self.toast_history_open {
-            if shortcut(Modifiers::NONE, Key::Escape) {
-                self.help_open = false;
-                self.toast_history_open = false;
+        self.poll_selected_fit();
+        self.poll_guided_fit();
+        self.poll_workflow_run(ctx);
+        self.poll_replacement(ctx);
+        self.refresh_search(ctx);
+        if ctx.input(|input| input.viewport().close_requested())
+            && !self.allow_close
+            && self.dirty()
+        {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            let prior = ctx.memory(|m| m.focused());
+            if let Some(action) =
+                self.unsaved_prompt
+                    .request(page_ops::PendingFileAction::CloseApp, true, prior)
+            {
+                self.execute_pending_file_action(ctx, action);
             }
+        }
+        self.history_popup
+            .sync_revision(ctx, self.history_revision());
+        let modal_open = self.modal_open() || self.settings_draft.open;
+        if !modal_open && !self.file_operation_running() {
+            let dropped: Vec<PathBuf> = ctx.input(|input| {
+                input
+                    .raw
+                    .dropped_files
+                    .iter()
+                    .map(|file| file.path().to_path_buf())
+                    .collect()
+            });
+            if !dropped.is_empty() {
+                let mut supported: Vec<PathBuf> = dropped
+                    .into_iter()
+                    .filter(|path| page_ops::is_supported_page_image(path))
+                    .collect();
+                if supported.is_empty() {
+                    self.message("ไม่รองรับไฟล์ประเภทนี้ · ใช้ PNG, JPG, WebP, BMP หรือ GIF", true);
+                } else {
+                    page_ops::natural_sort_paths(&mut supported);
+                    self.begin_import(ctx, supported, None);
+                }
+            }
+        }
+        if modal_open {
+            self.history_popup.close(ctx, false);
             return;
         }
-        if shortcut(Modifiers::CTRL, Key::Comma)
+        if ctx.input_mut(|input| input.consume_key(Modifiers::CTRL, Key::Comma))
             && !self.file_operation_running()
             && !self.batch_running()
         {
             self.open_unified_settings(settings_ui::SettingsTab::GoogleAi);
             return;
         }
-        if shortcut(Modifiers::CTRL, Key::F) {
-            self.inspector_docked = true;
-            self.inspector_tab = InspectorTab::Search;
-            self.remember_edits();
-            self.search.search(&self.pages);
-            return;
-        }
-        if shortcut(Modifiers::SHIFT, Key::F3) {
-            self.remember_edits();
-            if self.search.matches.is_empty() && !self.search.query.is_empty() {
-                self.search.search(&self.pages);
-            }
-            if let Some(m) = self.search.select_prev().cloned() {
-                self.select_search_match(ctx, &m);
-            }
-            return;
-        } else if shortcut(Modifiers::NONE, Key::F3) {
-            self.remember_edits();
-            if self.search.matches.is_empty() && !self.search.query.is_empty() {
-                self.search.search(&self.pages);
-            }
-            if let Some(m) = self.search.select_next().cloned() {
-                self.select_search_match(ctx, &m);
+        if self.history_popup.is_open() {
+            if let Some(plan) = self.history_popup.handle_keys(ctx) {
+                self.apply_history_jump(plan);
             }
             return;
         }
-        if shortcut(Modifiers::SHIFT, Key::F6) {
-            self.cycle_focus_zone(ctx, false);
-            return;
-        } else if shortcut(Modifiers::NONE, Key::F6) {
-            self.cycle_focus_zone(ctx, true);
+        if self.workspace.handle_help_keys(ctx, modal_open) {
             return;
         }
-        if shortcut(Modifiers::CTRL, Key::N) {
-            self.new_project();
-        } else if shortcut(Modifiers::CTRL | Modifiers::SHIFT, Key::O) {
-            self.open(ctx);
-        } else if shortcut(Modifiers::CTRL, Key::O) {
-            self.import(ctx, None);
+        if self.workspace.pages_preview_open
+            && ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape))
+        {
+            self.workspace.close_pages_preview(Some(ctx), true);
+            return;
         }
-        if shortcut(Modifiers::CTRL | Modifiers::SHIFT, Key::S) {
-            self.save(ctx, true);
-        } else if shortcut(Modifiers::CTRL, Key::S) {
-            self.save(ctx, false);
+        if (self.color.picking() && self.opening.is_none())
+            || self.toasts.handle_escape(ctx)
+            || self.color_popup_escape(ctx)
+            || self.search_shortcuts(ctx)
+        {
+            return;
         }
-        let canvas_keys = canvas_shortcuts(ctx);
-        let layers_active = self.inspector_tab == InspectorTab::Layers;
-        self.history_shortcuts(ctx, canvas_keys || layers_active);
-        if self.opening.is_none() && (canvas_keys || layers_active) {
-            if layers_active {
-                if let Some(movement) = ctx.input_mut(layer_move_shortcut) {
-                    self.arrange_lettering(movement);
-                }
-                if shortcut(Modifiers::CTRL, Key::A) {
-                    self.select_all_lettering();
-                }
-            }
-            if shortcut(Modifiers::NONE, Key::Delete) {
-                self.delete_selection();
-            }
-            if !canvas_keys {
-                return;
-            }
-            if shortcut(Modifiers::CTRL, Key::Num0) {
-                self.fit_view();
-            }
-            if shortcut(Modifiers::NONE, Key::V) {
-                self.paint_tool = None;
-                self.use_select_tool();
-            }
-            if shortcut(Modifiers::NONE, Key::H) && self.page.is_some() {
-                self.paint_tool = None;
-                self.finish_drag();
-                self.tool = ViewTool::Pan;
-            }
-            if shortcut(Modifiers::NONE, Key::B) && self.page.is_some() {
-                self.finish_drag();
-                self.paint_tool = if self.paint_tool == Some(paint::PaintTool::Brush) {
-                    None
-                } else {
-                    Some(paint::PaintTool::Brush)
-                };
-            }
-            if shortcut(Modifiers::NONE, Key::E) && self.page.is_some() {
-                self.finish_drag();
-                self.paint_tool = if self.paint_tool == Some(paint::PaintTool::Eraser) {
-                    None
-                } else {
-                    Some(paint::PaintTool::Eraser)
-                };
-            }
-            if shortcut(Modifiers::NONE, Key::I) && self.page.is_some() {
-                self.finish_drag();
-                self.paint_tool = if self.paint_tool == Some(paint::PaintTool::Eyedropper) {
-                    None
-                } else {
-                    Some(paint::PaintTool::Eyedropper)
-                };
-            }
-            if shortcut(Modifiers::NONE, Key::R) && self.page.is_some() {
-                self.paint_tool = None;
-                self.tool = ViewTool::Region;
-            }
-            if shortcut(Modifiers::NONE, Key::Escape) {
-                if let Some(draft) = self.paint_draft.take() {
-                    draft.cancel();
-                    self.paint_canvas_dirty = true;
-                } else if self.paint_tool.is_some() {
-                    self.paint_tool = None;
-                } else {
-                    self.finish_drag();
-                    self.tool = ViewTool::Select;
-                    self.select_lettering(None, false);
-                }
-            }
-            if shortcut(Modifiers::NONE, Key::T)
-                && self.page.is_some()
-                && self.lettering.len() < document::MAX_LETTERING_PER_PAGE
-            {
-                self.paint_tool = None;
-                self.tool = ViewTool::Text;
-            }
-            if matches!(self.tool, ViewTool::Select) && !ctx.input(|input| input.modifiers.alt) {
-                if shortcut(Modifiers::CTRL, Key::A) {
-                    self.select_all_lettering();
-                }
-                for (key, (x, y)) in [
-                    (Key::ArrowLeft, (-1, 0)),
-                    (Key::ArrowRight, (1, 0)),
-                    (Key::ArrowUp, (0, -1)),
-                    (Key::ArrowDown, (0, 1)),
-                ] {
-                    let step = if shortcut(Modifiers::SHIFT, key) {
-                        10
-                    } else if shortcut(Modifiers::NONE, key) {
-                        1
-                    } else {
-                        continue;
-                    };
-                    self.nudge_lettering((x * step, y * step));
-                }
-            }
-            if shortcut(Modifiers::NONE, Key::Enter) {
-                if self.selected_region.is_some() {
-                    self.focus_source = true;
-                } else if matches!(self.tool, ViewTool::Region)
-                    && let Some(page) = &self.page
-                {
-                    let (width, height) = page.artwork.pixels.dimensions();
-                    let (w, h) = (width.min(260), height.min(140));
-                    self.add_region([(width - w) / 2, (height - h) / 2, w, h]);
-                } else if self.single_selection().is_some() {
-                    self.focus_editor = true;
-                }
-            }
+        let focus_targets = workspace_ui::FocusTargets {
+            pages: Some(if self.workspace.pages_docked {
+                workspace_ui::pages_panel_id()
+            } else {
+                self.workspace
+                    .pages_toggle_id
+                    .unwrap_or_else(workspace_ui::pages_dock_toggle_id)
+            }),
+            workflow: Some(workspace_ui::workflow_toolbar_id()),
+            canvas: self.page.is_some().then(workspace_ui::canvas_id),
+            inspector: Some(if self.workspace.inspector_docked {
+                workspace_ui::inspector_panel_id()
+            } else {
+                self.workspace
+                    .inspector_toggle_id
+                    .unwrap_or_else(workspace_ui::inspector_dock_toggle_id)
+            }),
+        };
+        if self
+            .workspace
+            .handle_focus_cycle_keys(
+                ctx,
+                focus_targets,
+                modal_open,
+                self.drag.is_some() || self.paint.active(),
+            )
+            .is_some()
+        {
+            return;
         }
+        self.handle_shortcuts(ctx);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
@@ -6628,13 +6352,16 @@ impl eframe::App for Editor {
         let can_undo = self.opening.is_none()
             && (!self.undo.is_empty()
                 || self.pending_edit.is_some()
-                || !self.story_undo.is_empty()
+                || !self.project_undo.is_empty()
                 || self.story_before.is_some());
         let can_redo =
-            self.opening.is_none() && (!self.redo.is_empty() || !self.story_redo.is_empty());
+            self.opening.is_none() && (!self.redo.is_empty() || !self.project_redo.is_empty());
+        let mut pages_toggle_rect = Rect::NOTHING;
+        let mut pages_toggle_hovered = false;
+        let mut help_anchor = Pos2::new(ctx.content_rect().right() - 280.0, 46.0);
 
         // 1. Window Title Bar (42px) — seamless SemiColorBackground1 surface (no bottom border)
-        egui::Panel::top("window-tools")
+        let top_bar = egui::Panel::top("window-tools")
             .exact_size(42.0)
             .frame(
                 egui::Frame::new()
@@ -6655,6 +6382,21 @@ impl eframe::App for Editor {
                     ui.add_space(6.0);
 
                     // UndoGroup: [ Undo | EditHistory ▾ ]
+                    let has_history = !self.undo.is_empty()
+                        || !self.redo.is_empty()
+                        || !self.project_undo.is_empty()
+                        || !self.project_redo.is_empty();
+                    let history_rev = self.history_revision();
+                    let has_project = self.project.is_some();
+                    let page_number = self
+                        .current_page()
+                        .and_then(|id| self.pages.iter().position(|p| p.id == id))
+                        .map(|idx| idx + 1);
+                    let undo_ref = &self.undo;
+                    let redo_ref = &self.redo;
+                    let project_undo_ref = &self.project_undo;
+                    let project_redo_ref = &self.project_redo;
+                    let mut do_undo = false;
                     egui::Frame::new()
                         .fill(Color32::from_rgb(38, 40, 46))
                         .stroke(egui::Stroke::new(1.0, BORDER_COLOR))
@@ -6671,43 +6413,55 @@ impl eframe::App for Editor {
                                 "เลิกทำ · Ctrl+Z",
                             );
                             if undo_btn.clicked() {
-                                self.undo();
+                                do_undo = true;
                             }
-                            let hist_btn = ui
-                                .add_enabled(
-                                    can_undo || can_redo,
-                                    egui::Button::image(icons::sized_image(
-                                        icons::Icon::ChevronDown,
-                                        12.0,
-                                    ))
-                                    .frame(false)
-                                    .min_size(egui::vec2(20.0, 28.0)),
-                                )
-                                .on_hover_text("ประวัติการแก้ไข")
-                                .accessible_name("ประวัติการแก้ไข");
-                            if hist_btn.enabled() {
-                                egui::Popup::menu(&hist_btn).show(|ui| {
-                                    ui.set_min_width(180.0);
-                                    ui.strong("ประวัติการแก้ไข");
-                                    ui.separator();
-                                    let undo_count = self.undo.len() + self.story_undo.len();
-                                    let redo_count = self.redo.len() + self.story_redo.len();
-                                    ui.label(format!("ย้อนกลับได้ {undo_count} ขั้น"));
-                                    if undo_count > 0 && ui.button("เลิกทำล่าสุด · Ctrl+Z").clicked() {
-                                        self.undo();
-                                        ui.close();
-                                    }
-                                    if redo_count > 0 {
-                                        ui.separator();
-                                        ui.label(format!("ทำซ้ำได้ {redo_count} ขั้น"));
-                                        if ui.button("ทำซ้ำ · Ctrl+Shift+Z").clicked() {
-                                            self.redo();
-                                            ui.close();
-                                        }
-                                    }
+                            self.history_popup
+                                .button(ui, self.opening.is_none() && has_history, || {
+                                    let page_undo: Vec<_> = undo_ref
+                                        .iter()
+                                        .map(|edit| edit_history::TimelineItem {
+                                            order: edit.order,
+                                            action: page_change_action(&edit.change),
+                                            page_number,
+                                        })
+                                        .collect();
+                                    let page_redo: Vec<_> = redo_ref
+                                        .iter()
+                                        .map(|edit| edit_history::TimelineItem {
+                                            order: edit.order,
+                                            action: page_change_action(&edit.change),
+                                            page_number,
+                                        })
+                                        .collect();
+                                    let project_undo: Vec<_> = project_undo_ref
+                                        .iter()
+                                        .map(|(order, change)| edit_history::TimelineItem {
+                                            order: *order,
+                                            action: project_change_action(change),
+                                            page_number: None,
+                                        })
+                                        .collect();
+                                    let project_redo: Vec<_> = project_redo_ref
+                                        .iter()
+                                        .map(|(order, change)| edit_history::TimelineItem {
+                                            order: *order,
+                                            action: project_change_action(change),
+                                            page_number: None,
+                                        })
+                                        .collect();
+                                    edit_history::TimelineSnapshot::from_stacks(
+                                        history_rev,
+                                        has_project,
+                                        &page_undo,
+                                        &project_undo,
+                                        &page_redo,
+                                        &project_redo,
+                                    )
                                 });
-                            }
                         });
+                    if do_undo {
+                        self.undo();
+                    }
 
                     ui.add_space(4.0);
                     if icons::button(
@@ -6723,7 +6477,7 @@ impl eframe::App for Editor {
                         self.redo();
                     }
 
-                    // Right side: Settings gear, GoogleProfileButton, HeaderSaveState
+                    // Right side: Settings gear, GoogleProfileButton, ToastHistory, HeaderSaveState
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = 10.0;
                         let settings_enabled =
@@ -6759,6 +6513,8 @@ impl eframe::App for Editor {
                         {
                             self.open_unified_settings(settings_ui::SettingsTab::GoogleAi);
                         }
+
+                        self.toasts.history_button(ui);
 
                         if is_dirty {
                             ui.horizontal(|ui| {
@@ -6905,18 +6661,7 @@ impl eframe::App for Editor {
                                     .size(12.0),
                             );
                         }
-                        if icons::button(
-                            ui,
-                            icons::Icon::ToastHistory,
-                            22.0,
-                            self.toast_history_open,
-                            true,
-                            "ประวัติการแจ้งเตือน",
-                        )
-                        .clicked()
-                        {
-                            self.toast_history_open = !self.toast_history_open;
-                        }
+                        self.toasts.history_button(ui);
                     });
                 });
             });
@@ -6930,7 +6675,7 @@ impl eframe::App for Editor {
         );
 
         // 2. Command Rail Left (44px) — seamless with WindowTitleBar; subtle right divider only when PagesPanel is docked
-        let command_rail = egui::Panel::left("files")
+        let files_panel = egui::Panel::left("files")
             .exact_size(44.0)
             .frame(
                 egui::Frame::new()
@@ -6941,17 +6686,29 @@ impl eframe::App for Editor {
                 let ready = !self.file_operation_running();
                 ui.spacing_mut().item_spacing.y = 5.0;
                 // PagesDockToggle at top
-                if icons::button(
-                    ui,
-                    icons::Icon::PagesPanel,
-                    32.0,
-                    self.pages_docked,
-                    true,
-                    "ตรึงรายการหน้า",
-                )
-                .clicked()
-                {
-                    self.pages_docked = !self.pages_docked;
+                let pages_toggle = ui
+                    .push_id(workspace_ui::pages_dock_toggle_id(), |ui| {
+                        icons::button(
+                            ui,
+                            icons::Icon::PagesPanel,
+                            32.0,
+                            self.workspace.pages_docked,
+                            true,
+                            self.workspace.pages_dock_tooltip(),
+                        )
+                    })
+                    .inner;
+                self.workspace.pages_toggle_id = Some(pages_toggle.id);
+                pages_toggle_rect = pages_toggle.rect;
+                pages_toggle_hovered = pages_toggle.hovered();
+                if pages_toggle.clicked() {
+                    self.workspace.toggle_pages_docked();
+                } else if pages_toggle_hovered && !self.workspace.pages_docked {
+                    self.workspace.hover_pages_dock(
+                        ready,
+                        self.drag.is_some() || self.paint.active(),
+                        ui.input(|i| i.pointer.primary_down()),
+                    );
                 }
                 ui.add_space(4.0);
                 if file_button(
@@ -6960,7 +6717,7 @@ impl eframe::App for Editor {
                     egui::include_image!("../assets/project-new.svg"),
                     "โปรเจกต์ใหม่ · Ctrl+N",
                 ) {
-                    self.new_project();
+                    self.request_new_project(&ctx);
                 }
                 if file_button(
                     ui,
@@ -7013,54 +6770,69 @@ impl eframe::App for Editor {
                     .on_hover_text("ส่งออกภาพ")
                     .accessible_name("ส่งออกภาพ");
                 if export.enabled() {
-                    let ready_count = self
-                        .pages
-                        .iter()
-                        .filter(|p| export::page_is_ready(p))
-                        .count();
                     egui::Popup::menu(&export).show(|ui| {
+                        let ready = self.workflow_ready_pages();
+                        let pending = ready.as_ref().map_or(0, |ids| self.pages.len() - ids.len());
+                        let current_pending = self
+                            .current_page()
+                            .is_some_and(|page| ready.as_ref().is_some_and(|ids| !ids.contains(&page)));
+                        let current_label = if current_pending {
+                            "หน้านี้ · ยังมีงานค้าง · PNG"
+                        } else {
+                            "หน้านี้ · PNG"
+                        };
                         if ui
-                            .add_enabled(has_page, egui::Button::new("หน้านี้ · PNG"))
+                            .add_enabled(has_page, egui::Button::new(current_label))
                             .clicked()
                         {
                             ui.close();
                             self.export_current(&ctx);
                         }
-                        if ui.button("ทุกหน้า · ZIP").clicked() {
-                            ui.close();
-                            self.export_all(&ctx);
-                        }
-                        if ui
-                            .add_enabled(
-                                ready_count > 0,
-                                egui::Button::new(format!("เฉพาะหน้าพร้อม · ZIP ({ready_count})")),
-                            )
-                            .clicked()
+                        if let Some(ids) = ready.as_ref().filter(|ids| !ids.is_empty() && pending > 0)
+                            && ui
+                                .button(format!("เฉพาะ {} หน้าที่พร้อม · ZIP", ids.len()))
+                                .clicked()
                         {
                             ui.close();
-                            self.export_ready(&ctx);
+                            self.export_pages(&ctx, true);
+                        }
+                        let all_label = if pending > 0 {
+                            format!("ทุกหน้า · รวม {pending} หน้าที่ยังค้าง · ZIP")
+                        } else {
+                            "ทุกหน้า · ZIP".into()
+                        };
+                        if ui.button(all_label).clicked() {
+                            ui.close();
+                            self.export_pages(&ctx, false);
                         }
                     });
                 }
 
                 // Bottom-aligned HelpButton ("?" / F1)
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
-                    if icons::button(
-                        ui,
-                        icons::Icon::Help,
-                        32.0,
-                        self.help_open,
-                        true,
-                        "วิธีใช้และคีย์ลัด · F1",
-                    )
-                    .clicked()
-                    {
-                        self.help_open = !self.help_open;
+                    let help_btn = ui
+                        .push_id(workspace_ui::help_button_id(), |ui| {
+                            icons::button(
+                                ui,
+                                icons::Icon::Help,
+                                32.0,
+                                self.workspace.help_open,
+                                true,
+                                "วิธีใช้และคีย์ลัด · F1",
+                            )
+                        })
+                        .inner;
+                    help_anchor = Pos2::new(
+                        (help_btn.rect.right() + 8.0).min((ctx.content_rect().right() - 300.0).max(8.0)),
+                        (help_btn.rect.bottom() - 320.0).max(46.0),
+                    );
+                    if help_btn.clicked() {
+                        self.workspace.toggle_help(&ctx);
                     }
                 });
             });
-        if self.pages_docked {
-            let rail_rect = command_rail.response.rect;
+        if self.workspace.pages_docked {
+            let rail_rect = files_panel.response.rect;
             ui.painter().line_segment(
                 [
                     Pos2::new(rail_rect.right() - 0.5, rail_rect.top()),
@@ -7070,31 +6842,55 @@ impl eframe::App for Editor {
             );
         }
 
-        // Pages Panel (200px, collapsible via PagesDockToggle) — seamless SemiColorBackground1 surface
-        if self.pages_docked {
-            egui::Panel::left("pages")
-                .default_size(200.0)
-                .min_size(148.0)
+        let workspace_width = (ctx.content_rect().width() - workspace_ui::LEFT_RAIL_WIDTH).max(0.0);
+        let (pages_w, inspector_w, dock_limits) = workspace_ui::clamp_dock_widths(
+            workspace_width,
+            self.workspace.pages_docked,
+            self.workspace.inspector_docked,
+            self.workspace.pages_width,
+            self.workspace.inspector_width,
+        );
+
+        // Pages Panel (collapsible via PagesDockToggle) — seamless SemiColorBackground1 surface
+        if self.workspace.pages_docked {
+            let pages_panel = egui::Panel::left("pages")
+                .default_size(pages_w)
+                .min_size(dock_limits.pages_min)
+                .max_size(dock_limits.pages_max)
                 .frame(
                     egui::Frame::new()
                         .fill(SHELL)
                         .inner_margin(egui::Margin::symmetric(8, 8)),
                 )
-                .show(ui, |ui| self.pages_panel(ui));
+                .show(ui, |ui| {
+                    let _ = ui.interact(
+                        Rect::from_min_size(ui.cursor().min, Vec2::splat(1.0)),
+                        workspace_ui::pages_panel_id(),
+                        egui::Sense::focusable_noninteractive(),
+                    );
+                    self.pages_panel(ui);
+                });
+            self.workspace.pages_width = pages_panel.response.rect.width();
         }
 
         // 5. Inspector Right (360px when docked, 44px shortcut rail when collapsed) — subtle left seam only
-        let inspector_rect = if self.inspector_docked {
-            egui::Panel::right("inspector")
-                .default_size(360.0)
-                .min_size(300.0)
+        let inspector_rect = if self.workspace.inspector_docked {
+            let inspector_panel = egui::Panel::right("inspector")
+                .default_size(inspector_w)
+                .min_size(dock_limits.inspector_min)
+                .max_size(dock_limits.inspector_max)
                 .frame(egui::Frame::new().fill(INSPECTOR))
                 .show(ui, |ui| {
                     ui.set_min_width(ui.available_width());
+                    let _ = ui.interact(
+                        Rect::from_min_size(ui.cursor().min, Vec2::splat(1.0)),
+                        workspace_ui::inspector_panel_id(),
+                        egui::Sense::focusable_noninteractive(),
+                    );
                     ui.add_enabled_ui(self.opening.is_none(), |ui| self.inspector_panel(ui));
-                })
-                .response
-                .rect
+                });
+            self.workspace.inspector_width = inspector_panel.response.rect.width();
+            inspector_panel.response.rect
         } else {
             egui::Panel::right("inspector-collapsed")
                 .exact_size(44.0)
@@ -7134,6 +6930,11 @@ impl eframe::App for Editor {
                 );
                 ui.spacing_mut().item_spacing.y = 0.0;
                 let toolbar_top = ui.cursor().top();
+                let _ = ui.interact(
+                    Rect::from_min_size(ui.cursor().min, Vec2::splat(1.0)),
+                    workspace_ui::workflow_toolbar_id(),
+                    egui::Sense::focusable_noninteractive(),
+                );
                 self.guided_toolbar(ui);
                 let toolbar_bottom = ui.cursor().top();
                 self.canvas(ui);
@@ -7157,11 +6958,6 @@ impl eframe::App for Editor {
                 paint_top_left_fillet(painter, zone_rect, WORKSPACE_CANVAS_CORNER_RADIUS, SHELL);
             });
 
-        // Floating ToastHost banner below title bar
-        self.toast_host(&ctx);
-        self.toast_history_dialog(&ctx);
-        self.help_dialog(&ctx);
-
         self.detection_dialog(&ctx);
         self.batch_detect_dialogs(&ctx);
         self.ocr_batch_dialogs(&ctx);
@@ -7178,6 +6974,53 @@ impl eframe::App for Editor {
         }
         self.unified_settings_dialog(&ctx);
         self.recovery_dialog(&ctx);
+        if let Some(decision) = self
+            .unsaved_prompt
+            .show_dialog(&ctx, self.history_revision())
+        {
+            self.handle_unsaved_decision(&ctx, decision);
+        }
+        if !self.workspace.pages_docked && self.workspace.pages_preview_open {
+            let preview_anchor = Pos2::new(
+                files_panel.response.rect.right() + 4.0,
+                top_bar.response.rect.bottom() + 4.0,
+            );
+            let preview_height =
+                (ctx.content_rect().height() - top_bar.response.rect.bottom() - 40.0).max(160.0);
+            let panel_rect = workspace_ui::show_pages_preview_area(
+                &ctx,
+                preview_anchor,
+                self.workspace.pages_width,
+                preview_height,
+                |ui| self.pages_panel(ui),
+            );
+            let over_panel = ctx
+                .input(|i| i.pointer.hover_pos())
+                .is_some_and(|pos| panel_rect.contains(pos));
+            if let Some(delay) = self.workspace.update_pages_preview_hover(
+                Instant::now(),
+                pages_toggle_hovered,
+                over_panel,
+                false,
+            ) {
+                ctx.request_repaint_after(delay);
+            }
+            if ctx.input(|i| i.pointer.primary_pressed())
+                && let Some(pos) = ctx.input(|i| i.pointer.interact_pos())
+            {
+                self.workspace.dismiss_pages_preview_on_outside_press(
+                    pos,
+                    pages_toggle_rect,
+                    panel_rect,
+                );
+            }
+        }
+        self.workspace.show_help_flyout(&ctx, help_anchor);
+        if let Some(plan) = self.history_popup.show(&ctx) {
+            self.apply_history_jump(plan);
+        }
+        self.toasts
+            .show_overlay(&ctx, top_bar.response.rect.bottom(), self.modal_open());
         if self.screenshot.is_some() && self.loading_thumbnails.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_millis(20));
         } else if self.screenshot.is_some() && self.probe_frames < 3 {
@@ -7507,6 +7350,53 @@ fn layer_move_shortcut(input: &mut egui::InputState) -> Option<LayerMove> {
     None
 }
 
+fn page_change_action(change: &PageChange) -> edit_history::EditAction {
+    use edit_history::{EditAction, EditKind};
+    match change {
+        PageChange::Clean(_) => EditAction::new(EditKind::Clean),
+        PageChange::Paint(_) => EditAction::new(EditKind::Paint),
+        PageChange::Reorder(_) => EditAction::new(EditKind::ArrangeText),
+        PageChange::Objects { lettering, regions } => match (lettering, regions) {
+            (ObjectChange::Insert(_), ObjectChange::Unchanged) => {
+                EditAction::new(EditKind::AddText)
+            }
+            (ObjectChange::Remove(_), _) => EditAction::new(EditKind::RemoveText),
+            (ObjectChange::Replace(_), ObjectChange::Unchanged) => {
+                EditAction::new(EditKind::EditText)
+            }
+            (ObjectChange::Unchanged, ObjectChange::Insert(_)) => {
+                EditAction::new(EditKind::AddRegion)
+            }
+            (ObjectChange::Unchanged, ObjectChange::Remove(_)) => {
+                EditAction::new(EditKind::RemoveRegion)
+            }
+            (ObjectChange::Unchanged, ObjectChange::Replace(_)) => {
+                EditAction::new(EditKind::EditRegion)
+            }
+            _ => EditAction::new(EditKind::GroupedEdit),
+        },
+    }
+}
+
+fn project_change_action(change: &ProjectChange) -> edit_history::EditAction {
+    use edit_history::{EditAction, EditKind};
+    match change {
+        ProjectChange::Owner(_) | ProjectChange::Memory(_) => EditAction::new(EditKind::Story),
+        ProjectChange::Text(_) => EditAction::with_count(EditKind::ReplaceText, 1),
+        ProjectChange::Typography(_) => EditAction::new(EditKind::ApplyTypography),
+        ProjectChange::PageStructure(change) => match change {
+            page_ops::PageStructureChange::InsertPages { pages, .. } => {
+                EditAction::with_count(EditKind::Insert, pages.len().max(1))
+            }
+            page_ops::PageStructureChange::MovePage { .. } => EditAction::new(EditKind::MovePage),
+            page_ops::PageStructureChange::RemovePage { .. }
+            | page_ops::PageStructureChange::RemoveRange { .. } => {
+                EditAction::new(EditKind::RemovePage)
+            }
+        },
+    }
+}
+
 fn canvas_shortcuts(ctx: &egui::Context) -> bool {
     !ctx.egui_wants_keyboard_input()
         || ctx.memory(|memory| memory.has_focus(egui::Id::unique("page-canvas")))
@@ -7813,7 +7703,7 @@ mod tests {
         Ok(())
     }
 
-    fn draw_canvas(
+    pub(super) fn draw_canvas(
         ctx: &egui::Context,
         editor: &mut Editor,
         modifiers: Modifiers,
@@ -7838,13 +7728,135 @@ mod tests {
         Rect::from_center_size(canvas.center(), Vec2::new(300.0, 240.0) * scale)
     }
 
-    fn pointer_button(pos: Pos2, pressed: bool, modifiers: Modifiers) -> egui::Event {
+    pub(super) fn pointer_button(pos: Pos2, pressed: bool, modifiers: Modifiers) -> egui::Event {
         egui::Event::PointerButton {
             pos,
             button: egui::PointerButton::Primary,
             pressed,
             modifiers,
         }
+    }
+
+    #[test]
+    fn brush_and_eraser_gestures_keep_draft_history_and_saved_tiles() -> document::Result<()> {
+        let ctx = egui::Context::default();
+        let mut editor = Editor::new(&ctx);
+        let directory = tempfile::tempdir()?;
+        let input = directory.path().join("source.png");
+        let path = directory.path().join("paint.mzk");
+        let source = image::Rgba([30, 50, 70, 255]);
+        RgbaImage::from_pixel(300, 240, source).save(&input)?;
+        let page = ProjectPage::import(&input)?;
+        project::save_new(&path, &[page], ocr::Reader::default(), None)?;
+        let reopen = |editor: &mut Editor| -> document::Result<()> {
+            let (pages, saved) = project::open(&path)?;
+            let id = pages[0].id;
+            let artwork = project::load_page(&pages[0], Some(&saved))?;
+            editor.clear_document();
+            editor.pages = pages;
+            editor.project = Some(saved);
+            editor.show_page(&ctx, id, artwork);
+            Ok(())
+        };
+        let save = |editor: &mut Editor| -> document::Result<()> {
+            editor.project = Some(project::save(
+                editor.project.take().unwrap(),
+                &editor.pages,
+                ocr::Reader::default(),
+            )?);
+            Ok(())
+        };
+        reopen(&mut editor)?;
+        editor.use_paint_tool(ViewTool::Brush, &ctx);
+        let area = draw_canvas(&ctx, &mut editor, Modifiers::NONE, vec![]);
+        let scale = area.width() / 300.0;
+        let from = area.min + egui::vec2(240.5, 100.5) * scale;
+        let to = area.min + egui::vec2(305.5, 100.5) * scale;
+        let press = || {
+            vec![
+                egui::Event::PointerMoved(from),
+                pointer_button(from, true, Modifiers::NONE),
+            ]
+        };
+        let lift = || {
+            vec![
+                egui::Event::PointerMoved(to),
+                pointer_button(to, false, Modifiers::NONE),
+            ]
+        };
+
+        draw_canvas(&ctx, &mut editor, Modifiers::NONE, press());
+        assert!(editor.paint.active());
+        draw_canvas(
+            &ctx,
+            &mut editor,
+            Modifiers::NONE,
+            vec![egui::Event::PointerMoved(to)],
+        );
+        assert!(editor.paint.active());
+        assert!(editor.pages[0].paint_tiles.is_empty() && editor.undo.is_empty());
+        draw_canvas(
+            &ctx,
+            &mut editor,
+            Modifiers::NONE,
+            vec![egui::Event::PointerGone],
+        );
+        draw_canvas(&ctx, &mut editor, Modifiers::NONE, lift());
+        assert!(editor.pages[0].paint_tiles.is_empty() && editor.undo.is_empty());
+
+        draw_canvas(&ctx, &mut editor, Modifiers::NONE, press());
+        draw_canvas(&ctx, &mut editor, Modifiers::NONE, lift());
+        assert_eq!(editor.undo.len(), 1);
+        assert_eq!(editor.pages[0].paint_tiles.len(), 2);
+        assert_eq!(editor.page.as_ref().unwrap().paint.len(), 2);
+        editor.undo();
+        assert!(editor.pages[0].paint_tiles.is_empty());
+        editor.redo();
+        save(&mut editor)?;
+        reopen(&mut editor)?;
+
+        let artwork = project::load_composited_artwork(&editor.pages[0], editor.artwork_source())?;
+        for x in 245..300 {
+            assert_eq!(*artwork.pixels.get_pixel(x, 100), image::Rgba([255; 4]));
+        }
+        assert_eq!(*artwork.pixels.get_pixel(260, 120), source);
+        let png = directory.path().join("export.png");
+        export::export_png(
+            &artwork,
+            &[],
+            &mut editor.renderer,
+            &png,
+            &std::sync::atomic::AtomicBool::new(false),
+        )?;
+        assert_eq!(image::open(png)?.into_rgba8(), artwork.pixels);
+
+        editor.use_paint_tool(ViewTool::Eraser, &ctx);
+        draw_canvas(&ctx, &mut editor, Modifiers::NONE, press());
+        draw_canvas(&ctx, &mut editor, Modifiers::NONE, lift());
+        assert_eq!(editor.undo.len(), 1);
+        save(&mut editor)?;
+        let erased = project::load_composited_artwork(&editor.pages[0], editor.artwork_source())?;
+        assert_eq!(*erased.pixels.get_pixel(256, 100), source);
+        assert_eq!(*erased.pixels.get_pixel(299, 100), source);
+        editor.undo();
+        save(&mut editor)?;
+        let (pages, saved) = project::open(&path)?;
+        assert_eq!(
+            project::load_composited_artwork(&pages[0], Some(&saved))?.pixels,
+            artwork.pixels
+        );
+        editor.redo();
+        save(&mut editor)?;
+        let (pages, saved) = project::open(&path)?;
+        assert_eq!(
+            project::load_composited_artwork(&pages[0], Some(&saved))?.pixels,
+            erased.pixels
+        );
+        assert_eq!(
+            project::original_bytes(&pages[0], Some(&saved))?,
+            std::fs::read(input)?
+        );
+        Ok(())
     }
 
     #[test]
@@ -7916,6 +7928,97 @@ mod tests {
         assert_ne!(editor.lettering[1].id, expected[1].id);
         assert_eq!(editor.single_selection(), Some(editor.lettering[1].id));
         assert!(editor.focus_editor && matches!(editor.tool, ViewTool::Select));
+        Ok(())
+    }
+
+    #[test]
+    fn canvas_interruptions_discard_geometry_without_creating_history() -> document::Result<()> {
+        let ctx = egui::Context::default();
+        let mut editor = Editor::new(&ctx);
+        let directory = tempfile::tempdir()?;
+        let source = directory.path().join("fixture.png");
+        RgbaImage::new(300, 240).save(&source)?;
+        editor.pages = vec![ProjectPage::import(&source)?, ProjectPage::import(&source)?];
+        let first = editor.pages[0].id;
+        let second = editor.pages[1].id;
+        editor.show_page(&ctx, first, project::load_page(&editor.pages[0], None)?);
+        editor.add_text(30, 25);
+        editor.add_region([110, 110, 30, 24]);
+        editor.use_select_tool();
+        editor.select_lettering(Some(editor.lettering[0].id), false);
+        let start = editor.lettering[0].clone();
+        let region = editor.regions[0].clone();
+        let history = editor.undo.len();
+        let area = draw_canvas(&ctx, &mut editor, Modifiers::NONE, Vec::new());
+        let at = |x, y| area.min + Vec2::new(x, y) * (area.width() / 300.0);
+        let drag = |editor: &mut Editor, from, to| {
+            draw_canvas(
+                &ctx,
+                editor,
+                Modifiers::NONE,
+                vec![
+                    egui::Event::PointerMoved(from),
+                    pointer_button(from, true, Modifiers::NONE),
+                ],
+            );
+            draw_canvas(
+                &ctx,
+                editor,
+                Modifiers::NONE,
+                vec![egui::Event::PointerMoved(to)],
+            );
+            assert!(editor.drag.is_some());
+        };
+        let release = |editor: &mut Editor, point| {
+            draw_canvas(
+                &ctx,
+                editor,
+                Modifiers::NONE,
+                vec![pointer_button(point, false, Modifiers::NONE)],
+            );
+        };
+
+        drag(&mut editor, at(42.0, 34.0), at(60.0, 54.0));
+        assert_ne!(editor.lettering[0].x, start.x);
+        draw_canvas(
+            &ctx,
+            &mut editor,
+            Modifiers::NONE,
+            vec![egui::Event::PointerGone],
+        );
+        release(&mut editor, at(60.0, 54.0));
+        assert_eq!(editor.lettering[0], start);
+        assert_eq!(editor.undo.len(), history);
+
+        drag(&mut editor, at(42.0, 34.0), at(60.0, 54.0));
+        assert!(editor.cancel_canvas_gesture());
+        assert_eq!(editor.single_selection(), Some(start.id));
+        release(&mut editor, at(60.0, 54.0));
+        assert_eq!(editor.lettering[0], start);
+
+        drag(&mut editor, at(42.0, 34.0), at(60.0, 54.0));
+        editor.undo();
+        release(&mut editor, at(60.0, 54.0));
+        assert_eq!(editor.lettering[0], start);
+        assert_eq!(editor.undo.len(), history);
+
+        editor.select_region(region.id, false);
+        let scale = area.width() / 300.0;
+        let handle = resize_handle(source_rect(&region, area, scale)).center();
+        drag(&mut editor, handle, handle + Vec2::new(16.0, 19.0) * scale);
+        assert_ne!(editor.regions[0].width, region.width);
+        editor.set_canvas_tool(ViewTool::Pan);
+        release(&mut editor, handle + Vec2::new(16.0, 19.0) * scale);
+        assert_eq!(editor.regions[0], region);
+
+        editor.use_select_tool();
+        editor.select_lettering(Some(start.id), false);
+        drag(&mut editor, at(42.0, 34.0), at(60.0, 54.0));
+        editor.show_page(&ctx, second, project::load_page(&editor.pages[1], None)?);
+        assert_eq!(editor.pages[0].lettering[0], start);
+        editor.show_page(&ctx, first, project::load_page(&editor.pages[0], None)?);
+        assert_eq!(editor.undo.len(), history);
+        assert_eq!(editor.regions[0], region);
         Ok(())
     }
 
@@ -8010,7 +8113,8 @@ mod tests {
         project::save_new(&saved, &editor.pages, ocr::Reader::default(), None)?;
         assert_eq!(project::open(&saved)?.0[0].lettering, moved);
 
-        gesture(&mut editor, at(304.0, 244.0), at(5.0, 5.0), Modifiers::NONE);
+        // Start from exposed canvas outside the floating toolbar to marquee-select all 3 boxes.
+        gesture(&mut editor, at(304.0, 2.0), at(5.0, 238.0), Modifiers::NONE);
         assert_eq!(editor.selected.len(), 3);
         Ok(())
     }
@@ -8201,8 +8305,10 @@ mod tests {
         editor.add_linked_lettering();
         editor.lettering[0].text = "คำแปลเดิม".into();
         let translation = editor.lettering.clone();
+        let lease = editor.page_leases.capture(id);
         let make = |region: &SourceRegion, text: &str| OcrReading {
             page: id,
+            lease,
             region: region.clone(),
             invalidated: false,
             stage: OcrStage::Review {
@@ -8548,6 +8654,60 @@ mod tests {
 
         ctx.memory_mut(|memory| memory.request_focus(egui::Id::unique("page-canvas")));
         assert!(canvas_shortcuts(&ctx));
+        Ok(())
+    }
+
+    #[test]
+    fn page_structure_undo_preserves_selection_and_keeps_removed_page_leases_stale()
+    -> document::Result<()> {
+        let ctx = egui::Context::default();
+        let mut editor = Editor::new(&ctx);
+        let dir = tempfile::tempdir()?;
+        let img = dir.path().join("page.png");
+        RgbaImage::from_pixel(120, 120, image::Rgba([255, 255, 255, 255])).save(&img)?;
+        for _ in 0..3 {
+            editor.pages.push(ProjectPage::import(&img)?);
+        }
+        let (p0, p1, p2) = (editor.pages[0].id, editor.pages[1].id, editor.pages[2].id);
+        editor.show_page(&ctx, p1, project::load_page(&editor.pages[1], None)?);
+
+        // Move page 1 down to index 2, then Undo -> order and active selection restore to p1.
+        editor.move_page(1);
+        assert_eq!(
+            editor.pages.iter().map(|p| p.id).collect::<Vec<_>>(),
+            vec![p0, p2, p1]
+        );
+        editor.undo();
+        assert_eq!(
+            editor.pages.iter().map(|p| p.id).collect::<Vec<_>>(),
+            vec![p0, p1, p2]
+        );
+        assert_eq!(editor.wanted_page, Some(p1));
+
+        // Capture a single-page Detection job on p1, remove p1, then Undo removal.
+        editor.show_page(&ctx, p1, project::load_page(&editor.pages[1], None)?);
+        let stale_token = editor.page_leases.capture(p1);
+        editor.begin_detection();
+        let saved_detection = editor.detection.take().expect("detection created");
+        assert!(editor.is_current_detection(&saved_detection));
+
+        editor.remove_page(&ctx);
+        assert_eq!(
+            editor.pages.iter().map(|p| p.id).collect::<Vec<_>>(),
+            vec![p0, p2]
+        );
+        assert!(!editor.page_leases.is_valid(&stale_token, false));
+
+        // Undo restores p1 and selects it, but the pre-removal token & Detection stay stale (W06 ◆).
+        editor.undo();
+        assert_eq!(
+            editor.pages.iter().map(|p| p.id).collect::<Vec<_>>(),
+            vec![p0, p1, p2]
+        );
+        assert_eq!(editor.wanted_page, Some(p1));
+        editor.show_page(&ctx, p1, project::load_page(&editor.pages[1], None)?);
+        assert!(!editor.page_leases.is_valid(&stale_token, true));
+        assert!(!editor.is_current_detection(&saved_detection));
         Ok(())
     }
 }
