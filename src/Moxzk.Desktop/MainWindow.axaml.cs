@@ -43,6 +43,7 @@ public sealed partial class MainWindow : Window
     private bool _zoomBarKeyboardFocus;
     private double _displayedZoomScale;
     private Guid[] _fontTargets = [];
+    private string? _displayedFontFamily;
     public EditorDocument Document { get; } = new();
 
     public MainWindow() : this(null) { }

@@ -74,9 +74,10 @@ internal static class FontControlsChecks
                 var p = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), root)!.Value;
                 root.MouseMove(p); root.MouseDown(p, MouseButton.Left); root.MouseUp(p, MouseButton.Left); Dispatcher.UIThread.RunJobs();
             }
-            var fonts = window.FindControl<AutoCompleteBox>("FontFamilyInput")!;
+            var fonts = window.FindControl<FontPicker>("FontFamilyInput")!;
             var editor = fonts.GetVisualDescendants().OfType<TextBox>().Single();
-            editor.Focus(); editor.SelectAll();
+            Click(editor);
+            Check(editor.SelectedText == text.FontFamily, "The first pointer click did not select the existing font name.");
             var revision = doc.Revision;
             window.KeyTextInput("s"); Dispatcher.UIThread.RunJobs();
             window.KeyTextInput("e"); Dispatcher.UIThread.RunJobs();
@@ -161,7 +162,7 @@ internal static class FontControlsChecks
         var doc = window.Document;
         var canvas = window.FindControl<PageCanvas>("Canvas")!;
         var toolbar = window.FindControl<Border>("FloatingToolbar")!;
-        var font = window.FindControl<AutoCompleteBox>("FloatingFontFamilyInput")!;
+        var font = window.FindControl<FontPicker>("FloatingFontFamilyInput")!;
         var size = window.FindControl<NumericUpDown>("FloatingFontSizeInput")!;
         var inspectorFont = window.FindControl<AutoCompleteBox>("FontFamilyInput")!;
         var inspectorSize = window.FindControl<NumericUpDown>("FontSizeInput")!;
@@ -216,13 +217,38 @@ internal static class FontControlsChecks
         Capture("floating-toolbar-partial-frame");
 
         var fontEditor = font.GetVisualDescendants().OfType<TextBox>().Single();
-        Check(fontEditor.Focus(), "Cannot focus the floating font search.");
-        fontEditor.SelectAll();
+        void Click(Control control)
+        {
+            var root = TopLevel.GetTopLevel(control)!;
+            var point = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), root)!.Value;
+            root.MouseMove(point); root.MouseDown(point, MouseButton.Left); root.MouseUp(point, MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+        }
+        Click(fontEditor);
+        Check(fontEditor.SelectedText == second.FontFamily, "The floating font field did not select all on entry.");
         window.KeyTextInput("Tahoma");
         Dispatcher.UIThread.RunJobs();
         press(Key.Down); press(Key.Enter);
         Check(doc.SelectedText is { Id: var id, FontFamily: "Tahoma" } && id == second.Id && inspectorFont.Text == "Tahoma",
             "Choosing a floating font did not edit the selected frame and synchronize the Inspector.");
+        var arrow = (Button)font.InnerRightContent!;
+        Click(arrow);
+        Check(font.IsDropDownOpen && font.Text == "Tahoma", "The arrow did not open the font list while retaining the current value.");
+        var popup = font.GetVisualDescendants().OfType<Popup>().Single();
+        var list = ((Control)popup.Child!).GetVisualDescendants().OfType<SelectingItemsControl>().Single();
+        Check(list.Items.Count == font.ItemsSource!.Cast<string>().Count(), "The arrow left the list filtered by the current font.");
+        Capture("floating-font-list");
+        var firstFont = list.Items[0] as string;
+        Click((Control)list.ContainerFromIndex(0)!);
+        Check(!font.IsDropDownOpen && doc.SelectedText?.FontFamily == firstFont && inspectorFont.Text == firstFont,
+            "Clicking a font in the full list did not apply it and synchronize the Inspector.");
+        doc.Undo();
+        Check(doc.SelectedText?.FontFamily == "Tahoma", "A font picked with the arrow did not Undo.");
+        press(Key.F4);
+        Check(font.IsDropDownOpen && list.Items.Count == font.ItemsSource!.Cast<string>().Count(),
+            "F4 did not open the full list from the focused editor.");
+        press(Key.Escape);
+        Check(!font.IsDropDownOpen, "Escape did not close the font list.");
         var sizeEditor = size.GetVisualDescendants().OfType<TextBox>().Single();
         Check(sizeEditor.Focus(), "Cannot focus the floating font size.");
         press(Key.Up);

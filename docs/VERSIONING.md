@@ -1,6 +1,6 @@
 # Avalonia preview version and packaging
 
-The Windows application has its own package identity, **Moxzk Avalonia**, with first local development preview **2.5.0-preview.1**. This is a preview of the implemented editor workflow, not a production replacement release. Python projects/settings are outside its compatibility contract; current `.moxzk` format and supported readers are documented in [PROJECT_FORMAT.md](PROJECT_FORMAT.md).
+The Windows application is named **Moxzk** and its first local development preview is **2.5.0-preview.1**. Python projects/settings are outside its compatibility contract. Current `.moxzk` format and supported readers are documented in [PROJECT_FORMAT.md](PROJECT_FORMAT.md).
 
 ## One release number
 
@@ -21,7 +21,7 @@ The self-contained `win-x64` publish includes .NET, application/native libraries
 
 Optional CUDA support is an on-demand per-user add-on, not part of this payload or a GPU NuGet dependency. The same executable provides an isolated non-UI GPU worker role, so a self-contained package needs no separate runtime/worker installation. Downloaded native CUDA/cuDNN/ONNX GPU files and receipts remain under application data and must not be copied into publish output. See [optional GPU](verification/optional-gpu.md).
 
-The Inno Setup identity is `{AC2149F5-D45C-4A62-95FA-58B403E69623}`, separate from historical Python packaging. Installation is per user at `%LOCALAPPDATA%/Programs/Moxzk Avalonia`, with one Start menu shortcut and no file association. Uninstall removes the installed application, while `%LOCALAPPDATA%/Moxzk/Avalonia` settings/models/recovery and projects saved elsewhere remain. The portable ZIP uses the same application data location.
+The Inno Setup identity is `{AC2149F5-D45C-4A62-95FA-58B403E69623}`. Setup, Installed apps and the Start menu show **Moxzk**. The default per-user folder `%LOCALAPPDATA%/Programs/Moxzk Avalonia` supports in-place upgrades from the earlier preview. Setup replaces the earlier Start menu shortcut. Uninstall preserves saved projects and `%LOCALAPPDATA%/Moxzk/Avalonia` settings, models and recovery files. The portable ZIP uses the same application data location.
 
 Builds are unsigned development previews. Signing, clean-VM acceptance, distribution and a public GitHub release are separate work; the CI workflow uploads repository workflow artifacts and never creates a public release.
 

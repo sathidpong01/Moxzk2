@@ -150,6 +150,7 @@ internal static class ProjectChecks
                 Check(exported.PixelSize == new PixelSize(a.PixelWidth, a.PixelHeight) && Pixels(exported).SequenceEqual(Pixels(expected)),
                     "PNG encoding lost source-size page pixels.");
             CheckCanvasParity(a, first.Image);
+            CheckDeferredOutline(a, b, first.Image);
             var zip = Path.Combine(directory, "pages.zip");
             UiPump.Wait(PageExport.ZipAsync(zip, pages, new Dictionary<Guid, Bitmap> { [a.Id] = first.Image, [b.Id] = second.Image }));
             using (var archive = ZipFile.OpenRead(zip))
@@ -231,6 +232,51 @@ internal static class ProjectChecks
         selected.Render(canvas);
         Check(!Pixels(selected, crop).SequenceEqual(expected), "Selection-overlay exclusion check did not exercise an overlay.");
         canvas.ClearLayouts();
+    }
+
+    private static void CheckDeferredOutline(PageDocument page, PageDocument other, Bitmap artwork)
+    {
+        var text = page.Texts[0] with
+        {
+            Text = "น้ำ กิ๊ง ผู้ใหญ่\nเรื่องราวในวันนั้น",
+            FontSize = 20, OutlineWidth = 4, OutlineColor = 0xCC6C1738, Underline = true
+        };
+        page = page with { Texts = [text] };
+        var model = new EditorDocument();
+        model.LoadProject([page, other]);
+        var canvas = new PageCanvas { Width = page.PixelWidth + 64, Height = page.PixelHeight + 64 };
+        canvas.Measure(new Size(canvas.Width, canvas.Height));
+        canvas.Arrange(new Rect(0, 0, canvas.Width, canvas.Height));
+        var crop = new PixelRect(32, 32, page.PixelWidth, page.PixelHeight);
+        byte[] Capture()
+        {
+            using var frame = new RenderTargetBitmap(new PixelSize(page.PixelWidth + 64, page.PixelHeight + 64));
+            frame.Render(canvas);
+            return Pixels(frame, crop);
+        }
+
+        try
+        {
+            using var fill = PageExport.Render(page with { Texts = [text with { OutlineWidth = 0 }] }, artwork);
+            using var old = PageExport.Render(page, artwork);
+            var fillPixels = Pixels(fill);
+            Check(!Pixels(old).SequenceEqual(fillPixels), "The dense lettering fixture did not exercise the outline.");
+            canvas.ShowPage(model, artwork);
+            Check(Capture().SequenceEqual(fillPixels), "The first drawing of dense lettering should be available while its outline is prepared.");
+
+            model.SelectPage(other.Id);
+            canvas.ShowPage(model, artwork);
+            model.SelectPage(page.Id);
+            model.SelectText(text.Id);
+            var updated = text with { OutlineWidth = 2 };
+            model.UpdateText(updated);
+            model.SelectText(null);
+            canvas.ShowPage(model, artwork);
+            using var exported = PageExport.Render(page with { Texts = [updated] }, artwork);
+            var expected = Pixels(exported);
+            UiPump.Until(() => Capture().SequenceEqual(expected));
+        }
+        finally { canvas.ClearLayouts(); }
     }
 
     private static void CheckWindowFlow(string source, ImmutableArray<PageDocument> pages, string badDimensions, string directory, string? artifacts)

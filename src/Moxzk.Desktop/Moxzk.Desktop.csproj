@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <AssemblyTitle>$(Product)</AssemblyTitle>
     <ApplicationIcon>Assets/icon.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>

@@ -45,7 +45,11 @@ function Test-LegacyBuild([string]$Repository, [string]$Path) {
     if ($relative -notmatch '^artifacts/' -or $relative -match '^artifacts/build(/|$)') { throw "Not a recognized old build: $full" }
     if ($relative -match '^artifacts/packages/[^/]+$') {
         $manifestPath = Join-Path $full 'package.json'
-        if ((Test-Path -LiteralPath $manifestPath) -and (Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json).product -eq 'Moxzk Avalonia') { return $files }
+        if (Test-Path -LiteralPath $manifestPath) {
+            $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+            if ($manifest.product -eq 'Moxzk Avalonia' -or ($manifest.product -eq 'Moxzk' -and
+                $manifest.PSObject.Properties.Match('appId').Count -eq 1 -and $manifest.appId -eq '{AC2149F5-D45C-4A62-95FA-58B403E69623}')) { return $files }
+        }
     }
     if ([IO.Path]::GetFileName($full) -eq 'obj' -and $files.Where({ $_.Name -eq 'project.assets.json' }).Count) { return $files }
     if ([IO.Path]::GetFileName($full) -in @('bin','publish','application','driver') -and

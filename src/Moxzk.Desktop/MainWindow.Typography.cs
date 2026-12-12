@@ -37,8 +37,9 @@ public sealed partial class MainWindow
         var family = texts.Length > 0 && texts.All(t => t.FontFamily == texts[0].FontFamily) ? texts[0].FontFamily : null;
         foreach (var input in new[] { FontFamilyInput, FloatingFontFamilyInput })
         {
-            if (input.IsKeyboardFocusWithin && sameTargets) continue;
-            if (!sameTargets) input.IsDropDownOpen = false;
+            if (input.IsKeyboardFocusWithin && sameTargets && (family == _displayedFontFamily || input.Text == family))
+                continue;
+            if (!sameTargets || family != _displayedFontFamily) input.IsDropDownOpen = false;
             if (family is not null && input.ItemsSource is string[] fonts && !fonts.Contains(family))
                 input.ItemsSource = fonts.Append(family).ToArray();
             input.SelectedItem = family;
@@ -46,6 +47,7 @@ public sealed partial class MainWindow
             input.PlaceholderText = texts.Length > 1 && family is null ? "หลายค่า" : "ค้นหาฟอนต์";
         }
         _fontTargets = ids;
+        _displayedFontFamily = family;
     }
 
     private void UpdateFloatingToolbar()

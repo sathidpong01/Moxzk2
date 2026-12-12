@@ -1,4 +1,4 @@
-# Moxzk — Avalonia
+# Moxzk
 
 Moxzk is a Windows desktop editor for comic translation and lettering, built in C#/.NET and Avalonia. Active development and Windows preview builds use `main`.
 
@@ -321,7 +321,7 @@ $result = & ./packaging/build.ps1
 
 The build always runs locked restore, Release/warnings-as-errors and the full smoke suite first. It explicitly provisions the pinned detector and creates a public dialogue fixture for Detect/workflow checks (`MOXZK_PROCESSING_TEST_IMAGE`), without using private owner samples. Inno can be selected with `-IsccPath`; CI uses the pinned publisher bootstrap in `packaging/install-inno.ps1`.
 
-Outputs are in `artifacts/packages/Moxzk-Avalonia-<version>-win-x64[-dirty]/`: portable ZIP, per-user installer, payload/source manifest and SHA-256 checksums. The first preview is **2.5.0-preview.1**, unsigned, with a Git-derived build number. Keep all portable files together and run `Moxzk.Desktop.exe`; alternatively run the installer and use the Start menu shortcut. Installation defaults to `%LOCALAPPDATA%/Programs/Moxzk Avalonia` and is separate from Python Moxzk. Uninstall preserves saved projects and `%LOCALAPPDATA%/Moxzk/Avalonia` settings/models/recovery.
+Find the portable ZIP, per-user installer, manifest and SHA-256 checksums in `artifacts/packages/Moxzk-<version>-win-x64[-dirty]/`. The first preview is **2.5.0-preview.1**, unsigned, with a Git-derived build number. Keep all portable files together and run `Moxzk.Desktop.exe`, or install and open **Moxzk** from Start. The installer uses `%LOCALAPPDATA%/Programs/Moxzk Avalonia` by default so it can update the existing Windows preview in place. Uninstall preserves saved projects and `%LOCALAPPDATA%/Moxzk/Avalonia` settings, models and recovery files.
 
 The installer verifier uses a temporary install directory and refuses to replace an existing Avalonia installation/shortcut. Build/test drivers and verification screenshots are not distributed. Windows x64 is the package target; a clean Windows VM, Thai IME, hardware rendering and live Google quality still require acceptance. See [release identity and gates](docs/VERSIONING.md) and [package evidence](docs/verification/windows-package.md). The GitHub workflow builds repository artifacts; it does not publish a public release.
 

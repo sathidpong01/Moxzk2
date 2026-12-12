@@ -4,15 +4,18 @@
 #ifndef DisplayVersion
   #error DisplayVersion must come from packaging/build.ps1
 #endif
+#ifndef AppProduct
+  #error AppProduct must come from packaging/build.ps1
+#endif
 
 [Setup]
 AppId={{AC2149F5-D45C-4A62-95FA-58B403E69623}
-AppName=Moxzk Avalonia
+AppName={#AppProduct}
 AppVersion={#DisplayVersion}
-AppVerName=Moxzk Avalonia {#DisplayVersion}
+AppVerName={#AppProduct} {#DisplayVersion}
 AppPublisher=Moxzk
 DefaultDirName={localappdata}\Programs\Moxzk Avalonia
-DefaultGroupName=Moxzk Avalonia
+DefaultGroupName={#AppProduct}
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64os
 ArchitecturesInstallIn64BitMode=x64os
@@ -22,9 +25,11 @@ OutputDir={#PackageOutput}
 OutputBaseFilename={#PackageName}-Setup
 SetupIconFile=src\Moxzk.Desktop\Assets\icon.ico
 UninstallDisplayIcon={app}\Moxzk.Desktop.exe
+UninstallDisplayName={#AppProduct}
 LicenseFile=LICENSE
 VersionInfoVersion={#FileVersion}
-VersionInfoDescription=Moxzk Avalonia development preview
+VersionInfoDescription={#AppProduct} Setup
+VersionInfoProductName={#AppProduct}
 Compression=lzma2/normal
 SolidCompression=yes
 WizardStyle=modern
@@ -39,4 +44,11 @@ Name: "th"; MessagesFile: "compiler:Languages\Thai.isl"
 Source: "{#AppSource}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{userprograms}\Moxzk Avalonia"; Filename: "{app}\Moxzk.Desktop.exe"; WorkingDir: "{app}"
+Name: "{userprograms}\{#AppProduct}"; Filename: "{app}\Moxzk.Desktop.exe"; WorkingDir: "{app}"
+
+[Code]
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if (CurStep = ssDone) and FileExists(ExpandConstant('{userprograms}\{#AppProduct}.lnk')) then
+    DeleteFile(ExpandConstant('{userprograms}\Moxzk Avalonia.lnk'));
+end;

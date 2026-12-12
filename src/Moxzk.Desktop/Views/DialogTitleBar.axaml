@@ -4,7 +4,7 @@
   <Border Background="{DynamicResource SemiColorBackground1}" BorderBrush="{DynamicResource SemiColorBorder}"
           BorderThickness="0,0,0,1" chrome:WindowDecorationProperties.ElementRole="TitleBar">
     <Grid ColumnDefinitions="*,Auto,*">
-      <TextBlock Text="MOXZK" FontSize="14" FontWeight="Bold" Margin="16,0,0,0" VerticalAlignment="Center" />
+      <TextBlock Text="Moxzk" FontSize="14" FontWeight="Bold" Margin="16,0,0,0" VerticalAlignment="Center" />
       <TextBlock Grid.Column="1" Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
                  VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
       <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right">

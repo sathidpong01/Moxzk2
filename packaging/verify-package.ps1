@@ -9,6 +9,7 @@ $manifestPath = (Resolve-Path -LiteralPath $Manifest).Path
 $packageDirectory = Split-Path $manifestPath -Parent
 $package = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
 if ($package.appId -ne '{AC2149F5-D45C-4A62-95FA-58B403E69623}' -or $package.runtime -ne 'win-x64' -or -not $package.selfContained) { throw 'Unexpected package identity.' }
+if ($package.product -cnotin @('Moxzk', 'Moxzk Avalonia')) { throw 'Unexpected package product name.' }
 $registry = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::CurrentUser, [Microsoft.Win32.RegistryView]::Registry64)
 $uninstallKey = "Software\Microsoft\Windows\CurrentVersion\Uninstall\$($package.appId)_is1"
 function Test-Installed {
@@ -16,9 +17,13 @@ function Test-Installed {
     if ($null -eq $key) { return $false }
     $key.Dispose(); return $true
 }
-if (Test-Installed) { $registry.Dispose(); throw 'An existing Moxzk Avalonia installation must be removed manually before this isolated installer test.' }
-$shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Moxzk Avalonia.lnk'
-if (Test-Path -LiteralPath $shortcut) { $registry.Dispose(); throw 'An existing Start menu shortcut must not be replaced by this test.' }
+if (Test-Installed) { $registry.Dispose(); throw 'An existing Moxzk installation prevents this isolated installer test.' }
+$programs = [Environment]::GetFolderPath('Programs')
+$shortcut = Join-Path $programs "$($package.product).lnk"
+$legacyShortcut = Join-Path $programs 'Moxzk Avalonia.lnk'
+if ((Test-Path -LiteralPath $shortcut) -or (Test-Path -LiteralPath $legacyShortcut)) {
+    $registry.Dispose(); throw 'An existing Start menu shortcut must not be replaced by this test.'
+}
 $work = Join-Path ([IO.Path]::GetTempPath()) "moxzk-package-check-$([guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory -Path $work | Out-Null
 $installed = Join-Path $work 'installed'
@@ -59,6 +64,14 @@ try {
     if ($setup.ExitCode -ne 0 -or -not $installedByTest -or -not (Test-Installed)) { throw "Installation failed: $($setup.ExitCode)" }
     Check-Payload $installed
     if (-not (Test-Path -LiteralPath $shortcut)) { throw 'Start menu shortcut is missing.' }
+    if ($package.product -ceq 'Moxzk') {
+        $key = $registry.OpenSubKey($uninstallKey)
+        try {
+            if ($key.GetValue('DisplayName') -cne $package.product -or $key.GetValue('DisplayVersion') -ne $package.displayVersion) {
+                throw 'The name or version in Installed apps differs from the package.'
+            }
+        } finally { $key.Dispose() }
+    }
     Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;

@@ -125,6 +125,9 @@ public sealed partial class PageCanvas : Control
         if (_paintStroke is { Page: var original } && (page is null || original.Id != page.Id ||
             !original.Artwork.Equals(page.Artwork) || original.Paint != page.Paint || original.Patches != page.Patches))
             EndInteraction();
+        var letteringChanged = page?.Texts != _page?.Texts;
+        if (letteringChanged)
+            _deferPageOutlines = page?.Texts.Sum(t => t.OutlineWidth > 0 ? (long)t.Text.Length : 0) >= DensePageOutlineTextLength;
         if (page?.Id != _page?.Id)
         {
             EndInteraction();
@@ -145,12 +148,18 @@ public sealed partial class PageCanvas : Control
         }
         else { _page = page; _image = image; }
         if (page is null || page.Paint.IsEmpty) _comparePaint = false;
-        if (_page is not null)
+        if (letteringChanged && _page is not null)
+        {
             foreach (var id in _layouts.Keys.Where(id => !_page.Texts.Any(t => t.Id == id)).ToArray())
             {
                 _layouts[id].Layout.Dispose();
                 _layouts.Remove(id);
+                CancelOutline(id);
             }
+            foreach (var text in _page.Texts)
+                if (_outlines.TryGetValue(text.Id, out var outline) && outline.Width != text.OutlineWidth)
+                    CancelOutline(text.Id);
+        }
         _patches.Update(_page);
         InvalidateVisual();
     }
@@ -266,7 +275,7 @@ public sealed partial class PageCanvas : Control
             var page = _movePreview ?? _page;
             var visible = new Rect(ScreenToPage(new Point()), ScreenToPage(new Point(Bounds.Width, Bounds.Height)));
             PageDrawing.Draw(context, page, _image, GetColoredLayout, _patches, visible, !_comparePaint, _paintStroke,
-                _letteringColorPreview is null ? null : PreviewLetteringColor);
+                _letteringColorPreview is null ? null : PreviewLetteringColor, GetOutline);
             if (_popupColorSample is not null && PaintMode == PaintTool.None) DrawPaintPointer(context, visible);
             if (PaintMode != PaintTool.None)
             {
@@ -316,6 +325,7 @@ public sealed partial class PageCanvas : Control
         {
             if (cached.Key == key) return cached.Layout;
             cached.Layout.Dispose();
+            CancelOutline(text.Id);
         }
         var fill = new SolidColorBrush(Color.FromUInt32(text.Color));
         var layout = PageDrawing.CreateTextLayout(text, out var insertedBreaks, fill);
@@ -692,6 +702,7 @@ public sealed partial class PageCanvas : Control
     private Rect HandleBounds(Rect bounds) => new(bounds.BottomRight - new Vector(4 / Scale, 4 / Scale), new Size(8 / Scale, 8 / Scale));
     public void ClearLayouts()
     {
+        ClearOutlines();
         _patches.Dispose();
         ClearColorSampler();
         foreach (var entry in _layouts.Values) entry.Layout.Dispose();

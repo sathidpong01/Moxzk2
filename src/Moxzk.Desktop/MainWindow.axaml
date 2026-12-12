@@ -44,7 +44,7 @@
             chrome:WindowDecorationProperties.ElementRole="TitleBar">
       <Grid ColumnDefinitions="*,Auto,*">
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Spacing="12" Margin="16,0,0,0">
-          <TextBlock Text="MOXZK" FontSize="14" FontWeight="Bold" VerticalAlignment="Center" />
+          <TextBlock Text="Moxzk" FontSize="14" FontWeight="Bold" VerticalAlignment="Center" />
           <Border Classes="separator" Margin="0" />
           <StackPanel Orientation="Horizontal" Spacing="3">
             <StackPanel.IsEnabled>
@@ -522,10 +522,16 @@
                         BoxShadow="{DynamicResource WorkspacePopoverShadow}" AutomationProperties.Name="เครื่องมือรูปแบบข้อความบนภาพ">
                   <WrapPanel ItemSpacing="4" LineSpacing="4">
                     <Grid Width="266" ColumnDefinitions="*,72" ColumnSpacing="4" VerticalAlignment="Center">
-                      <AutoCompleteBox Name="FloatingFontFamilyInput" PlaceholderText="ค้นหาฟอนต์" FilterMode="Contains"
+                      <ui:FontPicker Name="FloatingFontFamilyInput" PlaceholderText="ค้นหาฟอนต์"
                                        MinimumPrefixLength="0" MinimumPopulateDelay="0" IsTextCompletionEnabled="False"
                                        MaxDropDownHeight="220" SelectionChanged="FontFamilyChanged" HorizontalAlignment="Stretch"
-                                       AutomationProperties.Name="ค้นหาฟอนต์บนภาพ" ToolTip.Tip="พิมพ์ค้นหาฟอนต์ · ↑↓ และ Enter เลือก" />
+                                       AutomationProperties.Name="ค้นหาฟอนต์บนภาพ" ToolTip.Tip="พิมพ์ค้นหาฟอนต์ · F4 เปิดรายการ · ↑↓ และ Enter เลือก">
+                        <ui:FontPicker.InnerRightContent>
+                          <Button Classes="icon font-list" Focusable="False" ToolTip.Tip="เปิดรายการฟอนต์ · F4" AutomationProperties.Name="เปิดรายการฟอนต์บนภาพ">
+                            <ui:EditorIcon Data="{StaticResource IconChevronDown}" Width="14" Height="14" />
+                          </Button>
+                        </ui:FontPicker.InnerRightContent>
+                      </ui:FontPicker>
                       <NumericUpDown Grid.Column="1" Name="FloatingFontSizeInput" Classes="typography-spinner" Minimum="1"
                                      Maximum="999" Increment="1" ShowButtonSpinner="True" ValueChanged="TypographyChanged"
                                      AutomationProperties.Name="ขนาดตัวอักษรบนภาพ" ToolTip.Tip="ขนาดตัวอักษร · ↑↓ · หมุนล้อเมื่อโฟกัส" />
@@ -703,7 +709,16 @@
                       <StackPanel Name="TypographyControls" Spacing="7" IsEnabled="False">
                         <TextBlock Name="TypographyHint" IsVisible="False" Text="หลายค่าแสดงเป็นช่องว่างหรือขีด" TextWrapping="Wrap" Classes="meta" />
                       <Grid ColumnDefinitions="*,6,88">
-                        <AutoCompleteBox Name="FontFamilyInput" PlaceholderText="ค้นหาฟอนต์" HorizontalAlignment="Stretch" FilterMode="Contains" MinimumPrefixLength="0" MinimumPopulateDelay="0" IsTextCompletionEnabled="False" MaxDropDownHeight="300" SelectionChanged="FontFamilyChanged" ToolTip.Tip="พิมพ์ค้นหาฟอนต์ · ↑↓ และ Enter เลือก" AutomationProperties.Name="ค้นหาฟอนต์" />
+                        <ui:FontPicker Name="FontFamilyInput" PlaceholderText="ค้นหาฟอนต์" HorizontalAlignment="Stretch"
+                                       MinimumPrefixLength="0" MinimumPopulateDelay="0" IsTextCompletionEnabled="False" MaxDropDownHeight="300"
+                                       SelectionChanged="FontFamilyChanged" ToolTip.Tip="พิมพ์ค้นหาฟอนต์ · F4 เปิดรายการ · ↑↓ และ Enter เลือก"
+                                       AutomationProperties.Name="ค้นหาฟอนต์">
+                          <ui:FontPicker.InnerRightContent>
+                            <Button Classes="icon font-list" Focusable="False" ToolTip.Tip="เปิดรายการฟอนต์ · F4" AutomationProperties.Name="เปิดรายการฟอนต์">
+                              <ui:EditorIcon Data="{StaticResource IconChevronDown}" Width="14" Height="14" />
+                            </Button>
+                          </ui:FontPicker.InnerRightContent>
+                        </ui:FontPicker>
                         <NumericUpDown Grid.Column="2" Name="FontSizeInput" Classes="typography-spinner" Value="32" Minimum="1" Maximum="999" Increment="1" ShowButtonSpinner="True" ValueChanged="TypographyChanged" ToolTip.Tip="ขนาดตัวอักษร · ↑↓ · หมุนล้อเมื่อโฟกัส" AutomationProperties.Name="ขนาดตัวอักษร" />
                       </Grid>
                         <StackPanel Name="FormatToolbar" Orientation="Horizontal" Spacing="2">

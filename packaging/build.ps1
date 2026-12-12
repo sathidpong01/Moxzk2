@@ -23,6 +23,7 @@ try {
     if (-not $IsccPath -or -not (Test-Path -LiteralPath $IsccPath)) { throw 'Install Inno Setup or pass -IsccPath. CI uses packaging/install-inno.ps1.' }
     [xml]$definition = Get-Content -LiteralPath 'Directory.Build.props' -Raw
     $version = [string]$definition.Project.PropertyGroup.Version
+    $product = [string]$definition.Project.PropertyGroup.Product
     if ($version -notmatch '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') { throw 'Directory.Build.props must contain a SemVer release number.' }
     if ((git rev-parse --is-shallow-repository) -ne 'false') { throw 'A full Git history is required for the build number.' }
     $revision = [int](git rev-list --count HEAD)
@@ -32,7 +33,7 @@ try {
     $display = "$version+build.$revision"
     $informational = "$display.g$($commit.Substring(0, 8))" + $(if ($dirty) { '.dirty' } else { '' })
     $fileVersion = "$($version.Split('-')[0]).$revision"
-    $packageName = "Moxzk-Avalonia-$display-win-x64" + $(if ($dirty) { '-dirty' } else { '' })
+    $packageName = "$product-$display-win-x64" + $(if ($dirty) { '-dirty' } else { '' })
     $output = Join-Path $repository "artifacts/packages/$packageName"
     $work = Join-Path $repository "artifacts/package-work/$([guid]::NewGuid().ToString('N'))"
     New-Item -ItemType Directory -Path $output,$work -Force | Out-Null
@@ -66,7 +67,10 @@ try {
     }
     if (@(Get-ChildItem (Join-Path $application 'models/v5') -File).Count -lt 4) { throw 'OCR model payload is incomplete.' }
     $nativeVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $application 'Moxzk.Desktop.exe'))
-    if ($nativeVersion.FileVersion -ne $fileVersion -or $nativeVersion.ProductVersion -ne $informational) { throw 'Application metadata differs from the selected release identity.' }
+    if ($nativeVersion.FileVersion -ne $fileVersion -or $nativeVersion.ProductVersion -ne $informational -or
+        $nativeVersion.ProductName -cne $product -or $nativeVersion.FileDescription -cne $product) {
+        throw 'Application metadata differs from the selected release identity.'
+    }
     $payload = @(Get-ChildItem $application -File -Recurse | ForEach-Object {
         [ordered]@{ path = [IO.Path]::GetRelativePath($application, $_.FullName); length = $_.Length; sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash }
     })
@@ -74,14 +78,15 @@ try {
     $zip = Join-Path $output "$packageName.zip"
     if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip }
     [IO.Compression.ZipFile]::CreateFromDirectory($application, $zip, [IO.Compression.CompressionLevel]::Optimal, $false)
-    Invoke-Checked $IsccPath @("/DAppSource=$application", "/DDisplayVersion=$display", "/DFileVersion=$fileVersion", "/DPackageOutput=$output", "/DPackageName=$packageName", (Join-Path $PSScriptRoot 'Moxzk.Avalonia.iss')) (Join-Path $work 'installer.log')
+    Invoke-Checked $IsccPath @("/DAppSource=$application", "/DAppProduct=$product", "/DDisplayVersion=$display", "/DFileVersion=$fileVersion", "/DPackageOutput=$output", "/DPackageName=$packageName", (Join-Path $PSScriptRoot 'Moxzk.Avalonia.iss')) (Join-Path $work 'installer.log')
     $installer = Join-Path $output "$packageName-Setup.exe"
     $setupVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($installer)
-    if ($setupVersion.FileVersion.Trim() -ne $fileVersion -or $setupVersion.ProductVersion.Trim() -ne $display) { throw 'Installer version differs from the application.' }
+    if ($setupVersion.FileVersion.Trim() -ne $fileVersion -or $setupVersion.ProductVersion.Trim() -ne $display -or
+        $setupVersion.ProductName.Trim() -cne $product) { throw 'Installer metadata differs from the application.' }
     $artifacts = @($zip,$installer) | ForEach-Object { [ordered]@{ name = [IO.Path]::GetFileName($_); sha256 = (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash } }
     $manifestPath = Join-Path $output 'package.json'
     [ordered]@{
-        product = 'Moxzk Avalonia'; version = $version; displayVersion = $display; fileVersion = $fileVersion; informationalVersion = $informational
+        product = $product; version = $version; displayVersion = $display; fileVersion = $fileVersion; informationalVersion = $informational
         sourceCommit = $commit; dirty = $dirty; runtime = 'win-x64'; selfContained = $true
         appId = '{AC2149F5-D45C-4A62-95FA-58B403E69623}'; signed = $false
         payload = $payload; artifacts = @($artifacts)

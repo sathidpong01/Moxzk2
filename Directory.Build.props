@@ -9,7 +9,7 @@
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <IsPackable>false</IsPackable>
     <Version>2.5.0-preview.1</Version>
-    <Product>Moxzk Avalonia</Product>
+    <Product>Moxzk</Product>
     <Company>Moxzk</Company>
   </PropertyGroup>
 </Project>
