@@ -315,7 +315,8 @@ public sealed partial class MainWindow
                     cancellation.Token.ThrowIfCancellationRequested();
                     if (_closed || run.DocumentId != Document.DocumentId) return;
                     active = null;
-                    item.State = ApplyPageTranslation(item.Target, reply, reference, preferences.Language, true, out var overflows, appearances: appearances) ? BatchState.Applied : BatchState.Skipped;
+                    item.State = ApplyPageTranslation(item.Target, reply, reference, preferences.Language, true, run.Application.DefaultFontFamily,
+                        out var overflows, appearances: appearances) ? BatchState.Applied : BatchState.Skipped;
                     if (item.State == BatchState.Skipped) { run.Invalidated = true; item.Error = "ข้อมูลหรือบริบทเปลี่ยน · เริ่มคิวใหม่สำหรับงานที่เหลือ"; break; }
                     if (overflows) item.Error += " · ข้อความยังล้นกรอบ · ปรับก่อนส่งออก";
                 }

@@ -67,7 +67,7 @@ internal static class GpuChecks
             Check(GpuAcceleration.Enabled,"Verified probe did not enable GPU.");
             var prefs = new AppPreferences { GpuEnabled = true };
             view = new SettingsWindow(); view.LoadDraft(prefs,artifacts); view.Show(); view.FindControl<ListBox>("Categories")!.SelectedIndex=4;
-            var toggle = view.FindControl<CheckBox>("GpuEnabledInput")!;
+            var toggle = view.FindControl<ToggleSwitch>("GpuEnabledInput")!;
             Check(toggle.IsEnabled && toggle.IsChecked == true && view.ReadDraft(prefs.Google).GpuEnabled,"Ready GPU preference missing.");
             var probeGate=new TaskCompletionSource<GpuReply>(TaskCreationOptions.RunContinuationsAsynchronously);
             GpuAcceleration.RequestOverride=(_,_)=>probeGate.Task;
@@ -97,12 +97,12 @@ internal static class GpuChecks
             var settingsStore=new TranslationSettingsStore(Path.Combine(artifacts,"preferences"));UiPump.Wait(settingsStore.SaveApplicationAsync(new(),null));
             using var cloudHttp=new HttpClient();var owner=new MainWindow(settingsStore,new GoogleApiClient(cloudHttp));owner.Show();
             owner.FindControl<Button>("AppSettingsButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            owner.SettingsSurface.FindControl<CheckBox>("GpuEnabledInput")!.IsChecked=true;
+            owner.SettingsSurface.FindControl<ToggleSwitch>("GpuEnabledInput")!.IsChecked=true;
             owner.FindControl<Button>("SaveCloudSettingsButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             UiPump.Until(()=>!owner.SettingsSurface.IsVisible);
             Check(settingsStore.LoadApplication().GpuEnabled,"GPU Save did not persist.");
             owner.FindControl<Button>("AppSettingsButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            owner.SettingsSurface.FindControl<CheckBox>("GpuEnabledInput")!.IsChecked=false;
+            owner.SettingsSurface.FindControl<ToggleSwitch>("GpuEnabledInput")!.IsChecked=false;
             owner.FindControl<Button>("CancelCloudSettingsButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(settingsStore.LoadApplication().GpuEnabled,"Cancelling Settings changed the saved GPU preference.");owner.Close();
             GpuAcceleration.HardwareProbe=_=>Task.FromResult<GpuAdapter?>(null);UiPump.Wait(GpuAcceleration.RefreshAsync());view.RefreshGpu();

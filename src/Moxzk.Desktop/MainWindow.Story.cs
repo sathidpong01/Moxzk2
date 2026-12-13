@@ -14,6 +14,7 @@ public sealed partial class MainWindow
     private bool _followMemory = true;
     private void StoryClicked(object? sender, RoutedEventArgs e)
     {
+        ChooseInspector("story");
         _followMemory = true;
         CommitPendingEdits();
         SetInspectorDocked(true);

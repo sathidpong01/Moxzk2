@@ -314,7 +314,7 @@ internal static class AutomationChecks
             var readingChoice = readingThinking.Items.OfType<ThinkingChoice>().Single(choice => choice.Level == "medium");
             Check(readingChoice.ToString() == "ปานกลาง", "The reading model exposed a raw thinking code in Settings.");
             readingThinking.SelectedItem = readingChoice;
-            window.SettingsSurface.FindControl<CheckBox>("ReadOverviewInput")!.IsChecked = true;
+            window.SettingsSurface.FindControl<ToggleSwitch>("ReadOverviewInput")!.IsChecked = true;
             window.SettingsSurface.FindControl<ComboBox>("TranslationImagesInput")!.SelectedIndex = 0;
             Click(window, "SaveCloudSettingsButton"); UiPump.Until(() => !window.SettingsSurface.IsVisible);
             Check(store.LoadApplication().RequestTimeoutSeconds == 450 && store.LoadApplication().Workflow.ReadOverview && store.LoadApplication().Workflow.Images == ImageInputMode.None &&

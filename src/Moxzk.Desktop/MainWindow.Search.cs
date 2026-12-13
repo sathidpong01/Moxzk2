@@ -19,6 +19,7 @@ public sealed partial class MainWindow
 
     private void SearchClicked(object? sender, RoutedEventArgs e)
     {
+        ChooseInspector("search");
         CommitPendingEdits();
         SetInspectorDocked(true);
         HideStory();

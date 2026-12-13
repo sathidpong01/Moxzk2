@@ -52,11 +52,78 @@ internal static class PageManagementChecks
             var originals = new[] { Page(1), Page(2), Page(3) };
             var inserted = Page(4) with { Texts = [], Regions = [], Patches = [] };
             Model(originals, inserted);
+            WorkspaceMemory(originals, directory);
             Window(originals, inserted, directory, artifacts);
             DropFlow(originals, directory, artifacts);
             Console.WriteLine("PASS: common image import, insert/reorder/remove pages, translated-page identity, in-flight targets, Undo/Redo, project roundtrip, ordered ZIP and page controls.");
         }
         finally { Directory.Delete(directory, true); }
+    }
+
+    private static void WorkspaceMemory(PageDocument[] originals, string directory)
+    {
+        var file = Path.Combine(directory, "workspace.json");
+        var project = Path.Combine(directory, "reading.moxzk");
+        File.WriteAllText(file, "{broken");
+        var window = new MainWindow(null, file);
+        window.Show();
+        void Press(Key key, RawInputModifiers modifiers = RawInputModifiers.None)
+        {
+            window.KeyPress(key, modifiers, PhysicalKey.None, null);
+            window.KeyRelease(key, modifiers, PhysicalKey.None, null);
+            Dispatcher.UIThread.RunJobs();
+        }
+        void Click(string name)
+        {
+            Dispatcher.UIThread.RunJobs();
+            var button = window.FindControl<Button>(name)!;
+            var point = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(point, MouseButton.Left);
+            window.MouseUp(point, MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+        }
+        bool Visible(string name) => window.FindControl<Control>(name)!.IsEffectivelyVisible;
+        Check(Visible("EmptyOpenButton") && Visible("EmptyImportButton"), "Missing start actions.");
+        window.AddImages(originals.Select(page => UiPump.Wait(ImageImport.DecodeAsync(page))).ToArray());
+        Check(UiPump.Wait(window.SaveProjectToAsync(project)), "Could not save workspace fixture.");
+        window.Document.SelectPage(originals[1].Id);
+        Dispatcher.UIThread.RunJobs();
+        var canvas = window.FindControl<PageCanvas>("Canvas")!;
+        canvas.ZoomAt(new Point(210, 210), 1.7);
+        var scale = canvas.Scale;
+        Click("TypographySection");
+        Check(!Visible("TypographyControls"), "Section did not collapse.");
+        Click("LayersTab");
+        Click("PagesDockToggle");
+        Check(!Visible("PagesPanel") && Visible("LayersPane"), "Workspace setup failed.");
+        Press(Key.F11);
+        Check(!Visible("InspectorPanel") && !Visible("PagesPanel"), "F11 did not enter focus mode.");
+        Press(Key.F11);
+        Check(Visible("LayersPane") && !Visible("PagesPanel"), $"Focus changed layout: layers={Visible("LayersPane")}, pages={Visible("PagesPanel")}, dock={window.FindControl<ToggleButton>("PagesDockToggle")!.IsChecked}, rail={Visible("CommandRail")}.");
+        Press(Key.F11);
+        Check(!window.Document.IsDirty, "Workspace changes dirtied project.");
+        window.Close();
+        window = new MainWindow(null, file);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        Check(!Visible("PagesPanel") && Visible("LayersPane"), "Closing in focus mode lost the chosen layout.");
+        Check(UiPump.Wait(window.OpenProjectFromAsync(project)), "Opening saved workspace failed.");
+        Dispatcher.UIThread.RunJobs();
+        Check(Visible("LayersPane") && window.Document.SelectedPageId == originals[1].Id &&
+            Math.Abs(window.FindControl<PageCanvas>("Canvas")!.Scale - scale) < 0.0001, "Reading view or tab lost.");
+        Click("PropertiesTab");
+        Check(!Visible("TypographyControls") && Visible("PaintControls"), "Section preference lost.");
+        Press(Key.F, RawInputModifiers.Control);
+        Click("InspectorDockToggle");
+        window.Close();
+        window = new MainWindow(null, file);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        Check(!Visible("InspectorPanel") && !Visible("PagesPanel"), "Collapsed panels lost.");
+        Click("InspectorDockToggle");
+        Check(Visible("SearchPane"), "Collapsed inspector forgot search.");
+        window.Close();
+        Console.WriteLine("PASS: restart, focus, collapsed tabs, sections, corrupt state fallback, project page and zoom.");
     }
 
     private static void ImportImageFormats()

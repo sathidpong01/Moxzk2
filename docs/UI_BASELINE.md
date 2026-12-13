@@ -18,9 +18,29 @@ Show workflow activity after 200 ms of waiting and keep it separate from the mea
 
 Anchor the floating typography tools to the selected lettering frame or visible group. Place the tools above the selection when there is room and below when the selection reaches the top. Keep the tools within the Canvas and wrap them in narrow workspaces. The floating font and size inputs edit the same selection and history as the Inspector.
 
+Dragging one lettering frame's bottom-right handle previews both frame dimensions and a single font size scaled by the square root of the area ratio. The minimum is 12 source pixels or the original font size if smaller. The top-left corner stays anchored. Reflow and overflow use the shared layout, and the stroke width stays in source pixels. Release is one history edit. Escape, a change of target or tool, and loss of pointer capture discard the preview. The Width and Height fields in the geometry popover edit available space at the current font size.
+
 Settings and workflow use the editor's dark title bar and a fixed action footer. Their configuration views switch in place between basic and advanced options, with fixed navigation buttons and no whole-page scroll. Lists and report details can scroll when their contents exceed the viewport. Settings gives local models, GPU and recovery separate categories and uses question-mark help for secondary details.
 
+Settings → การทำงาน puts the default lettering font above the stage policies. The searchable font field saves an installation preference for manually created lettering and new translated frames. A translation run uses its starting preference. Existing objects keep the family saved with them.
+
 Use [App flow](APP_FLOW.md) for review and export behavior and the [verification procedure](../README.md#check) for evidence. The [workspace image](reference/current-ui.png) is a visual checkpoint. Confirm current controls and states against AXAML and a matching Windows build when modifying a surface.
+
+## Workspace memory and focus
+
+Restore the user's last docked panels, widths, Inspector tab and sections, Settings category, and main window placement from machine-local preferences. Keep the last page and viewport per project file outside the document and Undo. Restore the selected Search tab with an empty query, replacement and results when switching projects. Opening a file remains a local operation.
+
+F11 temporarily expands the Canvas. The focus button above Help enters this mode and the title-bar button beside Settings leaves it. Preserve active work controls and access to exit. Closing in focus mode or while a preview or guided review is open preserves the user's own panel choices. Moving the mouse over the collapsed page-list button previews pages without reflowing the Canvas. A stationary pointer should not open the preview as the rail returns.
+
+[Plan and scope](UI_REDESIGN_PLAN.md) · [Verification](verification/workspace-memory-focus.md)
+
+## Workspace presentation
+
+Use the shared editor resources for icon sizing, focus, hover, selection and grouping. Indicate the selected page with an edge as well as a background. Keep the command scope and Google disclosures readable. Align the toast with the lower padding of the workflow toolbar so an alert clears the command and status rows without moving the Canvas.
+
+Keep the selection caption and actions on one line. Put source language next to the source label. Preserve live editing, overflow status and Apply Style scope. Use separate expandable type and paint sections. In Settings, align labels and values, use switches for binary choices and keep advanced options accessible within their category. Distinguish the page overview used in reading from the full-page image used in translation.
+
+[WorkspaceMotion](../src/Moxzk.Desktop/Controls/WorkspaceMotion.cs) owns the 90 ms button background, 120 ms content and chevron, and 150 ms panel transitions. Apply motion to content after committing layout. Do not interpolate the Canvas dimensions. Windows reduced motion and the Moxzk.ReduceMotion AppContext switch suppress optional animation. See [verification](verification/workspace-visual-refresh.md).
 
 ## Historical checkpoints
 

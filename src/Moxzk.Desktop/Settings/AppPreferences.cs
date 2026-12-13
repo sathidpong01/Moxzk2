@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Processing;
 using Moxzk.Desktop.Translation;
 
@@ -13,6 +14,7 @@ public sealed record AppPreferences
     public string ReadingModel { get; init; } = "";
     public string ReadingThinking { get; init; } = "low";
     public WorkflowRecipe Workflow { get; init; } = new();
+    public string DefaultFontFamily { get; init; } = TextObject.DefaultFontFamily;
     public int RequestTimeoutSeconds { get; init; } = 300;
     public int ImageRequestMiB { get; init; } = 8;
     public int CropsPerRequest { get; init; } = 4;
@@ -24,6 +26,7 @@ public sealed record AppPreferences
     public void Validate()
     {
         if (Version != 1 || Google is null || Workflow is null || ReadingModel is null || ReadingThinking is null ||
+            !TextObject.IsValidFontFamily(DefaultFontFamily) ||
             RequestTimeoutSeconds is < 30 or > 600 || ImageRequestMiB is < 1 or > 16 ||
             CropsPerRequest is < 1 or > 8 || RecoverySeconds is < 15 or > 300)
             throw new InvalidDataException("การตั้งค่าแอปไม่ถูกต้อง");

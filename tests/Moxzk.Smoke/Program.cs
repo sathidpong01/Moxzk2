@@ -33,6 +33,11 @@ if (args is ["--recovery-lease", var recoveryRoot, var recoveryId, var recoveryF
     RecoveryChecks.HoldLeaseAsync(recoveryRoot, recoveryId, recoveryFile, recoveryMarker).GetAwaiter().GetResult();
     return;
 }
+if (args is ["--workspace-native", var workspaceArtifacts, var phase] && phase is "save" or "restore")
+{
+    WorkspaceNativeChecks.Run(Path.GetFullPath(workspaceArtifacts), phase == "restore");
+    return;
+}
 
 AppBuilder.Configure<App>()
     .UseSkia()

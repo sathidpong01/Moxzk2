@@ -237,7 +237,7 @@ public sealed partial class MainWindow
                 case WorkflowStep.Translate:
                     if (payload.TranslationTarget is not { } captured || payload.Translation is not { } reply || payload.Reference is not { } reference) return false;
                     var target = captured with { DocumentId = Document.DocumentId, Frames = [.. captured.Frames.Select(f => f with { Target = f.Target with { DocumentId = Document.DocumentId } })] };
-                    applied = ApplyPageTranslation(target, reply, reference, run.Settings.Google.Language, true, out var overflows,
+                    applied = ApplyPageTranslation(target, reply, reference, run.Settings.Google.Language, true, run.Settings.DefaultFontFamily, out var overflows,
                         fitNewLettering: false, appearances: payload.LetteringAppearances, preserveSceneText: true);
                     if (applied)
                     {

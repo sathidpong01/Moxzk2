@@ -19,6 +19,12 @@ public sealed partial class MainWindow
     private bool _gpuChecking;
     internal SettingsWindow SettingsSurface => _applicationSettingsWindow!;
 
+    private void SetApplicationPreferences(AppPreferences preferences)
+    {
+        _applicationPreferences = preferences;
+        Canvas.DefaultFontFamily = preferences.DefaultFontFamily;
+    }
+
     private void InitializeSettingsSurface()
     {
         // Reuse the existing Google controls and handlers. Their original name scope
@@ -26,10 +32,18 @@ public sealed partial class MainWindow
         GoogleSettingsHost.Content = null;
         GoogleSettingsContent.Children.Remove(GoogleSettingsActions);
         GoogleSettingsContent.Children.Remove(CloudSettingsStatus);
-        var footer = new StackPanel { Spacing = 8 };
+        var footer = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12 };
+        Grid.SetColumn(CloudSettingsStatus, 0);
+        Grid.SetColumn(GoogleSettingsActions, 1);
         footer.Children.Add(CloudSettingsStatus); footer.Children.Add(GoogleSettingsActions);
         TranslationPrompt.Child = null;
         _applicationSettingsWindow = new SettingsWindow(GoogleSettingsContent, footer);
+        _applicationSettingsWindow.Categories.SelectionChanged += (_, _) =>
+        {
+            if (!_applicationSettingsWindow.IsVisible || _applicationSettingsWindow.Categories.SelectedIndex < 0) return;
+            _workspace.Category = _applicationSettingsWindow.Categories.SelectedIndex;
+            ScheduleWorkspaceSave();
+        };
         _applicationSettingsWindow.CancelRequested += () => CancelCloudSettingsClicked(null, new RoutedEventArgs());
         _applicationSettingsWindow.InstallRequested += async clean => await InstallLocalModelAsync(clean);
         _applicationSettingsWindow.InstallAutoOcrRequested += async () => await InstallAutoOcrAsync();
@@ -51,15 +65,17 @@ public sealed partial class MainWindow
         Closed += (_, _) => _applicationSettingsWindow.Destroy();
     }
 
-    private void ShowSettingsSurface()
+    private void ShowSettingsSurface(bool restoreCategory)
     {
         if (_applicationSettingsWindow is not { } settings) return;
         ShowGoogleAdvanced(false);
         settings.LoadDraft(_applicationPreferences, _translationStore.DirectoryPath);
+        if (restoreCategory && _workspace.Category >= 0 && _workspace.Category < settings.Categories.ItemCount)
+            settings.Categories.SelectedIndex = _workspace.Category;
         settings.SetModels(_cloudModels, _translationPreferences.Model);
         settings.SetBusy(false, IsProcessing);
-        settings.Width = Math.Min(860, Math.Max(800, Width - 40));
-        settings.Height = Math.Min(500, Math.Max(480, Height - 40));
+        settings.Width = Math.Clamp(ClientSize.Width * 0.76, 800, 920);
+        settings.Height = Math.Clamp(ClientSize.Height * 0.78, 480, 640);
         if (!settings.IsVisible) settings.Show(this); else settings.Activate();
         if (!IsProcessing && !GpuAcceleration.Status.Ready) _ = PrepareGpuAsync(false);
     }

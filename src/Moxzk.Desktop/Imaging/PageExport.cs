@@ -73,7 +73,7 @@ public static class PageExport
     private static RenderTargetBitmap RenderForExport(PageDocument page, Bitmap artwork)
     {
         if (TextFitting.FirstOverflow([page]) is { } clipped)
-            throw new InvalidOperationException($"ยังไม่ส่งออก · {page.Name} · กรอบคำแปลลำดับที่ {page.Texts.IndexOf(clipped.Text) + 1} ล้นกรอบ · ย่ออักษรให้พอดีหรือขยายกรอบคำแปลก่อน");
+            throw new InvalidOperationException($"ยังไม่ส่งออก · {page.Name} · กรอบคำแปลลำดับที่ {page.Texts.IndexOf(clipped.Text) + 1} ล้นกรอบ · ย่ออักษรให้พอดีหรือเพิ่มความกว้าง/สูงในตำแหน่งและขนาด");
         return Render(page, artwork);
     }
 

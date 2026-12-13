@@ -31,6 +31,7 @@ public sealed partial class PageCanvas : Control
     private bool _fitViewport = true;
     private Point _pointerStart;
     private TextObject? _dragStart;
+    internal TextObject? LetteringResizePreview { get; private set; }
     private SourceRegion? _regionDrag;
     private Point? _regionAnchor;
     private Rect? _regionPreview;
@@ -55,14 +56,16 @@ public sealed partial class PageCanvas : Control
         Focusable = true;
         ClipToBounds = true;
         AutomationProperties.SetName(this, "พื้นที่แก้ไขหน้า");
-        AutomationProperties.SetHelpText(this, "V เลือกและย้าย · ลากพื้นที่ว่างเพื่อเลือกหลายข้อความ · ลากข้อความที่เลือกเพื่อย้ายทั้งชุด · ลูกศรขยับ 1 px · Shift+ลูกศรขยับ 10 px · Ctrl+คลิกเพิ่ม/เอาออก · Ctrl+A เลือกทั้งหมด · Delete ลบ · R กรอบต้นฉบับ · T ข้อความ · B แปรง · I ดูดสี · E ยางลบ · Space+ลากเลื่อนหน้า");
+        AutomationProperties.SetHelpText(this, "V เลือกและย้าย · ลากมุมขวาล่างเพื่อปรับขนาดกรอบและตัวอักษร · Esc ยกเลิกการลาก · ลากพื้นที่ว่างเพื่อเลือกหลายข้อความ · ลากข้อความที่เลือกเพื่อย้ายทั้งชุด · ลูกศรขยับ 1 px · Shift+ลูกศรขยับ 10 px · Ctrl+คลิกเพิ่ม/เอาออก · Ctrl+A เลือกทั้งหมด · Delete ลบ · R กรอบต้นฉบับ · T ข้อความ · B แปรง · I ดูดสี · E ยางลบ · Space+ลากเลื่อนหน้า");
     }
 
     public double Scale { get; private set; } = 1;
+    internal string DefaultFontFamily { get; set; } = TextObject.DefaultFontFamily;
     public bool IsEditingSelection => _dragStart is not null || _regionDrag is not null || _regionAnchor is not null || _selectionAnchor is not null || _moveStart is not null || _paintStroke is not null;
     public event Action? EditGestureEnded;
     public event Action? EditSourceRequested;
-    public bool SelectedTextOverflows => _document?.SelectedText is { } text && TextFitting.Overflows(text, GetLayout(text));
+    public bool SelectedTextOverflows => (LetteringResizePreview ?? _document?.SelectedText) is { } text && TextFitting.Overflows(text, GetLayout(text));
+    internal bool IsResizingLettering => _resizing && _dragStart is not null;
     public bool AddMode
     {
         get => _addMode;
@@ -82,6 +85,7 @@ public sealed partial class PageCanvas : Control
     public event Action? ViewChanged;
     internal event Action? ViewportChanged;
     internal event Action? LetteringPreviewChanged;
+    internal event Action? LetteringResizePreviewChanged;
     public event Action? EditTextRequested;
 
     internal SourceRegion? SourceAt(Point point)
@@ -106,6 +110,8 @@ public sealed partial class PageCanvas : Control
     public void ShowPage(EditorDocument document, Bitmap? image)
     {
         _document = document;
+        if (IsResizingLettering && (document.SelectedText != _dragStart || document.HasMultipleTexts || document.SelectedRegionId is not null))
+            EndInteraction();
         if (_moveStart is not null && (document.SelectedPage != _moveStart || document.SelectedRegionId is not null ||
             !_moveIds.SetEquals(document.SelectedTexts.Select(t => t.Id)))) EndInteraction();
         if (_documentId != document.DocumentId)
@@ -173,7 +179,7 @@ public sealed partial class PageCanvas : Control
         var viewport = new Rect(Bounds.Size);
         var selection = _movePreview is { } preview
             ? preview.Texts.Where(text => _moveIds.Contains(text.Id))
-            : document.SelectedTexts;
+            : LetteringResizePreview is { } resized ? [resized] : document.SelectedTexts;
         Rect? group = null;
         foreach (var text in selection)
         {
@@ -207,6 +213,20 @@ public sealed partial class PageCanvas : Control
         if (_fitViewport) FitPage();
         else SetViewport(Scale, ConstrainOffset(_offset + new Vector((e.NewSize.Width - e.PreviousSize.Width) / 2,
             (e.NewSize.Height - e.PreviousSize.Height) / 2), Scale));
+        InvalidateVisual();
+    }
+
+    internal bool FollowsPageSize => _fitViewport;
+    internal bool GestureActive => IsEditingSelection || _panning;
+
+    internal void RestoreReadingPosition(double scale, Point center)
+    {
+        if (_page is null || scale is not (>= 0.02 and <= 8) ||
+            !double.IsFinite(center.X) || !double.IsFinite(center.Y)) return;
+        _fitViewport = false;
+        SetViewport(scale, ConstrainOffset(new Vector(Bounds.Width / 2 - center.X * scale,
+            Bounds.Height / 2 - center.Y * scale), scale));
+        ViewChanged?.Invoke();
         InvalidateVisual();
     }
 
@@ -273,6 +293,8 @@ public sealed partial class PageCanvas : Control
         using (context.PushTransform(new Matrix(Scale, 0, 0, Scale, _offset.X, _offset.Y)))
         {
             var page = _movePreview ?? _page;
+            if (LetteringResizePreview is { } resized)
+                page = page with { Texts = page.Texts.Replace(_dragStart!, resized) };
             var visible = new Rect(ScreenToPage(new Point()), ScreenToPage(new Point(Bounds.Width, Bounds.Height)));
             PageDrawing.Draw(context, page, _image, GetColoredLayout, _patches, visible, !_comparePaint, _paintStroke,
                 _letteringColorPreview is null ? null : PreviewLetteringColor, GetOutline);
@@ -368,7 +390,7 @@ public sealed partial class PageCanvas : Control
     {
         base.OnPointerPressed(e);
         if (_page is null || _document is null) return;
-        if (_moveStart is not null || _paintStroke is not null) { e.Handled = true; return; }
+        if (_moveStart is not null || _paintStroke is not null || IsResizingLettering) { e.Handled = true; return; }
         Focus();
         var point = e.GetCurrentPoint(this);
         _pointerStart = point.Position;
@@ -410,7 +432,7 @@ public sealed partial class PageCanvas : Control
             else if (AddMode)
             {
                 if (!new Rect(0, 0, _page.PixelWidth, _page.PixelHeight).Contains(position)) return;
-                _document.AddText(position.X, position.Y);
+                _document.AddText(position.X, position.Y, DefaultFontFamily);
                 AddMode = false;
                 EditTextRequested?.Invoke();
                 e.Handled = true;
@@ -420,7 +442,8 @@ public sealed partial class PageCanvas : Control
             {
                 var additive = e.KeyModifiers.HasFlag(KeyModifiers.Control);
                 var selected = _document.SelectedText;
-                _resizing = !additive && !_document.HasMultipleTexts && selected is not null && ((Vector)(PageToScreen(TextBounds(selected).BottomRight) - point.Position)).Length <= 10;
+                _resizing = !additive && !_document.HasMultipleTexts && _document.SelectedRegionId is null &&
+                    selected is not null && ((Vector)(PageToScreen(TextBounds(selected).BottomRight) - point.Position)).Length <= 10;
                 var hit = _resizing ? selected : TextAtPagePosition(position);
                 if (additive && hit is not null)
                 {
@@ -434,7 +457,7 @@ public sealed partial class PageCanvas : Control
                     _selectionAnchor = position;
                     _selectionBase = additive && _document.SelectedRegionId is null ? _document.SelectedTexts.Select(t => t.Id).ToArray() : [];
                 }
-                else if (e.ClickCount == 2)
+                else if (e.ClickCount == 2 && !_resizing)
                 {
                     _document.SelectText(hit.Id);
                     EditTextRequested?.Invoke();
@@ -454,7 +477,8 @@ public sealed partial class PageCanvas : Control
                     {
                         _document.SelectText(hit.Id);
                         _dragStart = hit;
-                        _document.BeginEdit();
+                        if (_resizing) _document.EndEdit();
+                        else _document.BeginEdit();
                     }
                 }
             }
@@ -516,12 +540,30 @@ public sealed partial class PageCanvas : Control
         }
         else if (_dragStart is { } text && _document is not null && _page is not null)
         {
-            _document.UpdateText(_resizing
-                ? text with { Width = Math.Clamp(text.Width + delta.X / Scale, Math.Min(24, _page.PixelWidth - text.X), _page.PixelWidth - text.X),
-                    Height = Math.Clamp(text.Height + delta.Y / Scale, Math.Min(24, _page.PixelHeight - text.Y), _page.PixelHeight - text.Y) }
-                : text with { X = Math.Clamp(text.X + delta.X / Scale, 0, Math.Max(0, _page.PixelWidth - text.Width)),
-                    Y = Math.Clamp(text.Y + delta.Y / Scale, 0, Math.Max(0, _page.PixelHeight - text.Height)) });
+            if (_resizing)
+            {
+                var preview = ResizeLettering(text, _page, delta / Scale);
+                if (preview == LetteringResizePreview) return;
+                LetteringResizePreview = preview;
+                LetteringResizePreviewChanged?.Invoke();
+                InvalidateVisual();
+            }
+            else _document.UpdateText(text with { X = Math.Clamp(text.X + delta.X / Scale, 0, Math.Max(0, _page.PixelWidth - text.Width)),
+                Y = Math.Clamp(text.Y + delta.Y / Scale, 0, Math.Max(0, _page.PixelHeight - text.Height)) });
         }
+    }
+
+    private static TextObject? ResizeLettering(TextObject text, PageDocument page, Vector delta)
+    {
+        static double ResizeAxis(double start, double change, double available) => change == 0 ? start :
+            Math.Clamp(start + change, Math.Min(24, Math.Min(start, available)), available);
+
+        var width = ResizeAxis(text.Width, delta.X, page.PixelWidth - text.X);
+        var height = ResizeAxis(text.Height, delta.Y, page.PixelHeight - text.Y);
+        if (width == text.Width && height == text.Height) return null;
+        var scale = Math.Sqrt(width / text.Width * (height / text.Height));
+        var size = Math.Clamp(text.FontSize * scale, Math.Min(TextFitting.MinimumAutomaticFontSize, text.FontSize), 999);
+        return text with { Width = width, Height = height, FontSize = size };
     }
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
@@ -530,6 +572,14 @@ public sealed partial class PageCanvas : Control
         if (_paintStroke is not null)
         {
             if (e.InitialPressMouseButton == MouseButton.Left) CompletePaint(e.GetPosition(this));
+            return;
+        }
+        if (IsResizingLettering && _page is { } page)
+        {
+            if (e.InitialPressMouseButton != MouseButton.Left) return;
+            LetteringResizePreview = ResizeLettering(_dragStart!, page, (e.GetPosition(this) - _pointerStart) / Scale);
+            EndInteraction(commitResize: true);
+            e.Handled = true;
             return;
         }
         if (_moveStart is { } original)
@@ -572,20 +622,25 @@ public sealed partial class PageCanvas : Control
         FinishGesture();
     }
 
-    public void EndInteraction()
+    public void EndInteraction() => EndInteraction(commitResize: false);
+
+    private void EndInteraction(bool commitResize)
     {
-        FinishGesture();
         var pointer = _capturedPointer;
         _capturedPointer = null;
+        FinishGesture(commitResize);
         pointer?.Capture(null);
     }
 
-    private void FinishGesture()
+    private void FinishGesture(bool commitResize = false)
     {
         var wasDragging = IsEditingSelection;
+        var resizeStart = IsResizingLettering ? _dragStart : null;
+        var resized = LetteringResizePreview;
         _paintStroke?.Dispose();
         _paintStroke = null;
         _dragStart = null;
+        LetteringResizePreview = null;
         _regionDrag = null;
         _regionAnchor = null;
         _regionPreview = null;
@@ -600,7 +655,14 @@ public sealed partial class PageCanvas : Control
         _resizing = false;
         if (wasDragging)
         {
-            _document?.EndEdit();
+            if (resizeStart is null) _document?.EndEdit();
+            else if (commitResize && resized is not null && _document is { SelectedRegionId: null, HasMultipleTexts: false } document &&
+                     document.DocumentId == _documentId && document.SelectedPageId == _page?.Id && document.SelectedText == resizeStart)
+            {
+                document.EndEdit();
+                document.UpdateText(resized);
+            }
+            else LetteringResizePreviewChanged?.Invoke();
             EditGestureEnded?.Invoke();
         }
         InvalidateVisual();
@@ -620,7 +682,7 @@ public sealed partial class PageCanvas : Control
     {
         base.OnKeyDown(e);
         if (HandlePaintKey(e)) return;
-        if (e.Key == Key.Escape && (_selectionAnchor is not null || _moveStart is not null))
+        if (e.Key == Key.Escape && (_selectionAnchor is not null || _moveStart is not null || IsResizingLettering))
         {
             EndInteraction();
             e.Handled = true;
@@ -665,7 +727,7 @@ public sealed partial class PageCanvas : Control
         else if (e.Key == Key.Enter && AddMode && _page is not null)
         {
             var center = ScreenToPage(new Point(Bounds.Width / 2, Bounds.Height / 2));
-            _document?.AddText(center.X - 130, center.Y - 70);
+            _document?.AddText(center.X - 130, center.Y - 70, DefaultFontFamily);
             AddMode = false;
             EditTextRequested?.Invoke();
             e.Handled = true;

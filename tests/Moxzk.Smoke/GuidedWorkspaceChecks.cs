@@ -123,7 +123,8 @@ internal static class GuidedWorkspaceChecks
                 toast.TranslatePoint(new Point(toast.Bounds.Width / 2, 0), window) is { } toastCenter &&
                 Math.Abs(toastCenter.X - window.ClientSize.Width / 2) < 1 &&
                 toast.TranslatePoint(default, title) is { } toastOrigin &&
-                Math.Abs(toastOrigin.Y - title.Bounds.Height - toast.Margin.Top) < 1,
+                Math.Abs(toastOrigin.Y - title.Bounds.Height - toast.Margin.Top) < 1 &&
+                toast.TranslatePoint(default, artwork) is { Y: >= -6 and < 0 },
                 "Workspace toast did not stay centered below the title bar.");
             Frame(window, directory, "01-ready-compact");
             var canvas = window.FindControl<PageCanvas>("Canvas")!;

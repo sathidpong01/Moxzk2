@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="th">
+<meta charset="utf-8">
+<title>Moxzk · ทดลองพื้นที่ทำงาน</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#1c1c1e;color:#e4e4e6;font:14px "Leelawadee UI",sans-serif;height:100dvh;display:flex;flex-direction:column;min-width:760px}
+header,footer,nav,.row{display:flex;align-items:center;gap:6px;padding:5px 10px;flex-wrap:wrap}
+nav{background:#101012;padding:9px 14px;color:#b6b6bf}header,footer,aside{background:#262628}
+button{font:inherit;color:inherit;background:transparent;border:0;padding:5px 10px;border-radius:6px;cursor:pointer;transition:background 90ms}
+button:hover,button[aria-pressed=true]{background:#414145;color:white}button:focus-visible{outline:2px solid #bcaaff}
+.push{margin-left:auto}small,kbd,footer{font:13px "Leelawadee UI",sans-serif;color:#bdbdc6}kbd{margin-left:20px}
+svg{width:18px;height:18px;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+main,section{display:flex;flex:1;min-height:0;min-width:0}section{flex-direction:column}
+aside{width:clamp(165px,15vw,220px);overflow:auto;border-right:1px solid #383839;padding:12px}
+aside:last-child{width:clamp(255px,23vw,360px);border:0;border-left:1px solid #383839}
+aside button{display:flex;align-items:center;gap:12px;width:100%;margin:6px 0}
+aside img{width:44px}article{flex:1;min-height:0;display:grid;place-items:center;padding:15px;grid-template-rows:100%;grid-template-columns:100%}
+#tabs{display:flex;gap:3px;margin-bottom:12px}#tabs button{justify-content:center;padding:5px 3px;margin:0;font-size:13px}
+article img{max-height:100%;max-width:100%}#start button{display:flex;width:100%;justify-content:space-between;align-items:center;margin:8px auto;border:1px solid #48484c;padding:9px 14px}
+#primary,#start button:first-child,nav button[aria-pressed=true]{background:#524776;color:white}
+#primary:hover,#start button:first-child:hover{background:#665795}
+#primary{min-width:136px}#info{text-align:right;padding:0 16px 6px;color:#c7bfdc}
+hr{border:0;border-top:1px solid #404043;margin:13px 0}p{line-height:1.65}dialog{background:#202022;color:inherit;border:1px solid #464649;border-radius:10px;width:660px;padding:22px}dialog::backdrop{background:#0008}
+.setting{background:#29292c;border-radius:8px;padding:16px;margin:10px 0 22px}
+aside,dialog[open]{animation:reveal 150ms ease-out}@keyframes reveal{from{opacity:.72;transform:translateY(4px)}}
+[hidden]{display:none!important}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<nav id="states">แบบจำลอง · เลือกสถานะ</nav>
+<header>
+<button id="left" title="แผงหน้า" aria-label="แผงหน้า"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
+<strong>Moxzk</strong><small id="project"></small>
+<button class="push" title="ดูแนวทางตั้งค่า" aria-label="ดูแนวทางตั้งค่า" onclick="settings.showModal()"><svg viewBox="0 0 24 24"><path d="M3 7h5m4 0h9M3 17h10m4 0h4"/><circle cx="10" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg></button>
+<button id="right" title="Inspector" aria-label="Inspector"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
+</header>
+<main>
+<aside id="pages">หน้า<div id="list"></div></aside>
+<section>
+<div class="row" id="bar"><span>ทั้งเรื่อง · 31 หน้า</span><small class="push">ทำทีละขั้น ▾</small><button id="primary"></button><span>⋯</span></div>
+<small id="info"></small>
+<article>
+<div id="start">
+<button onclick="show(1)">นำเข้าภาพ <kbd>Ctrl+O</kbd></button>
+<button onclick="show(4)">เปิดโปรเจกต์ <kbd>Ctrl+Shift+O</kbd></button>
+</div>
+<img id="art" alt="หน้ามังงะตัวอย่าง">
+</article>
+</section>
+<aside id="details"><div id="tabs"></div><strong id="heading"></strong><hr><div id="content"></div></aside>
+</main>
+<footer><span id="pageNo"></span><span class="push">จำลองเฉพาะ UI · ไม่มีการประมวลผล ส่งข้อมูล หรือเขียนไฟล์</span></footer>
+<dialog id="settings">
+<div class="row"><strong>ตั้งค่า / การทำงาน</strong><button class="push" onclick="settings.close()">ปิดตัวอย่าง ×</button></div>
+<div class="setting">ฟอนต์ข้อความเริ่มต้น <span style="float:right">ค่าเดิม ▾</span><br><small>ใช้กับข้อความที่สร้างใหม่</small><hr>
+วิธีอ่านต้นฉบับ <span style="float:right">Local Auto ▾</span><hr>
+ภาพประกอบการแปล <span style="float:right">ปิด</span><br><small>เมื่อเปิด จะส่งภาพเต็มหน้าให้ Google พร้อมข้อความ</small></div>
+<details><summary>ขั้นสูง</summary><p>เวลารอ Google (วินาที)</p></details>
+</dialog>
+<script>
+const modes=[
+['หน้าว่าง','',''],['พร้อมเริ่ม','เริ่มงาน 31 หน้า','แปลด้วย Google · ส่งข้อความเท่านั้น'],
+['กำลังทำ','พักงาน','กำลังแปล · 12 / 31 หน้า'],['พัก','ทำต่อ 19 หน้า','พักงาน · ส่งข้อความให้ Google เมื่อทำต่อ'],
+['ต้องตรวจ','ตรวจหน้าที่เหลือ','พร้อม 30 หน้า · ตรวจ 1 หน้า'],['ตรวจบน Canvas','ตรวจแล้ว','หน้า 10 · ตรวจคำแปล'],
+['พร้อมส่งออก','ส่งออกภาพ','พร้อม 31 หน้า'],['ตัวเลือกส่งออก','กลับ','หน้านี้ · PNG　 /　 ทุกหน้า · ZIP']]
+let current=0,number=1
+const src=n=>'../../tests/fixtures/Image English/'+n+'.png'
+modes.forEach(([name],i)=>{const b=document.createElement('button');b.textContent=name;b.onclick=()=>show(i);states.append(b)})
+function dock(panel,button,on){panel.hidden=!on;button.setAttribute('aria-pressed',on)}
+const key='moxzk.workspace-study.v1'
+const labels={properties:'คุณสมบัติ',layers:'ชั้น',search:'ค้นหา',story:'บริบท'}
+let saved={}
+try{saved=JSON.parse(localStorage.getItem(key))||{}}catch{}
+const layout={pages:saved.pages===true,inspector:saved.inspector===true,
+ tab:Object.hasOwn(labels,saved.tab)?saved.tab:'properties'}
+function remember(){
+ try{localStorage.setItem(key,JSON.stringify(layout))}catch{
+  pageNo.textContent='เบราว์เซอร์ไม่อนุญาตให้จำค่าแผง'
+ }
+}
+function displayTab(id){
+ for(const b of tabs.children)b.setAttribute('aria-pressed',b.value===id)
+ const reviewing=current===5&&id==='properties'
+ heading.textContent=reviewing?'ตรวจจุดที่เลือก':labels[id]
+ content.innerHTML=reviewing?'<small>คำแปลตัวอย่าง</small><p>รอเดี๋ยวสิ!</p><hr><small>ตัวอักษร　›</small>':
+  current?{properties:'เลือกกรอบบนภาพ',layers:'ต้นฉบับ · ชั้นข้อความ',search:'ค้นหาและแทนที่',story:'บริบทเรื่องและคลังคำศัพท์'}[id]:''
+}
+for(const [id,label] of Object.entries(labels)){
+ const b=document.createElement('button');b.value=id;b.textContent=label
+ b.onclick=()=>{layout.tab=id;displayTab(id);layout.inspector=true;remember()}
+ tabs.append(b)
+}
+left.onclick=()=>{layout.pages=pages.hidden;dock(pages,left,layout.pages);remember()}
+right.onclick=()=>{layout.inspector=details.hidden;dock(details,right,layout.inspector);displayTab(layout.tab);remember()}
+function selectPage(n){
+ number=n;art.src=src(n);pageNo.textContent='หน้า '+n+' / 31'
+ for(const b of list.children)b.setAttribute('aria-pressed',+b.value===n)
+}
+function show(i){
+ current=i
+ Array.from(states.children).forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
+ project.textContent=i?' / บทที่ 01':''
+ start.hidden=!!i;art.hidden=bar.hidden=info.hidden=!i
+ primary.textContent=modes[i][1];info.textContent=modes[i][2]
+ primary.onclick=()=>show([1,2,3,2,5,6,7,6][i])
+ dock(pages,left,layout.pages);dock(details,right,layout.inspector||i===5)
+ displayTab(i===5?'properties':layout.tab)
+ list.replaceChildren();pageNo.textContent=''
+ if(!i)return
+ for(const n of [1,10,20,31]){
+  const b=document.createElement('button');b.value=n
+  b.innerHTML='<img alt="" src="'+src(n)+'">'+n+'.png'+(n===10&&[4,5].includes(i)?'　!':'')
+  b.onclick=()=>{if(i===5&&n!==10)show(4);selectPage(n)}
+  list.append(b)
+ }
+ selectPage(i===5?10:i===1?1:number)
+}
+show(0)
+</script>
+</html>

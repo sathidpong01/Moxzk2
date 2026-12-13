@@ -42,7 +42,8 @@ public sealed partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            desktop.MainWindow = new MainWindow(Persistence.RecoverySession.DefaultRoot);
+            desktop.MainWindow = new MainWindow(Persistence.RecoverySession.DefaultRoot,
+                Path.Combine(Path.GetDirectoryName(Persistence.RecoverySession.DefaultRoot)!, "workspace.json"));
             desktop.Exit += (_, _) =>
             {
                 Ocr.LocalOcr.ReleaseResources();

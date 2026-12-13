@@ -26,7 +26,7 @@ public sealed partial class MainWindow
         new("ja", "ญี่ปุ่น"), new("zh", "จีน"), new("ko", "เกาหลี")];
     private void InitializeTranslation()
     {
-        try { _applicationPreferences = _translationStore.LoadApplication(); _translationPreferences = _applicationPreferences.Google; }
+        try { SetApplicationPreferences(_translationStore.LoadApplication()); _translationPreferences = _applicationPreferences.Google; }
         catch (Exception ex) when (IsSettingsError(ex)) { _translationSettingsError = "อ่านการตั้งค่าเดิมไม่ได้ · ตั้งค่าและบันทึกใหม่ได้"; }
         Processing.Gpu.GpuAcceleration.SetPreference(_applicationPreferences.GpuEnabled);
         CloudLanguageInput.ItemsSource = LanguageChoices;
@@ -47,7 +47,7 @@ public sealed partial class MainWindow
         ModelPicker.ItemsSource = _cloudModels.Concat(string.IsNullOrEmpty(_translationPreferences.Model) ? [] : new[] { _translationPreferences.Model }).Distinct(StringComparer.Ordinal).ToArray();
         ModelPicker.SelectedItem = _translationPreferences.Model;
         var outputLanguage = LanguageChoices.First(l => l.Code == _translationPreferences.Language);
-        SourceLanguageSummary.Text = $"ต้นฉบับอัตโนมัติ → {outputLanguage}";
+        SourceLanguageSummary.Text = $"อัตโนมัติ → {outputLanguage}";
         RefreshActiveGoogleProfile();
     }
 
@@ -81,7 +81,7 @@ public sealed partial class MainWindow
             var level = levels.Contains(_translationPreferences.ThinkingLevel) ? _translationPreferences.ThinkingLevel : levels.Contains("low") ? "low" : "default";
             var next = _translationPreferences with { Model = model, ThinkingLevel = level };
             await _translationStore.SaveAsync(next, null);
-            _applicationPreferences = _translationStore.LoadApplication();
+            SetApplicationPreferences(_translationStore.LoadApplication());
             if (level != _translationPreferences.ThinkingLevel)
                 TranslationStatus.Text = "โมเดลใหม่ไม่รองรับระดับเดิม · ใช้ " + new ThinkingChoice(level);
             _translationPreferences = next;
@@ -95,7 +95,7 @@ public sealed partial class MainWindow
         if (_detectionTarget is not null || _cleanTarget is not null || _reviewOcrTarget is not null || _settingsSaving || _fileOperation || _importing || TranslationPrompt.IsVisible || BatchPrompt.IsVisible || OcrPrompt.IsVisible) return;
         CommitPendingEdits();
         _settingsPreviousFocus = FocusManager?.GetFocusedElement() as Control;
-        ShowSettingsSurface();
+        ShowSettingsSurface(sender == AppSettingsButton);
         CloudKeyInput.Text = "";
         CloudModelInput.ItemsSource = _cloudModels.Contains(_translationPreferences.Model, StringComparer.Ordinal)
             ? _cloudModels : _cloudModels.Concat(string.IsNullOrEmpty(_translationPreferences.Model) ? [] : new[] { _translationPreferences.Model }).ToArray();
@@ -106,7 +106,8 @@ public sealed partial class MainWindow
         OpenGoogleProfileDraft();
         TranslationPrompt.IsVisible = true;
         WorkspaceSurface.IsEnabled = false;
-        CloudProfileInput.Focus();
+        if (_applicationSettingsWindow?.Categories.SelectedIndex == 0) CloudProfileInput.Focus();
+        else _applicationSettingsWindow?.Categories.Focus();
     }
 
     private void UpdateKeyState()
@@ -172,7 +173,7 @@ public sealed partial class MainWindow
             await _translationStore.SaveProfilesAsync(application, _googleKeyDrafts);
             _translationStore.SelectProfileForSession(_draftGoogleProfileId);
             _cloudModels = _googleModelLists.GetValueOrDefault(_draftGoogleProfileId, []);
-            _applicationPreferences = application; ApplyRecoveryPreferences();
+            SetApplicationPreferences(application); ApplyRecoveryPreferences();
             Processing.Gpu.GpuAcceleration.SetPreference(application.GpuEnabled);
             _translationPreferences = preferences;
             _translationSettingsError = null;
@@ -306,10 +307,10 @@ public sealed partial class MainWindow
             }
             cancellation.Token.ThrowIfCancellationRequested();
             if (_closed || target.DocumentId != Document.DocumentId) return;
-            if (ApplyPageTranslation(pageTarget, result, reference, preferences.Language, false, out var overflows, appearances: appearances))
+            if (ApplyPageTranslation(pageTarget, result, reference, preferences.Language, false, settings.DefaultFontFamily, out var overflows, appearances: appearances))
                 Notify(Controls.ToastActivity.Translate, overflows ? Controls.ToastKind.Warning : Controls.ToastKind.Success,
                     "แปลข้อความแล้ว", overflows ? "มีข้อความล้นกรอบ" : "Ctrl+Z เพื่อเลิกทำ",
-                    overflows ? "ขยายกรอบคำแปลหรือปรับขนาดอักษรก่อนส่งออก" : null);
+                    overflows ? "เพิ่มความกว้าง/สูงในตำแหน่งและขนาด หรือปรับขนาดอักษรก่อนส่งออก" : null);
             else NotifyObsolete(Controls.ToastActivity.Translate, "ไม่ได้ใช้ผลแปล", "ต้นฉบับเปลี่ยนระหว่างแปล ข้อความที่แก้ไว้ยังอยู่");
         }
         catch (OperationCanceledException)

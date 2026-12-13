@@ -89,6 +89,8 @@ public sealed partial class MainWindow
         CommitPendingEdits();
         _focusedGuidedNote = note.Id;
         Document.SelectPage(note.PageId);
+        _reviewOpenedInspector = true;
+        SetInspectorDocked(true);
         ShowProperties();
         if (note.RegionId is { } id && Document.SelectedPage?.Regions.FirstOrDefault(r => r.Id == id) is { } region)
         {

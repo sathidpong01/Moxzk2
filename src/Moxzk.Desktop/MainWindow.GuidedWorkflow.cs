@@ -77,6 +77,7 @@ public sealed partial class MainWindow
             var run = CurrentGuidedRun;
             var active = run is { Ended: false, Complete: false };
             var busy = IsProcessing;
+            GuidedToolbarSurface.IsVisible = _beforeFocus is null || busy || active || _guidedPreparingWork || _importing || _fileOperation;
             var runningAutomation = run is not null && _automationCancellation is not null;
             var postReview = HasFinishedNotes(run, busy) ? AvailableGuidedNotes(run!).ToArray() : [];
             var focusNote = ActiveGuidedNote(postReview);
@@ -169,6 +170,11 @@ public sealed partial class MainWindow
             }
             else if (_guidedAttached && !LayersPane.IsVisible && !SearchPane.IsVisible && !StoryPane.IsVisible) PropertiesPane.IsVisible = true;
             if (!showDraft) _guidedQueuedReview = null;
+            if (_reviewOpenedInspector && !showDraft && review is null && focusNote is null && !Canvas.GestureActive)
+            {
+                _reviewOpenedInspector = false;
+                RestorePreferredInspector();
+            }
             if (active && review?.Step == WorkflowStep.Detect && !busy && !Canvas.RegionMode && !Canvas.IsPanActive) Canvas.RegionMode = true;
             GuidedProgressCount.IsVisible = runningAutomation;
             SetWorkspaceSurfaceVisible(GuidedProgress, runningAutomation);
@@ -310,7 +316,11 @@ public sealed partial class MainWindow
         }
         finally { _guidedApplying = false; }
         var first = run.Jobs.FirstOrDefault(j => j.WorkspaceReview || j.State == WorkflowJobState.Review);
-        if (first is not null) SetInspectorDocked(true);
+        if (first is not null)
+        {
+            _reviewOpenedInspector = true;
+            SetInspectorDocked(true);
+        }
         if (first is not null && !run.Jobs.Any(j => j.PageId == Document.SelectedPageId && (j.WorkspaceReview || j.State == WorkflowJobState.Review)))
             Document.SelectPage(first.PageId);
         if (first?.Step == WorkflowStep.Detect)

@@ -146,9 +146,9 @@ public sealed partial class EditorDocument
             Pages.TakeWhile(p => p.Id != page.Id).Select(p => p.Id).SequenceEqual(target.Predecessors));
 
     public bool TryApplyPageTranslation(PageTranslationTarget target, IReadOnlyList<PreparedTranslation> outputs,
-        TranslationReference reference, string language, MemoryUpdate? memory, bool collectMemory)
+        TranslationReference reference, string language, MemoryUpdate? memory, bool collectMemory, string fontFamily = TextObject.DefaultFontFamily)
     {
-        if (Story.Accumulate != reference.Owner.Accumulate || !IsCurrentPageTranslation(target, reference.Owner.Accumulate) ||
+        if (!TextObject.IsValidFontFamily(fontFamily) || Story.Accumulate != reference.Owner.Accumulate || !IsCurrentPageTranslation(target, reference.Owner.Accumulate) ||
             reference.Owner.Accumulate && PageTranslation.Reference(Pages, reference.Owner with { Memories = Story.Memories }, target.PageId, language).PrefixStamp != reference.PrefixStamp)
             return false;
         var expected = target.Frames.Where(f => f.Translate).Select(f => f.Id).ToHashSet();
@@ -173,7 +173,7 @@ public sealed partial class EditorDocument
                     continue;
                 }
                 var created = new TextObject(Guid.NewGuid(), region.X, region.Y, region.Width, region.Height, Text: output.Text,
-                    FontSize: output.InitialFontSize ?? TextObject.InitialFontSize(page.PixelWidth));
+                    FontFamily: fontFamily, FontSize: output.InitialFontSize ?? TextObject.InitialFontSize(page.PixelWidth));
                 if (output.Appearance is { } appearance) created = appearance.Apply(created);
                 var kind = region.Kind.IsOutsideBalloon() && output.Kind is TextRegionKind.Aside or TextRegionKind.SoundEffect ? output.Kind.Value : region.Kind;
                 updated = updated with { Texts = updated.Texts.Add(created), Regions = updated.Regions.Replace(region, region with { TextId = created.Id, Kind = kind }) };

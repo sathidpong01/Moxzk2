@@ -1,0 +1,189 @@
+using System.Runtime.ExceptionServices;
+using System.Diagnostics;
+using System.IO.Compression;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using Moxzk.Desktop;
+using Moxzk.Desktop.Controls;
+using Moxzk.Desktop.Imaging;
+using Moxzk.Desktop.Translation;
+
+namespace Moxzk.Smoke;
+
+internal static class WorkspaceNativeChecks
+{
+    public static void Run(string folder, bool restore)
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        ExceptionDispatchInfo? error = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting();
+                SynchronizationContext.SetSynchronizationContext(new AvaloniaSynchronizationContext());
+                Verify(folder, restore);
+            }
+            catch (Exception ex) { error = ExceptionDispatchInfo.Capture(ex); }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        error?.Throw();
+    }
+
+    private static void Verify(string folder, bool restore)
+    {
+        Directory.CreateDirectory(folder);
+        if (restore) AppContext.SetSwitch("Moxzk.ReduceMotion", true);
+        var file = Path.Combine(folder, "workspace.json");
+        var project = Path.Combine(folder, "chapter.moxzk");
+        if (!restore && (File.Exists(file) || File.Exists(project) || File.Exists(Path.Combine(folder, "chapter.zip")))) throw new IOException("Use a fresh test folder.");
+        using var http = new HttpClient(new NoCloud());
+        var window = new MainWindow(new TranslationSettingsStore(Path.Combine(folder, "settings")), new GoogleApiClient(http), null, file)
+            { ShowActivated = false, ShowInTaskbar = false };
+        var settings = window.SettingsSurface;
+        settings.ShowActivated = false;
+        window.Show();
+        void Settle()
+        {
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+        }
+        void Click(string name)
+        {
+            var button = window.FindControl<Button>(name)!;
+            if (!button.IsEffectivelyEnabled || !button.IsEffectivelyVisible) throw new InvalidOperationException(name);
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Settle();
+        }
+        void Frame(string name, Window surface)
+        {
+            Settle();
+            var size = surface.ClientSize;
+            using var bitmap = new RenderTargetBitmap(new PixelSize((int)size.Width, (int)size.Height));
+            bitmap.Render(surface);
+            bitmap.Save(Path.Combine(folder, name + ".png"), PngBitmapEncoderOptions.Default);
+        }
+        Settle();
+        var canvas = window.FindControl<PageCanvas>("Canvas")!;
+        var categories = settings.FindControl<ListBox>("Categories")!;
+        if (!restore)
+        {
+            Frame("empty", window);
+            window.Width = 1920;
+            window.Height = 1080;
+            Settle();
+            Frame("wide", window);
+            Click("AppSettingsButton");
+            categories.SelectedIndex = 1;
+            Frame("settings-wide", settings);
+            settings.Close();
+            Settle();
+            window.Width = 1100;
+            window.Height = 650;
+            Settle();
+            var artwork = new Dictionary<Guid, Bitmap>();
+            foreach (var path in HardTestFixtures.Chapter())
+            {
+                using var input = File.OpenRead(path);
+                var imported = UiPump.Wait(ImageImport.ReadAsync(Path.GetFileName(path), input));
+                artwork.Add(imported.Document.Id, imported.Image);
+                window.AddImages([imported]);
+            }
+            if (!UiPump.Wait(window.SaveProjectToAsync(project))) throw new InvalidOperationException("Save failed.");
+            var zip = Path.Combine(folder, "chapter.zip");
+            UiPump.Wait(PageExport.ZipAsync(zip, window.Document.Pages, artwork));
+            using (var archive = ZipFile.OpenRead(zip))
+            {
+                if (!archive.Entries.Select(entry => entry.FullName).SequenceEqual(
+                        Enumerable.Range(1, HardTestFixtures.PageCount).Select(i => $"{i:D4}-{i}.png")))
+                    throw new InvalidOperationException("Chapter export order changed.");
+            }
+            window.Document.SelectPage(window.Document.Pages[19].Id);
+            Settle();
+            canvas.ZoomAt(new Rect(canvas.Bounds.Size).Center, 1 / canvas.Scale);
+            var columns = window.FindControl<Grid>("WorkspaceColumns")!.ColumnDefinitions;
+            columns[0].Width = new GridLength(190);
+            columns[4].Width = new GridLength(375);
+            Settle();
+            canvas.ZoomAt(new Rect(canvas.Bounds.Size).Center, 1 / canvas.Scale);
+            // Include routed command handling and layout. The compositor presents frames independently.
+            var times = new List<double>();
+            for (var i = 0; i < 24; i++)
+            {
+                var start = Stopwatch.GetTimestamp();
+                Click(i % 2 == 0 ? "LayersTab" : "PropertiesTab");
+                if (i >= 4) times.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+            }
+            times.Sort();
+            Console.WriteLine($"Inspector dispatch + layout, n={times.Count}, median={(times[9]+times[10])/2:F2} ms, p95={times[18]:F2} ms.");
+            for (var i = 0; i < 10; i++)
+            {
+                Click("FocusModeButton");
+                Click("ExitFocusButton");
+            }
+            if (!window.FindControl<Control>("PropertiesPane")!.IsEffectivelyVisible ||
+                !window.FindControl<Control>("PagesPanel")!.IsEffectivelyVisible ||
+                window.Document.IsDirty || Math.Abs(canvas.Scale - 1) > 0.001)
+                throw new InvalidOperationException("Rapid focus changes lost panel or zoom state.");
+            var layers = window.FindControl<Grid>("LayersPane")!;
+            var samples = new List<double>();
+            void TrackFade(object? sender, AvaloniaPropertyChangedEventArgs change)
+            {
+                if (change.Property == Visual.OpacityProperty) samples.Add(layers.Opacity);
+            }
+            layers.PropertyChanged += TrackFade;
+            Click("LayersTab");
+            using (var wait = new CancellationTokenSource(TimeSpan.FromMilliseconds(400)))
+                Dispatcher.UIThread.MainLoop(wait.Token);
+            layers.PropertyChanged -= TrackFade;
+            if (!layers.IsEffectivelyVisible || layers.Opacity != 1)
+                throw new InvalidOperationException("Inspector did not settle at full opacity.");
+            Console.WriteLine($"Inspector fade: {samples.Distinct().Count(value => value > 0.84 && value < 1)} intermediate opacity values, final {layers.Opacity}.");
+            Frame("layers", window);
+            Click("AppSettingsButton");
+            categories.SelectedIndex = 1;
+            Frame("settings", settings);
+            settings.Close();
+            Settle();
+            Click("FocusModeButton");
+            Frame("focus", window);
+            if (window.FindControl<Control>("CommandRail")!.IsVisible || window.FindControl<Control>("InspectorPanel")!.IsVisible)
+                throw new InvalidOperationException("Focus mode did not free the canvas.");
+        }
+        else
+        {
+            if (!UiPump.Wait(window.OpenProjectFromAsync(project))) throw new InvalidOperationException("Open failed.");
+            Frame("restored", window);
+            if (window.Document.Pages.Length != 31 || window.Document.SelectedPage?.Name != "20.png" ||
+                Math.Abs(canvas.Scale - 1) > 0.001 || !window.FindControl<Grid>("LayersPane")!.IsEffectivelyVisible ||
+                Math.Abs(window.FindControl<Control>("PagesPanel")!.Bounds.Width - 190) > 1 ||
+                Math.Abs(window.FindControl<Control>("InspectorPanel")!.Bounds.Width - 375) > 1 ||
+                window.Document.IsDirty || Math.Abs(window.ClientSize.Width - 1100) > 2)
+                throw new InvalidOperationException($"Restore failed: {window.Document.SelectedPage?.Name}, {canvas.Scale}, {window.ClientSize}");
+            Click("PropertiesTab");
+            if (window.FindControl<Control>("PropertiesPane")!.Opacity != 1 ||
+                window.FindControl<Control>("PropertiesPane")!.Transitions is not null)
+                throw new InvalidOperationException("Reduced motion must reveal content immediately.");
+            Click("AppSettingsButton");
+            if (categories.SelectedIndex != 1) throw new InvalidOperationException("Settings category was not restored.");
+            settings.Close();
+            Settle();
+        }
+        window.Close();
+        Settle();
+        if (window.IsVisible) throw new InvalidOperationException("Workspace did not close.");
+        Console.WriteLine($"PASS: native Windows workspace (restore={restore}), 31 pages.");
+    }
+
+    private sealed class NoCloud : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("Unexpected network request.");
+    }
+}

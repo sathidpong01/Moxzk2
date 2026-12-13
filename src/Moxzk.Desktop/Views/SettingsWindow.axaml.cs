@@ -1,8 +1,11 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Moxzk.Desktop.Cleaning;
+using Moxzk.Desktop.Controls;
 using Moxzk.Desktop.Detection;
+using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Processing;
 using Moxzk.Desktop.Settings;
 using Moxzk.Desktop.Translation;
@@ -16,6 +19,7 @@ public sealed partial class SettingsWindow : Window
     private bool _destroy;
     private bool _loading;
     private AppPreferences _original = new();
+    private string _defaultFontDraft = TextObject.DefaultFontFamily;
     private bool _busy, _processing, _gpuChecking, _gpuChoice;
     public event Action? InstallGpuRequested;
     public event Action? RecheckGpuRequested;
@@ -30,6 +34,14 @@ public sealed partial class SettingsWindow : Window
     {
         InitializeComponent();
         GoogleSection.Content = googleContent; Footer.Content = footer;
+        Opened += (_, _) => WorkspaceMotion.PrepareButtons(this);
+        SettingsBody.SizeChanged += (_, e) =>
+        {
+            // Expand gaps only when the eight rows still fit above Save and Cancel.
+            WorkflowOptions.RowSpacing = Math.Clamp(4 + (e.NewSize.Height - 386) / 8, 4, 14);
+        };
+        WorkspaceMotion.WatchContent(GoogleSection, WorkflowPage, ImagesPage, LocalPage, GpuPage, FilesPage,
+            ImagesBasicsPane, ImagesAdvancedPane);
         Categories.SelectionChanged += (_, _) =>
         {
             GoogleSection.IsVisible = Categories.SelectedIndex == 0;
@@ -43,6 +55,14 @@ public sealed partial class SettingsWindow : Window
         foreach (var combo in new[] { DefaultDetect, DefaultRead, DefaultTranslate, DefaultClean, DefaultFit })
             combo.ItemsSource = new[] { "ไม่ทำ", "ทำแล้วหยุดตรวจ", "ต่ออัตโนมัติ" };
         Traversal.ItemsSource = new[] { "ทั้งเรื่องทีละขั้น", "ทำจบทีละหน้า" };
+        DefaultFontInput.SelectionChanged += (_, _) =>
+        {
+            if (!_loading && DefaultFontInput.SelectedItem is string family) _defaultFontDraft = family;
+        };
+        DefaultFontInput.LostFocus += (_, _) => Dispatcher.UIThread.Post(() =>
+        {
+            if (!DefaultFontInput.IsKeyboardFocusWithin) DefaultFontInput.Text = _defaultFontDraft;
+        });
         ReadingEngineInput.ItemsSource = ReadingEngineChoice.All;
         TranslationImagesInput.ItemsSource = new[] { "ไม่แนบภาพ", "แนบภาพเต็มหน้า" };
         ReadingModelInput.SelectionChanged += (_, _) => { if (!_loading) UpdateReadingLevels(_original.Google.Model); };
@@ -79,6 +99,11 @@ public sealed partial class SettingsWindow : Window
     public void LoadDraft(AppPreferences settings, string directory)
     {
         _original = settings; _loading = true;
+        _defaultFontDraft = settings.DefaultFontFamily;
+        DefaultFontInput.ItemsSource = FontManager.Current.SystemFonts.Select(font => font.Name).Where(TextObject.IsValidFontFamily)
+            .Append(TextObject.DefaultFontFamily).Append(_defaultFontDraft).Distinct().Order().ToArray();
+        DefaultFontInput.SelectedItem = _defaultFontDraft;
+        DefaultFontInput.Text = _defaultFontDraft;
         var recipe = settings.Workflow;
         SetPolicies(recipe);
         ShowImagesAdvanced(false);
@@ -118,6 +143,7 @@ public sealed partial class SettingsWindow : Window
         var recipe = new WorkflowRecipe { Detect = (StepPolicy)DefaultDetect.SelectedIndex, Read = (StepPolicy)DefaultRead.SelectedIndex,
             Translate = (StepPolicy)DefaultTranslate.SelectedIndex, Clean = (StepPolicy)DefaultClean.SelectedIndex, Fit = (StepPolicy)DefaultFit.SelectedIndex };
         return _original with { Google = google,
+            DefaultFontFamily = _defaultFontDraft,
             Workflow = recipe with { Traversal = (WorkflowTraversal)Traversal.SelectedIndex, Reader = (ReadingEngineInput.SelectedItem as ReadingEngineChoice)?.Engine ?? recipe.Reader, ReadOverview = ReadOverviewInput.IsChecked == true,
                 Images = TranslationImagesInput.SelectedIndex == 1 ? ImageInputMode.Page : ImageInputMode.None },
             ReadingModel = ReadingModelInput.SelectedIndex > 0 ? ReadingModelInput.SelectedItem as string ?? "" : "",
@@ -135,6 +161,7 @@ public sealed partial class SettingsWindow : Window
     {
         _busy = busy; _processing = processing;
         Categories.IsEnabled = !busy;
+        DefaultFontInput.IsEnabled = !busy;
         TestImageButton.IsEnabled = !busy && !processing;
         InstallDetector.IsEnabled = InstallClean.IsEnabled = InstallAutoOcr.IsEnabled = !busy && !processing;
         RefreshGpu();

@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Moxzk.Desktop.Controls;
 using Moxzk.Desktop.Processing;
@@ -14,6 +15,13 @@ public sealed partial class MainWindow
     private void InitializeToasts()
     {
         WorkspaceToasts.AttachHistory(ToastHistoryButton);
+        CanvasWorkspace.PropertyChanged += (_, change) =>
+        {
+            if (change.Property == BoundsProperty)
+                WorkspaceToasts.Margin = new Thickness(0, GuidedToolbarSurface.IsVisible
+                    ? Math.Max(0, CanvasWorkspace.Bounds.Top - GuidedToolbarSurface.Padding.Bottom / 2)
+                    : 6, 0, 0);
+        };
         _applicationSettingsWindow!.SettingsToasts.AttachHistory(_applicationSettingsWindow.SettingsToastHistory);
         _applicationSettingsWindow.SettingsToasts.Suspend(true);
         _applicationSettingsWindow.PropertyChanged += (_, e) =>

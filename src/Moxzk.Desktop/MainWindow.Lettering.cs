@@ -74,7 +74,7 @@ public sealed partial class MainWindow
     }
 
     private bool ApplyPageTranslation(PageTranslationTarget target, PageTranslationReply reply, TranslationReference reference,
-        string language, bool collectMemory, out bool overflows, bool fitNewLettering = true,
+        string language, bool collectMemory, string fontFamily, out bool overflows, bool fitNewLettering = true,
         IReadOnlyDictionary<Guid, LetteringAppearance>? appearances = null, bool preserveSceneText = false)
     {
         overflows = false;
@@ -95,7 +95,7 @@ public sealed partial class MainWindow
                     continue;
                 }
                 lettering = new TextObject(Guid.Empty, region.X, region.Y, region.Width, region.Height,
-                    Text: output.Text, FontSize: TextObject.InitialFontSize(page.PixelWidth));
+                    Text: output.Text, FontFamily: fontFamily, FontSize: TextObject.InitialFontSize(page.PixelWidth));
                 if (appearances?.GetValueOrDefault(region.Id) is { } style)
                 {
                     appearance = style;
@@ -112,7 +112,7 @@ public sealed partial class MainWindow
             overflows |= TextFitting.Overflows(lettering);
             prepared.Add(new(frame.Target, output.Text, size, appearance, output.Kind));
         }
-        return Document.TryApplyPageTranslation(target, prepared, reference, language, reply.Memory, collectMemory);
+        return Document.TryApplyPageTranslation(target, prepared, reference, language, reply.Memory, collectMemory, fontFamily);
     }
 
     private void ApplyTypographyClicked(object? sender, RoutedEventArgs e)
@@ -164,7 +164,7 @@ public sealed partial class MainWindow
             StatusText.Text = "";
             if (result.Failed > 0)
                 Notify(Controls.ToastActivity.Fit, Controls.ToastKind.Warning, $"ยังไม่พอดี {result.Failed} กรอบ",
-                    $"ย่ออักษรแล้ว {changed} กรอบ", "ขยายกรอบหรือปรับระยะบรรทัด กรอบที่ยังล้นเก็บขนาดอักษรเดิมไว้");
+                    $"ย่ออักษรแล้ว {changed} กรอบ", "เพิ่มความกว้าง/สูงในตำแหน่งและขนาด หรือปรับระยะบรรทัด กรอบที่ยังล้นเก็บขนาดอักษรเดิมไว้");
             else if (changed == 0) Notify(Controls.ToastActivity.Fit, Controls.ToastKind.Information, "ทุกกรอบพอดีแล้ว");
             else Notify(Controls.ToastActivity.Fit, Controls.ToastKind.Success, $"ย่ออักษรให้พอดี {changed} กรอบแล้ว", "Ctrl+Z ย้อนทั้งชุด");
         }

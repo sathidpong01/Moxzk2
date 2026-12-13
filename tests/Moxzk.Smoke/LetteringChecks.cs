@@ -5,16 +5,19 @@ using Avalonia;
 using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Media.TextFormatting;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Moxzk.Desktop;
 using Moxzk.Desktop.Controls;
 using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Imaging;
 using Moxzk.Desktop.Persistence;
+using Moxzk.Desktop.Processing;
 using Moxzk.Desktop.Translation;
 using SkiaSharp;
 
@@ -32,10 +35,12 @@ internal static class LetteringChecks
     private sealed class Handler : HttpMessageHandler
     {
         public int Calls { get; private set; }
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        public TaskCompletionSource? Hold { get; set; }
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             Calls++;
-            return CloudFixture.AdaptAsync(request, CloudFixture.TextReply(Thai));
+            if (Hold is { } pending) await pending.Task.WaitAsync(token);
+            return await CloudFixture.AdaptAsync(request, CloudFixture.TextReply(Thai));
         }
     }
 
@@ -164,6 +169,8 @@ internal static class LetteringChecks
             Click(window, "BatchCloseButton");
             window.Document.MarkSaved(window.Document.CaptureSnapshot()); window.Close();
             WarningVisibility(page, artifacts);
+            ResizeLettering(store, handler, http, directory, artifacts);
+            DefaultFontPreference(page, Path.Combine(directory, "default-font"), artifacts);
             Console.WriteLine("PASS: Thai/Latin actual glyph parity after fit, minimum size, selected/batch initial fitting, explicit Fit and Undo, retained source/manual style, project roundtrip, overflow-safe PNG/ZIP and export scope navigation.");
         }
         finally
@@ -173,6 +180,267 @@ internal static class LetteringChecks
                 !Path.GetFileName(directory).StartsWith("moxzk-lettering-", StringComparison.Ordinal)) throw new InvalidOperationException("Unsafe lettering cleanup.");
             Directory.Delete(directory, true);
         }
+    }
+
+    private static void ResizeLettering(TranslationSettingsStore store, Handler handler, HttpClient http, string directory, string? artifacts)
+    {
+        var fixture = HardTestFixtures.Page(1);
+        using var input = File.OpenRead(fixture);
+        using var imported = UiPump.Wait(ImageImport.ReadAsync(Path.GetFileName(fixture), input));
+        var text = new TextObject(Guid.NewGuid(), 160, 140, 400, 400, Text: "ว้าว\nน้ำ กิ๊ง", FontSize: 100,
+            Source: "Accepted source", OutlineWidth: 2, OutlineColor: 0xFFFFFFFF);
+        var page = imported.Document with { Texts = [text] };
+        var other = page with { Id = Guid.NewGuid(), Name = "Second.png", Texts = [] };
+        var window = new MainWindow(store, new GoogleApiClient(http)) { Width = 1260, Height = 820 };
+        var doc = window.Document;
+        try
+        {
+            window.Show(); window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(page)), UiPump.Wait(ImageImport.DecodeAsync(other))]);
+            doc.SelectPage(page.Id); doc.SelectText(text.Id);
+            var canvas = window.FindControl<PageCanvas>("Canvas")!;
+            var inspectorSize = window.FindControl<NumericUpDown>("FontSizeInput")!;
+            var floatingSize = window.FindControl<NumericUpDown>("FloatingFontSizeInput")!;
+            var selectionHint = window.FindControl<TextBlock>("SelectionHint")!;
+            var selectionName = window.FindControl<TextBlock>("SelectedObjectName")!;
+            Point At(double width, double height) => canvas.TranslatePoint(canvas.PageToScreen(new(text.X + width, text.Y + height)), window)!.Value;
+            void Start()
+            {
+                var current = doc.SelectedText!;
+                var corner = At(current.Width, current.Height);
+                window.MouseMove(corner); window.MouseDown(corner, MouseButton.Left); Dispatcher.UIThread.RunJobs();
+                Check(canvas.IsResizingLettering, "The lettering resize handle did not capture the pointer.");
+            }
+            void Move(double width, double height) { window.MouseMove(At(width, height), RawInputModifiers.LeftMouseButton); Dispatcher.UIThread.RunJobs(); }
+            void Release(double width, double height) { window.MouseUp(At(width, height), MouseButton.Left); Dispatcher.UIThread.RunJobs(); }
+            static bool Near(double actual, double expected) => Math.Abs(actual - expected) < .001;
+            bool PreviewSize(double expected) => Near((double)inspectorSize.Value!.Value, expected) && inspectorSize.Value == floatingSize.Value;
+
+            Dispatcher.UIThread.RunJobs();
+            canvas.ZoomAt(canvas.PageToScreen(new(text.X + text.Width / 2, text.Y + text.Height / 2)), 1.7);
+            doc.MarkSaved(doc.CaptureSnapshot());
+            var revision = doc.Revision;
+            var history = doc.CaptureEditHistory().Position;
+            Frame(window, artifacts, "lettering-resize-before");
+            Start(); Move(200, 400);
+            Check(doc.SelectedText == text && doc.Revision == revision && !doc.IsDirty &&
+                canvas.LetteringResizePreview is { } horizontal && Near(horizontal.Width, 200) && Near(horizontal.Height, 400) && PreviewSize(100 / Math.Sqrt(2)),
+                "Horizontal resize did not preview font scaling without modifying the project.");
+            Move(400, 200);
+            Check(canvas.LetteringResizePreview is { } vertical && Near(vertical.Width, 400) && Near(vertical.Height, 200) && PreviewSize(100 / Math.Sqrt(2)),
+                "Vertical resize failed to scale independently of the previous pointer position.");
+            Move(200, 200); Frame(window, artifacts, "lettering-resize-preview");
+            Check(PreviewSize(50) && !canvas.SelectedTextOverflows, "Proportional resize did not scale text with its frame.");
+            Release(200, 200);
+            var scaled = doc.SelectedText!;
+            var resizeHistory = doc.CaptureEditHistory();
+            Check(scaled == text with { Width = scaled.Width, Height = scaled.Height, FontSize = scaled.FontSize } &&
+                Near(scaled.Width, 200) && Near(scaled.Height, 200) && Near(scaled.FontSize, 50) &&
+                doc.Revision == revision + 1 && resizeHistory.Position == history + 1 && resizeHistory.NewestFirst[0].Action.Kind == EditKind.ResizeText,
+                "Resize did not commit geometry and typography as one history entry.");
+            doc.Undo(); Check(doc.SelectedText == text && !doc.IsDirty, "Resize Undo lost the original font or frame.");
+            doc.Redo(); Check(doc.SelectedText == scaled && doc.IsDirty, "Resize Redo lost the resized font or frame.");
+            doc.Undo();
+
+            Start(); Move(8, 8); Frame(window, artifacts, "lettering-resize-overflow");
+            Check(canvas.LetteringResizePreview is { Width: 24, Height: 24, FontSize: 12 } && PreviewSize(12) &&
+                canvas.SelectedTextOverflows && selectionHint.Text!.Contains("ข้อความล้นกรอบ", StringComparison.Ordinal) &&
+                selectionName.Text!.StartsWith("ล้นกรอบ", StringComparison.Ordinal),
+                "The resize floor or live overflow feedback failed.");
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.None, null);
+            window.KeyRelease(Key.Escape, RawInputModifiers.None, PhysicalKey.None, null);
+            Release(8, 8);
+            Check(doc.SelectedText == text && !canvas.IsEditingSelection && !canvas.SelectedTextOverflows && PreviewSize(100) &&
+                !doc.IsDirty && doc.CanRedo, "Escape did not discard the preview, restore controls and keep Redo.");
+            Start(); Move(200, 200); canvas.EndInteraction(); Release(200, 200);
+            Check(doc.SelectedText == text && !doc.IsDirty, "Ending capture saved a resize preview.");
+            Start(); Move(200, 200); doc.SelectPage(other.Id); Release(200, 200);
+            Check(!canvas.IsEditingSelection && doc.Pages.First(p => p.Id == page.Id).Texts.Single() == text, "Resize leaked across pages.");
+            doc.SelectPage(page.Id); doc.SelectText(text.Id);
+            Start(); Move(500, 400); Move(400, 400); Release(400, 400);
+            Check(doc.SelectedText == text && !doc.IsDirty && doc.CanRedo, "Returning to the starting corner left resize drift or history.");
+
+            Start(); Move(8, 8); Release(8, 8);
+            var tiny = doc.SelectedText!;
+            var outputPage = doc.SelectedPage!;
+            var project = Path.Combine(directory, "resized.moxzk");
+            Check(UiPump.Wait(window.SaveProjectToAsync(project)) && UiPump.Wait(ProjectFile.LoadAsync(project)).Pages[0].Texts.Single() == tiny,
+                "The overflowing resize could not be saved and reopened.");
+            var png = Path.Combine(directory, "resized.png"); var zip = Path.Combine(directory, "resized.zip");
+            var bitmaps = new Dictionary<Guid, Bitmap> { [page.Id] = imported.Image };
+            RejectOverflow(() => UiPump.Wait(PageExport.PngAsync(png, outputPage, imported.Image)));
+            RejectOverflow(() => UiPump.Wait(PageExport.ZipAsync(zip, [outputPage], bitmaps)));
+            doc.Undo();
+            Start(); Move(200, 200); Release(200, 200);
+            UiPump.Wait(PageExport.PngAsync(png, doc.SelectedPage!, imported.Image));
+            UiPump.Wait(PageExport.ZipAsync(zip, [doc.SelectedPage!], bitmaps));
+            using (var archive = ZipFile.OpenRead(zip))
+            using (var entry = archive.Entries.Single().Open())
+            using (var bytes = new MemoryStream())
+            { entry.CopyTo(bytes); Check(bytes.ToArray().SequenceEqual(File.ReadAllBytes(png)), "PNG and ZIP disagree after resizing lettering."); }
+            doc.Undo();
+            window.FindControl<NumericUpDown>("BoxWidth")!.Value = 380;
+            doc.EndEdit();
+            Check(doc.SelectedText == text with { Width = 380 }, "Geometry Width changed the lettering font.");
+            doc.Undo();
+            var existingSmall = text with { Width = 10, Height = 60, FontSize = 9 };
+            doc.UpdateText(existingSmall);
+            Start(); Move(10, 30); Release(10, 30);
+            Check(doc.SelectedText is { Width: 10, FontSize: 9 } small && Near(small.Height, 30),
+                "Resizing a legacy small box increased its existing font or the untouched width.");
+            doc.Undo(); doc.Undo();
+
+            var enteredFit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var finishFit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            window.AutomationPrepareOverride = async (_, current, token) =>
+            {
+                enteredFit.SetResult();
+                await finishFit.Task.WaitAsync(token);
+                return new() { FitTargets = current.Texts.ToArray(), FontSizes = new() { [text.Id] = 18 } };
+            };
+            var fit = window.StartAutomationAsync(new HashSet<Guid> { page.Id }, WorkflowRecipe.DetectOnly with
+            { Detect = StepPolicy.Skip, Fit = StepPolicy.Automatic });
+            UiPump.Wait(enteredFit.Task);
+            Start(); Move(200, 200); finishFit.SetResult();
+            UiPump.Until(() => window.AutomationRun!.Jobs.Single().DraftHash.Length > 0 || fit.IsCompleted);
+            Check(!fit.IsCompleted && doc.SelectedText == text && canvas.IsResizingLettering, "Queued Fit applied while the same frame was being dragged.");
+            Release(200, 200); UiPump.Wait(fit);
+            Check(doc.SelectedText == scaled, "Queued Fit overwrote the manually resized frame.");
+
+            doc.UpdateWorkflow(new WorkflowRecipe { Images = ImageInputMode.Page });
+            foreach (var linked in new[] { false, true })
+            {
+                var current = doc.SelectedText!;
+                if (linked)
+                {
+                    var linkedText = scaled with { Id = Guid.NewGuid(), Source = "" };
+                    var linkedPage = doc.SelectedPage! with
+                    { Texts = [linkedText], Regions = [new(Guid.NewGuid(), 120, 120, 350, 350, "Accepted source", linkedText.Id)] };
+                    window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(linkedPage with { Id = Guid.NewGuid() }))]);
+                    doc.SelectText(linkedText.Id);
+                    current = linkedText;
+                }
+                var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                handler.Hold = pending;
+                var calls = handler.Calls;
+                var translating = window.TranslateSelectedAsync();
+                UiPump.Until(() => handler.Calls > calls || translating.IsCompleted);
+                Check(handler.Calls == calls + 1, "The held image translation request did not start.");
+                Start(); Move(300, 300); pending.SetResult();
+                UiPump.Until(() => window.FindControl<TextBlock>("TranslationStatus")!.Text!.Contains("รอให้ปล่อยกรอบ", StringComparison.Ordinal) || translating.IsCompleted);
+                Check(!translating.IsCompleted && doc.SelectedText == current, "Image translation applied before the resize was committed.");
+                Release(300, 300); UiPump.Wait(translating);
+                var after = doc.SelectedText!;
+                Check(Near(after.Width, 300) && Near(after.Height, 300) && Near(after.FontSize, 75) &&
+                    after.Text == (linked ? Thai : current.Text), "Image translation did not honor the committed frame and its crop ownership.");
+            }
+        }
+        finally
+        {
+            handler.Hold = null;
+            doc.MarkSaved(doc.CaptureSnapshot()); window.Close(); UiPump.Until(() => !window.IsVisible);
+        }
+        Console.WriteLine("PASS: corner resize preview, font floor and overflow, atomic Undo/Redo, geometry override, save/export, and pending Fit/image translation ownership.");
+    }
+
+    private static void DefaultFontPreference(PageDocument page, string directory, string? artifacts)
+    {
+        Directory.CreateDirectory(directory);
+        var store = new TranslationSettingsStore(directory);
+        File.WriteAllText(store.SettingsPath, "{\"Version\":1}");
+        Check(store.LoadApplication().DefaultFontFamily == TextObject.DefaultFontFamily, "Old settings lost the built-in default font.");
+        using var handler = new Handler(); using var http = new HttpClient(handler);
+        var window = new MainWindow(store, new GoogleApiClient(http)) { Width = 1100, Height = 650 };
+        static void Press(Window target, Key key)
+        {
+            target.KeyPress(key, RawInputModifiers.None, PhysicalKey.None, null);
+            target.KeyRelease(key, RawInputModifiers.None, PhysicalKey.None, null);
+            Dispatcher.UIThread.RunJobs();
+        }
+        FontPicker OpenFontSetting()
+        {
+            Click(window, "AppSettingsButton");
+            var settings = window.SettingsSurface;
+            settings.Width = settings.MinWidth; settings.Height = settings.MinHeight;
+            settings.FindControl<ListBox>("Categories")!.SelectedIndex = 1;
+            Dispatcher.UIThread.RunJobs();
+            var picker = settings.FindControl<FontPicker>("DefaultFontInput")!;
+            Check(picker.IsEffectivelyVisible && picker.Bounds.Width > 0, "The default font field was not available in compact Work settings.");
+            var timeout = settings.FindControl<NumericUpDown>("RequestTimeout")!;
+            var save = window.FindControl<Button>("SaveCloudSettingsButton")!;
+            Check(timeout.TranslatePoint(new Point(0, timeout.Bounds.Height), settings)!.Value.Y <= save.TranslatePoint(default, settings)!.Value.Y,
+                "The font picker pushed the existing timeout setting below the compact footer.");
+            return picker;
+        }
+        void CloseWindow()
+        {
+            if (!window.IsVisible) return;
+            window.Document.MarkSaved(window.Document.CaptureSnapshot()); window.Close(); UiPump.Until(() => !window.IsVisible);
+        }
+
+        try
+        {
+            window.Show(); window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(page))]);
+            var doc = window.Document;
+            var canvas = window.FindControl<PageCanvas>("Canvas")!;
+            canvas.Focus(); Press(window, Key.T); Press(window, Key.Enter);
+            var old = doc.SelectedText!;
+            var revision = doc.Revision;
+            Check(old.FontFamily == TextObject.DefaultFontFamily, "New lettering did not use the built-in default on first use.");
+
+            var picker = OpenFontSetting();
+            var editor = picker.GetVisualDescendants().OfType<TextBox>().Single();
+            Check(editor.Focus(), "The default font search could not take keyboard focus.");
+            editor.SelectAll(); window.SettingsSurface.KeyTextInput("Tahoma"); Dispatcher.UIThread.RunJobs();
+            Press(window.SettingsSurface, Key.Down); Press(window.SettingsSurface, Key.Enter);
+            var chosen = picker.SelectedItem as string;
+            Check(chosen == "Tahoma", "The default font search did not select the installed family.");
+            Frame(window.SettingsSurface, artifacts, "default-lettering-font-settings");
+            Click(window, "SaveCloudSettingsButton"); UiPump.Until(() => !window.SettingsSurface.IsVisible);
+            Check(store.LoadApplication().DefaultFontFamily == chosen && store.ReadKey() is null &&
+                doc.Revision == revision && doc.SelectedText == old, "Saving a font needed Google or modified existing lettering.");
+
+            picker = OpenFontSetting(); Check(picker.Text == chosen, "Settings did not reopen on the saved font.");
+            picker.SelectedItem = TextObject.DefaultFontFamily;
+            Click(window, "CancelCloudSettingsButton"); UiPump.Until(() => !window.SettingsSurface.IsVisible);
+            Check(store.LoadApplication().DefaultFontFamily == chosen, "Cancel saved the font draft.");
+
+            canvas.Focus(); Press(window, Key.T);
+            var point = canvas.TranslatePoint(canvas.PageToScreen(new Point(330, 430)), window)!.Value;
+            window.MouseMove(point); window.MouseDown(point, MouseButton.Left); window.MouseUp(point, MouseButton.Left); Dispatcher.UIThread.RunJobs();
+            Check(doc.SelectedText is { } placed && placed.Id != old.Id && placed.FontFamily == chosen,
+                "Pointer placement did not use the newly saved font.");
+            var savedPage = doc.SelectedPage!;
+            CloseWindow();
+
+            UiPump.Wait(store.SaveAsync(new("gemini-4-hydrogen", "th"), "isolated-default-font-secret"));
+            window = new MainWindow(new TranslationSettingsStore(directory), new GoogleApiClient(http)) { Width = 1100, Height = 650 };
+            var batchPage = page with { Id = Guid.NewGuid(), Regions = [page.Regions[0] with { Id = Guid.NewGuid() }] };
+            var workflowPage = page with { Id = Guid.NewGuid(), Regions = [page.Regions[0] with { Id = Guid.NewGuid() }] };
+            window.Show(); window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(savedPage)), UiPump.Wait(ImageImport.DecodeAsync(batchPage)),
+                UiPump.Wait(ImageImport.DecodeAsync(workflowPage))]);
+            doc = window.Document; doc.SelectPage(page.Id);
+            canvas = window.FindControl<PageCanvas>("Canvas")!;
+            canvas.Focus(); Press(window, Key.T); Press(window, Key.Enter);
+            Check(doc.SelectedText!.FontFamily == chosen && doc.SelectedPage!.Texts.First() == old,
+                "Restarted keyboard placement lost the saved default or modified old lettering.");
+
+            doc.SelectRegion(page.Regions[0].Id);
+            UiPump.Wait(window.TranslateSelectedAsync());
+            var translated = doc.SelectedText!;
+            Check(translated.FontFamily == chosen && !TextFitting.Overflows(translated), "Selected translation fitted or created lettering with the wrong font.");
+            doc.SelectText(translated.Id); doc.UpdateText(translated with { Text = "edited", FontFamily = TextObject.DefaultFontFamily });
+            UiPump.Wait(window.TranslateSelectedAsync());
+            Check(doc.SelectedText is { Text: Thai, FontFamily: TextObject.DefaultFontFamily }, "Retranslation reset the existing font.");
+            UiPump.Wait(window.TranslatePagesAsync(new HashSet<Guid> { batchPage.Id }));
+            UiPump.Wait(window.StartAutomationAsync(new HashSet<Guid> { workflowPage.Id },
+                WorkflowRecipe.TranslateOnly with { Fit = StepPolicy.Skip }, inWorkspace: true));
+            Check(doc.Pages.First(p => p.Id == batchPage.Id).Texts.Single().FontFamily == chosen &&
+                doc.Pages.First(p => p.Id == workflowPage.Id).Texts.Single().FontFamily == chosen &&
+                window.AutomationRun!.Settings.DefaultFontFamily == chosen,
+                "Batch or guided translation did not use the default font captured for the run.");
+        }
+        finally { CloseWindow(); store.DeleteKey(); }
+        Console.WriteLine("PASS: searchable default font settings, offline save/cancel, old settings/restart, pointer and keyboard placement, selected/batch/guided translation, and preserved existing fonts.");
     }
 
     private static void WarningVisibility(PageDocument page, string? artifacts)
@@ -257,7 +525,7 @@ internal static class LetteringChecks
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Dispatcher.UIThread.RunJobs();
         if (name is "FitTextButton" or "FloatingFitTextButton") UiPump.Until(() => button.IsEnabled);
     }
-    private static void Frame(MainWindow window, string? directory, string name)
+    private static void Frame(Window window, string? directory, string name)
     {
         if (directory is null) return; Directory.CreateDirectory(directory); Dispatcher.UIThread.RunJobs();
         using var image = window.CaptureRenderedFrame()!; image.Save(Path.Combine(directory, name + ".png"), PngBitmapEncoderOptions.Default);

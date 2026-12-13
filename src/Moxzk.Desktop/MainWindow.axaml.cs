@@ -47,9 +47,9 @@ public sealed partial class MainWindow : Window
     public EditorDocument Document { get; } = new();
 
     public MainWindow() : this(null) { }
-    public MainWindow(string? recoveryRoot) : this(new TranslationSettingsStore(), new GoogleApiClient(CloudHttp), recoveryRoot) { }
+    public MainWindow(string? recoveryRoot, string? workspaceFile = null) : this(new TranslationSettingsStore(), new GoogleApiClient(CloudHttp), recoveryRoot, workspaceFile) { }
 
-    public MainWindow(TranslationSettingsStore settingsStore, GoogleApiClient cloud, string? recoveryRoot = null)
+    public MainWindow(TranslationSettingsStore settingsStore, GoogleApiClient cloud, string? recoveryRoot = null, string? workspaceFile = null)
     {
         _translationStore = settingsStore;
         _cloud = cloud;
@@ -75,12 +75,14 @@ public sealed partial class MainWindow : Window
         Canvas.ViewportChanged += ShowZoomBarActivity;
         Canvas.ViewportChanged += UpdateFloatingToolbar;
         Canvas.LetteringPreviewChanged += UpdateFloatingToolbar;
+        Canvas.LetteringResizePreviewChanged += RefreshLetteringResizePreview;
         Canvas.EditGestureEnded += UpdateFloatingToolbar;
         CanvasWorkspace.SizeChanged += (_, _) => UpdateFloatingToolbar();
         InitializeZoomBar();
         Canvas.EditTextRequested += FocusTextEditor;
         Canvas.EditSourceRequested += FocusSourceEditor;
         Canvas.AddHandler(ContextRequestedEvent, CanvasOcrRequested, RoutingStrategies.Tunnel);
+        Canvas.EditGestureEnded += RestoreAfterEdit;
         Canvas.EditGestureEnded += RefreshOcrBatchState;
         Canvas.EditGestureEnded += RefreshDetectionState;
         Canvas.EditGestureEnded += RefreshCleanBatchState;
@@ -118,7 +120,7 @@ public sealed partial class MainWindow : Window
         FloatingToolbar.AddHandler(LostFocusEvent, (_, _) => EndInspectorEdit(), RoutingStrategies.Bubble);
         StoryPane.AddHandler(LostFocusEvent, (_, _) => EndInspectorEdit(), RoutingStrategies.Bubble);
         InitializeGuidedWorkflow();
-        ShowProperties();
+        InitializeWorkspaceMemory(workspaceFile);
         Closing += OnClosing;
         Closed += (_, _) =>
         {
@@ -265,8 +267,11 @@ public sealed partial class MainWindow : Window
             RedoButton.IsEnabled = Document.CanRedo;
             UpdateEditHistoryButton();
             Canvas.ShowPage(Document, Document.SelectedPageId is { } pageId ? _images[pageId].Image : null);
-            PageListEmpty.IsVisible = Document.Pages.IsEmpty;
+            RestoreAfterEdit();
             EmptyCanvas.IsVisible = Document.SelectedPage is null;
+            EditorTools.IsVisible = !EmptyCanvas.IsVisible;
+            // Keep the disabled scope slot measured so importing the first page never shifts the canvas.
+            GuidedScope.Opacity = EmptyCanvas.IsVisible ? 0 : 1;
             ZoomBar.IsVisible = Document.SelectedPage is not null;
             TextTool.IsEnabled = SelectTool.IsEnabled = HandTool.IsEnabled = SourceRegionTool.IsEnabled = Document.SelectedPage is not null;
             var text = Document.SelectedText;
@@ -274,9 +279,8 @@ public sealed partial class MainWindow : Window
             var hasSelection = text is not null || region is not null;
             InspectorControls.IsVisible = Document.SelectedPage is not null;
             SelectedObjectHeader.IsVisible = SourceTextControls.IsVisible = TextStyleDivider.IsVisible = hasSelection;
-            InspectorEmptyHint.IsVisible = !hasSelection;
+            InspectorEmptyHint.IsVisible = Document.SelectedPage is not null && !hasSelection;
             SelectionHint.IsVisible = hasSelection;
-            InspectorEmptyHint.Text = Document.SelectedPage is null ? "เพิ่มภาพเพื่อเริ่ม" : "เลือกกรอบบนภาพเพื่อแก้ข้อความ";
             var entries = (Document.SelectedPage?.Regions.Select(r => new TextListEntry(r.Id, $"ต้นฉบับ · {LayerCaption(r.Source, "ว่าง")}", true, r.Source)) ?? [])
                 .Concat(Document.SelectedPage?.Texts.Select(t => new TextListEntry(t.Id, LayerCaption(t.Text, "ข้อความว่าง"), FullText: t.Text)).Reverse() ?? []).ToArray();
             if (!_listedTexts.SequenceEqual(entries))
@@ -316,35 +320,12 @@ public sealed partial class MainWindow : Window
             {
                 SelectedObjectName.Text = $"ข้อความ {selectedIds.Count} กรอบ";
                 ToolTip.SetTip(SelectedObjectName, "ปรับรูปแบบ ย้าย ย่ออักษร หรือลบข้อความทั้งชุด");
-                SelectionHint.Text = "ปรับรูปแบบร่วมกัน · ช่องว่าง/ขีดหมายถึงหลายค่า\nลากคลุมเพื่อเลือก · Delete บนภาพ/รายการชั้นลบข้อความทั้งชุด";
+                SelectionHint.Text = "ช่องว่างหรือขีดแสดงค่าที่ต่างกันในกลุ่ม";
             }
             else if (text is not null || region is not null)
             {
-                var (x, y, width, height) = region is not null ? (region.X, region.Y, region.Width, region.Height)
-                    : (text!.X, text.Y, text.Width, text.Height);
-                SelectedObjectName.Text = region is not null ? $"ต้นฉบับ · {LayerCaption(region.Source, "ว่าง")}" : LayerCaption(text!.Text, "ข้อความว่าง");
                 ToolTip.SetTip(SelectedObjectName, region?.Source ?? text!.Text);
-                PositionX.Maximum = (decimal)(Document.SelectedPage!.PixelWidth - width);
-                PositionY.Maximum = (decimal)(Document.SelectedPage.PixelHeight - height);
-                BoxWidth.Maximum = (decimal)(Document.SelectedPage.PixelWidth - x);
-                BoxHeight.Maximum = (decimal)(Document.SelectedPage.PixelHeight - y);
-                PositionX.Value = (decimal)x;
-                PositionY.Value = (decimal)y;
-                BoxWidth.Value = (decimal)width;
-                BoxHeight.Value = (decimal)height;
-                SelectionHint.Text = $"{(region is not null ? "กรอบต้นฉบับ" : "กรอบข้อความ")} {width:0} × {height:0} px · X {x:0} / Y {y:0}" +
-                    ((region ?? Document.SourceOfSelection)?.Kind switch
-                    {
-                        TextRegionKind.Balloon => "\nข้อความในบอลลูน",
-                        TextRegionKind.FreeText => "\nข้อความนอกบอลลูน",
-                        TextRegionKind.SoundEffect => "\nเสียงเอฟเฟกต์",
-                        TextRegionKind.Aside => "\nคำพูดเสริมนอกบอลลูน",
-                        TextRegionKind.BackgroundText => "\nข้อความประกอบฉาก · เก็บไว้บนภาพ",
-                        _ => ""
-                    }) +
-                    (region is not null ? "\nกรอบสีทองใช้ระบุพื้นที่ต้นฉบับ · ไม่ปรากฏในภาพส่งออก" : "") +
-                    (region is not null && text is null ? "\nอ่านต้นฉบับแบบเลือกภาษาอัตโนมัติหรือใส่ต้นฉบับ แล้วกดแปลเพื่อสร้างข้อความบนหน้า" : "") +
-                    (text is not null && Canvas.SelectedTextOverflows ? "\nข้อความล้นกรอบ · กดย่ออักษรให้พอดี หรือขยายกรอบคำแปลก่อนส่งออก" : "");
+                RefreshSelectionGeometry(Canvas.LetteringResizePreview ?? text, region);
             }
             else
             {
@@ -358,6 +339,53 @@ public sealed partial class MainWindow : Window
         }
         finally { _refreshing = false; }
         RefreshSearchDocument();
+    }
+
+    private void RefreshLetteringResizePreview()
+    {
+        if (_refreshing || Document.HasMultipleTexts || Document.SelectedRegionId is not null ||
+            (Canvas.LetteringResizePreview ?? Document.SelectedText) is not { } text) return;
+
+        _refreshing = true;
+        try
+        {
+            FontSizeInput.Value = FloatingFontSizeInput.Value = (decimal)text.FontSize;
+            RefreshSelectionGeometry(text, null);
+            ApplyAllButton.IsEnabled = CanManagePages && !Canvas.IsEditingSelection;
+            RefreshFitState();
+            UpdateFloatingToolbar();
+        }
+        finally { _refreshing = false; }
+    }
+
+    private void RefreshSelectionGeometry(TextObject? text, SourceRegion? region)
+    {
+        var (x, y, width, height) = region is not null ? (region.X, region.Y, region.Width, region.Height)
+            : (text!.X, text.Y, text.Width, text.Height);
+        var overflows = text is not null && Canvas.SelectedTextOverflows;
+        SelectedObjectName.Text = region is not null ? $"ต้นฉบับ · {LayerCaption(region.Source, "ว่าง")}" :
+            (overflows ? "ล้นกรอบ · " : "") + LayerCaption(text!.Text, "ข้อความว่าง");
+        PositionX.Maximum = (decimal)(Document.SelectedPage!.PixelWidth - width);
+        PositionY.Maximum = (decimal)(Document.SelectedPage.PixelHeight - height);
+        BoxWidth.Maximum = (decimal)(Document.SelectedPage.PixelWidth - x);
+        BoxHeight.Maximum = (decimal)(Document.SelectedPage.PixelHeight - y);
+        PositionX.Value = (decimal)x;
+        PositionY.Value = (decimal)y;
+        BoxWidth.Value = (decimal)width;
+        BoxHeight.Value = (decimal)height;
+        SelectionHint.Text = $"{(region is not null ? "กรอบต้นฉบับ" : "กรอบข้อความ")} {width:0} × {height:0} px · X {x:0} / Y {y:0}" +
+            ((region ?? Document.SourceOfSelection)?.Kind switch
+            {
+                TextRegionKind.Balloon => "\nข้อความในบอลลูน",
+                TextRegionKind.FreeText => "\nข้อความนอกบอลลูน",
+                TextRegionKind.SoundEffect => "\nเสียงเอฟเฟกต์",
+                TextRegionKind.Aside => "\nคำพูดเสริมนอกบอลลูน",
+                TextRegionKind.BackgroundText => "\nข้อความประกอบฉาก · เก็บไว้บนภาพ",
+                _ => ""
+            }) +
+            (region is not null ? "\nกรอบต้นฉบับจะไม่ติดภาพส่งออก" : "") +
+            (region is not null && text is null ? "\nอ่านหรือพิมพ์ต้นฉบับ แล้วกดแปล" : "") +
+            (overflows ? "\nข้อความล้นกรอบ · กดย่ออักษรให้พอดี หรือเพิ่มความกว้าง/สูงในตำแหน่งและขนาด" : "");
     }
 
     private static string LayerCaption(string content, string empty)
@@ -538,16 +566,14 @@ public sealed partial class MainWindow : Window
     }
     private void FocusTextEditor()
     {
-        SetInspectorDocked(true);
-        ShowProperties();
+        ShowInspectorForEdit();
         TranslationText.Focus();
         TranslationText.SelectAll();
         StatusText.Text = "พิมพ์ข้อความในแผงด้านขวา · เปลี่ยนหน้าได้โดยไม่เสียการแก้ไข";
     }
     private void FocusSourceEditor()
     {
-        SetInspectorDocked(true);
-        ShowProperties();
+        ShowInspectorForEdit();
         SourceText.Focus();
         SourceText.SelectAll();
         StatusText.Text = "กรอกหรือแก้ต้นฉบับ แล้วแปลได้ · กรอบต้นฉบับแยกจากตำแหน่งคำแปล";
@@ -560,11 +586,13 @@ public sealed partial class MainWindow : Window
     }
     private void PropertiesClicked(object? sender, RoutedEventArgs e)
     {
+        ChooseInspector("properties");
         SetInspectorDocked(true, PropertiesTab);
         ShowProperties();
     }
     private void LayersClicked(object? sender, RoutedEventArgs e)
     {
+        ChooseInspector("layers");
         SetInspectorDocked(true, LayersTab);
         CommitPendingEdits(); HideStory();
         SearchPane.IsVisible = false; SearchTab.Classes.Set("active", false);
@@ -589,7 +617,7 @@ public sealed partial class MainWindow : Window
     private void HandleShortcut(object? sender, KeyEventArgs e)
     {
         if (e.Key == Key.OemComma && e.KeyModifiers.HasFlag(KeyModifiers.Control))
-        { TranslationSettingsClicked(null, new RoutedEventArgs()); e.Handled = true; return; }
+        { TranslationSettingsClicked(AppSettingsButton, e); e.Handled = true; return; }
         if (RecoveryPrompt.IsVisible)
         {
             if (e.Key == Key.Escape) { HideRecoveryPrompt(); e.Handled = true; }
@@ -623,6 +651,12 @@ public sealed partial class MainWindow : Window
         if (ClosePrompt.IsVisible)
         {
             if (e.Key == Key.Escape) { KeepEditingClicked(null, e); e.Handled = true; }
+            return;
+        }
+        if (e.Key == Key.F11 && e.KeyModifiers == KeyModifiers.None && WorkspaceSurface.IsEffectivelyEnabled)
+        {
+            FocusModeClicked(null, e);
+            e.Handled = true;
             return;
         }
         if (e.KeyModifiers == KeyModifiers.None && e.Key == Key.Escape && EditHistoryPopup.IsOpen)

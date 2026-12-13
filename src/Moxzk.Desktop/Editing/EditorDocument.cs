@@ -14,13 +14,16 @@ internal static class TextRegionKinds
 }
 
 public sealed record TextObject(Guid Id, double X, double Y, double Width, double Height,
-    string Source = "", string Text = "ข้อความใหม่", string FontFamily = "Segoe UI",
+    string Source = "", string Text = "ข้อความใหม่", string FontFamily = TextObject.DefaultFontFamily,
     double FontSize = 32, double LineSpacing = 120, bool Bold = false,
     ParagraphAlignment Alignment = ParagraphAlignment.Center, uint Color = 0xFF000000,
     bool Italic = false, bool Underline = false, double OutlineWidth = 0, uint OutlineColor = 0xFFFFFFFF)
 {
+    public const string DefaultFontFamily = "Segoe UI";
     public static readonly double MaximumOutlineWidth = double.BitDecrement((double)decimal.MaxValue);
     public static double InitialFontSize(int pageWidth) => Math.Clamp(pageWidth / 30.0, 12, 64);
+    internal static bool IsValidFontFamily(string? family) =>
+        !string.IsNullOrWhiteSpace(family) && family.Length <= 512 && !family.Any(char.IsControl);
 }
 
 public sealed record PageDocument(Guid Id, string Name, ReadOnlyMemory<byte> Artwork,
@@ -318,15 +321,16 @@ public sealed partial class EditorDocument
         Changed?.Invoke();
     }
 
-    public void AddText(double x, double y)
+    public void AddText(double x, double y, string fontFamily = TextObject.DefaultFontFamily)
     {
         if (SelectedPage is not { } page) return;
+        if (!TextObject.IsValidFontFamily(fontFamily)) throw new ArgumentException("Invalid font family.", nameof(fontFamily));
         EndEdit();
         var width = Math.Min(260, page.PixelWidth);
         var height = Math.Min(140, page.PixelHeight);
         var text = new TextObject(Guid.NewGuid(), Math.Clamp(x, 0, page.PixelWidth - width),
             Math.Clamp(y, 0, page.PixelHeight - height), width, height,
-            FontSize: TextObject.InitialFontSize(page.PixelWidth));
+            FontFamily: fontFamily, FontSize: TextObject.InitialFontSize(page.PixelWidth));
         SelectedTextId = text.Id;
         SelectedRegionId = null;
         _additionalTextIds = [];

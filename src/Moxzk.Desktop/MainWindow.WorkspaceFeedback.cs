@@ -1,8 +1,6 @@
 using Avalonia;
 using Avalonia.Animation;
-using Avalonia.Animation.Easings;
 using Avalonia.Controls;
-using Avalonia.Media;
 using Avalonia.Threading;
 using Moxzk.Desktop.Controls;
 using CanvasPanel = Avalonia.Controls.Canvas;
@@ -12,13 +10,15 @@ namespace Moxzk.Desktop;
 public sealed partial class MainWindow
 {
     private static readonly TimeSpan FirstMotionFrame = TimeSpan.FromMilliseconds(16);
-    private static readonly TimeSpan SurfaceRevealTime = TimeSpan.FromMilliseconds(150);
     private static readonly TimeSpan ReviewCueTime = TimeSpan.FromMilliseconds(300);
     private readonly DispatcherTimer _guidedActivityDelay = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private int _reviewCueVersion;
 
     private void InitializeWorkspaceFeedback()
     {
+        Opened += (_, _) => WorkspaceMotion.PrepareButtons(this);
+        WorkspaceMotion.WatchContent(PropertiesPane, LayersPane, SearchPane, StoryPane,
+            TypographyControls, PaintControls, FloatingToolbar, EmptyCanvas, GoogleBasicsPane, GoogleAdvancedPane);
         _guidedActivityDelay.Tick += (_, _) =>
         {
             _guidedActivityDelay.Stop();
@@ -28,10 +28,10 @@ public sealed partial class MainWindow
         };
         Canvas.ViewportChanged += ClearCanvasReviewCue;
         Canvas.ViewChanged += ClearCanvasReviewCue;
-        foreach (var button in new[] { GeometryButton, HelpButton, GuidedOptions, GuidedOpenNotes })
+        foreach (var button in new[] { GeometryButton, HelpButton, GuidedOptions, GuidedOpenNotes, ApplyAllButton })
         {
             if (button.Flyout is Flyout { Content: Control body } flyout)
-                flyout.Opened += (_, _) => RevealWorkspaceSurface(body, offsetY: 4);
+                flyout.Opened += (_, _) => WorkspaceMotion.Reveal(body, offsetY: 4);
         }
     }
 
@@ -51,28 +51,7 @@ public sealed partial class MainWindow
     {
         if (surface.IsVisible == visible) return;
         surface.IsVisible = visible;
-        if (visible) RevealWorkspaceSurface(surface, offsetX);
-    }
-
-    private void RevealWorkspaceSurface(Control surface, double offsetX = 0, double offsetY = 0)
-    {
-        if (!ClientAreaAnimation.Enabled) return;
-        var offset = new TranslateTransform(offsetX, offsetY);
-        surface.Transitions = null;
-        surface.RenderTransform = offset;
-        surface.Opacity = 0.72;
-        DispatcherTimer.RunOnce(() =>
-        {
-            if (_closed || !ReferenceEquals(surface.RenderTransform, offset)) return;
-            surface.Transitions = [new DoubleTransition { Property = OpacityProperty, Duration = SurfaceRevealTime }];
-            offset.Transitions =
-            [
-                new DoubleTransition { Property = TranslateTransform.XProperty, Duration = SurfaceRevealTime, Easing = new CubicEaseOut() },
-                new DoubleTransition { Property = TranslateTransform.YProperty, Duration = SurfaceRevealTime, Easing = new CubicEaseOut() },
-            ];
-            surface.Opacity = 1;
-            offset.X = offset.Y = 0;
-        }, FirstMotionFrame);
+        if (visible) WorkspaceMotion.Reveal(surface, offsetX);
     }
 
     private void ShowCanvasReviewCue(Rect bounds)

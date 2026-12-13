@@ -172,8 +172,10 @@ internal static class SearchChecks
             Check(new FileInfo(export).Length > 0, "Replaced lettering could not export.");
             query.Text = "น้ำ";
             UiPump.Wait(window.OpenProjectFromAsync(path));
-            Check(query.Text == "" && replacement.Text == "" && list.ItemCount == 0 && !window.FindControl<Grid>("SearchPane")!.IsVisible,
+            Check(query.Text == "" && replacement.Text == "" && list.ItemCount == 0,
                 "Project replacement retained search session results.");
+            Check(window.FindControl<Grid>("SearchPane")!.IsEffectivelyVisible,
+                "Project replacement discarded the selected Search tab.");
             Console.WriteLine("PASS: literal Thai/English project search, canonical linked source, case/counts, stable reveal/F3, local input Undo, one/all replacement, atomic history, stale/cancelled results, bounded display/full scope, save/export and compact UI.");
         }
         finally

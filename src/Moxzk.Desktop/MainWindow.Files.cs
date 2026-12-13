@@ -41,6 +41,7 @@ public sealed partial class MainWindow
         await ProjectFile.SaveAsync(path, snapshot, cancellationToken);
         if (!Document.MarkSaved(snapshot)) return false;
         if (!Document.IsDirty) DropRecoverySession();
+        RememberReading();
         _projectPath = Path.GetFullPath(path);
         try { await MoveAutomationCacheAsync(); }
         catch (Exception ex) when (IsSettingsError(ex))
@@ -114,10 +115,14 @@ public sealed partial class MainWindow
         ObjectPicker.ItemsSource = null;
         _listedPages = [];
         _listedTexts = [];
+        RememberReading();
         _projectPath = path;
         Document.LoadProject(pages, story, recovered, workflow);
         foreach (var image in previousImages) image.Dispose();
-        ShowProperties();
+        RestoreReading();
+        _reviewOpenedInspector = false;
+        _editingInInspector = null;
+        RestorePreferredInspector();
     }
 
     private async Task<bool> SaveCoreAsync(bool saveAs, CancellationToken cancellationToken)
@@ -285,11 +290,10 @@ public sealed partial class MainWindow
         if (overflow is { } clipped)
         {
             Document.SelectPage(clipped.Page.Id); Document.SelectText(clipped.Text.Id);
-            SetInspectorDocked(true);
-            Canvas.RegionMode = false; ShowProperties(); FitTextButton.Focus();
+            Canvas.RegionMode = false; ShowInspectorForEdit(); FitTextButton.Focus();
             Notify(ToastActivity.Export, ToastKind.Warning, "ยังส่งออกไม่ได้",
                 $"หน้า {Document.Pages.IndexOf(clipped.Page) + 1}: {clipped.Page.Name} · กรอบคำแปลลำดับที่ {clipped.Page.Texts.IndexOf(clipped.Text) + 1} ล้น",
-                "เลือกกรอบที่ต้องแก้ให้แล้ว · กดย่ออักษรให้พอดี หรือขยายกรอบคำแปล แล้วส่งออกอีกครั้ง");
+                "เลือกกรอบที่ต้องแก้ให้แล้ว · กดย่ออักษรให้พอดี หรือเพิ่มความกว้าง/สูงในตำแหน่งและขนาด แล้วส่งออกอีกครั้ง");
             return;
         }
         var zipped = scope != ExportScope.Current;

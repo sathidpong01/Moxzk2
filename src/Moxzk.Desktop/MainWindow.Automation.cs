@@ -434,6 +434,9 @@ public sealed partial class MainWindow
                 return true;
             }
             await SaveAutomationDraftAsync(job, payload, token);
+            if (run.Recipe.Policy(job.Step) == StepPolicy.Automatic && job.Step is (WorkflowStep.Translate or WorkflowStep.Fit))
+                while (Canvas.IsResizingLettering && Document.SelectedPageId == job.PageId)
+                    await WaitForEditGestureAsync(token);
             token.ThrowIfCancellationRequested();
             job.State = WorkflowJobState.Review;
             if (run.Recipe.Policy(job.Step) == StepPolicy.Automatic)

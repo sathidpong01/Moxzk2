@@ -395,6 +395,7 @@ internal static class ClientAreaAnimation
 {
     private const uint GetClientAreaAnimation = 0x1042;
     internal static bool Enabled => OperatingSystem.IsWindows() &&
+        !(AppContext.TryGetSwitch("Moxzk.ReduceMotion", out var reduce) && reduce) &&
         SystemParametersInfo(GetClientAreaAnimation, 0, out var enabled, 0) && enabled != 0;
 
     [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")]

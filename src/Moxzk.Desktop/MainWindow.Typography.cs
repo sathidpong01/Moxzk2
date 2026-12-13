@@ -15,7 +15,7 @@ public sealed partial class MainWindow
         var sameTargets = _fontTargets.SequenceEqual(ids);
         T? Common<T>(Func<Editing.TextObject, T> read) where T : struct =>
             texts.Length > 0 && texts.All(t => EqualityComparer<T>.Default.Equals(read(t), read(texts[0]))) ? read(texts[0]) : null;
-        var size = Common(t => t.FontSize);
+        var size = Canvas.LetteringResizePreview?.FontSize ?? Common(t => t.FontSize);
         var spacing = Common(t => t.LineSpacing);
         var width = Common(t => t.OutlineWidth);
         var alignment = Common(t => t.Alignment);

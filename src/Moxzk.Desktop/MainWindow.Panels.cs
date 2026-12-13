@@ -100,7 +100,17 @@ public sealed partial class MainWindow
     private void PagesDockClicked(object? sender, RoutedEventArgs e)
     {
         var docked = PagesDockToggle.IsChecked == true;
+        ExitFocusMode();
+        _workspace.Pages = docked;
+        ScheduleWorkspaceSave();
+        SetPagesDocked(docked);
+    }
+
+    private void SetPagesDocked(bool docked)
+    {
         _pagePreviewCloseDelay.Stop();
+        if (!docked && PagesPanel.Bounds.Width >= 160) _workspace.LeftWidth = PagesPanel.Bounds.Width;
+        PagesDockToggle.IsChecked = docked;
         if (docked)
         {
             Grid.SetColumn(PagesPanel, 0);
@@ -109,7 +119,7 @@ public sealed partial class MainWindow
         }
         else
         {
-            PagesPanel.Width = Math.Clamp(PagesPanel.Bounds.Width, 200, 300);
+            PagesPanel.Width = Math.Clamp(PagesPanel.Bounds.Width > 0 ? PagesPanel.Bounds.Width : _workspace.LeftWidth, 200, 300);
             Grid.SetColumn(PagesPanel, Grid.GetColumn(CanvasZone));
             PagesPanel.Classes.Set("floating", true);
         }
@@ -125,13 +135,25 @@ public sealed partial class MainWindow
     private void InspectorDockClicked(object? sender, RoutedEventArgs e)
     {
         CommitPendingEdits();
-        SetInspectorDocked(InspectorDockToggle.IsChecked == true);
+        var requested = InspectorDockToggle.IsChecked == true;
+        ExitFocusMode();
+        _reviewOpenedInspector = false;
+        _editingInInspector = null;
+        _workspace.Inspector = requested;
+        ScheduleWorkspaceSave();
+        SetInspectorDocked(_workspace.Inspector);
     }
 
     private void SetInspectorDocked(bool docked, Control? focusOnReveal = null)
     {
-        if (InspectorPanel.IsVisible == docked) return;
+        if (docked) ExitFocusMode();
+        if (InspectorPanel.IsVisible == docked)
+        {
+            InspectorDockToggle.IsChecked = docked;
+            return;
+        }
 
+        if (!docked && InspectorPanel.Bounds.Width >= 348) _workspace.RightWidth = InspectorPanel.Bounds.Width;
         SetDockedColumn(WorkspaceColumns.ColumnDefinitions[Grid.GetColumn(InspectorPanel)], docked, ref _inspectorDockSize);
         InspectorSplitter.IsVisible = docked;
         SetWorkspaceSurfaceVisible(InspectorPanel, docked, offsetX: 6);
@@ -156,7 +178,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private void PagesDockPointerEntered(object? sender, PointerEventArgs e)
+    private void PagesDockPointerMoved(object? sender, PointerEventArgs e)
     {
         _pagePreviewCloseDelay.Stop();
         if (e.Pointer.Type == PointerType.Mouse && PagesDockToggle.IsChecked != true && CanManagePages &&

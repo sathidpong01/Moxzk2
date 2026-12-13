@@ -3,7 +3,7 @@
         x:Class="Moxzk.Desktop.Views.SettingsWindow" Title="ตั้งค่าแอป"
         Width="860" Height="500" MinWidth="800" MinHeight="480" WindowStartupLocation="CenterOwner"
         Foreground="{DynamicResource SemiColorText0}"
-        Background="{DynamicResource SemiColorBackground0}" WindowDecorations="BorderOnly" ExtendClientAreaToDecorationsHint="True">
+        Background="{DynamicResource SemiColorBackground1}" WindowDecorations="BorderOnly" ExtendClientAreaToDecorationsHint="True">
   <Window.Styles>
     <Style Selector="Button.settings-help">
       <Setter Property="Width" Value="26" />
@@ -15,132 +15,243 @@
       <Setter Property="Foreground" Value="{DynamicResource SemiColorText2}" />
     </Style>
   </Window.Styles>
-  <Grid RowDefinitions="42,*">
-    <views:DialogTitleBar Name="TitleBar" />
-    <Grid Grid.Row="1" Name="SettingsLayout" RowDefinitions="*,Auto" Margin="20,16">
-      <Grid Name="SettingsBody" ColumnDefinitions="156,18,*">
-        <ListBox Name="Categories" SelectedIndex="0" Background="Transparent" AutomationProperties.Name="หมวดตั้งค่า">
-          <ListBoxItem Content="Google AI" />
-          <ListBoxItem Content="การทำงาน" />
-          <ListBoxItem Content="ภาพสำหรับ Google" />
-          <ListBoxItem Content="โมเดลในเครื่อง" />
-          <ListBoxItem Content="GPU" />
-          <ListBoxItem Content="ไฟล์และการกู้คืน" />
-        </ListBox>
-        <ScrollViewer Grid.Column="2" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Padding="0,0,8,0">
-          <Grid>
-            <ContentControl Name="GoogleSection" />
-            <StackPanel Name="WorkflowPage" IsVisible="False" Spacing="10">
-              <TextBlock Text="ค่าเริ่มต้นการทำงาน" FontSize="17" FontWeight="SemiBold" />
-              <TextBlock Text="ใช้กับงานที่เริ่มใหม่" Classes="meta" />
-              <Grid ColumnDefinitions="175,220" ColumnSpacing="12" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="5">
-                <TextBlock x:Name="DefaultDetectLabel" Text="ตรวจกรอบ" VerticalAlignment="Center" />
-                <ComboBox Grid.Column="1" Name="DefaultDetect" HorizontalAlignment="Stretch" AutomationProperties.LabeledBy="{Binding #DefaultDetectLabel}" AutomationProperties.Name="ค่าเริ่มต้นขั้นตรวจกรอบ" />
-                <TextBlock Grid.Row="1" x:Name="DefaultReadLabel" Text="อ่านต้นฉบับ" VerticalAlignment="Center" />
-                <ComboBox Grid.Row="1" Grid.Column="1" Name="DefaultRead" HorizontalAlignment="Stretch" AutomationProperties.LabeledBy="{Binding #DefaultReadLabel}" AutomationProperties.Name="ค่าเริ่มต้นขั้นอ่านต้นฉบับ" />
-                <TextBlock Grid.Row="2" x:Name="DefaultTranslateLabel" Text="แปลภาษา" VerticalAlignment="Center" />
-                <ComboBox Grid.Row="2" Grid.Column="1" Name="DefaultTranslate" HorizontalAlignment="Stretch" AutomationProperties.LabeledBy="{Binding #DefaultTranslateLabel}" AutomationProperties.Name="ค่าเริ่มต้นขั้นแปลภาษา" />
-                <TextBlock Grid.Row="3" x:Name="DefaultCleanLabel" Text="ลบข้อความบนภาพ" VerticalAlignment="Center" />
-                <ComboBox Grid.Row="3" Grid.Column="1" Name="DefaultClean" HorizontalAlignment="Stretch" AutomationProperties.LabeledBy="{Binding #DefaultCleanLabel}" AutomationProperties.Name="ค่าเริ่มต้นขั้นลบข้อความบนภาพ" />
-                <TextBlock Grid.Row="4" x:Name="DefaultFitLabel" Text="ปรับข้อความให้พอดี" VerticalAlignment="Center" />
-                <ComboBox Grid.Row="4" Grid.Column="1" Name="DefaultFit" HorizontalAlignment="Stretch" AutomationProperties.LabeledBy="{Binding #DefaultFitLabel}" AutomationProperties.Name="ค่าเริ่มต้นขั้นปรับข้อความให้พอดี" />
-                <TextBlock Grid.Row="5" x:Name="TraversalLabel" Text="ลำดับงาน" VerticalAlignment="Center" />
-                <ComboBox Grid.Row="5" Grid.Column="1" Name="Traversal" HorizontalAlignment="Stretch" AutomationProperties.LabeledBy="{Binding #TraversalLabel}" AutomationProperties.Name="ลำดับงาน" />
-                <TextBlock Grid.Row="6" x:Name="RequestTimeoutLabel" Text="เวลารอ Google (วินาที)" VerticalAlignment="Center" />
-                <StackPanel Grid.Row="6" Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                  <NumericUpDown Name="RequestTimeout" Width="96" Minimum="30" Maximum="600" Increment="30" AutomationProperties.LabeledBy="{Binding #RequestTimeoutLabel}" AutomationProperties.Name="เวลารอ Google วินาที" />
-                  <Button Classes="icon settings-help" Content="?" Click="ShowHelp" AutomationProperties.Name="ข้อมูลเวลารอ Google"
-                          ToolTip.Tip="Google ทำครั้งละหนึ่งคำขอ และกดหยุดได้ระหว่างรอ" />
+  <Border Classes="dialog-shell">
+    <Grid RowDefinitions="42,*">
+      <views:DialogTitleBar Name="TitleBar" />
+      <Grid Grid.Row="1" Name="SettingsLayout" RowDefinitions="*,Auto">
+        <Grid Name="SettingsBody" ColumnDefinitions="186,*">
+          <Border Classes="dialog-sidebar" Padding="10,16">
+            <ListBox Name="Categories" Classes="dialog-nav" SelectedIndex="0" AutomationProperties.Name="หมวดตั้งค่า">
+              <ListBoxItem AutomationProperties.Name="Google AI">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <ui:EditorIcon Data="{StaticResource IconApiKey}" Width="16" Height="16" VerticalAlignment="Center" />
+                  <TextBlock Text="Google AI" VerticalAlignment="Center" />
+                </StackPanel>
+              </ListBoxItem>
+              <ListBoxItem AutomationProperties.Name="การทำงาน">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <ui:EditorIcon Data="{StaticResource IconRun}" Width="16" Height="16" VerticalAlignment="Center" />
+                  <TextBlock Text="การทำงาน" VerticalAlignment="Center" />
+                </StackPanel>
+              </ListBoxItem>
+              <ListBoxItem AutomationProperties.Name="ภาพสำหรับ Google">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <ui:EditorIcon Data="{StaticResource IconImport}" Width="16" Height="16" VerticalAlignment="Center" />
+                  <TextBlock Text="ภาพสำหรับ Google" VerticalAlignment="Center" />
+                </StackPanel>
+              </ListBoxItem>
+              <ListBoxItem AutomationProperties.Name="โมเดลในเครื่อง">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <ui:EditorIcon Data="{StaticResource IconInstallModel}" Width="16" Height="16" VerticalAlignment="Center" />
+                  <TextBlock Text="โมเดลในเครื่อง" VerticalAlignment="Center" />
+                </StackPanel>
+              </ListBoxItem>
+              <ListBoxItem AutomationProperties.Name="GPU">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <ui:EditorIcon Data="{StaticResource IconGpu}" Width="16" Height="16" VerticalAlignment="Center" />
+                  <TextBlock Text="GPU" VerticalAlignment="Center" />
+                </StackPanel>
+              </ListBoxItem>
+              <ListBoxItem AutomationProperties.Name="ไฟล์และการกู้คืน">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <ui:EditorIcon Data="{StaticResource IconSave}" Width="16" Height="16" VerticalAlignment="Center" />
+                  <TextBlock Text="ไฟล์และการกู้คืน" VerticalAlignment="Center" />
+                </StackPanel>
+              </ListBoxItem>
+            </ListBox>
+          </Border>
+          <Border Grid.Column="1" Classes="dialog-surface" Padding="22,16,14,12">
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Padding="0,0,8,0">
+              <Grid Name="SettingsPageHost">
+                <ContentControl Name="GoogleSection" />
+                <StackPanel Name="WorkflowPage" IsVisible="False" Spacing="10">
+                  <StackPanel Spacing="0">
+                    <TextBlock Text="การทำงาน" Classes="dialog-title" />
+                    <TextBlock Text="ใช้เมื่อโปรเจกต์ไม่มีค่าที่ตั้งไว้" Classes="meta" />
+                  </StackPanel>
+                  <Border Classes="dialog-card" Padding="16,8">
+                    <Grid Name="WorkflowOptions" ColumnDefinitions="*,226" ColumnSpacing="14" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="4">
+                      <Border Grid.Row="1" Grid.ColumnSpan="2" Classes="section-rule" VerticalAlignment="Top" Margin="0,-3,0,0" IsHitTestVisible="False" />
+                      <Border Grid.Row="6" Grid.ColumnSpan="2" Classes="section-rule" VerticalAlignment="Top" Margin="0,-3,0,0" IsHitTestVisible="False" />
+                      <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="DefaultFontLabel" Text="ฟอนต์ข้อความเริ่มต้น" />
+                        <TextBlock Text="ใช้กับข้อความใหม่เท่านั้น" Classes="meta" />
+                      </StackPanel>
+                      <ui:FontPicker Grid.Column="1" Name="DefaultFontInput" PlaceholderText="ค้นหาฟอนต์"
+                                     MinimumPrefixLength="0" MinimumPopulateDelay="0" IsTextCompletionEnabled="False" MaxDropDownHeight="220"
+                                     AutomationProperties.LabeledBy="{Binding #DefaultFontLabel}" AutomationProperties.Name="ฟอนต์ข้อความเริ่มต้น">
+                        <ui:FontPicker.InnerRightContent>
+                          <Button Classes="icon font-list" Focusable="False" ToolTip.Tip="เปิดรายการฟอนต์ · F4" AutomationProperties.Name="เปิดรายการฟอนต์">
+                            <ui:EditorIcon Data="{StaticResource IconChevronDown}" Width="14" Height="14" />
+                          </Button>
+                        </ui:FontPicker.InnerRightContent>
+                      </ui:FontPicker>
+                      <TextBlock Grid.Row="1" x:Name="DefaultDetectLabel" Text="ตรวจกรอบ" VerticalAlignment="Center" />
+                      <ComboBox Grid.Row="1" Grid.Column="1" Name="DefaultDetect" HorizontalAlignment="Stretch" AutomationProperties.LabeledBy="{Binding #DefaultDetectLabel}" AutomationProperties.Name="ค่าเริ่มต้นขั้นตรวจกรอบ" />
+                      <TextBlock Grid.Row="2" x:Name="DefaultReadLabel" Text="อ่านต้นฉบับ" VerticalAlignment="Center" />
+                      <ComboBox Grid.Row="2" Grid.Column="1" Name="DefaultRead" HorizontalAlignment="Stretch" AutomationProperties.LabeledBy="{Binding #DefaultReadLabel}" AutomationProperties.Name="ค่าเริ่มต้นขั้นอ่านต้นฉบับ" />
+                      <TextBlock Grid.Row="3" x:Name="DefaultTranslateLabel" Text="แปลภาษา" VerticalAlignment="Center" />
+                      <ComboBox Grid.Row="3" Grid.Column="1" Name="DefaultTranslate" HorizontalAlignment="Stretch" AutomationProperties.LabeledBy="{Binding #DefaultTranslateLabel}" AutomationProperties.Name="ค่าเริ่มต้นขั้นแปลภาษา" />
+                      <TextBlock Grid.Row="4" x:Name="DefaultCleanLabel" Text="ลบข้อความบนภาพ" VerticalAlignment="Center" />
+                      <ComboBox Grid.Row="4" Grid.Column="1" Name="DefaultClean" HorizontalAlignment="Stretch" AutomationProperties.LabeledBy="{Binding #DefaultCleanLabel}" AutomationProperties.Name="ค่าเริ่มต้นขั้นลบข้อความบนภาพ" />
+                      <TextBlock Grid.Row="5" x:Name="DefaultFitLabel" Text="ปรับข้อความให้พอดี" VerticalAlignment="Center" />
+                      <ComboBox Grid.Row="5" Grid.Column="1" Name="DefaultFit" HorizontalAlignment="Stretch" AutomationProperties.LabeledBy="{Binding #DefaultFitLabel}" AutomationProperties.Name="ค่าเริ่มต้นขั้นปรับข้อความให้พอดี" />
+                      <TextBlock Grid.Row="6" x:Name="TraversalLabel" Text="ลำดับงาน" VerticalAlignment="Center" />
+                      <ComboBox Grid.Row="6" Grid.Column="1" Name="Traversal" HorizontalAlignment="Stretch" AutomationProperties.LabeledBy="{Binding #TraversalLabel}" AutomationProperties.Name="ลำดับงาน" />
+                      <TextBlock Grid.Row="7" x:Name="RequestTimeoutLabel" Text="เวลารอ Google (วินาที)" VerticalAlignment="Center" />
+                      <StackPanel Grid.Row="7" Grid.Column="1" HorizontalAlignment="Right" Orientation="Horizontal" Spacing="8">
+                        <NumericUpDown Name="RequestTimeout" Width="96" Minimum="30" Maximum="600" Increment="30" AutomationProperties.LabeledBy="{Binding #RequestTimeoutLabel}" AutomationProperties.Name="เวลารอ Google วินาที" />
+                        <Button Classes="icon settings-help" Content="?" Click="ShowHelp" AutomationProperties.Name="ข้อมูลเวลารอ Google"
+                                ToolTip.Tip="Google ทำครั้งละหนึ่งคำขอ และกดหยุดได้ระหว่างรอ" />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </StackPanel>
+                <Grid Name="ImagesPage" IsVisible="False" RowDefinitions="32,*" RowSpacing="12">
+                  <Grid ColumnDefinitions="*,118">
+                    <TextBlock Text="ภาพสำหรับ Google" Classes="dialog-title" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Name="ImagesAdvanced" Classes="Tertiary" Content="ขั้นสูง…" HorizontalAlignment="Stretch" />
+                  </Grid>
+                  <StackPanel Grid.Row="1" Name="ImagesBasicsPane" Spacing="10">
+                    <Border Classes="dialog-card">
+                      <StackPanel Spacing="10">
+                        <Grid ColumnDefinitions="*,245" ColumnSpacing="14" RowDefinitions="Auto,Auto" RowSpacing="12">
+                      <Border Grid.Row="1" Grid.ColumnSpan="2" Classes="section-rule" VerticalAlignment="Top" Margin="0,-5,0,0" IsHitTestVisible="False" />
+                          <TextBlock x:Name="ReadingEngineLabel" Text="วิธีอ่านต้นฉบับ" VerticalAlignment="Center" />
+                          <ComboBox Grid.Column="1" Name="ReadingEngineInput" HorizontalAlignment="Stretch" AutomationProperties.LabeledBy="{Binding #ReadingEngineLabel}" AutomationProperties.Name="วิธีอ่านต้นฉบับ" />
+                          <TextBlock Grid.Row="1" x:Name="TranslationImagesLabel" Text="ภาพประกอบการแปล" VerticalAlignment="Center" />
+                          <ComboBox Grid.Row="1" Grid.Column="1" Name="TranslationImagesInput" HorizontalAlignment="Stretch" AutomationProperties.LabeledBy="{Binding #TranslationImagesLabel}" AutomationProperties.Name="ภาพประกอบการแปล" />
+                        </Grid>
+                        <Border Classes="dialog-divider" />
+                        <TextBlock Text="เมื่อเปิด จะส่งภาพต้นฉบับเต็มหน้าให้ Google พร้อมข้อความที่แปล" Classes="meta" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </Border>
+                  </StackPanel>
+                  <StackPanel Grid.Row="1" Name="ImagesAdvancedPane" IsVisible="False" Spacing="10">
+                    <Border Classes="dialog-card" Padding="16,12">
+                      <StackPanel Spacing="10">
+                        <Grid ColumnDefinitions="*,245" ColumnSpacing="14" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="6">
+                      <Border Grid.Row="2" Grid.ColumnSpan="2" Classes="section-rule" VerticalAlignment="Top" Margin="0,-4,0,0" IsHitTestVisible="False" />
+                          <TextBlock x:Name="ReadingModelLabel" Text="โมเดลอ่านภาพ" VerticalAlignment="Center" />
+                          <ComboBox Grid.Column="1" Name="ReadingModelInput" HorizontalAlignment="Stretch" AutomationProperties.LabeledBy="{Binding #ReadingModelLabel}" AutomationProperties.Name="โมเดลอ่านภาพ" />
+                          <TextBlock Grid.Row="1" x:Name="ReadingThinkingLabel" Text="ระดับความคิดสำหรับอ่าน" VerticalAlignment="Center" />
+                          <ComboBox Grid.Row="1" Grid.Column="1" Name="ReadingThinkingInput" HorizontalAlignment="Stretch" AutomationProperties.LabeledBy="{Binding #ReadingThinkingLabel}" AutomationProperties.Name="ระดับความคิดอ่านภาพ" />
+                          <TextBlock Grid.Row="2" x:Name="CropsLabel" Text="กรอบต่อคำขออ่านภาพ" VerticalAlignment="Center" />
+                          <NumericUpDown Grid.Row="2" Grid.Column="1" Name="CropsInput" Width="96" HorizontalAlignment="Right" Minimum="1" Maximum="8" AutomationProperties.LabeledBy="{Binding #CropsLabel}" AutomationProperties.Name="จำนวนกรอบต่อคำขออ่านด้วย Google" />
+                          <TextBlock Grid.Row="3" x:Name="PayloadLabel" Text="ขนาดคำขอสูงสุด (MiB)" VerticalAlignment="Center" />
+                          <NumericUpDown Grid.Row="3" Grid.Column="1" Name="PayloadInput" Width="96" HorizontalAlignment="Right" Minimum="1" Maximum="16" AutomationProperties.LabeledBy="{Binding #PayloadLabel}" AutomationProperties.Name="ขนาดคำขอ MiB" />
+                        </Grid>
+                        <Border Classes="dialog-divider" />
+                        <Grid ColumnDefinitions="*,Auto">
+                          <TextBlock Text="ส่งภาพรวมหน้าให้ Google เมื่ออ่านต้นฉบับ" VerticalAlignment="Center" />
+                          <ToggleSwitch Grid.Column="1" Name="ReadOverviewInput" OnContent="" OffContent="" MinWidth="0" AutomationProperties.Name="แนบภาพรวมหน้าเมื่ออ่านต้นฉบับด้วย Google" />
+                        </Grid>
+                      </StackPanel>
+                    </Border>
+                    <Button Name="TestImageButton" Classes="Tertiary" Content="ทดสอบอ่านกรอบที่เลือก" HorizontalAlignment="Left" />
+                  </StackPanel>
+                </Grid>
+
+                <StackPanel Name="LocalPage" IsVisible="False" Spacing="10">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="โมเดลในเครื่อง" Classes="dialog-title" />
+                    <TextBlock Text="ดาวน์โหลดครั้งเดียวเพื่อใช้แบบออฟไลน์" Classes="meta" />
+                  </StackPanel>
+                  <Border Classes="dialog-card">
+                    <StackPanel Spacing="10">
+                      <Grid ColumnDefinitions="24,132,*,122,26" ColumnSpacing="8">
+                        <ui:EditorIcon Data="{StaticResource IconDetect}" Width="16" Height="16" Foreground="{DynamicResource SemiColorText2}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="ตรวจกรอบ" VerticalAlignment="Center" FontWeight="Medium" />
+                        <TextBlock Grid.Column="2" Name="DetectorStatus" Classes="meta" VerticalAlignment="Center" />
+                        <Button Grid.Column="3" Name="InstallDetector" Classes="Tertiary" Content="เตรียมโมเดล" HorizontalAlignment="Stretch" AutomationProperties.Name="เตรียมโมเดลตรวจกรอบ" />
+                        <Button Grid.Column="4" Classes="icon settings-help" Content="?" Click="ShowHelp" AutomationProperties.Name="ข้อมูลโมเดลตรวจกรอบ"
+                                ToolTip.Tip="ค้นหากรอบข้อความในภาพเพื่อเตรียมอ่านต้นฉบับ" />
+                      </Grid>
+                      <Border Classes="dialog-divider" />
+                      <Grid ColumnDefinitions="24,132,*,122,26" ColumnSpacing="8">
+                        <ui:EditorIcon Data="{StaticResource IconClean}" Width="16" Height="16" Foreground="{DynamicResource SemiColorText2}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="ลบข้อความ (LaMa)" VerticalAlignment="Center" FontWeight="Medium" />
+                        <TextBlock Grid.Column="2" Name="CleanModelStatus" Classes="meta" VerticalAlignment="Center" />
+                        <Button Grid.Column="3" Name="InstallClean" Classes="Tertiary" Content="เตรียมโมเดล" HorizontalAlignment="Stretch" AutomationProperties.Name="เตรียมโมเดลลบข้อความ LaMa" />
+                        <Button Grid.Column="4" Classes="icon settings-help" Content="?" Click="ShowHelp" AutomationProperties.Name="ข้อมูลโมเดลลบข้อความ"
+                                ToolTip.Tip="ลบข้อความในมาสก์และเติมภาพจากบริเวณรอบ ๆ" />
+                      </Grid>
+                      <Border Classes="dialog-divider" />
+                      <Grid ColumnDefinitions="24,132,*,122,26" ColumnSpacing="8">
+                        <ui:EditorIcon Data="{StaticResource IconInstallReader}" Width="16" Height="16" Foreground="{DynamicResource SemiColorText2}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="อ่านหลายภาษา" VerticalAlignment="Center" FontWeight="Medium" />
+                        <TextBlock Grid.Column="2" Name="AutoOcrStatus" Classes="meta" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <Button Grid.Column="3" Name="InstallAutoOcr" Classes="Tertiary" Content="เตรียมตัวอ่าน" HorizontalAlignment="Stretch" />
+                        <Button Grid.Column="4" Name="AutoOcrHelp" Classes="icon settings-help" Content="?" Click="ShowHelp" AutomationProperties.Name="ภาษาและการดาวน์โหลดตัวอ่าน" />
+                      </Grid>
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+                <StackPanel Name="GpuPage" IsVisible="False" Spacing="10">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="GPU" Classes="dialog-title" />
+                    <TextBlock Text="ใช้ CUDA เร่งการลบข้อความและเตรียมมาสก์" Classes="meta" />
+                  </StackPanel>
+                  <Border Classes="dialog-card">
+                    <StackPanel Spacing="12">
+                      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                        <TextBlock Text="ใช้ NVIDIA GPU" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Name="GpuHelp" Classes="icon settings-help" Content="?" Click="ShowHelp" AutomationProperties.Name="ข้อมูลชุด GPU และการใช้ VRAM" />
+                        <ToggleSwitch Grid.Column="2" Name="GpuEnabledInput" OnContent="" OffContent="" MinWidth="0" IsEnabled="False" AutomationProperties.Name="ใช้ NVIDIA GPU" />
+                      </Grid>
+                      <Border Classes="dialog-divider" />
+                      <TextBlock Name="GpuStatusText" Text="กำลังตรวจความพร้อม" Classes="meta" TextWrapping="Wrap" />
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Name="InstallGpu" Classes="Tertiary" Content="ดาวน์โหลดชุด GPU" />
+                        <Button Name="RecheckGpu" Classes="Tertiary" Content="ตรวจอีกครั้ง" />
+                        <Button Name="GpuDriver" Classes="Tertiary" Content="ไดรเวอร์ NVIDIA" />
+                      </StackPanel>
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+                <StackPanel Name="FilesPage" IsVisible="False" Spacing="10">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="ไฟล์และการกู้คืน" Classes="dialog-title" />
+                    <TextBlock Text="สำเนากู้คืนช่วยเปิดงานที่ยังไม่ได้บันทึกเมื่อแอปปิดผิดปกติ" Classes="meta" />
+                  </StackPanel>
+                  <Border Classes="dialog-card">
+                    <StackPanel Spacing="12">
+                      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                        <TextBlock Text="เก็บสำเนากู้คืนอัตโนมัติ" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Classes="icon settings-help" Content="?" Click="ShowHelp" AutomationProperties.Name="ข้อมูลสำเนากู้คืน"
+                                ToolTip.Tip="สำเนากู้คืนใช้เปิดงานที่ยังไม่ได้บันทึกเมื่อแอปปิดผิดปกติ" />
+                        <ToggleSwitch Grid.Column="2" Name="RecoveryEnabledInput" OnContent="" OffContent="" MinWidth="0" AutomationProperties.Name="เก็บสำเนากู้คืนอัตโนมัติ" />
+                      </Grid>
+                      <Grid ColumnDefinitions="*,96" ColumnSpacing="14">
+                        <TextBlock x:Name="RecoverySecondsLabel" Text="ช่วงเวลากู้คืน (วินาที)" VerticalAlignment="Center" />
+                        <NumericUpDown Grid.Column="1" Name="RecoverySecondsInput" Minimum="15" Maximum="300" Increment="15" AutomationProperties.LabeledBy="{Binding #RecoverySecondsLabel}" AutomationProperties.Name="ช่วงเวลากู้คืนวินาที" />
+                      </Grid>
+                      <Border Classes="dialog-divider" />
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                        <StackPanel Spacing="3">
+                          <TextBlock Text="โฟลเดอร์เก็บข้อมูล" />
+                          <TextBlock Name="StoragePath" Classes="meta" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Name="OpenStorage" Classes="Tertiary" Content="เปิดโฟลเดอร์" VerticalAlignment="Center" />
+                      </Grid>
+                    </StackPanel>
+                  </Border>
                 </StackPanel>
               </Grid>
-            </StackPanel>
-            <Grid Name="ImagesPage" IsVisible="False" RowDefinitions="32,*" RowSpacing="10">
-              <Grid ColumnDefinitions="*,112">
-                <TextBlock Text="ภาพสำหรับ Google" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
-                <Button Grid.Column="1" Name="ImagesAdvanced" Content="ขั้นสูง…" HorizontalAlignment="Stretch" />
-              </Grid>
-              <StackPanel Grid.Row="1" Name="ImagesBasicsPane" Spacing="10">
-                <Grid ColumnDefinitions="175,245" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="6">
-                  <TextBlock x:Name="ReadingEngineLabel" Text="วิธีอ่านต้นฉบับ" VerticalAlignment="Center" />
-                  <ComboBox Grid.Column="1" Name="ReadingEngineInput" HorizontalAlignment="Stretch" AutomationProperties.LabeledBy="{Binding #ReadingEngineLabel}" AutomationProperties.Name="วิธีอ่านต้นฉบับ" />
-                  <TextBlock Grid.Row="1" x:Name="TranslationImagesLabel" Text="ภาพประกอบการแปล" VerticalAlignment="Center" />
-                  <ComboBox Grid.Row="1" Grid.Column="1" Name="TranslationImagesInput" HorizontalAlignment="Stretch" AutomationProperties.LabeledBy="{Binding #TranslationImagesLabel}" AutomationProperties.Name="ภาพประกอบการแปล" />
-                </Grid>
-                <TextBlock Text="เมื่อแนบภาพ Gemini ใช้ภาพต้นฉบับเต็มหน้าช่วยแปล" Classes="meta" TextWrapping="Wrap" />
-              </StackPanel>
-              <StackPanel Grid.Row="1" Name="ImagesAdvancedPane" IsVisible="False" Spacing="9">
-                <Grid ColumnDefinitions="175,245" ColumnSpacing="12" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="5">
-                  <TextBlock x:Name="ReadingModelLabel" Text="โมเดลอ่านภาพ" VerticalAlignment="Center" />
-                  <ComboBox Grid.Column="1" Name="ReadingModelInput" HorizontalAlignment="Stretch" AutomationProperties.LabeledBy="{Binding #ReadingModelLabel}" AutomationProperties.Name="โมเดลอ่านภาพ" />
-                  <TextBlock Grid.Row="1" x:Name="ReadingThinkingLabel" Text="ระดับความคิดสำหรับอ่าน" VerticalAlignment="Center" />
-                  <ComboBox Grid.Row="1" Grid.Column="1" Name="ReadingThinkingInput" HorizontalAlignment="Stretch" AutomationProperties.LabeledBy="{Binding #ReadingThinkingLabel}" AutomationProperties.Name="ระดับความคิดอ่านภาพ" />
-                  <TextBlock Grid.Row="2" x:Name="CropsLabel" Text="กรอบต่อคำขออ่านภาพ" VerticalAlignment="Center" />
-                  <NumericUpDown Grid.Row="2" Grid.Column="1" Name="CropsInput" Width="96" HorizontalAlignment="Left" Minimum="1" Maximum="8" AutomationProperties.LabeledBy="{Binding #CropsLabel}" AutomationProperties.Name="จำนวนกรอบต่อคำขออ่านด้วย Google" />
-                  <TextBlock Grid.Row="3" x:Name="PayloadLabel" Text="ขนาดคำขอสูงสุด (MiB)" VerticalAlignment="Center" />
-                  <NumericUpDown Grid.Row="3" Grid.Column="1" Name="PayloadInput" Width="96" HorizontalAlignment="Left" Minimum="1" Maximum="16" AutomationProperties.LabeledBy="{Binding #PayloadLabel}" AutomationProperties.Name="ขนาดคำขอ MiB" />
-                </Grid>
-                <CheckBox Name="ReadOverviewInput" Content="แนบภาพรวมหน้าเมื่ออ่านต้นฉบับด้วย Google" />
-                <Button Name="TestImageButton" Content="ทดสอบอ่านกรอบที่เลือก" HorizontalAlignment="Left" />
-              </StackPanel>
-            </Grid>
-
-            <StackPanel Name="LocalPage" IsVisible="False" Spacing="12">
-              <TextBlock Text="โมเดลในเครื่อง" FontSize="17" FontWeight="SemiBold" />
-              <Grid ColumnDefinitions="128,*,116,26" ColumnSpacing="8" RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
-                <TextBlock Text="ตรวจกรอบ" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1" Name="DetectorStatus" Classes="meta" VerticalAlignment="Center" />
-                <Button Grid.Column="2" Name="InstallDetector" Content="เตรียมโมเดล" HorizontalAlignment="Stretch" AutomationProperties.Name="เตรียมโมเดลตรวจกรอบ" />
-                <Button Grid.Column="3" Classes="icon settings-help" Content="?" Click="ShowHelp" AutomationProperties.Name="ข้อมูลโมเดลตรวจกรอบ"
-                        ToolTip.Tip="ค้นหากรอบข้อความในภาพเพื่อเตรียมอ่านต้นฉบับ" />
-                <TextBlock Grid.Row="1" Text="ลบข้อความ (LaMa)" VerticalAlignment="Center" />
-                <TextBlock Grid.Row="1" Grid.Column="1" Name="CleanModelStatus" Classes="meta" VerticalAlignment="Center" />
-                <Button Grid.Row="1" Grid.Column="2" Name="InstallClean" Content="เตรียมโมเดล" HorizontalAlignment="Stretch" AutomationProperties.Name="เตรียมโมเดลลบข้อความ LaMa" />
-                <Button Grid.Row="1" Grid.Column="3" Classes="icon settings-help" Content="?" Click="ShowHelp" AutomationProperties.Name="ข้อมูลโมเดลลบข้อความ"
-                        ToolTip.Tip="ลบข้อความในมาสก์และเติมภาพจากบริเวณรอบ ๆ" />
-                <TextBlock Grid.Row="2" Text="อ่านหลายภาษา" VerticalAlignment="Center" />
-                <TextBlock Grid.Row="2" Grid.Column="1" Name="AutoOcrStatus" Classes="meta" VerticalAlignment="Center" TextWrapping="Wrap" />
-                <Button Grid.Row="2" Grid.Column="2" Name="InstallAutoOcr" Content="เตรียมตัวอ่าน" HorizontalAlignment="Stretch" />
-                <Button Grid.Row="2" Grid.Column="3" Name="AutoOcrHelp" Classes="icon settings-help" Content="?" Click="ShowHelp" AutomationProperties.Name="ภาษาและการดาวน์โหลดตัวอ่าน" />
-              </Grid>
-            </StackPanel>
-            <StackPanel Name="GpuPage" IsVisible="False" Spacing="10">
-              <TextBlock Text="เร่งการลบข้อความด้วย GPU" FontSize="17" FontWeight="SemiBold" />
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <CheckBox Name="GpuEnabledInput" Content="ใช้ NVIDIA GPU เพื่อลบข้อความและเตรียมมาสก์" IsEnabled="False" AutomationProperties.Name="ใช้ NVIDIA GPU เพื่อลบข้อความบนภาพและเตรียมมาสก์" />
-                <Button Name="GpuHelp" Classes="icon settings-help" Content="?" Click="ShowHelp" AutomationProperties.Name="ข้อมูลชุด GPU และการใช้ VRAM" />
-              </StackPanel>
-              <TextBlock Name="GpuStatusText" Text="กำลังตรวจความพร้อม" TextWrapping="Wrap" />
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button Name="InstallGpu" Content="ดาวน์โหลดชุด GPU" />
-                <Button Name="RecheckGpu" Content="ตรวจอีกครั้ง" />
-                <Button Name="GpuDriver" Content="ไดรเวอร์ NVIDIA" />
-              </StackPanel>
-            </StackPanel>
-            <StackPanel Name="FilesPage" IsVisible="False" Spacing="10">
-              <TextBlock Text="ไฟล์และการกู้คืน" FontSize="17" FontWeight="SemiBold" />
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <CheckBox Name="RecoveryEnabledInput" Content="เก็บสำเนากู้คืนอัตโนมัติ" />
-                <Button Classes="icon settings-help" Content="?" Click="ShowHelp" AutomationProperties.Name="ข้อมูลสำเนากู้คืน"
-                        ToolTip.Tip="สำเนากู้คืนใช้เปิดงานที่ยังไม่ได้บันทึกเมื่อแอปปิดผิดปกติ" />
-              </StackPanel>
-              <Grid ColumnDefinitions="175,96" ColumnSpacing="12">
-                <TextBlock x:Name="RecoverySecondsLabel" Text="ช่วงเวลากู้คืน (วินาที)" VerticalAlignment="Center" />
-                <NumericUpDown Grid.Column="1" Name="RecoverySecondsInput" Minimum="15" Maximum="300" Increment="15" AutomationProperties.LabeledBy="{Binding #RecoverySecondsLabel}" AutomationProperties.Name="ช่วงเวลากู้คืนวินาที" />
-              </Grid>
-              <TextBlock Name="StoragePath" Classes="meta" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}" />
-              <Button Name="OpenStorage" Content="เปิดโฟลเดอร์ข้อมูล" HorizontalAlignment="Left" />
-            </StackPanel>
+            </ScrollViewer>
+          </Border>
+        </Grid>
+        <Border Grid.Row="1" Classes="dialog-footer">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+            <Button Name="SettingsToastHistory" Classes="icon" VerticalAlignment="Center"
+                    ToolTip.Tip="ประวัติการแจ้งเตือน" AutomationProperties.Name="ประวัติการแจ้งเตือน">
+              <ui:EditorIcon Data="{StaticResource IconReport}" />
+            </Button>
+            <ContentControl Grid.Column="1" Name="Footer" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center" />
           </Grid>
-        </ScrollViewer>
+        </Border>
       </Grid>
-      <Grid Grid.Row="1" Margin="0,10,0,0" ColumnDefinitions="Auto,*" ColumnSpacing="12">
-        <Button Name="SettingsToastHistory" Classes="icon" VerticalAlignment="Bottom"
-                ToolTip.Tip="ประวัติการแจ้งเตือน" AutomationProperties.Name="ประวัติการแจ้งเตือน">
-          <ui:EditorIcon Data="{StaticResource IconReport}" />
-        </Button>
-        <ContentControl Grid.Column="1" Name="Footer" HorizontalContentAlignment="Stretch" />
-      </Grid>
+      <ui:ToastHost Grid.Row="1" Name="SettingsToasts" Margin="16,0,16,60" />
     </Grid>
-    <ui:ToastHost Grid.Row="1" Name="SettingsToasts" Margin="16,0,16,68" />
-  </Grid>
+  </Border>
 </Window>
