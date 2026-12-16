@@ -132,7 +132,7 @@ public sealed partial class EditorDocument
         return true;
     }
 
-    public void LoadProject(ImmutableArray<PageDocument> pages, StoryContext? story = null, bool recovered = false, WorkflowRecipe? workflow = null)
+    public void LoadProject(ImmutableArray<PageDocument> pages, StoryContext? story = null, bool recovered = false, WorkflowRecipe? workflow = null, Guid? initialPage = null)
     {
         story ??= new();
         story.Validate();
@@ -145,7 +145,7 @@ public sealed partial class EditorDocument
         Workflow = workflow; _savedWorkflow = recovered ? null : workflow;
         DocumentId = Guid.NewGuid();
         Revision = 0;
-        SetPageSelection(pages.FirstOrDefault()?.Id);
+        SetPageSelection(initialPage is not null && pages.Any(p => p.Id == initialPage) ? initialPage : pages.FirstOrDefault()?.Id);
         Changed?.Invoke();
     }
 

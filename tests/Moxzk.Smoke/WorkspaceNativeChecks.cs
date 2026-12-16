@@ -87,17 +87,15 @@ internal static class WorkspaceNativeChecks
             window.Width = 1100;
             window.Height = 650;
             Settle();
-            var artwork = new Dictionary<Guid, Bitmap>();
             foreach (var path in HardTestFixtures.Chapter())
             {
                 using var input = File.OpenRead(path);
                 var imported = UiPump.Wait(ImageImport.ReadAsync(Path.GetFileName(path), input));
-                artwork.Add(imported.Document.Id, imported.Image);
                 window.AddImages([imported]);
             }
             if (!UiPump.Wait(window.SaveProjectToAsync(project))) throw new InvalidOperationException("Save failed.");
             var zip = Path.Combine(folder, "chapter.zip");
-            UiPump.Wait(PageExport.ZipAsync(zip, window.Document.Pages, artwork));
+            UiPump.Wait(PageExport.ZipAsync(zip, window.Document.Pages));
             using (var archive = ZipFile.OpenRead(zip))
             {
                 if (!archive.Entries.Select(entry => entry.FullName).SequenceEqual(
@@ -105,6 +103,7 @@ internal static class WorkspaceNativeChecks
                     throw new InvalidOperationException("Chapter export order changed.");
             }
             window.Document.SelectPage(window.Document.Pages[19].Id);
+            UiPump.Until(() => window.ImagesIdle && canvas.IsHitTestVisible);
             Settle();
             canvas.ZoomAt(new Rect(canvas.Bounds.Size).Center, 1 / canvas.Scale);
             var columns = window.FindControl<Grid>("WorkspaceColumns")!.ColumnDefinitions;
@@ -159,6 +158,7 @@ internal static class WorkspaceNativeChecks
         else
         {
             if (!UiPump.Wait(window.OpenProjectFromAsync(project))) throw new InvalidOperationException("Open failed.");
+            UiPump.Until(() => window.ImagesIdle && canvas.IsHitTestVisible);
             Frame("restored", window);
             if (window.Document.Pages.Length != 31 || window.Document.SelectedPage?.Name != "20.png" ||
                 Math.Abs(canvas.Scale - 1) > 0.001 || !window.FindControl<Grid>("LayersPane")!.IsEffectivelyVisible ||

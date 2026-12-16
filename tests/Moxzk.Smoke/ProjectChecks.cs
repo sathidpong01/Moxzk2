@@ -112,6 +112,8 @@ internal static class ProjectChecks
                     Pixels(staged[1].Image).SequenceEqual(Pixels(first.Image)), "Parallel decode changed page order or sliced artwork.");
             }
             finally { foreach (var image in staged) image?.Dispose(); }
+            CheckLazyImages(a, b);
+            CheckStartup(file, artifacts);
 
             var model = new EditorDocument();
             model.LoadProject(loaded);
@@ -163,7 +165,7 @@ internal static class ProjectChecks
             CheckCanvasParity(a, first.Image);
             CheckDeferredOutline(a, b, first.Image);
             var zip = Path.Combine(directory, "pages.zip");
-            UiPump.Wait(PageExport.ZipAsync(zip, pages, new Dictionary<Guid, Bitmap> { [a.Id] = first.Image, [b.Id] = second.Image }));
+            UiPump.Wait(PageExport.ZipAsync(zip, pages));
             using (var archive = ZipFile.OpenRead(zip))
             {
                 Check(archive.Entries.Select(e => e.Name).SequenceEqual(new[] { "0001-ภาพซ้ำ.png", "0002-ภาพซ้ำ.png" }),
@@ -288,6 +290,82 @@ internal static class ProjectChecks
             UiPump.Until(() => Capture().SequenceEqual(expected));
         }
         finally { canvas.ClearLayouts(); }
+    }
+
+    private static void CheckStartup(string path, string? artifacts)
+    {
+        Check(App.StartupProject([]) is null && App.StartupProject(["x.png"]) is null &&
+            App.StartupProject([path, path]) is null && App.StartupProject(["หน้า 1.MOXZK"]) == "หน้า 1.MOXZK",
+            "Startup argument recognition failed.");
+        var splash = new Moxzk.Desktop.Views.StartupWindow(path);
+        splash.Show();
+        Dispatcher.UIThread.RunJobs();
+        Check(splash.FindControl<TextBlock>("StartupMessage")!.Text!.Contains(Path.GetFileName(path)), "Missing startup filename.");
+        if (artifacts is not null)
+        {
+            Directory.CreateDirectory(artifacts);
+            using var frame = splash.CaptureRenderedFrame() ?? throw new InvalidOperationException("Missing startup frame.");
+            frame.Save(Path.Combine(artifacts, "startup.png"), PngBitmapEncoderOptions.Default);
+        }
+        splash.Close();
+        var window = new MainWindow();
+        window.Show();
+        UiPump.Wait(window.OpenStartupProjectAsync(MainWindow.StartupOpen.Start(path)));
+        var id = window.Document.DocumentId;
+        Check(window.Document.Pages.Length == 2, "Startup open did not apply the project.");
+        var overlay = window.FindControl<Border>("ProjectLoading")!;
+        var stop = new CancellationTokenSource();
+        var read = new TaskCompletionSource<ProjectContent>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var registration = stop.Token.Register(() => read.TrySetCanceled());
+        var opening = window.OpenStartupProjectAsync(new(path, read.Task, stop));
+        Check(!overlay.IsVisible, "Overlay flashed before the delay.");
+        UiPump.Until(() => overlay.IsVisible);
+        if (artifacts is not null)
+        {
+            using var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("Missing loading frame.");
+            frame.Save(Path.Combine(artifacts, "project-loading.png"), PngBitmapEncoderOptions.Default);
+        }
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.None, null);
+        window.KeyRelease(Key.Escape, RawInputModifiers.None, PhysicalKey.None, null);
+        UiPump.Wait(opening);
+        Check(read.Task.IsCanceled && !overlay.IsVisible && window.FindControl<Grid>("WorkspaceSurface")!.IsEnabled &&
+            window.Document.DocumentId == id, "Cancellation failed to restore the original workspace.");
+        UiPump.Wait(window.OpenStartupProjectAsync(MainWindow.StartupOpen.Start(path + ".missing.moxzk")));
+        Check(window.Document.DocumentId == id && !overlay.IsVisible, "Missing startup file replaced the project.");
+        window.Close();
+    }
+
+    private static void CheckLazyImages(PageDocument a, PageDocument b)
+    {
+        var pages = Enumerable.Range(0, 10).Select(i => (i % 2 == 0 ? a : b) with { Id = Guid.NewGuid() }).ToArray();
+        var slots = new ImportedPage?[pages.Length];
+        try
+        {
+            UiPump.Wait(ImageImport.DecodeProjectAsync(pages, slots, default, 5));
+            Check(slots[5] is not null && slots[0] is null && slots[9] is null, "Open retained distant full-size pages.");
+            using var cache = new PageImages();
+            foreach (var item in slots.OfType<ImportedPage>()) cache.Add(item);
+            Array.Clear(slots);
+            Bitmap? shown = null;
+            Guid? target = null;
+            void Select(int index)
+            {
+                target = pages[index].Id;
+                shown = cache.Select(pages, pages[index], id => pages.First(p => p.Id == id), (id, image) =>
+                {
+                    Check(id == target, "Stale artwork reached the Canvas.");
+                    shown = image;
+                }, false);
+            }
+            Select(0); Select(9); Select(1);
+            UiPump.Until(() => cache.Idle);
+            using var expected = ImageImport.DecodeArtwork(b);
+            Check(shown is not null && Pixels(shown).SequenceEqual(Pixels(expected)) && cache.Bytes <= PageImages.Budget,
+                "Rapid selection returned wrong pixels or exceeded the image budget.");
+            pages[9] = pages[9] with { Artwork = new byte[] { 1, 2, 3 } };
+            Reject<InvalidDataException>(() => UiPump.Wait(ImageImport.DecodeProjectAsync(pages, slots, default)));
+        }
+        finally { foreach (var item in slots) item?.Dispose(); }
     }
 
     private static void CheckWindowFlow(string source, ImmutableArray<PageDocument> pages, string badDimensions, string directory, string? artifacts)

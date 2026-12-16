@@ -18,7 +18,7 @@ using Moxzk.Desktop.Controls;
 
 namespace Moxzk.Desktop;
 
-public sealed record PageListEntry(Guid Id, string Name, Bitmap Thumbnail, string Position, string Status = "")
+public sealed record PageListEntry(Guid Id, string Name, string Position, string Status = "")
 {
     public string DisplayName => Path.GetFileNameWithoutExtension(Name) is { Length: > 0 } stem ? stem : Name;
     public string NameCaption => Position == $"หน้า {DisplayName}" ? "" : $"· {DisplayName}";
@@ -32,7 +32,9 @@ public sealed partial class MainWindow : Window
     private static readonly TimeSpan ZoomIdleDelay = TimeSpan.FromMilliseconds(1500);
     private readonly DispatcherTimer _zoomIdleTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
     private readonly Transitions _zoomFade = [new DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(220) }];
-    private readonly Dictionary<Guid, ImportedPage> _images = new();
+    private PageImages _images = new();
+    internal long CachedArtworkBytes => _images.Bytes;
+    internal bool ImagesIdle => _images.Idle;
     private Guid[] _listedPages = [];
     private TextListEntry[] _listedTexts = [];
     private bool _refreshing;
@@ -142,7 +144,7 @@ public sealed partial class MainWindow : Window
             Document.Changed -= RefreshDocument;
             Document.HistoryRestored -= CancelColorPicker;
             Canvas.ClearLayouts();
-            foreach (var image in _images.Values) image.Dispose();
+            _images.Dispose();
         };
         _searchReady = true;
         SearchPane.PropertyChanged += (_, e) =>
@@ -174,7 +176,7 @@ public sealed partial class MainWindow : Window
         if (beforePageId is not null && !Document.Pages.Any(p => p.Id == beforePageId))
             throw new ArgumentException("หน้าที่เลือกสำหรับแทรกไม่มีอยู่แล้ว กรุณาเลือกตำแหน่งใหม่", nameof(beforePageId));
         CommitPendingEdits();
-        foreach (var image in images) _images.Add(image.Document.Id, image);
+        foreach (var image in images) _images.Add(image);
         Document.AddPages(images.Select(image => image.Document), beforePageId);
         StatusText.Text = "T เพื่อวางข้อความ";
     }
@@ -205,7 +207,9 @@ public sealed partial class MainWindow : Window
     private async Task ImportFilesAsync(IReadOnlyList<IStorageFile> files, Guid? beforePageId)
     {
         var lifetime = Document.DocumentId;
-        var imported = new List<ImportedPage>();
+        var imported = new List<PageDocument>();
+        var initial = new List<ImportedPage>();
+        long remaining = PageImages.Budget;
         var failures = new List<string>();
         try
         {
@@ -219,14 +223,23 @@ public sealed partial class MainWindow : Window
                     await using var stream = await file.OpenReadAsync();
                     var image = await ImageImport.ReadAsync(file.Name, stream);
                     if (_closed || Document.DocumentId != lifetime) { image.Dispose(); return; }
-                    imported.Add(image);
+                    imported.Add(image.Document);
+                    var size = 4L * image.Document.PixelWidth * image.Document.PixelHeight;
+                    if (imported.Count <= 3 && size <= remaining) { initial.Add(image); remaining -= size; }
+                    else image.Dispose();
                 }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or InvalidOperationException)
+                catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or NotSupportedException or InvalidOperationException)
                 { failures.Add($"{file.Name}: {FileToastDetails(ex)}"); }
             }
             if (_closed || Document.DocumentId != lifetime) return;
             var added = imported.Count;
-            if (added > 0) { AddImages(imported, beforePageId); imported.Clear(); }
+            if (added > 0)
+            {
+                CommitPendingEdits();
+                foreach (var image in initial) _images.Add(image);
+                initial.Clear();
+                Document.AddPages(imported, beforePageId);
+            }
             if (failures.Count > 0)
             {
                 if (added == 0) StatusText.Text = "";
@@ -236,7 +249,7 @@ public sealed partial class MainWindow : Window
             }
             else if (added > 0) Notify(ImportActivity(beforePageId), ToastKind.Success, $"นำเข้าภาพ {added} หน้าแล้ว");
         }
-        finally { foreach (var image in imported) image.Dispose(); }
+        finally { foreach (var image in initial) image.Dispose(); }
     }
 
     private void SetImportBusy(bool busy)
@@ -244,6 +257,32 @@ public sealed partial class MainWindow : Window
         _importing = busy;
         RefreshFileState();
         if (!busy) ImportProgress.IsVisible = IsProcessing;
+    }
+
+    private void ArtworkReady(Guid id, Bitmap? image)
+    {
+        if (_closed || Document.SelectedPageId != id) return;
+        ArtworkLoading.IsVisible = false;
+        if (image is null)
+        {
+            StatusText.Text = "โหลดภาพไม่ได้ · เลือกหน้าอื่นแล้วกลับมาลองอีกครั้ง";
+            return;
+        }
+        Canvas.ShowPage(Document, image);
+        Canvas.IsHitTestVisible = true;
+    }
+
+    private void ThumbnailLoaded(object? sender, RoutedEventArgs e) => ThumbnailChanged(sender, e);
+
+    private void ThumbnailChanged(object? sender, EventArgs e)
+    {
+        if (sender is Image view)
+            _images.Bind(view, view.IsLoaded && view.DataContext is PageListEntry entry ? entry.Id : null);
+    }
+
+    private void ThumbnailUnloaded(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Image view) _images.Bind(view, null);
     }
 
     private void RefreshDocument()
@@ -255,18 +294,23 @@ public sealed partial class MainWindow : Window
             ValidateColorPicker();
             RefreshStory();
             var ids = Document.Pages.Select(p => p.Id).ToArray();
-            if (!_listedPages.SequenceEqual(ids))
+            var reordered = !_listedPages.SequenceEqual(ids);
+            if (reordered)
             {
                 _listedPages = ids;
                 PageList.ItemsSource = Document.Pages.Select((p, i) => new PageListEntry(p.Id, p.Name,
-                    _images[p.Id].Thumbnail, $"หน้า {i + 1}")).ToArray();
+                    $"หน้า {i + 1}")).ToArray();
             }
             PageList.SelectedItem = PageList.Items.OfType<PageListEntry>().FirstOrDefault(p => p.Id == Document.SelectedPageId);
             PageCount.Text = $"{Document.Pages.Length} หน้า";
             UndoButton.IsEnabled = Document.CanUndo;
             RedoButton.IsEnabled = Document.CanRedo;
             UpdateEditHistoryButton();
-            Canvas.ShowPage(Document, Document.SelectedPageId is { } pageId ? _images[pageId].Image : null);
+            var artwork = _images.Select(Document.Pages, Document.SelectedPage,
+                id => Document.Pages.FirstOrDefault(p => p.Id == id), ArtworkReady, reordered);
+            Canvas.ShowPage(Document, artwork);
+            Canvas.IsHitTestVisible = Document.SelectedPage is null || artwork is not null;
+            ArtworkLoading.IsVisible = !Canvas.IsHitTestVisible && !_images.Failed;
             RestoreAfterEdit();
             EmptyCanvas.IsVisible = Document.SelectedPage is null;
             EditorTools.IsVisible = !EmptyCanvas.IsVisible;
@@ -616,6 +660,11 @@ public sealed partial class MainWindow : Window
 
     private void HandleShortcut(object? sender, KeyEventArgs e)
     {
+        if (ProjectLoading.IsVisible)
+        {
+            if (e.Key == Key.Escape) { _fileCancellation?.Cancel(); e.Handled = true; }
+            return;
+        }
         if (e.Key == Key.OemComma && e.KeyModifiers.HasFlag(KeyModifiers.Control))
         { TranslationSettingsClicked(AppSettingsButton, e); e.Handled = true; return; }
         if (RecoveryPrompt.IsVisible)

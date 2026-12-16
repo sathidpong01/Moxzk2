@@ -258,6 +258,8 @@ Install the .NET 10 SDK matching `global.json` and PowerShell 7, then run from t
 ./artifacts/build/latest/Moxzk.Desktop.exe
 ```
 
+To open a project directly, pass a single quoted path such as `./artifacts/build/latest/Moxzk.Desktop.exe "D:\Work\chapter 1.moxzk"`. The startup window identifies the requested file while the editor initializes. If project validation takes more than 300 ms in the workspace, use **ยกเลิก** or **Esc** to cancel. Opening a file this way prioritizes that project. Recovery copies remain available from the recovery icon. See [Windows startup measurements](docs/verification/startup.md).
+
 The build command uses the pinned SDK, checks the solution, and publishes a self-contained Windows app to the stable `artifacts/build/latest` folder. Use this output for local runnable builds and keep ad-hoc publish directories out of the workflow. The script replaces the previous copy only after validation, then removes old recognized application/test bin/obj/publish outputs. Project files, evidence, the HTML prototype, local keys, model caches and installed runtimes are retained. Temporary compilation output is removed after the run. The manifest, log and check evidence stay under `artifacts/build/`. A failed build retains the last working app, and an interrupted replacement can recover its verified backup.
 
 ```powershell

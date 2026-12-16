@@ -46,7 +46,7 @@ public static class PageExport
         }, cancellationToken), cancellationToken).ConfigureAwait(false);
     }
 
-    public static Task ZipAsync(string path, ImmutableArray<PageDocument> pages, IReadOnlyDictionary<Guid, Bitmap> artwork,
+    public static Task ZipAsync(string path, ImmutableArray<PageDocument> pages, IReadOnlyDictionary<Guid, Bitmap>? artwork = null,
         CancellationToken cancellationToken = default, IReadOnlyDictionary<Guid, int>? pageNumbers = null)
     {
         CheckExtension(path, ".zip");
@@ -57,7 +57,9 @@ public static class PageExport
             {
                 token.ThrowIfCancellationRequested();
                 var page = pages[i];
-                using var bitmap = await Dispatcher.UIThread.InvokeAsync(() => RenderForExport(page, artwork[page.Id]));
+                // Own a single source from the export snapshot, independent of Canvas eviction.
+                using var source = artwork is null ? ImageImport.DecodeArtwork(page) : null;
+                using var bitmap = await Dispatcher.UIThread.InvokeAsync(() => RenderForExport(page, source ?? artwork![page.Id]));
                 var name = Path.GetFileNameWithoutExtension(page.Name);
                 var invalid = Path.GetInvalidFileNameChars();
                 name = string.Concat(name.Where(c => !invalid.Contains(c) && c is not '/' and not '\\')).Trim(' ', '.');

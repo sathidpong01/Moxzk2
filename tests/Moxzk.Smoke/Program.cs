@@ -50,6 +50,7 @@ AppBuilder.Configure<App>()
     .SetupWithoutStarting();
 SynchronizationContext.SetSynchronizationContext(new AvaloniaSynchronizationContext());
 
+if (args is ["--measure-open", var projectCopy]) { ProjectMemoryChecks.Run(Path.GetFullPath(projectCopy)); return; }
 if (args is ["--clone-layout", var layout]) { CloneLayoutChecks.Run(Path.GetFullPath(layout), "headless"); return; }
 if (args is ["--editor-properties"]) { EditorPropertyChecks.Run(); return; }
 if (args is ["--gpu-install"]) { GpuChecks.Install(); return; }

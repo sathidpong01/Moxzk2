@@ -52,10 +52,12 @@ Save captures immutable content and its document lifetime after committing curre
 
 Only a successful save updates the saved-content baseline. Later edits remain dirty; a completion belonging to another document lifetime is ignored. Undo back to saved content becomes clean. Export never marks the editable document saved.
 
-Open reads/validates the archive, decodes all images and checks text layout before replacing current work. Failure retains the current project. Unsaved changes offer Save, Discard or Cancel; a failed/cancelled Save or a newer edit during Save prevents replacement/close.
+Open validates the archive, images and text layout before replacing current work. Clean and Paint images are decoded on every open. The restored page and up to two neighbours on each side are decoded for the Canvas within a 128 MiB source bitmap budget. Other originals are decoded and released unless this process previously decoded the same SHA-256 content with the same declared dimensions. The bounded validation cache holds up to 4,096 entries and expires at process exit. It never relies on filenames, modification times or thumbnails. Failure retains the current project. Unsaved changes offer Save, Discard or Cancel. A failed/cancelled Save or a newer edit during Save prevents replacement/close.
+
+Compressed source bytes stay in the document snapshot. Navigation decodes missing originals from those bytes. The window limits full-size source bitmaps to 128 MiB and thumbnails to 24 MiB with visible thumbnails protected. In-flight decoding, render targets, Undo, layer images and native allocations consume additional memory. No thumbnail or validation cache is written to disk. Save and recovery continue to use the snapshot independently of the display cache.
 
 ## Export
 
 PNG renders the chosen page at its original pixel dimensions using a 96-DPI, one-pixel-per-document-unit surface. ZIP contains numbered PNGs in captured page order; names are safe, unique even for duplicate source names, and preserve Thai characters. Export shares `PageDrawing`/text layout with the canvas, including wrapping/clipping, and excludes selection handles and other editor overlays.
 
-Each export also replaces its destination through a completed temporary sibling. Cancelling a multi-page ZIP does not publish a partial ZIP. Native encoding/decoding finishes its current image before the next cancellation boundary.
+The editor decodes one original at a time from the captured snapshot for export, independently of navigation. Each export replaces its destination through a completed temporary sibling. Cancelling a multi-page ZIP does not publish a partial ZIP. Native encoding/decoding finishes its current image before the next cancellation boundary.

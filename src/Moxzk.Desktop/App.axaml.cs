@@ -3,6 +3,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
 using Avalonia.Styling;
+using Avalonia.Threading;
 
 namespace Moxzk.Desktop;
 
@@ -42,8 +43,21 @@ public sealed partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            desktop.MainWindow = new MainWindow(Persistence.RecoverySession.DefaultRoot,
-                Path.Combine(Path.GetDirectoryName(Persistence.RecoverySession.DefaultRoot)!, "workspace.json"));
+            var path = StartupProject(desktop.Args);
+            var splash = new Views.StartupWindow(path);
+            desktop.MainWindow = splash;
+            splash.Opened += (_, _) => splash.RequestAnimationFrame(_ =>
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (!splash.IsVisible) return;
+                    var pending = path is null ? null : MainWindow.StartupOpen.Start(path);
+                    var window = new MainWindow(Persistence.RecoverySession.DefaultRoot,
+                        Path.Combine(Path.GetDirectoryName(Persistence.RecoverySession.DefaultRoot)!, "workspace.json"))
+                        { PendingOpen = pending };
+                    desktop.MainWindow = window;
+                    window.Show();
+                    splash.Close();
+                }, DispatcherPriority.Background));
             desktop.Exit += (_, _) =>
             {
                 Ocr.LocalOcr.ReleaseResources();
@@ -53,4 +67,8 @@ public sealed partial class App : Application
 
         base.OnFrameworkInitializationCompleted();
     }
+
+    internal static string? StartupProject(string[]? args) =>
+        args is [var path] && !path.StartsWith('-') && Path.GetExtension(path).Equals(".moxzk", StringComparison.OrdinalIgnoreCase)
+            ? path : null;
 }

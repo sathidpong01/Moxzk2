@@ -329,7 +329,7 @@
                                          AutomationProperties.AccessibilityView="Raw" Margin="4,0,0,0" />
                         </Grid>
                       </Grid>
-                      <Image Source="{CompiledBinding Thumbnail}" MaxHeight="{DynamicResource PageThumbnailHeight}" Stretch="Uniform"
+                      <Image Loaded="ThumbnailLoaded" DataContextChanged="ThumbnailChanged" Unloaded="ThumbnailUnloaded" Height="{DynamicResource PageThumbnailHeight}" Stretch="Uniform"
                              AutomationProperties.Name="{CompiledBinding Name}" />
                     </StackPanel>
                   </DataTemplate>
@@ -520,6 +520,8 @@
                       </ContextMenu>
                     </ui:PageCanvas.ContextMenu>
                   </ui:PageCanvas>
+              <TextBlock Name="ArtworkLoading" Text="กำลังโหลดภาพ…" IsVisible="False" IsHitTestVisible="False"
+                         HorizontalAlignment="Center" VerticalAlignment="Center" />
               <Canvas IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw">
                 <Border Name="CanvasReviewCue" IsVisible="False" BorderThickness="2" CornerRadius="{DynamicResource SemiBorderRadiusSmall}"
                         BorderBrush="{DynamicResource SemiColorWarning}" Background="{DynamicResource SemiColorPrimaryLight}" />
@@ -972,6 +974,16 @@
     </Grid>
     <ui:ToastHost Grid.Row="1" Name="WorkspaceToasts" Compact="True" MaxWidth="440" Margin="0,6,0,0"
                   HorizontalAlignment="Center" VerticalAlignment="Top" />
+    <Border Grid.Row="1" Name="ProjectLoading" Classes="modal-backdrop" IsVisible="False" KeyboardNavigation.TabNavigation="Cycle">
+      <Border Classes="modal-card" Padding="24" Width="380" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="12">
+          <TextBlock Name="LoadingFileName" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+          <ProgressBar Grid.Row="1" Name="LoadingProgress" Height="5" AutomationProperties.Name="ความคืบหน้าการตรวจโปรเจกต์" />
+          <TextBlock Grid.Row="2" Name="LoadingStage" Foreground="{DynamicResource SemiColorText1}" />
+          <Button Grid.Row="3" Name="LoadingCancel" Content="ยกเลิก" HorizontalAlignment="Right" Click="CancelFileOperationClicked" />
+        </Grid>
+      </Border>
+    </Border>
     <Border Grid.RowSpan="2" Name="DetectionPrompt" Classes="modal-backdrop" IsVisible="False" KeyboardNavigation.TabNavigation="Cycle">
       <Border Name="DetectionPanel" Classes="modal-card" Padding="20" Margin="16" Width="960" MaxHeight="590" HorizontalAlignment="Center" VerticalAlignment="Center">
         <Grid RowDefinitions="Auto,Auto,*,Auto,Auto,Auto">

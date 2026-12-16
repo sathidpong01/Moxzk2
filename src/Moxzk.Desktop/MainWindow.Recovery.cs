@@ -25,7 +25,16 @@ public sealed partial class MainWindow
         _recoveryTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(_applicationPreferences.RecoverySeconds) };
         _recoveryTimer.Tick += async (_, _) => await CheckpointRecoveryAsync();
         Document.Changed += RecoveryDocumentChanged;
-        Opened += async (_, _) => { if (_applicationPreferences.RecoveryEnabled) _recoveryTimer.Start(); await ShowRecoveryListAsync(automatic: true); };
+        Opened += async (_, _) =>
+        {
+            if (_applicationPreferences.RecoveryEnabled) _recoveryTimer.Start();
+            if (PendingOpen is { } pending)
+            {
+                PendingOpen = null;
+                await OpenStartupProjectAsync(pending);
+            }
+            if (_projectPath is null) await ShowRecoveryListAsync(automatic: true);
+        };
         Closed += (_, _) => { _recoveryTimer.Stop(); Document.Changed -= RecoveryDocumentChanged; };
     }
 

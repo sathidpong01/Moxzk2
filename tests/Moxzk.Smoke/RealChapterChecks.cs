@@ -89,18 +89,18 @@ internal static class RealChapterChecks
             var pages = window.Document.Pages;
             var project = Path.Combine(directory, "chapter.moxzk");
             var projectSaved = Wait(window.SaveProjectToAsync(project));
-            var artwork = originals.ToDictionary(page => page.Document.Id, page => page.Image);
             var overflow = TextFitting.FirstOverflow(pages);
             var zipExported = false;
             if (overflow is null)
             {
-                Wait(PageExport.ZipAsync(Path.Combine(directory, "chapter.zip"), pages, artwork));
+                Wait(PageExport.ZipAsync(Path.Combine(directory, "chapter.zip"), pages));
                 zipExported = true;
             }
             foreach (var index in new[] { 0, 9, 19, 30 })
             {
                 var page = pages[index];
-                using var preview = PageExport.Render(page, artwork[page.Id]);
+                using var source = ImageImport.DecodeArtwork(page);
+                using var preview = PageExport.Render(page, source);
                 preview.Save(Path.Combine(directory, $"preview-{index + 1:D2}.png"), PngBitmapEncoderOptions.Default);
             }
             using (var preview = window.CaptureRenderedFrame()!)

@@ -18,6 +18,16 @@ public sealed partial class MainWindow
     private enum UnsavedChoice { Save, Discard, Cancel }
     private enum ExportScope { Current, Ready, All }
     private string? _projectPath;
+    internal StartupOpen? PendingOpen { get; set; }
+
+    internal sealed record StartupOpen(string Path, Task<ProjectContent> Read, CancellationTokenSource Stop)
+    {
+        public static StartupOpen Start(string path)
+        {
+            var stop = new CancellationTokenSource();
+            return new(path, ProjectFile.LoadAsync(path, stop.Token), stop);
+        }
+    }
     private bool _fileOperation;
     private CancellationTokenSource? _fileCancellation;
     private TaskCompletionSource<UnsavedChoice>? _unsavedChoice;
@@ -60,15 +70,64 @@ public sealed partial class MainWindow
 
     public Task<bool> OpenProjectFromAsync(string path, CancellationToken cancellationToken = default) => OpenProjectCoreAsync(path, false, cancellationToken);
 
-    private async Task<bool> OpenProjectCoreAsync(string path, bool recovered, CancellationToken cancellationToken)
+    internal Task OpenStartupProjectAsync(StartupOpen pending) => RunFileOperationAsync(ToastActivity.OpenProject,
+        token => OpenProjectCoreAsync(pending.Path, false, token, pending.Read), "เปิดโปรเจกต์ไม่สำเร็จ", pending.Stop);
+
+    private async Task<bool> OpenProjectCoreAsync(string path, bool recovered, CancellationToken cancellationToken,
+        Task<ProjectContent>? started = null)
     {
-        var project = await ProjectFile.LoadAsync(path, cancellationToken);
-        var pages = project.Pages;
-        var staged = new ImportedPage[pages.Length];
+        ImportedPage?[] staged = [];
         try
         {
-            await Task.WhenAll(ImageImport.DecodeProjectAsync(pages, staged, cancellationToken),
-                ValidateLayoutsAsync(pages, cancellationToken));
+            ProjectContent project;
+            Guid? savedPage;
+            var completed = 0;
+            var total = 0;
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+            Control? focus = null;
+            timer.Tick += (_, _) =>
+            {
+                if (_closed || cancellationToken.IsCancellationRequested) return;
+                if (!ProjectLoading.IsVisible)
+                {
+                    focus = FocusManager?.GetFocusedElement() as Control;
+                    LoadingFileName.Text = recovered ? "กำลังกู้คืนโปรเจกต์" : Path.GetFileName(path);
+                    ProjectLoading.IsVisible = true;
+                    WorkspaceSurface.IsEnabled = false;
+                    LoadingCancel.Focus();
+                    timer.Interval = TimeSpan.FromMilliseconds(80);
+                }
+                var count = Volatile.Read(ref completed);
+                LoadingProgress.IsIndeterminate = total == 0 || count == total;
+                LoadingProgress.Maximum = Math.Max(1, total);
+                LoadingProgress.Value = count;
+                LoadingStage.Text = total == 0 ? "กำลังอ่านและตรวจไฟล์…" :
+                    count == total ? "กำลังจัดข้อความ…" : $"กำลังตรวจภาพ {count} / {total} หน้า";
+            };
+            if (_fileOperation) timer.Start();
+            try
+            {
+                project = await (started ?? ProjectFile.LoadAsync(path, cancellationToken));
+                total = project.Pages.Length;
+                staged = new ImportedPage?[total];
+                var key = recovered || _workspaceFile is null ? null : ReadingKey(path);
+                savedPage = key is null ? null : _projectPath is not null && ReadingKey(_projectPath) == key
+                    ? Document.SelectedPageId : _workspace.Projects.FirstOrDefault(item => item.Key == key)?.Page;
+                var selected = savedPage is null ? 0 : Math.Max(0, project.Pages.IndexOf(project.Pages.FirstOrDefault(p => p.Id == savedPage)!));
+                await Task.WhenAll(ImageImport.DecodeProjectAsync(project.Pages, staged, cancellationToken, selected,
+                    () => Interlocked.Increment(ref completed)), ValidateLayoutsAsync(project.Pages, cancellationToken));
+            }
+            finally
+            {
+                timer.Stop();
+                if (ProjectLoading.IsVisible)
+                {
+                    ProjectLoading.IsVisible = false;
+                    WorkspaceSurface.IsEnabled = true;
+                    focus?.Focus();
+                }
+            }
+            var pages = project.Pages;
             cancellationToken.ThrowIfCancellationRequested();
             if (!await ConfirmUnsavedAsync("เปิดโปรเจกต์อื่น")) return false;
             cancellationToken.ThrowIfCancellationRequested();
@@ -77,7 +136,7 @@ public sealed partial class MainWindow
             if (_automationDraftDirty) throw new InvalidDataException("เก็บร่างงานอัตโนมัติไม่สำเร็จ · งานเดิมยังเปิดอยู่");
             await CheckpointAutomationAsync();
             cancellationToken.ThrowIfCancellationRequested();
-            ReplaceProject(pages, staged, recovered ? null : Path.GetFullPath(path), project.Story, recovered, project.Workflow);
+            ReplaceProject(pages, staged, recovered ? null : Path.GetFullPath(path), project.Story, recovered, project.Workflow, savedPage);
             staged = [];
             if (!recovered) await RestoreAutomationAsync();
             StatusText.Text = "";
@@ -104,7 +163,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private void ReplaceProject(ImmutableArray<PageDocument> pages, IReadOnlyList<ImportedPage> images, string? path, StoryContext? story = null, bool recovered = false, Processing.WorkflowRecipe? workflow = null)
+    private void ReplaceProject(ImmutableArray<PageDocument> pages, IReadOnlyList<ImportedPage?> images, string? path, StoryContext? story = null, bool recovered = false, Processing.WorkflowRecipe? workflow = null, Guid? initialPage = null)
     {
         WorkspaceToasts.ClearVisible();
         _recoveryToastReported = false;
@@ -122,17 +181,18 @@ public sealed partial class MainWindow
         TranslationStatus.Text = "";
         CancelColorPicker();
         CommitPendingEdits();
-        var previousImages = _images.Values.ToArray();
-        _images.Clear();
-        foreach (var image in images) _images.Add(image.Document.Id, image);
+        var previousImages = _images;
         PageList.ItemsSource = null;
+        _images = new();
+        foreach (var image in images)
+            if (image is not null) _images.Add(image);
         ObjectPicker.ItemsSource = null;
         _listedPages = [];
         _listedTexts = [];
         RememberReading();
         _projectPath = path;
-        Document.LoadProject(pages, story, recovered, workflow);
-        foreach (var image in previousImages) image.Dispose();
+        Document.LoadProject(pages, story, recovered, workflow, initialPage);
+        previousImages.Dispose();
         RestoreReading();
         _reviewOpenedInspector = false;
         _editingInInspector = null;
@@ -182,11 +242,12 @@ public sealed partial class MainWindow
         return saved && !Document.IsDirty;
     }
 
-    private async Task RunFileOperationAsync(ToastActivity activity, Func<CancellationToken, Task> operation, string errorTitle)
+    private async Task RunFileOperationAsync(ToastActivity activity, Func<CancellationToken, Task> operation, string errorTitle,
+        CancellationTokenSource? started = null)
     {
-        if (_fileOperation || _importing || _closed) return;
+        using var cancellation = started ?? new CancellationTokenSource();
+        if (_fileOperation || _importing || _closed) { cancellation.Cancel(); return; }
         _fileOperation = true;
-        using var cancellation = new CancellationTokenSource();
         _fileCancellation = cancellation;
         ImportProgress.IsVisible = true;
         RefreshFileState();
@@ -329,9 +390,13 @@ public sealed partial class MainWindow
             var originalNumbers = scope == ExportScope.Ready
                 ? snapshot.Pages.Select((page, i) => (page.Id, Number: i + 1)).ToDictionary(p => p.Id, p => p.Number)
                 : null;
-            await PageExport.ZipAsync(path, pages, _images.ToDictionary(pair => pair.Key, pair => pair.Value.Image), token, originalNumbers);
+            await PageExport.ZipAsync(path, pages, cancellationToken: token, pageNumbers: originalNumbers);
         }
-        else await PageExport.PngAsync(path, pages[0], _images[pages[0].Id].Image, token);
+        else
+        {
+            using var source = await Task.Run(() => ImageImport.DecodeArtwork(pages[0]), token);
+            await PageExport.PngAsync(path, pages[0], source, token);
+        }
         StatusText.Text = "";
         Notify(ToastActivity.Export, ToastKind.Success, "ส่งออกภาพแล้ว", $"{Path.GetFileName(path)} · {pages.Length} หน้า");
     }, "ส่งออกภาพไม่สำเร็จ");

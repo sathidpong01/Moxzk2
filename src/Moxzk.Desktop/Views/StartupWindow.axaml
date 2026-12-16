@@ -1,0 +1,16 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Moxzk.Desktop.Views.StartupWindow" Title="Moxzk" Icon="/Assets/icon.ico"
+        Width="358" Height="146" WindowStartupLocation="CenterScreen"
+        WindowDecorations="None" CanResize="False" Background="{DynamicResource SemiColorBackground1}">
+  <Border BorderThickness="1" BorderBrush="{DynamicResource SemiColorBorder}" Padding="28,24">
+    <Grid RowDefinitions="*,Auto" RowSpacing="14">
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="14">
+        <Image Width="46" Height="46" Source="/Assets/icon.ico" />
+        <TextBlock Text="Moxzk" FontSize="29" FontWeight="Bold" VerticalAlignment="Center"
+                   Foreground="{DynamicResource SemiColorText0}" />
+      </StackPanel>
+      <TextBlock Grid.Row="1" Name="StartupMessage" Text="กำลังเริ่มโปรแกรม…" FontSize="14"
+                 Foreground="{DynamicResource SemiColorText1}" TextTrimming="CharacterEllipsis" />
+    </Grid>
+  </Border>
+</Window>
