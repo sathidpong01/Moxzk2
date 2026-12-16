@@ -50,7 +50,7 @@ public static class ProjectFile
             var pages = snapshot.Pages;
             snapshot.Story.Validate();
             snapshot.Workflow?.Validate();
-            Validate(pages);
+            await ValidateAsync(pages, cancellationToken).ConfigureAwait(false);
             if (snapshot.Story.Memories.Any(m => !pages.Any(p => p.Id == m.PageId))) throw new InvalidDataException("บริบทสะสมอ้างถึงหน้าที่ไม่มีอยู่");
             var hasPaint = pages.Any(p => !p.Paint.IsEmpty);
             var manifest = new Manifest("moxzk", hasPaint ? 10 : 9, pages.Select(p => new StoredPage(p.Id, p.Name, p.PixelWidth, p.PixelHeight, p.Texts, p.Regions,
@@ -143,7 +143,7 @@ public static class ProjectFile
                 { Regions = page.Regions ?? [], Patches = patches.ToImmutable(), Paint = paint.ToImmutable() });
         }
         var pages = result.MoveToImmutable();
-        Validate(pages);
+        await ValidateAsync(pages, cancellationToken).ConfigureAwait(false);
         if (story.Memories.Any(m => !pages.Any(p => p.Id == m.PageId))) throw new InvalidDataException("บริบทสะสมอ้างถึงหน้าที่ไม่มีอยู่");
         if (manifest.Version < 9 && manifest.Workflow is not null) throw new InvalidDataException("รูปแบบโปรเจกต์ไม่รองรับงานอัตโนมัติ");
         manifest.Workflow?.Validate();
@@ -159,20 +159,20 @@ public static class ProjectFile
     {
         if (entry.Length < 1 || entry.Length > maximum) throw new InvalidDataException($"ขนาดไฟล์ไม่ถูกต้อง: {entry.FullName}");
         await using var stream = entry.Open();
-        using var bytes = new MemoryStream();
-        var buffer = new byte[81920];
-        int count;
-        while ((count = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+        var bytes = new byte[(int)entry.Length];
+        var offset = 0;
+        while (offset < bytes.Length)
         {
-            if (bytes.Length + count > maximum || bytes.Length + count > entry.Length)
-                throw new InvalidDataException($"ไฟล์ในโปรเจกต์ใหญ่เกินที่กำหนด: {entry.FullName}");
-            bytes.Write(buffer, 0, count);
+            var count = await stream.ReadAsync(bytes.AsMemory(offset), cancellationToken).ConfigureAwait(false);
+            if (count == 0) throw new InvalidDataException($"ไฟล์ในโปรเจกต์ไม่ครบ: {entry.FullName}");
+            offset += count;
         }
-        if (bytes.Length != entry.Length) throw new InvalidDataException($"ไฟล์ในโปรเจกต์ไม่ครบ: {entry.FullName}");
-        return bytes.ToArray();
+        // Probe EOF even at the declared length so the ZIP reader also verifies integrity.
+        if (stream.ReadByte() != -1) throw new InvalidDataException($"ไฟล์ในโปรเจกต์ใหญ่เกินที่กำหนด: {entry.FullName}");
+        return bytes;
     }
 
-    private static void Validate(ImmutableArray<PageDocument> pages)
+    private static Task ValidateAsync(ImmutableArray<PageDocument> pages, CancellationToken cancellationToken)
     {
         if (pages.IsDefault || pages.Length > 1000) throw new InvalidDataException("โปรเจกต์รองรับไม่เกิน 1,000 หน้า");
         var pageIds = new HashSet<Guid>();
@@ -182,6 +182,7 @@ public static class ProjectFile
         long entries = 1 + pages.Length;
         foreach (var page in pages)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (page is null || page.Id == Guid.Empty || !pageIds.Add(page.Id) || string.IsNullOrWhiteSpace(page.Name) || page.Name.Length > 1024 ||
                 page.PixelWidth <= 0 || page.PixelHeight <= 0 || (long)page.PixelWidth * page.PixelHeight > 32_000_000 ||
                 page.Artwork.Length is < 1 or > MaxImageBytes || page.Texts.IsDefault || page.Texts.Length > 1000 ||
@@ -196,12 +197,6 @@ public static class ProjectFile
                 if (patch is null || patch.Id == Guid.Empty || !objectIds.Add(patch.Id) || patch.X < 0 || patch.Y < 0 || patch.Width is < 1 or > 1024 || patch.Height is < 1 or > 1024 ||
                     patch.X + (long)patch.Width > page.PixelWidth || patch.Y + (long)patch.Height > page.PixelHeight || patch.Image.Length is < 1 or > 4 * 1024 * 1024)
                     throw new InvalidDataException("ข้อมูลชั้นแก้ภาพไม่ถูกต้อง");
-                using var stream = new SKMemoryStream(patch.Image.ToArray());
-                using var codec = SKCodec.Create(stream);
-                if (codec is null || codec.EncodedFormat != SKEncodedImageFormat.Png || codec.Info.Width != patch.Width || codec.Info.Height != patch.Height)
-                    throw new InvalidDataException("ภาพชั้นแก้ภาพไม่ตรงกับข้อมูล");
-                using var decoded = SKBitmap.Decode(codec);
-                if (decoded is null) throw new InvalidDataException("อ่านภาพชั้นแก้ภาพไม่ได้");
                 total += patch.Image.Length;
                 if (total > MaxArtworkBytes) throw new InvalidDataException("ภาพรวมในโปรเจกต์ใหญ่เกิน 512 MB");
             }
@@ -212,14 +207,6 @@ public static class ProjectFile
                     tile.X % PaintTile.Edge != 0 || tile.Y % PaintTile.Edge != 0 || !positions.Add((tile.X, tile.Y)) ||
                     tile.Image.Length is < 1 or > 1024 * 1024)
                     throw new InvalidDataException("ข้อมูลชั้นสีไม่ถูกต้อง");
-                using var stream = new SKMemoryStream(tile.Image.ToArray());
-                using var codec = SKCodec.Create(stream);
-                if (codec is null || codec.EncodedFormat != SKEncodedImageFormat.Png ||
-                    codec.Info.Width != PaintTile.Extent(tile.X, page.PixelWidth) ||
-                    codec.Info.Height != PaintTile.Extent(tile.Y, page.PixelHeight))
-                    throw new InvalidDataException("ขนาดภาพชั้นสีไม่ถูกต้อง");
-                using var decoded = SKBitmap.Decode(codec);
-                if (decoded is null) throw new InvalidDataException("อ่านชั้นสีไม่ได้");
                 total += tile.Image.Length;
                 if (total > MaxArtworkBytes) throw new InvalidDataException("ภาพรวมในโปรเจกต์ใหญ่เกิน 512 MB");
             }
@@ -251,5 +238,41 @@ public static class ProjectFile
                 if (characters > MaxManifestBytes) throw new InvalidDataException("ข้อความรวมในโปรเจกต์ใหญ่เกินที่กำหนด");
             }
         }
+
+        if (entries == 1 + pages.Length) return Task.CompletedTask;
+
+        // Check aggregate limits and identities before allocating native pixel buffers.
+        var options = new ParallelOptions
+        {
+            CancellationToken = cancellationToken,
+            MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount - 1, 1, 4)
+        };
+        return Parallel.ForAsync(0, pages.Length, options, (index, token) =>
+        {
+            var page = pages[index];
+            foreach (var patch in page.Patches)
+            {
+                token.ThrowIfCancellationRequested();
+                using var stream = new SKMemoryStream(patch.Image.ToArray());
+                using var codec = SKCodec.Create(stream);
+                if (codec is null || codec.EncodedFormat != SKEncodedImageFormat.Png || codec.Info.Width != patch.Width || codec.Info.Height != patch.Height)
+                    throw new InvalidDataException("ภาพชั้นแก้ภาพไม่ตรงกับข้อมูล");
+                using var decoded = SKBitmap.Decode(codec);
+                if (decoded is null) throw new InvalidDataException("อ่านภาพชั้นแก้ภาพไม่ได้");
+            }
+            foreach (var tile in page.Paint)
+            {
+                token.ThrowIfCancellationRequested();
+                using var stream = new SKMemoryStream(tile.Image.ToArray());
+                using var codec = SKCodec.Create(stream);
+                if (codec is null || codec.EncodedFormat != SKEncodedImageFormat.Png ||
+                    codec.Info.Width != PaintTile.Extent(tile.X, page.PixelWidth) ||
+                    codec.Info.Height != PaintTile.Extent(tile.Y, page.PixelHeight))
+                    throw new InvalidDataException("ขนาดภาพชั้นสีไม่ถูกต้อง");
+                using var decoded = SKBitmap.Decode(codec);
+                if (decoded is null) throw new InvalidDataException("อ่านชั้นสีไม่ได้");
+            }
+            return ValueTask.CompletedTask;
+        });
     }
 }

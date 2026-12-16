@@ -40,8 +40,18 @@ public sealed partial class MainWindow
             await CheckpointAutomationAsync();
         }
         catch (OperationCanceledException) { window.Hint("หยุดตรวจตกหล่นแล้ว"); }
-        catch (Exception ex) when (ex is DetectionException or TranslationException || IsSettingsError(ex))
-        { window.Hint(ex is DetectionException or TranslationException ? ex.Message : "อ่านภาพไม่ได้"); return; }
+        catch (Exception ex) when (ex is DetectionException or TranslationException or HttpRequestException || IsSettingsError(ex))
+        {
+            var message = ex switch
+            {
+                DetectionException or TranslationException => ex.Message,
+                HttpRequestException => "ดาวน์โหลดโมเดลตรวจจับไม่สำเร็จ · ตรวจการเชื่อมต่อ",
+                _ => FileToastDetails(ex)
+            };
+            window.Hint(message);
+            NotifyWorkflow(run, ToastKind.Error, "ตรวจข้อความตกหล่นไม่สำเร็จ", page.Name, message);
+            return;
+        }
         finally { Document.Changed -= Invalidate; _automationCancellation = null; RefreshTranslationState(); }
         await ShowAutomationReviewAsync(window.SelectedJobIndex);
         window.Hint("ข้อเสนอจากภาพ · ตรวจตำแหน่งก่อนเพิ่มกรอบ · ไม่รับรองว่าพบครบ");

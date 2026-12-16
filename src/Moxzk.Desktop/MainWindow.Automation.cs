@@ -466,7 +466,14 @@ public sealed partial class MainWindow
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) when (ex is TranslationException or Ocr.OcrException or Cleaning.CleanException or Detection.DetectionException || IsSettingsError(ex) || ex is HttpRequestException)
         {
-            job.State = WorkflowJobState.Failed; job.Error = ex is TranslationException or Ocr.OcrException or Cleaning.CleanException or Detection.DetectionException ? ex.Message : "ประมวลผลไม่สำเร็จ · งานเดิมยังอยู่";
+            job.State = WorkflowJobState.Failed;
+            job.Error = ex switch
+            {
+                TranslationException or Ocr.OcrException or Cleaning.CleanException or Detection.DetectionException => ex.Message,
+                HttpRequestException => "เชื่อมต่อบริการไม่ได้ · ตรวจเครือข่ายแล้วลองใหม่",
+                System.ComponentModel.Win32Exception => SafeSettingsMessage(ex),
+                _ => FileToastDetails(ex)
+            };
             if (run.Recipe.Policy(job.Step) == StepPolicy.Automatic)
             { run.Note(page.Id, null, job.Step, job.Error); return true; }
             return job.Step is not (WorkflowStep.Translate or WorkflowStep.Read);

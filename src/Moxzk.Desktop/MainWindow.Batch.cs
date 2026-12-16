@@ -339,10 +339,12 @@ public sealed partial class MainWindow
                 if (_batchRun == run && run.DocumentId == Document.DocumentId)
                 {
                     TranslationStatus.Text = Summary(run) + " · เปิดรายงานเพื่อดูหรือลองงานที่เหลือ";
-                    NotifyBatchResult(Controls.ToastActivity.Translate, "คิวแปลเสร็จแล้ว",
+                    NotifyBatchResult(Controls.ToastActivity.Translate,
+                        run.Items.Any(i => i.State == BatchState.Failed) ? "คิวแปลมีหน้าที่ไม่สำเร็จ" : "คิวแปลเสร็จแล้ว",
                         $"ใช้คำแปล {run.Items.Count(i => i.State == BatchState.Applied)} จาก {run.Items.Count} หน้า",
                         cancellation.IsCancellationRequested,
-                        run.Items.Any(i => i.State is BatchState.Failed or BatchState.Skipped or BatchState.Waiting));
+                        run.Items.Any(i => i.State is BatchState.Failed or BatchState.Skipped or BatchState.Waiting),
+                        run.Items.Select(i => (i.Label, i.Error)));
                 }
                 RefreshTranslationState();
             }

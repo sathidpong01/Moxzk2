@@ -1,4 +1,3 @@
-using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Encodings.Web;
@@ -13,7 +12,7 @@ public class TranslationException(string message) : Exception(message);
 
 public sealed partial class GoogleApiClient(HttpClient http)
 {
-    private sealed class GoogleUnavailableException() : TranslationException("Google มีผู้ใช้งานหนาแน่น · ทำต่อภายหลังได้");
+    private sealed class GoogleUnavailableException(string message) : TranslationException(message);
     private static readonly JsonSerializerOptions DialogueJson = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     private const string ThaiLetteringInstruction = """
         For Thai lettering, write dialogue that sounds like people speaking in this scene. Use natural Thai word order and rhythm. Keep questions, reactions, teasing, and unfinished thoughts in their original form. Distinguish speech, inner thoughts, and narration.
@@ -34,25 +33,25 @@ public sealed partial class GoogleApiClient(HttpClient http)
                 (pageToken is null ? "" : "&pageToken=" + Uri.EscapeDataString(pageToken)), key);
             using var json = await SendAsync(request, TimeSpan.FromSeconds(30), cancellationToken).ConfigureAwait(false);
             if (!json.RootElement.TryGetProperty("models", out var models) || models.ValueKind != JsonValueKind.Array ||
-                models.GetArrayLength() > 1000 || (count += models.GetArrayLength()) > 4096) throw InvalidResponse();
+                models.GetArrayLength() > 1000 || (count += models.GetArrayLength()) > 4096) throw new TranslationException("Google API · รายการโมเดลผิดรูปแบบหรือมีจำนวนเกินกำหนด");
             foreach (var model in models.EnumerateArray())
             {
                 var name = StringProperty(model, "name");
-                if (name is null || !name.StartsWith("models/", StringComparison.Ordinal)) throw InvalidResponse();
+                if (name is null || !name.StartsWith("models/", StringComparison.Ordinal)) throw new TranslationException("Google API · ชื่อโมเดลผิดรูปแบบ");
                 name = name[7..];
                 if (!ValidModel(name)) continue;
                 if (!model.TryGetProperty("supportedGenerationMethods", out var methods) || methods.ValueKind != JsonValueKind.Array)
-                    throw InvalidResponse();
+                    throw new TranslationException("Google API · ข้อมูลวิธีใช้งานโมเดลไม่ครบ");
                 if (methods.EnumerateArray().Any(m => m.ValueKind == JsonValueKind.String && m.GetString() == "generateContent")) names.Add(name);
             }
             if (!json.RootElement.TryGetProperty("nextPageToken", out var token))
                 return names.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
-            if (token.ValueKind != JsonValueKind.String) throw InvalidResponse();
+            if (token.ValueKind != JsonValueKind.String) throw new TranslationException("Google API · รูปแบบโทเคนโหลดหน้าถัดไปไม่ถูกต้อง");
             pageToken = token.GetString();
             if (pageToken == "") return names.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
-            if (pageToken is null || pageToken.Length > 4096 || pageToken.Any(char.IsControl) || !tokens.Add(pageToken)) throw InvalidResponse();
+            if (pageToken is null || pageToken.Length > 4096 || pageToken.Any(char.IsControl) || !tokens.Add(pageToken)) throw new TranslationException("Google API · โทเคนโหลดหน้าถัดไปซ้ำหรือไม่ถูกต้อง");
         }
-        throw InvalidResponse();
+        throw new TranslationException("Google API · รายการโมเดลเกิน 16 หน้า");
     }
 
     public async Task<PageTranslationReply> TranslateAsync(string key, string model,
@@ -105,7 +104,7 @@ public sealed partial class GoogleApiClient(HttpClient http)
             var body = content.RootElement;
             if (body.ValueKind != JsonValueKind.Object || body.EnumerateObject().Select(p => p.Name).Distinct().Count() != body.EnumerateObject().Count() ||
                 body.EnumerateObject().Any(p => p.Name is not ("translations" or "memory")) ||
-                !body.TryGetProperty("translations", out var list) || list.ValueKind != JsonValueKind.Array) throw InvalidResponse();
+                !body.TryGetProperty("translations", out var list) || list.ValueKind != JsonValueKind.Array) throw new TranslationException("Google API · ตรวจรูปแบบรายการคำแปล (translations) ไม่ผ่าน");
             var expected = frames.Where(f => f.Translate).Select(f => f.Id).ToHashSet();
             var output = System.Collections.Immutable.ImmutableArray.CreateBuilder<TranslatedFrame>();
             foreach (var item in list.EnumerateArray())
@@ -113,9 +112,12 @@ public sealed partial class GoogleApiClient(HttpClient http)
                 var text = StringProperty(item, "text");
                 if (item.ValueKind != JsonValueKind.Object ||
                     item.EnumerateObject().Any(p => p.Name is not ("text" or "id" or "kind")) ||
-                    item.EnumerateObject().Select(p => p.Name).Distinct().Count() != item.EnumerateObject().Count() ||
-                    !Guid.TryParse(StringProperty(item, "id"), out var id) || !expected.Remove(id) || string.IsNullOrWhiteSpace(text) || text.Length > 40_000)
-                    throw InvalidResponse();
+                    item.EnumerateObject().Select(p => p.Name).Distinct().Count() != item.EnumerateObject().Count())
+                    throw new TranslationException("รูปแบบข้อมูลในกรอบแปลไม่ถูกต้อง");
+                if (!Guid.TryParse(StringProperty(item, "id"), out var id) || !expected.Remove(id))
+                    throw new TranslationException("รหัสกรอบแปลซ้ำหรือไม่ตรงกับคำขอ · ยังไม่ได้ใช้ผล");
+                if (string.IsNullOrWhiteSpace(text)) throw new TranslationException("คำแปลในบางกรอบว่าง · ยังไม่ได้ใช้ผล");
+                if (text.Length > 40_000) throw new TranslationException("คำแปลเกิน 40,000 ตัวอักษรต่อกรอบ");
                 TextRegionKind? kind = null;
                 if (freeTextIds.Contains(id) && item.TryGetProperty("kind", out _))
                 {
@@ -129,7 +131,8 @@ public sealed partial class GoogleApiClient(HttpClient http)
                 }
                 output.Add(new(id, text.Trim(), kind));
             }
-            if (expected.Count != 0 || output.Sum(f => (long)f.Text.Length) > 80_000) throw InvalidResponse();
+            if (expected.Count != 0) throw new TranslationException($"Google ส่งคำแปลขาด {expected.Count} กรอบ · ยังไม่ได้ใช้ผล");
+            if (output.Sum(f => (long)f.Text.Length) > 80_000) throw new TranslationException("คำแปลรวมเกิน 80,000 ตัวอักษรต่อชุด");
             MemoryUpdate? memory = null; var warning = "";
             if (collectMemory)
             {
@@ -158,31 +161,43 @@ public sealed partial class GoogleApiClient(HttpClient http)
             }
             return new(output.ToImmutable(), memory, warning);
         }
-        catch (JsonException) { throw InvalidResponse(); }
+        catch (JsonException) { throw new TranslationException("Google API ส่ง JSON ไม่ถูกต้องหรือข้อมูลขาดหาย · ยังไม่ได้ใช้ผล"); }
     }
 
     private static string ReadModelOutput(JsonElement root)
     {
-        if (root.TryGetProperty("errors", out var errors) && errors.ValueKind != JsonValueKind.Null &&
-            (errors.ValueKind != JsonValueKind.Array || errors.GetArrayLength() != 0))
-            throw new TranslationException("Google API ไม่สามารถให้คำแปลได้ อาจถูกบล็อกหรือบริการขัดข้อง · งานเดิมยังอยู่");
-        if (StringProperty(root, "status") != "completed" || !root.TryGetProperty("steps", out var steps) || steps.ValueKind != JsonValueKind.Array)
-            throw new TranslationException("Google API ส่งผลไม่ครบ ถูกบล็อก หรือยังไม่เสร็จ · งานเดิมยังอยู่ สามารถตรวจรายงานแล้วลองใหม่ได้");
+        var state = StringProperty(root, "status");
+        if (state != "completed")
+        {
+            var cause = state switch
+            {
+                "in_progress" => "ยังประมวลผลอยู่ (in_progress)",
+                "requires_action" => "ต้องการข้อมูลเพิ่มเติม (requires_action)",
+                "requires_continuation" => "ต้องส่งคำขอต่อเพื่อให้ได้ผลครบ (requires_continuation)",
+                "incomplete" => "ส่งผลไม่ครบ (incomplete) · ลองลดขนาดงาน",
+                "cancelled" => "ยกเลิกงานที่เซิร์ฟเวอร์ (cancelled)",
+                "failed" => "ประมวลผลไม่สำเร็จ (failed) · ไม่ระบุสาเหตุเพิ่มเติม",
+                _ => "ส่งสถานะที่ไม่รองรับหรือไม่มี status"
+            };
+            throw new TranslationException($"Google API {cause} · ยังไม่ได้ใช้ผล");
+        }
+        if (!root.TryGetProperty("steps", out var steps) || steps.ValueKind != JsonValueKind.Array)
+            throw new TranslationException("Google API แจ้งว่าเสร็จแล้วแต่ไม่มีรายการผลลัพธ์ (steps)");
         var resultBuilder = new StringBuilder();
         foreach (var step in steps.EnumerateArray())
         {
             if (StringProperty(step, "type") == "thought") continue;
             if (StringProperty(step, "type") != "model_output" || !step.TryGetProperty("content", out var parts) || parts.ValueKind != JsonValueKind.Array)
-                throw InvalidResponse();
+                throw new TranslationException("Google API · ไม่พบเนื้อหาในขั้น model_output หรือชนิดขั้นไม่รองรับ");
             foreach (var part in parts.EnumerateArray())
             {
                 if (StringProperty(part, "type") != "text" || StringProperty(part, "text") is not { } text ||
-                    (long)resultBuilder.Length + text.Length > 200_000) throw InvalidResponse();
+                    (long)resultBuilder.Length + text.Length > 200_000) throw new TranslationException("Google API · ผลจากโมเดลไม่ใช่ข้อความหรือเกิน 200,000 ตัวอักษร");
                 resultBuilder.Append(text);
             }
         }
         var result = resultBuilder.ToString().Trim();
-        if (result.Length == 0) throw InvalidResponse();
+        if (result.Length == 0) throw new TranslationException("Google API ส่งผลลัพธ์ว่าง · ไม่มีข้อความจากโมเดล");
         return result;
     }
 
@@ -230,6 +245,12 @@ public sealed partial class GoogleApiClient(HttpClient http)
 
     private static JsonDocument ReadReply(string text)
     {
+        try { return ParseReply(text); }
+        catch (JsonException) { throw new TranslationException("ข้อความจากโมเดลไม่ใช่ JSON ที่สมบูรณ์ · ยังไม่ได้ใช้ผล"); }
+    }
+
+    private static JsonDocument ParseReply(string text)
+    {
         try { return JsonDocument.Parse(text, new JsonDocumentOptions { MaxDepth = 12 }); }
         catch (JsonException)
         {
@@ -241,7 +262,7 @@ public sealed partial class GoogleApiClient(HttpClient http)
                 {
                     using var complete = JsonDocument.ParseValue(ref completeReader);
                     // A complete JSON value followed by garbage is not a malformed optional memory tail.
-                    throw InvalidResponse();
+                    throw new TranslationException("Google API · พบข้อมูลส่วนเกินหลัง JSON ของโมเดล");
                 }
             }
             catch (JsonException) { }
@@ -301,38 +322,56 @@ public sealed partial class GoogleApiClient(HttpClient http)
         try
         {
             using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
-            if (response.StatusCode == HttpStatusCode.ServiceUnavailable) throw new GoogleUnavailableException();
-            if (!response.IsSuccessStatusCode) throw new TranslationException(response.StatusCode switch
+            if (!response.IsSuccessStatusCode)
+                throw await HttpFailureAsync(response, deadline.Token).ConfigureAwait(false);
+            var json = await ReadJsonAsync(response.Content, 1024 * 1024, deadline.Token).ConfigureAwait(false);
+            var root = json.RootElement;
+            try
             {
-                HttpStatusCode.BadRequest => "Google API ไม่รับรูปแบบคำขอสำหรับหน้านี้",
-                HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => "API key ไม่ถูกต้องหรือ โปรเจกต์ Google ไม่มีสิทธิ์ใช้โมเดลนี้ · ตรวจคีย์และข้อจำกัดการใช้งานใน Google AI Studio",
-                HttpStatusCode.TooManyRequests or HttpStatusCode.PaymentRequired => "ถึงขีดจำกัดหรือโควตาของ โปรเจกต์ Google · ตรวจ AI Studio แล้วลองใหม่ภายหลัง ไม่มีการลองซ้ำอัตโนมัติ",
-                HttpStatusCode.NotFound => "ไม่พบโมเดลหรือบริการ · โหลดรายชื่อโมเดลใหม่ในการตั้งค่า",
-                _ => "Google API ตอบกลับไม่สำเร็จ · ลองใหม่ภายหลัง"
-            });
-            const int limit = 1024 * 1024;
-            if (response.Content.Headers.ContentLength > limit) throw InvalidResponse();
-            await using var stream = await response.Content.ReadAsStreamAsync(deadline.Token).ConfigureAwait(false);
-            using var data = new MemoryStream();
-            var buffer = new byte[8192];
-            int count;
-            while ((count = await stream.ReadAsync(buffer, deadline.Token).ConfigureAwait(false)) > 0)
-            {
-                if (data.Length + count > limit) throw InvalidResponse();
-                data.Write(buffer, 0, count);
+                if (root.ValueKind != JsonValueKind.Object ||
+                    root.EnumerateObject().Select(p => p.Name).Distinct().Count() != root.EnumerateObject().Count()) throw new TranslationException("Google API · รูปแบบ JSON หลักไม่ถูกต้องหรือมีชื่อฟิลด์ซ้ำ");
+                if ((root.TryGetProperty("error", out var error) && error.ValueKind != JsonValueKind.Null) ||
+                    (root.TryGetProperty("errors", out var errors) && errors.ValueKind != JsonValueKind.Null &&
+                    (errors.ValueKind != JsonValueKind.Array || errors.GetArrayLength() != 0)))
+                {
+                    TimeSpan? delay = null;
+                    throw new TranslationException("Google API · " + DescribeErrors(root, 0, ref delay) + RetryHint(delay));
+                }
+                return json;
             }
-            deadline.Token.ThrowIfCancellationRequested();
-            var json = JsonDocument.Parse(data.ToArray(), new JsonDocumentOptions { MaxDepth = 32 });
-            if (json.RootElement.ValueKind == JsonValueKind.Object &&
-                json.RootElement.EnumerateObject().Select(p => p.Name).Distinct().Count() == json.RootElement.EnumerateObject().Count()) return json;
-            json.Dispose();
-            throw InvalidResponse();
+            catch { json.Dispose(); throw; }
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         { throw new TranslationException("Google API ใช้เวลานานเกินไป · งานเดิมยังอยู่ สามารถลองใหม่ได้"); }
-        catch (HttpRequestException) { throw new TranslationException("เชื่อมต่อ Google API ไม่ได้ · ตรวจอินเทอร์เน็ตแล้วลองใหม่"); }
+        catch (HttpRequestException ex)
+        {
+            throw new TranslationException(ex.HttpRequestError switch
+            {
+                HttpRequestError.NameResolutionError => "หาที่อยู่ Google API ไม่พบ · ตรวจ DNS และอินเทอร์เน็ต",
+                HttpRequestError.SecureConnectionError => "เชื่อมต่อ Google API ผ่าน TLS ไม่สำเร็จ · ตรวจเวลาเครื่องและใบรับรอง",
+                HttpRequestError.ProxyTunnelError => "เชื่อมต่อ Google API ผ่านพร็อกซีไม่สำเร็จ · ตรวจการตั้งค่าพร็อกซี",
+                HttpRequestError.ResponseEnded => "การเชื่อมต่อ Google API ขาดก่อนรับคำตอบครบ · ตรวจเครือข่าย",
+                _ => "เชื่อมต่อ Google API ไม่ได้ · ตรวจอินเทอร์เน็ตแล้วลองใหม่"
+            });
+        }
         catch (IOException) { throw new TranslationException("อ่านคำตอบจาก Google API ไม่สำเร็จ · ลองใหม่ได้"); }
-        catch (JsonException) { throw InvalidResponse(); }
+        catch (JsonException) { throw new TranslationException("Google API ส่ง JSON ไม่ถูกต้องหรือข้อมูลขาดหาย · ยังไม่ได้ใช้ผล"); }
+    }
+
+    private static async Task<JsonDocument> ReadJsonAsync(HttpContent content, int limit, CancellationToken token)
+    {
+        if (content.Headers.ContentLength > limit) throw new TranslationException("คำตอบ Google API ใหญ่เกิน 1 MiB · ลดขนาดงานต่อครั้ง");
+        await using var stream = await content.ReadAsStreamAsync(token).ConfigureAwait(false);
+        using var data = new MemoryStream();
+        var buffer = new byte[8192];
+        int count;
+        while ((count = await stream.ReadAsync(buffer, token).ConfigureAwait(false)) > 0)
+        {
+            if (data.Length + count > limit) throw new TranslationException("คำตอบ Google API ใหญ่เกิน 1 MiB · ลดขนาดงานต่อครั้ง");
+            data.Write(buffer, 0, count);
+        }
+        token.ThrowIfCancellationRequested();
+        return JsonDocument.Parse(data.ToArray(), new JsonDocumentOptions { MaxDepth = 32 });
     }
 
     public static IReadOnlyList<string> ThinkingLevels(string? model)
@@ -353,5 +392,4 @@ public sealed partial class GoogleApiClient(HttpClient http)
         Regex.IsMatch(name, @"\Agemini-(?:[3-9]|[1-9][0-9]+)(?:\.[0-9]+)?-(?:flash(?:-lite)?|pro|hydrogen|carbon|argon)(?:-preview(?:-[0-9-]+)?|-[0-9]+)?\z", RegexOptions.CultureInvariant);
     private static string? StringProperty(JsonElement item, string name) => item.ValueKind == JsonValueKind.Object &&
         item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
-    private static TranslationException InvalidResponse() => new("คำตอบจาก Google API ไม่สมบูรณ์หรือรูปแบบไม่ถูกต้อง · งานเดิมยังอยู่");
 }

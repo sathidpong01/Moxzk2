@@ -361,9 +361,9 @@ internal static class TranslationChecks
                 !instruction.Contains("For Thai lettering", StringComparison.Ordinal), "Thai register guidance spilled into another language.");
         }
         handler.Next = (_, _) => Task.FromResult(Translated());
-        void Reject(Action action)
+        string Reject(Action action)
         {
-            try { action(); } catch (TranslationException ex) { Check(!ex.Message.Contains("smoke-secret", StringComparison.Ordinal), "Error exposed a credential."); return; }
+            try { action(); } catch (TranslationException ex) { Check(!ex.Message.Contains("smoke-secret", StringComparison.Ordinal), "Error exposed a credential."); return ex.Message; }
             throw new InvalidOperationException("Invalid cloud response/input was accepted.");
         }
         foreach (var (model, levels) in new[]
@@ -400,6 +400,34 @@ internal static class TranslationChecks
             return Reply(outer.ToJsonString());
         };
         Check(UiPump.Wait(Translate("smoke-secret", "gemini-4-hydrogen", "source", "th", new(), default)) == "คำตอบจริง", "Thought metadata was treated as translated dialogue.");
+        foreach (var (status, body, expected) in new (int, string, string[])[]
+        {
+            (400, """{"error":{"status":"INVALID_ARGUMENT","message":"smoke-secret","details":[{"reason":"API_KEY_INVALID"}]}}""", ["HTTP 400", "API_KEY_INVALID"]),
+            (403, """{"error":{"details":[{"reason":"SERVICE_DISABLED"}]}}""", ["HTTP 403", "เปิด Generative"]),
+            (400, """{"error":{"details":[{"fieldViolations":[{"field":"generation_config.thinking_level"}]}]}}""", ["Thinking"]),
+            (429, """{"error":{"status":"RESOURCE_EXHAUSTED","details":[{"violations":[{"quotaId":"GenerateRequestsPerDayPerProject"}]},{"retryDelay":"4.2s"}]}}""", ["รายวัน", "5 วินาที"]),
+            (429, """{"error":{"details":[{"violations":[{"quotaId":"InputTokensPerMinute"}]}]}}""", ["โทเคนต่อนาที"]),
+            (502, "smoke-secret", ["HTTP 502"]),
+            (403, new string('x', 65537), ["HTTP 403"]),
+            (200, """{"status":"failed","errors":[{"code":"https://example.test/content_blocked","message":"smoke-secret"}]}""", ["บล็อกเนื้อหา"]),
+            (200, """{"status":"incomplete","error":{"code":"max_tokens"}}""", ["โทเคน"]),
+            (200, """{"status":"requires_continuation"}""", ["requires_continuation"]),
+            (200, """{"status":"completed","steps":[]}""", ["ว่าง"])
+        })
+        {
+            handler.Next = (_, _) => Task.FromResult(Reply(body, (HttpStatusCode)status));
+            var failure = Reject(() => UiPump.Wait(Translate("smoke-secret", "gemini-4-hydrogen", "source", "th", new(), default)));
+            Check(expected.All(part => failure.Contains(part)), "Missing Google diagnostic: " + failure);
+        }
+        handler.Next = (_, _) =>
+        {
+            var response = Reply("smoke-secret", HttpStatusCode.TooManyRequests);
+            response.Headers.RetryAfter = new(TimeSpan.FromSeconds(12));
+            return Task.FromResult(response);
+        };
+        Check(Reject(() => UiPump.Wait(cloud.ListModelsAsync("smoke-secret", default))).Contains("12 วินาที"), "Lost Retry-After.");
+        handler.Next = (_, _) => throw new HttpRequestException(HttpRequestError.NameResolutionError, "smoke-secret");
+        Check(Reject(() => UiPump.Wait(cloud.ListModelsAsync("smoke-secret", default))).Contains("DNS"), "Lost DNS error.");
         foreach (var code in new[] { HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden, HttpStatusCode.TooManyRequests, HttpStatusCode.PaymentRequired, HttpStatusCode.NotFound, HttpStatusCode.InternalServerError })
         {
             handler.Next = (_, _) => Task.FromResult(Reply("private server body smoke-secret", code));
@@ -546,10 +574,11 @@ internal static class TranslationChecks
         response.SetResult(Translated("reply after page was removed")); UiPump.Wait(translating);
         Check(document.SelectedText == beforeReorder, "Undo removal revived a cancelled page request.");
 
-        handler.Next = (_, _) => Task.FromResult(Reply("{}"));
+        handler.Next = (_, _) => Task.FromResult(Reply("""{"error":{"message":"smoke-secret","details":[{"reason":"API_KEY_INVALID"}]}}""", HttpStatusCode.BadRequest));
         UiPump.Wait(window.TranslateSelectedAsync());
         Check(document.SelectedText == original && ToastChecks.Host(window).History[0] is { Activity: ToastActivity.Translate } notice &&
-              notice.Title.Contains("แปลไม่สำเร็จ"), "Failed translation lost work, activity or its error.");
+              notice.Title.Contains("แปลไม่สำเร็จ") && notice.Details is { } detail && detail.Contains("HTTP 400") &&
+              detail.Contains("API_KEY_INVALID") && !detail.Contains("smoke-secret"), "Failed translation lost work, activity or its error.");
         response = Hold(); translating = window.TranslateSelectedAsync();
         var path = Path.Combine(directory, "during-translation.moxzk");
         UiPump.Wait(window.SaveProjectToAsync(path));

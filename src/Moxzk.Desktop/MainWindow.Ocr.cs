@@ -61,7 +61,9 @@ public sealed partial class MainWindow
         { TranslationStatus.Text = "เลือกกรอบต้นฉบับก่อนอ่านต้นฉบับ · R เพื่อลากกรอบ"; return; }
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var settings = _applicationPreferences with { Workflow = GuidedRecipe };
-        cancellation.CancelAfter(TimeSpan.FromSeconds(settings.Workflow.Reader == Processing.ReadingEngine.Google ? settings.RequestTimeoutSeconds : 120));
+        var seconds = settings.Workflow.Reader == Processing.ReadingEngine.Google ? settings.RequestTimeoutSeconds : 120;
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(cancellation.Token);
+        request.CancelAfter(TimeSpan.FromSeconds(seconds));
         _ocrCancellation = cancellation;
         void CancelRemovedPage() { if (!Document.Pages.Any(p => p.Id == target.PageId)) cancellation.Cancel(); }
         Document.Changed += CancelRemovedPage;
@@ -76,7 +78,8 @@ public sealed partial class MainWindow
         RefreshTranslationState();
         try
         {
-            var suggestion = await ReadRegionAsync(page, region, settings, cancellation.Token, showEmpty: true);
+            var suggestion = await ReadRegionAsync(page, region, settings, request.Token, showEmpty: true);
+            request.Token.ThrowIfCancellationRequested();
             if (Canvas.IsEditingSelection) await WaitForEditGestureAsync(cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
             if (_closed || target.DocumentId != Document.DocumentId) return;
@@ -91,17 +94,19 @@ public sealed partial class MainWindow
             if (!_closed && target.DocumentId == Document.DocumentId)
             {
                 ClearProcessingToastStatus();
-                if (Document.IsCurrentOcrTarget(target)) Notify(Controls.ToastActivity.Read, Controls.ToastKind.Stopped, "หยุดอ่านต้นฉบับแล้ว");
+                if (Document.IsCurrentOcrTarget(target) && !cancellation.IsCancellationRequested && request.IsCancellationRequested)
+                    Notify(Controls.ToastActivity.Read, Controls.ToastKind.Error, "อ่านต้นฉบับเกินเวลา", page.Name, $"เกิน {seconds} วินาที · ลองลดขนาดกรอบแล้วอ่านใหม่");
+                else if (Document.IsCurrentOcrTarget(target)) Notify(Controls.ToastActivity.Read, Controls.ToastKind.Stopped, "หยุดอ่านต้นฉบับแล้ว");
                 else NotifyObsolete(Controls.ToastActivity.Read, "ไม่ได้ใช้ผลการอ่านต้นฉบับ", "กรอบหรือต้นฉบับเปลี่ยนไปแล้ว");
             }
         }
-        catch (Exception ex) when (ex is OcrException or Translation.TranslationException)
+        catch (Exception ex) when (ex is OcrException or Translation.TranslationException || IsSettingsError(ex))
         {
             if (!_closed && target.DocumentId == Document.DocumentId)
             {
                 ClearProcessingToastStatus();
-                Notify(Controls.ToastActivity.Read, Controls.ToastKind.Error, "อ่านต้นฉบับไม่สำเร็จ", "งานเดิมยังอยู่",
-                    ex is Translation.TranslationException ? ex.Message : "ตรวจโมเดลหรือการเชื่อมต่อ แล้วลองอ่านอีกครั้ง");
+                Notify(Controls.ToastActivity.Read, Controls.ToastKind.Error, "อ่านต้นฉบับไม่สำเร็จ", $"{page.Name} · X {target.X:0} / Y {target.Y:0}",
+                    ex is OcrException or Translation.TranslationException ? ex.Message : SafeSettingsMessage(ex));
             }
         }
         finally

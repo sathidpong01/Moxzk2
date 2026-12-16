@@ -102,6 +102,17 @@ internal static class ProjectChecks
             using (var decoded = UiPump.Wait(ImageImport.DecodeAsync(loaded[0])))
                 Check(decoded.Document.Id == b.Id && decoded.Document.Texts.SequenceEqual(b.Texts), "Decode replaced stored identities or text.");
 
+            var padded = new byte[a.Artwork.Length + 16];
+            a.Artwork.CopyTo(padded.AsMemory(8));
+            var staged = new ImportedPage[2];
+            try
+            {
+                UiPump.Wait(ImageImport.DecodeProjectAsync([b, a with { Artwork = padded.AsMemory(8, a.Artwork.Length) }], staged, default));
+                Check(staged[0].Document.Id == b.Id && staged[1].Document.Id == a.Id &&
+                    Pixels(staged[1].Image).SequenceEqual(Pixels(first.Image)), "Parallel decode changed page order or sliced artwork.");
+            }
+            finally { foreach (var image in staged) image?.Dispose(); }
+
             var model = new EditorDocument();
             model.LoadProject(loaded);
             Check(!model.IsDirty && !model.CanUndo, "Opening a project should establish a clean history baseline.");
@@ -303,6 +314,7 @@ internal static class ProjectChecks
         Check(UiPump.Wait(saving) && document.IsDirty, "Saving an older snapshot lost the window's new edits.");
         Check(UiPump.Wait(ProjectFile.LoadAsync(local)).Pages[0].Texts[0].Text == "งานแก้ไขใหม่", "Save did not capture a consistent snapshot.");
         var lifetime = document.DocumentId;
+        Reject<OperationCanceledException>(() => UiPump.Wait(window.OpenProjectFromAsync(source, new CancellationToken(true))));
         Reject<InvalidDataException>(() => UiPump.Wait(window.OpenProjectFromAsync(badDimensions)));
         Check(document.DocumentId == lifetime && document.SelectedText!.Text == "new edit while saving", "A failed open replaced current work.");
 

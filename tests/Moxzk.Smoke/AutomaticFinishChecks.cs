@@ -59,7 +59,11 @@ internal static class AutomaticFinishChecks
         using var handler = new Cloud(); using var http = new HttpClient(handler);
         var window = new MainWindow(store, new GoogleApiClient(http), Path.Combine(directory, "recovery")) { Width = 1440, Height = 900 }; window.Show();
         void Frame(string name)
-        { using var frame = window.CaptureRenderedFrame()!; frame.Save(Path.Combine(directory, name + ".png"), PngBitmapEncoderOptions.Default); }
+        {
+            using var frame = window.CaptureRenderedFrame()!;
+            frame.Save(Path.Combine(directory, name + ".png"), PngBitmapEncoderOptions.Default);
+            CloneLayoutChecks.SaveGeometry(window, directory, name);
+        }
         void Close() { window.Document.MarkSaved(window.Document.CaptureSnapshot()); window.Close(); UiPump.Until(() => !window.IsVisible); }
         try
         {

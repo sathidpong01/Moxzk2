@@ -101,7 +101,8 @@ public sealed partial class MainWindow
                 {
                     TranslationStatus.Text = $"ตรวจจับ {run.Count} หน้า · รอตรวจ {run.Count(i => i.State == DetectionBatchState.Review)} · ไม่สำเร็จ {run.Count(i => i.State == DetectionBatchState.Failed)} · ข้าม {run.Count(i => i.State == DetectionBatchState.Skipped)} · ยังไม่ทำ {run.Count(i => i.State == DetectionBatchState.Waiting)}";
                     NotifyBatchResult(Controls.ToastActivity.Detect, "คิวตรวจจับเสร็จแล้ว", $"ผลตรวจจับ {run.Count} หน้า",
-                        cancellation.IsCancellationRequested, run.Any(i => i.State is DetectionBatchState.Review or DetectionBatchState.Failed));
+                        cancellation.IsCancellationRequested, run.Any(i => i.State is DetectionBatchState.Review or DetectionBatchState.Failed),
+                        run.Select(i => (i.Label, i.Error)));
                     _pendingDetectionBatchReview = true;
                 }
                 RefreshTranslationState();

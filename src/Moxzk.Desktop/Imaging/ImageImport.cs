@@ -30,11 +30,29 @@ public static class ImageImport
     }
 
     public static Task<ImportedPage> DecodeAsync(PageDocument page, CancellationToken cancellationToken = default) =>
-        Task.Run(() => Decode(page.Artwork.ToArray(), page.Name, page), cancellationToken);
+        Task.Run(() => Decode(page.Artwork, page.Name, page), cancellationToken);
 
-    private static ImportedPage Decode(byte[] data, string name, PageDocument? stored)
+    internal static Task DecodeProjectAsync(IReadOnlyList<PageDocument> pages, ImportedPage[] staged, CancellationToken token)
     {
-        using var stream = new MemoryStream(data, writable: false);
+        // Each worker owns one slot. The caller can release partial results once all workers stop.
+        var options = new ParallelOptions
+        {
+            CancellationToken = token,
+            MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount - 1, 1, 6)
+        };
+        return Parallel.ForAsync(0, pages.Count, options, (index, _) =>
+        {
+            var page = pages[index];
+            staged[index] = Decode(page.Artwork, page.Name, page);
+            return ValueTask.CompletedTask;
+        });
+    }
+
+    private static ImportedPage Decode(ReadOnlyMemory<byte> data, string name, PageDocument? stored)
+    {
+        using var stream = System.Runtime.InteropServices.MemoryMarshal.TryGetArray(data, out var bytes)
+            ? new MemoryStream(bytes.Array!, bytes.Offset, bytes.Count, writable: false)
+            : new MemoryStream(data.ToArray(), writable: false);
         var image = new Bitmap(stream);
         try
         {

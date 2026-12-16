@@ -33,13 +33,13 @@ public sealed partial class GoogleApiClient
         using var output = ReadReply(ReadModelOutput(response.RootElement)); var root = output.RootElement;
         if (root.ValueKind != JsonValueKind.Object || root.EnumerateObject().Count() != 2 ||
             !root.TryGetProperty("candidate_ids", out var found) || found.ValueKind != JsonValueKind.Array ||
-            !root.TryGetProperty("unlocated", out var other) || other.ValueKind != JsonValueKind.Array || found.GetArrayLength() > 64 || other.GetArrayLength() > 32) throw InvalidResponse();
+            !root.TryGetProperty("unlocated", out var other) || other.ValueKind != JsonValueKind.Array || found.GetArrayLength() > 64 || other.GetArrayLength() > 32) throw new TranslationException("Google API · ผลตรวจตกหล่นผิดรูปแบบหรือเกินจำนวนที่กำหนด");
         var selected = new HashSet<Guid>();
         foreach (var item in found.EnumerateArray())
-            if (item.ValueKind != JsonValueKind.String || !Guid.TryParse(item.GetString(), out var id) || !ids.Contains(id.ToString()) || !selected.Add(id)) throw InvalidResponse();
+            if (item.ValueKind != JsonValueKind.String || !Guid.TryParse(item.GetString(), out var id) || !ids.Contains(id.ToString()) || !selected.Add(id)) throw new TranslationException("Google API · รหัสกรอบตรวจตกหล่นซ้ำหรือไม่ตรงกับคำขอ");
         var notes = new List<string>();
         foreach (var item in other.EnumerateArray())
-        { if (item.ValueKind != JsonValueKind.String || item.GetString() is not { Length: > 0 and <= 1000 } text) throw InvalidResponse(); notes.Add(text); }
+        { if (item.ValueKind != JsonValueKind.String || item.GetString() is not { Length: > 0 and <= 1000 } text) throw new TranslationException("Google API · ข้อความตกหล่นว่าง ผิดรูปแบบ หรือยาวเกิน 1,000 ตัวอักษร"); notes.Add(text); }
         return new(selected.ToArray(), notes.ToArray());
     }
 }

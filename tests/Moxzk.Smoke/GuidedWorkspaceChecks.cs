@@ -39,6 +39,7 @@ internal static class GuidedWorkspaceChecks
     {
         Dispatcher.UIThread.RunJobs(); using var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("Missing guided render.");
         frame.Save(Path.Combine(directory, name + ".png"), PngBitmapEncoderOptions.Default);
+        CloneLayoutChecks.SaveGeometry(window, directory, name);
     }
     private static void CheckWorkspaceNavigation(MainWindow window, Button primary, PageCanvas canvas)
     {

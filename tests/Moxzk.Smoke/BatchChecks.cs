@@ -157,6 +157,8 @@ internal static class BatchChecks
 
             window = Open(); doc = window.Document;
             handler.Next = (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.TooManyRequests)); UiPump.Wait(window.TranslatePagesAsync(ids));
+            Check(ToastChecks.Host(window).History[0].Details is { } details && details.Contains("HTTP 429") && details.Contains(a.Name),
+                "Batch notification omitted the failed page or Google status.");
             Check(handler.Bodies.Count == 1 && doc.Story.Memories.IsEmpty && doc.Pages.Single(p => p.Id == a.Id).Texts.Length == 3, "Failed page partially applied or continued sending requests.");
             handler.Next = (_, body) => Task.FromResult(Reply(body)); UiPump.Wait(window.RetryBatchAsync()); Check(handler.Bodies.Count == 3, "Failed-page retry did not resume correctly.");
 

@@ -108,7 +108,7 @@ public sealed partial class MainWindow
             setupFailed = true;
             if (!_closed && ReferenceEquals(_cleanBatch, run))
                 Notify(Controls.ToastActivity.Clean, Controls.ToastKind.Error, "โหลดโมเดลลบข้อความไม่สำเร็จ", "ร่างงานยังอยู่",
-                    "ตรวจการเชื่อมต่อและพื้นที่ว่าง แล้วลองโหลดโมเดลอีกครั้ง");
+                    ex is CleanException ? ex.Message : ex is HttpRequestException ? "ดาวน์โหลดโมเดลไม่สำเร็จ · ตรวจการเชื่อมต่อ" : FileToastDetails(ex));
         }
         finally
         {
@@ -122,7 +122,8 @@ public sealed partial class MainWindow
                     if (!setupFailed)
                         NotifyBatchResult(Controls.ToastActivity.Clean, "เตรียมคิวลบข้อความเสร็จแล้ว", $"คิวลบข้อความ {run.Count} กรอบ",
                             cancellation.IsCancellationRequested,
-                            run.Any(i => i.State is CleanBatchState.Mask or CleanBatchState.Ready or CleanBatchState.Failed));
+                            run.Any(i => i.State is CleanBatchState.Mask or CleanBatchState.Ready or CleanBatchState.Failed),
+                            run.Select(i => (i.Label, i.Error)));
                     _pendingCleanBatchReview = true;
                 }
                 RefreshTranslationState();

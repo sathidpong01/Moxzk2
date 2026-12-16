@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Imaging;
 using Moxzk.Desktop.Persistence;
@@ -63,16 +64,11 @@ public sealed partial class MainWindow
     {
         var project = await ProjectFile.LoadAsync(path, cancellationToken);
         var pages = project.Pages;
-        var staged = new List<ImportedPage>();
+        var staged = new ImportedPage[pages.Length];
         try
         {
-            foreach (var page in pages)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                staged.Add(await ImageImport.DecodeAsync(page, cancellationToken));
-                // Validate font/layout input before replacing the owner's current project.
-                foreach (var text in page.Texts) { using var layout = PageDrawing.CreateTextLayout(text); }
-            }
+            await Task.WhenAll(ImageImport.DecodeProjectAsync(pages, staged, cancellationToken),
+                ValidateLayoutsAsync(pages, cancellationToken));
             cancellationToken.ThrowIfCancellationRequested();
             if (!await ConfirmUnsavedAsync("เปิดโปรเจกต์อื่น")) return false;
             cancellationToken.ThrowIfCancellationRequested();
@@ -80,14 +76,32 @@ public sealed partial class MainWindow
             await FlushAutomationDraftAsync();
             if (_automationDraftDirty) throw new InvalidDataException("เก็บร่างงานอัตโนมัติไม่สำเร็จ · งานเดิมยังเปิดอยู่");
             await CheckpointAutomationAsync();
+            cancellationToken.ThrowIfCancellationRequested();
             ReplaceProject(pages, staged, recovered ? null : Path.GetFullPath(path), project.Story, recovered, project.Workflow);
+            staged = [];
             if (!recovered) await RestoreAutomationAsync();
-            staged.Clear();
             StatusText.Text = "";
             if (!recovered) Notify(ToastActivity.OpenProject, ToastKind.Success, "เปิดโปรเจกต์แล้ว", $"{Path.GetFileName(path)} · {pages.Length} หน้า");
             return true;
         }
-        finally { foreach (var image in staged) image.Dispose(); }
+        finally { foreach (var image in staged) image?.Dispose(); }
+    }
+
+    private static async Task ValidateLayoutsAsync(ImmutableArray<PageDocument> pages, CancellationToken token)
+    {
+        // Font and layout work stays on the UI thread while workers decode images.
+        var slice = System.Diagnostics.Stopwatch.StartNew();
+        foreach (var page in pages)
+        foreach (var text in page.Texts)
+        {
+            if (slice.ElapsedMilliseconds >= 12)
+            {
+                await Dispatcher.Yield(DispatcherPriority.Background);
+                slice.Restart();
+            }
+            token.ThrowIfCancellationRequested();
+            using var layout = PageDrawing.CreateTextLayout(text);
+        }
     }
 
     private void ReplaceProject(ImmutableArray<PageDocument> pages, IReadOnlyList<ImportedPage> images, string? path, StoryContext? story = null, bool recovered = false, Processing.WorkflowRecipe? workflow = null)

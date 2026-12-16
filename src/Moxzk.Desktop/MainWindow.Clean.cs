@@ -72,8 +72,8 @@ public sealed partial class MainWindow
             if (!_closed)
             {
                 ClearProcessingToastStatus();
-                Notify(Controls.ToastActivity.Clean, Controls.ToastKind.Error, "เปิดเครื่องมือลบข้อความ ไม่สำเร็จ", "งานเดิมยังอยู่",
-                    "ตรวจภาพและกรอบต้นฉบับ แล้วเปิดเครื่องมือลบข้อความ อีกครั้ง");
+                Notify(Controls.ToastActivity.Clean, Controls.ToastKind.Error, "เปิดเครื่องมือลบข้อความไม่สำเร็จ", target.Page.Name,
+                    ex is CleanException ? ex.Message : FileToastDetails(ex));
             }
         }
         finally { Document.Changed -= CancelRemovedPage; _cleanCancellation = null; if (!_closed) { ImportProgress.IsVisible = _fileOperation || _importing; RefreshTranslationState(); } }

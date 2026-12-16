@@ -67,6 +67,7 @@ internal static class AutomationChecks
     {
         if (directory is null) return; Directory.CreateDirectory(directory); Dispatcher.UIThread.RunJobs();
         using var frame = surface.CaptureRenderedFrame()!; frame.Save(Path.Combine(directory, name + ".png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+        CloneLayoutChecks.SaveGeometry(surface, directory, name);
     }
     public static void Run(string? artifacts)
     {

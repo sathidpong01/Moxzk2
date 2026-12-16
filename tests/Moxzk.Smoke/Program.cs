@@ -38,6 +38,11 @@ if (args is ["--workspace-native", var workspaceArtifacts, var phase] && phase i
     WorkspaceNativeChecks.Run(Path.GetFullPath(workspaceArtifacts), phase == "restore");
     return;
 }
+if (args is ["--clone-native-layout", var nativeLayout])
+{
+    CloneLayoutChecks.RunNative(Path.GetFullPath(nativeLayout));
+    return;
+}
 
 AppBuilder.Configure<App>()
     .UseSkia()
@@ -45,6 +50,7 @@ AppBuilder.Configure<App>()
     .SetupWithoutStarting();
 SynchronizationContext.SetSynchronizationContext(new AvaloniaSynchronizationContext());
 
+if (args is ["--clone-layout", var layout]) { CloneLayoutChecks.Run(Path.GetFullPath(layout), "headless"); return; }
 if (args is ["--editor-properties"]) { EditorPropertyChecks.Run(); return; }
 if (args is ["--gpu-install"]) { GpuChecks.Install(); return; }
 if (args is ["--hard-test-live", var hardTestArtifacts]) { RealChapterChecks.Run(Path.GetFullPath(hardTestArtifacts)); return; }

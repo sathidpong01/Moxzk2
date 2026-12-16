@@ -61,7 +61,17 @@ public sealed partial class MainWindow
         }
         catch (OperationCanceledException) { CloudSettingsStatus.Text = "ยกเลิกการทดสอบ"; }
         catch (Exception ex) when (IsSettingsError(ex) || ex is TranslationException or ArgumentException)
-        { CloudSettingsStatus.Text = ex is TranslationException ? ex.Message : "ทดสอบไม่สำเร็จ"; }
+        {
+            if (_closed || cancellation.IsCancellationRequested) return;
+            CloudSettingsStatus.Text = ex switch
+            {
+                TranslationException or InvalidDataException => ex.Message,
+                ArgumentException => "ค่าทดสอบไม่ถูกต้อง · ตรวจโมเดลและตัวเลือกในการตั้งค่า",
+                _ => SafeSettingsMessage(ex)
+            };
+            NotifySettings(Controls.ToastActivity.Settings, Controls.ToastKind.Error,
+                image ? "ทดสอบอ่านภาพ Google ไม่สำเร็จ" : "ทดสอบแปลข้อความ Google ไม่สำเร็จ", details: CloudSettingsStatus.Text);
+        }
         finally { _settingsCancellation = null; SetSettingsBusy(false); }
     }
 }

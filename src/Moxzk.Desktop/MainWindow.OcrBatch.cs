@@ -81,10 +81,17 @@ public sealed partial class MainWindow
                     item.Suggestion = suggestion; item.Draft = suggestion.Text; item.State = OcrBatchState.Review;
                 }
                 catch (OperationCanceledException)
-                { if (item.State != OcrBatchState.Skipped) item.State = OcrBatchState.Waiting; cancellation.Token.ThrowIfCancellationRequested(); }
-                catch (Exception ex) when (ex is OcrException or Translation.TranslationException)
                 {
-                    if (item.State != OcrBatchState.Skipped) { item.State = OcrBatchState.Failed; item.Error = ex.Message; }
+                    if (item.State != OcrBatchState.Skipped)
+                    {
+                        item.State = cancellation.IsCancellationRequested ? OcrBatchState.Waiting : OcrBatchState.Failed;
+                        item.Error = cancellation.IsCancellationRequested ? "" : "อ่านต้นฉบับเกินเวลา · ลองลดขนาดกรอบแล้วอ่านใหม่";
+                    }
+                    cancellation.Token.ThrowIfCancellationRequested();
+                }
+                catch (Exception ex) when (ex is OcrException or Translation.TranslationException || IsSettingsError(ex))
+                {
+                    if (item.State != OcrBatchState.Skipped) { item.State = OcrBatchState.Failed; item.Error = ex is OcrException or Translation.TranslationException ? ex.Message : SafeSettingsMessage(ex); }
                     if (_ocrBatchSettings.Workflow.Reader == Processing.ReadingEngine.Google || ex is OneOcrSetupException) break;
                 }
                 finally { current = null; active = null; }
@@ -101,7 +108,8 @@ public sealed partial class MainWindow
                 {
                     TranslationStatus.Text = OcrBatchSummary(run) + " · เปิดรายงานเพื่อตรวจผล";
                     NotifyBatchResult(Controls.ToastActivity.Read, "คิวอ่านต้นฉบับเสร็จแล้ว", $"ผลอ่าน {run.Count} กรอบ",
-                        cancellation.IsCancellationRequested, run.Any(i => i.State is OcrBatchState.Review or OcrBatchState.Failed));
+                        cancellation.IsCancellationRequested, run.Any(i => i.State is OcrBatchState.Review or OcrBatchState.Failed),
+                        run.Select(i => (i.Label, i.Error)));
                     _pendingOcrBatchReview = true;
                 }
                 RefreshTranslationState();

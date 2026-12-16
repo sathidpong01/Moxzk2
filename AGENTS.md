@@ -4,6 +4,12 @@ Develop Moxzk in C# and Avalonia for Windows. Write the UI in Thai, retaining fa
 
 Use `main` for active Moxzk development. The archived Python/PySide application lives on `legacy/python`.
 
+## Owner communication
+
+- Reply to the owner in concise Thai. State conclusions and next actions directly without broad background lectures or unrequested tutorials.
+- The owner directs product behavior and workflow in everyday terms; translate those requests into C#, Avalonia, and [domain terms](CONTEXT.md) yourself. Ask clarifying questions in user-workflow terms.
+- Frame tradeoffs and technical risks (such as UI freezes, Undo history, or `.moxzk` save compatibility) by their visible effect in the app. Attach a brief plain-Thai gloss only when a technical term is essential.
+
 ## Read before making changes
 
 - [Product context](.agents/context/PRODUCT.md) explains the users, goals, and existing workspace.

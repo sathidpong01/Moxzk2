@@ -154,7 +154,11 @@ public sealed partial class MainWindow
             CloudSettingsStatus.Text = models.Length == 0 ? "ไม่พบโมเดลแปลที่รองรับ · ตรวจสิทธิ์ของโปรเจกต์ แล้วลองโหลดใหม่" : "เลือกโมเดลแล้วบันทึก · แนะนำเริ่มทดสอบ gemini-4-hydrogen · รายชื่อไม่ยืนยันสิทธิ์หรือโควตาฟรี";
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex) when (ex is TranslationException || IsSettingsError(ex)) { CloudSettingsStatus.Text = SafeSettingsMessage(ex); }
+        catch (Exception ex) when (ex is TranslationException || IsSettingsError(ex)) {
+            if (_closed || cancellation.IsCancellationRequested) return;
+            CloudSettingsStatus.Text = SafeSettingsMessage(ex);
+            NotifySettings(Controls.ToastActivity.Settings, Controls.ToastKind.Error, "โหลดรายชื่อโมเดล Google ไม่สำเร็จ", details: CloudSettingsStatus.Text);
+        }
         finally { _settingsCancellation = null; if (!_closed) SetSettingsBusy(false); }
     }
 
@@ -323,7 +327,7 @@ public sealed partial class MainWindow
             }
         }
         catch (Exception ex) when (ex is TranslationException or InvalidDataException)
-        { if (!_closed && target.DocumentId == Document.DocumentId) ShowTranslationError(ex is TranslationException ? ex.Message : FileToastDetails(ex)); }
+        { if (!_closed && target.DocumentId == Document.DocumentId) ShowTranslationError(inputPage.Name + " · " + (ex is TranslationException ? ex.Message : FileToastDetails(ex))); }
         finally
         {
             Document.Changed -= CancelRemovedPage;

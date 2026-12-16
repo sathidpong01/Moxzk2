@@ -80,16 +80,18 @@ public sealed partial class MainWindow
     {
         if (IsProcessing || _detectionTarget is not { } target || _detectionInvalidated || _detectionChoices is not null) return;
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
-        cancellation.CancelAfter(TimeSpan.FromMinutes(5)); _detectionCancellation = cancellation;
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(cancellation.Token);
+        request.CancelAfter(TimeSpan.FromMinutes(5));
+        _detectionCancellation = cancellation;
         DetectionPrompt.IsVisible = false; WorkspaceSurface.IsEnabled = true;
         ImportProgress.IsVisible = true;
         TranslationStatus.Text = File.Exists(LocalDetection.ModelPath) ? "กำลังตรวจจับกรอบต้นฉบับในเครื่อง · หยุดได้" : "กำลังดาวน์โหลดโมเดลตรวจจับ 11 MB · หยุดได้";
         RefreshTranslationState();
         try
         {
-            await LocalDetection.EnsureModelAsync(cancellation.Token);
-            var results = await LocalDetection.DetectAsync(target.Page, cancellation.Token);
-            cancellation.Token.ThrowIfCancellationRequested();
+            await LocalDetection.EnsureModelAsync(request.Token);
+            var results = await LocalDetection.DetectAsync(target.Page, request.Token);
+            request.Token.ThrowIfCancellationRequested();
             if (_closed || _detectionTarget != target || _detectionInvalidated || !Document.IsCurrentDetectionTarget(target)) return;
             _detectionChoices = results.Select(r => new DetectionChoice(r)).ToList();
             RefreshDetectionChoices();
@@ -103,6 +105,8 @@ public sealed partial class MainWindow
             {
                 ClearProcessingToastStatus();
                 if (_detectionInvalidated) NotifyObsolete(Controls.ToastActivity.Detect, "ไม่ได้ใช้ผลตรวจจับ", "หน้าหรือกรอบเปลี่ยนไปแล้ว");
+                else if (!cancellation.IsCancellationRequested && request.IsCancellationRequested)
+                    Notify(Controls.ToastActivity.Detect, Controls.ToastKind.Error, "ตรวจจับเกินเวลา", target.Page.Name, "เกิน 5 นาที · ตรวจการดาวน์โหลดโมเดลแล้วลองใหม่");
                 else Notify(Controls.ToastActivity.Detect, Controls.ToastKind.Stopped, "หยุดตรวจจับแล้ว");
             }
         }
@@ -111,8 +115,8 @@ public sealed partial class MainWindow
             if (!_closed && target.DocumentId == Document.DocumentId)
             {
                 ClearProcessingToastStatus();
-                Notify(Controls.ToastActivity.Detect, Controls.ToastKind.Error, "ตรวจจับไม่สำเร็จ", "งานเดิมยังอยู่",
-                    "ตรวจการเชื่อมต่อและโมเดลตรวจจับ แล้วลองใหม่");
+                Notify(Controls.ToastActivity.Detect, Controls.ToastKind.Error, "ตรวจจับไม่สำเร็จ", target.Page.Name,
+                    ex is DetectionException ? ex.Message : ex is HttpRequestException ? "ดาวน์โหลดโมเดลตรวจจับไม่สำเร็จ · ตรวจการเชื่อมต่อ" : FileToastDetails(ex));
             }
         }
         finally

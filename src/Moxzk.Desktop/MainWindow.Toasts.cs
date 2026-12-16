@@ -65,11 +65,21 @@ public sealed partial class MainWindow
     private void NotifyObsolete(ToastActivity activity, string title, string summary) =>
         Notify(activity, ToastKind.Warning, title, summary, lifetime: TimeSpan.FromSeconds(7));
 
-    private void NotifyBatchResult(ToastActivity activity, string title, string summary, bool stopped, bool needsReview)
+    private void NotifyBatchResult(ToastActivity activity, string title, string summary, bool stopped, bool needsReview,
+        IEnumerable<(string Label, string Error)> issues)
     {
+        var details = IssueDetails(issues);
+        needsReview |= details.Length > 0;
         var kind = stopped ? ToastKind.Stopped : needsReview ? ToastKind.Warning : ToastKind.Success;
         Notify(activity, kind, stopped ? "หยุดคิวแล้ว" : title, summary,
-            needsReview ? "เปิดตรวจงานที่ค้างเพื่อดูผลรายหน้าหรือลองงานที่เหลือ" : null);
+            needsReview ? details + "เปิดตรวจงานที่ค้างเพื่อดูผลรายหน้าหรือลองงานที่เหลือ" : null);
+    }
+
+    private static string IssueDetails(IEnumerable<(string Label, string Error)> issues)
+    {
+        var lines = issues.Where(i => !string.IsNullOrWhiteSpace(i.Error))
+            .DistinctBy(i => i.Error).Take(3).Select(i => $"{i.Label} · {i.Error}").ToArray();
+        return lines.Length == 0 ? "" : string.Join("\n", lines) + "\n\n";
     }
 
     private void NotifyWorkflow(WorkflowRun run, ToastKind kind, string title, string? summary = null, string? details = null,
@@ -99,13 +109,16 @@ public sealed partial class MainWindow
     {
         if (run.DocumentId != Document.DocumentId || !ReferenceEquals(run, _automationRun) || run.Ended) return;
         var applied = run.Jobs.Count(job => job.State == WorkflowJobState.Applied);
+        var failures = run.Jobs.Where(j => j.State == WorkflowJobState.Failed).ToArray();
+        var issues = IssueDetails(failures.DistinctBy(j => j.Error)
+            .Select(j => ($"{Document.Pages.FirstOrDefault(p => p.Id == j.PageId)?.Name ?? "หน้าที่ถูกลบ"} · {WorkflowWindow.Step(j.Step)}", j.Error)));
         if (cancelled)
         {
-            NotifyWorkflow(run, ToastKind.Stopped, "หยุดงานอัตโนมัติแล้ว", $"ใช้ผลแล้ว {applied} จาก {run.Jobs.Count} ขั้น");
+            NotifyWorkflow(run, ToastKind.Stopped, "หยุดงานอัตโนมัติแล้ว", $"ใช้ผลแล้ว {applied} จาก {run.Jobs.Count} ขั้น", issues.Length > 0 ? issues : null);
             return;
         }
         var notes = run.InWorkspace ? AvailableGuidedNotes(run).Count() : run.Notes.Count(note => !note.Reviewed);
-        var failed = run.Jobs.Count(job => job.State == WorkflowJobState.Failed);
+        var failed = failures.Length;
         if (run.Complete || HasFinishedNotes(run, false))
         {
             if (_announcedWorkflowCompletion == run.Id) return;
@@ -121,11 +134,11 @@ public sealed partial class MainWindow
                 NotifyWorkflow(run, ToastKind.Warning, pending > 0 ? $"จบรอบแล้ว · ค้าง {pending} หน้า" : "จบรอบแล้ว · มีจุดให้ตรวจ",
                     string.Join(" · ", new[] { notes > 0 ? $"{notes} จุดให้ตรวจ" : null, failed > 0 ? $"ไม่สำเร็จ {failed} ขั้น" : null, duration }
                         .Where(part => part is not null)),
-                    timing.Length > 0 ? $"เปิดรายการจุดที่ต้องตรวจบน Canvas\n\n{timing}" : "เปิดรายการจุดที่ต้องตรวจบน Canvas");
+                    issues + "เปิดรายการจุดที่ต้องตรวจบน Canvas" + (timing.Length > 0 ? $"\n\n{timing}" : ""));
         }
         else if (failed > 0)
             NotifyWorkflow(run, ToastKind.Warning, "บางขั้นตอนไม่สำเร็จ", $"ไม่สำเร็จ {failed} ขั้น",
-                "เปิดรายงานเพื่อดูสาเหตุและลองงานที่เหลือ");
+                issues + "เปิดรายงานเพื่อดูสาเหตุและลองงานที่เหลือ");
     }
 
     internal static string WorkflowTimeLabel(WorkflowRun run, string separator = " · ")
@@ -186,7 +199,11 @@ public sealed partial class MainWindow
     private static string FileToastDetails(Exception error) => error switch
     {
         UnauthorizedAccessException => "ตรวจสิทธิ์ของไฟล์หรือโฟลเดอร์",
-        FileNotFoundException or DirectoryNotFoundException => "ตรวจตำแหน่งไฟล์และลองใหม่",
+        FileNotFoundException => "ไม่พบไฟล์ · ตรวจชื่อและตำแหน่งไฟล์",
+        DirectoryNotFoundException => "ไม่พบโฟลเดอร์ · ตรวจตำแหน่งและไดรฟ์",
+        PathTooLongException => "ตำแหน่งไฟล์ยาวเกินไป · ย้ายไปยังโฟลเดอร์ที่มีชื่อสั้นลง",
+        IOException { HResult: unchecked((int)0x80070070) or unchecked((int)0x80070027) } => "พื้นที่จัดเก็บไม่พอ · เพิ่มพื้นที่ว่างแล้วลองใหม่",
+        IOException { HResult: unchecked((int)0x80070020) or unchecked((int)0x80070021) } => "ไฟล์ถูกล็อก · ปิดโปรแกรมที่กำลังใช้ไฟล์แล้วลองใหม่",
         InvalidDataException or FormatException or System.Text.Json.JsonException => "ข้อมูลในไฟล์ไม่ครบหรือรูปแบบไม่รองรับ",
         _ => "ตรวจไฟล์และพื้นที่จัดเก็บ แล้วลองใหม่"
     };

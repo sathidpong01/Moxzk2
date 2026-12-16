@@ -43,7 +43,7 @@ public sealed partial class GoogleApiClient
         using var output = ReadReply(ReadModelOutput(json.RootElement));
         var root = output.RootElement;
         if (root.ValueKind != JsonValueKind.Object || root.EnumerateObject().Count() != 1 ||
-            !root.TryGetProperty("readings", out var readings) || readings.ValueKind != JsonValueKind.Array) throw InvalidResponse();
+            !root.TryGetProperty("readings", out var readings) || readings.ValueKind != JsonValueKind.Array) throw new TranslationException("Google ส่งรายการผลอ่าน (readings) ผิดรูปแบบ");
         var pending = regions.Select(r => r.Id).ToHashSet(); var result = ImmutableArray.CreateBuilder<GoogleReading>();
         foreach (var reading in readings.EnumerateArray())
         {
@@ -51,10 +51,10 @@ public sealed partial class GoogleApiClient
             if (reading.ValueKind != JsonValueKind.Object || reading.EnumerateObject().Count() != 4 ||
                 !Guid.TryParse(StringProperty(reading, "id"), out var id) || !pending.Remove(id) || text is null || text.Length > 20000 ||
                 language is null || language.Length > 64 || status is not ("readable" or "unclear" or "empty") ||
-                status == "readable" && string.IsNullOrWhiteSpace(text) || status == "empty" && text.Length != 0) throw InvalidResponse();
+                status == "readable" && string.IsNullOrWhiteSpace(text) || status == "empty" && text.Length != 0) throw new TranslationException("รหัสกรอบ ข้อความ หรือสถานะการอ่านจาก Google ไม่ตรงตามรูปแบบ");
             result.Add(new(id, text.Trim(), string.IsNullOrWhiteSpace(text) ? "empty" : "readable", language));
         }
-        if (pending.Count != 0) throw InvalidResponse();
+        if (pending.Count != 0) throw new TranslationException($"Google ส่งผลอ่านขาด {pending.Count} กรอบ");
         return result.ToImmutable();
     }
 
