@@ -41,7 +41,7 @@ function Test-LegacyBuild([string]$Repository, [string]$Path) {
     if ($files.Where({ $_.Extension -in @('.moxzk','.mxpr','.sqlite','.db') -or $_.Name -like '.env*' -or $_.Name -eq 'settings.json' }).Count) {
         throw "Contains project/settings data; retained: $full"
     }
-    if ($relative -match '^(src/Moxzk.Desktop|tests/Moxzk.Smoke)/(bin|obj)$') { return $files }
+    if ($relative -match '^(src/Moxzk.Desktop|src/Moxzk.Mcp|tests/Moxzk.Smoke)/(bin|obj)$') { return $files }
     if ($relative -notmatch '^artifacts/' -or $relative -match '^artifacts/build(/|$)') { throw "Not a recognized old build: $full" }
     if ($relative -match '^artifacts/packages/[^/]+$') {
         $manifestPath = Join-Path $full 'package.json'
@@ -60,7 +60,7 @@ function Test-LegacyBuild([string]$Repository, [string]$Path) {
 
 function Get-LegacyBuildPlan([string]$Repository) {
     $candidates = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-    foreach ($project in @('src/Moxzk.Desktop','tests/Moxzk.Smoke')) {
+    foreach ($project in @('src/Moxzk.Desktop','src/Moxzk.Mcp','tests/Moxzk.Smoke')) {
         foreach ($name in @('bin','obj')) {
             $path = Join-Path $Repository "$project/$name"
             if (Test-Path -LiteralPath $path) { [void]$candidates.Add($path) }
@@ -125,6 +125,12 @@ function Assert-LatestBuild([string]$Repository, [string]$Path) {
     foreach ($name in @('Moxzk.Desktop.exe','Moxzk.Desktop.dll')) {
         $expected = $manifest.hashes.$name
         if ((Get-FileHash -LiteralPath (Join-Path $full $name) -Algorithm SHA256).Hash -ne $expected) { throw "Latest build hash mismatch: $name" }
+    }
+    foreach ($name in @('Moxzk.Mcp.exe')) {
+        if ($manifest.hashes.PSObject.Properties.Match($name).Count -eq 1) {
+            $expected = $manifest.hashes.$name
+            if ((Get-FileHash -LiteralPath (Join-Path $full $name) -Algorithm SHA256).Hash -ne $expected) { throw "Latest build hash mismatch: $name" }
+        }
     }
     return $manifest
 }

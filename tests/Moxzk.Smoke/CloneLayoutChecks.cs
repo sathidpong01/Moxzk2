@@ -17,7 +17,7 @@ namespace Moxzk.Smoke;
 internal static class CloneLayoutChecks
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
-    private static readonly string[] Categories = ["google", "workflow", "images", "models", "gpu", "recovery"];
+    private static readonly string[] Categories = ["mcp", "google", "workflow", "images", "models", "gpu", "recovery"];
     private sealed record ContentBounds(double X, double Y, double Width, double Height);
     private sealed record Anchor(string Id, string Type, string? Label, bool Enabled, bool Focusable, ContentBounds Bounds);
 
@@ -75,8 +75,14 @@ internal static class CloneLayoutChecks
             }
             Settle(window);
             var primary = Control<Button>(window, "GuidedPrimary");
+            if (primary.Content is "ตั้งค่า Google")
+                throw new InvalidOperationException($"Default MCP-primary workspace should not block on Google preflight, got {primary.Content}.");
+            Control<Avalonia.Controls.Primitives.ToggleButton>(window, "McpToggleButton").IsChecked = false;
+            Click(window, "McpToggleButton");
+            UiPump.Until(() => !window.IsMcpEnabled);
+            Settle(window);
             if (primary.Content is not "ตั้งค่า Google")
-                throw new InvalidOperationException($"Expected Google preflight in the isolated workspace, got {primary.Content}.");
+                throw new InvalidOperationException($"Expected Google preflight when MCP is disabled, got {primary.Content}.");
             Frame(window, "prerequisite-compact");
             Resize(window, 1440, 900);
             Frame(window, "prerequisite-standard");
@@ -103,7 +109,7 @@ internal static class CloneLayoutChecks
                 categories.SelectedIndex = index;
                 Frame(settings, "settings-" + Categories[index]);
             }
-            Click(settings, "ImagesAdvanced", () => categories.SelectedIndex = 2);
+            Click(settings, "ImagesAdvanced", () => categories.SelectedIndex = Moxzk.Desktop.Views.SettingsWindow.ImagesCategoryIndex);
             Frame(settings, "settings-images-advanced");
             Click(window, "CancelCloudSettingsButton");
 

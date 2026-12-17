@@ -45,6 +45,8 @@ public sealed partial class MainWindow
             ScheduleWorkspaceSave();
         };
         _applicationSettingsWindow.CancelRequested += () => CancelCloudSettingsClicked(null, new RoutedEventArgs());
+        _applicationSettingsWindow.InstallAntigravityMcpRequested += async () => await InstallAntigravityMcpFromUiAsync();
+        _applicationSettingsWindow.CopyMcpConfigRequested += async () => await CopyMcpConfigAsync();
         _applicationSettingsWindow.InstallRequested += async clean => await InstallLocalModelAsync(clean);
         _applicationSettingsWindow.InstallAutoOcrRequested += async () => await InstallAutoOcrAsync();
         _applicationSettingsWindow.TestImageRequested += async () => await TestSettingsAsync(image: true);
@@ -65,12 +67,15 @@ public sealed partial class MainWindow
         Closed += (_, _) => _applicationSettingsWindow.Destroy();
     }
 
-    private void ShowSettingsSurface(bool restoreCategory)
+    private void ShowSettingsSurface(bool restoreCategory, int? explicitCategory = null)
     {
         if (_applicationSettingsWindow is not { } settings) return;
         ShowGoogleAdvanced(false);
         settings.LoadDraft(_applicationPreferences, _translationStore.DirectoryPath);
-        if (restoreCategory && _workspace.Category >= 0 && _workspace.Category < settings.Categories.ItemCount)
+        settings.SetMcpStatus(_mcpHostRunning, _mcpHostBusy);
+        if (explicitCategory is { } category && category >= 0 && category < settings.Categories.ItemCount)
+            settings.Categories.SelectedIndex = category;
+        else if (restoreCategory && _workspace.Category >= 0 && _workspace.Category < settings.Categories.ItemCount)
             settings.Categories.SelectedIndex = _workspace.Category;
         settings.SetModels(_cloudModels, _translationPreferences.Model);
         settings.SetBusy(false, IsProcessing);

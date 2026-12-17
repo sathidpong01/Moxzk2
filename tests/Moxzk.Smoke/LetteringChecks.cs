@@ -361,7 +361,7 @@ internal static class LetteringChecks
             Click(window, "AppSettingsButton");
             var settings = window.SettingsSurface;
             settings.Width = settings.MinWidth; settings.Height = settings.MinHeight;
-            settings.FindControl<ListBox>("Categories")!.SelectedIndex = 1;
+            settings.FindControl<ListBox>("Categories")!.SelectedIndex = Moxzk.Desktop.Views.SettingsWindow.WorkflowCategoryIndex;
             Dispatcher.UIThread.RunJobs();
             var picker = settings.FindControl<FontPicker>("DefaultFontInput")!;
             Check(picker.IsEffectivelyVisible && picker.Bounds.Width > 0, "The default font field was not available in compact Work settings.");

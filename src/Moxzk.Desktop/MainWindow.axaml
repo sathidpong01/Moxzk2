@@ -38,6 +38,31 @@
       <Setter Property="BoxShadow" Value="{DynamicResource WorkspaceFloatingShadow}" />
       <Setter Property="ZIndex" Value="2" />
     </Style>
+    <Style Selector="ToggleButton.system-toggle">
+      <Setter Property="Height" Value="26" />
+      <Setter Property="MinHeight" Value="26" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="Padding" Value="9,0" />
+      <Setter Property="CornerRadius" Value="13" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SemiColorBorder}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource SemiColorText2}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="ToolTip.ShowDelay" Value="350" />
+    </Style>
+    <Style Selector="ToggleButton.system-toggle:pointerover">
+      <Setter Property="Background" Value="{DynamicResource WorkspaceHover}" />
+      <Setter Property="Foreground" Value="{DynamicResource SemiColorText0}" />
+    </Style>
+    <Style Selector="ToggleButton.system-toggle:checked">
+      <Setter Property="Background" Value="{DynamicResource WorkspaceSelected}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SemiColorBorder}" />
+      <Setter Property="Foreground" Value="{DynamicResource SemiColorText0}" />
+    </Style>
+    <Style Selector="ToggleButton.system-toggle:focus-visible">
+      <Setter Property="BorderBrush" Value="{DynamicResource SemiColorPrimary}" />
+    </Style>
   </Window.Styles>
   <Grid RowDefinitions="42,*">
     <Border Name="WindowTitleBar" ZIndex="1" Background="{DynamicResource SemiColorBackground1}"
@@ -135,6 +160,24 @@
                 <Binding Path="!#ClosePrompt.IsVisible" />
               </MultiBinding>
             </StackPanel.IsEnabled>
+            <ToggleButton Name="McpToggleButton" Classes="system-toggle" IsChecked="True"
+                          chrome:WindowDecorationProperties.ElementRole="User" Click="ToggleMcpClicked"
+                          ToolTip.Tip="เปิดหรือปิดระบบ MCP (ช่องทางหลักสำหรับ Antigravity)"
+                          AutomationProperties.Name="สลับระบบ MCP (ช่องทางหลัก)">
+              <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <Ellipse Name="McpStatusDot" Width="7" Height="7" Fill="{DynamicResource SemiColorSuccess}" VerticalAlignment="Center" />
+                <TextBlock Text="MCP" FontSize="12" VerticalAlignment="Center" />
+              </StackPanel>
+            </ToggleButton>
+            <ToggleButton Name="GoogleApiToggleButton" Classes="system-toggle" IsChecked="True"
+                          chrome:WindowDecorationProperties.ElementRole="User" Click="ToggleGoogleApiClicked"
+                          ToolTip.Tip="เปิดหรือปิดระบบ Google Gemini API (ช่องทางรอง)"
+                          AutomationProperties.Name="สลับระบบ Google Gemini API (ช่องทางรอง)">
+              <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <Ellipse Name="GoogleApiStatusDot" Width="7" Height="7" Fill="{DynamicResource SemiColorSuccess}" VerticalAlignment="Center" />
+                <TextBlock Text="Google API" FontSize="12" VerticalAlignment="Center" />
+              </StackPanel>
+            </ToggleButton>
             <HyperlinkButton Name="GoogleProfileButton" Padding="4,4" MinWidth="0" VerticalAlignment="Center" Foreground="{DynamicResource SemiColorPrimary}"
                              chrome:WindowDecorationProperties.ElementRole="User" Click="TranslationSettingsClicked">
               <TextBlock Name="GoogleProfileLabel" FontSize="12" VerticalAlignment="Center"
@@ -435,7 +478,7 @@
                     </Button>
                   </StackPanel>
                 </Grid>
-                <Grid Grid.Row="1" RowDefinitions="Auto,4" ColumnDefinitions="*,Auto,Auto"
+                <Grid Grid.Row="1" RowDefinitions="Auto,4" ColumnDefinitions="*,Auto,Auto,Auto"
                       ColumnSpacing="{DynamicResource SemiSpacingTight}" Margin="0,2,0,0">
                   <Grid ColumnDefinitions="*,Auto" MinHeight="{DynamicResource SemiHeightControlSmall}"
                         ColumnSpacing="{DynamicResource SemiSpacingExtraTight}">
@@ -446,7 +489,11 @@
                                  AutomationProperties.AccessibilityView="Raw" />
                   </Grid>
                   <TextBlock Grid.Column="1" Name="GuidedProgressCount" Classes="Tertiary" VerticalAlignment="Center" IsVisible="False" />
-                  <Button Grid.Column="2" Name="GuidedOpenNotes" Classes="Small" Theme="{DynamicResource OutlineButton}" IsVisible="False" Content="จุดที่ต้องตรวจ">
+                  <Button Grid.Column="2" Name="CopyAntigravityPromptButton" Classes="Small" Theme="{DynamicResource OutlineButton}"
+                          IsVisible="False" Content="คัดลอกคำสั่งให้ Antigravity" Click="CopyAntigravityPromptClicked"
+                          ToolTip.Tip="คัดลอกคำสั่งพร้อมรหัสโปรเจกต์เพื่อนำไปวางใน Antigravity"
+                          AutomationProperties.Name="คัดลอกคำสั่งให้ Antigravity" />
+                  <Button Grid.Column="3" Name="GuidedOpenNotes" Classes="Small" Theme="{DynamicResource OutlineButton}" IsVisible="False" Content="จุดที่ต้องตรวจ">
                     <Button.Flyout>
                       <Flyout Placement="BottomEdgeAlignedRight">
                         <ListBox Name="GuidedNotePicker" Width="340" MaxHeight="300" SelectionChanged="GuidedNoteChanged"
@@ -460,7 +507,7 @@
                       </Flyout>
                     </Button.Flyout>
                   </Button>
-                  <ProgressBar Grid.Row="1" Grid.ColumnSpan="3" Name="GuidedProgress" IsVisible="False"
+                  <ProgressBar Grid.Row="1" Grid.ColumnSpan="4" Name="GuidedProgress" IsVisible="False"
                                Classes="Primary" MinHeight="4" Height="4"
                                AutomationProperties.Name="ความคืบหน้างานอัตโนมัติ" />
                 </Grid>
@@ -1107,19 +1154,26 @@
           </Grid>
           <Border Classes="dialog-card" IsVisible="{Binding #GoogleBasicsPane.IsVisible}">
             <Grid Name="GoogleBasicsPane" ColumnDefinitions="108,*" ColumnSpacing="12"
-                  RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
-              <TextBlock Text="โปรไฟล์ API" VerticalAlignment="Center" />
-              <Grid Grid.Column="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                  RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
+              <Grid Grid.ColumnSpan="2" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <TextBlock Text="เปิดใช้ Google Gemini API (ช่องทางรอง)" VerticalAlignment="Center" />
+                <ToggleSwitch Grid.Column="1" Name="GoogleApiEnabledInput" OnContent="" OffContent="" MinWidth="0"
+                              ToolTip.Tip="ปิดไว้โดยยังเก็บ API key เดิมใน Windows Credential Manager"
+                              AutomationProperties.Name="เปิดใช้ Google Gemini API (ช่องทางรอง)" />
+              </Grid>
+              <Border Grid.Row="1" Grid.ColumnSpan="2" Classes="section-rule" VerticalAlignment="Top" Margin="0,-6,0,0" />
+              <TextBlock Grid.Row="1" Text="โปรไฟล์ API" VerticalAlignment="Center" />
+              <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                 <ComboBox Name="CloudProfileInput" HorizontalAlignment="Stretch" SelectionChanged="GoogleProfileChanged"
                           ToolTip.Tip="เลือกโปรไฟล์เพื่อทดสอบ กดบันทึกเพื่อใช้กับงานใหม่" AutomationProperties.Name="เลือกโปรไฟล์ API" />
                 <Button Name="RenameGoogleProfileButton" Grid.Column="1" Classes="Tertiary" Content="เปลี่ยนชื่อ" Click="RenameGoogleProfileClicked" />
                 <Button Name="AddGoogleProfileButton" Grid.Column="2" Classes="Tertiary" Content="เพิ่มโปรไฟล์" Click="AddGoogleProfileClicked" />
               </Grid>
-              <TextBox Grid.Row="1" Grid.Column="1" Name="CloudProfileName" IsVisible="False" PlaceholderText="ชื่อโปรไฟล์"
+              <TextBox Grid.Row="2" Grid.Column="1" Name="CloudProfileName" IsVisible="False" PlaceholderText="ชื่อโปรไฟล์"
                        MaxLength="40" AutomationProperties.Name="ชื่อโปรไฟล์ API" />
-              <Border Grid.Row="2" Grid.ColumnSpan="2" Classes="section-rule" VerticalAlignment="Top" Margin="0,-6,0,0" />
-              <TextBlock Grid.Row="2" Text="API key" VerticalAlignment="Center" />
-              <Grid Grid.Row="2" Grid.Column="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+              <Border Grid.Row="3" Grid.ColumnSpan="2" Classes="section-rule" VerticalAlignment="Top" Margin="0,-6,0,0" />
+              <TextBlock Grid.Row="3" Text="API key" VerticalAlignment="Center" />
+              <Grid Grid.Row="3" Grid.Column="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                 <TextBox Name="CloudKeyInput" PasswordChar="●" MaxLength="1024" PlaceholderText="วาง Google API key" AutomationProperties.Name="API key ของ Google" />
                 <Button Name="DeleteCloudKeyButton" Grid.Column="1" Classes="icon" ToolTip.Tip="ลบ API key ที่บันทึกไว้" AutomationProperties.Name="ลบ API key ที่บันทึกไว้" Click="DeleteCloudKeyClicked">
                   <ui:EditorIcon Data="{StaticResource IconDelete}" />
@@ -1127,8 +1181,8 @@
                 <HyperlinkButton Grid.Column="2" Content="สร้างคีย์" NavigateUri="https://aistudio.google.com/apikey"
                                  ToolTip.Tip="สร้างคีย์ใน Google AI Studio" AutomationProperties.Name="สร้าง Google API key" />
               </Grid>
-              <TextBlock Grid.Row="3" Grid.Column="1" Name="CloudKeyState" Classes="meta" TextWrapping="Wrap" />
-              <Border Grid.Row="4" Grid.Column="1" Name="CloudKeyDeleteConfirmation" Classes="panel" IsVisible="False" Padding="10">
+              <TextBlock Grid.Row="4" Grid.Column="1" Name="CloudKeyState" Classes="meta" TextWrapping="Wrap" />
+              <Border Grid.Row="5" Grid.Column="1" Name="CloudKeyDeleteConfirmation" Classes="panel" IsVisible="False" Padding="10">
                 <StackPanel Spacing="6">
                   <TextBlock Name="CloudKeyDeleteQuestion" TextWrapping="Wrap" />
                   <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
@@ -1137,9 +1191,9 @@
                   </StackPanel>
                 </StackPanel>
               </Border>
-              <Border Grid.Row="5" Grid.ColumnSpan="2" Classes="section-rule" VerticalAlignment="Top" Margin="0,-6,0,0" />
-              <TextBlock Grid.Row="5" Text="โมเดล" VerticalAlignment="Center" />
-              <Grid Grid.Row="5" Grid.Column="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+              <Border Grid.Row="6" Grid.ColumnSpan="2" Classes="section-rule" VerticalAlignment="Top" Margin="0,-6,0,0" />
+              <TextBlock Grid.Row="6" Text="โมเดล" VerticalAlignment="Center" />
+              <Grid Grid.Row="6" Grid.Column="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                 <ComboBox Name="CloudModelInput" HorizontalAlignment="Stretch" PlaceholderText="โหลดรายชื่อแล้วเลือกโมเดล" AutomationProperties.Name="โมเดล Google Gemini API" />
                 <Button Name="LoadCloudModelsButton" Grid.Column="1" Classes="icon" ToolTip.Tip="โหลดรายชื่อโมเดล" AutomationProperties.Name="โหลดรายชื่อโมเดล" Click="LoadCloudModelsClicked">
                   <ui:EditorIcon Data="{StaticResource IconRefresh}" />
@@ -1147,8 +1201,8 @@
                 <Button Name="TestTextButton" Grid.Column="2" Classes="Tertiary" Content="ทดสอบแปล" Click="TestTextSettingsClicked"
                         ToolTip.Tip="ทดสอบแปลข้อความด้วยโปรไฟล์ที่เลือก" />
               </Grid>
-              <TextBlock Grid.Row="6" Text="ภาษาแปล" VerticalAlignment="Center" />
-              <ComboBox Grid.Row="6" Grid.Column="1" Name="CloudLanguageInput" Width="180" HorizontalAlignment="Left" AutomationProperties.Name="ภาษาคำแปล" />
+              <TextBlock Grid.Row="7" Text="ภาษาแปล" VerticalAlignment="Center" />
+              <ComboBox Grid.Row="7" Grid.Column="1" Name="CloudLanguageInput" Width="180" HorizontalAlignment="Left" AutomationProperties.Name="ภาษาคำแปล" />
             </Grid>
           </Border>
           <StackPanel Name="GoogleAdvancedPane" IsVisible="False" Spacing="10">

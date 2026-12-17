@@ -626,7 +626,9 @@ internal static class TranslationChecks
         if (artifacts is not null)
         {
             window.Width = 1100; window.Height = 650;
-            Click(window, "AppSettingsButton"); Dispatcher.UIThread.RunJobs();
+            Click(window, "AppSettingsButton");
+            window.SettingsSurface.FindControl<ListBox>("Categories")!.SelectedIndex = Moxzk.Desktop.Views.SettingsWindow.GoogleCategoryIndex;
+            Dispatcher.UIThread.RunJobs();
             foreach (var name in new[] { "CloudKeyInput", "CloudModelInput", "CloudLanguageInput", "GoogleAdvanced", "SaveCloudSettingsButton", "CancelCloudSettingsButton" })
             {
                 var control = window.FindControl<Control>(name)!; var point = control.TranslatePoint(default, window.SettingsSurface)!.Value;

@@ -292,14 +292,18 @@ internal static class AutomationChecks
                 Check(control.IsEffectivelyVisible && bottom is { } point && point.Y <= saveSettings.TranslatePoint(default, settingsWindow)!.Value.Y,
                     $"Settings control does not fit above the footer: {control.Name}.");
             }
+            categories.SelectedIndex = Moxzk.Desktop.Views.SettingsWindow.McpCategoryIndex;
+            CheckSettingsBounds(settingsWindow.FindControl<Control>("CopyMcpConfigButton")!);
+            Frame(settingsWindow, artifacts, "settings-mcp");
             var lastControls = new[] { "RequestTimeout", "TranslationImagesInput", "InstallAutoOcr", "GpuDriver", "OpenStorage" };
-            for (var index = 1; index <= lastControls.Length; index++)
+            for (var index = 0; index < lastControls.Length; index++)
             {
-                categories.SelectedIndex = index;
-                CheckSettingsBounds(settingsWindow.FindControl<Control>(lastControls[index - 1])!);
-                Frame(settingsWindow, artifacts, "settings-" + index);
+                var categoryIndex = Moxzk.Desktop.Views.SettingsWindow.WorkflowCategoryIndex + index;
+                categories.SelectedIndex = categoryIndex;
+                CheckSettingsBounds(settingsWindow.FindControl<Control>(lastControls[index])!);
+                Frame(settingsWindow, artifacts, "settings-" + categoryIndex);
             }
-            categories.SelectedIndex = 2;
+            categories.SelectedIndex = Moxzk.Desktop.Views.SettingsWindow.ImagesCategoryIndex;
             var advancedImages = settingsWindow.FindControl<Button>("ImagesAdvanced")!;
             settingsWindow.UpdateLayout();
             var imagesBounds = advancedImages.Bounds;

@@ -146,13 +146,13 @@ public sealed partial class MainWindow
                 return;
             }
             var cloudRead = recipe.Read != StepPolicy.Skip && recipe.Reader == ReadingEngine.Google;
-            var cloudTranslate = recipe.Translate != StepPolicy.Skip;
+            var cloudTranslate = recipe.Translate != StepPolicy.Skip && !UsesMcpTranslationPath && !IsLocalOnlyMode;
             var google = (cloudRead, cloudTranslate) switch
             {
                 (true, true) => "ใช้ Google อ่านภาพและแปลข้อความ",
                 (true, false) => "ใช้ Google อ่านข้อความจากภาพ",
                 (false, true) => recipe.Images == ImageInputMode.Page ? "แนบภาพเต็มหน้าให้ Gemini ตอนแปล" : "ใช้ Google แปลข้อความ",
-                _ => ""
+                _ => recipe.Translate != StepPolicy.Skip && IsMcpEnabled ? "แปลผ่าน MCP (Antigravity) · รอบนี้ทำขั้นในเครื่อง" : ""
             };
             var notice = AutomationPrerequisite(recipe, ActiveGoogleProfileId);
             var replacing = window.ReplaceTranslations
@@ -162,15 +162,21 @@ public sealed partial class MainWindow
         catch (Exception ex) when (IsSettingsError(ex)) { window.SetPreflight(ex is InvalidDataException ? ex.Message : FileToastDetails(ex), false); }
     }
 
-    private string AutomationPrerequisite(WorkflowRecipe recipe, Guid profile)
+    private string AutomationPrerequisite(WorkflowRecipe recipe, Guid profile, bool explicitGoogleTranslate = false)
     {
         var readWithGoogle = recipe is { Read: not StepPolicy.Skip, Reader: ReadingEngine.Google };
         var translate = recipe.Translate != StepPolicy.Skip;
-        if (!readWithGoogle && !translate) return "";
+        var requiresGoogleTranslate = translate && (explicitGoogleTranslate || (!IsMcpEnabled && IsGoogleApiEnabled));
+
+        if (readWithGoogle && !IsGoogleApiEnabled)
+            return "ปิด Google Gemini API อยู่ · เปิดใช้หรือเปลี่ยนวิธีอ่านเป็นในเครื่อง";
+        if (requiresGoogleTranslate && !IsGoogleApiEnabled)
+            return "ปิด Google Gemini API อยู่ · เปิดใช้ที่แถบด้านบนหรือในการตั้งค่าก่อน";
+        if (!readWithGoogle && !requiresGoogleTranslate) return "";
 
         var missing = new List<string>();
         if (string.IsNullOrWhiteSpace(_translationStore.ReadKey(profile))) missing.Add("Google API key");
-        if (translate && _applicationPreferences.Google.Model.Length == 0) missing.Add("โมเดลแปล");
+        if (requiresGoogleTranslate && _applicationPreferences.Google.Model.Length == 0) missing.Add("โมเดลแปล");
         if (readWithGoogle && _applicationPreferences.EffectiveReadingModel.Length == 0) missing.Add("โมเดลอ่านภาพ");
         return missing.Count == 0 ? "" : $"ยังไม่มี {string.Join(" และ ", missing)}";
     }
@@ -184,7 +190,7 @@ public sealed partial class MainWindow
         if (pages.Length == 0) throw new InvalidDataException("เลือกอย่างน้อยหนึ่งหน้า");
         var settings = _applicationPreferences;
         var credentialProfile = _translationStore.EffectiveProfileId(settings.ActiveGoogleProfileId);
-        var prerequisite = AutomationPrerequisite(recipe, credentialProfile);
+        var prerequisite = AutomationPrerequisite(recipe, credentialProfile, explicitGoogleTranslate: singleStep && recipe.Translate != StepPolicy.Skip);
         if (prerequisite.Length != 0) throw new TranslationException(prerequisite);
         var documentId = Document.DocumentId;
         if (inWorkspace)

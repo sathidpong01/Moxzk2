@@ -21,14 +21,21 @@ public sealed partial class MainWindow
             ReadingEngine.Local => "อ่านต้นฉบับ",
             _ => $"อ่านต้นฉบับ · {ReadingEngineChoice.For(GuidedRecipe.Reader).Label}"
         };
+        var googleReadBlocked = GuidedRecipe.Reader == ReadingEngine.Google && !IsGoogleApiEnabled;
+        GuidedSingleRead.IsEnabled = !googleReadBlocked;
+        ToolTip.SetTip(GuidedSingleRead, googleReadBlocked ? "ปิด Google Gemini API อยู่ · เปิดใช้หรือเปลี่ยนวิธีอ่านเป็นในเครื่อง" : null);
         GuidedSingleTranslate.Header = GuidedRecipe.Images == ImageInputMode.Page
             ? "แปลภาษา · แนบภาพเต็มหน้าให้ Google" : "แปลภาษา · Google";
+        GuidedSingleTranslate.IsEnabled = IsGoogleApiEnabled;
+        ToolTip.SetTip(GuidedSingleTranslate, IsGoogleApiEnabled ? null : "ปิด Google Gemini API อยู่ · เปิดใช้ที่แถบด้านบนหรือในการตั้งค่าก่อน");
     }
 
     private async void GuidedSingleStepClicked(object? sender, RoutedEventArgs e)
     {
         if (!GuidedSingleStep.IsEnabled || sender is not MenuItem { Tag: string name } ||
             !Enum.TryParse<WorkflowStep>(name, out var step)) return;
+        if (step == WorkflowStep.Translate && !IsGoogleApiEnabled) return;
+        if (step == WorkflowStep.Read && GuidedRecipe.Reader == ReadingEngine.Google && !IsGoogleApiEnabled) return;
         var pages = GuidedPages.ToHashSet();
         var recipe = GuidedRecipe with
         {
@@ -39,7 +46,7 @@ public sealed partial class MainWindow
             Fit = step == WorkflowStep.Fit ? StepPolicy.Automatic : StepPolicy.Skip
         };
         GuidedSingleStep.Flyout?.Hide();
-        if (GuidedPrerequisite(recipe).Length != 0)
+        if (GuidedPrerequisite(recipe, explicitGoogleTranslate: step == WorkflowStep.Translate).Length != 0)
         { TranslationSettingsClicked(null, e); return; }
         await GuidedCommandAsync(() => StartAutomationAsync(pages, recipe, inWorkspace: true, singleStep: true));
     }

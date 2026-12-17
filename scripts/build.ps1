@@ -60,12 +60,19 @@ try {
                 } finally { $env:MOXZK_TRANSLATION_TEST_IMAGE = $oldImage }
             }
             Invoke-BuildStep 'Publishing Windows x64' (@('publish','src/Moxzk.Desktop/Moxzk.Desktop.csproj','-c','Release','-r','win-x64','--self-contained','true','-warnaserror','-p:RestoreLockedMode=true','-p:PublishTrimmed=false','--artifacts-path',$compiled,'--output',$payload) + $metadata)
-            foreach ($required in @('Moxzk.Desktop.exe','Moxzk.Desktop.dll','Moxzk.Desktop.deps.json','Moxzk.Desktop.runtimeconfig.json','hostfxr.dll','hostpolicy.dll','coreclr.dll','LICENSE','THIRD_PARTY_NOTICES.md','Assets/Ocr.LICENSE.txt')) {
+            $mcpPayload = Join-Path $work 'mcp-payload'
+            Invoke-BuildStep 'Publishing MCP stdio proxy' (@('publish','src/Moxzk.Mcp/Moxzk.Mcp.csproj','-c','Release','-r','win-x64','--self-contained','true','-warnaserror','-p:RestoreLockedMode=true','-p:PublishTrimmed=false','--artifacts-path',$compiled,'--output',$mcpPayload) + $metadata)
+            foreach ($mcpFile in @('Moxzk.Mcp.exe','Moxzk.Mcp.pdb')) {
+                $src = Join-Path $mcpPayload $mcpFile
+                if (Test-Path -LiteralPath $src) { Copy-Item -LiteralPath $src -Destination (Join-Path $payload $mcpFile) -Force }
+            }
+            foreach ($required in @('Moxzk.Desktop.exe','Moxzk.Desktop.dll','Moxzk.Desktop.deps.json','Moxzk.Desktop.runtimeconfig.json','Moxzk.Mcp.exe','hostfxr.dll','hostpolicy.dll','coreclr.dll','LICENSE','THIRD_PARTY_NOTICES.md','Assets/Ocr.LICENSE.txt')) {
                 if (-not (Test-Path -LiteralPath (Join-Path $payload $required))) { throw "Incomplete publish: $required" }
             }
             if (@(Get-ChildItem -LiteralPath (Join-Path $payload 'models/v5') -File).Count -lt 4) { throw 'Incomplete OCR model payload.' }
             if ([Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $payload 'Moxzk.Desktop.exe')).ProductVersion -ne $information) { throw 'Published version does not match this build.' }
-            $hashes = @{}; foreach ($name in @('Moxzk.Desktop.exe','Moxzk.Desktop.dll')) { $hashes[$name] = (Get-FileHash -LiteralPath (Join-Path $payload $name) -Algorithm SHA256).Hash }
+            if ([Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $payload 'Moxzk.Mcp.exe')).ProductVersion -ne $information) { throw 'Published MCP proxy version does not match this build.' }
+            $hashes = @{}; foreach ($name in @('Moxzk.Desktop.exe','Moxzk.Desktop.dll','Moxzk.Mcp.exe')) { $hashes[$name] = (Get-FileHash -LiteralPath (Join-Path $payload $name) -Algorithm SHA256).Hash }
             [ordered]@{kind='moxzk-local-build';repository=$repository;sourceCommit=$commit;dirty=$dirty;version=$information;runtime='win-x64';selfContained=$true;tests=$(if($SkipTests){'skipped'}else{'passed'});hashes=$hashes} |
                 ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $payload 'build.json') -Encoding utf8NoBOM
             $latest = Publish-LatestBuild $repository $payload (Join-Path $managed ".previous-$id")

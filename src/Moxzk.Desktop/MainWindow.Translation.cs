@@ -49,17 +49,23 @@ public sealed partial class MainWindow
         var outputLanguage = LanguageChoices.First(l => l.Code == _translationPreferences.Language);
         SourceLanguageSummary.Text = $"อัตโนมัติ → {outputLanguage}";
         RefreshActiveGoogleProfile();
+        RefreshDualSystemControls();
     }
 
     private void RefreshTranslationState()
     {
         var busy = IsProcessing;
-        TranslateButton.IsEnabled = !busy && _detectionTarget is null && _cleanTarget is null && _reviewOcrTarget is null && !_settingsSaving && !_fileOperation && !_importing && !ClosePrompt.IsVisible && Document.CaptureTranslationTarget() is not null;
+        TranslateButton.IsEnabled = IsGoogleApiEnabled && !busy && _detectionTarget is null && _cleanTarget is null && _reviewOcrTarget is null && !_settingsSaving && !_fileOperation && !_importing && !ClosePrompt.IsVisible && Document.CaptureTranslationTarget() is not null;
+        ToolTip.SetTip(TranslateButton, IsGoogleApiEnabled
+            ? "แปลต้นฉบับที่เลือก"
+            : "ปิด Google Gemini API อยู่ · เปิดใช้ที่แถบด้านบนหรือในการตั้งค่าก่อน");
         CancelProcessingButton.IsEnabled = busy;
         TranslationSettingsButton.IsEnabled = !_settingsSaving && !_fileOperation && !_importing && !ClosePrompt.IsVisible;
         AppSettingsButton.IsEnabled = TranslationSettingsButton.IsEnabled;
         GoogleProfileButton.IsEnabled = TranslationSettingsButton.IsEnabled;
-        ModelPicker.IsEnabled = TranslationSettingsButton.IsEnabled && ModelPicker.ItemCount > 0;
+        McpToggleButton.IsEnabled = TranslationSettingsButton.IsEnabled;
+        GoogleApiToggleButton.IsEnabled = TranslationSettingsButton.IsEnabled;
+        ModelPicker.IsEnabled = IsGoogleApiEnabled && TranslationSettingsButton.IsEnabled && ModelPicker.ItemCount > 0;
         RefreshOcrState();
         RefreshCleanState();
         RefreshPageCommands();
@@ -95,7 +101,8 @@ public sealed partial class MainWindow
         if (_detectionTarget is not null || _cleanTarget is not null || _reviewOcrTarget is not null || _settingsSaving || _fileOperation || _importing || TranslationPrompt.IsVisible || BatchPrompt.IsVisible || OcrPrompt.IsVisible) return;
         CommitPendingEdits();
         _settingsPreviousFocus = FocusManager?.GetFocusedElement() as Control;
-        ShowSettingsSurface(sender == AppSettingsButton);
+        ShowSettingsSurface(sender == AppSettingsButton, sender == AppSettingsButton ? null : SettingsWindow.GoogleCategoryIndex);
+        GoogleApiEnabledInput.IsChecked = _applicationPreferences.GoogleApiEnabled;
         CloudKeyInput.Text = "";
         CloudModelInput.ItemsSource = _cloudModels.Contains(_translationPreferences.Model, StringComparer.Ordinal)
             ? _cloudModels : _cloudModels.Concat(string.IsNullOrEmpty(_translationPreferences.Model) ? [] : new[] { _translationPreferences.Model }).ToArray();
@@ -106,7 +113,7 @@ public sealed partial class MainWindow
         OpenGoogleProfileDraft();
         TranslationPrompt.IsVisible = true;
         WorkspaceSurface.IsEnabled = false;
-        if (_applicationSettingsWindow?.Categories.SelectedIndex == 0) CloudProfileInput.Focus();
+        if (_applicationSettingsWindow?.Categories.SelectedIndex == SettingsWindow.GoogleCategoryIndex) CloudProfileInput.Focus();
         else _applicationSettingsWindow?.Categories.Focus();
     }
 
@@ -172,12 +179,19 @@ public sealed partial class MainWindow
         SetSettingsBusy(true);
         try
         {
+            var previousMcp = _applicationPreferences.McpEnabled;
+            var previousGoogle = _applicationPreferences.GoogleApiEnabled;
             var preferences = new TranslationPreferences(model, language.Code, thinking.Level);
-            var application = ReadGoogleProfileDraft(_applicationSettingsWindow!.ReadDraft(preferences));
+            var application = ReadGoogleProfileDraft(_applicationSettingsWindow!.ReadDraft(preferences)) with
+            {
+                GoogleApiEnabled = GoogleApiEnabledInput.IsChecked == true
+            };
             await _translationStore.SaveProfilesAsync(application, _googleKeyDrafts);
             _translationStore.SelectProfileForSession(_draftGoogleProfileId);
             _cloudModels = _googleModelLists.GetValueOrDefault(_draftGoogleProfileId, []);
             SetApplicationPreferences(application); ApplyRecoveryPreferences();
+            if (previousGoogle && !application.GoogleApiEnabled) CancelRunningGoogleOperations();
+            if (application.McpEnabled != previousMcp) OnSetMcpHostEnabled(application.McpEnabled);
             Processing.Gpu.GpuAcceleration.SetPreference(application.GpuEnabled);
             _translationPreferences = preferences;
             _translationSettingsError = null;
@@ -196,6 +210,7 @@ public sealed partial class MainWindow
 
     private void SetSettingsBusy(bool busy)
     {
+        GoogleApiEnabledInput.IsEnabled = !busy;
         LoadCloudModelsButton.IsEnabled = SaveCloudSettingsButton.IsEnabled = CloudKeyInput.IsEnabled =
             CloudModelInput.IsEnabled = CloudLanguageInput.IsEnabled = DeleteCloudKeyButton.IsEnabled = !busy;
         CloudProfileInput.IsEnabled = CloudProfileName.IsEnabled =
@@ -270,6 +285,11 @@ public sealed partial class MainWindow
     public async Task TranslateSelectedAsync(CancellationToken cancellationToken = default)
     {
         if (IsProcessing || _detectionTarget is not null || _cleanTarget is not null || _reviewOcrTarget is not null || _settingsSaving || _fileOperation || _importing || _closed || ClosePrompt.IsVisible || TranslationPrompt.IsVisible || BatchPrompt.IsVisible || OcrPrompt.IsVisible) return;
+        if (!IsGoogleApiEnabled)
+        {
+            Notify(Controls.ToastActivity.Translate, Controls.ToastKind.Information, "ปิด Google Gemini API อยู่", "เปิดใช้ Google Gemini API ที่แถบด้านบนหรือในการตั้งค่าก่อน");
+            return;
+        }
         CommitPendingEdits();
         var target = Document.CaptureTranslationTarget();
         if (target is null) { Notify(Controls.ToastActivity.Translate, Controls.ToastKind.Information, "ไม่มีกรอบพร้อมแปล", "เลือกกรอบและใส่ต้นฉบับก่อนแปล"); return; }

@@ -16,11 +16,22 @@ namespace Moxzk.Desktop.Views;
 
 public sealed partial class SettingsWindow : Window
 {
+    public const int McpCategoryIndex = 0;
+    public const int GoogleCategoryIndex = 1;
+    public const int WorkflowCategoryIndex = 2;
+    public const int ImagesCategoryIndex = 3;
+    public const int LocalCategoryIndex = 4;
+    public const int GpuCategoryIndex = 5;
+    public const int FilesCategoryIndex = 6;
+
     private bool _destroy;
     private bool _loading;
     private AppPreferences _original = new();
     private string _defaultFontDraft = TextObject.DefaultFontFamily;
     private bool _busy, _processing, _gpuChecking, _gpuChoice;
+    private bool _mcpRunning, _mcpBusy;
+    public event Action? InstallAntigravityMcpRequested;
+    public event Action? CopyMcpConfigRequested;
     public event Action? InstallGpuRequested;
     public event Action? RecheckGpuRequested;
     public event Action? GpuDriverRequested;
@@ -40,16 +51,17 @@ public sealed partial class SettingsWindow : Window
             // Expand gaps only when the eight rows still fit above Save and Cancel.
             WorkflowOptions.RowSpacing = Math.Clamp(4 + (e.NewSize.Height - 386) / 8, 4, 14);
         };
-        WorkspaceMotion.WatchContent(GoogleSection, WorkflowPage, ImagesPage, LocalPage, GpuPage, FilesPage,
+        WorkspaceMotion.WatchContent(McpPage, GoogleSection, WorkflowPage, ImagesPage, LocalPage, GpuPage, FilesPage,
             ImagesBasicsPane, ImagesAdvancedPane);
         Categories.SelectionChanged += (_, _) =>
         {
-            GoogleSection.IsVisible = Categories.SelectedIndex == 0;
-            WorkflowPage.IsVisible = Categories.SelectedIndex == 1;
-            ImagesPage.IsVisible = Categories.SelectedIndex == 2;
-            LocalPage.IsVisible = Categories.SelectedIndex == 3;
-            GpuPage.IsVisible = Categories.SelectedIndex == 4;
-            FilesPage.IsVisible = Categories.SelectedIndex == 5;
+            McpPage.IsVisible = Categories.SelectedIndex == McpCategoryIndex;
+            GoogleSection.IsVisible = Categories.SelectedIndex == GoogleCategoryIndex;
+            WorkflowPage.IsVisible = Categories.SelectedIndex == WorkflowCategoryIndex;
+            ImagesPage.IsVisible = Categories.SelectedIndex == ImagesCategoryIndex;
+            LocalPage.IsVisible = Categories.SelectedIndex == LocalCategoryIndex;
+            GpuPage.IsVisible = Categories.SelectedIndex == GpuCategoryIndex;
+            FilesPage.IsVisible = Categories.SelectedIndex == FilesCategoryIndex;
         };
         ImagesAdvanced.Click += (_, _) => ShowImagesAdvanced(!ImagesAdvancedPane.IsVisible);
         foreach (var combo in new[] { DefaultDetect, DefaultRead, DefaultTranslate, DefaultClean, DefaultFit })
@@ -66,6 +78,9 @@ public sealed partial class SettingsWindow : Window
         ReadingEngineInput.ItemsSource = ReadingEngineChoice.All;
         TranslationImagesInput.ItemsSource = new[] { "ไม่แนบภาพ", "แนบภาพเต็มหน้า" };
         ReadingModelInput.SelectionChanged += (_, _) => { if (!_loading) UpdateReadingLevels(_original.Google.Model); };
+        InstallAntigravityMcpButton.Click += (_, _) => InstallAntigravityMcpRequested?.Invoke();
+        CopyMcpConfigButton.Click += (_, _) => CopyMcpConfigRequested?.Invoke();
+        McpEnabledInput.IsCheckedChanged += (_, _) => { if (!_loading) RefreshMcpStatusText(); };
         InstallDetector.Click += (_, _) => InstallRequested?.Invoke(false);
         InstallClean.Click += (_, _) => InstallRequested?.Invoke(true);
         InstallAutoOcr.Click += (_, _) => InstallAutoOcrRequested?.Invoke();
@@ -113,12 +128,33 @@ public sealed partial class SettingsWindow : Window
         RequestTimeout.Value = settings.RequestTimeoutSeconds; CropsInput.Value = settings.CropsPerRequest;
         PayloadInput.Value = settings.ImageRequestMiB; RecoverySecondsInput.Value = settings.RecoverySeconds;
         RecoveryEnabledInput.IsChecked = settings.RecoveryEnabled;
+        McpEnabledInput.IsChecked = settings.McpEnabled;
+        RefreshMcpStatusText();
         _gpuChoice = settings.GpuEnabled;
         GpuEnabledInput.IsChecked = settings.GpuEnabled && GpuAcceleration.Status.Ready;
         RefreshGpu();
         StoragePath.Text = directory;
         SetModels([], settings.Google.Model);
-        _loading = false; RefreshModels(); Categories.SelectedIndex = 0;
+        _loading = false; RefreshModels(); Categories.SelectedIndex = McpCategoryIndex;
+    }
+
+    public void SetMcpStatus(bool running, bool busy)
+    {
+        _mcpRunning = running;
+        _mcpBusy = busy;
+        RefreshMcpStatusText();
+    }
+
+    private void RefreshMcpStatusText()
+    {
+        var enabled = McpEnabledInput.IsChecked == true;
+        McpStatusText.Text = !enabled
+            ? "ปิดใช้งานระบบ MCP · สามารถเปิดได้ทุกเมื่อจากแถบด้านบนหรือหน้านี้"
+            : _mcpBusy
+                ? "กำลังเชื่อมต่อ · Antigravity กำลังทำงานผ่าน MCP"
+                : _mcpRunning
+                    ? "พร้อมเชื่อมต่อ · เปิดรับคำสั่งจาก Antigravity แล้ว"
+                    : "เปิดใช้งานระบบ MCP · พร้อมรับการเชื่อมต่อจาก Antigravity";
     }
     public void SetModels(IEnumerable<string> models, string translationModel)
     {
@@ -150,6 +186,7 @@ public sealed partial class SettingsWindow : Window
             ReadingThinking = (ReadingThinkingInput.SelectedItem as ThinkingChoice)?.Level ?? "default",
             RequestTimeoutSeconds = (int)(RequestTimeout.Value ?? 300), CropsPerRequest = (int)(CropsInput.Value ?? 4), ImageRequestMiB = (int)(PayloadInput.Value ?? 8),
             RecoveryEnabled = RecoveryEnabledInput.IsChecked == true, RecoverySeconds = (int)(RecoverySecondsInput.Value ?? 30),
+            McpEnabled = McpEnabledInput.IsChecked == true,
             GpuEnabled = _gpuChoice && (GpuAcceleration.Status.Ready || GpuAcceleration.Status.Checking && _original.GpuEnabled) };
     }
     private void SetPolicies(WorkflowRecipe recipe)
@@ -161,6 +198,9 @@ public sealed partial class SettingsWindow : Window
     {
         _busy = busy; _processing = processing;
         Categories.IsEnabled = !busy;
+        McpEnabledInput.IsEnabled = !busy;
+        InstallAntigravityMcpButton.IsEnabled = !busy;
+        CopyMcpConfigButton.IsEnabled = !busy;
         DefaultFontInput.IsEnabled = !busy;
         TestImageButton.IsEnabled = !busy && !processing;
         InstallDetector.IsEnabled = InstallClean.IsEnabled = InstallAutoOcr.IsEnabled = !busy && !processing;

@@ -21,6 +21,8 @@ public sealed record AppPreferences
     public bool RecoveryEnabled { get; init; } = true;
     public int RecoverySeconds { get; init; } = 30;
     public bool GpuEnabled { get; init; }
+    public bool McpEnabled { get; init; } = true;
+    public bool GoogleApiEnabled { get; init; } = true;
     public string EffectiveReadingModel => ReadingModel.Length == 0 ? Google.Model : ReadingModel;
 
     public void Validate()

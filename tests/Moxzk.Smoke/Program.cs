@@ -44,6 +44,14 @@ if (args is ["--clone-native-layout", var nativeLayout])
     return;
 }
 
+if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("MOXZK_MCP_REGISTRY_DIR")))
+{
+    var isolatedMcpDir = Path.Combine(Path.GetTempPath(), "moxzk-smoke-mcp-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(isolatedMcpDir);
+    Environment.SetEnvironmentVariable("MOXZK_MCP_REGISTRY_DIR", isolatedMcpDir);
+    AppDomain.CurrentDomain.ProcessExit += (_, _) => { try { Directory.Delete(isolatedMcpDir, true); } catch { } };
+}
+
 AppBuilder.Configure<App>()
     .UseSkia()
     .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
@@ -230,6 +238,11 @@ if (args is ["--story-live", var liveArtifacts, var liveImages])
     StoryCarryoverChecks.Live(Path.GetFullPath(liveArtifacts), Path.GetFullPath(liveImages));
     return;
 }
+if (args is ["--mcp", var mcpArtifacts])
+{
+    McpChecks.Run(Path.GetFullPath(mcpArtifacts));
+    return;
+}
 
 static void Check(bool condition, string message)
 {
@@ -327,6 +340,7 @@ OutlineChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args
 FontControlsChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0]))! : Path.Combine(Path.GetTempPath(), "moxzk-font-controls-" + Guid.NewGuid().ToString("N")));
 StoryChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 StoryCarryoverChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
+McpChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 }
 try
 {
@@ -365,10 +379,16 @@ var input = window.FindControl<TextBox>("TranslationText")!;
 var source = window.FindControl<TextBox>("SourceText")!;
 Check(document.Pages.Length == 2 && document.SelectedPageId == first.Document.Id, "Import did not select first added page.");
 var primaryAction = window.FindControl<Button>("GuidedPrimary")!;
+Check(primaryAction is { IsVisible: true, IsEnabled: true } && primaryAction.Content is not "ตั้งค่า Google",
+    $"Default MCP-primary workspace must not block on Google setup, got '{primaryAction.Content}'.");
+var mcpToggleButton = window.FindControl<ToggleButton>("McpToggleButton")!;
+Click(mcpToggleButton);
+UiPump.Until(() => !window.IsMcpEnabled);
+Settle();
 Check(primaryAction is { IsVisible: true, IsEnabled: true, Content: "ตั้งค่า Google" } &&
     window.FindControl<TextBlock>("GuidedStatus")!.Text is { } setupHint &&
     setupHint.Contains("Google API key", StringComparison.Ordinal) && setupHint.Contains("โมเดลแปล", StringComparison.Ordinal),
-    "Import without Google settings did not explain the prerequisites or offer setup.");
+    "Import without Google settings in Google-only mode did not explain the prerequisites or offer setup.");
 Click(primaryAction);
 Check(window.SettingsSurface.IsVisible, "The setup action did not open Google settings.");
 window.FindControl<TextBox>("CloudKeyInput")!.Text = WorkspaceSetupFixture.Key;

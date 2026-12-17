@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Moxzk.Desktop/Moxzk.Desktop.csproj" />
+    <Project Path="src/Moxzk.Mcp/Moxzk.Mcp.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Moxzk.Smoke/Moxzk.Smoke.csproj" />

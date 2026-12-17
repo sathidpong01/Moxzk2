@@ -80,7 +80,7 @@ internal static class WorkspaceNativeChecks
             Settle();
             Frame("wide", window);
             Click("AppSettingsButton");
-            categories.SelectedIndex = 1;
+            categories.SelectedIndex = Moxzk.Desktop.Views.SettingsWindow.WorkflowCategoryIndex;
             Frame("settings-wide", settings);
             settings.Close();
             Settle();
@@ -146,7 +146,7 @@ internal static class WorkspaceNativeChecks
             Console.WriteLine($"Inspector fade: {samples.Distinct().Count(value => value > 0.84 && value < 1)} intermediate opacity values, final {layers.Opacity}.");
             Frame("layers", window);
             Click("AppSettingsButton");
-            categories.SelectedIndex = 1;
+            categories.SelectedIndex = Moxzk.Desktop.Views.SettingsWindow.WorkflowCategoryIndex;
             Frame("settings", settings);
             settings.Close();
             Settle();
@@ -171,7 +171,7 @@ internal static class WorkspaceNativeChecks
                 window.FindControl<Control>("PropertiesPane")!.Transitions is not null)
                 throw new InvalidOperationException("Reduced motion must reveal content immediately.");
             Click("AppSettingsButton");
-            if (categories.SelectedIndex != 1) throw new InvalidOperationException("Settings category was not restored.");
+            if (categories.SelectedIndex != Moxzk.Desktop.Views.SettingsWindow.WorkflowCategoryIndex) throw new InvalidOperationException("Settings category was not restored.");
             settings.Close();
             Settle();
         }

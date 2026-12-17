@@ -63,6 +63,7 @@ public sealed partial class MainWindow : Window
         OutlineWidthInput.Maximum = (decimal)TextObject.MaximumOutlineWidth;
         InitializeTranslation();
         InitializeSettingsSurface();
+        OnInitializeMcpHost(_applicationPreferences.McpEnabled);
         InitializeToasts();
         InitializeRecovery(recoveryRoot);
         FontFamilyInput.ItemsSource = FloatingFontFamilyInput.ItemsSource = FontManager.Current.SystemFonts.Select(f => f.Name).Order().ToArray();
@@ -141,6 +142,7 @@ public sealed partial class MainWindow : Window
             CancelClean();
             CancelDetection();
             _settingsCancellation?.Cancel();
+            OnShutdownMcpHost();
             Document.Changed -= RefreshDocument;
             Document.HistoryRestored -= CancelColorPicker;
             Canvas.ClearLayouts();
