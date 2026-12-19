@@ -68,8 +68,40 @@ internal static class BatchChecks
         Directory.CreateDirectory(directory); Dispatcher.UIThread.RunJobs();
         using var frame = window.CaptureRenderedFrame()!; frame.Save(Path.Combine(directory, name + ".png"), PngBitmapEncoderOptions.Default);
     }
+    private static void CheckPageScaling()
+    {
+        foreach (var (width, height) in new[] { (800, 1200), (1600, 2400), (800, 10000), (800, 20480),
+                     (800, 20481), (800, 30000), (30000, 800) })
+        {
+            using var original = new SkiaSharp.SKBitmap(width, height, SkiaSharp.SKColorType.Gray8, SkiaSharp.SKAlphaType.Opaque);
+            original.Erase(SkiaSharp.SKColors.White);
+            using var png = original.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
+            var page = new PageDocument(Guid.NewGuid(), "long.png", png.ToArray(), width, height, []);
+            var visual = UiPump.Wait(GoogleImageInput.PreparePageAsync(page, [], 1, default));
+            var part = visual.Parts.Single();
+            using var jpeg = SkiaSharp.SKBitmap.Decode(part.Png);
+            Check(part.MimeType == "image/jpeg" && Math.Max(jpeg.Width, jpeg.Height) == 1024 &&
+                  Math.Abs(jpeg.Width * height - jpeg.Height * width) <= Math.Max(width, height) &&
+                  page.Artwork.Span.SequenceEqual(png.AsSpan()), $"Page scaling changed aspect or source at {width}x{height}.");
+            if (height != 20481) continue;
+            try
+            {
+                GoogleImageInput.PreparePageAsync(page, [], 0, default).GetAwaiter().GetResult();
+                throw new InvalidOperationException("Zero request budget accepted.");
+            }
+            catch (TranslationException) { }
+            try
+            {
+                GoogleImageInput.PreparePageAsync(page, [], 1, new CancellationToken(true)).GetAwaiter().GetResult();
+                throw new InvalidOperationException("Cancelled page encoding accepted.");
+            }
+            catch (OperationCanceledException) { }
+        }
+    }
+
     public static void Run(ImportedPage fixture, string? artifacts)
     {
+        CheckPageScaling();
         var directory = Path.Combine(Path.GetTempPath(), "moxzk-page-translation-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(directory);
         var store = new TranslationSettingsStore(directory);
         UiPump.Wait(store.SaveAsync(new("gemini-4-hydrogen", "th", "high"), "isolated-page-secret"));
