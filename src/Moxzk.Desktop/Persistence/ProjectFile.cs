@@ -14,6 +14,15 @@ public sealed record ProjectContent(ImmutableArray<PageDocument> Pages, StoryCon
 
 public static class ProjectFile
 {
+    public const string PrimaryExtension = ".mzk";
+    public const string LegacyExtension = ".moxzk";
+
+    public static bool IsSupportedExtension(string path)
+    {
+        var ext = Path.GetExtension(path);
+        return ext.Equals(PrimaryExtension, StringComparison.OrdinalIgnoreCase) ||
+               ext.Equals(LegacyExtension, StringComparison.OrdinalIgnoreCase);
+    }
     private sealed record StoredPage(Guid Id, string Name, int PixelWidth, int PixelHeight, ImmutableArray<TextObject> Texts,
         ImmutableArray<SourceRegion>? Regions = null, ImmutableArray<StoredPatch>? Patches = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<StoredPaint>? Paint = null);
@@ -43,8 +52,8 @@ public static class ProjectFile
 
     public static Task SaveAsync(string path, ProjectSnapshot snapshot, CancellationToken cancellationToken = default)
     {
-        if (!Path.GetExtension(path).Equals(".moxzk", StringComparison.OrdinalIgnoreCase))
-            throw new ArgumentException("โปรเจกต์ต้องใช้นามสกุล .moxzk", nameof(path));
+        if (!IsSupportedExtension(path))
+            throw new ArgumentException("โปรเจกต์ต้องใช้นามสกุล .mzk หรือ .moxzk", nameof(path));
         return Task.Run(async () =>
         {
             var pages = snapshot.Pages;

@@ -132,13 +132,13 @@ internal static class RecoveryChecks
             window.Document.SelectText(text.Id); window.Document.UpdateText(text with { Text = "Unsaved owner text" });
             UiPump.Wait(window.CheckpointRecoveryAsync());
             Check(window.Document.IsDirty && File.ReadAllBytes(originalPath).SequenceEqual(originalBytes), "Autosave overwrote the owner's original or cleared dirty state.");
-            var ownCheckpoint = Directory.GetFiles(root, "*.moxzk", SearchOption.AllDirectories).Single();
+            var ownCheckpoint = Directory.GetFiles(root, "*.mzk", SearchOption.AllDirectories).Single();
             Check(UiPump.Wait(ProjectFile.LoadAsync(ownCheckpoint)).Pages[0].Texts[0].Text == "Unsaved owner text", "Autosave did not write the live document.");
             window.Document.UpdateText(text with { Text = "Old document while writing" }); var pending = window.CheckpointRecoveryAsync();
             window.Document.LoadProject([page]); window.Document.SelectText(text.Id); window.Document.UpdateText(text with { Text = "Replacement document" });
             var newer = window.CheckpointRecoveryAsync(); UiPump.Wait(Task.WhenAll(pending, newer));
-            UiPump.Until(() => Directory.GetFiles(root, "*.moxzk", SearchOption.AllDirectories).Length == 1);
-            var latestPath = Directory.GetFiles(root, "*.moxzk", SearchOption.AllDirectories).Single();
+            UiPump.Until(() => Directory.GetFiles(root, "*.mzk", SearchOption.AllDirectories).Length == 1);
+            var latestPath = Directory.GetFiles(root, "*.mzk", SearchOption.AllDirectories).Single();
             Check(UiPump.Wait(ProjectFile.LoadAsync(latestPath)).Pages[0].Texts[0].Text == "Replacement document", "An old document's cleanup deleted the new checkpoint.");
             var stale = NewSession("other.moxzk"); UiPump.Wait(stale.SaveAsync(snapshot)); var stalePath = stale.CheckpointPath; UiPump.Wait(stale.DisposeAsync().AsTask());
             var otherEntry = RecoverySession.FindAbandoned(root).Single(); var beforeCancel = window.Document.CaptureSnapshot();
@@ -166,7 +166,8 @@ internal static class RecoveryChecks
                 var observe = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
                 observe.Tick += (_, _) =>
                 {
-                    if (Directory.GetFiles(root, "*.moxzk", SearchOption.AllDirectories).Length == 0) return;
+                    if (Directory.GetFiles(root, "*.mzk", SearchOption.AllDirectories).Length == 0 &&
+                        Directory.GetFiles(root, "*.moxzk", SearchOption.AllDirectories).Length == 0) return;
                     timerSaved = true; deadline.Cancel();
                 };
                 observe.Start();
@@ -179,7 +180,8 @@ internal static class RecoveryChecks
             var closingWrite = window.CheckpointRecoveryAsync(); window.Close();
             UiPump.Until(() => window.FindControl<Border>("ClosePrompt")!.IsVisible); Click(window, "DiscardButton");
             UiPump.Until(() => !window.IsVisible); UiPump.Wait(closingWrite); window = null;
-            Check(Directory.GetFiles(root, "*.moxzk", SearchOption.AllDirectories).Length == 0, "Discard-and-close left a pending writer's checkpoint behind.");
+            Check(Directory.GetFiles(root, "*.mzk", SearchOption.AllDirectories).Length == 0 &&
+                Directory.GetFiles(root, "*.moxzk", SearchOption.AllDirectories).Length == 0, "Discard-and-close left a pending writer's checkpoint behind.");
             var denied = Path.Combine(directory, "not-a-directory"); File.WriteAllText(denied, "retain this file");
             window = new MainWindow(store, cloud, denied); window.Show(); window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(page))]);
             UiPump.Wait(window.CheckpointRecoveryAsync());

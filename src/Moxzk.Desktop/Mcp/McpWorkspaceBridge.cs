@@ -13,11 +13,14 @@ namespace Moxzk.Desktop.Mcp;
 
 public sealed class McpWorkspaceBridge
 {
-    internal const int PacketSummaryMaxCharacters = 2000;
-    internal const int PacketSummaryRecentPageLimit = 4;
-    internal const int PacketSummaryRecentEntryMaxCharacters = 300;
-    internal const int PacketSummaryOlderEntryMaxCharacters = 110;
-    private const int PacketSummaryPageNameMaxCharacters = 60;
+    internal const int PacketSummaryMaxCharacters = PageTranslation.MemoryCharacters;
+    internal const int PacketSummaryRecentPageLimit = PageTranslation.SummaryRecentPageLimit;
+    internal const int PacketSummaryRecentEntryMaxCharacters = PageTranslation.SummaryRecentEntryMaxCharacters;
+    internal const int PacketSummaryOlderEntryMaxCharacters = PageTranslation.SummaryOlderEntryMaxCharacters;
+    internal const int MaxBatchPages = 5;
+    internal const int DefaultFullPageVisualMaxWidth = 960;
+    internal const int DefaultRegionVisualMaxWidth = 1280;
+    internal const int FullPageVisualJpegQuality = 82;
 
     private const string EditingGuardMessage = "ผู้ใช้กำลังแก้ไขหน้านี้อยู่ กรุณารอสักครู่แล้วลองใหม่";
 
@@ -41,10 +44,12 @@ public sealed class McpWorkspaceBridge
             McpActions.GetStoryContext => GetStoryContextAsync(token),
             McpActions.UpdateStoryContext => UpdateStoryContextAsync(request.Arguments, token),
             McpActions.GetPageTranslationPacket => GetPageTranslationPacketAsync(request.Arguments, token),
+            McpActions.GetPagesTranslationPacket => GetPagesTranslationPacketAsync(request.Arguments, token),
             McpActions.GetVisualContext => GetVisualContextAsync(request.Arguments, token),
             McpActions.UpdateSourceText => UpdateSourceTextAsync(request.Arguments, token),
             McpActions.DeleteRegion => DeleteRegionAsync(request.Arguments, token),
             McpActions.ApplyPageTranslation => ApplyPageTranslationAsync(request.Arguments, token),
+            McpActions.ApplyPagesTranslation => ApplyPagesTranslationAsync(request.Arguments, token),
             McpActions.RunLocalStep => RunLocalStepAsync(request.Arguments, token),
             McpActions.FocusCanvasTarget => FocusCanvasTargetAsync(request.Arguments, token),
             _ => Task.FromResult(McpWireResponse.Failure($"ไม่รองรับคำสั่ง MCP: {request.Action}"))
@@ -185,6 +190,7 @@ public sealed class McpWorkspaceBridge
     private async Task<McpWireResponse> GetPageTranslationPacketAsync(JsonElement? args, CancellationToken token)
     {
         var replaceExisting = TryGetBool(args, "replaceExisting", out var replaceFlag) && replaceFlag;
+        var compact = TryGetBool(args, "compact", out var compactFlag) && compactFlag;
 
         var snapshot = await Dispatcher.UIThread.InvokeAsync(() => (
             DocumentId: _window.Document.DocumentId,
@@ -211,82 +217,13 @@ public sealed class McpWorkspaceBridge
             var readableMinFontSize = ReadableMinimumFontSize(page.PixelWidth);
             var comfortableFontSize = ComfortableDialogueFontSize(page.PixelWidth);
 
-            var readNoteByRegion = new Dictionary<Guid, string>();
-            foreach (var note in snapshot.ReadNotes)
-            {
-                if (note.PageId == page.Id && note.RegionId is { } rid && !string.IsNullOrWhiteSpace(note.Message))
-                    readNoteByRegion.TryAdd(rid, note.Message);
-            }
-
-            var rawFrames = new List<PacketFrameEntry>(target.Frames.Length + 4);
-            var includedRegionIds = new HashSet<Guid>();
-
-            foreach (var frame in target.Frames)
-            {
-                var region = frame.Target.RegionId is { } rid ? page.Regions.FirstOrDefault(r => r.Id == rid) : null;
-                var textObj = frame.Target.TextId is { } tid ? page.Texts.FirstOrDefault(t => t.Id == tid) : null;
-                if (region is not null) includedRegionIds.Add(region.Id);
-
-                var x = region?.X ?? textObj?.X ?? 0;
-                var y = region?.Y ?? textObj?.Y ?? 0;
-                var width = region?.Width ?? textObj?.Width ?? 0;
-                var height = region?.Height ?? textObj?.Height ?? 0;
-                var estimateFont = textObj?.FontSize ?? comfortableFontSize;
-                var estimatedThaiChars = EstimateThaiChars(width, height, estimateFont);
-                readNoteByRegion.TryGetValue(frame.Id, out var ocrNote);
-
-                rawFrames.Add(new PacketFrameEntry(
-                    Id: frame.Id,
-                    Source: frame.Source,
-                    ExistingTranslation: frame.Text,
-                    Translate: frame.Translate,
-                    Kind: frame.Kind.ToString(),
-                    X: x,
-                    Y: y,
-                    Width: width,
-                    Height: height,
-                    EstimatedThaiChars: estimatedThaiChars,
-                    BlankSource: null,
-                    NeedsVisualOcr: null,
-                    OcrNote: ocrNote));
-            }
-
-            // Include blank Balloon regions so unreadable dialogue balloons do not vanish silently,
-            // while still excluding empty outside-balloon FreeText/SFX noise.
-            foreach (var region in page.Regions)
-            {
-                if (region.Kind != TextRegionKind.Balloon ||
-                    !string.IsNullOrWhiteSpace(region.Source) ||
-                    !includedRegionIds.Add(region.Id))
-                    continue;
-
-                var textObj = region.TextId is { } tid ? page.Texts.FirstOrDefault(t => t.Id == tid) : null;
-                var estimateFont = textObj?.FontSize ?? comfortableFontSize;
-                var estimatedThaiChars = EstimateThaiChars(region.Width, region.Height, estimateFont);
-                readNoteByRegion.TryGetValue(region.Id, out var ocrNote);
-
-                rawFrames.Add(new PacketFrameEntry(
-                    Id: region.Id,
-                    Source: "",
-                    ExistingTranslation: textObj?.Text ?? "",
-                    Translate: false,
-                    Kind: region.Kind.ToString(),
-                    X: region.X,
-                    Y: region.Y,
-                    Width: region.Width,
-                    Height: region.Height,
-                    EstimatedThaiChars: estimatedThaiChars,
-                    BlankSource: true,
-                    NeedsVisualOcr: true,
-                    OcrNote: ocrNote));
-            }
-
-            var orderedFrames = SortMangaReadingOrder(rawFrames, f => (f.Id, f.X, f.Y, f.Width, f.Height));
+            var readNoteByRegion = BuildReadNoteMap(snapshot.ReadNotes, page.Id);
+            var orderedFrames = BuildOrderedPacketFrames(target, page, comfortableFontSize, readNoteByRegion);
             var frames = orderedFrames.Select(f => new
             {
                 id = f.Id,
                 source = f.Source,
-                existingTranslation = f.ExistingTranslation,
+                existingTranslation = compact && string.IsNullOrEmpty(f.ExistingTranslation) ? null : f.ExistingTranslation,
                 translate = f.Translate,
                 kind = f.Kind,
                 x = Math.Round(f.X, 1),
@@ -306,13 +243,13 @@ public sealed class McpWorkspaceBridge
                 pageIndex = pageIndex + 1,
                 pageName = page.Name,
                 sourceStamp = target.SourceStamp,
-                prefixStamp = reference.PrefixStamp,
-                ownerStamp = reference.OwnerStamp,
+                prefixStamp = compact ? null : reference.PrefixStamp,
+                ownerStamp = compact ? null : reference.OwnerStamp,
                 language = snapshot.Language,
                 defaultFontSize = Math.Round(defaultFontSize, 1),
                 readableMinFontSize = Math.Round(readableMinFontSize, 1),
-                thaiGuidance = ThaiLetteringInstruction,
-                owner = new
+                thaiGuidance = compact ? null : ThaiLetteringInstruction,
+                owner = compact ? null : new
                 {
                     notes = reference.Owner.Notes,
                     glossary = reference.Owner.Glossary,
@@ -331,7 +268,7 @@ public sealed class McpWorkspaceBridge
                         maxCharacters = boundedSummary.MaxCharacters
                     },
                     terms = reference.Terms.Select(t => new { source = t.Source, translation = t.Translation }).ToArray(),
-                    neighboringDialogue = reference.NeighboringDialogue
+                    neighboringDialogue = compact ? null : reference.NeighboringDialogue
                 },
                 frames
             };
@@ -340,15 +277,277 @@ public sealed class McpWorkspaceBridge
         return McpWireResponse.SuccessJson(packet);
     }
 
-    private async Task<McpWireResponse> GetVisualContextAsync(JsonElement? args, CancellationToken token)
+    private async Task<McpWireResponse> GetPagesTranslationPacketAsync(JsonElement? args, CancellationToken token)
     {
-        var hasRegionId = TryGetGuid(args, "regionId", out var regionId);
-        var includeOverlay = TryGetBool(args, "includeOverlay", out var overlayFlag) && overlayFlag;
-        var maxWidth = TryGetInt(args, "maxWidth", out var requestedMaxWidth)
-            ? Math.Clamp(requestedMaxWidth, 64, 4096)
-            : 1280;
+        if (!TryGetGuid(args, "documentId", out var documentId))
+            return McpWireResponse.Failure("กรุณาระบุ documentId ให้ถูกต้อง");
+
+        var replaceExisting = TryGetBool(args, "replaceExisting", out var replaceFlag) && replaceFlag;
+        var compact = TryGetBool(args, "compact", out var compactFlag) && compactFlag;
+
+        if (args is not { ValueKind: JsonValueKind.Object } obj ||
+            !obj.TryGetProperty("pageIds", out var idsEl) ||
+            idsEl.ValueKind != JsonValueKind.Array)
+            return McpWireResponse.Failure("กรุณาระบุ pageIds เป็นรายการ UUID (1 ถึง 5 หน้า)");
+
+        var requestedIds = new List<Guid>();
+        var seen = new HashSet<Guid>();
+        foreach (var item in idsEl.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String || !Guid.TryParse(item.GetString(), out var id) || id == Guid.Empty)
+                return McpWireResponse.Failure("พบ pageId ที่ไม่ถูกต้องใน pageIds");
+            if (seen.Add(id))
+                requestedIds.Add(id);
+        }
+
+        if (requestedIds.Count == 0)
+            return McpWireResponse.Failure("กรุณาระบุ pageIds อย่างน้อย 1 หน้า");
+        if (requestedIds.Count > MaxBatchPages)
+            return McpWireResponse.Failure($"สามารถดึงได้สูงสุด {MaxBatchPages} หน้าต่อชุด");
 
         var snapshot = await Dispatcher.UIThread.InvokeAsync(() => (
+            DocumentId: _window.Document.DocumentId,
+            Pages: _window.Document.Pages,
+            Story: _window.Document.Story,
+            Language: _window.McpLanguage,
+            ReadNotes: _window.AutomationRun?.Notes
+                .Where(n => !n.Reviewed && n.Step == WorkflowStep.Read && n.RegionId is not null)
+                .ToArray() ?? []));
+
+        if (snapshot.DocumentId != documentId)
+            return McpWireResponse.Failure("documentId ไม่ตรงกับโปรเจกต์ที่เปิดอยู่");
+
+        var resolved = new List<(PageDocument Page, int Index)>(requestedIds.Count);
+        foreach (var id in requestedIds)
+        {
+            var foundIndex = -1;
+            for (var i = 0; i < snapshot.Pages.Length; i++)
+            {
+                if (snapshot.Pages[i].Id == id) { foundIndex = i; break; }
+            }
+            if (foundIndex < 0)
+                return McpWireResponse.Failure($"ไม่พบหน้า {id} ในโปรเจกต์ปัจจุบัน");
+            resolved.Add((snapshot.Pages[foundIndex], foundIndex));
+        }
+
+        resolved.Sort((a, b) => a.Index.CompareTo(b.Index));
+
+        var packet = await Task.Run(() =>
+        {
+            token.ThrowIfCancellationRequested();
+            var firstPage = resolved[0].Page;
+            var reference = PageTranslation.Reference(snapshot.Pages, snapshot.Story, firstPage.Id, snapshot.Language);
+            var priorSummaries = CollectPriorSummaries(snapshot.Pages, snapshot.Story, firstPage.Id, snapshot.Language);
+            var boundedSummary = BuildBoundedAutomaticSummary(priorSummaries);
+
+            var mergedTerms = new Dictionary<string, MemoryTerm>(StringComparer.OrdinalIgnoreCase);
+            foreach (var term in reference.Terms)
+                mergedTerms.TryAdd(term.Source, term);
+
+            var pagePayloads = new List<object>(resolved.Count);
+            foreach (var (page, pageIndex) in resolved)
+            {
+                token.ThrowIfCancellationRequested();
+                var target = PageTranslation.Capture(snapshot.DocumentId, snapshot.Pages, page.Id, replaceExisting: replaceExisting);
+                var pageRef = page.Id == firstPage.Id
+                    ? reference
+                    : PageTranslation.Reference(snapshot.Pages, snapshot.Story, page.Id, snapshot.Language);
+                foreach (var term in pageRef.Terms)
+                    mergedTerms.TryAdd(term.Source, term);
+
+                var defaultFontSize = TextObject.InitialFontSize(page.PixelWidth);
+                var readableMinFontSize = ReadableMinimumFontSize(page.PixelWidth);
+                var comfortableFontSize = ComfortableDialogueFontSize(page.PixelWidth);
+                var readNoteByRegion = BuildReadNoteMap(snapshot.ReadNotes, page.Id);
+                var orderedFrames = BuildOrderedPacketFrames(target, page, comfortableFontSize, readNoteByRegion);
+
+                var frames = orderedFrames.Select((f, idx) => new
+                {
+                    id = $"f{idx + 1}",
+                    source = f.Source,
+                    existingTranslation = string.IsNullOrEmpty(f.ExistingTranslation) ? null : f.ExistingTranslation,
+                    translate = f.Translate,
+                    kind = f.Kind,
+                    x = Math.Round(f.X, 1),
+                    y = Math.Round(f.Y, 1),
+                    width = Math.Round(f.Width, 1),
+                    height = Math.Round(f.Height, 1),
+                    estimatedThaiChars = f.EstimatedThaiChars,
+                    blankSource = f.BlankSource,
+                    needsVisualOcr = f.NeedsVisualOcr,
+                    ocrNote = f.OcrNote
+                }).ToArray();
+
+                pagePayloads.Add(new
+                {
+                    pageId = page.Id,
+                    pageIndex = pageIndex + 1,
+                    pageName = page.Name,
+                    sourceStamp = target.SourceStamp,
+                    defaultFontSize = Math.Round(defaultFontSize, 1),
+                    readableMinFontSize = Math.Round(readableMinFontSize, 1),
+                    frames
+                });
+            }
+
+            return new
+            {
+                documentId = snapshot.DocumentId,
+                language = snapshot.Language,
+                compact,
+                shortFrameIds = true,
+                thaiGuidance = compact ? null : ThaiLetteringInstruction,
+                owner = compact ? null : new
+                {
+                    notes = reference.Owner.Notes,
+                    glossary = reference.Owner.Glossary,
+                    accumulate = reference.Owner.Accumulate
+                },
+                automatic = new
+                {
+                    summary = boundedSummary.Summary,
+                    summaryMeta = new
+                    {
+                        totalPages = boundedSummary.TotalPages,
+                        includedPages = boundedSummary.IncludedPages,
+                        compactedPages = boundedSummary.CompactedPages,
+                        omittedPages = boundedSummary.OmittedPages,
+                        truncated = boundedSummary.Truncated,
+                        maxCharacters = boundedSummary.MaxCharacters
+                    },
+                    terms = mergedTerms.Values.Take(32).Select(t => new { source = t.Source, translation = t.Translation }).ToArray(),
+                    neighboringDialogue = compact ? null : reference.NeighboringDialogue
+                },
+                pages = pagePayloads
+            };
+        }, token).ConfigureAwait(false);
+
+        return McpWireResponse.SuccessJson(packet);
+    }
+
+    private static Dictionary<Guid, string> BuildReadNoteMap(WorkflowNote[] readNotes, Guid pageId)
+    {
+        var map = new Dictionary<Guid, string>();
+        foreach (var note in readNotes)
+        {
+            if (note.PageId == pageId && note.RegionId is { } rid && !string.IsNullOrWhiteSpace(note.Message))
+                map.TryAdd(rid, note.Message);
+        }
+        return map;
+    }
+
+    private static List<PacketFrameEntry> BuildOrderedPacketFrames(
+        PageTranslationTarget target,
+        PageDocument page,
+        double comfortableFontSize,
+        IReadOnlyDictionary<Guid, string>? readNoteByRegion)
+    {
+        var rawFrames = new List<PacketFrameEntry>(target.Frames.Length + 4);
+        var includedRegionIds = new HashSet<Guid>();
+
+        foreach (var frame in target.Frames)
+        {
+            var region = frame.Target.RegionId is { } rid ? page.Regions.FirstOrDefault(r => r.Id == rid) : null;
+            var textObj = frame.Target.TextId is { } tid ? page.Texts.FirstOrDefault(t => t.Id == tid) : null;
+            if (region is not null) includedRegionIds.Add(region.Id);
+
+            var x = region?.X ?? textObj?.X ?? 0;
+            var y = region?.Y ?? textObj?.Y ?? 0;
+            var width = region?.Width ?? textObj?.Width ?? 0;
+            var height = region?.Height ?? textObj?.Height ?? 0;
+            var estimateFont = textObj?.FontSize ?? comfortableFontSize;
+            var estimatedThaiChars = EstimateThaiChars(width, height, estimateFont);
+            string? ocrNote = null;
+            readNoteByRegion?.TryGetValue(frame.Id, out ocrNote);
+
+            rawFrames.Add(new PacketFrameEntry(
+                Id: frame.Id,
+                Source: frame.Source,
+                ExistingTranslation: frame.Text,
+                Translate: frame.Translate,
+                Kind: frame.Kind.ToString(),
+                X: x,
+                Y: y,
+                Width: width,
+                Height: height,
+                EstimatedThaiChars: estimatedThaiChars,
+                BlankSource: null,
+                NeedsVisualOcr: null,
+                OcrNote: ocrNote));
+        }
+
+        foreach (var region in page.Regions)
+        {
+            if (region.Kind != TextRegionKind.Balloon ||
+                !string.IsNullOrWhiteSpace(region.Source) ||
+                !includedRegionIds.Add(region.Id))
+                continue;
+
+            var textObj = region.TextId is { } tid ? page.Texts.FirstOrDefault(t => t.Id == tid) : null;
+            var estimateFont = textObj?.FontSize ?? comfortableFontSize;
+            var estimatedThaiChars = EstimateThaiChars(region.Width, region.Height, estimateFont);
+            string? ocrNote = null;
+            readNoteByRegion?.TryGetValue(region.Id, out ocrNote);
+
+            rawFrames.Add(new PacketFrameEntry(
+                Id: region.Id,
+                Source: "",
+                ExistingTranslation: textObj?.Text ?? "",
+                Translate: false,
+                Kind: region.Kind.ToString(),
+                X: region.X,
+                Y: region.Y,
+                Width: region.Width,
+                Height: region.Height,
+                EstimatedThaiChars: estimatedThaiChars,
+                BlankSource: true,
+                NeedsVisualOcr: true,
+                OcrNote: ocrNote));
+        }
+
+        return SortMangaReadingOrder(rawFrames, f => (f.Id, f.X, f.Y, f.Width, f.Height));
+    }
+
+    private static bool TryResolveFrameId(
+        Guid documentId,
+        PageDocument page,
+        string? rawId,
+        out Guid resolvedId)
+    {
+        resolvedId = Guid.Empty;
+        if (string.IsNullOrWhiteSpace(rawId))
+            return false;
+        var trimmed = rawId.Trim();
+        if (Guid.TryParse(trimmed, out var parsed) && parsed != Guid.Empty)
+        {
+            resolvedId = parsed;
+            return true;
+        }
+        if ((trimmed.Length >= 2 && (trimmed[0] is 'f' or 'F') && int.TryParse(trimmed.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out var shortIndex)) ||
+            int.TryParse(trimmed, NumberStyles.None, CultureInfo.InvariantCulture, out shortIndex))
+        {
+            var target = PageTranslation.Capture(documentId, [page], page.Id, replaceExisting: false);
+            var ordered = BuildOrderedPacketFrames(target, page, ComfortableDialogueFontSize(page.PixelWidth), null);
+            if (shortIndex >= 1 && shortIndex <= ordered.Count)
+            {
+                resolvedId = ordered[shortIndex - 1].Id;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private async Task<McpWireResponse> GetVisualContextAsync(JsonElement? args, CancellationToken token)
+    {
+        var hasRegionArg = TryGetString(args, "regionId", out var rawRegionId) && !string.IsNullOrWhiteSpace(rawRegionId);
+        var includeOverlay = TryGetBool(args, "includeOverlay", out var overlayFlag) && overlayFlag;
+        var hasRequestedMaxWidth = TryGetInt(args, "maxWidth", out var requestedMaxWidth);
+        var maxWidth = hasRequestedMaxWidth
+            ? Math.Clamp(requestedMaxWidth, 64, 4096)
+            : (hasRegionArg ? DefaultRegionVisualMaxWidth : DefaultFullPageVisualMaxWidth);
+
+        var snapshot = await Dispatcher.UIThread.InvokeAsync(() => (
+            DocumentId: _window.Document.DocumentId,
             Pages: _window.Document.Pages,
             SelectedPageId: _window.Document.SelectedPageId,
             MaxMiB: _window.McpImageRequestMiB));
@@ -358,8 +557,10 @@ public sealed class McpWorkspaceBridge
             return McpWireResponse.Failure("ไม่พบหน้าที่ระบุในโปรเจกต์ปัจจุบัน");
 
         SourceRegion? region = null;
-        if (hasRegionId)
+        if (hasRegionArg)
         {
+            if (!TryResolveFrameId(snapshot.DocumentId, page, rawRegionId, out var regionId))
+                return McpWireResponse.Failure("ไม่พบกรอบต้นฉบับ (regionId) ที่ระบุในหน้านี้");
             region = page.Regions.FirstOrDefault(r => r.Id == regionId);
             if (region is null)
                 return McpWireResponse.Failure("ไม่พบกรอบต้นฉบับ (regionId) ที่ระบุในหน้านี้");
@@ -406,7 +607,7 @@ public sealed class McpWorkspaceBridge
                 if (!source.ExtractSubset(crop, box))
                     return McpWireResponse.Failure("ตัดภาพกรอบไม่สำเร็จ");
 
-                var (pngBytes, renderedWidth, renderedHeight) = EncodePngWithinBudget(crop, maxWidth, budgetBytes, token);
+                var (pngBytes, renderedWidth, renderedHeight) = EncodeImageWithinBudget(crop, maxWidth, budgetBytes, SKEncodedImageFormat.Png, 100, token);
                 if (pngBytes is null)
                     return McpWireResponse.Failure("ภาพกรอบมีขนาดเกินขีดจำกัด · ลด maxWidth แล้วลองใหม่");
 
@@ -432,8 +633,12 @@ public sealed class McpWorkspaceBridge
             }
             else
             {
-                var (pngBytes, renderedWidth, renderedHeight) = EncodePngWithinBudget(source, maxWidth, budgetBytes, token);
-                if (pngBytes is null)
+                var useJpeg = !includeOverlay;
+                var format = useJpeg ? SKEncodedImageFormat.Jpeg : SKEncodedImageFormat.Png;
+                var quality = useJpeg ? FullPageVisualJpegQuality : 100;
+                var mimeType = useJpeg ? "image/jpeg" : "image/png";
+                var (imageBytes, renderedWidth, renderedHeight) = EncodeImageWithinBudget(source, maxWidth, budgetBytes, format, quality, token);
+                if (imageBytes is null)
                     return McpWireResponse.Failure("ภาพเต็มหน้ามีขนาดเกินขีดจำกัด · ลด maxWidth แล้วลองใหม่");
 
                 var meta = JsonSerializer.Serialize(new
@@ -457,7 +662,7 @@ public sealed class McpWorkspaceBridge
                 }, McpProtocol.PayloadJson);
 
                 return McpWireResponse.SuccessBlocks(
-                    new McpContentBlock("image", Data: Convert.ToBase64String(pngBytes), MimeType: "image/png"),
+                    new McpContentBlock("image", Data: Convert.ToBase64String(imageBytes), MimeType: mimeType),
                     new McpContentBlock("text", Text: meta));
             }
         }, token).ConfigureAwait(false);
@@ -470,7 +675,7 @@ public sealed class McpWorkspaceBridge
             return McpWireResponse.Failure("กรุณาระบุ documentId ให้ถูกต้อง");
         if (!TryGetGuid(args, "pageId", out var pageId))
             return McpWireResponse.Failure("กรุณาระบุ pageId ให้ถูกต้อง");
-        if (!TryGetGuid(args, "regionId", out var regionId))
+        if (!TryGetString(args, "regionId", out var rawRegionId) || string.IsNullOrWhiteSpace(rawRegionId))
             return McpWireResponse.Failure("กรุณาระบุ regionId ให้ถูกต้อง");
         if (!TryGetString(args, "expectedSource", out var expectedSource) || expectedSource is null)
             return McpWireResponse.Failure("กรุณาระบุ expectedSource เพื่อตรวจความตรงกันของข้อมูล");
@@ -491,6 +696,9 @@ public sealed class McpWorkspaceBridge
             var page = _window.Document.Pages.FirstOrDefault(p => p.Id == pageId);
             if (page is null)
                 return McpWireResponse.Failure("ไม่พบหน้าที่ระบุ");
+
+            if (!TryResolveFrameId(documentId, page, rawRegionId, out var regionId))
+                return McpWireResponse.Failure("ไม่พบกรอบต้นฉบับ (regionId) ที่ระบุ");
 
             var region = page.Regions.FirstOrDefault(r => r.Id == regionId);
             if (region is null)
@@ -523,7 +731,7 @@ public sealed class McpWorkspaceBridge
             return McpWireResponse.Failure("กรุณาระบุ documentId ให้ถูกต้อง");
         if (!TryGetGuid(args, "pageId", out var pageId))
             return McpWireResponse.Failure("กรุณาระบุ pageId ให้ถูกต้อง");
-        if (!TryGetGuid(args, "regionId", out var regionId))
+        if (!TryGetString(args, "regionId", out var rawRegionId) || string.IsNullOrWhiteSpace(rawRegionId))
             return McpWireResponse.Failure("กรุณาระบุ regionId ให้ถูกต้อง");
         if (!TryGetString(args, "expectedSource", out var expectedSource) || expectedSource is null)
             return McpWireResponse.Failure("กรุณาระบุ expectedSource เพื่อตรวจความตรงกันของข้อมูล (ระบุ \"\" สำหรับกรอบว่าง)");
@@ -536,6 +744,12 @@ public sealed class McpWorkspaceBridge
                 return McpWireResponse.Failure("แอปกำลังประมวลผลอยู่ กรุณารอให้เสร็จก่อน");
             if (_window.McpIsUserEditingSelectedPage(pageId))
                 return McpWireResponse.Failure(EditingGuardMessage);
+
+            var page = _window.Document.Pages.FirstOrDefault(p => p.Id == pageId);
+            if (page is null)
+                return McpWireResponse.Failure("ไม่พบหน้าที่ระบุ");
+            if (!TryResolveFrameId(documentId, page, rawRegionId, out var regionId))
+                return McpWireResponse.Failure("ไม่พบกรอบต้นฉบับ (regionId) ที่ระบุ");
 
             if (!_window.Document.TryRemoveSourceRegion(documentId, pageId, regionId, expectedSource, out var error))
                 return McpWireResponse.Failure(error);
@@ -552,6 +766,14 @@ public sealed class McpWorkspaceBridge
         });
     }
 
+    private sealed record RawTranslatedFrame(string RawId, string Text, TextRegionKind? Kind);
+
+    private sealed record SinglePageApplyOutcome(
+        bool Applied,
+        Guid PageId,
+        string? Error,
+        object? Payload);
+
     private async Task<McpWireResponse> ApplyPageTranslationAsync(JsonElement? args, CancellationToken token)
     {
         if (!TryGetGuid(args, "documentId", out var documentId))
@@ -562,29 +784,160 @@ public sealed class McpWorkspaceBridge
             return McpWireResponse.Failure("กรุณาระบุ sourceStamp ให้ถูกต้อง");
 
         var replaceExisting = TryGetBool(args, "replaceExisting", out var replaceFlag) && replaceFlag;
+        var outcome = await ApplySinglePageAsync(documentId, pageId, sourceStamp, args, replaceExisting, token).ConfigureAwait(false);
+        return outcome.Applied && outcome.Payload is not null
+            ? McpWireResponse.SuccessJson(outcome.Payload)
+            : McpWireResponse.Failure(outcome.Error ?? "ไม่สามารถใช้ผลแปลได้");
+    }
 
-        if (!TryParseTranslations(args, out var translatedFrames, out var parseError))
-            return McpWireResponse.Failure(parseError);
+    private async Task<McpWireResponse> ApplyPagesTranslationAsync(JsonElement? args, CancellationToken token)
+    {
+        if (!TryGetGuid(args, "documentId", out var documentId))
+            return McpWireResponse.Failure("กรุณาระบุ documentId ให้ถูกต้อง");
+        if (args is not { ValueKind: JsonValueKind.Object } obj ||
+            !obj.TryGetProperty("pages", out var pagesEl) ||
+            pagesEl.ValueKind != JsonValueKind.Array ||
+            pagesEl.GetArrayLength() == 0)
+            return McpWireResponse.Failure("กรุณาระบุ pages เป็นรายการที่ไม่ว่าง (1 ถึง 5 หน้า)");
+
+        if (pagesEl.GetArrayLength() > MaxBatchPages)
+            return McpWireResponse.Failure($"สามารถส่งคำแปลได้สูงสุด {MaxBatchPages} หน้าต่อชุด");
+
+        var pageOrder = await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            var map = new Dictionary<Guid, int>();
+            if (_window.Document.DocumentId == documentId)
+            {
+                for (var i = 0; i < _window.Document.Pages.Length; i++)
+                    map[_window.Document.Pages[i].Id] = i;
+            }
+            return (Matches: _window.Document.DocumentId == documentId, Order: map);
+        });
+
+        if (!pageOrder.Matches)
+            return McpWireResponse.Failure("documentId ไม่ตรงกับโปรเจกต์ที่เปิดอยู่");
+
+        var parsedItems = new List<(int SortIndex, Guid PageId, string SourceStamp, JsonElement Item, bool ReplaceExisting)>();
+        var seenPages = new HashSet<Guid>();
+        foreach (var item in pagesEl.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object)
+                return McpWireResponse.Failure("รายการใน pages ต้องเป็น JSON Object");
+            if (!TryGetGuid(item, "pageId", out var pageId))
+                return McpWireResponse.Failure("กรุณาระบุ pageId ให้ถูกต้องในทุกรายการของ pages");
+            if (!seenPages.Add(pageId))
+                return McpWireResponse.Failure($"pageId ซ้ำกันในชุดคำขอ: {pageId}");
+            if (!TryGetString(item, "sourceStamp", out var sourceStamp) || string.IsNullOrWhiteSpace(sourceStamp))
+                return McpWireResponse.Failure($"กรุณาระบุ sourceStamp สำหรับหน้า {pageId}");
+            var replaceExisting = TryGetBool(item, "replaceExisting", out var replaceFlag) && replaceFlag;
+            var sortIndex = pageOrder.Order.TryGetValue(pageId, out var idx) ? idx : int.MaxValue;
+            parsedItems.Add((sortIndex, pageId, sourceStamp, item.Clone(), replaceExisting));
+        }
+
+        parsedItems.Sort((a, b) => a.SortIndex.CompareTo(b.SortIndex));
+
+        var results = new List<object>(parsedItems.Count);
+        var appliedCount = 0;
+        var failedCount = 0;
+
+        foreach (var entry in parsedItems)
+        {
+            token.ThrowIfCancellationRequested();
+            var outcome = await ApplySinglePageAsync(
+                documentId,
+                entry.PageId,
+                entry.SourceStamp,
+                entry.Item,
+                entry.ReplaceExisting,
+                token).ConfigureAwait(false);
+
+            if (outcome.Applied && outcome.Payload is not null)
+            {
+                appliedCount++;
+                results.Add(outcome.Payload);
+            }
+            else
+            {
+                failedCount++;
+                results.Add(new
+                {
+                    applied = false,
+                    pageId = entry.PageId,
+                    error = outcome.Error ?? "ไม่สามารถใช้ผลแปลได้"
+                });
+            }
+        }
+
+        return McpWireResponse.SuccessJson(new
+        {
+            documentId,
+            appliedCount,
+            failedCount,
+            totalRequested = parsedItems.Count,
+            results
+        });
+    }
+
+    private async Task<SinglePageApplyOutcome> ApplySinglePageAsync(
+        Guid documentId,
+        Guid pageId,
+        string sourceStamp,
+        JsonElement? args,
+        bool replaceExisting,
+        CancellationToken token)
+    {
+        if (!TryParseRawTranslations(args, out var rawTranslations, out var parseError))
+            return new(false, pageId, parseError, null);
 
         if (!TryParseMemory(args, out var memoryUpdate, out var memoryError))
-            return McpWireResponse.Failure(memoryError);
+            return new(false, pageId, memoryError, null);
 
-        // Step 1: Capture immutable snapshot and validate on UI thread (no edits yet).
-        var capture = await Dispatcher.UIThread.InvokeAsync<(string? Error, PageDocument? Page, PageTranslationTarget? Target, TranslationReference? Reference, string Language, string FontFamily, bool CollectMemory)>(() =>
+        // Step 1: Capture immutable snapshot, resolve short frame IDs against verified sourceStamp, and validate on UI thread.
+        var capture = await Dispatcher.UIThread.InvokeAsync<(string? Error, PageDocument? Page, PageTranslationTarget? Target, TranslationReference? Reference, ImmutableArray<TranslatedFrame> TranslatedFrames, string Language, string FontFamily, bool CollectMemory)>(() =>
         {
             if (_window.Document.DocumentId != documentId)
-                return ("documentId ไม่ตรงกับโปรเจกต์ที่เปิดอยู่", null, null, null, "", "", false);
+                return ("documentId ไม่ตรงกับโปรเจกต์ที่เปิดอยู่", null, null, null, [], "", "", false);
             if (_window.McpIsBusyOrProcessing)
-                return ("แอปกำลังประมวลผลอยู่ กรุณารอให้เสร็จก่อน", null, null, null, "", "", false);
+                return ("แอปกำลังประมวลผลอยู่ กรุณารอให้เสร็จก่อน", null, null, null, [], "", "", false);
 
             var page = _window.Document.Pages.FirstOrDefault(p => p.Id == pageId);
             if (page is null)
-                return ("ไม่พบหน้าที่ระบุ", null, null, null, "", "", false);
+                return ("ไม่พบหน้าที่ระบุ", null, null, null, [], "", "", false);
 
             if (!string.Equals(PageTranslation.SourceStamp(page), sourceStamp, StringComparison.Ordinal))
-                return ("sourceStamp ไม่ตรงกับหน้าปัจจุบัน · กรุณาเรียก get_page_translation_packet ใหม่", null, null, null, "", "", false);
+                return ("sourceStamp ไม่ตรงกับหน้าปัจจุบัน · กรุณาเรียก get_page_translation_packet ใหม่", null, null, null, [], "", "", false);
 
             var fullTarget = PageTranslation.Capture(documentId, _window.Document.Pages, page.Id, replaceExisting: replaceExisting);
+            var orderedFrames = BuildOrderedPacketFrames(fullTarget, page, ComfortableDialogueFontSize(page.PixelWidth), null);
+            var resolvedBuilder = ImmutableArray.CreateBuilder<TranslatedFrame>(rawTranslations.Length);
+            var seenResolved = new HashSet<Guid>();
+
+            foreach (var raw in rawTranslations)
+            {
+                Guid resolvedId;
+                var trimmed = raw.RawId.Trim();
+                if (Guid.TryParse(trimmed, out var parsed) && parsed != Guid.Empty)
+                {
+                    resolvedId = parsed;
+                }
+                else if (((trimmed.Length >= 2 && (trimmed[0] is 'f' or 'F') && int.TryParse(trimmed.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out var shortIdx)) ||
+                          int.TryParse(trimmed, NumberStyles.None, CultureInfo.InvariantCulture, out shortIdx)) &&
+                         shortIdx >= 1 && shortIdx <= orderedFrames.Count)
+                {
+                    resolvedId = orderedFrames[shortIdx - 1].Id;
+                }
+                else
+                {
+                    return ($"รหัสกรอบ (id) ใน translations ไม่ถูกต้อง: {raw.RawId}", null, null, null, [], "", "", false);
+                }
+
+                if (!seenResolved.Add(resolvedId))
+                    return ("รหัสกรอบ (id) ใน translations ซ้ำกัน", null, null, null, [], "", "", false);
+
+                resolvedBuilder.Add(new TranslatedFrame(resolvedId, raw.Text, raw.Kind));
+            }
+
+            var translatedFrames = resolvedBuilder.ToImmutable();
             var writableIds = fullTarget.Frames.Where(f => f.Translate).Select(f => f.Id).ToHashSet();
             var allFrameMap = fullTarget.Frames.ToDictionary(f => f.Id);
 
@@ -593,8 +946,8 @@ public sealed class McpWorkspaceBridge
                 if (!writableIds.Contains(item.Id))
                 {
                     if (allFrameMap.TryGetValue(item.Id, out var existingFrame) && !string.IsNullOrWhiteSpace(existingFrame.Text))
-                        return ($"กรอบ {item.Id} มีคำแปลเดิมอยู่แล้วและ replaceExisting เป็น false · ไม่เขียนทับคำแปลเดิม", null, null, null, "", "", false);
-                    return ($"กรอบ {item.Id} ไม่อยู่ในรายการที่อนุญาตให้แปลของหน้านี้", null, null, null, "", "", false);
+                        return ($"กรอบ {item.Id} มีคำแปลเดิมอยู่แล้วและ replaceExisting เป็น false · ไม่เขียนทับคำแปลเดิม", null, null, null, [], "", "", false);
+                    return ($"กรอบ {item.Id} ไม่อยู่ในรายการที่อนุญาตให้แปลของหน้านี้", null, null, null, [], "", "", false);
                 }
             }
 
@@ -608,11 +961,13 @@ public sealed class McpWorkspaceBridge
             var reference = PageTranslation.Reference(_window.Document.Pages, _window.Document.Story, page.Id, language);
             var collectMemory = reference.Owner.Accumulate && (memoryUpdate is not null || submittedIds.SetEquals(writableIds));
 
-            return (null, page, effectiveTarget, reference, language, _window.McpDefaultFontFamily, collectMemory);
+            return (null, page, effectiveTarget, reference, translatedFrames, language, _window.McpDefaultFontFamily, collectMemory);
         });
 
         if (capture.Error is not null || capture.Page is null || capture.Target is null || capture.Reference is null)
-            return McpWireResponse.Failure(capture.Error ?? "ไม่สามารถเตรียมคำแปลสำหรับหน้านี้ได้");
+            return new(false, pageId, capture.Error ?? "ไม่สามารถเตรียมคำแปลสำหรับหน้านี้ได้", null);
+
+        var translatedFrames = capture.TranslatedFrames;
 
         // Step 2: Prepare AutomaticLettering and TextFitting OFF the UI thread.
         var appearances = await AutomaticLettering.PrepareAsync(capture.Page, translatedFrames, token).ConfigureAwait(false);
@@ -667,7 +1022,7 @@ public sealed class McpWorkspaceBridge
         }, token).ConfigureAwait(false);
 
         if (prepared is null)
-            return McpWireResponse.Failure("ไม่สามารถจับคู่กรอบคำแปลกับข้อมูลหน้าปัจจุบันได้");
+            return new(false, pageId, "ไม่สามารถจับคู่กรอบคำแปลกับข้อมูลหน้าปัจจุบันได้", null);
 
         // Step 3: Apply atomically as 1 Undo step on UI thread with strict live-edit guard.
         var applyResult = await Dispatcher.UIThread.InvokeAsync<(string? Error, PageDocument? UpdatedPage)>(() =>
@@ -702,7 +1057,7 @@ public sealed class McpWorkspaceBridge
         });
 
         if (applyResult.Error is not null || applyResult.UpdatedPage is null)
-            return McpWireResponse.Failure(applyResult.Error ?? "ไม่สามารถใช้ผลแปลได้");
+            return new(false, pageId, applyResult.Error ?? "ไม่สามารถใช้ผลแปลได้", null);
 
         // Step 4: Check overflows and fitted font sizes OFF the UI thread so agents can tighten Thai lines.
         var updatedPage = applyResult.UpdatedPage;
@@ -774,7 +1129,7 @@ public sealed class McpWorkspaceBridge
             return (Frames: frameReports, Overflows: overflows, SmallFonts: smallFonts);
         }, token).ConfigureAwait(false);
 
-        return McpWireResponse.SuccessJson(new
+        return new(true, updatedPage.Id, null, new
         {
             applied = true,
             pageId = updatedPage.Id,
@@ -928,7 +1283,7 @@ public sealed class McpWorkspaceBridge
         if (!TryGetGuid(args, "pageId", out var pageId))
             return McpWireResponse.Failure("กรุณาระบุ pageId ให้ถูกต้อง");
 
-        Guid? regionId = TryGetGuid(args, "regionId", out var rid) ? rid : null;
+        var hasRegionArg = TryGetString(args, "regionId", out var rawRegionId) && !string.IsNullOrWhiteSpace(rawRegionId);
         Guid? textId = TryGetGuid(args, "textId", out var tid) ? tid : null;
 
         return await Dispatcher.UIThread.InvokeAsync(() =>
@@ -943,8 +1298,14 @@ public sealed class McpWorkspaceBridge
             if (_window.McpIsUserEditingSelectedPage(pageId))
                 return McpWireResponse.Failure(EditingGuardMessage);
 
-            if (regionId is { } r && !page.Regions.Any(item => item.Id == r))
-                return McpWireResponse.Failure("ไม่พบ regionId ที่ระบุในหน้านี้");
+            Guid? regionId = null;
+            if (hasRegionArg)
+            {
+                if (!TryResolveFrameId(documentId, page, rawRegionId, out var resolvedRid) ||
+                    !page.Regions.Any(item => item.Id == resolvedRid))
+                    return McpWireResponse.Failure("ไม่พบ regionId ที่ระบุในหน้านี้");
+                regionId = resolvedRid;
+            }
             if (textId is { } t && !page.Texts.Any(item => item.Id == t))
                 return McpWireResponse.Failure("ไม่พบ textId ที่ระบุในหน้านี้");
 
@@ -1008,257 +1369,18 @@ public sealed class McpWorkspaceBridge
         IReadOnlyList<SummaryEntry> entries,
         int maxCharacters = PacketSummaryMaxCharacters)
     {
-        var budget = Math.Max(64, maxCharacters);
-        var valid = new List<SummaryEntry>(entries.Count);
-        foreach (var entry in entries)
-        {
-            if (entry is not null && !string.IsNullOrWhiteSpace(entry.Summary))
-                valid.Add(entry with { Summary = entry.Summary.Trim() });
-        }
-
-        if (valid.Count == 0)
-            return new BoundedSummaryResult("", 0, 0, 0, 0, false, budget);
-
-        // Fast path: keep full verbatim summaries when everything fits within the MCP packet budget.
-        var fullFormatted = new List<string>(valid.Count);
-        var fullLength = 0;
-        for (var i = 0; i < valid.Count; i++)
-        {
-            var formatted = FormatFullSummaryEntry(valid[i]);
-            fullFormatted.Add(formatted);
-            fullLength += formatted.Length + (i > 0 ? 2 : 0);
-        }
-
-        if (fullLength <= budget)
-        {
-            return new BoundedSummaryResult(
-                string.Join("\n\n", fullFormatted),
-                valid.Count,
-                valid.Count,
-                0,
-                0,
-                false,
-                budget);
-        }
-
-        // Compaction path: preserve recent pages in fuller detail, compact older pages to 1-line digests,
-        // and omit oldest entries with an explicit notice when a long chapter exceeds the total budget.
-        var recentStart = Math.Max(0, valid.Count - PacketSummaryRecentPageLimit);
-        var hasOlderPool = recentStart > 0;
-        var recentBudget = hasOlderPool ? Math.Max(1, (int)(budget * 0.65)) : budget;
-
-        var keptRecentReversed = new List<(int Index, string Text, bool Compacted)>(PacketSummaryRecentPageLimit);
-        var recentLength = 0;
-        for (var i = valid.Count - 1; i >= recentStart; i--)
-        {
-            var entry = valid[i];
-            var (formatted, wasCompacted) = FormatRecentSummaryEntry(entry, PacketSummaryRecentEntryMaxCharacters);
-            var addition = formatted.Length + (keptRecentReversed.Count > 0 ? 2 : 0);
-
-            if (recentLength + addition <= recentBudget)
-            {
-                keptRecentReversed.Add((i, formatted, wasCompacted));
-                recentLength += addition;
-            }
-            else if (keptRecentReversed.Count == 0)
-            {
-                var truncatedSingle = TruncateClean(formatted, Math.Min(recentBudget, budget));
-                keptRecentReversed.Add((i, truncatedSingle, true));
-                recentLength = truncatedSingle.Length;
-                break;
-            }
-            else
-            {
-                break;
-            }
-        }
-
-        keptRecentReversed.Reverse();
-        var earliestRecentIndex = keptRecentReversed.Count > 0 ? keptRecentReversed[0].Index : valid.Count;
-        var recentText = string.Join("\n\n", keptRecentReversed.Select(r => r.Text));
-
-        var olderCount = earliestRecentIndex;
-        var keptOlderReversed = new List<string>();
-        string? omissionNotice = null;
-        var omittedCount = 0;
-
-        if (olderCount > 0)
-        {
-            var remainingBudget = budget - recentText.Length - (recentText.Length > 0 ? 2 : 0);
-            if (remainingBudget > 0)
-            {
-                var compactOlder = new string[olderCount];
-                var allOlderLength = 0;
-                for (var i = 0; i < olderCount; i++)
-                {
-                    compactOlder[i] = FormatCompactSummaryEntry(valid[i], PacketSummaryOlderEntryMaxCharacters);
-                    allOlderLength += compactOlder[i].Length + (i > 0 ? 1 : 0);
-                }
-
-                if (allOlderLength <= remainingBudget)
-                {
-                    for (var i = olderCount - 1; i >= 0; i--)
-                        keptOlderReversed.Add(compactOlder[i]);
-                    omittedCount = 0;
-                }
-                else
-                {
-                    var olderBodyLength = 0;
-                    for (var i = olderCount - 1; i >= 0; i--)
-                    {
-                        var candidateLine = compactOlder[i];
-                        var nextBodyLength = olderBodyLength + candidateLine.Length + (keptOlderReversed.Count > 0 ? 1 : 0);
-                        var candidateOmitted = i;
-                        var candidateNotice = candidateOmitted > 0
-                            ? FormatOmissionNotice(candidateOmitted, valid[0].PageNumber, valid[candidateOmitted - 1].PageNumber)
-                            : "";
-                        var totalOlderNeeded = candidateOmitted > 0
-                            ? candidateNotice.Length + 1 + nextBodyLength
-                            : nextBodyLength;
-
-                        if (totalOlderNeeded <= remainingBudget)
-                        {
-                            keptOlderReversed.Add(candidateLine);
-                            olderBodyLength = nextBodyLength;
-                        }
-                        else
-                        {
-                            break;
-                        }
-                    }
-
-                    omittedCount = olderCount - keptOlderReversed.Count;
-                    if (omittedCount > 0)
-                    {
-                        var fullNotice = FormatOmissionNotice(omittedCount, valid[0].PageNumber, valid[omittedCount - 1].PageNumber);
-                        var noticeBudget = keptOlderReversed.Count > 0
-                            ? remainingBudget - olderBodyLength - 1
-                            : remainingBudget;
-                        if (fullNotice.Length <= noticeBudget)
-                        {
-                            omissionNotice = fullNotice;
-                        }
-                        else
-                        {
-                            var shortNotice = $"[ละเว้นสรุปเก่า {omittedCount} หน้า]";
-                            if (shortNotice.Length <= noticeBudget)
-                                omissionNotice = shortNotice;
-                        }
-                    }
-                }
-            }
-            else
-            {
-                omittedCount = olderCount;
-            }
-        }
-
-        keptOlderReversed.Reverse();
-
-        var olderLines = new List<string>(keptOlderReversed.Count + (omissionNotice is not null ? 1 : 0));
-        if (!string.IsNullOrEmpty(omissionNotice))
-            olderLines.Add(omissionNotice);
-        olderLines.AddRange(keptOlderReversed);
-
-        var olderText = string.Join('\n', olderLines);
-        var finalSummary = (olderText.Length > 0, recentText.Length > 0) switch
-        {
-            (true, true) => olderText + "\n\n" + recentText,
-            (true, false) => olderText,
-            (false, true) => recentText,
-            _ => ""
-        };
-
-        if (finalSummary.Length > budget)
-            finalSummary = TruncateClean(finalSummary, budget);
-
-        var includedPages = keptOlderReversed.Count + keptRecentReversed.Count;
-        var compactedPages = keptOlderReversed.Count + keptRecentReversed.Count(r => r.Compacted);
-        var finalOmitted = valid.Count - includedPages;
-
+        var sharedEntries = entries
+            .Select(e => new Editing.SummaryEntry(e.PageNumber, e.PageName, e.Summary))
+            .ToList();
+        var shared = PageTranslation.BuildBoundedSummary(sharedEntries, maxCharacters);
         return new BoundedSummaryResult(
-            finalSummary,
-            valid.Count,
-            includedPages,
-            compactedPages,
-            finalOmitted,
-            finalOmitted > 0 || compactedPages > 0,
-            budget);
-    }
-
-    private static string FormatFullSummaryEntry(SummaryEntry entry) =>
-        $"หน้า {entry.PageNumber} · {entry.PageName}\n{entry.Summary}";
-
-    private static (string Text, bool Compacted) FormatRecentSummaryEntry(SummaryEntry entry, int maxBodyChars)
-    {
-        var pageName = entry.PageName.Length > PacketSummaryPageNameMaxCharacters
-            ? TruncateClean(entry.PageName, PacketSummaryPageNameMaxCharacters)
-            : entry.PageName;
-        var header = $"หน้า {entry.PageNumber} · {pageName}";
-        var compacted = pageName.Length != entry.PageName.Length;
-        var body = entry.Summary;
-        if (body.Length > maxBodyChars)
-        {
-            body = CompactSingleLine(body, maxBodyChars);
-            compacted = true;
-        }
-        return ($"{header}\n{body}", compacted);
-    }
-
-    private static string FormatCompactSummaryEntry(SummaryEntry entry, int maxBodyChars) =>
-        $"หน้า {entry.PageNumber}: {CompactSingleLine(entry.Summary, maxBodyChars)}";
-
-    private static string FormatOmissionNotice(int omittedCount, int firstPageNumber, int lastPageNumber) =>
-        omittedCount == 1
-            ? $"[ละเว้นสรุปเก่า 1 หน้า (หน้า {firstPageNumber}) เพื่อจำกัดขนาดแพ็กเก็ต · ข้อมูลเต็มยังอยู่ในโปรเจกต์]"
-            : $"[ละเว้นสรุปเก่า {omittedCount} หน้า (หน้า {firstPageNumber}–{lastPageNumber}) เพื่อจำกัดขนาดแพ็กเก็ต · ข้อมูลเต็มยังอยู่ในโปรเจกต์]";
-
-    private static string CompactSingleLine(string text, int maxChars)
-    {
-        if (string.IsNullOrWhiteSpace(text) || maxChars <= 0)
-            return "";
-
-        var sb = new StringBuilder(Math.Min(text.Length, maxChars + 16));
-        var inWhitespace = false;
-        foreach (var ch in text)
-        {
-            if (char.IsWhiteSpace(ch))
-            {
-                if (sb.Length > 0 && !inWhitespace)
-                {
-                    sb.Append(' ');
-                    inWhitespace = true;
-                }
-            }
-            else
-            {
-                sb.Append(ch);
-                inWhitespace = false;
-            }
-        }
-
-        var collapsed = sb.ToString().TrimEnd();
-        return collapsed.Length <= maxChars ? collapsed : TruncateClean(collapsed, maxChars);
-    }
-
-    private static string TruncateClean(string text, int maxChars)
-    {
-        if (maxChars <= 0) return "";
-        if (text.Length <= maxChars) return text;
-        if (maxChars == 1) return "…";
-
-        var cut = maxChars - 1;
-        while (cut > 1 && char.IsLowSurrogate(text[cut]))
-            cut--;
-        while (cut > 1 && CharUnicodeInfo.GetUnicodeCategory(text[cut]) is
-            UnicodeCategory.NonSpacingMark or
-            UnicodeCategory.SpacingCombiningMark or
-            UnicodeCategory.EnclosingMark)
-        {
-            cut--;
-        }
-
-        return text[..cut].TrimEnd() + "…";
+            shared.Summary,
+            shared.TotalPages,
+            shared.IncludedPages,
+            shared.CompactedPages,
+            shared.OmittedPages,
+            shared.Truncated,
+            shared.MaxCharacters);
     }
 
     internal static double ReadableMinimumFontSize(int pageWidth) =>
@@ -1448,10 +1570,12 @@ public sealed class McpWorkspaceBridge
         return (null, -1);
     }
 
-    private static (byte[]? Png, int Width, int Height) EncodePngWithinBudget(
+    private static (byte[]? Bytes, int Width, int Height) EncodeImageWithinBudget(
         SKBitmap source,
         int maxWidth,
         long budgetBytes,
+        SKEncodedImageFormat format,
+        int quality,
         CancellationToken token)
     {
         var initialScale = source.Width > maxWidth ? (double)maxWidth / source.Width : 1.0;
@@ -1472,9 +1596,9 @@ public sealed class McpWorkspaceBridge
                     bitmapToEncode = resized;
                 }
 
-                using var png = bitmapToEncode.Encode(SKEncodedImageFormat.Png, 100);
-                if (png is not null && png.Size * 4L / 3 + 256 <= budgetBytes)
-                    return (png.ToArray(), bitmapToEncode.Width, bitmapToEncode.Height);
+                using var encoded = bitmapToEncode.Encode(format, quality);
+                if (encoded is not null && encoded.Size * 4L / 3 + 256 <= budgetBytes)
+                    return (encoded.ToArray(), bitmapToEncode.Width, bitmapToEncode.Height);
             }
             finally
             {
@@ -1485,9 +1609,9 @@ public sealed class McpWorkspaceBridge
         return (null, 0, 0);
     }
 
-    private static bool TryParseTranslations(
+    private static bool TryParseRawTranslations(
         JsonElement? args,
-        out ImmutableArray<TranslatedFrame> result,
+        out ImmutableArray<RawTranslatedFrame> result,
         out string error)
     {
         result = [];
@@ -1502,8 +1626,7 @@ public sealed class McpWorkspaceBridge
             return false;
         }
 
-        var builder = ImmutableArray.CreateBuilder<TranslatedFrame>(list.GetArrayLength());
-        var seen = new HashSet<Guid>();
+        var builder = ImmutableArray.CreateBuilder<RawTranslatedFrame>(list.GetArrayLength());
         long totalChars = 0;
 
         foreach (var item in list.EnumerateArray())
@@ -1513,19 +1636,19 @@ public sealed class McpWorkspaceBridge
                 error = "รายการใน translations ต้องเป็น JSON Object";
                 return false;
             }
-            if (!TryGetGuid(item, "id", out var id) || !seen.Add(id))
+            if (!TryGetString(item, "id", out var rawId) || string.IsNullOrWhiteSpace(rawId))
             {
-                error = "รหัสกรอบ (id) ใน translations ไม่ถูกต้องหรือซ้ำกัน";
+                error = "รหัสกรอบ (id) ใน translations ไม่ถูกต้อง";
                 return false;
             }
             if (!TryGetString(item, "text", out var text) || string.IsNullOrWhiteSpace(text))
             {
-                error = $"คำแปลของกรอบ {id} ว่างเปล่า";
+                error = $"คำแปลของกรอบ {rawId} ว่างเปล่า";
                 return false;
             }
             if (text.Length > 40_000)
             {
-                error = $"คำแปลของกรอบ {id} ยาวเกิน 40,000 ตัวอักษร";
+                error = $"คำแปลของกรอบ {rawId} ยาวเกิน 40,000 ตัวอักษร";
                 return false;
             }
 
@@ -1550,7 +1673,7 @@ public sealed class McpWorkspaceBridge
                 };
             }
 
-            builder.Add(new TranslatedFrame(id, text, kind));
+            builder.Add(new RawTranslatedFrame(rawId, text, kind));
         }
 
         result = builder.ToImmutable();

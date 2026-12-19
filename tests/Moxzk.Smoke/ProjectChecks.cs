@@ -89,6 +89,12 @@ internal static class ProjectChecks
             ImmutableArray<PageDocument> pages = [b, a];
             var file = Path.Combine(directory, "งานทดสอบ.moxzk");
             UiPump.Wait(ProjectFile.SaveAsync(file, new(Guid.NewGuid(), 0, pages)));
+            var mzkFile = Path.Combine(directory, "งานทดสอบ.mzk");
+            UiPump.Wait(ProjectFile.SaveAsync(mzkFile, new(Guid.NewGuid(), 0, pages)));
+            var loadedMzk = UiPump.Wait(ProjectFile.LoadAsync(mzkFile)).Pages;
+            Check(loadedMzk.Length == 2 && loadedMzk[0].Id == b.Id && loadedMzk[1].Id == a.Id, "Primary .mzk file did not round-trip.");
+            Check(App.StartupProject([mzkFile]) == mzkFile && App.StartupProject([file]) == file && App.StartupProject(["foo.zip"]) is null,
+                "StartupProject extension filter failed for .mzk / legacy .moxzk.");
             var savedBytes = File.ReadAllBytes(file);
             var emptyFile = Path.Combine(directory, "empty.moxzk");
             UiPump.Wait(ProjectFile.SaveAsync(emptyFile, new(Guid.NewGuid(), 0, [])));

@@ -172,11 +172,12 @@ public sealed partial class MainWindow
 
         sb.AppendLine();
         sb.AppendLine("ขั้นตอนการทำงาน:");
-        sb.AppendLine("1. เรียก `get_project_overview` และ `get_story_context` เพื่อตรวจบริบทเรื่องและคำศัพท์");
-        sb.AppendLine("2. สำหรับแต่ละหน้า เรียก `get_page_translation_packet` (กรอบเรียงตามลำดับอ่านมังงะขวาไปซ้าย พร้อมพิกัด x/y และกรอบบอลลูนที่อ่านว่าง `needsVisualOcr: true`) เรียก `get_visual_context` เพื่อตรวจภาพต้นฉบับ แก้ OCR ด้วย `update_source_text` หรือลบกรอบซ้ำ/ขยะด้วย `delete_region`");
-        sb.AppendLine("3. แปลเป็นภาษาไทยที่เป็นธรรมชาติตามโทนเรื่องและขนาดช่องคำพูด (ดู `estimatedThaiChars`) โดยไม่เขียนทับคำแปลเดิมเว้นแต่จะสั่งให้แปลใหม่");
-        sb.AppendLine("4. ส่งคำแปลกลับด้วย `apply_page_translation` (ใช้ `sourceStamp` ล่าสุด) หากผลตอบกลับมี `overflowingFrames` หรือ `smallFontFrames` ให้ย่อข้อความภาษาไทยให้กระชับและตรวจภาพที่เรนเดอร์ด้วย `get_visual_context(includeOverlay: true)`");
-        sb.Append("5. ห้ามลบหน้าหรือบันทึกทับไฟล์ `.moxzk` โดยตรง");
+        sb.AppendLine("1. เรียก `get_project_overview` และ `get_story_context` หนึ่งครั้งเพื่อตรวจบริบทเรื่อง คำศัพท์ และหน้าที่ค้างอยู่");
+        sb.AppendLine("2. ดึงข้อมูลแบบชุดทีละ 3–5 หน้าด้วย `get_pages_translation_packet` (ชุดแรกใช้ค่าปกติ ชุดถัดไปส่ง `compact: true` เพื่อประหยัด token) กรอบเรียงตามลำดับอ่านมังงะขวาไปซ้ายพร้อมรหัสสั้น `f1`, `f2`, ...");
+        sb.AppendLine("3. ตรวจภาพแบบเจาะจงอัตโนมัติ: กรอบที่มี `needsVisualOcr: true`, มี `ocrNote` หรือข้อความ OCR ดูขาด/เพี้ยน ให้เรียก `get_visual_context(regionId=...)` เฉพาะกรอบเพื่อตรวจและแก้ด้วย `update_source_text` หรือลบกรอบซ้ำ/ขยะด้วย `delete_region` และเปิดภาพเต็มหน้าเฉพาะเมื่อต้องดูผู้พูด เพศ หรือบริบทฉาก");
+        sb.AppendLine("4. แปลเป็นภาษาไทยที่เป็นธรรมชาติตามโทนเรื่องและขนาดช่องคำพูด (ดู `estimatedThaiChars`) โดยไม่เขียนทับคำแปลเดิมเว้นแต่จะสั่งให้แปลใหม่ และส่งกลับทั้งชุดด้วย `apply_pages_translation` (เขียน `memory.summary` กระชับ 1–2 ประโยคต่อหน้า ไม่เกิน 250 ตัวอักษร) หากมี `overflowingFrames` หรือ `smallFontFrames` ให้ย่อข้อความแล้วส่งแก้ทันที");
+        sb.AppendLine("5. เมื่อแปลครบทุกหน้าในขอบเขต ให้เรียก `run_local_step` ทำ `clean` และ `fit` อัตโนมัติ (หากยังมีกรอบล้นหลัง Fit ให้ย่อคำแล้ว Fit ซ้ำเฉพาะหน้านั้น) เพื่อให้พร้อมตรวจเกลาคำพูดบน Canvas ทันที");
+        sb.Append("6. ห้ามลบหน้าหรือบันทึกทับไฟล์ `.mzk` / `.moxzk` โดยตรง");
         return sb.ToString();
     }
 

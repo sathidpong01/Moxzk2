@@ -239,7 +239,7 @@ public sealed partial class MainWindow
         }
     }
     private WorkflowCache CreateAutomationCache() => new(Path.Combine(_translationStore.DirectoryPath, "workflows"),
-        _projectPath ?? Path.Combine(_translationStore.DirectoryPath, "unsaved-" + Document.DocumentId + ".moxzk"));
+        _projectPath ?? Path.Combine(_translationStore.DirectoryPath, "unsaved-" + Document.DocumentId + Persistence.ProjectFile.PrimaryExtension));
 
     private void ResetAutomation()
     {

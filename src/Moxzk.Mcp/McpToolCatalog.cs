@@ -14,10 +14,12 @@ internal static class McpToolCatalog
         "get_story_context",
         "update_story_context",
         "get_page_translation_packet",
+        "get_pages_translation_packet",
         "get_visual_context",
         "update_source_text",
         "delete_region",
         "apply_page_translation",
+        "apply_pages_translation",
         "run_local_step",
         "focus_canvas_target"
     };
@@ -49,22 +51,39 @@ internal static class McpToolCatalog
             }))),
         Tool(
             "get_page_translation_packet",
-            "Fetch a page's OCR dialogue frames (in manga RTL reading order with x/y/width/height, calibrated estimatedThaiChars, and blank Balloon regions flagged with needsVisualOcr), sourceStamp, bounded automatic.summary (with summaryMeta), and bounded neighboringDialogue (nearest 1-2 pages).",
+            "Fetch a single page's OCR dialogue frames (in manga RTL reading order with x/y/width/height, calibrated estimatedThaiChars, and blank Balloon regions flagged with needsVisualOcr), sourceStamp, bounded automatic.summary (with summaryMeta), and bounded neighboringDialogue. Prefer get_pages_translation_packet when translating multiple pages.",
             Schema(WithTarget(new JsonObject
             {
                 ["pageId"] = Prop("string", "Target page ID (GUID) from get_project_overview."),
                 ["pageIndex"] = Prop("integer", "Target 1-based page index when pageId is not provided."),
-                ["replaceExisting"] = Prop("boolean", "If true, mark frames with existing translations for re-translation as well.")
+                ["replaceExisting"] = Prop("boolean", "If true, mark frames with existing translations for re-translation as well."),
+                ["compact"] = Prop("boolean", "If true, omit repeated static guidance, owner context, and neighboringDialogue to save tokens in continuing chats.")
             }))),
         Tool(
+            "get_pages_translation_packet",
+            "Fetch a batch of 1 to 5 manga pages in one call with shared story context at the root and short frame IDs (f1, f2, ...) per page to minimize MCP token overhead. Set compact=true on batch 2+ in the same chat to omit repeated static guidance, owner notes/glossary, and neighboringDialogue.",
+            Schema(
+                WithTarget(new JsonObject
+                {
+                    ["pageIds"] = new JsonObject
+                    {
+                        ["type"] = "array",
+                        ["description"] = "1 to 5 target page IDs (GUIDs) from get_project_overview, processed in ascending pageIndex order.",
+                        ["items"] = new JsonObject { ["type"] = "string" }
+                    },
+                    ["replaceExisting"] = Prop("boolean", "If true, mark frames with existing translations for re-translation as well."),
+                    ["compact"] = Prop("boolean", "If true, omit repeated thaiGuidance, owner notes/glossary, and neighboringDialogue to save tokens in continuing chats.")
+                }),
+                "documentId", "pageIds")),
+        Tool(
             "get_visual_context",
-            "Render the full manga page or a cropped region as a PNG image. Defaults to raw artwork (includeOverlay=false) for OCR/speaker inspection; set includeOverlay=true to render Clean patches, Paint, and Thai lettering for post-translation visual QA.",
+            "Render a cropped region (PNG) or full manga page (JPEG, default maxWidth=960). Prefer passing regionId for targeted OCR inspection to save image tokens; omit regionId only when full-page speaker/scene context is needed. Set includeOverlay=true to inspect rendered Clean patches, Paint, and Thai lettering.",
             Schema(WithTarget(new JsonObject
             {
                 ["pageId"] = Prop("string", "Target page ID (GUID)."),
                 ["pageIndex"] = Prop("integer", "Target 1-based page index when pageId is not provided."),
-                ["regionId"] = Prop("string", "Optional source region ID (GUID) to crop around a specific balloon/text region."),
-                ["maxWidth"] = Prop("integer", "Optional maximum image width in pixels for downscaling."),
+                ["regionId"] = Prop("string", "Optional source region ID (GUID or short frame id like f1) to crop around a specific balloon/text region."),
+                ["maxWidth"] = Prop("integer", "Optional maximum image width in pixels (defaults to 960 for full page, 1280 for cropped region)."),
                 ["includeOverlay"] = Prop("boolean", "If true, render Clean patches, Paint, and Thai lettering overlay instead of raw artwork (default false).")
             }))),
         Tool(
@@ -74,31 +93,31 @@ internal static class McpToolCatalog
                 WithTarget(new JsonObject
                 {
                     ["pageId"] = Prop("string", "Target page ID (GUID)."),
-                    ["regionId"] = Prop("string", "Target source region ID (GUID)."),
+                    ["regionId"] = Prop("string", "Target source region ID (GUID or short frame id like f1)."),
                     ["expectedSource"] = Prop("string", "Current OCR source text expected before applying the fix."),
                     ["newSource"] = Prop("string", "Corrected source text.")
                 }),
                 "documentId", "pageId", "regionId", "expectedSource", "newSource")),
         Tool(
             "delete_region",
-            "Undoably remove/dismiss a duplicate or noise source region on a page (enters Moxzk's normal Undo stack; never deletes pages or writes .moxzk to disk; refuses regions that already have linked non-blank translations).",
+            "Undoably remove/dismiss a duplicate or noise source region on a page (enters Moxzk's normal Undo stack; never deletes pages or writes .mzk/.moxzk to disk; refuses regions that already have linked non-blank translations).",
             Schema(
                 WithTarget(new JsonObject
                 {
                     ["pageId"] = Prop("string", "Target page ID (GUID)."),
-                    ["regionId"] = Prop("string", "Target source region ID (GUID) to remove."),
+                    ["regionId"] = Prop("string", "Target source region ID (GUID or short frame id like f1) to remove."),
                     ["expectedSource"] = Prop("string", "Current OCR source text expected before removing (pass \"\" for a blank region)."),
                     ["reason"] = Prop("string", "Optional brief reason for dismissing this region (e.g. duplicate, noise).")
                 }),
                 "documentId", "pageId", "regionId", "expectedSource")),
         Tool(
             "apply_page_translation",
-            "Apply translated text items to a page in Moxzk (undoable) with sourceStamp verification and optional story memory update.",
+            "Apply translated text items to a single page in Moxzk (undoable) with sourceStamp verification and optional story memory update. Accepts full GUIDs or short frame IDs (f1, f2, ...).",
             Schema(
                 WithTarget(new JsonObject
                 {
                     ["pageId"] = Prop("string", "Target page ID (GUID)."),
-                    ["sourceStamp"] = Prop("string", "Exact sourceStamp returned by get_page_translation_packet."),
+                    ["sourceStamp"] = Prop("string", "Exact sourceStamp returned by get_page_translation_packet or get_pages_translation_packet."),
                     ["translations"] = new JsonObject
                     {
                         ["type"] = "array",
@@ -108,7 +127,7 @@ internal static class McpToolCatalog
                             ["type"] = "object",
                             ["properties"] = new JsonObject
                             {
-                                ["id"] = Prop("string", "Frame / region ID (GUID) copied from the packet."),
+                                ["id"] = Prop("string", "Frame / region ID (GUID or short id like f1) copied from the packet."),
                                 ["text"] = Prop("string", "Translated lettering text for this frame."),
                                 ["kind"] = new JsonObject
                                 {
@@ -126,7 +145,7 @@ internal static class McpToolCatalog
                         ["description"] = "Optional per-page story memory to append when accumulation is enabled.",
                         ["properties"] = new JsonObject
                         {
-                            ["summary"] = Prop("string", "Concise factual summary of events on this page."),
+                            ["summary"] = Prop("string", "Concise factual summary of events on this page (1-2 short sentences, target <= 250 chars)."),
                             ["terms"] = new JsonObject
                             {
                                 ["type"] = "array",
@@ -148,6 +167,72 @@ internal static class McpToolCatalog
                     ["replaceExisting"] = Prop("boolean", "If true, allow replacing existing accepted translations on this page.")
                 }),
                 "documentId", "pageId", "sourceStamp", "translations")),
+        Tool(
+            "apply_pages_translation",
+            "Apply translated text items to 1 to 5 pages sequentially in one MCP call, chaining per-page PageMemory and creating separate per-page Undo entries. Accepts full GUIDs or short frame IDs (f1, f2, ...).",
+            Schema(
+                WithTarget(new JsonObject
+                {
+                    ["pages"] = new JsonObject
+                    {
+                        ["type"] = "array",
+                        ["description"] = "1 to 5 pages to apply sequentially in ascending pageIndex order.",
+                        ["items"] = new JsonObject
+                        {
+                            ["type"] = "object",
+                            ["properties"] = new JsonObject
+                            {
+                                ["pageId"] = Prop("string", "Target page ID (GUID)."),
+                                ["sourceStamp"] = Prop("string", "Exact sourceStamp from get_pages_translation_packet."),
+                                ["translations"] = new JsonObject
+                                {
+                                    ["type"] = "array",
+                                    ["items"] = new JsonObject
+                                    {
+                                        ["type"] = "object",
+                                        ["properties"] = new JsonObject
+                                        {
+                                            ["id"] = Prop("string", "Short frame id (f1, f2, ...) or GUID."),
+                                            ["text"] = Prop("string", "Translated lettering text."),
+                                            ["kind"] = new JsonObject
+                                            {
+                                                ["type"] = "string",
+                                                ["enum"] = new JsonArray("sound_effect", "aside", "background_text")
+                                            }
+                                        },
+                                        ["required"] = new JsonArray("id", "text")
+                                    }
+                                },
+                                ["memory"] = new JsonObject
+                                {
+                                    ["type"] = "object",
+                                    ["properties"] = new JsonObject
+                                    {
+                                        ["summary"] = Prop("string", "Concise factual summary of events on this page (1-2 short sentences, target <= 250 chars)."),
+                                        ["terms"] = new JsonObject
+                                        {
+                                            ["type"] = "array",
+                                            ["items"] = new JsonObject
+                                            {
+                                                ["type"] = "object",
+                                                ["properties"] = new JsonObject
+                                                {
+                                                    ["source"] = Prop("string", "Verbatim source term."),
+                                                    ["translation"] = Prop("string", "Preferred translated spelling.")
+                                                },
+                                                ["required"] = new JsonArray("source", "translation")
+                                            }
+                                        }
+                                    },
+                                    ["required"] = new JsonArray("summary", "terms")
+                                },
+                                ["replaceExisting"] = Prop("boolean", "If true, allow replacing existing accepted translations on this page.")
+                            },
+                            ["required"] = new JsonArray("pageId", "sourceStamp", "translations")
+                        }
+                    }
+                }),
+                "documentId", "pages")),
         Tool(
             "run_local_step",
             "Run a local Moxzk processing step (detect, ocr, clean, or fit) for the project or selected pages.",
@@ -224,10 +309,11 @@ internal static class McpToolCatalog
             You are translating manga lettering into Thai inside Moxzk Desktop via MCP.{focusLine}
             ## Workflow
             1. Call `list_open_windows` (if multiple windows may be open) and `get_project_overview` to get `documentId` and page status.
-            2. Call `get_story_context` to read the owner's notes, glossary, and accumulated story memory before translating.
-            3. For each page to translate, call `get_page_translation_packet` to obtain frames in manga RTL reading order (`x`, `y`, `width`, `height`, `estimatedThaiChars`, `sourceStamp`, and any blank balloons flagged `blankSource: true` / `needsVisualOcr: true`).
-            4. When speaker identity, tone, SFX context, or OCR accuracy is unclear — or a frame has `needsVisualOcr: true` — call `get_visual_context` (with `includeOverlay: false`, default) to inspect the raw artwork. Fix clear OCR errors with `update_source_text`, dismiss duplicate/noise regions safely with `delete_region` (undoable), and re-fetch the packet before applying translations.
-            5. Call `apply_page_translation` with the exact `documentId`, `pageId`, `sourceStamp`, every requested frame `id`, and optional `memory` (factual summary + verbatim terms) when accumulation is enabled. Inspect returned `overflowingFrames` and `smallFontFrames` (frames squeezed below `readableMinFontSize`), tighten overly long Thai lines, and optionally inspect rendered Thai lettering via `get_visual_context(..., includeOverlay: true)`.
+            2. Call `get_story_context` once to read the owner's notes, glossary, and accumulated story memory before translating.
+            3. Fetch pending pages in batches of 3 to 5 pages using `get_pages_translation_packet` (use `compact: false` on batch 1, and `compact: true` on batches 2+ in the same chat to avoid repeating static guidance, owner notes/glossary, and neighboringDialogue). Frames are ordered in manga RTL reading order with short IDs (`f1`, `f2`, ...), coordinates, calibrated `estimatedThaiChars`, and blank balloons flagged `needsVisualOcr: true`.
+            4. Inspect visuals only as needed to save image tokens while protecting OCR accuracy: for any frame with `needsVisualOcr: true`, `ocrNote`, or suspicious/broken OCR text, call `get_visual_context(regionId=...)` (cropped PNG) and fix with `update_source_text` or dismiss noise with `delete_region` (undoable). Call full-page `get_visual_context` (default `maxWidth: 960` JPEG) only when speaker identity, gender, or scene context cannot be inferred from the dialogue.
+            5. Submit each batch using `apply_pages_translation` with exact `sourceStamp` values, short frame IDs, and concise 1-2 sentence per-page `memory.summary` (target <= 250 chars) when accumulation is enabled. Immediately tighten any `overflowingFrames` or `smallFontFrames`.
+            6. After translating all pages in scope, run `run_local_step(step="clean", ...)` and `run_local_step(step="fit", ...)` automatically so the owner can review and polish Thai dialogue directly on Canvas. Tighten and re-fit any frame still overflowing after `fit`.
 
             ## Thai Lettering Guidelines
             - Write dialogue that sounds like real people speaking in the scene, using natural Thai word order and rhythm.

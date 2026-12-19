@@ -24,12 +24,12 @@ internal sealed class RecoverySession : IAsyncDisposable
         var invalid = Path.GetInvalidFileNameChars();
         var name = string.Concat(Path.GetFileNameWithoutExtension(title).Where(c => !invalid.Contains(c)).Take(80)).Trim().TrimEnd('.');
         var lease = new FileStream(Path.Combine(directory, "session.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-        return new(root, id, "Recovery-" + (name.Length == 0 ? "Untitled" : name) + ".moxzk", lease);
+        return new(root, id, "Recovery-" + (name.Length == 0 ? "Untitled" : name) + ProjectFile.PrimaryExtension, lease);
     }
 
     public static RecoverySession? Claim(string root, RecoveryEntry entry)
     {
-        if (entry.SessionId == Guid.Empty || Path.GetFileName(entry.FileName) != entry.FileName || !entry.FileName.EndsWith(".moxzk", StringComparison.OrdinalIgnoreCase))
+        if (entry.SessionId == Guid.Empty || Path.GetFileName(entry.FileName) != entry.FileName || !ProjectFile.IsSupportedExtension(entry.FileName))
             throw new ArgumentException("Invalid recovery entry.", nameof(entry));
         var directory = Path.Combine(Path.GetFullPath(root), entry.SessionId.ToString("N"));
         if (!Directory.Exists(directory) || File.GetAttributes(directory).HasFlag(FileAttributes.ReparsePoint)) return null;
@@ -52,7 +52,9 @@ internal sealed class RecoverySession : IAsyncDisposable
             {
                 if (File.GetAttributes(directory).HasFlag(FileAttributes.ReparsePoint)) continue;
                 using var lease = new FileStream(Path.Combine(directory, "session.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-                entries.AddRange(Directory.EnumerateFiles(directory, "*.moxzk").Select(path => new FileInfo(path))
+                entries.AddRange(Directory.EnumerateFiles(directory, "*")
+                    .Where(ProjectFile.IsSupportedExtension)
+                    .Select(path => new FileInfo(path))
                     .Where(file => !file.Attributes.HasFlag(FileAttributes.ReparsePoint)).Select(file => new RecoveryEntry(id, file.Name, file.LastWriteTimeUtc, file.Length)));
             }
             catch (IOException) { /* Leave unavailable sessions intact. */ }

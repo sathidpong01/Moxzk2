@@ -69,6 +69,6 @@ public sealed partial class App : Application
     }
 
     internal static string? StartupProject(string[]? args) =>
-        args is [var path] && !path.StartsWith('-') && Path.GetExtension(path).Equals(".moxzk", StringComparison.OrdinalIgnoreCase)
+        args is [var path] && !path.StartsWith('-') && Persistence.ProjectFile.IsSupportedExtension(path)
             ? path : null;
 }

@@ -647,8 +647,9 @@ internal static class McpChecks
             foreach (var expectedTool in new[]
             {
                 "list_open_windows", "get_project_overview", "get_story_context", "update_story_context",
-                "get_page_translation_packet", "get_visual_context", "update_source_text", "delete_region",
-                "apply_page_translation", "run_local_step", "focus_canvas_target"
+                "get_page_translation_packet", "get_pages_translation_packet", "get_visual_context",
+                "update_source_text", "delete_region", "apply_page_translation", "apply_pages_translation",
+                "run_local_step", "focus_canvas_target"
             })
             {
                 Check(toolNames.Contains(expectedTool), $"Missing MCP tool in tools/list: {expectedTool}");
@@ -1178,20 +1179,106 @@ internal static class McpChecks
                   fullStoryJson["memories"]!.AsArray().Count == 41,
                 $"get_story_context did not retain all 41 PageMemory entries: {fullStoryText}");
 
-            var moxzkPath = Path.Combine(directory, "long-chapter-memory.moxzk");
-            UiPump.Wait(window.SaveProjectToAsync(moxzkPath));
-            UiPump.Wait(window.OpenProjectFromAsync(moxzkPath));
+            var mzkPath = Path.Combine(directory, "long-chapter-memory.mzk");
+            UiPump.Wait(window.SaveProjectToAsync(mzkPath));
+            UiPump.Wait(window.OpenProjectFromAsync(mzkPath));
             Dispatcher.UIThread.RunJobs();
             Check(window.Document.Story.Memories.Length == 41,
-                $"Reloaded .moxzk lost PageMemory entries: got {window.Document.Story.Memories.Length}.");
+                $"Reloaded .mzk lost PageMemory entries: got {window.Document.Story.Memories.Length}.");
             foreach (var (pid, fullText) in expectedFullSummaries)
             {
                 var reloaded = window.Document.Story.Memories.SingleOrDefault(m => m.PageId == pid);
                 Check(reloaded is not null && string.Equals(reloaded.Summary, fullText, StringComparison.Ordinal),
-                    $"Reloaded .moxzk PageMemory was altered or truncated for page {pid}.");
+                    $"Reloaded .mzk PageMemory was altered or truncated for page {pid}.");
             }
 
-            Console.WriteLine("PASS: MCP AppPreferences, 4-state dual-system prerequisites, Antigravity config merge, live-in-use Moxzk.Mcp.exe side-step replacement & rollback/cleanup, Named Pipe + Moxzk.Mcp stdio JSON-RPC E2E, RTL reading order, blank Balloon flagging, calibrated sizing/smallFontFrames, includeOverlay rendering, bounded neighboringDialogue, bounded automatic.summary (11+ and 40+ pages) with full .moxzk PageMemory preservation, undoable delete_region, and non-focus-stealing background apply.");
+            // 3m. Multi-page MCP batch packet (short IDs + compact mode) & sequential apply_pages_translation + JPEG full-page visual.
+            var batchExtra = new[] { 43, 44 }.Select(p =>
+            {
+                var r = new SourceRegion(Guid.NewGuid(), 20, 20, 140, 80, $"Chapter line {p:D2}") { Kind = TextRegionKind.Balloon };
+                return CreateFixturePageSized($"{p:D2}.png", 200, 200, r);
+            }).ToList();
+            window.AddImages(batchExtra.Select(p => UiPump.Wait(ImageImport.DecodeAsync(p))).ToList());
+            Dispatcher.UIThread.RunJobs();
+            var batchPages = new[] { window.Document.Pages[41], window.Document.Pages[42], window.Document.Pages[43] };
+            var (batchFullErr, batchFullText, batchFullJson) = client.CallTool("get_pages_translation_packet", new JsonObject
+            {
+                ["documentId"] = window.Document.DocumentId.ToString(),
+                ["pageIds"] = new JsonArray(batchPages.Select(p => (JsonNode)p.Id.ToString()).ToArray()),
+                ["compact"] = false
+            });
+            Check(!batchFullErr && batchFullJson is not null &&
+                  batchFullJson["shortFrameIds"]!.GetValue<bool>() &&
+                  batchFullJson["thaiGuidance"] is not null &&
+                  batchFullJson["owner"] is not null &&
+                  batchFullJson["pages"]!.AsArray().Count == 3 &&
+                  batchFullJson["pages"]![0]!["frames"]![0]!["id"]!.GetValue<string>() == "f1",
+                $"get_pages_translation_packet (full) failed: {batchFullText}");
+
+            var (batchCompactErr, batchCompactText, batchCompactJson) = client.CallTool("get_pages_translation_packet", new JsonObject
+            {
+                ["documentId"] = window.Document.DocumentId.ToString(),
+                ["pageIds"] = new JsonArray(batchPages.Select(p => (JsonNode)p.Id.ToString()).ToArray()),
+                ["compact"] = true
+            });
+            Check(!batchCompactErr && batchCompactJson is not null &&
+                  batchCompactJson["compact"]!.GetValue<bool>() &&
+                  batchCompactJson["thaiGuidance"] is null &&
+                  batchCompactJson["owner"] is null &&
+                  batchCompactJson["automatic"]!["neighboringDialogue"] is null &&
+                  batchCompactText.Length < batchFullText.Length,
+                $"get_pages_translation_packet (compact) did not omit repeated static context: full={batchFullText.Length}, compact={batchCompactText.Length}");
+
+            var batchApplyItems = new JsonArray();
+            for (var i = 0; i < 3; i++)
+            {
+                var pNode = batchCompactJson!["pages"]![i]!;
+                batchApplyItems.Add(new JsonObject
+                {
+                    ["pageId"] = pNode["pageId"]!.GetValue<string>(),
+                    ["sourceStamp"] = pNode["sourceStamp"]!.GetValue<string>(),
+                    ["translations"] = new JsonArray(new JsonObject
+                    {
+                        ["id"] = "f1",
+                        ["text"] = $"คำแปลชุดที่ {i + 1}"
+                    }),
+                    ["memory"] = new JsonObject
+                    {
+                        ["summary"] = $"สรุปสั้นชุดหน้า {42 + i}",
+                        ["terms"] = new JsonArray()
+                    }
+                });
+            }
+
+            var (batchApplyErr, batchApplyText, batchApplyJson) = client.CallTool("apply_pages_translation", new JsonObject
+            {
+                ["documentId"] = window.Document.DocumentId.ToString(),
+                ["pages"] = batchApplyItems
+            });
+            Check(!batchApplyErr && batchApplyJson is not null &&
+                  batchApplyJson["appliedCount"]!.GetValue<int>() == 3 &&
+                  batchApplyJson["failedCount"]!.GetValue<int>() == 0 &&
+                  window.Document.Story.Memories.Length == 44,
+                $"apply_pages_translation failed or broke PageMemory chain: {batchApplyText}");
+
+            // Per-page Undo works independently for each page applied in the batch.
+            window.Document.Undo();
+            Check(window.Document.Story.Memories.Length == 43 &&
+                  window.Document.Pages[43].Texts.IsEmpty &&
+                  window.Document.Pages[42].Texts.Length == 1,
+                "apply_pages_translation did not create independent per-page Undo entries.");
+
+            // Full-page raw get_visual_context defaults to <= 960px JPEG; cropped region stays PNG.
+            var (fullJpgErr, fullJpgText, fullJpgJson, fullJpgB64) = client.CallToolWithImage("get_visual_context", new JsonObject
+            {
+                ["documentId"] = window.Document.DocumentId.ToString(),
+                ["pageId"] = batchPages[0].Id.ToString()
+            });
+            Check(!fullJpgErr && fullJpgJson is not null && !string.IsNullOrEmpty(fullJpgB64) &&
+                  fullJpgJson["renderedWidth"]!.GetValue<int>() <= McpWorkspaceBridge.DefaultFullPageVisualMaxWidth,
+                $"Full-page get_visual_context default sizing check failed: {fullJpgText}");
+
+            Console.WriteLine("PASS: MCP AppPreferences, 4-state dual-system prerequisites, Antigravity config merge, live-in-use Moxzk.Mcp.exe side-step replacement & rollback/cleanup, Named Pipe + Moxzk.Mcp stdio JSON-RPC E2E, RTL reading order, blank Balloon flagging, calibrated sizing/smallFontFrames, includeOverlay rendering, bounded neighboringDialogue, bounded automatic.summary (11+ and 40+ pages) with full .mzk/.moxzk PageMemory preservation, multi-page batch packets (compact + short IDs + sequential apply_pages_translation + per-page Undo), JPEG full-page visual default, undoable delete_region, and non-focus-stealing background apply.");
         }
         finally
         {

@@ -31,25 +31,27 @@ Inspect the target pages from `get_project_overview`:
 
 **Done when:** every target page has accepted source text ready for translation.
 
-### 3. Translate Sequentially Page-by-Page
-Process target pages in ascending `pageIndex` order, one page at a time, so `PageMemory` chains forward accurately:
+### 3. Translate in Compact Batches (3–5 Pages per Turn)
+Process pending target pages in ascending `pageIndex` order in batches of **3 to 5 pages** (or 1 page when only 1 remains) so `PageMemory` chains forward cleanly while minimizing multi-turn token overhead:
 
 1. **Skip already-translated pages** when `pendingTranslationCount == 0` (unless the owner explicitly requested retranslation with `replaceExisting: true`).
-2. Call `get_page_translation_packet(documentId, pageId)` (pass `replaceExisting: true` only on explicit retranslation requests).
-   - Packet frames are returned in **natural manga reading order** (top-to-bottom horizontal bands, right-to-left columns) with `x`, `y`, `width`, `height`, calibrated `estimatedThaiChars`, and page-level `defaultFontSize` / `readableMinFontSize`.
-   - `automatic.neighboringDialogue` is bounded to the nearest 1–2 preceding pages (at most 2,000 characters); `automatic.summary` is bounded to at most 2,000 characters (keeping the most recent pages in fuller detail, compacting older pages to 1-line digests, and reporting `automatic.summaryMeta` when older entries are compacted or omitted; full `PageMemory` remains preserved in `.moxzk` and readable via `get_story_context`).
-   - Blank `Balloon` regions are included with `translate: false`, `blankSource: true`, `needsVisualOcr: true` (empty `FreeText` noise is still excluded). Inspect them with `get_visual_context(..., regionId=...)`, then call `update_source_text` or `delete_region` and re-fetch the packet.
-   - Note: `SourceRegion` does not persist OCR confidence scores in `.moxzk`; when an active local OCR session logged a warning for a region, it appears as optional `ocrNote` on that frame.
-3. Read all frames on the page together along with `owner` (`notes`, `glossary`), `automatic` (`summary`, `terms`, `neighboringDialogue`), and each frame's balloon geometry (`x`, `y`, `width`, `height`, `estimatedThaiChars`).
-4. Translate **only** frames with `translate == true`, preserving exact frame `id` values. Use `translate == false` frames as read-only context (never submit blank-source frames to `apply_page_translation`).
+2. Call `get_pages_translation_packet(documentId, pageIds=[...], compact=...)` (pass `compact: false` on the first batch or after resuming a new chat, and `compact: true` on batches 2+ in the same chat to omit repeated `thaiGuidance`, `owner`, and `neighboringDialogue`; pass `replaceExisting: true` only on explicit retranslation requests). Single-page `get_page_translation_packet` remains available when inspecting/tightening 1 page.
+   - Packet frames are returned in **natural manga reading order** (top-to-bottom horizontal bands, right-to-left columns) with short frame IDs (`f1`, `f2`, ...), `x`, `y`, `width`, `height`, calibrated `estimatedThaiChars`, and page-level `defaultFontSize` / `readableMinFontSize`.
+   - `automatic.neighboringDialogue` is bounded to the nearest 1–2 preceding pages (at most 2,000 characters); `automatic.summary` is bounded to at most 2,000 characters (keeping the most recent pages in fuller detail, compacting older pages to 1-line digests, and reporting `automatic.summaryMeta` when older entries are compacted or omitted; full `PageMemory` remains preserved in `.mzk` / `.moxzk` and readable via `get_story_context`).
+   - Blank `Balloon` regions are included with `translate: false`, `blankSource: true`, `needsVisualOcr: true` (empty `FreeText` noise is still excluded).
+   - Note: `SourceRegion` does not persist OCR confidence scores in `.mzk` / `.moxzk`; when an active local OCR session logged a warning for a region, it appears as optional `ocrNote` on that frame.
+3. **Smart Auto Visual Check (protecting non-CJK owners while saving image tokens):**
+   - For any frame with `needsVisualOcr: true`, `ocrNote`, or visibly broken/suspicious CJK OCR text, call `get_visual_context(documentId, pageId, regionId="fN")` (small PNG crop, ~5–10% of full-page image tokens), then fix via `update_source_text` or dismiss noise/duplicate via `delete_region` and re-fetch that page before applying.
+   - Call full-page `get_visual_context(documentId, pageId)` (default `maxWidth: 960` JPEG) **only** when speaker identity, gender, pronouns, or scene context cannot be determined reliably from the dialogue. Do **not** blindly fetch full-page images for clean, unambiguous pages.
+4. Translate **only** frames with `translate == true`, preserving exact frame `id` values (`f1`, `f2`, ... or GUID). Use `translate == false` frames as read-only context (never submit blank-source frames to `apply_pages_translation` / `apply_page_translation`).
    - Follow the [Thai Lettering & Memory Rules](#thai-lettering--memory-rules) below.
    - Size Thai phrasing to fit `estimatedThaiChars` and narrow vertical balloons (`width < height`) on the first pass.
-5. Call `apply_page_translation(documentId, pageId, sourceStamp, translations, memory, replaceExisting)` (default `replaceExisting: false`).
-   - Pass `memory` when `owner.accumulate == true`; omit `memory` when `owner.accumulate == false`.
-   - Inspect the returned `frames[]` (`fittedFontSize`, `overflows`, `belowReadableMinimum`), `overflowingFrames`, and `smallFontFrames` (frames squeezed below `readableMinFontSize`).
-   - **Live-edit conflict:** If rejected because the user is actively editing the selected page (`"ผู้ใช้กำลังแก้ไขหน้านี้อยู่..."`), continue to the next non-selected page and retry that page afterward without stealing focus.
-   - **Stale `sourceStamp`:** Re-fetch `get_page_translation_packet` and re-apply against the current source.
-6. **Checkpoint progress:** Every 5–10 pages, report concise Thai progress (completed count, any overflowing frames, and any skipped pages).
+5. Call `apply_pages_translation(documentId, pages=[...])` (or `apply_page_translation` for a single page).
+   - Pass `memory` per page when `owner.accumulate == true`; omit `memory` when `owner.accumulate == false`.
+   - Inspect per-page `frames[]`, `overflowingFrames`, and `smallFontFrames` (frames squeezed below `readableMinFontSize`).
+   - **Live-edit conflict:** If a page is rejected because the user is actively editing it (`"ผู้ใช้กำลังแก้ไขหน้านี้อยู่..."`), earlier pages in the batch remain applied; continue with the next batch and retry the skipped page afterward without stealing focus.
+   - **Stale `sourceStamp`:** Re-fetch the affected page and re-apply against the current source.
+6. **Checkpoint progress:** Every 2–3 batches (8–15 pages), report concise Thai progress (completed count, any overflowing frames, and any skipped pages).
 
 **Done when:** every eligible page in scope is translated or explicitly logged as skipped.
 
@@ -60,10 +62,10 @@ If a page triggers a model content-policy refusal (violent or sensitive scene):
 3. In your summary, advise the owner to translate that specific page using Moxzk's Google API fallback or manual Canvas editing.
 
 ### 5. Clean, Fit, Tighten Overflow & Handoff
-1. Inspect `overflowingFrames` and `smallFontFrames` returned by `apply_page_translation` (and `overflowCount` in `get_project_overview`).
-2. If the owner asked for end-to-end finishing (or explicitly requested Clean/Fit), run `run_local_step(documentId, step="clean", ...)` and `run_local_step(documentId, step="fit", ...)`.
+1. Inspect `overflowingFrames` and `smallFontFrames` returned by `apply_pages_translation` / `apply_page_translation` (and `overflowCount` in `get_project_overview`).
+2. After translating all target pages in scope, automatically run `run_local_step(documentId, step="clean", ...)` and `run_local_step(documentId, step="fit", ...)` (unless the owner explicitly asked to skip Clean/Fit) so the owner can open the Canvas ready to review and polish Thai dialogue immediately.
 3. For any frame that still overflows after `fit` — or was squeezed below `readableMinFontSize` (`smallFontFrames`) so lettering looks cramped:
-   - Re-fetch `get_page_translation_packet(documentId, pageId, replaceExisting=true)` to get a fresh `sourceStamp`.
+   - Re-fetch `get_page_translation_packet(documentId, pageId, replaceExisting=true, compact=true)` to get a fresh `sourceStamp`.
    - Tighten the Thai wording of the overflowing/squeezed frame(s) to fit `width`, `height`, and `estimatedThaiChars` while keeping meaning and tone intact.
    - Apply via `apply_page_translation(..., replaceExisting=true)` and re-run `run_local_step(documentId, step="fit", scope="pages", pageIds=[pageId])`.
    - Optionally inspect the rendered Thai lettering (including Clean patches and Paint) by calling `get_visual_context(documentId, pageId, regionId=..., includeOverlay=true)`.
@@ -100,8 +102,8 @@ When continuing a partially translated chapter in a fresh conversation:
   - Omit `kind` when uncertain and for story captions. Keep SFX and asides brief for the artwork space; never invent dialogue from OCR fragments.
 
 ### `PageMemory` Contract
-When `owner.accumulate == true`, include `memory: { summary, terms }` with `apply_page_translation`:
-- `summary`: Thai, at most **2,000 characters**, recording only facts explicitly stated on **this page**. Keep questions and speculation uncertain; do not infer waking, losing consciousness, remembering, or a hangover from an ambiguous fragment. Do not repeat earlier pages' notes (Moxzk retains them automatically).
+When `owner.accumulate == true`, include `memory: { summary, terms }` with `apply_pages_translation` / `apply_page_translation`:
+- `summary`: Thai, concise **1–2 short sentences (target <= 250 characters, hard limit 2,000 characters)**, recording only facts explicitly stated on **this page**. Keep questions and speculation uncertain; do not infer waking, losing consciousness, remembering, or a hangover from an ambiguous fragment. Do not repeat earlier pages' notes (Moxzk retains them automatically).
 - `terms`: up to **32** `{ source, translation }` pairs (`source` must appear verbatim on this page; `translation` is its preferred spelling; each field at most **128 characters**; use `[]` when none are needed). Retain established spellings and never paste memory text into frame translations.
 
 ---
@@ -109,5 +111,5 @@ When `owner.accumulate == true`, include `memory: { summary, terms }` with `appl
 ## Safety Guardrails
 - **Protect owner translations:** Keep `replaceExisting: false` by default. Set `replaceExisting: true` only when the owner explicitly requests retranslation or when tightening specific overflowing frames you just produced.
 - **Protect owner Story fields:** Leave `update_story_context` unused unless the owner explicitly asks to update `notes`, `glossary`, or `accumulate`.
-- **Always validate targets:** Pass exact `documentId` and fresh `sourceStamp` on every `apply_page_translation`, and exact `expectedSource` on every `update_source_text` and `delete_region`.
-- **Non-destructive only:** Never attempt to delete pages or overwrite `.moxzk` files on disk. `delete_region` refuses regions that already have linked non-blank translations; all MCP mutations enter Moxzk's normal Undo stack so the owner can review and save manually.
+- **Always validate targets:** Pass exact `documentId` and fresh `sourceStamp` on every `apply_pages_translation` / `apply_page_translation`, and exact `expectedSource` on every `update_source_text` and `delete_region`.
+- **Non-destructive only:** Never attempt to delete pages or overwrite `.mzk` / `.moxzk` files on disk. `delete_region` refuses regions that already have linked non-blank translations; all MCP mutations enter Moxzk's normal Undo stack so the owner can review and save manually.

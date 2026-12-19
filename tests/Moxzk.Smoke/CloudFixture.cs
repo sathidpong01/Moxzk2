@@ -22,15 +22,26 @@ internal static class CloudFixture
         return source.RootElement.GetProperty("frames").EnumerateArray().Select(f => f.Clone()).ToArray();
     }
 
+    public static JsonElement? Automatic(string body)
+    {
+        using var request = JsonDocument.Parse(body);
+        var input = request.RootElement.GetProperty("input");
+        using var source = JsonDocument.Parse(input.ValueKind == JsonValueKind.String ? input.GetString()! : input[0].GetProperty("text").GetString()!);
+        return source.RootElement.TryGetProperty("automatic", out var automatic) && automatic.ValueKind == JsonValueKind.Object
+            ? automatic.Clone()
+            : null;
+    }
+
     public static StoryContext Owner(string body)
     {
         using var request = JsonDocument.Parse(body);
         var system = request.RootElement.GetProperty("system_instruction").GetString()!;
         var start = system.IndexOf("Owner reference JSON:\n", StringComparison.Ordinal) + "Owner reference JSON:\n".Length;
-        var end = system.IndexOf("\nAutomatic reference JSON:", start, StringComparison.Ordinal);
+        var end = system.IndexOf('\n', start);
+        if (end < 0) end = system.Length;
         using var owner = JsonDocument.Parse(system[start..end]);
         return new(owner.RootElement.GetProperty("notes").GetString()!, owner.RootElement.GetProperty("glossary").GetString()!)
-            { Accumulate = !system.Contains("Automatic reference JSON:\ndisabled", StringComparison.Ordinal) };
+            { Accumulate = Automatic(body) is not null };
     }
 
     public static async Task<HttpResponseMessage> AdaptAsync(HttpRequestMessage request, HttpResponseMessage response)

@@ -31,7 +31,8 @@ public sealed partial class MainWindow
     private bool _fileOperation;
     private CancellationTokenSource? _fileCancellation;
     private TaskCompletionSource<UnsavedChoice>? _unsavedChoice;
-    private static readonly FilePickerFileType ProjectType = new("โปรเจกต์ Moxzk") { Patterns = ["*.moxzk"] };
+    private static readonly FilePickerFileType SaveProjectType = new("โปรเจกต์ Moxzk (*.mzk)") { Patterns = ["*.mzk"] };
+    private static readonly FilePickerFileType OpenProjectType = new("โปรเจกต์ Moxzk") { Patterns = ["*.mzk", "*.moxzk"] };
 
     private void CommitPendingEdits()
     {
@@ -206,8 +207,8 @@ public sealed partial class MainWindow
         {
             var file = await PauseToastsForPickerAsync(() => StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
-                Title = "บันทึกโปรเจกต์", DefaultExtension = "moxzk", ShowOverwritePrompt = true,
-                SuggestedFileName = path is null ? "Untitled.moxzk" : Path.GetFileName(path), FileTypeChoices = [ProjectType]
+                Title = "บันทึกโปรเจกต์", DefaultExtension = "mzk", ShowOverwritePrompt = true,
+                SuggestedFileName = path is null ? "Untitled.mzk" : Path.ChangeExtension(Path.GetFileName(path), ProjectFile.PrimaryExtension), FileTypeChoices = [SaveProjectType]
             }));
             if (file is null) { StatusText.Text = "ยกเลิกบันทึก · งานยังอยู่"; return false; }
             using (file) path = file.TryGetLocalPath() ?? throw new NotSupportedException("กรุณาเลือกไฟล์บนเครื่องสำหรับบันทึกโปรเจกต์");
@@ -271,7 +272,7 @@ public sealed partial class MainWindow
     {
         var files = await PauseToastsForPickerAsync(() => StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "เปิดโปรเจกต์", AllowMultiple = false, FileTypeFilter = [ProjectType]
+            Title = "เปิดโปรเจกต์", AllowMultiple = false, FileTypeFilter = [OpenProjectType]
         }));
         if (files.Count == 0) return;
         using var file = files[0];

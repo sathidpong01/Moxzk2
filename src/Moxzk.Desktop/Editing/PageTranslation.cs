@@ -1,8 +1,20 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 
 namespace Moxzk.Desktop.Editing;
+
+public sealed record SummaryEntry(int PageNumber, string PageName, string Summary);
+public sealed record BoundedSummaryResult(
+    string Summary,
+    int TotalPages,
+    int IncludedPages,
+    int CompactedPages,
+    int OmittedPages,
+    bool Truncated,
+    int MaxCharacters);
 
 public sealed record DialogueFrame(Guid Id, string Source, string Text, bool Translate, TranslationTarget Target, TextRegionKind Kind = TextRegionKind.Unknown);
 public sealed record PageTranslationTarget(Guid DocumentId, Guid PageId, ImmutableArray<DialogueFrame> Frames,
@@ -25,9 +37,267 @@ public sealed record PreparedTranslation(TranslationTarget Target, string Text, 
 public static class PageTranslation
 {
     public const int ChunkFrames = 64, ChunkCharacters = 20_000, PageOutputCharacters = 200_000;
-    public const int MemoryCharacters = 6000;
+    public const int MemoryCharacters = 2000;
+    public const int SummaryRecentPageLimit = 4;
+    public const int SummaryRecentEntryMaxCharacters = 300;
+    public const int SummaryOlderEntryMaxCharacters = 110;
+    public const int SummaryPageNameMaxCharacters = 40;
     public const int NeighboringPageLimit = 2;
     public const int NeighboringDialogueCharacters = 2000;
+
+    public static BoundedSummaryResult BuildBoundedSummary(
+        IReadOnlyList<SummaryEntry> entries,
+        int maxCharacters = MemoryCharacters)
+    {
+        var budget = Math.Max(64, maxCharacters);
+        var valid = new List<SummaryEntry>(entries.Count);
+        foreach (var entry in entries)
+        {
+            if (entry is not null && !string.IsNullOrWhiteSpace(entry.Summary))
+                valid.Add(entry with { Summary = entry.Summary.Trim() });
+        }
+
+        if (valid.Count == 0)
+            return new BoundedSummaryResult("", 0, 0, 0, 0, false, budget);
+
+        var fullFormatted = new List<string>(valid.Count);
+        var fullLength = 0;
+        for (var i = 0; i < valid.Count; i++)
+        {
+            var formatted = FormatFullSummaryEntry(valid[i]);
+            fullFormatted.Add(formatted);
+            fullLength += formatted.Length + (i > 0 ? 2 : 0);
+        }
+
+        if (fullLength <= budget)
+        {
+            return new BoundedSummaryResult(
+                string.Join("\n\n", fullFormatted),
+                valid.Count,
+                valid.Count,
+                0,
+                0,
+                false,
+                budget);
+        }
+
+        var recentStart = Math.Max(0, valid.Count - SummaryRecentPageLimit);
+        var hasOlderPool = recentStart > 0;
+        var recentBudget = hasOlderPool ? Math.Max(1, (int)(budget * 0.65)) : budget;
+
+        var keptRecentReversed = new List<(int Index, string Text, bool Compacted)>(SummaryRecentPageLimit);
+        var recentLength = 0;
+        for (var i = valid.Count - 1; i >= recentStart; i--)
+        {
+            var entry = valid[i];
+            var (formatted, wasCompacted) = FormatRecentSummaryEntry(entry, SummaryRecentEntryMaxCharacters);
+            var addition = formatted.Length + (keptRecentReversed.Count > 0 ? 2 : 0);
+
+            if (recentLength + addition <= recentBudget)
+            {
+                keptRecentReversed.Add((i, formatted, wasCompacted));
+                recentLength += addition;
+            }
+            else if (keptRecentReversed.Count == 0)
+            {
+                var truncatedSingle = TruncateClean(formatted, Math.Min(recentBudget, budget));
+                keptRecentReversed.Add((i, truncatedSingle, true));
+                recentLength = truncatedSingle.Length;
+                break;
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        keptRecentReversed.Reverse();
+        var earliestRecentIndex = keptRecentReversed.Count > 0 ? keptRecentReversed[0].Index : valid.Count;
+        var recentText = string.Join("\n\n", keptRecentReversed.Select(r => r.Text));
+
+        var olderCount = earliestRecentIndex;
+        var keptOlderReversed = new List<string>();
+        string? omissionNotice = null;
+        var omittedCount = 0;
+
+        if (olderCount > 0)
+        {
+            var remainingBudget = budget - recentText.Length - (recentText.Length > 0 ? 2 : 0);
+            if (remainingBudget > 0)
+            {
+                var compactOlder = new string[olderCount];
+                var allOlderLength = 0;
+                for (var i = 0; i < olderCount; i++)
+                {
+                    compactOlder[i] = FormatCompactSummaryEntry(valid[i], SummaryOlderEntryMaxCharacters);
+                    allOlderLength += compactOlder[i].Length + (i > 0 ? 1 : 0);
+                }
+
+                if (allOlderLength <= remainingBudget)
+                {
+                    for (var i = olderCount - 1; i >= 0; i--)
+                        keptOlderReversed.Add(compactOlder[i]);
+                    omittedCount = 0;
+                }
+                else
+                {
+                    var olderBodyLength = 0;
+                    for (var i = olderCount - 1; i >= 0; i--)
+                    {
+                        var candidateLine = compactOlder[i];
+                        var nextBodyLength = olderBodyLength + candidateLine.Length + (keptOlderReversed.Count > 0 ? 1 : 0);
+                        var candidateOmitted = i;
+                        var candidateNotice = candidateOmitted > 0
+                            ? FormatOmissionNotice(candidateOmitted, valid[0].PageNumber, valid[candidateOmitted - 1].PageNumber)
+                            : "";
+                        var totalOlderNeeded = candidateOmitted > 0
+                            ? candidateNotice.Length + 1 + nextBodyLength
+                            : nextBodyLength;
+
+                        if (totalOlderNeeded <= remainingBudget)
+                        {
+                            keptOlderReversed.Add(candidateLine);
+                            olderBodyLength = nextBodyLength;
+                        }
+                        else
+                        {
+                            break;
+                        }
+                    }
+
+                    omittedCount = olderCount - keptOlderReversed.Count;
+                    if (omittedCount > 0)
+                    {
+                        var fullNotice = FormatOmissionNotice(omittedCount, valid[0].PageNumber, valid[omittedCount - 1].PageNumber);
+                        var noticeBudget = keptOlderReversed.Count > 0
+                            ? remainingBudget - olderBodyLength - 1
+                            : remainingBudget;
+                        if (fullNotice.Length <= noticeBudget)
+                        {
+                            omissionNotice = fullNotice;
+                        }
+                        else
+                        {
+                            var shortNotice = $"[ละเว้นสรุปเก่า {omittedCount} หน้า]";
+                            if (shortNotice.Length <= noticeBudget)
+                                omissionNotice = shortNotice;
+                        }
+                    }
+                }
+            }
+            else
+            {
+                omittedCount = olderCount;
+            }
+        }
+
+        keptOlderReversed.Reverse();
+
+        var olderLines = new List<string>(keptOlderReversed.Count + (omissionNotice is not null ? 1 : 0));
+        if (!string.IsNullOrEmpty(omissionNotice))
+            olderLines.Add(omissionNotice);
+        olderLines.AddRange(keptOlderReversed);
+
+        var olderText = string.Join('\n', olderLines);
+        var finalSummary = (olderText.Length > 0, recentText.Length > 0) switch
+        {
+            (true, true) => olderText + "\n\n" + recentText,
+            (true, false) => olderText,
+            (false, true) => recentText,
+            _ => ""
+        };
+
+        if (finalSummary.Length > budget)
+            finalSummary = TruncateClean(finalSummary, budget);
+
+        var includedPages = keptOlderReversed.Count + keptRecentReversed.Count;
+        var compactedPages = keptOlderReversed.Count + keptRecentReversed.Count(r => r.Compacted);
+        var finalOmitted = valid.Count - includedPages;
+
+        return new BoundedSummaryResult(
+            finalSummary,
+            valid.Count,
+            includedPages,
+            compactedPages,
+            finalOmitted,
+            finalOmitted > 0 || compactedPages > 0,
+            budget);
+    }
+
+    private static string FormatFullSummaryEntry(SummaryEntry entry) =>
+        $"หน้า {entry.PageNumber} · {entry.PageName}\n{entry.Summary}";
+
+    private static (string Text, bool Compacted) FormatRecentSummaryEntry(SummaryEntry entry, int maxBodyChars)
+    {
+        var pageName = entry.PageName.Length > SummaryPageNameMaxCharacters
+            ? TruncateClean(entry.PageName, SummaryPageNameMaxCharacters)
+            : entry.PageName;
+        var header = $"หน้า {entry.PageNumber} · {pageName}";
+        var compacted = pageName.Length != entry.PageName.Length;
+        var body = entry.Summary;
+        if (body.Length > maxBodyChars)
+        {
+            body = CompactSingleLine(body, maxBodyChars);
+            compacted = true;
+        }
+        return ($"{header}\n{body}", compacted);
+    }
+
+    private static string FormatCompactSummaryEntry(SummaryEntry entry, int maxBodyChars) =>
+        $"หน้า {entry.PageNumber}: {CompactSingleLine(entry.Summary, maxBodyChars)}";
+
+    private static string FormatOmissionNotice(int omittedCount, int firstPageNumber, int lastPageNumber) =>
+        omittedCount == 1
+            ? $"[ละเว้นสรุปเก่า 1 หน้า (หน้า {firstPageNumber}) เพื่อจำกัดขนาดแพ็กเก็ต · ข้อมูลเต็มยังอยู่ในโปรเจกต์]"
+            : $"[ละเว้นสรุปเก่า {omittedCount} หน้า (หน้า {firstPageNumber}–{lastPageNumber}) เพื่อจำกัดขนาดแพ็กเก็ต · ข้อมูลเต็มยังอยู่ในโปรเจกต์]";
+
+    private static string CompactSingleLine(string text, int maxChars)
+    {
+        if (string.IsNullOrWhiteSpace(text) || maxChars <= 0)
+            return "";
+
+        var sb = new StringBuilder(Math.Min(text.Length, maxChars + 16));
+        var inWhitespace = false;
+        foreach (var ch in text)
+        {
+            if (char.IsWhiteSpace(ch))
+            {
+                if (sb.Length > 0 && !inWhitespace)
+                {
+                    sb.Append(' ');
+                    inWhitespace = true;
+                }
+            }
+            else
+            {
+                sb.Append(ch);
+                inWhitespace = false;
+            }
+        }
+
+        var collapsed = sb.ToString().TrimEnd();
+        return collapsed.Length <= maxChars ? collapsed : TruncateClean(collapsed, maxChars);
+    }
+
+    private static string TruncateClean(string text, int maxChars)
+    {
+        if (maxChars <= 0) return "";
+        if (text.Length <= maxChars) return text;
+        if (maxChars == 1) return "…";
+
+        var cut = maxChars - 1;
+        while (cut > 1 && char.IsLowSurrogate(text[cut]))
+            cut--;
+        while (cut > 1 && CharUnicodeInfo.GetUnicodeCategory(text[cut]) is
+            UnicodeCategory.NonSpacingMark or
+            UnicodeCategory.SpacingCombiningMark or
+            UnicodeCategory.EnclosingMark)
+        {
+            cut--;
+        }
+
+        return text[..cut].TrimEnd() + "…";
+    }
 
     public static string Summaries(IEnumerable<string> entries, int maximum = MemoryCharacters)
     {
@@ -72,7 +342,7 @@ public static class PageTranslation
     {
         var ownerStamp = Hash(new { owner.Notes, owner.Glossary, language });
         var stamp = ownerStamp;
-        var summaries = new List<string>();
+        var summaries = new List<SummaryEntry>();
         var referencePages = new List<PageDocument>();
         var terms = new Dictionary<string, MemoryTerm>(StringComparer.OrdinalIgnoreCase);
         if (owner.Accumulate)
@@ -83,7 +353,7 @@ public static class PageTranslation
                 var memory = owner.Memories.FirstOrDefault(m => m.PageId == page.Id && m.SourceStamp == sourceStamp && m.PrefixStamp == stamp && m.OwnerStamp == ownerStamp);
                 if (memory is not null)
                 {
-                    if (memory.Summary.Length > 0) summaries.Add($"หน้า {pages.IndexOf(page) + 1} · {page.Name}\n{memory.Summary}");
+                    if (memory.Summary.Length > 0) summaries.Add(new SummaryEntry(pages.IndexOf(page) + 1, page.Name, memory.Summary));
                     foreach (var term in memory.Terms) terms.TryAdd(term.Source, term);
                 }
                 stamp = Hash(new { previous = stamp, page.Id, sourceStamp, memory });
@@ -116,7 +386,7 @@ public static class PageTranslation
             nearby.Reverse();
             if (nearby.Count > 0) nearbyPages.Add(label + "\n" + string.Join('\n', nearby));
         }
-        return new(owner with { Memories = [] }, Summaries(summaries),
+        return new(owner with { Memories = [] }, BuildBoundedSummary(summaries, MemoryCharacters).Summary,
             [.. terms.Values.Where(t => dialogue.Any(f => f.Source.Contains(t.Source, StringComparison.OrdinalIgnoreCase))).Take(32)], stamp, ownerStamp)
             { NeighboringDialogue = Summaries(nearbyPages, NeighboringDialogueCharacters) };
     }

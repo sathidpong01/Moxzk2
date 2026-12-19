@@ -247,10 +247,13 @@ internal static class AutomationChecks
             {
                 var parts = request.RootElement.GetProperty("input").EnumerateArray().ToArray();
                 var image = parts.Single(p => p.GetProperty("type").GetString() == "image");
-                Check(image.GetProperty("data").GetBytesFromBase64().AsSpan().SequenceEqual(page.Artwork.Span) &&
+                var shortId = CloudFixture.Frames(handler.LastTranslation).Single().GetProperty("id").GetString()!;
+                using var decoded = SkiaSharp.SKBitmap.Decode(image.GetProperty("data").GetBytesFromBase64());
+                Check(image.GetProperty("mime_type").GetString() == "image/jpeg" &&
+                    decoded is not null && Math.Max(decoded.Width, decoded.Height) <= GoogleImageInput.TranslationPageMaxDimension &&
                     parts.Any(p => p.TryGetProperty("text", out var text) && text.GetString()!.StartsWith("Text block positions", StringComparison.Ordinal)
-                        && text.GetString()!.Contains(page.Regions[0].Id.ToString(), StringComparison.Ordinal)),
-                    "Translation did not send original full-page pixels and the matching block position.");
+                        && text.GetString()!.Contains($"\"id\":\"{shortId}\"", StringComparison.Ordinal)),
+                    "Translation did not send compressed full-page JPEG (<=1024px) and matching short-id block position.");
             }
             window = Open(page);
             UiPump.Wait(window.StartAutomationAsync(new HashSet<Guid> { page.Id }, translate with { Images = ImageInputMode.Crops }));

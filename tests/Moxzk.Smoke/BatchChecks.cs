@@ -110,7 +110,10 @@ internal static class BatchChecks
             doc.SelectText(blank.Id); doc.UpdateText(doc.SelectedText! with { X = 310, FontSize = 37 }); doc.SelectPage(c.Id);
             held.SetResult(Reply(handler.Bodies[0])); UiPump.Until(() => !window.FindControl<Button>("CancelProcessingButton")!.IsEnabled);
             Check(handler.Bodies.Count == 2 && doc.SelectedPageId == c.Id, "Queue did not use one request per page or redirected selection.");
-            Check(SystemMessage(handler.Bodies[1]).Contains("Robin is speaking", StringComparison.Ordinal), "Next page did not receive committed story memory.");
+            Check(CloudFixture.Automatic(handler.Bodies[1])?.GetProperty("summary").GetString()!.Contains("Robin is speaking", StringComparison.Ordinal) == true,
+                "Next page did not receive committed story memory in input.automatic.");
+            Check(SystemMessage(handler.Bodies[0]) == SystemMessage(handler.Bodies[1]),
+                "system_instruction changed between pages, breaking Gemini implicit prompt caching.");
             var completed = doc.Pages.Single(p => p.Id == a.Id);
             Check(completed.Texts.First(t => t.Id == blank.Id) is { Text: "แปล:EMPTY", FontSize: 37, X: 310 } &&
                 completed.Texts.First(t => t.Id == manual.Id) == manual && doc.Pages.Single(p => p.Id == c.Id).Texts.IsEmpty && doc.Story.Memories.Length == 2,
@@ -200,7 +203,7 @@ internal static class BatchChecks
             window = Open(); doc = window.Document;
             doc.LoadProject([pageSeed[0], b, c], memorySeed with { Accumulate = false, Notes = "USER GUIDANCE" });
             var retained = doc.Story.Memories; UiPump.Wait(window.TranslatePagesAsync(new HashSet<Guid> { b.Id }));
-            Check(handler.Bodies.Count == 1 && SystemMessage(handler.Bodies[0]).Contains("disabled", StringComparison.Ordinal) &&
+            Check(handler.Bodies.Count == 1 && CloudFixture.Automatic(handler.Bodies[0]) is null &&
                 SystemMessage(handler.Bodies[0]).Contains("USER GUIDANCE", StringComparison.Ordinal) && doc.Story.Memories == retained,
                 "Disabled memory read or mutated automatic records, or stopped using owner notes.");
             var offPath = Path.Combine(directory, "memory-off.moxzk"); UiPump.Wait(window.SaveProjectToAsync(offPath)); UiPump.Wait(window.OpenProjectFromAsync(offPath));

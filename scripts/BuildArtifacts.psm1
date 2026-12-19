@@ -38,7 +38,7 @@ function Test-LegacyBuild([string]$Repository, [string]$Path) {
     $full = Resolve-BuildPath $Repository $Path
     $relative = [IO.Path]::GetRelativePath($Repository, $full).Replace('\','/')
     $files = Get-BuildTreeFiles $Repository $full
-    if ($files.Where({ $_.Extension -in @('.moxzk','.mxpr','.sqlite','.db') -or $_.Name -like '.env*' -or $_.Name -eq 'settings.json' }).Count) {
+    if ($files.Where({ $_.Extension -in @('.mzk','.moxzk','.mxpr','.sqlite','.db') -or $_.Name -like '.env*' -or $_.Name -eq 'settings.json' }).Count) {
         throw "Contains project/settings data; retained: $full"
     }
     if ($relative -match '^(src/Moxzk.Desktop|src/Moxzk.Mcp|tests/Moxzk.Smoke)/(bin|obj)$') { return $files }
@@ -117,7 +117,7 @@ function Remove-LegacyBuilds([string]$Repository) {
 function Assert-LatestBuild([string]$Repository, [string]$Path) {
     $full = Resolve-BuildPath $Repository $Path
     $files = Get-BuildTreeFiles $Repository $full
-    if ($files.Where({ $_.Extension -in @('.moxzk','.mxpr','.sqlite','.db') -or $_.Name -like '.env*' -or $_.Name -eq 'settings.json' }).Count) {
+    if ($files.Where({ $_.Extension -in @('.mzk','.moxzk','.mxpr','.sqlite','.db') -or $_.Name -like '.env*' -or $_.Name -eq 'settings.json' }).Count) {
         throw "Contains project/settings data; retained: $full"
     }
     $manifest = Get-Content -LiteralPath (Join-Path $full 'build.json') -Raw | ConvertFrom-Json

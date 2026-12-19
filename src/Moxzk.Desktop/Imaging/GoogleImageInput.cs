@@ -10,18 +10,37 @@ namespace Moxzk.Desktop.Imaging;
 
 public sealed class GoogleImageBudgetException() : TranslationException("ภาพหนึ่งกรอบเกินขนาดคำขอ · ลดพื้นที่กรอบหรือเพิ่มงบภาพ");
 
-public sealed record GoogleImagePart(Guid? RegionId, byte[] Png, bool Overview = false);
+public sealed record GoogleImagePart(Guid? RegionId, byte[] Png, bool Overview = false, string MimeType = "image/png");
 public sealed record GoogleVisualInput(ImmutableArray<GoogleImagePart> Parts, string Stamp, int MaximumMiB = 8, string PageLayout = "")
 {
-    public object Input(string text)
+    public ImmutableArray<SourceRegion> LayoutRegions { get; init; } = [];
+    public int LayoutPageWidth { get; init; }
+    public int LayoutPageHeight { get; init; }
+
+    public object Input(string text, IReadOnlyDictionary<Guid, string>? idMap = null)
     {
         var input = new List<object> { new { type = "text", text } };
-        if (PageLayout.Length != 0)
-            input.Add(new { type = "text", text = "Text block positions on the following full page (normalized from top left), keyed by dialogue id: " + PageLayout });
+        var layout = PageLayout;
+        if (idMap is not null && !LayoutRegions.IsDefaultOrEmpty && LayoutPageWidth > 0 && LayoutPageHeight > 0)
+        {
+            layout = JsonSerializer.Serialize(LayoutRegions.Select(r => new
+            {
+                id = idMap.TryGetValue(r.Id, out var shortId) ? shortId : r.Id.ToString(),
+                x = Math.Round(r.X / LayoutPageWidth, 4),
+                y = Math.Round(r.Y / LayoutPageHeight, 4),
+                w = Math.Round(r.Width / LayoutPageWidth, 4),
+                h = Math.Round(r.Height / LayoutPageHeight, 4)
+            }));
+        }
+        if (layout.Length != 0)
+            input.Add(new { type = "text", text = "Text block positions on the following full page (normalized from top left), keyed by dialogue id: " + layout });
         foreach (var part in Parts)
         {
-            input.Add(new { type = "text", text = part.Overview ? "Original page overview, context only." : "Original crop for region id " + part.RegionId });
-            input.Add(new { type = "image", mime_type = "image/png", data = Convert.ToBase64String(part.Png) });
+            var label = part.Overview
+                ? "Original page overview, context only."
+                : "Original crop for region id " + (part.RegionId is { } rid && idMap is not null && idMap.TryGetValue(rid, out var shortId) ? shortId : part.RegionId?.ToString());
+            input.Add(new { type = "text", text = label });
+            input.Add(new { type = "image", mime_type = part.MimeType, data = Convert.ToBase64String(part.Png) });
         }
         return input;
     }
@@ -29,30 +48,52 @@ public sealed record GoogleVisualInput(ImmutableArray<GoogleImagePart> Parts, st
 
 public static class GoogleImageInput
 {
+    public const int TranslationPageMaxDimension = 1024;
+    public const int TranslationPageJpegQuality = 82;
+
     internal static Task<GoogleVisualInput> PreparePageAsync(PageDocument page, IReadOnlyList<SourceRegion> regions,
         int maximumMiB, CancellationToken token) => Task.Run(() =>
     {
         token.ThrowIfCancellationRequested();
         var layout = JsonSerializer.Serialize(regions.Select(r => new
         {
-            id = r.Id, x = Math.Round(r.X / page.PixelWidth, 5), y = Math.Round(r.Y / page.PixelHeight, 5),
-            width = Math.Round(r.Width / page.PixelWidth, 5), height = Math.Round(r.Height / page.PixelHeight, 5)
+            id = r.Id, x = Math.Round(r.X / page.PixelWidth, 4), y = Math.Round(r.Y / page.PixelHeight, 4),
+            w = Math.Round(r.Width / page.PixelWidth, 4), h = Math.Round(r.Height / page.PixelHeight, 4)
         }));
         var budget = maximumMiB * 1024L * 1024 - 256 * 1024 - Encoding.UTF8.GetByteCount(layout);
         var stamp = Stamp(page, regions, overview: true);
-        ReadOnlySpan<byte> pngHeader = [137, 80, 78, 71, 13, 10, 26, 10];
-        if (page.Artwork.Span.StartsWith(pngHeader) && page.Artwork.Length * 4L / 3 + 256 <= budget)
-            return new GoogleVisualInput([new(null, page.Artwork.ToArray(), true)], stamp, maximumMiB, layout);
 
         using var source = SKBitmap.Decode(page.Artwork.ToArray()) ?? throw new TranslationException("อ่านภาพต้นฉบับไม่ได้");
-        for (var scale = 1.0; scale >= 0.25; scale *= 0.8)
+        var maxSide = Math.Max(source.Width, source.Height);
+        var initialScale = maxSide > TranslationPageMaxDimension ? (double)TranslationPageMaxDimension / maxSide : 1.0;
+
+        for (var scale = initialScale; scale >= initialScale * 0.25 && scale >= 0.05; scale *= 0.8)
         {
             token.ThrowIfCancellationRequested();
-            using var resized = source.Resize(new SKImageInfo(Math.Max(1, (int)(source.Width * scale)), Math.Max(1, (int)(source.Height * scale))),
-                new SKSamplingOptions(SKFilterMode.Linear));
-            using var png = resized?.Encode(SKEncodedImageFormat.Png, 100);
-            if (png is not null && png.Size * 4L / 3 + 256 <= budget)
-                return new GoogleVisualInput([new(null, png.ToArray(), true)], stamp, maximumMiB, layout);
+            var targetWidth = Math.Max(1, (int)Math.Round(source.Width * scale));
+            var targetHeight = Math.Max(1, (int)Math.Round(source.Height * scale));
+            SKBitmap? resized = null;
+            try
+            {
+                var bitmapToEncode = source;
+                if (targetWidth != source.Width || targetHeight != source.Height)
+                {
+                    resized = source.Resize(new SKImageInfo(targetWidth, targetHeight), new SKSamplingOptions(SKFilterMode.Linear));
+                    if (resized is null) continue;
+                    bitmapToEncode = resized;
+                }
+                using var encoded = bitmapToEncode.Encode(SKEncodedImageFormat.Jpeg, TranslationPageJpegQuality);
+                if (encoded is not null && encoded.Size * 4L / 3 + 256 <= budget)
+                {
+                    return new GoogleVisualInput([new(null, encoded.ToArray(), true, "image/jpeg")], stamp, maximumMiB, layout)
+                    {
+                        LayoutRegions = [.. regions],
+                        LayoutPageWidth = page.PixelWidth,
+                        LayoutPageHeight = page.PixelHeight
+                    };
+                }
+            }
+            finally { resized?.Dispose(); }
         }
         throw new TranslationException("ภาพเต็มหน้าเกินขนาดคำขอ · เพิ่มขนาดคำขอหรือปิดแนบภาพตอนแปล");
     }, token);

@@ -76,14 +76,14 @@ internal static class ReadingRegressionChecks
 
     private sealed class Reader : HttpMessageHandler
     {
-        public readonly List<Guid> Ids = [];
+        public readonly List<string> Ids = [];
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             using var json = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));
             var input = json.RootElement.GetProperty("input");
             using var source = JsonDocument.Parse(input[0].GetProperty("text").GetString()!);
             Check(source.RootElement.TryGetProperty("regions", out var regions), "Recovery unexpectedly started translation.");
-            var ids = regions.EnumerateArray().Select(r => Guid.Parse(r.GetProperty("id").GetString()!)).ToArray(); Ids.AddRange(ids);
+            var ids = regions.EnumerateArray().Select(r => r.GetProperty("id").GetString()!).ToArray(); Ids.AddRange(ids);
             return CloudFixture.Raw(JsonSerializer.Serialize(new { readings = ids.Select(id => new { id, text = "文化祭の準備", status = "readable", language = "ja" }) }));
         }
     }
@@ -128,7 +128,11 @@ internal static class ReadingRegressionChecks
             Check(handler.Ids.Count == 0 && window.Document.SelectedPage!.Regions[0].Source.Length == 0, "Preflight changed the source or sent images.");
             Wait(store.SaveApplicationAsync(store.LoadApplication(), "isolated-recovery-key"));
             Wait(window.ReadRemainingWithGoogleAsync());
-            Check(handler.Ids.SequenceEqual(new[] { regions[1].Id }), "Google re-read owner source, used stale scope, or repeated detection.");
+            var readJob = window.AutomationRun!.Jobs.Single(j => j.Step == WorkflowStep.Read);
+            var readDraft = readJob.DraftHash.Length == 0 ? null : window.AutomationDraftCache!.ReadPayload(readJob.DraftHash);
+            Check(handler.Ids.SequenceEqual(new[] { "1" }) &&
+                readDraft?.Readings.Single().Target.RegionId == regions[1].Id,
+                "Google re-read owner source, used stale scope, or repeated detection.");
             var currentPage = window.Document.SelectedPage!;
             Check(currentPage.Regions[0].Source == "Owner corrected source" && currentPage.Regions[2].Source == "Existing owner source" && currentPage.Regions[1].Source.Length == 0, "Reader switch lost owner edits or accepted an unreviewed Google result.");
             Check(currentPage.Regions.Zip(regions).All(p => p.First.X == p.Second.X && p.First.Width == p.Second.Width) && window.AutomationRun!.Recipe.Reader == ReadingEngine.Google && window.AutomationRun.Jobs.All(j => j.Step != WorkflowStep.Detect), "Reader switch changed geometry or recipe.");
