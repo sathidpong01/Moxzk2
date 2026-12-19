@@ -49,7 +49,7 @@ internal static class McpToolCatalog
             }))),
         Tool(
             "get_page_translation_packet",
-            "Fetch a page's OCR dialogue frames (in manga RTL reading order with x/y/width/height, calibrated estimatedThaiChars, and blank Balloon regions flagged with needsVisualOcr), sourceStamp, and bounded neighboring context (nearest 1-2 pages).",
+            "Fetch a page's OCR dialogue frames (in manga RTL reading order with x/y/width/height, calibrated estimatedThaiChars, and blank Balloon regions flagged with needsVisualOcr), sourceStamp, bounded automatic.summary (with summaryMeta), and bounded neighboringDialogue (nearest 1-2 pages).",
             Schema(WithTarget(new JsonObject
             {
                 ["pageId"] = Prop("string", "Target page ID (GUID) from get_project_overview."),

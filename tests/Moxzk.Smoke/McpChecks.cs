@@ -1001,6 +1001,14 @@ internal static class McpChecks
                 $"neighboringDialogue was not bounded to nearest 2 preceding pages (<= {PageTranslation.NeighboringDialogueCharacters} chars): {neighbor5}");
             Check(summary5.Contains("ทักทายโรบินในฉากแรก", StringComparison.Ordinal),
                 $"automatic.summary lost earlier page 1 summary on page 5: {summary5}");
+            var summaryMeta5 = pkt5Json["automatic"]!["summaryMeta"]!.AsObject();
+            Check(summaryMeta5["totalPages"]!.GetValue<int>() == 2 &&
+                  summaryMeta5["includedPages"]!.GetValue<int>() == 2 &&
+                  summaryMeta5["compactedPages"]!.GetValue<int>() == 0 &&
+                  summaryMeta5["omittedPages"]!.GetValue<int>() == 0 &&
+                  !summaryMeta5["truncated"]!.GetValue<bool>() &&
+                  summaryMeta5["maxCharacters"]!.GetValue<int>() == McpWorkspaceBridge.PacketSummaryMaxCharacters,
+                $"Short chapter summaryMeta mismatch on page 5: {summaryMeta5}");
 
             // Apply medium Thai text to squeezedRegionP5: fits around 13-16px (below 19px readableMinFontSize) without overflowing.
             var stamp5 = pkt5Json["sourceStamp"]!.GetValue<string>();
@@ -1027,7 +1035,163 @@ internal static class McpChecks
                   p5Frame["fittedFontSize"]!.GetValue<double>() < 19,
                 $"Expected page 5 squeezed frame to report belowReadableMinimum without overflow: {apply5Text}");
 
-            Console.WriteLine("PASS: MCP AppPreferences, 4-state dual-system prerequisites, Antigravity config merge, live-in-use Moxzk.Mcp.exe side-step replacement & rollback/cleanup, Named Pipe + Moxzk.Mcp stdio JSON-RPC E2E, RTL reading order, blank Balloon flagging, calibrated sizing/smallFontFrames, includeOverlay rendering, bounded neighboringDialogue, undoable delete_region, and non-focus-stealing background apply.");
+            // 3l. Bounded automatic.summary compaction (unit + E2E 11+ and 40+ page chapters) & full PageMemory preservation in .moxzk.
+            var emptySummary = McpWorkspaceBridge.BuildBoundedAutomaticSummary([]);
+            Check(emptySummary.Summary == "" && emptySummary.TotalPages == 0 && !emptySummary.Truncated,
+                "BuildBoundedAutomaticSummary failed empty input check.");
+
+            var hugeSingle = new McpWorkspaceBridge.SummaryEntry(1, "01.png", new string('ก', 2000));
+            var hugeSingleResult = McpWorkspaceBridge.BuildBoundedAutomaticSummary([hugeSingle]);
+            Check(hugeSingleResult.Summary.Length <= McpWorkspaceBridge.PacketSummaryMaxCharacters &&
+                  hugeSingleResult.Truncated &&
+                  hugeSingleResult.TotalPages == 1 &&
+                  hugeSingleResult.IncludedPages == 1 &&
+                  hugeSingleResult.OmittedPages == 0 &&
+                  hugeSingleResult.Summary.EndsWith('…'),
+                $"BuildBoundedAutomaticSummary failed single 2000-char summary cap (len={hugeSingleResult.Summary.Length}).");
+
+            var unitEntries44 = Enumerable.Range(1, 44)
+                .Select(i => new McpWorkspaceBridge.SummaryEntry(
+                    i,
+                    $"{i:D2}.png",
+                    $"หน้า {i:D2}: เหตุการณ์ต่อเนื่องในฉากโรงเรียน ตัวละครสนทนากันเรื่องแผนการเดินทางและเบาะแสสำคัญของตอนที่ {i:D2} พร้อมรายละเอียดบทสนทนาและอารมณ์ของตัวละครอย่างครบถ้วน [UNIT_MARK_{i:D2}] " +
+                    new string('ข', 180)))
+                .ToList();
+            var unitBounded1 = McpWorkspaceBridge.BuildBoundedAutomaticSummary(unitEntries44);
+            var unitBounded2 = McpWorkspaceBridge.BuildBoundedAutomaticSummary(unitEntries44);
+            Check(unitBounded1 == unitBounded2, "BuildBoundedAutomaticSummary is not deterministic.");
+            Check(unitBounded1.Summary.Length <= McpWorkspaceBridge.PacketSummaryMaxCharacters &&
+                  unitBounded1.TotalPages == 44 &&
+                  unitBounded1.Truncated &&
+                  unitBounded1.OmittedPages > 0 &&
+                  unitBounded1.CompactedPages > 0 &&
+                  unitBounded1.IncludedPages + unitBounded1.OmittedPages == 44 &&
+                  unitBounded1.Summary.Contains("UNIT_MARK_44", StringComparison.Ordinal) &&
+                  unitBounded1.Summary.Contains("ละเว้นสรุปเก่า", StringComparison.Ordinal),
+                $"BuildBoundedAutomaticSummary failed 44-page unit bound check: len={unitBounded1.Summary.Length}, meta={unitBounded1}");
+
+            // Expand live document to 42 pages and populate chained PageMemory entries for pages 1..41.
+            var extraPages = new List<PageDocument>(37);
+            for (var p = 6; p <= 42; p++)
+            {
+                var r = new SourceRegion(Guid.NewGuid(), 20, 20, 140, 80, $"Chapter line {p:D2}") { Kind = TextRegionKind.Balloon };
+                extraPages.Add(CreateFixturePageSized($"{p:D2}.png", 200, 200, r));
+            }
+            window.AddImages(extraPages.Select(p => UiPump.Wait(ImageImport.DecodeAsync(p))).ToList());
+            Dispatcher.UIThread.RunJobs();
+            Check(window.Document.Pages.Length == 42, $"Expected 42 pages for long-chapter MCP test, got {window.Document.Pages.Length}.");
+
+            var expectedFullSummaries = new Dictionary<Guid, string>();
+            var storyWithMemories = window.Document.Story;
+            var lang = window.McpLanguage;
+            var ownerStamp = PageTranslation.Hash(new { storyWithMemories.Notes, storyWithMemories.Glossary, language = lang });
+            var chainStamp = ownerStamp;
+            var allMemories = new List<PageMemory>(41);
+
+            for (var i = 0; i < 41; i++)
+            {
+                var curPage = window.Document.Pages[i];
+                var srcStamp = PageTranslation.SourceStamp(curPage);
+                var existingMem = storyWithMemories.Memories.FirstOrDefault(m =>
+                    m.PageId == curPage.Id &&
+                    m.SourceStamp == srcStamp &&
+                    m.PrefixStamp == chainStamp &&
+                    m.OwnerStamp == ownerStamp);
+
+                PageMemory mem;
+                if (existingMem is not null && !string.IsNullOrWhiteSpace(existingMem.Summary))
+                {
+                    mem = existingMem;
+                }
+                else
+                {
+                    var pageNum = i + 1;
+                    var fullSummary =
+                        $"สรุปเหตุการณ์หน้า {pageNum:D2} [FULL_MEM_MARKER_{pageNum:D2}]: โรบินและกลุ่มเพื่อนสำรวจห้องเก็บของเก่า พบเอกสารลับที่เชื่อมโยงกับคดีในเมือง และวางแผนแยกย้ายกันไปตรวจสอบเบาะแสเพิ่มเติมในฉากถัดไป " +
+                        new string('ค', 190);
+                    mem = new PageMemory(curPage.Id, srcStamp, chainStamp, ownerStamp, fullSummary, []);
+                }
+
+                allMemories.Add(mem);
+                expectedFullSummaries[curPage.Id] = mem.Summary;
+                chainStamp = PageTranslation.Hash(new { previous = chainStamp, curPage.Id, sourceStamp = srcStamp, memory = mem });
+            }
+
+            window.Document.UpdateStory(storyWithMemories with { Memories = [.. allMemories] });
+            Dispatcher.UIThread.RunJobs();
+
+            // Page 12 (11 preceding memories): summary must already be bounded <= 2,000 chars and stay inline-sized.
+            var page12 = window.Document.Pages[11];
+            var (pkt12Err, pkt12Text, pkt12Json) = client.CallTool("get_page_translation_packet", new JsonObject
+            {
+                ["documentId"] = docIdStr,
+                ["pageId"] = page12.Id.ToString()
+            });
+            Check(!pkt12Err && pkt12Json is not null, $"get_page_translation_packet (page 12) failed: {pkt12Text}");
+            var summary12 = pkt12Json!["automatic"]!["summary"]!.GetValue<string>();
+            var meta12 = pkt12Json["automatic"]!["summaryMeta"]!.AsObject();
+            Check(summary12.Length <= McpWorkspaceBridge.PacketSummaryMaxCharacters &&
+                  meta12["totalPages"]!.GetValue<int>() == 11 &&
+                  meta12["truncated"]!.GetValue<bool>() &&
+                  meta12["includedPages"]!.GetValue<int>() + meta12["omittedPages"]!.GetValue<int>() == 11 &&
+                  summary12.Contains("FULL_MEM_MARKER_11", StringComparison.Ordinal),
+                $"Page 12 bounded automatic.summary check failed: len={summary12.Length}, meta={meta12}");
+
+            // Page 42 (41 preceding memories): summary stays strictly bounded <= 2,000 chars with omission indicator and recent detail.
+            var page42 = window.Document.Pages[41];
+            var (pkt42Err, pkt42Text, pkt42Json) = client.CallTool("get_page_translation_packet", new JsonObject
+            {
+                ["documentId"] = docIdStr,
+                ["pageId"] = page42.Id.ToString()
+            });
+            Check(!pkt42Err && pkt42Json is not null, $"get_page_translation_packet (page 42) failed: {pkt42Text}");
+            var summary42 = pkt42Json!["automatic"]!["summary"]!.GetValue<string>();
+            var meta42 = pkt42Json["automatic"]!["summaryMeta"]!.AsObject();
+            Check(summary42.Length <= McpWorkspaceBridge.PacketSummaryMaxCharacters &&
+                  meta42["totalPages"]!.GetValue<int>() == 41 &&
+                  meta42["truncated"]!.GetValue<bool>() &&
+                  meta42["omittedPages"]!.GetValue<int>() > 0 &&
+                  meta42["compactedPages"]!.GetValue<int>() > 0 &&
+                  meta42["includedPages"]!.GetValue<int>() + meta42["omittedPages"]!.GetValue<int>() == 41 &&
+                  summary42.Contains("ละเว้นสรุปเก่า", StringComparison.Ordinal) &&
+                  summary42.Contains("FULL_MEM_MARKER_41", StringComparison.Ordinal) &&
+                  summary42.Contains("FULL_MEM_MARKER_40", StringComparison.Ordinal) &&
+                  !summary42.Contains("FULL_MEM_MARKER_06", StringComparison.Ordinal),
+                $"Page 42 bounded automatic.summary check failed: len={summary42.Length}, meta={meta42}");
+
+            // Packet size on page 42 must stay bounded (O(1), not growing linearly vs page 12).
+            Check(pkt42Text.Length <= 8000 && Math.Abs(pkt42Text.Length - pkt12Text.Length) <= 1500,
+                $"Packet text grew unexpectedly across long chapter: page12={pkt12Text.Length}, page42={pkt42Text.Length}.");
+
+            // Full PageMemory must remain completely preserved in memory, get_story_context, and .moxzk save/reload.
+            Check(window.Document.Story.Memories.Length == 41,
+                $"Expected 41 full PageMemory records in Document.Story, got {window.Document.Story.Memories.Length}.");
+            foreach (var (pid, fullText) in expectedFullSummaries)
+            {
+                var stored = window.Document.Story.Memories.SingleOrDefault(m => m.PageId == pid);
+                Check(stored is not null && string.Equals(stored.Summary, fullText, StringComparison.Ordinal),
+                    $"In-memory PageMemory was altered or truncated for page {pid}.");
+            }
+
+            var (fullStoryErr, fullStoryText, fullStoryJson) = client.CallTool("get_story_context", new JsonObject { ["documentId"] = docIdStr });
+            Check(!fullStoryErr && fullStoryJson is not null &&
+                  fullStoryJson["memories"]!.AsArray().Count == 41,
+                $"get_story_context did not retain all 41 PageMemory entries: {fullStoryText}");
+
+            var moxzkPath = Path.Combine(directory, "long-chapter-memory.moxzk");
+            UiPump.Wait(window.SaveProjectToAsync(moxzkPath));
+            UiPump.Wait(window.OpenProjectFromAsync(moxzkPath));
+            Dispatcher.UIThread.RunJobs();
+            Check(window.Document.Story.Memories.Length == 41,
+                $"Reloaded .moxzk lost PageMemory entries: got {window.Document.Story.Memories.Length}.");
+            foreach (var (pid, fullText) in expectedFullSummaries)
+            {
+                var reloaded = window.Document.Story.Memories.SingleOrDefault(m => m.PageId == pid);
+                Check(reloaded is not null && string.Equals(reloaded.Summary, fullText, StringComparison.Ordinal),
+                    $"Reloaded .moxzk PageMemory was altered or truncated for page {pid}.");
+            }
+
+            Console.WriteLine("PASS: MCP AppPreferences, 4-state dual-system prerequisites, Antigravity config merge, live-in-use Moxzk.Mcp.exe side-step replacement & rollback/cleanup, Named Pipe + Moxzk.Mcp stdio JSON-RPC E2E, RTL reading order, blank Balloon flagging, calibrated sizing/smallFontFrames, includeOverlay rendering, bounded neighboringDialogue, bounded automatic.summary (11+ and 40+ pages) with full .moxzk PageMemory preservation, undoable delete_region, and non-focus-stealing background apply.");
         }
         finally
         {
