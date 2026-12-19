@@ -1236,6 +1236,7 @@ internal static class McpChecks
                 batchApplyItems.Add(new JsonObject
                 {
                     ["pageId"] = pNode["pageId"]!.GetValue<string>(),
+                    ["packetStamp"] = pNode["packetStamp"]!.GetValue<string>(),
                     ["sourceStamp"] = pNode["sourceStamp"]!.GetValue<string>(),
                     ["translations"] = new JsonArray(new JsonObject
                     {
@@ -1261,12 +1262,24 @@ internal static class McpChecks
                   window.Document.Story.Memories.Length == 44,
                 $"apply_pages_translation failed or broke PageMemory chain: {batchApplyText}");
 
+            // A packet stamp belongs to the page, not just its text.
+            var noStamp = (JsonObject)batchApplyItems[0]!.DeepClone();
+            noStamp["documentId"] = window.Document.DocumentId.ToString();
+            noStamp.Remove("packetStamp");
+
             // Per-page Undo works independently for each page applied in the batch.
             window.Document.Undo();
             Check(window.Document.Story.Memories.Length == 43 &&
                   window.Document.Pages[43].Texts.IsEmpty &&
                   window.Document.Pages[42].Texts.Length == 1,
                 "apply_pages_translation did not create independent per-page Undo entries.");
+
+            noStamp["pageId"] = batchPages[2].Id.ToString();
+            noStamp["sourceStamp"] = batchApplyItems[2]!["sourceStamp"]!.DeepClone();
+            Check(client.CallTool("apply_page_translation", noStamp).Item1 && window.Document.Pages[43].Texts.IsEmpty,
+                "Short ID applied without a packet stamp.");
+            window.Document.Redo();
+            Check(window.Document.Pages[43].Texts.Length == 1, "Rejected short ID erased Redo.");
 
             // Full-page raw get_visual_context defaults to <= 960px JPEG; cropped region stays PNG.
             var (fullJpgErr, fullJpgText, fullJpgJson, fullJpgB64) = client.CallToolWithImage("get_visual_context", new JsonObject

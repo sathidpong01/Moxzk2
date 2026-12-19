@@ -82,6 +82,7 @@ internal static class McpToolCatalog
             {
                 ["pageId"] = Prop("string", "Target page ID (GUID)."),
                 ["pageIndex"] = Prop("integer", "Target 1-based page index when pageId is not provided."),
+                ["packetStamp"] = Prop("string", "Required for short IDs. Copy this page’s packetStamp from the latest packet. Refetch after any edit."),
                 ["regionId"] = Prop("string", "Optional source region ID (GUID or short frame id like f1) to crop around a specific balloon/text region."),
                 ["maxWidth"] = Prop("integer", "Optional maximum image width in pixels (defaults to 960 for full page, 1280 for cropped region)."),
                 ["includeOverlay"] = Prop("boolean", "If true, render Clean patches, Paint, and Thai lettering overlay instead of raw artwork (default false).")
@@ -93,6 +94,7 @@ internal static class McpToolCatalog
                 WithTarget(new JsonObject
                 {
                     ["pageId"] = Prop("string", "Target page ID (GUID)."),
+                    ["packetStamp"] = Prop("string", "Required for short IDs. Copy this page’s packetStamp from the latest packet. Refetch after any edit."),
                     ["regionId"] = Prop("string", "Target source region ID (GUID or short frame id like f1)."),
                     ["expectedSource"] = Prop("string", "Current OCR source text expected before applying the fix."),
                     ["newSource"] = Prop("string", "Corrected source text.")
@@ -105,6 +107,7 @@ internal static class McpToolCatalog
                 WithTarget(new JsonObject
                 {
                     ["pageId"] = Prop("string", "Target page ID (GUID)."),
+                    ["packetStamp"] = Prop("string", "Required for short IDs. Copy this page’s packetStamp from the latest packet. Refetch after any edit."),
                     ["regionId"] = Prop("string", "Target source region ID (GUID or short frame id like f1) to remove."),
                     ["expectedSource"] = Prop("string", "Current OCR source text expected before removing (pass \"\" for a blank region)."),
                     ["reason"] = Prop("string", "Optional brief reason for dismissing this region (e.g. duplicate, noise).")
@@ -117,6 +120,7 @@ internal static class McpToolCatalog
                 WithTarget(new JsonObject
                 {
                     ["pageId"] = Prop("string", "Target page ID (GUID)."),
+                    ["packetStamp"] = Prop("string", "Required for short IDs. Copy this page’s packetStamp from the latest packet. Refetch after any edit."),
                     ["sourceStamp"] = Prop("string", "Exact sourceStamp returned by get_page_translation_packet or get_pages_translation_packet."),
                     ["translations"] = new JsonObject
                     {
@@ -183,6 +187,7 @@ internal static class McpToolCatalog
                             ["properties"] = new JsonObject
                             {
                                 ["pageId"] = Prop("string", "Target page ID (GUID)."),
+                                ["packetStamp"] = Prop("string", "Required for short IDs. Copy this page’s packetStamp from the latest packet. Refetch after any edit."),
                                 ["sourceStamp"] = Prop("string", "Exact sourceStamp from get_pages_translation_packet."),
                                 ["translations"] = new JsonObject
                                 {
@@ -266,6 +271,7 @@ internal static class McpToolCatalog
                 WithTarget(new JsonObject
                 {
                     ["pageId"] = Prop("string", "Target page ID (GUID)."),
+                    ["packetStamp"] = Prop("string", "Required for short IDs. Copy this page’s packetStamp from the latest packet. Refetch after any edit."),
                     ["regionId"] = Prop("string", "Optional source region ID (GUID) to highlight/select."),
                     ["textId"] = Prop("string", "Optional translated text item ID (GUID) to focus.")
                 }),
@@ -311,7 +317,7 @@ internal static class McpToolCatalog
             1. Call `list_open_windows` (if multiple windows may be open) and `get_project_overview` to get `documentId` and page status.
             2. Call `get_story_context` once to read the owner's notes, glossary, and accumulated story memory before translating.
             3. Fetch pending pages in batches of 3 to 5 pages using `get_pages_translation_packet` (use `compact: false` on batch 1, and `compact: true` on batches 2+ in the same chat to avoid repeating static guidance, owner notes/glossary, and neighboringDialogue). Frames are ordered in manga RTL reading order with short IDs (`f1`, `f2`, ...), coordinates, calibrated `estimatedThaiChars`, and blank balloons flagged `needsVisualOcr: true`.
-            4. Inspect visuals only as needed to save image tokens while protecting OCR accuracy: for any frame with `needsVisualOcr: true`, `ocrNote`, or suspicious/broken OCR text, call `get_visual_context(regionId=...)` (cropped PNG) and fix with `update_source_text` or dismiss noise with `delete_region` (undoable). Call full-page `get_visual_context` (default `maxWidth: 960` JPEG) only when speaker identity, gender, or scene context cannot be inferred from the dialogue.
+            4. Pass the matching page packetStamp for every short ID, including crops, edits, deletion and translations. Refetch that page after each change. Inspect visuals only as needed to save image tokens while protecting OCR accuracy: for any frame with `needsVisualOcr: true`, `ocrNote`, or suspicious/broken OCR text, call `get_visual_context(regionId=...)` (cropped PNG) and fix with `update_source_text` or dismiss noise with `delete_region` (undoable). Call full-page `get_visual_context` (default `maxWidth: 960` JPEG) only when speaker identity, gender, or scene context cannot be inferred from the dialogue.
             5. Submit each batch using `apply_pages_translation` with exact `sourceStamp` values, short frame IDs, and concise 1-2 sentence per-page `memory.summary` (target <= 250 chars) when accumulation is enabled. Immediately tighten any `overflowingFrames` or `smallFontFrames`.
             6. After translating all pages in scope, run `run_local_step(step="clean", ...)` and `run_local_step(step="fit", ...)` automatically so the owner can review and polish Thai dialogue directly on Canvas. Tighten and re-fit any frame still overflowing after `fit`.
 

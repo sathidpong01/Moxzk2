@@ -243,6 +243,7 @@ public sealed class McpWorkspaceBridge
                 pageIndex = pageIndex + 1,
                 pageName = page.Name,
                 sourceStamp = target.SourceStamp,
+                packetStamp = PacketStamp(snapshot.DocumentId, page, orderedFrames),
                 prefixStamp = compact ? null : reference.PrefixStamp,
                 ownerStamp = compact ? null : reference.OwnerStamp,
                 language = snapshot.Language,
@@ -384,6 +385,7 @@ public sealed class McpWorkspaceBridge
                     pageIndex = pageIndex + 1,
                     pageName = page.Name,
                     sourceStamp = target.SourceStamp,
+                    packetStamp = PacketStamp(snapshot.DocumentId, page, orderedFrames),
                     defaultFontSize = Math.Round(defaultFontSize, 1),
                     readableMinFontSize = Math.Round(readableMinFontSize, 1),
                     frames
@@ -508,33 +510,46 @@ public sealed class McpWorkspaceBridge
         return SortMangaReadingOrder(rawFrames, f => (f.Id, f.X, f.Y, f.Width, f.Height));
     }
 
-    private static bool TryResolveFrameId(
-        Guid documentId,
-        PageDocument page,
-        string? rawId,
-        out Guid resolvedId)
+    private const string StalePacket = "กรอบไม่ตรงหรือขาด packetStamp · กรุณาดึงข้อมูลหน้าใหม่ก่อนใช้รหัสกรอบ";
+
+    // Geometry and blank balloons affect short IDs but must not invalidate Story memory.
+    private static string PacketStamp(Guid documentId, PageDocument page, List<PacketFrameEntry> ordered) =>
+        PageTranslation.Hash(new
+        {
+            documentId, page.Id, page.PixelWidth, page.PixelHeight,
+            regions = page.Regions.Select(r => new { r.Id, r.TextId }),
+            frames = ordered.Select(f => new { f.Id, f.X, f.Y, f.Width, f.Height, f.Kind, f.Source, f.ExistingTranslation })
+        })[..32];
+
+    private static bool MatchesPacket(JsonElement? args, Guid documentId, PageDocument page,
+        List<PacketFrameEntry> ordered, bool required)
     {
-        resolvedId = Guid.Empty;
-        if (string.IsNullOrWhiteSpace(rawId))
-            return false;
-        var trimmed = rawId.Trim();
-        if (Guid.TryParse(trimmed, out var parsed) && parsed != Guid.Empty)
-        {
-            resolvedId = parsed;
-            return true;
-        }
-        if ((trimmed.Length >= 2 && (trimmed[0] is 'f' or 'F') && int.TryParse(trimmed.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out var shortIndex)) ||
-            int.TryParse(trimmed, NumberStyles.None, CultureInfo.InvariantCulture, out shortIndex))
-        {
-            var target = PageTranslation.Capture(documentId, [page], page.Id, replaceExisting: false);
-            var ordered = BuildOrderedPacketFrames(target, page, ComfortableDialogueFontSize(page.PixelWidth), null);
-            if (shortIndex >= 1 && shortIndex <= ordered.Count)
-            {
-                resolvedId = ordered[shortIndex - 1].Id;
-                return true;
-            }
-        }
-        return false;
+        if (args is not { ValueKind: JsonValueKind.Object } obj || !obj.TryGetProperty("packetStamp", out _))
+            return !required;
+        return TryGetString(args, "packetStamp", out var stamp) && stamp == PacketStamp(documentId, page, ordered);
+    }
+
+    private static bool TryResolveFrameId(JsonElement? args, Guid documentId, PageDocument page,
+        string? rawId, out Guid id)
+    {
+        id = Guid.Empty;
+        if (string.IsNullOrWhiteSpace(rawId)) return false;
+        var target = PageTranslation.Capture(documentId, [page], page.Id);
+        var ordered = BuildOrderedPacketFrames(target, page, ComfortableDialogueFontSize(page.PixelWidth), null);
+        return MatchesPacket(args, documentId, page, ordered, !Guid.TryParse(rawId, out _)) &&
+            TryFrame(rawId, ordered, out id);
+    }
+
+    private static bool TryFrame(string raw, List<PacketFrameEntry> ordered, out Guid id)
+    {
+        var value = raw.Trim();
+        if (Guid.TryParse(value, out id)) return id != Guid.Empty;
+        var digits = value.AsSpan();
+        if (digits.Length > 0 && digits[0] is 'f' or 'F') digits = digits[1..];
+        if (!int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var index) ||
+            index < 1 || index > ordered.Count) return false;
+        id = ordered[index - 1].Id;
+        return true;
     }
 
     private async Task<McpWireResponse> GetVisualContextAsync(JsonElement? args, CancellationToken token)
@@ -552,6 +567,8 @@ public sealed class McpWorkspaceBridge
             SelectedPageId: _window.Document.SelectedPageId,
             MaxMiB: _window.McpImageRequestMiB));
 
+        if (TryGetGuid(args, "documentId", out var requestedDocument) && requestedDocument != snapshot.DocumentId)
+            return McpWireResponse.Failure("documentId ไม่ตรงกับโปรเจกต์ที่เปิดอยู่");
         var (page, _) = ResolvePage(snapshot.Pages, snapshot.SelectedPageId, args);
         if (page is null)
             return McpWireResponse.Failure("ไม่พบหน้าที่ระบุในโปรเจกต์ปัจจุบัน");
@@ -559,8 +576,8 @@ public sealed class McpWorkspaceBridge
         SourceRegion? region = null;
         if (hasRegionArg)
         {
-            if (!TryResolveFrameId(snapshot.DocumentId, page, rawRegionId, out var regionId))
-                return McpWireResponse.Failure("ไม่พบกรอบต้นฉบับ (regionId) ที่ระบุในหน้านี้");
+            if (!TryResolveFrameId(args, snapshot.DocumentId, page, rawRegionId, out var regionId))
+                return McpWireResponse.Failure(StalePacket);
             region = page.Regions.FirstOrDefault(r => r.Id == regionId);
             if (region is null)
                 return McpWireResponse.Failure("ไม่พบกรอบต้นฉบับ (regionId) ที่ระบุในหน้านี้");
@@ -697,8 +714,8 @@ public sealed class McpWorkspaceBridge
             if (page is null)
                 return McpWireResponse.Failure("ไม่พบหน้าที่ระบุ");
 
-            if (!TryResolveFrameId(documentId, page, rawRegionId, out var regionId))
-                return McpWireResponse.Failure("ไม่พบกรอบต้นฉบับ (regionId) ที่ระบุ");
+            if (!TryResolveFrameId(args, documentId, page, rawRegionId, out var regionId))
+                return McpWireResponse.Failure(StalePacket);
 
             var region = page.Regions.FirstOrDefault(r => r.Id == regionId);
             if (region is null)
@@ -748,8 +765,8 @@ public sealed class McpWorkspaceBridge
             var page = _window.Document.Pages.FirstOrDefault(p => p.Id == pageId);
             if (page is null)
                 return McpWireResponse.Failure("ไม่พบหน้าที่ระบุ");
-            if (!TryResolveFrameId(documentId, page, rawRegionId, out var regionId))
-                return McpWireResponse.Failure("ไม่พบกรอบต้นฉบับ (regionId) ที่ระบุ");
+            if (!TryResolveFrameId(args, documentId, page, rawRegionId, out var regionId))
+                return McpWireResponse.Failure(StalePacket);
 
             if (!_window.Document.TryRemoveSourceRegion(documentId, pageId, regionId, expectedSource, out var error))
                 return McpWireResponse.Failure(error);
@@ -909,27 +926,16 @@ public sealed class McpWorkspaceBridge
 
             var fullTarget = PageTranslation.Capture(documentId, _window.Document.Pages, page.Id, replaceExisting: replaceExisting);
             var orderedFrames = BuildOrderedPacketFrames(fullTarget, page, ComfortableDialogueFontSize(page.PixelWidth), null);
+            if (!MatchesPacket(args, documentId, page, orderedFrames, rawTranslations.Any(r => !Guid.TryParse(r.RawId, out _))))
+                return (StalePacket, null, null, null, [], "", "", false);
+
             var resolvedBuilder = ImmutableArray.CreateBuilder<TranslatedFrame>(rawTranslations.Length);
             var seenResolved = new HashSet<Guid>();
 
             foreach (var raw in rawTranslations)
             {
-                Guid resolvedId;
-                var trimmed = raw.RawId.Trim();
-                if (Guid.TryParse(trimmed, out var parsed) && parsed != Guid.Empty)
-                {
-                    resolvedId = parsed;
-                }
-                else if (((trimmed.Length >= 2 && (trimmed[0] is 'f' or 'F') && int.TryParse(trimmed.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out var shortIdx)) ||
-                          int.TryParse(trimmed, NumberStyles.None, CultureInfo.InvariantCulture, out shortIdx)) &&
-                         shortIdx >= 1 && shortIdx <= orderedFrames.Count)
-                {
-                    resolvedId = orderedFrames[shortIdx - 1].Id;
-                }
-                else
-                {
+                if (!TryFrame(raw.RawId, orderedFrames, out var resolvedId))
                     return ($"รหัสกรอบ (id) ใน translations ไม่ถูกต้อง: {raw.RawId}", null, null, null, [], "", "", false);
-                }
 
                 if (!seenResolved.Add(resolvedId))
                     return ("รหัสกรอบ (id) ใน translations ซ้ำกัน", null, null, null, [], "", "", false);
@@ -1040,6 +1046,13 @@ public sealed class McpWorkspaceBridge
             if (currentPage is null || !string.Equals(PageTranslation.SourceStamp(currentPage), sourceStamp, StringComparison.Ordinal))
                 return ("ต้นฉบับของหน้าเปลี่ยนระหว่างเตรียมคำแปล · กรุณาอ่านข้อมูลหน้าใหม่", null);
 
+            if (!ReferenceEquals(currentPage, capture.Page))
+            {
+                var current = PageTranslation.Capture(documentId, [currentPage], pageId);
+                var ordered = BuildOrderedPacketFrames(current, currentPage, ComfortableDialogueFontSize(currentPage.PixelWidth), null);
+                if (!MatchesPacket(args, documentId, currentPage, ordered, false)) return (StalePacket, null);
+            }
+            token.ThrowIfCancellationRequested();
             var ok = _window.Document.TryApplyPageTranslation(
                 capture.Target,
                 prepared,
@@ -1301,9 +1314,9 @@ public sealed class McpWorkspaceBridge
             Guid? regionId = null;
             if (hasRegionArg)
             {
-                if (!TryResolveFrameId(documentId, page, rawRegionId, out var resolvedRid) ||
+                if (!TryResolveFrameId(args, documentId, page, rawRegionId, out var resolvedRid) ||
                     !page.Regions.Any(item => item.Id == resolvedRid))
-                    return McpWireResponse.Failure("ไม่พบ regionId ที่ระบุในหน้านี้");
+                    return McpWireResponse.Failure(StalePacket);
                 regionId = resolvedRid;
             }
             if (textId is { } t && !page.Texts.Any(item => item.Id == t))
