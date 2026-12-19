@@ -188,4 +188,51 @@ function Publish-LatestBuild([string]$Repository, [string]$Staging, [string]$Bac
     return $latest
 }
 
-Export-ModuleMember -Function Resolve-BuildPath,Get-BuildTreeFiles,Get-LegacyBuildPlan,Remove-LegacyBuilds,Assert-LatestBuild,Remove-BuildWork,Publish-LatestBuild,Repair-LatestBuild,Remove-StaleBuildWork
+function Resolve-DotnetPath([string]$DotnetPath, [string]$UserProfile = $env:USERPROFILE) {
+    $candidate = $DotnetPath
+    if ([string]::IsNullOrWhiteSpace($candidate)) {
+        if (-not [string]::IsNullOrWhiteSpace($UserProfile)) {
+            $local = Join-Path $UserProfile '.dotnet/dotnet.exe'
+            if (Test-Path -LiteralPath $local -PathType Leaf) { $candidate = $local }
+        }
+        if ([string]::IsNullOrWhiteSpace($candidate)) {
+            $candidate = (Get-Command -Name 'dotnet' -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+        }
+    } elseif (Test-Path -LiteralPath $candidate -PathType Leaf) {
+        $candidate = @(Resolve-Path -LiteralPath $candidate)[0].ProviderPath
+    } else {
+        $candidate = (Get-Command -Name $candidate -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+    }
+    $fullPath = [IO.Path]::GetFullPath($candidate)
+    if (-not (Test-Path -LiteralPath $fullPath -PathType Leaf)) {
+        throw "Dotnet executable not found: $fullPath"
+    }
+    return $fullPath
+}
+
+function Set-ProcessEnvironmentVariable([string]$Name, $Value) {
+    if ($null -eq $Value) { [Environment]::SetEnvironmentVariable($Name, [NullString]::Value, 'Process') }
+    else { [Environment]::SetEnvironmentVariable($Name, [string]$Value, 'Process') }
+}
+
+function Invoke-WithDotnetRoot([string]$DotnetPath, [scriptblock]$ScriptBlock) {
+    $resolvedDotnet = Resolve-DotnetPath $DotnetPath
+    $dotnetRoot = [IO.Path]::GetDirectoryName($resolvedDotnet)
+    if ([string]::IsNullOrWhiteSpace($dotnetRoot)) {
+        throw "Cannot determine DOTNET_ROOT from: $resolvedDotnet"
+    }
+    $previousDotnetRoot = [Environment]::GetEnvironmentVariable('DOTNET_ROOT', 'Process')
+    $previousDotnetRootX64 = [Environment]::GetEnvironmentVariable('DOTNET_ROOT_X64', 'Process')
+    try {
+        Set-ProcessEnvironmentVariable 'DOTNET_ROOT' $dotnetRoot
+        if (-not [string]::IsNullOrEmpty($previousDotnetRootX64)) {
+            Set-ProcessEnvironmentVariable 'DOTNET_ROOT_X64' $dotnetRoot
+        }
+        & $ScriptBlock
+    } finally {
+        Set-ProcessEnvironmentVariable 'DOTNET_ROOT' $previousDotnetRoot
+        Set-ProcessEnvironmentVariable 'DOTNET_ROOT_X64' $previousDotnetRootX64
+    }
+}
+
+Export-ModuleMember -Function Resolve-BuildPath,Get-BuildTreeFiles,Get-LegacyBuildPlan,Remove-LegacyBuilds,Assert-LatestBuild,Remove-BuildWork,Publish-LatestBuild,Repair-LatestBuild,Remove-StaleBuildWork,Resolve-DotnetPath,Invoke-WithDotnetRoot

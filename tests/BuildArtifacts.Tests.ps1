@@ -69,7 +69,83 @@ try {
     Reject { Get-BuildTreeFiles $repo (Join-Path $repo 'artifacts') }
     Remove-Item -LiteralPath $junction -Force
     Check (Test-Path -LiteralPath (Join-Path $outside 'keep.txt')) 'Junction target was changed.'
-    Write-Output "PASS: $checks build-retention checks (scope, owner data, hashes, promotion/rollback, interrupted recovery, links)."
+
+    $mcpStage = Join-Path $repo "artifacts/build/.work-$([guid]::NewGuid().ToString('N'))/payload"
+    Payload $mcpStage 'fourth'
+    $mcpExe = Join-Path $mcpStage 'Moxzk.Mcp.exe'
+    Set-Content -LiteralPath $mcpExe -Value 'mcp-binary'
+    $mcpManifest = Get-Content -LiteralPath (Join-Path $mcpStage 'build.json') -Raw | ConvertFrom-Json
+    $mcpManifest.hashes | Add-Member -NotePropertyName 'Moxzk.Mcp.exe' -NotePropertyValue (Get-FileHash -LiteralPath $mcpExe -Algorithm SHA256).Hash
+    $mcpManifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $mcpStage 'build.json')
+    [void](Assert-LatestBuild $repo $mcpStage)
+    Set-Content -LiteralPath $mcpExe -Value 'tampered-mcp'
+    Reject { Assert-LatestBuild $repo $mcpStage }
+
+    $fakeProfile = Join-Path $sandbox 'fake-profile'
+    $fakeUserDotnetDir = Join-Path $fakeProfile '.dotnet'
+    $fakeUserDotnet = Join-Path $fakeUserDotnetDir 'dotnet.exe'
+    New-Item -ItemType Directory -Path $fakeUserDotnetDir -Force | Out-Null
+    Set-Content -LiteralPath $fakeUserDotnet -Value 'fake-dotnet'
+    Check ((Resolve-DotnetPath '' $fakeProfile) -eq $fakeUserDotnet) 'Default dotnet resolution did not prefer %USERPROFILE%\.dotnet\dotnet.exe.'
+    Push-Location $fakeProfile
+    try {
+        Check ((Resolve-DotnetPath '.\.dotnet\dotnet.exe') -eq $fakeUserDotnet) 'Relative -DotnetPath was not resolved to canonical full path.'
+    } finally { Pop-Location }
+    Reject { Resolve-DotnetPath (Join-Path $sandbox 'missing\dotnet.exe') }
+
+    $savedDotnetRoot = [Environment]::GetEnvironmentVariable('DOTNET_ROOT', 'Process')
+    $savedDotnetRootX64 = [Environment]::GetEnvironmentVariable('DOTNET_ROOT_X64', 'Process')
+    try {
+        [Environment]::SetEnvironmentVariable('DOTNET_ROOT', [NullString]::Value, 'Process')
+        [Environment]::SetEnvironmentVariable('DOTNET_ROOT_X64', [NullString]::Value, 'Process')
+        $childRoot = Invoke-WithDotnetRoot $fakeUserDotnet {
+            Check ([Environment]::GetEnvironmentVariable('DOTNET_ROOT', 'Process') -eq $fakeUserDotnetDir) 'DOTNET_ROOT was not set to the dotnet directory.'
+            Check (-not (Test-Path Env:DOTNET_ROOT_X64)) 'Unset DOTNET_ROOT_X64 should remain unset.'
+            (& cmd.exe /d /c 'echo %DOTNET_ROOT%').Trim()
+        }
+        Check ($childRoot -eq $fakeUserDotnetDir) "Child process did not inherit DOTNET_ROOT (got '$childRoot')."
+        Check (-not (Test-Path Env:DOTNET_ROOT)) 'DOTNET_ROOT was not restored to unset after completion.'
+
+        $staleRoot = Join-Path $sandbox 'stale-dotnet'
+        [Environment]::SetEnvironmentVariable('DOTNET_ROOT', $staleRoot, 'Process')
+        [Environment]::SetEnvironmentVariable('DOTNET_ROOT_X64', $staleRoot, 'Process')
+        $childBoth = Invoke-WithDotnetRoot $fakeUserDotnet {
+            (& cmd.exe /d /c 'echo %DOTNET_ROOT%^|%DOTNET_ROOT_X64%').Trim()
+        }
+        Check ($childBoth -eq "$fakeUserDotnetDir|$fakeUserDotnetDir") "Child process did not inherit overridden DOTNET_ROOT/DOTNET_ROOT_X64 (got '$childBoth')."
+        Check ([Environment]::GetEnvironmentVariable('DOTNET_ROOT', 'Process') -eq $staleRoot) 'DOTNET_ROOT was not restored to its previous value.'
+        Check ([Environment]::GetEnvironmentVariable('DOTNET_ROOT_X64', 'Process') -eq $staleRoot) 'DOTNET_ROOT_X64 was not restored to its previous value.'
+
+        Reject { Invoke-WithDotnetRoot $fakeUserDotnet { throw 'Injected build step failure' } }
+        Check ([Environment]::GetEnvironmentVariable('DOTNET_ROOT', 'Process') -eq $staleRoot) 'DOTNET_ROOT was not restored after a thrown failure.'
+        Check ([Environment]::GetEnvironmentVariable('DOTNET_ROOT_X64', 'Process') -eq $staleRoot) 'DOTNET_ROOT_X64 was not restored after a thrown failure.'
+
+        $repoScripts = Join-Path $repo 'scripts'
+        New-Item -ItemType Directory -Path $repoScripts -Force | Out-Null
+        Copy-Item -LiteralPath (Join-Path $projectRoot 'scripts/build.ps1') -Destination (Join-Path $repoScripts 'build.ps1') -Force
+        Copy-Item -LiteralPath (Join-Path $projectRoot 'scripts/BuildArtifacts.psm1') -Destination (Join-Path $repoScripts 'BuildArtifacts.psm1') -Force
+        Set-Content -LiteralPath (Join-Path $repo 'Directory.Build.props') -Value '<Project><PropertyGroup><Version>0.1.0-preview.1</Version></PropertyGroup></Project>'
+        $customDotnetDir = Join-Path $sandbox 'custom-dotnet'
+        New-Item -ItemType Directory -Path $customDotnetDir -Force | Out-Null
+        $fakeDotnetCmd = Join-Path $customDotnetDir 'dotnet.cmd'
+        Set-Content -LiteralPath $fakeDotnetCmd -Value "@echo off`r`necho CHILD_DOTNET_ROOT=%DOTNET_ROOT%`r`necho CHILD_DOTNET_ROOT_X64=%DOTNET_ROOT_X64%`r`nexit /b 42`r`n"
+
+        $workDirsBefore = @(Get-ChildItem -LiteralPath (Join-Path $repo 'artifacts/build') -Directory | Where-Object Name -Match '^\.work-').Count
+        [Environment]::SetEnvironmentVariable('DOTNET_ROOT', [NullString]::Value, 'Process')
+        [Environment]::SetEnvironmentVariable('DOTNET_ROOT_X64', $staleRoot, 'Process')
+        Reject { & (Join-Path $repoScripts 'build.ps1') -SkipTests -DotnetPath $fakeDotnetCmd -Confirm:$false 6>$null }
+        $buildLog = Get-Content -LiteralPath (Join-Path $repo 'artifacts/build/build.log') -Raw
+        Check ($buildLog.Contains("CHILD_DOTNET_ROOT=$customDotnetDir")) 'build.ps1 did not pass DOTNET_ROOT to child dotnet/apphost processes.'
+        Check ($buildLog.Contains("CHILD_DOTNET_ROOT_X64=$customDotnetDir")) 'build.ps1 did not align preset DOTNET_ROOT_X64 for child x64 apphosts.'
+        Check (-not (Test-Path Env:DOTNET_ROOT)) 'build.ps1 leaked DOTNET_ROOT after failure.'
+        Check ([Environment]::GetEnvironmentVariable('DOTNET_ROOT_X64', 'Process') -eq $staleRoot) 'build.ps1 did not restore DOTNET_ROOT_X64 after failure.'
+        Check (@(Get-ChildItem -LiteralPath (Join-Path $repo 'artifacts/build') -Directory | Where-Object Name -Match '^\.work-').Count -eq $workDirsBefore) 'build.ps1 left its own failed work directory behind.'
+        [void](Assert-LatestBuild $repo $latest)
+    } finally {
+        [Environment]::SetEnvironmentVariable('DOTNET_ROOT', $(if ($null -eq $savedDotnetRoot) { [NullString]::Value } else { $savedDotnetRoot }), 'Process')
+        [Environment]::SetEnvironmentVariable('DOTNET_ROOT_X64', $(if ($null -eq $savedDotnetRootX64) { [NullString]::Value } else { $savedDotnetRootX64 }), 'Process')
+    }
+    Write-Output "PASS: $checks build-retention and DOTNET_ROOT checks (scope, owner data, hashes, promotion/rollback, interrupted recovery, links, dotnet root)."
 } finally {
     if (Test-Path -LiteralPath $junction) { Remove-Item -LiteralPath $junction -Force }
     $checked = Resolve-BuildPath $projectRoot $sandbox
