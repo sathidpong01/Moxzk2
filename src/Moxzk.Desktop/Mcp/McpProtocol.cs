@@ -43,6 +43,20 @@ public sealed record McpWireResponse(
         new(false, null, error);
 }
 
+public static class McpActions
+{
+    public const string GetProjectOverview = "get_project_overview";
+    public const string GetStoryContext = "get_story_context";
+    public const string UpdateStoryContext = "update_story_context";
+    public const string GetPageTranslationPacket = "get_page_translation_packet";
+    public const string GetVisualContext = "get_visual_context";
+    public const string UpdateSourceText = "update_source_text";
+    public const string DeleteRegion = "delete_region";
+    public const string ApplyPageTranslation = "apply_page_translation";
+    public const string RunLocalStep = "run_local_step";
+    public const string FocusCanvasTarget = "focus_canvas_target";
+}
+
 public static class McpProtocol
 {
     public const int MaxMessageBytes = 32 * 1024 * 1024; // 33,554,432 bytes

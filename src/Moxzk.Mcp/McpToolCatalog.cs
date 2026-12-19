@@ -16,6 +16,7 @@ internal static class McpToolCatalog
         "get_page_translation_packet",
         "get_visual_context",
         "update_source_text",
+        "delete_region",
         "apply_page_translation",
         "run_local_step",
         "focus_canvas_target"
@@ -48,22 +49,23 @@ internal static class McpToolCatalog
             }))),
         Tool(
             "get_page_translation_packet",
-            "Fetch a page's OCR dialogue frames, sourceStamp, outside-balloon IDs, and neighboring context needed for translation.",
+            "Fetch a page's OCR dialogue frames (in manga RTL reading order with x/y/width/height, calibrated estimatedThaiChars, and blank Balloon regions flagged with needsVisualOcr), sourceStamp, and bounded neighboring context (nearest 1-2 pages).",
             Schema(WithTarget(new JsonObject
             {
                 ["pageId"] = Prop("string", "Target page ID (GUID) from get_project_overview."),
-                ["pageIndex"] = Prop("integer", "Target page index when pageId is not provided."),
+                ["pageIndex"] = Prop("integer", "Target 1-based page index when pageId is not provided."),
                 ["replaceExisting"] = Prop("boolean", "If true, mark frames with existing translations for re-translation as well.")
             }))),
         Tool(
             "get_visual_context",
-            "Render the full manga page or a cropped region as a PNG image to inspect artwork, speaker identity, tone, or unclear OCR.",
+            "Render the full manga page or a cropped region as a PNG image. Defaults to raw artwork (includeOverlay=false) for OCR/speaker inspection; set includeOverlay=true to render Clean patches, Paint, and Thai lettering for post-translation visual QA.",
             Schema(WithTarget(new JsonObject
             {
                 ["pageId"] = Prop("string", "Target page ID (GUID)."),
-                ["pageIndex"] = Prop("integer", "Target page index when pageId is not provided."),
+                ["pageIndex"] = Prop("integer", "Target 1-based page index when pageId is not provided."),
                 ["regionId"] = Prop("string", "Optional source region ID (GUID) to crop around a specific balloon/text region."),
-                ["maxWidth"] = Prop("integer", "Optional maximum image width in pixels for downscaling.")
+                ["maxWidth"] = Prop("integer", "Optional maximum image width in pixels for downscaling."),
+                ["includeOverlay"] = Prop("boolean", "If true, render Clean patches, Paint, and Thai lettering overlay instead of raw artwork (default false).")
             }))),
         Tool(
             "update_source_text",
@@ -77,6 +79,18 @@ internal static class McpToolCatalog
                     ["newSource"] = Prop("string", "Corrected source text.")
                 }),
                 "documentId", "pageId", "regionId", "expectedSource", "newSource")),
+        Tool(
+            "delete_region",
+            "Undoably remove/dismiss a duplicate or noise source region on a page (enters Moxzk's normal Undo stack; never deletes pages or writes .moxzk to disk; refuses regions that already have linked non-blank translations).",
+            Schema(
+                WithTarget(new JsonObject
+                {
+                    ["pageId"] = Prop("string", "Target page ID (GUID)."),
+                    ["regionId"] = Prop("string", "Target source region ID (GUID) to remove."),
+                    ["expectedSource"] = Prop("string", "Current OCR source text expected before removing (pass \"\" for a blank region)."),
+                    ["reason"] = Prop("string", "Optional brief reason for dismissing this region (e.g. duplicate, noise).")
+                }),
+                "documentId", "pageId", "regionId", "expectedSource")),
         Tool(
             "apply_page_translation",
             "Apply translated text items to a page in Moxzk (undoable) with sourceStamp verification and optional story memory update.",
@@ -211,9 +225,9 @@ internal static class McpToolCatalog
             ## Workflow
             1. Call `list_open_windows` (if multiple windows may be open) and `get_project_overview` to get `documentId` and page status.
             2. Call `get_story_context` to read the owner's notes, glossary, and accumulated story memory before translating.
-            3. For each page to translate, call `get_page_translation_packet` to obtain the frames, `sourceStamp`, and `outsideBalloon` IDs.
-            4. When speaker identity, tone, SFX context, or OCR accuracy is unclear, call `get_visual_context` to inspect the page or cropped region. If OCR has a clear error, fix it with `update_source_text` and re-fetch the packet before applying translations.
-            5. Call `apply_page_translation` with the exact `documentId`, `pageId`, `sourceStamp`, every requested frame `id`, and optional `memory` (factual summary + verbatim terms) when accumulation is enabled.
+            3. For each page to translate, call `get_page_translation_packet` to obtain frames in manga RTL reading order (`x`, `y`, `width`, `height`, `estimatedThaiChars`, `sourceStamp`, and any blank balloons flagged `blankSource: true` / `needsVisualOcr: true`).
+            4. When speaker identity, tone, SFX context, or OCR accuracy is unclear — or a frame has `needsVisualOcr: true` — call `get_visual_context` (with `includeOverlay: false`, default) to inspect the raw artwork. Fix clear OCR errors with `update_source_text`, dismiss duplicate/noise regions safely with `delete_region` (undoable), and re-fetch the packet before applying translations.
+            5. Call `apply_page_translation` with the exact `documentId`, `pageId`, `sourceStamp`, every requested frame `id`, and optional `memory` (factual summary + verbatim terms) when accumulation is enabled. Inspect returned `overflowingFrames` and `smallFontFrames` (frames squeezed below `readableMinFontSize`), tighten overly long Thai lines, and optionally inspect rendered Thai lettering via `get_visual_context(..., includeOverlay: true)`.
 
             ## Thai Lettering Guidelines
             - Write dialogue that sounds like real people speaking in the scene, using natural Thai word order and rhythm.

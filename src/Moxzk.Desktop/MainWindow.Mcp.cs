@@ -173,9 +173,9 @@ public sealed partial class MainWindow
         sb.AppendLine();
         sb.AppendLine("ขั้นตอนการทำงาน:");
         sb.AppendLine("1. เรียก `get_project_overview` และ `get_story_context` เพื่อตรวจบริบทเรื่องและคำศัพท์");
-        sb.AppendLine("2. สำหรับแต่ละหน้า เรียก `get_page_translation_packet` (และเรียก `get_visual_context` เมื่อต้องการดูภาพประกอบเพื่อระบุผู้พูด โทน หรือตรวจ OCR)");
+        sb.AppendLine("2. สำหรับแต่ละหน้า เรียก `get_page_translation_packet` (กรอบเรียงตามลำดับอ่านมังงะขวาไปซ้าย พร้อมพิกัด x/y และกรอบบอลลูนที่อ่านว่าง `needsVisualOcr: true`) เรียก `get_visual_context` เพื่อตรวจภาพต้นฉบับ แก้ OCR ด้วย `update_source_text` หรือลบกรอบซ้ำ/ขยะด้วย `delete_region`");
         sb.AppendLine("3. แปลเป็นภาษาไทยที่เป็นธรรมชาติตามโทนเรื่องและขนาดช่องคำพูด (ดู `estimatedThaiChars`) โดยไม่เขียนทับคำแปลเดิมเว้นแต่จะสั่งให้แปลใหม่");
-        sb.AppendLine("4. ส่งคำแปลกลับด้วย `apply_page_translation` (ใช้ `sourceStamp` ล่าสุด) หากผลตอบกลับมี `overflowingFrames` ให้ย่อข้อความภาษาไทยให้กระชับแล้วส่งแก้เฉพาะกรอบที่ล้น");
+        sb.AppendLine("4. ส่งคำแปลกลับด้วย `apply_page_translation` (ใช้ `sourceStamp` ล่าสุด) หากผลตอบกลับมี `overflowingFrames` หรือ `smallFontFrames` ให้ย่อข้อความภาษาไทยให้กระชับและตรวจภาพที่เรนเดอร์ด้วย `get_visual_context(includeOverlay: true)`");
         sb.Append("5. ห้ามลบหน้าหรือบันทึกทับไฟล์ `.moxzk` โดยตรง");
         return sb.ToString();
     }

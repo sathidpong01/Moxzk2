@@ -41,15 +41,62 @@ internal static class McpChecks
         Dispatcher.UIThread.RunJobs();
     }
 
-    private static PageDocument CreateFixturePage(string name, params SourceRegion[] regions)
+    private static PageDocument CreateFixturePage(string name, params SourceRegion[] regions) =>
+        CreateFixturePageSized(name, 900, 1200, regions);
+
+    private static PageDocument CreateFixturePageSized(string name, int width, int height, params SourceRegion[] regions)
     {
-        using var bitmap = new SKBitmap(900, 1200);
+        using var bitmap = new SKBitmap(width, height);
         bitmap.Erase(SKColors.White);
         using var png = bitmap.Encode(SKEncodedImageFormat.Png, 100);
-        return new PageDocument(Guid.NewGuid(), name, png.ToArray(), 900, 1200, []) { Regions = [.. regions] };
+        return new PageDocument(Guid.NewGuid(), name, png.ToArray(), width, height, []) { Regions = [.. regions] };
     }
 
-    private static (string FileName, string Arguments) ResolveMcpProxyLaunch()
+    private static bool HasNonWhitePixel(byte[] pngBytes)
+    {
+        using var bitmap = SKBitmap.Decode(pngBytes);
+        Check(bitmap is not null && bitmap.Width > 0 && bitmap.Height > 0, "Decoded PNG bitmap was empty.");
+        for (var y = 0; y < bitmap!.Height; y++)
+        for (var x = 0; x < bitmap.Width; x++)
+        {
+            var pixel = bitmap.GetPixel(x, y);
+            if (pixel.Red < 245 || pixel.Green < 245 || pixel.Blue < 245)
+                return true;
+        }
+        return false;
+    }
+
+    private static string? ResolveDotnetRoot()
+    {
+        var envRoot = Environment.GetEnvironmentVariable("DOTNET_ROOT");
+        if (!string.IsNullOrWhiteSpace(envRoot) && File.Exists(Path.Combine(envRoot, "dotnet.exe")))
+            return envRoot;
+
+        if (!string.IsNullOrWhiteSpace(Environment.ProcessPath) &&
+            string.Equals(Path.GetFileName(Environment.ProcessPath), "dotnet.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            var processDir = Path.GetDirectoryName(Environment.ProcessPath);
+            if (!string.IsNullOrWhiteSpace(processDir) && File.Exists(Path.Combine(processDir, "dotnet.exe")))
+                return processDir;
+        }
+
+        // Walk up from <DOTNET_ROOT>/shared/Microsoft.NETCore.App/<ver>/System.Private.CoreLib.dll
+        var coreLib = typeof(object).Assembly.Location;
+        if (!string.IsNullOrWhiteSpace(coreLib))
+        {
+            var candidate = Directory.GetParent(coreLib)?.Parent?.Parent?.Parent?.FullName;
+            if (!string.IsNullOrWhiteSpace(candidate) && File.Exists(Path.Combine(candidate, "dotnet.exe")))
+                return candidate;
+        }
+
+        var userDotnet = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".dotnet");
+        if (File.Exists(Path.Combine(userDotnet, "dotnet.exe")))
+            return userDotnet;
+
+        return null;
+    }
+
+    private static (string FileName, string Arguments) ResolveMcpProxyLaunch(string? dotnetRoot)
     {
         var baseDir = AppContext.BaseDirectory;
         var candidates = new List<string>
@@ -80,15 +127,31 @@ internal static class McpChecks
             break;
         }
 
+        string? firstExe = null;
+        string? firstDll = null;
         foreach (var path in candidates)
         {
             var full = Path.GetFullPath(path);
             if (!File.Exists(full)) continue;
             if (full.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-                return (full, "");
-            var dotnet = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".dotnet", "dotnet.exe");
-            return (File.Exists(dotnet) ? dotnet : "dotnet", $"\"{full}\"");
+                firstExe ??= full;
+            else if (full.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+                firstDll ??= full;
         }
+
+        if (firstExe is not null && !string.IsNullOrWhiteSpace(dotnetRoot))
+            return (firstExe, "");
+
+        if (firstDll is not null)
+        {
+            var dotnetExe = !string.IsNullOrWhiteSpace(dotnetRoot)
+                ? Path.Combine(dotnetRoot, "dotnet.exe")
+                : "dotnet";
+            return (dotnetExe, $"\"{firstDll}\"");
+        }
+
+        if (firstExe is not null)
+            return (firstExe, "");
 
         throw new FileNotFoundException("Could not locate Moxzk.Mcp executable for MCP smoke tests.");
     }
@@ -98,11 +161,14 @@ internal static class McpChecks
         private readonly Process _process;
         private readonly StreamWriter _stdin;
         private readonly StreamReader _stdout;
+        private readonly StringBuilder _stderr = new();
+        private readonly object _stderrLock = new();
         private int _nextId = 1;
 
         public McpStdioClient(string registryDir)
         {
-            var (fileName, arguments) = ResolveMcpProxyLaunch();
+            var dotnetRoot = ResolveDotnetRoot();
+            var (fileName, arguments) = ResolveMcpProxyLaunch(dotnetRoot);
             var psi = new ProcessStartInfo(fileName, arguments)
             {
                 UseShellExecute = false,
@@ -111,12 +177,54 @@ internal static class McpChecks
                 RedirectStandardError = true,
                 StandardInputEncoding = Utf8NoBom,
                 StandardOutputEncoding = Utf8NoBom,
+                StandardErrorEncoding = Utf8NoBom,
                 CreateNoWindow = true
             };
             psi.Environment["MOXZK_MCP_REGISTRY_DIR"] = registryDir;
+            if (!string.IsNullOrWhiteSpace(dotnetRoot))
+            {
+                psi.Environment["DOTNET_ROOT"] = dotnetRoot;
+                if (psi.Environment.ContainsKey("DOTNET_ROOT_X64"))
+                    psi.Environment["DOTNET_ROOT_X64"] = dotnetRoot;
+            }
+
             _process = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start Moxzk.Mcp.");
+            _process.ErrorDataReceived += (_, e) =>
+            {
+                if (e.Data is null) return;
+                lock (_stderrLock)
+                {
+                    if (_stderr.Length > 0) _stderr.AppendLine();
+                    _stderr.Append(e.Data);
+                }
+            };
+            _process.BeginErrorReadLine();
             _stdin = _process.StandardInput;
             _stdout = _process.StandardOutput;
+        }
+
+        private string FormatProcessDiagnostics()
+        {
+            var exited = false;
+            int? exitCode = null;
+            try
+            {
+                exited = _process.HasExited;
+                if (exited)
+                {
+                    _process.WaitForExit(500);
+                    exitCode = _process.ExitCode;
+                }
+            }
+            catch { }
+
+            string stderrText;
+            lock (_stderrLock)
+            {
+                stderrText = _stderr.ToString().Trim();
+            }
+
+            return $"exited={exited}, exitCode={exitCode?.ToString() ?? "n/a"}, stderr={(stderrText.Length == 0 ? "<empty>" : stderrText)}";
         }
 
         public JsonObject Request(string method, JsonNode? parameters = null)
@@ -132,9 +240,10 @@ internal static class McpChecks
             var line = msg.ToJsonString();
 
             var responseLine = UiPump.Wait(SendAndReadAsync(line));
-            Check(!string.IsNullOrWhiteSpace(responseLine), $"Empty JSON-RPC response for {method}.");
+            if (string.IsNullOrWhiteSpace(responseLine))
+                throw new InvalidOperationException($"Empty JSON-RPC response for {method} ({FormatProcessDiagnostics()}).");
             var parsed = JsonNode.Parse(responseLine!)?.AsObject()
-                ?? throw new InvalidOperationException($"Invalid JSON-RPC response for {method}: {responseLine}");
+                ?? throw new InvalidOperationException($"Invalid JSON-RPC response for {method}: {responseLine} ({FormatProcessDiagnostics()})");
             Check(parsed["id"]?.GetValue<int>() == id, $"Mismatched JSON-RPC id for {method}.");
             return parsed;
         }
@@ -152,6 +261,12 @@ internal static class McpChecks
 
         public (bool IsError, string Text, JsonObject? Json) CallTool(string name, JsonObject? arguments = null)
         {
+            var (isError, text, json, _) = CallToolWithImage(name, arguments);
+            return (isError, text, json);
+        }
+
+        public (bool IsError, string Text, JsonObject? Json, string? ImageBase64) CallToolWithImage(string name, JsonObject? arguments = null)
+        {
             var response = Request("tools/call", new JsonObject
             {
                 ["name"] = name,
@@ -163,13 +278,15 @@ internal static class McpChecks
             var content = result["content"]!.AsArray();
             var text = content.OfType<JsonObject>()
                 .FirstOrDefault(c => c["type"]?.GetValue<string>() == "text")?["text"]?.GetValue<string>() ?? "";
+            var imageBase64 = content.OfType<JsonObject>()
+                .FirstOrDefault(c => c["type"]?.GetValue<string>() == "image")?["data"]?.GetValue<string>();
             JsonObject? json = null;
             if (!isError && text.StartsWith('{'))
             {
                 try { json = JsonNode.Parse(text)?.AsObject(); }
                 catch (JsonException) { }
             }
-            return (isError, text, json);
+            return (isError, text, json, imageBase64);
         }
 
         private async Task WriteLineAsync(string line)
@@ -271,13 +388,16 @@ internal static class McpChecks
             Dispatcher.UIThread.RunJobs();
 
             var manualText = new TextObject(Guid.NewGuid(), 420, 120, 260, 110, Text: "คำแปลที่แก้เอง", Bold: true);
-            var regionA = new SourceRegion(Guid.NewGuid(), 80, 100, 280, 140, "Hello Robin!");
-            var regionB = new SourceRegion(Guid.NewGuid(), 420, 120, 260, 110, "Keep this", manualText.Id);
-            var regionC = new SourceRegion(Guid.NewGuid(), 80, 320, 85, 52, "This long line should overflow a tiny narrow balloon box.");
+            var regionA = new SourceRegion(Guid.NewGuid(), 80, 100, 280, 140, "Hello Robin!") { Kind = TextRegionKind.Balloon };
+            var regionB = new SourceRegion(Guid.NewGuid(), 420, 120, 260, 110, "Keep this", manualText.Id) { Kind = TextRegionKind.Balloon };
+            var regionC = new SourceRegion(Guid.NewGuid(), 80, 320, 85, 52, "This long line should overflow a tiny narrow balloon box.") { Kind = TextRegionKind.Balloon };
             var page1 = CreateFixturePage("01.png", regionA, regionB, regionC) with { Texts = [manualText] };
 
-            var regionP2 = new SourceRegion(Guid.NewGuid(), 120, 180, 300, 150, "Next page line");
-            var page2 = CreateFixturePage("02.png", regionP2);
+            var regionP2 = new SourceRegion(Guid.NewGuid(), 120, 180, 300, 150, "Next page line") { Kind = TextRegionKind.Balloon };
+            var blankBalloonP2 = new SourceRegion(Guid.NewGuid(), 520, 160, 140, 130, "") { Kind = TextRegionKind.Balloon };
+            var blankFreeTextP2 = new SourceRegion(Guid.NewGuid(), 680, 400, 90, 60, "") { Kind = TextRegionKind.FreeText };
+            var dupFreeTextP2 = new SourceRegion(Guid.NewGuid(), 130, 500, 200, 80, "Duplicate SFX") { Kind = TextRegionKind.FreeText };
+            var page2 = CreateFixturePage("02.png", regionP2, blankBalloonP2, blankFreeTextP2, dupFreeTextP2);
 
             window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(page1)), UiPump.Wait(ImageImport.DecodeAsync(page2))]);
             window.Document.UpdateStory(new StoryContext("โรบินเป็นรุ่นพี่ ใช้ภาษาพูด", "Robin → โรบิน") { Accumulate = true });
@@ -363,7 +483,7 @@ internal static class McpChecks
             foreach (var expectedTool in new[]
             {
                 "list_open_windows", "get_project_overview", "get_story_context", "update_story_context",
-                "get_page_translation_packet", "get_visual_context", "update_source_text",
+                "get_page_translation_packet", "get_visual_context", "update_source_text", "delete_region",
                 "apply_page_translation", "run_local_step", "focus_canvas_target"
             })
             {
@@ -410,6 +530,12 @@ internal static class McpChecks
                 "Packet missing sourceStamp or thaiGuidance.");
             var frames = pktJson["frames"]!.AsArray().OfType<JsonObject>().ToList();
             Check(frames.Count == 3, $"Expected 3 frames on page 1, got {frames.Count}.");
+            // Natural manga RTL reading order: top-right (regionB) -> top-left (regionA) -> bottom-left (regionC).
+            Check(frames[0]["id"]!.GetValue<string>() == regionB.Id.ToString() &&
+                  frames[1]["id"]!.GetValue<string>() == regionA.Id.ToString() &&
+                  frames[2]["id"]!.GetValue<string>() == regionC.Id.ToString(),
+                $"Page 1 frames are not in manga RTL reading order: {string.Join(", ", frames.Select(f => f["id"]!.GetValue<string>()))}");
+
             var frameA = frames.Single(f => f["id"]!.GetValue<string>() == regionA.Id.ToString());
             var frameB = frames.Single(f => f["id"]!.GetValue<string>() == regionB.Id.ToString());
             var frameC = frames.Single(f => f["id"]!.GetValue<string>() == regionC.Id.ToString());
@@ -417,11 +543,38 @@ internal static class McpChecks
                   !frameB["translate"]!.GetValue<bool>() &&
                   frameC["translate"]!.GetValue<bool>(),
                 "Packet translate flags did not preserve existing manual translation on region B.");
-            Check(frameA["width"]!.GetValue<double>() == 280 &&
+            Check(frameA["x"]!.GetValue<double>() == 80 &&
+                  frameA["y"]!.GetValue<double>() == 100 &&
+                  frameA["width"]!.GetValue<double>() == 280 &&
                   frameA["height"]!.GetValue<double>() == 140 &&
+                  frameB["x"]!.GetValue<double>() == 420 &&
+                  frameB["y"]!.GetValue<double>() == 120 &&
                   frameA["estimatedThaiChars"]!.GetValue<int>() > 0 &&
                   frameC["estimatedThaiChars"]!.GetValue<int>() < frameA["estimatedThaiChars"]!.GetValue<int>(),
-                "Packet balloon size hints (width/height/estimatedThaiChars) are missing or inconsistent.");
+                "Packet coordinates (x/y) or balloon size hints (width/height/estimatedThaiChars) are missing or inconsistent.");
+
+            // Calibrated estimatedThaiChars sanity on 1440px manga page dimensions (75x104 and 159x371).
+            var comfort1440 = McpWorkspaceBridge.ComfortableDialogueFontSize(1440);
+            var estSmall1440 = McpWorkspaceBridge.EstimateThaiChars(75, 104, comfort1440);
+            var estTall1440 = McpWorkspaceBridge.EstimateThaiChars(159, 371, comfort1440);
+            Check(estSmall1440 >= 12 && estSmall1440 <= 32 && estTall1440 >= 80 && estTall1440 <= 220,
+                $"Calibrated EstimateThaiChars out of realistic range for 1440px page: 75x104={estSmall1440}, 159x371={estTall1440}.");
+
+            // Reading-order unit check: tall right balloon + two stacked staggered left balloons, and 2x2 grid with Y jitter.
+            var tallRight = (Id: Guid.NewGuid(), X: 600.0, Y: 100.0, W: 120.0, H: 300.0);
+            var leftTop = (Id: Guid.NewGuid(), X: 200.0, Y: 100.0, W: 120.0, H: 120.0);
+            var leftBottom = (Id: Guid.NewGuid(), X: 230.0, Y: 260.0, W: 120.0, H: 120.0);
+            var sortedTall = McpWorkspaceBridge.SortMangaReadingOrder([leftBottom, leftTop, tallRight], b => b);
+            Check(sortedTall[0].Id == tallRight.Id && sortedTall[1].Id == leftTop.Id && sortedTall[2].Id == leftBottom.Id,
+                "SortMangaReadingOrder failed tall-right + stacked-left column layout.");
+
+            var gTR = (Id: Guid.NewGuid(), X: 550.0, Y: 125.0, W: 150.0, H: 120.0);
+            var gTL = (Id: Guid.NewGuid(), X: 150.0, Y: 100.0, W: 150.0, H: 120.0);
+            var gBR = (Id: Guid.NewGuid(), X: 550.0, Y: 520.0, W: 150.0, H: 120.0);
+            var gBL = (Id: Guid.NewGuid(), X: 150.0, Y: 500.0, W: 150.0, H: 120.0);
+            var sortedGrid = McpWorkspaceBridge.SortMangaReadingOrder([gBL, gTL, gBR, gTR], b => b);
+            Check(sortedGrid[0].Id == gTR.Id && sortedGrid[1].Id == gTL.Id && sortedGrid[2].Id == gBR.Id && sortedGrid[3].Id == gBL.Id,
+                "SortMangaReadingOrder failed 2x2 manga grid with Y jitter.");
 
             // 3g. Safety guards: wrong documentId, stale sourceStamp, replaceExisting: false
             var (wrongDocErr, _, _) = client.CallTool("apply_page_translation", new JsonObject
@@ -475,6 +628,60 @@ internal static class McpChecks
             var overflows = applyJson!["overflowingFrames"]!.AsArray();
             Check(overflows.Any(o => o!["regionId"]?.GetValue<string>() == regionC.Id.ToString()),
                 $"Expected region C in overflowingFrames, got: {applyText}");
+            var appliedFrames = applyJson["frames"]!.AsArray().OfType<JsonObject>().ToList();
+            Check(appliedFrames.Count == 2 &&
+                  applyJson["readableMinFontSize"]!.GetValue<double>() >= 14 &&
+                  appliedFrames.Any(f => f["regionId"]?.GetValue<string>() == regionA.Id.ToString() &&
+                      f["fittedFontSize"]!.GetValue<double>() >= 14 &&
+                      !f["overflows"]!.GetValue<bool>() &&
+                      !f["belowReadableMinimum"]!.GetValue<bool>()) &&
+                  appliedFrames.Any(f => f["regionId"]?.GetValue<string>() == regionC.Id.ToString() &&
+                      f["fittedFontSize"]!.GetValue<double>() <= 12.1 &&
+                      f["overflows"]!.GetValue<bool>() &&
+                      f["belowReadableMinimum"]!.GetValue<bool>()),
+                $"apply_page_translation per-frame fittedFontSize/belowReadableMinimum report mismatch: {applyText}");
+            var smallFonts = applyJson["smallFontFrames"]!.AsArray();
+            Check(smallFonts.Any(s => s!["regionId"]?.GetValue<string>() == regionC.Id.ToString()),
+                $"Expected region C in smallFontFrames, got: {applyText}");
+
+            // Visual inspection: includeOverlay=false (raw white artwork) vs includeOverlay=true (rendered Thai text pixels).
+            var (rawVisErr, rawVisText, rawVisJson, rawVisB64) = client.CallToolWithImage("get_visual_context", new JsonObject
+            {
+                ["documentId"] = docIdStr,
+                ["pageId"] = page1.Id.ToString(),
+                ["regionId"] = regionA.Id.ToString(),
+                ["includeOverlay"] = false
+            });
+            Check(!rawVisErr && rawVisJson is not null && !string.IsNullOrWhiteSpace(rawVisB64) &&
+                  rawVisJson["includeOverlay"]?.GetValue<bool>() == false,
+                $"get_visual_context(includeOverlay=false) failed: {rawVisText}");
+            Check(!HasNonWhitePixel(Convert.FromBase64String(rawVisB64!)),
+                "Raw fixture crop (includeOverlay=false) unexpectedly contained non-white pixels.");
+
+            var (ovVisErr, ovVisText, ovVisJson, ovVisB64) = client.CallToolWithImage("get_visual_context", new JsonObject
+            {
+                ["documentId"] = docIdStr,
+                ["pageId"] = page1.Id.ToString(),
+                ["regionId"] = regionA.Id.ToString(),
+                ["includeOverlay"] = true
+            });
+            Check(!ovVisErr && ovVisJson is not null && !string.IsNullOrWhiteSpace(ovVisB64) &&
+                  ovVisJson["includeOverlay"]?.GetValue<bool>() == true,
+                $"get_visual_context(includeOverlay=true) failed: {ovVisText}");
+            Check(HasNonWhitePixel(Convert.FromBase64String(ovVisB64!)),
+                "Rendered overlay crop (includeOverlay=true) did not draw translated Thai lettering.");
+
+            var (fullOvErr, fullOvText, fullOvJson, fullOvB64) = client.CallToolWithImage("get_visual_context", new JsonObject
+            {
+                ["documentId"] = docIdStr,
+                ["pageId"] = page1.Id.ToString(),
+                ["includeOverlay"] = true,
+                ["maxWidth"] = 600
+            });
+            Check(!fullOvErr && fullOvJson is not null && !string.IsNullOrWhiteSpace(fullOvB64) &&
+                  fullOvJson["includeOverlay"]?.GetValue<bool>() == true &&
+                  HasNonWhitePixel(Convert.FromBase64String(fullOvB64!)),
+                $"Full-page get_visual_context(includeOverlay=true) failed: {fullOvText}");
 
             Dispatcher.UIThread.RunJobs();
             var appliedPage1 = window.Document.Pages[0];
@@ -498,7 +705,7 @@ internal static class McpChecks
                   window.Document.Story.Memories.Length == 1,
                 "Redo did not restore MCP page translation and PageMemory.");
 
-            // 3i. Non-focus-stealing background page apply (page 1 stays selected while page 2 is translated)
+            // 3i. Page 2 packet: blank Balloon flagged with blankSource/needsVisualOcr, blank FreeText excluded.
             Check(window.Document.SelectedPageId == page1.Id, "Page 1 should be selected before background apply.");
             var (pkt2Err, pkt2Text, pkt2Json) = client.CallTool("get_page_translation_packet", new JsonObject
             {
@@ -506,13 +713,91 @@ internal static class McpChecks
                 ["pageId"] = page2.Id.ToString()
             });
             Check(!pkt2Err && pkt2Json is not null, $"get_page_translation_packet (page 2) failed: {pkt2Text}");
-            var stamp2 = pkt2Json!["sourceStamp"]!.GetValue<string>();
+            var p2Frames = pkt2Json!["frames"]!.AsArray().OfType<JsonObject>().ToList();
+            Check(p2Frames.Any(f => f["id"]!.GetValue<string>() == blankBalloonP2.Id.ToString() &&
+                                    f["blankSource"]?.GetValue<bool>() == true &&
+                                    f["needsVisualOcr"]?.GetValue<bool>() == true &&
+                                    f["translate"]!.GetValue<bool>() == false),
+                $"Expected blank Balloon to appear with blankSource/needsVisualOcr on page 2: {pkt2Text}");
+            Check(!p2Frames.Any(f => f["id"]!.GetValue<string>() == blankFreeTextP2.Id.ToString()),
+                $"Blank FreeText noise region should be excluded from packet frames: {pkt2Text}");
+
+            // 3j. Safe undoable delete_region: protects linked translations & expectedSource, deletes duplicates without stealing focus.
+            var (delProtectedErr, _, _) = client.CallTool("delete_region", new JsonObject
+            {
+                ["documentId"] = docIdStr,
+                ["pageId"] = page1.Id.ToString(),
+                ["regionId"] = regionB.Id.ToString(),
+                ["expectedSource"] = "Keep this"
+            });
+            Check(delProtectedErr && window.Document.Pages[0].Regions.Any(r => r.Id == regionB.Id),
+                "delete_region did not protect a region with linked non-blank translation.");
+
+            var (delMismatchErr, _, _) = client.CallTool("delete_region", new JsonObject
+            {
+                ["documentId"] = docIdStr,
+                ["pageId"] = page2.Id.ToString(),
+                ["regionId"] = dupFreeTextP2.Id.ToString(),
+                ["expectedSource"] = "Wrong source"
+            });
+            Check(delMismatchErr && window.Document.Pages[1].Regions.Any(r => r.Id == dupFreeTextP2.Id),
+                "delete_region did not reject mismatched expectedSource.");
+
+            var (delDupErr, delDupText, delDupJson) = client.CallTool("delete_region", new JsonObject
+            {
+                ["documentId"] = docIdStr,
+                ["pageId"] = page2.Id.ToString(),
+                ["regionId"] = dupFreeTextP2.Id.ToString(),
+                ["expectedSource"] = "Duplicate SFX",
+                ["reason"] = "duplicate"
+            });
+            Check(!delDupErr && delDupJson is not null && delDupJson["deleted"]!.GetValue<bool>(),
+                $"delete_region failed on unlinked duplicate FreeText: {delDupText}");
+            Dispatcher.UIThread.RunJobs();
+            Check(window.Document.SelectedPageId == page1.Id, "delete_region stole SelectedPageId from page 1.");
+            Check(!window.Document.Pages[1].Regions.Any(r => r.Id == dupFreeTextP2.Id),
+                "delete_region did not remove duplicate region from page 2.");
+
+            // 1-step Undo restores deleted region; Redo removes it again.
+            window.Document.Undo();
+            Dispatcher.UIThread.RunJobs();
+            Check(window.Document.Pages[1].Regions.Any(r => r.Id == dupFreeTextP2.Id),
+                "Undo did not restore region removed by delete_region.");
+            window.Document.Redo();
+            Dispatcher.UIThread.RunJobs();
+            Check(!window.Document.Pages[1].Regions.Any(r => r.Id == dupFreeTextP2.Id),
+                "Redo did not re-apply delete_region.");
+
+            // Deleting a blank Balloon with expectedSource: "" also succeeds and is undoable.
+            var (delBlankErr, delBlankText, _) = client.CallTool("delete_region", new JsonObject
+            {
+                ["documentId"] = docIdStr,
+                ["pageId"] = page2.Id.ToString(),
+                ["regionId"] = blankBalloonP2.Id.ToString(),
+                ["expectedSource"] = ""
+            });
+            Check(!delBlankErr && !window.Document.Pages[1].Regions.Any(r => r.Id == blankBalloonP2.Id),
+                $"delete_region failed on blank Balloon: {delBlankText}");
+
+            // Non-focus-stealing background page apply on page 2 using refreshed sourceStamp after delete_region.
+            var (pkt2FreshErr, pkt2FreshText, pkt2FreshJson) = client.CallTool("get_page_translation_packet", new JsonObject
+            {
+                ["documentId"] = docIdStr,
+                ["pageId"] = page2.Id.ToString()
+            });
+            Check(!pkt2FreshErr && pkt2FreshJson is not null, $"Refreshed get_page_translation_packet (page 2) failed: {pkt2FreshText}");
+            var stamp2 = pkt2FreshJson!["sourceStamp"]!.GetValue<string>();
             var (apply2Err, apply2Text, _) = client.CallTool("apply_page_translation", new JsonObject
             {
                 ["documentId"] = docIdStr,
                 ["pageId"] = page2.Id.ToString(),
                 ["sourceStamp"] = stamp2,
-                ["translations"] = new JsonArray(new JsonObject { ["id"] = regionP2.Id.ToString(), ["text"] = "บรรทัดหน้าถัดไป" })
+                ["translations"] = new JsonArray(new JsonObject { ["id"] = regionP2.Id.ToString(), ["text"] = "บรรทัดหน้าถัดไป" }),
+                ["memory"] = new JsonObject
+                {
+                    ["summary"] = "สรุปหน้าสอง",
+                    ["terms"] = new JsonArray()
+                }
             });
             Check(!apply2Err, $"Background apply_page_translation on page 2 failed: {apply2Text}");
             Dispatcher.UIThread.RunJobs();
@@ -521,7 +806,64 @@ internal static class McpChecks
             Check(window.Document.Pages[1].Texts.Any(t => t.Text == "บรรทัดหน้าถัดไป"),
                 "Background page apply did not write translation to page 2.");
 
-            Console.WriteLine("PASS: MCP AppPreferences, 4-state dual-system prerequisites, Antigravity config merge, Named Pipe + Moxzk.Mcp stdio JSON-RPC E2E, 1-step Undo + PageMemory sync, safety guards, and non-focus-stealing background apply.");
+            // 3k. neighboringDialogue cap (nearest 2 preceding pages & <= 2000 chars) + squeezed-below-readable smallFontFrames check.
+            var regionP3 = new SourceRegion(Guid.NewGuid(), 100, 100, 300, 140, "UNIQUE_PAGE3_MARKER") { Kind = TextRegionKind.Balloon };
+            var regionP4 = new SourceRegion(Guid.NewGuid(), 100, 100, 300, 140, "UNIQUE_PAGE4_MARKER") { Kind = TextRegionKind.Balloon };
+            // Page 5 is 1440px wide (readableMinFontSize = 19) with a narrow box that fits medium Thai at ~14px (no overflow, below readable min).
+            var squeezedRegionP5 = new SourceRegion(Guid.NewGuid(), 100, 100, 95, 72, "Squeezed dialogue") { Kind = TextRegionKind.Balloon };
+            var page3 = CreateFixturePage("03.png", regionP3);
+            var page4 = CreateFixturePage("04.png", regionP4);
+            var page5 = CreateFixturePageSized("05.png", 1440, 1920, squeezedRegionP5);
+            window.AddImages([
+                UiPump.Wait(ImageImport.DecodeAsync(page3)),
+                UiPump.Wait(ImageImport.DecodeAsync(page4)),
+                UiPump.Wait(ImageImport.DecodeAsync(page5))
+            ]);
+            Dispatcher.UIThread.RunJobs();
+
+            var (pkt5Err, pkt5Text, pkt5Json) = client.CallTool("get_page_translation_packet", new JsonObject
+            {
+                ["documentId"] = docIdStr,
+                ["pageId"] = page5.Id.ToString()
+            });
+            Check(!pkt5Err && pkt5Json is not null, $"get_page_translation_packet (page 5) failed: {pkt5Text}");
+            var neighbor5 = pkt5Json!["automatic"]!["neighboringDialogue"]!.GetValue<string>();
+            var summary5 = pkt5Json["automatic"]!["summary"]!.GetValue<string>();
+            Check(neighbor5.Contains("UNIQUE_PAGE3_MARKER", StringComparison.Ordinal) &&
+                  neighbor5.Contains("UNIQUE_PAGE4_MARKER", StringComparison.Ordinal) &&
+                  !neighbor5.Contains("Hello Robin!", StringComparison.Ordinal) &&
+                  !neighbor5.Contains("Next page line", StringComparison.Ordinal) &&
+                  neighbor5.Length <= PageTranslation.NeighboringDialogueCharacters,
+                $"neighboringDialogue was not bounded to nearest 2 preceding pages (<= {PageTranslation.NeighboringDialogueCharacters} chars): {neighbor5}");
+            Check(summary5.Contains("ทักทายโรบินในฉากแรก", StringComparison.Ordinal),
+                $"automatic.summary lost earlier page 1 summary on page 5: {summary5}");
+
+            // Apply medium Thai text to squeezedRegionP5: fits around 13-16px (below 19px readableMinFontSize) without overflowing.
+            var stamp5 = pkt5Json["sourceStamp"]!.GetValue<string>();
+            var (apply5Err, apply5Text, apply5Json) = client.CallTool("apply_page_translation", new JsonObject
+            {
+                ["documentId"] = docIdStr,
+                ["pageId"] = page5.Id.ToString(),
+                ["sourceStamp"] = stamp5,
+                ["translations"] = new JsonArray(new JsonObject
+                {
+                    ["id"] = squeezedRegionP5.Id.ToString(),
+                    ["text"] = "เดี๋ยวสิ นายจะรีบไปไหนน่ะ รอฉันด้วยได้ไหม อย่าเพิ่งรีบเดินหนีไปเลย!"
+                })
+            });
+            Check(!apply5Err && apply5Json is not null, $"apply_page_translation (page 5) failed: {apply5Text}");
+            var p5Overflows = apply5Json!["overflowingFrames"]!.AsArray();
+            var p5Small = apply5Json["smallFontFrames"]!.AsArray();
+            var p5Frame = apply5Json["frames"]!.AsArray().OfType<JsonObject>().Single();
+            Check(apply5Json["readableMinFontSize"]!.GetValue<double>() == 19 &&
+                  p5Overflows.Count == 0 &&
+                  p5Small.Count == 1 &&
+                  p5Frame["belowReadableMinimum"]!.GetValue<bool>() &&
+                  !p5Frame["overflows"]!.GetValue<bool>() &&
+                  p5Frame["fittedFontSize"]!.GetValue<double>() < 19,
+                $"Expected page 5 squeezed frame to report belowReadableMinimum without overflow: {apply5Text}");
+
+            Console.WriteLine("PASS: MCP AppPreferences, 4-state dual-system prerequisites, Antigravity config merge, Named Pipe + Moxzk.Mcp stdio JSON-RPC E2E, RTL reading order, blank Balloon flagging, calibrated sizing/smallFontFrames, includeOverlay rendering, bounded neighboringDialogue, undoable delete_region, and non-focus-stealing background apply.");
         }
         finally
         {

@@ -26,6 +26,8 @@ public static class PageTranslation
 {
     public const int ChunkFrames = 64, ChunkCharacters = 20_000, PageOutputCharacters = 200_000;
     public const int MemoryCharacters = 6000;
+    public const int NeighboringPageLimit = 2;
+    public const int NeighboringDialogueCharacters = 2000;
 
     public static string Summaries(IEnumerable<string> entries, int maximum = MemoryCharacters)
     {
@@ -89,23 +91,34 @@ public static class PageTranslation
         var sources = pages.First(p => p.Id == pageId);
         var dialogue = Frames(Guid.Empty, sources);
         var nearbyPages = new List<string>();
-        foreach (var gap in referencePages)
+        var neighborStart = Math.Max(0, referencePages.Count - NeighboringPageLimit);
+        for (var i = neighborStart; i < referencePages.Count; i++)
         {
+            var gap = referencePages[i];
             var nearby = new List<string>();
             var label = $"หน้า {pages.IndexOf(gap) + 1} · {gap.Name}";
-            var length = label.Length + 1;
+            var length = label.Length;
             foreach (var frame in Frames(Guid.Empty, gap).Reverse())
             {
                 var text = frame.Source + (frame.Text.Length == 0 ? "" : " → " + frame.Text);
-                if (length + text.Length > 4000) break;
-                nearby.Add(text); length += text.Length;
+                var addition = 1 + text.Length;
+                if (length + addition > NeighboringDialogueCharacters)
+                {
+                    if (nearby.Count == 0 && NeighboringDialogueCharacters - length - 1 > 16)
+                    {
+                        var allowance = NeighboringDialogueCharacters - length - 2;
+                        nearby.Add(text[..allowance] + "…");
+                    }
+                    break;
+                }
+                nearby.Add(text); length += addition;
             }
             nearby.Reverse();
             if (nearby.Count > 0) nearbyPages.Add(label + "\n" + string.Join('\n', nearby));
         }
         return new(owner with { Memories = [] }, Summaries(summaries),
             [.. terms.Values.Where(t => dialogue.Any(f => f.Source.Contains(t.Source, StringComparison.OrdinalIgnoreCase))).Take(32)], stamp, ownerStamp)
-            { NeighboringDialogue = Summaries(nearbyPages, 4000) };
+            { NeighboringDialogue = Summaries(nearbyPages, NeighboringDialogueCharacters) };
     }
 
     public static ImmutableArray<ImmutableArray<DialogueFrame>> Chunks(ImmutableArray<DialogueFrame> frames)
@@ -195,5 +208,57 @@ public sealed partial class EditorDocument
             target.Frames.First(f => f.Translate).Target.RegionId, Story, story));
         if (createdSelection is not null) SelectedTextId = createdSelection;
         _redo.Clear(); Pages = next; Story = story; Revision++; Changed?.Invoke(); return true;
+    }
+
+    public bool TryRemoveSourceRegion(Guid documentId, Guid pageId, Guid regionId, string expectedSource, out string error)
+    {
+        error = "";
+        if (documentId != DocumentId)
+        {
+            error = "documentId ไม่ตรงกับโปรเจกต์ที่เปิดอยู่";
+            return false;
+        }
+
+        var page = Pages.FirstOrDefault(p => p.Id == pageId);
+        if (page is null)
+        {
+            error = "ไม่พบหน้าที่ระบุ";
+            return false;
+        }
+
+        var region = page.Regions.FirstOrDefault(r => r.Id == regionId);
+        if (region is null)
+        {
+            error = "ไม่พบกรอบต้นฉบับ (regionId) ที่ระบุ";
+            return false;
+        }
+
+        if (!string.Equals(region.Source, expectedSource, StringComparison.Ordinal))
+        {
+            error = "ต้นฉบับของกรอบนี้เปลี่ยนไปแล้ว (expectedSource ไม่ตรง) · กรุณาอ่านข้อมูลหน้าใหม่";
+            return false;
+        }
+
+        if (region.TextId is { } textId &&
+            page.Texts.FirstOrDefault(t => t.Id == textId) is { } linkedText &&
+            !string.IsNullOrWhiteSpace(linkedText.Text))
+        {
+            error = "กรอบนี้มีคำแปลที่เชื่อมอยู่แล้ว · ไม่สามารถลบกรอบผ่าน MCP ได้เพื่อปกป้องคำแปลเดิม";
+            return false;
+        }
+
+        EndEdit();
+        var updated = page with { Regions = page.Regions.Remove(region) };
+        var next = Pages.Replace(page, updated);
+
+        _undo.Push(new(new(EditKind.RemoveRegion, page.Id), Pages, next, SelectedPageId, SelectedTextId, SelectedRegionId,
+            Story, Story, _additionalTextIds));
+        if (SelectedPageId == page.Id && SelectedRegionId == region.Id)
+            SelectedRegionId = null;
+        _redo.Clear();
+        Pages = next;
+        Revision++;
+        Changed?.Invoke();
+        return true;
     }
 }
