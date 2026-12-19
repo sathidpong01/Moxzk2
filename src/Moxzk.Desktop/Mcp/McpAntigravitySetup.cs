@@ -17,6 +17,8 @@ internal static class McpAntigravitySetup
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
+    private const string RetiredSuffix = ".old";
+
     private static readonly string[] CompanionFiles =
     [
         "Moxzk.Mcp.dll",
@@ -82,16 +84,27 @@ internal static class McpAntigravitySetup
         var sourceExe = LocateSourceExecutable();
         if (sourceExe is null)
         {
+            CleanupRetiredFiles(StableInstallDirectory);
             if (File.Exists(StableExecutablePath))
                 return (true, "");
             return (false, "ไม่พบไฟล์ Moxzk.Mcp.exe ในโฟลเดอร์โปรแกรม · กรุณาบิลด์โปรเจกต์ใหม่ก่อนติดตั้ง");
         }
 
-        var sourceDir = Path.GetDirectoryName(sourceExe)!;
-        var destDir = StableInstallDirectory;
-        Directory.CreateDirectory(destDir);
+        return StageExecutable(sourceExe, StableInstallDirectory, token);
+    }
 
-        var copyMain = CopyFileIfChanged(sourceExe, StableExecutablePath, token);
+    internal static (bool Success, string Message) StageExecutable(
+        string sourceExe,
+        string destDir,
+        CancellationToken token = default)
+    {
+        token.ThrowIfCancellationRequested();
+        Directory.CreateDirectory(destDir);
+        CleanupRetiredFiles(destDir);
+
+        var sourceDir = Path.GetDirectoryName(sourceExe)!;
+        var destExe = Path.Combine(destDir, "Moxzk.Mcp.exe");
+        var copyMain = CopyFileIfChanged(sourceExe, destExe, token);
         if (!copyMain.Success)
             return copyMain;
 
@@ -106,41 +119,201 @@ internal static class McpAntigravitySetup
                 if (!result.Success)
                     return result;
             }
+            else if (File.Exists(dst))
+            {
+                // Single-file publish has no side-by-side companion files; retire stale copies best-effort.
+                RetireFileBestEffort(dst);
+            }
         }
 
         return (true, "");
     }
 
-    private static (bool Success, string Message) CopyFileIfChanged(string sourcePath, string destPath, CancellationToken token)
+    internal static (bool Success, string Message) CopyFileIfChanged(
+        string sourcePath,
+        string destPath,
+        CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
         if (File.Exists(destPath) && FilesAreIdentical(sourcePath, destPath))
             return (true, "");
 
-        var tempPath = Path.Combine(
-            Path.GetDirectoryName(destPath)!,
-            $".{Path.GetFileName(destPath)}.{Guid.NewGuid():N}.tmp");
+        var destDir = Path.GetDirectoryName(destPath)!;
+        Directory.CreateDirectory(destDir);
+        var fileName = Path.GetFileName(destPath);
+        var tempPath = Path.Combine(destDir, $".{fileName}.{Guid.NewGuid():N}.tmp");
 
         try
         {
             File.Copy(sourcePath, tempPath, overwrite: true);
-            File.Move(tempPath, destPath, overwrite: true);
-            return (true, "");
+            try
+            {
+                File.Move(tempPath, destPath, overwrite: true);
+                return (true, "");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && File.Exists(destPath))
+            {
+                // Windows rejects overwriting a mapped/running executable in place,
+                // but NTFS permits renaming it within the same directory.
+                return SideStepReplace(tempPath, destPath);
+            }
         }
         catch (IOException) when (File.Exists(destPath))
         {
-            return (false, $"ไฟล์ {Path.GetFileName(destPath)} กำลังถูกใช้งานอยู่ · ปิดเซิร์ฟเวอร์ MCP ใน Antigravity แล้วลองอีกครั้ง");
+            return (false, $"ไฟล์ {fileName} กำลังถูกใช้งานอยู่ · ปิดเซิร์ฟเวอร์ MCP ใน Antigravity แล้วลองอีกครั้ง");
         }
         catch (UnauthorizedAccessException) when (File.Exists(destPath))
         {
-            return (false, $"ไม่สามารถแทนที่ไฟล์ {Path.GetFileName(destPath)} ได้ · ปิดเซิร์ฟเวอร์ MCP ใน Antigravity แล้วลองอีกครั้ง");
+            return (false, $"ไม่สามารถแทนที่ไฟล์ {fileName} ได้ · ปิดเซิร์ฟเวอร์ MCP ใน Antigravity แล้วลองอีกครั้ง");
         }
         finally
         {
-            try { if (File.Exists(tempPath)) File.Delete(tempPath); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            TryDeleteQuietly(tempPath);
         }
+    }
+
+    internal static (bool Success, string Message) SideStepReplace(
+        string tempPath,
+        string destPath,
+        Action<string, string>? moveNewIntoPlace = null)
+    {
+        var fileName = Path.GetFileName(destPath);
+        var retiredPath = BuildRetiredPath(destPath);
+
+        try
+        {
+            File.Move(destPath, retiredPath, overwrite: false);
+        }
+        catch (IOException)
+        {
+            return (false, $"ไฟล์ {fileName} กำลังถูกใช้งานอยู่ · ปิดเซิร์ฟเวอร์ MCP ใน Antigravity แล้วลองอีกครั้ง");
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return (false, $"ไม่สามารถแทนที่ไฟล์ {fileName} ได้ · ปิดเซิร์ฟเวอร์ MCP ใน Antigravity แล้วลองอีกครั้ง");
+        }
+
+        var movedNewIntoPlace = false;
+        try
+        {
+            if (moveNewIntoPlace is not null)
+                moveNewIntoPlace(tempPath, destPath);
+            else
+                File.Move(tempPath, destPath, overwrite: false);
+            movedNewIntoPlace = true;
+        }
+        catch (IOException)
+        {
+            TryRestoreRetiredFile(retiredPath, destPath);
+            return (false, $"ไฟล์ {fileName} กำลังถูกใช้งานอยู่ · ปิดเซิร์ฟเวอร์ MCP ใน Antigravity แล้วลองอีกครั้ง");
+        }
+        catch (UnauthorizedAccessException)
+        {
+            TryRestoreRetiredFile(retiredPath, destPath);
+            return (false, $"ไม่สามารถแทนที่ไฟล์ {fileName} ได้ · ปิดเซิร์ฟเวอร์ MCP ใน Antigravity แล้วลองอีกครั้ง");
+        }
+        finally
+        {
+            if (!movedNewIntoPlace)
+                TryRestoreRetiredFile(retiredPath, destPath);
+        }
+
+        // Best-effort immediate cleanup; if still locked by a running process,
+        // CleanupRetiredFiles will remove it on a subsequent install.
+        TryDeleteQuietly(retiredPath);
+        return (true, "");
+    }
+
+    internal static void CleanupRetiredFiles(string destDir)
+    {
+        if (string.IsNullOrWhiteSpace(destDir) || !Directory.Exists(destDir))
+            return;
+
+        IEnumerable<string> candidates;
+        try
+        {
+            candidates = Directory.EnumerateFiles(destDir, $".*{RetiredSuffix}", SearchOption.TopDirectoryOnly);
+        }
+        catch (IOException) { return; }
+        catch (UnauthorizedAccessException) { return; }
+
+        foreach (var path in candidates)
+        {
+            if (!IsRetiredFileName(Path.GetFileName(path)))
+                continue;
+            TryDeleteQuietly(path);
+        }
+    }
+
+    internal static bool IsRetiredFileName(string fileName)
+    {
+        if (string.IsNullOrEmpty(fileName) ||
+            !fileName.StartsWith('.') ||
+            !fileName.EndsWith(RetiredSuffix, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        // Matches .{originalFileName}.{32-hex-guid}.old
+        var withoutPrefixAndSuffix = fileName.AsSpan(1, fileName.Length - 1 - RetiredSuffix.Length);
+        var lastDot = withoutPrefixAndSuffix.LastIndexOf('.');
+        if (lastDot <= 0)
+            return false;
+
+        var guidPart = withoutPrefixAndSuffix[(lastDot + 1)..];
+        return guidPart.Length == 32 && Guid.TryParseExact(guidPart, "N", out _);
+    }
+
+    private static string BuildRetiredPath(string destPath)
+    {
+        var dir = Path.GetDirectoryName(destPath)!;
+        var fileName = Path.GetFileName(destPath);
+        return Path.Combine(dir, $".{fileName}.{Guid.NewGuid():N}{RetiredSuffix}");
+    }
+
+    private static void RetireFileBestEffort(string path)
+    {
+        if (!File.Exists(path))
+            return;
+
+        try
+        {
+            File.Delete(path);
+            return;
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+
+        var retiredPath = BuildRetiredPath(path);
+        try
+        {
+            File.Move(path, retiredPath, overwrite: false);
+            TryDeleteQuietly(retiredPath);
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    private static void TryRestoreRetiredFile(string retiredPath, string destPath)
+    {
+        try
+        {
+            if (File.Exists(retiredPath) && !File.Exists(destPath))
+                File.Move(retiredPath, destPath, overwrite: false);
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    private static void TryDeleteQuietly(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     private static bool FilesAreIdentical(string pathA, string pathB)
@@ -150,8 +323,8 @@ internal static class McpAntigravitySetup
             var infoA = new FileInfo(pathA);
             var infoB = new FileInfo(pathB);
             if (infoA.Length != infoB.Length) return false;
-            using var streamA = new FileStream(pathA, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            using var streamB = new FileStream(pathB, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var streamA = new FileStream(pathA, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var streamB = new FileStream(pathB, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             var hashA = SHA256.HashData(streamA);
             var hashB = SHA256.HashData(streamB);
             return hashA.SequenceEqual(hashB);
@@ -250,6 +423,6 @@ internal static class McpAntigravitySetup
         var updatedBytes = Encoding.UTF8.GetBytes(root.ToJsonString(IndentedJson) + Environment.NewLine);
         await AtomicFile.WriteAsync(configPath, (stream, ct) => stream.WriteAsync(updatedBytes, ct).AsTask(), token).ConfigureAwait(false);
 
-        return (true, "ติดตั้ง Moxzk MCP สำหรับ Antigravity แล้ว · รีโหลด MCP ใน Antigravity เพื่อเริ่มใช้งาน");
+        return (true, "ติดตั้ง Moxzk MCP สำหรับ Antigravity แล้ว · รีสตาร์ตหรือรีโหลดเซิร์ฟเวอร์ MCP ใน Antigravity เพื่อให้เวอร์ชันใหม่มีผล");
     }
 }

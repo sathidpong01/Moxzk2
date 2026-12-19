@@ -156,6 +156,38 @@ internal static class McpChecks
         throw new FileNotFoundException("Could not locate Moxzk.Mcp executable for MCP smoke tests.");
     }
 
+    private static string ResolveMcpExecutablePath()
+    {
+        var baseDir = AppContext.BaseDirectory;
+        var candidates = new List<string>
+        {
+            Path.Combine(baseDir, "Moxzk.Mcp.exe")
+        };
+
+        var baseInfo = new DirectoryInfo(baseDir);
+        var configName = baseInfo.Name;
+        if (baseInfo.Parent is { Name: "Moxzk.Smoke" } smokeParent && smokeParent.Parent is { } binDir)
+            candidates.Add(Path.Combine(binDir.FullName, "Moxzk.Mcp", configName, "Moxzk.Mcp.exe"));
+
+        for (var dir = baseInfo; dir is not null; dir = dir.Parent)
+        {
+            var mcpBin = Path.Combine(dir.FullName, "src", "Moxzk.Mcp", "bin");
+            if (!Directory.Exists(mcpBin)) continue;
+            foreach (var cfg in new[] { "Release", "Debug" })
+                candidates.Add(Path.Combine(mcpBin, cfg, "net10.0", "Moxzk.Mcp.exe"));
+            break;
+        }
+
+        foreach (var path in candidates)
+        {
+            var full = Path.GetFullPath(path);
+            if (File.Exists(full))
+                return full;
+        }
+
+        throw new FileNotFoundException("Could not locate Moxzk.Mcp.exe for live replacement smoke test.");
+    }
+
     private sealed class McpStdioClient : IDisposable
     {
         private readonly Process _process;
@@ -165,10 +197,14 @@ internal static class McpChecks
         private readonly object _stderrLock = new();
         private int _nextId = 1;
 
-        public McpStdioClient(string registryDir)
+        public bool IsRunning => !_process.HasExited;
+
+        public McpStdioClient(string registryDir, string? executablePathOverride = null)
         {
             var dotnetRoot = ResolveDotnetRoot();
-            var (fileName, arguments) = ResolveMcpProxyLaunch(dotnetRoot);
+            var (fileName, arguments) = string.IsNullOrWhiteSpace(executablePathOverride)
+                ? ResolveMcpProxyLaunch(dotnetRoot)
+                : (executablePathOverride, "");
             var psi = new ProcessStartInfo(fileName, arguments)
             {
                 UseShellExecute = false,
@@ -309,7 +345,10 @@ internal static class McpChecks
             {
                 _stdin.Close();
                 if (!_process.WaitForExit(3000))
+                {
                     _process.Kill(entireProcessTree: true);
+                    _process.WaitForExit(3000);
+                }
             }
             catch { }
             finally
@@ -317,6 +356,125 @@ internal static class McpChecks
                 _process.Dispose();
             }
         }
+    }
+
+    private static void VerifyLiveMcpExecutableReplacement(string directory, string registryDir)
+    {
+        var builtExe = ResolveMcpExecutablePath();
+        var builtHasDll = File.Exists(Path.Combine(Path.GetDirectoryName(builtExe)!, "Moxzk.Mcp.dll"));
+
+        var liveRoot = Path.Combine(directory, "live-setup-test");
+        var installDir = Path.Combine(liveRoot, "install");
+        var sourceV2Dir = Path.Combine(liveRoot, "source-v2");
+        Directory.CreateDirectory(sourceV2Dir);
+
+        // Stage initial v1 executable (and any dev companion files) into the isolated install directory.
+        var (v1Ok, v1Msg) = McpAntigravitySetup.StageExecutable(builtExe, installDir);
+        Check(v1Ok, $"Initial StageExecutable failed: {v1Msg}");
+        var installedExe = Path.Combine(installDir, "Moxzk.Mcp.exe");
+        Check(File.Exists(installedExe), "StageExecutable did not create Moxzk.Mcp.exe in installDir.");
+
+        // Place an unrelated .old file, a nested subdirectory retired-looking file, and an unlocked stale retired file.
+        var unrelatedOld = Path.Combine(installDir, ".keep.old");
+        File.WriteAllText(unrelatedOld, "user-owned");
+        var nestedDir = Path.Combine(installDir, "sub");
+        Directory.CreateDirectory(nestedDir);
+        var nestedRetired = Path.Combine(nestedDir, $".Moxzk.Mcp.exe.{Guid.NewGuid():N}.old");
+        File.WriteAllText(nestedRetired, "nested-untouched");
+        var staleUnlockedRetired = Path.Combine(installDir, $".Moxzk.Mcp.exe.{Guid.NewGuid():N}.old");
+        File.WriteAllText(staleUnlockedRetired, "stale-retired");
+
+        // Prepare v2 bytes (distinct content, single-file layout with no companion files).
+        var sourceV2Exe = Path.Combine(sourceV2Dir, "Moxzk.Mcp.exe");
+        var builtBytes = File.ReadAllBytes(builtExe);
+        var marker = Encoding.ASCII.GetBytes("\nMOXZK_LIVE_REPLACE_V2_MARKER");
+        var v2Bytes = new byte[builtBytes.Length + marker.Length];
+        Buffer.BlockCopy(builtBytes, 0, v2Bytes, 0, builtBytes.Length);
+        Buffer.BlockCopy(marker, 0, v2Bytes, builtBytes.Length, marker.Length);
+        File.WriteAllBytes(sourceV2Exe, v2Bytes);
+
+        // Start the staged Moxzk.Mcp.exe as an actual live running process holding the Windows executable image lock.
+        var liveClient = new McpStdioClient(registryDir, executablePathOverride: installedExe);
+        try
+        {
+            var initResp = liveClient.Request("initialize", new JsonObject
+            {
+                ["protocolVersion"] = "2024-11-05",
+                ["capabilities"] = new JsonObject(),
+                ["clientInfo"] = new JsonObject { ["name"] = "moxzk-live-replace", ["version"] = "1.0" }
+            });
+            Check(initResp["result"]?["serverInfo"]?["name"]?.GetValue<string>() == "moxzk-mcp" && liveClient.IsRunning,
+                $"Staged Moxzk.Mcp.exe did not stay running as a live process: {initResp}");
+
+            // Replace while liveClient holds the active Windows image lock on installedExe.
+            var (v2Ok, v2Msg) = McpAntigravitySetup.StageExecutable(sourceV2Exe, installDir);
+            Check(v2Ok, $"Live StageExecutable replacement failed while Moxzk.Mcp.exe was running: {v2Msg}");
+            Check(File.ReadAllBytes(installedExe).SequenceEqual(v2Bytes),
+                "Live replacement did not write new v2 bytes to Moxzk.Mcp.exe.");
+            Check(!File.Exists(staleUnlockedRetired),
+                "StageExecutable did not clean up unlocked stale retired file.");
+            Check(File.Exists(unrelatedOld) && File.Exists(nestedRetired),
+                "CleanupRetiredFiles touched unrelated or nested .old files.");
+
+            var retiredExeFiles = Directory.GetFiles(installDir, ".*.old", SearchOption.TopDirectoryOnly)
+                .Where(p => McpAntigravitySetup.IsRetiredFileName(Path.GetFileName(p)) &&
+                            Path.GetFileName(p).StartsWith(".Moxzk.Mcp.exe.", StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+            Check(retiredExeFiles.Length == 1,
+                $"Expected 1 locked retired .Moxzk.Mcp.exe.<guid>.old file while process is running, found {retiredExeFiles.Length}.");
+
+            if (builtHasDll)
+            {
+                Check(!File.Exists(Path.Combine(installDir, "Moxzk.Mcp.dll")),
+                    "Stale companion Moxzk.Mcp.dll was left behind when staging single-file v2 executable.");
+            }
+
+            // Running process must still be alive and responsive after side-step rename.
+            Check(liveClient.IsRunning, "Live Moxzk.Mcp.exe process unexpectedly exited during side-step replacement.");
+            var toolsResp = liveClient.Request("tools/list");
+            Check(toolsResp["result"]?["tools"] is JsonArray, "Live Moxzk.Mcp.exe stopped responding after side-step rename.");
+
+            // Rollback safety: if step 2 of SideStepReplace fails, destPath must be restored and never left missing.
+            var rollbackTemp = Path.Combine(installDir, $".Moxzk.Mcp.exe.{Guid.NewGuid():N}.tmp");
+            File.WriteAllBytes(rollbackTemp, Encoding.ASCII.GetBytes("BROKEN_V3"));
+            var retiredCountBeforeRollback = Directory.GetFiles(installDir, ".*.old", SearchOption.TopDirectoryOnly)
+                .Count(p => McpAntigravitySetup.IsRetiredFileName(Path.GetFileName(p)));
+            try
+            {
+                var (rbOk, _) = McpAntigravitySetup.SideStepReplace(
+                    rollbackTemp,
+                    installedExe,
+                    static (_, _) => throw new IOException("Simulated step-2 move failure"));
+                Check(!rbOk, "SideStepReplace unexpectedly succeeded when step 2 threw IOException.");
+                Check(File.Exists(installedExe) && File.ReadAllBytes(installedExe).SequenceEqual(v2Bytes),
+                    "SideStepReplace failed to roll back destPath after step-2 failure.");
+                var retiredCountAfterRollback = Directory.GetFiles(installDir, ".*.old", SearchOption.TopDirectoryOnly)
+                    .Count(p => McpAntigravitySetup.IsRetiredFileName(Path.GetFileName(p)));
+                Check(retiredCountAfterRollback == retiredCountBeforeRollback,
+                    "SideStepReplace left an extra retired .old file after rolling back.");
+            }
+            finally
+            {
+                if (File.Exists(rollbackTemp)) File.Delete(rollbackTemp);
+            }
+        }
+        finally
+        {
+            liveClient.Dispose();
+        }
+
+        // After the old process exits, a subsequent stage cleans up all retired .old files cleanly.
+        var (cleanupOk, cleanupMsg) = McpAntigravitySetup.StageExecutable(sourceV2Exe, installDir);
+        Check(cleanupOk, $"Subsequent StageExecutable after process stop failed: {cleanupMsg}");
+        var remainingRetired = Directory.GetFiles(installDir, ".*.old", SearchOption.TopDirectoryOnly)
+            .Where(p => McpAntigravitySetup.IsRetiredFileName(Path.GetFileName(p)))
+            .ToArray();
+        Check(remainingRetired.Length == 0,
+            $"Expected 0 retired .old files after process stopped and re-staged, found: {string.Join(", ", remainingRetired)}");
+        Check(File.Exists(unrelatedOld) && File.Exists(nestedRetired),
+            "Subsequent CleanupRetiredFiles touched unrelated or nested .old files.");
+        Check(File.ReadAllBytes(installedExe).SequenceEqual(v2Bytes),
+            "Subsequent re-stage altered already up-to-date Moxzk.Mcp.exe.");
     }
 
     public static void Run(string? artifacts)
@@ -359,8 +517,11 @@ internal static class McpChecks
             // Antigravity mcp_config.json safe merge (preserves existing servers, rejects malformed JSON).
             var configFile = Path.Combine(directory, "mcp_config.json");
             File.WriteAllText(configFile, """{"mcpServers":{"other":{"command":"other.exe","args":["--x"]}}}""");
-            var (mergeOk, _) = UiPump.Wait(McpAntigravitySetup.UpdateAntigravityConfigAsync(configFile, @"C:\fake\Moxzk.Mcp.exe"));
-            Check(mergeOk, "UpdateAntigravityConfigAsync failed on valid existing config.");
+            var (mergeOk, mergeMsg) = UiPump.Wait(McpAntigravitySetup.UpdateAntigravityConfigAsync(configFile, @"C:\fake\Moxzk.Mcp.exe"));
+            Check(mergeOk &&
+                  mergeMsg.Contains("Antigravity", StringComparison.Ordinal) &&
+                  (mergeMsg.Contains("รีสตาร์ต", StringComparison.Ordinal) || mergeMsg.Contains("รีโหลด", StringComparison.Ordinal)),
+                $"UpdateAntigravityConfigAsync failed or omitted Antigravity reload guidance: {mergeMsg}");
             var mergedRoot = JsonNode.Parse(File.ReadAllText(configFile))!.AsObject();
             var mergedServers = mergedRoot["mcpServers"]!.AsObject();
             Check(mergedServers["other"]?["command"]?.GetValue<string>() == "other.exe" &&
@@ -371,6 +532,9 @@ internal static class McpChecks
             var (brokenOk, _) = UiPump.Wait(McpAntigravitySetup.UpdateAntigravityConfigAsync(brokenConfig, @"C:\fake\Moxzk.Mcp.exe"));
             Check(!brokenOk && File.ReadAllText(brokenConfig) == "{ not valid json",
                 "UpdateAntigravityConfigAsync overwrote malformed mcp_config.json.");
+
+            // Live-in-use Moxzk.Mcp.exe side-step replacement, rollback safety, and stale .old cleanup.
+            VerifyLiveMcpExecutableReplacement(directory, registryDir);
 
             // 2. Guided workflow prerequisites across all 4 toggle states + Settings UI category 0.
             var localRecipe = new WorkflowRecipe { Reader = ReadingEngine.Local };
@@ -863,7 +1027,7 @@ internal static class McpChecks
                   p5Frame["fittedFontSize"]!.GetValue<double>() < 19,
                 $"Expected page 5 squeezed frame to report belowReadableMinimum without overflow: {apply5Text}");
 
-            Console.WriteLine("PASS: MCP AppPreferences, 4-state dual-system prerequisites, Antigravity config merge, Named Pipe + Moxzk.Mcp stdio JSON-RPC E2E, RTL reading order, blank Balloon flagging, calibrated sizing/smallFontFrames, includeOverlay rendering, bounded neighboringDialogue, undoable delete_region, and non-focus-stealing background apply.");
+            Console.WriteLine("PASS: MCP AppPreferences, 4-state dual-system prerequisites, Antigravity config merge, live-in-use Moxzk.Mcp.exe side-step replacement & rollback/cleanup, Named Pipe + Moxzk.Mcp stdio JSON-RPC E2E, RTL reading order, blank Balloon flagging, calibrated sizing/smallFontFrames, includeOverlay rendering, bounded neighboringDialogue, undoable delete_region, and non-focus-stealing background apply.");
         }
         finally
         {
