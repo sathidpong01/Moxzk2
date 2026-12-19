@@ -12,8 +12,9 @@ internal sealed class OneOcrNative : IDisposable
     private readonly nint _library;
     private readonly ReleaseHandle _releasePipeline, _releaseOptions, _releaseResult;
     private readonly RunPipeline _recognize;
-    private readonly ReadHandle _lineCount, _lineText, _lineBounds;
-    private readonly ReadAt _lineAt;
+    private readonly ReadHandle _lineCount, _lineText, _lineBounds, _lineWordCount;
+    private readonly ReadAt _lineAt, _wordAt;
+    private readonly ReadFloat _wordConfidence;
     private long _pipeline, _options;
 
     public OneOcrNative(string directory)
@@ -30,6 +31,9 @@ internal sealed class OneOcrNative : IDisposable
             _lineAt = Export<ReadAt>("GetOcrLine");
             _lineText = Export<ReadHandle>("GetOcrLineContent");
             _lineBounds = Export<ReadHandle>("GetOcrLineBoundingBox");
+            _lineWordCount = Export<ReadHandle>("GetOcrLineWordCount");
+            _wordAt = Export<ReadAt>("GetOcrWord");
+            _wordConfidence = Export<ReadFloat>("GetOcrWordConfidence");
             var releaseInit = Export<ReleaseHandle>("ReleaseOcrInitOptions");
             long init = 0;
             try
@@ -40,6 +44,8 @@ internal sealed class OneOcrNative : IDisposable
                     Path.Combine(directory, "oneocr.onemodel"), "kj)TGtrK>f]b[Piow.gU+nC@s\"\"\"\"\"\"4", init, out _pipeline));
                 Check(Export<CreateOptions>("CreateOcrProcessOptions")(out _options));
                 Check(Export<SetLimit>("OcrProcessOptionsSetMaxRecognitionLineCount")(_options, 1000));
+                if (NativeLibrary.TryGetExport(_library, "OcrProcessOptionsSetEnableWordLevelConfidence", out var enableConfAddr))
+                    Marshal.GetDelegateForFunctionPointer<SetFlag>(enableConfAddr)(_options, 1);
             }
             finally
             {
@@ -53,12 +59,39 @@ internal sealed class OneOcrNative : IDisposable
         }
     }
 
-    internal string Read(SKBitmap bitmap)
+    internal sealed record ReadResult(string Text, float? AverageConfidence, float? MaxConfidence, float? MinConfidence);
+
+    internal string Read(SKBitmap bitmap) => ReadDetailed(bitmap).Text;
+
+    internal ReadResult ReadDetailed(SKBitmap bitmap)
     {
         var lines = ReadLines(bitmap);
         var original = JoinLines(lines);
-        try { return ReadVertical(bitmap, lines, original) ?? original; }
-        catch (InvalidDataException) { return original; }
+        var (avg, max, min) = ConfidenceStats(lines);
+        try
+        {
+            return ReadVertical(bitmap, lines, original) ?? new(original, avg, max, min);
+        }
+        catch (InvalidDataException) { return new(original, avg, max, min); }
+    }
+
+    private static (float? Average, float? Max, float? Min) ConfidenceStats(IEnumerable<DetectedLine> lines)
+    {
+        float sum = 0, max = 0, min = float.MaxValue;
+        var count = 0;
+        foreach (var line in lines)
+        {
+            if (line.Confidences is not { Length: > 0 } scores) continue;
+            foreach (var score in scores)
+            {
+                if (!float.IsFinite(score)) continue;
+                sum += score;
+                if (score > max) max = score;
+                if (score < min) min = score;
+                count++;
+            }
+        }
+        return count > 0 ? (sum / count, max, min) : (null, null, null);
     }
 
     private static string JoinLines(List<DetectedLine> lines) =>
@@ -91,16 +124,17 @@ internal sealed class OneOcrNative : IDisposable
                 if (string.IsNullOrEmpty(text)) continue;
                 characters += text.Length + 1;
                 if (characters > 20_000) throw new InvalidDataException("OneOCR result is too long.");
+                var confidences = ReadWordConfidences(line);
                 if (_lineBounds(line, out var boundsAddress) != 0 || boundsAddress == 0)
                 {
-                    lines.Add(new(i, null, text));
+                    lines.Add(new(i, null, text, confidences));
                     continue;
                 }
                 var bounds = Marshal.PtrToStructure<Bounds>((nint)boundsAddress);
                 // Retain the Python worker's correction for inverted Latin lines.
                 if (bounds.X1 > bounds.X2 && bounds.Y1 > bounds.Y4 && text.All(char.IsAscii))
                     text = new string(text.Reverse().ToArray());
-                lines.Add(new(i, bounds, text));
+                lines.Add(new(i, bounds, text, confidences));
             }
             return lines;
         }
@@ -110,7 +144,22 @@ internal sealed class OneOcrNative : IDisposable
         }
     }
 
-    private string? ReadVertical(SKBitmap bitmap, List<DetectedLine> lines, string original)
+    private float[]? ReadWordConfidences(long line)
+    {
+        if (_lineWordCount(line, out var count) != 0 || count is <= 0 or > 1000) return null;
+        var scores = new float[(int)count];
+        var valid = 0;
+        for (var w = 0; w < count; w++)
+        {
+            if (_wordAt(line, w, out var word) != 0 || word == 0) continue;
+            if (_wordConfidence(word, out var conf) == 0 && float.IsFinite(conf) && conf is >= 0f and <= 1f)
+                scores[valid++] = conf;
+        }
+        if (valid == 0) return null;
+        return valid == scores.Length ? scores : scores[..valid];
+    }
+
+    private ReadResult? ReadVertical(SKBitmap bitmap, List<DetectedLine> lines, string original)
     {
         var originalCjk = original.Count(IsCjk);
         if (originalCjk < 2 || originalCjk * 2 < original.Count(char.IsLetterOrDigit) ||
@@ -131,37 +180,143 @@ internal sealed class OneOcrNative : IDisposable
         }
         if (light < pixels.Length * .65) return null;
 
-        var columns = ChineseVerticalOcr.FindColumns(bitmap, darkness, counts);
-        if (columns.Count == 0 || (columns.Count == 1 && bitmap.Height < bitmap.Width * 1.1)) return null;
+        var scrambled = LooksHorizontallyScrambled(lines);
+        var columns = FilterColumns(ChineseVerticalOcr.FindColumns(bitmap, darkness, counts), bitmap);
+        if (columns.Count >= 2 || (columns.Count == 1 && !scrambled &&
+            !lines.Any(line => line.Bounds is { } bounds && bounds.Height > bounds.Width * 1.34 && line.Text.Any(IsCjk))))
+        {
+            var reading = ReadColumns(bitmap, columns, lines, original, originalCjk, useExisting: true);
+            if (reading is not null) return reading;
+        }
+
+        if (ChineseVerticalOcr.RemoveEdgeInk(bitmap.Width, bitmap.Height, pixels, darkness, counts, default))
+        {
+            var cleanedColumns = FilterColumns(ChineseVerticalOcr.FindColumns(bitmap, darkness, counts), bitmap);
+            if (cleanedColumns.Count >= 2)
+            {
+                using var cleaned = new SKBitmap(bitmap.Width, bitmap.Height) { Pixels = pixels };
+                var reading = ReadColumns(cleaned, cleanedColumns, lines, original, originalCjk, useExisting: false);
+                if (reading is not null) return reading;
+            }
+        }
+
+        if ((scrambled || columns.Count == 0) && bitmap.Width >= 48 && bitmap.Height >= 64)
+        {
+            var deskewed = ReadDeskewed(bitmap, lines, original, originalCjk);
+            if (deskewed is not null && (scrambled || deskewed.AverageConfidence is not { } dAvg ||
+                ConfidenceStats(lines).Average is not { } oAvg || dAvg >= oAvg))
+                return deskewed;
+        }
+
+        return null;
+    }
+
+    private static List<SKRectI> FilterColumns(List<SKRectI> columns, SKBitmap bitmap)
+    {
+        if (columns.Count == 0 || (columns.Count == 1 && bitmap.Height < bitmap.Width * 1.1)) return [];
         var widest = columns.Max(column => column.Width);
         columns.RemoveAll(column => column.Width < widest * .53);
-        if (columns.Count == 1 && lines.Any(line => line.Bounds is { } bounds && bounds.Height > bounds.Width * 1.34 && line.Text.Any(IsCjk)))
-            return null;
+        return columns;
+    }
 
+    private static bool LooksHorizontallyScrambled(List<DetectedLine> lines)
+    {
+        if (lines.Count < 2) return false;
+        var horizontalShort = 0;
+        foreach (var line in lines)
+        {
+            if (line.Bounds is not { } b) continue;
+            var letters = line.Text.Count(char.IsLetterOrDigit);
+            if (b.Width >= b.Height * 1.15f && letters is >= 1 and <= 5) horizontalShort++;
+        }
+        return horizontalShort >= 2 && horizontalShort * 2 >= lines.Count;
+    }
+
+    private ReadResult? ReadDeskewed(SKBitmap bitmap, List<DetectedLine> lines, string original, int originalCjk)
+    {
+        ReadOnlySpan<float> angles = [-15f, -12f, -8f, 8f, 12f, 15f];
+        SKBitmap? bestBitmap = null;
+        List<SKRectI>? bestColumns = null;
+        var bestScore = -1;
+        try
+        {
+            foreach (var angle in angles)
+            {
+                var rotated = ChineseVerticalOcr.RotateOnWhite(bitmap, angle);
+                List<SKRectI> cols;
+                try { cols = FilterColumns(ChineseVerticalOcr.FindColumnsForBitmap(rotated), rotated); }
+                catch { rotated.Dispose(); throw; }
+                if (cols.Count < 2)
+                {
+                    rotated.Dispose();
+                    continue;
+                }
+                var score = cols.Count * 10_000 - cols.Sum(c => c.Width);
+                if (score > bestScore)
+                {
+                    bestBitmap?.Dispose();
+                    bestBitmap = rotated;
+                    bestColumns = cols;
+                    bestScore = score;
+                }
+                else
+                {
+                    rotated.Dispose();
+                }
+            }
+            if (bestBitmap is null || bestColumns is null) return null;
+            return ReadColumns(bestBitmap, bestColumns, lines, original, originalCjk, useExisting: false);
+        }
+        finally
+        {
+            bestBitmap?.Dispose();
+        }
+    }
+
+    private ReadResult? ReadColumns(SKBitmap bitmap, List<SKRectI> columns, List<DetectedLine> lines, string original, int originalCjk, bool useExisting)
+    {
         // A tall native line with the expected placement can retain wording
         // from the initial read. Ignore small side annotations between columns.
         var padding = (Math.Max(50, bitmap.Width) - bitmap.Width) / 2;
         var rotate = original.Count(JapaneseOcr.IsKana) < 2;
         var readings = new List<string>(columns.Count);
+        var collected = new List<DetectedLine>();
         foreach (var column in columns.AsEnumerable().Reverse())
         {
             var center = (column.Left + column.Right) / 2.0 + padding;
-            var main = lines.Where(line => IsMainColumn(line, column, center)).ToArray();
-            var existing = main.Length == 1 ? main[0].Text : "";
+            var main = useExisting ? lines.Where(line => IsMainColumn(line, column, center)).ToArray() : [];
+            var existing = main.Length == 1 ? main[0] : null;
             using var crop = CropColumn(bitmap, column, rotate);
-            var candidate = JoinLines(ReadLines(crop));
+            var candidateLines = ReadLines(crop);
+            var candidate = JoinLines(candidateLines);
             if (rotate && candidate.Count(char.IsAsciiLetter) > original.Count(char.IsAsciiLetter))
             {
                 using var upright = CropColumn(bitmap, column, rotate: false);
-                candidate = JoinLines(ReadLines(upright));
+                candidateLines = ReadLines(upright);
+                candidate = JoinLines(candidateLines);
             }
-            if (existing.Count(IsCjk) >= candidate.Count(IsCjk) || !candidate.Any(IsCjk))
-                candidate = existing;
+            if (existing is not null)
+            {
+                var existingCjk = existing.Text.Count(IsCjk);
+                var candidateCjk = candidate.Count(IsCjk);
+                var existingAvg = ConfidenceStats([existing]).Average;
+                var candidateAvg = ConfidenceStats(candidateLines).Average;
+                var keepExisting = existingCjk > candidateCjk || !candidate.Any(IsCjk) ||
+                    (existingCjk == candidateCjk && (candidateAvg is null || existingAvg is null || existingAvg >= candidateAvg - .01f));
+                if (keepExisting)
+                {
+                    candidate = existing.Text;
+                    candidateLines = [existing];
+                }
+            }
             if (candidate.Length == 0) return null;
             readings.Add(candidate);
+            collected.AddRange(candidateLines);
         }
         var text = string.Join('\n', readings);
-        return text.Count(IsCjk) >= originalCjk * .67 ? text : null;
+        if (text.Count(IsCjk) < originalCjk * .67) return null;
+        var (avg, max, min) = ConfidenceStats(collected);
+        return new(text, avg, max, min);
     }
 
     private static bool IsMainColumn(DetectedLine line, SKRectI column, double center) =>
@@ -185,7 +340,7 @@ internal sealed class OneOcrNative : IDisposable
     }
 
     private static bool IsCjk(char value) => JapaneseOcr.IsKana(value) || value is >= '\u3400' and <= '\u9fff' or >= '\uf900' and <= '\ufaff';
-    private sealed record DetectedLine(int Index, Bounds? Bounds, string Text);
+    private sealed record DetectedLine(int Index, Bounds? Bounds, string Text, float[]? Confidences);
 
     public void Dispose()
     {
@@ -247,6 +402,8 @@ internal sealed class OneOcrNative : IDisposable
     private delegate long ReadHandle(long handle, out long value);
     [UnmanagedFunctionPointer(CallingConvention.Winapi)]
     private delegate long ReadAt(long handle, long index, out long value);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    private delegate long ReadFloat(long handle, out float value);
     [UnmanagedFunctionPointer(CallingConvention.Winapi)]
     private delegate void ReleaseHandle(long handle);
 }

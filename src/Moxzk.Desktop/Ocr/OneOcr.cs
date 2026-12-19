@@ -19,7 +19,9 @@ internal static class OneOcr
     private static Session? _session;
     private static bool _stopped;
 
-    private sealed record Reply(string? Text = null, string? Error = null);
+    internal sealed record Result(string Text, float? AverageConfidence, float? MaxConfidence, float? MinConfidence);
+
+    private sealed record Reply(string? Text = null, string? Error = null, float? AverageConfidence = null, float? MaxConfidence = null, float? MinConfidence = null);
 
     private sealed class Session : IDisposable
     {
@@ -53,7 +55,10 @@ internal static class OneOcr
         finally { Gate.Release(); }
     }
 
-    internal static async Task<string> ReadAsync(SKBitmap crop, CancellationToken token)
+    internal static async Task<string> ReadAsync(SKBitmap crop, CancellationToken token) =>
+        (await ReadDetailedAsync(crop, token).ConfigureAwait(false)).Text;
+
+    internal static async Task<Result> ReadDetailedAsync(SKBitmap crop, CancellationToken token)
     {
         if (crop.Width > 10_000 || crop.Height > 10_000) throw new OcrException("กรอบใหญ่เกินขนาดที่ Windows OneOCR รองรับ · แบ่งกรอบให้เล็กลง");
         using var png = crop.Encode(SKEncodedImageFormat.Png, 100);
@@ -76,7 +81,9 @@ internal static class OneOcr
                 await input.FlushAsync(deadline.Token).ConfigureAwait(false);
                 var reply = await ReadReplyAsync(session.Process.StandardOutput, deadline.Token).ConfigureAwait(false);
                 deadline.Token.ThrowIfCancellationRequested();
-                return reply.Error is null && reply.Text is { } text ? text : throw new OcrException(ReadMessage);
+                return reply.Error is null && reply.Text is { } text
+                    ? new(text, reply.AverageConfidence, reply.MaxConfidence, reply.MinConfidence)
+                    : throw new OcrException(ReadMessage);
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or OperationCanceledException or ObjectDisposedException)
             {
@@ -181,7 +188,8 @@ internal static class OneOcr
                     using var bitmap = SKBitmap.Decode(bytes) ?? throw new InvalidDataException("Invalid OneOCR image.");
                     if (bitmap.Width > 10_000 || bitmap.Height > 10_000 || (long)bitmap.Width * bitmap.Height > 32_000_000)
                         throw new InvalidDataException("Unsupported OneOCR image dimensions.");
-                    await ReplyAsync(new(Text: engine.Read(bitmap))).ConfigureAwait(false);
+                    var result = engine.ReadDetailed(bitmap);
+                    await ReplyAsync(new(Text: result.Text, AverageConfidence: result.AverageConfidence, MaxConfidence: result.MaxConfidence, MinConfidence: result.MinConfidence)).ConfigureAwait(false);
                 }
                 catch (InvalidDataException)
                 {

@@ -153,6 +153,9 @@ internal static class AutoOcrChecks
             ("03_2", 1223, 694, 134, 356),
             ("05_4", 113, 786, 139, 151),
             ("06_5", 400, 0, 46, 166),
+            ("06_5", 988, 160, 68, 99),
+            ("08_7", 629, 1509, 50, 90),
+            ("10_9", 361, 1418, 60, 117),
             ("11_10", 1078, 50, 131, 167),
             ("11_10", 1103, 1726, 176, 117)
         ];
@@ -167,9 +170,41 @@ internal static class AutoOcrChecks
                 var region = new SourceRegion(Guid.NewGuid(), item.X, item.Y, item.Width, item.Height) { Kind = TextRegionKind.FreeText };
                 var read = UiPump.Wait(LocalOcr.ReadDraftAsync(page, region));
                 Check(read.Status == "empty", $"Uncleaned SFX/speedline noise produced garbled text in {page.Name} at {item.X},{item.Y}: '{read.Text}' ({read.Script}).");
+                if (OperatingSystem.IsWindows())
+                {
+                    var oneRead = UiPump.Wait(LocalOcr.ReadLocalAsync(page, region, ReadingEngine.OneOcr, allowEmpty: true, default));
+                    Check(oneRead.Status == "empty", $"OneOCR emitted SFX/speedline noise in {page.Name} at {item.X},{item.Y}: '{oneRead.Text}'.");
+                }
             }
         }
-        Console.WriteLine($"PASS: {samples.Length} annotated Chinese crops (including tilted vertical FreeText and short balloons) plus {suppressedNoise.Length} suppressed SFX/speedline noise crops.");
+
+        // OneOCR live-workflow Chinese vertical/dialogue regression checks.
+        if (OperatingSystem.IsWindows())
+        {
+            (string File, int X, int Y, int Width, int Height, TextRegionKind Kind, string Expected)[] oneOcrSamples =
+            [
+                ("04_3", 277, 701, 135, 226, TextRegionKind.Balloon, "为什么因为你们三个总是在一起啊"),
+                ("05_4", 1082, 777, 295, 681, TextRegionKind.FreeText, "好可爱"),
+                ("09_8", 25, 156, 339, 712, TextRegionKind.FreeText, "好可爱"),
+                ("11_10", 164, 1544, 65, 151, TextRegionKind.Balloon, "哦"),
+                ("12_11", 1034, 942, 140, 167, TextRegionKind.FreeText, "话说回来现在流行单挑吗")
+            ];
+            foreach (var group in oneOcrSamples.GroupBy(item => item.File))
+            {
+                var path = Path.Combine("tests", "fixtures", "Image Chinese", group.Key + ".webp");
+                var bytes = File.ReadAllBytes(path);
+                using var bitmap = SKBitmap.Decode(bytes);
+                var page = new PageDocument(Guid.NewGuid(), Path.GetFileName(path), bytes, bitmap.Width, bitmap.Height, []);
+                foreach (var item in group)
+                {
+                    var region = new SourceRegion(Guid.NewGuid(), item.X, item.Y, item.Width, item.Height) { Kind = item.Kind };
+                    var read = UiPump.Wait(LocalOcr.ReadLocalAsync(page, region, ReadingEngine.OneOcr, allowEmpty: true, default));
+                    Check(read.Status == "readable" && Normalize(read.Text) == Normalize(item.Expected),
+                        $"OneOCR Chinese regression in {page.Name} at {item.X},{item.Y}: expected '{item.Expected}', got '{read.Text}'.");
+                }
+            }
+        }
+        Console.WriteLine($"PASS: {samples.Length} annotated Chinese crops (including tilted vertical FreeText and short balloons) plus {suppressedNoise.Length} suppressed SFX/speedline noise crops (Auto + OneOCR).");
 
         static string Normalize(string value) => string.Concat(value.Normalize(NormalizationForm.FormKC).Where(char.IsLetterOrDigit));
     }

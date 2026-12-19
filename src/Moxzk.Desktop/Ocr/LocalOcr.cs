@@ -73,7 +73,7 @@ public static class LocalOcr
             using var data = preview.Encode(SKEncodedImageFormat.Png, 100);
             var previewBytes = data.ToArray();
             if (reader == ReadingEngine.OneOcr)
-                return Complete(await OneOcr.ReadAsync(crop, cancellationToken).ConfigureAwait(false), new("", null), previewBytes, allowEmpty, oneOcr: true);
+                return await ReadOneOcrCoreAsync(crop, region, previewBytes, allowEmpty, cancellationToken).ConfigureAwait(false);
 
             ScriptGuess? forced = reader switch
             {
@@ -171,15 +171,86 @@ public static class LocalOcr
     private static bool IsOtherScript(ScriptGuess script) =>
         BaseScript(script) is not ("" or "Common" or "Latin" or "Japanese" or "HanS" or "HanT");
 
+    private static async Task<OcrSuggestion> ReadOneOcrCoreAsync(SKBitmap crop, SourceRegion region, byte[] previewBytes, bool allowEmpty, CancellationToken token)
+    {
+        var result = await OneOcr.ReadDetailedAsync(crop, token).ConfigureAwait(false);
+        var text = result.Text;
+        var refinedByChinese = false;
+
+        if (AutoOcrModels.ChineseInstalled && !text.Any(JapaneseOcr.IsKana))
+        {
+            var letters = text.Count(char.IsLetterOrDigit);
+            var han = text.Count(IsHan);
+            var isHanDominant = han > 0 && han * 2 >= letters;
+            var lowConfidence = result.MinConfidence is < .85f || result.AverageConfidence is < .92f;
+            var outside = region.Kind.IsOutsideBalloon();
+
+            if (crop.Width >= 20 && crop.Height >= 32 && crop.Height >= crop.Width * .85 && (long)crop.Width * crop.Height <= 500_000 &&
+                ((isHanDominant && lowConfidence) || (text.Length == 0 && region.Kind is TextRegionKind.Balloon or TextRegionKind.FreeText)))
+            {
+                var vertical = await TryReadCachedChineseAsync(() =>
+                    ChineseVerticalOcr.Read(crop, text, new("Han", "ch"), token, outside, originalScore: result.AverageConfidence), token).ConfigureAwait(false);
+                if (vertical is not null)
+                {
+                    text = vertical;
+                    refinedByChinese = true;
+                }
+            }
+
+            if (!refinedByChinese && region.Kind == TextRegionKind.Balloon &&
+                crop.Width <= 180 && crop.Height <= 480 && crop.Height >= crop.Width * 1.35 &&
+                (text.Length == 0 || (han is >= 1 and <= 2 && (result.MinConfidence is < .85f || result.AverageConfidence is < .85f || letters > han))))
+            {
+                var shortText = await TryReadCachedChineseAsync(() =>
+                    ChineseVerticalOcr.ReadShort(crop, text, null, token), token).ConfigureAwait(false);
+                if (shortText is not null)
+                {
+                    text = shortText;
+                    refinedByChinese = true;
+                }
+            }
+        }
+
+        if (region.Kind.IsOutsideBalloon() && !refinedByChinese)
+        {
+            if (!IsUsableOutsideText(text, new("", null), result.AverageConfidence, result.MaxConfidence, oneOcr: true))
+                text = "";
+            if (text.Length == 0 && IsDarkBackground(crop))
+            {
+                using var inverted = InvertBitmap(crop);
+                var alt = await OneOcr.ReadDetailedAsync(inverted, token).ConfigureAwait(false);
+                if (IsUsableOutsideText(alt.Text, new("", null), alt.AverageConfidence, alt.MaxConfidence, oneOcr: true))
+                    text = alt.Text;
+            }
+        }
+
+        return Complete(text, new("", null), previewBytes, allowEmpty, oneOcr: true);
+    }
+
+    private static SKBitmap InvertBitmap(SKBitmap crop)
+    {
+        var inverted = new SKBitmap(crop.Width, crop.Height);
+        var pixels = crop.Pixels;
+        for (var i = 0; i < pixels.Length; i++)
+        {
+            var color = pixels[i];
+            pixels[i] = new((byte)(255 - color.Red), (byte)(255 - color.Green), (byte)(255 - color.Blue));
+        }
+        inverted.Pixels = pixels;
+        return inverted;
+    }
+
+    private static bool IsHan(char value) => value is >= '\u3400' and <= '\u4dbf' or >= '\u4e00' and <= '\u9fff' or >= '\uf900' and <= '\ufaff';
+
     private static async Task<string?> TryReadOneOcrAsync(SKBitmap crop, ScriptGuess script, TextRegionKind kind, CancellationToken token)
     {
         if (!OperatingSystem.IsWindows() || Environment.TickCount64 < Volatile.Read(ref _oneOcrRetryAt)) return null;
         try
         {
-            var text = await OneOcr.ReadAsync(crop, token).ConfigureAwait(false);
-            if (!MatchesDetectedScript(text, script.Bucket)) return null;
-            if (kind.IsOutsideBalloon() && !IsUsableOutsideText(text, script, averageScore: null)) return null;
-            return text;
+            var result = await OneOcr.ReadDetailedAsync(crop, token).ConfigureAwait(false);
+            if (!MatchesDetectedScript(result.Text, script.Bucket)) return null;
+            if (kind.IsOutsideBalloon() && !IsUsableOutsideText(result.Text, script, result.AverageConfidence, result.MaxConfidence, oneOcr: true)) return null;
+            return result.Text;
         }
         catch (OneOcrSetupException)
         {
@@ -205,13 +276,13 @@ public static class LocalOcr
         return light < pixels.Length * .65 && dark >= pixels.Length * .25;
     }
 
-    internal static bool IsUsableOutsideText(string text, ScriptGuess script, float? averageScore, float? maxScore = null)
+    internal static bool IsUsableOutsideText(string text, ScriptGuess script, float? averageScore, float? maxScore = null, bool oneOcr = false)
     {
         if (string.IsNullOrWhiteSpace(text)) return false;
         var lettersOrDigits = text.Count(char.IsLetterOrDigit);
         if (lettersOrDigits == 0) return false;
         var hasCjk = text.Any(c => JapaneseOcr.IsKana(c) || JapaneseOcr.IsKanji(c));
-        if (lettersOrDigits == 1 && (!hasCjk || averageScore is not >= .98f)) return false;
+        if (lettersOrDigits == 1 && (oneOcr || !hasCjk || averageScore is not >= .98f)) return false;
         if (averageScore is { } score && score < .72f)
         {
             var singleAsciiWord = script.Bucket == "latin" &&
@@ -219,6 +290,7 @@ public static class LocalOcr
                 score >= .50f && maxScore is >= .70f;
             if (!singleAsciiWord) return false;
         }
+        if (oneOcr && IsOneOcrOutsideNoise(text, lettersOrDigits)) return false;
         if (IsOtherScript(script))
         {
             if (averageScore is { } otherScore && otherScore < .78f) return false;
@@ -228,6 +300,35 @@ public static class LocalOcr
             if (scriptChars < 2 || scriptChars * 2 < baseChars) return false;
         }
         return true;
+    }
+
+    private static bool IsOneOcrOutsideNoise(string text, int lettersOrDigits)
+    {
+        var trimmed = text.Trim();
+        // Repeated 2-letter ASCII hallucinations on SFX strokes (e.g. "DD", "II").
+        if (lettersOrDigits == 2 && trimmed.Length == 2 && char.IsAsciiLetter(trimmed[0]) && trimmed[0] == trimmed[1])
+            return true;
+
+        var han = 0; var kana = 0; var latin = 0; var digits = 0; var otherLetters = 0;
+        foreach (var c in text)
+        {
+            if (IsHan(c)) han++;
+            else if (JapaneseOcr.IsKana(c)) kana++;
+            else if (char.IsAsciiLetter(c)) latin++;
+            else if (char.IsAsciiDigit(c)) digits++;
+            else if (char.IsLetter(c)) otherLetters++;
+        }
+
+        // Tiny mixed-script fragments (e.g. "二4\nA"): 2+ non-digit scripts with no coherent run.
+        var nonDigitScripts = (han > 0 ? 1 : 0) + (kana > 0 ? 1 : 0) + (latin > 0 ? 1 : 0) + (otherLetters > 0 ? 1 : 0);
+        if (lettersOrDigits <= 4 && nonDigitScripts >= 2 && Math.Max(Math.Max(han, kana), Math.Max(latin, otherLetters)) <= 1)
+            return true;
+
+        // Digit glued to 1-2 kana with no Han (e.g. "1ファ" from SFX strokes).
+        if (lettersOrDigits <= 3 && digits >= 1 && kana is >= 1 and <= 2 && han == 0)
+            return true;
+
+        return false;
     }
 
     private static (float? Average, float? Max) PaddleScoreStats(OcrResult? result)

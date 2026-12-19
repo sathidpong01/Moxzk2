@@ -150,7 +150,25 @@ internal static class OcrChecks
             LocalOcr.IsUsableOutsideText("KABUKICHO", latin, .92f),
             "FreeText garbage filter rejected valid Arabic, Thai, Chinese, or English text.");
 
-        // Real-model verification of page 10 tilted 3-column vertical Chinese FreeText.
+        // OneOCR FreeText SFX noise suppression vs valid outside-balloon text.
+        var und = new ScriptGuess("", null);
+        Check(!LocalOcr.IsUsableOutsideText("大", und, .99f, .99f, oneOcr: true) &&
+            !LocalOcr.IsUsableOutsideText("约", und, .982f, .982f, oneOcr: true) &&
+            !LocalOcr.IsUsableOutsideText("ت", und, .95f, .95f, oneOcr: true) &&
+            !LocalOcr.IsUsableOutsideText("7\"", und, .75f, .75f, oneOcr: true) &&
+            !LocalOcr.IsUsableOutsideText("二4\nA", und, .615f, .853f, oneOcr: true) &&
+            !LocalOcr.IsUsableOutsideText("二4\nA", und, .85f, .90f, oneOcr: true) &&
+            !LocalOcr.IsUsableOutsideText("DD", und, .90f, .90f, oneOcr: true) &&
+            !LocalOcr.IsUsableOutsideText("1ファ", und, .90f, .90f, oneOcr: true),
+            "OneOCR FreeText filter accepted single-glyph, low-confidence, repeated-ASCII, or mixed-script SFX noise.");
+        Check(LocalOcr.IsUsableOutsideText("好可爱", und, .85f, .99f, oneOcr: true) &&
+            LocalOcr.IsUsableOutsideText("话说回来现在流行单挑吗", und, .89f, .99f, oneOcr: true) &&
+            LocalOcr.IsUsableOutsideText("スタスタスタスタ", und, .96f, .99f, oneOcr: true) &&
+            LocalOcr.IsUsableOutsideText("KABUKICHO", und, .92f, .98f, oneOcr: true) &&
+            LocalOcr.IsUsableOutsideText("05", und, .92f, .95f, oneOcr: true),
+            "OneOCR FreeText filter rejected valid Chinese, Japanese, English, or numeric text.");
+
+        // Real-model verification of page 10 tilted 3-column vertical Chinese FreeText (both Auto and OneOCR).
         var page10 = Path.Combine("tests", "fixtures", "Image Chinese", "12_11.webp");
         if (File.Exists(page10) && AutoOcrModels.ChineseInstalled)
         {
@@ -162,6 +180,13 @@ internal static class OcrChecks
             var letters = string.Concat(read.Text.Where(char.IsLetterOrDigit));
             Check(read.Status == "readable" && letters == "话说回来现在流行单挑吗",
                 $"Tilted 3-column vertical Chinese FreeText misordered or misread: '{read.Text}'.");
+            if (OperatingSystem.IsWindows())
+            {
+                var oneRead = UiPump.Wait(LocalOcr.ReadLocalAsync(doc, region, Moxzk.Desktop.Processing.ReadingEngine.OneOcr, allowEmpty: true, default));
+                var oneLetters = string.Concat(oneRead.Text.Where(char.IsLetterOrDigit));
+                Check(oneRead.Status == "readable" && oneLetters == "话说回来现在流行单挑吗",
+                    $"OneOCR tilted 3-column vertical Chinese FreeText misordered or misread: '{oneRead.Text}'.");
+            }
         }
     }
 

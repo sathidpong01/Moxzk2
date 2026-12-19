@@ -89,7 +89,7 @@ internal static class ChineseVerticalOcr
         return horizontalShort >= 2 && horizontalShort * 2 >= paddle.TextBlocks.Length;
     }
 
-    internal static string? Read(SKBitmap crop, string original, ScriptGuess script, CancellationToken token, bool outside = false, OcrResult? paddle = null)
+    internal static string? Read(SKBitmap crop, string original, ScriptGuess script, CancellationToken token, bool outside = false, OcrResult? paddle = null, float? originalScore = null)
     {
         var pixels = crop.Pixels;
         var darkness = new bool[pixels.Length];
@@ -115,7 +115,7 @@ internal static class ChineseVerticalOcr
         var requireMultiColumn = crop.Height < crop.Width * 1.1;
         var columns = FindColumns(crop, darkness, counts);
         var reading = columns.Count >= (requireMultiColumn ? 2 : 1)
-            ? ReadColumns(crop, columns, original, threshold, outside, paddle, token)
+            ? ReadColumns(crop, columns, original, threshold, outside, paddle, originalScore, token)
             : null;
         if (reading is not null) return reading;
 
@@ -125,18 +125,18 @@ internal static class ChineseVerticalOcr
             if (cleanedColumns.Count >= (requireMultiColumn ? 2 : 1))
             {
                 using var cleaned = new SKBitmap(crop.Width, crop.Height) { Pixels = pixels };
-                reading = ReadColumns(cleaned, cleanedColumns, original, threshold, outside, paddle, token);
+                reading = ReadColumns(cleaned, cleanedColumns, original, threshold, outside, paddle, originalScore, token);
                 if (reading is not null) return reading;
             }
         }
 
         if (crop.Width >= 48 && crop.Height >= 64)
-            return ReadDeskewed(crop, original, threshold, outside, paddle, token);
+            return ReadDeskewed(crop, original, threshold, outside, paddle, originalScore, token);
 
         return null;
     }
 
-    private static string? ReadDeskewed(SKBitmap crop, string original, float threshold, bool outside, OcrResult? paddle, CancellationToken token)
+    private static string? ReadDeskewed(SKBitmap crop, string original, float threshold, bool outside, OcrResult? paddle, float? originalScore, CancellationToken token)
     {
         ReadOnlySpan<float> angles = [-15f, -12f, -8f, 8f, 12f, 15f];
         SKBitmap? bestBitmap = null;
@@ -172,7 +172,7 @@ internal static class ChineseVerticalOcr
                 }
             }
             if (bestBitmap is null || bestColumns is null) return null;
-            return ReadColumns(bestBitmap, bestColumns, original, threshold, outside, paddle, token);
+            return ReadColumns(bestBitmap, bestColumns, original, threshold, outside, paddle, originalScore, token);
         }
         finally
         {
@@ -216,7 +216,7 @@ internal static class ChineseVerticalOcr
         return rotated;
     }
 
-    private static string? ReadColumns(SKBitmap crop, List<SKRectI> columns, string original, float threshold, bool outside, OcrResult? paddle, CancellationToken token)
+    private static string? ReadColumns(SKBitmap crop, List<SKRectI> columns, string original, float threshold, bool outside, OcrResult? paddle, float? originalScore, CancellationToken token)
     {
         if (columns.Count == 0) return null;
         var originalLength = original.Count(char.IsLetterOrDigit);
@@ -260,9 +260,12 @@ internal static class ChineseVerticalOcr
             if (overallLetterAvg < effectiveThreshold || overallAllAvg < effectiveThreshold - .10f)
                 return null;
             var newLetters = readings.Sum(value => value.Count(char.IsLetterOrDigit));
+            var baselineScore = originalScore ?? AverageScore(paddle);
             var beatsOriginal = newLetters > originalLength ||
-                (columns.Count >= 2 && newLetters >= originalLength &&
-                    (originalLength == 0 || LooksHorizontallyScrambled(paddle) || overallLetterAvg > AverageScore(paddle) + .02f));
+                (newLetters >= originalLength &&
+                    (originalLength == 0 ||
+                        (columns.Count >= 2 && (LooksHorizontallyScrambled(paddle) || overallLetterAvg > baselineScore + .02f)) ||
+                        (originalScore is not null && overallLetterAvg > baselineScore + .04f)));
             return beatsOriginal ? string.Concat(readings) : null;
         }, token);
     }
@@ -429,7 +432,7 @@ internal static class ChineseVerticalOcr
 
     // An edge of the balloon can join two columns in the projection. Use the
     // border-connected mask only after the untouched crop fails recognition.
-    private static bool RemoveEdgeInk(int width, int height, SKColor[] pixels, bool[] darkness, int[] counts, CancellationToken token)
+    internal static bool RemoveEdgeInk(int width, int height, SKColor[] pixels, bool[] darkness, int[] counts, CancellationToken token)
     {
         var queue = new Queue<int>();
         void Remove(int x, int y)
