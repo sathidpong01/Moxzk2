@@ -12,6 +12,7 @@ namespace Moxzk.Desktop.Ocr;
 public class OcrException(string message) : Exception(message);
 public sealed record OcrSuggestion(string Text, byte[] Preview)
 {
+    public string ReviewCandidate { get; init; } = "";
     public string Status { get; init; } = "readable";
     public string Script { get; init; } = "";
     public string Language { get; init; } = "und";
@@ -224,7 +225,12 @@ public static class LocalOcr
             }
         }
 
-        return Complete(text, new("", null), previewBytes, allowEmpty, oneOcr: true);
+        var suggestion = Complete(text, new("", null), previewBytes, allowEmpty, oneOcr: true);
+        // Keep uncertain short lettering available for review without auto-translating noise.
+        if (text.Length == 0 && region.Kind.IsOutsideBalloon() &&
+            IsReviewCandidate(result.Text, result.AverageConfidence))
+            return suggestion with { ReviewCandidate = result.Text };
+        return suggestion;
     }
 
     private static SKBitmap InvertBitmap(SKBitmap crop)
@@ -301,6 +307,9 @@ public static class LocalOcr
         }
         return true;
     }
+
+    internal static bool IsReviewCandidate(string text, float? confidence) =>
+        confidence is >= .90f && text.Length <= 12 && text.Any(char.IsLetterOrDigit);
 
     private static bool IsOneOcrOutsideNoise(string text, int lettersOrDigits)
     {

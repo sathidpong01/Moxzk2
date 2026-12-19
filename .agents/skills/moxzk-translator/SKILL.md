@@ -41,6 +41,7 @@ Process pending target pages in ascending `pageIndex` order in batches of **3 to
    - Blank `Balloon` regions are included with `translate: false`, `blankSource: true`, `needsVisualOcr: true` (empty `FreeText` noise is still excluded).
    - Note: `SourceRegion` does not persist OCR confidence scores in `.mzk` / `.moxzk`; when an active local OCR session logged a warning for a region, it appears as optional `ocrNote` on that frame.
 3. **Smart Auto Visual Check (protecting non-CJK owners while saving image tokens):**
+   - For `reviewCandidates`, inspect each crop by its GUID before accepting a reading. Never translate a candidate automatically.
    - For any frame with `needsVisualOcr: true`, `ocrNote`, or visibly broken/suspicious CJK OCR text, call `get_visual_context(documentId, pageId, regionId="fN")` (small PNG crop, ~5–10% of full-page image tokens), then fix via `update_source_text` or dismiss noise/duplicate via `delete_region` and re-fetch that page before applying.
    - Call full-page `get_visual_context(documentId, pageId)` (default `maxWidth: 960` JPEG) **only** when speaker identity, gender, pronouns, or scene context cannot be determined reliably from the dialogue. Do **not** blindly fetch full-page images for clean, unambiguous pages.
 4. Translate **only** frames with `translate == true`, preserving exact frame `id` values (`f1`, `f2`, ... or GUID). Use `translate == false` frames as read-only context (never submit blank-source frames to `apply_pages_translation` / `apply_page_translation`).

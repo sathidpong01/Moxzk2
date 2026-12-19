@@ -238,6 +238,7 @@ if (args is ["--story-live", var liveArtifacts, var liveImages])
     StoryCarryoverChecks.Live(Path.GetFullPath(liveArtifacts), Path.GetFullPath(liveImages));
     return;
 }
+if (args is ["--mcp-chapter"]) { McpChecks.Run(null, chapter: true); return; }
 if (args is ["--mcp", var mcpArtifacts])
 {
     McpChecks.Run(Path.GetFullPath(mcpArtifacts));

@@ -271,6 +271,7 @@ public sealed class McpWorkspaceBridge
                     terms = reference.Terms.Select(t => new { source = t.Source, translation = t.Translation }).ToArray(),
                     neighboringDialogue = compact ? null : reference.NeighboringDialogue
                 },
+                reviewCandidates = ReviewCandidates(snapshot.ReadNotes, page),
                 frames
             };
         }, token).ConfigureAwait(false);
@@ -388,6 +389,7 @@ public sealed class McpWorkspaceBridge
                     packetStamp = PacketStamp(snapshot.DocumentId, page, orderedFrames),
                     defaultFontSize = Math.Round(defaultFontSize, 1),
                     readableMinFontSize = Math.Round(readableMinFontSize, 1),
+                    reviewCandidates = ReviewCandidates(snapshot.ReadNotes, page),
                     frames
                 });
             }
@@ -425,6 +427,16 @@ public sealed class McpWorkspaceBridge
         }, token).ConfigureAwait(false);
 
         return McpWireResponse.SuccessJson(packet);
+    }
+
+    internal static object[]? ReviewCandidates(WorkflowNote[] notes, PageDocument page)
+    {
+        var candidates = notes.Where(n => n.PageId == page.Id && !n.Reviewed && n.Step == WorkflowStep.Read &&
+            n.Candidate.Length > 0 && n.Target is { } t && page.Regions.Any(r => r.Id == n.RegionId &&
+                r.Kind.IsOutsideBalloon() && string.IsNullOrWhiteSpace(r.Source) && r.Source == t.Source &&
+                r.X == t.X && r.Y == t.Y && r.Width == t.Width && r.Height == t.Height))
+            .Select(n => (object)new { regionId = n.RegionId, candidate = n.Candidate, needsVisualOcr = true }).ToArray();
+        return candidates.Length == 0 ? null : candidates;
     }
 
     private static Dictionary<Guid, string> BuildReadNoteMap(WorkflowNote[] readNotes, Guid pageId)

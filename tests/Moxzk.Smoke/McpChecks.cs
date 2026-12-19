@@ -9,6 +9,9 @@ using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Moxzk.Desktop;
 using Moxzk.Desktop.Editing;
+using Moxzk.Desktop.Detection;
+using Moxzk.Desktop.Ocr;
+using Moxzk.Desktop.Persistence;
 using Moxzk.Desktop.Imaging;
 using Moxzk.Desktop.Mcp;
 using Moxzk.Desktop.Processing;
@@ -477,7 +480,146 @@ internal static class McpChecks
             "Subsequent re-stage altered already up-to-date Moxzk.Mcp.exe.");
     }
 
-    public static void Run(string? artifacts)
+    private static void CheckPacketOwnership(MainWindow window, McpStdioClient client)
+    {
+        var document = window.Document;
+        var doc = document.DocumentId.ToString();
+        var pages = Enumerable.Range(1, 5).Select(n => CreateFixturePage($"batch-{n}.png",
+            new SourceRegion(Guid.NewGuid(), 500, 50, 200, 120, "A") { Kind = TextRegionKind.Balloon },
+            new SourceRegion(Guid.NewGuid(), 100, 50, 200, 120, "B") { Kind = TextRegionKind.Balloon },
+            new SourceRegion(Guid.NewGuid(), 500, 800, 200, 120) { Kind = TextRegionKind.Balloon },
+            new SourceRegion(Guid.NewGuid(), 100, 800, 200, 120) { Kind = TextRegionKind.Balloon })).ToArray();
+        window.AddImages(pages.Select(p => UiPump.Wait(ImageImport.DecodeAsync(p))).ToList());
+        JsonArray Fetch() => client.CallTool("get_pages_translation_packet", new JsonObject
+        {
+            ["documentId"] = doc, ["pageIds"] = new JsonArray(pages.Select(p => (JsonNode)p.Id.ToString()).ToArray())
+        }).Json!["pages"]!.AsArray();
+        var outside = pages[0].Regions[2] with { Kind = TextRegionKind.FreeText };
+        var reviewPage = pages[0] with { Regions = [outside] };
+        var note = new WorkflowNote(Guid.NewGuid(), reviewPage.Id, outside.Id, WorkflowStep.Read, "review",
+            Candidate: "DD", Target: new(document.DocumentId, reviewPage.Id, outside.Id, outside.X, outside.Y,
+                outside.Width, outside.Height, ""));
+        Check(LocalOcr.IsReviewCandidate("DD", .95f) && !LocalOcr.IsReviewCandidate("DD", .55f) &&
+            McpWorkspaceBridge.ReviewCandidates([note], reviewPage)?.Length == 1 &&
+            McpWorkspaceBridge.ReviewCandidates([note with { Reviewed = true }], reviewPage) == null &&
+            McpWorkspaceBridge.ReviewCandidates([note], reviewPage with { Regions = [outside with { X = 10 }] }) == null,
+            "Uncertain SFX review lost or stale.");
+        var initial = Fetch();
+        var changed = pages[2];
+        document.SelectPage(changed.Id);
+        document.SelectRegion(changed.Regions[0].Id);
+        document.UpdateRegion(changed.Regions[0] with { Y = 450 });
+        document.EndEdit();
+        var moved = Fetch()[2]!;
+        Check(moved["frames"]![0]!["source"]!.GetValue<string>() == "B" &&
+            JsonNode.DeepEquals(initial[2]!["sourceStamp"], moved["sourceStamp"]) &&
+            !JsonNode.DeepEquals(initial[2]!["packetStamp"], moved["packetStamp"]), "Move did not isolate packet identity.");
+        document.Undo();
+        Check(JsonNode.DeepEquals(initial[2]!["packetStamp"], Fetch()[2]!["packetStamp"]), "Undo did not restore packet.");
+        document.Redo();
+        var entries = new JsonArray();
+        foreach (var page in initial)
+            entries.Add(new JsonObject
+            {
+                ["pageId"] = page!["pageId"]!.DeepClone(), ["sourceStamp"] = page["sourceStamp"]!.DeepClone(),
+                ["packetStamp"] = page["packetStamp"]!.DeepClone(),
+                ["translations"] = new JsonArray(new JsonObject { ["id"] = "f1", ["text"] = "เอ" })
+            });
+        var (_, message, result) = client.CallTool("apply_pages_translation",
+            new JsonObject { ["documentId"] = doc, ["pages"] = entries });
+        Check(result?["appliedCount"]?.GetValue<int>() == 4 && result["failedCount"]!.GetValue<int>() == 1 &&
+            document.Pages.Single(p => p.Id == changed.Id).Texts.IsEmpty, $"Stale page affected batch: {message}");
+
+        JsonObject Blank() => new()
+        {
+            ["documentId"] = doc, ["pageId"] = changed.Id.ToString(), ["regionId"] = "f3",
+            ["expectedSource"] = "", ["packetStamp"] = moved["packetStamp"]!.DeepClone()
+        };
+        Check(!client.CallTool("delete_region", Blank()).IsError, "Fresh blank deletion refused.");
+        var revision = document.Revision;
+        var update = Blank();
+        update["newSource"] = "wrong";
+        var crop = Blank();
+        crop.Remove("expectedSource");
+        Check(client.CallTool("delete_region", Blank()).IsError &&
+            client.CallTool("update_source_text", update).IsError &&
+            client.CallToolWithImage("get_visual_context", crop).Item1 &&
+            document.Revision == revision, "A shifted blank frame accepted a stale short ID.");
+        document.Undo();
+        Check(document.Pages.Single(p => p.Id == changed.Id).Regions.Length == 4, "Rejected requests added history.");
+    }
+
+    private static void CheckChapter(MainWindow window, McpStdioClient client, string directory)
+    {
+        var timer = Stopwatch.StartNew();
+        var pages = new List<PageDocument>();
+        foreach (var file in HardTestFixtures.Chapter())
+        {
+            using var stream = File.OpenRead(file);
+            using var image = UiPump.Wait(ImageImport.ReadAsync(Path.GetFileName(file), stream));
+            var page = image.Document;
+            var regions = new List<SourceRegion>();
+            foreach (var box in UiPump.Wait(LocalDetection.DetectAsync(page)))
+            {
+                var region = box.ToSourceRegion();
+                var result = UiPump.Wait(LocalOcr.ReadLocalAsync(page, region, ReadingEngine.OneOcr, true, default));
+                regions.Add(region with { Source = result.Text });
+            }
+            pages.Add(page with { Regions = [.. regions] });
+            Console.WriteLine($"{page.Name}: {regions.Count(r => r.Source.Length > 0)}/{regions.Count} readable");
+        }
+
+        var path = Path.Combine(directory, "chapter.mzk");
+        UiPump.Wait(ProjectFile.SaveAsync(path, new(Guid.NewGuid(), 0, [.. pages]) { Story = new() { Accumulate = true } }));
+        window.Document.MarkSaved(window.Document.CaptureSnapshot());
+        Check(UiPump.Wait(window.OpenProjectFromAsync(path)), "Chapter open failed.");
+        var doc = window.Document.DocumentId.ToString();
+        var applied = 0;
+        var bytes = 0;
+        foreach (var batch in pages.Chunk(5))
+        {
+            var (error, text, packet) = client.CallTool("get_pages_translation_packet", new JsonObject
+            {
+                ["documentId"] = doc, ["compact"] = applied > 0,
+                ["pageIds"] = new JsonArray(batch.Select(p => (JsonNode)p.Id.ToString()).ToArray())
+            });
+            Check(!error && packet != null, text);
+            bytes += Encoding.UTF8.GetByteCount(text);
+            var entries = new JsonArray();
+            foreach (var item in packet!["pages"]!.AsArray())
+            {
+                var translations = new JsonArray();
+                foreach (var frame in item!["frames"]!.AsArray().Where(f => f!["translate"]!.GetValue<bool>()))
+                    translations.Add(new JsonObject { ["id"] = frame!["id"]!.DeepClone(), ["text"] = "ทดสอบ" });
+                if (translations.Count == 0) continue;
+                entries.Add(new JsonObject
+                {
+                    ["pageId"] = item["pageId"]!.DeepClone(), ["sourceStamp"] = item["sourceStamp"]!.DeepClone(),
+                    ["packetStamp"] = item["packetStamp"]!.DeepClone(), ["translations"] = translations,
+                    ["memory"] = new JsonObject { ["summary"] = "ทดสอบ", ["terms"] = new JsonArray() }
+                });
+            }
+            if (entries.Count == 0) continue;
+            var (failed, message, result) = client.CallTool("apply_pages_translation",
+                new JsonObject { ["documentId"] = doc, ["pages"] = entries });
+            Check(!failed && result!["appliedCount"]!.GetValue<int>() == entries.Count, message);
+            applied += entries.Count;
+        }
+        Check(applied > 0 && UiPump.Wait(window.SaveProjectToAsync(path)) &&
+            UiPump.Wait(window.OpenProjectFromAsync(path)), "Chapter save/reopen failed.");
+        var reopened = window.Document.Pages;
+        Check(window.Document.Story.Memories.Length == applied && reopened.Select(p => p.Id).SequenceEqual(pages.Select(p => p.Id)) &&
+              reopened.Zip(pages).All(pair => pair.First.Artwork.Span.SequenceEqual(pair.Second.Artwork.Span)), "Chapter identity or memory changed.");
+        using var source = ImageImport.DecodeArtwork(reopened[0]);
+        UiPump.Wait(PageExport.PngAsync(Path.Combine(directory, "first.png"), reopened[0], source));
+        var zip = Path.Combine(directory, "chapter.zip");
+        UiPump.Wait(PageExport.ZipAsync(zip, reopened));
+        using var archive = System.IO.Compression.ZipFile.OpenRead(zip);
+        Check(archive.Entries.Count == HardTestFixtures.PageCount, "Incomplete chapter export.");
+        Console.WriteLine($"PASS: {pages.Count} pages, {applied} pages with mock lettering, {bytes} packet bytes, {timer.Elapsed}, peak process {Process.GetCurrentProcess().PeakWorkingSet64 / 1048576} MiB.");
+    }
+
+    public static void Run(string? artifacts, bool chapter = false)
     {
         var directory = Path.Combine(Path.GetTempPath(), "moxzk-mcp-" + Guid.NewGuid().ToString("N"));
         var registryDir = Path.Combine(directory, "mcp-windows");
@@ -638,6 +780,12 @@ internal static class McpChecks
             Check(initResp["result"]?["serverInfo"]?["name"]?.GetValue<string>() == "moxzk-mcp",
                 $"Unexpected initialize serverInfo: {initResp}");
             client.Notify("notifications/initialized");
+
+            if (chapter)
+            {
+                CheckChapter(window, client, directory);
+                return;
+            }
 
             // 3b. tools/list
             var toolsResp = client.Request("tools/list");
@@ -1291,6 +1439,7 @@ internal static class McpChecks
                   fullJpgJson["renderedWidth"]!.GetValue<int>() <= McpWorkspaceBridge.DefaultFullPageVisualMaxWidth,
                 $"Full-page get_visual_context default sizing check failed: {fullJpgText}");
 
+            CheckPacketOwnership(window, client);
             Console.WriteLine("PASS: MCP AppPreferences, 4-state dual-system prerequisites, Antigravity config merge, live-in-use Moxzk.Mcp.exe side-step replacement & rollback/cleanup, Named Pipe + Moxzk.Mcp stdio JSON-RPC E2E, RTL reading order, blank Balloon flagging, calibrated sizing/smallFontFrames, includeOverlay rendering, bounded neighboringDialogue, bounded automatic.summary (11+ and 40+ pages) with full .mzk/.moxzk PageMemory preservation, multi-page batch packets (compact + short IDs + sequential apply_pages_translation + per-page Undo), JPEG full-page visual default, undoable delete_region, and non-focus-stealing background apply.");
         }
         finally

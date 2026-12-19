@@ -65,6 +65,10 @@ public sealed partial class MainWindow
                     await SaveAutomationDraftAsync(job, new() { Complete = false, Readings = readings.ToArray() }, token);
                     continue;
                 }
+                if (result.ReviewCandidate.Length > 0 && string.IsNullOrWhiteSpace(region.Source))
+                    run.Note(page.Id, region.Id, WorkflowStep.Read, "ข้อความสั้นอาจเป็นเสียงประกอบ · ตรวจภาพก่อนใช้",
+                        result.ReviewCandidate, new(Document.DocumentId, page.Id, region.Id, region.X, region.Y,
+                            region.Width, region.Height, region.Source));
                 var preview = await _automationCache!.PutAsync(result.Preview, token);
                 readings.Add(new(new(Document.DocumentId, page.Id, region.Id, region.X, region.Y, region.Width, region.Height, region.Source), result.Text,
                     result.Status, result.Language, preview));
