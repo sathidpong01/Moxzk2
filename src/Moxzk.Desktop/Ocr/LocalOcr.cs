@@ -320,8 +320,10 @@ public static class LocalOcr
         }
 
         // Tiny mixed-script fragments (e.g. "二4\nA"): 2+ non-digit scripts with no coherent run.
-        var nonDigitScripts = (han > 0 ? 1 : 0) + (kana > 0 ? 1 : 0) + (latin > 0 ? 1 : 0) + (otherLetters > 0 ? 1 : 0);
-        if (lettersOrDigits <= 4 && nonDigitScripts >= 2 && Math.Max(Math.Max(han, kana), Math.Max(latin, otherLetters)) <= 1)
+        // Kanji and kana form a single Japanese run, including two-letter commands like 待て.
+        var japanese = han + kana;
+        var nonDigitScripts = (japanese > 0 ? 1 : 0) + (latin > 0 ? 1 : 0) + (otherLetters > 0 ? 1 : 0);
+        if (lettersOrDigits <= 4 && nonDigitScripts >= 2 && Math.Max(japanese, Math.Max(latin, otherLetters)) <= 1)
             return true;
 
         // Digit glued to 1-2 kana with no Han (e.g. "1ファ" from SFX strokes).

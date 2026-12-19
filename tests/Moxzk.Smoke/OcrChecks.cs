@@ -161,6 +161,12 @@ internal static class OcrChecks
             !LocalOcr.IsUsableOutsideText("DD", und, .90f, .90f, oneOcr: true) &&
             !LocalOcr.IsUsableOutsideText("1ファ", und, .90f, .90f, oneOcr: true),
             "OneOCR FreeText filter accepted single-glyph, low-confidence, repeated-ASCII, or mixed-script SFX noise.");
+        foreach (var command in new[] { "行け", "待て", "来い", "見ろ", "行け！", "ドン" })
+        {
+            Check(LocalOcr.IsUsableOutsideText(command, und, .99f, .99f, oneOcr: true) &&
+                !LocalOcr.IsUsableOutsideText(command, und, .40f, .50f, oneOcr: true),
+                $"Japanese outside text confidence filter failed for {command}.");
+        }
         Check(LocalOcr.IsUsableOutsideText("好可爱", und, .85f, .99f, oneOcr: true) &&
             LocalOcr.IsUsableOutsideText("话说回来现在流行单挑吗", und, .89f, .99f, oneOcr: true) &&
             LocalOcr.IsUsableOutsideText("スタスタスタスタ", und, .96f, .99f, oneOcr: true) &&
