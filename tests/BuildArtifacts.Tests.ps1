@@ -19,6 +19,17 @@ function Payload([string]$Path, [string]$Text) {
     @{kind='moxzk-local-build';repository=$repo;hashes=$hashes} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Path 'build.json')
 }
 try {
+    $mockPublish = Join-Path $sandbox 'publish.cmd'
+    Set-Content -LiteralPath $mockPublish -Value '@exit /b 0'
+    $proxyStage = New-Item -ItemType Directory -Path (Join-Path $sandbox 'mcp-payload')
+    $proxy = Join-Path $proxyStage.FullName 'Moxzk.Mcp.exe'
+    $proxyLog = Join-Path $sandbox 'publish.log'
+    Reject { Publish-McpProxy $mockPublish @() $sandbox $outside 'missing' $proxyLog }
+    Copy-Item -LiteralPath (Join-Path $PSHOME 'pwsh.exe') -Destination $proxy
+    Reject { Publish-McpProxy $mockPublish @() $sandbox $outside 'wrong-version' $proxyLog }
+    Check (-not (Test-Path (Join-Path $outside 'Moxzk.Mcp.exe'))) 'Invalid proxy copied.'
+    Publish-McpProxy $mockPublish @() $sandbox $outside ([Diagnostics.FileVersionInfo]::GetVersionInfo($proxy).ProductVersion) $proxyLog
+    Check ((Get-FileHash (Join-Path $outside 'Moxzk.Mcp.exe')).Hash -eq (Get-FileHash $proxy).Hash) 'Wrong proxy copied.'
     $legacy = Join-Path $repo 'artifacts/old/publish'; Payload $legacy 'old'
     New-Item -ItemType Directory -Path (Join-Path $repo 'artifacts/old/evidence'),(Join-Path $repo 'artifacts/ux-flow') -Force | Out-Null
     Set-Content -LiteralPath (Join-Path $repo 'artifacts/old/evidence/owner.moxzk') -Value 'keep project'

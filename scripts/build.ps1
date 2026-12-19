@@ -57,13 +57,9 @@ try {
                         Invoke-BuildStep 'Running headless smoke checks' @((Join-Path $compiled 'bin/Moxzk.Smoke/release/Moxzk.Smoke.dll'),(Join-Path $managed 'checks/workspace.png'))
                     } finally { $env:MOXZK_TRANSLATION_TEST_IMAGE = $oldImage }
                 }
-                Invoke-BuildStep 'Publishing Windows x64' (@('publish','src/Moxzk.Desktop/Moxzk.Desktop.csproj','-c','Release','-r','win-x64','--self-contained','true','-warnaserror','-p:RestoreLockedMode=true','-p:PublishTrimmed=false','--artifacts-path',$compiled,'--output',$payload) + $metadata)
-                $mcpPayload = Join-Path $work 'mcp-payload'
-                Invoke-BuildStep 'Publishing MCP stdio proxy' (@('publish','src/Moxzk.Mcp/Moxzk.Mcp.csproj','-c','Release','-r','win-x64','--self-contained','true','-warnaserror','-p:RestoreLockedMode=true','-p:PublishTrimmed=false','--artifacts-path',$compiled,'--output',$mcpPayload) + $metadata)
-                foreach ($mcpFile in @('Moxzk.Mcp.exe','Moxzk.Mcp.pdb')) {
-                    $src = Join-Path $mcpPayload $mcpFile
-                    if (Test-Path -LiteralPath $src) { Copy-Item -LiteralPath $src -Destination (Join-Path $payload $mcpFile) -Force }
-                }
+                $publish = @('-c','Release','-r','win-x64','--self-contained','true','-warnaserror','-p:RestoreLockedMode=true','-p:PublishTrimmed=false','--artifacts-path',$compiled) + $metadata
+                Invoke-BuildStep 'Publishing Windows x64' (@('publish','src/Moxzk.Desktop/Moxzk.Desktop.csproj','--output',$payload) + $publish)
+                Publish-McpProxy $DotnetPath $publish $work $payload $information $log
                 foreach ($required in @('Moxzk.Desktop.exe','Moxzk.Desktop.dll','Moxzk.Desktop.deps.json','Moxzk.Desktop.runtimeconfig.json','Moxzk.Mcp.exe','hostfxr.dll','hostpolicy.dll','coreclr.dll','LICENSE','THIRD_PARTY_NOTICES.md','Assets/Ocr.LICENSE.txt')) {
                     if (-not (Test-Path -LiteralPath (Join-Path $payload $required))) { throw "Incomplete publish: $required" }
                 }

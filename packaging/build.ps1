@@ -60,9 +60,10 @@ try {
         } finally { $env:MOXZK_PROCESSING_TEST_IMAGE = $previousFixture; $env:MOXZK_TRANSLATION_TEST_IMAGE = $previousOwnerFixture }
         $publish = @('-c','Release','-r','win-x64','--self-contained','true','-warnaserror','-p:RestoreLockedMode=true','-p:PublishTrimmed=false','-p:DebugType=None','-p:DebugSymbols=false','--artifacts-path',$work) + $metadata
         Invoke-Checked $DotnetPath (@('publish','src/Moxzk.Desktop/Moxzk.Desktop.csproj','--output',$application) + $publish) (Join-Path $work 'publish.log')
+        Publish-McpProxy $DotnetPath $publish $work $application $informational (Join-Path $work 'mcp-publish.log')
         Invoke-Checked $DotnetPath (@('publish','tests/Moxzk.Smoke/Moxzk.Smoke.csproj','--output',$driver) + $publish) (Join-Path $work 'driver.log')
     }
-    foreach ($required in @('Moxzk.Desktop.exe','Moxzk.Desktop.dll','hostfxr.dll','hostpolicy.dll','coreclr.dll','LICENSE','THIRD_PARTY_NOTICES.md','Assets/Ocr.LICENSE.txt')) {
+    foreach ($required in @('Moxzk.Desktop.exe','Moxzk.Desktop.dll','Moxzk.Mcp.exe','hostfxr.dll','hostpolicy.dll','coreclr.dll','LICENSE','THIRD_PARTY_NOTICES.md','Assets/Ocr.LICENSE.txt')) {
         if (-not (Test-Path -LiteralPath (Join-Path $application $required))) { throw "Missing package file: $required" }
     }
     if (@(Get-ChildItem (Join-Path $application 'models/v5') -File).Count -lt 4) { throw 'OCR model payload is incomplete.' }

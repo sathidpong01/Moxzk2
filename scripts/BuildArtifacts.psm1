@@ -235,4 +235,17 @@ function Invoke-WithDotnetRoot([string]$DotnetPath, [scriptblock]$ScriptBlock) {
     }
 }
 
-Export-ModuleMember -Function Resolve-BuildPath,Get-BuildTreeFiles,Get-LegacyBuildPlan,Remove-LegacyBuilds,Assert-LatestBuild,Remove-BuildWork,Publish-LatestBuild,Repair-LatestBuild,Remove-StaleBuildWork,Resolve-DotnetPath,Invoke-WithDotnetRoot
+function Publish-McpProxy([string]$DotnetPath, [string[]]$PublishOptions, [string]$WorkDirectory,
+    [string]$ApplicationDirectory, [string]$ExpectedVersion, [string]$Log) {
+    $stage = Join-Path $WorkDirectory 'mcp-payload'
+    & $DotnetPath publish 'src/Moxzk.Mcp/Moxzk.Mcp.csproj' --output $stage @PublishOptions *>> $Log
+    if ($LASTEXITCODE -ne 0) { throw "MCP publish failed. See $Log" }
+    $source = Join-Path $stage 'Moxzk.Mcp.exe'
+    if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { throw 'Missing published Moxzk.Mcp.exe.' }
+    if ([Diagnostics.FileVersionInfo]::GetVersionInfo($source).ProductVersion -cne $ExpectedVersion) {
+        throw 'Published MCP proxy version does not match this build.'
+    }
+    Copy-Item -LiteralPath $source -Destination $ApplicationDirectory -Force -ErrorAction Stop
+}
+
+Export-ModuleMember -Function Publish-McpProxy,Resolve-BuildPath,Get-BuildTreeFiles,Get-LegacyBuildPlan,Remove-LegacyBuilds,Assert-LatestBuild,Remove-BuildWork,Publish-LatestBuild,Repair-LatestBuild,Remove-StaleBuildWork,Resolve-DotnetPath,Invoke-WithDotnetRoot
