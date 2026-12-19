@@ -148,7 +148,9 @@ internal static class ChineseVerticalOcr
             {
                 token.ThrowIfCancellationRequested();
                 var rotated = RotateOnWhite(crop, angle);
-                var cols = FindColumnsForBitmap(rotated, token);
+                List<SKRectI> cols;
+                try { cols = FindColumnsForBitmap(rotated, token); }
+                catch { rotated.Dispose(); throw; }
                 if (cols.Count < 2)
                 {
                     rotated.Dispose();

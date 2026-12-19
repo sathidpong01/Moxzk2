@@ -127,6 +127,7 @@ internal static class OcrChecks
 
         // Garbage & script filtering on FreeText outputs.
         var arabic = new ScriptGuess("Arabic", "arabic");
+        var thai = new ScriptGuess("Thai", "th");
         var latin = new ScriptGuess("Latin", "latin");
         var common = new ScriptGuess("Common", "ch");
         var han = new ScriptGuess("HanT_vert", "ch");
@@ -141,11 +142,13 @@ internal static class OcrChecks
             !LocalOcr.IsUsableOutsideText("老", common, .85f),
             "FreeText garbage filter accepted low-confidence, single-glyph, or stray Arabic/punctuation noise.");
         Check(LocalOcr.IsUsableOutsideText("مرحبا بالعالم", arabic, .95f) &&
+            LocalOcr.IsUsableOutsideText("พื้นที่", thai, .95f) &&
+            LocalOcr.IsUsableOutsideText("วิ่ง!", thai, .92f) &&
             LocalOcr.IsUsableOutsideText("好可爱", common, .95f) &&
             LocalOcr.IsUsableOutsideText("05", common, .92f) &&
             LocalOcr.IsUsableOutsideText("ash", latin, .52f, .73f) &&
             LocalOcr.IsUsableOutsideText("KABUKICHO", latin, .92f),
-            "FreeText garbage filter rejected valid Arabic, Chinese, or English text.");
+            "FreeText garbage filter rejected valid Arabic, Thai, Chinese, or English text.");
 
         // Real-model verification of page 10 tilted 3-column vertical Chinese FreeText.
         var page10 = Path.Combine("tests", "fixtures", "Image Chinese", "12_11.webp");

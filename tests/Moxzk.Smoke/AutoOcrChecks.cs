@@ -30,8 +30,10 @@ internal static class AutoOcrChecks
         Check(LocalOcr.ArabicLogicalOrder("ملاعلاب ابحرم") == "مرحبا بالعالم" && LocalOcr.ArabicLogicalOrder("123 ABC ابحرم") == "مرحبا 123 ABC", "Arabic ordering reversed Latin/numeric runs or misplaced spaces.");
         Check(!LocalOcr.IsUsableOutsideText("ت", new("Arabic", "arabic"), .95f) &&
             !LocalOcr.IsUsableOutsideText("ا\n****", new("Arabic", "arabic"), .85f) &&
-            LocalOcr.IsUsableOutsideText("مرحبا بالعالم", new("Arabic", "arabic"), .95f),
-            "FreeText script plausibility filter broke Arabic noise rejection or valid Arabic text.");
+            LocalOcr.IsUsableOutsideText("مرحبا بالعالم", new("Arabic", "arabic"), .95f) &&
+            LocalOcr.IsUsableOutsideText("พื้นที่", new("Thai", "th"), .95f) &&
+            LocalOcr.IsUsableOutsideText("วิ่ง!", new("Thai", "th"), .92f),
+            "FreeText script plausibility filter broke Arabic noise rejection or valid Arabic/Thai text.");
         var bytes = new byte[] { 1, 2, 3, 4 }; var asset = new OcrAsset("test.onnx", "https://invalid.example/test", bytes.Length, Convert.ToHexString(SHA256.HashData(bytes)));
         using (var input = new MemoryStream(bytes)) UiPump.Wait(AutoOcrModels.InstallAsync(asset, input, directory, default));
         Check(UiPump.Wait(AutoOcrModels.VerifyAsync(asset, directory, default)), "Installed model failed verification.");

@@ -223,8 +223,9 @@ public static class LocalOcr
         {
             if (averageScore is { } otherScore && otherScore < .78f) return false;
             var scriptChars = CountScriptChars(text, script.Bucket);
-            var nonWhitespace = text.Count(c => !char.IsWhiteSpace(c));
-            if (scriptChars < 2 || scriptChars * 2 < nonWhitespace) return false;
+            var baseChars = text.Count(c => !char.IsWhiteSpace(c) &&
+                CharUnicodeInfo.GetUnicodeCategory(c) is not (UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark));
+            if (scriptChars < 2 || scriptChars * 2 < baseChars) return false;
         }
         return true;
     }
