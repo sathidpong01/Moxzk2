@@ -111,7 +111,8 @@ public static class LocalDetection
         SKPoint[][] polygons;
         // The lettering detector also uses a text-line pass to find small or angled
         // text missed by the page detector. Comic frames remain the primary result.
-        const float minimumScore = .48f;
+        // Require a higher text-line score to suppress speedlines and background strokes.
+        const float minimumScore = .65f;
         try { polygons = CleanMaskSuggestion.DetectPolygons(image, 1536, minimumScore, token); }
         catch (Exception ex) when (ex is CleanException or IOException or UnauthorizedAccessException or OnnxRuntimeException
             or DllNotFoundException or TypeInitializationException) { token.ThrowIfCancellationRequested(); return; }
@@ -125,27 +126,31 @@ public static class LocalDetection
             var bottom = Math.Clamp(Math.Ceiling(polygon.Max(p => p.Y)), 0, page.PixelHeight);
             var width = right - x; var height = bottom - y;
             if (width < 8 || height < 8) continue;
-            bool AlreadyCovered(double left, double top, double w, double h) =>
-                Math.Max(0, Math.Min(right, left + w) - Math.Max(x, left)) *
-                Math.Max(0, Math.Min(bottom, top + h) - Math.Max(y, top)) >= width * height * .5;
-            if (balloons.Any(b => AlreadyCovered(b.X, b.Y, b.Width, b.Height)) ||
-                page.Regions.Any(r => AlreadyCovered(r.X, r.Y, r.Width, r.Height))) continue;
             var points = polygon.Select(p => new TextPoint(Math.Clamp(p.X, x, right), Math.Clamp(p.Y, y, bottom))).ToArray();
             var candidate = new DetectedRegion(x, y, width, height, minimumScore)
             {
                 Kind = TextRegionKind.FreeText, TextShape = new(points[0], points[1], points[2], points[3])
             };
-            var overlapping = kept.FindIndex(r => AlreadyCovered(r.X, r.Y, r.Width, r.Height));
-            if (overlapping >= 0)
-            {
-                var existing = kept[overlapping];
-                if (existing.Kind == TextRegionKind.FreeText && existing.TextShape is null && Overlaps(existing, candidate))
-                    kept[overlapping] = candidate with { Confidence = existing.Confidence };
-                continue;
-            }
-            kept.Add(candidate);
+            MergeDetachedCandidate(kept, page.Regions, balloons, candidate);
             if (kept.Count == MaximumCandidates) break;
         }
+    }
+
+    internal static void MergeDetachedCandidate(List<DetectedRegion> kept, IReadOnlyList<SourceRegion> existingRegions,
+        IReadOnlyList<BalloonBounds> balloons, DetectedRegion candidate)
+    {
+        if (balloons.Any(b => CoversOrOverlaps(candidate, b.X, b.Y, b.Width, b.Height)) ||
+            existingRegions.Any(r => CoversOrOverlaps(candidate, r.X, r.Y, r.Width, r.Height))) return;
+        var overlapping = kept.FindIndex(r => CoversOrOverlaps(candidate, r.X, r.Y, r.Width, r.Height));
+        if (overlapping >= 0)
+        {
+            var existing = kept[overlapping];
+            if (existing.Kind == TextRegionKind.FreeText && existing.TextShape is null &&
+                IntersectionOverUnion(existing, candidate) >= .5)
+                kept[overlapping] = candidate with { Confidence = existing.Confidence };
+            return;
+        }
+        kept.Add(candidate);
     }
 
     private static List<(int Label, DetectedRegion Box)> DetectArea(InferenceSession session, SKImage image, SKRectI bounds, CancellationToken token)
@@ -199,9 +204,33 @@ public static class LocalDetection
         return results;
     }
 
+    private static double IntersectionArea(double ax, double ay, double aw, double ah, double bx, double by, double bw, double bh) =>
+        Math.Max(0, Math.Min(ax + aw, bx + bw) - Math.Max(ax, bx)) *
+        Math.Max(0, Math.Min(ay + ah, by + bh) - Math.Max(ay, by));
+
+    internal static double IntersectionOverUnion(DetectedRegion a, DetectedRegion b)
+    {
+        var intersection = IntersectionArea(a.X, a.Y, a.Width, a.Height, b.X, b.Y, b.Width, b.Height);
+        var union = a.Width * a.Height + b.Width * b.Height - intersection;
+        return union > 0 ? intersection / union : 0;
+    }
+
+    private static bool CoversOrOverlaps(DetectedRegion candidate, double left, double top, double w, double h)
+    {
+        var intersection = IntersectionArea(candidate.X, candidate.Y, candidate.Width, candidate.Height, left, top, w, h);
+        if (intersection <= 0) return false;
+        var candidateArea = candidate.Width * candidate.Height;
+        var otherArea = w * h;
+        var minArea = Math.Min(candidateArea, otherArea);
+        var union = candidateArea + otherArea - intersection;
+        return intersection >= candidateArea * .5 ||
+               (minArea > 0 && intersection / minArea >= .8) ||
+               (union > 0 && intersection / union >= .5);
+    }
+
     public static bool Overlaps(DetectedRegion a, DetectedRegion b)
     {
-        var intersection = Math.Max(0, Math.Min(a.X + a.Width, b.X + b.Width) - Math.Max(a.X, b.X)) * Math.Max(0, Math.Min(a.Y + a.Height, b.Y + b.Height) - Math.Max(a.Y, b.Y));
+        var intersection = IntersectionArea(a.X, a.Y, a.Width, a.Height, b.X, b.Y, b.Width, b.Height);
         return intersection > 0 && (intersection / Math.Min(a.Width * a.Height, b.Width * b.Height) >= .8 || intersection / (a.Width * a.Height + b.Width * b.Height - intersection) >= .5);
     }
 }

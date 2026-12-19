@@ -114,7 +114,7 @@ internal sealed class OneOcrNative : IDisposable
     {
         var originalCjk = original.Count(IsCjk);
         if (originalCjk < 2 || originalCjk * 2 < original.Count(char.IsLetterOrDigit) ||
-            bitmap.Height < bitmap.Width * 1.1 || (long)bitmap.Width * bitmap.Height > 500_000)
+            bitmap.Height < bitmap.Width * .85 || (long)bitmap.Width * bitmap.Height > 500_000)
             return null;
         var pixels = bitmap.Pixels;
         var darkness = new bool[pixels.Length];
@@ -132,7 +132,7 @@ internal sealed class OneOcrNative : IDisposable
         if (light < pixels.Length * .65) return null;
 
         var columns = ChineseVerticalOcr.FindColumns(bitmap, darkness, counts);
-        if (columns.Count == 0) return null;
+        if (columns.Count == 0 || (columns.Count == 1 && bitmap.Height < bitmap.Width * 1.1)) return null;
         var widest = columns.Max(column => column.Width);
         columns.RemoveAll(column => column.Width < widest * .53);
         if (columns.Count == 1 && lines.Any(line => line.Bounds is { } bounds && bounds.Height > bounds.Width * 1.34 && line.Text.Any(IsCjk)))

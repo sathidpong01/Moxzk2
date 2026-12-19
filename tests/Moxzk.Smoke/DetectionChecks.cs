@@ -53,6 +53,7 @@ internal static class DetectionChecks
             Model(page);
             Check(LocalDetection.Overlaps(new(0, 0, 100, 100, 1), new(10, 10, 20, 20, 1)) &&
                 !LocalDetection.Overlaps(new(0, 0, 100, 100, 1), new(110, 110, 20, 20, 1)), "Duplicate filtering broke containment or disjoint boxes.");
+            DetachedDeduplication();
             using var cancelled = new CancellationTokenSource(); cancelled.Cancel();
             Reject<OperationCanceledException>(() => UiPump.Wait(LocalDetection.DetectAsync(page, cancelled.Token)));
             Reject<DetectionException>(() => UiPump.Wait(LocalDetection.DetectAsync(page with { Artwork = Array.Empty<byte>() })));
@@ -66,6 +67,7 @@ internal static class DetectionChecks
             Check(File.ReadAllBytes(LocalDetection.ModelPath).SequenceEqual(before), "Rejected installation replaced the working detector.");
             var none = UiPump.Wait(LocalDetection.DetectAsync(page));
             Check(none.IsEmpty, "The detector invented regions on a blank image.");
+            ChineseFixtureDetection();
             Reject<DetectionException>(() => UiPump.Wait(LocalDetection.DetectAsync(page with { Artwork = new byte[] { 1, 2, 3 } })));
             Reject<DetectionException>(() => UiPump.Wait(LocalDetection.DetectAsync(page with { PixelWidth = 601 })));
             if ((Environment.GetEnvironmentVariable("MOXZK_PROCESSING_TEST_IMAGE") ?? Environment.GetEnvironmentVariable("MOXZK_TRANSLATION_TEST_IMAGE")) is not { Length: > 0 } ownerImage)
@@ -82,6 +84,87 @@ internal static class DetectionChecks
         {
             if (Path.GetDirectoryName(Path.GetFullPath(directory)) != Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar) || !Path.GetFileName(directory).StartsWith("moxzk-detection-", StringComparison.Ordinal)) throw new InvalidOperationException("Unsafe detection check cleanup.");
             Directory.Delete(directory, true);
+        }
+    }
+
+    private static void DetachedDeduplication()
+    {
+        static TextQuadrilateral Quad(double x, double y, double w, double h) =>
+            new(new(x, y), new(x + w, y), new(x + w, y + h), new(x, y + h));
+
+        // Outer polygon enclosing a tight detector FreeText box (IoU < 0.5) must be deduplicated
+        // without bloating or replacing the cleaner inner box.
+        var tight = new DetectedRegion(1034, 942, 140, 167, .87f) { Kind = TextRegionKind.FreeText };
+        var bloated = new DetectedRegion(986, 899, 224, 244, .65f)
+        {
+            Kind = TextRegionKind.FreeText, TextShape = Quad(986, 899, 224, 244)
+        };
+        var kept = new List<DetectedRegion> { tight };
+        LocalDetection.MergeDetachedCandidate(kept, [], [], bloated);
+        Check(kept.Count == 1 && kept[0] == tight, "Nested outer FreeText polygon duplicated or bloated a tighter detector box.");
+
+        // Closely matching polygon (IoU >= 0.5) upgrades a TextShape-less FreeText box while preserving confidence.
+        var detectorBox = new DetectedRegion(1113, 807, 242, 653, .65f) { Kind = TextRegionKind.FreeText };
+        var matchingPoly = new DetectedRegion(1082, 777, 295, 681, .65f)
+        {
+            Kind = TextRegionKind.FreeText, TextShape = Quad(1082, 777, 295, 681)
+        };
+        var upgraded = new List<DetectedRegion> { detectorBox };
+        LocalDetection.MergeDetachedCandidate(upgraded, [], [], matchingPoly);
+        Check(upgraded.Count == 1 && upgraded[0].TextShape is not null && upgraded[0].Confidence == .65f,
+            "Closely matching FreeText polygon failed to attach TextShape cleanly.");
+
+        // Nested detached polygons in either arrival order (inner-then-outer or outer-then-inner) deduplicate to one box.
+        var innerPoly = new DetectedRegion(402, 0, 21, 165, .65f) { Kind = TextRegionKind.FreeText, TextShape = Quad(402, 0, 21, 165) };
+        var outerPoly = new DetectedRegion(400, 0, 46, 166, .65f) { Kind = TextRegionKind.FreeText, TextShape = Quad(400, 0, 46, 166) };
+        var innerFirst = new List<DetectedRegion> { innerPoly };
+        LocalDetection.MergeDetachedCandidate(innerFirst, [], [], outerPoly);
+        Check(innerFirst.Count == 1, "Outer FreeText polygon was not suppressed over an already-kept inner polygon.");
+        var outerFirst = new List<DetectedRegion> { outerPoly };
+        LocalDetection.MergeDetachedCandidate(outerFirst, [], [], innerPoly);
+        Check(outerFirst.Count == 1, "Inner FreeText polygon was not suppressed inside an already-kept outer polygon.");
+
+        // Candidate enclosing an existing accepted region or balloon must be suppressed, while disjoint FreeText stays.
+        var accepted = new SourceRegion(Guid.NewGuid(), 1034, 942, 140, 167);
+        var againstAccepted = new List<DetectedRegion>();
+        LocalDetection.MergeDetachedCandidate(againstAccepted, [accepted], [], bloated);
+        Check(againstAccepted.Count == 0, "Detached polygon duplicated an existing accepted region it enclosed.");
+
+        var balloon = new BalloonBounds(100, 100, 120, 200);
+        var aroundBalloon = new DetectedRegion(80, 80, 200, 240, .65f) { Kind = TextRegionKind.FreeText, TextShape = Quad(80, 80, 200, 240) };
+        var separate = new DetectedRegion(400, 100, 120, 180, .65f) { Kind = TextRegionKind.FreeText, TextShape = Quad(400, 100, 120, 180) };
+        var mixed = new List<DetectedRegion>();
+        LocalDetection.MergeDetachedCandidate(mixed, [], [balloon], aroundBalloon);
+        LocalDetection.MergeDetachedCandidate(mixed, [], [balloon], separate);
+        Check(mixed.Count == 1 && mixed[0] == separate, "Balloon containment check suppressed a disjoint FreeText or kept a balloon duplicate.");
+    }
+
+    private static void ChineseFixtureDetection()
+    {
+        var page10 = Path.Combine("tests", "fixtures", "Image Chinese", "12_11.webp");
+        if (File.Exists(page10))
+        {
+            var bytes = File.ReadAllBytes(page10);
+            using var bmp = SKBitmap.Decode(bytes);
+            var doc = new PageDocument(Guid.NewGuid(), "12_11.webp", bytes, bmp.Width, bmp.Height, []);
+            var regions = UiPump.Wait(LocalDetection.DetectAsync(doc));
+            var cluster = new DetectedRegion(986, 899, 224, 244, 1);
+            var overlappingCluster = regions.Where(r => LocalDetection.Overlaps(r, cluster)).ToArray();
+            Check(overlappingCluster.Length == 1,
+                $"Expected 1 deduplicated FreeText box for page 10 vertical text cluster, got {overlappingCluster.Length}.");
+        }
+
+        var page4 = Path.Combine("tests", "fixtures", "Image Chinese", "06_5.webp");
+        if (File.Exists(page4))
+        {
+            var bytes = File.ReadAllBytes(page4);
+            using var bmp = SKBitmap.Decode(bytes);
+            var doc = new PageDocument(Guid.NewGuid(), "06_5.webp", bytes, bmp.Width, bmp.Height, []);
+            var regions = UiPump.Wait(LocalDetection.DetectAsync(doc));
+            var balloons = regions.Count(r => r.Kind == TextRegionKind.Balloon);
+            var freeTexts = regions.Count(r => r.Kind == TextRegionKind.FreeText);
+            Check(balloons >= 7 && freeTexts <= 5,
+                $"Expected speedline FreeText suppression on page 4 while preserving balloons (balloons={balloons}, freeText={freeTexts}).");
         }
     }
 

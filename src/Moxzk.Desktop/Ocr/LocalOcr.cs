@@ -87,7 +87,7 @@ public static class LocalOcr
             {
                 await AutoOcrModels.EnsureClassifierAsync(cancellationToken).ConfigureAwait(false);
                 detected = OcrScriptClassifier.Detect(crop, cancellationToken);
-                if (IsOtherScript(detected) && await TryReadOneOcrAsync(crop, detected, cancellationToken).ConfigureAwait(false) is { } other)
+                if (IsOtherScript(detected) && await TryReadOneOcrAsync(crop, detected, region.Kind, cancellationToken).ConfigureAwait(false) is { } other)
                     return Complete(other, detected, previewBytes, allowEmpty, oneOcr: true);
             }
             var (text, script, result) = await RecognizeAsync(crop, region.Kind, cancellationToken, forced, detected).ConfigureAwait(false);
@@ -102,9 +102,11 @@ public static class LocalOcr
                     line.CharScores is { Length: > 0 } scores && scores.All(score => score >= .92f))
                     (text, script, _) = candidate;
             }
-            if (text.Length == 0 && region.Kind.IsOutsideBalloon())
+            if (text.Length == 0 && region.Kind.IsOutsideBalloon() && IsDarkBackground(crop))
             {
                 // Some outlined effects are white ink over dark artwork.
+                // Only invert genuinely dark-background crops so black-on-white strokes
+                // do not invert into white-on-black hallucinations.
                 using var inverted = new SKBitmap(crop.Width, crop.Height);
                 var pixels = crop.Pixels;
                 for (var i = 0; i < pixels.Length; i++)
@@ -128,13 +130,17 @@ public static class LocalOcr
             if (text.Length == 0 && ChineseVerticalOcr.CanRetryOutside(crop, region.Kind, script))
             {
                 using var upright = script.Script.EndsWith("-dn", StringComparison.Ordinal) ? RotateUpsideDown(crop) : null;
-                text = ChineseVerticalOcr.Read(upright ?? crop, text, script, cancellationToken, outside: true) ?? text;
+                var candidate = script.Bucket == "ch"
+                    ? ChineseVerticalOcr.Read(upright ?? crop, text, script, cancellationToken, outside: true)
+                    : await TryReadCachedChineseAsync(() => ChineseVerticalOcr.Read(upright ?? crop, text, script, cancellationToken, outside: true), cancellationToken).ConfigureAwait(false);
+                if (candidate is not null)
+                    (text, script) = (candidate, script.Bucket == "ch" ? script : new("Common", "ch"));
             }
             if (text.Length == 0 && ChineseVerticalOcr.CanRetryHeading(crop, region.Kind, script) &&
                 await TryReadCachedChineseAsync(() => ChineseVerticalOcr.ReadHeading(crop, cancellationToken), cancellationToken).ConfigureAwait(false) is { } heading)
                 (text, script) = (heading, forced ?? new("Common", "ch"));
             if (text.Length == 0 && detected is { } ambiguous && BaseScript(ambiguous) is "" or "Common" &&
-                await TryReadOneOcrAsync(crop, ambiguous, cancellationToken).ConfigureAwait(false) is { } alternative)
+                await TryReadOneOcrAsync(crop, ambiguous, region.Kind, cancellationToken).ConfigureAwait(false) is { } alternative)
                 return Complete(alternative, ambiguous, previewBytes, allowEmpty, oneOcr: true);
             return Complete(text, script, previewBytes, allowEmpty, forced: forced is not null);
         }
@@ -165,13 +171,15 @@ public static class LocalOcr
     private static bool IsOtherScript(ScriptGuess script) =>
         BaseScript(script) is not ("" or "Common" or "Latin" or "Japanese" or "HanS" or "HanT");
 
-    private static async Task<string?> TryReadOneOcrAsync(SKBitmap crop, ScriptGuess script, CancellationToken token)
+    private static async Task<string?> TryReadOneOcrAsync(SKBitmap crop, ScriptGuess script, TextRegionKind kind, CancellationToken token)
     {
         if (!OperatingSystem.IsWindows() || Environment.TickCount64 < Volatile.Read(ref _oneOcrRetryAt)) return null;
         try
         {
             var text = await OneOcr.ReadAsync(crop, token).ConfigureAwait(false);
-            return MatchesDetectedScript(text, script.Bucket) ? text : null;
+            if (!MatchesDetectedScript(text, script.Bucket)) return null;
+            if (kind.IsOutsideBalloon() && !IsUsableOutsideText(text, script, averageScore: null)) return null;
+            return text;
         }
         catch (OneOcrSetupException)
         {
@@ -181,20 +189,72 @@ public static class LocalOcr
         catch (OcrException) { return null; }
     }
 
+    internal static bool IsDarkBackground(SKBitmap crop)
+    {
+        var pixels = crop.Pixels;
+        if (pixels.Length == 0) return false;
+        var light = 0;
+        var dark = 0;
+        for (var i = 0; i < pixels.Length; i++)
+        {
+            var color = pixels[i];
+            var brightness = (color.Red + color.Green + color.Blue) / 3;
+            if (brightness > 200) light++;
+            else if (brightness < 145) dark++;
+        }
+        return light < pixels.Length * .65 && dark >= pixels.Length * .25;
+    }
+
+    internal static bool IsUsableOutsideText(string text, ScriptGuess script, float? averageScore, float? maxScore = null)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        var lettersOrDigits = text.Count(char.IsLetterOrDigit);
+        if (lettersOrDigits == 0) return false;
+        var hasCjk = text.Any(c => JapaneseOcr.IsKana(c) || JapaneseOcr.IsKanji(c));
+        if (lettersOrDigits == 1 && (!hasCjk || averageScore is not >= .98f)) return false;
+        if (averageScore is { } score && score < .72f)
+        {
+            var singleAsciiWord = script.Bucket == "latin" &&
+                text.Length >= 3 && text.All(char.IsAsciiLetter) &&
+                score >= .50f && maxScore is >= .70f;
+            if (!singleAsciiWord) return false;
+        }
+        if (IsOtherScript(script))
+        {
+            if (averageScore is { } otherScore && otherScore < .78f) return false;
+            var scriptChars = CountScriptChars(text, script.Bucket);
+            var nonWhitespace = text.Count(c => !char.IsWhiteSpace(c));
+            if (scriptChars < 2 || scriptChars * 2 < nonWhitespace) return false;
+        }
+        return true;
+    }
+
+    private static (float? Average, float? Max) PaddleScoreStats(OcrResult? result)
+    {
+        if (result is null) return (null, null);
+        var sum = 0f; var max = 0f; var count = 0;
+        foreach (var line in result.TextBlocks)
+            if (line.CharScores is { Length: > 0 } scores)
+                foreach (var score in scores) { sum += score; if (score > max) max = score; count++; }
+        return count > 0 ? (sum / count, max) : (null, null);
+    }
+
+    private static int CountScriptChars(string text, string? bucket) => bucket switch
+    {
+        "th" => text.Count(c => c is >= '\u0e01' and <= '\u0e5b' && char.IsLetterOrDigit(c)),
+        "ta" => text.Count(c => c is >= '\u0b80' and <= '\u0bff' && char.IsLetterOrDigit(c)),
+        "te" => text.Count(c => c is >= '\u0c00' and <= '\u0c7f' && char.IsLetterOrDigit(c)),
+        "devanagari" => text.Count(c => c is >= '\u0900' and <= '\u097f' && char.IsLetterOrDigit(c)),
+        "el" => text.Count(c => c is >= '\u0370' and <= '\u03ff' or >= '\u1f00' and <= '\u1fff' && char.IsLetter(c)),
+        "cyrillic" => text.Count(c => c is >= '\u0400' and <= '\u052f' && char.IsLetter(c)),
+        "arabic" => text.Count(c => c is >= '\u0600' and <= '\u06ff' or >= '\u0750' and <= '\u077f' or >= '\u08a0' and <= '\u08ff' && char.IsLetter(c)),
+        "korean" => text.Count(c => c is >= '\u1100' and <= '\u11ff' or >= '\u3130' and <= '\u318f' or >= '\uac00' and <= '\ud7af' && char.IsLetter(c)),
+        _ => text.Count(char.IsLetterOrDigit)
+    };
+
     // A script mismatch is common on short crops. Keep the existing script
     // recognizer available when OneOCR returns letters from another alphabet.
-    private static bool MatchesDetectedScript(string text, string? bucket) => bucket switch
-    {
-        "th" => text.Any(c => c is >= '\u0e01' and <= '\u0e5b' && char.IsLetterOrDigit(c)),
-        "ta" => text.Any(c => c is >= '\u0b80' and <= '\u0bff' && char.IsLetterOrDigit(c)),
-        "te" => text.Any(c => c is >= '\u0c00' and <= '\u0c7f' && char.IsLetterOrDigit(c)),
-        "devanagari" => text.Any(c => c is >= '\u0900' and <= '\u097f' && char.IsLetterOrDigit(c)),
-        "el" => text.Any(c => c is >= '\u0370' and <= '\u03ff' or >= '\u1f00' and <= '\u1fff' && char.IsLetter(c)),
-        "cyrillic" => text.Any(c => c is >= '\u0400' and <= '\u052f' && char.IsLetter(c)),
-        "arabic" => text.Any(c => c is >= '\u0600' and <= '\u06ff' or >= '\u0750' and <= '\u077f' or >= '\u08a0' and <= '\u08ff' && char.IsLetter(c)),
-        "korean" => text.Any(c => c is >= '\u1100' and <= '\u11ff' or >= '\u3130' and <= '\u318f' or >= '\uac00' and <= '\ud7af' && char.IsLetter(c)),
-        _ => text.Any(char.IsLetterOrDigit)
-    };
+    private static bool MatchesDetectedScript(string text, string? bucket) => CountScriptChars(text, bucket) > 0;
 
     private static SKBitmap IsolateText(SKBitmap crop, TextQuadrilateral shape, int left, int top)
     {
@@ -290,14 +350,24 @@ public static class LocalOcr
             var reading = await TryReadJapaneseAsync(crop, dialogue, inferred: true, token, shortCommon).ConfigureAwait(false);
             if (reading.Length > 0) return (reading, new("Japanese", "ja"), null);
         }
-        if ((assumedScript is null || assumedScript.Script == "Han") && ChineseVerticalOcr.CanRetry(input, kind, script, text, result) &&
-            ChineseVerticalOcr.Read(input, text, script, token) is { } vertical)
-            return (vertical, script, null);
-        if ((assumedScript is null || assumedScript.Script == "Han") && ChineseVerticalOcr.CanRetryShort(input, kind, script, text))
+        if ((assumedScript is null || assumedScript.Script == "Han") && ChineseVerticalOcr.CanRetry(input, kind, script, text, result))
+        {
+            var outside = kind == TextRegionKind.FreeText;
+            var vertical = script.Bucket == "ch"
+                ? ChineseVerticalOcr.Read(input, text, script, token, outside, result)
+                : await TryReadCachedChineseAsync(() => ChineseVerticalOcr.Read(input, text, script, token, outside, result), token).ConfigureAwait(false);
+            if (vertical is not null) return (vertical, script.Bucket == "ch" ? script : new("Common", "ch"), null);
+        }
+        if ((assumedScript is null || assumedScript.Script == "Han") && ChineseVerticalOcr.CanRetryShort(input, kind, script, text, result))
         {
             var shortText = script.Bucket == "ch" ? ChineseVerticalOcr.ReadShort(input, text, result, token) :
                 await TryReadCachedChineseAsync(() => ChineseVerticalOcr.ReadShort(input, text, result, token), token).ConfigureAwait(false);
             if (shortText is not null) return (shortText, script.Bucket == "ch" ? script : new("Common", "ch"), null);
+        }
+        if (assumedScript is null && kind.IsOutsideBalloon())
+        {
+            var (avgScore, maxScore) = PaddleScoreStats(result);
+            if (!IsUsableOutsideText(text, script, avgScore, maxScore)) text = "";
         }
         return (script.Bucket == "arabic" ? ArabicLogicalOrder(text) : text, script, result);
     }

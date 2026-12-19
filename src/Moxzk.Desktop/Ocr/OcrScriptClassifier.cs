@@ -77,6 +77,7 @@ internal static class OcrScriptClassifier
         token.ThrowIfCancellationRequested();
         if (votes.Count == 0) return new("", null);
         var selected = votes.MaxBy(v => v.Value);
+        if (selected.Value < .35) return new("", null);
         var selectedScript = scriptVotes.Where(v => (AutoOcrModels.Bucket(v.Key) ?? v.Key) == selected.Key).MaxBy(v => v.Value).Key;
         return new(selectedScript, AutoOcrModels.Bucket(selectedScript));
     }, token);

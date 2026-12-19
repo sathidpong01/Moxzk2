@@ -28,6 +28,10 @@ internal static class AutoOcrChecks
         Check(AutoOcrModels.ForBucket("ja").Length == 4, "Manga OCR must have an encoder, two decoder stages and vocabulary.");
         Check(AutoOcrModels.Bucket("Japanese_vert-dn") == "ch" && AutoOcrModels.Bucket("Vietnamese") == "latin" && AutoOcrModels.Bucket("Hebrew") is null, "Automatic script routes or unsupported-script guard changed.");
         Check(LocalOcr.ArabicLogicalOrder("ملاعلاب ابحرم") == "مرحبا بالعالم" && LocalOcr.ArabicLogicalOrder("123 ABC ابحرم") == "مرحبا 123 ABC", "Arabic ordering reversed Latin/numeric runs or misplaced spaces.");
+        Check(!LocalOcr.IsUsableOutsideText("ت", new("Arabic", "arabic"), .95f) &&
+            !LocalOcr.IsUsableOutsideText("ا\n****", new("Arabic", "arabic"), .85f) &&
+            LocalOcr.IsUsableOutsideText("مرحبا بالعالم", new("Arabic", "arabic"), .95f),
+            "FreeText script plausibility filter broke Arabic noise rejection or valid Arabic text.");
         var bytes = new byte[] { 1, 2, 3, 4 }; var asset = new OcrAsset("test.onnx", "https://invalid.example/test", bytes.Length, Convert.ToHexString(SHA256.HashData(bytes)));
         using (var input = new MemoryStream(bytes)) UiPump.Wait(AutoOcrModels.InstallAsync(asset, input, directory, default));
         Check(UiPump.Wait(AutoOcrModels.VerifyAsync(asset, directory, default)), "Installed model failed verification.");
@@ -106,8 +110,15 @@ internal static class AutoOcrChecks
             ("04_3", 314, 156, 142, 179, TextRegionKind.Balloon, "丸山你剪头发啦不错嘛"),
             ("04_3", 161, 202, 75, 198, TextRegionKind.Balloon, "很适合你哦"),
             ("05_4", 1082, 777, 295, 681, TextRegionKind.FreeText, "好可爱"),
+            ("06_5", 597, 1501, 115, 228, TextRegionKind.Balloon, "等等"),
+            ("07_6", 469, 1255, 86, 122, TextRegionKind.Balloon, "嗯"),
+            ("08_7", 370, 692, 136, 222, TextRegionKind.Balloon, "四边好可怜"),
+            ("09_8", 25, 156, 339, 712, TextRegionKind.FreeText, "好可爱"),
+            ("11_10", 990, 1458, 73, 103, TextRegionKind.Balloon, "嗯"),
+            ("11_10", 164, 1544, 65, 151, TextRegionKind.Balloon, "哦"),
             ("12_11", 1137, 294, 80, 122, TextRegionKind.Balloon, "那么"),
             ("12_11", 240, 667, 81, 148, TextRegionKind.Balloon, "我"),
+            ("12_11", 1034, 942, 140, 167, TextRegionKind.FreeText, "话说回来现在流行单挑吗"),
             ("20_19", 787, 134, 118, 390, TextRegionKind.Balloon, "丸山"),
             ("20_19", 1121, 683, 140, 259, TextRegionKind.Balloon, "对不起没想到你会就这样闯进来"),
             ("31_img_002", 930, 843, 171, 348, TextRegionKind.Balloon, "啊那要不要去卡拉OK"),
@@ -133,7 +144,30 @@ internal static class AutoOcrChecks
         }
         File.WriteAllText(Path.Combine(directory, "chinese-recognition.json"), JsonSerializer.Serialize(results, new JsonSerializerOptions { WriteIndented = true }));
         Check(mismatches.Count == 0, $"Chinese transcriptions differed in {string.Join(", ", mismatches)}.");
-        Console.WriteLine($"PASS: {samples.Length} annotated Chinese crops, including column order, balloon outlines, mixed Latin and horizontal text.");
+
+        // Uncleaned Japanese SFX / speedline crops on Chinese pages must not emit garbled Arabic/Latin/digits.
+        (string File, int X, int Y, int Width, int Height)[] suppressedNoise =
+        [
+            ("03_2", 1223, 694, 134, 356),
+            ("05_4", 113, 786, 139, 151),
+            ("06_5", 400, 0, 46, 166),
+            ("11_10", 1078, 50, 131, 167),
+            ("11_10", 1103, 1726, 176, 117)
+        ];
+        foreach (var group in suppressedNoise.GroupBy(item => item.File))
+        {
+            var path = Path.Combine("tests", "fixtures", "Image Chinese", group.Key + ".webp");
+            var bytes = File.ReadAllBytes(path);
+            using var bitmap = SKBitmap.Decode(bytes);
+            var page = new PageDocument(Guid.NewGuid(), Path.GetFileName(path), bytes, bitmap.Width, bitmap.Height, []);
+            foreach (var item in group)
+            {
+                var region = new SourceRegion(Guid.NewGuid(), item.X, item.Y, item.Width, item.Height) { Kind = TextRegionKind.FreeText };
+                var read = UiPump.Wait(LocalOcr.ReadDraftAsync(page, region));
+                Check(read.Status == "empty", $"Uncleaned SFX/speedline noise produced garbled text in {page.Name} at {item.X},{item.Y}: '{read.Text}' ({read.Script}).");
+            }
+        }
+        Console.WriteLine($"PASS: {samples.Length} annotated Chinese crops (including tilted vertical FreeText and short balloons) plus {suppressedNoise.Length} suppressed SFX/speedline noise crops.");
 
         static string Normalize(string value) => string.Concat(value.Normalize(NormalizationForm.FormKC).Where(char.IsLetterOrDigit));
     }

@@ -57,6 +57,7 @@ internal static class OcrChecks
             Model(page, region);
             Window(page, region, directory, artifacts);
             ChapterDialogue();
+            VerticalAndOutsideFiltering();
             OwnerPage(directory, artifacts);
             Console.WriteLine("PASS: real local Latin OCR, crop validation, review/edit/accept/cancel, stale source/crops, navigation, history, save/reopen and document lifetime.");
         }
@@ -93,6 +94,72 @@ internal static class OcrChecks
         Check(words.Contains("youveheardof", StringComparison.Ordinal) && words.Contains("ougas", StringComparison.Ordinal) &&
             words.Contains("before", StringComparison.Ordinal) && words.Contains("right", StringComparison.Ordinal),
             "Automatic reading did not recover the angled chapter dialogue.");
+    }
+
+    private static void VerticalAndOutsideFiltering()
+    {
+        // Deterministic multi-column vertical projection (upright & tilted near-square block).
+        using var uprightColumns = new SKBitmap(180, 190);
+        using (var canvas = new SKCanvas(uprightColumns))
+        using (var paint = new SKPaint { Color = SKColors.Black, Style = SKPaintStyle.Stroke, StrokeWidth = 3 })
+        {
+            canvas.Clear(SKColors.White);
+            foreach (var colX in new[] { 20, 75, 130 })
+                for (var row = 0; row < 4; row++)
+                    canvas.DrawRect(colX, 16 + row * 40, 26, 28, paint);
+        }
+        var foundUpright = ChineseVerticalOcr.FindColumnsForBitmap(uprightColumns);
+        Check(foundUpright.Count == 3 && foundUpright[0].Left < foundUpright[1].Left && foundUpright[1].Left < foundUpright[2].Left,
+            $"Vertical column detector did not find 3 ordered columns (got {foundUpright.Count}).");
+
+        // Rotate the 3-column block by -15 degrees so upright X-projection merges columns,
+        // then confirm deskewing by +15 degrees recovers all 3 vertical columns cleanly.
+        using var tilted = ChineseVerticalOcr.RotateOnWhite(uprightColumns, -15f);
+        using var deskewed = ChineseVerticalOcr.RotateOnWhite(tilted, 15f);
+        var foundDeskewed = ChineseVerticalOcr.FindColumnsForBitmap(deskewed);
+        Check(foundDeskewed.Count == 3, $"Deskewed vertical column detection expected 3 columns, got {foundDeskewed.Count}.");
+
+        // Dark-background check for FreeText inversion guard.
+        using var whiteBg = new SKBitmap(60, 60); whiteBg.Erase(SKColors.White);
+        using var darkBg = new SKBitmap(60, 60); darkBg.Erase(SKColors.Black);
+        Check(!LocalOcr.IsDarkBackground(whiteBg) && LocalOcr.IsDarkBackground(darkBg),
+            "Background polarity guard failed on pure white or pure black FreeText crops.");
+
+        // Garbage & script filtering on FreeText outputs.
+        var arabic = new ScriptGuess("Arabic", "arabic");
+        var latin = new ScriptGuess("Latin", "latin");
+        var common = new ScriptGuess("Common", "ch");
+        var han = new ScriptGuess("HanT_vert", "ch");
+        Check(!LocalOcr.IsUsableOutsideText("…", common, .95f) &&
+            !LocalOcr.IsUsableOutsideText("3", common, .98f) &&
+            !LocalOcr.IsUsableOutsideText("T", common, .95f) &&
+            !LocalOcr.IsUsableOutsideText("7\"", latin, .90f) &&
+            !LocalOcr.IsUsableOutsideText("ت", arabic, .95f) &&
+            !LocalOcr.IsUsableOutsideText("ا\n****", arabic, .85f) &&
+            !LocalOcr.IsUsableOutsideText("本大", han, .63f) &&
+            !LocalOcr.IsUsableOutsideText("h Te", latin, .50f, .72f) &&
+            !LocalOcr.IsUsableOutsideText("老", common, .85f),
+            "FreeText garbage filter accepted low-confidence, single-glyph, or stray Arabic/punctuation noise.");
+        Check(LocalOcr.IsUsableOutsideText("مرحبا بالعالم", arabic, .95f) &&
+            LocalOcr.IsUsableOutsideText("好可爱", common, .95f) &&
+            LocalOcr.IsUsableOutsideText("05", common, .92f) &&
+            LocalOcr.IsUsableOutsideText("ash", latin, .52f, .73f) &&
+            LocalOcr.IsUsableOutsideText("KABUKICHO", latin, .92f),
+            "FreeText garbage filter rejected valid Arabic, Chinese, or English text.");
+
+        // Real-model verification of page 10 tilted 3-column vertical Chinese FreeText.
+        var page10 = Path.Combine("tests", "fixtures", "Image Chinese", "12_11.webp");
+        if (File.Exists(page10) && AutoOcrModels.ChineseInstalled)
+        {
+            var bytes = File.ReadAllBytes(page10);
+            using var bitmap = SKBitmap.Decode(bytes);
+            var doc = new PageDocument(Guid.NewGuid(), "12_11.webp", bytes, bitmap.Width, bitmap.Height, []);
+            var region = new SourceRegion(Guid.NewGuid(), 1034, 942, 140, 167) { Kind = TextRegionKind.FreeText };
+            var read = UiPump.Wait(LocalOcr.ReadDraftAsync(doc, region));
+            var letters = string.Concat(read.Text.Where(char.IsLetterOrDigit));
+            Check(read.Status == "readable" && letters == "话说回来现在流行单挑吗",
+                $"Tilted 3-column vertical Chinese FreeText misordered or misread: '{read.Text}'.");
+        }
     }
 
     private static void Reject<T>(Action action) where T : Exception
