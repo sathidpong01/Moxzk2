@@ -1604,7 +1604,7 @@ public sealed class McpWorkspaceBridge
         CancellationToken token)
     {
         var initialScale = source.Width > maxWidth ? (double)maxWidth / source.Width : 1.0;
-        for (var scale = initialScale; scale >= initialScale * 0.25 && scale >= 0.05; scale *= 0.8)
+        for (var scale = initialScale; scale >= initialScale * 0.25; scale *= 0.8)
         {
             token.ThrowIfCancellationRequested();
             var targetWidth = Math.Max(1, (int)Math.Round(source.Width * scale));
@@ -1622,7 +1622,8 @@ public sealed class McpWorkspaceBridge
                 }
 
                 using var encoded = bitmapToEncode.Encode(format, quality);
-                if (encoded is not null && encoded.Size * 4L / 3 + 256 <= budgetBytes)
+                token.ThrowIfCancellationRequested();
+                if (encoded is not null && 4L * ((encoded.Size + 2) / 3) + 256 <= budgetBytes)
                     return (encoded.ToArray(), bitmapToEncode.Width, bitmapToEncode.Height);
             }
             finally

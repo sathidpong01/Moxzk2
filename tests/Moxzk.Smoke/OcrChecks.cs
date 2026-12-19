@@ -167,6 +167,10 @@ internal static class OcrChecks
                 !LocalOcr.IsUsableOutsideText(command, und, .40f, .50f, oneOcr: true),
                 $"Japanese outside text confidence filter failed for {command}.");
         }
+        Check(LocalOcr.IsReviewCandidate("  abcdefghijkl  ", .95f) &&
+            !LocalOcr.IsReviewCandidate("   ", .95f) &&
+            !LocalOcr.IsReviewCandidate("abcdefghijklm", .95f),
+            "OneOCR ReviewCandidate trimming/length check failed.");
         Check(LocalOcr.IsUsableOutsideText("好可爱", und, .85f, .99f, oneOcr: true) &&
             LocalOcr.IsUsableOutsideText("话说回来现在流行单挑吗", und, .89f, .99f, oneOcr: true) &&
             LocalOcr.IsUsableOutsideText("スタスタスタスタ", und, .96f, .99f, oneOcr: true) &&

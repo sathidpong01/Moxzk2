@@ -227,9 +227,10 @@ public static class LocalOcr
 
         var suggestion = Complete(text, new("", null), previewBytes, allowEmpty, oneOcr: true);
         // Keep uncertain short lettering available for review without auto-translating noise.
+        var candidate = result.Text.Trim();
         if (text.Length == 0 && region.Kind.IsOutsideBalloon() &&
-            IsReviewCandidate(result.Text, result.AverageConfidence))
-            return suggestion with { ReviewCandidate = result.Text };
+            IsReviewCandidate(candidate, result.AverageConfidence))
+            return suggestion with { ReviewCandidate = candidate };
         return suggestion;
     }
 
@@ -308,8 +309,11 @@ public static class LocalOcr
         return true;
     }
 
-    internal static bool IsReviewCandidate(string text, float? confidence) =>
-        confidence is >= .90f && text.Length <= 12 && text.Any(char.IsLetterOrDigit);
+    internal static bool IsReviewCandidate(string text, float? confidence)
+    {
+        var trimmed = text.Trim();
+        return confidence is >= .90f && trimmed.Length is > 0 and <= 12 && trimmed.Any(char.IsLetterOrDigit);
+    }
 
     private static bool IsOneOcrOutsideNoise(string text, int lettersOrDigits)
     {

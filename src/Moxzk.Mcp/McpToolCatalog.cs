@@ -272,7 +272,7 @@ internal static class McpToolCatalog
                 {
                     ["pageId"] = Prop("string", "Target page ID (GUID)."),
                     ["packetStamp"] = Prop("string", "Required for short IDs. Copy this page’s packetStamp from the latest packet. Refetch after any edit."),
-                    ["regionId"] = Prop("string", "Optional source region ID (GUID) to highlight/select."),
+                    ["regionId"] = Prop("string", "Optional source region ID (GUID or short frame id like f1) to highlight/select."),
                     ["textId"] = Prop("string", "Optional translated text item ID (GUID) to focus.")
                 }),
                 "documentId", "pageId"))
