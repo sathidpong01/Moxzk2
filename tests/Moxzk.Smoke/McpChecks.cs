@@ -480,6 +480,42 @@ internal static class McpChecks
             "Subsequent re-stage altered already up-to-date Moxzk.Mcp.exe.");
     }
 
+    private static void CheckMcpLayoutAndClean(string? artifacts)
+    {
+        var effect = new SourceRegion(Guid.NewGuid(), 100, 100, 300, 650) { Kind = TextRegionKind.FreeText };
+        var page = CreateFixturePageSized("mock.png", 1400, 1900, effect);
+        var run = new WorkflowRun { McpStep = true, Recipe = new() { Read = StepPolicy.Skip, Translate = StepPolicy.Skip } };
+        Check(!MainWindow.CanClean(run, page, effect) &&
+            !MainWindow.CanClean(run, page, effect with { Source = "文字" }), "MCP cleaned unlettered text.");
+        var initial = new TextObject(Guid.NewGuid(), 100, 100, 300, 650, Text: "น่ารักจัง", FontSize: 46);
+        var placed = McpLettering.Place(page, effect, initial, effect.Kind, [], default);
+        Check(placed.Bold && placed.FontSize > 46 && placed.Y > 100 && !TextFitting.Overflows(placed),
+            $"Large emphasis was not centred and enlarged: {placed}, overflow={TextFitting.Overflows(placed)}.");
+        var linked = effect with { TextId = initial.Id, Source = "好可爱" };
+        var ready = page with { Texts = [placed], Regions = [linked] };
+        Check(MainWindow.CanClean(run, ready, linked) &&
+            !MainWindow.CanClean(run, ready with { Patches = [new(Guid.NewGuid(), 4, 4, 492, 842, new byte[] { 1 })] }, linked),
+            "MCP repeated or suppressed a Clean pass.");
+        var top = new SourceRegion(Guid.NewGuid(), 100, 100, 160, 240, "A") { Kind = TextRegionKind.Balloon };
+        var bottom = top with { Id = Guid.NewGuid(), Y = 280 };
+        var twins = page with { Regions = [top, bottom] };
+        var a = McpLettering.Place(twins, top, initial with { Text = "ให้ชิเฮ็นกับซังคาคุดู" }, top.Kind, ["ชิเฮ็น", "ซังคาคุ"], default);
+        var b = McpLettering.Place(twins, bottom, initial with { Id = Guid.NewGuid(), Text = "จะสารภาพรักแล้วเหรอ" }, bottom.Kind, ["เหรอ"], default);
+        Check(a.Y + a.Height <= b.Y && McpLettering.Collisions(twins with { Texts = [a, b] }, default).Length == 0 &&
+            McpLettering.Collisions(twins with { Texts = [a, a with { Id = b.Id }] }, default).Length == 1,
+            "Twin balloon spacing or collision reporting failed.");
+        Check(ThaiLineBreaking.ForLayout(b).Contains("เหรอ"), "Split Thai question particle.");
+        var wrapped = ThaiLineBreaking.ForLayout(a);
+        Check(wrapped.Contains("ชิเฮ็น") && wrapped.Contains("ซังคาคุ"), $"Name split: {wrapped}");
+        if (artifacts != null)
+        {
+            Directory.CreateDirectory(artifacts);
+            using var image = ImageImport.DecodeArtwork(page);
+            using var frame = PageExport.Render(page with { Texts = [placed, a with { Id = Guid.NewGuid(), X = 500 }, b with { X = 500 }] }, image);
+            frame.Save(Path.Combine(artifacts, "mock-layout.png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+        }
+    }
+
     private static void CheckPacketOwnership(MainWindow window, McpStdioClient client)
     {
         var document = window.Document;
@@ -796,7 +832,7 @@ internal static class McpChecks
             {
                 "list_open_windows", "get_project_overview", "get_story_context", "update_story_context",
                 "get_page_translation_packet", "get_pages_translation_packet", "get_visual_context",
-                "update_source_text", "delete_region", "apply_page_translation", "apply_pages_translation",
+                "update_source_text", "delete_region", "preserve_artwork", "apply_page_translation", "apply_pages_translation",
                 "run_local_step", "focus_canvas_target"
             })
             {
@@ -1034,6 +1070,29 @@ internal static class McpChecks
                 $"Expected blank Balloon to appear with blankSource/needsVisualOcr on page 2: {pkt2Text}");
             Check(!p2Frames.Any(f => f["id"]!.GetValue<string>() == blankFreeTextP2.Id.ToString()),
                 $"Blank FreeText noise region should be excluded from packet frames: {pkt2Text}");
+
+            Check(pkt2Json["visualReview"]!.AsArray().Any(node =>
+                node!["regionId"]!.GetValue<string>() == blankFreeTextP2.Id.ToString()), "Missing unread outside text.");
+            var (sheetError, sheetText, sheetInfo, sheetImage) = client.CallToolWithImage("get_visual_context", new JsonObject
+            {
+                ["documentId"] = docIdStr, ["pageId"] = page2.Id.ToString(),
+                ["regionIds"] = new JsonArray(blankFreeTextP2.Id.ToString(), blankBalloonP2.Id.ToString())
+            });
+            Check(!sheetError && sheetInfo!["tiles"]!.AsArray().Count == 2 && !string.IsNullOrEmpty(sheetImage),
+                $"Crop sheet failed: {sheetText}");
+            var keep = client.CallTool("preserve_artwork", new JsonObject
+            {
+                ["documentId"] = docIdStr, ["pageId"] = page2.Id.ToString(),
+                ["regionId"] = blankFreeTextP2.Id.ToString(), ["expectedSource"] = ""
+            });
+            Check(!keep.IsError && window.Document.Pages[1].Regions.Any(r => r.Id == blankFreeTextP2.Id &&
+                r.Kind == TextRegionKind.BackgroundText), $"Artwork preservation failed: {keep.Text}");
+            window.Document.Undo();
+            Check(window.Document.Pages[1].Regions.Contains(blankFreeTextP2), "Preserve artwork lost Undo.");
+            var note = new WorkflowNote(Guid.NewGuid(), page2.Id, blankBalloonP2.Id, WorkflowStep.Read, "unread");
+            var fixedPage = page2 with { Regions = [blankBalloonP2 with { Source = "呜" }] };
+            Check(McpWorkspaceBridge.BuildReadNoteMap([note], fixedPage).Count == 0 &&
+                McpWorkspaceBridge.BuildReadNoteMap([note], page2).Count == 1, "OCR note did not follow source state.");
 
             // 3j. Safe undoable delete_region: protects linked translations & expectedSource, deletes duplicates without stealing focus.
             var (delProtectedErr, _, _) = client.CallTool("delete_region", new JsonObject
@@ -1439,7 +1498,21 @@ internal static class McpChecks
                   fullJpgJson["renderedWidth"]!.GetValue<int>() <= McpWorkspaceBridge.DefaultFullPageVisualMaxWidth,
                 $"Full-page get_visual_context default sizing check failed: {fullJpgText}");
 
+            AutomaticFinishChecks.CheckSmallUnreadableCleanCandidates();
+            CheckMcpLayoutAndClean(artifacts);
             CheckPacketOwnership(window, client);
+            var scopeArgs = new JsonObject
+            {
+                ["documentId"] = window.Document.DocumentId.ToString(), ["step"] = "fit",
+                ["pageIds"] = new JsonArray(window.Document.Pages[0].Id.ToString()), ["scope"] = "current"
+            };
+            Check(client.CallTool("run_local_step", scopeArgs.DeepClone().AsObject()).IsError, "Conflicting page scope accepted.");
+            scopeArgs.Remove("scope");
+            var scoped = client.CallTool("run_local_step", scopeArgs);
+            Check(!scoped.IsError && scoped.Json!["pages"]!.AsArray().Count == 1 &&
+                  scoped.Json["pages"]![0]!["pageId"]!.GetValue<string>() == window.Document.Pages[0].Id.ToString(),
+                  $"Implicit pages scope failed: {scoped.Text}");
+
             Console.WriteLine("PASS: MCP AppPreferences, 4-state dual-system prerequisites, Antigravity config merge, live-in-use Moxzk.Mcp.exe side-step replacement & rollback/cleanup, Named Pipe + Moxzk.Mcp stdio JSON-RPC E2E, RTL reading order, blank Balloon flagging, calibrated sizing/smallFontFrames, includeOverlay rendering, bounded neighboringDialogue, bounded automatic.summary (11+ and 40+ pages) with full .mzk/.moxzk PageMemory preservation, multi-page batch packets (compact + short IDs + sequential apply_pages_translation + per-page Undo), JPEG full-page visual default, undoable delete_region, and non-focus-stealing background apply.");
         }
         finally

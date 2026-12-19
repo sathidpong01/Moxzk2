@@ -57,6 +57,22 @@ public static class LocalClean
         }, token).ConfigureAwait(false);
     }
 
+    private static (int X, int Y, int Right, int Bottom) CropBounds(PageDocument page, SourceRegion region)
+    {
+        var x = Math.Max(0, (int)Math.Floor(region.X) - 96);
+        var y = Math.Max(0, (int)Math.Floor(region.Y) - 96);
+        var right = Math.Min(page.PixelWidth, (int)Math.Ceiling(region.X + region.Width) + 96);
+        var bottom = Math.Min(page.PixelHeight, (int)Math.Ceiling(region.Y + region.Height) + 96);
+        return (x, y, right, bottom);
+    }
+
+    // Existing projects store patch bounds, not the source ID. Prefer keeping a possible manual repair.
+    internal static bool HasMatchingPatch(PageDocument page, SourceRegion region)
+    {
+        var (x, y, right, bottom) = CropBounds(page, region);
+        return page.Patches.Any(p => p.X == x && p.Y == y && p.Width == right - x && p.Height == bottom - y);
+    }
+
     public static Task<CleanArea> PrepareAsync(PageDocument page, SourceRegion region, CancellationToken token = default) => Task.Run(() =>
     {
         token.ThrowIfCancellationRequested();
@@ -64,10 +80,7 @@ public static class LocalClean
             !double.IsFinite(region.X) || !double.IsFinite(region.Y) || !double.IsFinite(region.Width) || !double.IsFinite(region.Height) ||
             region.X < 0 || region.Y < 0 || region.Width < 1 || region.Height < 1 || region.X + region.Width > page.PixelWidth || region.Y + region.Height > page.PixelHeight)
             throw new CleanException("ภาพหรือกรอบต้นฉบับไม่ถูกต้อง");
-        var x = Math.Max(0, (int)Math.Floor(region.X) - 96);
-        var y = Math.Max(0, (int)Math.Floor(region.Y) - 96);
-        var right = Math.Min(page.PixelWidth, (int)Math.Ceiling(region.X + region.Width) + 96);
-        var bottom = Math.Min(page.PixelHeight, (int)Math.Ceiling(region.Y + region.Height) + 96);
+        var (x, y, right, bottom) = CropBounds(page, region);
         if (right <= x || bottom <= y || right - x > 1024 || bottom - y > 1024)
             throw new CleanException("พื้นที่ใหญ่เกินไป · แบ่งกรอบต้นฉบับให้เล็กลงก่อนลบข้อความ (รวมบริบทรอบกรอบไม่เกิน 1024 px)");
         using var stream = new SKMemoryStream(page.Artwork.ToArray());

@@ -53,8 +53,12 @@ public sealed partial class MainWindow
         CancellationToken token)
     {
         using var reg = token.Register(() => Dispatcher.UIThread.Post(() => _automationCancellation?.Cancel()));
-        await StartAutomationAsync(pageIds, recipe, inWorkspace: true, singleStep: true);
-        return _automationRun;
+        token.ThrowIfCancellationRequested();
+        var before = _automationRun;
+        await StartAutomationAsync(pageIds, recipe, inWorkspace: true, singleStep: true, mcpStep: true);
+        if (_automationRun is not { McpStep: true } run || ReferenceEquals(before, run) || !pageIds.SetEquals(run.Pages))
+            throw new InvalidOperationException("เริ่มงานตามหน้าที่ระบุไม่ได้ · ตรวจโปรเจกต์แล้วลองใหม่");
+        return run;
     }
 
     internal void McpFocusCanvasTarget(Guid pageId, Guid? regionId, Guid? textId)
@@ -174,9 +178,10 @@ public sealed partial class MainWindow
         sb.AppendLine("ขั้นตอนการทำงาน:");
         sb.AppendLine("1. เรียก `get_project_overview` และ `get_story_context` หนึ่งครั้งเพื่อตรวจบริบทเรื่อง คำศัพท์ และหน้าที่ค้างอยู่");
         sb.AppendLine("2. ดึงข้อมูลแบบชุดทีละ 3–5 หน้าด้วย `get_pages_translation_packet` (ชุดแรกใช้ค่าปกติ ชุดถัดไปส่ง `compact: true` เพื่อประหยัด token) กรอบเรียงตามลำดับอ่านมังงะขวาไปซ้ายพร้อมรหัสสั้น `f1`, `f2`, ... ใช้ `packetStamp` ของหน้านั้นทุกครั้งที่อ้างรหัสสั้น และดึงหน้าใหม่หลังแก้ไข");
-        sb.AppendLine("3. ตรวจภาพแบบเจาะจงอัตโนมัติ: กรอบที่มี `needsVisualOcr: true`, มี `ocrNote` หรือข้อความ OCR ดูขาด/เพี้ยน ให้เรียก `get_visual_context(regionId=...)` เฉพาะกรอบเพื่อตรวจและแก้ด้วย `update_source_text` หรือลบกรอบซ้ำ/ขยะด้วย `delete_region` และเปิดภาพเต็มหน้าเฉพาะเมื่อต้องดูผู้พูด เพศ หรือบริบทฉาก");
-        sb.AppendLine("4. แปลเป็นภาษาไทยที่เป็นธรรมชาติตามโทนเรื่องและขนาดช่องคำพูด (ดู `estimatedThaiChars`) โดยไม่เขียนทับคำแปลเดิมเว้นแต่จะสั่งให้แปลใหม่ และส่งกลับทั้งชุดด้วย `apply_pages_translation` (เขียน `memory.summary` กระชับ 1–2 ประโยคต่อหน้า ไม่เกิน 250 ตัวอักษร) หากมี `overflowingFrames` หรือ `smallFontFrames` ให้ย่อข้อความแล้วส่งแก้ทันที");
-        sb.AppendLine("5. เมื่อแปลครบทุกหน้าในขอบเขต ให้เรียก `run_local_step` ทำ `clean` และ `fit` อัตโนมัติ (หากยังมีกรอบล้นหลัง Fit ให้ย่อคำแล้ว Fit ซ้ำเฉพาะหน้านั้น) เพื่อให้พร้อมตรวจเกลาคำพูดบน Canvas ทันที");
+        sb.AppendLine("3. ตรวจ visualReview แม้ไม่มีกรอบรอแปล ใช้ get_visual_context(pageId, regionIds) รวมภาพ 1–9 กรอบตามหมายเลข ตรวจคำอุทาน ลายมือ SFX และ n ปนภาษาจีน แก้ข้อความด้วย update_source_text ใช้ preserve_artwork สำหรับเอฟเฟกต์ที่ควรเก็บ ใช้ delete_region เฉพาะกรอบซ้ำหรือตรวจผิด หากไม่แน่ใจให้เว้นภาพไว้และแจ้งตรวจ");
+        sb.AppendLine("   เปิดภาพรวม get_visual_context(pageId, maxWidth=640) เมื่อเปลี่ยนฉาก พบตัวละครใหม่ หรือความหมายขึ้นกับภาพ เช่น ขนสัตว์กับเส้นผม เก็บข้อเท็จจริงที่เห็นชัดใน memory.summary และชื่อใน memory.terms เมื่อเปิดสะสมบริบท");
+        sb.AppendLine("4. แปลไทยตามอารมณ์และพื้นที่ ระบุ kind เป็น sound_effect หรือ aside หากเหมาะสม รักษาคำและชื่อเฉพาะ ส่ง apply_pages_translation พร้อม sourceStamp และ packetStamp ของแต่ละหน้า ห้ามทับคำแปลที่รับแล้วโดยไม่ได้รับอนุญาต");
+        sb.AppendLine("5. หลังแปลให้ run_local_step ทำ clean และ fit ด้วย pageIds ตามขอบเขต ตรวจ notes, cleanWithoutTranslation, overflowingFrames, smallFontFrames, collidingFrames และภาพ includeOverlay เทียบต้นฉบับ แจ้งจุดค้างตามหน้าก่อนสรุปงาน");
         sb.Append("6. ห้ามลบหน้าหรือบันทึกทับไฟล์ `.mzk` / `.moxzk` โดยตรง");
         return sb.ToString();
     }

@@ -28,26 +28,19 @@ internal static class AutomaticFinishChecks
         { Calls++; return CloudFixture.Reply(await request.Content!.ReadAsStringAsync(token), _ => "คำแปลสำหรับตรวจหลังจบงาน"); }
     }
 
-    private static void CheckSmallUnreadableCleanCandidates()
+    internal static void CheckSmallUnreadableCleanCandidates()
     {
-        var page = Guid.NewGuid();
         var mark = new SourceRegion(Guid.NewGuid(), 10, 10, 17, 11) { Kind = TextRegionKind.FreeText };
+        var page = new PageDocument(Guid.NewGuid(), "mark.png", default, 400, 400, []) { Regions = [mark] };
         var recipe = WorkflowRecipe.FullAutomatic with { Translate = StepPolicy.Skip };
         var combined = new WorkflowRun { Recipe = recipe };
-        Check(!MainWindow.IncludeAutomaticCleanCandidate(combined, page, mark) &&
-            !MainWindow.IncludeAutomaticCleanCandidate(combined, page, mark) &&
-            combined.Notes.Single().RegionId == mark.Id, "Automatic Clean did not preserve or report an unconfirmed tiny mark.");
-        foreach (var region in new[]
-        {
-            mark with { Kind = TextRegionKind.Balloon },
-            mark with { Kind = TextRegionKind.SoundEffect },
-            mark with { Height = 21 },
-            mark with { Source = "読める" }
-        })
-            Check(MainWindow.IncludeAutomaticCleanCandidate(combined, page, region), "The mark guard excluded eligible dialogue or text.");
-        Check(MainWindow.IncludeAutomaticCleanCandidate(new() { Recipe = recipe with { Read = StepPolicy.Skip } }, page, mark) &&
-            MainWindow.IncludeAutomaticCleanCandidate(new() { Recipe = recipe with { Clean = StepPolicy.Review } }, page, mark),
-            "The mark guard restricted deliberate Clean or Clean review.");
+        foreach (var region in new[] { mark, mark with { Kind = TextRegionKind.Balloon },
+            mark with { Kind = TextRegionKind.SoundEffect }, mark with { Height = 120 }, mark with { Source = "読める" } })
+            Check(!MainWindow.CanClean(combined, page, region), "Automatic Clean erased unlettered artwork.");
+        Check(combined.Notes.Single().RegionId == mark.Id, "Repeated skips created duplicate notes.");
+        Check(MainWindow.CanClean(new() { Recipe = recipe with { Detect = StepPolicy.Skip, Read = StepPolicy.Skip } }, page, mark) &&
+            MainWindow.CanClean(new() { Recipe = recipe with { Clean = StepPolicy.Review } }, page, mark),
+            "The guard restricted deliberate Clean or Clean review.");
     }
 
     public static void Run(string directory)

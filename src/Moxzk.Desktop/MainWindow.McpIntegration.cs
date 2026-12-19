@@ -166,7 +166,8 @@ public sealed partial class MainWindow
             var page = Document.Pages.FirstOrDefault(p => p.Id == id);
             if (page is null) continue;
             var target = PageTranslation.Capture(Document.DocumentId, Document.Pages, id, replaceExisting: false);
-            if (target.Frames.Any(f => f.Translate)) count++;
+            if (target.Frames.Any(f => f.Translate) || page.Regions.Any(r =>
+                r.Kind != TextRegionKind.BackgroundText && string.IsNullOrWhiteSpace(r.Source))) count++;
         }
         return count;
     }

@@ -18,6 +18,7 @@ internal static class McpToolCatalog
         "get_visual_context",
         "update_source_text",
         "delete_region",
+        "preserve_artwork",
         "apply_page_translation",
         "apply_pages_translation",
         "run_local_step",
@@ -61,7 +62,7 @@ internal static class McpToolCatalog
             }))),
         Tool(
             "get_pages_translation_packet",
-            "Fetch a batch of 1 to 5 manga pages in one call with shared story context at the root and short frame IDs (f1, f2, ...) per page to minimize MCP token overhead. Set compact=true on batch 2+ in the same chat to omit repeated static guidance, owner notes/glossary, and neighboringDialogue.",
+            "Inspect visualReview even on pages with no pending translations. Fetch a batch of 1 to 5 manga pages in one call with shared story context at the root and short frame IDs (f1, f2, ...) per page to minimize MCP token overhead. Set compact=true on batch 2+ in the same chat to omit repeated static guidance, owner notes/glossary, and neighboringDialogue.",
             Schema(
                 WithTarget(new JsonObject
                 {
@@ -77,13 +78,18 @@ internal static class McpToolCatalog
                 "documentId", "pageIds")),
         Tool(
             "get_visual_context",
-            "Render a cropped region (PNG) or full manga page (JPEG, default maxWidth=960). Prefer passing regionId for targeted OCR inspection to save image tokens; omit regionId only when full-page speaker/scene context is needed. Set includeOverlay=true to inspect rendered Clean patches, Paint, and Thai lettering.",
+            "Render a cropped region (PNG) or full manga page (JPEG, default maxWidth=960). Use regionIds for numbered crop sheets. Omit both ID fields and set maxWidth=640 for new characters, scenes or visual ambiguity. Set includeOverlay=true to inspect rendered Clean patches, Paint, and Thai lettering.",
             Schema(WithTarget(new JsonObject
             {
                 ["pageId"] = Prop("string", "Target page ID (GUID)."),
                 ["pageIndex"] = Prop("integer", "Target 1-based page index when pageId is not provided."),
                 ["packetStamp"] = Prop("string", "Required for short IDs. Copy this page’s packetStamp from the latest packet. Refetch after any edit."),
                 ["regionId"] = Prop("string", "Optional source region ID (GUID or short frame id like f1) to crop around a specific balloon/text region."),
+                ["regionIds"] = new JsonObject
+                {
+                    ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string" }, ["minItems"] = 1, ["maxItems"] = 9,
+                    ["description"] = "Render a numbered contact sheet of 1-9 crops on pageId. Use IDs from visualReview, omit regionId. Short IDs require packetStamp."
+                },
                 ["maxWidth"] = Prop("integer", "Optional maximum image width in pixels (defaults to 960 for full page, 1280 for cropped region)."),
                 ["includeOverlay"] = Prop("boolean", "If true, render Clean patches, Paint, and Thai lettering overlay instead of raw artwork (default false).")
             }))),
@@ -100,6 +106,16 @@ internal static class McpToolCatalog
                     ["newSource"] = Prop("string", "Corrected source text.")
                 }),
                 "documentId", "pageId", "regionId", "expectedSource", "newSource")),
+        Tool(
+            "preserve_artwork",
+            "Undoably mark unlettered outside text or decorative SFX as original artwork. Keeps the region and skips OCR, translation and Clean. Does not undo existing patches.",
+            Schema(WithTarget(new JsonObject
+            {
+                ["pageId"] = Prop("string", "Page GUID."),
+                ["regionId"] = Prop("string", "Region GUID from visualReview or short frame ID."),
+                ["packetStamp"] = Prop("string", "Current page packetStamp. Required for short IDs."),
+                ["expectedSource"] = Prop("string", "Exact source or empty string if unread.")
+            }), "documentId", "pageId", "regionId", "expectedSource")),
         Tool(
             "delete_region",
             "Undoably remove/dismiss a duplicate or noise source region on a page (enters Moxzk's normal Undo stack; never deletes pages or writes .mzk/.moxzk to disk; refuses regions that already have linked non-blank translations).",
@@ -253,7 +269,7 @@ internal static class McpToolCatalog
                     ["scope"] = new JsonObject
                     {
                         ["type"] = "string",
-                        ["description"] = "Which pages to process.",
+                        ["description"] = "Provide scope or pageIds. pageIds alone implies pages. Never combine pageIds with current/all.",
                         ["enum"] = new JsonArray("all", "current", "pages")
                     },
                     ["pageIds"] = new JsonObject
@@ -263,7 +279,7 @@ internal static class McpToolCatalog
                         ["items"] = new JsonObject { ["type"] = "string" }
                     }
                 }),
-                "documentId", "step", "scope")),
+                "documentId", "step")),
         Tool(
             "focus_canvas_target",
             "Navigate the Moxzk Desktop canvas to a specific page and optionally select/focus a source region or text item.",
@@ -317,9 +333,9 @@ internal static class McpToolCatalog
             1. Call `list_open_windows` (if multiple windows may be open) and `get_project_overview` to get `documentId` and page status.
             2. Call `get_story_context` once to read the owner's notes, glossary, and accumulated story memory before translating.
             3. Fetch pending pages in batches of 3 to 5 pages using `get_pages_translation_packet` (use `compact: false` on batch 1, and `compact: true` on batches 2+ in the same chat to avoid repeating static guidance, owner notes/glossary, and neighboringDialogue). Frames are ordered in manga RTL reading order with short IDs (`f1`, `f2`, ...), coordinates, calibrated `estimatedThaiChars`, and blank balloons flagged `needsVisualOcr: true`.
-            4. Pass the matching page packetStamp for every short ID, including crops, edits, deletion and translations. Refetch that page after each change. Inspect visuals only as needed to save image tokens while protecting OCR accuracy: for any frame with `needsVisualOcr: true`, `ocrNote`, or suspicious/broken OCR text, call `get_visual_context(regionId=...)` (cropped PNG) and fix with `update_source_text` or dismiss noise with `delete_region` (undoable). Call full-page `get_visual_context` (default `maxWidth: 960` JPEG) only when speaker identity, gender, or scene context cannot be inferred from the dialogue.
-            5. Submit each batch using `apply_pages_translation` with exact `sourceStamp` values, short frame IDs, and concise 1-2 sentence per-page `memory.summary` (target <= 250 chars) when accumulation is enabled. Immediately tighten any `overflowingFrames` or `smallFontFrames`.
-            6. After translating all pages in scope, run `run_local_step(step="clean", ...)` and `run_local_step(step="fit", ...)` automatically so the owner can review and polish Thai dialogue directly on Canvas. Tighten and re-fit any frame still overflowing after `fit`.
+            4. Inspect visualReview even when no translations are pending. Use get_visual_context(pageId, regionIds) for numbered sheets of 1–9 crops. Confirm uncertain OneOCR readings, CJK punctuation mistaken for n, interjections and handwritten effects visually. Use update_source_text for verified text, preserve_artwork for intentional original effects, delete_region only for false detections/duplicates. Leave uncertain artwork intact for review. Pass the matching packetStamp for every short ID and refetch after edits.
+            5. Use get_visual_context(pageId, maxWidth=640) for a scene change, new character or ambiguous speaker, action, anatomy (hair vs fur), gender or tone. Record only verified visual facts in memory.summary and names in memory.terms when accumulation is enabled.
+            6. Send apply_pages_translation with sourceStamp and packetStamp per page. Mark actual sounds sound_effect and asides aside. Preserve names and words. Run clean then fit via run_local_step with explicit pageIds. Check notes, cleanWithoutTranslation, overflowingFrames, smallFontFrames and collidingFrames. Compare includeOverlay with originals before handoff. Report unresolved items by page. Never replace accepted text without permission.
 
             ## Thai Lettering Guidelines
             - Write dialogue that sounds like real people speaking in the scene, using natural Thai word order and rhythm.

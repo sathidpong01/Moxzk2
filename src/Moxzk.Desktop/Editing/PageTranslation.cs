@@ -32,7 +32,10 @@ public sealed record LetteringAppearance(uint Color, bool Bold, double OutlineWi
     internal TextObject Apply(TextObject text) => text with { Color = Color, Bold = Bold, OutlineWidth = OutlineWidth, OutlineColor = OutlineColor };
 }
 public sealed record PreparedTranslation(TranslationTarget Target, string Text, double? InitialFontSize,
-    LetteringAppearance? Appearance = null, TextRegionKind? Kind = null, bool PreserveArtwork = false);
+    LetteringAppearance? Appearance = null, TextRegionKind? Kind = null, bool PreserveArtwork = false)
+{
+    internal TextObject? NewLettering { get; init; }
+}
 
 public static class PageTranslation
 {
@@ -457,7 +460,14 @@ public sealed partial class EditorDocument
                 }
                 var created = new TextObject(Guid.NewGuid(), region.X, region.Y, region.Width, region.Height, Text: output.Text,
                     FontFamily: fontFamily, FontSize: output.InitialFontSize ?? TextObject.InitialFontSize(page.PixelWidth));
-                if (output.Appearance is { } appearance) created = appearance.Apply(created);
+                if (output.NewLettering is { } placed)
+                {
+                    if (placed.Text != output.Text || placed.FontFamily != fontFamily || placed.X < 0 || placed.Y < 0 ||
+                        placed.Width <= 0 || placed.Height <= 0 || placed.X + placed.Width > page.PixelWidth + .001 ||
+                        placed.Y + placed.Height > page.PixelHeight + .001) return false;
+                    created = placed with { Id = created.Id };
+                }
+                else if (output.Appearance is { } appearance) created = appearance.Apply(created);
                 var kind = region.Kind.IsOutsideBalloon() && output.Kind is TextRegionKind.Aside or TextRegionKind.SoundEffect ? output.Kind.Value : region.Kind;
                 updated = updated with { Texts = updated.Texts.Add(created), Regions = updated.Regions.Replace(region, region with { TextId = created.Id, Kind = kind }) };
                 if (SelectedRegionId == region.Id && SelectedPageId == page.Id) createdSelection = created.Id;
@@ -480,7 +490,7 @@ public sealed partial class EditorDocument
         _redo.Clear(); Pages = next; Story = story; Revision++; Changed?.Invoke(); return true;
     }
 
-    public bool TryRemoveSourceRegion(Guid documentId, Guid pageId, Guid regionId, string expectedSource, out string error)
+    public bool TryRemoveSourceRegion(Guid documentId, Guid pageId, Guid regionId, string expectedSource, out string error, bool preserveArtwork = false)
     {
         error = "";
         if (documentId != DocumentId)
@@ -517,13 +527,20 @@ public sealed partial class EditorDocument
             return false;
         }
 
+        if (preserveArtwork && (!region.Kind.IsOutsideBalloon() || region.Kind == TextRegionKind.BackgroundText || region.TextId != null))
+        {
+            error = "เลือกเก็บภาพได้เฉพาะข้อความนอกบอลลูนที่ยังไม่มีคำแปล";
+            return false;
+        }
         EndEdit();
-        var updated = page with { Regions = page.Regions.Remove(region) };
+        var updated = page with { Regions = preserveArtwork
+            ? page.Regions.Replace(region, region with { Kind = TextRegionKind.BackgroundText })
+            : page.Regions.Remove(region) };
         var next = Pages.Replace(page, updated);
 
-        _undo.Push(new(new(EditKind.RemoveRegion, page.Id), Pages, next, SelectedPageId, SelectedTextId, SelectedRegionId,
+        _undo.Push(new(new(preserveArtwork ? EditKind.EditRegion : EditKind.RemoveRegion, page.Id), Pages, next, SelectedPageId, SelectedTextId, SelectedRegionId,
             Story, Story, _additionalTextIds));
-        if (SelectedPageId == page.Id && SelectedRegionId == region.Id)
+        if (!preserveArtwork && SelectedPageId == page.Id && SelectedRegionId == region.Id)
             SelectedRegionId = null;
         _redo.Clear();
         Pages = next;

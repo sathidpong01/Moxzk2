@@ -77,7 +77,16 @@ internal static class ThaiLineBreaking
                 if (!AddDictionaryBreaks(text[start..end], start, graphemes, result)) return [];
                 start = end;
             }
-            return result.ToArray();
+            // ICU can segment เหรอ as เห + รอ when it follows a verb without spaces.
+            var protectedWords = Regex.Matches(text, "เหรอ|หรือเปล่า", RegexOptions.CultureInvariant);
+            if (protectedWords.Count == 0) return result.ToArray();
+            var inside = new HashSet<int>();
+            foreach (Match word in protectedWords)
+            {
+                for (var i = 1; i < word.Length; i++) inside.Add(word.Index + i);
+                if (word.Index > 0 && graphemes.Contains(word.Index)) result.Add(word.Index);
+            }
+            return result.Where(index => !inside.Contains(index)).Distinct().Order().ToArray();
         }
         catch (DllNotFoundException) { return []; }
         catch (EntryPointNotFoundException) { return []; }

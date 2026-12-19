@@ -388,7 +388,9 @@ public sealed partial class MainWindow
         var prepPages = hasPrepStage
             ? scopedPages.Where(id => Document.Pages.FirstOrDefault(p => p.Id == id) is { } page &&
                 (prepRecipe.Detect != StepPolicy.Skip && page.Regions.IsEmpty ||
-                 prepRecipe.Read != StepPolicy.Skip && page.Regions.Any(r => r.Kind != TextRegionKind.BackgroundText && string.IsNullOrWhiteSpace(r.Source)))).ToArray()
+                 prepRecipe.Read != StepPolicy.Skip && page.Regions.Any(r => r.Kind != TextRegionKind.BackgroundText &&
+                    string.IsNullOrWhiteSpace(r.Source) && !(IsMcpEnabled && _automationRun?.Notes.Any(note =>
+                        note.PageId == id && note.RegionId == r.Id && note.Step == WorkflowStep.Read) == true)))).ToArray()
             : [];
         if (prepPages.Length > 0)
         {
@@ -402,7 +404,8 @@ public sealed partial class MainWindow
         var finishPages = hasFinishStage
             ? scopedPages.Where(id => Document.Pages.FirstOrDefault(p => p.Id == id) is { } page &&
                 page.Texts.Any(t => !string.IsNullOrWhiteSpace(t.Text)) &&
-                (finishRecipe.Clean != StepPolicy.Skip && !page.Regions.IsEmpty && page.Patches.IsEmpty ||
+                (finishRecipe.Clean != StepPolicy.Skip && page.Regions.Any(r => r.Kind != TextRegionKind.BackgroundText &&
+                    HasReplacement(page, r) && !Cleaning.LocalClean.HasMatchingPatch(page, r)) ||
                  finishRecipe.Fit != StepPolicy.Skip && page.Texts.Any(t => TextFitting.FontSizeToFit(t) is { } size && size < t.FontSize))).ToArray()
             : [];
         if (finishPages.Length > 0)

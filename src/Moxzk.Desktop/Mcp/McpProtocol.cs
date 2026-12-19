@@ -52,6 +52,7 @@ public static class McpActions
     public const string GetPagesTranslationPacket = "get_pages_translation_packet";
     public const string GetVisualContext = "get_visual_context";
     public const string UpdateSourceText = "update_source_text";
+    public const string PreserveArtwork = "preserve_artwork";
     public const string DeleteRegion = "delete_region";
     public const string ApplyPageTranslation = "apply_page_translation";
     public const string ApplyPagesTranslation = "apply_pages_translation";

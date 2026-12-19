@@ -154,10 +154,7 @@ public sealed partial class MainWindow
     private async Task<WorkflowPayload?> PrepareAutomationCleanAsync(WorkflowJob job, PageDocument page, CancellationToken token)
     {
         var run = _automationRun!;
-        var regions = page.Regions.Where(r => r.Kind != TextRegionKind.BackgroundText &&
-            (run.Recipe.Translate == StepPolicy.Skip ||
-            !string.IsNullOrWhiteSpace(r.Source) && page.Texts.Any(t => t.Id == r.TextId && !string.IsNullOrWhiteSpace(t.Text))) &&
-            IncludeAutomaticCleanCandidate(run, page.Id, r)).ToArray();
+        var regions = page.Regions.Where(r => CanClean(run, page, r)).ToArray();
         if (regions.Length == 0) return null;
         if (page.Patches.Length + regions.Length > 128) throw new CleanException("หน้านี้จะเกิน 128 ชั้นแก้ภาพ · แบ่งงานหรือเอาชั้นแก้ภาพที่ไม่ได้ใช้ออกก่อน");
         var entries = job.Draft?.Clean.Where(entry => regions.Any(region => region.Id == entry.Region.Id)).ToList() ?? [];
@@ -197,15 +194,25 @@ public sealed partial class MainWindow
         return entries.Count == 0 ? null : new() { Clean = entries.ToArray() };
     }
 
-    internal static bool IncludeAutomaticCleanCandidate(WorkflowRun run, Guid pageId, SourceRegion region)
-    {
-        if (run.Recipe.Clean != StepPolicy.Automatic || run.Recipe.Read == StepPolicy.Skip || run.Recipe.Translate != StepPolicy.Skip ||
-            region.Kind != TextRegionKind.FreeText || region.Width >= 24 || region.Height >= 16 ||
-            !string.IsNullOrWhiteSpace(region.Source)) return true;
+    internal static bool HasReplacement(PageDocument page, SourceRegion region) =>
+        !string.IsNullOrWhiteSpace(region.Source) && region.TextId is { } id &&
+        page.Texts.Any(t => t.Id == id && !string.IsNullOrWhiteSpace(t.Text));
 
-        // A tiny unconfirmed mark can be a badge or part of the illustration.
-        run.Note(pageId, region.Id, WorkflowStep.Clean, "เว้นกรอบเล็กนอกบอลลูนที่ OCR อ่านไม่ได้ · ตรวจภาพก่อนลบ");
-        return false;
+    internal static bool CanClean(WorkflowRun run, PageDocument page, SourceRegion region)
+    {
+        if (region.Kind == TextRegionKind.BackgroundText) return false;
+        // A standalone manual Clean can intentionally clear artwork before lettering.
+        var automatic = run.McpStep || run.Recipe.Translate != StepPolicy.Skip ||
+            run.Recipe.Clean == StepPolicy.Automatic &&
+                (run.Recipe.Read != StepPolicy.Skip || run.Recipe.Detect != StepPolicy.Skip ||
+                 run.InWorkspace && !run.SingleStep && run.Settings.McpEnabled);
+        if (!automatic) return true;
+        if (!HasReplacement(page, region))
+        {
+            run.Note(page.Id, region.Id, WorkflowStep.Clean, "ยังไม่มีต้นฉบับหรือคำแปล · เก็บภาพเดิมไว้");
+            return false;
+        }
+        return !LocalClean.HasMatchingPatch(page, region);
     }
 
     private static async Task<T> MeasureWorkflowAsync<T>(Func<Task<T>> work, Action<TimeSpan> record)
@@ -256,7 +263,8 @@ public sealed partial class MainWindow
                     break;
                 case WorkflowStep.Clean:
                     var clean = payload.Clean.Where(c => c.Included &&
-                        IncludeAutomaticCleanCandidate(run, page.Id, page.Regions.FirstOrDefault(r => r.Id == c.Region.Id) ?? c.Region)).ToArray();
+                        page.Regions.FirstOrDefault(r => r.Id == c.Region.Id) is { } currentRegion &&
+                        currentRegion == c.Region && CanClean(run, page, currentRegion)).ToArray();
                     if (clean.Any(c => c.PatchHash.Length != 64)) { job.Error = "มาสก์เปลี่ยน · สร้างตัวอย่างใหม่ก่อนรับ"; return false; }
                     // Transparent patches overlap only at painted pixels. Preserve the bubble's
                     // background where a nearby caption or sound effect crosses its mask.

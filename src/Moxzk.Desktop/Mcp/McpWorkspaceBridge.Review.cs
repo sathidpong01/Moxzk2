@@ -1,0 +1,74 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Moxzk.Desktop.Cleaning;
+using Moxzk.Desktop.Editing;
+using SkiaSharp;
+
+namespace Moxzk.Desktop.Mcp;
+
+public sealed partial class McpWorkspaceBridge
+{
+    private static bool SuspiciousSource(string source) =>
+        Regex.IsMatch(source, @"[\u3400-\u9fff]n(?=[!！?？。…\s""”]|$)", RegexOptions.CultureInvariant);
+
+    private static bool NeedsImage(SourceRegion r) =>
+        r.Kind != TextRegionKind.BackgroundText && (string.IsNullOrWhiteSpace(r.Source) ||
+            SuspiciousSource(r.Source) || r.Kind.IsOutsideBalloon() && r.TextId == null);
+
+    private static Guid[] CleanWithoutTranslation(PageDocument page) =>
+        page.Regions.Where(r => !MainWindow.HasReplacement(page, r) && LocalClean.HasMatchingPatch(page, r))
+            .Select(r => r.Id).ToArray();
+
+    internal static object[]? VisualReview(PageDocument page)
+    {
+        var items = page.Regions.Where(NeedsImage).Select(r => (object)new
+        {
+            regionId = r.Id,
+            reason = string.IsNullOrWhiteSpace(r.Source) ? "unread" :
+                SuspiciousSource(r.Source) ? "possiblePunctuation" : "outsideBalloon",
+            kind = r.Kind.ToString(),
+            needsVisualOcr = true,
+            existingPatch = LocalClean.HasMatchingPatch(page, r)
+        }).ToArray();
+        return items.Length == 0 ? null : items;
+    }
+
+    // One numbered sheet keeps handwritten effects and their immediate surroundings together.
+    private static McpWireResponse ReviewSheet(PageDocument page, SKBitmap source, List<SourceRegion> regions,
+        bool overlay, int maxWidth, long budget, CancellationToken token)
+    {
+        const int cell = 320;
+        var cols = Math.Min(3, regions.Count);
+        using var sheet = new SKBitmap(cols * cell, ((regions.Count + cols - 1) / cols) * cell);
+        using var canvas = new SKCanvas(sheet);
+        canvas.Clear(new SKColor(38, 41, 46));
+        using var label = new SKPaint { Color = SKColors.White, IsAntialias = true };
+        using var font = new SKFont(SKTypeface.Default, 21);
+        using var image = SKImage.FromBitmap(source);
+        for (int i = 0; i < regions.Count; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            var r = regions[i];
+            var left = i % cols * cell;
+            var top = i / cols * cell;
+            var bounds = new SKRect((float)Math.Max(0, r.X - 20), (float)Math.Max(0, r.Y - 20),
+                (float)Math.Min(source.Width, r.X + r.Width + 20), (float)Math.Min(source.Height, r.Y + r.Height + 20));
+            var scale = Math.Min((cell - 8) / bounds.Width, (cell - 36) / bounds.Height);
+            var w = bounds.Width * scale;
+            var h = bounds.Height * scale;
+            canvas.DrawText($"#{i + 1}", left + 8, top + 23, SKTextAlign.Left, font, label);
+            canvas.DrawImage(image, bounds, SKRect.Create(left + (cell - w) / 2, top + 30 + (cell - 34 - h) / 2, w, h),
+                new SKSamplingOptions(SKFilterMode.Linear));
+        }
+        canvas.Flush();
+        var (bytes, width, height) = EncodeImageWithinBudget(sheet, maxWidth, budget, SKEncodedImageFormat.Png, 100, token);
+        if (bytes == null) return McpWireResponse.Failure("ภาพรวมกรอบใหญ่เกินไป · ลดจำนวนกรอบ");
+        var meta = JsonSerializer.Serialize(new
+        {
+            pageId = page.Id, includeOverlay = overlay, renderedWidth = width, renderedHeight = height,
+            tiles = regions.Select((r, i) => new { number = i + 1, regionId = r.Id, expectedSource = r.Source })
+        }, McpProtocol.PayloadJson);
+        return McpWireResponse.SuccessBlocks(new McpContentBlock("image", Data: Convert.ToBase64String(bytes), MimeType: "image/png"),
+            new McpContentBlock("text", Text: meta));
+    }
+}

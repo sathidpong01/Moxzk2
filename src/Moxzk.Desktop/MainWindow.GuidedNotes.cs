@@ -18,6 +18,8 @@ public sealed partial class MainWindow
         return run.Notes.Where(n => !n.Reviewed &&
             !(run.Recipe.Read == StepPolicy.Automatic && n is { Step: WorkflowStep.Read, RegionId: not null, Candidate.Length: 0 }) &&
             pages.TryGetValue(n.PageId, out var page) &&
+            (n.Step != WorkflowStep.Read || n.Target is not { } target ||
+             Document.IsCurrentOcrTarget(target with { DocumentId = Document.DocumentId })) &&
             (n.RegionId is not { } regionId || page.Regions.Any(r => r.Id == regionId)));
     }
 
