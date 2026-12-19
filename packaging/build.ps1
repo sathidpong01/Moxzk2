@@ -6,12 +6,10 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 if (-not $IsWindows) { throw 'Windows x64 is required to build this preview.' }
 $repository = Split-Path $PSScriptRoot -Parent
+Import-Module (Join-Path $repository 'scripts/BuildArtifacts.psm1') -Force
+$DotnetPath = Resolve-DotnetPath $DotnetPath
 Push-Location $repository
 try {
-    if (-not $DotnetPath) {
-        $localDotnet = Join-Path $env:USERPROFILE '.dotnet/dotnet.exe'
-        $DotnetPath = if (Test-Path -LiteralPath $localDotnet) { $localDotnet } else { (Get-Command dotnet -ErrorAction Stop).Source }
-    }
     if (-not $IsccPath) {
         $compilerCandidates = @(
             (Join-Path $env:LOCALAPPDATA 'Programs/Inno Setup 6/ISCC.exe'),
@@ -44,24 +42,26 @@ try {
         if ($LASTEXITCODE -ne 0) { Get-Content -LiteralPath $Log -Tail 30 | Write-Host; throw "Command failed with exit $LASTEXITCODE. See $Log" }
     }
     $metadata = @("-p:FileVersion=$fileVersion", "-p:InformationalVersion=$informational", '-p:IncludeSourceRevisionInInformationalVersion=false')
-    Write-Host "Version check: $informational / $fileVersion"
-    Invoke-Checked $DotnetPath @('restore','Moxzk.slnx','--locked-mode','--artifacts-path',$work) (Join-Path $work 'restore.log')
-    Invoke-Checked $DotnetPath (@('build','Moxzk.slnx','-c','Release','--no-restore','-warnaserror','--artifacts-path',$work) + $metadata) (Join-Path $work 'build.log')
-    $sourceRunner = Join-Path $work 'bin/Moxzk.Smoke/release/Moxzk.Smoke.dll'
-    $fixture = Join-Path $work 'fixtures'
-    Invoke-Checked $DotnetPath @($sourceRunner,'--prepare-fixtures',$fixture) (Join-Path $work 'fixtures.log')
-    $previousFixture = $env:MOXZK_PROCESSING_TEST_IMAGE
-    $previousOwnerFixture = $env:MOXZK_TRANSLATION_TEST_IMAGE
-    try {
-        $env:MOXZK_PROCESSING_TEST_IMAGE = Join-Path $fixture 'processing.png'
-        $env:MOXZK_TRANSLATION_TEST_IMAGE = $null
-        Invoke-Checked $DotnetPath @($sourceRunner,(Join-Path $work 'smoke/workspace.png')) (Join-Path $work 'smoke.log')
-    } finally { $env:MOXZK_PROCESSING_TEST_IMAGE = $previousFixture; $env:MOXZK_TRANSLATION_TEST_IMAGE = $previousOwnerFixture }
     $application = Join-Path $work 'application'
     $driver = Join-Path $work 'driver'
-    $publish = @('-c','Release','-r','win-x64','--self-contained','true','-warnaserror','-p:RestoreLockedMode=true','-p:PublishTrimmed=false','-p:DebugType=None','-p:DebugSymbols=false','--artifacts-path',$work) + $metadata
-    Invoke-Checked $DotnetPath (@('publish','src/Moxzk.Desktop/Moxzk.Desktop.csproj','--output',$application) + $publish) (Join-Path $work 'publish.log')
-    Invoke-Checked $DotnetPath (@('publish','tests/Moxzk.Smoke/Moxzk.Smoke.csproj','--output',$driver) + $publish) (Join-Path $work 'driver.log')
+    Write-Host "Version check: $informational / $fileVersion"
+    Invoke-WithDotnetRoot $DotnetPath {
+        Invoke-Checked $DotnetPath @('restore','Moxzk.slnx','--locked-mode','--artifacts-path',$work) (Join-Path $work 'restore.log')
+        Invoke-Checked $DotnetPath (@('build','Moxzk.slnx','-c','Release','--no-restore','-warnaserror','--artifacts-path',$work) + $metadata) (Join-Path $work 'build.log')
+        $sourceRunner = Join-Path $work 'bin/Moxzk.Smoke/release/Moxzk.Smoke.dll'
+        $fixture = Join-Path $work 'fixtures'
+        Invoke-Checked $DotnetPath @($sourceRunner,'--prepare-fixtures',$fixture) (Join-Path $work 'fixtures.log')
+        $previousFixture = $env:MOXZK_PROCESSING_TEST_IMAGE
+        $previousOwnerFixture = $env:MOXZK_TRANSLATION_TEST_IMAGE
+        try {
+            $env:MOXZK_PROCESSING_TEST_IMAGE = Join-Path $fixture 'processing.png'
+            $env:MOXZK_TRANSLATION_TEST_IMAGE = $null
+            Invoke-Checked $DotnetPath @($sourceRunner,(Join-Path $work 'smoke/workspace.png')) (Join-Path $work 'smoke.log')
+        } finally { $env:MOXZK_PROCESSING_TEST_IMAGE = $previousFixture; $env:MOXZK_TRANSLATION_TEST_IMAGE = $previousOwnerFixture }
+        $publish = @('-c','Release','-r','win-x64','--self-contained','true','-warnaserror','-p:RestoreLockedMode=true','-p:PublishTrimmed=false','-p:DebugType=None','-p:DebugSymbols=false','--artifacts-path',$work) + $metadata
+        Invoke-Checked $DotnetPath (@('publish','src/Moxzk.Desktop/Moxzk.Desktop.csproj','--output',$application) + $publish) (Join-Path $work 'publish.log')
+        Invoke-Checked $DotnetPath (@('publish','tests/Moxzk.Smoke/Moxzk.Smoke.csproj','--output',$driver) + $publish) (Join-Path $work 'driver.log')
+    }
     foreach ($required in @('Moxzk.Desktop.exe','Moxzk.Desktop.dll','hostfxr.dll','hostpolicy.dll','coreclr.dll','LICENSE','THIRD_PARTY_NOTICES.md','Assets/Ocr.LICENSE.txt')) {
         if (-not (Test-Path -LiteralPath (Join-Path $application $required))) { throw "Missing package file: $required" }
     }

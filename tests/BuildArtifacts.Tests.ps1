@@ -121,10 +121,12 @@ try {
         Check ([Environment]::GetEnvironmentVariable('DOTNET_ROOT_X64', 'Process') -eq $staleRoot) 'DOTNET_ROOT_X64 was not restored after a thrown failure.'
 
         $repoScripts = Join-Path $repo 'scripts'
-        New-Item -ItemType Directory -Path $repoScripts -Force | Out-Null
+        $repoPackaging = Join-Path $repo 'packaging'
+        New-Item -ItemType Directory -Path $repoScripts,$repoPackaging -Force | Out-Null
         Copy-Item -LiteralPath (Join-Path $projectRoot 'scripts/build.ps1') -Destination (Join-Path $repoScripts 'build.ps1') -Force
         Copy-Item -LiteralPath (Join-Path $projectRoot 'scripts/BuildArtifacts.psm1') -Destination (Join-Path $repoScripts 'BuildArtifacts.psm1') -Force
-        Set-Content -LiteralPath (Join-Path $repo 'Directory.Build.props') -Value '<Project><PropertyGroup><Version>0.1.0-preview.1</Version></PropertyGroup></Project>'
+        Copy-Item -LiteralPath (Join-Path $projectRoot 'packaging/build.ps1') -Destination (Join-Path $repoPackaging 'build.ps1') -Force
+        Set-Content -LiteralPath (Join-Path $repo 'Directory.Build.props') -Value '<Project><PropertyGroup><Product>Moxzk</Product><Version>0.1.0-preview.1</Version></PropertyGroup></Project>'
         $customDotnetDir = Join-Path $sandbox 'custom-dotnet'
         New-Item -ItemType Directory -Path $customDotnetDir -Force | Out-Null
         $fakeDotnetCmd = Join-Path $customDotnetDir 'dotnet.cmd'
@@ -141,6 +143,19 @@ try {
         Check ([Environment]::GetEnvironmentVariable('DOTNET_ROOT_X64', 'Process') -eq $staleRoot) 'build.ps1 did not restore DOTNET_ROOT_X64 after failure.'
         Check (@(Get-ChildItem -LiteralPath (Join-Path $repo 'artifacts/build') -Directory | Where-Object Name -Match '^\.work-').Count -eq $workDirsBefore) 'build.ps1 left its own failed work directory behind.'
         [void](Assert-LatestBuild $repo $latest)
+
+        $fakeIscc = Join-Path $sandbox 'fake-iscc.exe'
+        Set-Content -LiteralPath $fakeIscc -Value 'fake-iscc'
+        [Environment]::SetEnvironmentVariable('DOTNET_ROOT', [NullString]::Value, 'Process')
+        [Environment]::SetEnvironmentVariable('DOTNET_ROOT_X64', $staleRoot, 'Process')
+        Reject { & (Join-Path $repoPackaging 'build.ps1') -DotnetPath $fakeDotnetCmd -IsccPath $fakeIscc 6>$null }
+        $packageRestoreLog = @(Get-ChildItem -LiteralPath (Join-Path $repo 'artifacts/package-work') -Filter 'restore.log' -Recurse -File | Select-Object -First 1)
+        Check ($packageRestoreLog.Count -eq 1) 'packaging/build.ps1 did not invoke the restore step.'
+        $packageLogText = Get-Content -LiteralPath $packageRestoreLog[0].FullName -Raw
+        Check ($packageLogText.Contains("CHILD_DOTNET_ROOT=$customDotnetDir")) 'packaging/build.ps1 did not pass DOTNET_ROOT to child dotnet/apphost processes.'
+        Check ($packageLogText.Contains("CHILD_DOTNET_ROOT_X64=$customDotnetDir")) 'packaging/build.ps1 did not align preset DOTNET_ROOT_X64 for child x64 apphosts.'
+        Check (-not (Test-Path Env:DOTNET_ROOT)) 'packaging/build.ps1 leaked DOTNET_ROOT after failure.'
+        Check ([Environment]::GetEnvironmentVariable('DOTNET_ROOT_X64', 'Process') -eq $staleRoot) 'packaging/build.ps1 did not restore DOTNET_ROOT_X64 after failure.'
     } finally {
         [Environment]::SetEnvironmentVariable('DOTNET_ROOT', $(if ($null -eq $savedDotnetRoot) { [NullString]::Value } else { $savedDotnetRoot }), 'Process')
         [Environment]::SetEnvironmentVariable('DOTNET_ROOT_X64', $(if ($null -eq $savedDotnetRootX64) { [NullString]::Value } else { $savedDotnetRootX64 }), 'Process')
