@@ -50,6 +50,9 @@ public static class McpActions
     public const string UpdateStoryContext = "update_story_context";
     public const string GetPageTranslationPacket = "get_page_translation_packet";
     public const string GetPagesTranslationPacket = "get_pages_translation_packet";
+    public const string GetPagesVisualContext = "get_pages_visual_context";
+    public const string ReviewRenderedPages = "review_rendered_pages";
+    public const string ApplyVisualReview = "apply_visual_review";
     public const string GetVisualContext = "get_visual_context";
     public const string UpdateSourceText = "update_source_text";
     public const string PreserveArtwork = "preserve_artwork";

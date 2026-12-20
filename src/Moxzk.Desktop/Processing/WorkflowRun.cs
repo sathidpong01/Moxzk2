@@ -61,6 +61,8 @@ public sealed record WorkflowPayload
     public int NextChunk { get; init; }
     public bool MemoryComplete { get; init; } = true;
     public WorkflowCleanDraft[] Clean { get; init; } = [];
+    internal Dictionary<Guid, int> VerticalShifts { get; init; } = [];
+    internal PageDocument? FitPage { get; init; }
     public TextObject[] FitTargets { get; init; } = [];
     public Dictionary<Guid, double> FontSizes { get; init; } = [];
     public SourceRegion[] MissingCandidates { get; init; } = [];

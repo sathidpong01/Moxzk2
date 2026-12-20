@@ -437,14 +437,20 @@ public sealed partial class EditorDocument
         if (!TextObject.IsValidFontFamily(fontFamily) || Story.Accumulate != reference.Owner.Accumulate || !IsCurrentPageTranslation(target, reference.Owner.Accumulate) ||
             reference.Owner.Accumulate && PageTranslation.Reference(Pages, reference.Owner with { Memories = Story.Memories }, target.PageId, language).PrefixStamp != reference.PrefixStamp)
             return false;
+        var page = Pages.First(p => p.Id == target.PageId);
         var expected = target.Frames.Where(f => f.Translate).Select(f => f.Id).ToHashSet();
         if (expected.Count == 0 || outputs.Count != expected.Count || outputs.Any(o => !IsCurrentTranslationTarget(o.Target) ||
             !expected.Remove(o.Target.RegionId ?? o.Target.TextId ?? Guid.Empty) || string.IsNullOrWhiteSpace(o.Text) || o.Text.Length > 40_000 ||
             o.PreserveArtwork && (o.Target.TextId is not null || o.Target.RegionId is null || o.Kind != TextRegionKind.BackgroundText) ||
-            o.InitialFontSize is { } size && (!double.IsFinite(size) || size is < 1 or > 999)) || expected.Count != 0 || outputs.Sum(o => (long)o.Text.Length) > PageTranslation.PageOutputCharacters)
+            o.InitialFontSize is { } size && (!double.IsFinite(size) || size is < 1 or > 999) ||
+            o.NewLettering is { } placed && (o.Target.TextId is not null || placed.Text != o.Text || placed.FontFamily != fontFamily ||
+                !double.IsFinite(placed.X) || !double.IsFinite(placed.Y) || !double.IsFinite(placed.Width) || !double.IsFinite(placed.Height) ||
+                placed.X < 0 || placed.Y < 0 || placed.Width <= 0 || placed.Height <= 0 ||
+                placed.X + placed.Width > page.PixelWidth + .001 || placed.Y + placed.Height > page.PixelHeight + .001)) ||
+            expected.Count != 0 || outputs.Sum(o => (long)o.Text.Length) > PageTranslation.PageOutputCharacters)
             return false;
         EndEdit();
-        var page = Pages.First(p => p.Id == target.PageId); var updated = page;
+        var updated = page;
         Guid? createdSelection = null;
         foreach (var output in outputs)
         {
@@ -460,13 +466,7 @@ public sealed partial class EditorDocument
                 }
                 var created = new TextObject(Guid.NewGuid(), region.X, region.Y, region.Width, region.Height, Text: output.Text,
                     FontFamily: fontFamily, FontSize: output.InitialFontSize ?? TextObject.InitialFontSize(page.PixelWidth));
-                if (output.NewLettering is { } placed)
-                {
-                    if (placed.Text != output.Text || placed.FontFamily != fontFamily || placed.X < 0 || placed.Y < 0 ||
-                        placed.Width <= 0 || placed.Height <= 0 || placed.X + placed.Width > page.PixelWidth + .001 ||
-                        placed.Y + placed.Height > page.PixelHeight + .001) return false;
-                    created = placed with { Id = created.Id };
-                }
+                if (output.NewLettering is { } placed) created = placed with { Id = created.Id };
                 else if (output.Appearance is { } appearance) created = appearance.Apply(created);
                 var kind = region.Kind.IsOutsideBalloon() && output.Kind is TextRegionKind.Aside or TextRegionKind.SoundEffect ? output.Kind.Value : region.Kind;
                 updated = updated with { Texts = updated.Texts.Add(created), Regions = updated.Regions.Replace(region, region with { TextId = created.Id, Kind = kind }) };

@@ -46,6 +46,9 @@ public sealed partial class McpWorkspaceBridge
             McpActions.UpdateStoryContext => UpdateStoryContextAsync(request.Arguments, token),
             McpActions.GetPageTranslationPacket => GetPageTranslationPacketAsync(request.Arguments, token),
             McpActions.GetPagesTranslationPacket => GetPagesTranslationPacketAsync(request.Arguments, token),
+            McpActions.GetPagesVisualContext => VisualBatchAsync(request.Arguments, false, token),
+            McpActions.ReviewRenderedPages => VisualBatchAsync(request.Arguments, true, token),
+            McpActions.ApplyVisualReview => ApplyVisualReviewAsync(request.Arguments, token),
             McpActions.GetVisualContext => GetVisualContextAsync(request.Arguments, token),
             McpActions.UpdateSourceText => UpdateSourceTextAsync(request.Arguments, token),
             McpActions.PreserveArtwork => DeleteRegionAsync(request.Arguments, token, preserve: true),
@@ -95,6 +98,7 @@ public sealed partial class McpWorkspaceBridge
                     pendingTranslationCount,
                     visualReviewCount = page.Regions.Count(NeedsImage),
                     cleanWithoutTranslation = CleanWithoutTranslation(page),
+                    translationWithoutClean = TranslationWithoutClean(page),
                     translatedCount,
                     overflowCount
                 });
@@ -541,7 +545,7 @@ public sealed partial class McpWorkspaceBridge
         PageTranslation.Hash(new
         {
             documentId, page.Id, page.PixelWidth, page.PixelHeight,
-            regions = page.Regions.Select(r => new { r.Id, r.TextId, r.X, r.Y, r.Width, r.Height, r.Kind }),
+            regions = page.Regions.Select(r => new { r.Id, r.TextId, r.X, r.Y, r.Width, r.Height, r.Kind, r.Source }),
             frames = ordered.Select(f => new { f.Id, f.X, f.Y, f.Width, f.Height, f.Kind, f.Source, f.ExistingTranslation })
         })[..32];
 
@@ -576,7 +580,20 @@ public sealed partial class McpWorkspaceBridge
         return true;
     }
 
-    private async Task<McpWireResponse> GetVisualContextAsync(JsonElement? args, CancellationToken token)
+    private static async Task<byte[]> RenderOverlayAsync(PageDocument page, CancellationToken token)
+    {
+        using var artwork = await Task.Run(() => ImageImport.DecodeArtwork(page), token).ConfigureAwait(false);
+        using var rendered = await Dispatcher.UIThread.InvokeAsync(() => PageExport.Render(page, artwork));
+        return await Task.Run(() =>
+        {
+            token.ThrowIfCancellationRequested();
+            using var ms = new MemoryStream();
+            rendered.Save(ms, PngBitmapEncoderOptions.Default);
+            return ms.ToArray();
+        }, token).ConfigureAwait(false);
+    }
+
+    private async Task<McpWireResponse> GetVisualContextAsync(JsonElement? args, CancellationToken token, long? batchBudget = null)
     {
         var hasRegionArg = TryGetString(args, "regionId", out var rawRegionId) && !string.IsNullOrWhiteSpace(rawRegionId);
         var includeOverlay = TryGetBool(args, "includeOverlay", out var overlayFlag) && overlayFlag;
@@ -629,15 +646,7 @@ public sealed partial class McpWorkspaceBridge
         byte[]? renderedOverlayPng = null;
         if (includeOverlay)
         {
-            using var artwork = await Task.Run(() => ImageImport.DecodeArtwork(page), token).ConfigureAwait(false);
-            using var rendered = await Dispatcher.UIThread.InvokeAsync(() => PageExport.Render(page, artwork));
-            renderedOverlayPng = await Task.Run(() =>
-            {
-                token.ThrowIfCancellationRequested();
-                using var ms = new MemoryStream();
-                rendered.Save(ms, PngBitmapEncoderOptions.Default);
-                return ms.ToArray();
-            }, token).ConfigureAwait(false);
+            renderedOverlayPng = await RenderOverlayAsync(page, token);
         }
 
         return await Task.Run(() =>
@@ -647,7 +656,7 @@ public sealed partial class McpWorkspaceBridge
             if (source is null)
                 return McpWireResponse.Failure(includeOverlay ? "เรนเดอร์ภาพพร้อมข้อความไม่สำเร็จ" : "อ่านภาพต้นฉบับไม่ได้");
 
-            var budgetBytes = Math.Clamp(snapshot.MaxMiB, 1, 16) * 1024L * 1024 - 128 * 1024;
+            var budgetBytes = batchBudget ?? Math.Clamp(snapshot.MaxMiB, 1, 16) * 1024L * 1024 - 128 * 1024;
 
             if (sheetRegions.Count != 0)
                 return ReviewSheet(page, source, sheetRegions, includeOverlay, maxWidth, budgetBytes, token);
@@ -1036,6 +1045,11 @@ public sealed partial class McpWorkspaceBridge
 
                 if (existing is null && capture.Page.Regions.FirstOrDefault(r => r.Id == frame.Target.RegionId) is { } region)
                 {
+                    if (McpLettering.KeepEllipsis(region.Source, output.Text) && !LocalClean.HasMatchingPatch(capture.Page, region))
+                    {
+                        list.Add(new(frame.Target, output.Text, null, Kind: TextRegionKind.BackgroundText, PreserveArtwork: true));
+                        continue;
+                    }
                     if (region.Kind == TextRegionKind.FreeText && output.Kind == TextRegionKind.BackgroundText)
                     {
                         list.Add(new(frame.Target, output.Text, null, Kind: output.Kind, PreserveArtwork: true));
@@ -1061,7 +1075,7 @@ public sealed partial class McpWorkspaceBridge
 
                     var placed = McpLettering.Place(capture.Page, region, lettering,
                         region.Kind.IsOutsideBalloon() ? output.Kind ?? region.Kind : region.Kind, words, token);
-                    list.Add(new(frame.Target, output.Text, placed.FontSize, appearance, output.Kind) { NewLettering = placed });
+                    list.Add(new(frame.Target, placed.Text, placed.FontSize, appearance, output.Kind) { NewLettering = placed });
                 }
                 else if (existing is not null)
                 {
@@ -1112,6 +1126,8 @@ public sealed partial class McpWorkspaceBridge
                 return ("ไม่สามารถใช้ผลแปลได้เนื่องจากข้อมูลหรือบริบทเปลี่ยนระหว่างทำงาน", null);
 
             var afterPage = _window.Document.Pages.First(p => p.Id == pageId);
+            foreach (var created in afterPage.Texts.Where(t => !currentPage.Texts.Any(old => old.Id == t.Id)))
+                ArtworkFit.Track(created);
             return (null, afterPage);
         });
 
@@ -1193,6 +1209,7 @@ public sealed partial class McpWorkspaceBridge
             applied = true,
             pageId = updatedPage.Id,
             translatedCount = prepared.Count,
+            preservedArtwork = prepared.Where(o => o.PreserveArtwork).Select(o => o.Target.RegionId).ToArray(),
             sourceStamp = PageTranslation.SourceStamp(updatedPage),
             readableMinFontSize = Math.Round(readableMinFontSize, 1),
             frames = layoutReport.Frames,
@@ -1223,8 +1240,9 @@ public sealed partial class McpWorkspaceBridge
 
         if (args is not { ValueKind: JsonValueKind.Object } obj)
             return McpWireResponse.Failure("กรุณาระบุขอบเขตงาน");
-        var hasIds = obj.TryGetProperty("pageIds", out var idsElement);
-        var scope = obj.TryGetProperty("scope", out _)
+        var hasIds = obj.TryGetProperty("pageIds", out var idsElement) && idsElement.ValueKind != JsonValueKind.Null;
+        var hasScope = obj.TryGetProperty("scope", out var scopeElement) && scopeElement.ValueKind != JsonValueKind.Null;
+        var scope = hasScope
             ? TryGetString(args, "scope", out var scopeArg) ? scopeArg?.Trim().ToLowerInvariant() : null
             : hasIds ? "pages" : null;
         if (scope is not ("all" or "current" or "pages") || hasIds != (scope == "pages"))
@@ -1311,10 +1329,14 @@ public sealed partial class McpWorkspaceBridge
                     error = job.Error,
                     regionCount = page?.Regions.Length ?? 0,
                     blankSourceCount,
+                    smallFontFrames = page != null && step == WorkflowStep.Fit
+                        ? page.Texts.Where(t => t.FontSize < ReadableMinimumFontSize(page.PixelWidth) - .001)
+                            .Select(t => new { textId = t.Id, t.FontSize }).ToArray() : null,
                     collidingFrames = page != null && step == WorkflowStep.Fit ? McpLettering.Collisions(page, token) : null,
                     notes = runOutcome.Run?.Notes.Where(n => n.PageId == job.PageId && n.Step == step && !n.Reviewed)
                         .Select(n => new { regionId = n.RegionId, message = n.Message }).ToArray(),
                     cleanWithoutTranslation = page == null ? null : CleanWithoutTranslation(page),
+                    translationWithoutClean = page == null ? null : TranslationWithoutClean(page),
                     overflowCount
                 });
             }

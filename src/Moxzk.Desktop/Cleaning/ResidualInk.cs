@@ -1,0 +1,185 @@
+using Moxzk.Desktop.Editing;
+using SkiaSharp;
+
+namespace Moxzk.Desktop.Cleaning;
+
+internal static class ResidualInk
+{
+    // Work on original connected strokes. A mask can cut a single stroke in half.
+    internal static void Refine(CleanArea area, SourceRegion region, PageDocument page, byte[] mask, CancellationToken token)
+    {
+        using var source = SKBitmap.Decode(area.Image) ?? throw new CleanException("เปิดภาพตรวจมาสก์ไม่ได้");
+        var w = area.Width;
+        var h = area.Height;
+        int Left(SourceRegion r) => Math.Clamp((int)r.X - area.X, 0, w);
+        int Top(SourceRegion r) => Math.Clamp((int)r.Y - area.Y, 0, h);
+        int Right(SourceRegion r) => Math.Clamp((int)Math.Ceiling(r.X + r.Width) - area.X, 0, w);
+        int Bottom(SourceRegion r) => Math.Clamp((int)Math.Ceiling(r.Y + r.Height) - area.Y, 0, h);
+        var left = Left(region);
+        var right = Right(region);
+        var top = Top(region);
+        var bottom = Bottom(region);
+        if (region.Kind is TextRegionKind.Balloon or TextRegionKind.Aside or TextRegionKind.FreeText &&
+            mask.Any(v => v != 0))
+        {
+            var white = 0;
+            for (var y = top; y < bottom; y++)
+            {
+                token.ThrowIfCancellationRequested();
+                for (var x = left; x < right; x++)
+                {
+                    var c = source.GetPixel(x, y);
+                    if (White(c)) white++;
+                }
+            }
+            if (white > (right - left) * (bottom - top) * .60)
+            {
+                var dots = new List<(int X, int Y, int Radius, bool Covered)>();
+                var search = new SKRectI(left, top, right, bottom);
+                var components = DetachedTextTail.ReadComponents(source, mask, search, token);
+                var japanese = region.Source.Any(c => c is >= 'ぁ' and <= 'ヿ');
+                var dash = region.Source.TrimEnd().EndsWith('ー') || region.Source.IndexOfAny(['—', '–', '―']) >= 0;
+                foreach (var component in components)
+                {
+                    var points = component.Pixels;
+                    var covered = component.MaskedPixels;
+                    var box = component.Bounds;
+                    int x0 = box.Left, y = box.Top, x1 = box.Right - 1, y1 = box.Bottom - 1;
+                    int width = box.Width, height = box.Height;
+                    if (width <= 12 && height <= 12 && Math.Abs(width - height) <= 2 && points.Count >= 3 &&
+                        points.Count >= width * height * .5)
+                        dots.Add(((x0 + x1) / 2, (y + y1) / 2, (Math.Max(width, height) + 1) / 2, covered > 0));
+                    if (x0 <= left + 1 || y <= top + 1 || x1 >= right - 2 || y1 >= bottom - 2) continue;
+                    if (region.Kind != TextRegionKind.Balloon || covered == points.Count) continue;
+                    // A thin terminal dash may almost touch the preceding kana at its top.
+                    if (dash && width <= 4 && height >= Math.Max(10, width * 5) && height < search.Height * .6 &&
+                        covered >= points.Count * .20 && points.Count >= height * width * .65 &&
+                        WhiteBorder(source, x0, y + 2, x1, y1, openTop: true))
+                    {
+                        foreach (var p in points) Grow(left + p % search.Width, top + p / search.Width, 1);
+                        continue;
+                    }
+                    if (covered == 0)
+                    {
+                        // Small aligned ruby kana beside a masked Japanese column, surrounded by white.
+                        if (!japanese || components.Count > 512 || width is < 3 or > 11 || height is < 3 or > 12 ||
+                            points.Count < 6 || height > search.Height / 6 || width > search.Width / 5) continue;
+                        bool paired = components.Any(c => c != component && Math.Abs(c.CenterX - box.MidX) <= 2 &&
+                            Math.Abs(c.Bounds.MidY - box.MidY) >= height && Math.Abs(c.Bounds.MidY - box.MidY) <= height * 2 &&
+                            Math.Abs(c.Bounds.Width - width) <= 2 && Math.Abs(c.Bounds.Height - height) <= 2);
+                        bool beside = components.Any(c => c.MaskedPixels >= c.Pixels.Count * .6 &&
+                            c.Bounds.Height >= height * 1.5 && c.Bounds.Right <= x0 && c.Bounds.Right >= x0 - width &&
+                            c.Bounds.Top <= box.MidY && c.Bounds.Bottom >= box.MidY);
+                        if (paired && beside)
+                            foreach (var p in points) Grow(left + p % search.Width, top + p / search.Width, 1);
+                        continue;
+                    }
+                    bool partialGlyph = covered >= points.Count * .45 && width <= 80 && height <= 80;
+                    bool extension = height >= width * 4 && width is >= 4 and <= 24 &&
+                        covered >= points.Count * .20 && region.Source.IndexOfAny(['!', '！', '～', '~', '…']) >= 0 &&
+                        width * height > points.Count * 1.4;
+                    if (!(partialGlyph || extension) || !WhiteBorder(source, x0, y, x1, y1)) continue;
+                    foreach (var p in points) Grow(left + p % search.Width, top + p / search.Width, 1);
+                }
+                // Require a regular triplet with evidence that the mask already recognized two dots.
+                if (dots.Count <= 64)
+                foreach (bool horizontal in new[] { false, true })
+                foreach (var a in dots.Where(p => p.Covered))
+                foreach (var b in dots.Where(p => p.Covered))
+                foreach (var c in dots.Where(p => !p.Covered))
+                {
+                    int gap = horizontal ? b.X - a.X : b.Y - a.Y;
+                    if (gap < a.Radius * 2 + 1 || gap > 44 ||
+                        Math.Abs(horizontal ? b.Y - a.Y : b.X - a.X) > 2 ||
+                        Math.Abs(horizontal ? c.Y - b.Y : c.X - b.X) > 2 ||
+                        Math.Abs((horizontal ? c.X - b.X : c.Y - b.Y) - gap) > Math.Max(2, gap / 5) ||
+                        Math.Abs(a.Radius - c.Radius) > 1 || Math.Abs(b.Radius - c.Radius) > 1) continue;
+                    var radius = c.Radius;
+                    if (WhiteBorder(source, c.X - radius, c.Y - radius, c.X + radius, c.Y + radius))
+                        Grow(c.X, c.Y, radius + 1);
+                }
+            }
+        }
+        void Grow(int x, int y, int n)
+        {
+            for (int j = Math.Max(top, y - n); j <= Math.Min(bottom - 1, y + n); j++)
+            for (int k = Math.Max(left, x - n); k <= Math.Min(right - 1, x + n); k++)
+                mask[j * w + k] = 255;
+        }
+        foreach (var r in page.Regions.Where(r => r.Id != region.Id &&
+            (r.Kind == TextRegionKind.BackgroundText || !MainWindow.HasReplacement(page, r))))
+            for (int y = Top(r); y < Bottom(r); y++)
+                Array.Clear(mask, y * w + Left(r), Right(r) - Left(r));
+    }
+
+    internal static bool Damaged(CleanArea area, SourceRegion region, CleanResult result, CancellationToken token)
+    {
+        using var before = SKBitmap.Decode(area.Image);
+        using var after = SKBitmap.Decode(result.Preview);
+        return Damaged(before, after, region, area.X, area.Y, token);
+    }
+
+    // Repeated new dark streaks on a dotted field indicate a failed reconstruction.
+    internal static bool Damaged(SKBitmap before, SKBitmap after, SourceRegion r, int dx, int dy, CancellationToken token)
+    {
+        int left = Math.Max(1, (int)r.X - dx), right = Math.Min(before.Width - 1, (int)(r.X + r.Width) - dx);
+        int top = Math.Max(0, (int)r.Y - dy), bottom = Math.Min(before.Height, (int)(r.Y + r.Height) - dy);
+        int specks = 0, rows = 0;
+        for (int y = top; y < bottom; y++)
+        {
+            token.ThrowIfCancellationRequested();
+            int added = 0;
+            for (int x = left; x < right; x++)
+            {
+                var pixel = before.GetPixel(x, y);
+                if (pixel.Red < 190 && before.GetPixel(x - 1, y).Red > 210 && before.GetPixel(x + 1, y).Red > 210)
+                    specks++;
+                if (White(pixel) && Dark(after.GetPixel(x, y))) added++;
+            }
+            if (added >= Math.Max(6, (right - left) * .12)) rows++;
+        }
+        return specks >= Math.Max(12, (right - left) * (bottom - top) * .01) && rows >= Math.Max(3, (bottom - top) * .06);
+    }
+
+    // A second inference can reconstruct the adjacent glyph. Resolve only pixels
+    // covered by both masks where the first patch already produced flat white.
+    internal static CleanResult MergeOverlap(CleanArea area, CleanResult result, CleanPatch previous, CancellationToken token)
+    {
+        using var prior = SKBitmap.Decode(previous.Image.ToArray());
+        using var patch = SKBitmap.Decode(result.Patch.Image.ToArray());
+        var changed = false;
+        int dx = area.X - previous.X, dy = area.Y - previous.Y;
+        for (int y = Math.Max(0, -dy); y < Math.Min(area.Height, prior.Height - dy); y++)
+        {
+            token.ThrowIfCancellationRequested();
+            for (int x = Math.Max(0, -dx); x < Math.Min(area.Width, prior.Width - dx); x++)
+            {
+                var pixel = patch.GetPixel(x, y);
+                if (pixel.Alpha != 255 || pixel == SKColors.White) continue;
+                int px = x + dx, py = y + dy;
+                if (!White(prior.GetPixel(px, py)) || !WhiteBorder(prior, px, py, px, py)) continue;
+                patch.SetPixel(x, y, SKColors.Transparent);
+                changed = true;
+            }
+        }
+        if (!changed) return result;
+        using var original = SKBitmap.Decode(area.Image);
+        using (var canvas = new SKCanvas(original)) canvas.DrawBitmap(prior, -dx, -dy);
+        return LocalClean.CreateResult(area, original, patch) with
+            { Backend = result.Backend, FellBackToCpu = result.FellBackToCpu };
+    }
+
+    internal static bool Dark(SKColor c) => c.Alpha > 200 && Math.Max(c.Red, Math.Max(c.Green, c.Blue)) < 155;
+    internal static bool White(SKColor c) => c.Alpha > 240 && Math.Min(c.Red, Math.Min(c.Green, c.Blue)) > 235;
+
+    private static bool WhiteBorder(SKBitmap image, int l, int t, int r, int b, bool openTop = false)
+    {
+        l -= 2; r += 2; t -= 2; b += 2;
+        if (l < 0 || t < 0 || r >= image.Width || b >= image.Height) return false;
+        for (int x = l; x <= r; x++)
+            if ((!openTop && !White(image.GetPixel(x, t))) || !White(image.GetPixel(x, b))) return false;
+        for (int y = t; y <= b; y++)
+            if (!White(image.GetPixel(l, y)) || !White(image.GetPixel(r, y))) return false;
+        return true;
+    }
+}

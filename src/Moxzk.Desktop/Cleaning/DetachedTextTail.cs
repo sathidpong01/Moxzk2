@@ -8,7 +8,7 @@ internal static class DetachedTextTail
     private const int InkLuminance = 190;
     private const int MaskPadding = 2;
 
-    private sealed record InkComponent(SKRectI Bounds, List<int> Pixels, int MaskedPixels)
+    internal sealed record InkComponent(SKRectI Bounds, List<int> Pixels, int MaskedPixels)
     {
         public double CenterX => Bounds.MidX;
     }
@@ -73,7 +73,7 @@ internal static class DetachedTextTail
         }
     }
 
-    private static List<InkComponent> ReadComponents(SKBitmap image, byte[] mask, SKRectI search, CancellationToken token)
+    internal static List<InkComponent> ReadComponents(SKBitmap image, byte[]? mask, SKRectI search, CancellationToken token)
     {
         var ink = new bool[search.Width * search.Height];
         for (var y = 0; y < search.Height; y++)
@@ -103,7 +103,7 @@ internal static class DetachedTextTail
                 var imageY = search.Top + y;
                 bounds = new(Math.Min(bounds.Left, imageX), Math.Min(bounds.Top, imageY),
                     Math.Max(bounds.Right, imageX + 1), Math.Max(bounds.Bottom, imageY + 1));
-                if (mask[imageY * image.Width + imageX] != 0) masked++;
+                if (mask != null && mask[imageY * image.Width + imageX] != 0) masked++;
                 for (var ny = Math.Max(0, y - 1); ny <= Math.Min(search.Height - 1, y + 1); ny++)
                 for (var nx = Math.Max(0, x - 1); nx <= Math.Min(search.Width - 1, x + 1); nx++)
                 {

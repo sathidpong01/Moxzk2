@@ -15,6 +15,9 @@ internal static class McpToolCatalog
         "update_story_context",
         "get_page_translation_packet",
         "get_pages_translation_packet",
+        "get_pages_visual_context",
+        "apply_visual_review",
+        "review_rendered_pages",
         "get_visual_context",
         "update_source_text",
         "delete_region",
@@ -62,7 +65,7 @@ internal static class McpToolCatalog
             }))),
         Tool(
             "get_pages_translation_packet",
-            "Inspect visualReview even on pages with no pending translations. Fetch a batch of 1 to 5 manga pages in one call with shared story context at the root and short frame IDs (f1, f2, ...) per page to minimize MCP token overhead. Set compact=true on batch 2+ in the same chat to omit repeated static guidance, owner notes/glossary, and neighboringDialogue.",
+            "Prefer get_pages_visual_context and apply_visual_review for multiple pages or corrections, one packetStamp per page. Check per-page results. Before translating, verify checkColumns and overlapsDialogue in crops. Use bounds in original page pixels to cover all columns or tighten preserved art away from ruby. Inspect visualReview even on pages with no pending translations. Fetch a batch of 1 to 5 manga pages in one call with shared story context at the root and short frame IDs (f1, f2, ...) per page to minimize MCP token overhead. Set compact=true on batch 2+ in the same chat to omit repeated static guidance, owner notes/glossary, and neighboringDialogue.",
             Schema(
                 WithTarget(new JsonObject
                 {
@@ -76,6 +79,46 @@ internal static class McpToolCatalog
                     ["compact"] = Prop("boolean", "If true, omit repeated thaiGuidance, owner notes/glossary, and neighboringDialogue to save tokens in continuing chats.")
                 }),
                 "documentId", "pageIds")),
+        Tool("get_pages_visual_context",
+            "Fetch 1-5 pages in order. Each page can request a full scene or numbered region crops. Each image precedes its metadata.",
+            Schema(WithTarget(new JsonObject
+            {
+                ["pages"] = Batch(Schema(new JsonObject
+                {
+                    ["pageId"] = Prop("string", "Page GUID."),
+                    ["packetStamp"] = Prop("string", "Required for short IDs."),
+                    ["regionIds"] = Batch(Prop("string", "Region GUID or fN."), 9),
+                    ["maxWidth"] = Prop("integer", "Use 640 for scenes."),
+                    ["includeOverlay"] = Prop("boolean", "Include Clean, Paint and lettering.")
+                }, "pageId"))
+            }), "documentId", "pages")),
+        Tool("apply_visual_review",
+            "Correct OCR, resize, merge, delete duplicate regions or preserve artwork before translation. One Undo per page. Check each page result then refetch packets.",
+            Schema(WithTarget(new JsonObject
+            {
+                ["pages"] = Batch(Schema(new JsonObject
+                {
+                    ["pageId"] = Prop("string", "Page GUID."),
+                    ["packetStamp"] = Prop("string", "Latest packet stamp for the whole page."),
+                    ["items"] = Batch(Schema(new JsonObject
+                    {
+                        ["regionId"] = Prop("string", "Region GUID or fN."),
+                        ["expectedSource"] = Prop("string", "Exact original OCR or empty string."),
+                        ["newSource"] = Prop("string", "Verified source correction. Omit for preserveArtwork."),
+                        ["deleteRegion"] = Prop("boolean", "True only for verified duplicates or false detections. Use alone."),
+                        ["mergeRegions"] = Batch(Prop("string", "Additional same-kind GUID or fN. Supply complete newSource in reading order. Uses union bounds."), 8),
+                        ["bounds"] = Schema(new JsonObject
+                        {
+                            ["x"] = Prop("number", "Page pixel left."), ["y"] = Prop("number", "Page pixel top."),
+                            ["width"] = Prop("number", "Pixel width."), ["height"] = Prop("number", "Pixel height.")
+                        }, "x", "y", "width", "height"),
+                        ["preserveArtwork"] = Prop("boolean", "True for original outside effects. May include bounds to exclude nearby dialogue.")
+                    }, "regionId", "expectedSource"), 32)
+                }, "pageId", "packetStamp", "items"))
+            }), "documentId", "pages")),
+        Tool("review_rendered_pages",
+            "Read-only review after Clean and Fit. Reports severity, missing Clean, damage, incomplete bounds, residual ink, collisions, small type, awkward wrapping and overflow. Up to six comparison rows per page in rowRegionIds order. Inspect omitted crops separately.",
+            Schema(WithTarget(new JsonObject { ["pageIds"] = Batch(Prop("string", "Page GUID.")) }), "documentId", "pageIds")),
         Tool(
             "get_visual_context",
             "Render a cropped region (PNG) or full manga page (JPEG, default maxWidth=960). Use regionIds for numbered crop sheets. Omit both ID fields and set maxWidth=640 for new characters, scenes or visual ambiguity. Set includeOverlay=true to inspect rendered Clean patches, Paint, and Thai lettering.",
@@ -335,7 +378,7 @@ internal static class McpToolCatalog
             3. Fetch pending pages in batches of 3 to 5 pages using `get_pages_translation_packet` (use `compact: false` on batch 1, and `compact: true` on batches 2+ in the same chat to avoid repeating static guidance, owner notes/glossary, and neighboringDialogue). Frames are ordered in manga RTL reading order with short IDs (`f1`, `f2`, ...), coordinates, calibrated `estimatedThaiChars`, and blank balloons flagged `needsVisualOcr: true`.
             4. Inspect visualReview even when no translations are pending. Use get_visual_context(pageId, regionIds) for numbered sheets of 1–9 crops. Confirm uncertain OneOCR readings, CJK punctuation mistaken for n, interjections and handwritten effects visually. Use update_source_text for verified text, preserve_artwork for intentional original effects, delete_region only for false detections/duplicates. Leave uncertain artwork intact for review. Pass the matching packetStamp for every short ID and refetch after edits.
             5. Use get_visual_context(pageId, maxWidth=640) for a scene change, new character or ambiguous speaker, action, anatomy (hair vs fur), gender or tone. Record only verified visual facts in memory.summary and names in memory.terms when accumulation is enabled.
-            6. Send apply_pages_translation with sourceStamp and packetStamp per page. Mark actual sounds sound_effect and asides aside. Preserve names and words. Run clean then fit via run_local_step with explicit pageIds. Check notes, cleanWithoutTranslation, overflowingFrames, smallFontFrames and collidingFrames. Compare includeOverlay with originals before handoff. Report unresolved items by page. Never replace accepted text without permission.
+            6. Send apply_pages_translation with sourceStamp and packetStamp per page. Mark actual sounds sound_effect and asides aside. Preserve names and words. Run clean then fit via run_local_step with explicit pageIds. Check notes, translationWithoutClean, cleanWithoutTranslation, overflowingFrames, smallFontFrames and collidingFrames. Call review_rendered_pages for 1–5 pages after Fit. Inspect comparison rows and request omitted crops via get_pages_visual_context with includeOverlay. Zero overflow does not guarantee clean art. Keep names together and tighten verbose Thai to fit naturally. Report unresolved items by page. Never replace accepted text without permission.
 
             ## Thai Lettering Guidelines
             - Write dialogue that sounds like real people speaking in the scene, using natural Thai word order and rhythm.
@@ -387,6 +430,11 @@ internal static class McpToolCatalog
 
         return props;
     }
+
+    private static JsonObject Batch(JsonObject items, int max = 5) => new()
+    {
+        ["type"] = "array", ["items"] = items, ["minItems"] = 1, ["maxItems"] = max
+    };
 
     private static JsonObject Prop(string type, string description) => new()
     {

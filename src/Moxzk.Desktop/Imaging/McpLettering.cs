@@ -5,11 +5,32 @@ namespace Moxzk.Desktop.Imaging;
 
 internal static class McpLettering
 {
+    internal static bool KeepEllipsis(string source, string translation)
+    {
+        static bool Ellipsis(string s) => s.All(c => char.IsWhiteSpace(c) || c is '.' or '．' or '…' or '⋯' or '︙') &&
+            (s.Any(c => c is '…' or '⋯' or '︙') || s.Count(c => c is '.' or '．') >= 3);
+        return Ellipsis(source) && Ellipsis(translation);
+    }
+
+    private static readonly string[] Endings = ["นี่นา", "คนนึง", "คนหนึ่ง", "ใช่ไหม", "หรือไง", "นั่นแหละ"];
+
+    internal static bool Awkward(TextObject text)
+    {
+        if (!text.Text.Any(c => c is >= 'ก' and <= '๛')) return false;
+        var value = ThaiLineBreaking.ForLayout(text, out _, out var dictionary);
+        using var actual = PageDrawing.CreateNativeLayout(text, value, dictionary
+            ? Avalonia.Media.TextWrapping.WrapWithOverflow : Avalonia.Media.TextWrapping.Wrap);
+        var parts = actual.TextLines.Select(line => value.Substring(line.FirstTextSourceIndex,
+            Math.Min(line.Length, value.Length - line.FirstTextSourceIndex)).Replace("\u200b", "").Trim()).ToArray();
+        return parts.Length > 1 && (parts[^1].TrimEnd('!', '?', '…') is "นา" or "นึง" ||
+            Endings.Any(w => Count(text.Text, w) > parts.Sum(line => Count(line, w))));
+    }
+
     internal static string[] ProtectedWords(TranslationReference reference, MemoryUpdate? memory) =>
         reference.Terms.Concat(memory?.Terms ?? []).Select(t => t.Translation)
             .Concat(reference.Owner.Glossary.Split('\n').Select(line =>
                 line.Split(["→", "=>", "=", ":", "：", "\t"], StringSplitOptions.None)[^1].Trim()))
-            .Append("เหรอ").Where(w => w.Length is >= 2 and <= 48 && w.Any(c => c is >= 'ก' and <= '๛'))
+            .Concat(["เหรอ", "หรือเปล่า", "สมเหตุสมผล", "ตัวต่อตัว", "ไปเก็บ", "ไม้ถูพื้น", "ไม่เป็นไร"]).Where(w => w.Length is >= 2 and <= 48 && w.Any(c => c is >= 'ก' and <= '๛'))
             .Distinct(StringComparer.Ordinal).ToArray();
 
     internal static TextObject Place(PageDocument page, SourceRegion region, TextObject text,
@@ -29,8 +50,22 @@ internal static class McpLettering
         }
         if (kind == TextRegionKind.Balloon)
         {
-            var pad = Math.Min(6, Math.Min(area.Width, area.Height) * .04);
+            bool exclamation = text.Text.Length <= 12 && text.Text.EndsWith('!');
+            if (exclamation) text = text with { Bold = true };
+            var pad = Math.Min(6, Math.Min(area.Width, area.Height) * (exclamation ? .025 : .04));
             area = area.Deflate(pad);
+            // Reclaim a little verified balloon space before reducing the type size.
+            if (region.Balloon is { } balloon && balloon.IsInside(page) &&
+                balloon.Contains(region.X, region.Y, region.X + region.Width, region.Y + region.Height) &&
+                (TextFitting.FontSizeToFit(text with { Width = area.Width, Height = area.Height }) ?? 0) <
+                    Mcp.McpWorkspaceBridge.ReadableMinimumFontSize(page.PixelWidth))
+            {
+                var dx = Math.Min(region.Width * .18, Math.Min(area.X - balloon.X, balloon.X + balloon.Width - area.Right) * .55);
+                var dy = Math.Min(region.Height * .12, Math.Min(area.Y - balloon.Y, balloon.Y + balloon.Height - area.Bottom) * .55);
+                var wider = area.Inflate(new Thickness(dx, dy));
+                if (!page.Regions.Any(r => r.Id != region.Id && wider.Intersects(new Rect(r.X, r.Y, r.Width, r.Height))))
+                    area = wider;
+            }
             foreach (var other in page.Regions)
             {
                 if (other.Id == region.Id || other.Kind != TextRegionKind.Balloon) continue;
@@ -56,30 +91,68 @@ internal static class McpLettering
         text = text with { X = area.X, Y = area.Y, Width = area.Width, Height = area.Height };
         var size = TextFitting.FontSizeToFit(text) ?? TextFitting.MinimumAutomaticFontSize;
         text = text with { FontSize = size };
-        var names = words.Where(w => text.Text.Contains(w, StringComparison.Ordinal)).ToArray();
+        var names = words.Concat(Endings).Distinct().Where(w => text.Text.Contains(w, StringComparison.Ordinal)).ToArray();
         if (names.Length > 0 && text.Text.Length <= 1024)
         {
-            // Never insert characters into the accepted translation or alter explicit line breaks.
-            var floor = Math.Max(TextFitting.MinimumAutomaticFontSize, Math.Ceiling(size * .76));
-            for (var next = size; next >= floor; next--)
+            // Only new MCP lettering passes here. Preserve any deliberate line breaks.
+            var grouped = GroupTerms(text.Text, names);
+            var floor = Math.Max(TextFitting.MinimumAutomaticFontSize, Math.Ceiling(size * .62));
+            var best = int.MaxValue;
+            var original = text;
+            string[] variants = grouped == original.Text ? [original.Text] : [original.Text, grouped];
+            for (var next = size; next >= floor && best > 0; next--)
+            foreach (var value in variants)
             {
                 token.ThrowIfCancellationRequested();
-                var candidate = text with { FontSize = next };
-                var lines = ThaiLineBreaking.ForLayout(candidate);
-                if (names.All(w => Count(lines, w) == Count(text.Text, w)) && !TextFitting.Overflows(candidate))
-                {
-                    text = candidate;
-                    break;
-                }
+                var candidate = original with { Text = value, FontSize = next };
+                var lines = ThaiLineBreaking.ForLayout(candidate, out _, out var dictionary);
+                using var actual = PageDrawing.CreateNativeLayout(candidate, lines, dictionary
+                    ? Avalonia.Media.TextWrapping.WrapWithOverflow : Avalonia.Media.TextWrapping.Wrap);
+                if (TextFitting.Overflows(candidate, actual)) continue;
+                // Native wrapping can add more breaks after Thai segmentation.
+                var parts = actual.TextLines.Select(line => lines.Substring(line.FirstTextSourceIndex,
+                    Math.Min(line.Length, lines.Length - line.FirstTextSourceIndex))).ToArray();
+                var split = names.Sum(w => Count(original.Text, w) - parts.Sum(line => Count(line.Replace("\u200b", ""), w)));
+                if (split >= best) continue;
+                best = split;
+                text = candidate;
+                if (best == 0) break;
             }
         }
 
         using var layout = PageDrawing.CreateTextLayout(text);
         if (TextFitting.Overflows(text, layout)) return text;
-        var ink = LetteringOutline.Shape(layout).Bounds.Translate(TextFitting.DrawingOffset(text, layout));
-        var height = Math.Max(layout.Height, ink.Bottom);
+        var offset = TextFitting.DrawingOffset(text, layout);
+        var ink = LetteringOutline.Shape(layout).Bounds.Translate(offset);
+        var height = Math.Max(layout.Height + offset.Y, ink.Bottom);
         var top = Math.Clamp(area.Center.Y - ink.Center.Y, area.Y, Math.Max(area.Y, area.Bottom - height));
-        return text with { Y = top, Height = Math.Min(area.Bottom - top, Math.Ceiling(height + .5)) };
+        return text with { Y = top, Height = area.Bottom - top };
+    }
+
+    private static string GroupTerms(string value, string[] names)
+    {
+        var cuts = new SortedSet<int>();
+        var boundaries = System.Globalization.StringInfo.ParseCombiningCharacters(value).ToHashSet();
+        boundaries.Add(value.Length);
+        var protectedSpans = new List<(int Start, int End)>();
+        foreach (var word in names.OrderByDescending(w => w.Length))
+        {
+            if (string.IsNullOrEmpty(word) || word.Contains('\n')) continue;
+            for (int offset = 0; offset < value.Length;)
+            {
+                var start = value.IndexOf(word, offset, StringComparison.Ordinal);
+                if (start < 0) break;
+                var end = offset = start + word.Length;
+                if (!boundaries.Contains(start) || !boundaries.Contains(end) ||
+                    protectedSpans.Any(span => start < span.End && end > span.Start)) continue;
+                protectedSpans.Add((start, end));
+                if (start > 0 && value[start - 1] != '\n') cuts.Add(start);
+                if (end < value.Length && value[end] is >= 'ก' and <= 'ฮ') cuts.Add(end);
+            }
+        }
+        foreach (var cut in cuts.Reverse())
+            value = value[cut - 1] == ' ' ? value[..(cut - 1)] + "\n" + value[cut..] : value.Insert(cut, "\n");
+        return value;
     }
 
     private static int Count(string value, string word)
@@ -93,10 +166,12 @@ internal static class McpLettering
         return count;
     }
 
-    internal static object[] Collisions(PageDocument page, CancellationToken token)
+    internal sealed record Conflict(Guid TextId, Guid OtherTextId);
+
+    internal static Conflict[] Collisions(PageDocument page, CancellationToken token)
     {
         var bounds = new List<(Guid Id, Rect Box)>();
-        var conflicts = new List<object>();
+        var conflicts = new List<Conflict>();
         foreach (var text in page.Texts)
         {
             token.ThrowIfCancellationRequested();
@@ -107,7 +182,7 @@ internal static class McpLettering
                 .Inflate(text.OutlineWidth + 2);
             foreach (var other in bounds)
                 if (box.Intersects(other.Box))
-                    conflicts.Add(new { textId = text.Id, otherTextId = other.Id });
+                    conflicts.Add(new(text.Id, other.Id));
             bounds.Add((text.Id, box));
         }
         return conflicts.ToArray();

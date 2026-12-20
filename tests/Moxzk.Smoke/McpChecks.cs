@@ -9,6 +9,7 @@ using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Moxzk.Desktop;
 using Moxzk.Desktop.Editing;
+using Moxzk.Desktop.Cleaning;
 using Moxzk.Desktop.Detection;
 using Moxzk.Desktop.Ocr;
 using Moxzk.Desktop.Persistence;
@@ -507,6 +508,107 @@ internal static class McpChecks
         Check(ThaiLineBreaking.ForLayout(b).Contains("เหรอ"), "Split Thai question particle.");
         var wrapped = ThaiLineBreaking.ForLayout(a);
         Check(wrapped.Contains("ชิเฮ็น") && wrapped.Contains("ซังคาคุ"), $"Name split: {wrapped}");
+        var tall = new SourceRegion(Guid.NewGuid(), 100, 100, 160, 280, "没事吧n！") { Kind = TextRegionKind.Balloon };
+        var tallPlaced = McpLettering.Place(page with { Regions = [tall] }, tall, initial with { Text = "อ๊ากก!" }, tall.Kind, [], default);
+        Check(!TextFitting.Overflows(tallPlaced) && !TextFitting.Overflows(tallPlaced with { Text = "อ๊ากก!\nเพิ่มอีกบรรทัด" }),
+            $"Centered lettering lost vertical headroom or overflowed: {tallPlaced}");
+        Check(McpWorkspaceBridge.VisualReview(page with { Regions = [tall] })?.Length == 1 &&
+            McpWorkspaceBridge.VisualReview(page with { Regions = [tall with { TextId = tallPlaced.Id }] }) is null,
+            "Translated suspicious-n balloon remained in visualReview.");
+        using var mock = new SKBitmap(400, 500);
+        mock.Erase(SKColors.White);
+        var mask = new byte[400 * 500];
+        foreach (var y in new[] { 170, 190, 210 })
+        for (int j = y; j < y + 5; j++)
+        for (int x = 140; x < 145; x++)
+        {
+            mock.SetPixel(x, j, SKColors.Black);
+            if (y < 210) mask[j * 400 + x] = 255;
+        }
+        using var encoded = mock.Encode(SKEncodedImageFormat.Png, 100);
+        var crop = new CleanArea(0, 0, 400, 500, encoded.ToArray());
+        Check(McpLettering.KeepEllipsis(".....", "……") && McpLettering.KeepEllipsis("︙", "...") &&
+            !McpLettering.KeepEllipsis("あーあ…", "…") && !McpLettering.KeepEllipsis("...", "หา?"),
+            "Ellipsis preservation swallowed dialogue or missed a vertical ellipsis.");
+        using var strokes = new SKBitmap(400, 500);
+        strokes.Erase(SKColors.White);
+        var strokeMask = new byte[400 * 500];
+        for (int y = 140; y < 175; y++)
+        for (int x = 150; x < 152; x++)
+        {
+            strokes.SetPixel(x, y, SKColors.Black);
+            if (y < 160) strokeMask[y * 400 + x] = 255;
+        }
+        using var strokePng = strokes.Encode(SKEncodedImageFormat.Png, 100);
+        ResidualInk.Refine(crop with { Image = strokePng.ToArray() }, tall with { Source = "もうひとり–" },
+            page with { Regions = [tall] }, strokeMask, default);
+        Check(strokeMask[174 * 400 + 150] == 255, "Missed thin vertical dash.");
+        var horizontal = new byte[400 * 500];
+        strokes.Erase(SKColors.White);
+        foreach (var x in new[] { 125, 140, 155 })
+        for (int i = x; i < x + 4; i++)
+        for (int j = 175; j < 179; j++)
+        {
+            strokes.SetPixel(i, j, SKColors.Black);
+            if (x < 155) horizontal[j * 400 + i] = 255;
+        }
+        using var horizontalPng = strokes.Encode(SKEncodedImageFormat.Png, 100);
+        ResidualInk.Refine(crop with { Image = horizontalPng.ToArray() }, tall, page with { Regions = [tall] }, horizontal, default);
+        Check(horizontal[176 * 400 + 156] == 255, "Missed horizontal ellipsis.");
+        strokes.Erase(SKColors.White);
+        for (int y = 120; y < 360; y += 4)
+        for (int x = 110; x < 250; x += 4) strokes.SetPixel(x, y, SKColors.Black);
+        using var damaged = strokes.Copy();
+        for (int y = 120; y < 360; y += 6)
+        for (int x = 120; x < 200; x++) damaged.SetPixel(x, y, SKColors.Black);
+        Check(!ResidualInk.Damaged(strokes, strokes, tall, 0, 0, default) &&
+            ResidualInk.Damaged(strokes, damaged, tall, 0, 0, default), "Damaged tone detection failed.");
+        var small = tallPlaced with { FontSize = 12 };
+        var warnings = ArtworkFit.Inspect(page with { Texts = [small], Regions = [tall with { TextId = small.Id }] },
+            mock, false, default).Issues;
+        Check(warnings.Any(q => q.Type == "smallFont") &&
+            warnings.Any(q => q.Type == "translationWithoutClean" && q.Severity == "high"), "Missing unclean or tiny text warning.");
+        var protectedArea = effect with { X = 200, Y = 110, Width = 40, Height = 40, Kind = TextRegionKind.BackgroundText };
+        mask[120 * 400 + 220] = 255;
+        ResidualInk.Refine(crop, tall, page with { Regions = [tall, protectedArea] }, mask, default);
+        Check(mask[212 * 400 + 142] == 255 && mask[120 * 400 + 220] == 0, "Missed dot or damaged preserved artwork.");
+        mock.Erase(SKColors.White);
+        for (int x = 160; x < 200; x++) mock.SetPixel(x, 240, SKColors.Black);
+        var testPage = page with { Regions = [tall with { TextId = tallPlaced.Id }], Texts = [tallPlaced],
+            Patches = [new(Guid.NewGuid(), 4, 4, 352, 472, new byte[] { 1 })] };
+        var manualReview = ArtworkFit.Inspect(testPage, mock, true, default);
+        Check(manualReview.Shifts.Count == 0 && manualReview.Issues.Any(i => i.Type == "artworkCollision"),
+            "Failed to flag artwork collision or shifted manual text.");
+        ArtworkFit.Track(tallPlaced);
+        Check(ArtworkFit.Inspect(testPage, mock, true, default).Shifts.ContainsKey(tallPlaced.Id),
+            "Automatic fit failed to avoid dark line.");
+        using var prior = new SKBitmap(400, 500);
+        prior.Erase(SKColors.Transparent);
+        using var overlay = new SKBitmap(400, 500);
+        overlay.Erase(SKColors.Transparent);
+        for (int x = 100; x <= 120; x++)
+        for (int y = 100; y <= 120; y++) prior.SetPixel(x, y, SKColors.White);
+        overlay.SetPixel(110, 110, SKColors.Black);
+        overlay.SetPixel(130, 130, SKColors.Black);
+        using var priorEncoded = prior.Encode(SKEncodedImageFormat.Png, 100);
+        var overlap = ResidualInk.MergeOverlap(crop, LocalClean.CreateResult(crop, mock, overlay),
+            new CleanPatch(Guid.NewGuid(), 0, 0, 400, 500, priorEncoded.ToArray()), default);
+        using var merged = SKBitmap.Decode(overlap.Patch.Image.ToArray());
+        Check(merged.GetPixel(110, 110).Alpha == 0 && merged.GetPixel(130, 130).Alpha == 255,
+            "Overlapping Clean reconstructed glyph or changed unrelated pixels.");
+        var narrow = tall with { Width = 87, Height = 228 };
+        var named = McpLettering.Place(page with { Regions = [narrow] }, narrow,
+            initial with { Text = "มะ มารุยามะคุง", FontFamily = "MN Kha Ki" }, narrow.Kind, ["มารุยามะ"], default);
+        Check(ThaiLineBreaking.ForLayout(named).Contains("มารุยามะ") && !TextFitting.Overflows(named),
+            $"MCP split name in narrow balloon: {named}");
+        var guardDoc = new EditorDocument();
+        guardDoc.LoadProject([page with { Regions = [tall] }]);
+        var guardTarget = PageTranslation.Capture(guardDoc.DocumentId, guardDoc.Pages, page.Id);
+        var guardRef = PageTranslation.Reference(guardDoc.Pages, guardDoc.Story, page.Id, "th");
+        var badPlaced = tallPlaced with { Text = "ไม่เป็นไรนะ!", Width = double.NaN };
+        Check(!guardDoc.TryApplyPageTranslation(guardTarget, [new(guardTarget.Frames[0].Target, "ไม่เป็นไรนะ!", 46) { NewLettering = badPlaced }],
+            guardRef, "th", null, false), "Accepted non-finite NewLettering.");
+        Check(guardDoc.Pages[0].Texts.IsEmpty && !guardDoc.CanUndo, "Rejected NewLettering mutated document state.");
         if (artifacts != null)
         {
             Directory.CreateDirectory(artifacts);
@@ -833,6 +935,7 @@ internal static class McpChecks
                 "list_open_windows", "get_project_overview", "get_story_context", "update_story_context",
                 "get_page_translation_packet", "get_pages_translation_packet", "get_visual_context",
                 "update_source_text", "delete_region", "preserve_artwork", "apply_page_translation", "apply_pages_translation",
+                "get_pages_visual_context", "apply_visual_review", "review_rendered_pages",
                 "run_local_step", "focus_canvas_target"
             })
             {
@@ -1080,6 +1183,65 @@ internal static class McpChecks
             });
             Check(!sheetError && sheetInfo!["tiles"]!.AsArray().Count == 2 && !string.IsNullOrEmpty(sheetImage),
                 $"Crop sheet failed: {sheetText}");
+            var (multiError, multiText, _, multiImage) = client.CallToolWithImage("get_pages_visual_context", new JsonObject
+            {
+                ["documentId"] = docIdStr, ["pages"] = new JsonArray(
+                    new JsonObject { ["pageId"] = page1.Id.ToString(), ["maxWidth"] = 640 },
+                    new JsonObject { ["pageId"] = page2.Id.ToString(), ["regionIds"] = new JsonArray(blankBalloonP2.Id.ToString()) })
+            });
+            Check(!multiError && !string.IsNullOrEmpty(multiImage), $"Multi-page images failed: {multiText}");
+            var reviewed = client.CallToolWithImage("review_rendered_pages", new JsonObject
+            {
+                ["documentId"] = docIdStr, ["pageIds"] = new JsonArray(page1.Id.ToString())
+            });
+            Check(!reviewed.Item1 && reviewed.Item3?["issues"] != null && !string.IsNullOrEmpty(reviewed.Item4),
+                $"Missing comparison crops: {reviewed.Item2}");
+            JsonObject BatchEdit(string expected) => new()
+            {
+                ["documentId"] = docIdStr, ["pages"] = new JsonArray(new JsonObject
+                {
+                    ["pageId"] = page2.Id.ToString(), ["packetStamp"] = pkt2Json["packetStamp"]!.DeepClone(),
+                    ["items"] = new JsonArray(
+                        new JsonObject { ["regionId"] = blankFreeTextP2.Id.ToString(), ["expectedSource"] = "", ["preserveArtwork"] = true },
+                        new JsonObject { ["regionId"] = blankBalloonP2.Id.ToString(), ["expectedSource"] = expected, ["newSource"] = "呜" })
+                })
+            };
+            var geometry = BatchEdit("");
+            var edits = geometry["pages"]![0]!["items"]!.AsArray();
+            edits[0]!.AsObject().Remove("preserveArtwork");
+            edits[0]!["deleteRegion"] = true;
+            edits[1]!["bounds"] = new JsonObject { ["x"] = 515, ["y"] = 160, ["width"] = -1, ["height"] = 130 };
+            Check(!client.CallTool("apply_visual_review", geometry.DeepClone().AsObject()).Item3!["pages"]![0]!["applied"]!.GetValue<bool>() &&
+                window.Document.Pages[1].Regions.Contains(blankFreeTextP2), "Bad bounds leaked deletion.");
+            edits[1]!["bounds"]!["width"] = 145;
+            Check(client.CallTool("apply_visual_review", geometry.DeepClone().AsObject()).Item3!["pages"]![0]!["applied"]!.GetValue<bool>() &&
+                window.Document.Pages[1].Regions.Any(r => r.Id == blankBalloonP2.Id && r.Width == 145 && r.Source == "呜") &&
+                !window.Document.Pages[1].Regions.Contains(blankFreeTextP2), "Batch resize/delete failed.");
+            window.Document.Undo();
+            edits[1]!.AsObject().Remove("bounds");
+            edits[1]!["mergeRegions"] = new JsonArray(regionP2.Id.ToString());
+            Check(client.CallTool("apply_visual_review", geometry.DeepClone().AsObject()).Item3!["pages"]![0]!["applied"]!.GetValue<bool>() &&
+                window.Document.Pages[1].Regions.Any(r => r.Id == blankBalloonP2.Id && r.Width == 540 && r.X == 120) &&
+                !window.Document.Pages[1].Regions.Contains(regionP2), "Batch merge lost union geometry.");
+            window.Document.Undo();
+            Check(window.Document.Pages[1].Regions.SequenceEqual(page2.Regions), "Batch geometry undo failed.");
+            var mixed = BatchEdit("");
+            mixed["pages"]![0]!["items"]![0]!["bounds"] = new JsonObject
+                { ["x"] = 690, ["y"] = 400, ["width"] = 80, ["height"] = 60 };
+            Check(client.CallTool("apply_visual_review", mixed).Item3!["pages"]![0]!["applied"]!.GetValue<bool>() &&
+                window.Document.Pages[1].Regions.Any(r => r.Id == blankFreeTextP2.Id && r.X == 690 &&
+                    r.Kind == TextRegionKind.BackgroundText), "Preservation lost corrected bounds.");
+            window.Document.Undo();
+            var staleReview = client.CallTool("apply_visual_review", BatchEdit("stale"));
+            Check(staleReview.Item3!["pages"]![0]!["applied"]!.GetValue<bool>() == false &&
+                window.Document.Pages[1].Regions.Contains(blankFreeTextP2), "Partial edits leaked from stale batch.");
+            var accepted = client.CallTool("apply_visual_review", BatchEdit(""));
+            Check(!accepted.IsError && window.Document.Pages[1].Regions.Any(r => r.Id == blankBalloonP2.Id && r.Source == "呜") &&
+                window.Document.Pages[1].Regions.Any(r => r.Id == blankFreeTextP2.Id && r.Kind == TextRegionKind.BackgroundText),
+                $"Batch OCR/preserve failed: {accepted.Text}");
+            window.Document.Undo();
+            Check(window.Document.Pages[1].Regions.Contains(blankFreeTextP2) &&
+                window.Document.Pages[1].Regions.Contains(blankBalloonP2), "Batch Undo did not restore both regions.");
             var keep = client.CallTool("preserve_artwork", new JsonObject
             {
                 ["documentId"] = docIdStr, ["pageId"] = page2.Id.ToString(),
@@ -1512,6 +1674,19 @@ internal static class McpChecks
             Check(!scoped.IsError && scoped.Json!["pages"]!.AsArray().Count == 1 &&
                   scoped.Json["pages"]![0]!["pageId"]!.GetValue<string>() == window.Document.Pages[0].Id.ToString(),
                   $"Implicit pages scope failed: {scoped.Text}");
+            var nullIdsScope = client.CallTool("run_local_step", new JsonObject
+            {
+                ["documentId"] = window.Document.DocumentId.ToString(), ["step"] = "fit",
+                ["scope"] = "all", ["pageIds"] = null
+            });
+            Check(!nullIdsScope.IsError, $"Explicit null pageIds with scope=all was rejected: {nullIdsScope.Text}");
+            var nullScopeIds = client.CallTool("run_local_step", new JsonObject
+            {
+                ["documentId"] = window.Document.DocumentId.ToString(), ["step"] = "fit",
+                ["scope"] = null, ["pageIds"] = new JsonArray(window.Document.Pages[0].Id.ToString())
+            });
+            Check(!nullScopeIds.IsError && nullScopeIds.Json!["pages"]!.AsArray().Count == 1,
+                $"Explicit null scope with pageIds was rejected: {nullScopeIds.Text}");
 
             Console.WriteLine("PASS: MCP AppPreferences, 4-state dual-system prerequisites, Antigravity config merge, live-in-use Moxzk.Mcp.exe side-step replacement & rollback/cleanup, Named Pipe + Moxzk.Mcp stdio JSON-RPC E2E, RTL reading order, blank Balloon flagging, calibrated sizing/smallFontFrames, includeOverlay rendering, bounded neighboringDialogue, bounded automatic.summary (11+ and 40+ pages) with full .mzk/.moxzk PageMemory preservation, multi-page batch packets (compact + short IDs + sequential apply_pages_translation + per-page Undo), JPEG full-page visual default, undoable delete_region, and non-focus-stealing background apply.");
         }

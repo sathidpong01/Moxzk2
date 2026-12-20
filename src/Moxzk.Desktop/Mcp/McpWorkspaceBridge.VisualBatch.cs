@@ -1,0 +1,208 @@
+using System.Text.Json;
+using Avalonia.Threading;
+using Moxzk.Desktop.Cleaning;
+using Moxzk.Desktop.Editing;
+using Moxzk.Desktop.Imaging;
+using SkiaSharp;
+
+namespace Moxzk.Desktop.Mcp;
+
+public sealed partial class McpWorkspaceBridge
+{
+    private static bool BatchPages(JsonElement? args, bool idsOnly, out Guid document, out Dictionary<Guid, JsonElement> pages)
+    {
+        pages = [];
+        if (!TryGetGuid(args, "documentId", out document) ||
+            !args!.Value.TryGetProperty(idsOnly ? "pageIds" : "pages", out var list) ||
+            list.ValueKind != JsonValueKind.Array || list.GetArrayLength() is < 1 or > MaxBatchPages) return false;
+        foreach (var item in list.EnumerateArray())
+        {
+            Guid id;
+            if (idsOnly)
+            {
+                if (item.ValueKind != JsonValueKind.String || !item.TryGetGuid(out id) || id == Guid.Empty) return false;
+            }
+            else if (!TryGetGuid(item, "pageId", out id)) return false;
+            if (!pages.TryAdd(id, item)) return false;
+        }
+        return true;
+    }
+
+    private static bool Number(JsonElement bounds, string name, out double value)
+    {
+        value = 0;
+        return bounds.ValueKind == JsonValueKind.Object && bounds.TryGetProperty(name, out var n) &&
+            n.ValueKind == JsonValueKind.Number && n.TryGetDouble(out value) && double.IsFinite(value);
+    }
+
+    private static SourceRegion Resize(SourceRegion r, double x, double y, double w, double h) =>
+        r with { X = x, Y = y, Width = w, Height = h, TextShape = null,
+            Balloon = r.Balloon?.Contains(x, y, x + w, y + h) == true ? r.Balloon : null };
+
+    private async Task<McpWireResponse> ApplyVisualReviewAsync(JsonElement? args, CancellationToken token)
+    {
+        if (!BatchPages(args, false, out var document, out var pages))
+            return McpWireResponse.Failure("ระบุ documentId และ pages 1–5 หน้าที่ไม่ซ้ำกัน");
+        var results = new List<object>();
+        foreach (var (pageId, item) in pages)
+        {
+            token.ThrowIfCancellationRequested();
+            var error = await Dispatcher.UIThread.InvokeAsync<string?>(() =>
+            {
+                var doc = _window.Document;
+                if (document != doc.DocumentId || doc.Pages.FirstOrDefault(p => p.Id == pageId) is not { } page)
+                    return "ไม่พบหน้าในโปรเจกต์นี้";
+                if (_window.McpIsBusyOrProcessing || _window.McpIsUserEditingSelectedPage(pageId)) return EditingGuardMessage;
+                if (!item.TryGetProperty("items", out var items) || items.ValueKind != JsonValueKind.Array ||
+                    items.GetArrayLength() is < 1 or > 32) return "ระบุ items 1–32 กรอบ";
+                var target = PageTranslation.Capture(document, [page], page.Id);
+                var ordered = BuildOrderedPacketFrames(target, page, ComfortableDialogueFontSize(page.PixelWidth), null);
+                if (!MatchesPacket(item, document, page, ordered, true)) return StalePacket;
+                var changes = new Dictionary<Guid, SourceRegion>();
+                var removed = new HashSet<Guid>();
+                foreach (var change in items.EnumerateArray())
+                {
+                    if (!TryGetString(change, "regionId", out var raw) || raw == null || !TryFrame(raw, ordered, out var id) ||
+                        removed.Contains(id) || changes.ContainsKey(id) || page.Regions.FirstOrDefault(r => r.Id == id) is not { TextId: null } region ||
+                        region.Kind == TextRegionKind.BackgroundText || !TryGetString(change, "expectedSource", out var expected) ||
+                        expected != region.Source) return "กรอบซ้ำ มีคำแปลแล้ว หรือข้อมูลเปลี่ยน · ดึงหน้าใหม่";
+                    bool delete = change.TryGetProperty("deleteRegion", out _);
+                    bool preserve = change.TryGetProperty("preserveArtwork", out _);
+                    bool correct = change.TryGetProperty("newSource", out _);
+                    bool resize = change.TryGetProperty("bounds", out var bounds);
+                    bool merge = change.TryGetProperty("mergeRegions", out var others);
+                    if (delete || preserve && !resize)
+                    {
+                        if (delete == preserve || correct || resize || merge ||
+                            !TryGetBool(change, delete ? "deleteRegion" : "preserveArtwork", out var yes) || !yes)
+                            return "เลือกเก็บภาพหรือลบกรอบอย่างเดียว";
+                        if (delete && !LocalClean.HasMatchingPatch(page, region)) removed.Add(id);
+                        else if (preserve && region.Kind.IsOutsideBalloon())
+                            changes.Add(id, region with { Kind = TextRegionKind.BackgroundText });
+                        else return "กรอบมีชั้นแก้ภาพหรือเก็บภาพไม่ได้";
+                        continue;
+                    }
+                    if (preserve && (correct || merge || !region.Kind.IsOutsideBalloon() ||
+                        !TryGetBool(change, "preserveArtwork", out var keep) || !keep)) return "ปรับขอบเขตก่อนเก็บภาพเท่านั้น";
+                    if ((resize || merge) && LocalClean.HasMatchingPatch(page, region)) return "กรอบนี้มีชั้นแก้ภาพแล้ว";
+                    if (correct)
+                    {
+                        if (!TryGetString(change, "newSource", out var source) || string.IsNullOrWhiteSpace(source) ||
+                            source.Length > 20000) return "ระบุต้นฉบับที่ตรวจแล้ว";
+                        region = region with { Source = source.Trim() };
+                    }
+                    if (merge)
+                    {
+                        if (!correct || resize || others.ValueKind != JsonValueKind.Array || others.GetArrayLength() is < 1 or > 8)
+                            return "รวมกรอบต้องส่ง newSource และ mergeRegions 1–8 กรอบ";
+                        foreach (var other in others.EnumerateArray())
+                        {
+                            if (other.ValueKind != JsonValueKind.String || !TryFrame(other.GetString()!, ordered, out var key) ||
+                                key == id || changes.ContainsKey(key) || !removed.Add(key) ||
+                                page.Regions.FirstOrDefault(r => r.Id == key) is not { TextId: null } part ||
+                                part.Kind != region.Kind || LocalClean.HasMatchingPatch(page, part))
+                                return "กรอบที่จะรวมซ้ำ ต่างชนิด หรือแก้ไปแล้ว";
+                            double x = Math.Min(region.X, part.X), y = Math.Min(region.Y, part.Y);
+                            region = Resize(region, x, y, Math.Max(region.X + region.Width, part.X + part.Width) - x,
+                                Math.Max(region.Y + region.Height, part.Y + part.Height) - y);
+                        }
+                    }
+                    if (resize)
+                    {
+                        if (!Number(bounds, "x", out var x) || !Number(bounds, "y", out var y) ||
+                            !Number(bounds, "width", out var w) || !Number(bounds, "height", out var h) ||
+                            x < 0 || y < 0 || w < 1 || h < 1 || x + w > page.PixelWidth || y + h > page.PixelHeight)
+                            return "ขอบเขตกรอบไม่ถูกต้อง";
+                        region = Resize(region, x, y, w, h);
+                    }
+                    if (!correct && !resize) return "ระบุการแก้ไขกรอบ";
+                    changes.Add(id, preserve ? region with { Kind = TextRegionKind.BackgroundText } : region);
+                }
+                token.ThrowIfCancellationRequested();
+                doc.ApplyVisualReview(page, [.. page.Regions.Where(r => !removed.Contains(r.Id)).Select(r => changes.GetValueOrDefault(r.Id, r))]);
+                return null;
+            });
+            results.Add(new { pageId, applied = error == null, error });
+        }
+        return McpWireResponse.SuccessJson(new { pages = results });
+    }
+
+    private async Task<McpWireResponse> VisualBatchAsync(JsonElement? args, bool review, CancellationToken token)
+    {
+        if (!BatchPages(args, review, out var document, out var pages))
+            return McpWireResponse.Failure("ระบุ documentId และหน้า 1–5 หน้าที่ไม่ซ้ำกัน");
+        var snapshot = await Dispatcher.UIThread.InvokeAsync(() => (
+            _window.Document.DocumentId, _window.Document.Pages, _window.McpImageRequestMiB));
+        if (snapshot.DocumentId != document || pages.Keys.Any(id => !snapshot.Pages.Any(p => p.Id == id)))
+            return McpWireResponse.Failure("ไม่พบหน้าที่ขอในโปรเจกต์นี้");
+        var blocks = new List<McpContentBlock>();
+        var budget = (Math.Clamp(snapshot.McpImageRequestMiB, 1, 16) * 1024L * 1024 - 128 * 1024) / pages.Count;
+        foreach (var (pageId, item) in pages)
+        {
+            token.ThrowIfCancellationRequested();
+            var page = snapshot.Pages.First(p => p.Id == pageId);
+            McpWireResponse reply;
+            if (review)
+                reply = await Task.Run(() => ReviewRenderedAsync(page, budget, token), token).ConfigureAwait(false);
+            else
+            {
+                var options = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(item)!;
+                options["documentId"] = JsonSerializer.SerializeToElement(document);
+                reply = await GetVisualContextAsync(JsonSerializer.SerializeToElement(options), token, budget);
+            }
+            if (!reply.Ok) return McpWireResponse.Failure($"{pageId} · {reply.Error}");
+            blocks.AddRange(reply.Content!);
+        }
+        return McpWireResponse.SuccessBlocks([.. blocks]);
+    }
+
+    private static async Task<McpWireResponse> ReviewRenderedAsync(PageDocument page, long budget, CancellationToken token)
+    {
+        using var clean = ArtworkFit.Composite(page, token);
+        var issues = ArtworkFit.Inspect(page, clean, false, token).Issues;
+        var collisions = McpLettering.Collisions(page, token);
+        var conflicts = collisions.SelectMany(c => new[] { c.TextId, c.OtherTextId }).ToHashSet();
+        foreach (var region in page.Regions)
+            if (region.TextId is { } textId && conflicts.Contains(textId))
+                issues.Add(new(region.Id, textId, "textCollision", "reposition"));
+        var ids = issues.OrderBy(i => i.Severity == "high" ? 0 : i.Severity == "warning" ? 1 : 2)
+            .Select(i => i.RegionId).Distinct().ToArray();
+        var rows = ids.Take(6).ToArray();
+        var meta = new
+        {
+            pageId = page.Id, issues, collidingFrames = collisions,
+            columns = new[] { "original", "clean", "rendered" }, rowRegionIds = rows, omittedCrops = ids.Length - rows.Length
+        };
+        if (rows.Length == 0) return McpWireResponse.SuccessJson(meta);
+        var rendered = await RenderOverlayAsync(page, token).ConfigureAwait(false);
+        using var final = SKBitmap.Decode(rendered);
+        using var original = SKBitmap.Decode(page.Artwork.ToArray());
+        const int cell = 300;
+        using var sheet = new SKBitmap(cell * 3, cell * rows.Length);
+        using var canvas = new SKCanvas(sheet);
+        canvas.Clear(new SKColor(38, 41, 46));
+        int col = 0;
+        foreach (var bitmap in new[] { original, clean, final })
+        {
+            using var image = SKImage.FromBitmap(bitmap);
+            for (int i = 0; i < rows.Length; i++)
+            {
+                token.ThrowIfCancellationRequested();
+                var r = page.Regions.First(r => r.Id == rows[i]);
+                var pad = ArtworkFit.NarrowColumn(r) ? Math.Clamp(r.Width, 20, 96) : 12;
+                var src = new SKRect((float)Math.Max(0, r.X - pad), (float)Math.Max(0, r.Y - 12),
+                    (float)Math.Min(page.PixelWidth, r.X + r.Width + pad), (float)Math.Min(page.PixelHeight, r.Y + r.Height + 12));
+                var scale = (cell - 4) / Math.Max(src.Width, src.Height);
+                float w = src.Width * scale, h = src.Height * scale;
+                canvas.DrawImage(image, src, SKRect.Create(col * cell + (cell - w) / 2, i * cell + (cell - h) / 2, w, h),
+                    new SKSamplingOptions(SKFilterMode.Linear));
+            }
+            col++;
+        }
+        canvas.Flush();
+        var (bytes, _, _) = EncodeImageWithinBudget(sheet, sheet.Width, budget, SKEncodedImageFormat.Png, 100, token);
+        if (bytes == null) return McpWireResponse.Failure("ภาพตรวจใหญ่เกินไป · ลดจำนวนหน้า");
+        return McpWireResponse.SuccessBlocks(new("image", Data: Convert.ToBase64String(bytes), MimeType: "image/png"),
+            new("text", Text: JsonSerializer.Serialize(meta, McpProtocol.PayloadJson)));
+    }
+}

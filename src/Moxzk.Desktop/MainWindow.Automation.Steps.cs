@@ -35,7 +35,23 @@ public sealed partial class MainWindow
                     foreach (var text in targets) { token.ThrowIfCancellationRequested(); if (TextFitting.FontSizeToFit(text) is { } size && size < text.FontSize) result.Add(text.Id, size); }
                     return result;
                 }, token);
-                return sizes.Count == 0 ? null : new() { FitTargets = targets, FontSizes = sizes };
+                Dictionary<Guid, int> shifts = [];
+                if (_automationRun!.McpStep && !page.Patches.IsEmpty)
+                {
+                    var review = await Task.Run(() =>
+                    {
+                        using var clean = ArtworkFit.Composite(page, token);
+                        return ArtworkFit.Inspect(page, clean, true, token);
+                    }, token);
+                    shifts = review.Shifts;
+                    foreach (var issue in review.Issues.Where(i => i.Type is "possibleResidualInk" or "artworkCollision"))
+                        _automationRun.Note(page.Id, issue.RegionId, job.Step, issue.Type == "artworkCollision"
+                            ? "ข้อความอาจชนเส้นภาพ · ตรวจตำแหน่ง" : "อาจมีเศษข้อความหลัง Clean · ตรวจภาพ");
+                }
+                return sizes.Count + shifts.Count == 0 ? null : new()
+                {
+                    FitTargets = targets, FontSizes = sizes, VerticalShifts = shifts, FitPage = shifts.Count > 0 ? page : null
+                };
         }
     }
     private async Task<WorkflowPayload?> PrepareAutomationReadAsync(WorkflowJob job, PageDocument page, CancellationToken token)
@@ -168,6 +184,8 @@ public sealed partial class MainWindow
                 // The worker holds one model. Prepare masks in the parent to keep LaMa warm across the run.
                 var mask = await MeasureWorkflowAsync(() => CleanMaskSuggestion.CreateAsync(area, region, token, useGpu: false),
                     elapsed => job.Timing.Mask += elapsed);
+                if (run.McpStep)
+                    await Task.Run(() => ResidualInk.Refine(area, region, page, mask, token), token);
                 if (!mask.Any(b => b != 0))
                 {
                     job.Error = "บางกรอบไม่มีมาสก์ข้อความ";
@@ -176,6 +194,22 @@ public sealed partial class MainWindow
                 }
                 var result = await MeasureWorkflowAsync(() => LocalClean.GenerateForDetectedTextAsync(area, region, mask, token),
                     elapsed => job.Timing.Clean += elapsed);
+                if (run.McpStep && region.Kind == TextRegionKind.Balloon)
+                {
+                    foreach (var prior in entries.Where(e => e.Included && e.Region.Kind == TextRegionKind.Balloon &&
+                        e.Region.X < region.X + region.Width && e.Region.X + e.Region.Width > region.X &&
+                        e.Region.Y < region.Y + region.Height && e.Region.Y + e.Region.Height > region.Y))
+                        result = await Task.Run(() => ResidualInk.MergeOverlap(area, result,
+                            new CleanPatch(prior.PatchId, prior.X, prior.Y, prior.Width, prior.Height,
+                                _automationCache!.Read(prior.PatchHash)), token), token);
+                }
+                if (run.McpStep && result.Backend != CleanBackend.FlatFill &&
+                    await Task.Run(() => ResidualInk.Damaged(area, region, result, token), token))
+                {
+                    job.Error = "พื้นภาพอาจเสียหายหลัง Clean";
+                    run.Note(page.Id, region.Id, job.Step, "damagedBackground · เก็บภาพเดิมไว้ ตรวจคำแปลที่ซ้อนต้นฉบับ");
+                    continue;
+                }
                 switch (result.Backend)
                 {
                     case CleanBackend.FlatFill: job.Timing.FlatFills++; break;
@@ -273,7 +307,10 @@ public sealed partial class MainWindow
                             new CleanPatch(c.PatchId, c.X, c.Y, c.Width, c.Height, _automationCache!.Read(c.PatchHash)))).ToArray();
                     applied = patches.Length == 0 || Document.TryApplyCleanBatch(patches);
                     break;
-                default: applied = Document.TryApplyWorkflowFit(page.Id, payload.FitTargets, payload.FontSizes); break;
+                default:
+                    applied = (payload.FitPage is null || ReferenceEquals(payload.FitPage, page)) &&
+                        Document.TryApplyWorkflowFit(page.Id, payload.FitTargets, payload.FontSizes, payload.VerticalShifts);
+                    break;
             }
             job.State = applied ? WorkflowJobState.Applied : WorkflowJobState.Skipped;
             if (!applied) job.Error = "ผลไม่ตรงกับข้อมูลปัจจุบัน";

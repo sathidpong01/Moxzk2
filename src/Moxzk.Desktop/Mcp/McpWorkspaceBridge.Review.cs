@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Moxzk.Desktop.Cleaning;
 using Moxzk.Desktop.Editing;
+using Moxzk.Desktop.Imaging;
 using SkiaSharp;
 
 namespace Moxzk.Desktop.Mcp;
@@ -13,7 +14,11 @@ public sealed partial class McpWorkspaceBridge
 
     private static bool NeedsImage(SourceRegion r) =>
         r.Kind != TextRegionKind.BackgroundText && (string.IsNullOrWhiteSpace(r.Source) ||
-            SuspiciousSource(r.Source) || r.Kind.IsOutsideBalloon() && r.TextId == null);
+            r.TextId == null && (SuspiciousSource(r.Source) || r.Kind.IsOutsideBalloon()));
+
+    private static Guid[] TranslationWithoutClean(PageDocument page) =>
+        page.Regions.Where(r => MainWindow.HasReplacement(page, r) && !LocalClean.HasMatchingPatch(page, r))
+            .Select(r => r.Id).ToArray();
 
     private static Guid[] CleanWithoutTranslation(PageDocument page) =>
         page.Regions.Where(r => !MainWindow.HasReplacement(page, r) && LocalClean.HasMatchingPatch(page, r))
@@ -25,8 +30,10 @@ public sealed partial class McpWorkspaceBridge
         {
             regionId = r.Id,
             reason = string.IsNullOrWhiteSpace(r.Source) ? "unread" :
-                SuspiciousSource(r.Source) ? "possiblePunctuation" : "outsideBalloon",
+                ArtworkFit.NarrowColumn(r) ? "checkColumns" : SuspiciousSource(r.Source) ? "possiblePunctuation" : "outsideBalloon",
             kind = r.Kind.ToString(),
+            overlapsDialogue = r.Kind.IsOutsideBalloon() && page.Regions.Any(b => b.Kind == TextRegionKind.Balloon &&
+                b.X < r.X + r.Width && b.X + b.Width > r.X && b.Y < r.Y + r.Height && b.Y + b.Height > r.Y),
             needsVisualOcr = true,
             existingPatch = LocalClean.HasMatchingPatch(page, r)
         }).ToArray();
@@ -51,8 +58,9 @@ public sealed partial class McpWorkspaceBridge
             var r = regions[i];
             var left = i % cols * cell;
             var top = i / cols * cell;
-            var bounds = new SKRect((float)Math.Max(0, r.X - 20), (float)Math.Max(0, r.Y - 20),
-                (float)Math.Min(source.Width, r.X + r.Width + 20), (float)Math.Min(source.Height, r.Y + r.Height + 20));
+            var pad = ArtworkFit.NarrowColumn(r) ? Math.Clamp(r.Width, 20, 96) : 20;
+            var bounds = new SKRect((float)Math.Max(0, r.X - pad), (float)Math.Max(0, r.Y - 20),
+                (float)Math.Min(source.Width, r.X + r.Width + pad), (float)Math.Min(source.Height, r.Y + r.Height + 20));
             var scale = Math.Min((cell - 8) / bounds.Width, (cell - 36) / bounds.Height);
             var w = bounds.Width * scale;
             var h = bounds.Height * scale;
@@ -66,7 +74,7 @@ public sealed partial class McpWorkspaceBridge
         var meta = JsonSerializer.Serialize(new
         {
             pageId = page.Id, includeOverlay = overlay, renderedWidth = width, renderedHeight = height,
-            tiles = regions.Select((r, i) => new { number = i + 1, regionId = r.Id, expectedSource = r.Source })
+            tiles = regions.Select((r, i) => new { number = i + 1, regionId = r.Id, r.X, r.Y, r.Width, r.Height, expectedSource = r.Source })
         }, McpProtocol.PayloadJson);
         return McpWireResponse.SuccessBlocks(new McpContentBlock("image", Data: Convert.ToBase64String(bytes), MimeType: "image/png"),
             new McpContentBlock("text", Text: meta));

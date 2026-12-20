@@ -111,6 +111,10 @@ Moxzk รองรับการเปิด/ปิด **MCP** และ **Goog
 | `get_story_context` | อ่าน `Notes`, `Glossary`, สถานะ `Accumulate` และ `PageMemory` ทั้งหมด |
 | `update_story_context` | อัปเดต `Notes`, `Glossary` หรือ `Accumulate` (เฉพาะเมื่อเจ้าของสั่ง) |
 | `get_page_translation_packet` | ดึงต้นฉบับทั้งหน้า, บริบทสะสม, คำแนะนำสำนวนไทย และขนาดกรอบ (`width`, `height`, `estimatedThaiChars`) |
+| `get_pages_visual_context` | ขอภาพ 1–5 หน้าในครั้งเดียว ส่ง `documentId` และ `pages` แต่ละรายการมี `pageId` และเลือกส่ง `regionIds` 1–9 กรอบ ใช้ `packetStamp` ของหน้านั้นเมื่อใช้รหัสสั้น |
+| `apply_visual_review` | แก้ OCR หรือเก็บภาพต้นฉบับครั้งละ 1–5 หน้า ย้อนกลับได้ทีละหน้า |
+| `review_rendered_pages` | ส่ง `documentId` และ `pageIds` 1–5 หน้าหลัง Clean และ Fit เพื่อตรวจข้อความล้น การชนเส้น และหมึกตกค้าง |
+| `preserve_artwork` | เก็บภาพนอกบอลลูนที่ยังไม่เชื่อมกับคำแปล ป้องกันการลบในการทำงานรอบต่อไป |
 | `get_visual_context` | ส่งภาพ PNG เฉพาะกรอบ (`regionId`) หรือภาพเต็มหน้าย่อขนาด (`maxWidth`) ให้ AI ช่วยดูบริบท/แก้ OCR |
 | `update_source_text` | แก้ข้อความต้นฉบับของกรอบหลังตรวจ `expectedSource` (เข้า Undo 1 ขั้น) |
 | `apply_page_translation` | ลงคำแปลทั้งหน้า + `PageMemory` เป็น 1 Undo step พร้อมรายงานกรอบที่ยังล้น (`overflowingFrames`) |
@@ -118,6 +122,14 @@ Moxzk รองรับการเปิด/ปิด **MCP** และ **Goog
 | `focus_canvas_target` | สลับหน้าและชี้โฟกัสไปยังกรอบ/ข้อความบน Canvas เพื่อให้เจ้าของตรวจ |
 
 ---
+
+### ตรวจหลายกรอบในรอบเดียว
+
+ส่ง `apply_visual_review` พร้อม `documentId` และ `pages` แต่ละหน้ามี `pageId`, `packetStamp` จาก packet ล่าสุด และ `items` จำนวน 1–32 กรอบ ใช้ `regionId` กับ `expectedSource` ตรงตามข้อมูลที่อ่านได้ทุกครั้ง แก้ OCR ด้วย `newSource` หรือเก็บภาพด้วย `preserveArtwork: true` แนบ `bounds` ที่มี `x, y, width, height` เป็นพิกเซลของหน้าเดิมได้ทั้งสองกรณี หรือปรับขอบอย่างเดียว ตรวจ `checkColumns` และ `overlapsDialogue` ให้ครบก่อนเก็บภาพ เพื่อไม่ให้ขอบ SFX บังฟุริงานะ รวมกรอบชนิดเดียวกันด้วย `mergeRegions` ที่ระบุ ID เพิ่มอีก 1–8 กรอบพร้อม `newSource` ตามลำดับอ่าน ใช้ขอบรวมโดยไม่ส่ง `bounds` ลบกรอบซ้ำหรือตรวจผิดด้วย `deleteRegion: true` อย่างเดียว คำสั่งนี้รับเฉพาะกรอบที่ยังไม่เชื่อมกับคำแปล หากกรอบหนึ่งไม่ผ่าน ระบบจะเว้นทั้งหน้านั้นและทำหน้าที่เหลือต่อ ตรวจ `applied` และ `error` รายหน้าแล้วดึง packet ใหม่ก่อนแปล
+
+เมื่อคำแปลใหม่และต้นฉบับเป็นจุดไข่ปลาล้วน ระบบเก็บภาพเดิมถ้ายังไม่มีชั้น Clean ตรวจ `translationWithoutClean` คู่กับ `cleanWithoutTranslation` ทุกครั้ง โดยเฉพาะเมื่อระบบไม่รับผลที่เสี่ยงทำลายลายจุด คำแปลยังอยู่บน Canvas จึงต้องตรวจการซ้อนก่อนส่งออก ระดับ `severity` เรียงจาก high, warning ถึง info หลัง Clean และ Fit ให้เรียก `review_rendered_pages` ภาพเรียงจากซ้ายไปขวาเป็นต้นฉบับ หลัง Clean รวม Paint และภาพพร้อมคำแปล ลำดับแถวตรงกับ `rowRegionIds` สูงสุด 6 แถวต่อหน้า ถ้า `omittedCrops` มากกว่า 0 ให้ขอกรอบที่เหลือจาก `issues` ด้วย `get_pages_visual_context` และ `includeOverlay: true` จุดเตือนเป็นการประเมินจากพิกเซลกับขอบเขตรายบรรทัด จึงอาจรวมเส้นภาพหรือลายพื้นหลัง คำสั่งตรวจภาพไม่แก้เอกสาร
+
+การจัดบรรทัดอาจเพิ่มบรรทัดใหม่ในคำแปลที่ MCP สร้างเพื่อรักษาชื่อจากคลังคำและความจำเรื่อง Fit เลื่อนข้อความหลบเส้นภาพเฉพาะบอลลูนที่ MCP สร้างในการเปิดครั้งนี้และยังไม่ได้แก้มือ เปิดงานเก่าจะไม่เลื่อนคำแปลอัตโนมัติ และ Clean จะข้ามตำแหน่งที่มีชั้นแก้ภาพเดิมแล้ว
 
 ## 7. การแก้ปัญหาเบื้องต้น (Troubleshooting)
 
