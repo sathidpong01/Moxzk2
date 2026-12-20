@@ -10,6 +10,7 @@ graphify-out/
 .env.*
 !.env.example
 *.mxpr
+*.mzk
 *.db
 *.sqlite*
 **/settings.json
