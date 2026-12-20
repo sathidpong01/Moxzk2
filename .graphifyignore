@@ -1,0 +1,30 @@
+# Graphify ignore rules for Moxzk Avalonia
+# Keep graphify focused on product C# code, tests, and build scripts.
+
+# NuGet lockfiles (generated dependency manifests, 450+ noisy nodes)
+**/packages.lock.json
+**/*.lock.json
+
+# Agent skills, plugins, and duplicated helper scripts
+.agents/
+.claude/
+agent/
+.repobrain/
+
+# Build outputs, optional runtime packs, and local scratch folders
+artifacts/
+gpu/
+automatic-finish/
+reading-recovery/
+
+# Test fixtures, verification logs, and binary/image assets
+tests/fixtures/
+docs/verification/
+docs/reference/
+**/*.png
+**/*.jpg
+**/*.jpeg
+**/*.webp
+**/*.bmp
+**/*.ico
+**/*.svg
