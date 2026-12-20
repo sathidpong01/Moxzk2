@@ -556,6 +556,25 @@ internal static class McpChecks
         ResidualInk.Refine(crop with { Image = horizontalPng.ToArray() }, tall, page with { Regions = [tall] }, horizontal, default);
         Check(horizontal[176 * 400 + 156] == 255, "Missed horizontal ellipsis.");
         strokes.Erase(SKColors.White);
+        var rubyMask = new byte[400 * 500];
+        for (int y = 140; y < 180; y++)
+        for (int x = 140; x < 154; x++) { strokes.SetPixel(x, y, SKColors.Black); rubyMask[y * 400 + x] = 255; }
+        foreach (var y in new[] { 148, 156 })
+        for (int j = y; j < y + 6; j++)
+        for (int x = 157; x < 162; x++) strokes.SetPixel(x, j, SKColors.Black);
+        using var rubyWhitePng = strokes.Encode(SKEncodedImageFormat.Png, 100);
+        ResidualInk.Refine(crop with { Image = rubyWhitePng.ToArray() }, tall with { Source = "人のうち" },
+            page with { Regions = [tall] }, rubyMask, default);
+        Check(rubyMask[150 * 400 + 159] == 255, "Missed white-bordered paired ruby kana.");
+        for (int y = 146; y < 166; y++) strokes.SetPixel(163, y, new SKColor(200, 200, 200));
+        var rubyShadedMask = new byte[400 * 500];
+        for (int y = 140; y < 180; y++)
+        for (int x = 140; x < 154; x++) rubyShadedMask[y * 400 + x] = 255;
+        using var rubyShadedPng = strokes.Encode(SKEncodedImageFormat.Png, 100);
+        ResidualInk.Refine(crop with { Image = rubyShadedPng.ToArray() }, tall with { Source = "人のうち" },
+            page with { Regions = [tall] }, rubyShadedMask, default);
+        Check(rubyShadedMask[150 * 400 + 159] == 0, "Ruby recovery ignored non-white border.");
+        strokes.Erase(SKColors.White);
         for (int y = 120; y < 360; y += 4)
         for (int x = 110; x < 250; x += 4) strokes.SetPixel(x, y, SKColors.Black);
         using var damaged = strokes.Copy();
@@ -1242,6 +1261,26 @@ internal static class McpChecks
             window.Document.Undo();
             Check(window.Document.Pages[1].Regions.Contains(blankFreeTextP2) &&
                 window.Document.Pages[1].Regions.Contains(blankBalloonP2), "Batch Undo did not restore both regions.");
+            var explicitDefaults = BatchEdit("");
+            var defaultItem = explicitDefaults["pages"]![0]!["items"]![1]!.AsObject();
+            defaultItem["deleteRegion"] = false;
+            defaultItem["preserveArtwork"] = false;
+            defaultItem["bounds"] = null;
+            defaultItem["mergeRegions"] = null;
+            Check(client.CallTool("apply_visual_review", explicitDefaults).Item3!["pages"]![0]!["applied"]!.GetValue<bool>() &&
+                window.Document.Pages[1].Regions.Any(r => r.Id == blankBalloonP2.Id && r.Source == "呜"),
+                "apply_visual_review rejected explicit false/null optional fields.");
+            window.Document.Undo();
+            var noopDelete = BatchEdit("");
+            noopDelete["pages"]![0]!["items"] = new JsonArray(new JsonObject
+            {
+                ["regionId"] = blankBalloonP2.Id.ToString(),
+                ["expectedSource"] = "",
+                ["deleteRegion"] = false
+            });
+            Check(!client.CallTool("apply_visual_review", noopDelete).Item3!["pages"]![0]!["applied"]!.GetValue<bool>() &&
+                window.Document.Pages[1].Regions.Contains(blankBalloonP2),
+                "apply_visual_review accepted no-op deleteRegion=false.");
             var keep = client.CallTool("preserve_artwork", new JsonObject
             {
                 ["documentId"] = docIdStr, ["pageId"] = page2.Id.ToString(),

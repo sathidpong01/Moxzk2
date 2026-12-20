@@ -66,15 +66,21 @@ public sealed partial class McpWorkspaceBridge
                         removed.Contains(id) || changes.ContainsKey(id) || page.Regions.FirstOrDefault(r => r.Id == id) is not { TextId: null } region ||
                         region.Kind == TextRegionKind.BackgroundText || !TryGetString(change, "expectedSource", out var expected) ||
                         expected != region.Source) return "กรอบซ้ำ มีคำแปลแล้ว หรือข้อมูลเปลี่ยน · ดึงหน้าใหม่";
-                    bool delete = change.TryGetProperty("deleteRegion", out _);
-                    bool preserve = change.TryGetProperty("preserveArtwork", out _);
-                    bool correct = change.TryGetProperty("newSource", out _);
-                    bool resize = change.TryGetProperty("bounds", out var bounds);
-                    bool merge = change.TryGetProperty("mergeRegions", out var others);
+                    static bool Present(JsonElement obj, string name, out JsonElement value) =>
+                        obj.TryGetProperty(name, out value) && value.ValueKind != JsonValueKind.Null;
+                    bool hasDelete = Present(change, "deleteRegion", out var deleteProp);
+                    bool hasPreserve = Present(change, "preserveArtwork", out var preserveProp);
+                    if (hasDelete && deleteProp.ValueKind is not (JsonValueKind.True or JsonValueKind.False) ||
+                        hasPreserve && preserveProp.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                        return "เลือกเก็บภาพหรือลบกรอบอย่างเดียว";
+                    bool delete = hasDelete && deleteProp.ValueKind == JsonValueKind.True;
+                    bool preserve = hasPreserve && preserveProp.ValueKind == JsonValueKind.True;
+                    bool correct = Present(change, "newSource", out _);
+                    bool resize = Present(change, "bounds", out var bounds);
+                    bool merge = Present(change, "mergeRegions", out var others);
                     if (delete || preserve && !resize)
                     {
-                        if (delete == preserve || correct || resize || merge ||
-                            !TryGetBool(change, delete ? "deleteRegion" : "preserveArtwork", out var yes) || !yes)
+                        if (delete == preserve || correct || resize || merge)
                             return "เลือกเก็บภาพหรือลบกรอบอย่างเดียว";
                         if (delete && !LocalClean.HasMatchingPatch(page, region)) removed.Add(id);
                         else if (preserve && region.Kind.IsOutsideBalloon())
@@ -82,8 +88,7 @@ public sealed partial class McpWorkspaceBridge
                         else return "กรอบมีชั้นแก้ภาพหรือเก็บภาพไม่ได้";
                         continue;
                     }
-                    if (preserve && (correct || merge || !region.Kind.IsOutsideBalloon() ||
-                        !TryGetBool(change, "preserveArtwork", out var keep) || !keep)) return "ปรับขอบเขตก่อนเก็บภาพเท่านั้น";
+                    if (preserve && (correct || merge || !region.Kind.IsOutsideBalloon())) return "ปรับขอบเขตก่อนเก็บภาพเท่านั้น";
                     if ((resize || merge) && LocalClean.HasMatchingPatch(page, region)) return "กรอบนี้มีชั้นแก้ภาพแล้ว";
                     if (correct)
                     {

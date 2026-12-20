@@ -70,7 +70,7 @@ internal static class ResidualInk
                         bool beside = components.Any(c => c.MaskedPixels >= c.Pixels.Count * .6 &&
                             c.Bounds.Height >= height * 1.5 && c.Bounds.Right <= x0 && c.Bounds.Right >= x0 - width &&
                             c.Bounds.Top <= box.MidY && c.Bounds.Bottom >= box.MidY);
-                        if (paired && beside)
+                        if (paired && beside && WhiteBorder(source, x0, y, x1, y1))
                             foreach (var p in points) Grow(left + p % search.Width, top + p / search.Width, 1);
                         continue;
                     }
