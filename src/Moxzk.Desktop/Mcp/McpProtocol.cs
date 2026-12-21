@@ -17,7 +17,7 @@ public sealed record McpWindowRecord(
 
 public sealed record McpWireRequest(
     string Action,
-    JsonElement? Arguments = null);
+    JsonElement? Arguments = null, Guid? AssistantRunId = null);
 
 public sealed record McpContentBlock(
     string Type,

@@ -25,7 +25,7 @@ using SkiaSharp;
 
 namespace Moxzk.Smoke;
 
-internal static class McpChecks
+internal static partial class McpChecks
 {
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
@@ -274,7 +274,7 @@ internal static class McpChecks
         var fakeCli = Path.Combine(directory, "cli dir", "agy.exe");
         var thaiPrompt = "ช่วยแปลมังงะหน้านี้เป็นภาษาไทยให้เป็นธรรมชาติ\nบรรทัดที่สอง · ทดสอบ UTF-8";
 
-        // 1. Standard model + high effort: prompt UTF-8 no BOM, script UTF-8 BOM, quoting, --model, fallback.
+        // 1. Standard model + high effort: prompt UTF-8 no BOM, script UTF-8 BOM, quoting, --model, single invocation.
         var standardOpts = new AssistantLaunchOptions(
             PromptText: thaiPrompt,
             CliExecutablePath: fakeCli,
@@ -300,11 +300,11 @@ internal static class McpChecks
               scriptText.Contains("o''connor test", StringComparison.Ordinal) &&
               scriptText.Contains("'--model', 'gemini-helium'", StringComparison.Ordinal) &&
               scriptText.Contains("'--effort', 'high'", StringComparison.Ordinal) &&
-              scriptText.Contains("$exitCode -ne 0", StringComparison.Ordinal) &&
-              scriptText.Contains("& $agy @baseArgs", StringComparison.Ordinal) &&
+              scriptText.Contains("& $agy @modelArgs", StringComparison.Ordinal) &&
+              !scriptText.Contains("& $agy @baseArgs", StringComparison.Ordinal) &&
               !scriptText.Contains("Read-Host", StringComparison.Ordinal) &&
               !scriptText.Contains("กำลังติดตั้งโปรแกรมผู้ช่วยแปล", StringComparison.Ordinal),
-            $"Standard launch script missing expected quoting, model, or fallback logic:\n{scriptText}");
+            $"Standard launch script missing expected quoting, model, or single invocation:\n{scriptText}");
 
         // 2. Auto model (ModelId == null): omits --model.
         var autoOpts = standardOpts with { ModelId = null, Effort = "low" };
@@ -732,7 +732,7 @@ internal static class McpChecks
 
         public bool IsRunning => !_process.HasExited;
 
-        public McpStdioClient(string registryDir, string? executablePathOverride = null)
+        public McpStdioClient(string registryDir, string? executablePathOverride = null, Guid? assistantRun = null)
         {
             var dotnetRoot = ResolveDotnetRoot();
             var (fileName, arguments) = string.IsNullOrWhiteSpace(executablePathOverride)
@@ -750,6 +750,7 @@ internal static class McpChecks
                 CreateNoWindow = true
             };
             psi.Environment["MOXZK_MCP_REGISTRY_DIR"] = registryDir;
+            if (assistantRun.HasValue) psi.Environment["MOXZK_ASSISTANT_RUN"] = assistantRun.ToString();
             if (!string.IsNullOrWhiteSpace(dotnetRoot))
             {
                 psi.Environment["DOTNET_ROOT"] = dotnetRoot;
@@ -1235,7 +1236,7 @@ internal static class McpChecks
         Check(document.Pages.Single(p => p.Id == changed.Id).Regions.Length == 4, "Rejected requests added history.");
     }
 
-    private static void CheckChapter(MainWindow window, McpStdioClient client, string directory)
+    private static void CheckChapter(MainWindow window, string registryDir, string directory)
     {
         var timer = Stopwatch.StartNew();
         var pages = new List<PageDocument>();
@@ -1259,6 +1260,17 @@ internal static class McpChecks
         UiPump.Wait(ProjectFile.SaveAsync(path, new(Guid.NewGuid(), 0, [.. pages]) { Story = new() { Accumulate = true } }));
         window.Document.MarkSaved(window.Document.CaptureSnapshot());
         Check(UiPump.Wait(window.OpenProjectFromAsync(path)), "Chapter open failed.");
+        window.LocateAssistantCliOverride = () => "mock";
+        window.PrepareAssistantEnvOverride = _ => Task.FromResult<(bool, string, string?)>((true, "ok", null));
+        window.LaunchAssistantOverride = _ => Process.GetCurrentProcess();
+        Click(window.FindControl<Button>("GuidedPrimary")!);
+        UiPump.Until(() => window.HasActiveAssistantSession);
+        var plan = window.AssistantPlan!;
+        Check(plan.PageIds.SequenceEqual(pages.Select(p => p.Id)), "The chapter assistant plan must retain all pending page identities.");
+        using var client = new McpStdioClient(registryDir, assistantRun: plan.Id);
+        client.Request("initialize", new JsonObject { ["protocolVersion"] = "2024-11-05", ["capabilities"] = new JsonObject(),
+            ["clientInfo"] = new JsonObject { ["name"] = "chapter-test", ["version"] = "1.0" } });
+        client.Notify("notifications/initialized");
         var doc = window.Document.DocumentId.ToString();
         var applied = 0;
         var bytes = 0;
@@ -1324,6 +1336,7 @@ internal static class McpChecks
             VerifyAssistantPreferences(store, settingsDir);
             VerifyAssistantCliSetup(directory);
             VerifyAssistantCliLauncher(directory);
+            VerifyAssistantBoundaries(directory, artifacts);
             VerifyAssistantWorkspaceFlow(directory, artifacts);
 
             var defaults = new AppPreferences();
@@ -1482,7 +1495,7 @@ internal static class McpChecks
 
             if (chapter)
             {
-                CheckChapter(window, client, directory);
+                CheckChapter(window, registryDir, directory);
                 return;
             }
 

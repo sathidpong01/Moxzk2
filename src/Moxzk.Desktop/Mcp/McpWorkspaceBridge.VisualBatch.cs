@@ -53,6 +53,7 @@ public sealed partial class McpWorkspaceBridge
                 if (document != doc.DocumentId || doc.Pages.FirstOrDefault(p => p.Id == pageId) is not { } page)
                     return "ไม่พบหน้าในโปรเจกต์นี้";
                 if (_window.McpIsBusyOrProcessing || _window.McpIsUserEditingSelectedPage(pageId)) return EditingGuardMessage;
+                if (!CanEditSource(page)) return OutsidePlan;
                 if (!item.TryGetProperty("items", out var items) || items.ValueKind != JsonValueKind.Array ||
                     items.GetArrayLength() is < 1 or > 32) return "ระบุ items 1–32 กรอบ";
                 var target = PageTranslation.Capture(document, [page], page.Id);
@@ -125,6 +126,7 @@ public sealed partial class McpWorkspaceBridge
                 }
                 token.ThrowIfCancellationRequested();
                 doc.ApplyVisualReview(page, [.. page.Regions.Where(r => !removed.Contains(r.Id)).Select(r => changes.GetValueOrDefault(r.Id, r))]);
+                _plan?.Advance(doc.Pages.First(p => p.Id == pageId));
                 return null;
             });
             results.Add(new { pageId, applied = error == null, error });

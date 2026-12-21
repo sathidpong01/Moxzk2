@@ -19,7 +19,7 @@ internal sealed record McpWindowEntry(
 
 internal sealed record McpPipeRequest(
     string Action,
-    JsonElement Arguments);
+    JsonElement Arguments, string? AssistantRunId);
 
 internal sealed record McpContentBlock(
     string Type,
@@ -159,7 +159,11 @@ internal sealed class McpPipeClient
             return new McpPipeResponse(false, Error: UnavailableMessage);
         }
 
-        var request = new McpPipeRequest(action, arguments);
+        var rawRunId = Environment.GetEnvironmentVariable("MOXZK_ASSISTANT_RUN");
+        var assistantRunId = string.IsNullOrWhiteSpace(rawRunId)
+            ? null
+            : Guid.TryParse(rawRunId, out var parsedRunId) ? parsedRunId.ToString() : Guid.Empty.ToString();
+        var request = new McpPipeRequest(action, arguments, assistantRunId);
 
         foreach (var target in targets)
         {

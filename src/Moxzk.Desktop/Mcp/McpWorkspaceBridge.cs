@@ -34,7 +34,42 @@ public sealed partial class McpWorkspaceBridge
 
     internal McpWorkspaceBridge(MainWindow window) => _window = window;
 
-    public Task<McpWireResponse> HandleAsync(McpWireRequest request, CancellationToken token = default)
+    private readonly AssistantRunPlan? _plan;
+    private const string OutsidePlan = "รอบงาน หน้า หรือขั้นตอนไม่ตรงกับที่อนุญาต · ตรวจงานบน Canvas";
+    private McpWorkspaceBridge(MainWindow window, AssistantRunPlan? plan) : this(window) => _plan = plan;
+    private bool Allowed(PageDocument page, WorkflowStep step) =>
+        _window.AssistantPlan == _plan && (_plan is null || _plan.Allows(page, step));
+
+    private bool CanEditSource(PageDocument page) =>
+        _window.AssistantPlan == _plan && (_plan is null || _plan.Current(page) &&
+            _plan.Recipe is { Read: StepPolicy.Automatic, Detect: StepPolicy.Automatic } &&
+            _plan.Allows(page, WorkflowStep.Translate));
+
+    public async Task<McpWireResponse> HandleAsync(McpWireRequest request, CancellationToken token = default)
+    {
+        var access = await Dispatcher.UIThread.InvokeAsync(() =>
+            (Matches: _window.MatchAssistant(request.AssistantRunId), Plan: _window.AssistantPlan));
+        if (!access.Matches) return McpWireResponse.Failure(OutsidePlan);
+        if (access.Plan is { } plan)
+        {
+            if (request.Action == McpActions.UpdateStoryContext ||
+                request.Arguments is { ValueKind: JsonValueKind.Object } args && !InScope(args, plan))
+                return McpWireResponse.Failure(OutsidePlan);
+        }
+        return await new McpWorkspaceBridge(_window, access.Plan).DispatchAsync(request, token).ConfigureAwait(false);
+    }
+
+    private static bool InScope(JsonElement args, AssistantRunPlan plan)
+    {
+        if (TryGetGuid(args, "pageId", out var pageId) && !plan.PageIds.Contains(pageId)) return false;
+        if (TryGetBool(args, "replaceExisting", out var replace) && replace) return false;
+        if (args.TryGetProperty("pageIds", out var ids) && ids.ValueKind == JsonValueKind.Array &&
+            ids.EnumerateArray().Any(id => id.ValueKind != JsonValueKind.String || !id.TryGetGuid(out var value) || !plan.PageIds.Contains(value))) return false;
+        return !args.TryGetProperty("pages", out var pages) || pages.ValueKind != JsonValueKind.Array ||
+            pages.EnumerateArray().All(item => item.ValueKind == JsonValueKind.Object && InScope(item, plan));
+    }
+
+    private Task<McpWireResponse> DispatchAsync(McpWireRequest request, CancellationToken token)
     {
         if (string.IsNullOrWhiteSpace(request.Action))
             return Task.FromResult(McpWireResponse.Failure("ไม่ได้ระบุชื่อคำสั่ง (action)"));
@@ -79,6 +114,7 @@ public sealed partial class McpWorkspaceBridge
             {
                 token.ThrowIfCancellationRequested();
                 var page = snapshot.Pages[i];
+                if (_plan is not null && !_plan.PageIds.Contains(page.Id)) continue;
                 var blankSourceCount = page.Regions.Count(r =>
                     r.Kind != TextRegionKind.BackgroundText && string.IsNullOrWhiteSpace(r.Source));
                 var pendingTranslationCount = PageTranslation.Frames(snapshot.DocumentId, page)
@@ -110,7 +146,7 @@ public sealed partial class McpWorkspaceBridge
         {
             documentId = snapshot.DocumentId,
             projectName = snapshot.ProjectName,
-            selectedPageId = snapshot.SelectedPageId,
+            selectedPageId = _plan is null || snapshot.SelectedPageId is { } selected && _plan.PageIds.Contains(selected) ? snapshot.SelectedPageId : null,
             language = snapshot.Language,
             isProcessing = snapshot.IsProcessing,
             storySummary = new
@@ -211,7 +247,7 @@ public sealed partial class McpWorkspaceBridge
                 .ToArray() ?? []));
 
         var (page, pageIndex) = ResolvePage(snapshot.Pages, snapshot.SelectedPageId, args);
-        if (page is null)
+        if (page is null || _plan is not null && !_plan.PageIds.Contains(page.Id))
             return McpWireResponse.Failure("ไม่พบหน้าที่ระบุในโปรเจกต์ปัจจุบัน");
 
         var packet = await Task.Run(() =>
@@ -611,7 +647,7 @@ public sealed partial class McpWorkspaceBridge
         if (TryGetGuid(args, "documentId", out var requestedDocument) && requestedDocument != snapshot.DocumentId)
             return McpWireResponse.Failure("documentId ไม่ตรงกับโปรเจกต์ที่เปิดอยู่");
         var (page, _) = ResolvePage(snapshot.Pages, snapshot.SelectedPageId, args);
-        if (page is null)
+        if (page is null || _plan is not null && !_plan.PageIds.Contains(page.Id))
             return McpWireResponse.Failure("ไม่พบหน้าที่ระบุในโปรเจกต์ปัจจุบัน");
 
         SourceRegion? region = null;
@@ -766,6 +802,8 @@ public sealed partial class McpWorkspaceBridge
             if (page is null)
                 return McpWireResponse.Failure("ไม่พบหน้าที่ระบุ");
 
+            if (!CanEditSource(page))
+                return McpWireResponse.Failure(OutsidePlan);
             if (!TryResolveFrameId(args, documentId, page, rawRegionId, out var regionId))
                 return McpWireResponse.Failure(StalePacket);
 
@@ -783,6 +821,7 @@ public sealed partial class McpWorkspaceBridge
                 return McpWireResponse.Failure("ไม่สามารถอัปเดตต้นฉบับได้เนื่องจากข้อมูลเปลี่ยนระหว่างทำงาน");
 
             var updatedPage = _window.Document.Pages.First(p => p.Id == page.Id);
+            _plan?.Advance(updatedPage);
             return McpWireResponse.SuccessJson(new
             {
                 applied = true,
@@ -818,6 +857,8 @@ public sealed partial class McpWorkspaceBridge
             var page = _window.Document.Pages.FirstOrDefault(p => p.Id == pageId);
             if (page is null)
                 return McpWireResponse.Failure("ไม่พบหน้าที่ระบุ");
+            if (!CanEditSource(page))
+                return McpWireResponse.Failure(OutsidePlan);
             if (!TryResolveFrameId(args, documentId, page, rawRegionId, out var regionId))
                 return McpWireResponse.Failure(StalePacket);
 
@@ -826,6 +867,7 @@ public sealed partial class McpWorkspaceBridge
                 return McpWireResponse.Failure(error);
 
             var updatedPage = _window.Document.Pages.First(p => p.Id == pageId);
+            _plan?.Advance(updatedPage);
             return McpWireResponse.SuccessJson(new
             {
                 deleted = !preserve,
@@ -911,6 +953,7 @@ public sealed partial class McpWorkspaceBridge
         var results = new List<object>(parsedItems.Count);
         var appliedCount = 0;
         var failedCount = 0;
+        var pendingReviewCount = 0;
 
         foreach (var entry in parsedItems)
         {
@@ -925,7 +968,8 @@ public sealed partial class McpWorkspaceBridge
 
             if (outcome.Applied && outcome.Payload is not null)
             {
-                appliedCount++;
+                if (_plan?.Recipe.Translate == StepPolicy.Review) pendingReviewCount++;
+                else appliedCount++;
                 results.Add(outcome.Payload);
             }
             else
@@ -945,6 +989,7 @@ public sealed partial class McpWorkspaceBridge
             documentId,
             appliedCount,
             failedCount,
+            pendingReviewCount,
             totalRequested = parsedItems.Count,
             results
         });
@@ -979,6 +1024,8 @@ public sealed partial class McpWorkspaceBridge
             if (!string.Equals(PageTranslation.SourceStamp(page), sourceStamp, StringComparison.Ordinal))
                 return ("sourceStamp ไม่ตรงกับหน้าปัจจุบัน · กรุณาเรียก get_page_translation_packet ใหม่", null, null, null, [], "", "", false);
 
+            if (!Allowed(page, WorkflowStep.Translate) || _plan is not null && replaceExisting)
+                return (OutsidePlan, null, null, null, [], "", "", false);
             var fullTarget = PageTranslation.Capture(documentId, _window.Document.Pages, page.Id, replaceExisting: replaceExisting);
             var orderedFrames = BuildOrderedPacketFrames(fullTarget, page, ComfortableDialogueFontSize(page.PixelWidth), null);
             if (!MatchesPacket(args, documentId, page, orderedFrames, rawTranslations.Any(r => !Guid.TryParse(r.RawId, out _))))
@@ -1032,6 +1079,20 @@ public sealed partial class McpWorkspaceBridge
 
         // Step 2: Prepare AutomaticLettering and TextFitting OFF the UI thread.
         var appearances = await AutomaticLettering.PrepareAsync(capture.Page, translatedFrames, token).ConfigureAwait(false);
+
+        if (_plan is { Recipe.Translate: StepPolicy.Review } review)
+        {
+            var payload = new WorkflowPayload
+            {
+                TranslationTarget = capture.Target, Reference = capture.Reference,
+                Translation = new(translatedFrames, capture.CollectMemory ? memoryUpdate : null),
+                LetteringAppearances = appearances
+            };
+            var saved = await Dispatcher.UIThread.InvokeAsync(() =>
+                _window.StageAssistantReviewAsync(review, capture.Page, payload, token));
+            return saved ? new(true, pageId, null, new { pageId, applied = false, pendingReview = true })
+                : new(false, pageId, OutsidePlan, null);
+        }
 
         var prepared = await Task.Run(() =>
         {
@@ -1113,6 +1174,7 @@ public sealed partial class McpWorkspaceBridge
                  !currentPage.Texts.SequenceEqual(capture.Page.Texts) || currentPage.Patches != capture.Page.Patches))
                 return (StalePacket, null);
             token.ThrowIfCancellationRequested();
+            if (!Allowed(currentPage, WorkflowStep.Translate)) return (OutsidePlan, null);
             var ok = _window.Document.TryApplyPageTranslation(
                 capture.Target,
                 prepared,
@@ -1126,6 +1188,7 @@ public sealed partial class McpWorkspaceBridge
                 return ("ไม่สามารถใช้ผลแปลได้เนื่องจากข้อมูลหรือบริบทเปลี่ยนระหว่างทำงาน", null);
 
             var afterPage = _window.Document.Pages.First(p => p.Id == pageId);
+            _plan?.Advance(afterPage);
             foreach (var created in afterPage.Texts.Where(t => !currentPage.Texts.Any(old => old.Id == t.Id)))
                 ArtworkFit.Track(created);
             return (null, afterPage);
@@ -1287,10 +1350,21 @@ public sealed partial class McpWorkspaceBridge
                     return ("ไม่พบหน้าบางรายการใน pageIds · ยังไม่ได้เริ่มงาน", null, ImmutableArray<PageDocument>.Empty);
             }
 
+            if (_window.AssistantPlan != _plan || _plan is not null &&
+                (scope != "pages" || _plan.ReviewRun is not null ||
+                 _window.Document.Pages.Where(p => targetPages.Contains(p.Id)).Any(p =>
+                     !Allowed(p, step) || step == WorkflowStep.Detect && !p.Regions.IsEmpty ||
+                     step == WorkflowStep.Read && !p.Regions.Any(r => r.Kind != TextRegionKind.BackgroundText && string.IsNullOrWhiteSpace(r.Source)))))
+                return (OutsidePlan, null, ImmutableArray<PageDocument>.Empty);
             var recipe = _window.McpBuildLocalStepRecipe(step);
+            if (_plan is not null) recipe = recipe with { Reader = ReadingEngine.Local };
             try
             {
                 var run = await _window.McpRunLocalStepAsync(targetPages, recipe, token);
+                if (_plan is not null && run is not null && _window.AssistantPlan == _plan)
+                    foreach (var job in run.Jobs.Where(j => j.State == WorkflowJobState.Applied))
+                        if (_window.Document.Pages.FirstOrDefault(p => p.Id == job.PageId) is { } page)
+                            _plan.Advance(page, step);
                 return (null, run, _window.Document.Pages);
             }
             catch (OperationCanceledException)

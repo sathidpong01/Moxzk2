@@ -1,0 +1,35 @@
+using Moxzk.Desktop.Editing;
+using Moxzk.Desktop.Processing;
+
+namespace Moxzk.Desktop.Mcp;
+
+internal sealed class AssistantRunPlan(Guid documentId, WorkflowRecipe recipe, PageDocument[] pages)
+{
+    public Guid Id { get; } = Guid.NewGuid();
+    public Guid DocumentId => documentId;
+    public WorkflowRecipe Recipe => recipe;
+    public Guid[] PageIds { get; } = pages.Select(p => p.Id).ToArray();
+    private readonly Dictionary<Guid, PageDocument> _expected = pages.ToDictionary(p => p.Id);
+    private readonly HashSet<(Guid, WorkflowStep)> _finished = [];
+    public WorkflowRun? ReviewRun { get; set; }
+
+    public bool Current(PageDocument page) => _expected.TryGetValue(page.Id, out var expected) && ReferenceEquals(expected, page);
+    public bool Allows(PageDocument page, WorkflowStep step) =>
+        Current(page) && !_finished.Contains((page.Id, step)) &&
+        (recipe.Policy(step) == StepPolicy.Automatic || step == WorkflowStep.Translate && recipe.Translate == StepPolicy.Review) &&
+        (step < WorkflowStep.Clean || recipe.Translate == StepPolicy.Automatic &&
+            !PageTranslation.Frames(documentId, page).Any(f => f.Translate)) &&
+        (step != WorkflowStep.Fit || recipe.Clean != StepPolicy.Review);
+
+    public void Advance(PageDocument page, WorkflowStep? completed = null)
+    {
+        if (!_expected.ContainsKey(page.Id)) return;
+        _expected[page.Id] = page;
+        if (completed is { } step) _finished.Add((page.Id, step));
+    }
+
+    public static WorkflowRecipe LocalPrep(WorkflowRecipe recipe) => recipe with
+    {
+        Reader = ReadingEngine.Local, Translate = StepPolicy.Skip, Clean = StepPolicy.Skip, Fit = StepPolicy.Skip
+    };
+}

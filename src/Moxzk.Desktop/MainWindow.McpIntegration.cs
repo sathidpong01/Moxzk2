@@ -22,7 +22,12 @@ public sealed partial class MainWindow
     private bool _mcpHostRunning;
     private bool _mcpHostBusy;
     private bool _syncingDualToggles;
-    private readonly Dictionary<Guid, Process> _assistantSessions = new();
+    private AssistantSession? _assistantSession;
+    private CancellationTokenSource? _assistantPreparation;
+    private Guid _preparingDocument;
+    private AssistantRunPlan? _installPlan;
+
+    internal AssistantRunPlan? AssistantPlan => _assistantSession?.Plan;
     private bool _launchingAssistant;
     private Control? _assistantInstallPreviousFocus;
 
@@ -38,7 +43,7 @@ public sealed partial class MainWindow
     internal bool McpHostRunning => _mcpHostRunning;
     internal bool McpHostBusy => _mcpHostBusy;
     internal bool IsAssistantInstallPromptVisible => AssistantInstallPrompt.IsVisible;
-    internal bool HasActiveAssistantSession => IsAssistantSessionAlive(Document.DocumentId);
+    internal bool HasActiveAssistantSession => AssistantPlan?.DocumentId == Document.DocumentId;
 
     partial void OnInitializeMcpHost(bool enabled);
     partial void OnSetMcpHostEnabled(bool enabled);
@@ -185,115 +190,199 @@ public sealed partial class MainWindow
         return count;
     }
 
+    internal AssistantRunPlan? CaptureAssistantPlan()
+    {
+        var scope = GuidedPages;
+        var plan = ResolveGuidedStartPlan(GuidedRecipe, scope, GuidedPendingPages, CountMcpTranslationPendingPages(scope), true);
+        if (!plan.LaunchAssistant) return null;
+        var pages = Document.Pages.ToDictionary(p => p.Id);
+        return new(Document.DocumentId, GuidedRecipe, plan.Pages.Select(id => pages[id]).ToArray());
+    }
+
     internal string BuildFallbackAntigravityPrompt()
     {
         if (BuildAntigravityPromptOverride is { } custom) return custom();
-        var scoped = GuidedPages;
-        var scopeLabel = GuidedScope.SelectedIndex switch
-        {
-            1 when Document.SelectedPage is { } selected =>
-                $"หน้านี้ (หน้า {Document.Pages.IndexOf(selected) + 1}: {selected.Name})",
-            2 => $"หน้าที่เลือก ({scoped.Length} หน้า)",
-            _ => $"ทั้งเรื่อง ({Document.Pages.Length} หน้า)"
-        };
-        return BuildAntigravityPrompt(scopeLabel, scoped);
+        return CaptureAssistantPlan() is { } plan ? AssistantPrompt(plan) : "";
     }
+
+    private string AssistantPrompt(AssistantRunPlan plan) =>
+        BuildAntigravityPrompt($"เฉพาะ {plan.PageIds.Length} หน้าที่ระบุ", plan.PageIds, plan.Recipe);
 
     private async void CopyAntigravityPromptClicked(object? sender, RoutedEventArgs e)
     {
         GuidedAssistantMenuButton.Flyout?.Hide();
         var prompt = BuildFallbackAntigravityPrompt();
-        if (Clipboard is { } clipboard)
-            await clipboard.SetTextAsync(prompt);
+        if (string.IsNullOrWhiteSpace(prompt) || Clipboard is not { } clipboard) return;
+        await clipboard.SetTextAsync(prompt);
         Notify(ToastActivity.Translate, ToastKind.Success, "คัดลอกคำสั่งแปลแล้ว",
             "นำไปวางในแชตผู้ช่วยแปลได้เลย");
     }
 
-    private bool IsAssistantSessionAlive(Guid documentId)
+    internal bool MatchAssistant(Guid? id)
     {
-        if (!_assistantSessions.TryGetValue(documentId, out var process))
-            return false;
-        try
+        if (_assistantSession is not { } session) return id is null;
+        if (id != session.Plan.Id || Document.DocumentId != session.Plan.DocumentId) return false;
+        if (!session.Connected) { session.Connected = true; RefreshGuidedWorkflow(); }
+        return true;
+    }
+
+    internal async Task<bool> StageAssistantReviewAsync(AssistantRunPlan plan, PageDocument page, WorkflowPayload payload, CancellationToken token)
+    {
+        bool Valid() => !_closed && !McpIsBusyOrProcessing && !McpIsUserEditingSelectedPage(page.Id) &&
+            AssistantPlan == plan && Document.DocumentId == plan.DocumentId &&
+            Document.Pages.Any(p => ReferenceEquals(page, p)) && plan.Allows(page, WorkflowStep.Translate) &&
+            (plan.ReviewRun is null ? !GuidedPagesLocked : _automationRun == plan.ReviewRun && !plan.ReviewRun.Ended);
+        if (!Valid()) return false;
+        await FlushAutomationDraftAsync();
+        await _automationCheckpoint;
+        if (!Valid() || _automationDraftDirty) return false;
+        var cache = plan.ReviewRun is null ? CreateAutomationCache() : _automationCache!;
+        var hash = await cache.SavePayloadAsync(payload, token);
+        token.ThrowIfCancellationRequested();
+        if (!Valid()) return false;
+        if (plan.ReviewRun is null)
         {
-            if (!process.HasExited)
+            var recipe = plan.Recipe with { Detect = StepPolicy.Skip, Read = StepPolicy.Skip, Clean = StepPolicy.Skip, Fit = StepPolicy.Skip };
+            var run = WorkflowRun.Create(plan.DocumentId, plan.PageIds, _applicationPreferences, recipe, inWorkspace: true, singleStep: true);
+            foreach (var item in run.Jobs) item.State = WorkflowJobState.Skipped;
+            foreach (var source in Document.Pages.Where(p => plan.PageIds.Contains(p.Id))) run.Artwork[source.Id] = ArtworkHash(source);
+            if (CurrentGuidedRun is { } previous)
+            {
+                run.CompletedPages.UnionWith(previous.CompletedPages.Where(id => !plan.PageIds.Contains(id)));
+                run.Notes.AddRange(previous.Notes.Where(n => !n.Reviewed && !plan.PageIds.Contains(n.PageId)));
+            }
+            ResetAutomation();
+            _automationCache = cache;
+            _automationRun = plan.ReviewRun = run;
+            _automationLatest = true;
+            EnsureAutomationWindow();
+            AttachGuidedReview(true);
+            _automationWindow!.Hide();
+        }
+        var job = plan.ReviewRun.Jobs.Single(j => j.PageId == page.Id);
+        job.InputStamp = AutomationStamp(job.Step, page);
+        job.ArtworkStamp = ArtworkHash(page);
+        job.Draft = payload;
+        job.DraftHash = hash;
+        job.State = WorkflowJobState.Review;
+        plan.Advance(page, WorkflowStep.Translate);
+        await CheckpointAutomationAsync();
+        if (!_closed && _automationRun == plan.ReviewRun) RefreshAutomation();
+        return true;
+    }
+
+    private void AssistantDisconnectClicked(object? sender, RoutedEventArgs e)
+    {
+        GuidedAssistantMenuButton.Flyout?.Hide();
+        InvalidateAssistant();
+        RefreshGuidedWorkflow();
+        Notify(ToastActivity.Translate, ToastKind.Information, "ตัดการเชื่อมต่อรอบนี้แล้ว", "หน้าต่างผู้ช่วยยังเปิดอยู่ แต่ส่งผลรอบเดิมเข้าโปรเจกต์ไม่ได้");
+    }
+
+    private void InvalidateAssistant()
+    {
+        _assistantPreparation?.Cancel();
+        _assistantSession = null;
+        _installPlan = null;
+    }
+
+    internal bool HasPendingAssistantWork(AssistantRunPlan plan)
+    {
+        var recipe = plan.Recipe;
+        foreach (var id in plan.PageIds)
+        {
+            var page = Document.Pages.FirstOrDefault(p => p.Id == id);
+            if (page is null) continue;
+            if (recipe.Detect != StepPolicy.Skip && page.Regions.IsEmpty) return true;
+            if (recipe.Read != StepPolicy.Skip && page.Regions.Any(r =>
+                r.Kind != TextRegionKind.BackgroundText && string.IsNullOrWhiteSpace(r.Source))) return true;
+            if (PageTranslation.Capture(Document.DocumentId, Document.Pages, id, replaceExisting: false).Frames.Any(f => f.Translate))
                 return true;
         }
-        catch (InvalidOperationException) { }
-        catch (Win32Exception) { }
-
-        _assistantSessions.Remove(documentId);
-        try { process.Dispose(); } catch { }
         return false;
     }
 
-    private void DisposeAssistantSessionHandles()
+    private async Task MonitorAssistantAsync(AssistantSession session)
     {
-        foreach (var process in _assistantSessions.Values)
+        while (session == _assistantSession && !_closed)
         {
-            try { process.Dispose(); } catch { }
+            await Task.Delay(750);
+            if (session != _assistantSession || _closed) return;
+            if (await Task.Run(session.Poll) || _mcpBusy) continue;
+            if (session != _assistantSession || _closed) return;
+            _assistantSession = null;
+            try { File.Delete(AssistantSession.StatePath(session.Plan.Id)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            var failed = session.Failed || !session.Connected;
+            var outcome = failed ? "ผู้ช่วยหยุดทำงาน · เปิดผู้ช่วยอีกครั้งได้" :
+                session.Plan.ReviewRun?.Jobs.Any(j => j.State == WorkflowJobState.Review) == true ? "มีร่างคำแปลรอตรวจบน Canvas" :
+                HasPendingAssistantWork(session.Plan) ?
+                    "ปิดผู้ช่วยแล้ว · ยังมีงานค้าง" : "ผู้ช่วยแปลเสร็จแล้ว";
+            RefreshGuidedWorkflow();
+            Notify(ToastActivity.Translate, failed ? ToastKind.Warning : ToastKind.Information, outcome);
         }
-        _assistantSessions.Clear();
     }
 
-    private async Task LaunchAssistantClickedAsync()
+    private async Task LaunchAssistantClickedAsync(AssistantRunPlan? install = null)
     {
-        if (_closed || _launchingAssistant || Document.Pages.IsEmpty) return;
-
-        if (IsAssistantSessionAlive(Document.DocumentId) || _mcpBusy)
+        if (_closed || _launchingAssistant || Document.Pages.IsEmpty || !UsesMcpTranslationPath) return;
+        if (HasActiveAssistantSession || _mcpBusy)
         {
-            Notify(ToastActivity.Translate, ToastKind.Warning,
-                "หน้าต่างผู้ช่วยของโปรเจกต์นี้เปิดอยู่แล้ว",
-                "สลับไปดูหน้าต่างผู้ช่วยที่เปิดค้างไว้ หรือปิดหน้าต่างเดิมก่อนเปิดใหม่");
+            Notify(ToastActivity.Translate, ToastKind.Warning, "ผู้ช่วยกำลังทำงานอยู่", "ตรวจหน้าต่างผู้ช่วยก่อนเริ่มงานใหม่");
             return;
         }
-
+        CommitPendingEdits();
+        var plan = install ?? CaptureAssistantPlan();
+        if (plan is null || plan.DocumentId != Document.DocumentId) return;
+        var cliPath = install is not null ? null : LocateAssistantCliOverride is not null
+            ? LocateAssistantCliOverride() : AssistantCliSetup.LocateCliExecutable();
+        if (install is null && string.IsNullOrWhiteSpace(cliPath))
+        {
+            _installPlan = plan;
+            ShowAssistantInstallPrompt();
+            return;
+        }
+        if (!IsMcpHostRunning) SetMcpHostEnabled(true);
+        using var cancellation = new CancellationTokenSource();
+        _assistantPreparation = cancellation;
+        _preparingDocument = plan.DocumentId;
         _launchingAssistant = true;
+        RefreshGuidedWorkflow();
         try
         {
-            if (!IsMcpHostRunning)
-                SetMcpHostEnabled(true);
-
-            var cliPath = LocateAssistantCliOverride is not null
-                ? LocateAssistantCliOverride()
-                : AssistantCliSetup.LocateCliExecutable();
-
-            if (string.IsNullOrWhiteSpace(cliPath))
+            var (ok, message, warning) = await PrepareAssistantEnvironmentAsync(cancellation.Token);
+            if (cancellation.IsCancellationRequested || _closed || Document.DocumentId != plan.DocumentId) return;
+            if (!ok)
             {
-                ShowAssistantInstallPrompt();
+                Notify(ToastActivity.Translate, ToastKind.Error, "เตรียมผู้ช่วยแปลไม่สำเร็จ", details: message);
                 return;
             }
-
-            var (prepOk, prepMessage, prepWarning) = await PrepareAssistantEnvironmentAsync();
-            if (!prepOk)
+            if (!IsMcpHostRunning || !UsesMcpTranslationPath || _fileOperation || IsProcessing ||
+                GuidedRecipe != plan.Recipe || Document.Pages.Count(plan.Current) != plan.PageIds.Length)
             {
-                Notify(ToastActivity.Translate, ToastKind.Error, "เตรียมผู้ช่วยแปลไม่สำเร็จ", details: prepMessage);
+                Notify(ToastActivity.Translate, ToastKind.Warning, "ข้อมูลเปลี่ยนระหว่างเตรียมผู้ช่วย · กรุณาเริ่มใหม่");
                 return;
             }
-
-            var options = new AssistantLaunchOptions(
-                PromptText: BuildFallbackAntigravityPrompt(),
-                CliExecutablePath: cliPath,
-                WorkingDirectory: AssistantCliSetup.WorkspaceDirectory,
-                ModelId: _applicationPreferences.ResolveAssistantModelId(),
-                Effort: _applicationPreferences.AssistantEffort,
-                InstallFirst: false,
-                ProjectTitle: McpProjectName);
-
-            LaunchAssistantCore(options, prepWarning);
+            LaunchAssistantCore(new(AssistantPrompt(plan), cliPath, AssistantCliSetup.WorkspaceDirectory,
+                _applicationPreferences.ResolveAssistantModelId(), _applicationPreferences.AssistantEffort,
+                install is not null, McpProjectName, plan.Id), warning, plan);
         }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         finally
         {
+            _assistantPreparation = null;
             _launchingAssistant = false;
+            if (!_closed) RefreshGuidedWorkflow();
         }
     }
 
-    private async Task<(bool Success, string Message, string? Warning)> PrepareAssistantEnvironmentAsync()
+    private async Task<(bool Success, string Message, string? Warning)> PrepareAssistantEnvironmentAsync(CancellationToken token = default)
     {
         try
         {
             return PrepareAssistantEnvOverride is not null
-                ? await PrepareAssistantEnvOverride(CancellationToken.None)
-                : await AssistantCliSetup.PrepareEnvironmentAsync();
+                ? await PrepareAssistantEnvOverride(token)
+                : await AssistantCliSetup.PrepareEnvironmentAsync(token);
         }
         catch (Exception ex) when (IsSettingsError(ex))
         {
@@ -301,7 +390,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private void LaunchAssistantCore(AssistantLaunchOptions options, string? prepWarning)
+    private void LaunchAssistantCore(AssistantLaunchOptions options, string? prepWarning, AssistantRunPlan plan)
     {
         Process? process;
         try
@@ -323,11 +412,9 @@ public sealed partial class MainWindow
             return;
         }
 
-        if (_assistantSessions.TryGetValue(Document.DocumentId, out var previous) && !ReferenceEquals(previous, process))
-        {
-            try { previous.Dispose(); } catch { }
-        }
-        _assistantSessions[Document.DocumentId] = process;
+        process.Dispose();
+        _assistantSession = new(plan, options.InstallFirst);
+        _ = MonitorAssistantAsync(_assistantSession);
 
         if (!string.IsNullOrWhiteSpace(prepWarning))
         {
@@ -341,6 +428,7 @@ public sealed partial class MainWindow
                 options.InstallFirst ? "เปิดหน้าต่างติดตั้งและเริ่มผู้ช่วยแปลแล้ว" : "เปิดหน้าต่างผู้ช่วยแปลแล้ว",
                 options.InstallFirst
                     ? "ทำตามขั้นตอนในหน้าต่างที่เปิดขึ้น จากนั้นลงชื่อเข้าใช้และกด Enter เพื่อเริ่มแปล"
+                    : plan.Recipe.Translate == StepPolicy.Review ? "ตรวจร่างบน Canvas ก่อนยืนยันคำแปล"
                     : "คำแปลจะส่งลงบนหน้าโดยอัตโนมัติเมื่อผู้ช่วยทำงานเสร็จ");
         }
     }
@@ -360,6 +448,7 @@ public sealed partial class MainWindow
     {
         if (!AssistantInstallPrompt.IsVisible) return;
         AssistantInstallPrompt.IsVisible = false;
+        _installPlan = null;
         WorkspaceSurface.IsEnabled = true;
         if (_assistantInstallPreviousFocus?.Focus() != true) Canvas.Focus();
         _assistantInstallPreviousFocus = null;
@@ -392,45 +481,9 @@ public sealed partial class MainWindow
 
     private async void AssistantInstallConfirmClicked(object? sender, RoutedEventArgs e)
     {
+        var plan = _installPlan;
         DismissAssistantInstallPrompt();
-        if (_closed || _launchingAssistant || Document.Pages.IsEmpty) return;
-
-        if (IsAssistantSessionAlive(Document.DocumentId) || _mcpBusy)
-        {
-            Notify(ToastActivity.Translate, ToastKind.Warning,
-                "หน้าต่างผู้ช่วยของโปรเจกต์นี้เปิดอยู่แล้ว",
-                "สลับไปดูหน้าต่างผู้ช่วยที่เปิดค้างไว้ หรือปิดหน้าต่างเดิมก่อนเปิดใหม่");
-            return;
-        }
-
-        _launchingAssistant = true;
-        try
-        {
-            if (!IsMcpHostRunning)
-                SetMcpHostEnabled(true);
-
-            var (prepOk, prepMessage, prepWarning) = await PrepareAssistantEnvironmentAsync();
-            if (!prepOk)
-            {
-                Notify(ToastActivity.Translate, ToastKind.Error, "เตรียมผู้ช่วยแปลไม่สำเร็จ", details: prepMessage);
-                return;
-            }
-
-            var options = new AssistantLaunchOptions(
-                PromptText: BuildFallbackAntigravityPrompt(),
-                CliExecutablePath: null,
-                WorkingDirectory: AssistantCliSetup.WorkspaceDirectory,
-                ModelId: _applicationPreferences.ResolveAssistantModelId(),
-                Effort: _applicationPreferences.AssistantEffort,
-                InstallFirst: true,
-                ProjectTitle: McpProjectName);
-
-            LaunchAssistantCore(options, prepWarning);
-        }
-        finally
-        {
-            _launchingAssistant = false;
-        }
+        if (plan is not null) await LaunchAssistantClickedAsync(plan);
     }
 
     internal static string ResolveMcpExecutablePath()

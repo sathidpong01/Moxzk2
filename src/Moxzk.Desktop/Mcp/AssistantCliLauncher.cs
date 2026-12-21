@@ -10,7 +10,7 @@ internal sealed record AssistantLaunchOptions(
     string? ModelId,
     string Effort,
     bool InstallFirst,
-    string ProjectTitle);
+    string ProjectTitle, Guid? RunId = null);
 
 internal static class AssistantCliLauncher
 {
@@ -143,6 +143,13 @@ internal static class AssistantCliLauncher
         sb.AppendLine($"$promptPath = '{escapedPromptPath}'");
         sb.AppendLine($"$agy = '{escapedCliPath}'");
         sb.AppendLine();
+        if (options.RunId is { } runId)
+        {
+            sb.AppendLine($"$env:MOXZK_ASSISTANT_RUN = '{runId}'");
+            sb.AppendLine($"$statePath = '{EscapePowerShellSingleQuoted(AssistantSession.StatePath(runId))}'");
+            sb.AppendLine("[IO.File]::WriteAllText($statePath, [string]$PID)");
+        }
+        sb.AppendLine("$completed = $false");
         sb.AppendLine("try {");
         sb.AppendLine("    if ($workDir -and (Test-Path -LiteralPath $workDir)) {");
         sb.AppendLine("        Set-Location -LiteralPath $workDir");
@@ -196,7 +203,7 @@ internal static class AssistantCliLauncher
             sb.AppendLine("    Write-Host 'ขั้นตอนถัดไป: โปรแกรมจะเปิดให้คุณล็อกอินบัญชี Google ครั้งแรก หากเสร็จแล้วให้ปิดหน้าต่างผู้ช่วย (กด Ctrl+D สองครั้ง หรือพิมพ์ /exit)' -ForegroundColor Cyan");
             sb.AppendLine("    & $agy");
             sb.AppendLine("    Write-Host ''");
-            sb.AppendLine("    Read-Host 'เมื่อล็อกอินบัญชี Google เสร็จแล้ว กด Enter เพื่อเริ่มแปลทันที' | Out-Null");
+            sb.AppendLine("    Read-Host 'เมื่อล็อกอินบัญชี Google เสร็จแล้ว กด Enter เพื่อเริ่มแปลทันที (หรือปิดหน้าต่างนี้หากยกเลิก)' | Out-Null");
             sb.AppendLine();
         }
 
@@ -218,24 +225,21 @@ internal static class AssistantCliLauncher
         if (modelId is not null)
         {
             sb.AppendLine($"    $modelArgs = @('--model', '{EscapePowerShellSingleQuoted(modelId)}') + $baseArgs");
-            sb.AppendLine("    $sw = [System.Diagnostics.Stopwatch]::StartNew()");
-            sb.AppendLine("    $global:LASTEXITCODE = 0");
             sb.AppendLine("    & $agy @modelArgs");
-            sb.AppendLine("    $exitCode = $LASTEXITCODE");
-            sb.AppendLine("    $sw.Stop()");
-            sb.AppendLine("    if ($exitCode -ne 0 -and $sw.Elapsed.TotalSeconds -lt 10) {");
-            sb.AppendLine("        Write-Host ''");
-            sb.AppendLine("        Write-Host 'ไม่สามารถใช้รุ่นที่เลือกได้ กำลังสลับเป็นรุ่นอัตโนมัติของโปรแกรมผู้ช่วย…' -ForegroundColor Yellow");
-            sb.AppendLine("        $global:LASTEXITCODE = 0");
-            sb.AppendLine("        & $agy @baseArgs");
-            sb.AppendLine("    }");
         }
         else
         {
             sb.AppendLine("    & $agy @baseArgs");
         }
 
+        sb.AppendLine("    $completed = $? -and ($LASTEXITCODE -eq 0)");
         sb.AppendLine("} finally {");
+        if (options.RunId.HasValue)
+        {
+            sb.AppendLine("    $result = if ($completed) { 'done' } else { 'failed' }");
+            sb.AppendLine("    [IO.File]::WriteAllText($statePath, $result)");
+            sb.AppendLine("    Remove-Item Env:MOXZK_ASSISTANT_RUN -ErrorAction SilentlyContinue");
+        }
         sb.AppendLine("    if ($promptPath -and (Test-Path -LiteralPath $promptPath)) {");
         sb.AppendLine("        Remove-Item -LiteralPath $promptPath -Force -ErrorAction SilentlyContinue");
         sb.AppendLine("    }");

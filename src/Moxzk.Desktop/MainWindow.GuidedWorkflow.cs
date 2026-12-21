@@ -6,6 +6,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Imaging;
+using Moxzk.Desktop.Mcp;
 using Moxzk.Desktop.Processing;
 using Moxzk.Desktop.Views;
 
@@ -161,6 +162,7 @@ public sealed partial class MainWindow
                 GuidedAction.Settings => "ตั้งค่า Google",
                 GuidedAction.Followup => "อ่านและแปลต่อ",
                 GuidedAction.Export => "ส่งออกภาพ",
+                GuidedAction.LaunchAssistant when HasActiveAssistantSession => "ผู้ช่วยเปิดอยู่",
                 GuidedAction.LaunchAssistant => startButtonLabel,
                 GuidedAction.Start => startButtonLabel,
                 _ => "กำลังเตรียม…"
@@ -169,8 +171,10 @@ public sealed partial class MainWindow
             GuidedAssistantMenuButton.IsVisible = showAssistantMenu;
             GuidedAssistantMenuButton.IsEnabled = showAssistantMenu && !blocked;
             GuidedPrimary.Classes.Set("split-primary", showAssistantMenu);
-            AssistantPrepLocalItem.IsEnabled = plan.PrepPages.Length > 0 && !blocked && BatchAvailable;
-            AssistantCopyPromptItem.IsEnabled = !Document.Pages.IsEmpty && !blocked;
+            AssistantDisconnectItem.IsVisible = HasActiveAssistantSession;
+            AssistantDisconnectItem.IsEnabled = !_mcpBusy && !busy;
+            AssistantPrepLocalItem.IsEnabled = !HasActiveAssistantSession && plan.PrepPages.Length > 0 && !blocked && BatchAvailable;
+            AssistantCopyPromptItem.IsEnabled = !HasActiveAssistantSession && !Document.Pages.IsEmpty && !blocked;
             AssistantOpenSettingsItem.IsEnabled = !blocked;
             CopyAntigravityPromptButton.IsVisible = false;
             SetWorkspaceSurfaceVisible(GuidedReviewPanel, focusNote is not null || active && review is not null && !busy, offsetX: 6);
@@ -249,6 +253,8 @@ public sealed partial class MainWindow
                     : JoinGuidedStatus(readySummary, failedSummary, reviewSummary);
             }
             if (Document.Pages.IsEmpty) status = "";
+            else if (_launchingAssistant) status = "กำลังเตรียมผู้ช่วย…";
+            else if (_assistantSession is { } assistant && !active && !busy) status = assistant.Status;
             else if (_mcpBusy && !runningAutomation) status = "ผู้ช่วยกำลังส่งคำแปลลงหน้า…";
             else if (run is not { SingleStep: true, Complete: true } && prerequisite.Length != 0) status = prerequisite;
             else if (!active && !busy && blockingReview is null && _guidedAction == GuidedAction.LaunchAssistant && plan.AssistantPendingCount > 0)
@@ -427,12 +433,16 @@ public sealed partial class MainWindow
 
         if (UsesMcpTranslationPath)
         {
+            if (!IsGoogleApiEnabled) prepRecipe = AssistantRunPlan.LocalPrep(recipe);
+            if (prepPages.Length > 0 && (recipe.Detect == StepPolicy.Review || recipe.Read == StepPolicy.Review))
+                return new(prepPages, prepRecipe, $"เตรียมเพื่อตรวจ {prepPages.Length} หน้า", false, false, prepPages, prepRecipe, 0);
+
             var assistantPages = scopedPages.Where(id =>
             {
                 var page = Document.Pages.FirstOrDefault(p => p.Id == id);
                 if (page is null) return false;
                 if (recipe.Detect != StepPolicy.Skip && page.Regions.IsEmpty) return true;
-                if (page.Regions.Any(r => r.Kind != TextRegionKind.BackgroundText && string.IsNullOrWhiteSpace(r.Source))) return true;
+                if (recipe.Read != StepPolicy.Skip && page.Regions.Any(r => r.Kind != TextRegionKind.BackgroundText && string.IsNullOrWhiteSpace(r.Source))) return true;
                 return PageTranslation.Capture(Document.DocumentId, Document.Pages, id, replaceExisting: false).Frames.Any(f => f.Translate);
             }).ToArray();
 
@@ -442,8 +452,8 @@ public sealed partial class MainWindow
                 var label = someTranslated
                     ? $"แปลต่อด้วยผู้ช่วย {assistantPages.Length} หน้า"
                     : $"เริ่มแปลด้วยผู้ช่วย {assistantPages.Length} หน้า";
-                var checkRecipe = IsGoogleApiEnabled ? prepRecipe : prepRecipe with { Reader = ReadingEngine.Local };
-                return new(assistantPages, checkRecipe, label, true, false, prepPages, prepRecipe, assistantPages.Length);
+                var localPrep = AssistantRunPlan.LocalPrep(recipe);
+                return new(assistantPages, localPrep, label, true, false, prepPages, localPrep, assistantPages.Length);
             }
 
             if (finishPages.Length > 0)
@@ -455,7 +465,7 @@ public sealed partial class MainWindow
             }
 
             var hasMcpTranslated = scopedPages.Any(id => Document.Pages.FirstOrDefault(p => p.Id == id)?.Texts.Any(t => !string.IsNullOrWhiteSpace(t.Text)) == true);
-            if (hasMcpTranslated && mcpPendingCount == 0)
+            if (hasMcpTranslated && (mcpPendingCount == 0 || recipe.Read == StepPolicy.Skip))
                 return new([], finishRecipe, "ส่งออกภาพ", false, true, [], prepRecipe, 0);
 
             var fallbackRecipe = recipe with { Translate = StepPolicy.Skip };

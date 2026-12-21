@@ -452,6 +452,7 @@
                         <ui:EditorIcon Data="{StaticResource IconChevronDown}" Width="14" Height="14" />
                         <Button.Flyout>
                           <MenuFlyout Placement="BottomEdgeAlignedRight">
+                            <MenuItem Name="AssistantDisconnectItem" Header="ตัดการเชื่อมต่อรอบนี้" IsVisible="False" Click="AssistantDisconnectClicked" />
                             <MenuItem Name="AssistantPrepLocalItem" Header="เตรียมกรอบและอ่านในเครื่องก่อน" Click="AssistantPrepLocalClicked" />
                             <MenuItem Name="AssistantCopyPromptItem" Header="คัดลอกคำสั่งแปล" Click="CopyAntigravityPromptClicked" />
                             <Separator />
