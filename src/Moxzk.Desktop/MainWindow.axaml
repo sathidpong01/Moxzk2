@@ -12,13 +12,19 @@
       <Setter Property="Grid.ColumnSpan" Value="3" />
       <Setter Property="HorizontalAlignment" Value="Right" />
     </Style>
-    <Style Selector="Button#GuidedPrimary">
+    <Style Selector="Grid#GuidedPrimarySlot">
       <Setter Property="Grid.Column" Value="3" />
     </Style>
-    <Style Selector="Grid#GuidedTaskbar.compact > Button#GuidedPrimary">
+    <Style Selector="Grid#GuidedTaskbar.compact > Grid#GuidedPrimarySlot">
       <Setter Property="Grid.Column" Value="0" />
       <Setter Property="Grid.ColumnSpan" Value="4" />
       <Setter Property="HorizontalAlignment" Value="Right" />
+    </Style>
+    <Style Selector="Button#GuidedPrimary.split-primary">
+      <Setter Property="CornerRadius" Value="6,0,0,6" />
+    </Style>
+    <Style Selector="Button#GuidedAssistantMenuButton.split-menu">
+      <Setter Property="CornerRadius" Value="0,6,6,0" />
     </Style>
     <Style Selector="GridSplitter.workspace-seam">
       <Setter Property="Background" Value="Transparent" />
@@ -76,6 +82,7 @@
               <MultiBinding Converter="{x:Static converters:BoolConverters.And}">
                 <Binding Path="#WorkspaceSurface.IsEnabled" />
                 <Binding Path="!#ClosePrompt.IsVisible" />
+                <Binding Path="!#AssistantInstallPrompt.IsVisible" />
               </MultiBinding>
             </StackPanel.IsEnabled>
             <Border Name="UndoGroup" CornerRadius="{DynamicResource SemiBorderRadiusSmall}"
@@ -158,24 +165,25 @@
               <MultiBinding Converter="{x:Static converters:BoolConverters.And}">
                 <Binding Path="#WorkspaceSurface.IsEnabled" />
                 <Binding Path="!#ClosePrompt.IsVisible" />
+                <Binding Path="!#AssistantInstallPrompt.IsVisible" />
               </MultiBinding>
             </StackPanel.IsEnabled>
             <ToggleButton Name="McpToggleButton" Classes="system-toggle" IsChecked="True"
                           chrome:WindowDecorationProperties.ElementRole="User" Click="ToggleMcpClicked"
-                          ToolTip.Tip="เปิดหรือปิดระบบ MCP (ช่องทางหลักสำหรับ Antigravity)"
-                          AutomationProperties.Name="สลับระบบ MCP (ช่องทางหลัก)">
+                          ToolTip.Tip="เปิดหรือปิดผู้ช่วยแปล (ช่องทางหลัก · MCP/Antigravity)"
+                          AutomationProperties.Name="สลับผู้ช่วยแปล (ช่องทางหลัก)">
               <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                 <Ellipse Name="McpStatusDot" Width="7" Height="7" Fill="{DynamicResource SemiColorSuccess}" VerticalAlignment="Center" />
-                <TextBlock Text="MCP" FontSize="12" VerticalAlignment="Center" />
+                <TextBlock Text="ผู้ช่วยแปล" FontSize="12" VerticalAlignment="Center" />
               </StackPanel>
             </ToggleButton>
             <ToggleButton Name="GoogleApiToggleButton" Classes="system-toggle" IsChecked="True"
                           chrome:WindowDecorationProperties.ElementRole="User" Click="ToggleGoogleApiClicked"
-                          ToolTip.Tip="เปิดหรือปิดระบบ Google Gemini API (ช่องทางรอง)"
-                          AutomationProperties.Name="สลับระบบ Google Gemini API (ช่องทางรอง)">
+                          ToolTip.Tip="เปิดหรือปิด Google Gemini API (ช่องทางรอง)"
+                          AutomationProperties.Name="สลับคีย์ API · Google Gemini API (ช่องทางรอง)">
               <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                 <Ellipse Name="GoogleApiStatusDot" Width="7" Height="7" Fill="{DynamicResource SemiColorSuccess}" VerticalAlignment="Center" />
-                <TextBlock Text="Google API" FontSize="12" VerticalAlignment="Center" />
+                <TextBlock Text="คีย์ API" FontSize="12" VerticalAlignment="Center" />
               </StackPanel>
             </ToggleButton>
             <HyperlinkButton Name="GoogleProfileButton" Padding="4,4" MinWidth="0" VerticalAlignment="Center" Foreground="{DynamicResource SemiColorPrimary}"
@@ -434,9 +442,25 @@
                         </MenuFlyout>
                       </Button.Flyout>
                     </Button>
-                    <Button Name="GuidedPrimary" Theme="{DynamicResource SolidButton}" Classes="Primary"
-                            IsVisible="False" IsEnabled="False" TabIndex="2" Click="GuidedPrimaryClicked" />
-                    <Button Grid.Column="4" Name="GuidedOptions" Classes="icon" HorizontalAlignment="Stretch" IsVisible="False" TabIndex="3"
+                    <Grid Name="GuidedPrimarySlot" ColumnDefinitions="Auto,Auto">
+                      <Button Name="GuidedPrimary" Theme="{DynamicResource SolidButton}" Classes="Primary"
+                              IsVisible="False" IsEnabled="False" TabIndex="2" Click="GuidedPrimaryClicked" />
+                      <Button Grid.Column="1" Name="GuidedAssistantMenuButton" Theme="{DynamicResource SolidButton}" Classes="Primary split-menu"
+                              IsVisible="False" IsEnabled="False" TabIndex="3" Width="30" MinWidth="30" Padding="0" Margin="1,0,0,0"
+                              VerticalAlignment="Stretch" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                              ToolTip.Tip="ตัวเลือกเพิ่มเติมสำหรับผู้ช่วยแปล" AutomationProperties.Name="ตัวเลือกเพิ่มเติมสำหรับผู้ช่วยแปล">
+                        <ui:EditorIcon Data="{StaticResource IconChevronDown}" Width="14" Height="14" />
+                        <Button.Flyout>
+                          <MenuFlyout Placement="BottomEdgeAlignedRight">
+                            <MenuItem Name="AssistantPrepLocalItem" Header="เตรียมกรอบและอ่านในเครื่องก่อน" Click="AssistantPrepLocalClicked" />
+                            <MenuItem Name="AssistantCopyPromptItem" Header="คัดลอกคำสั่งแปล" Click="CopyAntigravityPromptClicked" />
+                            <Separator />
+                            <MenuItem Name="AssistantOpenSettingsItem" Header="ตั้งค่าผู้ช่วยแปล…" Click="AssistantOpenSettingsClicked" />
+                          </MenuFlyout>
+                        </Button.Flyout>
+                      </Button>
+                    </Grid>
+                    <Button Grid.Column="4" Name="GuidedOptions" Classes="icon" HorizontalAlignment="Stretch" IsVisible="False" TabIndex="4"
                             ToolTip.Tip="ตัวเลือกงาน" AutomationProperties.Name="ตัวเลือกงาน">
                       <ui:EditorIcon Data="{StaticResource IconMore}" Width="16" Height="16" />
                       <Button.Flyout>
@@ -1140,6 +1164,23 @@
             <Button Name="KeepEditingButton" Content="ยกเลิก" Click="KeepEditingClicked" />
             <Button Name="DiscardButton" Theme="{DynamicResource OutlineButton}" Classes="Danger" Content="ไม่บันทึก" Click="DiscardClicked" />
             <Button Name="SaveBeforeContinueButton" Classes="primary" Content="บันทึก" Click="SaveBeforeContinueClicked" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Border>
+    <Border Grid.RowSpan="2" Name="AssistantInstallPrompt" Classes="modal-backdrop" IsVisible="False" KeyboardNavigation.TabNavigation="Cycle">
+      <Border Classes="modal-card" Padding="24" Margin="16" Width="520" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <StackPanel Spacing="16">
+          <Grid ColumnDefinitions="Auto,*">
+            <ui:EditorIcon Data="{StaticResource IconTranslate}" Foreground="{DynamicResource SemiColorPrimary}" Width="24" Height="24" Margin="0,2,12,0" />
+            <TextBlock Grid.Column="1" Name="AssistantInstallTitle" Text="ติดตั้งโปรแกรมผู้ช่วยแปล" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap" />
+          </Grid>
+          <TextBlock Name="AssistantInstallMessage" TextWrapping="Wrap" Foreground="{DynamicResource SemiColorText2}"
+                     Text="เครื่องนี้ยังไม่มีโปรแกรมผู้ช่วยแปล (Antigravity CLI) เมื่อกดติดตั้ง Moxzk จะติดตั้งโปรแกรมทางการ เตรียมตัวเชื่อมและคู่มือแปลภาษาไทยให้อัตโนมัติ แล้วเปิดหน้าต่างให้ลงชื่อเข้าใช้ด้วยบัญชี Google ของคุณ (ใช้โควต้าแพ็กเกจเดิม ไม่ต้องใช้คีย์ API)" />
+          <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+            <Button Name="AssistantInstallCancelButton" Content="ยกเลิก" Click="AssistantInstallCancelClicked" />
+            <Button Name="AssistantInstallCopyCommandButton" Classes="Tertiary" Content="คัดลอกคำสั่งติดตั้ง" Click="AssistantInstallCopyCommandClicked" />
+            <Button Name="AssistantInstallConfirmButton" Classes="primary" Content="ติดตั้งและเริ่มใช้งาน" Click="AssistantInstallConfirmClicked" />
           </StackPanel>
         </StackPanel>
       </Border>

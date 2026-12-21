@@ -78,6 +78,19 @@ public sealed partial class SettingsWindow : Window
         ReadingEngineInput.ItemsSource = ReadingEngineChoice.All;
         TranslationImagesInput.ItemsSource = new[] { "ไม่แนบภาพ", "แนบภาพเต็มหน้า" };
         ReadingModelInput.SelectionChanged += (_, _) => { if (!_loading) UpdateReadingLevels(_original.Google.Model); };
+        AssistantModelModeInput.ItemsSource = new[]
+        {
+            "รุ่นเร็วมาตรฐาน (แนะนำ)",
+            "อัตโนมัติ (ใช้ค่าของโปรแกรมผู้ช่วย)",
+            "กำหนดเอง…"
+        };
+        AssistantEffortInput.ItemsSource = new[]
+        {
+            "เร็ว (ประหยัด)",
+            "สมดุล (แนะนำ)",
+            "ละเอียด"
+        };
+        AssistantModelModeInput.SelectionChanged += (_, _) => UpdateAssistantCustomModelVisibility();
         InstallAntigravityMcpButton.Click += (_, _) => InstallAntigravityMcpRequested?.Invoke();
         CopyMcpConfigButton.Click += (_, _) => CopyMcpConfigRequested?.Invoke();
         McpEnabledInput.IsCheckedChanged += (_, _) => { if (!_loading) RefreshMcpStatusText(); };
@@ -129,6 +142,20 @@ public sealed partial class SettingsWindow : Window
         PayloadInput.Value = settings.ImageRequestMiB; RecoverySecondsInput.Value = settings.RecoverySeconds;
         RecoveryEnabledInput.IsChecked = settings.RecoveryEnabled;
         McpEnabledInput.IsChecked = settings.McpEnabled;
+        AssistantModelModeInput.SelectedIndex = settings.AssistantModelMode switch
+        {
+            AppPreferences.AssistantModelModeAuto => 1,
+            AppPreferences.AssistantModelModeCustom => 2,
+            _ => 0
+        };
+        AssistantCustomModelInput.Text = settings.AssistantCustomModel;
+        UpdateAssistantCustomModelVisibility();
+        AssistantEffortInput.SelectedIndex = settings.AssistantEffort switch
+        {
+            "low" => 0,
+            "high" => 2,
+            _ => 1
+        };
         RefreshMcpStatusText();
         _gpuChoice = settings.GpuEnabled;
         GpuEnabledInput.IsChecked = settings.GpuEnabled && GpuAcceleration.Status.Ready;
@@ -145,16 +172,19 @@ public sealed partial class SettingsWindow : Window
         RefreshMcpStatusText();
     }
 
+    private void UpdateAssistantCustomModelVisibility() =>
+        AssistantCustomModelInput.IsVisible = AssistantModelModeInput.SelectedIndex == 2;
+
     private void RefreshMcpStatusText()
     {
         var enabled = McpEnabledInput.IsChecked == true;
         McpStatusText.Text = !enabled
-            ? "ปิดใช้งานระบบ MCP · สามารถเปิดได้ทุกเมื่อจากแถบด้านบนหรือหน้านี้"
+            ? "ปิดใช้งานผู้ช่วยแปล · เปิดได้ทุกเมื่อจากแถบด้านบนหรือหน้านี้"
             : _mcpBusy
-                ? "กำลังเชื่อมต่อ · Antigravity กำลังทำงานผ่าน MCP"
+                ? "กำลังทำงาน · ผู้ช่วยกำลังอ่านหรือส่งคำแปลลงหน้า"
                 : _mcpRunning
-                    ? "พร้อมเชื่อมต่อ · เปิดรับคำสั่งจาก Antigravity แล้ว"
-                    : "เปิดใช้งานระบบ MCP · พร้อมรับการเชื่อมต่อจาก Antigravity";
+                    ? "พร้อมใช้งาน · ตัวเชื่อมในเครื่องพร้อมรับคำสั่งจากผู้ช่วยแล้ว"
+                    : "เปิดใช้งานผู้ช่วยแปล · พร้อมเชื่อมต่อเมื่อเริ่มแปล";
     }
     public void SetModels(IEnumerable<string> models, string translationModel)
     {
@@ -187,6 +217,19 @@ public sealed partial class SettingsWindow : Window
             RequestTimeoutSeconds = (int)(RequestTimeout.Value ?? 300), CropsPerRequest = (int)(CropsInput.Value ?? 4), ImageRequestMiB = (int)(PayloadInput.Value ?? 8),
             RecoveryEnabled = RecoveryEnabledInput.IsChecked == true, RecoverySeconds = (int)(RecoverySecondsInput.Value ?? 30),
             McpEnabled = McpEnabledInput.IsChecked == true,
+            AssistantModelMode = AssistantModelModeInput.SelectedIndex switch
+            {
+                1 => AppPreferences.AssistantModelModeAuto,
+                2 => AppPreferences.AssistantModelModeCustom,
+                _ => AppPreferences.AssistantModelModeStandard
+            },
+            AssistantCustomModel = (AssistantCustomModelInput.Text ?? "").Trim(),
+            AssistantEffort = AssistantEffortInput.SelectedIndex switch
+            {
+                0 => "low",
+                2 => "high",
+                _ => "medium"
+            },
             GpuEnabled = _gpuChoice && (GpuAcceleration.Status.Ready || GpuAcceleration.Status.Checking && _original.GpuEnabled) };
     }
     private void SetPolicies(WorkflowRecipe recipe)
@@ -199,6 +242,9 @@ public sealed partial class SettingsWindow : Window
         _busy = busy; _processing = processing;
         Categories.IsEnabled = !busy;
         McpEnabledInput.IsEnabled = !busy;
+        AssistantModelModeInput.IsEnabled = !busy;
+        AssistantCustomModelInput.IsEnabled = !busy;
+        AssistantEffortInput.IsEnabled = !busy;
         InstallAntigravityMcpButton.IsEnabled = !busy;
         CopyMcpConfigButton.IsEnabled = !busy;
         DefaultFontInput.IsEnabled = !busy;

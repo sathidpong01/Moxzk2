@@ -7,6 +7,11 @@ namespace Moxzk.Desktop.Settings;
 
 public sealed record AppPreferences
 {
+    public const string AssistantModelModeStandard = "standard";
+    public const string AssistantModelModeAuto = "auto";
+    public const string AssistantModelModeCustom = "custom";
+    public const string StandardAssistantModelId = "gemini-helium";
+
     public int Version { get; init; } = 1;
     public TranslationPreferences Google { get; init; } = new();
     public ImmutableArray<GoogleApiProfile> GoogleProfiles { get; init; } = [GoogleApiProfile.Default];
@@ -23,7 +28,18 @@ public sealed record AppPreferences
     public bool GpuEnabled { get; init; }
     public bool McpEnabled { get; init; } = true;
     public bool GoogleApiEnabled { get; init; } = true;
+    public string AssistantModelMode { get; init; } = AssistantModelModeStandard;
+    public string AssistantCustomModel { get; init; } = "";
+    public string AssistantEffort { get; init; } = "medium";
     public string EffectiveReadingModel => ReadingModel.Length == 0 ? Google.Model : ReadingModel;
+
+    public string? ResolveAssistantModelId() => AssistantModelMode switch
+    {
+        AssistantModelModeStandard => StandardAssistantModelId,
+        AssistantModelModeAuto => null,
+        AssistantModelModeCustom => string.IsNullOrWhiteSpace(AssistantCustomModel) ? null : AssistantCustomModel.Trim(),
+        _ => null
+    };
 
     public void Validate()
     {
@@ -45,6 +61,15 @@ public sealed record AppPreferences
             !new[] { "default", "minimal", "low", "medium", "high", "xhigh" }.Contains(ReadingThinking) ||
             EffectiveReadingModel.Length != 0 && !GoogleApiClient.ThinkingLevels(EffectiveReadingModel).Contains(ReadingThinking))
             throw new InvalidDataException("โมเดลอ่านภาพหรือระดับความคิดไม่ถูกต้อง");
+        if (AssistantModelMode is not (AssistantModelModeStandard or AssistantModelModeAuto or AssistantModelModeCustom) ||
+            AssistantEffort is not ("low" or "medium" or "high") ||
+            AssistantCustomModel is null ||
+            (AssistantModelMode == AssistantModelModeCustom &&
+             (string.IsNullOrWhiteSpace(AssistantCustomModel) ||
+              AssistantCustomModel.Trim().Length > 128 ||
+              AssistantCustomModel.Length > 128 ||
+              AssistantCustomModel.Any(char.IsControl))))
+            throw new InvalidDataException("การตั้งค่ารุ่นหรือความละเอียดของผู้ช่วยแปลไม่ถูกต้อง");
     }
     internal static void ValidateGoogle(TranslationPreferences value)
     {

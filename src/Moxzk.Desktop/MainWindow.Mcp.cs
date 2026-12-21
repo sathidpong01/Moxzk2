@@ -1,5 +1,7 @@
 using System.Text;
 using Avalonia;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Moxzk.Desktop.Mcp;
 using Moxzk.Desktop.Processing;
@@ -92,6 +94,7 @@ public sealed partial class MainWindow
             Document.Changed += OnMcpWindowStateUpdated;
             Activated += OnMcpWindowActivated;
             Closed += OnMcpWindowClosed;
+            AddHandler(KeyDownEvent, HandleAssistantInstallKeyDown, RoutingStrategies.Tunnel);
         }
 
         SetMcpHostEnabled(enabled);
@@ -154,7 +157,7 @@ public sealed partial class MainWindow
     internal string BuildAntigravityPrompt(string scopeLabel, IReadOnlyList<Guid> pageIds)
     {
         var sb = new StringBuilder();
-        sb.AppendLine($"ช่วยแปลมังงะในโปรเจกต์ Moxzk \"{McpProjectName}\" ผ่าน MCP server `moxzk`");
+        sb.AppendLine($"ช่วยแปลมังงะในโปรเจกต์ Moxzk \"{McpProjectName}\" ผ่าน MCP server `moxzk` โดยทำตามคู่มือและกติกาใน skill `moxzk-translator`");
         sb.AppendLine($"- documentId: {Document.DocumentId}");
         sb.AppendLine($"- ขอบเขต: {scopeLabel}");
 
@@ -176,13 +179,13 @@ public sealed partial class MainWindow
 
         sb.AppendLine();
         sb.AppendLine("ขั้นตอนการทำงาน:");
-        sb.AppendLine("1. เรียก `get_project_overview` และ `get_story_context` หนึ่งครั้งเพื่อตรวจบริบทเรื่อง คำศัพท์ และหน้าที่ค้างอยู่");
-        sb.AppendLine("2. ดึงข้อมูลแบบชุดทีละ 3–5 หน้าด้วย `get_pages_translation_packet` (ชุดแรกใช้ค่าปกติ ชุดถัดไปส่ง `compact: true` เพื่อประหยัด token) กรอบเรียงตามลำดับอ่านมังงะขวาไปซ้ายพร้อมรหัสสั้น `f1`, `f2`, ... ใช้ `packetStamp` ของหน้านั้นทุกครั้งที่อ้างรหัสสั้น และดึงหน้าใหม่หลังแก้ไข");
-        sb.AppendLine("3. ใช้ get_pages_visual_context และ apply_visual_review เมื่อมีหลายหน้า/กรอบ ส่ง packetStamp ต่อหน้า ตรวจผลรายหน้าแล้วดึง packet ใหม่ ตรวจ visualReview แม้ไม่มีกรอบรอแปล ตรวจ checkColumns และ overlapsDialogue เทียบภาพ แล้วใช้ bounds ในพิกัดหน้าจริงให้ครบทุกคอลัมน์และไม่บังฟุริงานะก่อน preserveArtwork ใช้ mergeRegions กับ newSource เพื่อรวมกรอบชนิดเดียวกัน หรือ deleteRegion เฉพาะกรอบซ้ำหรือตรวจผิด ใช้ get_visual_context(pageId, regionIds) รวมภาพ 1–9 กรอบตามหมายเลข ตรวจคำอุทาน ลายมือ SFX และ n ปนภาษาจีน แก้ข้อความด้วย update_source_text ใช้ preserve_artwork สำหรับเอฟเฟกต์ที่ควรเก็บ ใช้ delete_region เฉพาะกรอบซ้ำหรือตรวจผิด หากไม่แน่ใจให้เว้นภาพไว้และแจ้งตรวจ");
-        sb.AppendLine("   เปิดภาพรวม get_visual_context(pageId, maxWidth=640) เมื่อเปลี่ยนฉาก พบตัวละครใหม่ หรือความหมายขึ้นกับภาพ เช่น ขนสัตว์กับเส้นผม เก็บข้อเท็จจริงที่เห็นชัดใน memory.summary และชื่อใน memory.terms เมื่อเปิดสะสมบริบท");
-        sb.AppendLine("4. แปลไทยตามอารมณ์และพื้นที่ ระบุ kind เป็น sound_effect หรือ aside หากเหมาะสม รักษาคำและชื่อเฉพาะ ส่ง apply_pages_translation พร้อม sourceStamp และ packetStamp ของแต่ละหน้า ห้ามทับคำแปลที่รับแล้วโดยไม่ได้รับอนุญาต");
-        sb.AppendLine("5. หลังแปลให้ run_local_step ทำ clean และ fit ด้วย pageIds ตามขอบเขต ตรวจ notes, translationWithoutClean, cleanWithoutTranslation, overflowingFrames, smallFontFrames, collidingFrames แล้วเรียก review_rendered_pages ครั้งละ 1–5 หน้า ตรวจภาพที่แจ้งเตือนและขอกรอบที่เหลือด้วย includeOverlay เทียบต้นฉบับ แจ้งจุดค้างตามหน้าก่อนสรุปงาน");
-        sb.Append("6. ห้ามลบหน้าหรือบันทึกทับไฟล์ `.mzk` / `.moxzk` โดยตรง");
+        sb.AppendLine("0. เรียก `get_project_overview` และ `get_story_context` หนึ่งครั้งเพื่อตรวจบริบทเรื่อง คำศัพท์ และสถานะของแต่ละหน้า หากมีหน้าในขอบเขตที่ `regionCount == 0` ให้เรียก `run_local_step` ขั้น `detect` ก่อน และหากมี `blankSourceCount > 0` ให้เรียก `run_local_step` ขั้น `ocr` ก่อนเริ่มแปล (ข้ามขั้นที่เตรียมไว้แล้ว)");
+        sb.AppendLine("1. ดึงข้อมูลแบบชุดทีละ 3–5 หน้าด้วย `get_pages_translation_packet` (ชุดแรกใช้ค่าปกติ ชุดถัดไปส่ง `compact: true` เพื่อประหยัด token) กรอบเรียงตามลำดับอ่านมังงะขวาไปซ้ายพร้อมรหัสสั้น `f1`, `f2`, ... ใช้ `packetStamp` ของหน้านั้นทุกครั้งที่อ้างรหัสสั้น และดึงหน้าใหม่หลังแก้ไข");
+        sb.AppendLine("2. ใช้ `get_pages_visual_context` และ `apply_visual_review` เมื่อมีหลายหน้า/กรอบ ส่ง `packetStamp` ต่อหน้า ตรวจผลรายหน้าแล้วดึง packet ใหม่ ตรวจ `visualReview` แม้ไม่มีกรอบรอแปล ตรวจ `checkColumns` และ `overlapsDialogue` เทียบภาพ แล้วใช้ `bounds` ในพิกัดหน้าจริงให้ครบทุกคอลัมน์และไม่บังฟุริงานะก่อน `preserveArtwork` ใช้ `mergeRegions` กับ `newSource` เพื่อรวมกรอบชนิดเดียวกัน หรือ `deleteRegion` เฉพาะกรอบซ้ำหรือตรวจผิด ใช้ `get_visual_context(pageId, regionIds)` รวมภาพ 1–9 กรอบตามหมายเลข ตรวจคำอุทาน ลายมือ SFX และตัวอักษรอ่านผิด แก้ข้อความด้วย `update_source_text` ใช้ `preserve_artwork` สำหรับเอฟเฟกต์ที่ควรเก็บ หากไม่แน่ใจให้เว้นภาพไว้และแจ้งตรวจ");
+        sb.AppendLine("   เปิดภาพรวม `get_visual_context(pageId, maxWidth=640)` เมื่อเปลี่ยนฉาก พบตัวละครใหม่ หรือความหมายขึ้นกับภาพ เก็บข้อเท็จจริงที่เห็นชัดใน `memory.summary` และชื่อใน `memory.terms` เมื่อเปิดสะสมบริบท");
+        sb.AppendLine("3. แปลไทยให้เป็นธรรมชาติตามอารมณ์และพื้นที่ตามกติกา `moxzk-translator` ระบุ `kind` เป็น `sound_effect` หรือ `aside` หากเหมาะสม รักษาคำและชื่อเฉพาะ ส่ง `apply_pages_translation` พร้อม `sourceStamp` และ `packetStamp` ของแต่ละหน้า ห้ามทับคำแปลที่รับแล้วโดยไม่ได้รับอนุญาต");
+        sb.AppendLine("4. หลังแปลให้ `run_local_step` ทำ `clean` และ `fit` ด้วย `pageIds` ตามขอบเขต ตรวจ `notes`, `translationWithoutClean`, `cleanWithoutTranslation`, `overflowingFrames`, `smallFontFrames`, `collidingFrames` แล้วเรียก `review_rendered_pages` ครั้งละ 1–5 หน้า ตรวจภาพที่แจ้งเตือนและขอกรอบที่เหลือด้วย `includeOverlay` เทียบต้นฉบับ แจ้งจุดค้างตามหน้าก่อนสรุปงาน");
+        sb.Append("5. ห้ามลบหน้าหรือบันทึกทับไฟล์ `.mzk` / `.moxzk` โดยตรง");
         return sb.ToString();
     }
 
@@ -196,7 +199,11 @@ public sealed partial class MainWindow
 
     private void OnMcpWindowActivated(object? sender, EventArgs e) => PublishMcpWindowSnapshot();
 
-    private void OnMcpWindowClosed(object? sender, EventArgs e) => ShutdownMcpHost();
+    private void OnMcpWindowClosed(object? sender, EventArgs e)
+    {
+        DisposeAssistantSessionHandles();
+        ShutdownMcpHost();
+    }
 
     private void OnMcpBusyChanged(bool busy)
     {

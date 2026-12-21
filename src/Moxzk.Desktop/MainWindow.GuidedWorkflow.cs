@@ -24,7 +24,17 @@ public sealed partial class MainWindow
     private GuidedAction _guidedAction;
     private WorkflowStep? _guidedAnnouncedStage;
 
-    private enum GuidedAction { None, Pause, StopManual, Continue, RevealReview, Settings, Followup, Export, Start }
+    private enum GuidedAction { None, Pause, StopManual, Continue, RevealReview, Settings, Followup, Export, LaunchAssistant, Start }
+
+    private readonly record struct GuidedStartPlan(
+        Guid[] Pages,
+        WorkflowRecipe Recipe,
+        string Label,
+        bool LaunchAssistant,
+        bool ReadyToExport,
+        Guid[] PrepPages,
+        WorkflowRecipe PrepRecipe,
+        int AssistantPendingCount);
 
     private WorkflowRecipe GuidedRecipe => Document.Workflow ?? _guidedRecipe ?? _applicationPreferences.Workflow;
     private WorkflowRun? CurrentGuidedRun => _automationRun is { InWorkspace: true } run && run.DocumentId == Document.DocumentId ? run : null;
@@ -96,7 +106,7 @@ public sealed partial class MainWindow
                 .Select(n => n.PageId).Distinct().Count();
             var review = active ? run!.Jobs.FirstOrDefault(j => j.WorkspaceReview || j.State == WorkflowJobState.Review) : null;
             var selected = review is null ? null : run!.Jobs.FirstOrDefault(j => j.PageId == Document.SelectedPageId && j.Step == review.Step && (j.WorkspaceReview || j.State == WorkflowJobState.Review));
-            var blocked = _guidedCommandRunning || _fileOperation || _importing || _settingsSaving || ClosePrompt.IsVisible || TranslationPrompt.IsVisible || BatchPrompt.IsVisible || Canvas.IsEditingSelection;
+            var blocked = _guidedCommandRunning || _fileOperation || _importing || _settingsSaving || ClosePrompt.IsVisible || AssistantInstallPrompt.IsVisible || TranslationPrompt.IsVisible || BatchPrompt.IsVisible || Canvas.IsEditingSelection;
             GuidedCustomize.IsEnabled = !busy && !active && !blocked;
             if (active) RunAllButton.IsEnabled = false;
             GuidedScope.IsEnabled = !active && !busy && !blocked && !Document.Pages.IsEmpty;
@@ -119,23 +129,27 @@ public sealed partial class MainWindow
             var pendingPages = GuidedPendingPages;
             var mcpPendingCount = !Document.Pages.IsEmpty && IsMcpEnabled ? CountMcpTranslationPendingPages(scopedPages) : 0;
             var dualLocalPath = UsesMcpTranslationPath || IsLocalOnlyMode;
-            var (startPages, startRecipe, startButtonLabel, waitingForMcp, mcpReadyToExport) =
-                ResolveGuidedStartPlan(GuidedRecipe, scopedPages, pendingPages, mcpPendingCount, dualLocalPath);
+            var plan = ResolveGuidedStartPlan(GuidedRecipe, scopedPages, pendingPages, mcpPendingCount, dualLocalPath);
+            var startPages = plan.Pages;
+            var startRecipe = plan.Recipe;
+            var startButtonLabel = plan.Label;
+            var launchAssistant = plan.LaunchAssistant;
+            var mcpReadyToExport = plan.ReadyToExport;
             var pageCount = startPages.Length;
             var followup = !dualLocalPath && run is { Complete: true, Ended: false } && GuidedFollowup(run) && scopedPages.All(run.Pages.Contains);
-            var completed = !active && !waitingForMcp && (mcpReadyToExport || pageCount == 0 || followup);
+            var completed = !active && !launchAssistant && (mcpReadyToExport || pageCount == 0 || followup);
             var blockingReview = BlockingGuidedReview(run, ready, postReview);
             var prerequisite = !active && !busy && blockingReview is null && (followup || pageCount > 0)
                 ? GuidedPrerequisite(followup ? GuidedFollowupRecipe(run!) : startRecipe) : "";
             var canPause = runningAutomation && !_automationCancellation!.IsCancellationRequested;
             var canCancelManual = busy && !runningAutomation && CancelProcessingButton.IsEnabled;
-            var hasStartWork = pageCount > 0 && Enum.GetValues<WorkflowStep>().Any(s => startRecipe.Policy(s) != StepPolicy.Skip);
+            var hasStartWork = launchAssistant || pageCount > 0 && Enum.GetValues<WorkflowStep>().Any(s => startRecipe.Policy(s) != StepPolicy.Skip);
             GuidedPrimary.IsVisible = _guidedPreparingWork || runningAutomation || canCancelManual || !busy && !Document.Pages.IsEmpty &&
                 (active || completed || blockingReview is not null || hasStartWork);
-            GuidedPrimary.IsEnabled = !_guidedPreparingWork &&
-                (runningAutomation ? canPause : canCancelManual || GuidedPrimary.IsVisible && !blocked && (active || BatchAvailable));
             _guidedAction = SelectGuidedAction(runningAutomation, canCancelManual, active,
-                blockingReview is not null, prerequisite.Length != 0, followup, completed);
+                blockingReview is not null, prerequisite.Length != 0, followup, completed, launchAssistant);
+            GuidedPrimary.IsEnabled = !_guidedPreparingWork &&
+                (runningAutomation ? canPause : canCancelManual || GuidedPrimary.IsVisible && !blocked && (active || _guidedAction == GuidedAction.LaunchAssistant || BatchAvailable));
             GuidedPrimary.Content = _guidedAction switch
             {
                 GuidedAction.Pause => canPause ? "พักงาน" : "กำลังพักงาน…",
@@ -147,11 +161,18 @@ public sealed partial class MainWindow
                 GuidedAction.Settings => "ตั้งค่า Google",
                 GuidedAction.Followup => "อ่านและแปลต่อ",
                 GuidedAction.Export => "ส่งออกภาพ",
+                GuidedAction.LaunchAssistant => startButtonLabel,
                 GuidedAction.Start => startButtonLabel,
                 _ => "กำลังเตรียม…"
             };
-            CopyAntigravityPromptButton.IsVisible = !Document.Pages.IsEmpty && !busy && !active && IsMcpEnabled && mcpPendingCount > 0;
-            CopyAntigravityPromptButton.IsEnabled = !blocked;
+            var showAssistantMenu = _guidedAction == GuidedAction.LaunchAssistant && GuidedPrimary.IsVisible;
+            GuidedAssistantMenuButton.IsVisible = showAssistantMenu;
+            GuidedAssistantMenuButton.IsEnabled = showAssistantMenu && !blocked;
+            GuidedPrimary.Classes.Set("split-primary", showAssistantMenu);
+            AssistantPrepLocalItem.IsEnabled = plan.PrepPages.Length > 0 && !blocked && BatchAvailable;
+            AssistantCopyPromptItem.IsEnabled = !Document.Pages.IsEmpty && !blocked;
+            AssistantOpenSettingsItem.IsEnabled = !blocked;
+            CopyAntigravityPromptButton.IsVisible = false;
             SetWorkspaceSurfaceVisible(GuidedReviewPanel, focusNote is not null || active && review is not null && !busy, offsetX: 6);
             GuidedReviewTitle.Text = focusNote is not null ? "ตรวจจุดที่เลือก" : review is null ? "" : "ตรวจผล · " + WorkflowWindow.Step(review.Step);
             GuidedReviewHint.Text = review?.Step == WorkflowStep.Detect
@@ -228,16 +249,17 @@ public sealed partial class MainWindow
                     : JoinGuidedStatus(readySummary, failedSummary, reviewSummary);
             }
             if (Document.Pages.IsEmpty) status = "";
+            else if (_mcpBusy && !runningAutomation) status = "ผู้ช่วยกำลังส่งคำแปลลงหน้า…";
             else if (run is not { SingleStep: true, Complete: true } && prerequisite.Length != 0) status = prerequisite;
-            else if (!active && !busy && blockingReview is null && UsesMcpTranslationPath && mcpPendingCount > 0 && waitingForMcp)
-                status = $"พร้อมแปลผ่าน MCP {mcpPendingCount} หน้า · สั่งแปลใน Antigravity";
+            else if (!active && !busy && blockingReview is null && _guidedAction == GuidedAction.LaunchAssistant && plan.AssistantPendingCount > 0)
+                status = $"พร้อมเริ่มแปลด้วยผู้ช่วย {plan.AssistantPendingCount} หน้า";
             else if (run is not { SingleStep: true, Complete: true } && !active && !busy && blockingReview is null && (followup || pageCount > 0))
             {
                 var nextRecipe = followup ? GuidedFollowupRecipe(run!) : startRecipe;
                 if (nextRecipe is { Translate: not StepPolicy.Skip, Images: ImageInputMode.Page } && !dualLocalPath)
                     status = "รอบนี้จะส่งภาพเต็มหน้าให้ Gemini เพื่อแปล";
                 else if (UsesMcpTranslationPath && mcpPendingCount > 0)
-                    status = $"พร้อมแปลผ่าน MCP {mcpPendingCount} หน้า · สั่งแปลใน Antigravity";
+                    status = $"พร้อมเริ่มแปลด้วยผู้ช่วย {mcpPendingCount} หน้า";
                 else if (!GuidedPrimary.IsVisible && Document.Pages.Length != 0)
                     status = "เลือกทำขั้นเดียว หรือปรับขั้นตอน";
                 else if (run is null && !string.IsNullOrWhiteSpace(TranslationStatus.Text))
@@ -373,14 +395,14 @@ public sealed partial class MainWindow
             ?? pending.FirstOrDefault();
     }
 
-    private (Guid[] Pages, WorkflowRecipe Recipe, string Label, bool WaitingForMcp, bool ReadyToExport) ResolveGuidedStartPlan(
+    private GuidedStartPlan ResolveGuidedStartPlan(
         WorkflowRecipe recipe, Guid[] scopedPages, Guid[] pendingPages, int mcpPendingCount, bool dualLocalPath)
     {
         if (!dualLocalPath || recipe.Translate == StepPolicy.Skip)
         {
             var first = Enum.GetValues<WorkflowStep>().FirstOrDefault(s => recipe.Policy(s) != StepPolicy.Skip);
             var startLabel = first == WorkflowStep.Detect && recipe.Translate != StepPolicy.Skip ? "เริ่มงาน" : WorkflowWindow.Step(first);
-            return (pendingPages, recipe, $"{startLabel} {pendingPages.Length} หน้า", false, false);
+            return new(pendingPages, recipe, $"{startLabel} {pendingPages.Length} หน้า", false, false, [], recipe, 0);
         }
 
         var prepRecipe = recipe with { Translate = StepPolicy.Skip, Clean = StepPolicy.Skip, Fit = StepPolicy.Skip };
@@ -392,12 +414,6 @@ public sealed partial class MainWindow
                     string.IsNullOrWhiteSpace(r.Source) && !(IsMcpEnabled && _automationRun?.Notes.Any(note =>
                         note.PageId == id && note.RegionId == r.Id && note.Step == WorkflowStep.Read) == true)))).ToArray()
             : [];
-        if (prepPages.Length > 0)
-        {
-            var first = prepRecipe.Detect != StepPolicy.Skip ? WorkflowStep.Detect : WorkflowStep.Read;
-            var label = first == WorkflowStep.Detect ? "เริ่มงาน" : WorkflowWindow.Step(first);
-            return (prepPages, prepRecipe, $"{label} {prepPages.Length} หน้า", false, false);
-        }
 
         var finishRecipe = recipe with { Detect = StepPolicy.Skip, Read = StepPolicy.Skip, Translate = StepPolicy.Skip };
         var hasFinishStage = finishRecipe.Clean != StepPolicy.Skip || finishRecipe.Fit != StepPolicy.Skip;
@@ -408,24 +424,67 @@ public sealed partial class MainWindow
                     HasReplacement(page, r) && !Cleaning.LocalClean.HasMatchingPatch(page, r)) ||
                  finishRecipe.Fit != StepPolicy.Skip && page.Texts.Any(t => TextFitting.FontSizeToFit(t) is { } size && size < t.FontSize))).ToArray()
             : [];
+
+        if (UsesMcpTranslationPath)
+        {
+            var assistantPages = scopedPages.Where(id =>
+            {
+                var page = Document.Pages.FirstOrDefault(p => p.Id == id);
+                if (page is null) return false;
+                if (recipe.Detect != StepPolicy.Skip && page.Regions.IsEmpty) return true;
+                if (page.Regions.Any(r => r.Kind != TextRegionKind.BackgroundText && string.IsNullOrWhiteSpace(r.Source))) return true;
+                return PageTranslation.Capture(Document.DocumentId, Document.Pages, id, replaceExisting: false).Frames.Any(f => f.Translate);
+            }).ToArray();
+
+            if (assistantPages.Length > 0)
+            {
+                var someTranslated = scopedPages.Any(id => Document.Pages.FirstOrDefault(p => p.Id == id)?.Texts.Any(t => !string.IsNullOrWhiteSpace(t.Text)) == true);
+                var label = someTranslated
+                    ? $"แปลต่อด้วยผู้ช่วย {assistantPages.Length} หน้า"
+                    : $"เริ่มแปลด้วยผู้ช่วย {assistantPages.Length} หน้า";
+                var checkRecipe = IsGoogleApiEnabled ? prepRecipe : prepRecipe with { Reader = ReadingEngine.Local };
+                return new(assistantPages, checkRecipe, label, true, false, prepPages, prepRecipe, assistantPages.Length);
+            }
+
+            if (finishPages.Length > 0)
+            {
+                var label = finishRecipe.Clean != StepPolicy.Skip && finishRecipe.Fit != StepPolicy.Skip
+                    ? $"ลบข้อความและจัดให้พอดี {finishPages.Length} หน้า"
+                    : $"{WorkflowWindow.Step(finishRecipe.Clean != StepPolicy.Skip ? WorkflowStep.Clean : WorkflowStep.Fit)} {finishPages.Length} หน้า";
+                return new(finishPages, finishRecipe, label, false, false, [], prepRecipe, 0);
+            }
+
+            var hasMcpTranslated = scopedPages.Any(id => Document.Pages.FirstOrDefault(p => p.Id == id)?.Texts.Any(t => !string.IsNullOrWhiteSpace(t.Text)) == true);
+            if (hasMcpTranslated && mcpPendingCount == 0)
+                return new([], finishRecipe, "ส่งออกภาพ", false, true, [], prepRecipe, 0);
+
+            var fallbackRecipe = recipe with { Translate = StepPolicy.Skip };
+            var fallbackFirst = Enum.GetValues<WorkflowStep>().FirstOrDefault(s => fallbackRecipe.Policy(s) != StepPolicy.Skip);
+            return new(pendingPages, fallbackRecipe, $"{WorkflowWindow.Step(fallbackFirst)} {pendingPages.Length} หน้า", false, false, prepPages, prepRecipe, 0);
+        }
+
+        if (prepPages.Length > 0)
+        {
+            var first = prepRecipe.Detect != StepPolicy.Skip ? WorkflowStep.Detect : WorkflowStep.Read;
+            var label = first == WorkflowStep.Detect ? "เริ่มงาน" : WorkflowWindow.Step(first);
+            return new(prepPages, prepRecipe, $"{label} {prepPages.Length} หน้า", false, false, prepPages, prepRecipe, 0);
+        }
+
         if (finishPages.Length > 0)
         {
             var label = finishRecipe.Clean != StepPolicy.Skip && finishRecipe.Fit != StepPolicy.Skip
                 ? $"ลบข้อความและจัดให้พอดี {finishPages.Length} หน้า"
                 : $"{WorkflowWindow.Step(finishRecipe.Clean != StepPolicy.Skip ? WorkflowStep.Clean : WorkflowStep.Fit)} {finishPages.Length} หน้า";
-            return (finishPages, finishRecipe, label, false, false);
+            return new(finishPages, finishRecipe, label, false, false, [], prepRecipe, 0);
         }
-
-        if (IsMcpEnabled && mcpPendingCount > 0)
-            return ([], prepRecipe, "", true, false);
 
         var hasTranslated = scopedPages.Any(id => Document.Pages.FirstOrDefault(p => p.Id == id)?.Texts.Any(t => !string.IsNullOrWhiteSpace(t.Text)) == true);
         if (hasTranslated && mcpPendingCount == 0)
-            return ([], finishRecipe, "ส่งออกภาพ", false, true);
+            return new([], finishRecipe, "ส่งออกภาพ", false, true, [], prepRecipe, 0);
 
         var localOnlyRecipe = recipe with { Translate = StepPolicy.Skip };
         var localFirst = Enum.GetValues<WorkflowStep>().FirstOrDefault(s => localOnlyRecipe.Policy(s) != StepPolicy.Skip);
-        return (pendingPages, localOnlyRecipe, $"{WorkflowWindow.Step(localFirst)} {pendingPages.Length} หน้า", false, false);
+        return new(pendingPages, localOnlyRecipe, $"{WorkflowWindow.Step(localFirst)} {pendingPages.Length} หน้า", false, false, prepPages, prepRecipe, 0);
     }
 
     private string GuidedPrerequisite(WorkflowRecipe recipe, bool explicitGoogleTranslate = false)
@@ -471,7 +530,7 @@ public sealed partial class MainWindow
     }
 
     private GuidedAction SelectGuidedAction(bool running, bool canStop, bool active, bool hasBlockingReview,
-        bool needsSettings, bool hasFollowup, bool completed)
+        bool needsSettings, bool hasFollowup, bool completed, bool launchAssistant)
     {
         if (running) return GuidedAction.Pause;
         if (_guidedPreparingWork) return GuidedAction.None;
@@ -481,6 +540,7 @@ public sealed partial class MainWindow
         if (needsSettings) return GuidedAction.Settings;
         if (hasFollowup) return GuidedAction.Followup;
         if (completed) return GuidedAction.Export;
+        if (launchAssistant) return GuidedAction.LaunchAssistant;
         return GuidedAction.Start;
     }
 
@@ -491,7 +551,7 @@ public sealed partial class MainWindow
         {
             ReviewContinuationLabel(step),
             $"{WorkflowWindow.Step(step)} 1000 หน้า"
-        });
+        }).Concat(["เริ่มแปลด้วยผู้ช่วย 1000 หน้า", "แปลต่อด้วยผู้ช่วย 1000 หน้า"]);
         var width = captions.Max(caption => new FormattedText(caption, CultureInfo.CurrentCulture, GuidedPrimary.FlowDirection,
             typeface, GuidedPrimary.FontSize, null).Width);
         GuidedPrimary.MinWidth = Math.Ceiling(width + GuidedPrimary.Padding.Left + GuidedPrimary.Padding.Right +
@@ -541,15 +601,42 @@ public sealed partial class MainWindow
                     ExportButton.Flyout?.ShowAt(GuidedPrimary); break;
                 case GuidedAction.Followup when run is not null:
                     await StartGuidedPagesAsync(run.Pages.ToHashSet(), GuidedFollowupRecipe(run), e); break;
+                case GuidedAction.LaunchAssistant:
+                    await LaunchAssistantClickedAsync(); break;
                 case GuidedAction.Start:
                     var dualLocalPath = UsesMcpTranslationPath || IsLocalOnlyMode;
                     var scopedPages = GuidedPages;
                     var mcpPending = IsMcpEnabled ? CountMcpTranslationPendingPages(scopedPages) : 0;
-                    var (startPages, startRecipe, _, _, _) = ResolveGuidedStartPlan(GuidedRecipe, scopedPages, GuidedPendingPages, mcpPending, dualLocalPath);
-                    await StartGuidedPagesAsync(startPages.ToHashSet(), startRecipe, e, _guidedReplace, _guidedCompare);
+                    var plan = ResolveGuidedStartPlan(GuidedRecipe, scopedPages, GuidedPendingPages, mcpPending, dualLocalPath);
+                    await StartGuidedPagesAsync(plan.Pages.ToHashSet(), plan.Recipe, e, _guidedReplace, _guidedCompare);
                     break;
             }
         });
+    }
+
+    private async void AssistantPrepLocalClicked(object? sender, RoutedEventArgs e)
+    {
+        GuidedAssistantMenuButton.Flyout?.Hide();
+        if (IsProcessing || Document.Pages.IsEmpty) return;
+        await GuidedCommandAsync(async () =>
+        {
+            var scopedPages = GuidedPages;
+            var mcpPending = IsMcpEnabled ? CountMcpTranslationPendingPages(scopedPages) : 0;
+            var plan = ResolveGuidedStartPlan(GuidedRecipe, scopedPages, GuidedPendingPages, mcpPending, UsesMcpTranslationPath || IsLocalOnlyMode);
+            if (plan.PrepPages.Length == 0) return;
+            await StartGuidedPagesAsync(plan.PrepPages.ToHashSet(), plan.PrepRecipe, e);
+        });
+    }
+
+    private void AssistantOpenSettingsClicked(object? sender, RoutedEventArgs e)
+    {
+        GuidedAssistantMenuButton.Flyout?.Hide();
+        TranslationSettingsClicked(AppSettingsButton, e);
+        if (_applicationSettingsWindow is { IsVisible: true } settings)
+        {
+            settings.Categories.SelectedIndex = SettingsWindow.McpCategoryIndex;
+            settings.Categories.Focus();
+        }
     }
 
     private async Task StartGuidedPagesAsync(HashSet<Guid> pages, WorkflowRecipe recipe, RoutedEventArgs e,

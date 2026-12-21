@@ -130,6 +130,8 @@ public sealed partial class MainWindow
             }
             var pages = project.Pages;
             cancellationToken.ThrowIfCancellationRequested();
+            if (!await ConfirmMcpBusyAsync("เปิดโปรเจกต์อื่น")) return false;
+            cancellationToken.ThrowIfCancellationRequested();
             if (!await ConfirmUnsavedAsync("เปิดโปรเจกต์อื่น")) return false;
             cancellationToken.ThrowIfCancellationRequested();
             await _guidedReviewWork;
@@ -216,6 +218,38 @@ public sealed partial class MainWindow
         return await SaveProjectToAsync(path, cancellationToken);
     }
 
+    private async Task<bool> ConfirmMcpBusyAsync(string action)
+    {
+        CommitPendingEdits();
+        if (!_mcpBusy) return true;
+        ClosePromptTitle.Text = "ผู้ช่วยแปลกำลังทำงานอยู่";
+        ClosePromptMessage.Text = $"ผู้ช่วยกำลังส่งคำแปลลงหน้าอยู่ ต้องการ{action}หรือไม่?";
+        var previousFocus = FocusManager?.GetFocusedElement() as Control;
+        SaveBeforeContinueButton.IsVisible = false;
+        DiscardButton.Content = "ดำเนินการต่อ";
+        _unsavedChoice = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        ClosePrompt.IsVisible = true;
+        RefreshFileState();
+        KeepEditingButton.Focus();
+        UnsavedChoice choice;
+        try
+        {
+            choice = await _unsavedChoice.Task;
+        }
+        finally
+        {
+            _unsavedChoice = null;
+            ClosePrompt.IsVisible = false;
+            SaveBeforeContinueButton.IsVisible = true;
+            DiscardButton.Content = "ไม่บันทึก";
+            if (previousFocus?.Focus() != true) Canvas.Focus();
+            RefreshFileState();
+        }
+        if (choice == UnsavedChoice.Discard) return true;
+        StatusText.Text = "ยกเลิก · งานปัจจุบันยังอยู่";
+        return false;
+    }
+
     private async Task<bool> ConfirmUnsavedAsync(string action)
     {
         CommitPendingEdits();
@@ -283,6 +317,7 @@ public sealed partial class MainWindow
 
     private async void NewProjectClicked(object? sender, RoutedEventArgs e) => await RunFileOperationAsync(ToastActivity.NewProject, async _ =>
     {
+        if (!await ConfirmMcpBusyAsync("สร้างโปรเจกต์ใหม่")) return;
         if (!await ConfirmUnsavedAsync("สร้างโปรเจกต์ใหม่")) return;
         await FlushAutomationDraftAsync();
         if (_automationDraftDirty) throw new InvalidDataException("เก็บร่างงานอัตโนมัติไม่สำเร็จ · งานเดิมยังเปิดอยู่");
@@ -300,6 +335,7 @@ public sealed partial class MainWindow
 
     private async void OnClosing(object? sender, WindowClosingEventArgs e)
     {
+        if (AssistantInstallPrompt.IsVisible) { e.Cancel = true; DismissAssistantInstallPrompt(); return; }
         if (RecoveryPrompt.IsVisible) { e.Cancel = true; HideRecoveryPrompt(); return; }
         if (DetectionPrompt.IsVisible) { e.Cancel = true; DetectionCancelClicked(null, new RoutedEventArgs()); return; }
         if (BatchPrompt.IsVisible) { e.Cancel = true; CloseBatchClicked(null, new RoutedEventArgs()); return; }
@@ -314,11 +350,12 @@ public sealed partial class MainWindow
             StatusText.Text = "กำลังทำงานกับไฟล์ · รอให้เสร็จหรือยกเลิกก่อนปิด";
             return;
         }
-        if (!Document.IsDirty && _automationRun is null && _recoverySession is null && _recoveryCleanup.All(task => task.IsCompleted))
+        if (!Document.IsDirty && !_mcpBusy && _automationRun is null && _recoverySession is null && _recoveryCleanup.All(task => task.IsCompleted))
         { _applicationSettingsWindow?.Destroy(); _automationWindow?.Destroy(); return; }
         e.Cancel = true;
         await RunFileOperationAsync(ToastActivity.CloseProject, async _ =>
         {
+            if (!await ConfirmMcpBusyAsync("ปิดแอป")) return;
             if (!await ConfirmUnsavedAsync("ปิดแอป")) return;
             _automationCancellation?.Cancel();
             await _automationWork;

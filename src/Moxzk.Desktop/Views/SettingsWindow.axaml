@@ -22,10 +22,10 @@
         <Grid Name="SettingsBody" ColumnDefinitions="186,*">
           <Border Classes="dialog-sidebar" Padding="10,16">
             <ListBox Name="Categories" Classes="dialog-nav" SelectedIndex="0" AutomationProperties.Name="หมวดตั้งค่า">
-              <ListBoxItem AutomationProperties.Name="MCP · Antigravity">
+              <ListBoxItem AutomationProperties.Name="ผู้ช่วยแปล">
                 <StackPanel Orientation="Horizontal" Spacing="10">
                   <ui:EditorIcon Data="{StaticResource IconTranslate}" Width="16" Height="16" VerticalAlignment="Center" />
-                  <TextBlock Text="MCP · Antigravity" VerticalAlignment="Center" />
+                  <TextBlock Text="ผู้ช่วยแปล" VerticalAlignment="Center" />
                 </StackPanel>
               </ListBoxItem>
               <ListBoxItem AutomationProperties.Name="Google AI">
@@ -69,28 +69,39 @@
           <Border Grid.Column="1" Classes="dialog-surface" Padding="22,16,14,12">
             <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Padding="0,0,8,0">
               <Grid Name="SettingsPageHost">
-                <StackPanel Name="McpPage" Spacing="10">
+                <StackPanel Name="McpPage" Spacing="8">
                   <StackPanel Spacing="2">
-                    <TextBlock Text="MCP · Antigravity" Classes="dialog-title" />
-                    <TextBlock Text="เชื่อมต่อ Moxzk กับ Antigravity เพื่อแปลและจัดหน้าผ่าน MCP เป็นช่องทางหลัก" Classes="meta" TextWrapping="Wrap" />
+                    <TextBlock Text="ผู้ช่วยแปล" Classes="dialog-title" />
+                    <TextBlock Text="เปิดหน้าต่างผู้ช่วยเพื่อแปลและจัดหน้าโดยใช้บัญชีและโควต้าแพ็กเกจเดิม ไม่ต้องใช้คีย์ API" Classes="meta" TextWrapping="Wrap" />
                   </StackPanel>
-                  <Border Classes="dialog-card">
-                    <StackPanel Spacing="12">
+                  <Border Classes="dialog-card" Padding="16,10">
+                    <StackPanel Spacing="10">
                       <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
-                        <TextBlock Text="เปิดใช้ระบบ MCP (ช่องทางหลัก)" VerticalAlignment="Center" />
-                        <Button Grid.Column="1" Classes="icon settings-help" Content="?" Click="ShowHelp" AutomationProperties.Name="ข้อมูลระบบ MCP"
-                                ToolTip.Tip="เปิดเซิร์ฟเวอร์ MCP ในเครื่องให้ Antigravity อ่านและส่งคำแปลลงบน Canvas ได้โดยตรง โดยไม่ต้องใช้ Google API key" />
-                        <ToggleSwitch Grid.Column="2" Name="McpEnabledInput" OnContent="" OffContent="" MinWidth="0" AutomationProperties.Name="เปิดใช้ระบบ MCP (ช่องทางหลัก)" />
+                        <TextBlock Text="เปิดใช้ผู้ช่วยแปล (ช่องทางหลัก)" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Classes="icon settings-help" Content="?" Click="ShowHelp" AutomationProperties.Name="ข้อมูลผู้ช่วยแปล"
+                                ToolTip.Tip="เปิดตัวเชื่อมในเครื่องให้ผู้ช่วยแปลอ่านหน้าและส่งคำแปลลงบนภาพได้โดยตรง โดยใช้บัญชีเดิมและไม่ต้องใช้คีย์ API" />
+                        <ToggleSwitch Grid.Column="2" Name="McpEnabledInput" OnContent="" OffContent="" MinWidth="0" AutomationProperties.Name="เปิดใช้ผู้ช่วยแปล (ช่องทางหลัก)" />
                       </Grid>
                       <Border Classes="dialog-divider" />
-                      <TextBlock Name="McpStatusText" Text="เปิดใช้งานระบบ MCP" Classes="meta" TextWrapping="Wrap" />
+                      <Grid ColumnDefinitions="*,245" ColumnSpacing="14" RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
+                        <TextBlock x:Name="AssistantModelModeLabel" Text="รุ่นที่ใช้แปล" VerticalAlignment="Center" />
+                        <ComboBox Grid.Column="1" Name="AssistantModelModeInput" HorizontalAlignment="Stretch"
+                                  AutomationProperties.LabeledBy="{Binding #AssistantModelModeLabel}" AutomationProperties.Name="รุ่นที่ใช้แปล" />
+                        <TextBox Grid.Row="1" Grid.Column="1" Name="AssistantCustomModelInput" IsVisible="False"
+                                 PlaceholderText="ระบุชื่อรุ่น เช่น gemini-helium" AutomationProperties.Name="ชื่อรุ่นผู้ช่วยแปลแบบกำหนดเอง" />
+                        <TextBlock Grid.Row="2" x:Name="AssistantEffortLabel" Text="ความละเอียดในการแปล" VerticalAlignment="Center" />
+                        <ComboBox Grid.Row="2" Grid.Column="1" Name="AssistantEffortInput" HorizontalAlignment="Stretch"
+                                  AutomationProperties.LabeledBy="{Binding #AssistantEffortLabel}" AutomationProperties.Name="ความละเอียดในการแปล" />
+                      </Grid>
+                      <Border Classes="dialog-divider" />
+                      <TextBlock Name="McpStatusText" Text="พร้อมใช้งานผู้ช่วยแปล" Classes="meta" TextWrapping="Wrap" />
                       <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button Name="InstallAntigravityMcpButton" Classes="Tertiary" Content="ติดตั้งเข้า Antigravity อัตโนมัติ" AutomationProperties.Name="ติดตั้งเข้า Antigravity อัตโนมัติ" />
-                        <Button Name="CopyMcpConfigButton" Classes="Tertiary" Content="คัดลอกค่าตั้งต้น JSON" AutomationProperties.Name="คัดลอกค่าตั้งต้น JSON" />
+                        <Button Name="InstallAntigravityMcpButton" Classes="Tertiary" Content="ติดตั้ง/อัปเดตตัวเชื่อม" AutomationProperties.Name="ติดตั้ง/อัปเดตตัวเชื่อม" />
+                        <Button Name="CopyMcpConfigButton" Classes="Tertiary" Content="คัดลอกค่าตั้งต้นขั้นสูง" AutomationProperties.Name="คัดลอกค่าตั้งต้นขั้นสูง" />
                       </StackPanel>
                     </StackPanel>
                   </Border>
-                  <TextBlock Text="การติดตั้งอัตโนมัติจะอัปเดต ~/.gemini/config/mcp_config.json และเตรียม Moxzk.Mcp.exe โดยไม่ทับเซิร์ฟเวอร์ MCP อื่น" Classes="meta" TextWrapping="Wrap" />
+                  <TextBlock Text="การติดตั้งจะเตรียมตัวเชื่อมและคู่มือแปลภาษาไทยให้อัตโนมัติโดยไม่ทับการตั้งค่าเดิม" Classes="meta" TextWrapping="Wrap" />
                 </StackPanel>
                 <ContentControl Name="GoogleSection" IsVisible="False" />
                 <StackPanel Name="WorkflowPage" IsVisible="False" Spacing="10">

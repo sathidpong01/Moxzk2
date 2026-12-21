@@ -5,6 +5,8 @@ using System.Text.Json.Nodes;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Moxzk.Desktop;
@@ -43,6 +45,533 @@ internal static class McpChecks
         Check(control.IsEffectivelyEnabled, $"Disabled MCP control: {control.Name}");
         control.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Dispatcher.UIThread.RunJobs();
+    }
+
+    private static void ClickMenuItem(MenuItem item)
+    {
+        Check(item.IsEnabled, $"Disabled MCP menu item: {item.Name}");
+        item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static void SaveWindowFrame(Window surface, string? directory, string name)
+    {
+        if (string.IsNullOrWhiteSpace(directory)) return;
+        Directory.CreateDirectory(directory);
+        surface.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+        using var frame = surface.CaptureRenderedFrame()
+            ?? throw new InvalidOperationException($"Failed to capture rendered frame for {name}.");
+        frame.Save(Path.Combine(directory, name + ".png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+    }
+
+    private static void VerifyAssistantPreferences(TranslationSettingsStore store, string settingsDir)
+    {
+        var defaults = new AppPreferences();
+        Check(defaults.AssistantModelMode == AppPreferences.AssistantModelModeStandard &&
+              defaults.AssistantCustomModel == "" &&
+              defaults.AssistantEffort == "medium" &&
+              defaults.ResolveAssistantModelId() == AppPreferences.StandardAssistantModelId,
+            "AppPreferences assistant defaults or ResolveAssistantModelId mismatch.");
+
+        Check((defaults with { AssistantModelMode = AppPreferences.AssistantModelModeAuto }).ResolveAssistantModelId() is null,
+            "Auto assistant model mode must resolve to null.");
+        Check((defaults with { AssistantModelMode = AppPreferences.AssistantModelModeCustom, AssistantCustomModel = "  gemini-custom-1  " })
+                .ResolveAssistantModelId() == "gemini-custom-1",
+            "Custom assistant model mode must trim and return custom model id.");
+
+        // Roundtrip persistence across modes and effort levels.
+        foreach (var (mode, custom, effort, expectedId) in new (string, string, string, string?)[]
+        {
+            (AppPreferences.AssistantModelModeStandard, "", "low", AppPreferences.StandardAssistantModelId),
+            (AppPreferences.AssistantModelModeAuto, "", "medium", null),
+            (AppPreferences.AssistantModelModeCustom, "gemini-custom-slug", "high", "gemini-custom-slug")
+        })
+        {
+            var prefs = defaults with
+            {
+                AssistantModelMode = mode,
+                AssistantCustomModel = custom,
+                AssistantEffort = effort
+            };
+            prefs.Validate();
+            UiPump.Wait(store.SaveApplicationAsync(prefs, null));
+            var loaded = store.LoadApplication();
+            loaded.Validate();
+            Check(loaded.AssistantModelMode == mode &&
+                  loaded.AssistantCustomModel == custom &&
+                  loaded.AssistantEffort == effort &&
+                  loaded.ResolveAssistantModelId() == expectedId,
+                $"AppPreferences assistant roundtrip failed for ({mode}, {custom}, {effort}).");
+        }
+
+        // Backward-compatible JSON load without new assistant fields.
+        var appFile = store.SettingsPath;
+        Check(File.Exists(appFile), $"Expected settings file to exist after saving preferences: {appFile}");
+        var node = JsonNode.Parse(File.ReadAllText(appFile))!.AsObject();
+        node.Remove("assistantModelMode");
+        node.Remove("assistantCustomModel");
+        node.Remove("assistantEffort");
+        node.Remove("AssistantModelMode");
+        node.Remove("AssistantCustomModel");
+        node.Remove("AssistantEffort");
+        File.WriteAllText(appFile, node.ToJsonString());
+        var legacy = store.LoadApplication();
+        legacy.Validate();
+        Check(legacy.AssistantModelMode == AppPreferences.AssistantModelModeStandard &&
+              legacy.AssistantCustomModel == "" &&
+              legacy.AssistantEffort == "medium" &&
+              legacy.ResolveAssistantModelId() == AppPreferences.StandardAssistantModelId,
+            "Legacy application.json without assistant fields did not fall back to safe defaults.");
+
+        // Validation failures must throw InvalidDataException.
+        var invalidCases = new AppPreferences[]
+        {
+            defaults with { AssistantModelMode = AppPreferences.AssistantModelModeCustom, AssistantCustomModel = "" },
+            defaults with { AssistantModelMode = AppPreferences.AssistantModelModeCustom, AssistantCustomModel = "   " },
+            defaults with { AssistantModelMode = AppPreferences.AssistantModelModeCustom, AssistantCustomModel = "bad\nmodel" },
+            defaults with { AssistantModelMode = AppPreferences.AssistantModelModeCustom, AssistantCustomModel = new string('x', 129) },
+            defaults with { AssistantModelMode = "invalid-mode" },
+            defaults with { AssistantEffort = "extreme" }
+        };
+        foreach (var bad in invalidCases)
+        {
+            var threw = false;
+            try { bad.Validate(); }
+            catch (InvalidDataException) { threw = true; }
+            Check(threw, $"Invalid AppPreferences passed Validate(): mode={bad.AssistantModelMode}, custom='{bad.AssistantCustomModel}', effort={bad.AssistantEffort}");
+        }
+    }
+
+    private static void VerifyAssistantCliSetup(string directory)
+    {
+        var root = Path.Combine(directory, "assistant-setup");
+        var emptyLocal = Path.Combine(root, "empty-local");
+        var emptyProfile = Path.Combine(root, "empty-profile");
+        var localWithAgy = Path.Combine(root, "local-with-agy");
+        var pathExeDir = Path.Combine(root, "path-exe");
+        var pathCmdDir = Path.Combine(root, "path-cmd");
+        var profileWithAgy = Path.Combine(root, "profile-with-agy");
+        Directory.CreateDirectory(emptyLocal);
+        Directory.CreateDirectory(emptyProfile);
+        Directory.CreateDirectory(Path.Combine(localWithAgy, "agy", "bin"));
+        Directory.CreateDirectory(pathExeDir);
+        Directory.CreateDirectory(pathCmdDir);
+        Directory.CreateDirectory(Path.Combine(profileWithAgy, ".local", "bin"));
+
+        var localAgy = Path.Combine(localWithAgy, "agy", "bin", "agy.exe");
+        var pathAgyExe = Path.Combine(pathExeDir, "agy.exe");
+        var pathAgyCmd = Path.Combine(pathCmdDir, "agy.cmd");
+        var profileAgy = Path.Combine(profileWithAgy, ".local", "bin", "agy.exe");
+        File.WriteAllText(localAgy, "stub");
+        File.WriteAllText(pathAgyExe, "stub");
+        File.WriteAllText(pathAgyCmd, "stub");
+        File.WriteAllText(profileAgy, "stub");
+
+        // LocateCliExecutable: missing, localAppData, PATH (.exe & .cmd), userProfile.
+        Check(AssistantCliSetup.LocateCliExecutable("", emptyLocal, emptyProfile) is null,
+            "LocateCliExecutable should return null when agy is missing.");
+        Check(string.Equals(AssistantCliSetup.LocateCliExecutable(pathExeDir, localWithAgy, profileWithAgy), Path.GetFullPath(localAgy), StringComparison.OrdinalIgnoreCase),
+            "LocateCliExecutable should prefer %LOCALAPPDATA%\\agy\\bin\\agy.exe.");
+        Check(string.Equals(AssistantCliSetup.LocateCliExecutable(pathExeDir, emptyLocal, profileWithAgy), Path.GetFullPath(pathAgyExe), StringComparison.OrdinalIgnoreCase),
+            "LocateCliExecutable should find agy.exe in PATH.");
+        Check(string.Equals(AssistantCliSetup.LocateCliExecutable(pathCmdDir, emptyLocal, profileWithAgy), Path.GetFullPath(pathAgyCmd), StringComparison.OrdinalIgnoreCase),
+            "LocateCliExecutable should find agy.cmd in PATH.");
+        Check(string.Equals(AssistantCliSetup.LocateCliExecutable("", emptyLocal, profileWithAgy), Path.GetFullPath(profileAgy), StringComparison.OrdinalIgnoreCase),
+            "LocateCliExecutable should fall back to %USERPROFILE%\\.local\\bin\\agy.exe.");
+
+        // LocateWindowsTerminal: missing, PATH, WindowsApps.
+        var wtPathDir = Path.Combine(root, "wt-path");
+        var wtAppsLocal = Path.Combine(root, "wt-apps-local");
+        Directory.CreateDirectory(wtPathDir);
+        Directory.CreateDirectory(Path.Combine(wtAppsLocal, "Microsoft", "WindowsApps"));
+        var wtInPath = Path.Combine(wtPathDir, "wt.exe");
+        var wtInApps = Path.Combine(wtAppsLocal, "Microsoft", "WindowsApps", "wt.exe");
+        File.WriteAllText(wtInPath, "stub");
+        File.WriteAllText(wtInApps, "stub");
+        Check(AssistantCliSetup.LocateWindowsTerminal("", emptyLocal) is null,
+            "LocateWindowsTerminal should return null when wt.exe is missing.");
+        Check(string.Equals(AssistantCliSetup.LocateWindowsTerminal(wtPathDir, wtAppsLocal), Path.GetFullPath(wtInPath), StringComparison.OrdinalIgnoreCase),
+            "LocateWindowsTerminal should prefer wt.exe on PATH.");
+        Check(string.Equals(AssistantCliSetup.LocateWindowsTerminal("", wtAppsLocal), Path.GetFullPath(wtInApps), StringComparison.OrdinalIgnoreCase),
+            "LocateWindowsTerminal should fall back to WindowsApps\\wt.exe.");
+
+        // DeploySkill: extracts embedded UTF-8 SKILL.md without BOM and is idempotent.
+        var workspaceDir = Path.Combine(root, "workspace with spaces");
+        var (deployOk, deployMsg) = AssistantCliSetup.DeploySkill(workspaceDir);
+        Check(deployOk, $"DeploySkill failed: {deployMsg}");
+        var skillPath = Path.Combine(workspaceDir, ".agents", "skills", "moxzk-translator", "SKILL.md");
+        Check(File.Exists(skillPath), "DeploySkill did not write SKILL.md.");
+        var skillBytes = File.ReadAllBytes(skillPath);
+        Check(skillBytes.Length > 200 &&
+              !(skillBytes.Length >= 3 && skillBytes[0] == 0xEF && skillBytes[1] == 0xBB && skillBytes[2] == 0xBF),
+            "Deployed SKILL.md should be non-empty UTF-8 without BOM.");
+        var skillText = Utf8NoBom.GetString(skillBytes);
+        Check(skillText.Contains("moxzk-translator", StringComparison.Ordinal) &&
+              skillText.Contains("Thai", StringComparison.OrdinalIgnoreCase),
+            "Deployed SKILL.md is missing expected skill content.");
+        var (deploy2Ok, deploy2Msg) = AssistantCliSetup.DeploySkill(workspaceDir);
+        Check(deploy2Ok && File.ReadAllBytes(skillPath).SequenceEqual(skillBytes),
+            $"DeploySkill second run failed or mutated file: {deploy2Msg}");
+
+        // UpdateCliSettingsAsync: merges mcp(moxzk/*) + trustedWorkspaces preserving existing keys, idempotent.
+        var cliSettingsPath = Path.Combine(root, "cli-settings", "settings.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(cliSettingsPath)!);
+        File.WriteAllText(cliSettingsPath, """
+            {
+              "theme": "dark",
+              "permissions": {
+                "allow": ["read(*)"]
+              },
+              "trustedWorkspaces": ["C:\\Existing\\Workspace"]
+            }
+            """, Utf8NoBom);
+        var (setOk, setMsg) = UiPump.Wait(AssistantCliSetup.UpdateCliSettingsAsync(cliSettingsPath, workspaceDir));
+        Check(setOk, $"UpdateCliSettingsAsync failed: {setMsg}");
+        var parsed = JsonNode.Parse(File.ReadAllText(cliSettingsPath))!.AsObject();
+        var allow = parsed["permissions"]!["allow"]!.AsArray().Select(n => n!.GetValue<string>()).ToList();
+        var trusted = parsed["trustedWorkspaces"]!.AsArray().Select(n => n!.GetValue<string>()).ToList();
+        Check(parsed["theme"]?.GetValue<string>() == "dark" &&
+              allow.Contains("read(*)") &&
+              allow.Contains("mcp(moxzk/*)") &&
+              trusted.Contains(@"C:\Existing\Workspace") &&
+              trusted.Any(w => string.Equals(w, Path.GetFullPath(workspaceDir), StringComparison.OrdinalIgnoreCase)),
+            $"UpdateCliSettingsAsync did not merge properly: {parsed.ToJsonString()}");
+
+        // Idempotent second run must not duplicate entries.
+        var (set2Ok, set2Msg) = UiPump.Wait(AssistantCliSetup.UpdateCliSettingsAsync(cliSettingsPath, workspaceDir + Path.DirectorySeparatorChar));
+        Check(set2Ok, $"UpdateCliSettingsAsync idempotent run failed: {set2Msg}");
+        var parsed2 = JsonNode.Parse(File.ReadAllText(cliSettingsPath))!.AsObject();
+        Check(parsed2["permissions"]!["allow"]!.AsArray().Count(n => n!.GetValue<string>() == "mcp(moxzk/*)") == 1 &&
+              parsed2["trustedWorkspaces"]!.AsArray().Count == 2,
+            $"UpdateCliSettingsAsync duplicated entries on second run: {parsed2.ToJsonString()}");
+
+        // Respects deny / ask conflicts (both exact mcp(moxzk/*) and wildcard mcp(*)).
+        foreach (var (bucket, rule) in new[] { ("deny", "mcp(moxzk/*)"), ("deny", "mcp(*)"), ("ask", "mcp(moxzk/*)"), ("ask", "mcp(*)") })
+        {
+            var conflictFile = Path.Combine(root, "cli-settings", $"conflict-{bucket}-{rule.Length}.json");
+            File.WriteAllText(conflictFile, $"{{\"permissions\":{{\"{bucket}\":[\"{rule}\"],\"allow\":[\"read(*)\"]}}}}", Utf8NoBom);
+            var (cOk, cMsg) = UiPump.Wait(AssistantCliSetup.UpdateCliSettingsAsync(conflictFile, workspaceDir));
+            Check(cOk, $"UpdateCliSettingsAsync with {bucket}:{rule} conflict failed: {cMsg}");
+            var cRoot = JsonNode.Parse(File.ReadAllText(conflictFile))!.AsObject();
+            var cAllow = cRoot["permissions"]!["allow"]!.AsArray().Select(n => n!.GetValue<string>()).ToList();
+            Check(!cAllow.Contains("mcp(moxzk/*)") && cAllow.Contains("read(*)"),
+                $"UpdateCliSettingsAsync bypassed {bucket}:{rule} conflict.");
+        }
+
+        // Refuses to overwrite malformed JSON.
+        var brokenSettings = Path.Combine(root, "cli-settings", "broken.json");
+        File.WriteAllText(brokenSettings, "{ not valid json", Utf8NoBom);
+        var (brokenOk, _) = UiPump.Wait(AssistantCliSetup.UpdateCliSettingsAsync(brokenSettings, workspaceDir));
+        Check(!brokenOk && File.ReadAllText(brokenSettings) == "{ not valid json",
+            "UpdateCliSettingsAsync overwrote malformed settings.json.");
+    }
+
+    private static void VerifyAssistantCliLauncher(string directory)
+    {
+        var runRoot = Path.Combine(directory, "launcher runs", "o'connor test");
+        var workDir = Path.Combine(directory, "work dir", "it's workspace");
+        var fakeCli = Path.Combine(directory, "cli dir", "agy.exe");
+        var thaiPrompt = "ช่วยแปลมังงะหน้านี้เป็นภาษาไทยให้เป็นธรรมชาติ\nบรรทัดที่สอง · ทดสอบ UTF-8";
+
+        // 1. Standard model + high effort: prompt UTF-8 no BOM, script UTF-8 BOM, quoting, --model, fallback.
+        var standardOpts = new AssistantLaunchOptions(
+            PromptText: thaiPrompt,
+            CliExecutablePath: fakeCli,
+            WorkingDirectory: workDir,
+            ModelId: AppPreferences.StandardAssistantModelId,
+            Effort: "high",
+            InstallFirst: false,
+            ProjectTitle: "โปรเจกต์ 'ทดสอบ';ตอนที่ 1");
+        var (promptPath, scriptPath) = AssistantCliLauncher.WriteLaunchFiles(standardOpts, runRoot);
+        Check(File.Exists(promptPath) && File.Exists(scriptPath), "WriteLaunchFiles did not create prompt and script files.");
+
+        var promptBytes = File.ReadAllBytes(promptPath);
+        Check(!(promptBytes.Length >= 3 && promptBytes[0] == 0xEF && promptBytes[1] == 0xBB && promptBytes[2] == 0xBF),
+            "Prompt file must be UTF-8 without BOM.");
+        Check(Utf8NoBom.GetString(promptBytes) == thaiPrompt,
+            "Prompt file did not preserve Thai UTF-8 text verbatim.");
+
+        var scriptBytes = File.ReadAllBytes(scriptPath);
+        Check(scriptBytes.Length >= 3 && scriptBytes[0] == 0xEF && scriptBytes[1] == 0xBB && scriptBytes[2] == 0xBF,
+            "Launch .ps1 script must have UTF-8 BOM for Windows PowerShell 5.1.");
+        var scriptText = Encoding.UTF8.GetString(scriptBytes, 3, scriptBytes.Length - 3);
+        Check(scriptText.Contains("it''s workspace", StringComparison.Ordinal) &&
+              scriptText.Contains("o''connor test", StringComparison.Ordinal) &&
+              scriptText.Contains("'--model', 'gemini-helium'", StringComparison.Ordinal) &&
+              scriptText.Contains("'--effort', 'high'", StringComparison.Ordinal) &&
+              scriptText.Contains("$exitCode -ne 0", StringComparison.Ordinal) &&
+              scriptText.Contains("& $agy @baseArgs", StringComparison.Ordinal) &&
+              !scriptText.Contains("Read-Host", StringComparison.Ordinal) &&
+              !scriptText.Contains("กำลังติดตั้งโปรแกรมผู้ช่วยแปล", StringComparison.Ordinal),
+            $"Standard launch script missing expected quoting, model, or fallback logic:\n{scriptText}");
+
+        // 2. Auto model (ModelId == null): omits --model.
+        var autoOpts = standardOpts with { ModelId = null, Effort = "low" };
+        var (_, autoScriptPath) = AssistantCliLauncher.WriteLaunchFiles(autoOpts, runRoot);
+        var autoScript = File.ReadAllText(autoScriptPath, Encoding.UTF8);
+        Check(!autoScript.Contains("'--model'", StringComparison.Ordinal) &&
+              autoScript.Contains("'--effort', 'low'", StringComparison.Ordinal) &&
+              autoScript.Contains("& $agy @baseArgs", StringComparison.Ordinal),
+            "Auto launch script should omit --model.");
+
+        // 3. InstallFirst mode: includes install command execution, initial login & $agy, and Read-Host Enter pause.
+        var installOpts = standardOpts with { CliExecutablePath = null, InstallFirst = true };
+        var (_, installScriptPath) = AssistantCliLauncher.WriteLaunchFiles(installOpts, runRoot);
+        var installScript = File.ReadAllText(installScriptPath, Encoding.UTF8);
+        Check(installScript.Contains("กำลังติดตั้งโปรแกรมผู้ช่วยแปล", StringComparison.Ordinal) &&
+              installScript.Contains($"        {AssistantCliSetup.InstallCommand}", StringComparison.Ordinal) &&
+              installScript.Contains("& $agy", StringComparison.Ordinal) &&
+              installScript.Contains("Read-Host", StringComparison.Ordinal),
+            "InstallFirst launch script missing install command, login step, or Enter pause.");
+
+        // 4. BuildTerminalStartInfo: wt.exe vs powershell.exe fallback.
+        var wtPsi = AssistantCliLauncher.BuildTerminalStartInfo(scriptPath, workDir, @"C:\Apps\wt.exe", "ผู้ช่วยแปล;ตอนที่ 1");
+        Check(wtPsi.FileName == @"C:\Apps\wt.exe" &&
+              !wtPsi.UseShellExecute &&
+              wtPsi.WorkingDirectory == workDir &&
+              wtPsi.ArgumentList.Contains("new-tab") &&
+              wtPsi.ArgumentList.Contains("--title") &&
+              wtPsi.ArgumentList.Contains("-d") &&
+              wtPsi.ArgumentList.Contains(workDir) &&
+              wtPsi.ArgumentList.Contains("powershell.exe") &&
+              wtPsi.ArgumentList.Contains(scriptPath) &&
+              !wtPsi.ArgumentList.Any(a => a.Contains(';')),
+            "BuildTerminalStartInfo (wt.exe) arguments or title sanitization mismatch.");
+
+        var psPsi = AssistantCliLauncher.BuildTerminalStartInfo(scriptPath, workDir, null, "ผู้ช่วยแปล");
+        Check(psPsi.FileName == "powershell.exe" &&
+              psPsi.UseShellExecute &&
+              psPsi.WorkingDirectory == workDir &&
+              psPsi.Arguments.Contains("-NoLogo -NoExit -ExecutionPolicy Bypass -File", StringComparison.Ordinal) &&
+              psPsi.Arguments.Contains(scriptPath, StringComparison.Ordinal),
+            "BuildTerminalStartInfo (powershell.exe fallback) mismatch.");
+
+        // 5. CleanupOldFiles removes stale files and preserves recent files.
+        var cleanupDir = Path.Combine(directory, "launcher-cleanup");
+        Directory.CreateDirectory(cleanupDir);
+        var staleFile = Path.Combine(cleanupDir, "launch-old.ps1");
+        var freshFile = Path.Combine(cleanupDir, "launch-fresh.ps1");
+        File.WriteAllText(staleFile, "old");
+        File.WriteAllText(freshFile, "fresh");
+        File.SetLastWriteTimeUtc(staleFile, DateTime.UtcNow.AddDays(-3));
+        File.SetLastWriteTimeUtc(freshFile, DateTime.UtcNow.AddHours(-1));
+        AssistantCliLauncher.CleanupOldFiles(cleanupDir, TimeSpan.FromDays(1));
+        Check(!File.Exists(staleFile) && File.Exists(freshFile),
+            "CleanupOldFiles did not delete stale files or deleted fresh files.");
+    }
+
+    private static void VerifyAssistantWorkspaceFlow(string directory, string? artifacts)
+    {
+        var flowSettingsDir = Path.Combine(directory, "assistant-flow-settings");
+        Directory.CreateDirectory(flowSettingsDir);
+        var flowStore = new TranslationSettingsStore(flowSettingsDir);
+        UiPump.Wait(flowStore.SaveApplicationAsync(new AppPreferences
+        {
+            McpEnabled = true,
+            GoogleApiEnabled = false,
+            Workflow = new WorkflowRecipe { Reader = ReadingEngine.Local }
+        }, null));
+
+        using var noCloud = new NoCloudHandler();
+        using var http = new HttpClient(noCloud);
+        MainWindow? window = null;
+        try
+        {
+            window = new MainWindow(flowStore, new GoogleApiClient(http), Path.Combine(directory, "assistant-flow-recovery"))
+            {
+                Width = 1280,
+                Height = 760
+            };
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+
+            // Raw blank imported image (zero regions, zero texts) in assistant-primary mode.
+            var rawPage = CreateFixturePage("01-raw.png");
+            window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(rawPage))]);
+            window.Document.SelectPage(rawPage.Id);
+            Dispatcher.UIThread.RunJobs();
+
+            var primary = window.FindControl<Button>("GuidedPrimary")!;
+            var menuButton = window.FindControl<Button>("GuidedAssistantMenuButton")!;
+            var prepItem = window.FindControl<MenuItem>("AssistantPrepLocalItem")!;
+            var copyItem = window.FindControl<MenuItem>("AssistantCopyPromptItem")!;
+            var settingsItem = window.FindControl<MenuItem>("AssistantOpenSettingsItem")!;
+            var copyLegacyBtn = window.FindControl<Button>("CopyAntigravityPromptButton")!;
+
+            Check(primary.IsVisible && primary.IsEnabled &&
+                  Equals(primary.Content, "เริ่มแปลด้วยผู้ช่วย 1 หน้า"),
+                $"Raw blank image in assistant-primary mode should show 'เริ่มแปลด้วยผู้ช่วย 1 หน้า', got '{primary.Content}'.");
+            Check(menuButton.IsVisible && menuButton.IsEnabled,
+                "GuidedAssistantMenuButton should be visible and enabled on raw blank image.");
+            Check(prepItem.IsEnabled && copyItem.IsEnabled && settingsItem.IsEnabled,
+                "Assistant split-button menu items should be enabled on raw blank image.");
+            Check(!copyLegacyBtn.IsVisible,
+                "Legacy CopyAntigravityPromptButton must stay hidden.");
+
+            SaveWindowFrame(window, artifacts, "main-assistant-split-button");
+
+            // Clicking AssistantCopyPromptItem builds and copies the Thai prompt (with Step 0 detect/ocr).
+            string? copiedPrompt = null;
+            window.BuildAntigravityPromptOverride = () =>
+            {
+                copiedPrompt = window.BuildAntigravityPrompt("ทั้งเรื่อง (1 หน้า)", [rawPage.Id]);
+                return copiedPrompt;
+            };
+            ClickMenuItem(copyItem);
+            UiPump.Until(() => copiedPrompt is not null);
+            window.BuildAntigravityPromptOverride = null;
+            Check(copiedPrompt!.Contains(window.Document.DocumentId.ToString(), StringComparison.Ordinal) &&
+                  copiedPrompt.Contains("moxzk-translator", StringComparison.Ordinal) &&
+                  copiedPrompt.Contains("detect", StringComparison.Ordinal) &&
+                  copiedPrompt.Contains("ocr", StringComparison.Ordinal),
+                $"AssistantCopyPromptItem produced unexpected prompt: {copiedPrompt}");
+            if (window.Clipboard is { } clipboard)
+            {
+                var clipText = UiPump.Wait(clipboard.TryGetTextAsync());
+                if (clipText is not null)
+                    Check(clipText == copiedPrompt, "Clipboard text did not match copied assistant prompt.");
+            }
+
+            // Missing CLI -> opens AssistantInstallPrompt without calling PrepareAssistantEnvOverride or LaunchAssistantOverride.
+            var prepareCalls = 0;
+            var launchCalls = 0;
+            AssistantLaunchOptions? capturedLaunch = null;
+            window.LocateAssistantCliOverride = () => null;
+            window.PrepareAssistantEnvOverride = _ =>
+            {
+                prepareCalls++;
+                return Task.FromResult<(bool, string, string?)>((true, "ok", null));
+            };
+            window.LaunchAssistantOverride = opts =>
+            {
+                launchCalls++;
+                capturedLaunch = opts;
+                return Process.GetCurrentProcess();
+            };
+
+            Click(primary);
+            UiPump.Until(() => window.IsAssistantInstallPromptVisible);
+            Check(prepareCalls == 0 && launchCalls == 0,
+                $"Missing CLI should open AssistantInstallPrompt without preparing/launching (prepare={prepareCalls}, launch={launchCalls}).");
+            Click(window.FindControl<Button>("AssistantInstallCancelButton")!);
+            UiPump.Until(() => !window.IsAssistantInstallPromptVisible);
+
+            // Found CLI -> calls PrepareAssistantEnvOverride and LaunchAssistantOverride with expected AssistantLaunchOptions.
+            const string fakeCliPath = @"C:\fake\agy\bin\agy.exe";
+            window.LocateAssistantCliOverride = () => fakeCliPath;
+            Click(primary);
+            UiPump.Until(() => launchCalls == 1);
+            Check(prepareCalls == 1 && capturedLaunch is not null,
+                $"Expected 1 prepare + 1 launch call, got prepare={prepareCalls}, launch={launchCalls}.");
+            Check(capturedLaunch!.CliExecutablePath == fakeCliPath &&
+                  capturedLaunch.WorkingDirectory == AssistantCliSetup.WorkspaceDirectory &&
+                  capturedLaunch.ModelId == AppPreferences.StandardAssistantModelId &&
+                  capturedLaunch.Effort == "medium" &&
+                  !capturedLaunch.InstallFirst &&
+                  capturedLaunch.PromptText.Contains(window.Document.DocumentId.ToString(), StringComparison.Ordinal),
+                $"AssistantLaunchOptions mismatch: {capturedLaunch}");
+            Check(window.HasActiveAssistantSession,
+                "HasActiveAssistantSession should be true while returned process handle is alive.");
+
+            // Duplicate-launch guard: second click while process handle is alive must NOT launch again.
+            Click(primary);
+            Dispatcher.UIThread.RunJobs();
+            Check(launchCalls == 1 && prepareCalls == 1,
+                $"Duplicate-launch guard failed: expected 1 launch, got {launchCalls}.");
+
+            // Settings window category 0 (ผู้ช่วยแปล): loads/saves model mode + custom model + effort & fits at MinHeight.
+            ClickMenuItem(settingsItem);
+            UiPump.Until(() => window.SettingsSurface.IsVisible);
+            var settingsWindow = window.SettingsSurface;
+            var categories = settingsWindow.FindControl<ListBox>("Categories")!;
+            var modelModeInput = settingsWindow.FindControl<ComboBox>("AssistantModelModeInput")!;
+            var customModelInput = settingsWindow.FindControl<TextBox>("AssistantCustomModelInput")!;
+            var effortInput = settingsWindow.FindControl<ComboBox>("AssistantEffortInput")!;
+            var installMcpBtn = settingsWindow.FindControl<Button>("InstallAntigravityMcpButton")!;
+            var copyMcpBtn = settingsWindow.FindControl<Button>("CopyMcpConfigButton")!;
+            var saveSettingsBtn = window.FindControl<Button>("SaveCloudSettingsButton")!;
+
+            Check(categories.SelectedIndex == SettingsWindow.McpCategoryIndex,
+                $"AssistantOpenSettingsItem did not open category 0, got {categories.SelectedIndex}.");
+            Check(modelModeInput.SelectedIndex == 0 && !customModelInput.IsVisible && effortInput.SelectedIndex == 1,
+                "Settings category 0 did not load default standard/medium assistant preferences.");
+
+            SaveWindowFrame(settingsWindow, artifacts, "settings-assistant-category");
+
+            // Resize to MinWidth x MinHeight and check all controls fit above Save/Cancel footer (both default and custom modes).
+            settingsWindow.Width = settingsWindow.MinWidth;
+            settingsWindow.Height = settingsWindow.MinHeight;
+            Dispatcher.UIThread.RunJobs();
+
+            void CheckFitsAboveFooter(Control control)
+            {
+                settingsWindow.UpdateLayout();
+                var bottom = control.TranslatePoint(new Point(0, control.Bounds.Height), settingsWindow);
+                var footerTop = saveSettingsBtn.TranslatePoint(default, settingsWindow);
+                Check(control.IsEffectivelyVisible && bottom is { } b && footerTop is { } f && b.Y <= f.Y,
+                    $"Settings control '{control.Name}' does not fit above footer at MinHeight (bottom={bottom?.Y}, footerTop={footerTop?.Y}).");
+            }
+
+            CheckFitsAboveFooter(modelModeInput);
+            CheckFitsAboveFooter(effortInput);
+            CheckFitsAboveFooter(installMcpBtn);
+            CheckFitsAboveFooter(copyMcpBtn);
+
+            // Switch to Custom mode -> custom model TextBox becomes visible and everything still fits at MinHeight.
+            modelModeInput.SelectedIndex = 2;
+            Dispatcher.UIThread.RunJobs();
+            Check(customModelInput.IsVisible, "AssistantCustomModelInput must be visible when Custom mode is selected.");
+            CheckFitsAboveFooter(customModelInput);
+            CheckFitsAboveFooter(effortInput);
+            CheckFitsAboveFooter(installMcpBtn);
+            CheckFitsAboveFooter(copyMcpBtn);
+            SaveWindowFrame(settingsWindow, artifacts, "settings-assistant-custom-minheight");
+
+            customModelInput.Text = "  gemini-custom-ui  ";
+            effortInput.SelectedIndex = 2;
+            Click(saveSettingsBtn);
+            UiPump.Until(() => !settingsWindow.IsVisible);
+
+            var savedCustom = flowStore.LoadApplication();
+            Check(savedCustom.AssistantModelMode == AppPreferences.AssistantModelModeCustom &&
+                  savedCustom.AssistantCustomModel == "gemini-custom-ui" &&
+                  savedCustom.AssistantEffort == "high" &&
+                  savedCustom.ResolveAssistantModelId() == "gemini-custom-ui",
+                $"Settings did not save custom assistant preferences: {savedCustom}");
+
+            // Reopen Settings -> verify persisted custom values load back, then switch to Auto + Low and save.
+            ClickMenuItem(settingsItem);
+            UiPump.Until(() => settingsWindow.IsVisible);
+            Check(modelModeInput.SelectedIndex == 2 &&
+                  customModelInput.IsVisible &&
+                  customModelInput.Text == "gemini-custom-ui" &&
+                  effortInput.SelectedIndex == 2,
+                "Reopened Settings did not restore saved custom assistant preferences.");
+
+            modelModeInput.SelectedIndex = 1;
+            effortInput.SelectedIndex = 0;
+            Dispatcher.UIThread.RunJobs();
+            Check(!customModelInput.IsVisible, "AssistantCustomModelInput must hide when Auto mode is selected.");
+            Click(saveSettingsBtn);
+            UiPump.Until(() => !settingsWindow.IsVisible);
+
+            var savedAuto = flowStore.LoadApplication();
+            Check(savedAuto.AssistantModelMode == AppPreferences.AssistantModelModeAuto &&
+                  savedAuto.AssistantEffort == "low" &&
+                  savedAuto.ResolveAssistantModelId() is null,
+                $"Settings did not save auto/low assistant preferences: {savedAuto}");
+        }
+        finally
+        {
+            if (window is not null)
+            {
+                window.Document.MarkSaved(window.Document.CaptureSnapshot());
+                window.Close();
+                Dispatcher.UIThread.RunJobs();
+            }
+            flowStore.DeleteKey();
+        }
     }
 
     private static PageDocument CreateFixturePage(string name, params SourceRegion[] regions) =>
@@ -791,7 +1320,12 @@ internal static class McpChecks
         MainWindow? window = null;
         try
         {
-            // 1. AppPreferences defaults, persistence, backward-compat, and Antigravity config merge.
+            // 1. AppPreferences defaults, persistence, backward-compat, assistant CLI setup/launcher, and Antigravity config merge.
+            VerifyAssistantPreferences(store, settingsDir);
+            VerifyAssistantCliSetup(directory);
+            VerifyAssistantCliLauncher(directory);
+            VerifyAssistantWorkspaceFlow(directory, artifacts);
+
             var defaults = new AppPreferences();
             Check(defaults.McpEnabled && defaults.GoogleApiEnabled, "AppPreferences must default both McpEnabled and GoogleApiEnabled to true.");
             foreach (var (mcp, google) in new[] { (true, false), (false, true), (false, false), (true, true) })
@@ -868,34 +1402,42 @@ internal static class McpChecks
             Dispatcher.UIThread.RunJobs();
 
             var primary = window.FindControl<Button>("GuidedPrimary")!;
+            var assistantMenuButton = window.FindControl<Button>("GuidedAssistantMenuButton")!;
+            var prepLocalItem = window.FindControl<MenuItem>("AssistantPrepLocalItem")!;
+            var copyPromptItem = window.FindControl<MenuItem>("AssistantCopyPromptItem")!;
+            var openSettingsItem = window.FindControl<MenuItem>("AssistantOpenSettingsItem")!;
             var mcpToggle = window.FindControl<ToggleButton>("McpToggleButton")!;
             var googleToggle = window.FindControl<ToggleButton>("GoogleApiToggleButton")!;
             var copyPromptBtn = window.FindControl<Button>("CopyAntigravityPromptButton")!;
 
-            // State 1: MCP ON + Google OFF (no Google key)
+            // State 1: MCP ON + Google OFF (no Google key) -> assistant split-button primary on prepped pages
             Check(window.IsMcpEnabled && !window.IsGoogleApiEnabled && window.IsMcpHostRunning,
                 "State 1 (MCP ON, Google OFF): MCP host should be running.");
             Check(mcpToggle.IsChecked == true && googleToggle.IsChecked == false,
                 "State 1: Top-bar toggle states do not match preferences.");
-            Check(primary.Content is not "ตั้งค่า Google",
-                $"State 1 (MCP ON, Google OFF) must not block on Google setup, got '{primary.Content}'.");
-            Check(copyPromptBtn.IsVisible, "State 1: Copy Antigravity prompt button should be visible when pages are ready for MCP.");
+            Check(primary.Content is string s1Label && s1Label == "แปลต่อด้วยผู้ช่วย 2 หน้า",
+                $"State 1 (MCP ON, Google OFF) expected 'แปลต่อด้วยผู้ช่วย 2 หน้า', got '{primary.Content}'.");
+            Check(assistantMenuButton.IsVisible && assistantMenuButton.IsEnabled,
+                "State 1: GuidedAssistantMenuButton should be visible and enabled.");
+            Check(prepLocalItem.IsEnabled && copyPromptItem.IsEnabled && openSettingsItem.IsEnabled,
+                "State 1: Assistant split-button menu items should be enabled.");
+            Check(!copyPromptBtn.IsVisible, "State 1: Legacy CopyAntigravityPromptButton should stay hidden.");
 
-            // State 2: MCP ON + Google ON (still no Google key) -> still MCP-primary, no Google key block
+            // State 2: MCP ON + Google ON (still no Google key) -> still MCP-primary split button, no Google key block
             googleToggle.IsChecked = true;
             Click(googleToggle);
             UiPump.Until(() => window.IsGoogleApiEnabled);
             Dispatcher.UIThread.RunJobs();
-            Check(primary.Content is not "ตั้งค่า Google" && window.IsMcpHostRunning,
-                $"State 2 (MCP ON, Google ON, no key) must not block on Google setup, got '{primary.Content}'.");
+            Check(primary.Content is "แปลต่อด้วยผู้ช่วย 2 หน้า" && assistantMenuButton.IsVisible && window.IsMcpHostRunning,
+                $"State 2 (MCP ON, Google ON, no key) must keep assistant split button, got '{primary.Content}'.");
 
             // State 3: MCP OFF + Google ON (no key -> requires Google setup; with key -> unlocked)
             mcpToggle.IsChecked = false;
             Click(mcpToggle);
             UiPump.Until(() => !window.IsMcpEnabled && !window.IsMcpHostRunning);
             Dispatcher.UIThread.RunJobs();
-            Check(primary.Content is "ตั้งค่า Google",
-                $"State 3 (MCP OFF, Google ON, no key) must require Google setup, got '{primary.Content}'.");
+            Check(primary.Content is "ตั้งค่า Google" && !assistantMenuButton.IsVisible,
+                $"State 3 (MCP OFF, Google ON, no key) must require Google setup without assistant menu, got '{primary.Content}'.");
 
             // Save Google key via Settings UI to verify unlock
             Click(primary);
