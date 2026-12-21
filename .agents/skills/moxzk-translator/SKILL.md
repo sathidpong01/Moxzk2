@@ -43,7 +43,8 @@ Process pending target pages in ascending `pageIndex` order in batches of **3 to
 3. **Smart Auto Visual Check (protecting non-CJK owners while saving image tokens):**
    - For `reviewCandidates`, inspect each crop by its GUID before accepting a reading. Never translate a candidate automatically.
    - For any frame with `needsVisualOcr: true`, `ocrNote`, or visibly broken/suspicious CJK OCR text, call `get_visual_context(documentId, pageId, regionId="fN")` (small PNG crop, ~5–10% of full-page image tokens), then fix via `update_source_text` or dismiss noise/duplicate via `delete_region` and re-fetch that page before applying.
-   - Call full-page `get_visual_context(documentId, pageId)` (default `maxWidth: 960` JPEG) at maxWidth=640 on scene changes, new character appearances, and ambiguous actions, anatomy (hair versus fur), tone or speakers. Store visually verified details in memory.summary and names in memory.terms when enabled. Do **not** blindly fetch full-page images for clean, unambiguous pages.
+   - Check a full-page image for every automatic detection + OCR page before translation. Compare the packet with visible dialogue, including handwritten jokes and asides. For `overlapsDialogue`, check whether a protected box extends over actual dialogue. When region edits are allowed, trim only the verified empty margin to keep the dialogue available for Clean. Inspect each `checkDuplicate` pair together. Merge only a confirmed split utterance, remove only a verified duplicate. Never merge distinct speakers or separate balloons merely because their boxes overlap.
+   - When region edits are authorized, add a clearly readable missed aside through `apply_visual_review` using `regionId: "new"`, `expectedSource: ""`, `newSource` and `bounds` in original page pixels (scale from preview). Refetch the packet. Flag uncertain readings instead of guessing.
 4. Translate **only** frames with `translate == true`, preserving exact frame `id` values (`f1`, `f2`, ... or GUID). Use `translate == false` frames as read-only context (never submit blank-source frames to `apply_pages_translation` / `apply_page_translation`).
    - Follow the [Thai Lettering & Memory Rules](#thai-lettering--memory-rules) below.
    - Size Thai phrasing to fit `estimatedThaiChars` and narrow vertical balloons (`width < height`) on the first pass.
@@ -70,6 +71,7 @@ If a page triggers a model content-policy refusal (violent or sensitive scene):
    - Tighten the Thai wording of the overflowing/squeezed frame(s) to fit `width`, `height`, and `estimatedThaiChars` while keeping meaning and tone intact.
    - Only with owner authorization, apply via `apply_page_translation(..., replaceExisting=true)` and re-run `run_local_step(documentId, step="fit", scope="pages", pageIds=[pageId])`.
    - Run `review_rendered_pages` on 1–5 pages after Fit. Inspect original, clean and rendered columns in rowRegionIds order. Fetch omitted crops separately and report unresolved issues by page. Zero overflow alone cannot establish image quality. Inspect the rendered Thai lettering (including Clean patches and Paint) by calling `get_visual_context(documentId, pageId, regionId=..., includeOverlay=true)`.
+   - When `dialogueReviewRequired` is true, inspect every flagged dialogue crop, including omitted rows via visual context with overlay. Verify actual residual letters, contours, duplicates and awkward breaks. Report remaining issues by page and distinguish unverified rows. Never treat zero overflow alone as completion.
 4. For any remaining items needing human judgment (unresolvable overflow, ambiguous speaker/OCR, or skipped pages), call `focus_canvas_target(documentId, pageId, regionId=..., textId=...)` on the first item and list every remaining item by page number in Thai.
 
 Check per-region notes and both translationWithoutClean and cleanWithoutTranslation after Clean, inspect overlays for residue, and report unresolved items by page. Never replace accepted translations without owner permission.
@@ -86,7 +88,10 @@ When continuing a partially translated chapter in a fresh conversation:
 
 ---
 
+
 ## Thai Lettering & Memory Rules
+
+Read consecutive balloons together. Preserve interrupted speech and self-corrections across frames without repeating the question. Avoid literal English constructions.
 
 ### Thai Dialogue & Tone
 - Write Thai dialogue that sounds like people speaking in this scene, with natural Thai word order and rhythm.

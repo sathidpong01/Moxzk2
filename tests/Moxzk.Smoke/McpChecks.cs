@@ -1145,11 +1145,42 @@ internal static partial class McpChecks
         using var merged = SKBitmap.Decode(overlap.Patch.Image.ToArray());
         Check(merged.GetPixel(110, 110).Alpha == 0 && merged.GetPixel(130, 130).Alpha == 255,
             "Overlapping Clean reconstructed glyph or changed unrelated pixels.");
+        mock.Erase(SKColors.White);
+        overlay.Erase(SKColors.Transparent);
+        for (int y = 115; y < 125; y++)
+        for (int x = 120; x < 126; x++)
+        {
+            mock.SetPixel(x, y, SKColors.Black);
+            overlay.SetPixel(x, y, SKColors.White);
+            mock.SetPixel(x + 20, y, SKColors.Black);
+        }
+        for (int y = 80; y < 180; y++) mock.SetPixel(105, y, SKColors.Black);
+        using var originalPng = mock.Encode(SKEncodedImageFormat.Png, 100);
+        var paper = crop with { Image = originalPng.ToArray() };
+        var dialogue = tall with { X = 100, Y = 100, Width = 80, Height = 60, Source = "WHAT?" };
+        var partialClean = LocalClean.CreateResult(paper, mock, overlay);
+        var repaired = ResidualInk.RepairDialogue(paper, dialogue, page with { Regions = [dialogue] }, partialClean, default);
+        using var checkedImage = SKBitmap.Decode(repaired.Preview);
+        Check(ResidualInk.White(checkedImage.GetPixel(141, 116)) && ResidualInk.Dark(checkedImage.GetPixel(105, 116)),
+            "Clean must repair letters but keep the continuous outline.");
+        Check(ResidualInk.RepairDialogue(paper, dialogue, page with { Regions = [dialogue,
+            protectedArea with { X = 135, Y = 110 }] }, partialClean, default) == partialClean, "Protected region was cleaned.");
+        Check(McpWorkspaceBridge.VisualReview(page with { Regions = [dialogue, dialogue with { Id = Guid.NewGuid(), X = 112 }] })?.Length == 2,
+            "Overlapping dialogue was not flagged before translation.");
         var narrow = tall with { Width = 87, Height = 228 };
         var named = McpLettering.Place(page with { Regions = [narrow] }, narrow,
             initial with { Text = "มะ มารุยามะคุง", FontFamily = "MN Kha Ki" }, narrow.Kind, ["มารุยามะ"], default);
         Check(ThaiLineBreaking.ForLayout(named).Contains("มารุยามะ") && !TextFitting.Overflows(named),
             $"MCP split name in narrow balloon: {named}");
+        var speech = tall with { Width = 164, Height = 244, Source = "No meeting" };
+        var balanced = McpLettering.Place(page with { Regions = [speech] }, speech, initial with
+            { Text = "ถึงไม่มีประชุมแก๊ง ก็ไม่ได้แปลว่าจะมานั่งอู้ได้นะ", FontFamily = "MN Kha Ki" }, speech.Kind, [], default);
+        Check(!TextFitting.Overflows(balanced) && !ThaiLineBreaking.ForLayout(balanced).EndsWith("\nนะ", StringComparison.Ordinal),
+            "Left a final particle alone in a roomy balloon.");
+        var manual = McpLettering.Place(page with { Regions = [speech] }, speech,
+            initial with { Text = "เอาน่า\nคุณหนู" }, speech.Kind, ["คุณหนู"], default);
+        Check(manual.Text == "เอาน่า\nคุณหนู" && ThaiLineBreaking.ForLayout(manual).Contains("คุณหนู"),
+            "Lost a deliberate break or split a protected term.");
         var guardDoc = new EditorDocument();
         guardDoc.LoadProject([page with { Regions = [tall] }]);
         var guardTarget = PageTranslation.Capture(guardDoc.DocumentId, guardDoc.Pages, page.Id);
@@ -1799,6 +1830,19 @@ internal static partial class McpChecks
                 !window.Document.Pages[1].Regions.Contains(regionP2), "Batch merge lost union geometry.");
             window.Document.Undo();
             Check(window.Document.Pages[1].Regions.SequenceEqual(page2.Regions), "Batch geometry undo failed.");
+            var missed = BatchEdit("");
+            var newItems = missed["pages"]![0]!["items"]!.AsArray();
+            newItems.Clear();
+            var extra = new JsonObject { ["regionId"] = "new", ["expectedSource"] = "", ["newSource"] = "Listen!",
+                ["bounds"] = new JsonObject { ["x"] = 530, ["y"] = 170, ["width"] = 80, ["height"] = 40 } };
+            newItems.Add(extra);
+            Check(!client.CallTool("apply_visual_review", missed.DeepClone().AsObject()).Item3!["pages"]![0]!["applied"]!.GetValue<bool>(),
+                "A missed aside cannot duplicate an existing balloon.");
+            extra["bounds"]!["y"] = 20;
+            Check(client.CallTool("apply_visual_review", missed).Item3!["pages"]![0]!["applied"]!.GetValue<bool>() &&
+                window.Document.Pages[1].Regions.Last() is { Kind: TextRegionKind.Aside, Source: "Listen!" }, "Missing aside not added.");
+            window.Document.Undo();
+            Check(window.Document.Pages[1].Regions.SequenceEqual(page2.Regions), "Adding a missed aside must be undoable.");
             var mixed = BatchEdit("");
             mixed["pages"]![0]!["items"]![0]!["bounds"] = new JsonObject
                 { ["x"] = 690, ["y"] = 400, ["width"] = 80, ["height"] = 60 };

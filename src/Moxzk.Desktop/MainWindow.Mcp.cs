@@ -187,8 +187,10 @@ public sealed partial class MainWindow
         sb.AppendLine("1. ดึงข้อมูลแบบชุดทีละ 3–5 หน้าด้วย `get_pages_translation_packet` (ชุดแรกใช้ค่าปกติ ชุดถัดไปส่ง `compact: true` เพื่อประหยัด token) กรอบเรียงตามลำดับอ่านมังงะขวาไปซ้ายพร้อมรหัสสั้น `f1`, `f2`, ... ใช้ `packetStamp` ของหน้านั้นทุกครั้งที่อ้างรหัสสั้น และดึงหน้าใหม่หลังแก้ไข");
         if (recipe.Detect == StepPolicy.Automatic && recipe.Read == StepPolicy.Automatic)
             sb.AppendLine("2. ใช้ `get_pages_visual_context` และ `apply_visual_review` เมื่อมีหลายหน้า/กรอบ ส่ง `packetStamp` ต่อหน้า ตรวจผลรายหน้าแล้วดึง packet ใหม่ ตรวจ `visualReview` แม้ไม่มีกรอบรอแปล ตรวจ `checkColumns` และ `overlapsDialogue` เทียบภาพ แล้วใช้ `bounds` ในพิกัดหน้าจริงให้ครบทุกคอลัมน์และไม่บังฟุริงานะก่อน `preserveArtwork` ใช้ `mergeRegions` กับ `newSource` เพื่อรวมกรอบชนิดเดียวกัน หรือ `deleteRegion` เฉพาะกรอบซ้ำหรือตรวจผิด ใช้ `get_visual_context(pageId, regionIds)` รวมภาพ 1–9 กรอบตามหมายเลข ตรวจคำอุทาน ลายมือ SFX และตัวอักษรอ่านผิด แก้ข้อความด้วย `update_source_text` ใช้ `preserve_artwork` สำหรับเอฟเฟกต์ที่ควรเก็บ หากไม่แน่ใจให้เว้นภาพไว้และแจ้งตรวจ");
-        sb.AppendLine("   เปิดภาพรวม `get_visual_context(pageId, maxWidth=640)` เมื่อเปลี่ยนฉาก พบตัวละครใหม่ หรือความหมายขึ้นกับภาพ เก็บข้อเท็จจริงที่เห็นชัดใน `memory.summary` และชื่อใน `memory.terms` เมื่อเปิดสะสมบริบท");
-        sb.AppendLine("3. แปลไทยให้เป็นธรรมชาติตามอารมณ์และพื้นที่ตามกติกา `moxzk-translator` ระบุ `kind` เป็น `sound_effect` หรือ `aside` หากเหมาะสม รักษาคำและชื่อเฉพาะ ส่ง `apply_pages_translation` พร้อม `sourceStamp` และ `packetStamp` ของแต่ละหน้า ห้ามทับคำแปลที่รับแล้วโดยไม่ได้รับอนุญาต");
+        if (recipe.Detect == StepPolicy.Automatic && recipe.Read == StepPolicy.Automatic)
+            sb.AppendLine("ตรวจภาพเต็มทุกหน้าและ checkDuplicate ก่อนแปล เพิ่มบทพูดที่ตกหล่นด้วย regionId=new และ bounds พิกเซลต้นฉบับ");
+        else sb.AppendLine("   เปิดภาพรวม `get_visual_context(pageId, maxWidth=640)` เมื่อเปลี่ยนฉาก พบตัวละครใหม่ หรือความหมายขึ้นกับภาพ เก็บข้อเท็จจริงที่เห็นชัดใน `memory.summary` และชื่อใน `memory.terms` เมื่อเปิดสะสมบริบท");
+        sb.AppendLine("3. อ่านประโยคข้ามกรอบ รักษามุกและจังหวะแก้คำพูด ไม่แปลซ้ำ แปลไทยให้เป็นธรรมชาติตามอารมณ์และพื้นที่ตามกติกา `moxzk-translator` ระบุ `kind` เป็น `sound_effect` หรือ `aside` หากเหมาะสม รักษาคำและชื่อเฉพาะ ส่ง `apply_pages_translation` พร้อม `sourceStamp` และ `packetStamp` ของแต่ละหน้า ห้ามทับคำแปลที่รับแล้วโดยไม่ได้รับอนุญาต");
         if (recipe.Translate == StepPolicy.Review)
             sb.AppendLine("เตรียมกรอบและอ่านให้ครบทุกหน้าตามขั้นที่อนุญาตก่อนส่งร่างแปล ส่งครบทุกกรอบของแต่ละหน้าครั้งเดียว เมื่อ pendingReview เป็นจริงให้รอผู้ใช้ตรวจบน Canvas ห้ามส่งซ้ำ");
         else
@@ -196,7 +198,7 @@ public sealed partial class MainWindow
             if (recipe.Clean == StepPolicy.Automatic) sb.AppendLine("ใช้ run_local_step clean ตาม pageIds ที่แปลเสร็จ");
             if (recipe.Fit == StepPolicy.Automatic && recipe.Clean != StepPolicy.Review)
                 sb.AppendLine("ใช้ run_local_step fit ตาม pageIds ที่แปลเสร็จ");
-            sb.AppendLine("ตรวจ review_rendered_pages ครั้งละ 1–5 หน้า ตรวจ overflow และรายงานจุดค้าง");
+            sb.AppendLine("ตรวจ review_rendered_pages ครั้งละ 1–5 หน้า ตรวจ overflow และภาพทุกจุดที่ dialogueReviewRequired รวมกรอบที่ไม่อยู่ในภาพชุดแรก แล้วรายงานจุดค้าง");
         }
         sb.Append("5. ห้ามลบหน้าหรือบันทึกทับไฟล์ `.mzk` / `.moxzk` โดยตรง");
         return sb.ToString();

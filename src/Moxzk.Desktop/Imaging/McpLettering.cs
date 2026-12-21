@@ -14,6 +14,9 @@ internal static class McpLettering
 
     private static readonly string[] Endings = ["นี่นา", "คนนึง", "คนหนึ่ง", "ใช่ไหม", "หรือไง", "นั่นแหละ"];
 
+    private static bool Orphan(string line) =>
+        line.TrimEnd('!', '?', '…', '.', '~', 'ๆ') is "นา" or "นึง" or "นะ" or "สิ" or "ล่ะ" or "ครับ" or "ค่ะ" or "คะ" or "เหรอ";
+
     internal static bool Awkward(TextObject text)
     {
         if (!text.Text.Any(c => c is >= 'ก' and <= '๛')) return false;
@@ -22,7 +25,7 @@ internal static class McpLettering
             ? Avalonia.Media.TextWrapping.WrapWithOverflow : Avalonia.Media.TextWrapping.Wrap);
         var parts = actual.TextLines.Select(line => value.Substring(line.FirstTextSourceIndex,
             Math.Min(line.Length, value.Length - line.FirstTextSourceIndex)).Replace("\u200b", "").Trim()).ToArray();
-        return parts.Length > 1 && (parts[^1].TrimEnd('!', '?', '…') is "นา" or "นึง" ||
+        return parts.Length > 1 && (Orphan(parts[^1]) ||
             Endings.Any(w => Count(text.Text, w) > parts.Sum(line => Count(line, w))));
     }
 
@@ -30,7 +33,7 @@ internal static class McpLettering
         reference.Terms.Concat(memory?.Terms ?? []).Select(t => t.Translation)
             .Concat(reference.Owner.Glossary.Split('\n').Select(line =>
                 line.Split(["→", "=>", "=", ":", "：", "\t"], StringSplitOptions.None)[^1].Trim()))
-            .Concat(["เหรอ", "หรือเปล่า", "สมเหตุสมผล", "ตัวต่อตัว", "ไปเก็บ", "ไม้ถูพื้น", "ไม่เป็นไร"]).Where(w => w.Length is >= 2 and <= 48 && w.Any(c => c is >= 'ก' and <= '๛'))
+            .Concat(["เหรอ", "หรือเปล่า", "สมเหตุสมผล", "ตัวต่อตัว", "ไปเก็บ", "ไม้ถูพื้น", "ไม่เป็นไร", "คุณหนู", "ค่าคุ้มครอง", "เสียเวลา", "ชะมัด"]).Where(w => w.Length is >= 2 and <= 48 && w.Any(c => c is >= 'ก' and <= '๛'))
             .Distinct(StringComparer.Ordinal).ToArray();
 
     internal static TextObject Place(PageDocument page, SourceRegion region, TextObject text,
@@ -120,6 +123,9 @@ internal static class McpLettering
             }
         }
 
+        if (kind == TextRegionKind.Balloon && text.Text.Length <= 512 && !text.Text.Contains('\n') &&
+            text.Text.Any(c => c is >= 'ก' and <= '๛'))
+            text = Balance(text, names, token);
         using var layout = PageDrawing.CreateTextLayout(text);
         if (TextFitting.Overflows(text, layout)) return text;
         var offset = TextFitting.DrawingOffset(text, layout);
@@ -127,6 +133,61 @@ internal static class McpLettering
         var height = Math.Max(layout.Height + offset.Y, ink.Bottom);
         var top = Math.Clamp(area.Center.Y - ink.Center.Y, area.Y, Math.Max(area.Y, area.Bottom - height));
         return text with { Y = top, Height = area.Bottom - top };
+    }
+
+    // Compare actual Avalonia lines. Adjust the box, never insert hard returns into editable text.
+    private static TextObject Balance(TextObject original, string[] names, CancellationToken token)
+    {
+        var best = original;
+        var score = double.PositiveInfinity;
+        int maxLines = int.MaxValue;
+        foreach (var scale in new[] { 1.0, .96, .92, .88 })
+        foreach (var width in new[] { 1.0, .94, .88, .82 })
+        {
+            token.ThrowIfCancellationRequested();
+            var candidate = original with
+            {
+                FontSize = scale == 1 ? original.FontSize : Math.Clamp(Math.Floor(original.FontSize * scale),
+                    Math.Min(original.FontSize, TextFitting.MinimumAutomaticFontSize), original.FontSize),
+                Width = original.Width * width, X = original.X + original.Width * (1 - width) / 2
+            };
+            var value = ThaiLineBreaking.ForLayout(candidate, out _, out var dictionary);
+            if (!dictionary) return original;
+            using var layout = PageDrawing.CreateNativeLayout(candidate, value, Avalonia.Media.TextWrapping.WrapWithOverflow);
+            var lines = layout.TextLines;
+            if (lines.Count > maxLines || TextFitting.Overflows(candidate, layout)) continue;
+            if (lines.Count <= 1 && scale == 1) return candidate;
+            maxLines = Math.Min(maxLines, lines.Count);
+            var parts = lines.Select(l => value.Substring(l.FirstTextSourceIndex,
+                Math.Min(l.Length, value.Length - l.FirstTextSourceIndex)).Replace("\u200b", "").Trim()).ToArray();
+            if (names.Any(w => parts.Sum(p => Count(p, w)) < Count(original.Text.Replace("\u200b", ""), w))) continue;
+            var average = lines.Average(l => l.Width);
+            var cost = lines.Sum(l => Math.Pow((l.Width - average) / original.Width, 2)) +
+                (Orphan(parts[^1]) ? 2 : 0) + (1 - scale) * 2 + (1 - width) * .2;
+            if (cost >= score) continue;
+            best = candidate;
+            score = cost;
+            if (score < .05 || width == .82 && score < .16) return best;
+        }
+        return best;
+    }
+
+    internal static void Harmonize(PageDocument page, List<PreparedTranslation> batch, string[] words, CancellationToken token)
+    {
+        var normal = batch.Where(t => t.Appearance is null && t.NewLettering is { Bold: false, Text.Length: > 5 } &&
+            page.Regions.Any(r => r.Id == t.Target.RegionId && r.Kind == TextRegionKind.Balloon)).ToArray();
+        if (normal.Length < 3) return;
+        var median = normal.Select(t => t.NewLettering!.FontSize).Order().ElementAt(normal.Length / 2);
+        var ceiling = Math.Max(Mcp.McpWorkspaceBridge.ReadableMinimumFontSize(page.PixelWidth), Math.Ceiling(median * 1.18));
+        foreach (var entry in normal)
+        {
+            var text = entry.NewLettering!;
+            if (text.FontSize <= ceiling) continue;
+            var region = page.Regions.First(r => r.Id == entry.Target.RegionId);
+            var next = Place(page, region, text with { FontSize = ceiling }, region.Kind, words, token);
+            if (next.FontSize >= median && !TextFitting.Overflows(next))
+                batch[batch.IndexOf(entry)] = entry with { NewLettering = next, InitialFontSize = next.FontSize, Text = next.Text };
+        }
     }
 
     private static string GroupTerms(string value, string[] names)

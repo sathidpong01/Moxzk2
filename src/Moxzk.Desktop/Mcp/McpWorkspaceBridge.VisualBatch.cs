@@ -61,8 +61,26 @@ public sealed partial class McpWorkspaceBridge
                 if (!MatchesPacket(item, document, page, ordered, true)) return StalePacket;
                 var changes = new Dictionary<Guid, SourceRegion>();
                 var removed = new HashSet<Guid>();
+                var added = new List<SourceRegion>();
                 foreach (var change in items.EnumerateArray())
                 {
+                    if (TryGetString(change, "regionId", out var regionKey) && regionKey == "new")
+                    {
+                        if (page.Regions.Length + added.Count >= 1000 ||
+                            change.EnumerateObject().Any(p => p.Name is not ("regionId" or "expectedSource" or "newSource" or "bounds") &&
+                                p.Value.ValueKind != JsonValueKind.Null) ||
+                            !TryGetString(change, "expectedSource", out var blank) || blank != "" ||
+                            !TryGetString(change, "newSource", out var aside) || string.IsNullOrWhiteSpace(aside) || aside.Length > 2000 ||
+                            !change.TryGetProperty("bounds", out var rect) || !Number(rect, "x", out var left) ||
+                            !Number(rect, "y", out var top) || !Number(rect, "width", out var width) || !Number(rect, "height", out var height) ||
+                            left < 0 || top < 0 || width < 4 || height < 4 || left + width > page.PixelWidth || top + height > page.PixelHeight)
+                            return "ระบุข้อความที่ตกหล่นพร้อมขอบเขตในหน้า";
+                        var missing = new SourceRegion(Guid.NewGuid(), left, top, width, height, aside.Trim()) { Kind = TextRegionKind.Aside };
+                        if (LocalClean.HasMatchingPatch(page, missing) || page.Regions.Concat(added).Any(r => SameDialogueArea(r, missing)))
+                            return "กรอบใหม่ซ้อนกรอบเดิม · ตรวจภาพก่อนเพิ่ม";
+                        added.Add(missing);
+                        continue;
+                    }
                     if (!TryGetString(change, "regionId", out var raw) || raw == null || !TryFrame(raw, ordered, out var id) ||
                         removed.Contains(id) || changes.ContainsKey(id) || page.Regions.FirstOrDefault(r => r.Id == id) is not { TextId: null } region ||
                         region.Kind == TextRegionKind.BackgroundText || !TryGetString(change, "expectedSource", out var expected) ||
@@ -125,7 +143,7 @@ public sealed partial class McpWorkspaceBridge
                     changes.Add(id, preserve ? region with { Kind = TextRegionKind.BackgroundText } : region);
                 }
                 token.ThrowIfCancellationRequested();
-                doc.ApplyVisualReview(page, [.. page.Regions.Where(r => !removed.Contains(r.Id)).Select(r => changes.GetValueOrDefault(r.Id, r))]);
+                doc.ApplyVisualReview(page, [.. page.Regions.Where(r => !removed.Contains(r.Id)).Select(r => changes.GetValueOrDefault(r.Id, r)), .. added]);
                 _plan?.Advance(doc.Pages.First(p => p.Id == pageId));
                 return null;
             });
@@ -172,12 +190,17 @@ public sealed partial class McpWorkspaceBridge
         foreach (var region in page.Regions)
             if (region.TextId is { } textId && conflicts.Contains(textId))
                 issues.Add(new(region.Id, textId, "textCollision", "reposition"));
+        foreach (var r in page.Regions)
+            if (r.TextId is { } id && DuplicateCandidate(page, r) is { TextId: not null })
+                issues.Add(new(r.Id, id, "possibleDuplicate", "inspectDialogue"));
         var ids = issues.OrderBy(i => i.Severity == "high" ? 0 : i.Severity == "warning" ? 1 : 2)
             .Select(i => i.RegionId).Distinct().ToArray();
         var rows = ids.Take(6).ToArray();
         var meta = new
         {
             pageId = page.Id, issues, collidingFrames = collisions,
+            dialogueReviewRequired = issues.Any(i => i.Severity != "info" &&
+                page.Regions.Any(r => r.Id == i.RegionId && r.Kind is TextRegionKind.Balloon or TextRegionKind.Aside)),
             columns = new[] { "original", "clean", "rendered" }, rowRegionIds = rows, omittedCrops = ids.Length - rows.Length
         };
         if (rows.Length == 0) return McpWireResponse.SuccessJson(meta);

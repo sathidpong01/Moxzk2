@@ -22,7 +22,10 @@ internal static class ArtworkFit
             _ => "warning"
         };
     }
-    internal sealed record Result(List<Finding> Issues, Dictionary<Guid, int> Shifts);
+    internal sealed record Result(List<Finding> Issues, Dictionary<Guid, int> Shifts)
+    {
+        internal Dictionary<Guid, double> ReducedSizes { get; } = [];
+    }
 
     internal static SKBitmap Composite(PageDocument page, CancellationToken token)
     {
@@ -160,19 +163,39 @@ internal static class ArtworkFit
             if (!Hits(0)) continue;
             if (adjust && CanMove(text) && r.Kind == TextRegionKind.Balloon && !TextFitting.Overflows(text))
             {
-                for (int distance = 2; distance <= Math.Min(r.Height * .3, text.FontSize * 2); distance += 2)
+                var english = r.Source.Count(char.IsAsciiLetter) >= 3 && text.Text.Length <= 512 &&
+                    !result.Issues.Any(i => i.RegionId == r.Id && i.Type == "possibleResidualInk");
+                var floor = Math.Max(Mcp.McpWorkspaceBridge.ReadableMinimumFontSize(page.PixelWidth), Math.Ceiling(text.FontSize * (r.Height < 4 * text.FontSize ? .70 : .80)));
+                for (int attempt = 0; attempt <= (english ? 3 : 0); attempt++)
                 {
-                    foreach (var dy in new[] { -distance, distance })
+                    token.ThrowIfCancellationRequested();
+                    var candidate = text;
+                    if (attempt > 0)
                     {
-                        var moved = text with { Y = text.Y + dy, Height = text.Height - dy };
-                        if (moved.Y < r.Y + margin || moved.Height <= 0 ||
-                            lines.Any(b => b.Bottom + dy > r.Y + r.Height - margin) ||
-                            Hits(dy) || TextFitting.Overflows(moved)) continue;
-                        var bounds = lines.Aggregate((a, b) => a.Union(b)).Translate(new Vector(0, dy)).Inflate(margin);
-                        if (boxes.Any(pair => pair.Key != id && pair.Value.Intersects(bounds))) continue;
-                        result.Shifts[id] = dy;
-                        boxes[id] = bounds;
-                        break;
+                        var size = Math.Floor(text.FontSize - (text.FontSize - floor) * attempt / 3);
+                        if (size >= text.FontSize || size < floor) break;
+                        candidate = text with { FontSize = size };
+                        if (McpLettering.Awkward(candidate) && !McpLettering.Awkward(text)) continue;
+                        lines = Lines(candidate);
+                        if (lines.Length == 0) continue;
+                    }
+                    var limit = english ? Math.Min(r.Height * .5, 160) : Math.Min(r.Height * .3, text.FontSize * 2);
+                    for (int distance = attempt == 0 ? 2 : 0; distance <= limit; distance += 2)
+                    {
+                        foreach (var dy in new[] { -distance, distance })
+                        {
+                            var moved = candidate with { Y = text.Y + dy, Height = text.Height - dy };
+                            if (moved.Y < r.Y + margin || moved.Height <= 0 ||
+                                lines.Any(b => b.Bottom + dy > r.Y + r.Height - margin) ||
+                                Hits(dy) || TextFitting.Overflows(moved)) continue;
+                            var bounds = lines.Aggregate((a, b) => a.Union(b)).Translate(new Vector(0, dy)).Inflate(margin);
+                            if (boxes.Any(pair => pair.Key != id && pair.Value.Intersects(bounds))) continue;
+                            result.Shifts[id] = dy;
+                            if (attempt > 0) result.ReducedSizes[id] = candidate.FontSize;
+                            boxes[id] = bounds;
+                            break;
+                        }
+                        if (result.Shifts.ContainsKey(id)) break;
                     }
                     if (result.Shifts.ContainsKey(id)) break;
                 }

@@ -169,6 +169,83 @@ internal static class ResidualInk
             { Backend = result.Backend, FellBackToCpu = result.FellBackToCpu };
     }
 
+    // One local pass on the new patch only. Keep connected contours and non-white artwork.
+    internal static CleanResult RepairDialogue(CleanArea area, SourceRegion r, PageDocument page,
+        CleanResult result, CancellationToken token)
+    {
+        if (r.Kind != TextRegionKind.Balloon || r.Source.Count(char.IsAsciiLetter) < 3 ||
+            r.Source.Any(c => char.IsLetter(c) && !char.IsAsciiLetter(c))) return result;
+        var box = new SKRectI(Math.Max(0, (int)r.X - area.X), Math.Max(0, (int)r.Y - area.Y),
+            Math.Min(area.Width, (int)Math.Ceiling(r.X + r.Width) - area.X),
+            Math.Min(area.Height, (int)Math.Ceiling(r.Y + r.Height) - area.Y));
+        if (box.Width < 12 || box.Height < 12) return result;
+        using var preview = SKBitmap.Decode(result.Preview);
+        int white = 0, dark = 0;
+        for (int y = box.Top; y < box.Bottom; y++)
+        {
+            token.ThrowIfCancellationRequested();
+            for (int x = box.Left; x < box.Right; x++)
+            {
+                var c = preview.GetPixel(x, y);
+                if (White(c)) white++;
+                if (Dark(c)) dark++;
+            }
+        }
+        if (dark < 4 || white < box.Width * box.Height * .84) return result;
+        using var original = SKBitmap.Decode(area.Image);
+        using var patch = SKBitmap.Decode(result.Patch.Image.ToArray());
+        var changed = false;
+        var search = new SKRectI(Math.Max(0, box.Left - 8), Math.Max(0, box.Top - 8),
+            Math.Min(area.Width, box.Right + 8), Math.Min(area.Height, box.Bottom + 8));
+        var parts = DetachedTextTail.ReadComponents(preview, null, search, token);
+        if (parts.Count > 128) return result;
+        var borders = parts.Select(c => c.Bounds).Where(b => b.Left <= search.Left || b.Right >= search.Right ||
+            b.Top <= search.Top || b.Bottom >= search.Bottom).ToArray();
+        foreach (var component in parts)
+        {
+            token.ThrowIfCancellationRequested();
+            var b = component.Bounds;
+            if (b.Left <= box.Left || b.Top <= box.Top || b.Right >= box.Right ||
+                b.Bottom >= box.Bottom || b.Height > box.Height * .48 || b.Width > box.Width * .55 ||
+                component.Pixels.Count < 3 || borders.Any(edge => edge.Left - 3 < b.Right && edge.Right + 3 > b.Left &&
+                    edge.Top - 3 < b.Bottom && edge.Bottom + 3 > b.Top)) continue;
+            if (page.Regions.Any(other => other.Id != r.Id &&
+                other.X < area.X + b.Right + 1 && other.X + other.Width > area.X + b.Left - 1 &&
+                other.Y < area.Y + b.Bottom + 1 && other.Y + other.Height > area.Y + b.Top - 1)) continue;
+            // Require evidence of removed glyphs in the same row on the original white field.
+            int erased = 0, paper = 0;
+            for (int y = b.Top; y < b.Bottom; y++)
+            for (int x = box.Left; x < box.Right; x++)
+            {
+                var c = original.GetPixel(x, y);
+                if (White(c)) paper++;
+                if (Dark(c) && White(preview.GetPixel(x, y))) erased++;
+            }
+            // A thin remnant can coincide with a densely printed baseline.
+            if (erased < 8 || paper < box.Width * b.Height * .45 ||
+                paper + erased < box.Width * b.Height * .60) continue;
+            foreach (int pixel in component.Pixels)
+            {
+                int px = search.Left + pixel % search.Width, py = search.Top + pixel / search.Width;
+                for (int y = py - 1; y <= py + 1; y++)
+                for (int x = px - 1; x <= px + 1; x++)
+                    patch.SetPixel(x, y, SKColors.White);
+            }
+            changed = true;
+        }
+        if (!changed) return result;
+        var repaired = LocalClean.CreateResult(area, original, patch);
+        using var check = SKBitmap.Decode(repaired.Preview);
+        int remaining = 0;
+        for (int y = box.Top; y < box.Bottom; y++)
+        {
+            token.ThrowIfCancellationRequested();
+            for (int x = box.Left; x < box.Right; x++)
+                if (Dark(check.GetPixel(x, y))) remaining++;
+        }
+        return remaining < dark ? repaired with { Backend = result.Backend, FellBackToCpu = result.FellBackToCpu } : result;
+    }
+
     internal static bool Dark(SKColor c) => c.Alpha > 200 && Math.Max(c.Red, Math.Max(c.Green, c.Blue)) < 155;
     internal static bool White(SKColor c) => c.Alpha > 240 && Math.Min(c.Red, Math.Min(c.Green, c.Blue)) > 235;
 

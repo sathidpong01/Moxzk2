@@ -1147,6 +1147,7 @@ public sealed partial class McpWorkspaceBridge
                     return (List<PreparedTranslation>?)null;
                 }
             }
+            McpLettering.Harmonize(capture.Page, list, words, token);
             return list;
         }, token).ConfigureAwait(false);
 

@@ -24,18 +24,36 @@ public sealed partial class McpWorkspaceBridge
         page.Regions.Where(r => !MainWindow.HasReplacement(page, r) && LocalClean.HasMatchingPatch(page, r))
             .Select(r => r.Id).ToArray();
 
+    internal static bool SameDialogueArea(SourceRegion a, SourceRegion b)
+    {
+        var width = Math.Min(a.X + a.Width, b.X + b.Width) - Math.Max(a.X, b.X);
+        var height = Math.Min(a.Y + a.Height, b.Y + b.Height) - Math.Max(a.Y, b.Y);
+        return width > 0 && height > 0 && width * height >= .60 * Math.Min(a.Width * a.Height, b.Width * b.Height);
+    }
+
+    private static SourceRegion? DuplicateCandidate(PageDocument page, SourceRegion r) =>
+        r.Kind is TextRegionKind.Balloon or TextRegionKind.Aside or TextRegionKind.FreeText
+            ? page.Regions.FirstOrDefault(other => other.Id != r.Id && other.Kind == r.Kind && SameDialogueArea(r, other))
+            : null;
+
     internal static object[]? VisualReview(PageDocument page)
     {
-        var items = page.Regions.Where(NeedsImage).Select(r => (object)new
+        var items = page.Regions.Select(r => (r, duplicate: r.TextId == null ? DuplicateCandidate(page, r) : null))
+            .Where(pair => NeedsImage(pair.r) || pair.duplicate != null).Select(pair =>
         {
-            regionId = r.Id,
-            reason = string.IsNullOrWhiteSpace(r.Source) ? "unread" :
-                ArtworkFit.NarrowColumn(r) ? "checkColumns" : SuspiciousSource(r.Source) ? "possiblePunctuation" : "outsideBalloon",
-            kind = r.Kind.ToString(),
-            overlapsDialogue = r.Kind.IsOutsideBalloon() && page.Regions.Any(b => b.Kind == TextRegionKind.Balloon &&
-                b.X < r.X + r.Width && b.X + b.Width > r.X && b.Y < r.Y + r.Height && b.Y + b.Height > r.Y),
-            needsVisualOcr = true,
-            existingPatch = LocalClean.HasMatchingPatch(page, r)
+            var r = pair.r;
+            return (object)new
+            {
+                regionId = r.Id,
+                possibleDuplicateOf = pair.duplicate?.Id,
+                reason = pair.duplicate != null ? "checkDuplicate" : string.IsNullOrWhiteSpace(r.Source) ? "unread" :
+                    ArtworkFit.NarrowColumn(r) ? "checkColumns" : SuspiciousSource(r.Source) ? "possiblePunctuation" : "outsideBalloon",
+                kind = r.Kind.ToString(),
+                overlapsDialogue = r.Kind.IsOutsideBalloon() && page.Regions.Any(b => b.Kind == TextRegionKind.Balloon &&
+                    b.X < r.X + r.Width && b.X + b.Width > r.X && b.Y < r.Y + r.Height && b.Y + b.Height > r.Y),
+                needsVisualOcr = true,
+                existingPatch = LocalClean.HasMatchingPatch(page, r)
+            };
         }).ToArray();
         return items.Length == 0 ? null : items;
     }

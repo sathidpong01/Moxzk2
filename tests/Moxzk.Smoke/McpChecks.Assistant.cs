@@ -212,6 +212,7 @@ internal static partial class McpChecks
             googleToggle.IsChecked = false;
             Click(googleToggle);
             UiPump.Until(() => !window.IsGoogleApiEnabled);
+            UiPump.Until(() => primary.IsEnabled);
             Click(primary);
             UiPump.Until(() => window.HasActiveAssistantSession);
             var delRunId = window.AssistantPlan!.Id;
