@@ -66,11 +66,14 @@ public sealed record SourceRegion(Guid Id, double X, double Y, double Width, dou
     public TextRegionKind Kind { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public TextQuadrilateral? TextShape { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SpeechAnnotation? Speech { get; init; }
 }
 public sealed record ProjectSnapshot(Guid DocumentId, long Revision, ImmutableArray<PageDocument> Pages)
 {
     public StoryContext Story { get; init; } = new();
     public WorkflowRecipe? Workflow { get; init; }
+    public DialogueScale? Dialogue { get; init; }
 }
 public sealed record TranslationTarget(Guid DocumentId, Guid PageId, Guid? TextId, string Source, string Text, Guid? RegionId = null);
 public sealed record OcrTarget(Guid DocumentId, Guid PageId, Guid RegionId, double X, double Y, double Width, double Height, string Source);
@@ -82,7 +85,7 @@ public sealed partial class EditorDocument
     private sealed record History(EditAction Action, ImmutableArray<PageDocument> Before, ImmutableArray<PageDocument> After,
         Guid? PageId, Guid? TextId, Guid? RegionId, StoryContext BeforeStory, StoryContext AfterStory,
         ImmutableHashSet<Guid>? AdditionalTextIds = null, bool WorkflowEdit = false,
-        WorkflowRecipe? BeforeWorkflow = null, WorkflowRecipe? AfterWorkflow = null);
+        WorkflowRecipe? BeforeWorkflow = null, WorkflowRecipe? AfterWorkflow = null, DialogueScale? InstalledDialogue = null);
 
     private readonly Stack<History> _undo = new();
     private readonly Stack<History> _redo = new();
@@ -96,12 +99,15 @@ public sealed partial class EditorDocument
     private ImmutableArray<PageDocument> _savedPages = [];
     private StoryContext _savedStory = new();
     private WorkflowRecipe? _savedWorkflow;
+    private DialogueScale? _savedDialogue;
+    public DialogueScale? Dialogue { get; private set; }
+    internal DialogueContext DialogueContext => new(Pages, Dialogue);
     public WorkflowRecipe? Workflow { get; private set; }
 
     public ImmutableArray<PageDocument> Pages { get; private set; } = [];
     public StoryContext Story { get; private set; } = new();
     public Guid DocumentId { get; private set; } = Guid.NewGuid();
-    public bool IsDirty => Workflow != _savedWorkflow || Story != _savedStory || Pages != _savedPages && !SameContent(Pages, _savedPages);
+    public bool IsDirty => Dialogue != _savedDialogue || Workflow != _savedWorkflow || Story != _savedStory || Pages != _savedPages && !SameContent(Pages, _savedPages);
     public Guid? SelectedPageId { get; private set; }
     public Guid? SelectedTextId { get; private set; }
     public Guid? SelectedRegionId { get; private set; }
@@ -121,7 +127,7 @@ public sealed partial class EditorDocument
     public ProjectSnapshot CaptureSnapshot(bool commitEdit = true)
     {
         if (commitEdit) EndEdit();
-        return new(DocumentId, Revision, Pages) { Story = Story, Workflow = Workflow };
+        return new(DocumentId, Revision, Pages) { Story = Story, Workflow = Workflow, Dialogue = Dialogue };
     }
 
     public bool MarkSaved(ProjectSnapshot snapshot)
@@ -130,11 +136,12 @@ public sealed partial class EditorDocument
         _savedPages = snapshot.Pages;
         _savedStory = snapshot.Story;
         _savedWorkflow = snapshot.Workflow;
+        _savedDialogue = snapshot.Dialogue;
         Changed?.Invoke();
         return true;
     }
 
-    public void LoadProject(ImmutableArray<PageDocument> pages, StoryContext? story = null, bool recovered = false, WorkflowRecipe? workflow = null, Guid? initialPage = null)
+    public void LoadProject(ImmutableArray<PageDocument> pages, StoryContext? story = null, bool recovered = false, WorkflowRecipe? workflow = null, Guid? initialPage = null, DialogueScale? dialogue = null)
     {
         story ??= new();
         story.Validate();
@@ -145,6 +152,7 @@ public sealed partial class EditorDocument
         Pages = pages; _savedPages = recovered ? [] : pages;
         Story = story; _savedStory = recovered ? new() : story;
         Workflow = workflow; _savedWorkflow = recovered ? null : workflow;
+        Dialogue = _savedDialogue = dialogue;
         DocumentId = Guid.NewGuid();
         Revision = 0;
         SetPageSelection(initialPage is not null && pages.Any(p => p.Id == initialPage) ? initialPage : pages.FirstOrDefault()?.Id);

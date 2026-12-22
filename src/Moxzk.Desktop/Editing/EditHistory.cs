@@ -63,6 +63,7 @@ public sealed partial class EditorDocument
                 to.Push(edit);
                 IsRestoringIntermediateHistory = position != _undo.Count;
                 if (edit.WorkflowEdit) Workflow = undo ? edit.BeforeWorkflow : edit.AfterWorkflow;
+                if (edit.InstalledDialogue is { } scale) Dialogue = undo ? null : scale;
                 // Observers that invalidate processing targets must see every state crossed by the jump.
                 Restore(undo ? edit.Before : edit.After, undo ? edit.BeforeStory : edit.AfterStory, edit);
             }

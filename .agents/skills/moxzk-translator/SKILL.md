@@ -94,6 +94,8 @@ When continuing a partially translated chapter in a fresh conversation:
 Read consecutive balloons together. Preserve interrupted speech and self-corrections across frames without repeating the question. Avoid literal English constructions.
 
 ### Thai Dialogue & Tone
+
+- For distinctive spoken delivery or thoughts, infer tone from surrounding dialogue and available artwork in the same translation pass. Add optional fields to each relevant translation in both apply tools: `delivery` (whisper, soft, normal, emphasis, raised, shout, scream, trembling, weak, thought), `intensity` (integer 1–5), `confidence` (low, medium, high), and optional `emotion` (neutral, happy, angry, sad, fear, surprise, embarrassed, playful, serious, desperate, unknown). Omit for routine speech or unclear evidence. Anger can be quiet. Never infer volume from punctuation alone or put labels, font sizes or styling instructions inside the translation.
 - Write Thai dialogue that sounds like people speaking in this scene, with natural Thai word order and rhythm.
 - Keep questions, reactions, teasing, and unfinished thoughts in their original form.
 - Distinguish spoken dialogue, inner thoughts, and narration.

@@ -212,7 +212,8 @@ public sealed partial class MainWindow
             {
                 if (change.Property != TextBox.TextProperty || version != _automationReviewVersion ||
                     _automationReviewPayload?.Translation is not { } current) return;
-                var translations = current.Translations.Select(t => t.Id == output.Id ? t with { Text = editor.Text ?? "" } : t).ToImmutableArray();
+                var translations = current.Translations.Select(t => t.Id == output.Id && t.Text != (editor.Text ?? "")
+                    ? t with { Text = editor.Text ?? "", Speech = null } : t).ToImmutableArray();
                 ChangeAutomationDraft(_automationReviewPayload with { TranslationEdited = true, Translation = current with { Translations = translations } });
             };
             _automationWindow.ReviewBody.Children.Add(editor);
@@ -233,7 +234,7 @@ public sealed partial class MainWindow
             if (payload.LetteringAppearances.Values.Any(a => a.GeometryStamp is { } stamp && stamp != geometry))
             { window.Hint("กรอบเปลี่ยนแล้ว · สร้างร่างใหม่ก่อนยืนยัน"); return; }
             var styles = await AutomaticLettering.PrepareAsync(page, reply.Translations, default, run.Settings.DefaultFontFamily,
-                McpLettering.ProtectedWords(reference, reply.Memory), autoSize: run.Recipe.Fit == StepPolicy.Automatic);
+                McpLettering.ProtectedWords(reference, reply.Memory), autoSize: run.Recipe.Fit == StepPolicy.Automatic, context: Document.DialogueContext);
             if (_closed || _automationRun != run || _automationWindow != window || window.SelectedJobIndex != index ||
                 job.State != WorkflowJobState.Review || !ReferenceEquals(_automationReviewPayload, payload) ||
                 !ReferenceEquals(page, Document.Pages.FirstOrDefault(p => p.Id == job.PageId))) return;

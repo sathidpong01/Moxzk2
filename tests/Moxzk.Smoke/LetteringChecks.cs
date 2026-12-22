@@ -35,11 +35,19 @@ internal static class LetteringChecks
     private sealed class Handler : HttpMessageHandler
     {
         public int Calls { get; private set; }
+        public bool Whisper { get; set; }
         public TaskCompletionSource? Hold { get; set; }
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             Calls++;
             if (Hold is { } pending) await pending.Task.WaitAsync(token);
+            if (Whisper)
+            {
+                var body = await request.Content!.ReadAsStringAsync(token);
+                var id = CloudFixture.Frames(body).Single(f => f.GetProperty("translate").GetBoolean()).GetProperty("id").GetString();
+                return CloudFixture.Raw(JsonSerializer.Serialize(new { translations = new[] { new
+                    { id, text = "เงียบก่อน", delivery = "whisper", emotion = "angry", intensity = 5, confidence = "high" } } }));
+            }
             return await CloudFixture.AdaptAsync(request, CloudFixture.TextReply(Thai));
         }
     }
@@ -167,7 +175,7 @@ internal static class LetteringChecks
             Click(window, "ReportButton");
             Check(window.FindControl<ListBox>("BatchReportList")!.Items.OfType<string>().Single().Contains("ข้อความยังล้นกรอบ", StringComparison.Ordinal), "Queue report hid an unresolved layout warning.");
             Click(window, "BatchCloseButton");
-            CheckBalloonFrames(window, directory, artifacts);
+            CheckBalloonFrames(window, directory, artifacts, handler);
             window.Document.MarkSaved(window.Document.CaptureSnapshot()); window.Close();
             WarningVisibility(page, artifacts);
             ResizeLettering(store, handler, http, directory, artifacts);
@@ -183,8 +191,177 @@ internal static class LetteringChecks
         }
     }
 
-    private static void CheckBalloonFrames(MainWindow window, string directory, string? artifacts)
+    internal static void CompareDialogue(string path, string folder, bool emphasis, bool simulate)
     {
+        Directory.CreateDirectory(folder);
+        var project = UiPump.Wait(ProjectFile.LoadAsync(path));
+        if (simulate)
+            project = project with { Pages = [.. project.Pages.Select(p => p with
+            {
+                Texts = [.. p.Texts.Select(t => p.Regions.Any(r => r.TextId == t.Id && r.Kind == TextRegionKind.Balloon)
+                    ? t with { Text = t.Text.Replace("\r", "").Replace("\n", ""), Wrap = null } : t)]
+            })] };
+        var scale = AutomaticLettering.MeasureProject(new(project.Pages, project.Dialogue),
+            McpLettering.ProtectedWords(PageTranslation.Reference(project.Pages, project.Story, project.Pages[0].Id, "th"), null), default);
+        var rows = new List<object>();
+        var number = 0;
+        foreach (var page in project.Pages)
+        {
+            number++;
+            var words = McpLettering.ProtectedWords(PageTranslation.Reference(project.Pages, project.Story, page.Id, "th"), null);
+            var targets = page.Texts.ToArray();
+            var before = AutomaticLettering.ArrangePage(page, targets, words, default, emphasis ? scale : null);
+            var after = emphasis ? UiPump.Wait(AutomaticLettering.ReflowAsync(page, targets, words, default, new(project.Pages, scale))) :
+                AutomaticLettering.ArrangePage(page, targets, words, default, scale);
+            using var original = SKBitmap.Decode(page.Artwork.ToArray());
+            var cues = emphasis ? SourceEmphasis.Analyze(new(project.Pages, scale), page, original, default) : [];
+            if (emphasis)
+            {
+                using var png = original.Encode(SKEncodedImageFormat.Png, 100);
+                File.WriteAllBytes(Path.Combine(folder, $"{number}-source.png"), png.ToArray());
+            }
+            Check(before.Keys.ToHashSet().SetEquals(after.Keys), "Comparison targets changed.");
+            using var decoded = UiPump.Wait(ImageImport.DecodeAsync(page));
+            foreach (var (label, map) in new[] { ("before", before), ("after", after) })
+            {
+                var result = page with { Texts = [.. targets.Select(t => map.TryGetValue(t.Id, out var v) ? v.Apply(t) : t)] };
+                Check(result.Texts.Where(t => map.ContainsKey(t.Id)).All(t => !TextFitting.Overflows(t)), "Comparison overflow.");
+                using var rendered = PageExport.Render(result, decoded.Image);
+                File.WriteAllBytes(Path.Combine(folder, $"{number}-{label}.png"), Png(rendered));
+            }
+            rows.Add(new { number, page.Name, page.PixelWidth, page.PixelHeight,
+                frames = before.Select(k => new { before = k.Value.FontSize, after = after[k.Key].FontSize,
+                    cue = cues.GetValueOrDefault(page.Regions.First(r => r.TextId == k.Key).Id),
+                    frame = k.Value.Frame,
+                    normal = DialogueScale.IsDialogue(targets.First(t => t.Id == k.Key)) }).ToArray() });
+        }
+        File.WriteAllText(Path.Combine(folder, "sizes.json"), JsonSerializer.Serialize(new { scale, rows }));
+    }
+
+    private static void CheckSourceEmphasis()
+    {
+        using var image = new SKBitmap(240, 240);
+        using var canvas = new SKCanvas(image);
+        using var ink = new SKPaint { Color = SKColors.Black, Style = SKPaintStyle.Stroke, StrokeWidth = 2 };
+        canvas.Clear(SKColors.White);
+        canvas.DrawCircle(120, 120, 104, ink);
+        var region = new SourceRegion(Guid.NewGuid(), 94, 84, 51, 72, "日本語\n山田君")
+            { Kind = TextRegionKind.Balloon, Balloon = new(14, 14, 212, 212) };
+        foreach (var x in new[] { 96, 122 })
+        foreach (var y in new[] { 86, 110, 134 })
+            canvas.DrawRect(x, y, 16, 16, ink);
+        var plain = SourceEmphasis.Measure(image, region, default);
+        foreach (var y in new[] { 86, 96, 106, 116, 126, 136 })
+            canvas.DrawRect(145, y, 5, 5, ink);
+        var ruby = SourceEmphasis.Measure(image, region with { Width = 60 }, default);
+        Check(plain is { Vertical: true, Edge: BalloonEdge.Smooth } && ruby is { Vertical: true } && plain.Size == ruby.Size,
+            $"Vertical glyph size changed with ruby: {plain} / {ruby}");
+        canvas.Clear(SKColors.White);
+        Check(SourceEmphasis.Measure(image, region, default) == null, "Blank artwork gave an emphasis cue.");
+        foreach (var y in new[] { 96, 122 })
+        foreach (var x in new[] { 86, 110, 134 })
+            canvas.DrawRect(x, y, 16, 16, ink);
+        var horizontal = region with { X = 84, Y = 94, Width = 72, Height = 51, Source = "中国語\n山田君" };
+        Check(SourceEmphasis.Measure(image, horizontal, default) is { Vertical: false } &&
+            SourceEmphasis.Measure(image, horizontal with { Source = "ABC\nDEF" }, default) is { Vertical: false },
+            "Horizontal source mistaken for columns.");
+        canvas.Clear(SKColors.White);
+        using var path = new SKPath();
+        for (var i = 0; i < 24; i++)
+        {
+            var radius = i % 2 == 0 ? 104 : 70;
+            var point = new SKPoint(120 + (float)(radius * Math.Cos(i * Math.Tau / 24)),
+                120 + (float)(radius * Math.Sin(i * Math.Tau / 24)));
+            if (i == 0) path.MoveTo(point); else path.LineTo(point);
+        }
+        path.Close();
+        canvas.DrawPath(path, ink);
+        Check(SourceEmphasis.Outline(image, region, default) == BalloonEdge.Burst, "Burst outline missed.");
+        var loud = new SourceInk("CJK", true, .04, .15, BalloonEdge.Burst);
+        var shout = new SpeechCue("fear", "shout", 5, "high");
+        var strong = SourceEmphasis.Estimate(loud, .03, .14, false, "待て！");
+        Check(SourceEmphasis.ShouldBold(strong, shout) && !SourceEmphasis.ShouldBold(null, shout) &&
+            !SourceEmphasis.ShouldBold(strong, shout with { Confidence = "medium" }), "Uncorroborated automatic bold.");
+        Check(SourceEmphasis.Combine(strong, shout) > strong.Factor &&
+            SourceEmphasis.Combine(strong, shout with { Delivery = "whisper" }) == strong.Factor &&
+            SourceEmphasis.Combine(null, shout with { Confidence = "low" }) == 1 &&
+            SourceEmphasis.Combine(null, shout with { Delivery = "normal", Emotion = "angry" }) == 1 &&
+            SourceEmphasis.Combine(null, shout) > SourceEmphasis.Combine(null, shout with { Confidence = "medium" }),
+            "Delivery ignored visual conflict, confidence or vocal intensity.");
+        Check(SourceEmphasis.Estimate(loud, .03, .14, false, "待て！").Factor > 1 &&
+            SourceEmphasis.Estimate(loud, .04, .15, true, "待て！").Factor == 1 &&
+            SourceEmphasis.Estimate(loud with { Size = .02, Edge = BalloonEdge.Smooth }, .03, .15, false, "嗯…").Factor < 1 &&
+            SourceEmphasis.Estimate(loud, .01, .15, false, "待て！").Factor == 1, "Unreliable source emphasis.");
+        Check(SourceEmphasis.Estimate(loud with { Edge = BalloonEdge.Broken }, .04, .15, false, "Wait...").Factor < 1 &&
+            SourceEmphasis.Estimate(loud with { Edge = BalloonEdge.Smooth }, .04, .15, false, "Wait!").Factor == 1,
+            "Punctuation must be supported by source artwork.");
+    }
+
+    private static void CheckDialogueSizes(string directory)
+    {
+        using var image = new SKBitmap(900, 2000);
+        using var canvas = new SKCanvas(image);
+        using var ink = new SKPaint { Color = SKColors.White };
+        canvas.Clear(SKColors.DarkGray);
+        string[] lines = [Thai, Thai, "สวัสดี", "ระวัง!"];
+        var regions = lines.Select((_, i) =>
+        {
+            var y = 250 + i * 500;
+            var radius = i < 2 ? 125 : 165;
+            canvas.DrawOval(300, y, radius, radius, ink);
+            return new SourceRegion(Guid.NewGuid(), 280, y - 65, 40, 130, "原文")
+                { Kind = TextRegionKind.Balloon, Balloon = new(300 - radius, y - radius, radius * 2, radius * 2) };
+        }).ToArray();
+        using var png = image.Encode(SKEncodedImageFormat.Png, 100);
+        var page = new PageDocument(Guid.NewGuid(), "dialogue.png", png.ToArray(), 900, 2000, []) { Regions = [.. regions] };
+        var translations = regions.Select((r, i) => new TranslatedFrame(r.Id, lines[i])).ToArray();
+        var styles = UiPump.Wait(AutomaticLettering.PrepareAsync(page, translations, default));
+        var single = UiPump.Wait(AutomaticLettering.PrepareAsync(page, [translations[2]], default));
+        var texts = regions.Select((r, i) => styles[r.Id].Apply(new(Guid.NewGuid(), r.X, r.Y, r.Width, r.Height,
+            Text: lines[i]))).ToArray();
+        Check(texts[0].FontSize < texts[2].FontSize && texts[2].FontSize < single[regions[2].Id].AutomaticSize &&
+            texts[3].FontSize > texts[2].FontSize && texts.All(t => !TextFitting.Overflows(t)),
+            $"Unexpected dialogue sizes {string.Join(",", regions.Select(r => styles[r.Id].AutomaticSize))}.");
+        var linked = page with { Texts = [.. texts], Regions = [.. regions.Select((r, i) => r with { TextId = texts[i].Id })] };
+        var again = UiPump.Wait(AutomaticLettering.ReflowAsync(linked, texts, [], default));
+        Check(texts.All(t => again[t.Id].Apply(t) == t), "Reflow changed balanced dialogue.");
+        var sameWords = UiPump.Wait(AutomaticLettering.PrepareAsync(page,
+            translations.Select(t => t with { Text = "สวัสดี" }).ToArray(), default));
+        Check(sameWords[regions[0].Id].AutomaticSize == sameWords[regions[1].Id].AutomaticSize &&
+            sameWords[regions[2].Id].AutomaticSize > sameWords[regions[0].Id].AutomaticSize &&
+            sameWords[regions[2].Id].AutomaticSize > single[regions[2].Id].AutomaticSize,
+            "Larger balloons should grow identical dialogue beyond the single-frame cap.");
+
+        var other = page with { Id = Guid.NewGuid(), Regions = [.. regions.Select(r => r with { Id = Guid.NewGuid() })] };
+        var doc = new EditorDocument();
+        doc.LoadProject([linked, other]);
+        var scale = AutomaticLettering.MeasureProject(doc.DialogueContext, [], default)!;
+        Check(scale.Valid && scale.PageSize(1000, 1) == scale.Font * 1000 * .95 &&
+            scale.PageSize(1000, 999) == scale.Font * 1000 * 1.05 &&
+            scale.PageSize(1000, 30) * 2 == scale.PageSize(2000, 60), "Dialogue base drifted with resolution.");
+        var balanced = UiPump.Wait(AutomaticLettering.ReflowAsync(linked, texts, [], default, doc.DialogueContext));
+        Check(doc.TryApplyWorkflowFit(linked.Id, texts, new Dictionary<Guid, double>(), layouts: balanced) &&
+            doc.Dialogue == scale && doc.IsDirty, "Project scale not installed with reflow.");
+        doc.Undo();
+        Check(doc.Dialogue is null && !doc.IsDirty, "Undo left the project scale behind.");
+        doc.Redo();
+        var path = Path.Combine(directory, "dialogue.mzk");
+        UiPump.Wait(ProjectFile.SaveAsync(path, doc.CaptureSnapshot()));
+        var saved = UiPump.Wait(ProjectFile.LoadAsync(path));
+        Check(saved.Dialogue == scale, "Project scale lost on save.");
+        doc.LoadProject(saved.Pages, dialogue: saved.Dialogue);
+        var repeated = UiPump.Wait(AutomaticLettering.ReflowAsync(doc.Pages[0], doc.Pages[0].Texts, [], default, doc.DialogueContext));
+        Check(doc.Pages[0].Texts.All(t => repeated[t.Id].Apply(t) == t), "Reopened dialogue drifted.");
+        var fresh = UiPump.Wait(AutomaticLettering.PrepareAsync(other, other.Regions.Select((r, i) =>
+            new TranslatedFrame(r.Id, lines[i])).ToArray(), default, context: doc.DialogueContext));
+        Check(fresh.Values.All(v => v.Dialogue == scale) && fresh[other.Regions[2].Id].AutomaticSize == balanced[texts[2].Id].FontSize,
+            "Fresh translation and reflow used different project scales.");
+    }
+
+    private static void CheckBalloonFrames(MainWindow window, string directory, string? artifacts, Handler handler)
+    {
+        CheckDialogueSizes(directory);
+        CheckSourceEmphasis();
         using var image = new SKBitmap(600, 500);
         using (var canvas = new SKCanvas(image))
         using (var ink = new SKPaint { Color = SKColors.White })
@@ -262,6 +439,48 @@ internal static class LetteringChecks
             "Unbounded lettering expanded into the artwork.");
         var doc = window.Document;
         window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(page))]);
+        doc.SelectRegion(source.Id);
+        handler.Whisper = true;
+        UiPump.Wait(window.TranslateSelectedAsync());
+        handler.Whisper = false;
+        var whispered = doc.SelectedText!;
+        var speechRegion = doc.SelectedPage!.Regions.Single();
+        Check(speechRegion.Speech?.Current(speechRegion, whispered) is { Delivery: "whisper", Emotion: "angry" } &&
+            whispered.FontSize < 30 && !TextFitting.Overflows(whispered), "Google whisper lost or angry speech enlarged.");
+        doc.SelectText(whispered.Id);
+        var spinner = window.FindControl<NumericUpDown>("FontSizeInput")!;
+        Check(ToolTip.GetTip(spinner)?.ToString()?.Contains("กระซิบ") == true, "Missing delivery tooltip.");
+        if (artifacts != null)
+        {
+            Dispatcher.UIThread.RunJobs();
+            window.MouseMove(spinner.TranslatePoint(new Point(8, 8), window)!.Value);
+            ToolTip.SetIsOpen(spinner, true);
+            try
+            {
+                AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                UiPump.Wait(Task.Delay(350)); // Capture after the default tooltip fade.
+                Frame(window, artifacts, "speech-whisper");
+            }
+            finally { ToolTip.SetIsOpen(spinner, false); }
+        }
+        var speechPath = Path.Combine(directory, "speech.mzk");
+        UiPump.Wait(ProjectFile.SaveAsync(speechPath, doc.CaptureSnapshot()));
+        var restored = UiPump.Wait(ProjectFile.LoadAsync(speechPath)).Pages.Single(p => p.Id == page.Id);
+        var reflow = UiPump.Wait(AutomaticLettering.ReflowAsync(restored, restored.Texts, [], default));
+        Check(restored.Regions.Single().Speech == speechRegion.Speech && reflow[whispered.Id].Apply(whispered) == whispered,
+            "Saved speech changed after reflow.");
+        doc.UpdateText(whispered with { Text = "เปลี่ยนคำแปล" });
+        Check(ToolTip.GetTip(spinner)?.ToString()?.Contains("กระซิบ") == false, "Stale AI delivery after editing.");
+        UiPump.Wait(ProjectFile.SaveAsync(speechPath, doc.CaptureSnapshot()));
+        Check(UiPump.Wait(ProjectFile.LoadAsync(speechPath)).Pages.Single(p => p.Id == page.Id).Regions.Single().Speech == null,
+            "Stale delivery persisted.");
+        doc.Undo();
+        Check(speechRegion.Speech!.Current(speechRegion with { Source = "changed" }, whispered) == null &&
+            speechRegion.Speech.Current(speechRegion, doc.SelectedText!) != null, "Stale source accepted or Undo lost speech.");
+        doc.Undo();
+        doc.Redo();
+        Check(doc.SelectedPage!.Regions.Single().Speech == speechRegion.Speech, "Redo lost speech.");
+        doc.Undo();
         doc.SelectRegion(source.Id);
         UiPump.Wait(window.TranslateSelectedAsync());
         var placed = doc.SelectedText!;

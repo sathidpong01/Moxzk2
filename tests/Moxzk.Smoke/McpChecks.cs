@@ -1964,7 +1964,8 @@ internal static partial class McpChecks
                 ["documentId"] = docIdStr,
                 ["pageId"] = page2.Id.ToString(),
                 ["sourceStamp"] = stamp2,
-                ["translations"] = new JsonArray(new JsonObject { ["id"] = regionP2.Id.ToString(), ["text"] = "บรรทัดหน้าถัดไป" }),
+                ["translations"] = new JsonArray(new JsonObject { ["id"] = regionP2.Id.ToString(), ["text"] = "บรรทัดหน้าถัดไป",
+                    ["delivery"] = "raised", ["emotion"] = "surprise", ["intensity"] = 3, ["confidence"] = "medium" }),
                 ["memory"] = new JsonObject
                 {
                     ["summary"] = "สรุปหน้าสอง",
@@ -1972,6 +1973,8 @@ internal static partial class McpChecks
                 }
             });
             Check(!apply2Err, $"Background apply_page_translation on page 2 failed: {apply2Text}");
+            Check(window.Document.Pages[1].Regions.Single(r => r.Id == regionP2.Id).Speech?.Cue is
+                { Delivery: "raised", Emotion: "surprise" }, "MCP dropped delivery metadata.");
             Dispatcher.UIThread.RunJobs();
             Check(window.Document.SelectedPageId == page1.Id,
                 "Background page apply stole SelectedPageId from page 1.");
@@ -2248,7 +2251,8 @@ internal static partial class McpChecks
                     ["translations"] = new JsonArray(new JsonObject
                     {
                         ["id"] = "f1",
-                        ["text"] = $"คำแปลชุดที่ {i + 1}"
+                        ["text"] = $"คำแปลชุดที่ {i + 1}",
+                        ["delivery"] = "shout", ["intensity"] = i == 2 ? 9 : 4, ["confidence"] = "high"
                     }),
                     ["memory"] = new JsonObject
                     {
@@ -2268,6 +2272,8 @@ internal static partial class McpChecks
                   batchApplyJson["failedCount"]!.GetValue<int>() == 0 &&
                   window.Document.Story.Memories.Length == 44,
                 $"apply_pages_translation failed or broke PageMemory chain: {batchApplyText}");
+            Check(window.Document.Pages[42].Regions.Single().Speech?.Cue.Delivery == "shout" &&
+                window.Document.Pages[43].Regions.Single().Speech == null, "Batch MCP mixed delivery across short IDs.");
 
             // A packet stamp belongs to the page, not just its text.
             var noStamp = (JsonObject)batchApplyItems[0]!.DeepClone();

@@ -35,6 +35,10 @@ internal static class BatchChecks
             var requested = CloudFixture.Frames(body).Where(f => f.GetProperty("translate").GetBoolean()).Select(f => f.GetProperty("id").GetString()).ToHashSet();
             var schema = json.RootElement.GetProperty("response_format").GetProperty("schema").GetProperty("properties");
             var translations = schema.GetProperty("translations");
+            var fields = translations.GetProperty("items").GetProperty("properties");
+            Check(fields.TryGetProperty("delivery", out _) && fields.TryGetProperty("emotion", out _) &&
+                fields.TryGetProperty("confidence", out _) && fields.GetProperty("intensity").GetProperty("type").GetString() == "integer",
+                "Missing Google speech schema.");
             var idSchema = translations.GetProperty("items").GetProperty("properties").GetProperty("id");
             Check(requested.Count > 0 && !translations.TryGetProperty("minItems", out _) && !translations.TryGetProperty("maxItems", out _) &&
                 idSchema.GetProperty("type").GetString() == "string" && !idSchema.TryGetProperty("enum", out _) &&
@@ -449,9 +453,14 @@ internal static class BatchChecks
             using var response = Reply(body); using var outer = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
             var inner = JsonNode.Parse(CloudFixture.Output(outer.RootElement))!;
             var list = inner["translations"]!.AsArray(); var reversed = list.Reverse().Select(n => n!.DeepClone()).ToArray(); list.Clear(); foreach (var item in reversed) list.Add(item);
+            list[0]!["delivery"] = "shout"; list[0]!["confidence"] = "high"; list[0]!["intensity"] = 4;
+            list[1]!["delivery"] = "shout"; list[1]!["confidence"] = "wrong"; list[1]!["intensity"] = 8;
+            list[2]!["intensity"] = "high";
             inner["memory"] = new JsonObject { ["summary"] = "broken" }; return CloudFixture.Raw(inner.ToJsonString());
         };
         var valid = UiPump.Wait(cloud.TranslateAsync("isolated-page-secret", "gemini-4-hydrogen", target.Frames, "th", reference, true, "high", default));
+        Check(valid.Translations.Count(t => t.Speech != null) == 1 && valid.Translations.Any(t =>
+            t.Speech is { Emotion: "unknown", Delivery: "shout", Intensity: 4 }), "Bad delivery discarded good text or affected other IDs.");
         Check(valid.Translations.Length == 3 && valid.Memory is null && valid.Warning.Length > 0 && doc.Story.Memories.IsEmpty, "Memory validation rejected good translations or mutated state.");
         var prepared = valid.Translations.Select(t => new PreparedTranslation(target.Frames.First(f => f.Id == t.Id).Target, t.Text, null)).ToArray();
         Check(doc.TryApplyPageTranslation(target, prepared, reference, "th", null, true), "Reordered IDs did not apply correctly.");

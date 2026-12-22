@@ -36,7 +36,7 @@ public sealed partial class MainWindow
                     var fresh = targets.Where(t => run.NewLetteringStamps.TryGetValue(t.Id, out var stamp) &&
                         PageTranslation.Hash(t) == stamp).ToArray();
                     var reference = PageTranslation.Reference(Document.Pages, Document.Story, page.Id, run.Settings.Google.Language);
-                    layouts = await AutomaticLettering.ReflowAsync(page, fresh, McpLettering.ProtectedWords(reference, null), token);
+                    layouts = await AutomaticLettering.ReflowAsync(page, fresh, McpLettering.ProtectedWords(reference, null), token, Document.DialogueContext);
                     foreach (var t in fresh)
                         if (layouts.TryGetValue(t.Id, out var layout) && layout.Apply(t) == t) layouts.Remove(t.Id);
                 }
@@ -178,7 +178,7 @@ public sealed partial class MainWindow
                 Translation = new([.. outputs], memory, warnings) }, token);
         }
         var appearances = await AutomaticLettering.PrepareAsync(page, outputs, token, settings.DefaultFontFamily,
-            McpLettering.ProtectedWords(reference, memory), autoSize: run.Recipe.Fit == StepPolicy.Automatic);
+            McpLettering.ProtectedWords(reference, memory), autoSize: run.Recipe.Fit == StepPolicy.Automatic, context: Document.DialogueContext);
         return new() { MemoryComplete = memoryComplete, TranslationTarget = target, Reference = reference, NextChunk = nextChunk,
             Translation = new([.. outputs], memoryComplete ? memory : null, warnings), LetteringAppearances = appearances };
     }

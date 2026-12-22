@@ -208,6 +208,11 @@ if (args is ["--deletion", var deletionArtifacts])
     DeletionChecks.Run(Path.GetFullPath(deletionArtifacts));
     return;
 }
+if (args is ["--compare-dialogue" or "--compare-emphasis" or "--simulate-emphasis", var dialogueProject, var dialogueFolder])
+{
+    LetteringChecks.CompareDialogue(dialogueProject, dialogueFolder, args[0] != "--compare-dialogue", args[0] == "--simulate-emphasis");
+    return;
+}
 if (args is ["--lettering", var letteringArtifacts])
 {
     LetteringChecks.Run(Path.GetFullPath(letteringArtifacts));

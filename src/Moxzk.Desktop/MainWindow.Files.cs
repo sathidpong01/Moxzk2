@@ -139,7 +139,7 @@ public sealed partial class MainWindow
             if (_automationDraftDirty) throw new InvalidDataException("เก็บร่างงานอัตโนมัติไม่สำเร็จ · งานเดิมยังเปิดอยู่");
             await CheckpointAutomationAsync();
             cancellationToken.ThrowIfCancellationRequested();
-            ReplaceProject(pages, staged, recovered ? null : Path.GetFullPath(path), project.Story, recovered, project.Workflow, savedPage);
+            ReplaceProject(pages, staged, recovered ? null : Path.GetFullPath(path), project.Story, recovered, project.Workflow, savedPage, project.Dialogue);
             staged = [];
             if (!recovered) await RestoreAutomationAsync();
             StatusText.Text = "";
@@ -166,7 +166,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private void ReplaceProject(ImmutableArray<PageDocument> pages, IReadOnlyList<ImportedPage?> images, string? path, StoryContext? story = null, bool recovered = false, Processing.WorkflowRecipe? workflow = null, Guid? initialPage = null)
+    private void ReplaceProject(ImmutableArray<PageDocument> pages, IReadOnlyList<ImportedPage?> images, string? path, StoryContext? story = null, bool recovered = false, Processing.WorkflowRecipe? workflow = null, Guid? initialPage = null, DialogueScale? dialogue = null)
     {
         WorkspaceToasts.ClearVisible();
         _recoveryToastReported = false;
@@ -194,7 +194,7 @@ public sealed partial class MainWindow
         _listedTexts = [];
         RememberReading();
         _projectPath = path;
-        Document.LoadProject(pages, story, recovered, workflow, initialPage);
+        Document.LoadProject(pages, story, recovered, workflow, initialPage, dialogue);
         previousImages.Dispose();
         RestoreReading();
         _reviewOpenedInspector = false;

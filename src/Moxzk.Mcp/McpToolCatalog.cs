@@ -31,6 +31,22 @@ internal static class McpToolCatalog
     public static bool IsKnownTool(string? name) =>
         !string.IsNullOrWhiteSpace(name) && KnownToolNames.Contains(name);
 
+    private static JsonObject TranslationProperties() => new()
+    {
+        ["id"] = Prop("string", "Frame / region ID (GUID or short id like f1) copied from the packet."),
+        ["text"] = Prop("string", "Translated lettering text for this frame."),
+        ["kind"] = new JsonObject
+        {
+            ["type"] = "string",
+            ["description"] = "Optional classification for outside-balloon free text.",
+            ["enum"] = new JsonArray("sound_effect", "aside", "background_text")
+        },
+        ["emotion"] = Prop("string", "Optional emotion: neutral, happy, angry, sad, fear, surprise, embarrassed, playful, serious, desperate, unknown."),
+        ["delivery"] = Prop("string", "Infer from context while translating. Optional whisper, soft, normal, emphasis, raised, shout, scream, trembling, weak or thought. Include intensity and confidence with delivery. Omit for ordinary speech."),
+        ["intensity"] = Prop("integer", "Strength of delivery, 1 to 5."),
+        ["confidence"] = Prop("string", "Confidence in delivery: low, medium or high.")
+    };
+
     public static JsonArray BuildToolsList() => new(
         Tool(
             "list_open_windows",
@@ -188,17 +204,7 @@ internal static class McpToolCatalog
                         ["items"] = new JsonObject
                         {
                             ["type"] = "object",
-                            ["properties"] = new JsonObject
-                            {
-                                ["id"] = Prop("string", "Frame / region ID (GUID or short id like f1) copied from the packet."),
-                                ["text"] = Prop("string", "Translated lettering text for this frame."),
-                                ["kind"] = new JsonObject
-                                {
-                                    ["type"] = "string",
-                                    ["description"] = "Optional classification for outside-balloon free text.",
-                                    ["enum"] = new JsonArray("sound_effect", "aside", "background_text")
-                                }
-                            },
+                            ["properties"] = TranslationProperties(),
                             ["required"] = new JsonArray("id", "text")
                         }
                     },
@@ -254,16 +260,7 @@ internal static class McpToolCatalog
                                     ["items"] = new JsonObject
                                     {
                                         ["type"] = "object",
-                                        ["properties"] = new JsonObject
-                                        {
-                                            ["id"] = Prop("string", "Short frame id (f1, f2, ...) or GUID."),
-                                            ["text"] = Prop("string", "Translated lettering text."),
-                                            ["kind"] = new JsonObject
-                                            {
-                                                ["type"] = "string",
-                                                ["enum"] = new JsonArray("sound_effect", "aside", "background_text")
-                                            }
-                                        },
+                                        ["properties"] = TranslationProperties(),
                                         ["required"] = new JsonArray("id", "text")
                                     }
                                 },
@@ -381,6 +378,7 @@ internal static class McpToolCatalog
             6. Send apply_pages_translation with sourceStamp and packetStamp per page. Mark actual sounds sound_effect and asides aside. Preserve names and words. Run clean then fit via run_local_step with explicit pageIds. Check notes, translationWithoutClean, cleanWithoutTranslation, overflowingFrames, smallFontFrames and collidingFrames. Call review_rendered_pages for 1–5 pages after Fit. Inspect comparison rows and request omitted crops via get_pages_visual_context with includeOverlay. If dialogueReviewRequired, inspect every flagged dialogue crop and report unresolved cases. Zero overflow does not guarantee clean art. Keep names together and tighten verbose Thai to fit naturally. Report unresolved items by page. Never replace accepted text without permission.
 
             ## Thai Lettering Guidelines
+            - Infer vocal delivery from dialogue and scene context while translating. Anger can be quiet. For distinctive speech or thoughts send delivery, intensity (1–5), confidence (low, medium, high) and optional emotion on each translation. Omit if unclear. Do not use punctuation alone, add labels to text or specify font sizes.
             - Write dialogue that sounds like real people speaking in the scene, using natural Thai word order and rhythm.
             - Keep questions, reactions, teasing, and unfinished thoughts in their original form. Distinguish speech, inner thoughts, and narration.
             - Choose pronouns, forms of address, and particles from the speaker, listener, and their established relationship. Omit pronouns when the meaning remains clear.

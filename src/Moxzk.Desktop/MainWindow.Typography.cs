@@ -8,9 +8,33 @@ namespace Moxzk.Desktop;
 
 public sealed partial class MainWindow
 {
+    private string FontSizeHint(Editing.TextObject[] texts)
+    {
+        const string hint = "ขนาดตัวอักษร · ↑↓ · หมุนล้อเมื่อโฟกัส";
+        if (texts.Length != 1 || Document.SourceOfSelection is not { Speech: { } annotation } region ||
+            annotation.Current(region, texts[0]) is not { } cue) return hint;
+        var delivery = cue.Delivery switch
+        {
+            "whisper" => "กระซิบ", "soft" => "พูดเบา", "emphasis" => "เน้นคำ", "raised" => "ขึ้นเสียง",
+            "shout" => "ตะโกน", "scream" => "กรีดร้อง", "trembling" => "เสียงสั่น", "weak" => "เสียงอ่อนแรง",
+            "thought" => "คิดในใจ", _ => "ปกติ"
+        };
+        var emotion = cue.Emotion switch
+        {
+            "neutral" => "ปกติ", "happy" => "ดีใจ", "angry" => "โกรธ", "sad" => "เศร้า", "fear" => "กลัว",
+            "surprise" => "ตกใจ", "embarrassed" => "เขินอาย", "playful" => "หยอกล้อ", "serious" => "จริงจัง",
+            "desperate" => "สิ้นหวัง", _ => "ไม่ระบุ"
+        };
+        var confidence = cue.Confidence switch { "high" => "สูง", "medium" => "ปานกลาง", _ => "ต่ำ" };
+        return $"{hint}\nAI ประเมินว่า{delivery} · อารมณ์{emotion}\nความเข้ม {cue.Intensity}/5 · ความมั่นใจ{confidence}";
+    }
+
     private void RefreshTypography()
     {
         var texts = Document.SelectedTexts.ToArray();
+        var hint = FontSizeHint(texts);
+        ToolTip.SetTip(FontSizeInput, hint);
+        ToolTip.SetTip(FloatingFontSizeInput, hint);
         var ids = texts.Select(t => t.Id).ToArray();
         var sameTargets = _fontTargets.SequenceEqual(ids);
         T? Common<T>(Func<Editing.TextObject, T> read) where T : struct =>

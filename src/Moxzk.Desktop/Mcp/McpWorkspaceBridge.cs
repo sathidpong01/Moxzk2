@@ -28,7 +28,7 @@ public sealed partial class McpWorkspaceBridge
     private const string ThaiLetteringInstruction = """
         For Thai lettering, write dialogue that sounds like people speaking in this scene. Use natural Thai word order and rhythm. Keep questions, reactions, teasing, and unfinished thoughts in their original form. Distinguish speech, inner thoughts, and narration.
         Choose pronouns, forms of address, and particles from the speaker, listener, and their established relationship. Omit pronouns when the meaning remains clear. Use ครับ or ค่ะ only when the scene supports that degree of politeness. Keep casual speech casual and preserve deliberate formality. Follow the owner's notes and glossary. Do not invent relationships, add unsupported slang or profanity, or change who did what. Translate idioms by meaning and keep the source's uncertainty and details.
-        """;
+        """ + "\n" + SpeechCue.Instruction;
 
     private readonly MainWindow _window;
 
@@ -880,7 +880,7 @@ public sealed partial class McpWorkspaceBridge
         });
     }
 
-    private sealed record RawTranslatedFrame(string RawId, string Text, TextRegionKind? Kind);
+    private sealed record RawTranslatedFrame(string RawId, string Text, TextRegionKind? Kind, SpeechCue? Speech);
 
     private sealed record SinglePageApplyOutcome(
         bool Applied,
@@ -1010,6 +1010,7 @@ public sealed partial class McpWorkspaceBridge
             return new(false, pageId, memoryError, null);
 
         // Step 1: Capture immutable snapshot, resolve short frame IDs against verified sourceStamp, and validate on UI thread.
+        DialogueContext dialogue = default;
         var capture = await Dispatcher.UIThread.InvokeAsync<(string? Error, PageDocument? Page, PageTranslationTarget? Target, TranslationReference? Reference, ImmutableArray<TranslatedFrame> TranslatedFrames, string Language, string FontFamily, bool CollectMemory)>(() =>
         {
             if (_window.Document.DocumentId != documentId)
@@ -1042,7 +1043,7 @@ public sealed partial class McpWorkspaceBridge
                 if (!seenResolved.Add(resolvedId))
                     return ("รหัสกรอบ (id) ใน translations ซ้ำกัน", null, null, null, [], "", "", false);
 
-                resolvedBuilder.Add(new TranslatedFrame(resolvedId, raw.Text, raw.Kind));
+                resolvedBuilder.Add(new TranslatedFrame(resolvedId, raw.Text, raw.Kind, raw.Speech));
             }
 
             var translatedFrames = resolvedBuilder.ToImmutable();
@@ -1069,6 +1070,7 @@ public sealed partial class McpWorkspaceBridge
             var reference = PageTranslation.Reference(_window.Document.Pages, _window.Document.Story, page.Id, language);
             var collectMemory = reference.Owner.Accumulate && (memoryUpdate is not null || submittedIds.SetEquals(writableIds));
 
+            dialogue = _window.Document.DialogueContext;
             return (null, page, effectiveTarget, reference, translatedFrames, language, _window.McpDefaultFontFamily, collectMemory);
         });
 
@@ -1081,7 +1083,7 @@ public sealed partial class McpWorkspaceBridge
         var words = McpLettering.ProtectedWords(capture.Reference, memoryUpdate);
         var autoFit = _plan is null || _plan.Recipe.Fit == StepPolicy.Automatic;
         var appearances = await AutomaticLettering.PrepareAsync(capture.Page, translatedFrames, token, capture.FontFamily,
-            words, autoSize: autoFit).ConfigureAwait(false);
+            words, autoSize: autoFit, context: dialogue).ConfigureAwait(false);
 
         if (_plan is { Recipe.Translate: StepPolicy.Review } review)
         {
@@ -1152,11 +1154,11 @@ public sealed partial class McpWorkspaceBridge
                     else if (appearance?.AutomaticSize is null)
                         placed = McpLettering.Place(capture.Page, region, lettering,
                             region.Kind.IsOutsideBalloon() ? output.Kind ?? region.Kind : region.Kind, words, token, appearance?.Frame);
-                    list.Add(new(frame.Target, placed.Text, placed.FontSize, appearance, output.Kind) { NewLettering = placed });
+                    list.Add(new(frame.Target, placed.Text, placed.FontSize, appearance, output.Kind) { NewLettering = placed, Speech = output.Speech });
                 }
                 else if (existing is not null)
                 {
-                    list.Add(new(frame.Target, output.Text, null, null, output.Kind));
+                    list.Add(new(frame.Target, output.Text, null, null, output.Kind) { Speech = output.Speech });
                 }
                 else
                 {
@@ -1847,7 +1849,7 @@ public sealed partial class McpWorkspaceBridge
                 };
             }
 
-            builder.Add(new RawTranslatedFrame(rawId, text, kind));
+            builder.Add(new RawTranslatedFrame(rawId, text, kind, SpeechCue.Read(item)));
         }
 
         result = builder.ToImmutable();

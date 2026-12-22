@@ -33,6 +33,7 @@ internal sealed class BalloonSafeArea
     internal double CenterX { get; private set; }
     internal double CenterY { get; private set; }
     internal double Height { get; private set; }
+    internal double UsableArea { get; private set; }
     private double[] _widths = [];
 
     // A line must clear both edges over its full height, including Thai marks.
@@ -60,6 +61,31 @@ internal sealed class BalloonSafeArea
         area.Erode((int)Math.Ceiling(margin / area._dx), (int)Math.Ceiling(margin / area._dy));
         area.Measure(source);
         return area.Height > 0 ? area : null;
+    }
+
+    internal static double[]? OutlineRadii(SKBitmap image, SourceRegion source, CancellationToken token)
+    {
+        if (source.Balloon is not { } box || Math.Min(box.Width, box.Height) < 16 ||
+            box.X < 0 || box.Y < 0 || box.X + box.Width > image.Width || box.Y + box.Height > image.Height) return null;
+        var area = new BalloonSafeArea(box, token);
+        if (!area.Fill(image, source)) return null;
+        // Read the enclosed background before reserving neighbours or adding outline margins.
+        var radius = new double[96];
+        for (var i = 0; i < radius.Length; i++)
+        {
+            var angle = i * Math.Tau / radius.Length;
+            var dx = Math.Cos(angle) * area._width / 2;
+            var dy = Math.Sin(angle) * area._height / 2;
+            for (var j = 1; j <= 142; j++)
+            {
+                var x = (int)(area._width / 2d + dx * j / 100);
+                var y = (int)(area._height / 2d + dy * j / 100);
+                if (x < 0 || y < 0 || x >= area._width || y >= area._height ||
+                    area._pixels[y * area._width + x] == 0) break;
+                radius[i] = j;
+            }
+        }
+        return radius;
     }
 
     private int X(double x) => Math.Clamp((int)((x - _box.X) / _dx), 0, _width - 1);
@@ -265,5 +291,6 @@ internal sealed class BalloonSafeArea
         while (last + 1 < _height && _widths[last + 1] >= 12) last++;
         CenterY = _box.Y + (first + last + 1) * _dy / 2;
         Height = (last - first + 1) * _dy;
+        for (var y = first; y <= last; y++) UsableArea += _widths[y] * _dy;
     }
 }

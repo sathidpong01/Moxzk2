@@ -47,7 +47,7 @@ public sealed partial class MainWindow
                 try
                 {
                     layouts = await AutomaticLettering.ReflowAsync(page, targets,
-                        McpLettering.ProtectedWords(reference, null), cancellation.Token);
+                        McpLettering.ProtectedWords(reference, null), cancellation.Token, Document.DialogueContext);
                 }
                 catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or InvalidDataException)
                 {

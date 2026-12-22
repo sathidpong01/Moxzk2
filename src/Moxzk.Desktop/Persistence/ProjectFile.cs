@@ -10,7 +10,10 @@ using SkiaSharp;
 namespace Moxzk.Desktop.Persistence;
 
 public sealed record ProjectContent(ImmutableArray<PageDocument> Pages, StoryContext Story)
-{ public WorkflowRecipe? Workflow { get; init; } }
+{
+    public WorkflowRecipe? Workflow { get; init; }
+    public DialogueScale? Dialogue { get; init; }
+}
 
 public static class ProjectFile
 {
@@ -28,7 +31,8 @@ public static class ProjectFile
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<StoredPaint>? Paint = null);
     private sealed record StoredPatch(Guid Id, int X, int Y, int Width, int Height);
     private sealed record StoredPaint(int X, int Y);
-    private sealed record Manifest(string Format, int Version, ImmutableArray<StoredPage> Pages, StoryContext? Story = null, WorkflowRecipe? Workflow = null);
+    private sealed record Manifest(string Format, int Version, ImmutableArray<StoredPage> Pages, StoryContext? Story = null, WorkflowRecipe? Workflow = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DialogueScale? Dialogue = null);
     private const int MaxManifestBytes = 16 * 1024 * 1024;
     private const int MaxImageBytes = 64 * 1024 * 1024;
     private const long MaxArtworkBytes = 512L * 1024 * 1024;
@@ -60,12 +64,15 @@ public static class ProjectFile
             snapshot.Story.Validate();
             snapshot.Workflow?.Validate();
             await ValidateAsync(pages, cancellationToken).ConfigureAwait(false);
+            pages = [.. pages.Select(WithoutStaleSpeech)];
             if (snapshot.Story.Memories.Any(m => !pages.Any(p => p.Id == m.PageId))) throw new InvalidDataException("บริบทสะสมอ้างถึงหน้าที่ไม่มีอยู่");
             var hasWrap = pages.Any(p => p.Texts.Any(t => t.Wrap is not null));
-            var version = hasWrap ? 11 : pages.Any(p => !p.Paint.IsEmpty) ? 10 : 9;
+            if (snapshot.Dialogue is { Valid: false }) throw new InvalidDataException("ขนาดบทพูดของโปรเจกต์ไม่ถูกต้อง");
+            var version = pages.Any(p => p.Regions.Any(r => r.Speech != null)) ? 13 :
+                snapshot.Dialogue != null ? 12 : hasWrap ? 11 : pages.Any(p => !p.Paint.IsEmpty) ? 10 : 9;
             var manifest = new Manifest("moxzk", version, pages.Select(p => new StoredPage(p.Id, p.Name, p.PixelWidth, p.PixelHeight, p.Texts, p.Regions,
                 p.Patches.Select(v => new StoredPatch(v.Id, v.X, v.Y, v.Width, v.Height)).ToImmutableArray(),
-                version >= 10 ? p.Paint.Select(v => new StoredPaint(v.X, v.Y)).ToImmutableArray() : null)).ToImmutableArray(), snapshot.Story, snapshot.Workflow);
+                version >= 10 ? p.Paint.Select(v => new StoredPaint(v.X, v.Y)).ToImmutableArray() : null)).ToImmutableArray(), snapshot.Story, snapshot.Workflow, snapshot.Dialogue);
             var json = JsonSerializer.SerializeToUtf8Bytes(manifest, JsonOptions);
             if (json.Length > MaxManifestBytes) throw new InvalidDataException("ข้อมูลข้อความในโปรเจกต์ใหญ่เกิน 16 MB");
             await AtomicFile.WriteAsync(path, async (stream, token) =>
@@ -106,7 +113,9 @@ public static class ProjectFile
         Manifest manifest;
         try { manifest = JsonSerializer.Deserialize<Manifest>(json, JsonOptions) ?? throw new JsonException("Empty manifest"); }
         catch (JsonException ex) { throw new InvalidDataException("ข้อมูลโปรเจกต์ไม่ถูกต้อง", ex); }
-        if (manifest.Format != "moxzk" || manifest.Version is < 1 or > 11)
+        if (manifest.Format != "moxzk" || manifest.Version is < 1 or > 13 ||
+            manifest.Version == 12 && manifest.Dialogue == null || manifest.Version < 12 && manifest.Dialogue != null ||
+            manifest.Dialogue is { Valid: false })
             throw new InvalidDataException("ไม่รองรับรูปแบบหรือเวอร์ชันโปรเจกต์นี้");
         if (manifest.Version >= 5 && manifest.Story is null || manifest.Version < 5 && manifest.Story is not null)
             throw new InvalidDataException("บริบทเรื่องไม่ตรงกับเวอร์ชันโปรเจกต์");
@@ -156,10 +165,13 @@ public static class ProjectFile
         }
         var pages = result.MoveToImmutable();
         await ValidateAsync(pages, cancellationToken).ConfigureAwait(false);
+        if (pages.Any(p => p.Regions.Any(r => r.Speech != null) &&
+            (manifest.Version < 13 || !ReferenceEquals(p, WithoutStaleSpeech(p)))))
+            throw new InvalidDataException("ข้อมูลน้ำเสียงไม่ตรงกับข้อความหรือเวอร์ชันโปรเจกต์");
         if (story.Memories.Any(m => !pages.Any(p => p.Id == m.PageId))) throw new InvalidDataException("บริบทสะสมอ้างถึงหน้าที่ไม่มีอยู่");
         if (manifest.Version < 9 && manifest.Workflow is not null) throw new InvalidDataException("รูปแบบโปรเจกต์ไม่รองรับงานอัตโนมัติ");
         manifest.Workflow?.Validate();
-        return new ProjectContent(pages, story) { Workflow = manifest.Workflow };
+        return new ProjectContent(pages, story) { Workflow = manifest.Workflow, Dialogue = manifest.Dialogue };
     }, cancellationToken);
 
     private static string ArtworkName(Guid id) => $"artwork/{id:N}.image";
@@ -182,6 +194,21 @@ public static class ProjectFile
         // Probe EOF even at the declared length so the ZIP reader also verifies integrity.
         if (stream.ReadByte() != -1) throw new InvalidDataException($"ไฟล์ในโปรเจกต์ใหญ่เกินที่กำหนด: {entry.FullName}");
         return bytes;
+    }
+
+    private static PageDocument WithoutStaleSpeech(PageDocument page)
+    {
+        if (!page.Regions.Any(r => r.Speech != null)) return page;
+        var texts = page.Texts.ToDictionary(t => t.Id);
+        ImmutableArray<SourceRegion>.Builder? regions = null;
+        for (var i = 0; i < page.Regions.Length; i++)
+        {
+            var r = page.Regions[i];
+            if (r.Speech == null || r.TextId is { } id && texts.TryGetValue(id, out var t) &&
+                r.Speech.Current(r, t) != null) continue;
+            (regions ??= page.Regions.ToBuilder())[i] = r with { Speech = null };
+        }
+        return regions == null ? page : page with { Regions = regions.ToImmutable() };
     }
 
     private static Task ValidateAsync(ImmutableArray<PageDocument> pages, CancellationToken cancellationToken)

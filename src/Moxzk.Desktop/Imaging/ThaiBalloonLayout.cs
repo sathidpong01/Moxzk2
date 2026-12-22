@@ -7,13 +7,14 @@ internal static class ThaiBalloonLayout
 {
     private static readonly string[] Phrases =
         ["ใช่ไหม", "หรือเปล่า", "จริง ๆ", "ยังไง", "นั่นแหละ", "งั้นเหรอ", "เป็นอะไร", "ไม่เป็นไร", "ทำไม",
-            "ที่นี่", "ที่นั่น", "ที่ไหน", "เดี๋ยวนี้", "เมื่อไหร่", "เพราะฉะนั้น"];
+            "ที่นี่", "ที่นั่น", "ที่ไหน", "เดี๋ยวนี้", "เมื่อไหร่", "เพราะฉะนั้น", "ตู้กดน้ำ"];
     private static readonly string[] Particles =
         ["นะ", "สิ", "ค่ะ", "ครับ", "คะ", "ล่ะ", "เหรอ", "ไหม", "หรอก", "จัง", "เลย", "เอง", "เถอะ", "น่ะ", "แล้ว", "ๆ"];
     private static readonly string[] JoinPrevious = ["นี้", "นั้น", "นี่", "นั่น", "ไหน", "ไหม", "เหรอ", "ด้วย", "กัน"];
     private static readonly string[] JoinNext = ["ไม่", "อย่า", "ยัง", "กำลัง", "จะ", "ก็", "ของ", "พวก", "แค่", "ให้", "เพราะ"];
 
-    internal static TextObject? Arrange(BalloonSafeArea area, TextObject original, string[] names, CancellationToken token)
+    internal static TextObject? Arrange(BalloonSafeArea area, TextObject original, string[] names, CancellationToken token,
+        int? preferredSize = null)
     {
         var value = original.Text;
         if (value.Length is 0 or > 512 || value.Contains('\n') || value.Contains('\r') ||
@@ -68,6 +69,12 @@ internal static class ThaiBalloonLayout
         var wasAwkward = McpLettering.Awkward(baseline);
         var floor = Math.Max(TextFitting.MinimumAutomaticFontSize,
             (int)Math.Ceiling(baseline.FontSize * (wasAwkward ? .92 : 1)));
+        // A larger balloon may exceed the first pass's page-wide cap. Keep all ink and line checks.
+        if (preferredSize is { } target)
+        {
+            ceiling = Math.Min((int)Math.Floor(area.Height * 100 / original.LineSpacing), target);
+            floor = target;
+        }
         var bestScore = double.NegativeInfinity;
         TextObject? best = null;
         for (var size = ceiling; size >= floor; size--)

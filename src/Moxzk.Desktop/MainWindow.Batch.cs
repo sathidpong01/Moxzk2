@@ -311,7 +311,7 @@ public sealed partial class MainWindow
                     }
                     var reply = new PageTranslationReply([.. item.Staged], item.MemoryComplete ? item.Memory : null, item.Error);
                     var appearances = await Imaging.AutomaticLettering.PrepareAsync(page, reply.Translations, cancellation.Token,
-                        run.Application.DefaultFontFamily, Imaging.McpLettering.ProtectedWords(reference, reply.Memory));
+                        run.Application.DefaultFontFamily, Imaging.McpLettering.ProtectedWords(reference, reply.Memory), context: Document.DialogueContext);
                     while (Canvas.IsEditingSelection) await WaitForEditGestureAsync(cancellation.Token);
                     cancellation.Token.ThrowIfCancellationRequested();
                     if (_closed || run.DocumentId != Document.DocumentId) return;

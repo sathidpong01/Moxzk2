@@ -5,6 +5,7 @@ namespace Moxzk.Desktop.Editing;
 
 public sealed record BalloonPlacement(BalloonBounds Frame, double FontSize, BalloonWrap? Wrap)
 {
+    public DialogueScale? Dialogue { get; init; }
     internal TextObject Apply(TextObject text) => text with
     {
         X = Frame.X, Y = Frame.Y, Width = Frame.Width, Height = Frame.Height, FontSize = FontSize, Wrap = Wrap
@@ -75,8 +76,10 @@ public sealed partial class EditorDocument
         }).ToImmutableArray();
         if (page.Texts.SequenceEqual(texts)) return true;
         EndEdit(); var next = Pages.Replace(page, page with { Texts = texts });
+        var install = Dialogue is null ? layouts?.Values.Select(v => v.Dialogue).FirstOrDefault(d => d is { Valid: true }) : null;
         _undo.Push(new(new(EditKind.Fit, pageId), Pages, next, pageId, SelectedTextId, SelectedRegionId, Story, Story,
-            pageId == SelectedPageId ? _additionalTextIds : []));
+            pageId == SelectedPageId ? _additionalTextIds : [], InstalledDialogue: install));
+        Dialogue ??= install;
         _redo.Clear(); Pages = next; Revision++; Changed?.Invoke(); return true;
     }
 }

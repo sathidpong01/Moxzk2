@@ -25,7 +25,7 @@ public sealed record TranslationReference(StoryContext Owner, string Summary, Im
     public string NeighboringDialogue { get; init; } = "";
 }
 public sealed record MemoryUpdate(string Summary, ImmutableArray<MemoryTerm> Terms);
-public sealed record TranslatedFrame(Guid Id, string Text, TextRegionKind? Kind = null);
+public sealed record TranslatedFrame(Guid Id, string Text, TextRegionKind? Kind = null, SpeechCue? Speech = null);
 public sealed record PageTranslationReply(ImmutableArray<TranslatedFrame> Translations, MemoryUpdate? Memory, string Warning = "");
 public sealed record LetteringAppearance(uint Color, bool Bold, double OutlineWidth, uint OutlineColor)
 {
@@ -33,6 +33,7 @@ public sealed record LetteringAppearance(uint Color, bool Bold, double OutlineWi
     public BalloonBounds? Frame { get; init; }
     public string? GeometryStamp { get; init; }
     public double? AutomaticSize { get; init; }
+    public DialogueScale? Dialogue { get; init; }
     public BalloonWrap? Wrap { get; init; }
 
     internal TextObject Apply(TextObject text)
@@ -46,6 +47,7 @@ public sealed record PreparedTranslation(TranslationTarget Target, string Text, 
     LetteringAppearance? Appearance = null, TextRegionKind? Kind = null, bool PreserveArtwork = false)
 {
     internal TextObject? NewLettering { get; init; }
+    internal SpeechCue? Speech { get; init; }
 }
 
 public static class PageTranslation
@@ -477,7 +479,14 @@ public sealed partial class EditorDocument
         foreach (var output in outputs)
         {
             var text = updated.Texts.FirstOrDefault(t => t.Id == output.Target.TextId);
-            if (text is not null) updated = updated with { Texts = updated.Texts.Replace(text, text with { Text = output.Text }) };
+            if (text is not null)
+            {
+                var translated = text with { Text = output.Text };
+                updated = updated with { Texts = updated.Texts.Replace(text, translated) };
+                if (updated.Regions.FirstOrDefault(r => r.TextId == text.Id) is { } linked)
+                    updated = updated with { Regions = updated.Regions.Replace(linked,
+                        linked with { Speech = SpeechAnnotation.Bind(output.Speech, linked, translated) }) };
+            }
             else
             {
                 var region = updated.Regions.First(r => r.Id == output.Target.RegionId);
@@ -491,7 +500,8 @@ public sealed partial class EditorDocument
                 if (output.NewLettering is { } placed) created = placed with { Id = created.Id };
                 else if (output.Appearance is { } appearance) created = appearance.Apply(created);
                 var kind = region.Kind.IsOutsideBalloon() && output.Kind is TextRegionKind.Aside or TextRegionKind.SoundEffect ? output.Kind.Value : region.Kind;
-                updated = updated with { Texts = updated.Texts.Add(created), Regions = updated.Regions.Replace(region, region with { TextId = created.Id, Kind = kind }) };
+                updated = updated with { Texts = updated.Texts.Add(created), Regions = updated.Regions.Replace(region,
+                    region with { TextId = created.Id, Kind = kind, Speech = SpeechAnnotation.Bind(output.Speech, region, created) }) };
                 if (SelectedRegionId == region.Id && SelectedPageId == page.Id) createdSelection = created.Id;
             }
         }
@@ -506,8 +516,10 @@ public sealed partial class EditorDocument
         }
         var next = Pages.Replace(page, updated);
         if (story == Story && SameContent(Pages, next)) return true;
+        var install = Dialogue is null ? outputs.Select(o => o.Appearance?.Dialogue).FirstOrDefault(d => d is { Valid: true }) : null;
         _undo.Push(new(new(EditKind.Translate, page.Id), Pages, next, page.Id, target.Frames.First(f => f.Translate).Target.TextId,
-            target.Frames.First(f => f.Translate).Target.RegionId, Story, story));
+            target.Frames.First(f => f.Translate).Target.RegionId, Story, story, InstalledDialogue: install));
+        Dialogue ??= install;
         if (createdSelection is not null) SelectedTextId = createdSelection;
         _redo.Clear(); Pages = next; Story = story; Revision++; Changed?.Invoke(); return true;
     }

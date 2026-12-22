@@ -118,7 +118,7 @@ public sealed partial class MainWindow
             TextObject? placed = null;
             if (!overflow && appearance is { Frame: not null, AutomaticSize: null })
                 placed = TextFitting.CenterInSafeFrame(lettering, layout);
-            prepared.Add(new(frame.Target, output.Text, size, appearance, output.Kind) { NewLettering = placed });
+            prepared.Add(new(frame.Target, output.Text, size, appearance, output.Kind) { NewLettering = placed, Speech = output.Speech });
         }
         return Document.TryApplyPageTranslation(target, prepared, reference, language, reply.Memory, collectMemory, fontFamily);
     }
