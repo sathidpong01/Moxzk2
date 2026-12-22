@@ -438,6 +438,8 @@
                           <MenuItem Name="GuidedSingleRead" Header="อ่านต้นฉบับ" Tag="Read" Click="GuidedSingleStepClicked" />
                           <MenuItem Name="GuidedSingleTranslate" Header="แปลภาษา · Google" Tag="Translate" Click="GuidedSingleStepClicked" />
                           <MenuItem Name="GuidedSingleClean" Header="ลบข้อความบนภาพ" Tag="Clean" Click="GuidedSingleStepClicked" />
+                          <MenuItem Name="GuidedReflow" Header="จัดไทยตามบอลลูน" Click="GuidedReflowClicked"
+                                    ToolTip.Tip="จัดตำแหน่ง ขนาด และบรรทัดใหม่ รวมกรอบที่เคยขยับเอง · ย้อนกลับได้ทีละหน้า" />
                           <MenuItem Name="GuidedSingleFit" Header="จัดข้อความให้พอดี" Tag="Fit" Click="GuidedSingleStepClicked" />
                         </MenuFlyout>
                       </Button.Flyout>
@@ -587,6 +589,7 @@
                     <ui:PageCanvas.ContextMenu>
                       <ContextMenu>
                         <MenuItem Name="CanvasReadItem" Header="อ่านต้นฉบับ" Click="OcrClicked" />
+                        <MenuItem Name="CanvasReflowItem" Header="จัดไทยตามบอลลูน" Click="ReflowClicked" />
                         <MenuItem Name="CanvasTranslateItem" Header="แปลกรอบนี้ · Google" Click="TranslateClicked" />
                         <MenuItem Name="CanvasCleanItem" Header="เปิดเครื่องมือลบข้อความกรอบนี้…" Click="CleanClicked" />
                       </ContextMenu>
@@ -806,6 +809,9 @@
                         </Grid>
                       </ToggleButton>
                       <StackPanel Name="TypographyControls" Spacing="7" IsEnabled="False">
+                        <Button Name="ReflowButton" Content="จัดไทยตามบอลลูน" Click="ReflowClicked" IsVisible="False"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                ToolTip.Tip="จัดตำแหน่ง ขนาด และบรรทัดใหม่เฉพาะกรอบที่เลือก · Ctrl+Z ย้อนกลับ" />
                         <TextBlock Name="TypographyHint" IsVisible="False" Text="หลายค่าแสดงเป็นช่องว่างหรือขีด" TextWrapping="Wrap" Classes="meta" />
                       <Grid ColumnDefinitions="*,6,88">
                         <ui:FontPicker Name="FontFamilyInput" PlaceholderText="ค้นหาฟอนต์" HorizontalAlignment="Stretch"

@@ -3,6 +3,20 @@ using Moxzk.Desktop.Processing;
 
 namespace Moxzk.Desktop.Editing;
 
+public sealed record BalloonPlacement(BalloonBounds Frame, double FontSize, BalloonWrap? Wrap)
+{
+    internal TextObject Apply(TextObject text) => text with
+    {
+        X = Frame.X, Y = Frame.Y, Width = Frame.Width, Height = Frame.Height, FontSize = FontSize, Wrap = Wrap
+    };
+
+    internal bool Valid(PageDocument page, TextObject text) =>
+        FontSize is >= 12 and <= 999 && Frame is not null && Frame.IsInside(page) &&
+        page.Regions.Any(r => r.TextId == text.Id && r.Kind == TextRegionKind.Balloon &&
+            r.Balloon?.Contains(Frame.X, Frame.Y, Frame.X + Frame.Width, Frame.Y + Frame.Height) == true) &&
+        (Wrap is null || Wrap.Matches(Apply(text)));
+}
+
 public sealed partial class EditorDocument
 {
     public void UpdateWorkflow(WorkflowRecipe recipe)
@@ -43,22 +57,26 @@ public sealed partial class EditorDocument
         _redo.Clear(); Pages = next; Revision++; Changed?.Invoke(); return true;
     }
     public bool TryApplyWorkflowFit(Guid pageId, IReadOnlyList<TextObject> captured, IReadOnlyDictionary<Guid, double> sizes,
-        IReadOnlyDictionary<Guid, int>? shifts = null)
+        IReadOnlyDictionary<Guid, int>? shifts = null, IReadOnlyDictionary<Guid, BalloonPlacement>? layouts = null)
     {
         var page = Pages.FirstOrDefault(p => p.Id == pageId);
         if (page is null || captured.Any(t => page.Texts.FirstOrDefault(v => v.Id == t.Id) != t) ||
             sizes.Any(p => !double.IsFinite(p.Value) || p.Value is < 1 or > 999 || !captured.Any(t => t.Id == p.Key))) return false;
         if (shifts != null && shifts.Any(pair => !captured.Any(t => t.Id == pair.Key &&
             t.Y + pair.Value >= 0 && t.Height > pair.Value))) return false;
+        if (layouts != null && layouts.Any(pair => sizes.ContainsKey(pair.Key) || shifts?.ContainsKey(pair.Key) == true ||
+            !captured.Any(t => t.Id == pair.Key && pair.Value.Valid(page, t)))) return false;
         var texts = page.Texts.Select(t =>
         {
+            if (layouts?.TryGetValue(t.Id, out var layout) == true) return layout.Apply(t);
             if (sizes.TryGetValue(t.Id, out var size)) t = t with { FontSize = size };
             if (shifts != null && shifts.TryGetValue(t.Id, out var dy)) t = t with { Y = t.Y + dy, Height = t.Height - dy };
             return t;
         }).ToImmutableArray();
         if (page.Texts.SequenceEqual(texts)) return true;
         EndEdit(); var next = Pages.Replace(page, page with { Texts = texts });
-        _undo.Push(new(new(EditKind.Fit, pageId), Pages, next, pageId, SelectedTextId, SelectedRegionId, Story, Story));
+        _undo.Push(new(new(EditKind.Fit, pageId), Pages, next, pageId, SelectedTextId, SelectedRegionId, Story, Story,
+            pageId == SelectedPageId ? _additionalTextIds : []));
         _redo.Clear(); Pages = next; Revision++; Changed?.Invoke(); return true;
     }
 }

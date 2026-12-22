@@ -40,10 +40,12 @@ public sealed partial class MainWindow
         if (e.TryGetPosition(Canvas, out var point))
         {
             if (Canvas.SourceAt(point) is { } region) Document.SelectRegion(region.Id);
-            else if (Canvas.LetteringAt(point) is { Source.Length: > 0 } text) Document.SelectText(text.Id);
+            else if (Canvas.LetteringAt(point) is { } text && (text.Source.Length > 0 ||
+                Document.SelectedPage?.Regions.Any(r => r.TextId == text.Id) == true)) Document.SelectText(text.Id);
             else { e.Handled = true; return; }
         }
-        if (!OcrButton.IsEnabled && !TranslateButton.IsEnabled && !CleanButton.IsEnabled)
+        CanvasReflowItem.IsVisible = ReflowButton.IsVisible && ReflowButton.IsEnabled;
+        if (!OcrButton.IsEnabled && !TranslateButton.IsEnabled && !CleanButton.IsEnabled && !CanvasReflowItem.IsVisible)
         { e.Handled = true; return; }
         CanvasReadItem.IsVisible = OcrButton.IsEnabled;
         CanvasCleanItem.IsVisible = CleanButton.IsEnabled;

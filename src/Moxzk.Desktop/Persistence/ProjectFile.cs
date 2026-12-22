@@ -61,10 +61,11 @@ public static class ProjectFile
             snapshot.Workflow?.Validate();
             await ValidateAsync(pages, cancellationToken).ConfigureAwait(false);
             if (snapshot.Story.Memories.Any(m => !pages.Any(p => p.Id == m.PageId))) throw new InvalidDataException("บริบทสะสมอ้างถึงหน้าที่ไม่มีอยู่");
-            var hasPaint = pages.Any(p => !p.Paint.IsEmpty);
-            var manifest = new Manifest("moxzk", hasPaint ? 10 : 9, pages.Select(p => new StoredPage(p.Id, p.Name, p.PixelWidth, p.PixelHeight, p.Texts, p.Regions,
+            var hasWrap = pages.Any(p => p.Texts.Any(t => t.Wrap is not null));
+            var version = hasWrap ? 11 : pages.Any(p => !p.Paint.IsEmpty) ? 10 : 9;
+            var manifest = new Manifest("moxzk", version, pages.Select(p => new StoredPage(p.Id, p.Name, p.PixelWidth, p.PixelHeight, p.Texts, p.Regions,
                 p.Patches.Select(v => new StoredPatch(v.Id, v.X, v.Y, v.Width, v.Height)).ToImmutableArray(),
-                hasPaint ? p.Paint.Select(v => new StoredPaint(v.X, v.Y)).ToImmutableArray() : null)).ToImmutableArray(), snapshot.Story, snapshot.Workflow);
+                version >= 10 ? p.Paint.Select(v => new StoredPaint(v.X, v.Y)).ToImmutableArray() : null)).ToImmutableArray(), snapshot.Story, snapshot.Workflow);
             var json = JsonSerializer.SerializeToUtf8Bytes(manifest, JsonOptions);
             if (json.Length > MaxManifestBytes) throw new InvalidDataException("ข้อมูลข้อความในโปรเจกต์ใหญ่เกิน 16 MB");
             await AtomicFile.WriteAsync(path, async (stream, token) =>
@@ -105,7 +106,7 @@ public static class ProjectFile
         Manifest manifest;
         try { manifest = JsonSerializer.Deserialize<Manifest>(json, JsonOptions) ?? throw new JsonException("Empty manifest"); }
         catch (JsonException ex) { throw new InvalidDataException("ข้อมูลโปรเจกต์ไม่ถูกต้อง", ex); }
-        if (manifest.Format != "moxzk" || manifest.Version is < 1 or > 10)
+        if (manifest.Format != "moxzk" || manifest.Version is < 1 or > 11)
             throw new InvalidDataException("ไม่รองรับรูปแบบหรือเวอร์ชันโปรเจกต์นี้");
         if (manifest.Version >= 5 && manifest.Story is null || manifest.Version < 5 && manifest.Story is not null)
             throw new InvalidDataException("บริบทเรื่องไม่ตรงกับเวอร์ชันโปรเจกต์");
@@ -122,6 +123,8 @@ public static class ProjectFile
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (page is null) throw new InvalidDataException("ข้อมูลหน้าว่าง");
+            if (manifest.Version < 11 && !page.Texts.IsDefault && page.Texts.Any(t => t?.Wrap is not null))
+                throw new InvalidDataException("ข้อมูลการจัดบรรทัดไม่ตรงกับเวอร์ชันโปรเจกต์");
             var entry = archive.GetEntry(ArtworkName(page.Id)) ?? throw new InvalidDataException($"ไม่พบภาพของหน้า {page.Name}");
             total += entry.Length;
             if (total > MaxArtworkBytes) throw new InvalidDataException("ภาพรวมในโปรเจกต์ใหญ่เกิน 512 MB");
@@ -222,6 +225,7 @@ public static class ProjectFile
             foreach (var text in page.Texts)
             {
                 if (text is null || text.Id == Guid.Empty || !objectIds.Add(text.Id) || text.Source is null || text.Text is null ||
+                    text.Wrap is { } wrap && !wrap.Valid() ||
                     text.Source.Length > 1_000_000 || text.Text.Length > 1_000_000 || string.IsNullOrWhiteSpace(text.FontFamily) || text.FontFamily.Length > 512 ||
                     !double.IsFinite(text.X) || !double.IsFinite(text.Y) || !double.IsFinite(text.Width) || !double.IsFinite(text.Height) ||
                     !double.IsFinite(text.FontSize) || !double.IsFinite(text.LineSpacing) || text.X < 0 || text.Y < 0 || text.Width <= 0 || text.Height <= 0 ||

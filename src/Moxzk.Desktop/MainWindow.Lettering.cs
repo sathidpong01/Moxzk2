@@ -13,6 +13,9 @@ public sealed partial class MainWindow
     {
         FitTextButton.IsEnabled = FloatingFitTextButton.IsEnabled = Document.SelectedText is not null &&
             _fitCancellation is null && CanManagePages && !Canvas.IsEditingSelection;
+        ReflowButton.IsVisible = Document.SelectedPage is { } page && Document.SelectedTexts.Any(t =>
+            page.Regions.Any(r => AutomaticLettering.CanArrange(r, t)));
+        ReflowButton.IsEnabled = FitTextButton.IsEnabled && CanReadSource;
         var label = Document.HasMultipleTexts ? "ย่ออักษรแต่ละกรอบที่เลือกให้พอดี · เลิกทำได้ทั้งชุด"
             : "ย่ออักษรให้พอดีกรอบ · ไม่ต่ำกว่า 12 px อัตโนมัติ";
         foreach (var button in new[] { FitTextButton, FloatingFitTextButton })
@@ -109,8 +112,13 @@ public sealed partial class MainWindow
             }
             else if (existing is not null) lettering = existing with { Text = output.Text };
             else return false;
-            overflows |= TextFitting.Overflows(lettering);
-            prepared.Add(new(frame.Target, output.Text, size, appearance, output.Kind));
+            using var layout = PageDrawing.CreateTextLayout(lettering);
+            var overflow = TextFitting.Overflows(lettering, layout);
+            overflows |= overflow;
+            TextObject? placed = null;
+            if (!overflow && appearance is { Frame: not null, AutomaticSize: null })
+                placed = TextFitting.CenterInSafeFrame(lettering, layout);
+            prepared.Add(new(frame.Target, output.Text, size, appearance, output.Kind) { NewLettering = placed });
         }
         return Document.TryApplyPageTranslation(target, prepared, reference, language, reply.Memory, collectMemory, fontFamily);
     }

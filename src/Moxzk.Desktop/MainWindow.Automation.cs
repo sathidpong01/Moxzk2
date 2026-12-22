@@ -364,7 +364,16 @@ public sealed partial class MainWindow
                     NotifyWorkflow(run, Controls.ToastKind.Warning, "ไม่ได้ใช้ผลงานอัตโนมัติ",
                         "หน้าแก้ไขหรือถูกนำออกระหว่างทำงาน", lifetime: TimeSpan.FromSeconds(7));
                 else NotifyWorkflowResult(run, cancellation.IsCancellationRequested);
-                if (!run.InWorkspace && _automationWindow is { } window && window.SelectedJobIndex >= 0) await ShowAutomationReviewAsync(window.SelectedJobIndex);
+                if (!run.InWorkspace && ReferenceEquals(_automationRun, run) && _automationWindow is { } window)
+                {
+                    var selected = window.SelectedJobIndex;
+                    if (selected < 0 || selected >= run.Jobs.Count || run.Jobs[selected].State != WorkflowJobState.Review)
+                    {
+                        var pending = run.Jobs.FindIndex(j => j.State == WorkflowJobState.Review);
+                        if (pending >= 0) window.SelectJob(pending);
+                    }
+                    if (window.SelectedJobIndex >= 0) await ShowAutomationReviewAsync(window.SelectedJobIndex);
+                }
             }
         }
     }

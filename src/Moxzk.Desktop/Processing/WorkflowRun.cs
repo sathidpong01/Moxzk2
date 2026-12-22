@@ -63,6 +63,9 @@ public sealed record WorkflowPayload
     public WorkflowCleanDraft[] Clean { get; init; } = [];
     internal Dictionary<Guid, int> VerticalShifts { get; init; } = [];
     internal PageDocument? FitPage { get; init; }
+    public Dictionary<Guid, BalloonPlacement> BalloonLayouts { get; init; } = [];
+    public string? FitGeometryStamp { get; init; }
+    public bool TranslationEdited { get; init; }
     public TextObject[] FitTargets { get; init; } = [];
     public Dictionary<Guid, double> FontSizes { get; init; } = [];
     public SourceRegion[] MissingCandidates { get; init; } = [];
@@ -88,6 +91,7 @@ public sealed class WorkflowRun
         if (!Notes.Any(n => n.PageId == pageId && n.RegionId == regionId && n.Step == step && n.Message == message))
             Notes.Add(new(Guid.NewGuid(), pageId, regionId, step, message, Candidate: candidate, Target: target));
     }
+    public Dictionary<Guid, string> NewLetteringStamps { get; init; } = [];
     public HashSet<Guid> UpdatedTexts { get; init; } = [];
     public HashSet<Guid> CompletedPages { get; init; } = [];
     public HashSet<Guid> InvalidPages { get; init; } = [];

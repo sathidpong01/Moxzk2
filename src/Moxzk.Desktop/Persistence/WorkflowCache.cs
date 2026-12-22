@@ -60,7 +60,18 @@ public sealed class WorkflowCache
             value.Clean.Length > 128 || value.Clean.Any(c => c is null || c.Region is null || c.Width is < 1 or > 1024 || c.Height is < 1 or > 1024 ||
                 !ValidHash(c.ImageHash) || !ValidHash(c.MaskHash) || !ValidHash(c.PatchHash) || !ValidHash(c.PreviewHash)) ||
             value.NextChunk is < 0 or > 4096 || value.FitTargets.Length > 4096 || value.FontSizes.Count > 4096 ||
+            value.BalloonLayouts is null || value.BalloonLayouts.Count > 4096 ||
+            value.BalloonLayouts.Count > 0 && (value.FitGeometryStamp is not { Length: 64 } geometry || !ValidHash(geometry)) ||
+            value.BalloonLayouts.Any(p => p.Key == Guid.Empty || p.Value is null ||
+                p.Value.Frame is not { } bounds || bounds.X < 0 || bounds.Y < 0 || bounds.Width < 1 || bounds.Height < 1 ||
+                !double.IsFinite(bounds.X + bounds.Width + bounds.Y + bounds.Height) ||
+                p.Value.FontSize is not (>= 12 and <= 999) || p.Value.Wrap?.Valid() == false) ||
             value.LetteringAppearances.Count > 1000 || value.LetteringAppearances.Any(p => p.Key == Guid.Empty || p.Value is null ||
+                p.Value.AutomaticSize is { } size && (p.Value.Frame is null || !double.IsFinite(size) || size is < 12 or > 999) ||
+                p.Value.Wrap is { } wrap && (p.Value.AutomaticSize is null || !wrap.Valid()) ||
+                p.Value.Frame is { } f && (p.Value.GeometryStamp is not { Length: 64 } stamp || !ValidHash(stamp) ||
+                    !double.IsFinite(f.X + f.Width) || !double.IsFinite(f.Y + f.Height) ||
+                    f.X < 0 || f.Y < 0 || f.Width < 1 || f.Height < 1) ||
                 !double.IsFinite(p.Value.OutlineWidth) || p.Value.OutlineWidth is < 0 or > 4) ||
             value.MissingCandidates.Length > 64 || value.MissingCandidates.Any(c => c is null) || value.Unlocated.Length > 32 || value.Unlocated.Any(t => t is null || t.Length > 1000))
             throw new InvalidDataException("โครงสร้างร่างงานอัตโนมัติไม่ถูกต้อง");
@@ -113,6 +124,8 @@ public sealed class WorkflowCache
         if (run.Pages.Any(p => p == Guid.Empty) || run.Jobs.Count != expected.Count ||
             run.Jobs.Where((j, i) => j.PageId != expected[i].PageId || j.Step != expected[i].Step ||
                 j.Error.Length > 20000 || !ValidHash(j.DraftHash) || !ValidHash(j.InputStamp) || !ValidHash(j.OutputStamp) || !ValidHash(j.ArtworkStamp)).Any() ||
+            run.NewLetteringStamps is null || run.NewLetteringStamps.Any(p => p.Key == Guid.Empty ||
+                p.Value is not { Length: 64 } || !ValidHash(p.Value) || !run.UpdatedTexts.Contains(p.Key)) ||
             run.Artwork.Count != run.Pages.Length || !run.InvalidPages.IsSubsetOf(run.Pages) || run.Pages.Any(p => !run.Artwork.TryGetValue(p, out var h) || h.Length != 64 || !ValidHash(h)))
             throw new InvalidDataException("ลำดับงานหรือรหัสร่างไม่ถูกต้อง");
         run.Notes.RemoveAll(n => n.Step == WorkflowStep.Read &&

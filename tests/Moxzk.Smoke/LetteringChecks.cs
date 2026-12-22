@@ -167,6 +167,7 @@ internal static class LetteringChecks
             Click(window, "ReportButton");
             Check(window.FindControl<ListBox>("BatchReportList")!.Items.OfType<string>().Single().Contains("ข้อความยังล้นกรอบ", StringComparison.Ordinal), "Queue report hid an unresolved layout warning.");
             Click(window, "BatchCloseButton");
+            CheckBalloonFrames(window, directory, artifacts);
             window.Document.MarkSaved(window.Document.CaptureSnapshot()); window.Close();
             WarningVisibility(page, artifacts);
             ResizeLettering(store, handler, http, directory, artifacts);
@@ -180,6 +181,181 @@ internal static class LetteringChecks
                 !Path.GetFileName(directory).StartsWith("moxzk-lettering-", StringComparison.Ordinal)) throw new InvalidOperationException("Unsafe lettering cleanup.");
             Directory.Delete(directory, true);
         }
+    }
+
+    private static void CheckBalloonFrames(MainWindow window, string directory, string? artifacts)
+    {
+        using var image = new SKBitmap(600, 500);
+        using (var canvas = new SKCanvas(image))
+        using (var ink = new SKPaint { Color = SKColors.White })
+        {
+            canvas.Clear(SKColors.DarkGray);
+            canvas.DrawOval(300, 250, 200, 180, ink);
+            ink.Color = SKColors.Black;
+            for (var y = 150; y < 350; y += 38) canvas.DrawRect(288, y, 24, 18, ink);
+        }
+        using var png = image.Encode(SKEncodedImageFormat.Png, 100);
+        var source = new SourceRegion(Guid.NewGuid(), 280, 140, 40, 225, "縦書き")
+            { Kind = TextRegionKind.Balloon, Balloon = new(100, 70, 400, 360) };
+        using var clean = new SKBitmap(40, 225);
+        clean.Erase(SKColors.White);
+        using var patch = clean.Encode(SKEncodedImageFormat.Png, 100);
+        var page = new PageDocument(Guid.NewGuid(), "vertical.png", png.ToArray(), 600, 500, [])
+        {
+            Regions = [source], Patches = [new(Guid.NewGuid(), 280, 140, 40, 225, patch.ToArray())]
+        };
+        var fixedSize = UiPump.Wait(AutomaticLettering.PrepareAsync(page, [new(source.Id, Thai)], default, autoSize: false))[source.Id];
+        var frame = fixedSize.Frame ?? throw new InvalidOperationException("Missing flood-filled oval.");
+        Check(fixedSize.AutomaticSize is null && fixedSize.Wrap is null, "Skipped Fit adjusted typography.");
+        var styles = UiPump.Wait(AutomaticLettering.PrepareAsync(page, [new(source.Id, Thai)], default));
+        var style = styles[source.Id];
+        Check(style.AutomaticSize > TextObject.InitialFontSize(page.PixelWidth) && style.Wrap is not null,
+            "Roomy oval did not grow the font or plan Thai lines.");
+        var auto = style.Apply(new(Guid.NewGuid(), 0, 0, 40, 225, Text: Thai, FontSize: 20));
+        var display = ThaiLineBreaking.ForLayout(auto, out var breaks, out _);
+        Check(breaks.Length > 0 && display.Replace("\n", "") == Thai && !TextFitting.Overflows(auto),
+            "Planned Thai wraps changed content or overflowed.");
+        var mask = BalloonSafeArea.Analyze(image, page, source, style.OutlineWidth, default)!;
+        using (var layout = PageDrawing.CreateTextLayout(auto))
+        {
+            var y = auto.Y + TextFitting.DrawingOffset(auto, layout).Y;
+            foreach (var row in layout.TextLines)
+            {
+                Check(row.Width <= mask.WidthAt(y, y + row.Height) + .01, "Lettering escaped the curved boundary.");
+                y += row.Height;
+            }
+        }
+        Check(!style.Wrap!.Matches(auto with { Width = auto.Width - 2 }) &&
+            !style.Wrap.Matches(auto with { Text = "เปลี่ยนข้อความ" }) && style.Wrap.Matches(auto with { X = 1 }),
+            "Stale typesetting reused or lost during a move.");
+        var manualLines = UiPump.Wait(AutomaticLettering.PrepareAsync(page, [new(source.Id, "บรรทัดแรก\nบรรทัดใหม่")], default));
+        Check(manualLines[source.Id].Wrap is null, "Hard line breaks were replaced.");
+        Check(frame.Width > 260 && frame.Height > 150, "Vertical OCR crop still restricts Thai lettering.");
+        foreach (var x in new[] { frame.X, frame.X + frame.Width })
+        foreach (var y in new[] { frame.Y, frame.Y + frame.Height })
+            Check(Math.Pow((x - 300) / 200, 2) + Math.Pow((y - 250) / 180, 2) < .95, "Unsafe corner in oval.");
+        var cache = new WorkflowCache(directory, Path.Combine(directory, "vertical.moxzk"));
+        var hash = UiPump.Wait(cache.SavePayloadAsync(new() { LetteringAppearances = styles }));
+        Check(cache.ReadPayload(hash).LetteringAppearances[source.Id] == styles[source.Id], "Draft lost its safe area.");
+        var stale = new EditorDocument();
+        stale.LoadProject([page]);
+        var target = PageTranslation.Capture(stale.DocumentId, stale.Pages, page.Id);
+        var reference = PageTranslation.Reference(stale.Pages, stale.Story, page.Id, "th");
+        stale.SelectRegion(source.Id);
+        stale.UpdateRegion(source with { X = source.X + 5 });
+        Check(!stale.TryApplyPageTranslation(target, [new(target.Frames.Single().Target, Thai, null, styles[source.Id])],
+            reference, "th", null, false) && stale.Pages.Single().Texts.IsEmpty, "Stale safe area applied after a crop move.");
+        var blocked = page with { Texts = [new(Guid.NewGuid(), 285, 100, 30, 300)] };
+        Check(BalloonSafeArea.Find(image, blocked, source, 0, default) is null, "Frame crossed existing lettering.");
+        var mcp = McpLettering.Place(page, source, fixedSize.Apply(new(Guid.NewGuid(), source.X, source.Y,
+            source.Width, source.Height, Text: Thai)), source.Kind, [], default, frame);
+        Check(frame.Contains(mcp.X, mcp.Y, mcp.X + mcp.Width, mcp.Y + mcp.Height) && mcp.Width > source.Width,
+            "MCP placement escaped the safe area or reverted to OCR width.");
+        var left = source with { X = 210 };
+        var right = source with { Id = Guid.NewGuid(), X = 350 };
+        var pair = page with { Regions = [left, right] };
+        Check(BalloonSafeArea.Find(image, pair, left, 2, default) is { } a &&
+            BalloonSafeArea.Find(image, pair, right, 2, default) is { } b && a.X + a.Width < b.X,
+            "Two speakers share the same lettering area.");
+        Check(BalloonSafeArea.Find(image, page, source with { Kind = TextRegionKind.FreeText }, 0, default) is null &&
+            BalloonSafeArea.Find(image, page, source with { Balloon = null }, 0, default) is null,
+            "Unbounded lettering expanded into the artwork.");
+        var doc = window.Document;
+        window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(page))]);
+        doc.SelectRegion(source.Id);
+        UiPump.Wait(window.TranslateSelectedAsync());
+        var placed = doc.SelectedText!;
+        Check(placed.Width > source.Width && placed.Wrap is not null && placed.FontSize > 20 && !TextFitting.Overflows(placed) &&
+            doc.SelectedPage!.Regions.Single() == source with { TextId = placed.Id }, "Fit, frame and OCR crop disagree.");
+        doc.SelectText(placed.Id);
+        Frame(window, artifacts, "lettering-balloon");
+        var originalSize = new Size(window.Width, window.Height);
+        window.Width = 1920; window.Height = 1080;
+        ToastChecks.Host(window).ClearVisible();
+        Frame(window, artifacts, "lettering-balloon-desktop");
+        window.Width = originalSize.Width; window.Height = originalSize.Height;
+        doc.Undo();
+        Check(doc.SelectedPage!.Texts.IsEmpty && doc.SelectedPage.Regions.Single() == source, "Undo changed source.");
+        doc.Redo();
+        var file = Path.Combine(directory, "balloon.moxzk");
+        UiPump.Wait(ProjectFile.SaveAsync(file, new(Guid.NewGuid(), 0, [doc.SelectedPage!])));
+        var saved = UiPump.Wait(ProjectFile.LoadAsync(file)).Pages.Single();
+        Check(saved.Texts.Single() == placed && saved.Regions.Single() == source with { TextId = placed.Id },
+            "Project roundtrip changed the lettering or OCR geometry.");
+        Check(ThaiLineBreaking.ForLayout(saved.Texts.Single()) == ThaiLineBreaking.ForLayout(placed) &&
+            saved.Texts.Single().Text == Thai, "Reopened wrap no longer matches the Canvas.");
+        using (var decoded = UiPump.Wait(ImageImport.DecodeAsync(saved)))
+        using (var before = PageExport.Render(doc.SelectedPage!, decoded.Image))
+        using (var after = PageExport.Render(saved, decoded.Image))
+            Check(Png(before).SequenceEqual(Png(after)), "Thai layout changed on export after reopening.");
+        doc.SelectText(placed.Id);
+        var manual = placed with { X = 120, Width = 255 };
+        doc.UpdateText(manual);
+        UiPump.Wait(window.TranslateSelectedAsync());
+        Check(doc.SelectedText == manual, "Retranslation replaced manual geometry.");
+        Check(window.FindControl<Button>("ReflowButton")! is { IsVisible: true, IsEnabled: true }, "Reflow unavailable.");
+        Click(window, "ReflowButton");
+        UiPump.Until(() => window.FindControl<Button>("ReflowButton")!.IsEnabled);
+        Check(doc.SelectedText == placed, "Explicit reflow did not restore the original layout.");
+        var revision = doc.Revision;
+        UiPump.Wait(window.ReflowAsync());
+        Check(doc.Revision == revision, "Reflow grew the text again or added an empty Undo.");
+        doc.Undo();
+        Check(doc.SelectedText == manual, "Reflow Undo lost manual placement.");
+        UiPump.Wait(window.ReflowAsync(new HashSet<Guid> { page.Id }, new CancellationToken(true)));
+        Check(doc.SelectedText == manual, "Cancelled reflow changed lettering.");
+        Check(!AutomaticLettering.CanArrange(doc.SelectedPage!.Regions.Single(), manual with { Text = "คำแรก\nคำต่อไป" }),
+            "Explicit line breaks were eligible for replacement.");
+        var batch = page with { Id = Guid.NewGuid(), Regions = [source with { Id = Guid.NewGuid() }] };
+        var guided = page with { Id = Guid.NewGuid(), Regions = [source with { Id = Guid.NewGuid() }] };
+        window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(batch)), UiPump.Wait(ImageImport.DecodeAsync(guided))]);
+        UiPump.Wait(window.TranslatePagesAsync(new HashSet<Guid> { batch.Id }));
+        UiPump.Wait(window.StartAutomationAsync(new HashSet<Guid> { guided.Id }, WorkflowRecipe.TranslateOnly, inWorkspace: true));
+        foreach (var id in new[] { batch.Id, guided.Id })
+        {
+            var updated = doc.Pages.Single(p => p.Id == id);
+            Check(updated.Regions.Single().Width == source.Width && updated.Texts.Single().Wrap == placed.Wrap &&
+                updated.Texts.Single().Width == placed.Width,
+                "Batch or automatic translation lost the separate lettering frame.");
+        }
+        UiPump.Wait(window.ReflowAsync(new HashSet<Guid> { page.Id }));
+        Check(doc.Pages.First(p => p.Id == page.Id).Texts.Single() == placed, "Scoped reflow missed a non-current page.");
+        var review = page with { Id = Guid.NewGuid(), Regions = [source with { Id = Guid.NewGuid() }] };
+        window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(review))]);
+        UiPump.Wait(window.StartAutomationAsync(new HashSet<Guid> { review.Id }, WorkflowRecipe.TranslateOnly with { Fit = StepPolicy.Review }));
+        var surface = window.AutomationSurface;
+        Check(doc.SelectedPage!.Texts.Single().Wrap is null && window.AutomationRun!.Jobs.Last().State == WorkflowJobState.Review,
+            "Fit Review applied new balloon lettering early.");
+        Dispatcher.UIThread.RunJobs();
+        Check(surface.ReviewBody.Children.OfType<TextBlock>().Any(b => b.Text?.Contains("จัดไทยตามบอลลูน") == true),
+            $"Fit Review proposal missing ({surface.SelectedJobIndex}, {window.AutomationRun!.NewLetteringStamps.Count}).");
+        surface.FindControl<Button>("AcceptDraftButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        UiPump.Until(() => window.AutomationRun!.Jobs.Last().State == WorkflowJobState.Applied);
+        Check(doc.SelectedPage!.Texts.Single().Wrap == placed.Wrap, "Fit Review lost shape-aware wrapping.");
+        var edited = page with { Id = Guid.NewGuid(), Regions = [source with { Id = Guid.NewGuid() }] };
+        window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(edited))]);
+        UiPump.Wait(window.StartAutomationAsync(new HashSet<Guid> { edited.Id }, WorkflowRecipe.TranslateOnly with { Translate = StepPolicy.Review }));
+        surface.FindControl<ListBox>("JobsInput")!.SelectedIndex = 0;
+        Dispatcher.UIThread.RunJobs();
+        const string revised = "ฉันไม่คิดเลยว่านายจะกลับมาที่นี่อีกครั้ง";
+        surface.ReviewBody.Children.OfType<TextBox>().Single().Text = revised;
+        surface.FindControl<Button>("AcceptDraftButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        UiPump.Until(() => window.AutomationRun!.Jobs.First().State == WorkflowJobState.Applied);
+        var accepted = doc.Pages.Single(p => p.Id == edited.Id).Texts.Single();
+        Check(accepted.Text == revised && accepted.Wrap?.Matches(accepted) == true, "Edited translation used stale breaks.");
+        surface.Hide();
+        var linked = manual with { Id = Guid.NewGuid(), Color = 0xFF103050 };
+        var other = new TextObject(Guid.NewGuid(), 1, 1, 50, 40, Text: "ไทย");
+        var mixed = page with { Id = Guid.NewGuid(), Texts = [linked, other],
+            Regions = [source with { Id = Guid.NewGuid(), TextId = linked.Id }] };
+        window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(mixed))]);
+        doc.SelectTexts([linked.Id, other.Id]);
+        UiPump.Wait(window.ReflowAsync());
+        Check(doc.SelectedPage!.Texts[0] == placed with { Id = linked.Id, Color = linked.Color } &&
+            doc.SelectedPage.Texts[1] == other, "Group reflow changed style or unlinked text.");
+        doc.Undo();
+        Check(doc.HasMultipleTexts && doc.SelectedPage!.Texts.SequenceEqual(mixed.Texts), "Group reflow lost selection or Undo.");
+        Console.WriteLine("PASS: FloodFill, shared balloons, neighbours, stale drafts, OCR ownership, selected/batch/automatic/MCP placement and manual edits.");
     }
 
     private static void ResizeLettering(TranslationSettingsStore store, Handler handler, HttpClient http, string directory, string? artifacts)

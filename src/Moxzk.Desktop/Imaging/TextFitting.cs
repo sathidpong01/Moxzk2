@@ -9,6 +9,15 @@ public static class TextFitting
 {
     public const int MinimumAutomaticFontSize = 12;
 
+    internal static TextObject CenterInSafeFrame(TextObject lettering, TextLayout layout)
+    {
+        // Drawing starts at the top. Keep the lower edge available for manual edits.
+        var available = lettering.Height - layout.Height - DrawingOffset(lettering, layout).Y;
+        var shift = Math.Max(0, available / 2);
+        var centered = lettering with { Y = lettering.Y + shift, Height = lettering.Height - shift };
+        return Overflows(centered, layout) ? lettering : centered;
+    }
+
     internal static Rect? UnderlineBounds(ShapedTextRun shaped)
     {
         if (shaped.Properties.TextDecorations?.Any(d => d.Location == TextDecorationLocation.Underline) != true ||

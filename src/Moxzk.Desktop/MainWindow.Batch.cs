@@ -310,7 +310,8 @@ public sealed partial class MainWindow
                         if (result.Warning.Length > 0) item.Error = result.Warning;
                     }
                     var reply = new PageTranslationReply([.. item.Staged], item.MemoryComplete ? item.Memory : null, item.Error);
-                    var appearances = await Imaging.AutomaticLettering.PrepareAsync(page, reply.Translations, cancellation.Token);
+                    var appearances = await Imaging.AutomaticLettering.PrepareAsync(page, reply.Translations, cancellation.Token,
+                        run.Application.DefaultFontFamily, Imaging.McpLettering.ProtectedWords(reference, reply.Memory));
                     while (Canvas.IsEditingSelection) await WaitForEditGestureAsync(cancellation.Token);
                     cancellation.Token.ThrowIfCancellationRequested();
                     if (_closed || run.DocumentId != Document.DocumentId) return;

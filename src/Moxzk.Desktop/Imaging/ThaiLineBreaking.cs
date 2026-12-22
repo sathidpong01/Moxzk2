@@ -11,14 +11,24 @@ namespace Moxzk.Desktop.Imaging;
 internal static class ThaiLineBreaking
 {
     private static readonly ConditionalWeakTable<string, int[]> Opportunities = new();
+    internal static int[] Boundaries(string value) => Opportunities.GetValue(value, FindBreaks);
 
     public static string ForLayout(TextObject text) => ForLayout(text, out _, out _);
 
     public static string ForLayout(TextObject text, out int[] insertedBreaks, out bool hasDictionaryBreaks)
     {
         insertedBreaks = [];
-        var breaks = Opportunities.GetValue(text.Text, FindBreaks);
+        var breaks = Boundaries(text.Text);
         hasDictionaryBreaks = breaks.Length > 0;
+        if (text.Wrap is { } wrap && wrap.Matches(text))
+        {
+            var planned = wrap.Indices();
+            if (planned.All(i => i < text.Text.Length && Array.BinarySearch(breaks, i) >= 0))
+            {
+                insertedBreaks = planned;
+                return Insert(text.Text, planned);
+            }
+        }
         if (!hasDictionaryBreaks) return text.Text;
         using var measured = PageDrawing.CreateNativeLayout(text with { Alignment = ParagraphAlignment.Left }, text.Text, TextWrapping.NoWrap);
         var insertions = new List<int>();
@@ -49,14 +59,19 @@ internal static class ThaiLineBreaking
         }
         if (insertions.Count == 0) return text.Text;
         insertedBreaks = insertions.ToArray();
-        var result = new StringBuilder(text.Text.Length + insertions.Count);
+        return Insert(text.Text, insertedBreaks);
+    }
+
+    internal static string Insert(string value, int[] insertions)
+    {
+        var result = new StringBuilder(value.Length + insertions.Length);
         var copied = 0;
         foreach (var position in insertions)
         {
-            result.Append(text.Text, copied, position - copied).Append('\n');
+            result.Append(value, copied, position - copied).Append('\n');
             copied = position;
         }
-        return result.Append(text.Text, copied, text.Text.Length - copied).ToString();
+        return result.Append(value, copied, value.Length - copied).ToString();
     }
 
     private static int[] FindBreaks(string text)

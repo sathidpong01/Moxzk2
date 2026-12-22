@@ -1078,7 +1078,10 @@ public sealed partial class McpWorkspaceBridge
         var translatedFrames = capture.TranslatedFrames;
 
         // Step 2: Prepare AutomaticLettering and TextFitting OFF the UI thread.
-        var appearances = await AutomaticLettering.PrepareAsync(capture.Page, translatedFrames, token).ConfigureAwait(false);
+        var words = McpLettering.ProtectedWords(capture.Reference, memoryUpdate);
+        var autoFit = _plan is null || _plan.Recipe.Fit == StepPolicy.Automatic;
+        var appearances = await AutomaticLettering.PrepareAsync(capture.Page, translatedFrames, token, capture.FontFamily,
+            words, autoSize: autoFit).ConfigureAwait(false);
 
         if (_plan is { Recipe.Translate: StepPolicy.Review } review)
         {
@@ -1096,7 +1099,6 @@ public sealed partial class McpWorkspaceBridge
 
         var prepared = await Task.Run(() =>
         {
-            var words = McpLettering.ProtectedWords(capture.Reference, memoryUpdate);
             var list = new List<PreparedTranslation>(translatedFrames.Length);
             foreach (var output in translatedFrames)
             {
@@ -1134,8 +1136,22 @@ public sealed partial class McpWorkspaceBridge
                         lettering = style.Apply(lettering);
                     }
 
-                    var placed = McpLettering.Place(capture.Page, region, lettering,
-                        region.Kind.IsOutsideBalloon() ? output.Kind ?? region.Kind : region.Kind, words, token);
+                    var placed = lettering;
+                    if (appearance?.AutomaticSize is null && region is { Kind: TextRegionKind.Balloon, Balloon: not null } &&
+                        lettering.Text.Any(c => c is >= 'ก' and <= '๛'))
+                    {
+                        // Keep raw Thai intact even when the contour has no usable line plan.
+                        if (autoFit) placed = lettering with
+                        {
+                            FontSize = TextFitting.FontSizeToFit(lettering) ?? TextFitting.MinimumAutomaticFontSize
+                        };
+                        using var layout = PageDrawing.CreateTextLayout(placed);
+                        if (appearance?.Frame is not null && !TextFitting.Overflows(placed, layout))
+                            placed = TextFitting.CenterInSafeFrame(placed, layout);
+                    }
+                    else if (appearance?.AutomaticSize is null)
+                        placed = McpLettering.Place(capture.Page, region, lettering,
+                            region.Kind.IsOutsideBalloon() ? output.Kind ?? region.Kind : region.Kind, words, token, appearance?.Frame);
                     list.Add(new(frame.Target, placed.Text, placed.FontSize, appearance, output.Kind) { NewLettering = placed });
                 }
                 else if (existing is not null)

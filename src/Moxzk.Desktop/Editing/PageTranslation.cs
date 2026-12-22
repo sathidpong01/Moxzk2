@@ -29,7 +29,18 @@ public sealed record TranslatedFrame(Guid Id, string Text, TextRegionKind? Kind 
 public sealed record PageTranslationReply(ImmutableArray<TranslatedFrame> Translations, MemoryUpdate? Memory, string Warning = "");
 public sealed record LetteringAppearance(uint Color, bool Bold, double OutlineWidth, uint OutlineColor)
 {
-    internal TextObject Apply(TextObject text) => text with { Color = Color, Bold = Bold, OutlineWidth = OutlineWidth, OutlineColor = OutlineColor };
+    // Carried by pending workflow drafts only. Accepted geometry lives on TextObject.
+    public BalloonBounds? Frame { get; init; }
+    public string? GeometryStamp { get; init; }
+    public double? AutomaticSize { get; init; }
+    public BalloonWrap? Wrap { get; init; }
+
+    internal TextObject Apply(TextObject text)
+    {
+        if (Frame is { } f) text = text with { X = f.X, Y = f.Y, Width = f.Width, Height = f.Height };
+        if (AutomaticSize is { } size) text = text with { FontSize = size, Wrap = Wrap };
+        return text with { Color = Color, Bold = Bold, OutlineWidth = OutlineWidth, OutlineColor = OutlineColor };
+    }
 }
 public sealed record PreparedTranslation(TranslationTarget Target, string Text, double? InitialFontSize,
     LetteringAppearance? Appearance = null, TextRegionKind? Kind = null, bool PreserveArtwork = false)
@@ -335,6 +346,12 @@ public static class PageTranslation
     }
 
     public static string Hash<T>(T value) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
+    internal static string GeometryStamp(PageDocument page) => Hash(new
+    {
+        page.Id, page.PixelWidth, page.PixelHeight,
+        Regions = page.Regions.Select(r => new { r.Id, r.X, r.Y, r.Width, r.Height, r.Kind, r.Balloon, r.TextId }),
+        Texts = page.Texts.Select(t => new { t.Id, t.X, t.Y, t.Width, t.Height, t.OutlineWidth })
+    });
     public static string SourceStamp(PageDocument page) => Hash(new
     {
         regions = page.Regions.Where(r => !string.IsNullOrWhiteSpace(r.Source)).Select(r => new { r.Id, r.Source, r.TextId, text = page.Texts.FirstOrDefault(t => t.Id == r.TextId)?.Text ?? "" }).ToArray(),
@@ -439,7 +456,12 @@ public sealed partial class EditorDocument
             return false;
         var page = Pages.First(p => p.Id == target.PageId);
         var expected = target.Frames.Where(f => f.Translate).Select(f => f.Id).ToHashSet();
+        string? geometry = null;
         if (expected.Count == 0 || outputs.Count != expected.Count || outputs.Any(o => !IsCurrentTranslationTarget(o.Target) ||
+            o.Appearance?.Frame is { } frame && (o.Target.TextId is not null || !frame.IsInside(page) ||
+                o.Appearance.GeometryStamp != (geometry ??= PageTranslation.GeometryStamp(page)) ||
+                !page.Regions.Any(r => r.Id == o.Target.RegionId && r.Kind == TextRegionKind.Balloon &&
+                    r.Balloon is { } box && box.Contains(frame.X, frame.Y, frame.X + frame.Width, frame.Y + frame.Height))) ||
             !expected.Remove(o.Target.RegionId ?? o.Target.TextId ?? Guid.Empty) || string.IsNullOrWhiteSpace(o.Text) || o.Text.Length > 40_000 ||
             o.PreserveArtwork && (o.Target.TextId is not null || o.Target.RegionId is null || o.Kind != TextRegionKind.BackgroundText) ||
             o.InitialFontSize is { } size && (!double.IsFinite(size) || size is < 1 or > 999) ||

@@ -37,9 +37,10 @@ internal static class McpLettering
             .Distinct(StringComparer.Ordinal).ToArray();
 
     internal static TextObject Place(PageDocument page, SourceRegion region, TextObject text,
-        TextRegionKind kind, string[] words, CancellationToken token)
+        TextRegionKind kind, string[] words, CancellationToken token, BalloonBounds? safeFrame = null)
     {
-        var area = new Rect(region.X, region.Y, region.Width, region.Height);
+        var area = safeFrame is { } f ? new Rect(f.X, f.Y, f.Width, f.Height) :
+            new Rect(region.X, region.Y, region.Width, region.Height);
         var normal = TextObject.InitialFontSize(page.PixelWidth);
         var effect = kind == TextRegionKind.SoundEffect;
         var emphasis = kind == TextRegionKind.FreeText && text.Text.Length <= 24 &&
@@ -55,10 +56,10 @@ internal static class McpLettering
         {
             bool exclamation = text.Text.Length <= 12 && text.Text.EndsWith('!');
             if (exclamation) text = text with { Bold = true };
-            var pad = Math.Min(6, Math.Min(area.Width, area.Height) * (exclamation ? .025 : .04));
-            area = area.Deflate(pad);
+            if (safeFrame is null)
+                area = area.Deflate(Math.Min(6, Math.Min(area.Width, area.Height) * (exclamation ? .025 : .04)));
             // Reclaim a little verified balloon space before reducing the type size.
-            if (region.Balloon is { } balloon && balloon.IsInside(page) &&
+            if (safeFrame is null && region.Balloon is { } balloon && balloon.IsInside(page) &&
                 balloon.Contains(region.X, region.Y, region.X + region.Width, region.Y + region.Height) &&
                 (TextFitting.FontSizeToFit(text with { Width = area.Width, Height = area.Height }) ?? 0) <
                     Mcp.McpWorkspaceBridge.ReadableMinimumFontSize(page.PixelWidth))

@@ -7,6 +7,7 @@ using Avalonia.LogicalTree;
 using Moxzk.Desktop.Cleaning;
 using Moxzk.Desktop.Controls;
 using Moxzk.Desktop.Editing;
+using Moxzk.Desktop.Imaging;
 using Moxzk.Desktop.Processing;
 using Moxzk.Desktop.Translation;
 
@@ -78,6 +79,15 @@ public sealed partial class MainWindow
                 case WorkflowStep.Translate: BuildAutomationTranslationReview(payload); break;
                 case WorkflowStep.Clean: BuildAutomationCleanReview(payload); break;
                 default:
+                    foreach (var text in payload.FitTargets.Where(t => payload.BalloonLayouts.ContainsKey(t.Id)))
+                    {
+                        var proposed = payload.BalloonLayouts[text.Id].Apply(text);
+                        window.ReviewBody.Children.Add(new TextBlock
+                        {
+                            Text = $"จัดไทยตามบอลลูน · {text.FontSize:0.##} → {proposed.FontSize:0.##} px\n{ThaiLineBreaking.ForLayout(proposed)}",
+                            TextWrapping = TextWrapping.Wrap
+                        });
+                    }
                     foreach (var text in payload.FitTargets.Where(t => payload.FontSizes.ContainsKey(t.Id)))
                         window.ReviewBody.Children.Add(new TextBlock { Text = $"{text.Text}\n{text.FontSize:0.##} → {payload.FontSizes[text.Id]:0.##} px", TextWrapping = TextWrapping.Wrap });
                     break;
@@ -197,11 +207,13 @@ public sealed partial class MainWindow
             var frame = target.Frames.First(f => f.Id == output.Id);
             _automationWindow!.ReviewBody.Children.Add(new TextBlock { Text = frame.Source, TextWrapping = TextWrapping.Wrap });
             var editor = new TextBox { Text = output.Text, AcceptsReturn = true, MinHeight = 70, MaxLength = 40000, TextWrapping = TextWrapping.Wrap };
-            editor.TextChanged += (_, _) =>
+            var version = _automationReviewVersion;
+            editor.PropertyChanged += (_, change) =>
             {
-                if (_automationReviewPayload?.Translation is not { } current) return;
+                if (change.Property != TextBox.TextProperty || version != _automationReviewVersion ||
+                    _automationReviewPayload?.Translation is not { } current) return;
                 var translations = current.Translations.Select(t => t.Id == output.Id ? t with { Text = editor.Text ?? "" } : t).ToImmutableArray();
-                ChangeAutomationDraft(_automationReviewPayload with { Translation = current with { Translations = translations } });
+                ChangeAutomationDraft(_automationReviewPayload with { TranslationEdited = true, Translation = current with { Translations = translations } });
             };
             _automationWindow.ReviewBody.Children.Add(editor);
         }
@@ -214,11 +226,26 @@ public sealed partial class MainWindow
         if (index < 0 || index >= run.Jobs.Count || run.Jobs[index].State != WorkflowJobState.Review) return;
         var job = run.Jobs[index]; var payload = LoadAutomationDraft(job);
         if (!ReferenceEquals(_automationReviewPayload, payload)) return;
+        if (payload is { TranslationEdited: true, Translation: { } reply, Reference: { } reference } &&
+            job.Step == WorkflowStep.Translate && Document.Pages.FirstOrDefault(p => p.Id == job.PageId) is { } page)
+        {
+            var geometry = PageTranslation.GeometryStamp(page);
+            if (payload.LetteringAppearances.Values.Any(a => a.GeometryStamp is { } stamp && stamp != geometry))
+            { window.Hint("กรอบเปลี่ยนแล้ว · สร้างร่างใหม่ก่อนยืนยัน"); return; }
+            var styles = await AutomaticLettering.PrepareAsync(page, reply.Translations, default, run.Settings.DefaultFontFamily,
+                McpLettering.ProtectedWords(reference, reply.Memory), autoSize: run.Recipe.Fit == StepPolicy.Automatic);
+            if (_closed || _automationRun != run || _automationWindow != window || window.SelectedJobIndex != index ||
+                job.State != WorkflowJobState.Review || !ReferenceEquals(_automationReviewPayload, payload) ||
+                !ReferenceEquals(page, Document.Pages.FirstOrDefault(p => p.Id == job.PageId))) return;
+            payload = payload with { LetteringAppearances = styles };
+        }
         if (ApplyAutomationDraft(job, payload))
         {
-            await CheckpointAutomationAsync(); RefreshAutomation();
+            await CheckpointAutomationAsync();
+            if (_closed || _automationRun != run || _automationWindow != window) return;
+            RefreshAutomation();
             if (run.Complete || HasFinishedNotes(run, false)) NotifyWorkflowResult(run, false);
-            await ShowAutomationReviewAsync(index);
+            if (window.SelectedJobIndex == index) await ShowAutomationReviewAsync(index);
         }
         else { window.Hint(job.Error); RefreshAutomation(); }
     }

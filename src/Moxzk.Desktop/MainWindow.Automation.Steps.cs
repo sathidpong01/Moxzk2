@@ -29,6 +29,17 @@ public sealed partial class MainWindow
             default:
                 var targets = page.Texts.Where(t => _automationRun!.Recipe.Translate == StepPolicy.Skip || _automationRun.UpdatedTexts.Contains(t.Id)).ToArray();
                 if (targets.Length == 0) return null;
+                var run = _automationRun!;
+                Dictionary<Guid, BalloonPlacement> layouts = [];
+                if (run.Recipe.Fit == StepPolicy.Review && run.NewLetteringStamps.Count > 0)
+                {
+                    var fresh = targets.Where(t => run.NewLetteringStamps.TryGetValue(t.Id, out var stamp) &&
+                        PageTranslation.Hash(t) == stamp).ToArray();
+                    var reference = PageTranslation.Reference(Document.Pages, Document.Story, page.Id, run.Settings.Google.Language);
+                    layouts = await AutomaticLettering.ReflowAsync(page, fresh, McpLettering.ProtectedWords(reference, null), token);
+                    foreach (var t in fresh)
+                        if (layouts.TryGetValue(t.Id, out var layout) && layout.Apply(t) == t) layouts.Remove(t.Id);
+                }
                 var sizes = await Task.Run(() =>
                 {
                     var result = new Dictionary<Guid, double>();
@@ -49,8 +60,11 @@ public sealed partial class MainWindow
                         _automationRun.Note(page.Id, issue.RegionId, job.Step, issue.Type == "artworkCollision"
                             ? "ข้อความอาจชนเส้นภาพ · ตรวจตำแหน่ง" : "อาจมีเศษข้อความหลัง Clean · ตรวจภาพ");
                 }
-                return sizes.Count + shifts.Count == 0 ? null : new()
+                foreach (var id in shifts.Keys) layouts.Remove(id);
+                foreach (var id in layouts.Keys) sizes.Remove(id);
+                return sizes.Count + shifts.Count + layouts.Count == 0 ? null : new()
                 {
+                    BalloonLayouts = layouts, FitGeometryStamp = layouts.Count > 0 ? PageTranslation.GeometryStamp(page) : null,
                     FitTargets = targets, FontSizes = sizes, VerticalShifts = shifts, FitPage = shifts.Count > 0 ? page : null
                 };
         }
@@ -163,7 +177,8 @@ public sealed partial class MainWindow
             await SaveAutomationDraftAsync(job, new() { Complete = false, MemoryComplete = memoryComplete, TranslationTarget = target, Reference = reference, NextChunk = ++nextChunk,
                 Translation = new([.. outputs], memory, warnings) }, token);
         }
-        var appearances = await AutomaticLettering.PrepareAsync(page, outputs, token);
+        var appearances = await AutomaticLettering.PrepareAsync(page, outputs, token, settings.DefaultFontFamily,
+            McpLettering.ProtectedWords(reference, memory), autoSize: run.Recipe.Fit == StepPolicy.Automatic);
         return new() { MemoryComplete = memoryComplete, TranslationTarget = target, Reference = reference, NextChunk = nextChunk,
             Translation = new([.. outputs], memoryComplete ? memory : null, warnings), LetteringAppearances = appearances };
     }
@@ -292,7 +307,10 @@ public sealed partial class MainWindow
                         foreach (var frame in target.Frames.Where(f => f.Translate))
                         {
                             var id = frame.Target.RegionId is { } regionId ? current.Regions.First(r => r.Id == regionId).TextId : frame.Target.TextId;
-                            if (id is { } textId) run.UpdatedTexts.Add(textId);
+                            if (id is not { } textId) continue;
+                            run.UpdatedTexts.Add(textId);
+                            if (run.Recipe.Fit == StepPolicy.Review && !page.Texts.Any(t => t.Id == textId))
+                                run.NewLetteringStamps[textId] = PageTranslation.Hash(current.Texts.First(t => t.Id == textId));
                         }
                         if (overflows) job.Error = "ข้อความยังล้น · ปรับให้พอดีก่อนส่งออก";
                     }
@@ -311,7 +329,8 @@ public sealed partial class MainWindow
                     break;
                 default:
                     applied = (payload.FitPage is null || ReferenceEquals(payload.FitPage, page)) &&
-                        Document.TryApplyWorkflowFit(page.Id, payload.FitTargets, payload.FontSizes, payload.VerticalShifts);
+                        (payload.BalloonLayouts.Count == 0 || payload.FitGeometryStamp == PageTranslation.GeometryStamp(page)) &&
+                        Document.TryApplyWorkflowFit(page.Id, payload.FitTargets, payload.FontSizes, payload.VerticalShifts, payload.BalloonLayouts);
                     break;
             }
             job.State = applied ? WorkflowJobState.Applied : WorkflowJobState.Skipped;

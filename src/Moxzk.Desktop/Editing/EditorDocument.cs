@@ -20,6 +20,8 @@ public sealed record TextObject(Guid Id, double X, double Y, double Width, doubl
     bool Italic = false, bool Underline = false, double OutlineWidth = 0, uint OutlineColor = 0xFFFFFFFF)
 {
     public const string DefaultFontFamily = "Segoe UI";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public BalloonWrap? Wrap { get; init; }
     public static readonly double MaximumOutlineWidth = double.BitDecrement((double)decimal.MaxValue);
     public static double InitialFontSize(int pageWidth) => Math.Clamp(pageWidth / 30.0, 12, 64);
     internal static bool IsValidFontFamily(string? family) =>

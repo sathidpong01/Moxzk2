@@ -13,6 +13,7 @@ public sealed partial class MainWindow
         GuidedSingleStep.IsVisible = !Document.Pages.IsEmpty;
         GuidedSingleStep.IsEnabled = !active && !busy && !blocked && BatchAvailable && count > 0;
         var scope = GuidedScope.SelectedIndex switch { 1 => "หน้านี้", 2 => "หน้าที่เลือก", _ => "ทั้งเรื่อง" };
+        GuidedReflow.Header = $"จัดไทยตามบอลลูน · {scope} {count} หน้า";
         GuidedSingleScope.Header = $"{scope} · {count} หน้า";
         GuidedSingleRead.Header = GuidedRecipe.Reader switch
         {

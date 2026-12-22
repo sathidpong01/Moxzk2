@@ -323,7 +323,8 @@ public sealed partial class MainWindow
                 settings.ImageRequestMiB, cancellation.Token) : null;
             var result = await _cloud.TranslateAsync(key, preferences.Model, chunk, preferences.Language, reference, false, preferences.ThinkingLevel, cancellation.Token,
                 visual, TimeSpan.FromSeconds(settings.RequestTimeoutSeconds));
-            var appearances = await Imaging.AutomaticLettering.PrepareAsync(inputPage, result.Translations, cancellation.Token);
+            var appearances = await Imaging.AutomaticLettering.PrepareAsync(inputPage, result.Translations, cancellation.Token,
+                settings.DefaultFontFamily, Imaging.McpLettering.ProtectedWords(reference, result.Memory));
             if (Canvas.IsEditingSelection)
             {
                 TranslationStatus.Text = "ได้รับผลแปลแล้ว · รอให้ปล่อยกรอบก่อนใช้ผล";

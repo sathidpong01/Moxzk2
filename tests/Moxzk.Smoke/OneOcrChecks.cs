@@ -31,7 +31,7 @@ internal static class OneOcrChecks
         {
             view.LoadDraft(settings, directory);
             view.Show();
-            view.FindControl<ListBox>("Categories")!.SelectedIndex = 2;
+            view.FindControl<ListBox>("Categories")!.SelectedIndex = SettingsWindow.ImagesCategoryIndex;
             view.UpdateLayout();
             var select = view.FindControl<ComboBox>("ReadingEngineInput")!;
             Check(select.IsEffectivelyVisible && select.SelectedItem is ReadingEngineChoice { Engine: ReadingEngine.OneOcr } &&
