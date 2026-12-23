@@ -83,9 +83,16 @@ internal static partial class McpChecks
                 using var process = Process.Start(new ProcessStartInfo("powershell.exe")
                 {
                     UseShellExecute = false, CreateNoWindow = true,
-                    ArgumentList = { "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", files.ScriptPath }
+                    ArgumentList = { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", files.ScriptPath }
                 })!;
-                Expect(process.WaitForExit(15000), "mock CLI exited");
+                // Allow the same cold-start window as AssistantSession on a busy Windows runner.
+                if (!process.WaitForExit(TimeSpan.FromSeconds(45)))
+                {
+                    process.Kill(entireProcessTree: true);
+                    process.WaitForExit();
+                    throw new TimeoutException($"Mock CLI (exit {exit}) exceeded 45s. Called: {File.Exists(calls)}, prompt removed: {!File.Exists(files.PromptPath)}.");
+                }
+                Expect(process.ExitCode == 0, $"launcher PowerShell exit code {process.ExitCode}");
                 Expect(File.ReadAllLines(calls).SequenceEqual([run.Id.ToString()]), "run id, exactly one call");
                 Expect(!session.Poll() && session.Failed == (exit != 0), $"CLI result {exit}");
                 Expect(!File.Exists(files.PromptPath), "prompt removed");
