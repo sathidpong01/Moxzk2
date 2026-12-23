@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -17,10 +18,17 @@ public sealed partial class MainWindow
     private bool _guidedReady, _guidedSync, _guidedSetup, _guidedAttached, _guidedApplying, _guidedReplace, _guidedCompare;
     private WorkflowRecipe? _guidedRecipe;
     private readonly HashSet<Guid> _guidedPages = [];
+    private readonly ConditionalWeakTable<PageDocument, object> _emptyDetections = new();
+    internal bool NeedsDetection(PageDocument page) => page.Regions.IsEmpty && !_emptyDetections.TryGetValue(page, out _);
+    private bool IsResolvedWithoutTexts(PageDocument page) =>
+        _emptyDetections.TryGetValue(page, out _) ||
+        !page.Regions.IsEmpty && page.Regions.All(r => r.Kind == TextRegionKind.BackgroundText);
     private WorkflowJob? _guidedQueuedReview;
     private Task _guidedReviewWork = Task.CompletedTask;
     private bool _guidedCommandRunning;
     private bool _guidedPreparingWork;
+    private double _guidedPrimaryBaseMinWidth;
+    private int _guidedPrimarySamplePages;
     private Guid _guidedDocumentId;
     private GuidedAction _guidedAction;
     private WorkflowStep? _guidedAnnouncedStage;
@@ -84,6 +92,7 @@ public sealed partial class MainWindow
             if (_guidedDocumentId != Document.DocumentId)
             {
                 _guidedDocumentId = Document.DocumentId; _guidedRecipe = null; _guidedPages.Clear();
+                _emptyDetections.Clear();
                 _guidedReplace = _guidedCompare = false; _guidedQueuedReview = null; _focusedGuidedNote = null;
                 GuidedScope.SelectedIndex = 0;
             }
@@ -167,10 +176,11 @@ public sealed partial class MainWindow
                 GuidedAction.Start => startButtonLabel,
                 _ => "กำลังเตรียม…"
             };
-            var showAssistantMenu = _guidedAction == GuidedAction.LaunchAssistant && GuidedPrimary.IsVisible;
+            var showAssistantMenu = (_guidedAction == GuidedAction.LaunchAssistant || HasActiveAssistantSession) && GuidedPrimary.IsVisible;
             GuidedAssistantMenuButton.IsVisible = showAssistantMenu;
             GuidedAssistantMenuButton.IsEnabled = showAssistantMenu && !blocked;
             GuidedPrimary.Classes.Set("split-primary", showAssistantMenu);
+            ApplyGuidedPrimarySlotWidth();
             AssistantDisconnectItem.IsVisible = HasActiveAssistantSession;
             AssistantDisconnectItem.IsEnabled = !_mcpBusy && !busy;
             AssistantPrepLocalItem.IsEnabled = !HasActiveAssistantSession && plan.PrepPages.Length > 0 && !blocked && BatchAvailable;
@@ -254,18 +264,19 @@ public sealed partial class MainWindow
             }
             if (Document.Pages.IsEmpty) status = "";
             else if (_launchingAssistant) status = "กำลังเตรียมผู้ช่วย…";
-            else if (_assistantSession is { } assistant && !active && !busy) status = assistant.Status;
-            else if (_mcpBusy && !runningAutomation) status = "ผู้ช่วยกำลังส่งคำแปลลงหน้า…";
+            else if (_assistantSession is { } assistant && !active && !busy)
+                status = assistant.Connected && !HasPendingAssistantWork(assistant.Plan) ? "ผู้ช่วยแปลครบแล้ว" : assistant.Status;
+            else if (_mcpBusy && !runningAutomation) status = "ผู้ช่วยกำลังส่งผล…";
             else if (run is not { SingleStep: true, Complete: true } && prerequisite.Length != 0) status = prerequisite;
             else if (!active && !busy && blockingReview is null && _guidedAction == GuidedAction.LaunchAssistant && plan.AssistantPendingCount > 0)
-                status = $"พร้อมเริ่มแปลด้วยผู้ช่วย {plan.AssistantPendingCount} หน้า";
+                status = $"พร้อมแปลด้วยผู้ช่วย {plan.AssistantPendingCount} หน้า";
             else if (run is not { SingleStep: true, Complete: true } && !active && !busy && blockingReview is null && (followup || pageCount > 0))
             {
                 var nextRecipe = followup ? GuidedFollowupRecipe(run!) : startRecipe;
                 if (nextRecipe is { Translate: not StepPolicy.Skip, Images: ImageInputMode.Page } && !dualLocalPath)
                     status = "รอบนี้จะส่งภาพเต็มหน้าให้ Gemini เพื่อแปล";
                 else if (UsesMcpTranslationPath && mcpPendingCount > 0)
-                    status = $"พร้อมเริ่มแปลด้วยผู้ช่วย {mcpPendingCount} หน้า";
+                    status = $"พร้อมแปลด้วยผู้ช่วย {mcpPendingCount} หน้า";
                 else if (!GuidedPrimary.IsVisible && Document.Pages.Length != 0)
                     status = "เลือกทำขั้นเดียว หรือปรับขั้นตอน";
                 else if (run is null && !string.IsNullOrWhiteSpace(TranslationStatus.Text))
@@ -285,6 +296,7 @@ public sealed partial class MainWindow
             RefreshGuidedExportMenu(ready);
             RefreshImportAvailability();
             RefreshPageCommands();
+            UpdateGuidedTaskbarCompact();
         }
         finally { _guidedSync = false; }
     }
@@ -415,7 +427,7 @@ public sealed partial class MainWindow
         var hasPrepStage = prepRecipe.Detect != StepPolicy.Skip || prepRecipe.Read != StepPolicy.Skip;
         var prepPages = hasPrepStage
             ? scopedPages.Where(id => Document.Pages.FirstOrDefault(p => p.Id == id) is { } page &&
-                (prepRecipe.Detect != StepPolicy.Skip && page.Regions.IsEmpty ||
+                (prepRecipe.Detect != StepPolicy.Skip && NeedsDetection(page) ||
                  prepRecipe.Read != StepPolicy.Skip && page.Regions.Any(r => r.Kind != TextRegionKind.BackgroundText &&
                     string.IsNullOrWhiteSpace(r.Source) && !(IsMcpEnabled && _automationRun?.Notes.Any(note =>
                         note.PageId == id && note.RegionId == r.Id && note.Step == WorkflowStep.Read) == true)))).ToArray()
@@ -434,14 +446,20 @@ public sealed partial class MainWindow
         if (UsesMcpTranslationPath)
         {
             if (!IsGoogleApiEnabled) prepRecipe = AssistantRunPlan.LocalPrep(recipe);
-            if (prepPages.Length > 0 && (recipe.Detect == StepPolicy.Review || recipe.Read == StepPolicy.Review))
-                return new(prepPages, prepRecipe, $"เตรียมเพื่อตรวจ {prepPages.Length} หน้า", false, false, prepPages, prepRecipe, 0);
+            var prepSet = prepPages.ToHashSet();
+            var reviewPrepPages = (recipe.Detect == StepPolicy.Review || recipe.Read == StepPolicy.Review)
+                ? scopedPages.Where(id => prepSet.Contains(id) &&
+                    Document.Pages.FirstOrDefault(p => p.Id == id) is { } page &&
+                    (recipe.Read == StepPolicy.Review || recipe.Detect == StepPolicy.Review && NeedsDetection(page))).ToArray()
+                : [];
+            if (reviewPrepPages.Length > 0)
+                return new(reviewPrepPages, prepRecipe, $"เตรียมตรวจ {reviewPrepPages.Length} หน้า", false, false, prepPages, prepRecipe, 0);
 
             var assistantPages = scopedPages.Where(id =>
             {
                 var page = Document.Pages.FirstOrDefault(p => p.Id == id);
                 if (page is null) return false;
-                if (recipe.Detect != StepPolicy.Skip && page.Regions.IsEmpty) return true;
+                if (recipe.Detect != StepPolicy.Skip && NeedsDetection(page)) return true;
                 if (recipe.Read != StepPolicy.Skip && page.Regions.Any(r => r.Kind != TextRegionKind.BackgroundText && string.IsNullOrWhiteSpace(r.Source))) return true;
                 return PageTranslation.Capture(Document.DocumentId, Document.Pages, id, replaceExisting: false).Frames.Any(f => f.Translate);
             }).ToArray();
@@ -450,8 +468,8 @@ public sealed partial class MainWindow
             {
                 var someTranslated = scopedPages.Any(id => Document.Pages.FirstOrDefault(p => p.Id == id)?.Texts.Any(t => !string.IsNullOrWhiteSpace(t.Text)) == true);
                 var label = someTranslated
-                    ? $"แปลต่อด้วยผู้ช่วย {assistantPages.Length} หน้า"
-                    : $"เริ่มแปลด้วยผู้ช่วย {assistantPages.Length} หน้า";
+                    ? $"ผู้ช่วยแปลต่อ {assistantPages.Length} หน้า"
+                    : $"แปลด้วยผู้ช่วย {assistantPages.Length} หน้า";
                 var localPrep = AssistantRunPlan.LocalPrep(recipe);
                 return new(assistantPages, localPrep, label, true, false, prepPages, localPrep, assistantPages.Length);
             }
@@ -459,13 +477,15 @@ public sealed partial class MainWindow
             if (finishPages.Length > 0)
             {
                 var label = finishRecipe.Clean != StepPolicy.Skip && finishRecipe.Fit != StepPolicy.Skip
-                    ? $"ลบข้อความและจัดให้พอดี {finishPages.Length} หน้า"
+                    ? $"ลบและจัดข้อความ {finishPages.Length} หน้า"
                     : $"{WorkflowWindow.Step(finishRecipe.Clean != StepPolicy.Skip ? WorkflowStep.Clean : WorkflowStep.Fit)} {finishPages.Length} หน้า";
                 return new(finishPages, finishRecipe, label, false, false, [], prepRecipe, 0);
             }
 
             var hasMcpTranslated = scopedPages.Any(id => Document.Pages.FirstOrDefault(p => p.Id == id)?.Texts.Any(t => !string.IsNullOrWhiteSpace(t.Text)) == true);
-            if (hasMcpTranslated && (mcpPendingCount == 0 || recipe.Read == StepPolicy.Skip))
+            var allResolvedWithoutTexts = scopedPages.Length > 0 && scopedPages.All(id =>
+                Document.Pages.FirstOrDefault(p => p.Id == id) is { } page && IsResolvedWithoutTexts(page));
+            if (allResolvedWithoutTexts || hasMcpTranslated && (mcpPendingCount == 0 || recipe.Read == StepPolicy.Skip))
                 return new([], finishRecipe, "ส่งออกภาพ", false, true, [], prepRecipe, 0);
 
             var fallbackRecipe = recipe with { Translate = StepPolicy.Skip };
@@ -483,13 +503,15 @@ public sealed partial class MainWindow
         if (finishPages.Length > 0)
         {
             var label = finishRecipe.Clean != StepPolicy.Skip && finishRecipe.Fit != StepPolicy.Skip
-                ? $"ลบข้อความและจัดให้พอดี {finishPages.Length} หน้า"
+                ? $"ลบและจัดข้อความ {finishPages.Length} หน้า"
                 : $"{WorkflowWindow.Step(finishRecipe.Clean != StepPolicy.Skip ? WorkflowStep.Clean : WorkflowStep.Fit)} {finishPages.Length} หน้า";
             return new(finishPages, finishRecipe, label, false, false, [], prepRecipe, 0);
         }
 
         var hasTranslated = scopedPages.Any(id => Document.Pages.FirstOrDefault(p => p.Id == id)?.Texts.Any(t => !string.IsNullOrWhiteSpace(t.Text)) == true);
-        if (hasTranslated && mcpPendingCount == 0)
+        var allLocalResolved = scopedPages.Length > 0 && scopedPages.All(id =>
+            Document.Pages.FirstOrDefault(p => p.Id == id) is { } page && IsResolvedWithoutTexts(page));
+        if (allLocalResolved || hasTranslated && mcpPendingCount == 0)
             return new([], finishRecipe, "ส่งออกภาพ", false, true, [], prepRecipe, 0);
 
         var localOnlyRecipe = recipe with { Translate = StepPolicy.Skip };
@@ -554,18 +576,50 @@ public sealed partial class MainWindow
         return GuidedAction.Start;
     }
 
+    private int GuidedPrimarySamplePages =>
+        Document.Pages.Length switch
+        {
+            >= 1000 => 9999,
+            >= 100 => 999,
+            >= 10 => 99,
+            _ => 9
+        };
+
+    internal double MeasureGuidedPrimaryWidth(string? caption)
+    {
+        if (string.IsNullOrEmpty(caption)) return 0;
+        var typeface = new Typeface(GuidedPrimary.FontFamily, GuidedPrimary.FontStyle, GuidedPrimary.FontWeight, GuidedPrimary.FontStretch);
+        var width = new FormattedText(caption, CultureInfo.CurrentCulture, GuidedPrimary.FlowDirection,
+            typeface, GuidedPrimary.FontSize, null).Width;
+        return Math.Ceiling(width + GuidedPrimary.Padding.Left + GuidedPrimary.Padding.Right +
+            GuidedPrimary.BorderThickness.Left + GuidedPrimary.BorderThickness.Right);
+    }
+
     private void UpdateGuidedPrimaryWidth()
     {
-        var typeface = new Typeface(GuidedPrimary.FontFamily, GuidedPrimary.FontStyle, GuidedPrimary.FontWeight, GuidedPrimary.FontStretch);
+        var sample = GuidedPrimarySamplePages;
+        _guidedPrimarySamplePages = sample;
         var captions = Enum.GetValues<WorkflowStep>().SelectMany(step => new[]
         {
             ReviewContinuationLabel(step),
-            $"{WorkflowWindow.Step(step)} 1000 หน้า"
-        }).Concat(["เริ่มแปลด้วยผู้ช่วย 1000 หน้า", "แปลต่อด้วยผู้ช่วย 1000 หน้า"]);
-        var width = captions.Max(caption => new FormattedText(caption, CultureInfo.CurrentCulture, GuidedPrimary.FlowDirection,
-            typeface, GuidedPrimary.FontSize, null).Width);
-        GuidedPrimary.MinWidth = Math.Ceiling(width + GuidedPrimary.Padding.Left + GuidedPrimary.Padding.Right +
-            GuidedPrimary.BorderThickness.Left + GuidedPrimary.BorderThickness.Right);
+            $"{WorkflowWindow.Step(step)} {sample} หน้า"
+        }).Concat([$"แปลด้วยผู้ช่วย {sample} หน้า", $"ผู้ช่วยแปลต่อ {sample} หน้า", $"ลบและจัดข้อความ {sample} หน้า", $"เตรียมตรวจ {sample} หน้า"]);
+        _guidedPrimaryBaseMinWidth = captions.Max(MeasureGuidedPrimaryWidth);
+        ApplyGuidedPrimarySlotWidth();
+    }
+
+    private void ApplyGuidedPrimarySlotWidth()
+    {
+        if (_guidedPrimaryBaseMinWidth <= 0 || _guidedPrimarySamplePages != GuidedPrimarySamplePages)
+        {
+            UpdateGuidedPrimaryWidth();
+            return;
+        }
+        var splitExtra = GuidedAssistantMenuButton.IsVisible
+            ? GuidedAssistantMenuButton.Width + GuidedAssistantMenuButton.Margin.Left
+            : 0;
+        GuidedPrimary.MinWidth = Math.Max(0, _guidedPrimaryBaseMinWidth - splitExtra);
+        UpdateGuidedTaskbarCompact();
     }
 
     private static string ReviewContinuationLabel(WorkflowStep? nextStep) =>

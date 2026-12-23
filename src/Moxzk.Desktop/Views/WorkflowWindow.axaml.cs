@@ -100,7 +100,7 @@ public sealed partial class WorkflowWindow : Window
         StepOptions.IsVisible = section == SetupSection.Steps;
         ProcessingOptions.IsVisible = section == SetupSection.Advanced;
         EditPageSelection.Content = PageOptions.IsVisible ? "กลับไปขั้นตอน" : "เลือกหน้า…";
-        EditProcessingOptions.Content = ProcessingOptions.IsVisible ? "กลับไปปรับขั้นตอน" : "ตัวเลือกขั้นสูง";
+        EditProcessingOptions.Content = ProcessingOptions.IsVisible ? "กลับไปขั้นตอน" : "ตัวเลือกขั้นสูง";
         Title = section switch
         {
             SetupSection.Pages => "เลือกหน้าที่จะทำ",

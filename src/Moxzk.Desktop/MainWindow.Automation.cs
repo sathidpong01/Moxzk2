@@ -443,6 +443,8 @@ public sealed partial class MainWindow
             { job.State = WorkflowJobState.Skipped; job.Error = "ข้อมูลต้นทางเปลี่ยนระหว่างทำงาน"; return true; }
             if (payload is null)
             {
+                if (job.Step == WorkflowStep.Detect && current.Regions.IsEmpty && job.Error.Length == 0)
+                    _emptyDetections.GetOrCreateValue(current);
                 job.State = WorkflowJobState.Skipped;
                 job.Error = job.Error.Length > 0 ? job.Error : WorkflowRun.NoInputError;
                 if (job.Step == WorkflowStep.Clean && job.Error != WorkflowRun.NoInputError) run.Note(page.Id, null, job.Step, job.Error);

@@ -80,8 +80,8 @@ public sealed partial class SettingsWindow : Window
         ReadingModelInput.SelectionChanged += (_, _) => { if (!_loading) UpdateReadingLevels(_original.Google.Model); };
         AssistantModelModeInput.ItemsSource = new[]
         {
-            "รุ่นเร็วมาตรฐาน (แนะนำ)",
-            "อัตโนมัติ (ใช้ค่าของโปรแกรมผู้ช่วย)",
+            "รุ่นมาตรฐาน (แนะนำ)",
+            "อัตโนมัติ (ตามผู้ช่วย)",
             "กำหนดเอง…"
         };
         AssistantEffortInput.ItemsSource = new[]
@@ -179,12 +179,12 @@ public sealed partial class SettingsWindow : Window
     {
         var enabled = McpEnabledInput.IsChecked == true;
         McpStatusText.Text = !enabled
-            ? "ปิดใช้งานผู้ช่วยแปล · เปิดได้ทุกเมื่อจากแถบด้านบนหรือหน้านี้"
+            ? "ปิดผู้ช่วยแปลอยู่ · เปิดได้จากแถบด้านบนหรือหน้านี้"
             : _mcpBusy
-                ? "กำลังทำงาน · ผู้ช่วยกำลังอ่านหรือส่งคำแปลลงหน้า"
+                ? "กำลังทำงาน · ผู้ช่วยกำลังอ่านหรือส่งคำแปล"
                 : _mcpRunning
-                    ? "พร้อมใช้งาน · ตัวเชื่อมในเครื่องพร้อมรับคำสั่งจากผู้ช่วยแล้ว"
-                    : "เปิดใช้งานผู้ช่วยแปล · พร้อมเชื่อมต่อเมื่อเริ่มแปล";
+                    ? "พร้อมใช้งาน · ตัวเชื่อมพร้อมรับคำสั่งจากผู้ช่วย"
+                    : "เปิดผู้ช่วยแปลแล้ว · พร้อมเชื่อมต่อเมื่อเริ่มงาน";
     }
     public void SetModels(IEnumerable<string> models, string translationModel)
     {

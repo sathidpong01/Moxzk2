@@ -72,9 +72,9 @@
   </Window.Styles>
   <Grid RowDefinitions="42,*">
     <Border Name="WindowTitleBar" ZIndex="1" Background="{DynamicResource SemiColorBackground1}"
-            chrome:WindowDecorationProperties.ElementRole="TitleBar">
-      <Grid ColumnDefinitions="*,Auto,*">
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Spacing="12" Margin="16,0,0,0">
+            chrome:WindowDecorationProperties.ElementRole="TitleBar" SizeChanged="WindowTitleBarSizeChanged">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+        <StackPanel Name="TitleBarLeft" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Spacing="12" Margin="16,0,0,0" SizeChanged="WindowTitleBarSizeChanged">
           <TextBlock Text="Moxzk" FontSize="14" FontWeight="Bold" VerticalAlignment="Center" />
           <Border Classes="separator" Margin="0" />
           <StackPanel Orientation="Horizontal" Spacing="3">
@@ -154,10 +154,12 @@
             </Popup>
           </StackPanel>
         </StackPanel>
-        <TextBlock Grid.Column="1" Name="DocumentIdentity" Text="โปรเจกต์ใหม่" VerticalAlignment="Center"
-                   TextTrimming="CharacterEllipsis" MaxWidth="400"
-                   ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}" chrome:WindowDecorationProperties.ElementRole="User" />
-        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+        <Panel Name="TitleIdentityHost" Grid.ColumnSpan="3">
+          <TextBlock Name="DocumentIdentity" Text="โปรเจกต์ใหม่" VerticalAlignment="Center"
+                     HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="420"
+                     ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}" chrome:WindowDecorationProperties.ElementRole="User" />
+        </Panel>
+        <StackPanel Name="TitleBarRight" Grid.Column="2" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" SizeChanged="WindowTitleBarSizeChanged">
           <ui:EditorIcon Name="WorkStateIcon" Data="{StaticResource IconWarning}" Width="14" Height="14" Foreground="{DynamicResource SemiColorWarning}" VerticalAlignment="Center" />
           <TextBlock Name="HeaderSaveState" Classes="meta" VerticalAlignment="Center" />
           <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
@@ -189,7 +191,7 @@
             <HyperlinkButton Name="GoogleProfileButton" Padding="4,4" MinWidth="0" VerticalAlignment="Center" Foreground="{DynamicResource SemiColorPrimary}"
                              chrome:WindowDecorationProperties.ElementRole="User" Click="TranslationSettingsClicked">
               <TextBlock Name="GoogleProfileLabel" FontSize="12" VerticalAlignment="Center"
-                         Foreground="{DynamicResource SemiColorText1}" TextTrimming="CharacterEllipsis" MaxWidth="130" />
+                         Foreground="{DynamicResource SemiColorText1}" TextTrimming="CharacterEllipsis" MaxWidth="112" />
             </HyperlinkButton>
             <Button Name="ExitFocusButton" Classes="icon active" IsVisible="False" Click="FocusModeClicked"
                     chrome:WindowDecorationProperties.ElementRole="User" ToolTip.Tip="ออกจากโหมดโฟกัส · F11" AutomationProperties.Name="ออกจากโหมดโฟกัส">
@@ -455,7 +457,7 @@
                         <Button.Flyout>
                           <MenuFlyout Placement="BottomEdgeAlignedRight">
                             <MenuItem Name="AssistantDisconnectItem" Header="ตัดการเชื่อมต่อรอบนี้" IsVisible="False" Click="AssistantDisconnectClicked" />
-                            <MenuItem Name="AssistantPrepLocalItem" Header="เตรียมกรอบและอ่านในเครื่องก่อน" Click="AssistantPrepLocalClicked" />
+                            <MenuItem Name="AssistantPrepLocalItem" Header="ตรวจกรอบและอ่านในเครื่อง" Click="AssistantPrepLocalClicked" />
                             <MenuItem Name="AssistantCopyPromptItem" Header="คัดลอกคำสั่งแปล" Click="CopyAntigravityPromptClicked" />
                             <Separator />
                             <MenuItem Name="AssistantOpenSettingsItem" Header="ตั้งค่าผู้ช่วยแปล…" Click="AssistantOpenSettingsClicked" />
@@ -1063,10 +1065,10 @@
       </Border>
     </Border>
     <Border Grid.RowSpan="2" Name="DetectionPrompt" Classes="modal-backdrop" IsVisible="False" KeyboardNavigation.TabNavigation="Cycle">
-      <Border Name="DetectionPanel" Classes="modal-card" Padding="20" Margin="16" Width="960" MaxHeight="590" HorizontalAlignment="Center" VerticalAlignment="Center">
+      <Border Name="DetectionPanel" Classes="modal-card" Padding="20" Margin="16" MaxWidth="960" HorizontalAlignment="Stretch" VerticalAlignment="Center">
         <Grid RowDefinitions="Auto,Auto,*,Auto,Auto,Auto">
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Text="ตรวจจับกรอบต้นฉบับ" FontSize="19" FontWeight="SemiBold" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock Text="ตรวจจับกรอบต้นฉบับ" FontSize="19" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
             <Button Grid.Column="1" Name="DetectionInstallButton" Content="ติดตั้งโมเดลจากไฟล์" Click="DetectionInstallClicked" />
           </Grid>
           <StackPanel Grid.Row="1" Margin="0,8" Spacing="6">
@@ -1075,15 +1077,15 @@
             </ComboBox>
             <TextBlock Name="DetectionPageLabel" Classes="meta" TextWrapping="Wrap" />
           </StackPanel>
-          <Grid Grid.Row="2" ColumnDefinitions="*,12,270" MinHeight="180" MaxHeight="340">
+          <Grid Grid.Row="2" ColumnDefinitions="*,12,270" MinHeight="120" MaxHeight="340">
             <ui:DetectionPreview Name="DetectionImage" Focusable="True" ClipToBounds="True" AutomationProperties.Name="ภาพต้นฉบับและกรอบที่ตรวจพบ · +/- ซูม · ลูกศรเลื่อนภาพ · Ctrl+0 พอดีหน้า" ToolTip.Tip="ล้อเมาส์หรือ +/- ซูม · คลิกขวาลากหรือลูกศรเลื่อนภาพ · Ctrl+0 พอดีหน้า" />
             <Grid Grid.Column="2" RowDefinitions="Auto,*">
-              <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,0,6">
+              <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="4" Margin="0,0,0,6">
                 <Button Name="DetectionAllButton" Content="เลือกทั้งหมด" Click="DetectionAllClicked" />
                 <Button Name="DetectionNoneButton" Content="ไม่เลือก" Click="DetectionNoneClicked" />
                 <Button Name="DetectionUpButton" Classes="icon" Click="MoveDetectionClicked" ToolTip.Tip="เลื่อนกรอบขึ้นในลำดับอ่าน" AutomationProperties.Name="เลื่อนกรอบขึ้นในลำดับอ่าน"><ui:EditorIcon Data="{StaticResource IconArrowUp}" /></Button>
                 <Button Name="DetectionDownButton" Classes="icon" Click="MoveDetectionClicked" ToolTip.Tip="เลื่อนกรอบลงในลำดับอ่าน" AutomationProperties.Name="เลื่อนกรอบลงในลำดับอ่าน"><ui:EditorIcon Data="{StaticResource IconArrowDown}" /></Button>
-              </StackPanel>
+              </WrapPanel>
               <ListBox Grid.Row="1" Name="DetectionResults" SelectionChanged="DetectionSelectionChanged" AutomationProperties.Name="ลำดับกรอบต้นฉบับที่ตรวจพบ">
                 <ListBox.ItemTemplate><DataTemplate x:DataType="local:DetectionChoice"><CheckBox Content="{CompiledBinding Label}" IsChecked="{CompiledBinding Included, Mode=OneWay}" Click="DetectionIncludedClicked" ToolTip.Tip="เลือกเพื่อเพิ่มกรอบนี้" /></DataTemplate></ListBox.ItemTemplate>
               </ListBox>
@@ -1102,7 +1104,7 @@
       </Border>
     </Border>
     <Border Grid.RowSpan="2" Name="RecoveryPrompt" Classes="modal-backdrop" IsVisible="False" KeyboardNavigation.TabNavigation="Cycle">
-      <Border Classes="modal-card" Padding="24" Margin="16" Width="650" MaxHeight="560" HorizontalAlignment="Center" VerticalAlignment="Center">
+      <Border Classes="modal-card" Padding="24" Margin="16" Width="650" HorizontalAlignment="Center" VerticalAlignment="Center">
         <StackPanel Spacing="14">
           <TextBlock Text="กู้คืนงานที่ยังไม่บันทึก" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap" />
           <TextBlock Name="RecoveryStatus" Classes="meta" TextWrapping="Wrap" />
@@ -1118,7 +1120,7 @@
       </Border>
     </Border>
     <Border Grid.RowSpan="2" Name="BatchPrompt" Classes="modal-backdrop" IsVisible="False" KeyboardNavigation.TabNavigation="Cycle">
-      <Border Classes="modal-card" Padding="24" Margin="16" Width="620" MaxHeight="590" HorizontalAlignment="Center" VerticalAlignment="Center">
+      <Border Classes="modal-card" Padding="24" Margin="16" Width="620" HorizontalAlignment="Center" VerticalAlignment="Center">
         <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
           <TextBlock Name="BatchTitle" Text="เลือกหน้าเพื่อแปลหลายกรอบ" FontSize="19" FontWeight="SemiBold" Margin="0,0,0,12" />
           <TextBlock Grid.Row="1" Name="BatchDescription" Text="แปลเฉพาะต้นฉบับที่มีแล้วและยังไม่มีคำแปล · เก็บคำแปลเดิมไว้ · ส่งเฉพาะข้อความไป Google Gemini API" TextWrapping="Wrap" Classes="meta" Margin="0,0,0,12" />
@@ -1183,12 +1185,12 @@
             <TextBlock Grid.Column="1" Name="AssistantInstallTitle" Text="ติดตั้งโปรแกรมผู้ช่วยแปล" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap" />
           </Grid>
           <TextBlock Name="AssistantInstallMessage" TextWrapping="Wrap" Foreground="{DynamicResource SemiColorText2}"
-                     Text="เครื่องนี้ยังไม่มีโปรแกรมผู้ช่วยแปล (Antigravity CLI) เมื่อกดติดตั้ง Moxzk จะติดตั้งโปรแกรมทางการ เตรียมตัวเชื่อมและคู่มือแปลภาษาไทยให้อัตโนมัติ แล้วเปิดหน้าต่างให้ลงชื่อเข้าใช้ด้วยบัญชี Google ของคุณ (ใช้โควต้าแพ็กเกจเดิม ไม่ต้องใช้คีย์ API)" />
-          <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                     Text="เครื่องนี้ยังไม่มีผู้ช่วยแปล (Antigravity CLI) เมื่อกดติดตั้ง Moxzk จะติดตั้งโปรแกรมทางการ เตรียมตัวเชื่อมและคู่มือแปลไทย แล้วเชื่อมต่อบัญชี Google เพื่อเริ่มแปลอัตโนมัติโดยไม่ต้องใช้คีย์ API" />
+          <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8" HorizontalAlignment="Right">
             <Button Name="AssistantInstallCancelButton" Content="ยกเลิก" Click="AssistantInstallCancelClicked" />
             <Button Name="AssistantInstallCopyCommandButton" Classes="Tertiary" Content="คัดลอกคำสั่งติดตั้ง" Click="AssistantInstallCopyCommandClicked" />
-            <Button Name="AssistantInstallConfirmButton" Classes="primary" Content="ติดตั้งและเริ่มใช้งาน" Click="AssistantInstallConfirmClicked" />
-          </StackPanel>
+            <Button Name="AssistantInstallConfirmButton" Classes="primary" Content="ติดตั้งและเริ่มแปล" Click="AssistantInstallConfirmClicked" />
+          </WrapPanel>
         </StackPanel>
       </Border>
     </Border>
@@ -1301,14 +1303,14 @@
         <Grid Grid.Column="2" RowDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto,Auto" RowSpacing="10">
           <TextBlock Text="ลบข้อความบนภาพ" FontSize="19" FontWeight="SemiBold" />
           <TextBlock Grid.Row="1" Name="CleanPageLabel" Classes="meta" TextWrapping="Wrap" />
-          <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
+          <WrapPanel Grid.Row="2" Orientation="Horizontal" ItemSpacing="8" LineSpacing="6">
             <TextBlock Text="ขนาดแปรง (px)" VerticalAlignment="Center" />
             <NumericUpDown Name="CleanBrushSize" Minimum="1" Maximum="150" Value="24" Width="100" ValueChanged="CleanBrushChanged" AutomationProperties.Name="ขนาดแปรงมาสก์เป็นพิกเซลของภาพ" />
             <Button Name="CleanInstallButton" Content="ติดตั้งโมเดลจากไฟล์…" Click="CleanInstallClicked" ToolTip.Tip="ใช้ไฟล์ LaMa รุ่นที่รองรับ เมื่อดาวน์โหลดไม่สำเร็จ" />
             <ToggleButton Name="CleanEraserButton" Classes="icon" Click="CleanEraserClicked" ToolTip.Tip="ลบมาสก์ · หรือคลิกขวาลาก" AutomationProperties.Name="ลบมาสก์"><ui:EditorIcon Data="{StaticResource IconClean}" /></ToggleButton>
             <Button Name="CleanSuggestMaskButton" Classes="icon" Click="CleanSuggestMaskClicked" ToolTip.Tip="เตรียมมาสก์ข้อความ · เติมเฉพาะในกรอบต้นฉบับ เก็บส่วนที่ระบายไว้ และตรวจแก้ก่อนสร้างตัวอย่าง" AutomationProperties.Name="เตรียมมาสก์ข้อความ"><ui:EditorIcon Data="{StaticResource IconOcr}" /></Button>
             <Button Name="CleanClearButton" Classes="icon" Click="CleanClearClicked" ToolTip.Tip="ล้างมาสก์ทั้งหมด" AutomationProperties.Name="ล้างมาสก์"><ui:EditorIcon Data="{StaticResource IconDelete}" /></Button>
-          </StackPanel>
+          </WrapPanel>
           <Grid Grid.Row="3" ColumnDefinitions="*,12,*" RowDefinitions="Auto,*">
             <TextBlock Text="ระบายมาสก์บนพื้นที่ที่จะลบ" Classes="meta" Margin="0,0,0,8" />
             <TextBlock Grid.Column="2" Text="ตัวอย่างก่อนยืนยัน" Classes="meta" Margin="0,0,0,8" />
@@ -1335,34 +1337,34 @@
       <Border Name="OcrReviewPanel" Classes="modal-card" Padding="24" Margin="16" Width="650" HorizontalAlignment="Center" VerticalAlignment="Center">
         <Grid Name="OcrReviewColumns" ColumnDefinitions="0,0,*">
           <Grid Name="OcrBatchPanel" IsVisible="False" RowDefinitions="*,Auto">
-            <ListBox Name="OcrBatchResults" MaxHeight="430" MinHeight="80" SelectionChanged="OcrBatchSelectionChanged" AutomationProperties.Name="ผลการอ่านต้นฉบับ แต่ละกรอบ">
+            <ListBox Name="OcrBatchResults" MaxHeight="380" MinHeight="80" SelectionChanged="OcrBatchSelectionChanged" AutomationProperties.Name="ผลการอ่านต้นฉบับ แต่ละกรอบ">
               <ListBox.ItemTemplate><DataTemplate x:DataType="local:OcrBatchRow"><TextBlock Text="{CompiledBinding Label}" TextWrapping="Wrap" /></DataTemplate></ListBox.ItemTemplate>
             </ListBox>
             <Button Grid.Row="1" Name="RetryOcrBatchButton" Content="อ่านงานที่เหลือ" Click="RetryOcrBatchClicked" Margin="0,8,0,0" />
           </Grid>
-        <StackPanel Grid.Column="2" Spacing="14">
+        <Grid Grid.Column="2" RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="12">
           <TextBlock Text="ตรวจข้อความที่อ่านได้" FontSize="19" FontWeight="SemiBold" />
-          <TextBlock Name="OcrPageLabel" Classes="meta" TextWrapping="Wrap" />
-          <Grid ColumnDefinitions="210,16,*">
+          <TextBlock Grid.Row="1" Name="OcrPageLabel" Classes="meta" TextWrapping="Wrap" />
+          <Grid Grid.Row="2" ColumnDefinitions="210,16,*">
             <StackPanel Spacing="8">
               <TextBlock Text="ภาพก่อนลบข้อความ" Classes="meta" />
-              <Border Background="White" MinHeight="100" MaxHeight="180"><Image Name="OcrPreviewImage" Stretch="Uniform" MaxHeight="180" AutomationProperties.Name="ภาพจากกรอบต้นฉบับ" /></Border>
+              <Border Background="White" MinHeight="90" MaxHeight="160"><Image Name="OcrPreviewImage" Stretch="Uniform" MaxHeight="160" AutomationProperties.Name="ภาพจากกรอบต้นฉบับ" /></Border>
               <TextBlock Text="ต้นฉบับที่ใช้อยู่" Classes="meta" />
-              <TextBox Name="OcrPreviousSource" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="100" MinHeight="60" AutomationProperties.Name="ต้นฉบับที่ใช้อยู่" />
+              <TextBox Name="OcrPreviousSource" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="90" MinHeight="52" AutomationProperties.Name="ต้นฉบับที่ใช้อยู่" />
             </StackPanel>
             <StackPanel Grid.Column="2" Spacing="8">
-              <TextBlock Text="ข้อความที่อ่านได้ · แก้ไขได้ก่อนยืนยัน" Classes="meta" TextWrapping="Wrap" />
-              <TextBox Name="OcrReviewText" Classes="editor-field" MinHeight="160" MaxHeight="230" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="20000" TextChanged="OcrReviewTextChanged" AutomationProperties.Name="ตรวจและแก้ข้อความที่อ่านได้" />
+              <TextBlock Text="ข้อความที่อ่านได้ · แก้ได้ก่อนยืนยัน" Classes="meta" TextWrapping="Wrap" />
+              <TextBox Name="OcrReviewText" Classes="editor-field" MinHeight="120" MaxHeight="220" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="20000" TextChanged="OcrReviewTextChanged" AutomationProperties.Name="ตรวจและแก้ข้อความที่อ่านได้" />
             </StackPanel>
           </Grid>
-          <TextBlock Name="OcrReviewStatus" Classes="meta" TextWrapping="Wrap" MinHeight="36" />
-          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+          <TextBlock Grid.Row="3" Name="OcrReviewStatus" Classes="meta" TextWrapping="Wrap" MinHeight="24" />
+          <WrapPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" ItemSpacing="8" LineSpacing="6">
             <Button Name="CancelOcrReviewButton" Content="ยกเลิก" Click="CancelOcrReviewClicked" />
             <Button Name="ApplyAllOcrButton" Content="ใช้ผลที่พร้อมทั้งหมด" IsVisible="False" Click="ApplyAllOcrClicked" />
             <Button Name="ApplyOcrButton" Classes="primary" Content="ใช้เป็นต้นฉบับ" Click="ApplyOcrClicked" />
             <Button Name="OcrContinueButton" Content="แปลต่อ" IsVisible="False" Click="ContinueWorkflowClicked" />
-          </StackPanel>
-        </StackPanel>
+          </WrapPanel>
+        </Grid>
         </Grid>
       </Border>
     </Border>

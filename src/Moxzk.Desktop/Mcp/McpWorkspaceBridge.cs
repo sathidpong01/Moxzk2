@@ -40,10 +40,13 @@ public sealed partial class McpWorkspaceBridge
     private bool Allowed(PageDocument page, WorkflowStep step) =>
         _window.AssistantPlan == _plan && (_plan is null || _plan.Allows(page, step));
 
-    private bool CanEditSource(PageDocument page) =>
+    private bool CanEditSourceText(PageDocument page) =>
         _window.AssistantPlan == _plan && (_plan is null || _plan.Current(page) &&
-            _plan.Recipe is { Read: StepPolicy.Automatic, Detect: StepPolicy.Automatic } &&
+            _plan.Recipe.Read == StepPolicy.Automatic &&
             _plan.Allows(page, WorkflowStep.Translate));
+
+    private bool CanEditRegions(PageDocument page) =>
+        CanEditSourceText(page) && (_plan is null || _plan.Recipe.Detect == StepPolicy.Automatic);
 
     public async Task<McpWireResponse> HandleAsync(McpWireRequest request, CancellationToken token = default)
     {
@@ -802,7 +805,7 @@ public sealed partial class McpWorkspaceBridge
             if (page is null)
                 return McpWireResponse.Failure("ไม่พบหน้าที่ระบุ");
 
-            if (!CanEditSource(page))
+            if (!CanEditSourceText(page))
                 return McpWireResponse.Failure(OutsidePlan);
             if (!TryResolveFrameId(args, documentId, page, rawRegionId, out var regionId))
                 return McpWireResponse.Failure(StalePacket);
@@ -857,7 +860,7 @@ public sealed partial class McpWorkspaceBridge
             var page = _window.Document.Pages.FirstOrDefault(p => p.Id == pageId);
             if (page is null)
                 return McpWireResponse.Failure("ไม่พบหน้าที่ระบุ");
-            if (!CanEditSource(page))
+            if (!CanEditRegions(page))
                 return McpWireResponse.Failure(OutsidePlan);
             if (!TryResolveFrameId(args, documentId, page, rawRegionId, out var regionId))
                 return McpWireResponse.Failure(StalePacket);
@@ -1061,6 +1064,9 @@ public sealed partial class McpWorkspaceBridge
             }
 
             var submittedIds = translatedFrames.Select(t => t.Id).ToHashSet();
+            if (_plan?.Recipe.Translate == StepPolicy.Review && !submittedIds.SetEquals(writableIds))
+                return ($"ร่างคำแปลยังขาด {writableIds.Count - submittedIds.Count} กรอบ · ส่งคำแปลทุกกรอบที่รอแปลในหน้านี้พร้อมกันอีกครั้ง",
+                    null, null, null, [], "", "", false);
             var effectiveFrames = fullTarget.Frames
                 .Select(f => f with { Translate = submittedIds.Contains(f.Id) })
                 .ToImmutableArray();
@@ -1372,7 +1378,7 @@ public sealed partial class McpWorkspaceBridge
             if (_window.AssistantPlan != _plan || _plan is not null &&
                 (scope != "pages" || _plan.ReviewRun is not null ||
                  _window.Document.Pages.Where(p => targetPages.Contains(p.Id)).Any(p =>
-                     !Allowed(p, step) || step == WorkflowStep.Detect && !p.Regions.IsEmpty ||
+                     !Allowed(p, step) || step == WorkflowStep.Detect && !_window.NeedsDetection(p) ||
                      step == WorkflowStep.Read && !p.Regions.Any(r => r.Kind != TextRegionKind.BackgroundText && string.IsNullOrWhiteSpace(r.Source)))))
                 return (OutsidePlan, null, ImmutableArray<PageDocument>.Empty);
             var recipe = _window.McpBuildLocalStepRecipe(step);
@@ -1381,7 +1387,8 @@ public sealed partial class McpWorkspaceBridge
             {
                 var run = await _window.McpRunLocalStepAsync(targetPages, recipe, token);
                 if (_plan is not null && run is not null && _window.AssistantPlan == _plan)
-                    foreach (var job in run.Jobs.Where(j => j.State == WorkflowJobState.Applied))
+                    foreach (var job in run.Jobs.Where(j => j.State == WorkflowJobState.Applied ||
+                        j.State == WorkflowJobState.Skipped && j.Error == WorkflowRun.NoInputError))
                         if (_window.Document.Pages.FirstOrDefault(p => p.Id == job.PageId) is { } page)
                             _plan.Advance(page, step);
                 return (null, run, _window.Document.Pages);

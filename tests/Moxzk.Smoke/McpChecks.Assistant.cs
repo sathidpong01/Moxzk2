@@ -10,6 +10,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Moxzk.Desktop;
+using Moxzk.Desktop.Controls;
 using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Cleaning;
 using Moxzk.Desktop.Detection;
@@ -35,7 +36,8 @@ internal static partial class McpChecks
             Check(value, $"Assistant boundary: {name}");
             checks++;
         }
-        var page = CreateFixturePage("target.png", new SourceRegion(Guid.NewGuid(), 50, 60, 200, 100, "Hello"));
+        var page = CreateFixturePage("target.png", new SourceRegion(Guid.NewGuid(), 50, 60, 200, 100, "Hello"),
+            new SourceRegion(Guid.NewGuid(), 50, 180, 200, 100, "Bye"));
         var other = CreateFixturePage("other.png");
         var doc = Guid.NewGuid();
         foreach (var policy in Enum.GetValues<StepPolicy>())
@@ -121,13 +123,78 @@ internal static partial class McpChecks
             window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(page)), UiPump.Wait(ImageImport.DecodeAsync(other))]);
             window.Document.UpdateWorkflow(recipe);
             var primary = window.FindControl<Button>("GuidedPrimary")!;
-            foreach (var (width, height) in new[] { (1920, 1080), (1100, 650) })
+            var assistantMenuBtn = window.FindControl<Button>("GuidedAssistantMenuButton")!;
+            var guidedOptionsBtn = window.FindControl<Button>("GuidedOptions")!;
+            var canvasZone = window.FindControl<Border>("CanvasZone")!;
+            var undoGroup = window.FindControl<Border>("UndoGroup")!;
+            var docIdentity = window.FindControl<TextBlock>("DocumentIdentity")!;
+            var mcpTitleToggle = window.FindControl<ToggleButton>("McpToggleButton")!;
+            var googleTitleToggle = window.FindControl<ToggleButton>("GoogleApiToggleButton")!;
+            var appSettingsBtn = window.FindControl<Button>("AppSettingsButton")!;
+            var closeWinBtn = window.FindControl<Button>("CloseWindowButton")!;
+            var savedIdentity = docIdentity.Text;
+            docIdentity.Text = "ตอนที่ 128 การเดินทางของนักพากย์และผู้ช่วยแปลมังงะฉบับสมบูรณ์ชื่อไฟล์ยาวมากเพื่อทดสอบการตัดคำ";
+            foreach (var (width, height) in new[] { (1920, 1080), (1100, 650), (1000, 560) })
             {
                 window.Width = width;
                 window.Height = height;
                 Dispatcher.UIThread.RunJobs();
-                Expect(primary.IsEffectivelyVisible && primary.Bounds.Width > 0 && primary.Content is "เริ่มแปลด้วยผู้ช่วย 1 หน้า", $"primary {width}");
+                window.UpdateLayout();
+                Expect(primary.IsEffectivelyVisible && primary.Bounds.Width > 0 && primary.Content is "แปลด้วยผู้ช่วย 1 หน้า", $"primary {width}");
+                foreach (var toolbarCtrl in new Control[] { primary, assistantMenuBtn, guidedOptionsBtn })
+                {
+                    var pos = toolbarCtrl.TranslatePoint(default, canvasZone);
+                    Expect(toolbarCtrl.IsEffectivelyVisible &&
+                           toolbarCtrl.Bounds.Width > 0 &&
+                           pos is { } p &&
+                           p.X >= -0.5 &&
+                           p.X + toolbarCtrl.Bounds.Width <= canvasZone.Bounds.Width + 0.5 &&
+                           p.Y >= -0.5 &&
+                           p.Y + toolbarCtrl.Bounds.Height <= canvasZone.Bounds.Height + 0.5,
+                        $"toolbar control '{toolbarCtrl.Name}' fits inside CanvasZone at {width}x{height} (pos={pos}, w={toolbarCtrl.Bounds.Width}, zoneW={canvasZone.Bounds.Width})");
+                }
+                var titleBarLeft = window.FindControl<StackPanel>("TitleBarLeft")!;
+                var titleBarRight = window.FindControl<StackPanel>("TitleBarRight")!;
+                var leftEnd = titleBarLeft.TranslatePoint(new Point(titleBarLeft.Bounds.Width, 0), window);
+                var docLeft = docIdentity.TranslatePoint(default, window);
+                var docRight = docIdentity.TranslatePoint(new Point(docIdentity.Bounds.Width, 0), window);
+                var rightStart = titleBarRight.TranslatePoint(default, window);
+                var closeRight = closeWinBtn.TranslatePoint(new Point(closeWinBtn.Bounds.Width, 0), window);
+                Expect(undoGroup.Bounds.Width > 0 &&
+                       docIdentity.Bounds.Width > 0 &&
+                       mcpTitleToggle.Bounds.Width > 0 &&
+                       googleTitleToggle.Bounds.Width > 0 &&
+                       appSettingsBtn.Bounds.Width > 0 &&
+                       closeWinBtn.Bounds.Width > 0 &&
+                       leftEnd is { } le && docLeft is { } dl && docRight is { } dr && rightStart is { } rs &&
+                       le.X <= dl.X + 0.5 && dr.X <= rs.X + 0.5 &&
+                       closeRight is { } cr && cr.X <= window.ClientSize.Width + 0.5,
+                    $"title bar controls non-overlapping and within window at {width}x{height}");
                 SaveWindowFrame(window, artifacts, $"assistant-{width}");
+            }
+            docIdentity.Text = savedIdentity;
+
+            // WorkflowWindow MinWidth x MinHeight check for 'กลับไปขั้นตอน' toggle button non-clipping.
+            var wfWin = new WorkflowWindow { Width = 850, Height = 560 };
+            try
+            {
+                wfWin.ShowSetup([new(page.Id, "หน้า 1 · target.png")], new HashSet<Guid> { page.Id }, recipe, choosingPages: false, replace: false, compare: false);
+                wfWin.Show();
+                Dispatcher.UIThread.RunJobs();
+                var editProcBtn = wfWin.FindControl<Button>("EditProcessingOptions")!;
+                Click(editProcBtn);
+                wfWin.UpdateLayout();
+                var procPos = editProcBtn.TranslatePoint(default, wfWin);
+                Expect(Equals(editProcBtn.Content, "กลับไปขั้นตอน") &&
+                       editProcBtn.Bounds.Width >= 126 &&
+                       procPos is { } pp &&
+                       pp.X + editProcBtn.Bounds.Width <= wfWin.ClientSize.Width + 0.5,
+                    $"WorkflowWindow EditProcessingOptions fits at 850x560 (content='{editProcBtn.Content}', w={editProcBtn.Bounds.Width})");
+            }
+            finally
+            {
+                wfWin.Destroy();
+                Dispatcher.UIThread.RunJobs();
             }
             var prompt = window.BuildFallbackAntigravityPrompt();
             Expect(prompt.Contains(page.Id.ToString()) && !prompt.Contains(other.Id.ToString()), "pending page only");
@@ -166,10 +233,16 @@ internal static partial class McpChecks
             Expect(!Send(McpActions.RunLocalStep, new { documentId, scope = "all", step = "detect" }, id).Ok, "no all scope");
             Expect(!Send(McpActions.RunLocalStep, new { documentId, pageIds = new[] { page.Id }, step = "ocr" }, id).Ok, "no skipped OCR");
             Expect(!Send(McpActions.GetPageTranslationPacket, new { documentId, pageId = page.Id, replaceExisting = true }, id).Ok, "no overwrite");
-            var reply = Send(McpActions.ApplyPageTranslation, new
+            var partialReply = Send(McpActions.ApplyPageTranslation, new
             {
                 documentId, pageId = page.Id, sourceStamp = PageTranslation.SourceStamp(page),
                 translations = new[] { new { id = page.Regions[0].Id, text = "สวัสดี" } }
+            }, id);
+            Expect(!partialReply.Ok && window.AssistantPlan!.ReviewRun is null, "incomplete review leaves page open for retry");
+            var reply = Send(McpActions.ApplyPageTranslation, new
+            {
+                documentId, pageId = page.Id, sourceStamp = PageTranslation.SourceStamp(page),
+                translations = new[] { new { id = page.Regions[0].Id, text = "สวัสดี" }, new { id = page.Regions[1].Id, text = "ลาก่อน" } }
             }, id);
             Expect(reply.Ok, "stage draft " + reply.Error);
             Expect(window.Document.Pages[0].Texts.IsEmpty, "no automatic apply");
@@ -177,7 +250,7 @@ internal static partial class McpChecks
             UiPump.Until(() => primary.IsEnabled);
             Click(primary);
             UiPump.Until(() => !window.Document.Pages[0].Texts.IsEmpty);
-            Expect(window.Document.Pages[0].Texts.Single().Text == "สวัสดี", "confirm draft");
+            Expect(window.Document.Pages[0].Texts.Select(t => t.Text).Order().SequenceEqual(new[] { "สวัสดี", "ลาก่อน" }.Order()), "confirm complete draft");
             UiPump.Until(() => window.AutomationRun!.Complete);
             window.Document.Undo();
             Expect(window.Document.Pages[0].Texts.IsEmpty, "undo");
@@ -234,8 +307,170 @@ internal static partial class McpChecks
                 [afterDelPage, emptySkippedPage]);
             Expect(!window.HasPendingAssistantWork(skipDetectPlan), "HasPendingAssistantWork respects Detect=Skip and Read=Skip");
 
+            var detectArgs = new { documentId = delDocId, pageIds = new[] { emptySkippedPage.Id }, step = "detect" };
+            Expect(window.HasPendingAssistantWork(window.AssistantPlan!), "unscanned page needs detection");
+            var detected = Send(McpActions.RunLocalStep, detectArgs, delRunId);
+            Expect(detected.Ok, "detect empty page " + detected.Error);
+            Expect(!window.HasPendingAssistantWork(window.AssistantPlan!), "successful empty detection completes page");
+            Expect(!Send(McpActions.RunLocalStep, detectArgs, delRunId).Ok, "no repeat detection for empty result");
+
             ClickMenuItem(window.FindControl<MenuItem>("AssistantDisconnectItem")!);
             Expect(!window.HasActiveAssistantSession, "disconnect after delete regression");
+            Expect(window.CaptureAssistantPlan() is null, "empty result stays complete after disconnect");
+            var reimport = emptySkippedPage with { Id = Guid.NewGuid() };
+            window.Document.LoadProject([reimport], workflow: autoRecipe);
+            Expect(window.CaptureAssistantPlan() is not null, "reimport needs fresh detection");
+            UiPump.Until(() => primary.IsEnabled);
+            Click(primary);
+            UiPump.Until(() => window.HasActiveAssistantSession);
+            var retryArgs = new { documentId = window.Document.DocumentId, pageIds = new[] { reimport.Id }, step = "detect" };
+            var retryPlan = window.AssistantPlan!;
+            window.AutomationPrepareOverride = (_, _, _) => throw new IOException("test detection failure");
+            Send(McpActions.RunLocalStep, retryArgs, retryPlan.Id);
+            Expect(window.AutomationRun?.Jobs.Single().State == WorkflowJobState.Failed && window.HasPendingAssistantWork(retryPlan),
+                "failed detection remains pending");
+            window.AutomationPrepareOverride = (_, _, _) => Task.FromResult<WorkflowPayload?>(null);
+            UiPump.Until(() => primary.IsEnabled);
+            Click(primary);
+            UiPump.Until(() => window.AutomationRun is { Complete: true } && primary.IsEnabled);
+            Expect(!window.HasPendingAssistantWork(retryPlan), "retry can finish with no boxes");
+            var disconnect = window.FindControl<MenuItem>("AssistantDisconnectItem")!;
+            UiPump.Until(() => disconnect.IsEnabled && primary.IsEnabled);
+            ClickMenuItem(disconnect);
+            Expect(primary.Content is "ส่งออกภาพ", "image-only project can export without repeating detection");
+
+            // 1. Large 250-page chapter prompt remains bounded (< 4000 chars) with sequential numbering and overflow pointer.
+            var manyPageIds = Enumerable.Range(0, 250).Select(_ => Guid.NewGuid()).ToArray();
+            var largePrompt = window.BuildAntigravityPrompt("ทั้งเรื่อง (250 หน้า)", manyPageIds, autoRecipe);
+            Expect(largePrompt.Length < 4000 &&
+                   largePrompt.Contains("และอีก 230 หน้า", StringComparison.Ordinal) &&
+                   largePrompt.Contains("1. ", StringComparison.Ordinal) &&
+                   largePrompt.Contains("2. ", StringComparison.Ordinal) &&
+                   largePrompt.Contains("3. ", StringComparison.Ordinal) &&
+                   largePrompt.Contains("4. ", StringComparison.Ordinal) &&
+                   largePrompt.Contains("5. ", StringComparison.Ordinal) &&
+                   largePrompt.Contains("6. ", StringComparison.Ordinal),
+                $"large 250-page prompt stayed compact and sequentially numbered (len={largePrompt.Length})");
+
+            // 2. Page whose regions are all BackgroundText (preserve_artwork) resolves to 'ส่งออกภาพ' instead of re-detecting.
+            var preservedOnlyPage = CreateFixturePage("preserved-only.png",
+                new SourceRegion(Guid.NewGuid(), 40, 40, 120, 60, "BOOM") { Kind = TextRegionKind.BackgroundText });
+            window.Document.LoadProject([preservedOnlyPage], workflow: autoRecipe);
+            Dispatcher.UIThread.RunJobs();
+            Expect(window.CaptureAssistantPlan() is null && Equals(primary.Content, "ส่งออกภาพ"),
+                $"preserve_artwork-only page should be export-ready, got '{primary.Content}'");
+
+            // 3. Detect=Review + Read=Automatic allows source text edits (update_source_text & text-only apply_visual_review) while blocking region geometry/delete/preserve.
+            var blankReadRegion = new SourceRegion(Guid.NewGuid(), 60, 60, 220, 100, "") { Kind = TextRegionKind.Balloon };
+            var fixedGeomRegion = new SourceRegion(Guid.NewGuid(), 60, 200, 180, 90, "SFX") { Kind = TextRegionKind.FreeText };
+            var reviewDetectPage = CreateFixturePage("review-detect.png", blankReadRegion, fixedGeomRegion);
+            var reviewDetectRecipe = autoRecipe with { Detect = StepPolicy.Review, Read = StepPolicy.Automatic, Translate = StepPolicy.Automatic };
+            window.Document.LoadProject([reviewDetectPage], workflow: reviewDetectRecipe);
+            UiPump.Until(() => primary.IsEnabled);
+            Click(primary);
+            UiPump.Until(() => window.HasActiveAssistantSession);
+            var revRunId = window.AssistantPlan!.Id;
+            var revDocId = window.Document.DocumentId;
+            var updTextOk = Send(McpActions.UpdateSourceText, new
+            {
+                documentId = revDocId, pageId = reviewDetectPage.Id, regionId = blankReadRegion.Id,
+                expectedSource = "", newSource = "OCR Read"
+            }, revRunId);
+            Expect(updTextOk.Ok, "Detect=Review + Read=Automatic allows update_source_text " + updTextOk.Error);
+            var revPacket = Send(McpActions.GetPageTranslationPacket, new { documentId = revDocId, pageId = reviewDetectPage.Id }, revRunId);
+            var revStamp = JsonNode.Parse(revPacket.Content![0].Text!)!["packetStamp"]!.GetValue<string>();
+            var textOnlyVisual = Send(McpActions.ApplyVisualReview, new
+            {
+                documentId = revDocId,
+                pages = new[]
+                {
+                    new
+                    {
+                        pageId = reviewDetectPage.Id,
+                        packetStamp = revStamp,
+                        items = new[] { new { regionId = blankReadRegion.Id, expectedSource = "OCR Read", newSource = "OCR Fixed" } }
+                    }
+                }
+            }, revRunId);
+            var textOnlyApplied = JsonNode.Parse(textOnlyVisual.Content![0].Text!)!["pages"]![0]!["applied"]!.GetValue<bool>();
+            Expect(textOnlyVisual.Ok && textOnlyApplied, "Detect=Review + Read=Automatic allows text-only apply_visual_review");
+            var revPacket2 = Send(McpActions.GetPageTranslationPacket, new { documentId = revDocId, pageId = reviewDetectPage.Id }, revRunId);
+            var revStamp2 = JsonNode.Parse(revPacket2.Content![0].Text!)!["packetStamp"]!.GetValue<string>();
+            var blockedDelete = Send(McpActions.DeleteRegion, new
+            {
+                documentId = revDocId, pageId = reviewDetectPage.Id, regionId = fixedGeomRegion.Id, expectedSource = "SFX"
+            }, revRunId);
+            var blockedPreserve = Send(McpActions.PreserveArtwork, new
+            {
+                documentId = revDocId, pageId = reviewDetectPage.Id, regionId = fixedGeomRegion.Id, expectedSource = "SFX"
+            }, revRunId);
+            var blockedGeomVisual = Send(McpActions.ApplyVisualReview, new
+            {
+                documentId = revDocId,
+                pages = new[]
+                {
+                    new
+                    {
+                        pageId = reviewDetectPage.Id,
+                        packetStamp = revStamp2,
+                        items = new[] { new { regionId = fixedGeomRegion.Id, expectedSource = "SFX", deleteRegion = true } }
+                    }
+                }
+            }, revRunId);
+            var geomApplied = JsonNode.Parse(blockedGeomVisual.Content![0].Text!)!["pages"]![0]!["applied"]!.GetValue<bool>();
+            Expect(!blockedDelete.Ok && !blockedPreserve.Ok && !geomApplied,
+                "Detect=Review blocks delete_region, preserve_artwork, and geometry/delete apply_visual_review");
+            ClickMenuItem(disconnect);
+            Expect(!window.HasActiveAssistantSession, "disconnect after Detect=Review check");
+
+            // 4. run_local_step 'fit' no-op (Skipped + NoInputError) advances AssistantRunPlan, GuidedStatus reflects completion while connected,
+            //    and non-zero interactive CLI exit after completion reports completion instead of failure.
+            var spaciousRegion = new SourceRegion(Guid.NewGuid(), 60, 60, 320, 180, "Hi") { Kind = TextRegionKind.Balloon };
+            var fitPage = CreateFixturePage("fit-noop.png", spaciousRegion);
+            var fitRecipe = new WorkflowRecipe
+            {
+                Detect = StepPolicy.Skip, Read = StepPolicy.Skip, Translate = StepPolicy.Automatic,
+                Clean = StepPolicy.Skip, Fit = StepPolicy.Automatic
+            };
+            window.Document.LoadProject([fitPage], workflow: fitRecipe);
+            UiPump.Until(() => primary.IsEnabled);
+            var fitStatePath = "";
+            window.LaunchAssistantOverride = opts =>
+            {
+                fitStatePath = AssistantSession.StatePath(opts.RunId!.Value);
+                File.WriteAllText(fitStatePath, Environment.ProcessId.ToString());
+                return Process.GetCurrentProcess();
+            };
+            Click(primary);
+            UiPump.Until(() => window.HasActiveAssistantSession);
+            var fitRunId = window.AssistantPlan!.Id;
+            var fitDocId = window.Document.DocumentId;
+            var fitApply = Send(McpActions.ApplyPageTranslation, new
+            {
+                documentId = fitDocId, pageId = fitPage.Id, sourceStamp = PageTranslation.SourceStamp(fitPage),
+                translations = new[] { new { id = spaciousRegion.Id, text = "ดี" } }
+            }, fitRunId);
+            Expect(fitApply.Ok, "apply translation before fit " + fitApply.Error);
+            var guidedStatus = window.FindControl<TextBlock>("GuidedStatus")!;
+            Dispatcher.UIThread.RunJobs();
+            Expect(guidedStatus.Text == "ผู้ช่วยแปลครบแล้ว",
+                $"Connected session with zero pending work should show 'ผู้ช่วยแปลครบแล้ว', got '{guidedStatus.Text}'");
+            var firstFit = Send(McpActions.RunLocalStep, new { documentId = fitDocId, pageIds = new[] { fitPage.Id }, step = "fit" }, fitRunId);
+            Expect(firstFit.Ok && window.AutomationRun?.Jobs.Single().State == WorkflowJobState.Skipped,
+                "first no-op fit succeeds with Skipped state " + firstFit.Error);
+            var secondFit = Send(McpActions.RunLocalStep, new { documentId = fitDocId, pageIds = new[] { fitPage.Id }, step = "fit" }, fitRunId);
+            Expect(!secondFit.Ok, "no-op Skipped fit advances plan and blocks duplicate repeat");
+
+            // Simulate user exiting interactive agy -i via Ctrl+C (state='failed') after all pages are already translated.
+            File.WriteAllText(fitStatePath, "failed");
+            UiPump.Until(() => !window.HasActiveAssistantSession);
+            Dispatcher.UIThread.RunJobs();
+            var latestToast = ToastChecks.Host(window).History[0];
+            Expect(Equals(primary.Content, "ส่งออกภาพ") &&
+                   latestToast.Kind == ToastKind.Information &&
+                   latestToast.Title == "ผู้ช่วยแปลเสร็จแล้ว",
+                $"Ctrl+C after completed interactive session must notify completion, got {latestToast.Kind}: '{latestToast.Title}'");
+
             Console.WriteLine($"PASS: {checks} assistant boundary checks.");
         }
         finally

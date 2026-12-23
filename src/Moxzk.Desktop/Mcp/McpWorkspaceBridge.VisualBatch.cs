@@ -53,7 +53,8 @@ public sealed partial class McpWorkspaceBridge
                 if (document != doc.DocumentId || doc.Pages.FirstOrDefault(p => p.Id == pageId) is not { } page)
                     return "ไม่พบหน้าในโปรเจกต์นี้";
                 if (_window.McpIsBusyOrProcessing || _window.McpIsUserEditingSelectedPage(pageId)) return EditingGuardMessage;
-                if (!CanEditSource(page)) return OutsidePlan;
+                if (!CanEditSourceText(page)) return OutsidePlan;
+                var canEditRegions = CanEditRegions(page);
                 if (!item.TryGetProperty("items", out var items) || items.ValueKind != JsonValueKind.Array ||
                     items.GetArrayLength() is < 1 or > 32) return "ระบุ items 1–32 กรอบ";
                 var target = PageTranslation.Capture(document, [page], page.Id);
@@ -66,6 +67,7 @@ public sealed partial class McpWorkspaceBridge
                 {
                     if (TryGetString(change, "regionId", out var regionKey) && regionKey == "new")
                     {
+                        if (!canEditRegions) return OutsidePlan;
                         if (page.Regions.Length + added.Count >= 1000 ||
                             change.EnumerateObject().Any(p => p.Name is not ("regionId" or "expectedSource" or "newSource" or "bounds") &&
                                 p.Value.ValueKind != JsonValueKind.Null) ||
@@ -97,6 +99,8 @@ public sealed partial class McpWorkspaceBridge
                     bool correct = Present(change, "newSource", out _);
                     bool resize = Present(change, "bounds", out var bounds);
                     bool merge = Present(change, "mergeRegions", out var others);
+                    if (!canEditRegions && (delete || preserve || resize || merge))
+                        return OutsidePlan;
                     if (delete || preserve && !resize)
                     {
                         if (delete == preserve || correct || resize || merge)

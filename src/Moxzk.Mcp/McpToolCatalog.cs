@@ -81,7 +81,7 @@ internal static class McpToolCatalog
             }))),
         Tool(
             "get_pages_translation_packet",
-            "Prefer get_pages_visual_context and apply_visual_review for multiple pages or corrections, one packetStamp per page. Check per-page results. Before translating, verify checkColumns and overlapsDialogue in crops. Use bounds in original page pixels to cover all columns or tighten preserved art away from ruby. Inspect visualReview even on pages with no pending translations. Fetch a batch of 1 to 5 manga pages in one call with shared story context at the root and short frame IDs (f1, f2, ...) per page to minimize MCP token overhead. Set compact=true on batch 2+ in the same chat to omit repeated static guidance, owner notes/glossary, and neighboringDialogue.",
+            "Fetch 1-5 pages with shared story context and short RTL frame IDs (f1..fN), packetStamp, sourceStamp, estimatedThaiChars, and visualReview. Pass compact=true on batch 2+ to omit static guidance and owner context.",
             Schema(
                 WithTarget(new JsonObject
                 {

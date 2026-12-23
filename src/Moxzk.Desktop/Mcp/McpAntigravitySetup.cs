@@ -10,6 +10,7 @@ namespace Moxzk.Desktop.Mcp;
 internal static class McpAntigravitySetup
 {
     public const string ServerKey = "moxzk";
+    public const int DefaultTimeoutSeconds = 600;
 
     private static readonly JsonSerializerOptions IndentedJson = new()
     {
@@ -50,7 +51,8 @@ internal static class McpAntigravitySetup
                 [ServerKey] = new JsonObject
                 {
                     ["command"] = commandPath,
-                    ["args"] = new JsonArray()
+                    ["args"] = new JsonArray(),
+                    ["timeoutSeconds"] = DefaultTimeoutSeconds
                 }
             }
         };
@@ -414,11 +416,16 @@ internal static class McpAntigravitySetup
             return (false, "ฟิลด์ mcpServers ใน mcp_config.json ไม่ใช่ JSON Object · ไม่ได้เขียนทับไฟล์");
         }
 
-        servers[ServerKey] = new JsonObject
+        var serverEntry = servers[ServerKey] as JsonObject ?? new JsonObject();
+        serverEntry["command"] = executablePath;
+        serverEntry["args"] = new JsonArray();
+        if (serverEntry["timeoutSeconds"] is not JsonValue timeoutVal ||
+            !timeoutVal.TryGetValue<int>(out var existingTimeout) ||
+            (existingTimeout >= 0 && existingTimeout < DefaultTimeoutSeconds))
         {
-            ["command"] = executablePath,
-            ["args"] = new JsonArray()
-        };
+            serverEntry["timeoutSeconds"] = DefaultTimeoutSeconds;
+        }
+        servers[ServerKey] = serverEntry;
 
         var updatedBytes = Encoding.UTF8.GetBytes(root.ToJsonString(IndentedJson) + Environment.NewLine);
         await AtomicFile.WriteAsync(configPath, (stream, ct) => stream.WriteAsync(updatedBytes, ct).AsTask(), token).ConfigureAwait(false);

@@ -199,11 +199,17 @@ internal static class AssistantCliLauncher
             sb.AppendLine("    }");
             sb.AppendLine();
             sb.AppendLine("    Write-Host ''");
-            sb.AppendLine("    Write-Host 'ติดตั้งโปรแกรมผู้ช่วยเรียบร้อยแล้ว!' -ForegroundColor Green");
-            sb.AppendLine("    Write-Host 'ขั้นตอนถัดไป: โปรแกรมจะเปิดให้คุณล็อกอินบัญชี Google ครั้งแรก หากเสร็จแล้วให้ปิดหน้าต่างผู้ช่วย (กด Ctrl+D สองครั้ง หรือพิมพ์ /exit)' -ForegroundColor Cyan");
-            sb.AppendLine("    & $agy");
-            sb.AppendLine("    Write-Host ''");
-            sb.AppendLine("    Read-Host 'เมื่อล็อกอินบัญชี Google เสร็จแล้ว กด Enter เพื่อเริ่มแปลทันที (หรือปิดหน้าต่างนี้หากยกเลิก)' | Out-Null");
+            sb.AppendLine("    Write-Host 'ติดตั้งโปรแกรมผู้ช่วยเรียบร้อยแล้ว! กำลังตรวจสอบบัญชี Google…' -ForegroundColor Green");
+            sb.AppendLine("    $ErrorActionPreference = 'Continue'");
+            sb.AppendLine("    & $agy login --status *> $null");
+            sb.AppendLine("    if ($LASTEXITCODE -ne 0) {");
+            sb.AppendLine("        Write-Host 'กำลังเปิดเบราว์เซอร์เพื่อลงชื่อเข้าใช้บัญชี Google ครั้งแรก…' -ForegroundColor Cyan");
+            sb.AppendLine("        & $agy login");
+            sb.AppendLine("        if ($LASTEXITCODE -ne 0) {");
+            sb.AppendLine("            Write-Host 'ยังไม่ได้ลงชื่อเข้าใช้บัญชี Google · เปิดผู้ช่วยแปลอีกครั้งเมื่อพร้อม' -ForegroundColor Yellow");
+            sb.AppendLine("            exit 1");
+            sb.AppendLine("        }");
+            sb.AppendLine("    }");
             sb.AppendLine();
         }
 

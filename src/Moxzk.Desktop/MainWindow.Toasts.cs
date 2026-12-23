@@ -30,7 +30,7 @@ public sealed partial class MainWindow
                 _applicationSettingsWindow.SettingsToasts.Suspend(!_applicationSettingsWindow.IsVisible);
         };
         foreach (var control in new Control[] { ClosePrompt, RecoveryPrompt, BatchPrompt, DetectionPrompt,
-                     OcrPrompt, CleanPrompt, _applicationSettingsWindow })
+                     OcrPrompt, CleanPrompt, AssistantInstallPrompt, ProjectLoading, _applicationSettingsWindow })
             control.PropertyChanged += (_, e) =>
             {
                 if (e.Property == IsVisibleProperty) RefreshToastVisibility();
@@ -39,7 +39,8 @@ public sealed partial class MainWindow
 
     private void RefreshToastVisibility() => WorkspaceToasts.Suspend(_toastPickers != 0 || ClosePrompt.IsVisible ||
         RecoveryPrompt.IsVisible || BatchPrompt.IsVisible || DetectionPrompt.IsVisible || OcrPrompt.IsVisible ||
-        CleanPrompt.IsVisible || _applicationSettingsWindow?.IsVisible == true || _automationWindow?.IsVisible == true);
+        CleanPrompt.IsVisible || AssistantInstallPrompt.IsVisible || ProjectLoading.IsVisible ||
+        _applicationSettingsWindow?.IsVisible == true || _automationWindow?.IsVisible == true);
 
     private async Task<T> PauseToastsForPickerAsync<T>(Func<Task<T>> showPicker)
     {

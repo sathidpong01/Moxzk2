@@ -315,15 +315,16 @@ internal static partial class McpChecks
               autoScript.Contains("& $agy @baseArgs", StringComparison.Ordinal),
             "Auto launch script should omit --model.");
 
-        // 3. InstallFirst mode: includes install command execution, initial login & $agy, and Read-Host Enter pause.
+        // 3. InstallFirst mode: includes install command execution and non-blocking login check without Read-Host trap.
         var installOpts = standardOpts with { CliExecutablePath = null, InstallFirst = true };
         var (_, installScriptPath) = AssistantCliLauncher.WriteLaunchFiles(installOpts, runRoot);
         var installScript = File.ReadAllText(installScriptPath, Encoding.UTF8);
         Check(installScript.Contains("กำลังติดตั้งโปรแกรมผู้ช่วยแปล", StringComparison.Ordinal) &&
               installScript.Contains($"        {AssistantCliSetup.InstallCommand}", StringComparison.Ordinal) &&
-              installScript.Contains("& $agy", StringComparison.Ordinal) &&
-              installScript.Contains("Read-Host", StringComparison.Ordinal),
-            "InstallFirst launch script missing install command, login step, or Enter pause.");
+              installScript.Contains("login --status", StringComparison.Ordinal) &&
+              installScript.Contains("& $agy login", StringComparison.Ordinal) &&
+              !installScript.Contains("Read-Host", StringComparison.Ordinal),
+            "InstallFirst launch script missing install command or non-blocking login check.");
 
         // 4. BuildTerminalStartInfo: wt.exe vs powershell.exe fallback.
         var wtPsi = AssistantCliLauncher.BuildTerminalStartInfo(scriptPath, workDir, @"C:\Apps\wt.exe", "ผู้ช่วยแปล;ตอนที่ 1");
@@ -400,8 +401,8 @@ internal static partial class McpChecks
             var copyLegacyBtn = window.FindControl<Button>("CopyAntigravityPromptButton")!;
 
             Check(primary.IsVisible && primary.IsEnabled &&
-                  Equals(primary.Content, "เริ่มแปลด้วยผู้ช่วย 1 หน้า"),
-                $"Raw blank image in assistant-primary mode should show 'เริ่มแปลด้วยผู้ช่วย 1 หน้า', got '{primary.Content}'.");
+                  Equals(primary.Content, "แปลด้วยผู้ช่วย 1 หน้า"),
+                $"Raw blank image in assistant-primary mode should show 'แปลด้วยผู้ช่วย 1 หน้า', got '{primary.Content}'.");
             Check(menuButton.IsVisible && menuButton.IsEnabled,
                 "GuidedAssistantMenuButton should be visible and enabled on raw blank image.");
             Check(prepItem.IsEnabled && copyItem.IsEnabled && settingsItem.IsEnabled,
@@ -454,7 +455,34 @@ internal static partial class McpChecks
             UiPump.Until(() => window.IsAssistantInstallPromptVisible);
             Check(prepareCalls == 0 && launchCalls == 0,
                 $"Missing CLI should open AssistantInstallPrompt without preparing/launching (prepare={prepareCalls}, launch={launchCalls}).");
-            Click(window.FindControl<Button>("AssistantInstallCancelButton")!);
+            var installCopyBtn = window.FindControl<Button>("AssistantInstallCopyCommandButton")!;
+            var installConfirmBtn = window.FindControl<Button>("AssistantInstallConfirmButton")!;
+            var installCancelBtn = window.FindControl<Button>("AssistantInstallCancelButton")!;
+            Check(Equals(installCopyBtn.Content, "คัดลอกคำสั่งติดตั้ง"),
+                $"Expected initial copy caption 'คัดลอกคำสั่งติดตั้ง', got '{installCopyBtn.Content}'.");
+            Click(installCopyBtn);
+            UiPump.Until(() => Equals(installCopyBtn.Content, "คัดลอกคำสั่งแล้ว"));
+            window.Width = 1000;
+            window.Height = 560;
+            Dispatcher.UIThread.RunJobs();
+            foreach (var modalBtn in new[] { installConfirmBtn, installCopyBtn, installCancelBtn })
+            {
+                var pos = modalBtn.TranslatePoint(default, window);
+                Check(modalBtn.IsEffectivelyVisible && pos is { } p &&
+                      p.X >= 0 && p.X + modalBtn.Bounds.Width <= window.ClientSize.Width + 0.5 &&
+                      p.Y >= 0 && p.Y + modalBtn.Bounds.Height <= window.ClientSize.Height + 0.5,
+                    $"AssistantInstallPrompt button '{modalBtn.Name}' overflows window at 1000x560.");
+            }
+            window.Width = 1280;
+            window.Height = 760;
+            Dispatcher.UIThread.RunJobs();
+            Click(installCancelBtn);
+            UiPump.Until(() => !window.IsAssistantInstallPromptVisible);
+            Click(primary);
+            UiPump.Until(() => window.IsAssistantInstallPromptVisible);
+            Check(Equals(installCopyBtn.Content, "คัดลอกคำสั่งติดตั้ง"),
+                $"Reopened AssistantInstallPrompt did not reset copy caption, got '{installCopyBtn.Content}'.");
+            Click(installCancelBtn);
             UiPump.Until(() => !window.IsAssistantInstallPromptVisible);
 
             // Found CLI -> calls PrepareAssistantEnvOverride and LaunchAssistantOverride with expected AssistantLaunchOptions.
@@ -527,6 +555,20 @@ internal static partial class McpChecks
             CheckFitsAboveFooter(installMcpBtn);
             CheckFitsAboveFooter(copyMcpBtn);
             SaveWindowFrame(settingsWindow, artifacts, "settings-assistant-custom-minheight");
+
+            // Check LocalPage buttons fit cleanly at MinWidth x MinHeight without clipping or footer overlap.
+            categories.SelectedIndex = SettingsWindow.LocalCategoryIndex;
+            Dispatcher.UIThread.RunJobs();
+            foreach (var localBtnName in new[] { "InstallDetector", "InstallClean", "InstallAutoOcr" })
+            {
+                var localBtn = settingsWindow.FindControl<Button>(localBtnName)!;
+                CheckFitsAboveFooter(localBtn);
+                var btnPos = localBtn.TranslatePoint(default, settingsWindow);
+                Check(localBtn.Bounds.Width >= 116 && btnPos is { } bp && bp.X + localBtn.Bounds.Width <= settingsWindow.ClientSize.Width + 0.5,
+                    $"Settings LocalPage button '{localBtnName}' clipped or under-sized (width={localBtn.Bounds.Width}).");
+            }
+            categories.SelectedIndex = SettingsWindow.McpCategoryIndex;
+            Dispatcher.UIThread.RunJobs();
 
             customModelInput.Text = "  gemini-custom-ui  ";
             effortInput.SelectedIndex = 2;
@@ -1391,7 +1433,10 @@ internal static partial class McpChecks
                 Check(legacyLoaded.McpEnabled && legacyLoaded.GoogleApiEnabled, "Legacy application.json did not default dual toggles to true.");
             }
 
-            // Antigravity mcp_config.json safe merge (preserves existing servers, rejects malformed JSON).
+            // Antigravity mcp_config.json safe merge (preserves existing servers, sets timeoutSeconds=600, rejects malformed JSON).
+            var defaultJsonRoot = JsonNode.Parse(McpAntigravitySetup.GetConfigJson(@"C:\fake\Moxzk.Mcp.exe"))!.AsObject();
+            Check(defaultJsonRoot["mcpServers"]?["moxzk"]?["timeoutSeconds"]?.GetValue<int>() == McpAntigravitySetup.DefaultTimeoutSeconds,
+                "GetConfigJson must emit default timeoutSeconds=600.");
             var configFile = Path.Combine(directory, "mcp_config.json");
             File.WriteAllText(configFile, """{"mcpServers":{"other":{"command":"other.exe","args":["--x"]}}}""");
             var (mergeOk, mergeMsg) = UiPump.Wait(McpAntigravitySetup.UpdateAntigravityConfigAsync(configFile, @"C:\fake\Moxzk.Mcp.exe"));
@@ -1402,8 +1447,18 @@ internal static partial class McpChecks
             var mergedRoot = JsonNode.Parse(File.ReadAllText(configFile))!.AsObject();
             var mergedServers = mergedRoot["mcpServers"]!.AsObject();
             Check(mergedServers["other"]?["command"]?.GetValue<string>() == "other.exe" &&
-                  mergedServers["moxzk"]?["command"]?.GetValue<string>() == @"C:\fake\Moxzk.Mcp.exe",
-                "UpdateAntigravityConfigAsync did not preserve existing servers or add moxzk.");
+                  mergedServers["moxzk"]?["command"]?.GetValue<string>() == @"C:\fake\Moxzk.Mcp.exe" &&
+                  mergedServers["moxzk"]?["timeoutSeconds"]?.GetValue<int>() == McpAntigravitySetup.DefaultTimeoutSeconds,
+                "UpdateAntigravityConfigAsync did not preserve existing servers or add moxzk with timeoutSeconds=600.");
+            File.WriteAllText(configFile, """{"mcpServers":{"moxzk":{"command":"old.exe","timeoutSeconds":120}}}""");
+            UiPump.Wait(McpAntigravitySetup.UpdateAntigravityConfigAsync(configFile, @"C:\fake\Moxzk.Mcp.exe"));
+            Check(JsonNode.Parse(File.ReadAllText(configFile))?["mcpServers"]?["moxzk"]?["timeoutSeconds"]?.GetValue<int>() == McpAntigravitySetup.DefaultTimeoutSeconds,
+                "UpdateAntigravityConfigAsync must upgrade too-short timeoutSeconds (< 600) to 600.");
+            File.WriteAllText(configFile, """{"mcpServers":{"moxzk":{"command":"old.exe","timeoutSeconds":900,"customFlag":true}}}""");
+            UiPump.Wait(McpAntigravitySetup.UpdateAntigravityConfigAsync(configFile, @"C:\fake\Moxzk.Mcp.exe"));
+            var preservedMoxzk = JsonNode.Parse(File.ReadAllText(configFile))?["mcpServers"]?["moxzk"]?.AsObject();
+            Check(preservedMoxzk?["timeoutSeconds"]?.GetValue<int>() == 900 && preservedMoxzk?["customFlag"]?.GetValue<bool>() == true,
+                "UpdateAntigravityConfigAsync must preserve larger user timeoutSeconds and extra properties.");
             var brokenConfig = Path.Combine(directory, "broken_mcp_config.json");
             File.WriteAllText(brokenConfig, "{ not valid json");
             var (brokenOk, _) = UiPump.Wait(McpAntigravitySetup.UpdateAntigravityConfigAsync(brokenConfig, @"C:\fake\Moxzk.Mcp.exe"));
@@ -1459,8 +1514,8 @@ internal static partial class McpChecks
                 "State 1 (MCP ON, Google OFF): MCP host should be running.");
             Check(mcpToggle.IsChecked == true && googleToggle.IsChecked == false,
                 "State 1: Top-bar toggle states do not match preferences.");
-            Check(primary.Content is string s1Label && s1Label == "แปลต่อด้วยผู้ช่วย 2 หน้า",
-                $"State 1 (MCP ON, Google OFF) expected 'แปลต่อด้วยผู้ช่วย 2 หน้า', got '{primary.Content}'.");
+            Check(primary.Content is string s1Label && s1Label == "ผู้ช่วยแปลต่อ 2 หน้า",
+                $"State 1 (MCP ON, Google OFF) expected 'ผู้ช่วยแปลต่อ 2 หน้า', got '{primary.Content}'.");
             Check(assistantMenuButton.IsVisible && assistantMenuButton.IsEnabled,
                 "State 1: GuidedAssistantMenuButton should be visible and enabled.");
             Check(prepLocalItem.IsEnabled && copyPromptItem.IsEnabled && openSettingsItem.IsEnabled,
@@ -1472,7 +1527,7 @@ internal static partial class McpChecks
             Click(googleToggle);
             UiPump.Until(() => window.IsGoogleApiEnabled);
             Dispatcher.UIThread.RunJobs();
-            Check(primary.Content is "แปลต่อด้วยผู้ช่วย 2 หน้า" && assistantMenuButton.IsVisible && window.IsMcpHostRunning,
+            Check(primary.Content is "ผู้ช่วยแปลต่อ 2 หน้า" && assistantMenuButton.IsVisible && window.IsMcpHostRunning,
                 $"State 2 (MCP ON, Google ON, no key) must keep assistant split button, got '{primary.Content}'.");
 
             // State 3: MCP OFF + Google ON (no key -> requires Google setup; with key -> unlocked)

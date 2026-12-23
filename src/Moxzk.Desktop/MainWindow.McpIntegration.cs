@@ -158,7 +158,7 @@ public sealed partial class MainWindow
             if (mcpEnabled != previousMcp)
                 Notify(ToastActivity.Settings, ToastKind.Information,
                     mcpEnabled ? "เปิดผู้ช่วยแปลแล้ว" : "ปิดผู้ช่วยแปลแล้ว",
-                    mcpEnabled ? "พร้อมเปิดหน้าต่างผู้ช่วยแปลและส่งคำแปลลงหน้า" : null);
+                    mcpEnabled ? "พร้อมเปิดผู้ช่วยแปลและส่งผลลงหน้า" : null);
             else
                 Notify(ToastActivity.Settings, ToastKind.Information,
                     googleApiEnabled ? "เปิดคีย์ API แล้ว" : "ปิดคีย์ API แล้ว",
@@ -293,7 +293,7 @@ public sealed partial class MainWindow
         {
             var page = Document.Pages.FirstOrDefault(p => p.Id == id);
             if (page is null) continue;
-            if (recipe.Detect != StepPolicy.Skip && page.Regions.IsEmpty) return true;
+            if (recipe.Detect != StepPolicy.Skip && NeedsDetection(page)) return true;
             if (recipe.Read != StepPolicy.Skip && page.Regions.Any(r =>
                 r.Kind != TextRegionKind.BackgroundText && string.IsNullOrWhiteSpace(r.Source))) return true;
             if (PageTranslation.Capture(Document.DocumentId, Document.Pages, id, replaceExisting: false).Frames.Any(f => f.Translate))
@@ -313,11 +313,12 @@ public sealed partial class MainWindow
             _assistantSession = null;
             try { File.Delete(AssistantSession.StatePath(session.Plan.Id)); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-            var failed = session.Failed || !session.Connected;
+            var hasReview = session.Plan.ReviewRun?.Jobs.Any(j => j.State == WorkflowJobState.Review) == true;
+            var pending = HasPendingAssistantWork(session.Plan);
+            var failed = !session.Connected || session.Failed && pending && !hasReview;
             var outcome = failed ? "ผู้ช่วยหยุดทำงาน · เปิดผู้ช่วยอีกครั้งได้" :
-                session.Plan.ReviewRun?.Jobs.Any(j => j.State == WorkflowJobState.Review) == true ? "มีร่างคำแปลรอตรวจบน Canvas" :
-                HasPendingAssistantWork(session.Plan) ?
-                    "ปิดผู้ช่วยแล้ว · ยังมีงานค้าง" : "ผู้ช่วยแปลเสร็จแล้ว";
+                hasReview ? "มีร่างคำแปลรอตรวจบน Canvas" :
+                pending ? "ปิดผู้ช่วยแล้ว · ยังมีงานค้าง" : "ผู้ช่วยแปลเสร็จแล้ว";
             RefreshGuidedWorkflow();
             Notify(ToastActivity.Translate, failed ? ToastKind.Warning : ToastKind.Information, outcome);
         }
@@ -419,17 +420,17 @@ public sealed partial class MainWindow
         if (!string.IsNullOrWhiteSpace(prepWarning))
         {
             Notify(ToastActivity.Translate, ToastKind.Warning,
-                options.InstallFirst ? "เปิดหน้าต่างติดตั้งและเริ่มผู้ช่วยแปลแล้ว" : "เปิดหน้าต่างผู้ช่วยแปลแล้ว",
+                options.InstallFirst ? "เปิดหน้าต่างติดตั้งผู้ช่วยแปลแล้ว" : "เปิดผู้ช่วยแปลแล้ว",
                 prepWarning);
         }
         else
         {
             Notify(ToastActivity.Translate, ToastKind.Information,
-                options.InstallFirst ? "เปิดหน้าต่างติดตั้งและเริ่มผู้ช่วยแปลแล้ว" : "เปิดหน้าต่างผู้ช่วยแปลแล้ว",
+                options.InstallFirst ? "เปิดหน้าต่างติดตั้งผู้ช่วยแปลแล้ว" : "เปิดผู้ช่วยแปลแล้ว",
                 options.InstallFirst
-                    ? "ทำตามขั้นตอนในหน้าต่างที่เปิดขึ้น จากนั้นลงชื่อเข้าใช้และกด Enter เพื่อเริ่มแปล"
+                    ? "ทำตามขั้นตอนในหน้าต่างที่เปิดขึ้นเพื่อเริ่มแปลอัตโนมัติ"
                     : plan.Recipe.Translate == StepPolicy.Review ? "ตรวจร่างบน Canvas ก่อนยืนยันคำแปล"
-                    : "คำแปลจะส่งลงบนหน้าโดยอัตโนมัติเมื่อผู้ช่วยทำงานเสร็จ");
+                    : "คำแปลจะส่งลงหน้าอัตโนมัติเมื่อเสร็จ");
         }
     }
 
@@ -438,6 +439,7 @@ public sealed partial class MainWindow
         if (AssistantInstallPrompt.IsVisible) return;
         CommitPendingEdits();
         _assistantInstallPreviousFocus = FocusManager?.GetFocusedElement() as Control;
+        AssistantInstallCopyCommandButton.Content = "คัดลอกคำสั่งติดตั้ง";
         AssistantInstallPrompt.IsVisible = true;
         WorkspaceSurface.IsEnabled = false;
         RefreshGuidedWorkflow();
@@ -475,8 +477,9 @@ public sealed partial class MainWindow
     {
         if (Clipboard is { } clipboard)
             await clipboard.SetTextAsync(AssistantCliSetup.InstallCommand);
+        AssistantInstallCopyCommandButton.Content = "คัดลอกคำสั่งแล้ว";
         Notify(ToastActivity.Translate, ToastKind.Success, "คัดลอกคำสั่งติดตั้งแล้ว",
-            "เปิด PowerShell แล้ววางคำสั่งเพื่อติดตั้งโปรแกรมผู้ช่วยแปล");
+            "เปิด PowerShell แล้ววางคำสั่งเพื่อติดตั้งผู้ช่วยแปล");
     }
 
     private async void AssistantInstallConfirmClicked(object? sender, RoutedEventArgs e)
@@ -484,31 +487,6 @@ public sealed partial class MainWindow
         var plan = _installPlan;
         DismissAssistantInstallPrompt();
         if (plan is not null) await LaunchAssistantClickedAsync(plan);
-    }
-
-    internal static string ResolveMcpExecutablePath()
-    {
-        var appDirExe = Path.Combine(AppContext.BaseDirectory, "Moxzk.Mcp.exe");
-        if (File.Exists(appDirExe)) return appDirExe;
-        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Moxzk", "Avalonia", "mcp", "Moxzk.Mcp.exe");
-    }
-
-    internal static string BuildMcpConfigJson(string? executablePath = null)
-    {
-        var exe = executablePath ?? ResolveMcpExecutablePath();
-        var root = new JsonObject
-        {
-            ["mcpServers"] = new JsonObject
-            {
-                ["moxzk"] = new JsonObject
-                {
-                    ["command"] = exe,
-                    ["args"] = new JsonArray()
-                }
-            }
-        };
-        return root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
     }
 
     private async Task InstallAntigravityMcpFromUiAsync()

@@ -157,50 +157,57 @@ public sealed partial class MainWindow
 
     internal string BuildAntigravityPrompt(string scopeLabel, IReadOnlyList<Guid> pageIds, WorkflowRecipe? recipe = null)
     {
+        const int maxInlinePages = 20;
         var sb = new StringBuilder();
-        sb.AppendLine($"ช่วยแปลมังงะในโปรเจกต์ Moxzk \"{McpProjectName}\" ผ่าน MCP server `moxzk` โดยทำตามคู่มือและกติกาใน skill `moxzk-translator`");
+        sb.AppendLine($"แปลมังงะโปรเจกต์ \"{McpProjectName}\" ผ่าน MCP `moxzk` ตามกติกา `moxzk-translator`");
         sb.AppendLine($"- documentId: {Document.DocumentId}");
         sb.AppendLine($"- ขอบเขต: {scopeLabel}");
 
         if (pageIds.Count > 0)
         {
-            sb.AppendLine("- หน้าที่ต้องทำ:");
-            var pageIndexMap = new Dictionary<Guid, (int Index, string Name)>();
+            var pageIndexMap = new Dictionary<Guid, int>(Document.Pages.Length);
             for (var i = 0; i < Document.Pages.Length; i++)
-                pageIndexMap[Document.Pages[i].Id] = (i + 1, Document.Pages[i].Name);
+                pageIndexMap[Document.Pages[i].Id] = i + 1;
 
-            foreach (var id in pageIds)
+            sb.AppendLine($"- หน้าที่ต้องทำ ({pageIds.Count} หน้า):");
+            foreach (var id in pageIds.Take(maxInlinePages))
             {
-                if (pageIndexMap.TryGetValue(id, out var info))
-                    sb.AppendLine($"  - หน้า {info.Index} ({info.Name}): `{id}`");
+                if (pageIndexMap.TryGetValue(id, out var index))
+                    sb.AppendLine($"  - หน้า {index}: `{id}`");
                 else
                     sb.AppendLine($"  - `{id}`");
             }
+            if (pageIds.Count > maxInlinePages)
+                sb.AppendLine($"  - และอีก {pageIds.Count - maxInlinePages} หน้า (ดึง pageIds ทั้งหมดในขอบเขตจาก `get_project_overview`)");
         }
 
         sb.AppendLine();
-        sb.AppendLine("ขั้นตอนการทำงาน:");
+        sb.AppendLine("ขั้นตอน:");
         recipe ??= GuidedRecipe;
-        sb.AppendLine("ทำเฉพาะ pageIds ที่ระบุ ห้ามใช้ scope all หรือ current ห้ามแปลทับ ใช้ get_project_overview และ get_story_context เพื่อตรวจบริบท");
-        if (recipe.Detect == StepPolicy.Automatic) sb.AppendLine("ใช้ run_local_step detect เฉพาะหน้าที่ยังไม่มีกรอบ");
-        if (recipe.Read == StepPolicy.Automatic) sb.AppendLine("ใช้ run_local_step ocr เฉพาะหน้าที่มีกรอบว่าง");
-        sb.AppendLine("1. ดึงข้อมูลแบบชุดทีละ 3–5 หน้าด้วย `get_pages_translation_packet` (ชุดแรกใช้ค่าปกติ ชุดถัดไปส่ง `compact: true` เพื่อประหยัด token) กรอบเรียงตามลำดับอ่านมังงะขวาไปซ้ายพร้อมรหัสสั้น `f1`, `f2`, ... ใช้ `packetStamp` ของหน้านั้นทุกครั้งที่อ้างรหัสสั้น และดึงหน้าใหม่หลังแก้ไข");
+        var stepNum = 1;
+        sb.AppendLine($"{stepNum++}. ทำเฉพาะ pageIds ในขอบเขต ห้ามใช้ scope all/current หรือแปลทับ เรียก `get_project_overview` และ `get_story_context` ก่อน");
+        if (recipe.Detect == StepPolicy.Automatic)
+            sb.AppendLine($"   - เรียก `run_local_step` step `detect` เฉพาะหน้าที่ยังไม่มีกรอบ");
+        if (recipe.Read == StepPolicy.Automatic)
+            sb.AppendLine($"   - เรียก `run_local_step` step `ocr` เฉพาะหน้าที่มีกรอบว่าง");
+        sb.AppendLine($"{stepNum++}. ดึงชุดละ 3–5 หน้าด้วย `get_pages_translation_packet` (ชุดถัดไปส่ง `compact: true`) ส่ง `packetStamp` ทุกครั้งที่ใช้รหัสสั้น `f1..fN` และดึงใหม่หลังแก้");
         if (recipe.Detect == StepPolicy.Automatic && recipe.Read == StepPolicy.Automatic)
-            sb.AppendLine("2. ใช้ `get_pages_visual_context` และ `apply_visual_review` เมื่อมีหลายหน้า/กรอบ ส่ง `packetStamp` ต่อหน้า ตรวจผลรายหน้าแล้วดึง packet ใหม่ ตรวจ `visualReview` แม้ไม่มีกรอบรอแปล ตรวจ `checkColumns` และ `overlapsDialogue` เทียบภาพ แล้วใช้ `bounds` ในพิกัดหน้าจริงให้ครบทุกคอลัมน์และไม่บังฟุริงานะก่อน `preserveArtwork` ใช้ `mergeRegions` กับ `newSource` เพื่อรวมกรอบชนิดเดียวกัน หรือ `deleteRegion` เฉพาะกรอบซ้ำหรือตรวจผิด ใช้ `get_visual_context(pageId, regionIds)` รวมภาพ 1–9 กรอบตามหมายเลข ตรวจคำอุทาน ลายมือ SFX และตัวอักษรอ่านผิด แก้ข้อความด้วย `update_source_text` ใช้ `preserve_artwork` สำหรับเอฟเฟกต์ที่ควรเก็บ หากไม่แน่ใจให้เว้นภาพไว้และแจ้งตรวจ");
-        if (recipe.Detect == StepPolicy.Automatic && recipe.Read == StepPolicy.Automatic)
-            sb.AppendLine("ตรวจภาพเต็มทุกหน้าและ checkDuplicate ก่อนแปล เพิ่มบทพูดที่ตกหล่นด้วย regionId=new และ bounds พิกเซลต้นฉบับ");
-        else sb.AppendLine("   เปิดภาพรวม `get_visual_context(pageId, maxWidth=640)` เมื่อเปลี่ยนฉาก พบตัวละครใหม่ หรือความหมายขึ้นกับภาพ เก็บข้อเท็จจริงที่เห็นชัดใน `memory.summary` และชื่อใน `memory.terms` เมื่อเปิดสะสมบริบท");
-        sb.AppendLine("3. อ่านประโยคข้ามกรอบ รักษามุกและจังหวะแก้คำพูด ไม่แปลซ้ำ แปลไทยให้เป็นธรรมชาติตามอารมณ์และพื้นที่ตามกติกา `moxzk-translator` ระบุ `kind` เป็น `sound_effect` หรือ `aside` หากเหมาะสม รักษาคำและชื่อเฉพาะ ส่ง `apply_pages_translation` พร้อม `sourceStamp` และ `packetStamp` ของแต่ละหน้า ห้ามทับคำแปลที่รับแล้วโดยไม่ได้รับอนุญาต");
+            sb.AppendLine($"{stepNum++}. ตรวจ `visualReview` ด้วย `get_pages_visual_context` / `get_visual_context` แล้วแก้ด้วย `apply_visual_review`, `update_source_text`, `preserve_artwork` หรือ `delete_region` ตามจริง ดูภาพเต็มทุกหน้าเพื่อหาบทพูดตกหล่น ตรวจ checkDuplicate ก่อนแปล รวมเฉพาะคำพูดเดียวกัน เพิ่มบทพูดที่เห็นชัดด้วย regionId=new และ bounds พิกเซลต้นฉบับ");
+        else if (recipe.Read == StepPolicy.Automatic)
+            sb.AppendLine($"{stepNum++}. ตรวจกรอบว่างหรือข้อความอ่านผิดด้วย `get_visual_context` แล้วแก้ต้นฉบับด้วย `update_source_text` โดยไม่ปรับหรือลบกรอบ");
+        else
+            sb.AppendLine($"{stepNum++}. ดูภาพ `get_visual_context(pageId, maxWidth=640)` เฉพาะเมื่อต้องเช็กฉากหรือผู้พูด");
+        sb.AppendLine($"{stepNum++}. แปลไทยให้กระชับเป็นธรรมชาติตามพื้นที่กรอบ อ่านประโยคต่อกันข้ามกรอบ รักษามุกและจังหวะแก้คำพูด ไม่แปลซ้ำ ส่ง `apply_pages_translation` พร้อม `sourceStamp`, `packetStamp` และ `memory` (เมื่อเปิดสะสมบริบท)");
         if (recipe.Translate == StepPolicy.Review)
-            sb.AppendLine("เตรียมกรอบและอ่านให้ครบทุกหน้าตามขั้นที่อนุญาตก่อนส่งร่างแปล ส่งครบทุกกรอบของแต่ละหน้าครั้งเดียว เมื่อ pendingReview เป็นจริงให้รอผู้ใช้ตรวจบน Canvas ห้ามส่งซ้ำ");
+            sb.AppendLine($"{stepNum++}. เตรียมกรอบและอ่านให้ครบทุกหน้าก่อนส่งร่างแปล ส่งครบทุกกรอบต่อหน้าในครั้งเดียว เมื่อ `pendingReview` เป็นจริงให้รอผู้ใช้ยืนยันบน Canvas");
         else
         {
-            if (recipe.Clean == StepPolicy.Automatic) sb.AppendLine("ใช้ run_local_step clean ตาม pageIds ที่แปลเสร็จ");
+            if (recipe.Clean == StepPolicy.Automatic) sb.AppendLine($"   - เรียก `run_local_step` step `clean` ตาม pageIds ที่แปลแล้ว");
             if (recipe.Fit == StepPolicy.Automatic && recipe.Clean != StepPolicy.Review)
-                sb.AppendLine("ใช้ run_local_step fit ตาม pageIds ที่แปลเสร็จ");
-            sb.AppendLine("ตรวจ review_rendered_pages ครั้งละ 1–5 หน้า ตรวจ overflow และภาพทุกจุดที่ dialogueReviewRequired รวมกรอบที่ไม่อยู่ในภาพชุดแรก แล้วรายงานจุดค้าง");
+                sb.AppendLine($"   - เรียก `run_local_step` step `fit` ตาม pageIds ที่แปลแล้ว");
+            sb.AppendLine($"{stepNum++}. ตรวจ `review_rendered_pages` ทีละ 1–5 หน้า ตรวจภาพทุกจุดที่ dialogueReviewRequired รวมกรอบที่ไม่อยู่ในภาพชุดแรก รายงานเฉพาะปัญหาที่ยังเหลือและชี้ด้วย `focus_canvas_target`");
         }
-        sb.Append("5. ห้ามลบหน้าหรือบันทึกทับไฟล์ `.mzk` / `.moxzk` โดยตรง");
+        sb.Append($"{stepNum}. ห้ามลบหน้าหรือเขียนทับไฟล์ `.mzk` / `.moxzk` โดยตรง");
         return sb.ToString();
     }
 

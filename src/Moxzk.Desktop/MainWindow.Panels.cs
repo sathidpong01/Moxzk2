@@ -35,11 +35,64 @@ public sealed partial class MainWindow
         };
     }
 
+    private void WindowTitleBarSizeChanged(object? sender, SizeChangedEventArgs e) => UpdateTitleIdentityBounds();
+
+    private void UpdateTitleIdentityBounds()
+    {
+        var total = WindowTitleBar.Bounds.Width;
+        if (total <= 0) return;
+        var leftSafe = TitleBarLeft.Bounds.Right + 10;
+        var rightSafe = TitleBarRight.Bounds.Width + 10;
+        var sym = Math.Max(leftSafe, rightSafe);
+        Thickness margin;
+        if (total - 2 * sym >= 140)
+        {
+            margin = new Thickness(sym, 0, sym, 0);
+        }
+        else
+        {
+            var avail = Math.Max(0, total - leftSafe - rightSafe);
+            var target = Math.Min(220, avail);
+            var right = Math.Max(rightSafe, (total - target) / 2);
+            var left = Math.Max(leftSafe, total - right - target);
+            margin = new Thickness(left, 0, right, 0);
+        }
+        if (TitleIdentityHost.Margin != margin)
+            TitleIdentityHost.Margin = margin;
+    }
+
     private void GuidedTaskbarSizeChanged(object? sender, SizeChangedEventArgs e)
     {
         if (!e.WidthChanged || e.NewSize.Width <= 0) return;
-        if (GuidedPrimary.MinWidth == 0) UpdateGuidedPrimaryWidth();
-        GuidedTaskbar.Classes.Set("compact", e.NewSize.Width < 416);
+        UpdateGuidedTaskbarCompact(e.NewSize.Width);
+    }
+
+    private void UpdateGuidedTaskbarCompact(double? widthOverride = null)
+    {
+        var available = widthOverride ?? GuidedTaskbar.Bounds.Width;
+        if (available <= 0) return;
+        if (_guidedPrimaryBaseMinWidth <= 0) UpdateGuidedPrimaryWidth();
+        var spacing = GuidedTaskbar.ColumnSpacing * Math.Max(0, GuidedTaskbar.ColumnDefinitions.Count - 1);
+        var required = UnconstrainedWidth(GuidedScope) + spacing;
+        if (GuidedSingleStep.IsVisible)
+            required += UnconstrainedWidth(GuidedSingleStep);
+        if (GuidedPrimary.IsVisible)
+        {
+            var slotWidth = Math.Max(GuidedPrimary.MinWidth, MeasureGuidedPrimaryWidth(GuidedPrimary.Content as string));
+            if (GuidedAssistantMenuButton.IsVisible)
+                slotWidth += GuidedAssistantMenuButton.Width + GuidedAssistantMenuButton.Margin.Left;
+            required += slotWidth;
+        }
+        if (GuidedOptions.IsVisible)
+            required += UnconstrainedWidth(GuidedOptions);
+        GuidedTaskbar.Classes.Set("compact", available + 0.5 < required);
+    }
+
+    private static double UnconstrainedWidth(Control control)
+    {
+        if (control.DesiredSize.Width > 0) return control.DesiredSize.Width;
+        control.Measure(Size.Infinity);
+        return control.DesiredSize.Width;
     }
 
     private void WorkspaceColumnsSizeChanged(object? sender, SizeChangedEventArgs e)

@@ -72,7 +72,7 @@
                 <StackPanel Name="McpPage" Spacing="8">
                   <StackPanel Spacing="2">
                     <TextBlock Text="ผู้ช่วยแปล" Classes="dialog-title" />
-                    <TextBlock Text="เปิดหน้าต่างผู้ช่วยเพื่อแปลและจัดหน้าโดยใช้บัญชีและโควต้าแพ็กเกจเดิม ไม่ต้องใช้คีย์ API" Classes="meta" TextWrapping="Wrap" />
+                    <TextBlock Text="แปลและจัดหน้าผ่านหน้าต่างผู้ช่วยด้วยบัญชีเดิม ไม่ต้องใช้คีย์ API" Classes="meta" TextWrapping="Wrap" />
                   </StackPanel>
                   <Border Classes="dialog-card" Padding="16,10">
                     <StackPanel Spacing="10">
@@ -95,13 +95,13 @@
                       </Grid>
                       <Border Classes="dialog-divider" />
                       <TextBlock Name="McpStatusText" Text="พร้อมใช้งานผู้ช่วยแปล" Classes="meta" TextWrapping="Wrap" />
-                      <StackPanel Orientation="Horizontal" Spacing="8">
+                      <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="6">
                         <Button Name="InstallAntigravityMcpButton" Classes="Tertiary" Content="ติดตั้ง/อัปเดตตัวเชื่อม" AutomationProperties.Name="ติดตั้ง/อัปเดตตัวเชื่อม" />
                         <Button Name="CopyMcpConfigButton" Classes="Tertiary" Content="คัดลอกค่าตั้งต้นขั้นสูง" AutomationProperties.Name="คัดลอกค่าตั้งต้นขั้นสูง" />
-                      </StackPanel>
+                      </WrapPanel>
                     </StackPanel>
                   </Border>
-                  <TextBlock Text="การติดตั้งจะเตรียมตัวเชื่อมและคู่มือแปลภาษาไทยให้อัตโนมัติโดยไม่ทับการตั้งค่าเดิม" Classes="meta" TextWrapping="Wrap" />
+                  <TextBlock Text="เตรียมตัวเชื่อมและคู่มือแปลไทยอัตโนมัติโดยไม่ทับค่าเดิม" Classes="meta" TextWrapping="Wrap" />
                 </StackPanel>
                 <ContentControl Name="GoogleSection" IsVisible="False" />
                 <StackPanel Name="WorkflowPage" IsVisible="False" Spacing="10">
@@ -199,29 +199,29 @@
                   </StackPanel>
                   <Border Classes="dialog-card">
                     <StackPanel Spacing="10">
-                      <Grid ColumnDefinitions="24,132,*,122,26" ColumnSpacing="8">
+                      <Grid ColumnDefinitions="24,132,*,Auto,26" ColumnSpacing="8">
                         <ui:EditorIcon Data="{StaticResource IconDetect}" Width="16" Height="16" Foreground="{DynamicResource SemiColorText2}" VerticalAlignment="Center" />
                         <TextBlock Grid.Column="1" Text="ตรวจกรอบ" VerticalAlignment="Center" FontWeight="Medium" />
                         <TextBlock Grid.Column="2" Name="DetectorStatus" Classes="meta" VerticalAlignment="Center" />
-                        <Button Grid.Column="3" Name="InstallDetector" Classes="Tertiary" Content="เตรียมโมเดล" HorizontalAlignment="Stretch" AutomationProperties.Name="เตรียมโมเดลตรวจกรอบ" />
+                        <Button Grid.Column="3" Name="InstallDetector" Classes="Tertiary" MinWidth="116" Content="เตรียมโมเดล" HorizontalAlignment="Stretch" AutomationProperties.Name="เตรียมโมเดลตรวจกรอบ" />
                         <Button Grid.Column="4" Classes="icon settings-help" Content="?" Click="ShowHelp" AutomationProperties.Name="ข้อมูลโมเดลตรวจกรอบ"
                                 ToolTip.Tip="ค้นหากรอบข้อความในภาพเพื่อเตรียมอ่านต้นฉบับ" />
                       </Grid>
                       <Border Classes="dialog-divider" />
-                      <Grid ColumnDefinitions="24,132,*,122,26" ColumnSpacing="8">
+                      <Grid ColumnDefinitions="24,132,*,Auto,26" ColumnSpacing="8">
                         <ui:EditorIcon Data="{StaticResource IconClean}" Width="16" Height="16" Foreground="{DynamicResource SemiColorText2}" VerticalAlignment="Center" />
                         <TextBlock Grid.Column="1" Text="ลบข้อความ (LaMa)" VerticalAlignment="Center" FontWeight="Medium" />
                         <TextBlock Grid.Column="2" Name="CleanModelStatus" Classes="meta" VerticalAlignment="Center" />
-                        <Button Grid.Column="3" Name="InstallClean" Classes="Tertiary" Content="เตรียมโมเดล" HorizontalAlignment="Stretch" AutomationProperties.Name="เตรียมโมเดลลบข้อความ LaMa" />
+                        <Button Grid.Column="3" Name="InstallClean" Classes="Tertiary" MinWidth="116" Content="เตรียมโมเดล" HorizontalAlignment="Stretch" AutomationProperties.Name="เตรียมโมเดลลบข้อความ LaMa" />
                         <Button Grid.Column="4" Classes="icon settings-help" Content="?" Click="ShowHelp" AutomationProperties.Name="ข้อมูลโมเดลลบข้อความ"
                                 ToolTip.Tip="ลบข้อความในมาสก์และเติมภาพจากบริเวณรอบ ๆ" />
                       </Grid>
                       <Border Classes="dialog-divider" />
-                      <Grid ColumnDefinitions="24,132,*,122,26" ColumnSpacing="8">
+                      <Grid ColumnDefinitions="24,132,*,Auto,26" ColumnSpacing="8">
                         <ui:EditorIcon Data="{StaticResource IconInstallReader}" Width="16" Height="16" Foreground="{DynamicResource SemiColorText2}" VerticalAlignment="Center" />
                         <TextBlock Grid.Column="1" Text="อ่านหลายภาษา" VerticalAlignment="Center" FontWeight="Medium" />
                         <TextBlock Grid.Column="2" Name="AutoOcrStatus" Classes="meta" VerticalAlignment="Center" TextWrapping="Wrap" />
-                        <Button Grid.Column="3" Name="InstallAutoOcr" Classes="Tertiary" Content="เตรียมตัวอ่าน" HorizontalAlignment="Stretch" />
+                        <Button Grid.Column="3" Name="InstallAutoOcr" Classes="Tertiary" MinWidth="116" Content="เตรียมตัวอ่าน" HorizontalAlignment="Stretch" />
                         <Button Grid.Column="4" Name="AutoOcrHelp" Classes="icon settings-help" Content="?" Click="ShowHelp" AutomationProperties.Name="ภาษาและการดาวน์โหลดตัวอ่าน" />
                       </Grid>
                     </StackPanel>
@@ -241,11 +241,11 @@
                       </Grid>
                       <Border Classes="dialog-divider" />
                       <TextBlock Name="GpuStatusText" Text="กำลังตรวจความพร้อม" Classes="meta" TextWrapping="Wrap" />
-                      <StackPanel Orientation="Horizontal" Spacing="8">
+                      <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="6">
                         <Button Name="InstallGpu" Classes="Tertiary" Content="ดาวน์โหลดชุด GPU" />
                         <Button Name="RecheckGpu" Classes="Tertiary" Content="ตรวจอีกครั้ง" />
                         <Button Name="GpuDriver" Classes="Tertiary" Content="ไดรเวอร์ NVIDIA" />
-                      </StackPanel>
+                      </WrapPanel>
                     </StackPanel>
                   </Border>
                 </StackPanel>
