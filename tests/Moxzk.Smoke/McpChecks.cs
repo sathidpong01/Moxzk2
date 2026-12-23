@@ -1210,15 +1210,23 @@ internal static partial class McpChecks
         Check(McpWorkspaceBridge.VisualReview(page with { Regions = [dialogue, dialogue with { Id = Guid.NewGuid(), X = 112 }] })?.Length == 2,
             "Overlapping dialogue was not flagged before translation.");
         var narrow = tall with { Width = 87, Height = 228 };
-        var named = McpLettering.Place(page with { Regions = [narrow] }, narrow,
-            initial with { Text = "มะ มารุยามะคุง", FontFamily = "MN Kha Ki" }, narrow.Kind, ["มารุยามะ"], default);
-        Check(ThaiLineBreaking.ForLayout(named).Contains("มารุยามะ") && !TextFitting.Overflows(named),
-            $"MCP split name in narrow balloon: {named}");
         var speech = tall with { Width = 164, Height = 244, Source = "No meeting" };
-        var balanced = McpLettering.Place(page with { Regions = [speech] }, speech, initial with
-            { Text = "ถึงไม่มีประชุมแก๊ง ก็ไม่ได้แปลว่าจะมานั่งอู้ได้นะ", FontFamily = "MN Kha Ki" }, speech.Kind, [], default);
-        Check(!TextFitting.Overflows(balanced) && !ThaiLineBreaking.ForLayout(balanced).EndsWith("\nนะ", StringComparison.Ordinal),
-            "Left a final particle alone in a roomy balloon.");
+        // Tahoma has wider Thai glyphs. Start within the range where automatic fitting can keep the name intact.
+        CheckThaiBalloons(initial with { FontFamily = "Tahoma", FontSize = 28 });
+        if (Avalonia.Media.FontManager.Current.SystemFonts.Any(font => font.Name == "MN Kha Ki"))
+            CheckThaiBalloons(initial with { FontFamily = "MN Kha Ki" });
+
+        void CheckThaiBalloons(TextObject style)
+        {
+            var named = McpLettering.Place(page with { Regions = [narrow] }, narrow,
+                style with { Text = "มะ มารุยามะคุง" }, narrow.Kind, ["มารุยามะ"], default);
+            Check(ThaiLineBreaking.ForLayout(named).Contains("มารุยามะ") && !TextFitting.Overflows(named),
+                $"MCP split name in narrow balloon: {named}");
+            var balanced = McpLettering.Place(page with { Regions = [speech] }, speech, style with
+                { Text = "ถึงไม่มีประชุมแก๊ง ก็ไม่ได้แปลว่าจะมานั่งอู้ได้นะ" }, speech.Kind, [], default);
+            Check(!TextFitting.Overflows(balanced) && !ThaiLineBreaking.ForLayout(balanced).EndsWith("\nนะ", StringComparison.Ordinal),
+                $"Left a final particle alone in a roomy balloon: {balanced}");
+        }
         var manual = McpLettering.Place(page with { Regions = [speech] }, speech,
             initial with { Text = "เอาน่า\nคุณหนู" }, speech.Kind, ["คุณหนู"], default);
         Check(manual.Text == "เอาน่า\nคุณหนู" && ThaiLineBreaking.ForLayout(manual).Contains("คุณหนู"),
