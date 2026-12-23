@@ -695,7 +695,7 @@ Settle();
 SaveFrame(window, "ui-import-error");
 importToast.DetailsButton.Flyout.Hide();
 Click(importToast.CloseButton);
-ToastChecks.WaitForTransition(() => toastHost.Children.Count == 0, "Closing the import warning did not remove its Toast.");
+UiPump.WaitForTransition(() => toastHost.Children.Count == 0, "Closing the import warning did not remove its Toast.");
 Check(toastHost.History[0].Kind == ToastKind.Warning && document.Revision == errorRevision,
     "Dismissing an import error changed current work.");
 var workspaceColumns = window.FindControl<Grid>("WorkspaceColumns")!;

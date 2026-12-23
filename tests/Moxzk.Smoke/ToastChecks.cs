@@ -55,7 +55,7 @@ internal static class ToastChecks
             Check(!longCard.Expanded && longCard.Bounds.Height == before.Height, "Closing details did not restore the compact height.");
 
             Click(shortCard.CloseButton);
-            WaitForTransition(() => host.Children.OfType<ToastCard>().Any(card => card.Message == error),
+            UiPump.WaitForTransition(() => host.Children.OfType<ToastCard>().Any(card => card.Message == error),
                 "Closing a Toast did not make room for the queued notification.");
             var errorCard = host.Children.OfType<ToastCard>().Single(card => card.Message == error);
             Click(longCard.DetailsButton);
@@ -185,24 +185,6 @@ internal static class ToastChecks
             using var frame = TopLevel.GetTopLevel(view)!.CaptureRenderedFrame()!;
             frame.Save(Path.Combine(artifacts, name), PngBitmapEncoderOptions.Default);
         }
-    }
-
-    internal static void WaitForTransition(Func<bool> completed, string failure)
-    {
-        if (completed()) return;
-
-        // The exit animation relies on a dispatcher timer to free the slot in the queue.
-        var frame = new DispatcherFrame();
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        using var stopFrame = timeout.Token.Register(() => frame.Continue = false);
-        using var poll = DispatcherTimer.Run(() =>
-        {
-            if (!completed()) return true;
-            frame.Continue = false;
-            return false;
-        }, TimeSpan.FromMilliseconds(20));
-        Dispatcher.UIThread.PushFrame(frame);
-        Check(completed(), failure);
     }
 
     private static EditorIcon HistoryGlyph(ToastCard row) =>

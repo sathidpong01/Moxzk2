@@ -43,6 +43,25 @@ internal static class UiPump
         Dispatcher.UIThread.RunJobs();
     }
     public static T Wait<T>(Task<T> task) { Wait((Task)task); return task.GetAwaiter().GetResult(); }
+
+    internal static void WaitForTransition(Func<bool> completed, string failure)
+    {
+        if (completed()) return;
+
+        // Timer-driven transitions need the dispatcher loop, including on headless CI.
+        var frame = new DispatcherFrame();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var stopFrame = timeout.Token.Register(() => frame.Continue = false);
+        using var poll = DispatcherTimer.Run(() =>
+        {
+            if (!completed()) return true;
+            frame.Continue = false;
+            return false;
+        }, TimeSpan.FromMilliseconds(20));
+        Dispatcher.UIThread.PushFrame(frame);
+        if (!completed()) throw new TimeoutException(failure);
+    }
+
     public static void Until(Func<bool> condition)
     {
         var timer = Stopwatch.StartNew();
@@ -325,7 +344,7 @@ internal static class ProjectChecks
         using var registration = stop.Token.Register(() => read.TrySetCanceled());
         var opening = window.OpenStartupProjectAsync(new(path, read.Task, stop));
         Check(!overlay.IsVisible, "Overlay flashed before the delay.");
-        UiPump.Until(() => overlay.IsVisible);
+        UiPump.WaitForTransition(() => overlay.IsVisible, "The delayed project loading overlay did not appear.");
         if (artifacts is not null)
         {
             using var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("Missing loading frame.");
