@@ -101,7 +101,7 @@ public static class PageExport
                     {
                         try { return EncodeRented(pixels, width, height, byteLength, format, webpQuality, token); }
                         finally { ArrayPool<byte>.Shared.Return(pixels); }
-                    }, token);
+                    });
                 }
 
                 byte[][] results;

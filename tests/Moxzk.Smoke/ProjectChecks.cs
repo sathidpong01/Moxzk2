@@ -203,6 +203,25 @@ internal static class ProjectChecks
                 using var expected = PageExport.Render(b, second.Image);
                 Check(Pixels(exported).SequenceEqual(Pixels(expected)), "ZIP page rendered the wrong snapshot/order.");
             }
+            var webp = Path.Combine(directory, "page.webp");
+            UiPump.Wait(PageExport.WebpAsync(webp, a, first.Image));
+            using (var exportedWebp = SkiaSharp.SKBitmap.Decode(webp))
+                Check(exportedWebp is not null && exportedWebp.Width == a.PixelWidth && exportedWebp.Height == a.PixelHeight,
+                    "WebP encoding lost source-size page dimensions.");
+            Reject<ArgumentException>(() => UiPump.Wait(PageExport.WebpAsync(Path.Combine(directory, "bad.png"), a, first.Image)));
+            var webpZip = Path.Combine(directory, "pages-webp.zip");
+            UiPump.Wait(PageExport.ZipAsync(webpZip, pages, format: ExportImageFormat.Webp));
+            using (var archive = ZipFile.OpenRead(webpZip))
+            {
+                Check(archive.Entries.Select(e => e.Name).SequenceEqual(new[] { "0001-ภาพซ้ำ.webp", "0002-ภาพซ้ำ.webp" }),
+                    "WebP ZIP order, safe unique names or Thai filenames were lost.");
+                using var stream = archive.Entries[0].Open();
+                using var bytes = new MemoryStream();
+                stream.CopyTo(bytes);
+                using var exportedWebp = SkiaSharp.SKBitmap.Decode(bytes.ToArray());
+                Check(exportedWebp is not null && exportedWebp.Width == b.PixelWidth && exportedWebp.Height == b.PixelHeight,
+                    "WebP ZIP page rendered invalid dimensions.");
+            }
             Check(first.Document.Artwork.Span.SequenceEqual(originalArtwork), "Export changed source artwork.");
             CheckWindowFlow(file, loaded, Variant(file, directory, "dimensions", root => root["pages"]![1]!["pixelWidth"] = 901), directory, artifacts);
             if (artifacts is not null)

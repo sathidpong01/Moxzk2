@@ -57,8 +57,13 @@ public sealed partial class PageCanvas : Control
         get => _compareOriginal;
         set
         {
-            if (_compareOriginal == value) return;
-            _compareOriginal = value;
+            var next = value && _page is { } page && (!page.Patches.IsEmpty || !page.Paint.IsEmpty);
+            if (_compareOriginal == next) return;
+            EndInteraction();
+            _compareOriginal = next;
+            if (_compareOriginal && PaintMode is PaintTool.Brush or PaintTool.Eraser) ResetPaintTool();
+            QueueColorHover();
+            UpdateCursor();
             InvalidateVisual();
         }
     }

@@ -22,7 +22,7 @@ internal sealed class PageColorSampler : IDisposable
         _canvas = new(_pixels);
     }
 
-    internal uint? Sample(Point point, bool average, bool includePaint)
+    internal uint? Sample(Point point, bool average, bool includePaint, bool includePatches = true)
     {
         if (_artwork is null || !new Rect(0, 0, _page.PixelWidth, _page.PixelHeight).ContainsExclusive(point)) return null;
         var radius = average ? 1 : 0;
@@ -32,13 +32,14 @@ internal sealed class PageColorSampler : IDisposable
         var bottom = Math.Min(_page.PixelHeight, (int)point.Y + radius + 1);
         _canvas.Clear(SKColors.White);
         _canvas.DrawImage(_artwork, -x, -y);
-        foreach (var patch in _page.Patches)
-        {
-            if (!Intersects(patch.X, patch.Y, patch.Width, patch.Height)) continue;
-            if (!_patches.TryGetValue(patch, out var image))
-                _patches[patch] = image = Decode(patch.Image);
-            if (image is not null) _canvas.DrawImage(image, patch.X - x, patch.Y - y);
-        }
+        if (includePatches)
+            foreach (var patch in _page.Patches)
+            {
+                if (!Intersects(patch.X, patch.Y, patch.Width, patch.Height)) continue;
+                if (!_patches.TryGetValue(patch, out var image))
+                    _patches[patch] = image = Decode(patch.Image);
+                if (image is not null) _canvas.DrawImage(image, patch.X - x, patch.Y - y);
+            }
         if (includePaint)
             foreach (var tile in _page.Paint)
             {

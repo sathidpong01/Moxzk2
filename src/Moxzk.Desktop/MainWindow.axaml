@@ -275,7 +275,7 @@
                     <TextBlock Text="เมื่อรอตรวจ ให้แก้กรอบบนภาพ แล้วเลือกยืนยันหน้านี้หรือยืนยันทั้งชุดจากแถบงาน" TextWrapping="Wrap" Classes="meta" />
                     <TextBlock Text="เมื่อหยุดตรวจการอ่าน/แปล/ลบข้อความบนภาพ/ปรับให้พอดี ให้แก้ร่างด้านขวา แล้วยืนยันหน้านี้หรือยืนยันแล้วไปต่อ · Ctrl+S เก็บงานและร่างไว้เปิดต่อโดยไม่ส่งคำขอเอง · พักงานหยุดประมวลผล จบรอบนี้เก็บงานที่ใช้แล้ว" TextWrapping="Wrap" Classes="meta" />
                     <TextBlock Text="เลือกทำขั้นเดียวจากแถบงาน หรือคลิกขวาบนกรอบเพื่อทำเฉพาะกรอบนั้น" TextWrapping="Wrap" Classes="meta" />
-                    <TextBlock Text="แก้ต้นฉบับ คำแปล และรูปแบบข้อความที่แผงขวา · ใช้เก็บรอยภาพใต้รูปแบบข้อความเพื่อทาสีทับรอยที่ Clean เหลือไว้ · ส่งออกหน้านี้เป็น PNG หรือทั้งเรื่องเป็น ZIP" TextWrapping="Wrap" Classes="meta" />
+                    <TextBlock Text="แก้ต้นฉบับ คำแปล และรูปแบบข้อความที่แผงขวา · ใช้เก็บรอยภาพใต้รูปแบบข้อความเพื่อทาสีทับรอยที่ Clean เหลือไว้ · ส่งออกหน้านี้เป็น PNG/WebP หรือทั้งเรื่องเป็น ZIP" TextWrapping="Wrap" Classes="meta" />
                     <TextBlock Text="คีย์ลัด" Theme="{DynamicResource TitleTextBlock}" Classes="H6" />
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="4">
                       <TextBlock Grid.Row="0" Text="โปรเจกต์ใหม่" /><TextBlock Grid.Row="0" Grid.Column="1" Text="Ctrl+N" Classes="meta" />
@@ -677,8 +677,8 @@
                     <ui:EditorIcon Data="{StaticResource IconFit}" />
                   </Button>
                   <ToggleButton Name="CompareOriginalButton" Classes="icon" IsVisible="False" Click="CompareOriginalClicked"
-                                ToolTip.Tip="เทียบภาพต้นฉบับก่อนลบข้อความและระบายสี" AutomationProperties.Name="เทียบภาพต้นฉบับ">
-                    <ui:EditorIcon Data="{StaticResource IconEye}" />
+                                ToolTip.Tip="ดูภาพต้นฉบับก่อนลบข้อความและทาสี" AutomationProperties.Name="ดูภาพต้นฉบับก่อนลบข้อความและทาสี">
+                    <ui:EditorIcon Name="CompareOriginalIcon" Data="{StaticResource IconEye}" />
                   </ToggleButton>
                 </StackPanel>
               </Border>

@@ -169,6 +169,24 @@ internal static class PaintChecks
             Check(canvas.PaintColor == ink && compare.IsChecked == false && compare.Content is EditorIcon { Data: var visibleIcon } &&
                 visibleIcon == icons[2] && ToolTip.GetTip(compare) as string == "ดูภาพก่อนทาสี",
                 "Eyedropper did not sample accepted Paint or Compare did not restore its visible icon.");
+            var compareOriginal = window.FindControl<ToggleButton>("CompareOriginalButton")!;
+            Check(compareOriginal.IsEffectivelyVisible && compareOriginal.IsChecked == false &&
+                ToolTip.GetTip(compareOriginal) as string == "ดูภาพต้นฉบับก่อนลบข้อความและทาสี",
+                "CompareOriginalButton should be visible and unchecked when edits exist.");
+            Click(compareOriginal);
+            Check(canvas.CompareOriginal && compareOriginal.IsChecked == true &&
+                ToolTip.GetTip(compareOriginal) as string == "ดูภาพหลังลบข้อความและทาสี" &&
+                AutomationProperties.GetName(compareOriginal) == "ดูภาพหลังลบข้อความและทาสี",
+                "CompareOriginalButton did not update tooltip and accessible state when active.");
+            Check(CapturePixel(At(254, 143), "paint-original.png") == paper,
+                "CompareOriginal did not hide both Paint and Clean patches on Canvas.");
+            canvas.Focus(); Press(Key.I); Tap(260, 142);
+            UiPump.Until(() => canvas.PaintColor == paper);
+            Check(canvas.PaintColor == paper, "Eyedropper did not sample original artwork while CompareOriginal was active.");
+            Press(Key.B);
+            Check(!canvas.CompareOriginal && compareOriginal.IsChecked == false &&
+                CapturePixel(At(254, 143), "paint-original-restored.png") == ink,
+                "Activating Brush did not exit CompareOriginal and restore visible edits.");
             Click(colorButton);
             Click(picker.FindControl<ToggleButton>("ColorDetails")!);
             Click(picker.FindControl<CheckBox>("AverageSample")!);

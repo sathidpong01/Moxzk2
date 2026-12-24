@@ -30,7 +30,7 @@ public sealed partial class PageCanvas
         if (tool != PaintTool.None)
         {
             _addMode = _panMode = _regionMode = false;
-            if (tool != PaintTool.Eyedropper) _comparePaint = false;
+            if (tool != PaintTool.Eyedropper) { _comparePaint = false; _compareOriginal = false; }
         }
         if (tool == PaintTool.Eyedropper) PrepareColorSampler();
         UpdateCursor();
@@ -68,7 +68,7 @@ public sealed partial class PageCanvas
             InvalidateVisual();
             return false;
         }
-        if (_comparePaint) return false;
+        if (_comparePaint || _compareOriginal) return false;
         _document?.EndEdit();
         _paintStroke = new(_documentId, page, PaintColor, PaintSize, PaintHardness, PaintOpacity, PaintMode == PaintTool.Eraser);
         _paintStroke.Add(position);
@@ -139,7 +139,7 @@ public sealed partial class PageCanvas
         var position = ScreenToPage(screen);
         if (!visible.Contains(position) || !new Rect(0, 0, page.PixelWidth, page.PixelHeight).ContainsExclusive(position)) return;
         var sampling = IsSamplingColor;
-        if (_comparePaint && !sampling) return;
+        if ((_comparePaint || _compareOriginal) && !sampling) return;
         var radius = sampling ? 4 / Scale : PaintSize / 2;
         context.DrawEllipse(null, new Pen(Brushes.Black, 2.5 / Scale), position, radius, radius);
         context.DrawEllipse(null, new Pen(Brushes.White, 1 / Scale), position, radius, radius);

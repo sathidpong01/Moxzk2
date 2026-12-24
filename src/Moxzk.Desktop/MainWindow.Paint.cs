@@ -33,6 +33,14 @@ public sealed partial class MainWindow
         var comparisonName = comparing ? "ดูภาพหลังทาสี" : "ดูภาพก่อนทาสี";
         AutomationProperties.SetName(PaintCompareButton, comparisonName);
         ToolTip.SetTip(PaintCompareButton, canCompare ? comparisonName : "ดูภาพก่อนทาสี · ใช้ได้เมื่อหน้านี้มีรอยทา");
+        var hasArtworkEdits = Document.SelectedPage is { } activePage && (!activePage.Patches.IsEmpty || !activePage.Paint.IsEmpty);
+        var comparingOriginal = hasArtworkEdits && Canvas.CompareOriginal;
+        CompareOriginalButton.IsVisible = hasArtworkEdits;
+        CompareOriginalButton.IsChecked = comparingOriginal;
+        CompareOriginalIcon.Data = (Geometry)this.FindResource(comparingOriginal ? "IconEyeOff" : "IconEye")!;
+        var originalName = comparingOriginal ? "ดูภาพหลังลบข้อความและทาสี" : "ดูภาพต้นฉบับก่อนลบข้อความและทาสี";
+        AutomationProperties.SetName(CompareOriginalButton, originalName);
+        ToolTip.SetTip(CompareOriginalButton, originalName);
     }
 
     private void PaintToolClicked(object? sender, RoutedEventArgs e)

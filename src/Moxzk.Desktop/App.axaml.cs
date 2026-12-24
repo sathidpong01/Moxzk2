@@ -62,6 +62,7 @@ public sealed partial class App : Application
             {
                 Ocr.LocalOcr.ReleaseResources();
                 Detection.LocalDetection.ReleaseResources();
+                Imaging.SkiaBuffers.ReleaseResources();
             };
         }
 

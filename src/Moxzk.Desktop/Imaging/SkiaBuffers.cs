@@ -16,7 +16,7 @@ internal static class SkiaBuffers
     {
         public PageKey Key { get; } = key;
         public SKImage Image { get; } = image;
-        public List<(Guid Id, SKImage Image)> Patches { get; } = [];
+        public List<(CleanPatch Patch, SKImage Image)> Patches { get; } = [];
         public long Stamp { get; set; }
 
         public void DisposeImages()
@@ -127,42 +127,59 @@ internal static class SkiaBuffers
             using var image = DecodeImage(page.Artwork, page.PixelWidth, page.PixelHeight,
                 "อ่านภาพหรือขนาดภาพต้นฉบับไม่ได้", "อ่านภาพต้นฉบับไม่ได้", Error);
             var crop = new SKBitmap(width, height);
-            using var canvas = new SKCanvas(crop);
-            canvas.Clear(SKColors.White);
-            canvas.Translate(-left, -top);
-            canvas.DrawImage(image, 0, 0);
-            foreach (var patch in page.Patches)
+            try
             {
-                token.ThrowIfCancellationRequested();
-                using var patchBmp = DecodeBitmap(patch.Image) ?? throw new CleanException("อ่านชั้นแก้ภาพไม่ได้");
-                canvas.DrawBitmap(patchBmp, patch.X, patch.Y);
+                using var canvas = new SKCanvas(crop);
+                canvas.Clear(SKColors.White);
+                canvas.Translate(-left, -top);
+                canvas.DrawImage(image, 0, 0);
+                foreach (var patch in page.Patches)
+                {
+                    token.ThrowIfCancellationRequested();
+                    using var patchBmp = DecodeBitmap(patch.Image) ?? throw new CleanException("อ่านชั้นแก้ภาพไม่ได้");
+                    canvas.DrawBitmap(patchBmp, patch.X, patch.Y);
+                }
+                return crop;
             }
-            return crop;
+            catch
+            {
+                crop.Dispose();
+                throw;
+            }
         }
 
         var key = new PageKey(segment.Array, segment.Offset, segment.Count, page.PixelWidth, page.PixelHeight);
         lock (CacheLock)
         {
             var entry = GetOrAddLocked(key, page, "อ่านภาพหรือขนาดภาพต้นฉบับไม่ได้", "อ่านภาพต้นฉบับไม่ได้", Error);
-            var crop = new SKBitmap(width, height);
-            using var canvas = new SKCanvas(crop);
-            canvas.Clear(SKColors.White);
-            canvas.Translate(-left, -top);
-            canvas.DrawImage(entry.Image, 0, 0);
             if (!page.Patches.IsEmpty)
-            {
                 SyncPatchesLocked(entry, page.Patches, token);
-                var targetRect = new SKRect(left, top, right, bottom);
-                foreach (var patch in page.Patches)
+            var crop = new SKBitmap(width, height);
+            try
+            {
+                using var canvas = new SKCanvas(crop);
+                canvas.Clear(SKColors.White);
+                canvas.Translate(-left, -top);
+                canvas.DrawImage(entry.Image, 0, 0);
+                if (!page.Patches.IsEmpty)
                 {
-                    token.ThrowIfCancellationRequested();
-                    var patchRect = new SKRect(patch.X, patch.Y, patch.X + patch.Width, patch.Y + patch.Height);
-                    if (!targetRect.IntersectsWith(patchRect)) continue;
-                    var img = entry.Patches.First(p => p.Id == patch.Id).Image;
-                    canvas.DrawImage(img, patch.X, patch.Y);
+                    var targetRect = new SKRect(left, top, right, bottom);
+                    foreach (var patch in page.Patches)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        var patchRect = new SKRect(patch.X, patch.Y, patch.X + patch.Width, patch.Y + patch.Height);
+                        if (!targetRect.IntersectsWith(patchRect)) continue;
+                        var img = entry.Patches.First(p => p.Patch.Equals(patch)).Image;
+                        canvas.DrawImage(img, patch.X, patch.Y);
+                    }
                 }
+                return crop;
             }
-            return crop;
+            catch
+            {
+                crop.Dispose();
+                throw;
+            }
         }
     }
 
@@ -206,10 +223,10 @@ internal static class SkiaBuffers
 
     private static void SyncPatchesLocked(CachedPage entry, ImmutableArray<CleanPatch> patches, CancellationToken token)
     {
-        var activeIds = patches.Select(p => p.Id).ToHashSet();
+        var active = patches.ToHashSet();
         for (var i = entry.Patches.Count - 1; i >= 0; i--)
         {
-            if (!activeIds.Contains(entry.Patches[i].Id))
+            if (!active.Contains(entry.Patches[i].Patch))
             {
                 entry.Patches[i].Image.Dispose();
                 entry.Patches.RemoveAt(i);
@@ -218,10 +235,10 @@ internal static class SkiaBuffers
         foreach (var patch in patches)
         {
             token.ThrowIfCancellationRequested();
-            if (entry.Patches.Any(p => p.Id == patch.Id)) continue;
+            if (entry.Patches.Any(p => p.Patch.Equals(patch))) continue;
             using var decoded = DecodeBitmap(patch.Image) ?? throw new CleanException("อ่านชั้นแก้ภาพไม่ได้");
             var img = SKImage.FromBitmap(decoded) ?? throw new CleanException("อ่านชั้นแก้ภาพไม่ได้");
-            entry.Patches.Add((patch.Id, img));
+            entry.Patches.Add((patch, img));
         }
     }
 

@@ -105,7 +105,7 @@ public sealed partial class PageCanvas
         {
             _sampleFramePending = false;
             if (!IsSamplingColor || _paintHover is not { } point) return;
-            _hoverSample = _colorSampler?.Sample(ScreenToPage(point), AveragePaintSample, !_comparePaint);
+            _hoverSample = _colorSampler?.Sample(ScreenToPage(point), AveragePaintSample, !_comparePaint && !_compareOriginal, !_compareOriginal);
             InvalidateVisual();
         });
     }
@@ -119,7 +119,7 @@ public sealed partial class PageCanvas
             PrepareColorSampler();
             return;
         }
-        if (_colorSampler.Sample(pagePoint, AveragePaintSample, !_comparePaint) is not { } color) return;
+        if (_colorSampler.Sample(pagePoint, AveragePaintSample, !_comparePaint && !_compareOriginal, !_compareOriginal) is not { } color) return;
         if (_popupColorSample is { } completion)
         {
             SetPopupColorSampling(null);

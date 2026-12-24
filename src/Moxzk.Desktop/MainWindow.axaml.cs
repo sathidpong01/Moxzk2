@@ -321,9 +321,6 @@ public sealed partial class MainWindow : Window
             // Keep the disabled scope slot measured so importing the first page never shifts the canvas.
             GuidedScope.Opacity = EmptyCanvas.IsVisible ? 0 : 1;
             ZoomBar.IsVisible = Document.SelectedPage is not null;
-            var hasArtworkEdits = Document.SelectedPage is { } activePage && (!activePage.Patches.IsEmpty || !activePage.Paint.IsEmpty);
-            CompareOriginalButton.IsVisible = hasArtworkEdits;
-            CompareOriginalButton.IsChecked = hasArtworkEdits && Canvas.CompareOriginal;
             TextTool.IsEnabled = SelectTool.IsEnabled = HandTool.IsEnabled = SourceRegionTool.IsEnabled = Document.SelectedPage is not null;
             var text = Document.SelectedText;
             var region = Document.SelectedRegion;
@@ -522,8 +519,11 @@ public sealed partial class MainWindow : Window
             EditSelection(new(FontFamily: family));
     }
 
-    private void CompareOriginalClicked(object? sender, RoutedEventArgs e) =>
+    private void CompareOriginalClicked(object? sender, RoutedEventArgs e)
+    {
         Canvas.CompareOriginal = CompareOriginalButton.IsChecked == true;
+        Canvas.Focus();
+    }
 
     internal void ApplyShellTransparency(bool translucent)
     {

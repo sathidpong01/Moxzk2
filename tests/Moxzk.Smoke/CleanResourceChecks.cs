@@ -1,4 +1,6 @@
+using System.Security.Cryptography;
 using Moxzk.Desktop.Cleaning;
+using Moxzk.Desktop.Persistence;
 
 namespace Moxzk.Smoke;
 
@@ -73,6 +75,41 @@ internal static class CleanResourceChecks
         Check(second.Disposals == 1, "Shutdown did not release its native model.");
         try { cache.Run("two", () => second, _ => 0, default); throw new InvalidOperationException("Disposed cache accepted work."); }
         catch (ObjectDisposedException) { }
-        Console.WriteLine("PASS: model reuse/replacement, initialization retry, queued cancellation isolation and nonblocking shutdown disposal.");
+        CheckVerifiedFile();
+        Console.WriteLine("PASS: model reuse/replacement, initialization retry, queued cancellation isolation, nonblocking shutdown disposal and VerifiedFile cache.");
+    }
+
+    private static void CheckVerifiedFile()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "moxzk-verified-file-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var payload = "moxzk-model-bytes"u8.ToArray();
+            var expectedHash = Convert.ToHexString(SHA256.HashData(payload));
+            var target = Path.Combine(dir, "model.bin");
+            UiPump.Wait(VerifiedFile.InstallAsync(target, payload.Length, expectedHash, new MemoryStream(payload),
+                null, "size", "hash", msg => new InvalidDataException(msg), default));
+            Check(VerifiedFile.Verify(target, payload.Length, expectedHash), "VerifiedFile failed on freshly installed file.");
+            Check(VerifiedFile.Verify(target, payload.Length, expectedHash), "VerifiedFile failed on cached file.");
+            var bad = Path.Combine(dir, "bad.bin");
+            var wrongHashFailed = false;
+            try
+            {
+                UiPump.Wait(VerifiedFile.InstallAsync(bad, payload.Length, new string('0', 64), new MemoryStream(payload),
+                    null, "size", "hash", msg => new InvalidDataException(msg), default));
+            }
+            catch (InvalidDataException) { wrongHashFailed = true; }
+            Check(wrongHashFailed && Directory.GetFiles(dir, "*.tmp").Length == 0,
+                "VerifiedFile failed to reject a hash mismatch cleanly.");
+            File.WriteAllBytes(target, "moxzk-model-tampr"u8.ToArray());
+            File.SetLastWriteTimeUtc(target, DateTime.UtcNow.AddMinutes(1));
+            Check(!VerifiedFile.Verify(target, payload.Length, expectedHash),
+                "VerifiedFile did not invalidate cache after file modification.");
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
     }
 }
