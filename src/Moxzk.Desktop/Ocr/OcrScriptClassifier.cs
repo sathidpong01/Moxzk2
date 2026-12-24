@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 using Moxzk.Desktop.Cleaning;
+using Moxzk.Desktop.Imaging;
 using RapidOcrNet;
 using SkiaSharp;
 
@@ -18,7 +19,7 @@ internal static class OcrScriptClassifier
         public readonly string[] Labels;
         public Models()
         {
-            using var options = RapidOcr.GetDefaultSessionOptions(4);
+            using var options = RapidOcr.GetDefaultSessionOptions(SkiaBuffers.CpuThreads);
             InferenceSession? session = null;
             try
             {
@@ -94,10 +95,30 @@ internal static class OcrScriptClassifier
         var width = Math.Clamp((int)Math.Round(line.Width * 48.0 / line.Height), 8, 4096);
         using var scaled = line.Resize(new SKImageInfo(width, 48), new SKSamplingOptions(SKCubicResampler.CatmullRom)) ?? throw new InvalidDataException("Cannot resize script sample.");
         var grey = new byte[width * 48]; var histogram = new int[256];
-        for (var y = 0; y < 48; y++) for (var x = 0; x < width; x++)
+        if (scaled.ColorType == SKColorType.Bgra8888)
         {
-            var color = scaled.GetPixel(x, y); var g = (byte)Math.Clamp((int)Math.Floor(.3 * color.Red + .5 * color.Green + .2 * color.Blue + .5), 0, 255);
-            grey[y * width + x] = g; histogram[g]++;
+            var srcSpan = scaled.GetPixelSpan();
+            var rowBytes = scaled.RowBytes;
+            for (var y = 0; y < 48; y++)
+            {
+                var srcRow = srcSpan.Slice(y * rowBytes, width * 4);
+                var gOffset = y * width;
+                for (var x = 0; x < width; x++)
+                {
+                    var px = x * 4;
+                    var g = (byte)Math.Clamp((int)Math.Floor(.3 * srcRow[px + 2] + .5 * srcRow[px + 1] + .2 * srcRow[px] + .5), 0, 255);
+                    grey[gOffset + x] = g;
+                    histogram[g]++;
+                }
+            }
+        }
+        else
+        {
+            for (var y = 0; y < 48; y++) for (var x = 0; x < width; x++)
+            {
+                var color = scaled.GetPixel(x, y); var g = (byte)Math.Clamp((int)Math.Floor(.3 * color.Red + .5 * color.Green + .2 * color.Blue + .5), 0, 255);
+                grey[y * width + x] = g; histogram[g]++;
+            }
         }
         var dark = histogram.Take(64).Sum() > grey.Length / 2;
         if (dark) for (var i = 0; i < grey.Length; i++) grey[i] = (byte)(255 - grey[i]);

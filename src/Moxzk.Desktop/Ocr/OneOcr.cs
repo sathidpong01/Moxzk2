@@ -58,14 +58,31 @@ internal static class OneOcr
     internal static async Task<string> ReadAsync(SKBitmap crop, CancellationToken token) =>
         (await ReadDetailedAsync(crop, token).ConfigureAwait(false)).Text;
 
+    private const int RawBgraMagic = -1;
+
     internal static async Task<Result> ReadDetailedAsync(SKBitmap crop, CancellationToken token)
     {
         if (crop.Width > 10_000 || crop.Height > 10_000) throw new OcrException("กรอบใหญ่เกินขนาดที่ Windows OneOCR รองรับ · แบ่งกรอบให้เล็กลง");
-        using var png = crop.Encode(SKEncodedImageFormat.Png, 100);
-        if (png is null || png.Size > MaxEncodedBytes) throw new OcrException(ReadMessage);
-        var bytes = png.ToArray();
-        var header = new byte[4];
-        BinaryPrimitives.WriteInt32LittleEndian(header, bytes.Length);
+        var rawByteCount = (long)crop.Width * crop.Height * 4;
+        var useRaw = crop.ColorType == SKColorType.Bgra8888 && crop.RowBytes == crop.Width * 4 && rawByteCount is > 0 and <= MaxEncodedBytes;
+        byte[]? encoded = null;
+        byte[] header;
+        if (useRaw)
+        {
+            header = new byte[12];
+            BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(0, 4), RawBgraMagic);
+            BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(4, 4), crop.Width);
+            BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(8, 4), crop.Height);
+            encoded = crop.GetPixelSpan().ToArray();
+        }
+        else
+        {
+            using var png = crop.Encode(SKEncodedImageFormat.Png, 100);
+            if (png is null || png.Size > MaxEncodedBytes) throw new OcrException(ReadMessage);
+            encoded = png.ToArray();
+            header = new byte[4];
+            BinaryPrimitives.WriteInt32LittleEndian(header, encoded.Length);
+        }
         await Gate.WaitAsync(token).ConfigureAwait(false);
         try
         {
@@ -77,7 +94,7 @@ internal static class OneOcr
             {
                 var input = session.Process.StandardInput.BaseStream;
                 await input.WriteAsync(header, deadline.Token).ConfigureAwait(false);
-                await input.WriteAsync(bytes, deadline.Token).ConfigureAwait(false);
+                await input.WriteAsync(encoded, deadline.Token).ConfigureAwait(false);
                 await input.FlushAsync(deadline.Token).ConfigureAwait(false);
                 var reply = await ReadReplyAsync(session.Process.StandardOutput, deadline.Token).ConfigureAwait(false);
                 deadline.Token.ThrowIfCancellationRequested();
@@ -180,6 +197,29 @@ internal static class OneOcr
             {
                 await input.ReadExactlyAsync(header.AsMemory(1)).ConfigureAwait(false);
                 var size = BinaryPrimitives.ReadInt32LittleEndian(header);
+                if (size == RawBgraMagic)
+                {
+                    var dims = new byte[8];
+                    await input.ReadExactlyAsync(dims).ConfigureAwait(false);
+                    var w = BinaryPrimitives.ReadInt32LittleEndian(dims.AsSpan(0, 4));
+                    var h = BinaryPrimitives.ReadInt32LittleEndian(dims.AsSpan(4, 4));
+                    var rawLength = (long)w * h * 4;
+                    if (w is < 1 or > 10_000 || h is < 1 or > 10_000 || rawLength is < 1 or > MaxEncodedBytes) return 2;
+                    var raw = new byte[(int)rawLength];
+                    await input.ReadExactlyAsync(raw).ConfigureAwait(false);
+                    try
+                    {
+                        using var bitmap = new SKBitmap(new SKImageInfo(w, h, SKColorType.Bgra8888, SKAlphaType.Premul));
+                        raw.AsSpan().CopyTo(bitmap.GetPixelSpan());
+                        var result = engine.ReadDetailed(bitmap);
+                        await ReplyAsync(new(Text: result.Text, AverageConfidence: result.AverageConfidence, MaxConfidence: result.MaxConfidence, MinConfidence: result.MinConfidence)).ConfigureAwait(false);
+                    }
+                    catch (InvalidDataException)
+                    {
+                        await ReplyAsync(new(Error: ReadMessage)).ConfigureAwait(false);
+                    }
+                    continue;
+                }
                 if (size is < 1 or > MaxEncodedBytes) return 2;
                 var bytes = new byte[size];
                 await input.ReadExactlyAsync(bytes).ConfigureAwait(false);

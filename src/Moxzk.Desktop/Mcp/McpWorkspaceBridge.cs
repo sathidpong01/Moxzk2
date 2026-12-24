@@ -102,14 +102,8 @@ public sealed partial class McpWorkspaceBridge
     private async Task<McpWireResponse> GetProjectOverviewAsync(CancellationToken token)
     {
         var snapshot = await Dispatcher.UIThread.InvokeAsync(() => (
-            DocumentId: _window.Document.DocumentId,
-            ProjectName: _window.McpProjectName,
-            SelectedPageId: _window.Document.SelectedPageId,
-            Language: _window.McpLanguage,
-            IsProcessing: _window.McpIsBusyOrProcessing,
-            Story: _window.Document.Story,
-            Pages: _window.Document.Pages));
-
+            DocumentId: _window.Document.DocumentId, ProjectName: _window.McpProjectName, SelectedPageId: _window.Document.SelectedPageId,
+            Language: _window.McpLanguage, IsProcessing: _window.McpIsBusyOrProcessing, Story: _window.Document.Story, Pages: _window.Document.Pages));
         var pages = await Task.Run(() =>
         {
             var list = new List<object>(snapshot.Pages.Length);
@@ -118,47 +112,27 @@ public sealed partial class McpWorkspaceBridge
                 token.ThrowIfCancellationRequested();
                 var page = snapshot.Pages[i];
                 if (_plan is not null && !_plan.PageIds.Contains(page.Id)) continue;
-                var blankSourceCount = page.Regions.Count(r =>
-                    r.Kind != TextRegionKind.BackgroundText && string.IsNullOrWhiteSpace(r.Source));
-                var pendingTranslationCount = PageTranslation.Frames(snapshot.DocumentId, page)
-                    .Count(f => f.Translate);
-                var translatedCount = page.Texts.Count(t => !string.IsNullOrWhiteSpace(t.Text));
-                var overflowCount = page.Texts.Count(TextFitting.Overflows);
-
                 list.Add(new
                 {
-                    pageId = page.Id,
-                    index = i + 1,
-                    name = page.Name,
-                    pixelWidth = page.PixelWidth,
-                    pixelHeight = page.PixelHeight,
+                    pageId = page.Id, index = i + 1, name = page.Name, pixelWidth = page.PixelWidth, pixelHeight = page.PixelHeight,
                     regionCount = page.Regions.Length,
-                    blankSourceCount,
-                    pendingTranslationCount,
+                    blankSourceCount = page.Regions.Count(r => r.Kind != TextRegionKind.BackgroundText && string.IsNullOrWhiteSpace(r.Source)),
+                    pendingTranslationCount = PageTranslation.Frames(snapshot.DocumentId, page).Count(f => f.Translate),
                     visualReviewCount = page.Regions.Count(NeedsImage),
                     cleanWithoutTranslation = CleanWithoutTranslation(page),
                     translationWithoutClean = TranslationWithoutClean(page),
-                    translatedCount,
-                    overflowCount
+                    translatedCount = page.Texts.Count(t => !string.IsNullOrWhiteSpace(t.Text)),
+                    overflowCount = page.Texts.Count(TextFitting.Overflows)
                 });
             }
             return list;
         }, token).ConfigureAwait(false);
-
         return McpWireResponse.SuccessJson(new
         {
-            documentId = snapshot.DocumentId,
-            projectName = snapshot.ProjectName,
+            documentId = snapshot.DocumentId, projectName = snapshot.ProjectName,
             selectedPageId = _plan is null || snapshot.SelectedPageId is { } selected && _plan.PageIds.Contains(selected) ? snapshot.SelectedPageId : null,
-            language = snapshot.Language,
-            isProcessing = snapshot.IsProcessing,
-            storySummary = new
-            {
-                hasNotes = !string.IsNullOrWhiteSpace(snapshot.Story.Notes),
-                hasGlossary = !string.IsNullOrWhiteSpace(snapshot.Story.Glossary),
-                accumulate = snapshot.Story.Accumulate,
-                memoryCount = snapshot.Story.Memories.Length
-            },
+            language = snapshot.Language, isProcessing = snapshot.IsProcessing,
+            storySummary = new { hasNotes = !string.IsNullOrWhiteSpace(snapshot.Story.Notes), hasGlossary = !string.IsNullOrWhiteSpace(snapshot.Story.Glossary), accumulate = snapshot.Story.Accumulate, memoryCount = snapshot.Story.Memories.Length },
             pages
         });
     }
@@ -166,88 +140,87 @@ public sealed partial class McpWorkspaceBridge
     private async Task<McpWireResponse> GetStoryContextAsync(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        var snapshot = await Dispatcher.UIThread.InvokeAsync(() => (
-            DocumentId: _window.Document.DocumentId,
-            Story: _window.Document.Story));
-
+        var (documentId, story) = await Dispatcher.UIThread.InvokeAsync(() => (_window.Document.DocumentId, _window.Document.Story));
         return McpWireResponse.SuccessJson(new
         {
-            documentId = snapshot.DocumentId,
-            notes = snapshot.Story.Notes,
-            glossary = snapshot.Story.Glossary,
-            accumulate = snapshot.Story.Accumulate,
-            memories = snapshot.Story.Memories.Select(m => new
-            {
-                pageId = m.PageId,
-                summary = m.Summary,
-                terms = m.Terms.Select(t => new { source = t.Source, translation = t.Translation }).ToArray()
-            }).ToArray()
+            documentId, notes = story.Notes, glossary = story.Glossary, accumulate = story.Accumulate,
+            memories = story.Memories.Select(m => new { pageId = m.PageId, summary = m.Summary, terms = m.Terms.Select(t => new { source = t.Source, translation = t.Translation }).ToArray() }).ToArray()
         });
     }
 
     private async Task<McpWireResponse> UpdateStoryContextAsync(JsonElement? args, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        if (!TryGetGuid(args, "documentId", out var documentId))
-            return McpWireResponse.Failure("กรุณาระบุ documentId ให้ถูกต้อง");
-
+        if (!TryGetGuid(args, "documentId", out var documentId)) return McpWireResponse.Failure("กรุณาระบุ documentId ให้ถูกต้อง");
         var hasNotes = TryGetString(args, "notes", out var notes);
         var hasGlossary = TryGetString(args, "glossary", out var glossary);
         var hasAccumulate = TryGetBool(args, "accumulate", out var accumulate);
-
-        if (!hasNotes && !hasGlossary && !hasAccumulate)
-            return McpWireResponse.Failure("ต้องระบุอย่างน้อยหนึ่งฟิลด์ (notes, glossary, accumulate)");
-
+        if (!hasNotes && !hasGlossary && !hasAccumulate) return McpWireResponse.Failure("ต้องระบุอย่างน้อยหนึ่งฟิลด์ (notes, glossary, accumulate)");
         return await Dispatcher.UIThread.InvokeAsync(() =>
         {
-            if (_window.Document.DocumentId != documentId)
-                return McpWireResponse.Failure("documentId ไม่ตรงกับโปรเจกต์ที่เปิดอยู่");
-            if (_window.McpIsBusyOrProcessing)
-                return McpWireResponse.Failure("แอปกำลังประมวลผลอยู่ กรุณารอให้เสร็จก่อน");
-
+            if (_window.Document.DocumentId != documentId) return McpWireResponse.Failure("documentId ไม่ตรงกับโปรเจกต์ที่เปิดอยู่");
+            if (_window.McpIsBusyOrProcessing) return McpWireResponse.Failure("แอปกำลังประมวลผลอยู่ กรุณารอให้เสร็จก่อน");
             var current = _window.Document.Story;
-            var next = current with
-            {
-                Notes = hasNotes ? notes ?? "" : current.Notes,
-                Glossary = hasGlossary ? glossary ?? "" : current.Glossary,
-                Accumulate = hasAccumulate ? accumulate : current.Accumulate
-            };
-
-            try
-            {
-                next.Validate();
-            }
-            catch (InvalidDataException ex)
-            {
-                return McpWireResponse.Failure(ex.Message);
-            }
-
+            var next = current with { Notes = hasNotes ? notes ?? "" : current.Notes, Glossary = hasGlossary ? glossary ?? "" : current.Glossary, Accumulate = hasAccumulate ? accumulate : current.Accumulate };
+            try { next.Validate(); }
+            catch (InvalidDataException ex) { return McpWireResponse.Failure(ex.Message); }
             _window.Document.UpdateStory(next);
-            return McpWireResponse.SuccessJson(new
-            {
-                updated = true,
-                documentId,
-                hasNotes = !string.IsNullOrWhiteSpace(next.Notes),
-                hasGlossary = !string.IsNullOrWhiteSpace(next.Glossary),
-                accumulate = next.Accumulate
-            });
+            return McpWireResponse.SuccessJson(new { updated = true, documentId, hasNotes = !string.IsNullOrWhiteSpace(next.Notes), hasGlossary = !string.IsNullOrWhiteSpace(next.Glossary), accumulate = next.Accumulate });
         });
+    }
+
+    private static object SerializePacketFrame(PacketFrameEntry f, object id, bool omitEmptyTranslation) => new
+    {
+        id,
+        source = f.Source,
+        existingTranslation = omitEmptyTranslation && string.IsNullOrEmpty(f.ExistingTranslation) ? null : f.ExistingTranslation,
+        translate = f.Translate,
+        kind = f.Kind,
+        x = Math.Round(f.X, 1),
+        y = Math.Round(f.Y, 1),
+        width = Math.Round(f.Width, 1),
+        height = Math.Round(f.Height, 1),
+        estimatedThaiChars = f.EstimatedThaiChars,
+        blankSource = f.BlankSource,
+        needsVisualOcr = f.NeedsVisualOcr,
+        ocrNote = f.OcrNote
+    };
+
+    private static object SerializeOwner(TranslationReference reference) => new
+    {
+        notes = reference.Owner.Notes,
+        glossary = reference.Owner.Glossary,
+        accumulate = reference.Owner.Accumulate
+    };
+
+    private static object SerializeSummaryMeta(BoundedSummaryResult s) => new
+    {
+        totalPages = s.TotalPages,
+        includedPages = s.IncludedPages,
+        compactedPages = s.CompactedPages,
+        omittedPages = s.OmittedPages,
+        truncated = s.Truncated,
+        maxCharacters = s.MaxCharacters
+    };
+
+    private string? ValidateActiveDocumentPage(Guid documentId, Guid pageId, out PageDocument? page, bool requireIdle = true, bool guardEdit = true)
+    {
+        page = null;
+        if (_window.Document.DocumentId != documentId) return "documentId ไม่ตรงกับโปรเจกต์ที่เปิดอยู่";
+        if (requireIdle && _window.McpIsBusyOrProcessing) return "แอปกำลังประมวลผลอยู่ กรุณารอให้เสร็จก่อน";
+        if (guardEdit && _window.McpIsUserEditingSelectedPage(pageId)) return EditingGuardMessage;
+        page = _window.Document.Pages.FirstOrDefault(p => p.Id == pageId);
+        return page is null ? "ไม่พบหน้าที่ระบุ" : null;
     }
 
     private async Task<McpWireResponse> GetPageTranslationPacketAsync(JsonElement? args, CancellationToken token)
     {
         var replaceExisting = TryGetBool(args, "replaceExisting", out var replaceFlag) && replaceFlag;
         var compact = TryGetBool(args, "compact", out var compactFlag) && compactFlag;
-
         var snapshot = await Dispatcher.UIThread.InvokeAsync(() => (
-            DocumentId: _window.Document.DocumentId,
-            Pages: _window.Document.Pages,
-            SelectedPageId: _window.Document.SelectedPageId,
-            Story: _window.Document.Story,
-            Language: _window.McpLanguage,
-            ReadNotes: _window.AutomationRun?.Notes
-                .Where(n => !n.Reviewed && n.Step == WorkflowStep.Read && n.RegionId is not null)
-                .ToArray() ?? []));
+            DocumentId: _window.Document.DocumentId, Pages: _window.Document.Pages, SelectedPageId: _window.Document.SelectedPageId,
+            Story: _window.Document.Story, Language: _window.McpLanguage,
+            ReadNotes: _window.AutomationRun?.Notes.Where(n => !n.Reviewed && n.Step == WorkflowStep.Read && n.RegionId is not null).ToArray() ?? []));
 
         var (page, pageIndex) = ResolvePage(snapshot.Pages, snapshot.SelectedPageId, args);
         if (page is null || _plan is not null && !_plan.PageIds.Contains(page.Id))
@@ -258,72 +231,30 @@ public sealed partial class McpWorkspaceBridge
             token.ThrowIfCancellationRequested();
             var target = PageTranslation.Capture(snapshot.DocumentId, snapshot.Pages, page.Id, replaceExisting: replaceExisting);
             var reference = PageTranslation.Reference(snapshot.Pages, snapshot.Story, page.Id, snapshot.Language);
-            var priorSummaries = CollectPriorSummaries(snapshot.Pages, snapshot.Story, page.Id, snapshot.Language);
-            var boundedSummary = BuildBoundedAutomaticSummary(priorSummaries);
-            var defaultFontSize = TextObject.InitialFontSize(page.PixelWidth);
-            var readableMinFontSize = ReadableMinimumFontSize(page.PixelWidth);
-            var comfortableFontSize = ComfortableDialogueFontSize(page.PixelWidth);
-
-            var readNoteByRegion = BuildReadNoteMap(snapshot.ReadNotes, page);
-            var orderedFrames = BuildOrderedPacketFrames(target, page, comfortableFontSize, readNoteByRegion);
-            var frames = orderedFrames.Select(f => new
-            {
-                id = f.Id,
-                source = f.Source,
-                existingTranslation = compact && string.IsNullOrEmpty(f.ExistingTranslation) ? null : f.ExistingTranslation,
-                translate = f.Translate,
-                kind = f.Kind,
-                x = Math.Round(f.X, 1),
-                y = Math.Round(f.Y, 1),
-                width = Math.Round(f.Width, 1),
-                height = Math.Round(f.Height, 1),
-                estimatedThaiChars = f.EstimatedThaiChars,
-                blankSource = f.BlankSource,
-                needsVisualOcr = f.NeedsVisualOcr,
-                ocrNote = f.OcrNote
-            }).ToArray();
-
+            var boundedSummary = BuildBoundedAutomaticSummary(CollectPriorSummaries(snapshot.Pages, snapshot.Story, page.Id, snapshot.Language));
+            var orderedFrames = BuildOrderedPacketFrames(target, page, ComfortableDialogueFontSize(page.PixelWidth), BuildReadNoteMap(snapshot.ReadNotes, page));
             return new
             {
-                documentId = snapshot.DocumentId,
-                pageId = page.Id,
-                pageIndex = pageIndex + 1,
-                pageName = page.Name,
-                sourceStamp = target.SourceStamp,
-                packetStamp = PacketStamp(snapshot.DocumentId, page, orderedFrames),
-                prefixStamp = compact ? null : reference.PrefixStamp,
-                ownerStamp = compact ? null : reference.OwnerStamp,
+                documentId = snapshot.DocumentId, pageId = page.Id, pageIndex = pageIndex + 1, pageName = page.Name,
+                sourceStamp = target.SourceStamp, packetStamp = PacketStamp(snapshot.DocumentId, page, orderedFrames),
+                prefixStamp = compact ? null : reference.PrefixStamp, ownerStamp = compact ? null : reference.OwnerStamp,
                 language = snapshot.Language,
-                defaultFontSize = Math.Round(defaultFontSize, 1),
-                readableMinFontSize = Math.Round(readableMinFontSize, 1),
+                defaultFontSize = Math.Round(TextObject.InitialFontSize(page.PixelWidth), 1),
+                readableMinFontSize = Math.Round(ReadableMinimumFontSize(page.PixelWidth), 1),
                 thaiGuidance = compact ? null : ThaiLetteringInstruction,
-                owner = compact ? null : new
-                {
-                    notes = reference.Owner.Notes,
-                    glossary = reference.Owner.Glossary,
-                    accumulate = reference.Owner.Accumulate
-                },
+                owner = compact ? null : SerializeOwner(reference),
                 automatic = new
                 {
                     summary = boundedSummary.Summary,
-                    summaryMeta = new
-                    {
-                        totalPages = boundedSummary.TotalPages,
-                        includedPages = boundedSummary.IncludedPages,
-                        compactedPages = boundedSummary.CompactedPages,
-                        omittedPages = boundedSummary.OmittedPages,
-                        truncated = boundedSummary.Truncated,
-                        maxCharacters = boundedSummary.MaxCharacters
-                    },
+                    summaryMeta = SerializeSummaryMeta(boundedSummary),
                     terms = reference.Terms.Select(t => new { source = t.Source, translation = t.Translation }).ToArray(),
                     neighboringDialogue = compact ? null : reference.NeighboringDialogue
                 },
                 visualReview = VisualReview(page),
                 reviewCandidates = ReviewCandidates(snapshot.ReadNotes, page),
-                frames
+                frames = orderedFrames.Select(f => SerializePacketFrame(f, f.Id, compact)).ToArray()
             };
         }, token).ConfigureAwait(false);
-
         return McpWireResponse.SuccessJson(packet);
     }
 
@@ -331,13 +262,9 @@ public sealed partial class McpWorkspaceBridge
     {
         if (!TryGetGuid(args, "documentId", out var documentId))
             return McpWireResponse.Failure("กรุณาระบุ documentId ให้ถูกต้อง");
-
         var replaceExisting = TryGetBool(args, "replaceExisting", out var replaceFlag) && replaceFlag;
         var compact = TryGetBool(args, "compact", out var compactFlag) && compactFlag;
-
-        if (args is not { ValueKind: JsonValueKind.Object } obj ||
-            !obj.TryGetProperty("pageIds", out var idsEl) ||
-            idsEl.ValueKind != JsonValueKind.Array)
+        if (args is not { ValueKind: JsonValueKind.Object } obj || !obj.TryGetProperty("pageIds", out var idsEl) || idsEl.ValueKind != JsonValueKind.Array)
             return McpWireResponse.Failure("กรุณาระบุ pageIds เป็นรายการ UUID (1 ถึง 5 หน้า)");
 
         var requestedIds = new List<Guid>();
@@ -346,40 +273,23 @@ public sealed partial class McpWorkspaceBridge
         {
             if (item.ValueKind != JsonValueKind.String || !Guid.TryParse(item.GetString(), out var id) || id == Guid.Empty)
                 return McpWireResponse.Failure("พบ pageId ที่ไม่ถูกต้องใน pageIds");
-            if (seen.Add(id))
-                requestedIds.Add(id);
+            if (seen.Add(id)) requestedIds.Add(id);
         }
-
-        if (requestedIds.Count == 0)
-            return McpWireResponse.Failure("กรุณาระบุ pageIds อย่างน้อย 1 หน้า");
-        if (requestedIds.Count > MaxBatchPages)
-            return McpWireResponse.Failure($"สามารถดึงได้สูงสุด {MaxBatchPages} หน้าต่อชุด");
+        if (requestedIds.Count == 0) return McpWireResponse.Failure("กรุณาระบุ pageIds อย่างน้อย 1 หน้า");
+        if (requestedIds.Count > MaxBatchPages) return McpWireResponse.Failure($"สามารถดึงได้สูงสุด {MaxBatchPages} หน้าต่อชุด");
 
         var snapshot = await Dispatcher.UIThread.InvokeAsync(() => (
-            DocumentId: _window.Document.DocumentId,
-            Pages: _window.Document.Pages,
-            Story: _window.Document.Story,
-            Language: _window.McpLanguage,
-            ReadNotes: _window.AutomationRun?.Notes
-                .Where(n => !n.Reviewed && n.Step == WorkflowStep.Read && n.RegionId is not null)
-                .ToArray() ?? []));
-
-        if (snapshot.DocumentId != documentId)
-            return McpWireResponse.Failure("documentId ไม่ตรงกับโปรเจกต์ที่เปิดอยู่");
+            DocumentId: _window.Document.DocumentId, Pages: _window.Document.Pages, Story: _window.Document.Story, Language: _window.McpLanguage,
+            ReadNotes: _window.AutomationRun?.Notes.Where(n => !n.Reviewed && n.Step == WorkflowStep.Read && n.RegionId is not null).ToArray() ?? []));
+        if (snapshot.DocumentId != documentId) return McpWireResponse.Failure("documentId ไม่ตรงกับโปรเจกต์ที่เปิดอยู่");
 
         var resolved = new List<(PageDocument Page, int Index)>(requestedIds.Count);
         foreach (var id in requestedIds)
         {
-            var foundIndex = -1;
-            for (var i = 0; i < snapshot.Pages.Length; i++)
-            {
-                if (snapshot.Pages[i].Id == id) { foundIndex = i; break; }
-            }
-            if (foundIndex < 0)
-                return McpWireResponse.Failure($"ไม่พบหน้า {id} ในโปรเจกต์ปัจจุบัน");
+            var foundIndex = snapshot.Pages.IndexOf(snapshot.Pages.FirstOrDefault(p => p.Id == id)!);
+            if (foundIndex < 0) return McpWireResponse.Failure($"ไม่พบหน้า {id} ในโปรเจกต์ปัจจุบัน");
             resolved.Add((snapshot.Pages[foundIndex], foundIndex));
         }
-
         resolved.Sort((a, b) => a.Index.CompareTo(b.Index));
 
         var packet = await Task.Run(() =>
@@ -387,94 +297,45 @@ public sealed partial class McpWorkspaceBridge
             token.ThrowIfCancellationRequested();
             var firstPage = resolved[0].Page;
             var reference = PageTranslation.Reference(snapshot.Pages, snapshot.Story, firstPage.Id, snapshot.Language);
-            var priorSummaries = CollectPriorSummaries(snapshot.Pages, snapshot.Story, firstPage.Id, snapshot.Language);
-            var boundedSummary = BuildBoundedAutomaticSummary(priorSummaries);
-
+            var boundedSummary = BuildBoundedAutomaticSummary(CollectPriorSummaries(snapshot.Pages, snapshot.Story, firstPage.Id, snapshot.Language));
             var mergedTerms = new Dictionary<string, MemoryTerm>(StringComparer.OrdinalIgnoreCase);
-            foreach (var term in reference.Terms)
-                mergedTerms.TryAdd(term.Source, term);
+            foreach (var term in reference.Terms) mergedTerms.TryAdd(term.Source, term);
 
             var pagePayloads = new List<object>(resolved.Count);
             foreach (var (page, pageIndex) in resolved)
             {
                 token.ThrowIfCancellationRequested();
                 var target = PageTranslation.Capture(snapshot.DocumentId, snapshot.Pages, page.Id, replaceExisting: replaceExisting);
-                var pageRef = page.Id == firstPage.Id
-                    ? reference
-                    : PageTranslation.Reference(snapshot.Pages, snapshot.Story, page.Id, snapshot.Language);
-                foreach (var term in pageRef.Terms)
-                    mergedTerms.TryAdd(term.Source, term);
-
-                var defaultFontSize = TextObject.InitialFontSize(page.PixelWidth);
-                var readableMinFontSize = ReadableMinimumFontSize(page.PixelWidth);
-                var comfortableFontSize = ComfortableDialogueFontSize(page.PixelWidth);
-                var readNoteByRegion = BuildReadNoteMap(snapshot.ReadNotes, page);
-                var orderedFrames = BuildOrderedPacketFrames(target, page, comfortableFontSize, readNoteByRegion);
-
-                var frames = orderedFrames.Select((f, idx) => new
-                {
-                    id = $"f{idx + 1}",
-                    source = f.Source,
-                    existingTranslation = string.IsNullOrEmpty(f.ExistingTranslation) ? null : f.ExistingTranslation,
-                    translate = f.Translate,
-                    kind = f.Kind,
-                    x = Math.Round(f.X, 1),
-                    y = Math.Round(f.Y, 1),
-                    width = Math.Round(f.Width, 1),
-                    height = Math.Round(f.Height, 1),
-                    estimatedThaiChars = f.EstimatedThaiChars,
-                    blankSource = f.BlankSource,
-                    needsVisualOcr = f.NeedsVisualOcr,
-                    ocrNote = f.OcrNote
-                }).ToArray();
-
+                if (page.Id != firstPage.Id)
+                    foreach (var term in PageTranslation.Reference(snapshot.Pages, snapshot.Story, page.Id, snapshot.Language).Terms)
+                        mergedTerms.TryAdd(term.Source, term);
+                var orderedFrames = BuildOrderedPacketFrames(target, page, ComfortableDialogueFontSize(page.PixelWidth), BuildReadNoteMap(snapshot.ReadNotes, page));
                 pagePayloads.Add(new
                 {
-                    pageId = page.Id,
-                    pageIndex = pageIndex + 1,
-                    pageName = page.Name,
-                    sourceStamp = target.SourceStamp,
-                    packetStamp = PacketStamp(snapshot.DocumentId, page, orderedFrames),
-                    defaultFontSize = Math.Round(defaultFontSize, 1),
-                    readableMinFontSize = Math.Round(readableMinFontSize, 1),
+                    pageId = page.Id, pageIndex = pageIndex + 1, pageName = page.Name,
+                    sourceStamp = target.SourceStamp, packetStamp = PacketStamp(snapshot.DocumentId, page, orderedFrames),
+                    defaultFontSize = Math.Round(TextObject.InitialFontSize(page.PixelWidth), 1),
+                    readableMinFontSize = Math.Round(ReadableMinimumFontSize(page.PixelWidth), 1),
                     visualReview = VisualReview(page),
                     reviewCandidates = ReviewCandidates(snapshot.ReadNotes, page),
-                    frames
+                    frames = orderedFrames.Select((f, idx) => SerializePacketFrame(f, $"f{idx + 1}", true)).ToArray()
                 });
             }
-
             return new
             {
-                documentId = snapshot.DocumentId,
-                language = snapshot.Language,
-                compact,
-                shortFrameIds = true,
+                documentId = snapshot.DocumentId, language = snapshot.Language, compact, shortFrameIds = true,
                 thaiGuidance = compact ? null : ThaiLetteringInstruction,
-                owner = compact ? null : new
-                {
-                    notes = reference.Owner.Notes,
-                    glossary = reference.Owner.Glossary,
-                    accumulate = reference.Owner.Accumulate
-                },
+                owner = compact ? null : SerializeOwner(reference),
                 automatic = new
                 {
                     summary = boundedSummary.Summary,
-                    summaryMeta = new
-                    {
-                        totalPages = boundedSummary.TotalPages,
-                        includedPages = boundedSummary.IncludedPages,
-                        compactedPages = boundedSummary.CompactedPages,
-                        omittedPages = boundedSummary.OmittedPages,
-                        truncated = boundedSummary.Truncated,
-                        maxCharacters = boundedSummary.MaxCharacters
-                    },
+                    summaryMeta = SerializeSummaryMeta(boundedSummary),
                     terms = mergedTerms.Values.Take(32).Select(t => new { source = t.Source, translation = t.Translation }).ToArray(),
                     neighboringDialogue = compact ? null : reference.NeighboringDialogue
                 },
                 pages = pagePayloads
             };
         }, token).ConfigureAwait(false);
-
         return McpWireResponse.SuccessJson(packet);
     }
 
@@ -794,26 +655,12 @@ public sealed partial class McpWorkspaceBridge
 
         return await Dispatcher.UIThread.InvokeAsync(() =>
         {
-            if (_window.Document.DocumentId != documentId)
-                return McpWireResponse.Failure("documentId ไม่ตรงกับโปรเจกต์ที่เปิดอยู่");
-            if (_window.McpIsBusyOrProcessing)
-                return McpWireResponse.Failure("แอปกำลังประมวลผลอยู่ กรุณารอให้เสร็จก่อน");
-            if (_window.McpIsUserEditingSelectedPage(pageId))
-                return McpWireResponse.Failure(EditingGuardMessage);
+            if (ValidateActiveDocumentPage(documentId, pageId, out var page) is { } err) return McpWireResponse.Failure(err);
+            if (!CanEditSourceText(page!)) return McpWireResponse.Failure(OutsidePlan);
+            if (!TryResolveFrameId(args, documentId, page!, rawRegionId, out var regionId)) return McpWireResponse.Failure(StalePacket);
 
-            var page = _window.Document.Pages.FirstOrDefault(p => p.Id == pageId);
-            if (page is null)
-                return McpWireResponse.Failure("ไม่พบหน้าที่ระบุ");
-
-            if (!CanEditSourceText(page))
-                return McpWireResponse.Failure(OutsidePlan);
-            if (!TryResolveFrameId(args, documentId, page, rawRegionId, out var regionId))
-                return McpWireResponse.Failure(StalePacket);
-
-            var region = page.Regions.FirstOrDefault(r => r.Id == regionId);
-            if (region is null or { Kind: TextRegionKind.BackgroundText })
-                return McpWireResponse.Failure("ไม่พบกรอบต้นฉบับ (regionId) ที่ระบุ");
-
+            var region = page!.Regions.FirstOrDefault(r => r.Id == regionId);
+            if (region is null or { Kind: TextRegionKind.BackgroundText }) return McpWireResponse.Failure("ไม่พบกรอบต้นฉบับ (regionId) ที่ระบุ");
             if (!string.Equals(region.Source, expectedSource, StringComparison.Ordinal))
                 return McpWireResponse.Failure("ต้นฉบับของกรอบนี้เปลี่ยนไปแล้ว (expectedSource ไม่ตรง) · กรุณาอ่านข้อมูลหน้าใหม่");
 
@@ -825,14 +672,7 @@ public sealed partial class McpWorkspaceBridge
 
             var updatedPage = _window.Document.Pages.First(p => p.Id == page.Id);
             _plan?.Advance(updatedPage);
-            return McpWireResponse.SuccessJson(new
-            {
-                applied = true,
-                pageId = page.Id,
-                regionId = region.Id,
-                source = trimmed,
-                sourceStamp = PageTranslation.SourceStamp(updatedPage)
-            });
+            return McpWireResponse.SuccessJson(new { applied = true, pageId = page.Id, regionId = region.Id, source = trimmed, sourceStamp = PageTranslation.SourceStamp(updatedPage) });
         });
     }
 
@@ -850,20 +690,9 @@ public sealed partial class McpWorkspaceBridge
 
         return await Dispatcher.UIThread.InvokeAsync(() =>
         {
-            if (_window.Document.DocumentId != documentId)
-                return McpWireResponse.Failure("documentId ไม่ตรงกับโปรเจกต์ที่เปิดอยู่");
-            if (_window.McpIsBusyOrProcessing)
-                return McpWireResponse.Failure("แอปกำลังประมวลผลอยู่ กรุณารอให้เสร็จก่อน");
-            if (_window.McpIsUserEditingSelectedPage(pageId))
-                return McpWireResponse.Failure(EditingGuardMessage);
-
-            var page = _window.Document.Pages.FirstOrDefault(p => p.Id == pageId);
-            if (page is null)
-                return McpWireResponse.Failure("ไม่พบหน้าที่ระบุ");
-            if (!CanEditRegions(page))
-                return McpWireResponse.Failure(OutsidePlan);
-            if (!TryResolveFrameId(args, documentId, page, rawRegionId, out var regionId))
-                return McpWireResponse.Failure(StalePacket);
+            if (ValidateActiveDocumentPage(documentId, pageId, out var page) is { } err) return McpWireResponse.Failure(err);
+            if (!CanEditRegions(page!)) return McpWireResponse.Failure(OutsidePlan);
+            if (!TryResolveFrameId(args, documentId, page!, rawRegionId, out var regionId)) return McpWireResponse.Failure(StalePacket);
 
             token.ThrowIfCancellationRequested();
             if (!_window.Document.TryRemoveSourceRegion(documentId, pageId, regionId, expectedSource, out var error, preserve))
@@ -871,15 +700,7 @@ public sealed partial class McpWorkspaceBridge
 
             var updatedPage = _window.Document.Pages.First(p => p.Id == pageId);
             _plan?.Advance(updatedPage);
-            return McpWireResponse.SuccessJson(new
-            {
-                deleted = !preserve,
-                preserved = preserve,
-                pageId,
-                regionId,
-                remainingRegionCount = updatedPage.Regions.Length,
-                sourceStamp = PageTranslation.SourceStamp(updatedPage)
-            });
+            return McpWireResponse.SuccessJson(new { deleted = !preserve, preserved = preserve, pageId, regionId, remainingRegionCount = updatedPage.Regions.Length, sourceStamp = PageTranslation.SourceStamp(updatedPage) });
         });
     }
 
@@ -1470,35 +1291,17 @@ public sealed partial class McpWorkspaceBridge
 
         return await Dispatcher.UIThread.InvokeAsync(() =>
         {
-            if (_window.Document.DocumentId != documentId)
-                return McpWireResponse.Failure("documentId ไม่ตรงกับโปรเจกต์ที่เปิดอยู่");
-
-            var page = _window.Document.Pages.FirstOrDefault(p => p.Id == pageId);
-            if (page is null)
-                return McpWireResponse.Failure("ไม่พบหน้าที่ระบุ");
-
-            if (_window.McpIsUserEditingSelectedPage(pageId))
-                return McpWireResponse.Failure(EditingGuardMessage);
-
+            if (ValidateActiveDocumentPage(documentId, pageId, out var page, requireIdle: false) is { } err) return McpWireResponse.Failure(err);
             Guid? regionId = null;
             if (hasRegionArg)
             {
-                if (!TryResolveFrameId(args, documentId, page, rawRegionId, out var resolvedRid) ||
-                    !page.Regions.Any(item => item.Id == resolvedRid))
+                if (!TryResolveFrameId(args, documentId, page!, rawRegionId, out var resolvedRid) || !page!.Regions.Any(item => item.Id == resolvedRid))
                     return McpWireResponse.Failure(StalePacket);
                 regionId = resolvedRid;
             }
-            if (textId is { } t && !page.Texts.Any(item => item.Id == t))
-                return McpWireResponse.Failure("ไม่พบ textId ที่ระบุในหน้านี้");
-
+            if (textId is { } t && !page!.Texts.Any(item => item.Id == t)) return McpWireResponse.Failure("ไม่พบ textId ที่ระบุในหน้านี้");
             _window.McpFocusCanvasTarget(pageId, regionId, textId);
-            return McpWireResponse.SuccessJson(new
-            {
-                focused = true,
-                pageId,
-                regionId,
-                textId
-            });
+            return McpWireResponse.SuccessJson(new { focused = true, pageId, regionId, textId });
         });
     }
 
@@ -1717,191 +1520,83 @@ public sealed partial class McpWorkspaceBridge
         }
     }
 
-    private static (PageDocument? Page, int Index) ResolvePage(
-        ImmutableArray<PageDocument> pages,
-        Guid? selectedPageId,
-        JsonElement? args)
+    private static (PageDocument? Page, int Index) ResolvePage(ImmutableArray<PageDocument> pages, Guid? selectedPageId, JsonElement? args)
     {
-        if (TryGetGuid(args, "pageId", out var requestedPageId))
-        {
-            for (var i = 0; i < pages.Length; i++)
-            {
-                if (pages[i].Id == requestedPageId)
-                    return (pages[i], i);
-            }
-            return (null, -1);
-        }
-
-        if (TryGetInt(args, "pageIndex", out var requestedIndex))
-        {
-            var zeroBased = requestedIndex - 1;
-            if (zeroBased >= 0 && zeroBased < pages.Length)
-                return (pages[zeroBased], zeroBased);
-            return (null, -1);
-        }
-
-        if (selectedPageId is { } selectedId)
-        {
-            for (var i = 0; i < pages.Length; i++)
-            {
-                if (pages[i].Id == selectedId)
-                    return (pages[i], i);
-            }
-        }
-
+        if (TryGetGuid(args, "pageId", out var id))
+            for (var i = 0; i < pages.Length; i++) if (pages[i].Id == id) return (pages[i], i);
+        if (TryGetInt(args, "pageIndex", out var index) && index >= 1 && index <= pages.Length)
+            return (pages[index - 1], index - 1);
+        if (!TryGetGuid(args, "pageId", out _) && !TryGetInt(args, "pageIndex", out _) && selectedPageId is { } sel)
+            for (var i = 0; i < pages.Length; i++) if (pages[i].Id == sel) return (pages[i], i);
         return (null, -1);
     }
 
-    private static (byte[]? Bytes, int Width, int Height) EncodeImageWithinBudget(
-        SKBitmap source,
-        int maxWidth,
-        long budgetBytes,
-        SKEncodedImageFormat format,
-        int quality,
-        CancellationToken token)
+    private static (byte[]? Bytes, int Width, int Height) EncodeImageWithinBudget(SKBitmap source, int maxWidth, long budgetBytes, SKEncodedImageFormat format, int quality, CancellationToken token)
     {
         var initialScale = source.Width > maxWidth ? (double)maxWidth / source.Width : 1.0;
         for (var scale = initialScale; scale >= initialScale * 0.25; scale *= 0.8)
         {
             token.ThrowIfCancellationRequested();
-            var targetWidth = Math.Max(1, (int)Math.Round(source.Width * scale));
-            var targetHeight = Math.Max(1, (int)Math.Round(source.Height * scale));
-
-            SKBitmap? resized = null;
-            try
-            {
-                var bitmapToEncode = source;
-                if (targetWidth != source.Width || targetHeight != source.Height)
-                {
-                    resized = source.Resize(new SKImageInfo(targetWidth, targetHeight), new SKSamplingOptions(SKFilterMode.Linear));
-                    if (resized is null) return (null, 0, 0);
-                    bitmapToEncode = resized;
-                }
-
-                using var encoded = bitmapToEncode.Encode(format, quality);
-                token.ThrowIfCancellationRequested();
-                if (encoded is not null && 4L * ((encoded.Size + 2) / 3) + 256 <= budgetBytes)
-                    return (encoded.ToArray(), bitmapToEncode.Width, bitmapToEncode.Height);
-            }
-            finally
-            {
-                resized?.Dispose();
-            }
+            var tw = Math.Max(1, (int)Math.Round(source.Width * scale));
+            var th = Math.Max(1, (int)Math.Round(source.Height * scale));
+            using var resized = tw != source.Width || th != source.Height ? source.Resize(new SKImageInfo(tw, th), new SKSamplingOptions(SKFilterMode.Linear)) : null;
+            if (tw != source.Width || th != source.Height) { if (resized is null) return (null, 0, 0); }
+            var target = resized ?? source;
+            using var encoded = target.Encode(format, quality);
+            token.ThrowIfCancellationRequested();
+            if (encoded is not null && 4L * ((encoded.Size + 2) / 3) + 256 <= budgetBytes)
+                return (encoded.ToArray(), target.Width, target.Height);
         }
-
         return (null, 0, 0);
     }
 
-    private static bool TryParseRawTranslations(
-        JsonElement? args,
-        out ImmutableArray<RawTranslatedFrame> result,
-        out string error)
+    private static bool TryParseRawTranslations(JsonElement? args, out ImmutableArray<RawTranslatedFrame> result, out string error)
     {
-        result = [];
-        error = "";
-
-        if (args is not { ValueKind: JsonValueKind.Object } obj ||
-            !obj.TryGetProperty("translations", out var list) ||
-            list.ValueKind != JsonValueKind.Array ||
-            list.GetArrayLength() == 0)
-        {
-            error = "กรุณาระบุ translations เป็นรายการที่ไม่ว่าง";
-            return false;
-        }
-
+        result = []; error = "";
+        if (args is not { ValueKind: JsonValueKind.Object } obj || !obj.TryGetProperty("translations", out var list) || list.ValueKind != JsonValueKind.Array || list.GetArrayLength() == 0)
+        { error = "กรุณาระบุ translations เป็นรายการที่ไม่ว่าง"; return false; }
         var builder = ImmutableArray.CreateBuilder<RawTranslatedFrame>(list.GetArrayLength());
         long totalChars = 0;
-
         foreach (var item in list.EnumerateArray())
         {
-            if (item.ValueKind != JsonValueKind.Object)
+            if (item.ValueKind != JsonValueKind.Object) { error = "รายการใน translations ต้องเป็น JSON Object"; return false; }
+            if (!TryGetString(item, "id", out var rawId) || string.IsNullOrWhiteSpace(rawId)) { error = "รหัสกรอบ (id) ใน translations ไม่ถูกต้อง"; return false; }
+            if (!TryGetString(item, "text", out var text) || string.IsNullOrWhiteSpace(text)) { error = $"คำแปลของกรอบ {rawId} ว่างเปล่า"; return false; }
+            if (text.Length > 40_000) { error = $"คำแปลของกรอบ {rawId} ยาวเกิน 40,000 ตัวอักษร"; return false; }
+            if ((totalChars += text.Length) > PageTranslation.PageOutputCharacters) { error = "ความยาวรวมของคำแปลทั้งหน้าเกินกำหนด"; return false; }
+            TextRegionKind? kind = TryGetString(item, "kind", out var k) && !string.IsNullOrWhiteSpace(k) ? k.Trim().ToLowerInvariant() switch
             {
-                error = "รายการใน translations ต้องเป็น JSON Object";
-                return false;
-            }
-            if (!TryGetString(item, "id", out var rawId) || string.IsNullOrWhiteSpace(rawId))
-            {
-                error = "รหัสกรอบ (id) ใน translations ไม่ถูกต้อง";
-                return false;
-            }
-            if (!TryGetString(item, "text", out var text) || string.IsNullOrWhiteSpace(text))
-            {
-                error = $"คำแปลของกรอบ {rawId} ว่างเปล่า";
-                return false;
-            }
-            if (text.Length > 40_000)
-            {
-                error = $"คำแปลของกรอบ {rawId} ยาวเกิน 40,000 ตัวอักษร";
-                return false;
-            }
-
-            totalChars += text.Length;
-            if (totalChars > PageTranslation.PageOutputCharacters)
-            {
-                error = "ความยาวรวมของคำแปลทั้งหน้าเกินกำหนด";
-                return false;
-            }
-
-            TextRegionKind? kind = null;
-            if (TryGetString(item, "kind", out var kindText) && !string.IsNullOrWhiteSpace(kindText))
-            {
-                kind = kindText.Trim().ToLowerInvariant() switch
-                {
-                    "sound_effect" or "soundeffect" => TextRegionKind.SoundEffect,
-                    "aside" => TextRegionKind.Aside,
-                    "background_text" or "backgroundtext" => TextRegionKind.BackgroundText,
-                    "balloon" => TextRegionKind.Balloon,
-                    "free_text" or "freetext" => TextRegionKind.FreeText,
-                    _ => null
-                };
-            }
-
+                "sound_effect" or "soundeffect" => TextRegionKind.SoundEffect,
+                "aside" => TextRegionKind.Aside,
+                "background_text" or "backgroundtext" => TextRegionKind.BackgroundText,
+                "balloon" => TextRegionKind.Balloon,
+                "free_text" or "freetext" => TextRegionKind.FreeText,
+                _ => null
+            } : null;
             builder.Add(new RawTranslatedFrame(rawId, text, kind, SpeechCue.Read(item)));
         }
-
         result = builder.ToImmutable();
         return true;
     }
 
     private static bool TryParseMemory(JsonElement? args, out MemoryUpdate? memory, out string error)
     {
-        memory = null;
-        error = "";
-
-        if (args is not { ValueKind: JsonValueKind.Object } obj ||
-            !obj.TryGetProperty("memory", out var mem) ||
-            mem.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
-            return true;
-
-        if (mem.ValueKind != JsonValueKind.Object)
-        {
-            error = "memory ต้องเป็น JSON Object";
-            return false;
-        }
-
+        memory = null; error = "";
+        if (args is not { ValueKind: JsonValueKind.Object } obj || !obj.TryGetProperty("memory", out var mem) || mem.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined) return true;
+        if (mem.ValueKind != JsonValueKind.Object) { error = "memory ต้องเป็น JSON Object"; return false; }
         var summary = TryGetString(mem, "summary", out var s) && s is not null ? s.Trim() : "";
-        if (summary.Length > 2000)
-        {
-            error = "memory.summary ยาวเกิน 2,000 ตัวอักษร";
-            return false;
-        }
-
+        if (summary.Length > 2000) { error = "memory.summary ยาวเกิน 2,000 ตัวอักษร"; return false; }
         var terms = ImmutableArray.CreateBuilder<MemoryTerm>();
-        var seenSources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (mem.TryGetProperty("terms", out var termsEl) && termsEl.ValueKind == JsonValueKind.Array)
-        {
             foreach (var entry in termsEl.EnumerateArray())
             {
-                if (entry.ValueKind != JsonValueKind.Object) continue;
-                if (!TryGetString(entry, "source", out var src) || !TryGetString(entry, "translation", out var dst)) continue;
+                if (entry.ValueKind != JsonValueKind.Object || !TryGetString(entry, "source", out var src) || !TryGetString(entry, "translation", out var dst)) continue;
                 var term = new MemoryTerm((src ?? "").Trim(), (dst ?? "").Trim());
-                if (!StoryContext.ValidTerm(term) || !seenSources.Add(term.Source)) continue;
+                if (!StoryContext.ValidTerm(term) || !seen.Add(term.Source)) continue;
                 terms.Add(term);
                 if (terms.Count >= 32) break;
             }
-        }
-
         memory = new MemoryUpdate(summary, terms.ToImmutable());
         return true;
     }
@@ -1909,8 +1604,7 @@ public sealed partial class McpWorkspaceBridge
     private static bool TryGetString(JsonElement? container, string name, out string? value)
     {
         value = null;
-        if (container is not { ValueKind: JsonValueKind.Object } obj) return false;
-        if (!obj.TryGetProperty(name, out var prop)) return false;
+        if (container is not { ValueKind: JsonValueKind.Object } obj || !obj.TryGetProperty(name, out var prop)) return false;
         if (prop.ValueKind == JsonValueKind.Null) return true;
         if (prop.ValueKind != JsonValueKind.String) return false;
         value = prop.GetString();
@@ -1918,17 +1612,12 @@ public sealed partial class McpWorkspaceBridge
     }
 
     private static bool TryGetGuid(JsonElement? container, string name, out Guid value)
-    {
-        value = Guid.Empty;
-        return TryGetString(container, name, out var raw) && Guid.TryParse(raw, out value) && value != Guid.Empty;
-    }
+    { value = Guid.Empty; return TryGetString(container, name, out var raw) && Guid.TryParse(raw, out value) && value != Guid.Empty; }
 
     private static bool TryGetBool(JsonElement? container, string name, out bool value)
     {
         value = false;
-        if (container is not { ValueKind: JsonValueKind.Object } obj) return false;
-        if (!obj.TryGetProperty(name, out var prop)) return false;
-        if (prop.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) return false;
+        if (container is not { ValueKind: JsonValueKind.Object } obj || !obj.TryGetProperty(name, out var prop) || prop.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) return false;
         value = prop.GetBoolean();
         return true;
     }
@@ -1936,8 +1625,6 @@ public sealed partial class McpWorkspaceBridge
     private static bool TryGetInt(JsonElement? container, string name, out int value)
     {
         value = 0;
-        if (container is not { ValueKind: JsonValueKind.Object } obj) return false;
-        if (!obj.TryGetProperty(name, out var prop)) return false;
-        return prop.ValueKind == JsonValueKind.Number && prop.TryGetInt32(out value);
+        return container is { ValueKind: JsonValueKind.Object } obj && obj.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.Number && prop.TryGetInt32(out value);
     }
 }

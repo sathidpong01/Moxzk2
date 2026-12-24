@@ -30,8 +30,9 @@ internal sealed class PatchDrawing : IDisposable
                 _paint.Add(key, (tile, new Bitmap(stream)));
             }
     }
-    public void Draw(DrawingContext context, PageDocument page, bool showPaint, PaintStroke? stroke)
+    public void Draw(DrawingContext context, PageDocument page, bool showPaint, PaintStroke? stroke, bool showPatches = true)
     {
+        if (!showPatches) return;
         foreach (var patch in page.Patches)
         {
             var image = _images[patch.Id].Image;

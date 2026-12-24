@@ -31,8 +31,7 @@ public sealed partial class MainWindow
         if (_detectionTarget is not { } target) return;
         if (target.DocumentId != Document.DocumentId) { CancelDetection(); return; }
         if ((!_reviewingDetectionBatch || CurrentDetectionBatchItem?.State == DetectionBatchState.Review) && !Document.IsCurrentDetectionTarget(target)) { _detectionInvalidated = true; _detectionCancellation?.Cancel(); }
-        if (_pendingDetectionReview && !IsProcessing && !_fileOperation && !_importing && !ClosePrompt.IsVisible && !TranslationPrompt.IsVisible &&
-            !BatchPrompt.IsVisible && !OcrPrompt.IsVisible && !CleanPrompt.IsVisible && !Canvas.IsEditingSelection && !_closed)
+        if (_pendingDetectionReview && !IsProcessing && !_fileOperation && !_importing && !HasBlockingModal() && !Canvas.IsEditingSelection && !_closed)
         {
             _pendingDetectionReview = false;
             if (_detectionInvalidated) { CancelDetection(); ClearProcessingToastStatus(); NotifyObsolete(Controls.ToastActivity.Detect, "ไม่ได้ใช้ผลตรวจจับ", "หน้าหรือกรอบเปลี่ยนไปแล้ว"); return; }

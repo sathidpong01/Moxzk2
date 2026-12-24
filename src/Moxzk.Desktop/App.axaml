@@ -7,7 +7,7 @@
       <ResourceDictionary.MergedDictionaries>
         <ResourceInclude Source="/Resources/EditorIcons.axaml" />
       </ResourceDictionary.MergedDictionaries>
-      <FontFamily x:Key="WorkspaceFontFamily">Segoe UI, Leelawadee UI, Tahoma</FontFamily>
+      <FontFamily x:Key="WorkspaceFontFamily">Segoe UI Variable Text, Segoe UI, Leelawadee UI, Tahoma</FontFamily>
       <!-- The stock color primitives use these brush keys. Resolve them from the editor theme. -->
       <StaticResource x:Key="SystemControlForegroundBaseHighBrush" ResourceKey="SemiColorText0" />
       <StaticResource x:Key="SystemControlForegroundListLowBrush" ResourceKey="SemiColorBorder" />

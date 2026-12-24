@@ -1,5 +1,7 @@
+using System.Buffers;
 using System.Collections.Immutable;
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -7,8 +9,11 @@ using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Persistence;
+using SkiaSharp;
 
 namespace Moxzk.Desktop.Imaging;
+
+public enum ExportImageFormat { Png, Webp }
 
 public static class PageExport
 {
@@ -46,30 +51,123 @@ public static class PageExport
         }, cancellationToken), cancellationToken).ConfigureAwait(false);
     }
 
+    public static async Task WebpAsync(string path, PageDocument page, Bitmap artwork, int quality = 92, CancellationToken cancellationToken = default)
+    {
+        CheckExtension(path, ".webp");
+        cancellationToken.ThrowIfCancellationRequested();
+        var (pixels, width, height, byteLength) = await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            using var bitmap = RenderForExport(page, artwork);
+            return CopyPixelsRented(bitmap);
+        });
+        try
+        {
+            var encoded = await Task.Run(() => EncodeRented(pixels, width, height, byteLength, ExportImageFormat.Webp, quality, cancellationToken), cancellationToken).ConfigureAwait(false);
+            await AtomicFile.WriteAsync(path, (stream, token) => stream.WriteAsync(encoded, token).AsTask(), cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(pixels);
+        }
+    }
+
     public static Task ZipAsync(string path, ImmutableArray<PageDocument> pages, IReadOnlyDictionary<Guid, Bitmap>? artwork = null,
-        CancellationToken cancellationToken = default, IReadOnlyDictionary<Guid, int>? pageNumbers = null)
+        CancellationToken cancellationToken = default, IReadOnlyDictionary<Guid, int>? pageNumbers = null,
+        ExportImageFormat format = ExportImageFormat.Png, int webpQuality = 92)
     {
         CheckExtension(path, ".zip");
+        var extension = format == ExportImageFormat.Webp ? ".webp" : ".png";
+        var invalid = Path.GetInvalidFileNameChars();
+        var windowSize = Math.Clamp(Environment.ProcessorCount, 2, 4);
+
         return Task.Run(() => AtomicFile.WriteAsync(path, async (stream, token) =>
         {
             using var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true);
-            for (var i = 0; i < pages.Length; i++)
+            for (var start = 0; start < pages.Length; start += windowSize)
             {
                 token.ThrowIfCancellationRequested();
-                var page = pages[i];
-                // Own a single source from the export snapshot, independent of Canvas eviction.
-                using var source = artwork is null ? ImageImport.DecodeArtwork(page) : null;
-                using var bitmap = await Dispatcher.UIThread.InvokeAsync(() => RenderForExport(page, source ?? artwork![page.Id]));
-                var name = Path.GetFileNameWithoutExtension(page.Name);
-                var invalid = Path.GetInvalidFileNameChars();
-                name = string.Concat(name.Where(c => !invalid.Contains(c) && c is not '/' and not '\\')).Trim(' ', '.');
-                if (name.Length > 80) name = name[..(char.IsHighSurrogate(name[79]) ? 79 : 80)];
-                var number = pageNumbers?.GetValueOrDefault(page.Id) ?? i + 1;
-                using var entry = archive.CreateEntry($"{number:D4}-{(name.Length == 0 ? "page" : name)}.png", CompressionLevel.NoCompression).Open();
-                token.ThrowIfCancellationRequested();
-                bitmap.Save(entry, PngBitmapEncoderOptions.Default);
+                var count = Math.Min(windowSize, pages.Length - start);
+                var encodeTasks = new Task<byte[]>[count];
+                for (var offset = 0; offset < count; offset++)
+                {
+                    var page = pages[start + offset];
+                    using var source = artwork is null ? ImageImport.DecodeArtwork(page) : null;
+                    var (pixels, width, height, byteLength) = await Dispatcher.UIThread.InvokeAsync(() =>
+                    {
+                        using var rendered = RenderForExport(page, source ?? artwork![page.Id]);
+                        return CopyPixelsRented(rendered);
+                    });
+                    encodeTasks[offset] = Task.Run(() =>
+                    {
+                        try { return EncodeRented(pixels, width, height, byteLength, format, webpQuality, token); }
+                        finally { ArrayPool<byte>.Shared.Return(pixels); }
+                    }, token);
+                }
+
+                byte[][] results;
+                try { results = await Task.WhenAll(encodeTasks).ConfigureAwait(false); }
+                catch
+                {
+                    // Ensure all rented buffers are released before propagating.
+                    try { await Task.WhenAll(encodeTasks).ConfigureAwait(false); } catch { }
+                    throw;
+                }
+
+                for (var offset = 0; offset < count; offset++)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var i = start + offset;
+                    var page = pages[i];
+                    var name = Path.GetFileNameWithoutExtension(page.Name);
+                    name = string.Concat(name.Where(c => !invalid.Contains(c) && c is not '/' and not '\\')).Trim(' ', '.');
+                    if (name.Length > 80) name = name[..(char.IsHighSurrogate(name[79]) ? 79 : 80)];
+                    var number = pageNumbers?.GetValueOrDefault(page.Id) ?? i + 1;
+                    await using var entry = archive.CreateEntry($"{number:D4}-{(name.Length == 0 ? "page" : name)}{extension}", CompressionLevel.NoCompression).Open();
+                    await entry.WriteAsync(results[offset], token).ConfigureAwait(false);
+                }
             }
         }, cancellationToken), cancellationToken);
+    }
+
+    private static (byte[] Buffer, int Width, int Height, int ByteLength) CopyPixelsRented(RenderTargetBitmap bitmap)
+    {
+        var width = bitmap.PixelSize.Width;
+        var height = bitmap.PixelSize.Height;
+        var stride = width * 4;
+        var byteLength = stride * height;
+        var buffer = ArrayPool<byte>.Shared.Rent(byteLength);
+        var pinned = GCHandle.Alloc(buffer, GCHandleType.Pinned);
+        try
+        {
+            bitmap.CopyPixels(new PixelRect(0, 0, width, height), pinned.AddrOfPinnedObject(), byteLength, stride);
+            return (buffer, width, height, byteLength);
+        }
+        catch
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+            throw;
+        }
+        finally { pinned.Free(); }
+    }
+
+    private static byte[] EncodeRented(byte[] buffer, int width, int height, int byteLength,
+        ExportImageFormat format, int webpQuality, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var pinned = GCHandle.Alloc(buffer, GCHandleType.Pinned);
+        try
+        {
+            var info = new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
+            using var image = SKImage.FromPixels(info, pinned.AddrOfPinnedObject(), width * 4)
+                ?? throw new InvalidOperationException("ไม่สามารถสร้างภาพส่งออกได้");
+            using var data = format == ExportImageFormat.Webp
+                ? image.Encode(SKEncodedImageFormat.Webp, Math.Clamp(webpQuality, 1, 100))
+                : image.Encode(SKEncodedImageFormat.Png, 100);
+            if (data is null) throw new InvalidOperationException("ไม่สามารถเข้ารหัสภาพส่งออกได้");
+            token.ThrowIfCancellationRequested();
+            return data.ToArray();
+        }
+        finally { pinned.Free(); }
     }
 
     private static RenderTargetBitmap RenderForExport(PageDocument page, Bitmap artwork)

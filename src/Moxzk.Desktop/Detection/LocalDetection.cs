@@ -1,9 +1,9 @@
 using System.Collections.Immutable;
-using System.Security.Cryptography;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 using Moxzk.Desktop.Cleaning;
 using Moxzk.Desktop.Editing;
+using Moxzk.Desktop.Imaging;
 using Moxzk.Desktop.Persistence;
 using SkiaSharp;
 
@@ -38,24 +38,17 @@ public static class LocalDetection
         await InstallModelAsync(input, token).ConfigureAwait(false);
     }
 
-    public static async Task InstallModelAsync(Stream input, CancellationToken token = default)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(ModelPath)!);
-        await AtomicFile.WriteAsync(ModelPath, async (stream, ct) =>
-        {
-            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            var buffer = new byte[81920]; long total = 0; int read;
-            while ((read = await input.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
-            {
-                total += read;
-                if (total > ModelSize) throw new DetectionException("ขนาดโมเดลตรวจจับไม่ถูกต้อง · งานเดิมยังอยู่");
-                hash.AppendData(buffer, 0, read);
-                await stream.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
-            }
-            if (total != ModelSize || Convert.ToHexString(hash.GetHashAndReset()) != ModelHash)
-                throw new DetectionException("ตรวจสอบโมเดลไม่ผ่าน · เลือก detector-v4-s_int8.onnx รุ่นที่รองรับแล้วลองใหม่");
-        }, token).ConfigureAwait(false);
-    }
+    public static Task InstallModelAsync(Stream input, CancellationToken token = default) =>
+        VerifiedFile.InstallAsync(
+            ModelPath,
+            ModelSize,
+            ModelHash,
+            input,
+            null,
+            "ขนาดโมเดลตรวจจับไม่ถูกต้อง · งานเดิมยังอยู่",
+            "ตรวจสอบโมเดลไม่ผ่าน · เลือก detector-v4-s_int8.onnx รุ่นที่รองรับแล้วลองใหม่",
+            msg => new DetectionException(msg),
+            token);
 
     public static Task<ImmutableArray<DetectedRegion>> DetectAsync(PageDocument page, CancellationToken token = default) => Task.Run(() =>
     {
@@ -69,15 +62,13 @@ public static class LocalDetection
         {
             if (!File.Exists(ModelPath) || new FileInfo(ModelPath).Length != ModelSize)
                 throw new DetectionException("ยังไม่มีโมเดลตรวจจับที่รองรับ · ดาวน์โหลดหรือติดตั้งจากไฟล์ก่อน");
-            using var stream = File.OpenRead(ModelPath);
-            if (Convert.ToHexString(SHA256.HashData(stream)) != ModelHash) throw new DetectionException("โมเดลตรวจจับเสียหาย · ติดตั้งจากไฟล์ใหม่ได้ งานเดิมยังอยู่");
-            using var imageStream = new SKMemoryStream(page.Artwork.ToArray());
-            using var codec = SKCodec.Create(imageStream);
-            if (codec is null || codec.Info.Width != page.PixelWidth || codec.Info.Height != page.PixelHeight) throw new DetectionException("อ่านภาพต้นฉบับหรือขนาดภาพไม่ได้");
-            using var original = SKBitmap.Decode(codec) ?? throw new DetectionException("อ่านภาพต้นฉบับไม่ได้");
+            if (!VerifiedFile.Verify(ModelPath, ModelSize, ModelHash))
+                throw new DetectionException("โมเดลตรวจจับเสียหาย · ติดตั้งจากไฟล์ใหม่ได้ งานเดิมยังอยู่");
+            using var original = SkiaBuffers.CropPage(page, 0, 0, page.PixelWidth, page.PixelHeight,
+                "อ่านภาพต้นฉบับหรือขนาดภาพไม่ได้", "อ่านภาพต้นฉบับไม่ได้", msg => new DetectionException(msg));
             return Model.Run(ModelHash, () =>
             {
-                using var options = new SessionOptions { IntraOpNumThreads = 4, InterOpNumThreads = 1, ExecutionMode = ExecutionMode.ORT_SEQUENTIAL };
+                using var options = new SessionOptions { IntraOpNumThreads = SkiaBuffers.CpuThreads, InterOpNumThreads = 1, ExecutionMode = ExecutionMode.ORT_SEQUENTIAL };
                 return new InferenceSession(ModelPath, options);
             }, session =>
             {
@@ -163,17 +154,46 @@ public static class LocalDetection
             canvas.Clear(SKColors.White);
             canvas.DrawImage(image, bounds, new SKRect(0, 0, inputSize, inputSize), new SKSamplingOptions(SKFilterMode.Linear), paint);
         }
+        const int plane = inputSize * inputSize;
         var input = new DenseTensor<float>(new[] { 1, 3, inputSize, inputSize });
-        var pixels = resized.Pixels;
-        for (var y = 0; y < inputSize; y++)
+        var tensorSpan = input.Buffer.Span;
+        var rOut = tensorSpan[..plane];
+        var gOut = tensorSpan.Slice(plane, plane);
+        var bOut = tensorSpan.Slice(plane * 2, plane);
+        const float inv255 = 1f / 255f;
+        if (resized.ColorType == SKColorType.Bgra8888)
         {
-            token.ThrowIfCancellationRequested();
-            for (var x = 0; x < inputSize; x++)
+            var srcSpan = resized.GetPixelSpan();
+            var rowBytes = resized.RowBytes;
+            for (var y = 0; y < inputSize; y++)
             {
-                var color = pixels[y * inputSize + x];
-                input[0, 0, y, x] = color.Red / 255f;
-                input[0, 1, y, x] = color.Green / 255f;
-                input[0, 2, y, x] = color.Blue / 255f;
+                token.ThrowIfCancellationRequested();
+                var srcRow = srcSpan.Slice(y * rowBytes, inputSize * 4);
+                var dstOffset = y * inputSize;
+                for (var x = 0; x < inputSize; x++)
+                {
+                    var px = x * 4;
+                    var dst = dstOffset + x;
+                    bOut[dst] = srcRow[px] * inv255;
+                    gOut[dst] = srcRow[px + 1] * inv255;
+                    rOut[dst] = srcRow[px + 2] * inv255;
+                }
+            }
+        }
+        else
+        {
+            for (var y = 0; y < inputSize; y++)
+            {
+                token.ThrowIfCancellationRequested();
+                var dstOffset = y * inputSize;
+                for (var x = 0; x < inputSize; x++)
+                {
+                    var color = resized.GetPixel(x, y);
+                    var dst = dstOffset + x;
+                    rOut[dst] = color.Red * inv255;
+                    gOut[dst] = color.Green * inv255;
+                    bOut[dst] = color.Blue * inv255;
+                }
             }
         }
         using var run = new RunOptions();

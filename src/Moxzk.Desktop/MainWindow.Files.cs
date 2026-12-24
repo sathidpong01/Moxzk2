@@ -16,7 +16,7 @@ namespace Moxzk.Desktop;
 public sealed partial class MainWindow
 {
     private enum UnsavedChoice { Save, Discard, Cancel }
-    private enum ExportScope { Current, Ready, All }
+    private enum ExportScope { Current, Ready, All, AllWebp }
     private string? _projectPath;
     internal StartupOpen? PendingOpen { get; set; }
 
@@ -372,6 +372,7 @@ public sealed partial class MainWindow
     private async void ExportCurrentClicked(object? sender, RoutedEventArgs e) => await ExportAsync(ExportScope.Current);
     private async void ExportReadyClicked(object? sender, RoutedEventArgs e) => await ExportAsync(ExportScope.Ready);
     private async void ExportAllClicked(object? sender, RoutedEventArgs e) => await ExportAsync(ExportScope.All);
+    private async void ExportAllWebpClicked(object? sender, RoutedEventArgs e) => await ExportAsync(ExportScope.AllWebp);
 
     private void RefreshGuidedExportMenu(IReadOnlySet<Guid>? ready)
     {
@@ -380,9 +381,10 @@ public sealed partial class MainWindow
         var pending = ready is null ? 0 : Document.Pages.Length - ready.Count;
         items["ExportReadyMenuItem"].IsVisible = pending > 0 && ready!.Count > 0;
         items["ExportReadyMenuItem"].Header = pending > 0 ? $"เฉพาะ {ready!.Count} หน้าที่พร้อม · ZIP" : "เฉพาะหน้าที่พร้อม · ZIP";
-        items["ExportAllMenuItem"].Header = pending > 0 ? $"ทุกหน้า · รวม {pending} หน้าที่ยังค้าง · ZIP" : "ทุกหน้า · ZIP";
+        items["ExportAllMenuItem"].Header = pending > 0 ? $"ทุกหน้า · รวม {pending} หน้าที่ยังค้าง · PNG · ZIP" : "ทุกหน้า · PNG · ZIP";
+        items["ExportAllWebpMenuItem"].Header = pending > 0 ? $"ทุกหน้า · รวม {pending} หน้าที่ยังค้าง · WebP · ZIP" : "ทุกหน้า · WebP · ZIP";
         items["ExportCurrentMenuItem"].Header = ready is not null && Document.SelectedPageId is { } id && !ready.Contains(id)
-            ? "หน้านี้ · ยังมีงานค้าง · PNG" : "หน้านี้ · PNG";
+            ? "หน้านี้ · ยังมีงานค้าง · PNG / WebP" : "หน้านี้ · PNG / WebP";
     }
 
     private async Task ExportAsync(ExportScope scope) => await RunFileOperationAsync(ToastActivity.Export, async token =>
@@ -410,14 +412,17 @@ public sealed partial class MainWindow
             return;
         }
         var zipped = scope != ExportScope.Current;
+        var webpZip = scope == ExportScope.AllWebp;
         var extension = zipped ? "zip" : "png";
         var file = await PauseToastsForPickerAsync(() => StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
-            Title = scope == ExportScope.Ready ? $"ส่งออก {pages.Length} หน้าที่พร้อม" : zipped ? "ส่งออกทุกหน้า" : "ส่งออกหน้านี้",
+            Title = scope == ExportScope.Ready ? $"ส่งออก {pages.Length} หน้าที่พร้อม" : webpZip ? "ส่งออกทุกหน้า (WebP)" : zipped ? "ส่งออกทุกหน้า" : "ส่งออกหน้านี้",
             DefaultExtension = extension, ShowOverwritePrompt = true,
             SuggestedFileName = scope == ExportScope.Ready ? "Moxzk-ready-pages.zip"
-                : zipped ? "Moxzk-pages.zip" : Path.GetFileNameWithoutExtension(pages[0].Name) + "-translated.png",
-            FileTypeChoices = [new FilePickerFileType(extension.ToUpperInvariant()) { Patterns = [$"*.{extension}"] }]
+                : webpZip ? "Moxzk-pages-webp.zip" : zipped ? "Moxzk-pages.zip" : Path.GetFileNameWithoutExtension(pages[0].Name) + "-translated.png",
+            FileTypeChoices = zipped
+                ? [new FilePickerFileType("ZIP") { Patterns = ["*.zip"] }]
+                : [new FilePickerFileType("PNG") { Patterns = ["*.png"] }, new FilePickerFileType("WebP") { Patterns = ["*.webp"] }]
         }));
         if (file is null) return;
         string path;
@@ -428,12 +433,16 @@ public sealed partial class MainWindow
             var originalNumbers = scope == ExportScope.Ready
                 ? snapshot.Pages.Select((page, i) => (page.Id, Number: i + 1)).ToDictionary(p => p.Id, p => p.Number)
                 : null;
-            await PageExport.ZipAsync(path, pages, cancellationToken: token, pageNumbers: originalNumbers);
+            await PageExport.ZipAsync(path, pages, cancellationToken: token, pageNumbers: originalNumbers,
+                format: webpZip ? ExportImageFormat.Webp : ExportImageFormat.Png);
         }
         else
         {
             using var source = await Task.Run(() => ImageImport.DecodeArtwork(pages[0]), token);
-            await PageExport.PngAsync(path, pages[0], source, token);
+            if (Path.GetExtension(path).Equals(".webp", StringComparison.OrdinalIgnoreCase))
+                await PageExport.WebpAsync(path, pages[0], source, cancellationToken: token);
+            else
+                await PageExport.PngAsync(path, pages[0], source, token);
         }
         StatusText.Text = "";
         Notify(ToastActivity.Export, ToastKind.Success, "ส่งออกภาพแล้ว", $"{Path.GetFileName(path)} · {pages.Length} หน้า");

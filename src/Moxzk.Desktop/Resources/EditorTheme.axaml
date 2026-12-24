@@ -266,7 +266,8 @@
   </Style>
   <Style Selector="Border.dialog-card">
     <Setter Property="Background" Value="{DynamicResource SemiColorBackground1}" />
-    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="BorderBrush" Value="#18FFFFFF" />
+    <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="{DynamicResource WorkspaceGroupRadius}" />
     <Setter Property="Padding" Value="16,12" />
   </Style>

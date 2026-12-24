@@ -176,6 +176,7 @@ public sealed partial class MainWindow
             Grid.SetColumn(PagesPanel, Grid.GetColumn(CanvasZone));
             PagesPanel.Classes.Set("floating", true);
         }
+        ApplyShellTransparency(Views.Win32WindowEffects.IsTranslucent(this));
 
         SetDockedColumn(WorkspaceColumns.ColumnDefinitions[0], docked, ref _pagesDockSize);
         PageSplitter.IsVisible = docked;

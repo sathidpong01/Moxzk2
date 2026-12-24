@@ -1,12 +1,24 @@
 #Requires -Version 7.0
 [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Medium')]
-param([switch]$SkipTests, [switch]$CleanOnly, [string]$DotnetPath)
+param([switch]$SkipTests, [switch]$CleanOnly, [switch]$DevFast, [string]$DotnetPath)
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 if (-not $IsWindows) { throw 'This command builds the Windows preview; run it on Windows.' }
 Import-Module (Join-Path $PSScriptRoot 'BuildArtifacts.psm1') -Force
 $repository = [IO.Path]::GetFullPath((Split-Path $PSScriptRoot -Parent))
+if ($DevFast) {
+    $DotnetPath = Resolve-DotnetPath $DotnetPath
+    Push-Location $repository
+    try {
+        Invoke-WithDotnetRoot $DotnetPath {
+            & $DotnetPath build 'Moxzk.slnx' -c Release -warnaserror
+            if ($LASTEXITCODE -ne 0) { throw 'DevFast build failed.' }
+        }
+    } finally { Pop-Location }
+    Write-Host 'DevFast Release build succeeded.'
+    return
+}
 $managed = Resolve-BuildPath $repository (Join-Path $repository 'artifacts/build')
 $latest = Resolve-BuildPath $repository (Join-Path $managed 'latest')
 

@@ -19,6 +19,7 @@ public sealed partial class WorkflowWindow : Window
     public WorkflowWindow()
     {
         InitializeComponent();
+        Win32WindowEffects.Apply(this);
         foreach (var combo in new[] { DetectPolicy, ReadPolicy, TranslatePolicy, CleanPolicy, FitPolicy })
         {
             combo.ItemsSource = new[] { "ข้าม", "ทำแล้วหยุดให้ตรวจ", "ทำต่ออัตโนมัติ" };

@@ -50,31 +50,33 @@ public sealed class WorkflowCache
         return bytes;
     }
     public Task<string> SavePayloadAsync(WorkflowPayload payload, CancellationToken token = default) => PutAsync(JsonSerializer.SerializeToUtf8Bytes(payload, Json), token);
+    private static void CheckData(bool valid, string message) { if (!valid) throw new InvalidDataException(message); }
+
     public WorkflowPayload ReadPayload(string hash)
     {
         var value = JsonSerializer.Deserialize<WorkflowPayload>(Read(hash), Json) ?? throw new InvalidDataException("อ่านร่างงานอัตโนมัติไม่ได้");
-        if (value.Boxes.Length > 256 || value.Regions.Length != value.Boxes.Length || value.Included.Length != value.Boxes.Length ||
-            value.Boxes.Any(b => b is null) || value.Regions.Any(r => r is null) || value.Readings.Length > 4096 ||
-            value.Readings.Any(r => r is null || r.Target is null || r.Text.Length > 20000 || r.Status is not ("readable" or "unclear" or "empty") || r.Language.Length > 64 || !ValidHash(r.PreviewHash)) ||
-            value.Readings.Select(r => r.Target.RegionId).Distinct().Count() != value.Readings.Length ||
-            value.Clean.Length > 128 || value.Clean.Any(c => c is null || c.Region is null || c.Width is < 1 or > 1024 || c.Height is < 1 or > 1024 ||
-                !ValidHash(c.ImageHash) || !ValidHash(c.MaskHash) || !ValidHash(c.PatchHash) || !ValidHash(c.PreviewHash)) ||
-            value.NextChunk is < 0 or > 4096 || value.FitTargets.Length > 4096 || value.FontSizes.Count > 4096 ||
-            value.BalloonLayouts is null || value.BalloonLayouts.Count > 4096 ||
-            value.BalloonLayouts.Count > 0 && (value.FitGeometryStamp is not { Length: 64 } geometry || !ValidHash(geometry)) ||
-            value.BalloonLayouts.Any(p => p.Key == Guid.Empty || p.Value is null ||
-                p.Value.Frame is not { } bounds || bounds.X < 0 || bounds.Y < 0 || bounds.Width < 1 || bounds.Height < 1 ||
-                !double.IsFinite(bounds.X + bounds.Width + bounds.Y + bounds.Height) ||
-                p.Value.FontSize is not (>= 12 and <= 999) || p.Value.Wrap?.Valid() == false) ||
-            value.LetteringAppearances.Count > 1000 || value.LetteringAppearances.Any(p => p.Key == Guid.Empty || p.Value is null ||
-                p.Value.AutomaticSize is { } size && (p.Value.Frame is null || !double.IsFinite(size) || size is < 12 or > 999) ||
-                p.Value.Wrap is { } wrap && (p.Value.AutomaticSize is null || !wrap.Valid()) ||
-                p.Value.Frame is { } f && (p.Value.GeometryStamp is not { Length: 64 } stamp || !ValidHash(stamp) ||
-                    !double.IsFinite(f.X + f.Width) || !double.IsFinite(f.Y + f.Height) ||
-                    f.X < 0 || f.Y < 0 || f.Width < 1 || f.Height < 1) ||
-                !double.IsFinite(p.Value.OutlineWidth) || p.Value.OutlineWidth is < 0 or > 4) ||
-            value.MissingCandidates.Length > 64 || value.MissingCandidates.Any(c => c is null) || value.Unlocated.Length > 32 || value.Unlocated.Any(t => t is null || t.Length > 1000))
-            throw new InvalidDataException("โครงสร้างร่างงานอัตโนมัติไม่ถูกต้อง");
+        CheckData(value.Boxes.Length <= 256 && value.Regions.Length == value.Boxes.Length && value.Included.Length == value.Boxes.Length &&
+            value.Boxes.All(b => b is not null) && value.Regions.All(r => r is not null) && value.Readings.Length <= 4096 &&
+            value.Readings.All(r => r is not null && r.Target is not null && r.Text.Length <= 20000 && r.Status is "readable" or "unclear" or "empty" && r.Language.Length <= 64 && ValidHash(r.PreviewHash)) &&
+            value.Readings.Select(r => r.Target.RegionId).Distinct().Count() == value.Readings.Length &&
+            value.Clean.Length <= 128 && value.Clean.All(c => c is not null && c.Region is not null && c.Width is >= 1 and <= 1024 && c.Height is >= 1 and <= 1024 &&
+                ValidHash(c.ImageHash) && ValidHash(c.MaskHash) && ValidHash(c.PatchHash) && ValidHash(c.PreviewHash)) &&
+            value.NextChunk is >= 0 and <= 4096 && value.FitTargets.Length <= 4096 && value.FontSizes.Count <= 4096 &&
+            value.BalloonLayouts is not null && value.BalloonLayouts.Count <= 4096 &&
+            (value.BalloonLayouts.Count == 0 || (value.FitGeometryStamp is { Length: 64 } geometry && ValidHash(geometry))) &&
+            value.BalloonLayouts.All(p => p.Key != Guid.Empty && p.Value is not null &&
+                p.Value.Frame is { } bounds && bounds.X >= 0 && bounds.Y >= 0 && bounds.Width >= 1 && bounds.Height >= 1 &&
+                double.IsFinite(bounds.X + bounds.Width + bounds.Y + bounds.Height) &&
+                p.Value.FontSize is >= 12 and <= 999 && p.Value.Wrap?.Valid() != false) &&
+            value.LetteringAppearances.Count <= 1000 && value.LetteringAppearances.All(p => p.Key != Guid.Empty && p.Value is not null &&
+                (p.Value.AutomaticSize is not { } size || (p.Value.Frame is not null && double.IsFinite(size) && size is >= 12 and <= 999)) &&
+                (p.Value.Wrap is not { } wrap || (p.Value.AutomaticSize is not null && wrap.Valid())) &&
+                (p.Value.Frame is not { } f || (p.Value.GeometryStamp is { Length: 64 } stamp && ValidHash(stamp) &&
+                    double.IsFinite(f.X + f.Width) && double.IsFinite(f.Y + f.Height) &&
+                    f.X >= 0 && f.Y >= 0 && f.Width >= 1 && f.Height >= 1)) &&
+                double.IsFinite(p.Value.OutlineWidth) && p.Value.OutlineWidth is >= 0 and <= 4) &&
+            value.MissingCandidates.Length <= 64 && value.MissingCandidates.All(c => c is not null) && value.Unlocated.Length <= 32 && value.Unlocated.All(t => t is not null && t.Length <= 1000),
+            "โครงสร้างร่างงานอัตโนมัติไม่ถูกต้อง");
         if (value.Readings.Any(r => r.Status == "unclear"))
             value = value with { Readings = value.Readings.Select(r => r.Status != "unclear" ? r :
                 r with { Status = string.IsNullOrWhiteSpace(r.Text) ? "empty" : "readable" }).ToArray() };

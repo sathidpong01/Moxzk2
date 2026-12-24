@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text;
@@ -78,27 +77,17 @@ internal static class AutoOcrModels
         }
         finally { DownloadGate.Release(); }
     }
-    internal static async Task<bool> VerifyAsync(OcrAsset asset, string directory, CancellationToken token)
-    {
-        var path = Path.Combine(directory, asset.File);
-        if (!HasSize(path, asset.Size)) return false;
-        await using var input = File.OpenRead(path);
-        return Convert.ToHexString(await SHA256.HashDataAsync(input, token).ConfigureAwait(false)).Equals(asset.Hash, StringComparison.OrdinalIgnoreCase);
-    }
-    internal static Task InstallAsync(OcrAsset asset, Stream input, string directory, CancellationToken token)
-    {
-        Directory.CreateDirectory(directory);
-        return AtomicFile.WriteAsync(Path.Combine(directory, asset.File), async (output, ct) =>
-        {
-            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            var buffer = new byte[81920]; long total = 0; int count;
-            while ((count = await input.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
-            {
-                total += count;
-                if (total > asset.Size) throw new InvalidDataException("OCR model is too large.");
-                hash.AppendData(buffer, 0, count); await output.WriteAsync(buffer.AsMemory(0, count), ct).ConfigureAwait(false);
-            }
-            if (total != asset.Size || !Convert.ToHexString(hash.GetHashAndReset()).Equals(asset.Hash, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("OCR model verification failed.");
-        }, token);
-    }
+    internal static Task<bool> VerifyAsync(OcrAsset asset, string directory, CancellationToken token) =>
+        Task.FromResult(VerifiedFile.Verify(Path.Combine(directory, asset.File), asset.Size, asset.Hash));
+    internal static Task InstallAsync(OcrAsset asset, Stream input, string directory, CancellationToken token) =>
+        VerifiedFile.InstallAsync(
+            Path.Combine(directory, asset.File),
+            asset.Size,
+            asset.Hash,
+            input,
+            null,
+            "OCR model is too large.",
+            "OCR model verification failed.",
+            msg => new InvalidDataException(msg),
+            token);
 }

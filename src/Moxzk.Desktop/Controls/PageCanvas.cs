@@ -49,7 +49,19 @@ public sealed partial class PageCanvas : Control
     private bool _addMode;
     private bool _panMode;
     private bool _regionMode;
+    private bool _compareOriginal;
     private IPointer? _capturedPointer;
+
+    public bool CompareOriginal
+    {
+        get => _compareOriginal;
+        set
+        {
+            if (_compareOriginal == value) return;
+            _compareOriginal = value;
+            InvalidateVisual();
+        }
+    }
 
     public PageCanvas()
     {
@@ -138,6 +150,7 @@ public sealed partial class PageCanvas : Control
         {
             EndInteraction();
             _comparePaint = false;
+            _compareOriginal = false;
             _paintHover = null;
             if (_page is not null) _viewports[_page.Id] = (Scale, _offset, Bounds.Size, _fitViewport);
             ClearLayouts();
@@ -154,6 +167,7 @@ public sealed partial class PageCanvas : Control
         }
         else { _page = page; _image = image; }
         if (page is null || page.Paint.IsEmpty) _comparePaint = false;
+        if (page is null || (page.Patches.IsEmpty && page.Paint.IsEmpty)) _compareOriginal = false;
         if (letteringChanged && _page is not null)
         {
             foreach (var id in _layouts.Keys.Where(id => !_page.Texts.Any(t => t.Id == id)).ToArray())
@@ -296,8 +310,8 @@ public sealed partial class PageCanvas : Control
             if (LetteringResizePreview is { } resized)
                 page = page with { Texts = page.Texts.Replace(_dragStart!, resized) };
             var visible = new Rect(ScreenToPage(new Point()), ScreenToPage(new Point(Bounds.Width, Bounds.Height)));
-            PageDrawing.Draw(context, page, _image, GetColoredLayout, _patches, visible, !_comparePaint, _paintStroke,
-                _letteringColorPreview is null ? null : PreviewLetteringColor, GetOutline);
+            PageDrawing.Draw(context, page, _image, GetColoredLayout, _patches, visible, !_comparePaint && !_compareOriginal, _paintStroke,
+                _letteringColorPreview is null ? null : PreviewLetteringColor, GetOutline, !_compareOriginal);
             if (_popupColorSample is not null && PaintMode == PaintTool.None) DrawPaintPointer(context, visible);
             if (PaintMode != PaintTool.None)
             {

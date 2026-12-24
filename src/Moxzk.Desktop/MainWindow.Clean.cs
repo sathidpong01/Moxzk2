@@ -20,7 +20,7 @@ public sealed partial class MainWindow
     private void RefreshCleanState()
     {
         CleanButton.IsEnabled = !IsProcessing && _detectionTarget is null && _cleanTarget is null && _reviewOcrTarget is null && !_settingsSaving && !_fileOperation && !_importing &&
-            !CleanPrompt.IsVisible && !ClosePrompt.IsVisible && !TranslationPrompt.IsVisible && Document.CaptureCleanTarget() is not null;
+            !HasBlockingModal() && Document.CaptureCleanTarget() is not null;
         CleanGenerateButton.IsEnabled = CleanDraftEditable && _cleanCancellation is null && _cleanArea is not null && CleanMask.HasMask && _cleanTarget is { } target && Document.IsCurrentCleanTarget(target);
         CleanSuggestMaskButton.IsEnabled = CleanDraftEditable && _cleanCancellation is null && _cleanArea is not null && _cleanTarget is { } maskTarget && Document.IsCurrentCleanTarget(maskTarget);
         CleanGenerateButton.Content = File.Exists(LocalClean.ModelPath) ? "สร้างตัวอย่าง" : "ดาวน์โหลดโมเดล 206 MB และสร้างตัวอย่าง";
@@ -49,7 +49,7 @@ public sealed partial class MainWindow
     private async void CleanClicked(object? sender, RoutedEventArgs e) => await OpenCleanAsync();
     public async Task OpenCleanAsync(CancellationToken token = default)
     {
-        if (IsProcessing || _detectionTarget is not null || _cleanTarget is not null || _reviewOcrTarget is not null || _settingsSaving || _fileOperation || _importing || _closed || ClosePrompt.IsVisible || TranslationPrompt.IsVisible || BatchPrompt.IsVisible || OcrPrompt.IsVisible) return;
+        if (IsProcessing || _detectionTarget is not null || _cleanTarget is not null || _reviewOcrTarget is not null || _settingsSaving || _fileOperation || _importing || _closed || HasBlockingModal()) return;
         CommitPendingEdits();
         if (Document.CaptureCleanTarget() is not { } target) return;
         _cleanTarget = target;

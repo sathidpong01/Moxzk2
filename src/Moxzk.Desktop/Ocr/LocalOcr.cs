@@ -3,6 +3,7 @@ using SkiaSharp;
 using Moxzk.Desktop.Editing;
 using Microsoft.ML.OnnxRuntime;
 using Moxzk.Desktop.Cleaning;
+using Moxzk.Desktop.Imaging;
 using Moxzk.Desktop.Processing;
 using System.Globalization;
 using System.Text;
@@ -50,23 +51,12 @@ public static class LocalOcr
                 region.X < 0 || region.Y < 0 || region.Width < 1 || region.Height < 1 ||
                 region.X + region.Width > page.PixelWidth + .001 || region.Y + region.Height > page.PixelHeight + .001)
                 throw new OcrException("พื้นที่ต้นฉบับหรือภาพไม่ถูกต้อง · เลือกกรอบที่อยู่ภายในภาพ");
-            using var input = new MemoryStream(page.Artwork.ToArray(), writable: false);
-            using var stream = new SKManagedStream(input);
-            using var codec = SKCodec.Create(stream) ?? throw new OcrException("อ่านภาพต้นฉบับไม่ได้");
-            if (codec.Info.Width != page.PixelWidth || codec.Info.Height != page.PixelHeight)
-                throw new OcrException("ขนาดภาพไม่ตรงกับข้อมูลหน้านี้");
-            cancellationToken.ThrowIfCancellationRequested();
-            using var artwork = SKBitmap.Decode(codec) ?? throw new OcrException("อ่านภาพต้นฉบับไม่ได้");
             var left = (int)Math.Floor(region.X);
             var top = (int)Math.Floor(region.Y);
             var right = Math.Min(page.PixelWidth, (int)Math.Ceiling(region.X + region.Width));
             var bottom = Math.Min(page.PixelHeight, (int)Math.Ceiling(region.Y + region.Height));
-            using var crop = new SKBitmap(right - left, bottom - top);
-            using (var canvas = new SKCanvas(crop))
-            {
-                canvas.Clear(SKColors.White);
-                canvas.DrawBitmap(artwork, new SKRect(left, top, right, bottom), new SKRect(0, 0, crop.Width, crop.Height));
-            }
+            using var crop = SkiaBuffers.CropPage(page, left, top, right, bottom,
+                "ขนาดภาพไม่ตรงกับข้อมูลหน้านี้", "อ่านภาพต้นฉบับไม่ได้", msg => new OcrException(msg));
             cancellationToken.ThrowIfCancellationRequested();
             var scale = Math.Min(1, Math.Min(320.0 / crop.Width, 180.0 / crop.Height));
             using var preview = new SKBitmap(Math.Max(1, (int)(crop.Width * scale)), Math.Max(1, (int)(crop.Height * scale)));
@@ -108,14 +98,7 @@ public static class LocalOcr
                 // Some outlined effects are white ink over dark artwork.
                 // Only invert genuinely dark-background crops so black-on-white strokes
                 // do not invert into white-on-black hallucinations.
-                using var inverted = new SKBitmap(crop.Width, crop.Height);
-                var pixels = crop.Pixels;
-                for (var i = 0; i < pixels.Length; i++)
-                {
-                    var color = pixels[i];
-                    pixels[i] = new((byte)(255 - color.Red), (byte)(255 - color.Green), (byte)(255 - color.Blue));
-                }
-                inverted.Pixels = pixels;
+                using var inverted = InvertBitmap(crop);
                 var alternate = await RecognizeAsync(inverted, region.Kind, cancellationToken, forced).ConfigureAwait(false);
                 if (alternate.Text.Length > 0) (text, script, _) = alternate;
             }
@@ -237,6 +220,24 @@ public static class LocalOcr
     private static SKBitmap InvertBitmap(SKBitmap crop)
     {
         var inverted = new SKBitmap(crop.Width, crop.Height);
+        if (crop.ColorType == SKColorType.Bgra8888 && inverted.ColorType == SKColorType.Bgra8888)
+        {
+            var src = crop.GetPixelSpan();
+            var dst = inverted.GetPixelSpan();
+            for (var y = 0; y < crop.Height; y++)
+            {
+                var srcRow = src.Slice(y * crop.RowBytes, crop.Width * 4);
+                var dstRow = dst.Slice(y * inverted.RowBytes, crop.Width * 4);
+                for (var x = 0; x < srcRow.Length; x += 4)
+                {
+                    dstRow[x] = (byte)(255 - srcRow[x]);
+                    dstRow[x + 1] = (byte)(255 - srcRow[x + 1]);
+                    dstRow[x + 2] = (byte)(255 - srcRow[x + 2]);
+                    dstRow[x + 3] = 255;
+                }
+            }
+            return inverted;
+        }
         var pixels = crop.Pixels;
         for (var i = 0; i < pixels.Length; i++)
         {
@@ -269,18 +270,36 @@ public static class LocalOcr
 
     internal static bool IsDarkBackground(SKBitmap crop)
     {
-        var pixels = crop.Pixels;
-        if (pixels.Length == 0) return false;
+        var total = crop.Width * crop.Height;
+        if (total == 0) return false;
         var light = 0;
         var dark = 0;
-        for (var i = 0; i < pixels.Length; i++)
+        if (crop.ColorType == SKColorType.Bgra8888)
         {
-            var color = pixels[i];
-            var brightness = (color.Red + color.Green + color.Blue) / 3;
-            if (brightness > 200) light++;
-            else if (brightness < 145) dark++;
+            var span = crop.GetPixelSpan();
+            for (var y = 0; y < crop.Height; y++)
+            {
+                var row = span.Slice(y * crop.RowBytes, crop.Width * 4);
+                for (var x = 0; x < row.Length; x += 4)
+                {
+                    var brightness = (row[x] + row[x + 1] + row[x + 2]) / 3;
+                    if (brightness > 200) light++;
+                    else if (brightness < 145) dark++;
+                }
+            }
         }
-        return light < pixels.Length * .65 && dark >= pixels.Length * .25;
+        else
+        {
+            var pixels = crop.Pixels;
+            for (var i = 0; i < pixels.Length; i++)
+            {
+                var color = pixels[i];
+                var brightness = (color.Red + color.Green + color.Blue) / 3;
+                if (brightness > 200) light++;
+                else if (brightness < 145) dark++;
+            }
+        }
+        return light < total * .65 && dark >= total * .25;
     }
 
     internal static bool IsUsableOutsideText(string text, ScriptGuess script, float? averageScore, float? maxScore = null, bool oneOcr = false)
@@ -554,7 +573,7 @@ public static class LocalOcr
         var rec = bucket == "latin" ? Path.Combine(bundled, RapidOcr.DefaultRecModelPath) : Path.Combine(AutoOcrModels.DirectoryPath, AutoOcrModels.ForBucket(bucket)[0].File);
         var dict = bucket == "latin" ? Path.Combine(bundled, RapidOcr.DefaultKeysFilePath) : Path.Combine(AutoOcrModels.DirectoryPath, AutoOcrModels.ForBucket(bucket)[1].File);
         var engine = new RapidOcr();
-        try { engine.InitModels(Path.Combine(bundled, RapidOcr.DefaultDetModelPath), Path.Combine(bundled, RapidOcr.DefaultClsModelPath), rec, dict, numThread: 4); return engine; }
+        try { engine.InitModels(Path.Combine(bundled, RapidOcr.DefaultDetModelPath), Path.Combine(bundled, RapidOcr.DefaultClsModelPath), rec, dict, numThread: SkiaBuffers.CpuThreads); return engine; }
         catch { engine.Dispose(); throw; }
     }
     private static SKBitmap RotateUpsideDown(SKBitmap crop)

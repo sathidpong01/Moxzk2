@@ -3,6 +3,7 @@
     <OutputType>WinExe</OutputType>
     <AssemblyTitle>$(Product)</AssemblyTitle>
     <ApplicationIcon>Assets/icon.ico</ApplicationIcon>
+    <TieredPGO>true</TieredPGO>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Moxzk.Smoke" />

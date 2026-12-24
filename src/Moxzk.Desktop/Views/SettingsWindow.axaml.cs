@@ -44,6 +44,7 @@ public sealed partial class SettingsWindow : Window
     public SettingsWindow(Control googleContent, Control footer)
     {
         InitializeComponent();
+        Win32WindowEffects.Apply(this);
         GoogleSection.Content = googleContent; Footer.Content = footer;
         Opened += (_, _) => WorkspaceMotion.PrepareButtons(this);
         SettingsBody.SizeChanged += (_, e) =>

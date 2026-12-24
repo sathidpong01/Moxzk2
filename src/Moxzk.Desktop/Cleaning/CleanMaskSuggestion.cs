@@ -1,6 +1,7 @@
-using System.Security.Cryptography;
 using Microsoft.ML.OnnxRuntime;
 using Moxzk.Desktop.Editing;
+using Moxzk.Desktop.Imaging;
+using Moxzk.Desktop.Persistence;
 using RapidOcrNet;
 using SkiaSharp;
 using Moxzk.Desktop.Processing.Gpu;
@@ -16,14 +17,12 @@ public static class CleanMaskSuggestion
     internal static SKPoint[][] DetectPolygons(SKBitmap image, int maximumSide, float minimumScore, CancellationToken token)
     {
         var modelPath = Path.Combine(AppContext.BaseDirectory, "models", "v5", RapidOcr.DefaultDetModelPath);
-        // Check the installed bytes on every request, including missing/replaced models.
-        string identity;
-        using (var file = File.OpenRead(modelPath)) identity = Convert.ToHexString(SHA256.HashData(file));
+        var identity = VerifiedFile.TryGetHash(modelPath) ?? throw new FileNotFoundException("Missing detector model.", modelPath);
         var options = RapidOcrOptions.Default;
         return Model.Run(identity, () =>
         {
             var detector = new TextDetector();
-            try { using var settings = RapidOcr.GetDefaultSessionOptions(4); GpuWorker.Configure(settings, "mask"); detector.InitModel(modelPath, settings); return detector; }
+            try { using var settings = RapidOcr.GetDefaultSessionOptions(SkiaBuffers.CpuThreads); GpuWorker.Configure(settings, "mask"); detector.InitModel(modelPath, settings); return detector; }
             catch { detector.Dispose(); throw; }
         }, detector => detector.GetTextBoxes(image, ScaleParam.GetScaleParam(image, maximumSide), minimumScore, options.BoxThresh, options.UnClipRatio, token)
             ?.Where(box => box.BoxPoints is { Length: 4 }).Select(box => box.BoxPoints.Select(p => new SKPoint(p.X, p.Y)).ToArray()).ToArray(), token)
@@ -91,13 +90,31 @@ public static class CleanMaskSuggestion
             using (var paint = new SKPaint { ImageFilter = dilation })
             { canvas.Clear(SKColors.Black); canvas.DrawBitmap(polygons, 0, 0, paint); }
             var mask = new byte[area.Width * area.Height];
-            for (var y = 0; y < area.Height; y++)
+            if (expanded.ColorType == SKColorType.Bgra8888)
             {
-                token.ThrowIfCancellationRequested();
-                if (area.Y + y + .5 < region.Y - margin || area.Y + y + .5 >= region.Y + region.Height + margin) continue;
-                for (var x = 0; x < area.Width; x++)
-                    if (area.X + x + .5 >= region.X - margin && area.X + x + .5 < region.X + region.Width + margin && expanded.GetPixel(x, y).Red > 0)
-                        mask[y * area.Width + x] = 255;
+                var expSpan = expanded.GetPixelSpan();
+                var rowBytes = expanded.RowBytes;
+                for (var y = 0; y < area.Height; y++)
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (area.Y + y + .5 < region.Y - margin || area.Y + y + .5 >= region.Y + region.Height + margin) continue;
+                    var row = expSpan.Slice(y * rowBytes, area.Width * 4);
+                    var maskRow = mask.AsSpan(y * area.Width, area.Width);
+                    for (var x = 0; x < area.Width; x++)
+                        if (area.X + x + .5 >= region.X - margin && area.X + x + .5 < region.X + region.Width + margin && row[x * 4 + 2] > 0)
+                            maskRow[x] = 255;
+                }
+            }
+            else
+            {
+                for (var y = 0; y < area.Height; y++)
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (area.Y + y + .5 < region.Y - margin || area.Y + y + .5 >= region.Y + region.Height + margin) continue;
+                    for (var x = 0; x < area.Width; x++)
+                        if (area.X + x + .5 >= region.X - margin && area.X + x + .5 < region.X + region.Width + margin && expanded.GetPixel(x, y).Red > 0)
+                            mask[y * area.Width + x] = 255;
+                }
             }
             DetachedTextTail.Extend(image, area, region, mask, token);
             return mask;

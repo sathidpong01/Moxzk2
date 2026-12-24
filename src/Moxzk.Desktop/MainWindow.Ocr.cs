@@ -30,8 +30,7 @@ public sealed partial class MainWindow
     }
 
     private bool CanReadSource => !IsProcessing && _detectionTarget is null && _cleanTarget is null && _reviewOcrTarget is null &&
-        !_settingsSaving && !_fileOperation && !_importing && !_closed &&
-        !ClosePrompt.IsVisible && !TranslationPrompt.IsVisible && !BatchPrompt.IsVisible && !OcrPrompt.IsVisible;
+        !_settingsSaving && !_fileOperation && !_importing && !_closed && !HasBlockingModal();
 
     private void CanvasOcrRequested(object? sender, ContextRequestedEventArgs e)
     {

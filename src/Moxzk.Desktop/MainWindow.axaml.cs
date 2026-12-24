@@ -44,6 +44,7 @@ public sealed partial class MainWindow : Window
     private long _lastViewportChange;
     private bool _zoomBarKeyboardFocus;
     private double _displayedZoomScale;
+    private bool _shellTranslucent;
     private Guid[] _fontTargets = [];
     private string? _displayedFontFamily;
     public EditorDocument Document { get; } = new();
@@ -56,6 +57,7 @@ public sealed partial class MainWindow : Window
         _translationStore = settingsStore;
         _cloud = cloud;
         InitializeComponent();
+        Views.Win32WindowEffects.Apply(this, ApplyShellTransparency);
         PropertyChanged += (_, change) =>
         {
             if (change.Property == WindowStateProperty) RefreshWindowCaption();
@@ -319,6 +321,9 @@ public sealed partial class MainWindow : Window
             // Keep the disabled scope slot measured so importing the first page never shifts the canvas.
             GuidedScope.Opacity = EmptyCanvas.IsVisible ? 0 : 1;
             ZoomBar.IsVisible = Document.SelectedPage is not null;
+            var hasArtworkEdits = Document.SelectedPage is { } activePage && (!activePage.Patches.IsEmpty || !activePage.Paint.IsEmpty);
+            CompareOriginalButton.IsVisible = hasArtworkEdits;
+            CompareOriginalButton.IsChecked = hasArtworkEdits && Canvas.CompareOriginal;
             TextTool.IsEnabled = SelectTool.IsEnabled = HandTool.IsEnabled = SourceRegionTool.IsEnabled = Document.SelectedPage is not null;
             var text = Document.SelectedText;
             var region = Document.SelectedRegion;
@@ -515,6 +520,21 @@ public sealed partial class MainWindow : Window
     {
         if (!_refreshing && sender is AutoCompleteBox { SelectedItem: string family })
             EditSelection(new(FontFamily: family));
+    }
+
+    private void CompareOriginalClicked(object? sender, RoutedEventArgs e) =>
+        Canvas.CompareOriginal = CompareOriginalButton.IsChecked == true;
+
+    internal void ApplyShellTransparency(bool translucent)
+    {
+        if (!translucent && !_shellTranslucent) return;
+        _shellTranslucent = translucent;
+        var opaque = FindBrush("SemiColorBackground1");
+        var brush = translucent ? Views.Win32WindowEffects.MicaShellBrush : opaque;
+        WindowTitleBar.Background = brush;
+        CommandRail.Background = brush;
+        InspectorPanel.Background = brush;
+        PagesPanel.Background = PagesPanel.Classes.Contains("floating") ? opaque : brush;
     }
 
     private void InspectorSliderChanged(object? sender, RangeBaseValueChangedEventArgs e)

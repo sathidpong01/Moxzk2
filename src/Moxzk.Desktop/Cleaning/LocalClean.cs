@@ -1,7 +1,7 @@
-using System.Security.Cryptography;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 using Moxzk.Desktop.Editing;
+using Moxzk.Desktop.Imaging;
 using Moxzk.Desktop.Persistence;
 using SkiaSharp;
 using Moxzk.Desktop.Processing.Gpu;
@@ -20,7 +20,7 @@ public sealed record CleanResult(CleanPatch Patch, byte[] Preview)
 public static class LocalClean
 {
     private static readonly SerializedModel<InferenceSession> Model = new();
-    internal static void ReleaseResources() => Model.Dispose();
+    internal static void ReleaseResources() { Model.Dispose(); SkiaBuffers.ReleaseResources(); }
     internal static bool ReleaseCachedModel() => Model.TryReleaseCache();
 
     public const string ModelHash = "DE31FFA5BA26916B8EA35319F6C12151FF9654D4261BCCF0583A69BB095315F9";
@@ -37,25 +37,17 @@ public static class LocalClean
         await InstallModelAsync(input, progress, token).ConfigureAwait(false);
     }
 
-    public static async Task InstallModelAsync(Stream input, IProgress<double>? progress, CancellationToken token)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(ModelPath)!);
-        await AtomicFile.WriteAsync(ModelPath, async (stream, ct) =>
-        {
-            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            var buffer = new byte[81920]; long total = 0; int read;
-            while ((read = await input.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
-            {
-                total += read;
-                if (total > 206291843) throw new CleanException("ไฟล์โมเดลมีขนาดไม่ถูกต้อง");
-                hash.AppendData(buffer, 0, read);
-                await stream.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
-                progress?.Report(total / 206291843.0);
-            }
-            if (total != 206291843 || Convert.ToHexString(hash.GetHashAndReset()) != ModelHash)
-                throw new CleanException("ตรวจสอบโมเดลไม่ผ่าน · ดาวน์โหลดใหม่ได้ โดยงานเดิมยังอยู่");
-        }, token).ConfigureAwait(false);
-    }
+    public static Task InstallModelAsync(Stream input, IProgress<double>? progress, CancellationToken token) =>
+        VerifiedFile.InstallAsync(
+            ModelPath,
+            206291843,
+            ModelHash,
+            input,
+            progress,
+            "ไฟล์โมเดลมีขนาดไม่ถูกต้อง",
+            "ตรวจสอบโมเดลไม่ผ่าน · ดาวน์โหลดใหม่ได้ โดยงานเดิมยังอยู่",
+            msg => new CleanException(msg),
+            token);
 
     private static (int X, int Y, int Right, int Bottom) CropBounds(PageDocument page, SourceRegion region)
     {
@@ -83,23 +75,7 @@ public static class LocalClean
         var (x, y, right, bottom) = CropBounds(page, region);
         if (right <= x || bottom <= y || right - x > 1024 || bottom - y > 1024)
             throw new CleanException("พื้นที่ใหญ่เกินไป · แบ่งกรอบต้นฉบับให้เล็กลงก่อนลบข้อความ (รวมบริบทรอบกรอบไม่เกิน 1024 px)");
-        using var stream = new SKMemoryStream(page.Artwork.ToArray());
-        using var codec = SKCodec.Create(stream);
-        if (codec is null || codec.Info.Width != page.PixelWidth || codec.Info.Height != page.PixelHeight) throw new CleanException("อ่านภาพหรือขนาดภาพต้นฉบับไม่ได้");
-        using var original = SKBitmap.Decode(codec) ?? throw new CleanException("อ่านภาพต้นฉบับไม่ได้");
-        using var crop = new SKBitmap(right - x, bottom - y);
-        using (var canvas = new SKCanvas(crop))
-        {
-            canvas.Clear(SKColors.White);
-            canvas.Translate(-x, -y);
-            canvas.DrawBitmap(original, 0, 0);
-            foreach (var patch in page.Patches)
-            {
-                token.ThrowIfCancellationRequested();
-                using var image = SKBitmap.Decode(patch.Image.ToArray()) ?? throw new CleanException("อ่านชั้นแก้ภาพไม่ได้");
-                canvas.DrawBitmap(image, patch.X, patch.Y);
-            }
-        }
+        using var crop = SkiaBuffers.CropPageWithPatches(page, x, y, right, bottom, token);
         using var png = crop.Encode(SKEncodedImageFormat.Png, 100);
         return new CleanArea(x, y, crop.Width, crop.Height, png.ToArray());
     }, token);
@@ -152,9 +128,8 @@ public static class LocalClean
             throw new CleanException("ระบายพื้นที่ที่ต้องการลบก่อนสร้างตัวอย่าง");
         try
         {
-            bool valid;
-            using (var file = File.OpenRead(ModelPath)) valid = Convert.ToHexString(SHA256.HashData(file)) == ModelHash;
-            if (!valid)
+            if (!File.Exists(ModelPath)) throw new FileNotFoundException("Missing LaMa model.", ModelPath);
+            if (!VerifiedFile.Verify(ModelPath, 206291843, ModelHash))
             {
                 File.Delete(ModelPath);
                 throw new CleanException("ตรวจสอบโมเดลไม่ผ่าน · กดดาวน์โหลดและสร้างตัวอย่างใหม่ งานเดิมยังอยู่");
@@ -164,19 +139,58 @@ public static class LocalClean
             if (source.Width != area.Width || source.Height != area.Height) throw new CleanException("ขนาดพื้นที่ลบข้อความ ไม่ถูกต้อง");
             var width = CleanInferenceCrop.PaddedSize(area.Width);
             var height = CleanInferenceCrop.PaddedSize(area.Height);
+            var plane = height * width;
             var image = new DenseTensor<float>(new[] { 1, 3, height, width });
             var inputMask = new DenseTensor<float>(new[] { 1, 1, height, width });
-            for (var y = 0; y < height; y++)
-            for (var x = 0; x < width; x++)
+            var imgSpan = image.Buffer.Span;
+            var rOut = imgSpan[..plane];
+            var gOut = imgSpan.Slice(plane, plane);
+            var bOut = imgSpan.Slice(plane * 2, plane);
+            var mOut = inputMask.Buffer.Span;
+            const float inv255 = 1f / 255f;
+            if (source.ColorType == SKColorType.Bgra8888)
             {
-                var sx = Math.Min(x, area.Width - 1); var sy = Math.Min(y, area.Height - 1);
-                var c = source.GetPixel(sx, sy);
-                image[0, 0, y, x] = c.Red / 255f; image[0, 1, y, x] = c.Green / 255f; image[0, 2, y, x] = c.Blue / 255f;
-                inputMask[0, 0, y, x] = mask[sy * area.Width + sx] > 0 ? 1 : 0;
+                var srcSpan = source.GetPixelSpan();
+                var srcRowBytes = source.RowBytes;
+                for (var y = 0; y < height; y++)
+                {
+                    var sy = Math.Min(y, area.Height - 1);
+                    var srcRow = srcSpan.Slice(sy * srcRowBytes, area.Width * 4);
+                    var maskRow = mask.AsSpan(sy * area.Width, area.Width);
+                    var dstOffset = y * width;
+                    for (var x = 0; x < width; x++)
+                    {
+                        var sx = Math.Min(x, area.Width - 1);
+                        var px = sx * 4;
+                        var dst = dstOffset + x;
+                        bOut[dst] = srcRow[px] * inv255;
+                        gOut[dst] = srcRow[px + 1] * inv255;
+                        rOut[dst] = srcRow[px + 2] * inv255;
+                        mOut[dst] = maskRow[sx] > 0 ? 1f : 0f;
+                    }
+                }
+            }
+            else
+            {
+                for (var y = 0; y < height; y++)
+                {
+                    var sy = Math.Min(y, area.Height - 1);
+                    var dstOffset = y * width;
+                    for (var x = 0; x < width; x++)
+                    {
+                        var sx = Math.Min(x, area.Width - 1);
+                        var c = source.GetPixel(sx, sy);
+                        var dst = dstOffset + x;
+                        rOut[dst] = c.Red * inv255;
+                        gOut[dst] = c.Green * inv255;
+                        bOut[dst] = c.Blue * inv255;
+                        mOut[dst] = mask[sy * area.Width + sx] > 0 ? 1f : 0f;
+                    }
+                }
             }
             return Model.Run(ModelHash, () =>
             {
-                using var options = new SessionOptions { IntraOpNumThreads = 4 };
+                using var options = new SessionOptions { IntraOpNumThreads = SkiaBuffers.CpuThreads };
                 GpuWorker.Configure(options, "clean");
                 return new InferenceSession(ModelPath, options);
             }, session =>
@@ -189,11 +203,40 @@ public static class LocalClean
                 var tensor = output.First().AsTensor<float>();
                 if (!tensor.Dimensions.SequenceEqual(new[] { 1, 3, height, width })) throw new CleanException("ขนาดผลการลบข้อความ ไม่ตรงกับพื้นที่");
                 using var patch = new SKBitmap(area.Width, area.Height);
-                patch.Erase(SKColors.Transparent);
-                for (var y = 0; y < area.Height; y++)
-                for (var x = 0; x < area.Width; x++)
-                    if (mask[y * area.Width + x] != 0)
-                        patch.SetPixel(x, y, new SKColor(Channel(tensor[0, 0, y, x]), Channel(tensor[0, 1, y, x]), Channel(tensor[0, 2, y, x])));
+                if (patch.ColorType == SKColorType.Bgra8888 && tensor is DenseTensor<float> dense)
+                {
+                    var outSpan = dense.Buffer.Span;
+                    var outR = outSpan[..plane];
+                    var outG = outSpan.Slice(plane, plane);
+                    var outB = outSpan.Slice(plane * 2, plane);
+                    var dstSpan = System.Runtime.InteropServices.MemoryMarshal.AsBytes(patch.GetPixelSpan());
+                    var dstRowBytes = patch.RowBytes;
+                    dstSpan.Clear();
+                    for (var y = 0; y < area.Height; y++)
+                    {
+                        var maskRow = mask.AsSpan(y * area.Width, area.Width);
+                        var dstRow = dstSpan.Slice(y * dstRowBytes, area.Width * 4);
+                        var srcOffset = y * width;
+                        for (var x = 0; x < area.Width; x++)
+                        {
+                            if (maskRow[x] == 0) continue;
+                            var si = srcOffset + x;
+                            var px = x * 4;
+                            dstRow[px] = Channel(outB[si]);
+                            dstRow[px + 1] = Channel(outG[si]);
+                            dstRow[px + 2] = Channel(outR[si]);
+                            dstRow[px + 3] = 255;
+                        }
+                    }
+                }
+                else
+                {
+                    patch.Erase(SKColors.Transparent);
+                    for (var y = 0; y < area.Height; y++)
+                    for (var x = 0; x < area.Width; x++)
+                        if (mask[y * area.Width + x] != 0)
+                            patch.SetPixel(x, y, new SKColor(Channel(tensor[0, 0, y, x]), Channel(tensor[0, 1, y, x]), Channel(tensor[0, 2, y, x])));
+                }
                 token.ThrowIfCancellationRequested();
                 return CreateResult(area, source, patch);
             }, token);

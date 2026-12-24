@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Moxzk.Desktop.Editing;
+using Moxzk.Desktop.Imaging;
 using Moxzk.Desktop.Processing;
 using SkiaSharp;
 
@@ -63,7 +64,7 @@ public static class ProjectFile
             var pages = snapshot.Pages;
             snapshot.Story.Validate();
             snapshot.Workflow?.Validate();
-            await ValidateAsync(pages, cancellationToken).ConfigureAwait(false);
+            await ValidateAsync(pages, cancellationToken, decodePixels: false).ConfigureAwait(false);
             pages = [.. pages.Select(WithoutStaleSpeech)];
             if (snapshot.Story.Memories.Any(m => !pages.Any(p => p.Id == m.PageId))) throw new InvalidDataException("บริบทสะสมอ้างถึงหน้าที่ไม่มีอยู่");
             var hasWrap = pages.Any(p => p.Texts.Any(t => t.Wrap is not null));
@@ -164,7 +165,7 @@ public static class ProjectFile
                 { Regions = page.Regions ?? [], Patches = patches.ToImmutable(), Paint = paint.ToImmutable() });
         }
         var pages = result.MoveToImmutable();
-        await ValidateAsync(pages, cancellationToken).ConfigureAwait(false);
+        await ValidateAsync(pages, cancellationToken, decodePixels: true).ConfigureAwait(false);
         if (pages.Any(p => p.Regions.Any(r => r.Speech != null) &&
             (manifest.Version < 13 || !ReferenceEquals(p, WithoutStaleSpeech(p)))))
             throw new InvalidDataException("ข้อมูลน้ำเสียงไม่ตรงกับข้อความหรือเวอร์ชันโปรเจกต์");
@@ -211,9 +212,14 @@ public static class ProjectFile
         return regions == null ? page : page with { Regions = regions.ToImmutable() };
     }
 
-    private static Task ValidateAsync(ImmutableArray<PageDocument> pages, CancellationToken cancellationToken)
+    private static void CheckData([System.Diagnostics.CodeAnalysis.DoesNotReturnIf(false)] bool valid, string message)
     {
-        if (pages.IsDefault || pages.Length > 1000) throw new InvalidDataException("โปรเจกต์รองรับไม่เกิน 1,000 หน้า");
+        if (!valid) throw new InvalidDataException(message);
+    }
+
+    private static Task ValidateAsync(ImmutableArray<PageDocument> pages, CancellationToken cancellationToken, bool decodePixels)
+    {
+        CheckData(!pages.IsDefault && pages.Length <= 1000, "โปรเจกต์รองรับไม่เกิน 1,000 หน้า");
         var pageIds = new HashSet<Guid>();
         var objectIds = new HashSet<Guid>();
         long total = 0;
@@ -222,60 +228,60 @@ public static class ProjectFile
         foreach (var page in pages)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (page is null || page.Id == Guid.Empty || !pageIds.Add(page.Id) || string.IsNullOrWhiteSpace(page.Name) || page.Name.Length > 1024 ||
-                page.PixelWidth <= 0 || page.PixelHeight <= 0 || (long)page.PixelWidth * page.PixelHeight > 32_000_000 ||
-                page.Artwork.Length is < 1 or > MaxImageBytes || page.Texts.IsDefault || page.Texts.Length > 1000 ||
-                page.Regions.IsDefault || page.Regions.Length > 1000 || page.Patches.IsDefault || page.Patches.Length > 128 || page.Paint.IsDefault)
-                throw new InvalidDataException("ข้อมูลหน้า ภาพ หรือรหัสหน้าไม่ถูกต้อง");
+            CheckData(page is not null && page.Id != Guid.Empty && pageIds.Add(page.Id) && !string.IsNullOrWhiteSpace(page.Name) && page.Name.Length <= 1024 &&
+                page.PixelWidth > 0 && page.PixelHeight > 0 && (long)page.PixelWidth * page.PixelHeight <= 32_000_000 &&
+                page.Artwork.Length is >= 1 and <= MaxImageBytes && !page.Texts.IsDefault && page.Texts.Length <= 1000 &&
+                !page.Regions.IsDefault && page.Regions.Length <= 1000 && !page.Patches.IsDefault && page.Patches.Length <= 128 && !page.Paint.IsDefault,
+                "ข้อมูลหน้า ภาพ หรือรหัสหน้าไม่ถูกต้อง");
             entries += (long)page.Patches.Length + page.Paint.Length;
-            if (entries > MaxArchiveEntries) throw new InvalidDataException("จำนวนไฟล์ในโปรเจกต์เกินที่กำหนด");
+            CheckData(entries <= MaxArchiveEntries, "จำนวนไฟล์ในโปรเจกต์เกินที่กำหนด");
             total += page.Artwork.Length;
-            if (total > MaxArtworkBytes) throw new InvalidDataException("ภาพรวมในโปรเจกต์ใหญ่เกิน 512 MB");
+            CheckData(total <= MaxArtworkBytes, "ภาพรวมในโปรเจกต์ใหญ่เกิน 512 MB");
             foreach (var patch in page.Patches)
             {
-                if (patch is null || patch.Id == Guid.Empty || !objectIds.Add(patch.Id) || patch.X < 0 || patch.Y < 0 || patch.Width is < 1 or > 1024 || patch.Height is < 1 or > 1024 ||
-                    patch.X + (long)patch.Width > page.PixelWidth || patch.Y + (long)patch.Height > page.PixelHeight || patch.Image.Length is < 1 or > 4 * 1024 * 1024)
-                    throw new InvalidDataException("ข้อมูลชั้นแก้ภาพไม่ถูกต้อง");
+                CheckData(patch is not null && patch.Id != Guid.Empty && objectIds.Add(patch.Id) && patch.X >= 0 && patch.Y >= 0 &&
+                    patch.Width is >= 1 and <= 1024 && patch.Height is >= 1 and <= 1024 &&
+                    patch.X + (long)patch.Width <= page.PixelWidth && patch.Y + (long)patch.Height <= page.PixelHeight &&
+                    patch.Image.Length is >= 1 and <= 4 * 1024 * 1024, "ข้อมูลชั้นแก้ภาพไม่ถูกต้อง");
                 total += patch.Image.Length;
-                if (total > MaxArtworkBytes) throw new InvalidDataException("ภาพรวมในโปรเจกต์ใหญ่เกิน 512 MB");
+                CheckData(total <= MaxArtworkBytes, "ภาพรวมในโปรเจกต์ใหญ่เกิน 512 MB");
             }
             var positions = new HashSet<(int, int)>();
             foreach (var tile in page.Paint)
             {
-                if (tile is null || tile.X < 0 || tile.Y < 0 || tile.X >= page.PixelWidth || tile.Y >= page.PixelHeight ||
-                    tile.X % PaintTile.Edge != 0 || tile.Y % PaintTile.Edge != 0 || !positions.Add((tile.X, tile.Y)) ||
-                    tile.Image.Length is < 1 or > 1024 * 1024)
-                    throw new InvalidDataException("ข้อมูลชั้นสีไม่ถูกต้อง");
+                CheckData(tile is not null && tile.X >= 0 && tile.Y >= 0 && tile.X < page.PixelWidth && tile.Y < page.PixelHeight &&
+                    tile.X % PaintTile.Edge == 0 && tile.Y % PaintTile.Edge == 0 && positions.Add((tile.X, tile.Y)) &&
+                    tile.Image.Length is >= 1 and <= 1024 * 1024, "ข้อมูลชั้นสีไม่ถูกต้อง");
                 total += tile.Image.Length;
-                if (total > MaxArtworkBytes) throw new InvalidDataException("ภาพรวมในโปรเจกต์ใหญ่เกิน 512 MB");
+                CheckData(total <= MaxArtworkBytes, "ภาพรวมในโปรเจกต์ใหญ่เกิน 512 MB");
             }
             foreach (var text in page.Texts)
             {
-                if (text is null || text.Id == Guid.Empty || !objectIds.Add(text.Id) || text.Source is null || text.Text is null ||
-                    text.Wrap is { } wrap && !wrap.Valid() ||
-                    text.Source.Length > 1_000_000 || text.Text.Length > 1_000_000 || string.IsNullOrWhiteSpace(text.FontFamily) || text.FontFamily.Length > 512 ||
-                    !double.IsFinite(text.X) || !double.IsFinite(text.Y) || !double.IsFinite(text.Width) || !double.IsFinite(text.Height) ||
-                    !double.IsFinite(text.FontSize) || !double.IsFinite(text.LineSpacing) || text.X < 0 || text.Y < 0 || text.Width <= 0 || text.Height <= 0 ||
-                    text.X + text.Width > page.PixelWidth + .001 || text.Y + text.Height > page.PixelHeight + .001 ||
-                    text.FontSize is < 1 or > 999 || text.LineSpacing is < 50 or > 300 || !Enum.IsDefined(text.Alignment) ||
-                    !double.IsFinite(text.OutlineWidth) || text.OutlineWidth < 0 || text.OutlineWidth > TextObject.MaximumOutlineWidth)
-                    throw new InvalidDataException("ข้อมูลข้อความหรือรูปแบบตัวอักษรไม่ถูกต้อง");
+                CheckData(text is not null && text.Id != Guid.Empty && objectIds.Add(text.Id) && text.Source is not null && text.Text is not null &&
+                    (text.Wrap is null || text.Wrap.Valid()) &&
+                    text.Source.Length <= 1_000_000 && text.Text.Length <= 1_000_000 && !string.IsNullOrWhiteSpace(text.FontFamily) && text.FontFamily.Length <= 512 &&
+                    double.IsFinite(text.X) && double.IsFinite(text.Y) && double.IsFinite(text.Width) && double.IsFinite(text.Height) &&
+                    double.IsFinite(text.FontSize) && double.IsFinite(text.LineSpacing) && text.X >= 0 && text.Y >= 0 && text.Width > 0 && text.Height > 0 &&
+                    text.X + text.Width <= page.PixelWidth + .001 && text.Y + text.Height <= page.PixelHeight + .001 &&
+                    text.FontSize is >= 1 and <= 999 && text.LineSpacing is >= 50 and <= 300 && Enum.IsDefined(text.Alignment) &&
+                    double.IsFinite(text.OutlineWidth) && text.OutlineWidth >= 0 && text.OutlineWidth <= TextObject.MaximumOutlineWidth,
+                    "ข้อมูลข้อความหรือรูปแบบตัวอักษรไม่ถูกต้อง");
                 characters += text.Source.Length + text.Text.Length + text.FontFamily.Length;
-                if (characters > MaxManifestBytes) throw new InvalidDataException("ข้อความรวมในโปรเจกต์ใหญ่เกินที่กำหนด");
+                CheckData(characters <= MaxManifestBytes, "ข้อความรวมในโปรเจกต์ใหญ่เกินที่กำหนด");
             }
             var links = new HashSet<Guid>();
             foreach (var region in page.Regions)
             {
-                if (region is null || region.Id == Guid.Empty || !objectIds.Add(region.Id) || region.Source is null || region.Source.Length > 1_000_000 ||
-                    !double.IsFinite(region.X) || !double.IsFinite(region.Y) || !double.IsFinite(region.Width) || !double.IsFinite(region.Height) ||
-                    region.X < 0 || region.Y < 0 || region.Width < 1 || region.Height < 1 ||
-                    region.X + region.Width > page.PixelWidth + .001 || region.Y + region.Height > page.PixelHeight + .001 ||
-                    !Enum.IsDefined(region.Kind) || region.Balloon is { } balloon && !balloon.IsInside(page) ||
-                    region.TextShape is { } shape && (!region.Kind.IsOutsideBalloon() || !shape.IsInside(region)) ||
-                    region.TextId is { } textId && (!links.Add(textId) || !page.Texts.Any(t => t.Id == textId && t.Source == "")))
-                    throw new InvalidDataException("ข้อมูลกรอบต้นฉบับหรือการเชื่อมข้อความไม่ถูกต้อง");
+                CheckData(region is not null && region.Id != Guid.Empty && objectIds.Add(region.Id) && region.Source is not null && region.Source.Length <= 1_000_000 &&
+                    double.IsFinite(region.X) && double.IsFinite(region.Y) && double.IsFinite(region.Width) && double.IsFinite(region.Height) &&
+                    region.X >= 0 && region.Y >= 0 && region.Width >= 1 && region.Height >= 1 &&
+                    region.X + region.Width <= page.PixelWidth + .001 && region.Y + region.Height <= page.PixelHeight + .001 &&
+                    Enum.IsDefined(region.Kind) && (region.Balloon is null || region.Balloon.IsInside(page)) &&
+                    (region.TextShape is null || (region.Kind.IsOutsideBalloon() && region.TextShape.IsInside(region))) &&
+                    (region.TextId is not { } textId || (links.Add(textId) && page.Texts.Any(t => t.Id == textId && t.Source == ""))),
+                    "ข้อมูลกรอบต้นฉบับหรือการเชื่อมข้อความไม่ถูกต้อง");
                 characters += region.Source.Length;
-                if (characters > MaxManifestBytes) throw new InvalidDataException("ข้อความรวมในโปรเจกต์ใหญ่เกินที่กำหนด");
+                CheckData(characters <= MaxManifestBytes, "ข้อความรวมในโปรเจกต์ใหญ่เกินที่กำหนด");
             }
         }
 
@@ -293,26 +299,30 @@ public static class ProjectFile
             foreach (var patch in page.Patches)
             {
                 token.ThrowIfCancellationRequested();
-                using var stream = new SKMemoryStream(patch.Image.ToArray());
-                using var codec = SKCodec.Create(stream);
-                if (codec is null || codec.EncodedFormat != SKEncodedImageFormat.Png || codec.Info.Width != patch.Width || codec.Info.Height != patch.Height)
-                    throw new InvalidDataException("ภาพชั้นแก้ภาพไม่ตรงกับข้อมูล");
-                using var decoded = SKBitmap.Decode(codec);
-                if (decoded is null) throw new InvalidDataException("อ่านภาพชั้นแก้ภาพไม่ได้");
+                VerifyLayerImage(patch.Image, patch.Width, patch.Height, decodePixels,
+                    "ภาพชั้นแก้ภาพไม่ตรงกับข้อมูล", "อ่านภาพชั้นแก้ภาพไม่ได้");
             }
             foreach (var tile in page.Paint)
             {
                 token.ThrowIfCancellationRequested();
-                using var stream = new SKMemoryStream(tile.Image.ToArray());
-                using var codec = SKCodec.Create(stream);
-                if (codec is null || codec.EncodedFormat != SKEncodedImageFormat.Png ||
-                    codec.Info.Width != PaintTile.Extent(tile.X, page.PixelWidth) ||
-                    codec.Info.Height != PaintTile.Extent(tile.Y, page.PixelHeight))
-                    throw new InvalidDataException("ขนาดภาพชั้นสีไม่ถูกต้อง");
-                using var decoded = SKBitmap.Decode(codec);
-                if (decoded is null) throw new InvalidDataException("อ่านชั้นสีไม่ได้");
+                VerifyLayerImage(tile.Image, PaintTile.Extent(tile.X, page.PixelWidth), PaintTile.Extent(tile.Y, page.PixelHeight), decodePixels,
+                    "ขนาดภาพชั้นสีไม่ถูกต้อง", "อ่านชั้นสีไม่ได้");
             }
             return ValueTask.CompletedTask;
         });
+    }
+
+    private static void VerifyLayerImage(ReadOnlyMemory<byte> image, int expectedWidth, int expectedHeight,
+        bool decodePixels, string headerError, string decodeError)
+    {
+        using var codec = SkiaBuffers.CreateCodec(image, out var stream);
+        using (stream)
+        {
+            CheckData(codec is not null && codec.EncodedFormat == SKEncodedImageFormat.Png &&
+                codec.Info.Width == expectedWidth && codec.Info.Height == expectedHeight, headerError);
+            if (!decodePixels) return;
+            using var decoded = SKBitmap.Decode(codec);
+            CheckData(decoded is not null, decodeError);
+        }
     }
 }

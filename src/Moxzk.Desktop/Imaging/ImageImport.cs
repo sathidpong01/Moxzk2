@@ -32,8 +32,6 @@ public static class ImageImport
     public static Task<ImportedPage> DecodeAsync(PageDocument page, CancellationToken cancellationToken = default) =>
         Task.Run(() => Decode(page.Artwork, page.Name, page), cancellationToken);
 
-    private static readonly HashSet<(string Hash, int Width, int Height)> Verified = [];
-
     internal static Task DecodeProjectAsync(IReadOnlyList<PageDocument> pages, ImportedPage?[] staged,
         CancellationToken token, int selected = 0, Action? pageChecked = null)
     {
@@ -50,27 +48,24 @@ public static class ImageImport
         return Parallel.ForEachAsync(order, options, (i, _) =>
         {
             var page = pages[i];
-            var key = (Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(page.Artwork.Span)),
-                page.PixelWidth, page.PixelHeight);
             if (keep.Contains(i)) staged[i] = Decode(page.Artwork, page.Name, page);
-            else
-            {
-                bool known;
-                lock (Verified) known = Verified.Contains(key);
-                if (!known)
-                {
-                    using var checkedImage = DecodeArtwork(page);
-                }
-            }
-            // Only reuse a successful decode for identical bytes and dimensions in this process.
-            lock (Verified)
-            {
-                if (Verified.Count >= 4096) Verified.Clear();
-                Verified.Add(key);
-            }
+            else VerifyArtworkHeader(page);
             pageChecked?.Invoke();
             return ValueTask.CompletedTask;
         });
+    }
+
+    private static void VerifyArtworkHeader(PageDocument page)
+    {
+        using var codec = SkiaBuffers.CreateCodec(page.Artwork, out var stream);
+        using (stream)
+        {
+            if (codec is null) throw new InvalidDataException($"อ่านภาพในโปรเจกต์ไม่ได้: {page.Name}");
+            if ((long)codec.Info.Width * codec.Info.Height > 32_000_000)
+                throw new InvalidDataException($"ภาพมีความละเอียดเกิน 32 ล้านพิกเซล: {page.Name}");
+            if (codec.Info.Width != page.PixelWidth || codec.Info.Height != page.PixelHeight)
+                throw new InvalidDataException($"ขนาดภาพไม่ตรงกับข้อมูลของหน้า {page.Name}");
+        }
     }
 
     internal static Bitmap DecodeArtwork(PageDocument page) => DecodeArtwork(page.Artwork, page.Name, page);

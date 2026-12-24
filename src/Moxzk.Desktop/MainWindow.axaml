@@ -250,9 +250,10 @@
             <Button Name="ExportButton" Classes="icon" ToolTip.Tip="ส่งออกภาพ" AutomationProperties.Name="ส่งออกภาพ">
               <Button.Flyout>
                 <MenuFlyout>
-                  <MenuItem Name="ExportCurrentMenuItem" Header="หน้านี้ · PNG" Click="ExportCurrentClicked" />
+                  <MenuItem Name="ExportCurrentMenuItem" Header="หน้านี้ · PNG / WebP" Click="ExportCurrentClicked" />
                   <MenuItem Name="ExportReadyMenuItem" Header="เฉพาะหน้าที่พร้อม · ZIP" IsVisible="False" Click="ExportReadyClicked" />
-                  <MenuItem Name="ExportAllMenuItem" Header="ทุกหน้า · ZIP" Click="ExportAllClicked" />
+                  <MenuItem Name="ExportAllMenuItem" Header="ทุกหน้า · PNG · ZIP" Click="ExportAllClicked" />
+                  <MenuItem Name="ExportAllWebpMenuItem" Header="ทุกหน้า · WebP · ZIP" Click="ExportAllWebpClicked" />
                 </MenuFlyout>
               </Button.Flyout>
               <ui:EditorIcon Data="{StaticResource IconExport}" />
@@ -277,32 +278,19 @@
                     <TextBlock Text="แก้ต้นฉบับ คำแปล และรูปแบบข้อความที่แผงขวา · ใช้เก็บรอยภาพใต้รูปแบบข้อความเพื่อทาสีทับรอยที่ Clean เหลือไว้ · ส่งออกหน้านี้เป็น PNG หรือทั้งเรื่องเป็น ZIP" TextWrapping="Wrap" Classes="meta" />
                     <TextBlock Text="คีย์ลัด" Theme="{DynamicResource TitleTextBlock}" Classes="H6" />
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="4">
-                      <TextBlock Grid.Row="0" Grid.Column="0" Text="โปรเจกต์ใหม่" />
-                      <TextBlock Grid.Row="0" Grid.Column="1" Text="Ctrl+N" Classes="meta" />
-                      <TextBlock Grid.Row="1" Grid.Column="0" Text="เปิดโปรเจกต์" />
-                      <TextBlock Grid.Row="1" Grid.Column="1" Text="Ctrl+Shift+O" Classes="meta" />
-                      <TextBlock Grid.Row="2" Grid.Column="0" Text="นำเข้าภาพ" />
-                      <TextBlock Grid.Row="2" Grid.Column="1" Text="Ctrl+O" Classes="meta" />
-                      <TextBlock Grid.Row="3" Grid.Column="0" Text="บันทึก" />
-                      <TextBlock Grid.Row="3" Grid.Column="1" Text="Ctrl+S" Classes="meta" />
-                      <TextBlock Grid.Row="4" Grid.Column="0" Text="บันทึกเป็น" />
-                      <TextBlock Grid.Row="4" Grid.Column="1" Text="Ctrl+Shift+S" Classes="meta" />
-                      <TextBlock Grid.Row="5" Grid.Column="0" Text="เลือก / เลื่อน / ข้อความ / ต้นฉบับ" />
-                      <TextBlock Grid.Row="5" Grid.Column="1" Text="V / H / T / R" Classes="meta" />
-                      <TextBlock Grid.Row="6" Grid.Column="0" Text="เพิ่มข้อความ / ต้นฉบับด้วยคีย์บอร์ด" />
-                      <TextBlock Grid.Row="6" Grid.Column="1" Text="T / R → Enter" Classes="meta" />
-                      <TextBlock Grid.Row="7" Grid.Column="0" Text="ซูมตามเมาส์" />
-                      <TextBlock Grid.Row="7" Grid.Column="1" Text="Ctrl+หมุนล้อเมาส์" Classes="meta" />
-                      <TextBlock Grid.Row="8" Grid.Column="0" Text="เลื่อนชั่วคราว" />
-                      <TextBlock Grid.Row="8" Grid.Column="1" Text="Space+ลาก" Classes="meta" />
-                      <TextBlock Grid.Row="9" Grid.Column="0" Text="พอดีหน้า" />
-                      <TextBlock Grid.Row="9" Grid.Column="1" Text="Ctrl+0" Classes="meta" />
-                      <TextBlock Grid.Row="10" Grid.Column="0" Text="เลิกทำ / ทำซ้ำ" />
-                      <TextBlock Grid.Row="10" Grid.Column="1" Text="Ctrl+Z / Ctrl+Y" Classes="meta" />
-                      <TextBlock Grid.Row="11" Grid.Column="0" Text="ลบสิ่งที่เลือก / ทั้งชุดข้อความ" />
-                      <TextBlock Grid.Row="11" Grid.Column="1" Text="Delete" Classes="meta" />
-                      <TextBlock Grid.Row="12" Grid.Column="0" Text="แปรง / ดูดสี / ยางลบบนภาพ" />
-                      <TextBlock Grid.Row="12" Grid.Column="1" Text="B / I / E" Classes="meta" />
+                      <TextBlock Grid.Row="0" Text="โปรเจกต์ใหม่" /><TextBlock Grid.Row="0" Grid.Column="1" Text="Ctrl+N" Classes="meta" />
+                      <TextBlock Grid.Row="1" Text="เปิดโปรเจกต์" /><TextBlock Grid.Row="1" Grid.Column="1" Text="Ctrl+Shift+O" Classes="meta" />
+                      <TextBlock Grid.Row="2" Text="นำเข้าภาพ" /><TextBlock Grid.Row="2" Grid.Column="1" Text="Ctrl+O" Classes="meta" />
+                      <TextBlock Grid.Row="3" Text="บันทึก" /><TextBlock Grid.Row="3" Grid.Column="1" Text="Ctrl+S" Classes="meta" />
+                      <TextBlock Grid.Row="4" Text="บันทึกเป็น" /><TextBlock Grid.Row="4" Grid.Column="1" Text="Ctrl+Shift+S" Classes="meta" />
+                      <TextBlock Grid.Row="5" Text="เลือก / เลื่อน / ข้อความ / ต้นฉบับ" /><TextBlock Grid.Row="5" Grid.Column="1" Text="V / H / T / R" Classes="meta" />
+                      <TextBlock Grid.Row="6" Text="เพิ่มข้อความ / ต้นฉบับด้วยคีย์บอร์ด" /><TextBlock Grid.Row="6" Grid.Column="1" Text="T / R → Enter" Classes="meta" />
+                      <TextBlock Grid.Row="7" Text="ซูมตามเมาส์" /><TextBlock Grid.Row="7" Grid.Column="1" Text="Ctrl+หมุนล้อเมาส์" Classes="meta" />
+                      <TextBlock Grid.Row="8" Text="เลื่อนชั่วคราว" /><TextBlock Grid.Row="8" Grid.Column="1" Text="Space+ลาก" Classes="meta" />
+                      <TextBlock Grid.Row="9" Text="พอดีหน้า" /><TextBlock Grid.Row="9" Grid.Column="1" Text="Ctrl+0" Classes="meta" />
+                      <TextBlock Grid.Row="10" Text="เลิกทำ / ทำซ้ำ" /><TextBlock Grid.Row="10" Grid.Column="1" Text="Ctrl+Z / Ctrl+Y" Classes="meta" />
+                      <TextBlock Grid.Row="11" Text="ลบสิ่งที่เลือก / ทั้งชุดข้อความ" /><TextBlock Grid.Row="11" Grid.Column="1" Text="Delete" Classes="meta" />
+                      <TextBlock Grid.Row="12" Text="แปรง / ดูดสี / ยางลบบนภาพ" /><TextBlock Grid.Row="12" Grid.Column="1" Text="B / I / E" Classes="meta" />
                     </Grid>
                     <TextBlock Text="F6 / Shift+F6 · สลับรายการหน้า แถบงาน Canvas และแผงเครื่องมือ"
                                TextWrapping="Wrap" Classes="Tertiary" />
@@ -688,6 +676,10 @@
                   <Button Name="FitButton" Classes="icon" ToolTip.Tip="พอดีหน้า · Ctrl+0" AutomationProperties.Name="พอดีหน้า · Ctrl+0" Click="FitClicked">
                     <ui:EditorIcon Data="{StaticResource IconFit}" />
                   </Button>
+                  <ToggleButton Name="CompareOriginalButton" Classes="icon" IsVisible="False" Click="CompareOriginalClicked"
+                                ToolTip.Tip="เทียบภาพต้นฉบับก่อนลบข้อความและระบายสี" AutomationProperties.Name="เทียบภาพต้นฉบับ">
+                    <ui:EditorIcon Data="{StaticResource IconEye}" />
+                  </ToggleButton>
                 </StackPanel>
               </Border>
             </Grid>

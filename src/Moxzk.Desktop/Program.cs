@@ -14,7 +14,8 @@ internal static class Program
         try
         {
             AppBuilder.Configure<App>()
-                .UsePlatformDetect()
+                .UseWin32()
+                .UseSkia()
                 .LogToTrace()
                 .StartWithClassicDesktopLifetime(args);
         }
@@ -23,6 +24,7 @@ internal static class Program
             Processing.Gpu.GpuAcceleration.Stop();
             Cleaning.LocalClean.ReleaseResources();
             Cleaning.CleanMaskSuggestion.ReleaseResources();
+            Imaging.SkiaBuffers.ReleaseResources();
         }
     }
 }

@@ -41,7 +41,7 @@ public sealed partial class MainWindow
     private bool RetranslateBatchSelected => BatchOperationInput.SelectedIndex == 4;
 
     private bool BatchAvailable => !_closed && !_fileOperation && !_importing && !_settingsSaving &&
-        _detectionTarget is null && _cleanTarget is null && _reviewOcrTarget is null && !CleanPrompt.IsVisible && !OcrPrompt.IsVisible && !ClosePrompt.IsVisible && !TranslationPrompt.IsVisible;
+        _detectionTarget is null && _cleanTarget is null && _reviewOcrTarget is null && !HasBlockingModal(BatchPrompt, includeRecovery: false);
     private static bool Retryable(BatchItem item) => item.State is BatchState.Waiting or BatchState.Failed or BatchState.Cancelled;
 
     private void RefreshBatchState()

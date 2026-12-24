@@ -7,4 +7,7 @@
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <PublishTrimmed>false</PublishTrimmed>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Moxzk.Desktop/Mcp/McpProtocol.cs" Link="McpProtocol.cs" />
+  </ItemGroup>
 </Project>

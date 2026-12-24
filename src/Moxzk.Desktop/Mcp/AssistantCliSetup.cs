@@ -10,402 +10,155 @@ internal static class AssistantCliSetup
 {
     public const string InstallCommand = "irm https://antigravity.google/cli/install.ps1 | iex";
     public const string SkillResourceName = "Moxzk.Desktop.Mcp.moxzk-translator.SKILL.md";
-
     private const string MoxzkAllowRule = "mcp(moxzk/*)";
     private const string WildcardMcpRule = "mcp(*)";
-
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+    private static readonly JsonSerializerOptions IndentedJson = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    private static readonly JsonSerializerOptions IndentedJson = new()
+    public static string WorkspaceDirectory => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Moxzk", "assistant-workspace");
+    public static string SkillFilePath => Path.Combine(WorkspaceDirectory, ".agents", "skills", "moxzk-translator", "SKILL.md");
+    public static string CliSettingsPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".gemini", "antigravity-cli", "settings.json");
+
+    public static string? LocateCliExecutable(string? pathEnvOverride = null, string? localAppDataOverride = null, string? userProfileOverride = null)
     {
-        WriteIndented = true,
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-    };
-
-    public static string WorkspaceDirectory => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "Moxzk",
-        "assistant-workspace");
-
-    public static string SkillFilePath => Path.Combine(
-        WorkspaceDirectory,
-        ".agents",
-        "skills",
-        "moxzk-translator",
-        "SKILL.md");
-
-    public static string CliSettingsPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-        ".gemini",
-        "antigravity-cli",
-        "settings.json");
-
-    public static string? LocateCliExecutable(
-        string? pathEnvOverride = null,
-        string? localAppDataOverride = null,
-        string? userProfileOverride = null)
-    {
-        var localAppData = localAppDataOverride ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        if (!string.IsNullOrWhiteSpace(localAppData))
-        {
-            var localCandidate = Path.Combine(localAppData, "agy", "bin", "agy.exe");
-            if (File.Exists(localCandidate))
-                return Path.GetFullPath(localCandidate);
-        }
-
-        var pathEnv = pathEnvOverride ?? Environment.GetEnvironmentVariable("PATH");
-        var fromPath = FindInPath(pathEnv, "agy.exe", "agy.cmd");
-        if (fromPath is not null)
-            return fromPath;
-
-        var userProfile = userProfileOverride ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        if (!string.IsNullOrWhiteSpace(userProfile))
-        {
-            var userLocalCandidate = Path.Combine(userProfile, ".local", "bin", "agy.exe");
-            if (File.Exists(userLocalCandidate))
-                return Path.GetFullPath(userLocalCandidate);
-        }
-
-        return null;
+        var local = localAppDataOverride ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (!string.IsNullOrWhiteSpace(local) && Path.Combine(local, "agy", "bin", "agy.exe") is var c1 && File.Exists(c1)) return Path.GetFullPath(c1);
+        if (FindInPath(pathEnvOverride ?? Environment.GetEnvironmentVariable("PATH"), "agy.exe", "agy.cmd") is { } fromPath) return fromPath;
+        var profile = userProfileOverride ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        return !string.IsNullOrWhiteSpace(profile) && Path.Combine(profile, ".local", "bin", "agy.exe") is var c2 && File.Exists(c2) ? Path.GetFullPath(c2) : null;
     }
 
-    public static string? LocateWindowsTerminal(
-        string? pathEnvOverride = null,
-        string? localAppDataOverride = null)
+    public static string? LocateWindowsTerminal(string? pathEnvOverride = null, string? localAppDataOverride = null)
     {
-        var pathEnv = pathEnvOverride ?? Environment.GetEnvironmentVariable("PATH");
-        var fromPath = FindInPath(pathEnv, "wt.exe");
-        if (fromPath is not null)
-            return fromPath;
-
-        var localAppData = localAppDataOverride ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        if (!string.IsNullOrWhiteSpace(localAppData))
-        {
-            var windowsAppsCandidate = Path.Combine(localAppData, "Microsoft", "WindowsApps", "wt.exe");
-            if (File.Exists(windowsAppsCandidate))
-                return Path.GetFullPath(windowsAppsCandidate);
-        }
-
-        return null;
+        if (FindInPath(pathEnvOverride ?? Environment.GetEnvironmentVariable("PATH"), "wt.exe") is { } fromPath) return fromPath;
+        var local = localAppDataOverride ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        return !string.IsNullOrWhiteSpace(local) && Path.Combine(local, "Microsoft", "WindowsApps", "wt.exe") is var c && File.Exists(c) ? Path.GetFullPath(c) : null;
     }
 
     internal static (bool Success, string Message) DeploySkill(string workspaceDir)
     {
-        if (string.IsNullOrWhiteSpace(workspaceDir))
-            return (false, "ไม่พบโฟลเดอร์งานสำหรับคู่มือแปลภาษาไทย");
-
+        if (string.IsNullOrWhiteSpace(workspaceDir)) return (false, "ไม่พบโฟลเดอร์งานสำหรับคู่มือแปลภาษาไทย");
         try
         {
-            using var resourceStream = typeof(AssistantCliSetup).Assembly.GetManifestResourceStream(SkillResourceName);
-            if (resourceStream is null)
-                return (false, "ไม่พบคู่มือแปลภาษาไทยที่ฝังอยู่ในโปรแกรม");
-
-            string skillText;
-            using (var reader = new StreamReader(resourceStream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true))
-            {
-                skillText = reader.ReadToEnd();
-            }
-
-            var expectedBytes = Utf8NoBom.GetBytes(skillText);
-            var targetPath = Path.Combine(workspaceDir, ".agents", "skills", "moxzk-translator", "SKILL.md");
-            var targetDir = Path.GetDirectoryName(targetPath)!;
-            Directory.CreateDirectory(targetDir);
-
-            if (File.Exists(targetPath))
-            {
-                try
-                {
-                    var existingBytes = File.ReadAllBytes(targetPath);
-                    if (existingBytes.AsSpan().SequenceEqual(expectedBytes))
-                        return (true, "");
-                }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
-            }
-
-            var tempPath = Path.Combine(targetDir, $".SKILL.md.{Guid.NewGuid():N}.tmp");
+            using var resource = typeof(AssistantCliSetup).Assembly.GetManifestResourceStream(SkillResourceName);
+            if (resource is null) return (false, "ไม่พบคู่มือแปลภาษาไทยที่ฝังอยู่ในโปรแกรม");
+            using var reader = new StreamReader(resource, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            var expected = Utf8NoBom.GetBytes(reader.ReadToEnd());
+            var target = Path.Combine(workspaceDir, ".agents", "skills", "moxzk-translator", "SKILL.md");
+            var dir = Path.GetDirectoryName(target)!;
+            Directory.CreateDirectory(dir);
+            try { if (File.Exists(target) && File.ReadAllBytes(target).AsSpan().SequenceEqual(expected)) return (true, ""); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            var temp = Path.Combine(dir, $".SKILL.md.{Guid.NewGuid():N}.tmp");
             try
             {
-                using (var fs = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                {
-                    fs.Write(expectedBytes, 0, expectedBytes.Length);
-                    fs.Flush(flushToDisk: true);
-                }
-
-                File.Move(tempPath, targetPath, overwrite: true);
+                using (var fs = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { fs.Write(expected); fs.Flush(true); }
+                File.Move(temp, target, overwrite: true);
                 return (true, "");
             }
-            finally
-            {
-                try
-                {
-                    if (File.Exists(tempPath))
-                        File.Delete(tempPath);
-                }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
-            }
+            finally { try { if (File.Exists(temp)) File.Delete(temp); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return (false, $"เตรียมคู่มือแปลภาษาไทยไม่สำเร็จ: {ex.Message}");
-        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return (false, $"เตรียมคู่มือแปลภาษาไทยไม่สำเร็จ: {ex.Message}"); }
     }
 
-    internal static async Task<(bool Success, string Message)> UpdateCliSettingsAsync(
-        string settingsPath,
-        string workspaceDir,
-        CancellationToken token = default)
+    internal static async Task<(bool Success, string Message)> UpdateCliSettingsAsync(string settingsPath, string workspaceDir, CancellationToken token = default)
     {
-        if (string.IsNullOrWhiteSpace(settingsPath))
-            return (false, "ไม่พบเส้นทางไฟล์ตั้งค่าของโปรแกรมผู้ช่วย");
-
+        if (string.IsNullOrWhiteSpace(settingsPath)) return (false, "ไม่พบเส้นทางไฟล์ตั้งค่าของโปรแกรมผู้ช่วย");
         try
         {
-            var normalizedWorkspace = NormalizeWorkspacePath(workspaceDir);
-            var fileExisted = File.Exists(settingsPath);
-            JsonObject root;
-
-            if (fileExisted)
+            var normalized = NormalizeWorkspacePath(workspaceDir);
+            var existed = File.Exists(settingsPath);
+            var root = new JsonObject();
+            if (existed)
             {
-                var existingText = await File.ReadAllTextAsync(settingsPath, Encoding.UTF8, token).ConfigureAwait(false);
-                if (string.IsNullOrWhiteSpace(existingText))
+                var text = await File.ReadAllTextAsync(settingsPath, Encoding.UTF8, token).ConfigureAwait(false);
+                if (!string.IsNullOrWhiteSpace(text))
                 {
-                    root = new JsonObject();
-                }
-                else
-                {
-                    JsonNode? parsed;
                     try
                     {
-                        parsed = JsonNode.Parse(existingText, documentOptions: new JsonDocumentOptions
-                        {
-                            CommentHandling = JsonCommentHandling.Skip,
-                            AllowTrailingCommas = true
-                        });
+                        if (JsonNode.Parse(text, documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) is not JsonObject obj)
+                            return (false, "โครงสร้างไฟล์ตั้งค่าของโปรแกรมผู้ช่วย (settings.json) ไม่ใช่รูปแบบที่รองรับ จึงไม่ได้แก้ไขไฟล์เดิม · ยังเปิดใช้งานและกดอนุญาตในหน้าต่างผู้ช่วยเองได้");
+                        root = obj;
                     }
-                    catch (JsonException)
-                    {
-                        return (false, "ไฟล์ตั้งค่าของโปรแกรมผู้ช่วย (settings.json) อ่านไม่ได้ จึงไม่ได้แก้ไขไฟล์เดิม · ยังเปิดใช้งานและกดอนุญาตในหน้าต่างผู้ช่วยเองได้");
-                    }
-
-                    if (parsed is not JsonObject obj)
-                        return (false, "โครงสร้างไฟล์ตั้งค่าของโปรแกรมผู้ช่วย (settings.json) ไม่ใช่รูปแบบที่รองรับ จึงไม่ได้แก้ไขไฟล์เดิม · ยังเปิดใช้งานและกดอนุญาตในหน้าต่างผู้ช่วยเองได้");
-
-                    root = obj;
+                    catch (JsonException) { return (false, "ไฟล์ตั้งค่าของโปรแกรมผู้ช่วย (settings.json) อ่านไม่ได้ จึงไม่ได้แก้ไขไฟล์เดิม · ยังเปิดใช้งานและกดอนุญาตในหน้าต่างผู้ช่วยเองได้"); }
                 }
             }
-            else
-            {
-                root = new JsonObject();
-            }
-
-            var changed = !fileExisted;
-
-            JsonObject permissions;
-            if (root["permissions"] is JsonObject existingPermissions)
-            {
-                permissions = existingPermissions;
-            }
-            else if (root["permissions"] is null)
-            {
-                permissions = new JsonObject();
-                root["permissions"] = permissions;
-                changed = true;
-            }
-            else
-            {
+            var changed = !existed;
+            if (!TryEnsureChild(root, "permissions", static () => new JsonObject(), ref changed, out var perms))
                 return (false, "ส่วนตั้งค่าสิทธิ์ (permissions) ใน settings.json ไม่ใช่รูปแบบที่รองรับ จึงไม่ได้แก้ไขไฟล์เดิม");
-            }
-
-            var hasConflict = ContainsMoxzkConflict(permissions["deny"]) || ContainsMoxzkConflict(permissions["ask"]);
-            if (!hasConflict)
+            if (!ArrayMatches(perms["deny"], IsConflict) && !ArrayMatches(perms["ask"], IsConflict))
             {
-                JsonArray allow;
-                if (permissions["allow"] is JsonArray existingAllow)
-                {
-                    allow = existingAllow;
-                }
-                else if (permissions["allow"] is null)
-                {
-                    allow = new JsonArray();
-                    permissions["allow"] = allow;
-                    changed = true;
-                }
-                else
-                {
+                if (!TryEnsureChild(perms, "allow", static () => new JsonArray(), ref changed, out var allow))
                     return (false, "ส่วนตั้งค่า permissions.allow ใน settings.json ไม่ใช่รายการ จึงไม่ได้แก้ไขไฟล์เดิม");
-                }
-
-                if (!ContainsRule(allow, MoxzkAllowRule))
-                {
-                    allow.Add(MoxzkAllowRule);
-                    changed = true;
-                }
+                if (!ArrayMatches(allow, t => string.Equals(t, MoxzkAllowRule, StringComparison.OrdinalIgnoreCase))) { allow.Add(MoxzkAllowRule); changed = true; }
             }
-
-            if (!string.IsNullOrWhiteSpace(normalizedWorkspace))
+            if (!string.IsNullOrWhiteSpace(normalized))
             {
-                JsonArray trusted;
-                if (root["trustedWorkspaces"] is JsonArray existingTrusted)
-                {
-                    trusted = existingTrusted;
-                }
-                else if (root["trustedWorkspaces"] is null)
-                {
-                    trusted = new JsonArray();
-                    root["trustedWorkspaces"] = trusted;
-                    changed = true;
-                }
-                else
-                {
+                if (!TryEnsureChild(root, "trustedWorkspaces", static () => new JsonArray(), ref changed, out var trusted))
                     return (false, "ส่วนรายการโฟลเดอร์ที่เชื่อถือ (trustedWorkspaces) ใน settings.json ไม่ใช่รายการ จึงไม่ได้แก้ไขไฟล์เดิม");
-                }
-
-                if (!ContainsWorkspace(trusted, normalizedWorkspace))
-                {
-                    trusted.Add(normalizedWorkspace);
-                    changed = true;
-                }
+                if (!ArrayMatches(trusted, t => string.Equals(NormalizeWorkspacePath(t), normalized, StringComparison.OrdinalIgnoreCase))) { trusted.Add(normalized); changed = true; }
             }
-
             if (changed)
             {
-                var dir = Path.GetDirectoryName(settingsPath);
-                if (!string.IsNullOrWhiteSpace(dir))
-                    Directory.CreateDirectory(dir);
-
-                var updatedBytes = Utf8NoBom.GetBytes(root.ToJsonString(IndentedJson) + Environment.NewLine);
-                await AtomicFile.WriteAsync(
-                    settingsPath,
-                    (stream, ct) => stream.WriteAsync(updatedBytes, ct).AsTask(),
-                    token).ConfigureAwait(false);
+                if (Path.GetDirectoryName(settingsPath) is { Length: > 0 } dir) Directory.CreateDirectory(dir);
+                var bytes = Utf8NoBom.GetBytes(root.ToJsonString(IndentedJson) + Environment.NewLine);
+                await AtomicFile.WriteAsync(settingsPath, (s, ct) => s.WriteAsync(bytes, ct).AsTask(), token).ConfigureAwait(false);
             }
-
             return (true, "");
         }
-        catch (OperationCanceledException)
-        {
-            return (false, "ยกเลิกการอัปเดตการตั้งค่าโปรแกรมผู้ช่วยแล้ว");
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return (false, $"ไม่สามารถบันทึกการตั้งค่าโปรแกรมผู้ช่วย (settings.json): {ex.Message}");
-        }
+        catch (OperationCanceledException) { return (false, "ยกเลิกการอัปเดตการตั้งค่าโปรแกรมผู้ช่วยแล้ว"); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return (false, $"ไม่สามารถบันทึกการตั้งค่าโปรแกรมผู้ช่วย (settings.json): {ex.Message}"); }
     }
 
-    public static async Task<(bool Success, string Message, string? Warning)> PrepareEnvironmentAsync(
-        CancellationToken token = default)
+    public static async Task<(bool Success, string Message, string? Warning)> PrepareEnvironmentAsync(CancellationToken token = default)
     {
-        var mcpResult = await McpAntigravitySetup.InstallAsync(token).ConfigureAwait(false);
-        if (!mcpResult.Success)
-            return (false, mcpResult.Message, null);
-
-        var skillResult = await Task.Run(() => DeploySkill(WorkspaceDirectory), token).ConfigureAwait(false);
-        if (!skillResult.Success)
-            return (false, skillResult.Message, null);
-
-        var cliSettingsResult = await UpdateCliSettingsAsync(CliSettingsPath, WorkspaceDirectory, token).ConfigureAwait(false);
-        if (!cliSettingsResult.Success)
-        {
-            return (true, "เตรียมตัวเชื่อมและคู่มือแปลเรียบร้อยแล้ว", cliSettingsResult.Message);
-        }
-
-        return (true, "เตรียมตัวเชื่อม คู่มือแปล และสิทธิ์ผู้ช่วยเรียบร้อยแล้ว", null);
+        var mcp = await McpAntigravitySetup.InstallAsync(token).ConfigureAwait(false);
+        if (!mcp.Success) return (false, mcp.Message, null);
+        var skill = await Task.Run(() => DeploySkill(WorkspaceDirectory), token).ConfigureAwait(false);
+        if (!skill.Success) return (false, skill.Message, null);
+        var cli = await UpdateCliSettingsAsync(CliSettingsPath, WorkspaceDirectory, token).ConfigureAwait(false);
+        return cli.Success
+            ? (true, "เตรียมตัวเชื่อม คู่มือแปล และสิทธิ์ผู้ช่วยเรียบร้อยแล้ว", null)
+            : (true, "เตรียมตัวเชื่อมและคู่มือแปลเรียบร้อยแล้ว", cli.Message);
     }
+
+    private static bool TryEnsureChild<T>(JsonObject parent, string key, Func<T> factory, ref bool changed, out T result) where T : JsonNode
+    {
+        if (parent[key] is T existing) { result = existing; return true; }
+        if (parent[key] is not null) { result = null!; return false; }
+        parent[key] = result = factory(); changed = true; return true;
+    }
+
+    private static bool IsConflict(string text) =>
+        string.Equals(text, MoxzkAllowRule, StringComparison.OrdinalIgnoreCase) || string.Equals(text, WildcardMcpRule, StringComparison.OrdinalIgnoreCase);
+
+    private static bool ArrayMatches(JsonNode? node, Func<string, bool> predicate) =>
+        node is JsonArray arr && arr.Any(item => item is JsonValue v && v.TryGetValue<string>(out var t) && predicate(t.Trim()));
 
     private static string? FindInPath(string? pathEnv, params string[] fileNames)
     {
-        if (string.IsNullOrWhiteSpace(pathEnv))
-            return null;
-
-        foreach (var rawEntry in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        if (string.IsNullOrWhiteSpace(pathEnv)) return null;
+        foreach (var raw in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
         {
-            var entry = rawEntry.Trim().Trim('"');
-            if (string.IsNullOrWhiteSpace(entry))
-                continue;
-
-            foreach (var fileName in fileNames)
-            {
-                try
-                {
-                    var candidate = Path.Combine(entry, fileName);
-                    if (File.Exists(candidate))
-                        return Path.GetFullPath(candidate);
-                }
+            var entry = raw.Trim().Trim('"');
+            if (entry.Length == 0) continue;
+            foreach (var name in fileNames)
+                try { var c = Path.Combine(entry, name); if (File.Exists(c)) return Path.GetFullPath(c); }
                 catch (ArgumentException) { }
-            }
         }
-
         return null;
-    }
-
-    private static bool ContainsMoxzkConflict(JsonNode? node)
-    {
-        if (node is not JsonArray arr)
-            return false;
-
-        foreach (var item in arr)
-        {
-            if (item is JsonValue val && val.TryGetValue<string>(out var text))
-            {
-                var trimmed = text.Trim();
-                if (string.Equals(trimmed, MoxzkAllowRule, StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(trimmed, WildcardMcpRule, StringComparison.OrdinalIgnoreCase))
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
-
-    private static bool ContainsRule(JsonArray array, string rule)
-    {
-        foreach (var item in array)
-        {
-            if (item is JsonValue val && val.TryGetValue<string>(out var text) &&
-                string.Equals(text.Trim(), rule, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static bool ContainsWorkspace(JsonArray array, string normalizedTarget)
-    {
-        foreach (var item in array)
-        {
-            if (item is JsonValue val && val.TryGetValue<string>(out var text))
-            {
-                var existing = NormalizeWorkspacePath(text);
-                if (string.Equals(existing, normalizedTarget, StringComparison.OrdinalIgnoreCase))
-                    return true;
-            }
-        }
-
-        return false;
     }
 
     private static string NormalizeWorkspacePath(string path)
     {
-        if (string.IsNullOrWhiteSpace(path))
-            return "";
-
+        if (string.IsNullOrWhiteSpace(path)) return "";
         try
         {
             var full = Path.GetFullPath(path.Trim());
-            var root = Path.GetPathRoot(full);
-            if (!string.Equals(full, root, StringComparison.OrdinalIgnoreCase))
-                full = full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            return full;
+            return string.Equals(full, Path.GetPathRoot(full), StringComparison.OrdinalIgnoreCase)
+                ? full : full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
-        {
-            return path.Trim().TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        }
+        { return path.Trim().TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar); }
     }
 }

@@ -37,10 +37,19 @@ public sealed partial class MainWindow
             };
     }
 
-    private void RefreshToastVisibility() => WorkspaceToasts.Suspend(_toastPickers != 0 || ClosePrompt.IsVisible ||
-        RecoveryPrompt.IsVisible || BatchPrompt.IsVisible || DetectionPrompt.IsVisible || OcrPrompt.IsVisible ||
-        CleanPrompt.IsVisible || AssistantInstallPrompt.IsVisible || ProjectLoading.IsVisible ||
-        _applicationSettingsWindow?.IsVisible == true || _automationWindow?.IsVisible == true);
+    private bool HasBlockingModal(Control? except = null, bool includeRecovery = true) =>
+        (except != ClosePrompt && ClosePrompt.IsVisible) ||
+        (includeRecovery && except != RecoveryPrompt && RecoveryPrompt.IsVisible) ||
+        (except != BatchPrompt && BatchPrompt.IsVisible) ||
+        (except != DetectionPrompt && DetectionPrompt.IsVisible) ||
+        (except != OcrPrompt && OcrPrompt.IsVisible) ||
+        (except != CleanPrompt && CleanPrompt.IsVisible) ||
+        (except != AssistantInstallPrompt && AssistantInstallPrompt.IsVisible) ||
+        (except != ProjectLoading && ProjectLoading.IsVisible) ||
+        (except != TranslationPrompt && TranslationPrompt.IsVisible);
+
+    private void RefreshToastVisibility() => WorkspaceToasts.Suspend(_toastPickers != 0 ||
+        HasBlockingModal(TranslationPrompt) || _applicationSettingsWindow?.IsVisible == true || _automationWindow?.IsVisible == true);
 
     private async Task<T> PauseToastsForPickerAsync<T>(Func<Task<T>> showPicker)
     {
