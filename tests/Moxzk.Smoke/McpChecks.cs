@@ -1064,6 +1064,16 @@ internal static partial class McpChecks
         var placed = McpLettering.Place(page, effect, initial, effect.Kind, [], default);
         Check(placed.Bold && placed.FontSize > 46 && placed.Y > 100 && !TextFitting.Overflows(placed),
             $"Large emphasis was not centred and enlarged: {placed}, overflow={TextFitting.Overflows(placed)}.");
+        var largeAside = effect with { Kind = TextRegionKind.Aside };
+        var placedAside = McpLettering.Place(page, largeAside, initial with { Text = "น่ารักมาก" }, largeAside.Kind, [], default);
+        Check(placedAside.Bold && placedAside.FontSize > 46 && !TextFitting.Overflows(placedAside),
+            $"Large Aside emphasis was not enlarged: {placedAside}, overflow={TextFitting.Overflows(placedAside)}.");
+        var smallAside = new SourceRegion(Guid.NewGuid(), 100, 100, 140, 167, "话说回来") { Kind = TextRegionKind.Aside };
+        var placedSmallAside = McpLettering.Place(page, smallAside,
+            new TextObject(Guid.NewGuid(), 100, 100, 140, 167, Text: "ว่าแต่เดี๋ยวนี้ฮิตท้าดวลตัวต่อตัวกันเหรอ?", FontSize: 31),
+            smallAside.Kind, [], default);
+        Check(!placedSmallAside.Bold && placedSmallAside.FontSize <= 46,
+            $"Small Aside was unexpectedly promoted to bold display emphasis: {placedSmallAside}.");
         var linked = effect with { TextId = initial.Id, Source = "好可爱" };
         var ready = page with { Texts = [placed], Regions = [linked] };
         Check(MainWindow.CanClean(run, ready, linked) &&

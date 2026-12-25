@@ -2,6 +2,7 @@ using System.Net;
 using System.Diagnostics;
 using System.Text.Json;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.Headless;
@@ -145,6 +146,26 @@ internal static class StoryCarryoverChecks
             window.FindControl<Button>("StoryTab")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Dispatcher.UIThread.RunJobs();
             if ((window.FindControl<ComboBox>("MemoryPagePicker")!.SelectedItem as MemoryPageEntry)?.PageId != pages[2].Id)
                 failures.Add("Opening Story on a later page kept displaying the first page's summary.");
+            var picker = window.FindControl<ComboBox>("MemoryPagePicker")!;
+            var memoryText = window.FindControl<TextBox>("AutomaticMemoryText")!;
+            var storyPane = window.FindControl<ScrollViewer>("StoryPane")!;
+            var notes = window.FindControl<TextBox>("StoryNotes")!;
+            var beforeEntries = picker.ItemsSource;
+            storyPane.RaiseEvent(new FocusChangedEventArgs(Control.LostFocusEvent));
+            Dispatcher.UIThread.RunJobs();
+            if (!ReferenceEquals(picker.ItemsSource, beforeEntries))
+                failures.Add("LostFocus on StoryPane replaced MemoryPagePicker.ItemsSource without an edit.");
+            picker.SelectedItem = picker.Items.OfType<MemoryPageEntry>().First(e => e.PageId == pages[0].Id);
+            Dispatcher.UIThread.RunJobs();
+            storyPane.RaiseEvent(new FocusChangedEventArgs(Control.LostFocusEvent));
+            Dispatcher.UIThread.RunJobs();
+            notes.Focus();
+            memoryText.Focus();
+            Dispatcher.UIThread.RunJobs();
+            if ((picker.SelectedItem as MemoryPageEntry)?.PageId != pages[0].Id)
+                failures.Add("MemoryPagePicker reverted selection after LostFocus inside StoryPane.");
+            if (memoryText.Text!.Contains("muscular tiger", StringComparison.Ordinal))
+                failures.Add("Switching MemoryPagePicker to page 1 did not update AutomaticMemoryText.");
             if (window.FindControl<Button>("CorrectMemoryButton") is { } button)
             {
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Dispatcher.UIThread.RunJobs();

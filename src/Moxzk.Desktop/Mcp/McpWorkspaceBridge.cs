@@ -940,6 +940,13 @@ public sealed partial class McpWorkspaceBridge
                     if (appearance?.AutomaticSize is null && region is { Kind: TextRegionKind.Balloon, Balloon: not null } &&
                         lettering.Text.Any(c => c is >= 'ก' and <= '๛'))
                     {
+                        if (appearance?.Frame is null)
+                        {
+                            var safe = McpLettering.AvoidNeighborBalloons(capture.Page, region,
+                                new Avalonia.Rect(lettering.X, lettering.Y, lettering.Width, lettering.Height), lettering.OutlineWidth);
+                            lettering = lettering with { X = safe.X, Y = safe.Y, Width = safe.Width, Height = safe.Height };
+                            placed = lettering;
+                        }
                         // Keep raw Thai intact even when the contour has no usable line plan.
                         if (autoFit) placed = lettering with
                         {

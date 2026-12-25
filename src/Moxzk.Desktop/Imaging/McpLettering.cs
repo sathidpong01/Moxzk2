@@ -36,6 +36,32 @@ internal static class McpLettering
             .Concat(["เหรอ", "หรือเปล่า", "สมเหตุสมผล", "ตัวต่อตัว", "ไปเก็บ", "ไม้ถูพื้น", "ไม่เป็นไร", "คุณหนู", "ค่าคุ้มครอง", "เสียเวลา", "ชะมัด"]).Where(w => w.Length is >= 2 and <= 48 && w.Any(c => c is >= 'ก' and <= '๛'))
             .Distinct(StringComparer.Ordinal).ToArray();
 
+    internal static Rect AvoidNeighborBalloons(PageDocument page, SourceRegion region, Rect area, double outlineWidth)
+    {
+        var gap = Math.Max(2, outlineWidth + 2);
+        foreach (var other in page.Regions)
+        {
+            if (other.Id == region.Id || other.Kind != TextRegionKind.Balloon) continue;
+            var box = new Rect(other.X, other.Y, other.Width, other.Height).Inflate(gap);
+            var shared = area.Intersect(box);
+            if (shared.Width <= 0 || shared.Height <= 0) continue;
+            // Split the shared strip between neighbouring balloons, leaving room for outlines.
+            if (shared.Height <= shared.Width || Math.Abs(area.Center.Y - box.Center.Y) > Math.Abs(area.Center.X - box.Center.X))
+            {
+                var cut = shared.Height / 2;
+                if (cut < area.Height * .4)
+                    area = new Rect(area.X, area.Y + (box.Center.Y < area.Center.Y ? cut : 0), area.Width, area.Height - cut);
+            }
+            else
+            {
+                var cut = shared.Width / 2;
+                if (cut < area.Width * .4)
+                    area = new Rect(area.X + (box.Center.X < area.Center.X ? cut : 0), area.Y, area.Width - cut, area.Height);
+            }
+        }
+        return area;
+    }
+
     internal static TextObject Place(PageDocument page, SourceRegion region, TextObject text,
         TextRegionKind kind, string[] words, CancellationToken token, BalloonBounds? safeFrame = null)
     {
@@ -43,7 +69,7 @@ internal static class McpLettering
             new Rect(region.X, region.Y, region.Width, region.Height);
         var normal = TextObject.InitialFontSize(page.PixelWidth);
         var effect = kind == TextRegionKind.SoundEffect;
-        var emphasis = kind == TextRegionKind.FreeText && text.Text.Length <= 24 &&
+        var emphasis = kind is TextRegionKind.FreeText or TextRegionKind.Aside && text.Text.Length <= 24 &&
             Math.Min(area.Width, area.Height) >= normal * 3 && Math.Max(area.Width, area.Height) >= normal * 6;
         if (effect || emphasis)
         {
@@ -70,27 +96,7 @@ internal static class McpLettering
                 if (!page.Regions.Any(r => r.Id != region.Id && wider.Intersects(new Rect(r.X, r.Y, r.Width, r.Height))))
                     area = wider;
             }
-            foreach (var other in page.Regions)
-            {
-                if (other.Id == region.Id || other.Kind != TextRegionKind.Balloon) continue;
-                var box = new Rect(other.X, other.Y, other.Width, other.Height);
-                var shared = area.Intersect(box);
-                if (shared.Width <= 0 || shared.Height <= 0) continue;
-                // Split the shared strip between neighbouring balloons, leaving room for outlines.
-                var gap = Math.Max(2, text.OutlineWidth + 1);
-                if (shared.Height <= shared.Width || Math.Abs(area.Center.Y - box.Center.Y) > Math.Abs(area.Center.X - box.Center.X))
-                {
-                    var cut = shared.Height / 2 + gap;
-                    if (cut < area.Height * .4)
-                        area = new Rect(area.X, area.Y + (box.Center.Y < area.Center.Y ? cut : 0), area.Width, area.Height - cut);
-                }
-                else
-                {
-                    var cut = shared.Width / 2 + gap;
-                    if (cut < area.Width * .4)
-                        area = new Rect(area.X + (box.Center.X < area.Center.X ? cut : 0), area.Y, area.Width - cut, area.Height);
-                }
-            }
+            area = AvoidNeighborBalloons(page, region, area, text.OutlineWidth);
         }
         text = text with { X = area.X, Y = area.Y, Width = area.Width, Height = area.Height };
         var size = TextFitting.FontSizeToFit(text) ?? TextFitting.MinimumAutomaticFontSize;

@@ -535,13 +535,14 @@ public sealed partial class EditorDocument
         _editAdditionalTextIds = _additionalTextIds;
     }
 
-    public void EndEdit()
+    public bool EndEdit()
     {
-        if (_editStart is not { } before) return;
+        if (_editStart is not { } before) return false;
         _editStart = null;
         if (_editStory != Story || before != Pages && !SameContent(before, Pages))
             _undo.Push(new(_groupedAction ?? new(EditKind.GroupedEdit, _editPage), before, Pages,
                 _editPage, _editText, _editRegion, _editStory, Story, _editAdditionalTextIds));
+        return true;
     }
 
     public void Undo()

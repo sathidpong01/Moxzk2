@@ -44,19 +44,21 @@ public sealed partial class MainWindow
 
     private void RefreshStory()
     {
-        StoryNotes.Text = Document.Story.Notes;
-        StoryGlossary.Text = Document.Story.Glossary;
-        AccumulateContext.IsChecked = Document.Story.Accumulate;
+        if (StoryNotes.Text != Document.Story.Notes) StoryNotes.Text = Document.Story.Notes;
+        if (StoryGlossary.Text != Document.Story.Glossary) StoryGlossary.Text = Document.Story.Glossary;
+        if (AccumulateContext.IsChecked != Document.Story.Accumulate) AccumulateContext.IsChecked = Document.Story.Accumulate;
         var selected = (MemoryPagePicker.SelectedItem as MemoryPageEntry)?.PageId;
         if (_memoryDocument != Document.DocumentId || _memoryViewedPage != Document.SelectedPageId)
         { _followMemory = true; _memoryDocument = Document.DocumentId; _memoryViewedPage = Document.SelectedPageId; }
-        MemoryPagePicker.ItemsSource = Document.Pages.Where(p => Document.Story.Memories.Any(m => m.PageId == p.Id))
+        var nextEntries = Document.Pages.Where(p => Document.Story.Memories.Any(m => m.PageId == p.Id))
             .Select(p => new MemoryPageEntry(p.Id, $"{Document.Pages.IndexOf(p) + 1}. {p.Name}")).ToArray();
-        MemoryPagePicker.IsEnabled = MemoryPagePicker.ItemCount > 0;
-        var entries = MemoryPagePicker.Items.OfType<MemoryPageEntry>().ToArray();
+        if (MemoryPagePicker.ItemsSource is not MemoryPageEntry[] existing || !existing.SequenceEqual(nextEntries))
+            MemoryPagePicker.ItemsSource = nextEntries;
+        MemoryPagePicker.IsEnabled = nextEntries.Length > 0;
         var currentIndex = Document.SelectedPage is { } page ? Document.Pages.IndexOf(page) : Document.Pages.Length;
-        var current = entries.LastOrDefault(entry => Document.Pages.IndexOf(Document.Pages.First(p => p.Id == entry.PageId)) <= currentIndex);
-        MemoryPagePicker.SelectedItem = _followMemory ? current : entries.FirstOrDefault(p => p.PageId == selected) ?? current;
+        var current = nextEntries.LastOrDefault(entry => Document.Pages.IndexOf(Document.Pages.First(p => p.Id == entry.PageId)) <= currentIndex);
+        var desired = _followMemory ? current : nextEntries.FirstOrDefault(p => p.PageId == selected) ?? current;
+        if (!Equals(MemoryPagePicker.SelectedItem, desired)) MemoryPagePicker.SelectedItem = desired;
         RefreshMemoryPreview();
     }
 
@@ -75,20 +77,24 @@ public sealed partial class MainWindow
     {
         var memory = Document.Story.Memories.FirstOrDefault(m => m.PageId == (MemoryPagePicker.SelectedItem as MemoryPageEntry)?.PageId);
         RemoveMemoryButton.IsEnabled = memory is not null;
+        string preview;
         if (memory is null)
         {
             var available = Document.SelectedPage is { } selected
                 ? PageTranslation.Reference(Document.Pages, Document.Story with { Accumulate = true }, selected.Id, _translationPreferences.Language).NeighboringDialogue : "";
-            AutomaticMemoryText.Text = available.Length > 0
+            preview = available.Length > 0
                 ? (Document.Story.Accumulate ? "ต้นฉบับก่อนหน้า\n\n" : "ต้นฉบับก่อนหน้า · ปิดใช้งาน\n\n") + available
                 : "ยังไม่มีบริบทสะสม";
-            return;
         }
-        var reference = PageTranslation.Reference(Document.Pages, Document.Story with { Accumulate = true }, memory.PageId, _translationPreferences.Language);
-        var compatible = memory.SourceStamp == PageTranslation.SourceStamp(Document.Pages.First(p => p.Id == memory.PageId)) &&
-            memory.OwnerStamp == reference.OwnerStamp && memory.PrefixStamp == reference.PrefixStamp;
-        AutomaticMemoryText.Text = (compatible ? "" : "สรุปนี้ใช้กับข้อมูลเดิม\n\n") + PageTranslation.Summaries([reference.Summary, $"หน้า {Document.Pages.IndexOf(Document.Pages.First(p => p.Id == memory.PageId)) + 1} · {Document.Pages.First(p => p.Id == memory.PageId).Name}\n{memory.Summary}"]) +
-            (memory.Terms.IsEmpty ? "" : "\n\n" + string.Join('\n', memory.Terms.Select(t => $"{t.Source} → {t.Translation}")));
+        else
+        {
+            var reference = PageTranslation.Reference(Document.Pages, Document.Story with { Accumulate = true }, memory.PageId, _translationPreferences.Language);
+            var compatible = memory.SourceStamp == PageTranslation.SourceStamp(Document.Pages.First(p => p.Id == memory.PageId)) &&
+                memory.OwnerStamp == reference.OwnerStamp && memory.PrefixStamp == reference.PrefixStamp;
+            preview = (compatible ? "" : "สรุปนี้ใช้กับข้อมูลเดิม\n\n") + PageTranslation.Summaries([reference.Summary, $"หน้า {Document.Pages.IndexOf(Document.Pages.First(p => p.Id == memory.PageId)) + 1} · {Document.Pages.First(p => p.Id == memory.PageId).Name}\n{memory.Summary}"]) +
+                (memory.Terms.IsEmpty ? "" : "\n\n" + string.Join('\n', memory.Terms.Select(t => $"{t.Source} → {t.Translation}")));
+        }
+        if (AutomaticMemoryText.Text != preview) AutomaticMemoryText.Text = preview;
     }
 
     private void RemoveMemoryClicked(object? sender, RoutedEventArgs e)

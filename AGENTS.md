@@ -26,10 +26,10 @@ Use `main` for active Moxzk development. The archived Python/PySide application 
 
 ## Implementation and skills
 
-- Use the versions pinned in [Directory.Build.props](Directory.Build.props) and [global.json](global.json). Verify community examples against the installed Avalonia 12 packages and official APIs. Use the [migration guide](.agents/references/68-avalonia-12-migration-guide.md) for older examples.
+- Use the versions pinned in [Directory.Build.props](Directory.Build.props) and [global.json](global.json). Verify community examples against the installed Avalonia 12 packages and official APIs. Use the [Avalonia version guide](.agents/skills/avalonia/avalonia-versions/SKILL.md) for older examples.
 - Prefer Avalonia controls, templates, styles and .NET APIs. Add libraries or custom rendering for demonstrated gaps. Keep document data independent of controls, input and focus in the UI layer, and processing off the UI thread. Apply results only to their originating page/item and revision, honoring cancellation.
 - Preserve reliable Avalonia project saves and supported `.moxzk` data. Python `.mxpr` and settings migration is outside scope. Keep the legacy implementation in Git history and the separate Python worktree.
-- Use focused [branch-local skills](.agents/SOURCES.md) and their shared references under `.agents/references/`. Use `impeccable` with the product context for UI and UX review. Follow the [desktop design baseline](docs/UI_BASELINE.md) and the relevant Avalonia skills for implementation.
+- Use focused [branch-local skills](.agents/SOURCES.md). Follow the [desktop design baseline](docs/UI_BASELINE.md) and the `avalonia` skill for implementation.
 - For C# navigation, use the project [Serena MCP setup](README.md#serena) before broad searches. Confirm the active project is `Moxzk Avalonia`. Use `get_symbols_overview` for a file, `find_symbol` for a definition and `find_referencing_symbols` for callers across partial classes and tests. Scope queries by relative path when possible. Verify AXAML bindings, event wiring and relevant call sites directly in source. If Serena is unavailable or results are incomplete, use focused `rg` searches and source inspection.
 
 ## Verification and release

@@ -254,7 +254,9 @@ internal sealed class BalloonSafeArea
             right[y] = r;
         }
         BalloonBounds? frame = null;
+        BalloonBounds? fallbackFrame = null;
         double best = 0;
+        double fallbackBest = 0;
         var start = 0;
         var end = _width;
         for (var top = cy; top >= 0; top--)
@@ -272,9 +274,15 @@ internal sealed class BalloonSafeArea
                 if (r <= l) break;
                 var w = (r - l) * _dx;
                 var h = (bottom - top + 1) * _dy;
-                if (w < Math.Max(12, source.Width) || h < 12 || w * h < source.Width * source.Height * .85) continue;
+                if (w < 24 || h < 12) continue;
                 // Prefer wider alternatives of comparable area for horizontal Thai.
                 var score = w * w * h;
+                if (score > fallbackBest)
+                {
+                    fallbackBest = score;
+                    fallbackFrame = new(_box.X + l * _dx, _box.Y + top * _dy, w, h);
+                }
+                if (w < Math.Max(12, source.Width) || w * h < source.Width * source.Height * .85) continue;
                 if (score <= best) continue;
                 best = score;
                 frame = new(_box.X + l * _dx, _box.Y + top * _dy, w, h);
@@ -282,15 +290,25 @@ internal sealed class BalloonSafeArea
         }
         Frame = frame;
         if (right[cy] <= left[cy]) return;
-        CenterX = frame is null ? _box.X + (left[cy] + right[cy]) * _dx / 2 : frame.X + frame.Width / 2;
+        var anchor = frame ?? fallbackFrame;
+        CenterX = anchor is null ? _box.X + (left[cy] + right[cy]) * _dx / 2 : anchor.X + anchor.Width / 2;
         _widths = new double[_height];
         for (var y = 0; y < _height; y++)
             _widths[y] = Math.Max(0, 2 * Math.Min(CenterX - (_box.X + left[y] * _dx),
                 _box.X + right[y] * _dx - CenterX));
-        var first = cy;
-        var last = cy;
-        while (first > 0 && _widths[first - 1] >= 12) first--;
-        while (last + 1 < _height && _widths[last + 1] >= 12) last++;
+        var seedY = anchor is null ? cy : Math.Clamp(Y(anchor.Y + anchor.Height / 2), 0, _height - 1);
+        if (_widths[seedY] < 12) seedY = cy;
+        var scanFirst = seedY;
+        var scanLast = seedY;
+        while (scanFirst > 0 && _widths[scanFirst - 1] >= 12) scanFirst--;
+        while (scanLast + 1 < _height && _widths[scanLast + 1] >= 12) scanLast++;
+        var peak = 0.0;
+        for (var y = scanFirst; y <= scanLast; y++) peak = Math.Max(peak, _widths[y]);
+        var minRow = Math.Max(12, peak * 0.45);
+        var first = seedY;
+        var last = seedY;
+        while (first > scanFirst && _widths[first - 1] >= minRow) first--;
+        while (last < scanLast && _widths[last + 1] >= minRow) last++;
         CenterY = _box.Y + (first + last + 1) * _dy / 2;
         Height = (last - first + 1) * _dy;
         for (var y = first; y <= last; y++) UsableArea += _widths[y] * _dy;

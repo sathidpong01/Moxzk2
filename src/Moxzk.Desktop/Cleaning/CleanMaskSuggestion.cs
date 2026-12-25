@@ -117,6 +117,7 @@ public static class CleanMaskSuggestion
                 }
             }
             DetachedTextTail.Extend(image, area, region, mask, token);
+            DetachedTextTail.ExtendBalloonInterior(image, area, region, mask, token);
             return mask;
         }
         catch (OperationCanceledException) { throw; }

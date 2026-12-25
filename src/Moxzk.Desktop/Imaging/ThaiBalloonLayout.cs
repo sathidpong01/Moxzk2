@@ -77,56 +77,66 @@ internal static class ThaiBalloonLayout
         }
         var bestScore = double.NegativeInfinity;
         TextObject? best = null;
-        for (var size = ceiling; size >= floor; size--)
+        SearchSizes(ceiling, floor);
+        if (preferredSize is null && best is null && area.Frame is null)
         {
-            token.ThrowIfCancellationRequested();
-            if (best is not null && Math.Log(size) < bestScore) break;
-            var step = size * original.LineSpacing / 100;
-            var maximum = Math.Min(Math.Min(ends.Length, 16), (int)((area.Height - 2) / step));
-            for (var count = 1; count <= maximum; count++)
+            var fallbackFloor = Math.Max(TextFitting.MinimumAutomaticFontSize, (int)Math.Floor(baseline.FontSize * 0.72));
+            if (fallbackFloor < floor) SearchSizes(floor - 1, fallbackFloor);
+        }
+        return best;
+
+        void SearchSizes(int maxSize, int minSize)
+        {
+            for (var size = maxSize; size >= minSize; size--)
             {
-                var height = count * step + 1;
-                var center = area.CenterY - height / 2;
-                var slack = (area.Height - height) / 2;
-                foreach (var shift in new[] { 0.0, -.22, .22 })
+                token.ThrowIfCancellationRequested();
+                if (best is not null && Math.Log(size) < bestScore) break;
+                var step = size * original.LineSpacing / 100;
+                var maximum = Math.Min(Math.Min(ends.Length, 16), (int)((area.Height - 2) / step));
+                for (var count = 1; count <= maximum; count++)
                 {
-                    var top = center + slack * shift;
-                    var widths = new double[count];
-                    for (var row = 0; row < count; row++)
-                        widths[row] = Math.Floor(area.WidthAt(top + row * step, top + (row + 1) * step + 1));
-                    if (widths.Min() < 1 || widths.Sum() + trailing.Sum() * size < prefix[^1] * size) continue;
-                    var plan = Balance(size, widths);
-                    if (plan is null) continue;
-                    var (breaks, cost) = plan.Value;
-                    var score = Math.Log(size) - cost * .14 - count * .009 - Math.Abs(shift) * .18;
-                    if (score <= bestScore) continue;
-                    var width = widths.Max();
-                    var candidate = original with { X = area.CenterX - width / 2, Y = top, Width = width,
-                        Height = height, FontSize = size };
-                    if (breaks.Length > 0) candidate = candidate with { Wrap = BalloonWrap.Create(candidate, breaks) };
-                    using var layout = PageDrawing.CreateTextLayout(candidate);
-                    if (layout.TextLines.Count != count || TextFitting.Overflows(candidate, layout)) continue;
-                    var offset = TextFitting.DrawingOffset(candidate, layout);
-                    var y = top + offset.Y;
-                    var safe = true;
-                    foreach (var actual in layout.TextLines)
+                    var height = count * step + 1;
+                    var center = area.CenterY - height / 2;
+                    var slack = (area.Height - height) / 2;
+                    foreach (var shift in new[] { 0.0, -.22, .22 })
                     {
-                        var bottom = y + actual.Height + actual.OverhangAfter;
-                        var available = area.WidthAt(Math.Min(y, bottom - actual.Extent), Math.Max(y + actual.Height, bottom));
-                        var left = actual.Start + offset.X + actual.OverhangLeading;
-                        var right = actual.Start + offset.X + actual.WidthIncludingTrailingWhitespace - actual.OverhangTrailing;
-                        if (left < (width - available) / 2 - .001 || right > (width + available) / 2 + .001)
-                        { safe = false; break; }
-                        y += actual.Height;
+                        var top = center + slack * shift;
+                        var widths = new double[count];
+                        for (var row = 0; row < count; row++)
+                            widths[row] = Math.Floor(area.WidthAt(top + row * step, top + (row + 1) * step + 1));
+                        if (widths.Min() < 1 || widths.Sum() + trailing.Sum() * size < prefix[^1] * size) continue;
+                        var plan = Balance(size, widths);
+                        if (plan is null) continue;
+                        var (breaks, cost) = plan.Value;
+                        var score = Math.Log(size) - cost * .14 - count * .009 - Math.Abs(shift) * .18;
+                        if (score <= bestScore) continue;
+                        var width = widths.Max();
+                        var candidate = original with { X = area.CenterX - width / 2, Y = top, Width = width,
+                            Height = height, FontSize = size };
+                        if (breaks.Length > 0) candidate = candidate with { Wrap = BalloonWrap.Create(candidate, breaks) };
+                        using var layout = PageDrawing.CreateTextLayout(candidate);
+                        if (layout.TextLines.Count != count || TextFitting.Overflows(candidate, layout)) continue;
+                        var offset = TextFitting.DrawingOffset(candidate, layout);
+                        var y = top + offset.Y;
+                        var safe = true;
+                        foreach (var actual in layout.TextLines)
+                        {
+                            var bottom = y + actual.Height + actual.OverhangAfter;
+                            var available = area.WidthAt(Math.Min(y, bottom - actual.Extent), Math.Max(y + actual.Height, bottom));
+                            var left = actual.Start + offset.X + actual.OverhangLeading;
+                            var right = actual.Start + offset.X + actual.WidthIncludingTrailingWhitespace - actual.OverhangTrailing;
+                            if (left < (width - available) / 2 - .001 || right > (width + available) / 2 + .001)
+                            { safe = false; break; }
+                            y += actual.Height;
+                        }
+                        if (!safe) continue;
+                        if ((size < baseline.FontSize || !wasAwkward) && McpLettering.Awkward(candidate)) continue;
+                        best = candidate;
+                        bestScore = score;
                     }
-                    if (!safe) continue;
-                    if ((size < baseline.FontSize || !wasAwkward) && McpLettering.Awkward(candidate)) continue;
-                    best = candidate;
-                    bestScore = score;
                 }
             }
         }
-        return best;
 
         (int[] Breaks, double Cost)? Balance(int size, double[] widths)
         {

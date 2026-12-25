@@ -123,7 +123,7 @@ public sealed partial class MainWindow : Window
         HelpButton.Flyout.Opened += (_, _) => helpContent.Focus();
         InspectorControls.AddHandler(LostFocusEvent, (_, _) => EndInspectorEdit(), RoutingStrategies.Bubble);
         FloatingToolbar.AddHandler(LostFocusEvent, (_, _) => EndInspectorEdit(), RoutingStrategies.Bubble);
-        StoryPane.AddHandler(LostFocusEvent, (_, _) => EndInspectorEdit(), RoutingStrategies.Bubble);
+        StoryPane.AddHandler(LostFocusEvent, (_, _) => EndStoryEdit(), RoutingStrategies.Bubble);
         InitializeGuidedWorkflow();
         InitializeWorkspaceMemory(workspaceFile);
         Closing += OnClosing;
@@ -649,6 +649,10 @@ public sealed partial class MainWindow : Window
     {
         Document.EndEdit();
         if (!_refreshing) RefreshDocument();
+    }
+    private void EndStoryEdit()
+    {
+        if (Document.EndEdit() && !_refreshing) RefreshDocument();
     }
     private void PropertiesClicked(object? sender, RoutedEventArgs e)
     {

@@ -434,6 +434,28 @@ internal static class LetteringChecks
         Check(BalloonSafeArea.Find(image, pair, left, 2, default) is { } a &&
             BalloonSafeArea.Find(image, pair, right, 2, default) is { } b && a.X + a.Width < b.X,
             "Two speakers share the same lettering area.");
+        using var twinCanvas = new SKBitmap(500, 600);
+        twinCanvas.Erase(SKColors.White);
+        var upper = new SourceRegion(Guid.NewGuid(), 200, 100, 124, 221, "这个发型很适合你")
+            { Kind = TextRegionKind.Balloon, Balloon = new(160, 60, 211, 330) };
+        var lower = new SourceRegion(Guid.NewGuid(), 75, 250, 159, 320, "另外虽然没啥关系")
+            { Kind = TextRegionKind.Balloon, Balloon = new(25, 240, 249, 350) };
+        var twinTexts = new[]
+        {
+            new TextObject(Guid.NewGuid(), upper.X, upper.Y, upper.Width, upper.Height, Text: "ทรงผมนี้เข้ากับนายมากนะ", FontSize: 46),
+            new TextObject(Guid.NewGuid(), lower.X, lower.Y, lower.Width, lower.Height, Text: "แล้วก็ ฉันมีเรื่องอยากคุยด้วยหน่อยนะ", FontSize: 37)
+        };
+        var twinPage = page with
+        {
+            PixelWidth = 500, PixelHeight = 600,
+            Artwork = twinCanvas.Encode(SKEncodedImageFormat.Png, 100).ToArray(),
+            Regions = [upper with { TextId = twinTexts[0].Id }, lower with { TextId = twinTexts[1].Id }],
+            Texts = [.. twinTexts]
+        };
+        var twinLayouts = UiPump.Wait(AutomaticLettering.ReflowAsync(twinPage, twinTexts, [], default));
+        var fittedTwinTexts = twinTexts.Select(t => twinLayouts.TryGetValue(t.Id, out var l) ? l.Apply(t) : t).ToArray();
+        Check(twinLayouts.Count == 2 && McpLettering.Collisions(twinPage with { Texts = [.. fittedTwinTexts] }, default).Length == 0,
+            $"Overlapping double balloons collided or failed reflow: layouts={twinLayouts.Count}.");
         Check(BalloonSafeArea.Find(image, page, source with { Kind = TextRegionKind.FreeText }, 0, default) is null &&
             BalloonSafeArea.Find(image, page, source with { Balloon = null }, 0, default) is null,
             "Unbounded lettering expanded into the artwork.");

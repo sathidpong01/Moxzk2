@@ -133,6 +133,28 @@ internal static class CleanMaskChecks
         var restored = mask.ToArray();
         DetachedTextTail.Extend(image, area, region, mask, default);
         Check(mask.SequenceEqual(restored), "Repeating the same effect mask changed its pixels.");
+
+        using var bImage = new SKBitmap(160, 200);
+        using var bCanvas = new SKCanvas(bImage);
+        using var bPaint = new SKPaint { Color = SKColors.Black };
+        bCanvas.Clear(SKColors.White);
+        // Border contour touching search inset edge (must stay unmasked)
+        bCanvas.DrawRect(new SKRect(10, 40, 26, 44), bPaint);
+        // Existing masked glyph + isolated interior ellipsis dots
+        bCanvas.DrawRect(new SKRect(70, 120, 90, 145), bPaint);
+        for (var y = 60; y <= 100; y += 10)
+            bCanvas.DrawRect(new SKRect(78, y, 83, y + 5), bPaint);
+        bCanvas.Flush();
+        var bArea = new CleanArea(0, 0, bImage.Width, bImage.Height, []);
+        var bRegion = new SourceRegion(Guid.NewGuid(), 20, 30, 120, 140)
+            { Kind = TextRegionKind.Balloon, Balloon = new(10, 20, 140, 160) };
+        var bMask = new byte[bArea.Width * bArea.Height];
+        for (var y = 120; y < 145; y++) Array.Fill(bMask, (byte)255, y * bArea.Width + 70, 20);
+        DetachedTextTail.ExtendBalloonInterior(bImage, bArea, bRegion, bMask, default);
+        Check(bMask[62 * bArea.Width + 80] == 255 && bMask[102 * bArea.Width + 80] == 255,
+            "Isolated interior ellipsis dots inside a white balloon were not masked.");
+        Check(bMask[42 * bArea.Width + 18] == 0,
+            "A contour touching the balloon search border was masked.");
     }
 
     private static void Window(PageDocument page, string directory, string? artifacts)

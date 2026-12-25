@@ -60,6 +60,54 @@ internal static class DetachedTextTail
                 Paint(edge, topEdge, area, mask, token);
     }
 
+    internal static void ExtendBalloonInterior(SKBitmap image, CleanArea area, SourceRegion region, byte[] mask, CancellationToken token)
+    {
+        if (region.Kind != TextRegionKind.Balloon || region.Balloon is not { } balloon ||
+            region.Width < 12 || region.Height < 12) return;
+
+        var left = Math.Max(0, (int)Math.Ceiling(Math.Max(region.X, balloon.X + 4) - area.X));
+        var top = Math.Max(0, (int)Math.Ceiling(Math.Max(region.Y, balloon.Y + 4) - area.Y));
+        var right = Math.Min(area.Width, (int)Math.Floor(Math.Min(region.X + region.Width, balloon.X + balloon.Width - 4) - area.X));
+        var bottom = Math.Min(area.Height, (int)Math.Floor(Math.Min(region.Y + region.Height, balloon.Y + balloon.Height - 4) - area.Y));
+        if (right - left < 4 || bottom - top < 4) return;
+
+        var hasMask = false;
+        var rLeft = Math.Max(0, (int)Math.Ceiling(region.X - area.X));
+        var rTop = Math.Max(0, (int)Math.Ceiling(region.Y - area.Y));
+        var rRight = Math.Min(area.Width, (int)Math.Floor(region.X + region.Width - area.X));
+        var rBottom = Math.Min(area.Height, (int)Math.Floor(region.Y + region.Height - area.Y));
+        for (var y = rTop; y < rBottom && !hasMask; y++)
+        {
+            var row = mask.AsSpan(y * area.Width + rLeft, Math.Max(0, rRight - rLeft));
+            if (row.IndexOfAnyExcept((byte)0) >= 0) hasMask = true;
+        }
+        if (!hasMask) return;
+
+        var search = new SKRectI(left, top, right, bottom);
+        var bgra = SkiaBuffers.BgraSpan(image);
+        var rowBytes = image.RowBytes;
+        int light = 0, total = 0;
+        for (var y = search.Top; y < search.Bottom; y++)
+        {
+            token.ThrowIfCancellationRequested();
+            for (var x = search.Left; x < search.Right; x++)
+            {
+                var c = SkiaBuffers.ReadPixel(image, bgra, rowBytes, x, y);
+                total++;
+                if (77 * c.Red + 150 * c.Green + 29 * c.Blue > 210 * 256) light++;
+            }
+        }
+        if (total == 0 || light * 100 < total * 55) return;
+
+        foreach (var component in ReadComponents(image, mask, search, token))
+        {
+            var b = component.Bounds;
+            if (b.Left <= search.Left || b.Right >= search.Right || b.Top <= search.Top || b.Bottom >= search.Bottom) continue;
+            if (b.Width > search.Width * 0.85 && b.Height > search.Height * 0.85) continue;
+            Paint(component, search, area, mask, token);
+        }
+    }
+
     private static void Paint(InkComponent component, SKRectI search, CleanArea area, byte[] mask, CancellationToken token)
     {
         foreach (var pixel in component.Pixels)

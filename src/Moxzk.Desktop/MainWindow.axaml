@@ -1005,7 +1005,7 @@
                     </ComboBox>
                     <Button Grid.Column="1" Name="RemoveMemoryButton" Classes="icon" Click="RemoveMemoryClicked" ToolTip.Tip="ลบสรุปหน้านี้ · Undo ได้" AutomationProperties.Name="ลบบริบทสะสมหน้านี้"><ui:EditorIcon Data="{StaticResource IconDelete}" /></Button>
                   </Grid>
-                  <TextBox Name="AutomaticMemoryText" Classes="editor-field" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="40" MaxHeight="180" AutomationProperties.Name="บริบทที่ AI สะสม" />
+                  <TextBox Name="AutomaticMemoryText" Classes="editor-field" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="80" MaxHeight="280" ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="บริบทที่ AI สะสม" />
                 </StackPanel>
               </ScrollViewer>
               <Border Grid.Column="1" BorderBrush="{DynamicResource SemiColorBorder}" BorderThickness="1,0,0,0" Padding="3,0,0,0">
