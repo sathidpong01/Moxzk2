@@ -241,6 +241,11 @@ public sealed partial class MainWindow
     private void OnWorkspaceClosing(object? sender, WindowClosingEventArgs e)
     {
         if (e.Cancel || _workspaceFile is not { } file || _workspaceFlushReady) return;
+        if (e.CloseReason == WindowCloseReason.OSShutdown)
+        {
+            _ = SaveWorkspace();
+            return;
+        }
         e.Cancel = true;
         if (_workspaceClosing) return;
         _workspaceClosing = true;

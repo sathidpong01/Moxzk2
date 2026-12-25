@@ -176,6 +176,7 @@ internal static class WorkspaceNativeChecks
             Settle();
         }
         window.Close();
+        UiPump.Until(() => !window.IsVisible);
         Settle();
         if (window.IsVisible) throw new InvalidOperationException("Workspace did not close.");
         Console.WriteLine($"PASS: native Windows workspace (restore={restore}), 31 pages.");

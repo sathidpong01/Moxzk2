@@ -103,6 +103,7 @@ internal static class PageManagementChecks
         Press(Key.F11);
         Check(!window.Document.IsDirty, "Workspace changes dirtied project.");
         window.Close();
+        UiPump.Until(() => !window.IsVisible);
         window = new MainWindow(null, file);
         window.Show();
         Dispatcher.UIThread.RunJobs();
@@ -116,6 +117,7 @@ internal static class PageManagementChecks
         Press(Key.F, RawInputModifiers.Control);
         Click("InspectorDockToggle");
         window.Close();
+        UiPump.Until(() => !window.IsVisible);
         window = new MainWindow(null, file);
         window.Show();
         Dispatcher.UIThread.RunJobs();
@@ -123,6 +125,7 @@ internal static class PageManagementChecks
         Click("InspectorDockToggle");
         Check(Visible("SearchPane"), "Collapsed inspector forgot search.");
         window.Close();
+        UiPump.Until(() => !window.IsVisible);
         Console.WriteLine("PASS: restart, focus, collapsed tabs, sections, corrupt state fallback, project page and zoom.");
     }
 
