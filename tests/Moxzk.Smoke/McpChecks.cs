@@ -2404,6 +2404,142 @@ internal static partial class McpChecks
             });
             Check(!nullScopeIds.IsError && nullScopeIds.Json!["pages"]!.AsArray().Count == 1,
                 $"Explicit null scope with pageIds was rejected: {nullScopeIds.Text}");
+            Check(scoped.Json!["elapsedMs"]?.GetValue<long>() >= 0 &&
+                  (scoped.Json["backends"] is null || scoped.Json["backends"]!.GetValueKind() == JsonValueKind.Null),
+                $"run_local_step(fit) missing elapsedMs or included unexpected backends: {scoped.Text}");
+            var cleanStep = client.CallTool("run_local_step", new JsonObject
+            {
+                ["documentId"] = window.Document.DocumentId.ToString(),
+                ["step"] = "clean",
+                ["pageIds"] = new JsonArray(window.Document.Pages[2].Id.ToString())
+            });
+            Check(!cleanStep.IsError && cleanStep.Json!["elapsedMs"]?.GetValue<long>() >= 0 &&
+                  cleanStep.Json["backends"] is JsonObject backends &&
+                  backends["flatFills"]?.GetValue<long>() >= 0 &&
+                  backends["gpuCleans"]?.GetValue<long>() >= 0 &&
+                  backends["cpuCleans"]?.GetValue<long>() >= 0 &&
+                  backends["gpuFallbacks"]?.GetValue<long>() >= 0,
+                $"run_local_step(clean) missing elapsedMs or backends telemetry: {cleanStep.Text}");
+
+            // (a) apply_visual_review: actionable mismatch error with regionId + actualSource (\n visible), CRLF/LF normalization, distinct duplicate/translated errors.
+            var multiLineRegion = new SourceRegion(Guid.NewGuid(), 100, 100, 200, 140, "第一行\n第二行") { Kind = TextRegionKind.Balloon };
+            var translatedRegion = new SourceRegion(Guid.NewGuid(), 360, 100, 200, 140, "Done", Guid.NewGuid()) { Kind = TextRegionKind.Balloon };
+            var ergPage = CreateFixturePage("ergonomics.png", multiLineRegion, translatedRegion);
+            window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(ergPage))]);
+            Dispatcher.UIThread.RunJobs();
+            var ergPkt = client.CallTool("get_page_translation_packet", new JsonObject
+            {
+                ["documentId"] = window.Document.DocumentId.ToString(),
+                ["pageId"] = ergPage.Id.ToString()
+            }).Json!;
+            JsonObject VisualReviewCall(JsonArray items) => new()
+            {
+                ["documentId"] = window.Document.DocumentId.ToString(),
+                ["pages"] = new JsonArray(new JsonObject
+                {
+                    ["pageId"] = ergPage.Id.ToString(),
+                    ["packetStamp"] = ergPkt["packetStamp"]!.DeepClone(),
+                    ["items"] = items
+                })
+            };
+            var mismatchRes = client.CallTool("apply_visual_review", VisualReviewCall(new JsonArray(new JsonObject
+            {
+                ["regionId"] = multiLineRegion.Id.ToString(),
+                ["expectedSource"] = "第一行 第二行",
+                ["newSource"] = "แก้ไข"
+            })));
+            var mismatchErr = mismatchRes.Json!["pages"]![0]!["error"]!.GetValue<string>();
+            Check(!mismatchRes.Json["pages"]![0]!["applied"]!.GetValue<bool>() &&
+                  mismatchErr.Contains(multiLineRegion.Id.ToString(), StringComparison.Ordinal) &&
+                  mismatchErr.Contains(@"""第一行\n第二行""", StringComparison.Ordinal),
+                $"apply_visual_review mismatch error missing regionId or escaped actualSource: {mismatchErr}");
+
+            var dupRes = client.CallTool("apply_visual_review", VisualReviewCall(new JsonArray(
+                new JsonObject { ["regionId"] = multiLineRegion.Id.ToString(), ["expectedSource"] = "第一行\n第二行", ["newSource"] = "หนึ่ง" },
+                new JsonObject { ["regionId"] = multiLineRegion.Id.ToString(), ["expectedSource"] = "第一行\n第二行", ["newSource"] = "สอง" })));
+            var dupErr = dupRes.Json!["pages"]![0]!["error"]!.GetValue<string>();
+            Check(!dupRes.Json["pages"]![0]!["applied"]!.GetValue<bool>() &&
+                  dupErr.Contains(multiLineRegion.Id.ToString(), StringComparison.Ordinal) &&
+                  dupErr.Contains("ซ้ำ", StringComparison.Ordinal),
+                $"apply_visual_review duplicate error was not distinct: {dupErr}");
+
+            var alreadyTranslatedRes = client.CallTool("apply_visual_review", VisualReviewCall(new JsonArray(new JsonObject
+            {
+                ["regionId"] = translatedRegion.Id.ToString(),
+                ["expectedSource"] = "Done",
+                ["newSource"] = "แก้ไขไม่ได้"
+            })));
+            var translatedErr = alreadyTranslatedRes.Json!["pages"]![0]!["error"]!.GetValue<string>();
+            Check(!alreadyTranslatedRes.Json["pages"]![0]!["applied"]!.GetValue<bool>() &&
+                  translatedErr.Contains(translatedRegion.Id.ToString(), StringComparison.Ordinal) &&
+                  translatedErr.Contains("คำแปลแล้ว", StringComparison.Ordinal),
+                $"apply_visual_review already-translated error was not distinct: {translatedErr}");
+
+            var crlfOkRes = client.CallTool("apply_visual_review", VisualReviewCall(new JsonArray(new JsonObject
+            {
+                ["regionId"] = multiLineRegion.Id.ToString(),
+                ["expectedSource"] = "第一行\r\n第二行",
+                ["newSource"] = "第一行\nแก้ไขแล้ว"
+            })));
+            Check(crlfOkRes.Json!["pages"]![0]!["applied"]!.GetValue<bool>() &&
+                  window.Document.Pages.Single(p => p.Id == ergPage.Id).Regions.Single(r => r.Id == multiLineRegion.Id).Source == "第一行\nแก้ไขแล้ว",
+                $"apply_visual_review did not normalize CRLF/LF expectedSource: {crlfOkRes.Text}");
+            window.Document.Undo();
+
+            // (b) SuspiciousSource CJK vertical-ellipsis colon detection without English/numeric false positives.
+            foreach (var cjkColon in new[]
+            {
+                "这样子说不定还挺帅的：",
+                "而且他们俩都很明显：说曹操曹操到",
+                "没想到你也打着一样的主意啊：？",
+                "这样子:"
+            })
+            {
+                var vr = McpWorkspaceBridge.VisualReview(CreateFixturePage("colon.png",
+                    new SourceRegion(Guid.NewGuid(), 100, 100, 200, 140, cjkColon) { Kind = TextRegionKind.Balloon }));
+                Check(vr?.Length == 1 && JsonSerializer.Serialize(vr[0]).Contains("\"possiblePunctuation\"", StringComparison.Ordinal),
+                    $"Expected VisualReview possiblePunctuation for CJK colon '{cjkColon}'.");
+            }
+            foreach (var safeColon in new[] { "Note: hello", "12:30", "第12:30", "时间：12:30", "https://example.com" })
+            {
+                var vr = McpWorkspaceBridge.VisualReview(CreateFixturePage("safe.png",
+                    new SourceRegion(Guid.NewGuid(), 100, 100, 200, 140, safeColon) { Kind = TextRegionKind.Balloon }));
+                Check(vr is null, $"Unexpected VisualReview false positive for safe colon '{safeColon}'.");
+            }
+
+            // (c) apply_pages_translation concise JSON shape hints on malformed translations/memory.
+            var badTransRes = client.CallTool("apply_pages_translation", new JsonObject
+            {
+                ["documentId"] = window.Document.DocumentId.ToString(),
+                ["pages"] = new JsonArray(new JsonObject
+                {
+                    ["pageId"] = ergPage.Id.ToString(),
+                    ["sourceStamp"] = ergPkt["sourceStamp"]!.DeepClone(),
+                    ["packetStamp"] = ergPkt["packetStamp"]!.DeepClone(),
+                    ["translations"] = new JsonArray(new JsonObject { ["wrong"] = "f1" })
+                })
+            });
+            var badTransErr = badTransRes.Json!["results"]![0]!["error"]!.GetValue<string>();
+            Check(badTransRes.Json["failedCount"]!.GetValue<int>() == 1 &&
+                  badTransErr.Contains("translations: [{\"id\":\"f1\",\"text\":\"...\"}]", StringComparison.Ordinal),
+                $"apply_pages_translation missing translations shape hint: {badTransErr}");
+
+            var badMemRes = client.CallTool("apply_pages_translation", new JsonObject
+            {
+                ["documentId"] = window.Document.DocumentId.ToString(),
+                ["pages"] = new JsonArray(new JsonObject
+                {
+                    ["pageId"] = ergPage.Id.ToString(),
+                    ["sourceStamp"] = ergPkt["sourceStamp"]!.DeepClone(),
+                    ["packetStamp"] = ergPkt["packetStamp"]!.DeepClone(),
+                    ["translations"] = new JsonArray(new JsonObject { ["id"] = "f1", ["text"] = "ทดสอบ" }),
+                    ["memory"] = "not-an-object"
+                })
+            });
+            var badMemErr = badMemRes.Json!["results"]![0]!["error"]!.GetValue<string>();
+            Check(badMemRes.Json["failedCount"]!.GetValue<int>() == 1 &&
+                  badMemErr.Contains("memory: {\"summary\":\"...\",\"terms\":[{\"source\":\"...\",\"translation\":\"...\"}]}", StringComparison.Ordinal),
+                $"apply_pages_translation missing memory shape hint: {badMemErr}");
 
             Console.WriteLine("PASS: MCP AppPreferences, 4-state dual-system prerequisites, Antigravity config merge, live-in-use Moxzk.Mcp.exe side-step replacement & rollback/cleanup, Named Pipe + Moxzk.Mcp stdio JSON-RPC E2E, RTL reading order, blank Balloon flagging, calibrated sizing/smallFontFrames, includeOverlay rendering, bounded neighboringDialogue, bounded automatic.summary (11+ and 40+ pages) with full .mzk/.moxzk PageMemory preservation, multi-page batch packets (compact + short IDs + sequential apply_pages_translation + per-page Undo), JPEG full-page visual default, undoable delete_region, and non-focus-stealing background apply.");
         }

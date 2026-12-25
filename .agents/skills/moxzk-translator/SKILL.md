@@ -30,14 +30,14 @@ Translate manga pages inside a live **Moxzk Desktop** window through the `moxzk`
    - When region edits are authorized, add a clearly readable missed aside through `apply_visual_review` using `regionId: "new"`, `expectedSource: ""`, `newSource` and `bounds` in original page pixels (scale from preview). Refetch the packet. Flag uncertain readings instead of guessing.
 3. **Translate**:
    - Translate **only** frames with `translate == true`. Size Thai phrasing upfront to fit `estimatedThaiChars` and narrow vertical balloons (`width < height`) because accepted frames cannot be overwritten without owner retranslation permission.
-   - Call `apply_pages_translation(documentId, pages=[...])` with each page's `sourceStamp`, `packetStamp`, and `memory` (when `accumulate == true`).
+   - Call `apply_pages_translation(documentId, pages=[...])` with each page's `sourceStamp`, `packetStamp`, and `memory` (when `accumulate == true`). Shape: `{"pageId":"...","sourceStamp":"...","packetStamp":"...","translations":[{"id":"f1","text":"..."}],"memory":{"summary":"...","terms":[{"source":"...","translation":"..."}]}}`.
    - If a page returns `"ผู้ใช้กำลังแก้ไขหน้านี้อยู่..."`, continue other pages and retry later. If `pendingReview == true`, stop after staging all target pages and wait for owner review on Canvas.
    - If a page hits a content-policy refusal, skip it, continue remaining pages, and list its page number for the owner.
 
 ### 4. Clean, Fit & Visual Review
 1. When allowed (non-Review translation runs), call `run_local_step(documentId, step="clean", pageIds=[...])` and `run_local_step(documentId, step="fit", pageIds=[...])` on translated pages.
 2. Call `review_rendered_pages(documentId, pageIds=[...])` (1–5 pages) to inspect `original / clean / rendered` columns, residual ink, collisions, `overflowingFrames`, and `smallFontFrames`.
-3. When `dialogueReviewRequired` is true, inspect every flagged dialogue crop, including omitted rows via visual context with overlay. Verify actual residual letters, contours, duplicates and awkward breaks. Report remaining issues by page and distinguish unverified rows. Never treat zero overflow alone as completion.
+3. When `dialogueReviewRequired` is true, inspect every flagged dialogue crop, including omitted rows, using `get_pages_visual_context` (with `includeOverlay: true` when needed). Verify actual residual letters, contours, duplicates, and awkward breaks. In your report, explicitly separate confirmed visual defects from false positives and any unverified rows by page. Never treat zero overflow alone as completion.
 4. Only when the owner explicitly requests retranslation/tightening in an unlocked chat may you use `replaceExisting: true` and re-run `fit`. Otherwise, focus the first remaining issue via `focus_canvas_target` and summarize unresolved items concisely in Thai.
 
 ---

@@ -83,10 +83,17 @@ public sealed partial class McpWorkspaceBridge
                         added.Add(missing);
                         continue;
                     }
-                    if (!TryGetString(change, "regionId", out var raw) || raw == null || !TryFrame(raw, ordered, out var id) ||
-                        removed.Contains(id) || changes.ContainsKey(id) || page.Regions.FirstOrDefault(r => r.Id == id) is not { TextId: null } region ||
-                        region.Kind == TextRegionKind.BackgroundText || !TryGetString(change, "expectedSource", out var expected) ||
-                        expected != region.Source) return "กรอบซ้ำ มีคำแปลแล้ว หรือข้อมูลเปลี่ยน · ดึงหน้าใหม่";
+                    if (!TryGetString(change, "regionId", out var raw) || raw == null || !TryFrame(raw, ordered, out var id))
+                        return "รหัสกรอบไม่ถูกต้องหรือข้อมูลเปลี่ยน · ดึงหน้าใหม่";
+                    if (removed.Contains(id) || changes.ContainsKey(id))
+                        return $"กรอบ {id} ซ้ำในคำขอเดียวกัน";
+                    if (page.Regions.FirstOrDefault(r => r.Id == id) is not { TextId: null } region ||
+                        region.Kind == TextRegionKind.BackgroundText)
+                        return $"กรอบ {id} มีคำแปลแล้ว เก็บภาพไว้ หรือไม่อยู่ในหน้านี้ · ดึงหน้าใหม่";
+                    if (!TryGetString(change, "expectedSource", out var expected) || expected is null)
+                        return $"กรอบ {region.Id} ต้องระบุ expectedSource (ต้นฉบับจริงคือ {JsonSerializer.Serialize(region.Source, McpProtocol.PayloadJson)})";
+                    if (expected.Replace("\r\n", "\n", StringComparison.Ordinal) != region.Source.Replace("\r\n", "\n", StringComparison.Ordinal))
+                        return $"กรอบ {region.Id} expectedSource ไม่ตรงกับต้นฉบับจริง ({JsonSerializer.Serialize(region.Source, McpProtocol.PayloadJson)}) · ดึงหน้าใหม่";
                     static bool Present(JsonElement obj, string name, out JsonElement value) =>
                         obj.TryGetProperty(name, out value) && value.ValueKind != JsonValueKind.Null;
                     bool hasDelete = Present(change, "deleteRegion", out var deleteProp);

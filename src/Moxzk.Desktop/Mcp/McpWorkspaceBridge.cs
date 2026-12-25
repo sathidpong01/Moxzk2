@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -1146,14 +1147,14 @@ public sealed partial class McpWorkspaceBridge
         }
 
         // Validate and run on UI thread (StartAutomationAsync coordinates UI & background execution).
-        var runOutcome = await Dispatcher.UIThread.InvokeAsync<(string? Error, WorkflowRun? Run, ImmutableArray<PageDocument> Pages)>(async () =>
+        var runOutcome = await Dispatcher.UIThread.InvokeAsync<(string? Error, WorkflowRun? Run, ImmutableArray<PageDocument> Pages, long ElapsedMs)>(async () =>
         {
             if (_window.Document.DocumentId != documentId)
-                return ("documentId ไม่ตรงกับโปรเจกต์ที่เปิดอยู่", null, ImmutableArray<PageDocument>.Empty);
+                return ("documentId ไม่ตรงกับโปรเจกต์ที่เปิดอยู่", null, ImmutableArray<PageDocument>.Empty, 0);
             if (!_window.McpCanRunLocalStep)
-                return ("แอปกำลังประมวลผลหรือติดหน้าต่างยืนยันอยู่ กรุณารอสักครู่แล้วลองใหม่", null, ImmutableArray<PageDocument>.Empty);
+                return ("แอปกำลังประมวลผลหรือติดหน้าต่างยืนยันอยู่ กรุณารอสักครู่แล้วลองใหม่", null, ImmutableArray<PageDocument>.Empty, 0);
             if (_window.Document.Pages.IsEmpty)
-                return ("โปรเจกต์ยังไม่มีหน้าภาพ", null, ImmutableArray<PageDocument>.Empty);
+                return ("โปรเจกต์ยังไม่มีหน้าภาพ", null, ImmutableArray<PageDocument>.Empty, 0);
 
             HashSet<Guid> targetPages;
             if (scope == "all")
@@ -1163,7 +1164,7 @@ public sealed partial class McpWorkspaceBridge
             else if (scope == "current")
             {
                 if (_window.Document.SelectedPageId is not { } selectedId)
-                    return ("ยังไม่ได้เลือกหน้าปัจจุบัน", null, ImmutableArray<PageDocument>.Empty);
+                    return ("ยังไม่ได้เลือกหน้าปัจจุบัน", null, ImmutableArray<PageDocument>.Empty, 0);
                 targetPages = [selectedId];
             }
             else
@@ -1171,7 +1172,7 @@ public sealed partial class McpWorkspaceBridge
                 var existingIds = _window.Document.Pages.Select(p => p.Id).ToHashSet();
                 targetPages = requestedPageIds.Where(existingIds.Contains).ToHashSet();
                 if (targetPages.Count != requestedPageIds.Count)
-                    return ("ไม่พบหน้าบางรายการใน pageIds · ยังไม่ได้เริ่มงาน", null, ImmutableArray<PageDocument>.Empty);
+                    return ("ไม่พบหน้าบางรายการใน pageIds · ยังไม่ได้เริ่มงาน", null, ImmutableArray<PageDocument>.Empty, 0);
             }
 
             if (_window.AssistantPlan != _plan || _plan is not null &&
@@ -1179,26 +1180,30 @@ public sealed partial class McpWorkspaceBridge
                  _window.Document.Pages.Where(p => targetPages.Contains(p.Id)).Any(p =>
                      !Allowed(p, step) || step == WorkflowStep.Detect && !_window.NeedsDetection(p) ||
                      step == WorkflowStep.Read && !p.Regions.Any(r => r.Kind != TextRegionKind.BackgroundText && string.IsNullOrWhiteSpace(r.Source)))))
-                return (OutsidePlan, null, ImmutableArray<PageDocument>.Empty);
+                return (OutsidePlan, null, ImmutableArray<PageDocument>.Empty, 0);
             var recipe = _window.McpBuildLocalStepRecipe(step);
             if (_plan is not null) recipe = recipe with { Reader = ReadingEngine.Local };
+            var startedAt = Stopwatch.GetTimestamp();
             try
             {
                 var run = await _window.McpRunLocalStepAsync(targetPages, recipe, token);
+                var elapsedMs = (long)Math.Round(Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds);
                 if (_plan is not null && run is not null && _window.AssistantPlan == _plan)
                     foreach (var job in run.Jobs.Where(j => j.State == WorkflowJobState.Applied ||
                         j.State == WorkflowJobState.Skipped && j.Error == WorkflowRun.NoInputError))
                         if (_window.Document.Pages.FirstOrDefault(p => p.Id == job.PageId) is { } page)
                             _plan.Advance(page, step);
-                return (null, run, _window.Document.Pages);
+                return (null, run, _window.Document.Pages, elapsedMs);
             }
             catch (OperationCanceledException)
             {
-                return ("ยกเลิกการรันขั้นตอนในเครื่องแล้ว", _window.AutomationRun, _window.Document.Pages);
+                return ("ยกเลิกการรันขั้นตอนในเครื่องแล้ว", _window.AutomationRun, _window.Document.Pages,
+                    (long)Math.Round(Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds));
             }
             catch (Exception ex)
             {
-                return (ex.Message, _window.AutomationRun, _window.Document.Pages);
+                return (ex.Message, _window.AutomationRun, _window.Document.Pages,
+                    (long)Math.Round(Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds));
             }
         });
 
@@ -1240,10 +1245,25 @@ public sealed partial class McpWorkspaceBridge
                 });
             }
 
+            object? backends = null;
+            if (step == WorkflowStep.Clean)
+            {
+                var cleanJobs = jobs.Where(j => j.Step == WorkflowStep.Clean).ToArray();
+                backends = new
+                {
+                    flatFills = cleanJobs.Sum(j => (long)j.Timing.FlatFills),
+                    gpuCleans = cleanJobs.Sum(j => (long)j.Timing.GpuCleans),
+                    cpuCleans = cleanJobs.Sum(j => (long)j.Timing.CpuCleans),
+                    gpuFallbacks = cleanJobs.Sum(j => (long)j.Timing.GpuFallbacks)
+                };
+            }
+
             return new
             {
                 step = stepName.Trim().ToLowerInvariant(),
                 scope,
+                elapsedMs = runOutcome.ElapsedMs,
+                backends,
                 processedPageIds = jobs.Select(j => j.PageId).Distinct().ToArray(),
                 appliedCount = jobs.Count(j => j.State == WorkflowJobState.Applied),
                 skippedCount = jobs.Count(j => j.State == WorkflowJobState.Skipped),
@@ -1513,18 +1533,21 @@ public sealed partial class McpWorkspaceBridge
         return (null, 0, 0);
     }
 
+    private const string TranslationsShapeHint = "ตัวอย่าง: translations: [{\"id\":\"f1\",\"text\":\"...\"}]";
+    private const string MemoryShapeHint = "ตัวอย่าง: memory: {\"summary\":\"...\",\"terms\":[{\"source\":\"...\",\"translation\":\"...\"}]}";
+
     private static bool TryParseRawTranslations(JsonElement? args, out ImmutableArray<RawTranslatedFrame> result, out string error)
     {
         result = []; error = "";
         if (args is not { ValueKind: JsonValueKind.Object } obj || !obj.TryGetProperty("translations", out var list) || list.ValueKind != JsonValueKind.Array || list.GetArrayLength() == 0)
-        { error = "กรุณาระบุ translations เป็นรายการที่ไม่ว่าง"; return false; }
+        { error = $"กรุณาระบุ translations เป็นรายการที่ไม่ว่าง · {TranslationsShapeHint}"; return false; }
         var builder = ImmutableArray.CreateBuilder<RawTranslatedFrame>(list.GetArrayLength());
         long totalChars = 0;
         foreach (var item in list.EnumerateArray())
         {
-            if (item.ValueKind != JsonValueKind.Object) { error = "รายการใน translations ต้องเป็น JSON Object"; return false; }
-            if (!TryGetString(item, "id", out var rawId) || string.IsNullOrWhiteSpace(rawId)) { error = "รหัสกรอบ (id) ใน translations ไม่ถูกต้อง"; return false; }
-            if (!TryGetString(item, "text", out var text) || string.IsNullOrWhiteSpace(text)) { error = $"คำแปลของกรอบ {rawId} ว่างเปล่า"; return false; }
+            if (item.ValueKind != JsonValueKind.Object) { error = $"รายการใน translations ต้องเป็น JSON Object · {TranslationsShapeHint}"; return false; }
+            if (!TryGetString(item, "id", out var rawId) || string.IsNullOrWhiteSpace(rawId)) { error = $"รหัสกรอบ (id) ใน translations ไม่ถูกต้อง · {TranslationsShapeHint}"; return false; }
+            if (!TryGetString(item, "text", out var text) || string.IsNullOrWhiteSpace(text)) { error = $"คำแปลของกรอบ {rawId} ว่างเปล่า · {TranslationsShapeHint}"; return false; }
             if (text.Length > 40_000) { error = $"คำแปลของกรอบ {rawId} ยาวเกิน 40,000 ตัวอักษร"; return false; }
             if ((totalChars += text.Length) > PageTranslation.PageOutputCharacters) { error = "ความยาวรวมของคำแปลทั้งหน้าเกินกำหนด"; return false; }
             TextRegionKind? kind = TryGetString(item, "kind", out var k) && !string.IsNullOrWhiteSpace(k) ? k.Trim().ToLowerInvariant() switch
@@ -1546,7 +1569,7 @@ public sealed partial class McpWorkspaceBridge
     {
         memory = null; error = "";
         if (args is not { ValueKind: JsonValueKind.Object } obj || !obj.TryGetProperty("memory", out var mem) || mem.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined) return true;
-        if (mem.ValueKind != JsonValueKind.Object) { error = "memory ต้องเป็น JSON Object"; return false; }
+        if (mem.ValueKind != JsonValueKind.Object) { error = $"memory ต้องเป็น JSON Object · {MemoryShapeHint}"; return false; }
         var summary = TryGetString(mem, "summary", out var s) && s is not null ? s.Trim() : "";
         if (summary.Length > 2000) { error = "memory.summary ยาวเกิน 2,000 ตัวอักษร"; return false; }
         var terms = ImmutableArray.CreateBuilder<MemoryTerm>();
