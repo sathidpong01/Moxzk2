@@ -80,10 +80,20 @@ internal static class ThaiBalloonLayout
         var awkwardBestScore = double.NegativeInfinity;
         TextObject? awkwardBest = null;
         SearchSizes(ceiling, floor);
+        var searchedFloor = floor;
+        if (preferredSize is null && best is null && wasAwkward)
+        {
+            var repairFloor = Math.Max(TextFitting.MinimumAutomaticFontSize, (int)Math.Floor(baseline.FontSize * 0.78));
+            if (repairFloor < searchedFloor)
+            {
+                SearchSizes(searchedFloor - 1, repairFloor);
+                searchedFloor = repairFloor;
+            }
+        }
         if (preferredSize is null && best is null && area.Frame is null)
         {
             var fallbackFloor = Math.Max(TextFitting.MinimumAutomaticFontSize, (int)Math.Floor(baseline.FontSize * 0.72));
-            if (fallbackFloor < floor) SearchSizes(floor - 1, fallbackFloor);
+            if (fallbackFloor < searchedFloor) SearchSizes(searchedFloor - 1, fallbackFloor);
         }
         return best ?? awkwardBest;
 

@@ -186,8 +186,19 @@ internal static class ResidualInk
     internal static CleanResult RepairDialogue(CleanArea area, SourceRegion r, PageDocument page,
         CleanResult result, CancellationToken token)
     {
-        if (r.Kind != TextRegionKind.Balloon || r.Source.Count(char.IsAsciiLetter) < 3 ||
-            r.Source.Any(c => char.IsLetter(c) && !char.IsAsciiLetter(c))) return result;
+        if (r.Kind != TextRegionKind.Balloon) return result;
+        var asciiLetters = 0;
+        var nonAsciiLetters = 0;
+        var cjkChars = 0;
+        foreach (var ch in r.Source)
+        {
+            if (char.IsAsciiLetter(ch)) asciiLetters++;
+            else if (ch is >= '\u3040' and <= '\u30ff' or >= '\u3400' and <= '\u9fff') { cjkChars++; nonAsciiLetters++; }
+            else if (char.IsLetter(ch)) nonAsciiLetters++;
+        }
+        var isEnglish = asciiLetters >= 3 && nonAsciiLetters == 0;
+        var isCjk = cjkChars >= 2;
+        if (!isEnglish && !isCjk) return result;
         var box = new SKRectI(Math.Max(0, (int)r.X - area.X), Math.Max(0, (int)r.Y - area.Y),
             Math.Min(area.Width, (int)Math.Ceiling(r.X + r.Width) - area.X),
             Math.Min(area.Height, (int)Math.Ceiling(r.Y + r.Height) - area.Y));
@@ -231,7 +242,7 @@ internal static class ResidualInk
             if (page.Regions.Any(other => other.Id != r.Id &&
                 other.X < area.X + b.Right + 1 && other.X + other.Width > area.X + b.Left - 1 &&
                 other.Y < area.Y + b.Bottom + 1 && other.Y + other.Height > area.Y + b.Top - 1)) continue;
-            // Require evidence of removed glyphs in the same row on the original white field.
+            // Require evidence of removed glyphs in the same row (or column for CJK) on the original white field.
             int erased = 0, paper = 0;
             for (int y = b.Top; y < b.Bottom; y++)
             for (int x = box.Left; x < box.Right; x++)
@@ -241,8 +252,23 @@ internal static class ResidualInk
                 if (Dark(c) && White(SkiaBuffers.ReadPixel(preview, previewBgra, previewRow, x, y))) erased++;
             }
             // A thin remnant can coincide with a densely printed baseline.
-            if (erased < 8 || paper < box.Width * b.Height * .45 ||
-                paper + erased < box.Width * b.Height * .60) continue;
+            var hasRowEvidence = erased >= 8 && paper >= box.Width * b.Height * .45 &&
+                paper + erased >= box.Width * b.Height * .60;
+            var hasColumnEvidence = false;
+            if (!hasRowEvidence && isCjk)
+            {
+                int vErased = 0, vPaper = 0;
+                for (int y = box.Top; y < box.Bottom; y++)
+                for (int x = b.Left; x < b.Right; x++)
+                {
+                    var c = SkiaBuffers.ReadPixel(original, origBgra, origRow, x, y);
+                    if (White(c)) vPaper++;
+                    if (Dark(c) && White(SkiaBuffers.ReadPixel(preview, previewBgra, previewRow, x, y))) vErased++;
+                }
+                hasColumnEvidence = vErased >= 8 && vPaper >= b.Width * box.Height * .45 &&
+                    vPaper + vErased >= b.Width * box.Height * .60;
+            }
+            if (!hasRowEvidence && !hasColumnEvidence) continue;
             foreach (int pixel in component.Pixels)
             {
                 int px = search.Left + pixel % search.Width, py = search.Top + pixel / search.Width;

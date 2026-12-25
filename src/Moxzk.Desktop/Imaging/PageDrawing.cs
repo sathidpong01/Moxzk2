@@ -9,7 +9,10 @@ namespace Moxzk.Desktop.Imaging;
 
 internal static class PageDrawing
 {
-    internal readonly record struct PreparedOutline(Geometry? Geometry, bool CoversPage = false);
+    internal readonly record struct PreparedOutline(Geometry[]? Geometries, bool CoversPage = false)
+    {
+        public Geometry? Geometry => Geometries is { Length: > 0 } ? Geometries[0] : null;
+    }
 
     public static TextLayout CreateTextLayout(TextObject text) => CreateTextLayout(text, out _);
 
@@ -41,13 +44,19 @@ internal static class PageDrawing
                 return new(null, CoversPage: true);
             if (shape.Bounds is not { Width: > 0, Height: > 0 }) return default;
         }
-        return LetteringOutline.TryExpanded(text.OutlineWidth, layout, token) is { } geometry
-            ? new(geometry) : default;
+        return LetteringOutline.TryExpanded(text.OutlineWidth, layout, token) is { Length: > 0 } geometries
+            ? new(geometries) : default;
     }
 
-    internal static PreparedOutline MaterializeOutline(LetteringOutline.PreparedOutlineData data) =>
-        data.CoversPage ? new(null, CoversPage: true)
-            : data.Path.IsEmpty ? default : new(LetteringOutline.ToGeometry(data.Path));
+    internal static PreparedOutline MaterializeOutline(LetteringOutline.PreparedOutlineData data)
+    {
+        if (data.CoversPage) return new(null, CoversPage: true);
+        if (data.IsEmpty) return default;
+        var geometries = new Geometry[data.Paths.Length];
+        for (var i = 0; i < data.Paths.Length; i++)
+            geometries[i] = LetteringOutline.ToGeometry(data.Paths[i]);
+        return new(geometries);
+    }
 
     internal static void DrawText(DrawingContext context, TextObject text, TextLayout layout, Point origin,
         Rect pageBounds, Rect? fillClip = null, Func<TextObject, TextLayout, Rect, PreparedOutline>? prepareOutline = null,
@@ -58,10 +67,13 @@ internal static class PageDrawing
             var page = pageBounds.Translate(new Vector(-origin.X, -origin.Y));
             var outline = prepareOutline is null ? PrepareOutline(text, layout, page) : prepareOutline(text, layout, page);
             if (outline.CoversPage) context.FillRectangle(outlineBrush?.Invoke(text) ?? new ImmutableSolidColorBrush(Color.FromUInt32(text.OutlineColor)), pageBounds);
-            else if (outline.Geometry is { } geometry)
+            else if (outline.Geometries is { Length: > 0 } geometries)
             {
+                var brush = outlineBrush?.Invoke(text) ?? new ImmutableSolidColorBrush(Color.FromUInt32(text.OutlineColor));
                 using var transform = context.PushTransform(Matrix.CreateTranslation(origin));
-                context.DrawGeometry(outlineBrush?.Invoke(text) ?? new ImmutableSolidColorBrush(Color.FromUInt32(text.OutlineColor)), null, geometry);
+                // Paint layers sequentially (painter's union) so separate fallback paths never XOR each other.
+                foreach (var geometry in geometries)
+                    context.DrawGeometry(brush, null, geometry);
             }
         }
         if (fillClip is { } clip)

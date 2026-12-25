@@ -37,12 +37,15 @@ internal static class LetteringOutline
         public bool IsEmpty => Verbs is null || Verbs.Length == 0;
     }
 
-    internal readonly record struct PreparedOutlineData(OutlinePathData Path, bool CoversPage = false);
+    internal readonly record struct PreparedOutlineData(OutlinePathData[] Paths, bool CoversPage = false)
+    {
+        public bool IsEmpty => Paths is null || Paths.Length == 0;
+    }
 
     private static readonly ConditionalWeakTable<IPlatformTypeface, Lazy<SKTypeface>> Typefaces = new();
     private static readonly ConditionalWeakTable<TextLayout, OutlineSourceBox> Sources = new();
     private static readonly ConditionalWeakTable<TextLayout, GeometryGroup> Shapes = new();
-    private static readonly ConditionalWeakTable<TextLayout, ConcurrentDictionary<double, Geometry?>> Outlines = new();
+    private static readonly ConditionalWeakTable<TextLayout, ConcurrentDictionary<double, Geometry[]?>> Outlines = new();
 
     private sealed class OutlineSourceBox(OutlineSource source)
     {
@@ -54,13 +57,17 @@ internal static class LetteringOutline
 
     public static GeometryGroup Shape(TextLayout layout) => Shapes.GetValue(layout, BuildShape);
 
-    public static Geometry? TryExpanded(double width, TextLayout layout, CancellationToken cancellationToken = default)
+    public static Geometry[]? TryExpanded(double width, TextLayout layout, CancellationToken cancellationToken = default)
     {
         if (width <= 0) return null;
         return Outlines.GetValue(layout, _ => new()).GetOrAdd(width, targetWidth =>
         {
             var data = ExpandToPathData(CaptureSource(layout), targetWidth, cancellationToken);
-            return data.IsEmpty ? null : ToGeometry(data);
+            if (data.Length == 0) return null;
+            var geometries = new Geometry[data.Length];
+            for (var i = 0; i < data.Length; i++)
+                geometries[i] = ToGeometry(data[i]);
+            return geometries;
         });
     }
 
@@ -76,10 +83,17 @@ internal static class LetteringOutline
             if (outlineWidth >= Math.Max(page.Width, page.Height) / 2 &&
                 TryGetAnchor(lines, out var anchor) &&
                 CoversPage(page, anchor, outlineWidth))
-                return new(default, CoversPage: true);
+                return new([], CoversPage: true);
             if (!HasPositiveBounds(lines)) return default;
-            using var merged = ExpandLines(lines, outlineWidth, cancellationToken);
-            return new(ExtractPathData(merged));
+            var merged = ExpandLines(source, lines, outlineWidth, cancellationToken);
+            try
+            {
+                return new(ExtractPaths(merged));
+            }
+            finally
+            {
+                foreach (var path in merged) path.Dispose();
+            }
         }
         finally
         {
@@ -138,20 +152,38 @@ internal static class LetteringOutline
         return geometry;
     }
 
-    private static OutlinePathData ExpandToPathData(OutlineSource source, double width, CancellationToken cancellationToken)
+    private static OutlinePathData[] ExpandToPathData(OutlineSource source, double width, CancellationToken cancellationToken)
     {
-        if (width <= 0 || source.IsEmpty) return default;
+        if (width <= 0 || source.IsEmpty) return [];
         var lines = BuildLinePaths(source, cancellationToken);
         try
         {
-            if (lines.Count == 0 || !HasPositiveBounds(lines)) return default;
-            using var merged = ExpandLines(lines, width, cancellationToken);
-            return ExtractPathData(merged);
+            if (lines.Count == 0 || !HasPositiveBounds(lines)) return [];
+            var merged = ExpandLines(source, lines, width, cancellationToken);
+            try
+            {
+                return ExtractPaths(merged);
+            }
+            finally
+            {
+                foreach (var path in merged) path.Dispose();
+            }
         }
         finally
         {
             foreach (var path in lines) path.Dispose();
         }
+    }
+
+    private static OutlinePathData[] ExtractPaths(List<SKPath> paths)
+    {
+        var result = new List<OutlinePathData>(paths.Count);
+        foreach (var path in paths)
+        {
+            var data = ExtractPathData(path);
+            if (!data.IsEmpty) result.Add(data);
+        }
+        return result.ToArray();
     }
 
     private static GeometryGroup BuildShape(TextLayout layout)
@@ -271,74 +303,248 @@ internal static class LetteringOutline
         }
     }
 
-    private static SKPath ExpandLines(List<SKPath> lines, double width, CancellationToken cancellationToken)
+    private static List<SKPath> ExpandLines(OutlineSource source, List<SKPath> lines, double width, CancellationToken cancellationToken)
     {
-        if (lines.Count == 1) return Expand(lines[0], width, cancellationToken);
-        var expanded = new SKPath?[lines.Count];
+        var expanded = new List<SKPath>(lines.Count);
         try
         {
-            for (var i = 0; i < lines.Count; i++)
-                expanded[i] = Expand(lines[i], width, cancellationToken);
-            return Merge(expanded!, cancellationToken);
+            var nonEmptyLineIndex = 0;
+            for (var i = 0; i < source.Lines.Length && nonEmptyLineIndex < lines.Count; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var lineSpec = source.Lines[i];
+                var linePath = lines[nonEmptyLineIndex];
+                if (LineHasContent(lineSpec))
+                {
+                    var lineLayers = ExpandLine(lineSpec, linePath, width, cancellationToken);
+                    expanded.AddRange(lineLayers);
+                    nonEmptyLineIndex++;
+                }
+            }
+            for (; nonEmptyLineIndex < lines.Count; nonEmptyLineIndex++)
+                expanded.AddRange(ExpandToLayers(lines[nonEmptyLineIndex], width, cancellationToken));
+            return expanded.Count <= 1 ? expanded : MergeLayers(expanded, cancellationToken);
+        }
+        catch
+        {
+            foreach (var path in expanded) path.Dispose();
+            throw;
+        }
+    }
+
+    private static bool LineHasContent(LineSpec line)
+    {
+        foreach (var run in line.Runs)
+        {
+            if (run.Glyphs.Length > 0 || run.Underline is not null)
+                return true;
+        }
+        return false;
+    }
+
+    private static List<SKPath> ExpandLine(LineSpec lineSpec, SKPath linePath, double width, CancellationToken cancellationToken)
+    {
+        // Fast path: union the whole line when Skia PathOps succeeds cleanly.
+        if (TryExpandSingle(linePath, width, cancellationToken) is { } single)
+            return [single];
+
+        // Fallback: expand each glyph/underline separately so one degenerate pair cannot hollow the whole line.
+        var glyphPaths = BuildGlyphPaths(lineSpec, cancellationToken);
+        var layers = new List<SKPath>(glyphPaths.Count);
+        try
+        {
+            foreach (var glyph in glyphPaths)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (TryExpandSingle(glyph, width, cancellationToken) is { } expandedGlyph)
+                    layers.Add(expandedGlyph);
+                else
+                    layers.AddRange(ExpandToLayers(glyph, width, cancellationToken));
+            }
+            return layers.Count <= 1 ? layers : MergeLayers(layers, cancellationToken);
+        }
+        catch
+        {
+            foreach (var path in layers) path.Dispose();
+            throw;
         }
         finally
         {
-            foreach (var path in expanded) path?.Dispose();
+            foreach (var path in glyphPaths) path.Dispose();
         }
     }
 
-    private static SKPath Merge(ReadOnlySpan<SKPath> parts, CancellationToken cancellationToken)
+    private static List<SKPath> BuildGlyphPaths(LineSpec line, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        if (parts.Length == 1) return new SKPath(parts[0]);
-        var middle = parts.Length / 2;
-        using var left = Merge(parts[..middle], cancellationToken);
-        using var right = Merge(parts[middle..], cancellationToken);
-        var merged = left.Op(right, SKPathOp.Union);
-        if (merged is not null) return merged;
-        var fallback = new SKPath(left);
-        fallback.AddPath(right);
-        return fallback;
-    }
-
-    private static SKPath Expand(SKPath source, double width, CancellationToken cancellationToken)
-    {
-        var current = new SKPath(source);
+        var paths = new List<SKPath>();
         try
         {
-            using var paint = new SKPaint
+            foreach (var run in line.Runs)
             {
-                IsStroke = true,
-                StrokeCap = SKStrokeCap.Butt,
-                StrokeJoin = SKStrokeJoin.Round,
-                StrokeMiter = 10f,
-            };
+                cancellationToken.ThrowIfCancellationRequested();
+                var typeface = ResolveTypeface(run.GlyphTypeface);
+                using var font = CreateFont(typeface, run.EmSize, run.Simulations);
+                foreach (var glyph in run.Glyphs)
+                {
+                    using var glyphPath = font.GetGlyphPath(glyph.GlyphIndex);
+                    if (glyphPath is not { IsEmpty: false }) continue;
+                    var placed = new SKPath { FillType = SKPathFillType.Winding };
+                    placed.AddPath(glyphPath, glyph.X, glyph.Y);
+                    paths.Add(placed);
+                }
+                if (run.Underline is { } underline)
+                {
+                    var rectPath = new SKPath { FillType = SKPathFillType.Winding };
+                    rectPath.AddRect(underline);
+                    paths.Add(rectPath);
+                }
+            }
+            return paths;
+        }
+        catch
+        {
+            foreach (var path in paths) path.Dispose();
+            throw;
+        }
+    }
+
+    // Ownership transfer: disposes input paths that get replaced and returns a fresh owning list.
+    private static List<SKPath> MergeLayers(List<SKPath> parts, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (parts.Count <= 1) return parts;
+        var middle = parts.Count / 2;
+        var left = MergeLayers(parts.GetRange(0, middle), cancellationToken);
+        var right = MergeLayers(parts.GetRange(middle, parts.Count - middle), cancellationToken);
+        parts.Clear();
+        if (left.Count == 1 && right.Count == 1)
+        {
+            var merged = left[0].Op(right[0], SKPathOp.Union);
+            if (merged is not null)
+            {
+                left[0].Dispose();
+                right[0].Dispose();
+                return [merged];
+            }
+        }
+        // Never AddPath onto an EvenOdd path returned by SKPath.Op; keep separate layers for painter's union.
+        left.AddRange(right);
+        return left;
+    }
+
+    private static SKPaint CreateExpandPaint() => new()
+    {
+        IsStroke = true,
+        StrokeCap = SKStrokeCap.Butt,
+        StrokeJoin = SKStrokeJoin.Round,
+        StrokeMiter = 10f,
+    };
+
+    private static bool TryGrowStep(ref SKPath current, SKPaint paint, double step, double remaining,
+        CancellationToken cancellationToken, out double advanced)
+    {
+        advanced = 0;
+        // Try the nominal step, then bisect, then apply a tiny perturbation to escape degenerate tangencies.
+        for (var tryStep = step; tryStep >= 0.25; tryStep *= 0.5)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (TryUnionStroke(ref current, paint, tryStep))
+            {
+                advanced = tryStep;
+                return true;
+            }
+        }
+        foreach (var delta in new[] { 0.02, -0.02 })
+        {
+            var perturbed = Math.Clamp(step + delta, 0.25, remaining);
+            if (Math.Abs(perturbed - step) < 0.001) continue;
+            cancellationToken.ThrowIfCancellationRequested();
+            if (TryUnionStroke(ref current, paint, perturbed))
+            {
+                advanced = perturbed;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool TryUnionStroke(ref SKPath current, SKPaint paint, double step)
+    {
+        paint.StrokeWidth = (float)(step * 2);
+        using var widened = new SKPath();
+        paint.GetFillPath(current, widened);
+        var next = current.Op(widened, SKPathOp.Union);
+        if (next is null) return false;
+        current.Dispose();
+        current = next;
+        return true;
+    }
+
+    private static SKPath? TryExpandSingle(SKPath source, double width, CancellationToken cancellationToken)
+    {
+        var current = new SKPath(source);
+        using var paint = CreateExpandPaint();
+        var succeeded = false;
+        try
+        {
             // A single thick curve stroke can self-intersect around small dots/marks; grow and union solid contours instead.
             for (var grown = 0.0; grown < width;)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var step = Math.Min(Math.Max(1, grown), width - grown);
-                paint.StrokeWidth = (float)(step * 2);
-                using var widened = new SKPath();
-                paint.GetFillPath(current, widened);
-                var next = current.Op(widened, SKPathOp.Union);
-                if (next is not null)
-                {
-                    current.Dispose();
-                    current = next;
-                }
-                else
-                {
-                    current.AddPath(widened);
-                }
-                grown += step;
+                var remaining = width - grown;
+                // Keep expansion steps <= 1.0px early (and finish with <= 1.0px) so tiny Thai consonant loops never skip into 1px pinholes.
+                var step = grown < 4.0 || remaining <= 1.5
+                    ? Math.Min(1.0, remaining)
+                    : Math.Min(Math.Max(1, grown), remaining);
+                if (!TryGrowStep(ref current, paint, step, remaining, cancellationToken, out var advanced))
+                    return null;
+                grown += advanced;
             }
+            succeeded = true;
             return current;
         }
-        catch
+        finally
         {
-            current.Dispose();
-            throw;
+            if (!succeeded) current.Dispose();
+        }
+    }
+
+    private static List<SKPath> ExpandToLayers(SKPath source, double width, CancellationToken cancellationToken)
+    {
+        var layers = new List<SKPath>();
+        var current = new SKPath(source);
+        using var paint = CreateExpandPaint();
+        try
+        {
+            for (var grown = 0.0; grown < width;)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var remaining = width - grown;
+                // Keep expansion steps <= 1.0px early (and finish with <= 1.0px) so tiny Thai consonant loops never skip into 1px pinholes.
+                var step = grown < 4.0 || remaining <= 1.5
+                    ? Math.Min(1.0, remaining)
+                    : Math.Min(Math.Max(1, grown), remaining);
+                if (TryGrowStep(ref current, paint, step, remaining, cancellationToken, out var advanced))
+                {
+                    grown += advanced;
+                    continue;
+                }
+                // Preserve current as its own filled layer and advance with a Winding stroke band (no EvenOdd XOR).
+                paint.StrokeWidth = (float)(step * 2);
+                var widened = new SKPath { FillType = SKPathFillType.Winding };
+                paint.GetFillPath(current, widened);
+                widened.FillType = SKPathFillType.Winding;
+                layers.Add(current);
+                current = widened;
+                grown += step;
+            }
+            layers.Add(current);
+            current = null!;
+            return layers;
+        }
+        finally
+        {
+            current?.Dispose();
         }
     }
 

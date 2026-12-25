@@ -942,6 +942,20 @@ internal static class LetteringChecks
                 $"Balloon orphan regression for {font}: size={arranged.FontSize}, lines={arrangedLines.Replace("\n", " | ")}");
         }
 
+        // (a2) Exact 25-12-69-2.mzk page 14 a39f1fa2 case: "เอ๋? ไม่สู้แล้วเหรอ?" in 107x201 balloon 149x246.
+        foreach (var font in fonts)
+        {
+            var initial = new TextObject(Guid.NewGuid(), orphanRegion.X, orphanRegion.Y, orphanRegion.Width, orphanRegion.Height,
+                Text: "เอ๋? ไม่สู้แล้วเหรอ?", FontFamily: font, FontSize: 33);
+            var safe = BalloonSafeArea.Analyze(white, page with { Regions = [orphanRegion] }, orphanRegion, 0, default)
+                ?? throw new InvalidOperationException($"Missing balloon safe area for font {font}.");
+            var arranged = ThaiBalloonLayout.Arrange(safe, initial, ["เหรอ"], default)
+                ?? throw new InvalidOperationException($"ThaiBalloonLayout returned null for font {font}.");
+            var arrangedLines = ThaiLineBreaking.ForLayout(arranged);
+            Check(!McpLettering.Awkward(arranged) && !TextFitting.Overflows(arranged),
+                $"Balloon a39f1fa2 orphan regression for {font}: size={arranged.FontSize}, lines={arrangedLines.Replace("\n", " | ")}");
+        }
+
         // (b) Aside orphan-break regressions: "หยุดนะ!!" (92x193) and "แค่เป่ายิ้งฉุบเนี่ยนะ" (228x813).
         var asideCases = new[]
         {
@@ -1049,7 +1063,31 @@ internal static class LetteringChecks
         Check(columnIssues.Any(i => i.Type == "incompleteTextBounds"),
             "Detached adjacent vertical CJK column was missed when a border was also present.");
 
-        Console.WriteLine("PASS: full-auto balloon orphan fix, Aside orphan balancing, Aside collision shifts, and AdjacentInk border-vs-text discrimination.");
+        // (e) Exact 25-12-69-2.mzk page 15 Aside-to-Aside collision regression (60438c05 vs 36f99eae, 8px gap, outline=4).
+        var asideLeft = new SourceRegion(Guid.NewGuid(), 422, 1683, 92, 193, "住手啊!!") { Kind = TextRegionKind.Aside };
+        var asideRight = new SourceRegion(Guid.NewGuid(), 522, 1668, 129, 228, "我不知道你在说什么") { Kind = TextRegionKind.Aside };
+        var asidePage = page with { Regions = [asideLeft, asideRight] };
+        foreach (var font in fonts)
+        {
+            var leftText = McpLettering.Place(asidePage, asideLeft,
+                new TextObject(Guid.NewGuid(), asideLeft.X, asideLeft.Y, asideLeft.Width, asideLeft.Height,
+                    Text: "หยุดนะ!!", FontFamily: font, FontSize: 39, OutlineWidth: 4, OutlineColor: 0xFFFFFFFF),
+                asideLeft.Kind, [], default);
+            var rightText = McpLettering.Place(asidePage, asideRight,
+                new TextObject(Guid.NewGuid(), asideRight.X, asideRight.Y, asideRight.Width, asideRight.Height,
+                    Text: "ไม่รู้เรื่องที่แกพูดเลย", FontFamily: font, FontSize: 46.6, OutlineWidth: 4, OutlineColor: 0xFFFFFFFF),
+                asideRight.Kind, [], default);
+            var collisionCheckPage = asidePage with
+            {
+                Regions = [asideLeft with { TextId = leftText.Id }, asideRight with { TextId = rightText.Id }],
+                Texts = [leftText, rightText]
+            };
+            Check(McpLettering.Collisions(collisionCheckPage, default).Length == 0 &&
+                !TextFitting.Overflows(leftText) && !TextFitting.Overflows(rightText),
+                $"Adjacent Aside collision regression for {font}: left=({leftText.X:F1},{leftText.Width:F1}) right=({rightText.X:F1},{rightText.Width:F1})");
+        }
+
+        Console.WriteLine("PASS: full-auto balloon orphan fix, Aside orphan balancing, Aside collision shifts, Aside-to-Aside clearance, and AdjacentInk border-vs-text discrimination.");
     }
 
     private sealed class FullText(PageDocument page, Bitmap artwork) : Control

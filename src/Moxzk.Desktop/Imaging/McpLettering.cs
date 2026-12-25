@@ -38,14 +38,27 @@ internal static class McpLettering
 
     internal static Rect AvoidNeighborBalloons(PageDocument page, SourceRegion region, Rect area, double outlineWidth)
     {
-        var gap = Math.Max(2, outlineWidth + 2);
+        var myGap = Math.Max(2, outlineWidth + 2);
         foreach (var other in page.Regions)
         {
-            if (other.Id == region.Id || other.Kind != TextRegionKind.Balloon) continue;
+            if (other.Id == region.Id || other.Kind is not (TextRegionKind.Balloon or TextRegionKind.Aside)) continue;
+            // Preserve existing Balloon-vs-Balloon spacing; account for both outlines (+1px strict clearance) when an Aside is involved.
+            double gap;
+            if (region.Kind == TextRegionKind.Balloon && other.Kind == TextRegionKind.Balloon)
+            {
+                gap = myGap;
+            }
+            else
+            {
+                var otherOutline = other.TextId is { } tid && page.Texts.FirstOrDefault(t => t.Id == tid) is { } ot
+                    ? ot.OutlineWidth
+                    : other.Kind == TextRegionKind.Aside ? Math.Max(outlineWidth, 4) : 0;
+                gap = myGap + Math.Max(2, otherOutline + 2) + 1;
+            }
             var box = new Rect(other.X, other.Y, other.Width, other.Height).Inflate(gap);
             var shared = area.Intersect(box);
             if (shared.Width <= 0 || shared.Height <= 0) continue;
-            // Split the shared strip between neighbouring balloons, leaving room for outlines.
+            // Split the shared strip between neighbouring regions, leaving room for outlines.
             if (shared.Height <= shared.Width || Math.Abs(area.Center.Y - box.Center.Y) > Math.Abs(area.Center.X - box.Center.X))
             {
                 var cut = shared.Height / 2;
@@ -96,6 +109,10 @@ internal static class McpLettering
                 if (!page.Regions.Any(r => r.Id != region.Id && wider.Intersects(new Rect(r.X, r.Y, r.Width, r.Height))))
                     area = wider;
             }
+            area = AvoidNeighborBalloons(page, region, area, text.OutlineWidth);
+        }
+        else if (kind == TextRegionKind.Aside && safeFrame is null)
+        {
             area = AvoidNeighborBalloons(page, region, area, text.OutlineWidth);
         }
         text = text with { X = area.X, Y = area.Y, Width = area.Width, Height = area.Height };

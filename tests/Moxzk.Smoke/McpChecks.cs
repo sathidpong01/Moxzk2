@@ -1217,6 +1217,42 @@ internal static partial class McpChecks
             "Clean must repair letters but keep the continuous outline.");
         Check(ResidualInk.RepairDialogue(paper, dialogue, page with { Regions = [dialogue,
             protectedArea with { X = 135, Y = 110 }] }, partialClean, default) == partialClean, "Protected region was cleaned.");
+        // CJK vertical balloon residual ink repair (white field, detached stroke inside column, border preserved).
+        using var cjkOrig = new SKBitmap(400, 500);
+        using var cjkOverlay = new SKBitmap(400, 500);
+        cjkOrig.Erase(SKColors.White);
+        cjkOverlay.Erase(SKColors.Transparent);
+        for (int y = 110; y < 130; y++)
+        for (int x = 128; x < 138; x++)
+        {
+            cjkOrig.SetPixel(x, y, SKColors.Black);
+            cjkOverlay.SetPixel(x, y, SKColors.White);
+        }
+        // Detached faint grey residual stroke strictly inside the same vertical column below erased glyphs.
+        for (int y = 140; y < 146; y++)
+        for (int x = 130; x < 136; x++)
+            cjkOrig.SetPixel(x, y, new SKColor(120, 120, 120));
+        // Continuous border stroke outside text column must remain intact.
+        for (int y = 80; y < 190; y++) cjkOrig.SetPixel(105, y, SKColors.Black);
+        using var cjkPng = cjkOrig.Encode(SKEncodedImageFormat.Png, 100);
+        var cjkArea = crop with { Image = cjkPng.ToArray() };
+        var cjkDialogue = tall with { X = 100, Y = 100, Width = 80, Height = 80, Source = "而且他们俩都很明显" };
+        var cjkPartial = LocalClean.CreateResult(cjkArea, cjkOrig, cjkOverlay);
+        var cjkRepaired = ResidualInk.RepairDialogue(cjkArea, cjkDialogue, page with { Regions = [cjkDialogue] }, cjkPartial, default);
+        using var cjkChecked = SKBitmap.Decode(cjkRepaired.Preview);
+        Check(ResidualInk.White(cjkChecked.GetPixel(132, 142)) && ResidualInk.Dark(cjkChecked.GetPixel(105, 142)),
+            "CJK RepairDialogue must clean detached grey residual stroke while keeping border contour.");
+        // Non-white background must NOT be altered.
+        using var cjkTone = cjkOrig.Copy();
+        cjkTone.Erase(new SKColor(180, 180, 180));
+        for (int y = 140; y < 146; y++)
+        for (int x = 130; x < 136; x++)
+            cjkTone.SetPixel(x, y, new SKColor(90, 90, 90));
+        using var cjkTonePng = cjkTone.Encode(SKEncodedImageFormat.Png, 100);
+        var cjkToneArea = crop with { Image = cjkTonePng.ToArray() };
+        var cjkTonePartial = LocalClean.CreateResult(cjkToneArea, cjkTone, cjkOverlay);
+        Check(ResidualInk.RepairDialogue(cjkToneArea, cjkDialogue, page with { Regions = [cjkDialogue] }, cjkTonePartial, default) == cjkTonePartial,
+            "CJK RepairDialogue must not alter non-white backgrounds.");
         Check(McpWorkspaceBridge.VisualReview(page with { Regions = [dialogue, dialogue with { Id = Guid.NewGuid(), X = 112 }] })?.Length == 2,
             "Overlapping dialogue was not flagged before translation.");
         var narrow = tall with { Width = 87, Height = 228 };

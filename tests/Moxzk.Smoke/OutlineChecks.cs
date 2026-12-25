@@ -25,6 +25,7 @@ internal static class OutlineChecks
     {
         Directory.CreateDirectory(artifacts);
         CheckStrokeCoverage(artifacts);
+        CheckHollowOutlineSweep(artifacts);
         CheckBackgroundOutlines(artifacts);
         using var blank = new SKBitmap(720, 900); blank.Erase(SKColors.DarkSlateGray);
         using var encoded = blank.Encode(SKEncodedImageFormat.Png, 100);
@@ -220,6 +221,88 @@ internal static class OutlineChecks
             CheckStrokeCoverage(text, artifacts, $"{family}-{width}-{(phrase == "i" ? "minimal" : "owner")}");
         }
         Console.WriteLine("PASS: thin glyph/dot and owner Thai/Latin text at 12/20 px, solid outline coverage and bounded outer radius; owner font=" + (ownerFont ?? "unavailable"));
+    }
+
+    private static void CheckHollowOutlineSweep(string artifacts)
+    {
+        var ownerFont = FontManager.Current.SystemFonts.FirstOrDefault(f => f.Name.Contains("Kha Ki", StringComparison.OrdinalIgnoreCase))?.Name;
+        var families = ownerFont is null ? new[] { "Segoe UI" } : new[] { ownerFont, "Segoe UI" };
+        var failures = new List<string>();
+        foreach (var family in families)
+        {
+            for (var w = 1.0; w <= 12.001; w += 0.5)
+            {
+                var width = Math.Round(w, 1);
+                var text = new TextObject(Guid.NewGuid(), 0, 0, 209.76, 547.24,
+                    Text: "แค่เป่ายิ้งฉุบเองเหรอ", FontFamily: family, FontSize: 87,
+                    Bold: true, Alignment: ParagraphAlignment.Center, OutlineWidth: width,
+                    Color: 0xFF000000, OutlineColor: 0xFFFFFFFF);
+                // Render outline-only as black on white so any hollow ring/gap inside the stroke shows up as white pixels.
+                using var fill = RenderCanvas(text with { OutlineWidth = 0, Color = 0xFF000000 }, 280, 620, Brushes.White);
+                using var outlined = RenderCanvas(text with { Color = 0xFF000000, OutlineColor = 0xFF000000 }, 280, 620, Brushes.White);
+                var nearFill = new bool[fill.Width * fill.Height];
+                var insideStroke = new bool[nearFill.Length];
+                var outerRadius = Math.Max(0.5, width - 1.0);
+                var outerSq = outerRadius * outerRadius;
+                var checkR = (int)Math.Ceiling(outerRadius);
+                for (var y = 0; y < fill.Height; y++)
+                for (var x = 0; x < fill.Width; x++)
+                {
+                    if (fill.GetPixel(x, y).Red > 180) continue;
+                    nearFill[y * fill.Width + x] = true;
+                    for (var dy = -checkR; dy <= checkR; dy++)
+                    for (var dx = -checkR; dx <= checkR; dx++)
+                    {
+                        var nx = x + dx; var ny = y + dy;
+                        if (nx < 0 || nx >= fill.Width || ny < 0 || ny >= fill.Height) continue;
+                        if (dx * dx + dy * dy <= outerSq) insideStroke[ny * fill.Width + nx] = true;
+                    }
+                }
+                var gaps = 0;
+                var samples = new List<string>();
+                for (var y = 0; y < fill.Height; y++)
+                for (var x = 0; x < fill.Width; x++)
+                {
+                    var i = y * fill.Width + x;
+                    if (insideStroke[i] && !nearFill[i] && outlined.GetPixel(x, y).Red > 180)
+                    {
+                        gaps++;
+                        if (samples.Count < 15) samples.Add($"({x},{y})");
+                    }
+                }
+                if (gaps > 0)
+                {
+                    failures.Add($"{family} width={width}: gaps={gaps} [{string.Join(",", samples)}]");
+                    if (failures.Count <= 6)
+                    {
+                        using var saved = RenderCanvas(text with { Color = 0xFF000000, OutlineColor = 0xFFFFFFFF }, 280, 620, Brushes.DarkSlateGray);
+                        using var data = saved.Encode(SKEncodedImageFormat.Png, 100);
+                        File.WriteAllBytes(Path.Combine(artifacts, $"hollow-{family}-{width}.png"), data.ToArray());
+                    }
+                }
+            }
+        }
+        Check(failures.Count == 0, "Hollow outline gaps detected: " + string.Join("; ", failures));
+        Console.WriteLine("PASS: hollow outline sweep 1.0..12.0 px on bold Thai text, families=" + string.Join(",", families));
+    }
+
+    private static SKBitmap RenderCanvas(TextObject text, int width, int height, IBrush background)
+    {
+        var control = new RawSample(text, background) { Width = width, Height = height };
+        control.Measure(new Size(width, height)); control.Arrange(new Rect(0, 0, width, height));
+        using var bitmap = new RenderTargetBitmap(new PixelSize(width, height)); bitmap.Render(control);
+        using var stream = new MemoryStream(); bitmap.Save(stream, PngBitmapEncoderOptions.Default);
+        return SKBitmap.Decode(stream.ToArray());
+    }
+
+    private sealed class RawSample(TextObject text, IBrush background) : Control
+    {
+        public override void Render(DrawingContext context)
+        {
+            context.FillRectangle(background, new Rect(Bounds.Size));
+            using var layout = PageDrawing.CreateTextLayout(text);
+            PageDrawing.DrawText(context, text, layout, new Point(35, 35), new Rect(Bounds.Size));
+        }
     }
 
     private static void CheckStrokeCoverage(TextObject text, string artifacts, string name)
