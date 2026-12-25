@@ -12,6 +12,7 @@ public sealed record ImportedPage(PageDocument Document, Bitmap Image, Bitmap Th
 public static class ImageImport
 {
     internal static IReadOnlyList<string> Extensions { get; } = [".png", ".jpg", ".jpeg", ".jfif", ".webp", ".bmp", ".gif"];
+    private const int MaxThumbnailEdge = 320;
 
     public static async Task<ImportedPage> ReadAsync(string name, Stream input)
     {
@@ -68,21 +69,42 @@ public static class ImageImport
         }
     }
 
+    internal static Task<Bitmap> DecodeThumbnailAsync(PageDocument page, CancellationToken cancellationToken = default) =>
+        Task.Run(() => DecodeThumbnail(page.Artwork, page.Name, page), cancellationToken);
+
     internal static Bitmap DecodeArtwork(PageDocument page) => DecodeArtwork(page.Artwork, page.Name, page);
+
+    private static (int Width, int Height) ValidateHeader(Stream stream, string name, PageDocument? stored, string paramName)
+    {
+        using var header = new SkiaSharp.SKManagedStream(stream, false);
+        using var codec = SkiaSharp.SKCodec.Create(header);
+        if (codec is null && stored is null) throw new ArgumentException($"อ่านภาพไม่ได้: {name}", paramName);
+        if (codec is null) throw new InvalidDataException($"อ่านภาพในโปรเจกต์ไม่ได้: {name}");
+        var width = codec.Info.Width;
+        var height = codec.Info.Height;
+        if ((long)width * height > 32_000_000)
+            throw new InvalidDataException($"ภาพมีความละเอียดเกิน 32 ล้านพิกเซล: {name}");
+        if (stored is not null && (width != stored.PixelWidth || height != stored.PixelHeight))
+            throw new InvalidDataException($"ขนาดภาพไม่ตรงกับข้อมูลของหน้า {name}");
+        return (width, height);
+    }
+
+    private static Bitmap DecodeThumbnail(ReadOnlyMemory<byte> data, string name, PageDocument stored)
+    {
+        using var stream = SkiaBuffers.OpenReadStream(data);
+        var (width, height) = ValidateHeader(stream, name, stored, nameof(data));
+        stream.Position = 0;
+        if (Math.Max(width, height) <= MaxThumbnailEdge)
+            return new Bitmap(stream);
+        return width >= height
+            ? Bitmap.DecodeToWidth(stream, MaxThumbnailEdge, BitmapInterpolationMode.HighQuality)
+            : Bitmap.DecodeToHeight(stream, MaxThumbnailEdge, BitmapInterpolationMode.HighQuality);
+    }
 
     private static Bitmap DecodeArtwork(ReadOnlyMemory<byte> data, string name, PageDocument? stored)
     {
         using var stream = SkiaBuffers.OpenReadStream(data);
-        using (var header = new SkiaSharp.SKManagedStream(stream, false))
-        using (var codec = SkiaSharp.SKCodec.Create(header))
-        {
-            if (codec is null && stored is null) throw new ArgumentException($"อ่านภาพไม่ได้: {name}", nameof(data));
-            if (codec is null) throw new InvalidDataException($"อ่านภาพในโปรเจกต์ไม่ได้: {name}");
-            if ((long)codec.Info.Width * codec.Info.Height > 32_000_000)
-                throw new InvalidDataException($"ภาพมีความละเอียดเกิน 32 ล้านพิกเซล: {name}");
-            if (stored is not null && (codec.Info.Width != stored.PixelWidth || codec.Info.Height != stored.PixelHeight))
-                throw new InvalidDataException($"ขนาดภาพไม่ตรงกับข้อมูลของหน้า {name}");
-        }
+        ValidateHeader(stream, name, stored, nameof(data));
         stream.Position = 0;
         var image = new Bitmap(stream);
         try
@@ -101,9 +123,8 @@ public static class ImageImport
         var image = DecodeArtwork(data, name, stored);
         try
         {
-            const int maxThumbnailEdge = 320;
             var size = image.PixelSize;
-            var scale = Math.Min(1, (double)maxThumbnailEdge / Math.Max(size.Width, size.Height));
+            var scale = Math.Min(1, (double)MaxThumbnailEdge / Math.Max(size.Width, size.Height));
             var thumbnailSize = new PixelSize(Math.Max(1, (int)Math.Round(size.Width * scale)),
                 Math.Max(1, (int)Math.Round(size.Height * scale)));
             var thumbnail = image.CreateScaledBitmap(thumbnailSize, BitmapInterpolationMode.HighQuality);

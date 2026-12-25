@@ -15,7 +15,7 @@ internal sealed class PaintStroke(Guid documentId, PageDocument page, uint color
     {
         public SKBitmap Original { get; } = original;
         public SKBitmap Pixels { get; } = new(original.Info);
-        public Bitmap? Preview { get; set; }
+        public WriteableBitmap? Preview { get; set; }
         public void Dispose() { Preview?.Dispose(); Pixels.Dispose(); Original.Dispose(); }
     }
 
@@ -31,7 +31,7 @@ internal sealed class PaintStroke(Guid documentId, PageDocument page, uint color
     public PageDocument Page { get; } = page;
     public bool Contains(int x, int y) => _tiles.ContainsKey((x, y));
     public IEnumerable<((int X, int Y) Origin, Bitmap Image)> Preview =>
-        _tiles.Where(item => item.Value.Preview is not null).Select(item => (item.Key, item.Value.Preview!));
+        _tiles.Where(item => item.Value.Preview is not null).Select(item => (item.Key, (Bitmap)item.Value.Preview!));
 
     public void Add(Point point)
     {
@@ -91,9 +91,14 @@ internal sealed class PaintStroke(Guid documentId, PageDocument page, uint color
                 if (_hasLine) canvas.DrawPath(_path, brush);
                 else canvas.DrawCircle((float)point.X, (float)point.Y, (float)radius, brush);
             }
-            tile.Preview?.Dispose();
-            tile.Preview = new Bitmap(PixelFormat.Bgra8888, AlphaFormat.Premul, tile.Pixels.GetPixels(),
-                new PixelSize(tile.Pixels.Width, tile.Pixels.Height), new Vector(96, 96), tile.Pixels.RowBytes);
+            tile.Preview ??= new WriteableBitmap(
+                new PixelSize(tile.Pixels.Width, tile.Pixels.Height),
+                new Vector(96, 96),
+                PixelFormat.Bgra8888,
+                AlphaFormat.Premul);
+            using var fb = tile.Preview.Lock();
+            using var pixmap = tile.Pixels.PeekPixels();
+            pixmap?.ReadPixels(pixmap.Info, fb.Address, fb.RowBytes);
         }
     }
 

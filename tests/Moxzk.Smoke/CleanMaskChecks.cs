@@ -175,12 +175,56 @@ internal static class CleanMaskChecks
         var merged = editor.CaptureMask();
         Check(merged.Where((v, i) => manual[i] != 0).All(v => v == 255) && editor.Revision == initialRevision + 1 && !doc.IsDirty, "UI suggestion replaced manual strokes or edited project content.");
         Frame(window, artifacts, "mask-assist-suggested");
+        var verifyScreenPoint = default(Point);
+        {
+            var area = UiPump.Wait(LocalClean.PrepareAsync(page, page.Regions[0]));
+            using var sourceBytes = new MemoryStream(area.Image, false);
+            using var sourceBitmap = SKBitmap.Decode(sourceBytes);
+            var sampleX = -1;
+            var sampleY = -1;
+            var cx = area.Width / 2.0;
+            var cy = area.Height / 2.0;
+            for (var y = 6; y < area.Height - 6 && sampleX < 0; y++)
+            for (var x = 6; x < area.Width - 6; x++)
+            {
+                if (Math.Abs(x - cx) <= 18 && Math.Abs(y - cy) <= 18) continue;
+                var interior = true;
+                for (var dy = -3; dy <= 3 && interior; dy++)
+                for (var dx = -3; dx <= 3 && interior; dx++)
+                {
+                    if (merged[(y + dy) * area.Width + (x + dx)] == 0) { interior = false; break; }
+                    var px = sourceBitmap.GetPixel(x + dx, y + dy);
+                    if (px.Red <= 240 || px.Green <= 240 || px.Blue <= 240) interior = false;
+                }
+                if (interior) { sampleX = x; sampleY = y; break; }
+            }
+            Check(sampleX >= 0, "Could not locate a masked white pixel to verify overlay color.");
+            verifyScreenPoint = editor.TranslatePoint(editor.ImageToScreen(new Point(sampleX + 0.5, sampleY + 0.5)), window)!.Value;
+            Dispatcher.UIThread.RunJobs();
+            using var frame = window.CaptureRenderedFrame()!;
+            using var frameStream = new MemoryStream();
+            frame.Save(frameStream, PngBitmapEncoderOptions.Default);
+            using var rendered = SKBitmap.Decode(frameStream.ToArray());
+            var maskedPixel = rendered.GetPixel((int)verifyScreenPoint.X, (int)verifyScreenPoint.Y);
+            Check(maskedPixel.Red > maskedPixel.Blue + 40 && maskedPixel.Red > maskedPixel.Green + 40,
+                $"Mask overlay pixel had unexpected BGRA/RGBA color: {maskedPixel}.");
+        }
         var revision = editor.Revision;
         UiPump.Wait(window.SuggestCleanMaskAsync()); Check(editor.Revision == revision, "Identical suggestion invalidated the draft.");
         var pending = window.SuggestCleanMaskAsync(); Click(window, "CleanStopButton"); UiPump.Wait(pending);
         Check(editor.CaptureMask().SequenceEqual(merged) && prompt.IsVisible && !doc.IsDirty, "Stopping suggestion lost the draft.");
         pending = window.SuggestCleanMaskAsync(); Click(window, "CleanClearButton"); UiPump.Wait(pending);
         Check(!editor.HasMask && !window.FindControl<Button>("CleanGenerateButton")!.IsEnabled, "A late suggestion repainted an edited mask.");
+        {
+            Dispatcher.UIThread.RunJobs();
+            using var frame = window.CaptureRenderedFrame()!;
+            using var frameStream = new MemoryStream();
+            frame.Save(frameStream, PngBitmapEncoderOptions.Default);
+            using var rendered = SKBitmap.Decode(frameStream.ToArray());
+            var clearedPixel = rendered.GetPixel((int)verifyScreenPoint.X, (int)verifyScreenPoint.Y);
+            Check(clearedPixel.Red > 240 && clearedPixel.Green > 240 && clearedPixel.Blue > 240,
+                $"Cleared mask overlay pixel retained tint: {clearedPixel}.");
+        }
         pending = window.SuggestCleanMaskAsync(); doc.UpdateRegion(doc.SelectedRegion! with { X = 121 }); doc.Undo(); UiPump.Wait(pending);
         Check(!editor.HasMask, "Undo revived an invalidated mask request.");
         var model = Path.Combine(AppContext.BaseDirectory, "models", "v5", RapidOcr.DefaultDetModelPath); var missing = model + ".mask-check";

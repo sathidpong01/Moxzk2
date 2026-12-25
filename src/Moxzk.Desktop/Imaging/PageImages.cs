@@ -40,6 +40,15 @@ internal sealed class PageImages : IDisposable
         Trim();
     }
 
+    private void AddThumbnail(Guid id, Bitmap thumbnail)
+    {
+        _used[id] = ++_clock;
+        if (!_small.TryAdd(id, thumbnail)) thumbnail.Dispose();
+        foreach (var (view, target) in _visible)
+            if (target == id) view.Source = _small[id];
+        Trim();
+    }
+
     private void Trim()
     {
         while (Bytes > Budget)
@@ -118,9 +127,24 @@ internal sealed class PageImages : IDisposable
             while (!_disposed)
             {
                 var page = _nearby.FirstOrDefault(p => !_full.ContainsKey(p.Id) && !_failed.Contains(p.Id));
+                var thumbnailOnly = page is null;
                 page ??= _visible.Values.Where(id => !_small.ContainsKey(id) && !_failed.Contains(id))
                     .Select(_lookup).FirstOrDefault(p => p is not null);
                 if (page is null) break;
+                if (thumbnailOnly)
+                {
+                    Bitmap thumbnail;
+                    try { thumbnail = await ImageImport.DecodeThumbnailAsync(page); }
+                    catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException or InvalidOperationException or NotSupportedException)
+                    {
+                        if (_disposed) return;
+                        _failed.Add(page.Id);
+                        continue;
+                    }
+                    if (_disposed || _lookup(page.Id)?.Artwork.Equals(page.Artwork) != true) { thumbnail.Dispose(); continue; }
+                    AddThumbnail(page.Id, thumbnail);
+                    continue;
+                }
                 ImportedPage image;
                 try { image = await ImageImport.DecodeAsync(page); }
                 catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException or InvalidOperationException or NotSupportedException)
