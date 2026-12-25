@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Media.Immutable;
 using Avalonia.Media.TextFormatting;
 using Moxzk.Desktop.Editing;
 
@@ -22,7 +23,7 @@ internal static class PageDrawing
         IBrush? foreground = null) => new(value,
         new Typeface(text.FontFamily, style: text.Italic ? FontStyle.Italic : FontStyle.Normal,
             weight: text.Bold ? FontWeight.Bold : FontWeight.Normal),
-        text.FontSize, foreground ?? new SolidColorBrush(Color.FromUInt32(text.Color)),
+        text.FontSize, foreground ?? new ImmutableSolidColorBrush(Color.FromUInt32(text.Color)),
         textAlignment: (TextAlignment)text.Alignment, textWrapping: wrapping,
         // Native decorations have thread affinity; each layout owns its underline.
         textDecorations: text.Underline ? new TextDecorationCollection { new() { Location = TextDecorationLocation.Underline } } : null,
@@ -30,16 +31,23 @@ internal static class PageDrawing
 
     internal static PreparedOutline PrepareOutline(TextObject text, TextLayout layout, Rect page, CancellationToken token = default)
     {
-        var shape = LetteringOutline.Shape(layout);
+        if (text.OutlineWidth <= 0) return default;
         // Once a circle around any glyph covers the page, avoid expanding geometry at enormous input radii.
-        if (text.OutlineWidth >= Math.Max(page.Width, page.Height) / 2 &&
-            shape.TryGetPointAtDistance(0, out var anchor) &&
-            Point.Distance(new Point(Math.Max(Math.Abs(page.Left - anchor.X), Math.Abs(page.Right - anchor.X)),
-                Math.Max(Math.Abs(page.Top - anchor.Y), Math.Abs(page.Bottom - anchor.Y))), default) <= text.OutlineWidth)
-            return new(null, CoversPage: true);
-        return shape.Bounds is { Width: > 0, Height: > 0 }
-            ? new(LetteringOutline.Expanded(text, layout, token)) : default;
+        if (text.OutlineWidth >= Math.Max(page.Width, page.Height) / 2)
+        {
+            var shape = LetteringOutline.Shape(layout);
+            if (shape.TryGetPointAtDistance(0, out var anchor) &&
+                LetteringOutline.CoversPage(page, anchor, text.OutlineWidth))
+                return new(null, CoversPage: true);
+            if (shape.Bounds is not { Width: > 0, Height: > 0 }) return default;
+        }
+        return LetteringOutline.TryExpanded(text.OutlineWidth, layout, token) is { } geometry
+            ? new(geometry) : default;
     }
+
+    internal static PreparedOutline MaterializeOutline(LetteringOutline.PreparedOutlineData data) =>
+        data.CoversPage ? new(null, CoversPage: true)
+            : data.Path.IsEmpty ? default : new(LetteringOutline.ToGeometry(data.Path));
 
     internal static void DrawText(DrawingContext context, TextObject text, TextLayout layout, Point origin,
         Rect pageBounds, Rect? fillClip = null, Func<TextObject, TextLayout, Rect, PreparedOutline>? prepareOutline = null,
@@ -49,11 +57,11 @@ internal static class PageDrawing
         {
             var page = pageBounds.Translate(new Vector(-origin.X, -origin.Y));
             var outline = prepareOutline is null ? PrepareOutline(text, layout, page) : prepareOutline(text, layout, page);
-            if (outline.CoversPage) context.FillRectangle(outlineBrush?.Invoke(text) ?? new SolidColorBrush(Color.FromUInt32(text.OutlineColor)), pageBounds);
+            if (outline.CoversPage) context.FillRectangle(outlineBrush?.Invoke(text) ?? new ImmutableSolidColorBrush(Color.FromUInt32(text.OutlineColor)), pageBounds);
             else if (outline.Geometry is { } geometry)
             {
                 using var transform = context.PushTransform(Matrix.CreateTranslation(origin));
-                context.DrawGeometry(outlineBrush?.Invoke(text) ?? new SolidColorBrush(Color.FromUInt32(text.OutlineColor)), null, geometry);
+                context.DrawGeometry(outlineBrush?.Invoke(text) ?? new ImmutableSolidColorBrush(Color.FromUInt32(text.OutlineColor)), null, geometry);
             }
         }
         if (fillClip is { } clip)

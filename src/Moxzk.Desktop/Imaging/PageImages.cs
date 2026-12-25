@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Media.Imaging;
 using Moxzk.Desktop.Editing;
@@ -17,13 +18,14 @@ internal sealed class PageImages : IDisposable
     private Guid? _current;
     private bool _disposed;
     private bool _running;
+    private Task _pumpTask = Task.CompletedTask;
     private PageDocument[] _nearby = [];
     private readonly HashSet<Guid> _failed = [];
     private Func<Guid, PageDocument?>? _lookup;
     private Action<Guid, Bitmap?>? _ready;
 
     internal long Bytes => _full.Values.Sum(Size);
-    internal bool Idle => !_running;
+    internal bool Idle => !_running && _pumpTask.IsCompleted;
     internal bool Failed => _current is { } id && _failed.Contains(id);
     private static long Size(Bitmap image) => 4L * image.PixelSize.Width * image.PixelSize.Height;
 
@@ -101,7 +103,13 @@ internal sealed class PageImages : IDisposable
     }
 
     // Recompute the next job after each decode. Rapid navigation never queues an entire book.
-    private async void Pump()
+    private void Pump()
+    {
+        if (_disposed || _running || !_pumpTask.IsCompleted || _lookup is null) return;
+        _pumpTask = PumpAsync();
+    }
+
+    private async Task PumpAsync()
     {
         if (_disposed || _running || _lookup is null) return;
         _running = true;
@@ -127,6 +135,10 @@ internal sealed class PageImages : IDisposable
                 Add(image, !nearby);
                 if (_current == page.Id) _ready?.Invoke(page.Id, _full[page.Id]);
             }
+        }
+        catch (Exception ex)
+        {
+            Trace.WriteLine($"Page image pump failed: {ex}");
         }
         finally { _running = false; }
     }

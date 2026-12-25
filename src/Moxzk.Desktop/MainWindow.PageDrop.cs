@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
@@ -57,6 +58,7 @@ public sealed partial class MainWindow
         using var transfer = new DataTransfer();
         var item = new DataTransferItem(); item.Set(PageDragFormat, $"{start.DocumentId:N}:{start.PageId:N}"); transfer.Add(item);
         try { await DragDrop.DoDragDropAsync(start.Trigger, transfer, DragDropEffects.Move); }
+        catch (Exception ex) { Trace.WriteLine($"Page drag failed: {ex}"); }
         finally { ClearPageDrop(); }
     }
 

@@ -17,11 +17,15 @@ public sealed partial class PageCanvas : Control
     private readonly Dictionary<Guid, (double Scale, Vector Offset, Size Size, bool Fit)> _viewports = new();
     private readonly Dictionary<Guid, (TextObject Key, TextLayout Layout, int[] InsertedBreaks, SolidColorBrush Fill, SolidColorBrush Outline)> _layouts = new();
     private readonly PatchDrawing _patches = new();
-    private static readonly IBrush SelectionBrush = new SolidColorBrush(Color.Parse("#6D9FFF"));
-    private static readonly IBrush SelectionFill = new SolidColorBrush(Color.Parse("#206D9FFF"));
-    private static readonly IBrush RegionBrush = new SolidColorBrush(Color.Parse("#E8B75D"));
-    private static readonly IBrush SearchHighlight = new SolidColorBrush(Color.Parse("#88FFD53D"));
-    private static readonly IBrush ActiveSearchHighlight = new SolidColorBrush(Color.Parse("#CCFF9D35"));
+    private static readonly IBrush SelectionBrush = new SolidColorBrush(Color.Parse("#6D9FFF")).ToImmutable();
+    private static readonly IBrush SelectionFill = new SolidColorBrush(Color.Parse("#206D9FFF")).ToImmutable();
+    private static readonly IBrush RegionBrush = new SolidColorBrush(Color.Parse("#E8B75D")).ToImmutable();
+    private static readonly IBrush SearchHighlight = new SolidColorBrush(Color.Parse("#88FFD53D")).ToImmutable();
+    private static readonly IBrush ActiveSearchHighlight = new SolidColorBrush(Color.Parse("#CCFF9D35")).ToImmutable();
+    private static Cursor? s_arrowCursor;
+    private static Cursor? s_handCursor;
+    private static Cursor? s_crossCursor;
+    private static Cursor? s_ibeamCursor;
     private double _penScale;
     private Pen _searchPen = new(SearchHighlight, 3);
     private Pen _regionPen = new(RegionBrush, 1);
@@ -818,10 +822,19 @@ public sealed partial class PageCanvas : Control
         UpdateCursor();
     }
 
+    private static Cursor GetCursor(StandardCursorType type) => type switch
+    {
+        StandardCursorType.Hand => s_handCursor ??= new Cursor(StandardCursorType.Hand),
+        StandardCursorType.Cross => s_crossCursor ??= new Cursor(StandardCursorType.Cross),
+        StandardCursorType.Ibeam => s_ibeamCursor ??= new Cursor(StandardCursorType.Ibeam),
+        _ => s_arrowCursor ??= Cursor.Default
+    };
+
     private void UpdateCursor()
     {
-        Cursor = new Cursor(_popupColorSample is not null ? StandardCursorType.Cross :
+        var next = GetCursor(_popupColorSample is not null ? StandardCursorType.Cross :
             IsPanActive ? StandardCursorType.Hand : RegionMode || PaintMode != PaintTool.None ? StandardCursorType.Cross : AddMode ? StandardCursorType.Ibeam : StandardCursorType.Arrow);
+        if (!ReferenceEquals(Cursor, next)) Cursor = next;
         if (PaintMode != PaintTool.None) InvalidateVisual();
         ViewChanged?.Invoke();
     }

@@ -1,6 +1,8 @@
+using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using Moxzk.Desktop.Cleaning;
 using Moxzk.Desktop.Detection;
 using Moxzk.Desktop.Settings;
@@ -45,23 +47,29 @@ public sealed partial class MainWindow
             ScheduleWorkspaceSave();
         };
         _applicationSettingsWindow.CancelRequested += () => CancelCloudSettingsClicked(null, new RoutedEventArgs());
-        _applicationSettingsWindow.InstallAntigravityMcpRequested += async () => await InstallAntigravityMcpFromUiAsync();
-        _applicationSettingsWindow.CopyMcpConfigRequested += async () => await CopyMcpConfigAsync();
-        _applicationSettingsWindow.InstallRequested += async clean => await InstallLocalModelAsync(clean);
-        _applicationSettingsWindow.InstallAutoOcrRequested += async () => await InstallAutoOcrAsync();
-        _applicationSettingsWindow.TestImageRequested += async () => await TestSettingsAsync(image: true);
-        _applicationSettingsWindow.InstallGpuRequested += async () => await PrepareGpuAsync(true);
-        _applicationSettingsWindow.RecheckGpuRequested += async () => await PrepareGpuAsync(false);
-        _applicationSettingsWindow.GpuDriverRequested += async () => await _applicationSettingsWindow.Launcher.LaunchUriAsync(new Uri("https://www.nvidia.com/Download/index.aspx"));
+        _applicationSettingsWindow.InstallAntigravityMcpRequested += () => RunSettingsAction(InstallAntigravityMcpFromUiAsync, Controls.ToastActivity.Settings, "ติดตั้งตัวเชื่อมผู้ช่วยแปลไม่สำเร็จ");
+        _applicationSettingsWindow.CopyMcpConfigRequested += () => RunSettingsAction(CopyMcpConfigAsync, Controls.ToastActivity.Settings, "คัดลอกค่าตั้งต้นขั้นสูงไม่สำเร็จ");
+        _applicationSettingsWindow.InstallRequested += clean => RunSettingsAction(() => InstallLocalModelAsync(clean), Controls.ToastActivity.ModelInstall, "เตรียมโมเดลไม่สำเร็จ");
+        _applicationSettingsWindow.InstallAutoOcrRequested += () => RunSettingsAction(InstallAutoOcrAsync, Controls.ToastActivity.ReaderInstall, "เตรียมตัวอ่านไม่สำเร็จ");
+        _applicationSettingsWindow.TestImageRequested += () => RunSettingsAction(() => TestSettingsAsync(image: true), Controls.ToastActivity.Settings, "ทดสอบการเชื่อมต่อไม่สำเร็จ");
+        _applicationSettingsWindow.InstallGpuRequested += () => RunSettingsAction(() => PrepareGpuAsync(true), Controls.ToastActivity.Gpu, "เตรียม GPU ไม่สำเร็จ");
+        _applicationSettingsWindow.RecheckGpuRequested += () => RunSettingsAction(() => PrepareGpuAsync(false), Controls.ToastActivity.Gpu, "ตรวจ GPU ไม่สำเร็จ");
+        var settings = _applicationSettingsWindow;
+        settings.GpuDriverRequested += () => RunSettingsAction(async () =>
+        {
+            if (!await settings.Launcher.LaunchUriAsync(new Uri("https://www.nvidia.com/Download/index.aspx")))
+                NotifySettings(Controls.ToastActivity.Gpu, Controls.ToastKind.Error, "เปิดหน้าไดรเวอร์ไม่สำเร็จ");
+        }, Controls.ToastActivity.Gpu, "เปิดหน้าไดรเวอร์ไม่สำเร็จ");
         void GpuChanged() => Dispatcher.UIThread.Post(() => { if (!_closed) _applicationSettingsWindow?.RefreshGpu(); });
         GpuAcceleration.Changed += GpuChanged;
         Closed += (_, _) => GpuAcceleration.Changed -= GpuChanged;
-        Opened += async (_, _) => { if (_applicationPreferences.GpuEnabled) await PrepareGpuAsync(false); };
-        _applicationSettingsWindow.OpenStorageRequested += async () =>
+        Opened += (_, _) => { if (_applicationPreferences.GpuEnabled) RunSettingsAction(() => PrepareGpuAsync(false)); };
+        settings.OpenStorageRequested += () => RunSettingsAction(async () =>
         {
             Directory.CreateDirectory(_translationStore.DirectoryPath);
-            await _applicationSettingsWindow.Launcher.LaunchUriAsync(new Uri(_translationStore.DirectoryPath + Path.DirectorySeparatorChar));
-        };
+            if (!await settings.Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(_translationStore.DirectoryPath)))
+                NotifySettings(Controls.ToastActivity.Settings, Controls.ToastKind.Error, "เปิดโฟลเดอร์เก็บข้อมูลไม่สำเร็จ");
+        }, Controls.ToastActivity.Settings, "เปิดโฟลเดอร์เก็บข้อมูลไม่สำเร็จ");
         _applicationSettingsWindow.KeyDown += (_, e) =>
         { if (e.Key == Key.Escape) { CancelCloudSettingsClicked(null, new RoutedEventArgs()); e.Handled = true; } };
         Closed += (_, _) => _applicationSettingsWindow.Destroy();
@@ -82,7 +90,28 @@ public sealed partial class MainWindow
         settings.Width = Math.Clamp(ClientSize.Width * 0.76, 800, 920);
         settings.Height = Math.Clamp(ClientSize.Height * 0.78, 480, 640);
         if (!settings.IsVisible) settings.Show(this); else settings.Activate();
-        if (!IsProcessing && !GpuAcceleration.Status.Ready) _ = PrepareGpuAsync(false);
+        if (!IsProcessing && !GpuAcceleration.Status.Ready) RunSettingsAction(() => PrepareGpuAsync(false));
+    }
+
+    private void RunSettingsAction(Func<Task> action, Controls.ToastActivity? activity = null, string? errorTitle = null) =>
+        _ = RunSettingsActionAsync(action, activity, errorTitle);
+
+    private async Task RunSettingsActionAsync(Func<Task> action, Controls.ToastActivity? activity, string? errorTitle)
+    {
+        try
+        {
+            await action();
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            Trace.WriteLine($"Settings action failed: {ex}");
+            if (!_closed && activity is { } toastActivity && errorTitle is not null)
+                NotifySettings(toastActivity, Controls.ToastKind.Error, errorTitle,
+                    details: ex is IOException or UnauthorizedAccessException ? FileToastDetails(ex) : "กรุณาลองใหม่อีกครั้ง");
+        }
     }
 
     private void ToggleGoogleAdvancedClicked(object? sender, RoutedEventArgs e) => ShowGoogleAdvanced(!GoogleAdvancedPane.IsVisible);

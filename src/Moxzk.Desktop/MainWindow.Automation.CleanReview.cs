@@ -31,7 +31,8 @@ public sealed partial class MainWindow
             if (previewBitmap is not null) { _automationReviewResources.Remove(previewBitmap); previewBitmap.Dispose(); previewBitmap = null; }
             if (entry.PreviewHash.Length > 0)
             {
-                previewBitmap = new Bitmap(new MemoryStream(_automationCache!.Read(entry.PreviewHash)));
+                using var stream = new MemoryStream(_automationCache!.Read(entry.PreviewHash));
+                previewBitmap = new Bitmap(stream);
                 _automationReviewResources.Add(previewBitmap); preview.Source = previewBitmap;
             }
             else preview.Source = mask.Original;

@@ -213,7 +213,7 @@ public sealed partial class MainWindow
         GuidedAssistantMenuButton.Flyout?.Hide();
         var prompt = BuildFallbackAntigravityPrompt();
         if (string.IsNullOrWhiteSpace(prompt) || Clipboard is not { } clipboard) return;
-        await clipboard.SetTextAsync(prompt);
+        if (!await TrySetClipboardTextAsync(clipboard, prompt, ToastActivity.Translate, "คัดลอกคำสั่งแปลไม่สำเร็จ")) return;
         Notify(ToastActivity.Translate, ToastKind.Success, "คัดลอกคำสั่งแปลแล้ว",
             "นำไปวางในแชตผู้ช่วยแปลได้เลย");
     }
@@ -475,8 +475,9 @@ public sealed partial class MainWindow
 
     private async void AssistantInstallCopyCommandClicked(object? sender, RoutedEventArgs e)
     {
-        if (Clipboard is { } clipboard)
-            await clipboard.SetTextAsync(AssistantCliSetup.InstallCommand);
+        if (Clipboard is { } clipboard &&
+            !await TrySetClipboardTextAsync(clipboard, AssistantCliSetup.InstallCommand, ToastActivity.Translate, "คัดลอกคำสั่งติดตั้งไม่สำเร็จ"))
+            return;
         AssistantInstallCopyCommandButton.Content = "คัดลอกคำสั่งแล้ว";
         Notify(ToastActivity.Translate, ToastKind.Success, "คัดลอกคำสั่งติดตั้งแล้ว",
             "เปิด PowerShell แล้ววางคำสั่งเพื่อติดตั้งผู้ช่วยแปล");
@@ -519,11 +520,29 @@ public sealed partial class MainWindow
     private async Task CopyMcpConfigAsync()
     {
         var json = GetMcpConfigJsonOverride?.Invoke() ?? GetAntigravityMcpConfigJson();
-        if (_applicationSettingsWindow?.Clipboard is { } settingsClipboard)
-            await settingsClipboard.SetTextAsync(json);
-        else if (Clipboard is { } clipboard)
-            await clipboard.SetTextAsync(json);
+        var clipboard = _applicationSettingsWindow?.Clipboard ?? Clipboard;
+        if (clipboard is not null &&
+            !await TrySetClipboardTextAsync(clipboard, json, ToastActivity.Settings, "คัดลอกค่าตั้งต้นขั้นสูงไม่สำเร็จ", settingsToast: true))
+            return;
         NotifySettings(ToastActivity.Settings, ToastKind.Success, "คัดลอกค่าตั้งต้นขั้นสูงแล้ว",
             "วางใน ~/.gemini/config/mcp_config.json เมื่อต้องตั้งค่าเอง");
+    }
+
+    private async Task<bool> TrySetClipboardTextAsync(IClipboard clipboard, string text, ToastActivity activity, string errorTitle, bool settingsToast = false)
+    {
+        try
+        {
+            await clipboard.SetTextAsync(text);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Trace.WriteLine($"Clipboard write failed: {ex}");
+            if (settingsToast)
+                NotifySettings(activity, ToastKind.Error, errorTitle, "คลิปบอร์ดไม่พร้อมใช้งาน · กรุณาลองอีกครั้ง");
+            else
+                Notify(activity, ToastKind.Error, errorTitle, "คลิปบอร์ดไม่พร้อมใช้งาน · กรุณาลองอีกครั้ง");
+            return false;
+        }
     }
 }

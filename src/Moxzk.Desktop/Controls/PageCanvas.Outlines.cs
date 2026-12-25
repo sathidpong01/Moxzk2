@@ -26,6 +26,10 @@ public sealed partial class PageCanvas
     private static readonly SemaphoreSlim OutlineWorkers = new(2);
     private readonly Dictionary<Guid, OutlineRequest> _outlines = new();
 
+    internal bool HasPendingOutlines => _outlines.Values.Any(request => request.Cancellation is not null);
+    internal bool HasFailedOutlines => _outlines.Values.Any(request => request.Failed);
+    internal int BackgroundOutlineCount => _outlines.Count;
+
     private PageDrawing.PreparedOutline GetOutline(TextObject text, TextLayout layout, Rect page)
     {
         // Position only affects outlines that could cover the entire page.
@@ -38,29 +42,29 @@ public sealed partial class PageCanvas
         // Typical speech bubbles are cheap. Long passages and full pages need many native path unions.
         if (text.Text.Length < LongOutlineTextLength && !_deferPageOutlines)
             return PageDrawing.PrepareOutline(text, layout, page);
+        var source = LetteringOutline.CaptureSource(layout);
         var request = new OutlineRequest(layout, text.OutlineWidth, coverage);
         _outlines.Add(text.Id, request);
-        _ = PrepareOutlineAsync(text, page, request);
+        _ = PrepareOutlineAsync(source, text.OutlineWidth, page, request);
         return default;
     }
 
-    private async Task PrepareOutlineAsync(TextObject text, Rect page, OutlineRequest request)
+    private async Task PrepareOutlineAsync(LetteringOutline.OutlineSource source, double outlineWidth, Rect page, OutlineRequest request)
     {
         var cancellation = request.Cancellation!;
         var token = cancellation.Token;
-        PageDrawing.PreparedOutline outline = default;
+        LetteringOutline.PreparedOutlineData data = default;
         var failed = false;
         try
         {
             await Dispatcher.Yield(DispatcherPriority.Background);
-            outline = await Task.Run(async () =>
+            data = await Task.Run(async () =>
             {
                 await OutlineWorkers.WaitAsync(token).ConfigureAwait(false);
                 try
                 {
                     token.ThrowIfCancellationRequested();
-                    using var layout = PageDrawing.CreateTextLayout(text);
-                    return PageDrawing.PrepareOutline(text, layout, page, token);
+                    return LetteringOutline.PrepareOutlineData(source, outlineWidth, page, token);
                 }
                 finally { OutlineWorkers.Release(); }
             }, token).ConfigureAwait(false);
@@ -78,7 +82,7 @@ public sealed partial class PageCanvas
                 request.Cancellation = null;
                 if (!token.IsCancellationRequested)
                 {
-                    request.Outline = outline;
+                    request.Outline = failed ? default : PageDrawing.MaterializeOutline(data);
                     request.Failed = failed;
                     InvalidateVisual();
                 }

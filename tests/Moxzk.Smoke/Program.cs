@@ -54,6 +54,7 @@ if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("MOXZK_MCP_REGI
 
 AppBuilder.Configure<App>()
     .UseSkia()
+    .UseHarfBuzz()
     .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
     .SetupWithoutStarting();
 SynchronizationContext.SetSynchronizationContext(new AvaloniaSynchronizationContext());

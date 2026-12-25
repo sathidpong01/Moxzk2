@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Moxzk.Desktop.Editing;
@@ -80,7 +81,21 @@ public sealed partial class PageCanvas
 
     private async Task PrepareAsync(PageDocument page, int generation)
     {
-        var sampler = await Task.Run(() => new PageColorSampler(page));
+        PageColorSampler sampler;
+        try
+        {
+            sampler = await Task.Run(() => new PageColorSampler(page));
+        }
+        catch (Exception ex)
+        {
+            Trace.WriteLine($"Color sampler preparation failed: {ex}");
+            if (_sampleGeneration == generation)
+            {
+                _sampleSource = null;
+                _pendingSample = null;
+            }
+            return;
+        }
         if (_sampleGeneration != generation)
         {
             sampler.Dispose();

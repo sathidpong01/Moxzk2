@@ -11,7 +11,7 @@ internal static class Win32WindowEffects
     private const int DwmwaWindowCornerPreference = 33;
     private const int DwmwcpRound = 2;
 
-    internal static readonly IBrush MicaShellBrush = new SolidColorBrush(Color.Parse("#CC1C1D21"));
+    internal static readonly IBrush MicaShellBrush = new SolidColorBrush(Color.Parse("#CC1C1D21")).ToImmutable();
 
     internal static void Apply(Window window, Action<bool>? transparencyChanged = null)
     {

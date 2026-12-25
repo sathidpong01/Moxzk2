@@ -166,7 +166,8 @@ public sealed partial class MainWindow
             if (item.PreviewHash.Length > 0)
             {
                 if (readingBitmap is not null) { preview.Source = null; _automationReviewResources.Remove(readingBitmap); readingBitmap.Dispose(); }
-                var bitmap = new Bitmap(new MemoryStream(_automationCache!.Read(item.PreviewHash)));
+                using var stream = new MemoryStream(_automationCache!.Read(item.PreviewHash));
+                var bitmap = new Bitmap(stream);
                 readingBitmap = bitmap;
                 _automationReviewResources.Add(bitmap); preview.Source = bitmap;
             }

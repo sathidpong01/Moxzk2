@@ -25,6 +25,7 @@ internal static class OutlineChecks
     {
         Directory.CreateDirectory(artifacts);
         CheckStrokeCoverage(artifacts);
+        CheckBackgroundOutlines(artifacts);
         using var blank = new SKBitmap(720, 900); blank.Erase(SKColors.DarkSlateGray);
         using var encoded = blank.Encode(SKEncodedImageFormat.Png, 100);
         var text = new TextObject(Guid.NewGuid(), 60, 70, 570, 260, Text: "น้ำ กิ๊ง ผู้ใหญ่\nHello, italic!", FontSize: 56,
@@ -108,6 +109,102 @@ internal static class OutlineChecks
             Console.WriteLine("PASS: outlined Thai/Latin glyph placement, compact pointer/keyboard live editing, history, validation, fitting, v8 save/open and identical page/PNG/ZIP.");
         }
         finally { doc.MarkSaved(doc.CaptureSnapshot()); window.Close(); Dispatcher.UIThread.RunJobs(); }
+    }
+
+    private static void CheckBackgroundOutlines(string artifacts)
+    {
+        var longText = new TextObject(Guid.NewGuid(), 40, 40, 620, 220,
+            Text: "น้ำ กิ๊ง ผู้ใหญ่ ทดสอบเส้นขอบข้อความยาว\nHello, bold italic underline!",
+            FontSize: 40, Bold: true, Italic: true, Underline: true, OutlineWidth: 6,
+            Color: 0xFFFFFFFF, OutlineColor: 0xFF000000);
+        var denseItems = new List<TextObject> { longText };
+        for (var i = 0; i < 6; i++)
+        {
+            denseItems.Add(new TextObject(Guid.NewGuid(), 40, 270 + i * 90, 620, 80,
+                Text: $"กรอบข้อความหนาแน่นลำดับที่ {i + 1} ปู่ ย่ำ กุ้ง เกี๊ยว",
+                FontSize: 28, Bold: i % 2 == 0, Italic: i % 2 == 1, Underline: i == 0, OutlineWidth: 4,
+                Color: 0xFFFFFFFF, OutlineColor: 0xFF000000));
+        }
+
+        // Verify off-thread SkiaSharp expansion + UI-thread StreamGeometry materialization matches synchronous rendering byte-for-byte.
+        using (var layout = PageDrawing.CreateTextLayout(longText))
+        {
+            var pageBounds = new Rect(0, 0, 720, 900);
+            var source = LetteringOutline.CaptureSource(layout);
+            var bgData = UiPump.Wait(Task.Run(() => LetteringOutline.PrepareOutlineData(source, longText.OutlineWidth, pageBounds)));
+            var bgOutline = PageDrawing.MaterializeOutline(bgData);
+            Check(bgOutline.Geometry is not null && !bgOutline.CoversPage, "Background outline did not materialize geometry.");
+
+            byte[] RenderWith(PageDrawing.PreparedOutline outline)
+            {
+                var control = new CustomOutlineSample(longText, layout, outline) { Width = 700, Height = 300 };
+                control.Measure(new Size(700, 300));
+                control.Arrange(new Rect(0, 0, 700, 300));
+                using var bitmap = new RenderTargetBitmap(new PixelSize(700, 300));
+                bitmap.Render(control);
+                using var stream = new MemoryStream();
+                bitmap.Save(stream, PngBitmapEncoderOptions.Default);
+                return stream.ToArray();
+            }
+
+            var syncBytes = RenderWith(PageDrawing.PrepareOutline(longText, layout, pageBounds));
+            var asyncBytes = RenderWith(bgOutline);
+            Check(syncBytes.SequenceEqual(asyncBytes), "Background-prepared outline pixels differ from synchronous outline.");
+
+            var hugeWidth = 2000.0;
+            var hugeSync = PageDrawing.PrepareOutline(longText with { OutlineWidth = hugeWidth }, layout, pageBounds);
+            var hugeAsyncData = UiPump.Wait(Task.Run(() => LetteringOutline.PrepareOutlineData(source, hugeWidth, pageBounds)));
+            var hugeAsync = PageDrawing.MaterializeOutline(hugeAsyncData);
+            Check(hugeSync.CoversPage && hugeAsync.CoversPage && hugeAsync.Geometry is null,
+                "CoversPage detection differed between synchronous and background outline preparation.");
+        }
+
+        using var blank = new SKBitmap(720, 900);
+        blank.Erase(SKColors.DarkSlateGray);
+        using var encoded = blank.Encode(SKEncodedImageFormat.Png, 100);
+        var page = new PageDocument(Guid.NewGuid(), "dense-outline.png", encoded.ToArray(), 720, 900, [.. denseItems]);
+        var window = new MainWindow { Width = 1100, Height = 650 };
+        window.Show();
+        window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(page))]);
+        var doc = window.Document;
+        Dispatcher.UIThread.RunJobs();
+        try
+        {
+            var canvas = window.FindControl<Moxzk.Desktop.Controls.PageCanvas>("Canvas")!;
+            using (var _ = window.CaptureRenderedFrame()) { }
+            Check(canvas.BackgroundOutlineCount >= denseItems.Count,
+                $"Expected background outline queue for dense page, saw {canvas.BackgroundOutlineCount}.");
+
+            // Exercise mid-flight cancellation while background outlines are queued/running.
+            doc.SelectText(longText.Id);
+            doc.UpdateText(longText with { OutlineWidth = 8 });
+            Dispatcher.UIThread.RunJobs();
+            using (var _ = window.CaptureRenderedFrame()) { }
+
+            UiPump.WaitForTransition(() => !canvas.HasPendingOutlines, "Background lettering outlines did not finish.");
+            Dispatcher.UIThread.RunJobs();
+            Check(!canvas.HasFailedOutlines, "One or more background lettering outlines failed.");
+            using (var frame = window.CaptureRenderedFrame()!)
+                frame.Save(Path.Combine(artifacts, "outline-background.png"), PngBitmapEncoderOptions.Default);
+            Console.WriteLine("PASS: background SkiaSharp outline preparation, cancellation, CoversPage, and byte-identical UI materialization.");
+        }
+        finally
+        {
+            doc.MarkSaved(doc.CaptureSnapshot());
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    private sealed class CustomOutlineSample(TextObject text, Avalonia.Media.TextFormatting.TextLayout layout,
+        PageDrawing.PreparedOutline outline) : Control
+    {
+        public override void Render(DrawingContext context)
+        {
+            context.FillRectangle(Brushes.White, new Rect(Bounds.Size));
+            PageDrawing.DrawText(context, text, layout, new Point(30, 30), new Rect(Bounds.Size),
+                prepareOutline: (_, _, _) => outline);
+        }
     }
 
     private static void CheckStrokeCoverage(string artifacts)
