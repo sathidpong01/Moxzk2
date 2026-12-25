@@ -585,6 +585,92 @@ internal static partial class McpChecks
             if (File.Exists(repairStatePath)) File.Delete(repairStatePath);
             if (File.Exists(manualStatePath)) File.Delete(manualStatePath);
 
+            // 5. AssistantRunMode.Polish on already-translated pages via "ตรวจและจัดหน้าด้วยผู้ช่วย AI" menu option.
+            var polishRegion = new SourceRegion(Guid.NewGuid(), 60, 80, 220, 140, "Hello") { Kind = TextRegionKind.Balloon };
+            var polishText = new TextObject(Guid.NewGuid(), 60, 80, 220, 140, Text: "ข้อความเดิม");
+            polishRegion = polishRegion with { TextId = polishText.Id };
+            var untranslatedPage = CreateFixturePage("polish-empty.png");
+            var polishPage = CreateFixturePage("polish-existing.png", polishRegion) with { Texts = [polishText] };
+            var polishMenuBtn = window.FindControl<Button>("GuidedSingleStep")!;
+            var polishMenu = (MenuFlyout)polishMenuBtn.Flyout!;
+            var polishItem = polishMenu.Items.OfType<MenuItem>().Single(i => i.Name == "GuidedSingleAssistantPolish");
+            var emptyOnlyPage = CreateFixturePage("no-text.png");
+            window.Document.LoadProject([emptyOnlyPage], workflow: repairRecipe);
+            Dispatcher.UIThread.RunJobs();
+            Expect(!polishItem.IsEnabled, "Polish menu item must be disabled when no translated pages exist");
+
+            window.Document.LoadProject([polishPage, untranslatedPage], workflow: repairRecipe);
+            window.Document.SelectPage(polishPage.Id);
+            Dispatcher.UIThread.RunJobs();
+            Expect(Equals(primary.Content, "ส่งออกภาพ"), "Translated project with zero pending work shows export primary action");
+            Expect(polishItem.IsVisible && polishItem.IsEnabled &&
+                   polishItem.Header?.ToString()?.Contains("1 หน้า", StringComparison.Ordinal) == true,
+                $"Polish menu item should be enabled for 1 translated page, got enabled={polishItem.IsEnabled}, header='{polishItem.Header}'");
+
+            var polishStatePath = "";
+            string? capturedPolishPrompt = null;
+            window.LaunchAssistantOverride = opts =>
+            {
+                capturedPolishPrompt = opts.PromptText;
+                polishStatePath = AssistantSession.StatePath(opts.RunId!.Value);
+                File.WriteAllText(polishStatePath, Environment.ProcessId.ToString());
+                return Process.GetCurrentProcess();
+            };
+            polishItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            UiPump.Until(() => window.HasActiveAssistantSession);
+            Dispatcher.UIThread.RunJobs();
+            var polishPlan = window.AssistantPlan!;
+            Expect(polishPlan.Mode == AssistantRunMode.Polish && polishPlan.PageIds.SequenceEqual([polishPage.Id]),
+                "Polish run plan should target only translated pages in scope");
+            Expect(capturedPolishPrompt is not null &&
+                   capturedPolishPrompt.Contains("review_rendered_pages", StringComparison.Ordinal) &&
+                   capturedPolishPrompt.Contains("adjust_lettering", StringComparison.Ordinal),
+                "Polish prompt must instruct review_rendered_pages and adjust_lettering");
+            Expect(Equals(primary.Content, "ผู้ช่วยเปิดอยู่") && guidedStatus.Text == "รอผู้ช่วยเชื่อมต่อ…",
+                $"Polish active UI state mismatch: primary='{primary.Content}', status='{guidedStatus.Text}'");
+
+            // Non-adjust MCP actions must be blocked during Polish.
+            var pDocId = window.Document.DocumentId;
+            var polishRunId = polishPlan.Id;
+            var blockedStep = Send(McpActions.RunLocalStep, new { documentId = pDocId, pageIds = new[] { polishPage.Id }, step = "fit" }, polishRunId);
+            Dispatcher.UIThread.RunJobs();
+            Expect(guidedStatus.Text == "ผู้ช่วยกำลังตรวจและจัดหน้า…",
+                $"Polish connected status mismatch: '{guidedStatus.Text}'");
+            var blockedTrans = Send(McpActions.ApplyPageTranslation, new
+            {
+                documentId = pDocId, pageId = polishPage.Id, sourceStamp = PageTranslation.SourceStamp(polishPage),
+                translations = new[] { new { id = polishRegion.Id, text = "ทับ" } }
+            }, polishRunId);
+            var blockedStory = Send(McpActions.UpdateStoryContext, new { documentId = pDocId, notes = "nope" }, polishRunId);
+            Expect(!blockedStep.Ok && !blockedTrans.Ok && !blockedStory.Ok,
+                "Polish run must block run_local_step, apply_page_translation, and update_story_context");
+
+            // adjust_lettering succeeds ONCE on pre-existing TextObject, supports Undo, and blocks 2nd pass.
+            var polishApply = Send(McpActions.AdjustLettering, new
+            {
+                documentId = pDocId,
+                pages = new[] { new { pageId = polishPage.Id, items = new[] { new { textId = polishText.Id, dx = 6, outlineWidth = 3 } } } }
+            }, polishRunId);
+            Expect(RepairApplied(polishApply), "Polish adjust_lettering on existing TextObject succeeds: " + polishApply.Content![0].Text);
+            var polishSecond = Send(McpActions.AdjustLettering, new
+            {
+                documentId = pDocId,
+                pages = new[] { new { pageId = polishPage.Id, items = new[] { new { textId = polishText.Id, dx = 2 } } } }
+            }, polishRunId);
+            Expect(!RepairApplied(polishSecond), "Polish second adjust_lettering on same page must be blocked");
+            Expect(window.Document.Pages.First(p => p.Id == polishPage.Id).Texts.Single().OutlineWidth == 3,
+                "Polish adjustment updated outlineWidth");
+            window.Document.Undo();
+            Expect(window.Document.Pages.First(p => p.Id == polishPage.Id).Texts.Single().OutlineWidth == 0,
+                "Polish adjustment Undo restored original TextObject");
+
+            File.WriteAllText(polishStatePath, "done");
+            UiPump.Until(() => !window.HasActiveAssistantSession);
+            Dispatcher.UIThread.RunJobs();
+            Expect(ToastChecks.Host(window).History[0].Title == "ผู้ช่วยตรวจและจัดหน้าเสร็จแล้ว",
+                $"Polish completion toast mismatch: '{ToastChecks.Host(window).History[0].Title}'");
+            if (File.Exists(polishStatePath)) File.Delete(polishStatePath);
+
             Console.WriteLine($"PASS: {checks} assistant boundary checks.");
         }
         finally

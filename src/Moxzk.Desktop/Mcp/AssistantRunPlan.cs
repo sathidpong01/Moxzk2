@@ -3,11 +3,15 @@ using Moxzk.Desktop.Processing;
 
 namespace Moxzk.Desktop.Mcp;
 
-internal sealed class AssistantRunPlan(Guid documentId, WorkflowRecipe recipe, PageDocument[] pages)
+internal enum AssistantRunMode { Translate, Polish }
+
+internal sealed class AssistantRunPlan(Guid documentId, WorkflowRecipe recipe, PageDocument[] pages,
+    AssistantRunMode mode = AssistantRunMode.Translate)
 {
     public Guid Id { get; } = Guid.NewGuid();
     public Guid DocumentId => documentId;
     public WorkflowRecipe Recipe => recipe;
+    public AssistantRunMode Mode => mode;
     public Guid[] PageIds { get; } = pages.Select(p => p.Id).ToArray();
     private readonly Dictionary<Guid, PageDocument> _expected = pages.ToDictionary(p => p.Id);
     private readonly HashSet<(Guid, WorkflowStep)> _finished = [];
@@ -17,6 +21,7 @@ internal sealed class AssistantRunPlan(Guid documentId, WorkflowRecipe recipe, P
 
     public bool Current(PageDocument page) => _expected.TryGetValue(page.Id, out var expected) && ReferenceEquals(expected, page);
     public bool Allows(PageDocument page, WorkflowStep step) =>
+        mode == AssistantRunMode.Translate &&
         Current(page) && !_finished.Contains((page.Id, step)) &&
         (recipe.Policy(step) == StepPolicy.Automatic || step == WorkflowStep.Translate && recipe.Translate == StepPolicy.Review) &&
         (step < WorkflowStep.Clean || recipe.Translate == StepPolicy.Automatic &&
@@ -30,8 +35,10 @@ internal sealed class AssistantRunPlan(Guid documentId, WorkflowRecipe recipe, P
     }
 
     public bool AllowsLetteringRepair(PageDocument page, Guid textId) =>
-        Current(page) && recipe.Translate == StepPolicy.Automatic &&
-        !_repairedPages.Contains(page.Id) && _createdTextIds.Contains(textId);
+        Current(page) && !_repairedPages.Contains(page.Id) &&
+        (mode == AssistantRunMode.Polish
+            ? page.Texts.Any(t => t.Id == textId)
+            : recipe.Translate == StepPolicy.Automatic && _createdTextIds.Contains(textId));
 
     public void CompleteLetteringRepair(PageDocument updatedPage)
     {

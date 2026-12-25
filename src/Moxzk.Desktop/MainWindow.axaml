@@ -431,6 +431,9 @@
                           <MenuItem Name="GuidedReflow" Header="จัดไทยตามบอลลูน" Click="GuidedReflowClicked"
                                     ToolTip.Tip="จัดตำแหน่ง ขนาด และบรรทัดใหม่ รวมกรอบที่เคยขยับเอง · ย้อนกลับได้ทีละหน้า" />
                           <MenuItem Name="GuidedSingleFit" Header="จัดข้อความให้พอดี" Tag="Fit" Click="GuidedSingleStepClicked" />
+                          <Separator Name="GuidedSingleAssistantSeparator" />
+                          <MenuItem Name="GuidedSingleAssistantPolish" Header="ตรวจและจัดหน้าด้วยผู้ช่วย AI" Click="AssistantPolishClicked"
+                                    ToolTip.Tip="ให้ผู้ช่วยตรวจภาพและปรับตำแหน่ง ขนาด ขอบ หรือเกลาคำแปลที่วางแล้ว · ย้อนกลับได้ทีละหน้า" />
                         </MenuFlyout>
                       </Button.Flyout>
                     </Button>
@@ -446,6 +449,8 @@
                           <MenuFlyout Placement="BottomEdgeAlignedRight">
                             <MenuItem Name="AssistantDisconnectItem" Header="ตัดการเชื่อมต่อรอบนี้" IsVisible="False" Click="AssistantDisconnectClicked" />
                             <MenuItem Name="AssistantPrepLocalItem" Header="ตรวจกรอบและอ่านในเครื่อง" Click="AssistantPrepLocalClicked" />
+                            <MenuItem Name="AssistantPolishItem" Header="ตรวจและจัดหน้างานเดิม" Click="AssistantPolishClicked"
+                                      ToolTip.Tip="ให้ผู้ช่วยตรวจภาพและปรับตำแหน่ง ขนาด ขอบ หรือเกลาคำแปลที่วางแล้ว · ย้อนกลับได้ทีละหน้า" />
                             <MenuItem Name="AssistantCopyPromptItem" Header="คัดลอกคำสั่งแปล" Click="CopyAntigravityPromptClicked" />
                             <Separator />
                             <MenuItem Name="AssistantOpenSettingsItem" Header="ตั้งค่าผู้ช่วยแปล…" Click="AssistantOpenSettingsClicked" />

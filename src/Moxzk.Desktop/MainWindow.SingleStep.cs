@@ -29,6 +29,18 @@ public sealed partial class MainWindow
             ? "แปลภาษา · แนบภาพเต็มหน้าให้ Google" : "แปลภาษา · Google";
         GuidedSingleTranslate.IsEnabled = IsGoogleApiEnabled;
         ToolTip.SetTip(GuidedSingleTranslate, IsGoogleApiEnabled ? null : "ปิด Google Gemini API อยู่ · เปิดใช้ที่แถบด้านบนหรือในการตั้งค่าก่อน");
+
+        var polishCount = GuidedPages.Count(id => Document.Pages.FirstOrDefault(p => p.Id == id) is { } p &&
+            p.Texts.Any(t => !string.IsNullOrWhiteSpace(t.Text)));
+        GuidedSingleAssistantPolish.Header = polishCount > 0
+            ? $"ตรวจและจัดหน้าด้วยผู้ช่วย AI · {scope} {polishCount} หน้า"
+            : "ตรวจและจัดหน้าด้วยผู้ช่วย AI";
+        GuidedSingleAssistantPolish.IsEnabled = IsMcpEnabled && polishCount > 0 && !HasActiveAssistantSession && !_mcpBusy && !_launchingAssistant;
+        ToolTip.SetTip(GuidedSingleAssistantPolish,
+            !IsMcpEnabled ? "ปิดผู้ช่วยแปล (MCP) อยู่ · เปิดใช้ที่แถบด้านบนก่อน"
+            : polishCount == 0 ? "ยังไม่มีหน้าที่แปลแล้วในขอบเขตนี้"
+            : HasActiveAssistantSession ? "ผู้ช่วยกำลังทำงานอยู่"
+            : "ให้ผู้ช่วยตรวจภาพและปรับตำแหน่ง ขนาด ขอบ หรือเกลาคำแปลที่วางแล้ว · ย้อนกลับได้ทีละหน้า");
     }
 
     private async void GuidedSingleStepClicked(object? sender, RoutedEventArgs e)

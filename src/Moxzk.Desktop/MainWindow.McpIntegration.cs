@@ -206,7 +206,43 @@ public sealed partial class MainWindow
     }
 
     private string AssistantPrompt(AssistantRunPlan plan) =>
-        BuildAntigravityPrompt($"เฉพาะ {plan.PageIds.Length} หน้าที่ระบุ", plan.PageIds, plan.Recipe);
+        plan.Mode == AssistantRunMode.Polish
+            ? BuildPolishPrompt($"เฉพาะ {plan.PageIds.Length} หน้าที่ระบุ", plan.PageIds)
+            : BuildAntigravityPrompt($"เฉพาะ {plan.PageIds.Length} หน้าที่ระบุ", plan.PageIds, plan.Recipe);
+
+    internal AssistantRunPlan? CapturePolishAssistantPlan()
+    {
+        var pages = GuidedPages
+            .Select(id => Document.Pages.FirstOrDefault(p => p.Id == id))
+            .Where(p => p is not null && p.Texts.Any(t => !string.IsNullOrWhiteSpace(t.Text)))
+            .Cast<PageDocument>()
+            .ToArray();
+        if (pages.Length == 0) return null;
+        var skipAll = new WorkflowRecipe
+        {
+            Detect = StepPolicy.Skip, Read = StepPolicy.Skip, Translate = StepPolicy.Skip,
+            Clean = StepPolicy.Skip, Fit = StepPolicy.Skip
+        };
+        return new(Document.DocumentId, skipAll, pages, AssistantRunMode.Polish);
+    }
+
+    private async void AssistantPolishClicked(object? sender, RoutedEventArgs e)
+    {
+        GuidedSingleStep.Flyout?.Hide();
+        GuidedAssistantMenuButton.Flyout?.Hide();
+        if (!IsMcpEnabled)
+        {
+            Notify(ToastActivity.Translate, ToastKind.Warning, "ยังไม่ได้เปิดผู้ช่วยแปล (MCP)", "เปิดสวิตช์ผู้ช่วยแปลที่แถบด้านบนก่อน");
+            return;
+        }
+        var plan = CapturePolishAssistantPlan();
+        if (plan is null)
+        {
+            Notify(ToastActivity.Translate, ToastKind.Information, "ยังไม่มีหน้าที่แปลแล้วในขอบเขตนี้");
+            return;
+        }
+        await LaunchAssistantClickedAsync(explicitPlan: plan);
+    }
 
     private async void CopyAntigravityPromptClicked(object? sender, RoutedEventArgs e)
     {
@@ -314,9 +350,11 @@ public sealed partial class MainWindow
             try { File.Delete(AssistantSession.StatePath(session.Plan.Id)); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             var hasReview = session.Plan.ReviewRun?.Jobs.Any(j => j.State == WorkflowJobState.Review) == true;
-            var pending = HasPendingAssistantWork(session.Plan);
-            var failed = !session.Connected || session.Failed && pending && !hasReview;
+            var polish = session.Plan.Mode == AssistantRunMode.Polish;
+            var pending = !polish && HasPendingAssistantWork(session.Plan);
+            var failed = !session.Connected || (polish ? session.Failed : session.Failed && pending && !hasReview);
             var outcome = failed ? "ผู้ช่วยหยุดทำงาน · เปิดผู้ช่วยอีกครั้งได้" :
+                polish ? "ผู้ช่วยตรวจและจัดหน้าเสร็จแล้ว" :
                 hasReview ? "มีร่างคำแปลรอตรวจบน Canvas" :
                 pending ? "ปิดผู้ช่วยแล้ว · ยังมีงานค้าง" : "ผู้ช่วยแปลเสร็จแล้ว";
             RefreshGuidedWorkflow();
@@ -324,16 +362,18 @@ public sealed partial class MainWindow
         }
     }
 
-    private async Task LaunchAssistantClickedAsync(AssistantRunPlan? install = null)
+    private async Task LaunchAssistantClickedAsync(AssistantRunPlan? install = null, AssistantRunPlan? explicitPlan = null)
     {
-        if (_closed || _launchingAssistant || Document.Pages.IsEmpty || !UsesMcpTranslationPath) return;
+        var isPolish = (install ?? explicitPlan)?.Mode == AssistantRunMode.Polish;
+        if (_closed || _launchingAssistant || Document.Pages.IsEmpty ||
+            (isPolish ? !IsMcpEnabled : !UsesMcpTranslationPath)) return;
         if (HasActiveAssistantSession || _mcpBusy)
         {
             Notify(ToastActivity.Translate, ToastKind.Warning, "ผู้ช่วยกำลังทำงานอยู่", "ตรวจหน้าต่างผู้ช่วยก่อนเริ่มงานใหม่");
             return;
         }
         CommitPendingEdits();
-        var plan = install ?? CaptureAssistantPlan();
+        var plan = install ?? explicitPlan ?? CaptureAssistantPlan();
         if (plan is null || plan.DocumentId != Document.DocumentId) return;
         var cliPath = install is not null ? null : LocateAssistantCliOverride is not null
             ? LocateAssistantCliOverride() : AssistantCliSetup.LocateCliExecutable();
@@ -358,8 +398,10 @@ public sealed partial class MainWindow
                 Notify(ToastActivity.Translate, ToastKind.Error, "เตรียมผู้ช่วยแปลไม่สำเร็จ", details: message);
                 return;
             }
-            if (!IsMcpHostRunning || !UsesMcpTranslationPath || _fileOperation || IsProcessing ||
-                GuidedRecipe != plan.Recipe || Document.Pages.Count(plan.Current) != plan.PageIds.Length)
+            var modeReady = plan.Mode == AssistantRunMode.Polish ? IsMcpEnabled : UsesMcpTranslationPath;
+            var recipeValid = plan.Mode == AssistantRunMode.Polish || GuidedRecipe == plan.Recipe;
+            if (!IsMcpHostRunning || !modeReady || _fileOperation || IsProcessing ||
+                !recipeValid || Document.Pages.Count(plan.Current) != plan.PageIds.Length)
             {
                 Notify(ToastActivity.Translate, ToastKind.Warning, "ข้อมูลเปลี่ยนระหว่างเตรียมผู้ช่วย · กรุณาเริ่มใหม่");
                 return;
@@ -426,9 +468,13 @@ public sealed partial class MainWindow
         else
         {
             Notify(ToastActivity.Translate, ToastKind.Information,
-                options.InstallFirst ? "เปิดหน้าต่างติดตั้งผู้ช่วยแปลแล้ว" : "เปิดผู้ช่วยแปลแล้ว",
+                options.InstallFirst ? "เปิดหน้าต่างติดตั้งผู้ช่วยแปลแล้ว"
+                    : plan.Mode == AssistantRunMode.Polish ? "เปิดผู้ช่วยตรวจและจัดหน้าแล้ว"
+                    : "เปิดผู้ช่วยแปลแล้ว",
                 options.InstallFirst
                     ? "ทำตามขั้นตอนในหน้าต่างที่เปิดขึ้นเพื่อเริ่มแปลอัตโนมัติ"
+                    : plan.Mode == AssistantRunMode.Polish
+                    ? "การปรับตำแหน่ง ขนาด ขอบ และคำแปลจะส่งลงหน้าอัตโนมัติ (ย้อนกลับได้ทีละหน้า)"
                     : plan.Recipe.Translate == StepPolicy.Review ? "ตรวจร่างบน Canvas ก่อนยืนยันคำแปล"
                     : "คำแปลจะส่งลงหน้าอัตโนมัติเมื่อเสร็จ");
         }

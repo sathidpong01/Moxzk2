@@ -144,7 +144,7 @@ public sealed partial class MainWindow
             var startPages = plan.Pages;
             var startRecipe = plan.Recipe;
             var startButtonLabel = plan.Label;
-            var launchAssistant = plan.LaunchAssistant;
+            var launchAssistant = plan.LaunchAssistant || HasActiveAssistantSession && AssistantPlan?.Mode == AssistantRunMode.Polish;
             var mcpReadyToExport = plan.ReadyToExport;
             var pageCount = startPages.Length;
             var followup = !dualLocalPath && run is { Complete: true, Ended: false } && GuidedFollowup(run) && scopedPages.All(run.Pages.Contains);
@@ -184,7 +184,11 @@ public sealed partial class MainWindow
             ApplyGuidedPrimarySlotWidth();
             AssistantDisconnectItem.IsVisible = HasActiveAssistantSession;
             AssistantDisconnectItem.IsEnabled = !_mcpBusy && !busy;
+            var polishCount = scopedPages.Count(id => Document.Pages.FirstOrDefault(p => p.Id == id) is { } p &&
+                p.Texts.Any(t => !string.IsNullOrWhiteSpace(t.Text)));
             AssistantPrepLocalItem.IsEnabled = !HasActiveAssistantSession && plan.PrepPages.Length > 0 && !blocked && BatchAvailable;
+            AssistantPolishItem.IsVisible = polishCount > 0;
+            AssistantPolishItem.IsEnabled = !HasActiveAssistantSession && IsMcpEnabled && polishCount > 0 && !blocked && !_mcpBusy && !_launchingAssistant;
             AssistantCopyPromptItem.IsEnabled = !HasActiveAssistantSession && !Document.Pages.IsEmpty && !blocked;
             AssistantOpenSettingsItem.IsEnabled = !blocked;
             CopyAntigravityPromptButton.IsVisible = false;
@@ -266,7 +270,9 @@ public sealed partial class MainWindow
             if (Document.Pages.IsEmpty) status = "";
             else if (_launchingAssistant) status = "กำลังเตรียมผู้ช่วย…";
             else if (_assistantSession is { } assistant && !active && !busy)
-                status = assistant.Connected && !HasPendingAssistantWork(assistant.Plan) ? "ผู้ช่วยแปลครบแล้ว" : assistant.Status;
+                status = assistant.Plan.Mode == AssistantRunMode.Polish
+                    ? assistant.Connected ? "ผู้ช่วยกำลังตรวจและจัดหน้า…" : assistant.Status
+                    : assistant.Connected && !HasPendingAssistantWork(assistant.Plan) ? "ผู้ช่วยแปลครบแล้ว" : assistant.Status;
             else if (_mcpBusy && !runningAutomation) status = "ผู้ช่วยกำลังส่งผล…";
             else if (run is not { SingleStep: true, Complete: true } && prerequisite.Length != 0) status = prerequisite;
             else if (!active && !busy && blockingReview is null && _guidedAction == GuidedAction.LaunchAssistant && plan.AssistantPendingCount > 0)
