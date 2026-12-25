@@ -9,8 +9,10 @@ namespace Moxzk.Desktop.Mcp;
 
 public sealed partial class McpWorkspaceBridge
 {
-    private static bool SuspiciousSource(string source) =>
-        Regex.IsMatch(source, @"[\u3400-\u9fff]n(?=[!！?？。…\s""”]|$)", RegexOptions.CultureInvariant);
+    private static bool SuspiciousSource(string source) => SuspiciousSourceRegex().IsMatch(source);
+
+    [GeneratedRegex(@"[\u3400-\u9fff]n(?=[!！?？。…\s""”]|$)", RegexOptions.CultureInvariant)]
+    private static partial Regex SuspiciousSourceRegex();
 
     private static bool NeedsImage(SourceRegion r) =>
         r.Kind != TextRegionKind.BackgroundText && (string.IsNullOrWhiteSpace(r.Source) ||

@@ -27,7 +27,7 @@ internal static class GpuAddon
     public static long DownloadBytes => Packages.Sum(p => p.Bytes);
     public static bool Installed => File.Exists(Path.Combine(InstalledPath, "runtime.json"));
     private static readonly SemaphoreSlim InstallGate = new(1, 1);
-    private static readonly HttpClient Download = new(new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(20) }) { Timeout = TimeSpan.FromMinutes(30) };
+    private static readonly HttpClient Download = new(new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(20), PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromMinutes(30) };
     public static async Task InstallAsync(IProgress<string>? progress, CancellationToken token, string? root = null,
         Func<GpuPackage, CancellationToken, Task<Stream>>? source = null, GpuPackage[]? packages = null)
     {

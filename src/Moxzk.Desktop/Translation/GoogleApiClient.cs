@@ -23,7 +23,8 @@ public sealed partial class GoogleApiClient(HttpClient http)
         For Thai lettering, write dialogue that sounds like people speaking in this scene. Use natural Thai word order and rhythm. Keep questions, reactions, teasing, and unfinished thoughts in their original form. Distinguish speech, inner thoughts, and narration.
         Choose pronouns, forms of address, and particles from the speaker, listener, and their established relationship. Omit pronouns when the meaning remains clear. Use ครับ or ค่ะ only when the scene supports that degree of politeness. Keep casual speech casual and preserve deliberate formality. Follow the owner's notes and glossary. Do not invent relationships, add unsupported slang or profanity, or change who did what. Translate idioms by meaning and keep the source's uncertainty and details.
         """;
-    public static HttpClient CreateHttpClient() => new(new HttpClientHandler { AllowAutoRedirect = false })
+    public static HttpClient CreateHttpClient() => new(new SocketsHttpHandler
+        { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
         { Timeout = Timeout.InfiniteTimeSpan };
 
     public async Task<string[]> ListModelsAsync(string key, CancellationToken cancellationToken)
@@ -410,7 +411,7 @@ public sealed partial class GoogleApiClient(HttpClient http)
     public static IReadOnlyList<string> ThinkingLevels(string? model)
     {
         // Keep model-specific levels aligned with Google's thinking support table; unknown families use their own default.
-        var family = Regex.Replace(model ?? "", @"-(?:preview(?:-[0-9-]+)?|[0-9]+)$", "", RegexOptions.CultureInvariant);
+        var family = ModelVariantSuffixRegex().Replace(model ?? "", "");
         return family switch
         {
             "gemini-4-hydrogen" => ["default", "low", "medium", "high", "xhigh"],
@@ -422,7 +423,13 @@ public sealed partial class GoogleApiClient(HttpClient http)
     }
 
     public static bool ValidModel(string? name) => name is { Length: <= 256 } &&
-        Regex.IsMatch(name, @"\Agemini-(?:[3-9]|[1-9][0-9]+)(?:\.[0-9]+)?-(?:flash(?:-lite)?|pro|hydrogen|carbon|argon)(?:-preview(?:-[0-9-]+)?|-[0-9]+)?\z", RegexOptions.CultureInvariant);
+        ValidModelRegex().IsMatch(name);
+
+    [GeneratedRegex(@"-(?:preview(?:-[0-9-]+)?|[0-9]+)$", RegexOptions.CultureInvariant)]
+    private static partial Regex ModelVariantSuffixRegex();
+
+    [GeneratedRegex(@"\Agemini-(?:[3-9]|[1-9][0-9]+)(?:\.[0-9]+)?-(?:flash(?:-lite)?|pro|hydrogen|carbon|argon)(?:-preview(?:-[0-9-]+)?|-[0-9]+)?\z", RegexOptions.CultureInvariant)]
+    private static partial Regex ValidModelRegex();
     private static string? StringProperty(JsonElement item, string name) => item.ValueKind == JsonValueKind.Object &&
         item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 }

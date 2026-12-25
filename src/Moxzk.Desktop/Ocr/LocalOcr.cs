@@ -306,14 +306,19 @@ public static class LocalOcr
     internal static bool IsUsableOutsideText(string text, ScriptGuess script, float? averageScore, float? maxScore = null, bool oneOcr = false)
     {
         if (string.IsNullOrWhiteSpace(text)) return false;
-        var lettersOrDigits = text.Count(char.IsLetterOrDigit);
+        var lettersOrDigits = 0;
+        var hasCjk = false;
+        foreach (var c in text)
+        {
+            if (char.IsLetterOrDigit(c)) lettersOrDigits++;
+            if (!hasCjk && (JapaneseOcr.IsKana(c) || JapaneseOcr.IsKanji(c))) hasCjk = true;
+        }
         if (lettersOrDigits == 0) return false;
-        var hasCjk = text.Any(c => JapaneseOcr.IsKana(c) || JapaneseOcr.IsKanji(c));
         if (lettersOrDigits == 1 && (oneOcr || !hasCjk || averageScore is not >= .98f)) return false;
         if (averageScore is { } score && score < .72f)
         {
             var singleAsciiWord = script.Bucket == "latin" &&
-                text.Length >= 3 && text.All(char.IsAsciiLetter) &&
+                text.Length >= 3 && AllAsciiLetters(text) &&
                 score >= .50f && maxScore is >= .70f;
             if (!singleAsciiWord) return false;
         }
@@ -322,8 +327,13 @@ public static class LocalOcr
         {
             if (averageScore is { } otherScore && otherScore < .78f) return false;
             var scriptChars = CountScriptChars(text, script.Bucket);
-            var baseChars = text.Count(c => !char.IsWhiteSpace(c) &&
-                CharUnicodeInfo.GetUnicodeCategory(c) is not (UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark));
+            var baseChars = 0;
+            foreach (var c in text)
+            {
+                if (!char.IsWhiteSpace(c) &&
+                    CharUnicodeInfo.GetUnicodeCategory(c) is not (UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark))
+                    baseChars++;
+            }
             if (scriptChars < 2 || scriptChars * 2 < baseChars) return false;
         }
         return true;
@@ -331,8 +341,56 @@ public static class LocalOcr
 
     internal static bool IsReviewCandidate(string text, float? confidence)
     {
-        var trimmed = text.Trim();
-        return confidence is >= .90f && trimmed.Length is > 0 and <= 12 && trimmed.Any(char.IsLetterOrDigit);
+        var trimmed = text.AsSpan().Trim();
+        return confidence is >= .90f && trimmed.Length is > 0 and <= 12 && ContainsLetterOrDigit(trimmed);
+    }
+
+    private static bool ContainsLetter(ReadOnlySpan<char> text)
+    {
+        foreach (var c in text)
+            if (char.IsLetter(c)) return true;
+        return false;
+    }
+
+    private static int CountLetters(ReadOnlySpan<char> text)
+    {
+        var count = 0;
+        foreach (var c in text)
+            if (char.IsLetter(c)) count++;
+        return count;
+    }
+
+    private static bool ContainsLetterOrDigit(ReadOnlySpan<char> text)
+    {
+        foreach (var c in text)
+            if (char.IsLetterOrDigit(c)) return true;
+        return false;
+    }
+
+    private static bool ContainsKana(ReadOnlySpan<char> text)
+    {
+        foreach (var c in text)
+            if (JapaneseOcr.IsKana(c)) return true;
+        return false;
+    }
+
+    private static bool AllAsciiLetters(ReadOnlySpan<char> text)
+    {
+        foreach (var c in text)
+            if (!char.IsAsciiLetter(c)) return false;
+        return true;
+    }
+
+    private static bool HasLowPaddleScore(OcrResult? paddle)
+    {
+        if (paddle is null) return false;
+        foreach (var line in paddle.TextBlocks)
+        {
+            if (line.CharScores is not { } scores) continue;
+            foreach (var score in scores)
+                if (score < .55f) return true;
+        }
+        return false;
     }
 
     private static bool IsOneOcrOutsideNoise(string text, int lettersOrDigits)
@@ -483,7 +541,7 @@ public static class LocalOcr
         if (assumedScript is null && !japanese && CanRetryJapanese(crop, kind, script, text, result))
         {
             var shortCommon = kind == TextRegionKind.Balloon && script.Script == "Common" &&
-                !text.Any(char.IsLetter) && crop.Width <= 36 && crop.Height <= 76 && crop.Height >= crop.Width * 1.35;
+                !ContainsLetter(text) && crop.Width <= 36 && crop.Height <= 76 && crop.Height >= crop.Width * 1.35;
             var reading = await TryReadJapaneseAsync(crop, dialogue, inferred: true, token, shortCommon).ConfigureAwait(false);
             if (reading.Length > 0) return (reading, new("Japanese", "ja"), null);
         }
@@ -532,9 +590,8 @@ public static class LocalOcr
         if (script.Script.Length == 0 || crop.Width < 18 || crop.Height < 26 || crop.Height < crop.Width * .85 ||
             !AutoOcrModels.JapaneseInstalled) return false;
         if (script.Bucket == "ch")
-            return !text.Any(char.IsLetter) || text.Any(JapaneseOcr.IsKana) ||
-                paddle?.TextBlocks.SelectMany(line => line.CharScores ?? []).Any(score => score < .55f) == true;
-        return !text.Any(char.IsLetter) || (script.Bucket != "latin" && text.Count(char.IsLetter) < 3);
+            return !ContainsLetter(text) || ContainsKana(text) || HasLowPaddleScore(paddle);
+        return !ContainsLetter(text) || (script.Bucket != "latin" && CountLetters(text) < 3);
     }
 
     private static async Task<string> TryReadJapaneseAsync(SKBitmap crop, bool dialogue, bool inferred, CancellationToken token, bool shortCommon = false)

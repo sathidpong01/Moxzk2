@@ -13,7 +13,7 @@ internal sealed record OcrAsset(
 
 internal static class AutoOcrModels
 {
-    private static readonly HttpClient Http = new(new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(20) }) { Timeout = TimeSpan.FromMinutes(5) };
+    private static readonly HttpClient Http = new(new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(20), PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromMinutes(5) };
     private static readonly SemaphoreSlim DownloadGate = new(1, 1);
     internal static readonly OcrAsset[] Assets = LoadCatalog();
     private static readonly OcrAsset[] JapaneseAssets = Assets.Where(a => a.File.StartsWith("manga-ocr-mobile-", StringComparison.Ordinal)).ToArray();

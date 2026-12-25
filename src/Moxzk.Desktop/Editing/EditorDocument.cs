@@ -24,8 +24,13 @@ public sealed record TextObject(Guid Id, double X, double Y, double Width, doubl
     public BalloonWrap? Wrap { get; init; }
     public static readonly double MaximumOutlineWidth = double.BitDecrement((double)decimal.MaxValue);
     public static double InitialFontSize(int pageWidth) => Math.Clamp(pageWidth / 30.0, 12, 64);
-    internal static bool IsValidFontFamily(string? family) =>
-        !string.IsNullOrWhiteSpace(family) && family.Length <= 512 && !family.Any(char.IsControl);
+    internal static bool IsValidFontFamily(string? family)
+    {
+        if (string.IsNullOrWhiteSpace(family) || family.Length > 512) return false;
+        foreach (var c in family)
+            if (char.IsControl(c)) return false;
+        return true;
+    }
 }
 
 public sealed record PageDocument(Guid Id, string Name, ReadOnlyMemory<byte> Artwork,

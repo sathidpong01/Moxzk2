@@ -8,7 +8,7 @@ using Moxzk.Desktop.Editing;
 
 namespace Moxzk.Desktop.Imaging;
 
-internal static class ThaiLineBreaking
+internal static partial class ThaiLineBreaking
 {
     private static readonly ConditionalWeakTable<string, int[]> Opportunities = new();
     internal static int[] Boundaries(string value) => Opportunities.GetValue(value, FindBreaks);
@@ -76,12 +76,12 @@ internal static class ThaiLineBreaking
 
     private static int[] FindBreaks(string text)
     {
-        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 18362) || !text.Any(IsThai)) return [];
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 18362) || !text.AsSpan().ContainsAnyInRange('\u0E00', '\u0E7F')) return [];
         var graphemes = StringInfo.ParseCombiningCharacters(text).ToHashSet();
         graphemes.Add(text.Length);
         var result = new List<int>();
         // A joined sentence-final particle can skew the dictionary's segmentation of the preceding word.
-        var segmentEnds = Regex.Matches(text, @"(?<=[\u0E01-\u0E4E])มั้ง(?=$|[\s?!.,…])", RegexOptions.CultureInvariant)
+        var segmentEnds = JoinedParticleRegex().Matches(text)
             .Select(match => match.Index).Append(text.Length);
         try
         {
@@ -93,7 +93,7 @@ internal static class ThaiLineBreaking
                 start = end;
             }
             // ICU can segment เหรอ as เห + รอ when it follows a verb without spaces.
-            var protectedWords = Regex.Matches(text, "เหรอ|หรือเปล่า", RegexOptions.CultureInvariant);
+            var protectedWords = ProtectedThaiWordRegex().Matches(text);
             if (protectedWords.Count == 0) return result.ToArray();
             var inside = new HashSet<int>();
             foreach (Match word in protectedWords)
@@ -130,7 +130,11 @@ internal static class ThaiLineBreaking
         }
     }
 
-    private static bool IsThai(char character) => character is >= '\u0E00' and <= '\u0E7F';
+    [GeneratedRegex(@"(?<=[\u0E01-\u0E4E])มั้ง(?=$|[\s?!.,…])", RegexOptions.CultureInvariant)]
+    private static partial Regex JoinedParticleRegex();
+
+    [GeneratedRegex("เหรอ|หรือเปล่า", RegexOptions.CultureInvariant)]
+    private static partial Regex ProtectedThaiWordRegex();
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [DllImport("icu.dll", EntryPoint = "ubrk_open", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]

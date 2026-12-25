@@ -109,7 +109,7 @@ internal static class SourceEmphasis
         {
             token.ThrowIfCancellationRequested();
             if (r.Kind != TextRegionKind.Balloon || r.Balloon is not { } box || !box.IsInside(page) ||
-                r.Source.Length is 0 or > 512 || !r.Source.Any(char.IsLetter)) continue;
+                r.Source.Length is 0 or > 512 || !ContainsLetter(r.Source)) continue;
             if (Measure(image, r, token) is { } ink) values[r.Id] = ink;
         }
         return Cache.GetValue(page, _ => values);
@@ -124,8 +124,14 @@ internal static class SourceEmphasis
         if (w < 6 || h < 6 || (long)w * h > 1_000_000 || x0 < 0 || y0 < 0 ||
             x0 + w > image.Width || y0 + h > image.Height || region.Balloon is not { } box) return null;
         var source = region.Source;
-        var cjk = source.Any(c => c is >= '一' and <= '鿿' or >= '぀' and <= 'ヿ');
-        if (!cjk && !source.Any(char.IsAsciiLetter)) return null;
+        var cjk = false;
+        var hasAsciiLetter = false;
+        foreach (var c in source)
+        {
+            if (c is >= '一' and <= '鿿' or >= '぀' and <= 'ヿ') { cjk = true; break; }
+            if (!hasAsciiLetter && char.IsAsciiLetter(c)) hasAsciiLetter = true;
+        }
+        if (!cjk && !hasAsciiLetter) return null;
         var lines = source.Split(['\n', '\r'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         if (lines.Length == 0) return null;
         var longest = lines.Max(s => s.Count(c => !char.IsWhiteSpace(c)));
@@ -164,6 +170,13 @@ internal static class SourceEmphasis
         var pitch = (down ? h : w) / (double)longest;
         if (size < 5 || pitch / size < (cjk ? .55 : .25) || pitch / size > 2.6) return null;
         return new(cjk ? "CJK" : "Latin", down, size / image.Width, 2d * total / runs / size, Outline(image, region, token));
+    }
+
+    private static bool ContainsLetter(ReadOnlySpan<char> text)
+    {
+        foreach (var c in text)
+            if (char.IsLetter(c)) return true;
+        return false;
     }
 
     private static bool Dark(SKColor c) => c.Alpha > 150 && c.Red + c.Green * 2 + c.Blue < 540;
