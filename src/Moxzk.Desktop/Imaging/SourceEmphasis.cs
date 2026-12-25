@@ -134,7 +134,14 @@ internal static class SourceEmphasis
         if (!cjk && !hasAsciiLetter) return null;
         var lines = source.Split(['\n', '\r'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         if (lines.Length == 0) return null;
-        var longest = lines.Max(s => s.Count(c => !char.IsWhiteSpace(c)));
+        var longest = 0;
+        foreach (var line in lines)
+        {
+            var count = 0;
+            foreach (var c in line)
+                if (!char.IsWhiteSpace(c)) count++;
+            if (count > longest) longest = count;
+        }
         var rows = new int[h];
         var cols = new int[w];
         var previous = new bool[w];

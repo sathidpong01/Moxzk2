@@ -36,11 +36,11 @@ public static class LocalOcr
     internal static Task<OcrSuggestion> ReadDraftAsync(PageDocument page, SourceRegion region, CancellationToken cancellationToken = default) => ReadCoreAsync(page, region, true, cancellationToken);
     internal static Task<OcrSuggestion> ReadOneOcrAsync(PageDocument page, SourceRegion region, bool allowEmpty, CancellationToken cancellationToken) =>
         ReadCoreAsync(page, region, allowEmpty, cancellationToken, ReadingEngine.OneOcr);
-    internal static Task<OcrSuggestion> ReadLocalAsync(PageDocument page, SourceRegion region, ReadingEngine reader, bool allowEmpty, CancellationToken cancellationToken) =>
-        ReadCoreAsync(page, region, allowEmpty, cancellationToken, reader);
+    internal static Task<OcrSuggestion> ReadLocalAsync(PageDocument page, SourceRegion region, ReadingEngine reader, bool allowEmpty, CancellationToken cancellationToken, bool includePreview = true) =>
+        ReadCoreAsync(page, region, allowEmpty, cancellationToken, reader, includePreview);
 
     private static Task<OcrSuggestion> ReadCoreAsync(PageDocument page, SourceRegion region, bool allowEmpty, CancellationToken cancellationToken,
-        ReadingEngine reader = ReadingEngine.Local) => Task.Run<OcrSuggestion>(async () =>
+        ReadingEngine reader = ReadingEngine.Local, bool includePreview = true) => Task.Run<OcrSuggestion>(async () =>
     {
         cancellationToken.ThrowIfCancellationRequested();
         try
@@ -58,11 +58,19 @@ public static class LocalOcr
             using var crop = SkiaBuffers.CropPage(page, left, top, right, bottom,
                 "ขนาดภาพไม่ตรงกับข้อมูลหน้านี้", "อ่านภาพต้นฉบับไม่ได้", msg => new OcrException(msg));
             cancellationToken.ThrowIfCancellationRequested();
-            var scale = Math.Min(1, Math.Min(320.0 / crop.Width, 180.0 / crop.Height));
-            using var preview = new SKBitmap(Math.Max(1, (int)(crop.Width * scale)), Math.Max(1, (int)(crop.Height * scale)));
-            using (var canvas = new SKCanvas(preview)) canvas.DrawBitmap(crop, new SKRect(0, 0, preview.Width, preview.Height));
-            using var data = preview.Encode(SKEncodedImageFormat.Png, 100);
-            var previewBytes = data.ToArray();
+            byte[] previewBytes;
+            if (includePreview)
+            {
+                var scale = Math.Min(1, Math.Min(320.0 / crop.Width, 180.0 / crop.Height));
+                using var preview = new SKBitmap(Math.Max(1, (int)(crop.Width * scale)), Math.Max(1, (int)(crop.Height * scale)));
+                using (var canvas = new SKCanvas(preview)) canvas.DrawBitmap(crop, new SKRect(0, 0, preview.Width, preview.Height));
+                using var data = preview.Encode(SKEncodedImageFormat.Png, 100);
+                previewBytes = data.ToArray();
+            }
+            else
+            {
+                previewBytes = [];
+            }
             if (reader == ReadingEngine.OneOcr)
                 return await ReadOneOcrCoreAsync(crop, region, previewBytes, allowEmpty, cancellationToken).ConfigureAwait(false);
 
@@ -89,7 +97,7 @@ public static class LocalOcr
             {
                 // The script classifier can miss a short utterance even when the recognizer reads it clearly.
                 var candidate = await RecognizeAsync(crop, region.Kind, cancellationToken, new("Latin", "latin")).ConfigureAwait(false);
-                if (candidate.Result?.TextBlocks is [var line] && candidate.Text.Count(char.IsAsciiLetter) >= 2 &&
+                if (candidate.Result?.TextBlocks is [var line] && CountAsciiLetters(candidate.Text) >= 2 &&
                     line.CharScores is { Length: > 0 } scores && scores.All(score => score >= .92f))
                     (text, script, _) = candidate;
             }
@@ -350,6 +358,14 @@ public static class LocalOcr
         foreach (var c in text)
             if (char.IsLetter(c)) return true;
         return false;
+    }
+
+    private static int CountAsciiLetters(ReadOnlySpan<char> text)
+    {
+        var count = 0;
+        foreach (var c in text)
+            if (char.IsAsciiLetter(c)) count++;
+        return count;
     }
 
     private static int CountLetters(ReadOnlySpan<char> text)

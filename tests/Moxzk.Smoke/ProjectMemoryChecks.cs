@@ -62,6 +62,7 @@ internal static class ProjectMemoryChecks
         finally
         {
             window.Close();
+            UiPump.Until(() => !window.IsVisible);
             directory.Delete(true);
         }
     }

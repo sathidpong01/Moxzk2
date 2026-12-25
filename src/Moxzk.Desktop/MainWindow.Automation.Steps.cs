@@ -87,7 +87,8 @@ public sealed partial class MainWindow
                 OcrSuggestion result;
                 try
                 {
-                    result = await LocalOcr.ReadLocalAsync(page, region, run.Recipe.Reader, allowEmpty: true, token);
+                    var includePreview = !(run.McpStep && run.Recipe.Read == StepPolicy.Automatic);
+                    result = await LocalOcr.ReadLocalAsync(page, region, run.Recipe.Reader, allowEmpty: true, token, includePreview);
                 }
                 catch (OcrException ex) when (run.Recipe.Read == StepPolicy.Automatic)
                 {
@@ -100,7 +101,7 @@ public sealed partial class MainWindow
                     run.Note(page.Id, region.Id, WorkflowStep.Read, "ข้อความสั้นอาจเป็นเสียงประกอบ · ตรวจภาพก่อนใช้",
                         result.ReviewCandidate, new(Document.DocumentId, page.Id, region.Id, region.X, region.Y,
                             region.Width, region.Height, region.Source));
-                var preview = await _automationCache!.PutAsync(result.Preview, token);
+                var preview = result.Preview.Length == 0 ? "" : await _automationCache!.PutAsync(result.Preview, token);
                 readings.Add(new(new(Document.DocumentId, page.Id, region.Id, region.X, region.Y, region.Width, region.Height, region.Source), result.Text,
                     result.Status, result.Language, preview));
                 await SaveAutomationDraftAsync(job, new() { Complete = false, Readings = readings.ToArray() }, token);
@@ -236,7 +237,7 @@ public sealed partial class MainWindow
                 if (result.FellBackToCpu) job.Timing.GpuFallbacks++;
                 entries.Add(new(region, area.X, area.Y, area.Width, area.Height, await _automationCache!.PutAsync(area.Image, token),
                     await _automationCache.PutAsync(mask, token), await _automationCache.PutAsync(result.Patch.Image.ToArray(), token),
-                    await _automationCache.PutAsync(result.Preview, token), result.Patch.Id));
+                    run.McpStep && run.Recipe.Clean == StepPolicy.Automatic ? "" : await _automationCache.PutAsync(result.Preview, token), result.Patch.Id));
                 await SaveAutomationDraftAsync(job, new() { Complete = false, Clean = entries.ToArray() }, token);
             }
             catch (CleanException ex) when (run.Recipe.Clean == StepPolicy.Automatic)
