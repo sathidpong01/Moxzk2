@@ -94,6 +94,7 @@ public sealed partial class McpWorkspaceBridge
             McpActions.DeleteRegion => DeleteRegionAsync(request.Arguments, token),
             McpActions.ApplyPageTranslation => ApplyPageTranslationAsync(request.Arguments, token),
             McpActions.ApplyPagesTranslation => ApplyPagesTranslationAsync(request.Arguments, token),
+            McpActions.AdjustLettering => AdjustLetteringAsync(request.Arguments, token),
             McpActions.RunLocalStep => RunLocalStepAsync(request.Arguments, token),
             McpActions.FocusCanvasTarget => FocusCanvasTargetAsync(request.Arguments, token),
             _ => Task.FromResult(McpWireResponse.Failure($"ไม่รองรับคำสั่ง MCP: {request.Action}"))
@@ -1014,8 +1015,13 @@ public sealed partial class McpWorkspaceBridge
 
             var afterPage = _window.Document.Pages.First(p => p.Id == pageId);
             _plan?.Advance(afterPage);
+            var createdIds = new List<Guid>();
             foreach (var created in afterPage.Texts.Where(t => !currentPage.Texts.Any(old => old.Id == t.Id)))
+            {
                 ArtworkFit.Track(created);
+                createdIds.Add(created.Id);
+            }
+            if (createdIds.Count > 0) _plan?.TrackCreatedTexts(createdIds);
             return (null, afterPage);
         });
 

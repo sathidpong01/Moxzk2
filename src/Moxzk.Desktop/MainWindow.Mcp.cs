@@ -205,7 +205,7 @@ public sealed partial class MainWindow
             if (recipe.Clean == StepPolicy.Automatic) sb.AppendLine($"   - เรียก `run_local_step` step `clean` ตาม pageIds ที่แปลแล้ว");
             if (recipe.Fit == StepPolicy.Automatic && recipe.Clean != StepPolicy.Review)
                 sb.AppendLine($"   - เรียก `run_local_step` step `fit` ตาม pageIds ที่แปลแล้ว");
-            sb.AppendLine($"{stepNum++}. ตรวจ `review_rendered_pages` ทีละ 1–5 หน้า ใช้ `get_pages_visual_context` (`includeOverlay: true` เมื่อจำเป็น) ตรวจทุกจุดที่ `dialogueReviewRequired` รวมกรอบที่ไม่อยู่ในภาพชุดแรก แยกปัญหาภาพที่ยืนยันแล้วออกจาก false positive / จุดที่ยังไม่ตรวจในรายงาน และชี้จุดแรกด้วย `focus_canvas_target`");
+            sb.AppendLine($"{stepNum++}. ตรวจ `review_rendered_pages` ทีละ 1–5 หน้า ใช้ `get_pages_visual_context` (`includeOverlay: true` เมื่อจำเป็น) ตรวจทุกจุดที่ `dialogueReviewRequired` รวมกรอบที่ไม่อยู่ในภาพชุดแรก หากพบปัญหาที่ยืนยันแล้ว (`textCollision`, `artworkCollision`, `overflow`, `smallFont`, `awkwardLineBreak` หรือความคมชัดต่ำบน `complexBackground`) ให้เรียก `adjust_lettering` แก้ได้ 1 รอบต่อหน้าเฉพาะหน้าที่พบปัญหา (เฉพาะกรอบที่สร้างในรอบนี้) แล้วเรียก `review_rendered_pages` ซ้ำเฉพาะหน้าที่แก้ จากนั้นรายงานเฉพาะปัญหาที่ยังเหลือโดยแยกจุดที่ยืนยันแล้วออกจาก false positive / จุดที่ยังไม่ตรวจ และชี้จุดแรกด้วย `focus_canvas_target`");
         }
         sb.Append($"{stepNum}. ห้ามลบหน้าหรือเขียนทับไฟล์ `.mzk` / `.moxzk` โดยตรง");
         return sb.ToString();

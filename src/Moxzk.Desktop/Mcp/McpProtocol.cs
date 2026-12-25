@@ -59,6 +59,7 @@ public static class McpActions
     public const string DeleteRegion = "delete_region";
     public const string ApplyPageTranslation = "apply_page_translation";
     public const string ApplyPagesTranslation = "apply_pages_translation";
+    public const string AdjustLettering = "adjust_lettering";
     public const string RunLocalStep = "run_local_step";
     public const string FocusCanvasTarget = "focus_canvas_target";
 }

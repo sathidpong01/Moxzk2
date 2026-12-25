@@ -13,7 +13,7 @@ internal static class McpToolCatalog
         "get_page_translation_packet", "get_pages_translation_packet", "get_pages_visual_context",
         "apply_visual_review", "review_rendered_pages", "get_visual_context", "update_source_text",
         "delete_region", "preserve_artwork", "apply_page_translation", "apply_pages_translation",
-        "run_local_step", "focus_canvas_target"
+        "adjust_lettering", "run_local_step", "focus_canvas_target"
     };
 
     public static bool IsKnownTool(string? name) =>
@@ -189,6 +189,31 @@ internal static class McpToolCatalog
             {
                 ["pages"] = Arr(PageTranslationSchema(), "1 to 5 pages to apply sequentially in ascending pageIndex order.")
             }), "documentId", "pages")),
+        Tool("adjust_lettering",
+            "Adjust newly placed lettering after review_rendered_pages (1 repair pass per page in scoped assistant runs; run-created frames only). Supports nudging/resizing, tightening text (auto-shrinks if overflowing without explicit fontSize), fontSize, outlineWidth/outlineColor, and bold. One Undo entry per page.",
+            Schema(WithTarget(new JsonObject
+            {
+                ["pages"] = Batch(Schema(new JsonObject
+                {
+                    ["pageId"] = Prop("string", "Target page ID (GUID)."),
+                    ["items"] = Batch(Schema(new JsonObject
+                    {
+                        ["textId"] = Prop("string", "Target TextObject GUID (required if regionId is omitted)."),
+                        ["regionId"] = Prop("string", "Source region GUID linked to the target TextObject (required if textId is omitted)."),
+                        ["text"] = Prop("string", "Optional updated Thai lettering text."),
+                        ["dx"] = Prop("number", "Optional horizontal pixel nudge (cannot combine with x)."),
+                        ["dy"] = Prop("number", "Optional vertical pixel nudge (cannot combine with y)."),
+                        ["x"] = Prop("number", "Optional absolute left X in page pixels (cannot combine with dx)."),
+                        ["y"] = Prop("number", "Optional absolute top Y in page pixels (cannot combine with dy)."),
+                        ["width"] = Prop("number", "Optional box width in page pixels (>= 8)."),
+                        ["height"] = Prop("number", "Optional box height in page pixels (>= 8)."),
+                        ["fontSize"] = Prop("number", "Optional font size (12 to 999)."),
+                        ["outlineWidth"] = Prop("number", "Optional outline width (0 to 64)."),
+                        ["outlineColor"] = Prop("string", "Optional outline color as #RRGGBB or #AARRGGBB."),
+                        ["bold"] = Prop("boolean", "Optional bold emphasis toggle.")
+                    }), 32, "1 to 32 lettering adjustments on this page.")
+                }, "pageId", "items"))
+            }), "documentId", "pages")),
         Tool("run_local_step",
             "Run a local Moxzk processing step (detect, ocr, clean, or fit) for the project or selected pages.",
             Schema(WithTarget(new JsonObject
@@ -234,7 +259,7 @@ internal static class McpToolCatalog
             3. Fetch pending pages in batches of 3 to 5 pages using `get_pages_translation_packet` (use `compact: false` on batch 1, and `compact: true` on batches 2+ in the same chat to avoid repeating static guidance, owner notes/glossary, and neighboringDialogue). Frames are ordered in manga RTL reading order with short IDs (`f1`, `f2`, ...), coordinates, calibrated `estimatedThaiChars`, and blank balloons flagged `needsVisualOcr: true`.
             4. Inspect visualReview even when no translations are pending. In automatic detection and OCR, compare each page image with the packet for missing asides. Verify checkDuplicate pairs before merging. Use apply_visual_review with regionId=new only for visible missing dialogue. Read interrupted speech across frames as one thought. Use get_visual_context(pageId, regionIds) for numbered sheets of 1–9 crops. Confirm uncertain OneOCR readings, CJK punctuation mistaken for n, interjections and handwritten effects visually. Use update_source_text for verified text, preserve_artwork for intentional original effects, delete_region only for false detections/duplicates. Leave uncertain artwork intact for review. Pass the matching packetStamp for every short ID and refetch after edits.
             5. Use get_visual_context(pageId, maxWidth=640) for a scene change, new character or ambiguous speaker, action, anatomy (hair vs fur), gender or tone. Record only verified visual facts in memory.summary and names in memory.terms when accumulation is enabled.
-            6. Send apply_pages_translation with sourceStamp and packetStamp per page. Mark actual sounds sound_effect and asides aside. Preserve names and words. Run clean then fit via run_local_step with explicit pageIds. Check notes, translationWithoutClean, cleanWithoutTranslation, overflowingFrames, smallFontFrames and collidingFrames. Call review_rendered_pages for 1–5 pages after Fit. Inspect comparison rows and request omitted crops via get_pages_visual_context with includeOverlay. If dialogueReviewRequired, inspect every flagged dialogue crop and report unresolved cases. Zero overflow does not guarantee clean art. Keep names together and tighten verbose Thai to fit naturally. Report unresolved items by page. Never replace accepted text without permission.
+            6. Send apply_pages_translation with sourceStamp and packetStamp per page. Mark actual sounds sound_effect and asides aside. Preserve names and words. Run clean then fit via run_local_step with explicit pageIds. Check notes, translationWithoutClean, cleanWithoutTranslation, overflowingFrames, smallFontFrames and collidingFrames. Call review_rendered_pages for 1–5 pages after Fit. Inspect comparison rows and request omitted crops via get_pages_visual_context with includeOverlay. If dialogueReviewRequired, inspect every flagged dialogue crop. When confirmed lettering issues remain (collisions, overflow, smallFont, awkwardLineBreak, low contrast on complexBackground), call adjust_lettering once on only affected pages (run-created frames only), re-run review_rendered_pages on those adjusted pages, then report unresolved issues by page and focus the first one. Zero overflow does not guarantee clean art. Keep names together and tighten verbose Thai to fit naturally. Never replace accepted text without permission.
 
             ## Thai Lettering Guidelines
             - Infer vocal delivery from dialogue and scene context while translating. Anger can be quiet. For distinctive speech or thoughts send delivery, intensity (1–5), confidence (low, medium, high) and optional emotion on each translation. Omit if unclear. Do not use punctuation alone, add labels to text or specify font sizes.

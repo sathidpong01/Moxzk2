@@ -478,6 +478,113 @@ internal static partial class McpChecks
                    latestToast.Title == "ผู้ช่วยแปลเสร็จแล้ว",
                 $"Ctrl+C after completed interactive session must notify completion, got {latestToast.Kind}: '{latestToast.Title}'");
 
+            // Scoped adjust_lettering boundaries:
+            // 1) Allowed ONCE on a frame created by apply_pages_translation in the current Automatic run.
+            // 2) Blocked on pre-existing owner TextObject on the same page.
+            // 3) Blocked on a second adjust_lettering call on the same page.
+            // 4) Blocked after a manual user edit on the page.
+            // 5) Blocked when Translate == StepPolicy.Review.
+            static bool RepairApplied(McpWireResponse r) =>
+                r.Ok && JsonNode.Parse(r.Content![0].Text!)!["pages"]![0]!["applied"]!.GetValue<bool>();
+
+            var existingOwnerText = new TextObject(Guid.NewGuid(), 20, 20, 120, 60, Text: "เดิม");
+            var repairRegion = new SourceRegion(Guid.NewGuid(), 60, 120, 220, 140, "Hello") { Kind = TextRegionKind.Balloon };
+            var repairPage = CreateFixturePage("repair-scope.png", repairRegion) with { Texts = [existingOwnerText] };
+            var repairRecipe = new WorkflowRecipe
+            {
+                Detect = StepPolicy.Skip, Read = StepPolicy.Skip, Translate = StepPolicy.Automatic,
+                Clean = StepPolicy.Skip, Fit = StepPolicy.Automatic
+            };
+            window.Document.LoadProject([repairPage], workflow: repairRecipe);
+            UiPump.Until(() => primary.IsEnabled);
+            var repairStatePath = "";
+            window.LaunchAssistantOverride = opts =>
+            {
+                repairStatePath = AssistantSession.StatePath(opts.RunId!.Value);
+                File.WriteAllText(repairStatePath, Environment.ProcessId.ToString());
+                return Process.GetCurrentProcess();
+            };
+            Click(primary);
+            UiPump.Until(() => window.HasActiveAssistantSession);
+            var repairRunId = window.AssistantPlan!.Id;
+            var repairDocId = window.Document.DocumentId;
+            var currentRepairPage = window.Document.Pages.First(p => p.Id == repairPage.Id);
+            var repairApply = Send(McpActions.ApplyPageTranslation, new
+            {
+                documentId = repairDocId, pageId = repairPage.Id, sourceStamp = PageTranslation.SourceStamp(currentRepairPage),
+                translations = new[] { new { id = repairRegion.Id, text = "สวัสดี" } }
+            }, repairRunId);
+            Expect(repairApply.Ok, "apply translation for repair test " + repairApply.Error);
+            var newTextId = window.Document.Pages.First(p => p.Id == repairPage.Id).Texts.First(t => t.Id != existingOwnerText.Id).Id;
+
+            var ownerAttempt = Send(McpActions.AdjustLettering, new
+            {
+                documentId = repairDocId,
+                pages = new[] { new { pageId = repairPage.Id, items = new[] { new { textId = existingOwnerText.Id, dx = 4 } } } }
+            }, repairRunId);
+            Expect(!RepairApplied(ownerAttempt), "adjust_lettering must block pre-existing owner TextObject");
+
+            var firstRepair = Send(McpActions.AdjustLettering, new
+            {
+                documentId = repairDocId,
+                pages = new[] { new { pageId = repairPage.Id, items = new[] { new { textId = newTextId, dx = 4, outlineWidth = 3 } } } }
+            }, repairRunId);
+            Expect(RepairApplied(firstRepair), "first adjust_lettering on run-created frame succeeds: " + firstRepair.Content![0].Text);
+
+            var secondRepair = Send(McpActions.AdjustLettering, new
+            {
+                documentId = repairDocId,
+                pages = new[] { new { pageId = repairPage.Id, items = new[] { new { textId = newTextId, dx = 2 } } } }
+            }, repairRunId);
+            Expect(!RepairApplied(secondRepair), "second adjust_lettering on same page must be blocked (1-pass limit)");
+            ClickMenuItem(disconnect);
+
+            // Fresh Automatic run where user manually edits page before adjust_lettering -> blocked.
+            var manualEditRegion = new SourceRegion(Guid.NewGuid(), 60, 120, 220, 140, "World") { Kind = TextRegionKind.Balloon };
+            var manualEditPage = CreateFixturePage("repair-manual.png", manualEditRegion);
+            window.Document.LoadProject([manualEditPage], workflow: repairRecipe);
+            UiPump.Until(() => primary.IsEnabled);
+            var manualStatePath = "";
+            window.LaunchAssistantOverride = opts =>
+            {
+                manualStatePath = AssistantSession.StatePath(opts.RunId!.Value);
+                File.WriteAllText(manualStatePath, Environment.ProcessId.ToString());
+                return Process.GetCurrentProcess();
+            };
+            Click(primary);
+            UiPump.Until(() => window.HasActiveAssistantSession);
+            var manualRunId = window.AssistantPlan!.Id;
+            var manualDocId = window.Document.DocumentId;
+            var manualPageNow = window.Document.Pages.First(p => p.Id == manualEditPage.Id);
+            var manualApply = Send(McpActions.ApplyPageTranslation, new
+            {
+                documentId = manualDocId, pageId = manualEditPage.Id, sourceStamp = PageTranslation.SourceStamp(manualPageNow),
+                translations = new[] { new { id = manualEditRegion.Id, text = "โลก" } }
+            }, manualRunId);
+            Expect(manualApply.Ok, "apply translation for manual-edit repair test " + manualApply.Error);
+            var manualText = window.Document.Pages.First(p => p.Id == manualEditPage.Id).Texts.Single();
+            window.Document.SelectPage(manualEditPage.Id);
+            window.Document.SelectText(manualText.Id);
+            window.Document.UpdateText(manualText with { Text = "โลกของฉัน" });
+            var afterManualEdit = Send(McpActions.AdjustLettering, new
+            {
+                documentId = manualDocId,
+                pages = new[] { new { pageId = manualEditPage.Id, items = new[] { new { textId = manualText.Id, dx = 2 } } } }
+            }, manualRunId);
+            Expect(!RepairApplied(afterManualEdit), "adjust_lettering must block after manual user edit on page");
+            ClickMenuItem(disconnect);
+
+            // Review-policy run must block adjust_lettering.
+            var reviewPlan = new AssistantRunPlan(manualDocId,
+                new WorkflowRecipe { Detect = StepPolicy.Skip, Read = StepPolicy.Skip, Translate = StepPolicy.Review, Clean = StepPolicy.Skip, Fit = StepPolicy.Skip },
+                [window.Document.Pages.First(p => p.Id == manualEditPage.Id)]);
+            reviewPlan.TrackCreatedTexts([manualText.Id]);
+            Expect(!reviewPlan.AllowsLetteringRepair(window.Document.Pages.First(p => p.Id == manualEditPage.Id), manualText.Id),
+                "Review-policy run must block adjust_lettering");
+
+            if (File.Exists(repairStatePath)) File.Delete(repairStatePath);
+            if (File.Exists(manualStatePath)) File.Delete(manualStatePath);
+
             Console.WriteLine($"PASS: {checks} assistant boundary checks.");
         }
         finally

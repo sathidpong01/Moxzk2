@@ -11,6 +11,8 @@ internal sealed class AssistantRunPlan(Guid documentId, WorkflowRecipe recipe, P
     public Guid[] PageIds { get; } = pages.Select(p => p.Id).ToArray();
     private readonly Dictionary<Guid, PageDocument> _expected = pages.ToDictionary(p => p.Id);
     private readonly HashSet<(Guid, WorkflowStep)> _finished = [];
+    private readonly HashSet<Guid> _createdTextIds = [];
+    private readonly HashSet<Guid> _repairedPages = [];
     public WorkflowRun? ReviewRun { get; set; }
 
     public bool Current(PageDocument page) => _expected.TryGetValue(page.Id, out var expected) && ReferenceEquals(expected, page);
@@ -20,6 +22,22 @@ internal sealed class AssistantRunPlan(Guid documentId, WorkflowRecipe recipe, P
         (step < WorkflowStep.Clean || recipe.Translate == StepPolicy.Automatic &&
             !PageTranslation.Frames(documentId, page).Any(f => f.Translate)) &&
         (step != WorkflowStep.Fit || recipe.Clean != StepPolicy.Review);
+
+    public void TrackCreatedTexts(IEnumerable<Guid> textIds)
+    {
+        foreach (var id in textIds)
+            _createdTextIds.Add(id);
+    }
+
+    public bool AllowsLetteringRepair(PageDocument page, Guid textId) =>
+        Current(page) && recipe.Translate == StepPolicy.Automatic &&
+        !_repairedPages.Contains(page.Id) && _createdTextIds.Contains(textId);
+
+    public void CompleteLetteringRepair(PageDocument updatedPage)
+    {
+        Advance(updatedPage);
+        _repairedPages.Add(updatedPage.Id);
+    }
 
     public void Advance(PageDocument page, WorkflowStep? completed = null)
     {

@@ -1650,7 +1650,7 @@ internal static partial class McpChecks
                 "get_page_translation_packet", "get_pages_translation_packet", "get_visual_context",
                 "update_source_text", "delete_region", "preserve_artwork", "apply_page_translation", "apply_pages_translation",
                 "get_pages_visual_context", "apply_visual_review", "review_rendered_pages",
-                "run_local_step", "focus_canvas_target"
+                "adjust_lettering", "run_local_step", "focus_canvas_target"
             })
             {
                 Check(toolNames.Contains(expectedTool), $"Missing MCP tool in tools/list: {expectedTool}");
@@ -2576,6 +2576,132 @@ internal static partial class McpChecks
             Check(badMemRes.Json["failedCount"]!.GetValue<int>() == 1 &&
                   badMemErr.Contains("memory: {\"summary\":\"...\",\"terms\":[{\"source\":\"...\",\"translation\":\"...\"}]}", StringComparison.Ordinal),
                 $"apply_pages_translation missing memory shape hint: {badMemErr}");
+
+            // (d) adjust_lettering E2E: nudge colliding frames, style/outline defaults, wrap clearing & auto-shrink, Undo/Redo, non-focus-stealing, validation errors.
+            var adjLeft = new SourceRegion(Guid.NewGuid(), 100, 100, 100, 180, "住手啊") { Kind = TextRegionKind.Aside };
+            var adjRight = new SourceRegion(Guid.NewGuid(), 202, 100, 120, 180, "不知道") { Kind = TextRegionKind.Aside };
+            var adjPage = CreateFixturePage("adjust-lettering.png", adjLeft, adjRight);
+            var origSelectedId = window.Document.SelectedPageId;
+            window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(adjPage))]);
+            window.Document.SelectPage(origSelectedId!.Value);
+            Dispatcher.UIThread.RunJobs();
+            var adjPkt = client.CallTool("get_pages_translation_packet", new JsonObject
+            {
+                ["documentId"] = window.Document.DocumentId.ToString(),
+                ["pageIds"] = new JsonArray(adjPage.Id.ToString())
+            }).Json!["pages"]![0]!;
+            var adjApply = client.CallTool("apply_pages_translation", new JsonObject
+            {
+                ["documentId"] = window.Document.DocumentId.ToString(),
+                ["pages"] = new JsonArray(new JsonObject
+                {
+                    ["pageId"] = adjPage.Id.ToString(),
+                    ["sourceStamp"] = adjPkt["sourceStamp"]!.DeepClone(),
+                    ["packetStamp"] = adjPkt["packetStamp"]!.DeepClone(),
+                    ["translations"] = new JsonArray(
+                        new JsonObject { ["id"] = adjLeft.Id.ToString(), ["text"] = "หยุดนะ!!" },
+                        new JsonObject { ["id"] = adjRight.Id.ToString(), ["text"] = "ไม่รู้เรื่อง" })
+                })
+            });
+            Check(!adjApply.IsError && adjApply.Json!["appliedCount"]!.GetValue<int>() == 1,
+                $"adjust_lettering setup apply failed: {adjApply.Text}");
+            var createdLeft = window.Document.Pages.First(p => p.Id == adjPage.Id).Texts.First(t => t.Text == "หยุดนะ!!");
+            var createdRight = window.Document.Pages.First(p => p.Id == adjPage.Id).Texts.First(t => t.Text == "ไม่รู้เรื่อง");
+            // Attach a stale Wrap and set outlineWidth=0 on left to verify default white outlineColor and Wrap clearing.
+            var preAdjPage = window.Document.Pages.First(p => p.Id == adjPage.Id);
+            window.Document.TryApplyLetteringAdjustments(preAdjPage,
+                [.. preAdjPage.Texts.Select(t => t.Id == createdLeft.Id
+                    ? t with { OutlineWidth = 0, OutlineColor = 0xFF000000, Wrap = BalloonWrap.Create(t, [2]) }
+                    : t)]);
+
+            // Validation errors: mixing dx+x, empty adjustment item, invalid outlineColor.
+            var mixErr = client.CallTool("adjust_lettering", new JsonObject
+            {
+                ["documentId"] = window.Document.DocumentId.ToString(),
+                ["pages"] = new JsonArray(new JsonObject
+                {
+                    ["pageId"] = adjPage.Id.ToString(),
+                    ["items"] = new JsonArray(new JsonObject { ["textId"] = createdLeft.Id.ToString(), ["dx"] = -4, ["x"] = 90 })
+                })
+            });
+            Check(mixErr.Json!["pages"]![0]!["applied"]!.GetValue<bool>() == false &&
+                  mixErr.Json["pages"]![0]!["error"]!.GetValue<string>().Contains("dx", StringComparison.Ordinal),
+                $"Expected error when mixing dx and x: {mixErr.Text}");
+            var emptyErr = client.CallTool("adjust_lettering", new JsonObject
+            {
+                ["documentId"] = window.Document.DocumentId.ToString(),
+                ["pages"] = new JsonArray(new JsonObject
+                {
+                    ["pageId"] = adjPage.Id.ToString(),
+                    ["items"] = new JsonArray(new JsonObject { ["textId"] = createdLeft.Id.ToString() })
+                })
+            });
+            Check(emptyErr.Json!["pages"]![0]!["applied"]!.GetValue<bool>() == false,
+                $"Expected error for empty adjust item: {emptyErr.Text}");
+            var colorErr = client.CallTool("adjust_lettering", new JsonObject
+            {
+                ["documentId"] = window.Document.DocumentId.ToString(),
+                ["pages"] = new JsonArray(new JsonObject
+                {
+                    ["pageId"] = adjPage.Id.ToString(),
+                    ["items"] = new JsonArray(new JsonObject { ["textId"] = createdLeft.Id.ToString(), ["outlineColor"] = "not-a-color" })
+                })
+            });
+            Check(colorErr.Json!["pages"]![0]!["applied"]!.GetValue<bool>() == false,
+                $"Expected error for invalid outlineColor: {colorErr.Text}");
+
+            // Valid adjustment: nudge left frame, add outline (defaults to white), bold, tighten/expand text (clears Wrap & auto-shrinks if needed), style right frame via regionId.
+            var adjRes = client.CallTool("adjust_lettering", new JsonObject
+            {
+                ["documentId"] = window.Document.DocumentId.ToString(),
+                ["pages"] = new JsonArray(new JsonObject
+                {
+                    ["pageId"] = adjPage.Id.ToString(),
+                    ["items"] = new JsonArray(
+                        new JsonObject
+                        {
+                            ["textId"] = createdLeft.Id.ToString(),
+                            ["dx"] = -20,
+                            ["text"] = "หยุดเดี๋ยวนี้เลยนะพวกนายทั้งคู่",
+                            ["outlineWidth"] = 4,
+                            ["bold"] = true
+                        },
+                        new JsonObject
+                        {
+                            ["regionId"] = adjRight.Id.ToString(),
+                            ["dx"] = 20,
+                            ["fontSize"] = 30,
+                            ["outlineWidth"] = 3,
+                            ["outlineColor"] = "#112233"
+                        })
+                })
+            });
+            Check(!adjRes.IsError && adjRes.Json!["pages"]![0]!["applied"]!.GetValue<bool>() &&
+                  adjRes.Json["pages"]![0]!["adjustedCount"]!.GetValue<int>() == 2 &&
+                  adjRes.Json["pages"]![0]!["collidingFrames"]!.AsArray().Count == 0,
+                $"adjust_lettering valid call failed: {adjRes.Text}");
+            Check(window.Document.SelectedPageId == origSelectedId, "adjust_lettering must not switch selected page.");
+            var afterAdjPage = window.Document.Pages.First(p => p.Id == adjPage.Id);
+            var afterLeft = afterAdjPage.Texts.First(t => t.Id == createdLeft.Id);
+            var afterRight = afterAdjPage.Texts.First(t => t.Id == createdRight.Id);
+            Check(Math.Abs(afterLeft.X - (createdLeft.X - 20)) < 0.01 &&
+                  afterLeft.OutlineWidth == 4 && afterLeft.OutlineColor == 0xFFFFFFFF &&
+                  afterLeft.Bold && afterLeft.Wrap is null &&
+                  !TextFitting.Overflows(afterLeft),
+                $"adjust_lettering left frame mismatch: {afterLeft}");
+            Check(Math.Abs(afterRight.X - (createdRight.X + 20)) < 0.01 &&
+                  afterRight.FontSize == 30 && afterRight.OutlineWidth == 3 &&
+                  afterRight.OutlineColor == 0xFF112233,
+                $"adjust_lettering right frame mismatch: {afterRight}");
+            // 1 atomic Undo reverts both adjustments on the page.
+            window.Document.Undo();
+            var undoneAdjPage = window.Document.Pages.First(p => p.Id == adjPage.Id);
+            Check(undoneAdjPage.Texts.First(t => t.Id == createdLeft.Id).Text == "หยุดนะ!!" &&
+                  undoneAdjPage.Texts.First(t => t.Id == createdRight.Id).FontSize == createdRight.FontSize,
+                "adjust_lettering must be 1 atomic Undo step per page.");
+            window.Document.Redo();
+            Check(window.Document.Pages.First(p => p.Id == adjPage.Id).Texts.First(t => t.Id == createdLeft.Id).OutlineWidth == 4,
+                "adjust_lettering Redo failed.");
 
             Console.WriteLine("PASS: MCP AppPreferences, 4-state dual-system prerequisites, Antigravity config merge, live-in-use Moxzk.Mcp.exe side-step replacement & rollback/cleanup, Named Pipe + Moxzk.Mcp stdio JSON-RPC E2E, RTL reading order, blank Balloon flagging, calibrated sizing/smallFontFrames, includeOverlay rendering, bounded neighboringDialogue, bounded automatic.summary (11+ and 40+ pages) with full .mzk/.moxzk PageMemory preservation, multi-page batch packets (compact + short IDs + sequential apply_pages_translation + per-page Undo), JPEG full-page visual default, undoable delete_region, and non-focus-stealing background apply.");
         }

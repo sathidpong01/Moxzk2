@@ -37,8 +37,10 @@ Translate manga pages inside a live **Moxzk Desktop** window through the `moxzk`
 ### 4. Clean, Fit & Visual Review
 1. When allowed (non-Review translation runs), call `run_local_step(documentId, step="clean", pageIds=[...])` and `run_local_step(documentId, step="fit", pageIds=[...])` on translated pages.
 2. Call `review_rendered_pages(documentId, pageIds=[...])` (1–5 pages) to inspect `original / clean / rendered` columns, residual ink, collisions, `overflowingFrames`, and `smallFontFrames`.
-3. When `dialogueReviewRequired` is true, inspect every flagged dialogue crop, including omitted rows, using `get_pages_visual_context` (with `includeOverlay: true` when needed). Verify actual residual letters, contours, duplicates, and awkward breaks. In your report, explicitly separate confirmed visual defects from false positives and any unverified rows by page. Never treat zero overflow alone as completion.
-4. Only when the owner explicitly requests retranslation/tightening in an unlocked chat may you use `replaceExisting: true` and re-run `fit`. Otherwise, focus the first remaining issue via `focus_canvas_target` and summarize unresolved items concisely in Thai.
+3. When `dialogueReviewRequired` is true, inspect every flagged dialogue crop, including omitted rows, using `get_pages_visual_context` (with `includeOverlay: true` when needed). Verify actual residual letters, contours, duplicates, and awkward breaks.
+4. When confirmed lettering issues remain (`textCollision`, `artworkCollision`, `overflow`, `smallFont`, `awkwardLineBreak`, or low contrast on `complexBackground`), call `adjust_lettering` once per affected page on run-created frames only, then re-run `review_rendered_pages` on only those adjusted pages. Shape: `pages: [{"pageId":"...","items":[{"textId":"...","dx":-6,"fontSize":38,"outlineWidth":4}]}]`.
+5. In your final report, explicitly separate confirmed remaining visual defects from false positives and any unverified rows by page. Never treat zero overflow alone as completion.
+6. Only when the owner explicitly requests retranslation/tightening in an unlocked chat may you use `replaceExisting: true` and re-run `fit`. Otherwise, focus the first remaining issue via `focus_canvas_target` and summarize unresolved items concisely in Thai.
 
 ---
 

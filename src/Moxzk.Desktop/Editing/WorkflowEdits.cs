@@ -43,6 +43,21 @@ public sealed partial class EditorDocument
         Changed?.Invoke();
     }
 
+    internal bool TryApplyLetteringAdjustments(PageDocument expectedPage, ImmutableArray<TextObject> updatedTexts)
+    {
+        if (!Pages.Contains(expectedPage)) return false;
+        if (updatedTexts.SequenceEqual(expectedPage.Texts)) return true;
+        EndEdit();
+        var next = Pages.Replace(expectedPage, expectedPage with { Texts = updatedTexts });
+        _undo.Push(new(new(EditKind.EditText, expectedPage.Id), Pages, next, SelectedPageId, SelectedTextId, SelectedRegionId,
+            Story, Story, _additionalTextIds));
+        _redo.Clear();
+        Pages = next;
+        Revision++;
+        Changed?.Invoke();
+        return true;
+    }
+
     public bool TryApplyOcrBatch(IReadOnlyList<(OcrTarget Target, string Text)> results)
     {
         if (results.Count == 0) return true;
