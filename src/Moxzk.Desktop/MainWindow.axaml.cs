@@ -127,6 +127,7 @@ public sealed partial class MainWindow : Window
         InitializeGuidedWorkflow();
         InitializeWorkspaceMemory(workspaceFile);
         Closing += OnClosing;
+        Closing += OnWorkspaceClosing;
         Closed += (_, _) =>
         {
             CancelColorPicker();

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Text;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -633,8 +634,33 @@ public sealed partial class MainWindow
             _ => "ยืนยันผล"
         };
 
-    private static string JoinGuidedStatus(params string[] parts) =>
-        string.Join(" · ", parts.Where(part => part.Length > 0));
+    private static string JoinGuidedStatus(params ReadOnlySpan<string> parts)
+    {
+        var count = 0;
+        var length = 0;
+        foreach (var part in parts)
+        {
+            if (part.Length == 0) continue;
+            if (count++ > 0) length += 3;
+            length += part.Length;
+        }
+        if (count == 0) return "";
+        if (count == 1)
+        {
+            foreach (var part in parts)
+                if (part.Length > 0) return part;
+        }
+        var builder = new StringBuilder(length);
+        var appended = false;
+        foreach (var part in parts)
+        {
+            if (part.Length == 0) continue;
+            if (appended) builder.Append(" · ");
+            builder.Append(part);
+            appended = true;
+        }
+        return builder.ToString();
+    }
 
     private async void GuidedPrimaryClicked(object? sender, RoutedEventArgs e)
     {

@@ -32,6 +32,11 @@ public sealed partial class MainWindow
     private WorkspaceMemory _workspace = new();
     private string? _workspaceFile;
     private readonly DispatcherTimer _workspaceDelay = new() { Interval = TimeSpan.FromMilliseconds(450) };
+    private readonly object _workspaceLock = new();
+    private byte[]? _pendingWorkspaceBytes;
+    private bool _workspaceWriterActive;
+    private bool _workspaceClosing;
+    private bool _workspaceFlushReady;
     private Task _workspaceWrite = Task.CompletedTask;
 
     private void InitializeWorkspaceMemory(string? file)
@@ -63,11 +68,7 @@ public sealed partial class MainWindow
             InspectorPanel.SizeChanged += (_, _) => ScheduleWorkspaceSave();
             Canvas.ViewportChanged += ScheduleWorkspaceSave;
             Document.Changed += ScheduleWorkspaceSave;
-            Closed += (_, _) =>
-            {
-                SaveWorkspace();
-                _workspaceWrite.GetAwaiter().GetResult();
-            };
+            Closed += (_, _) => _workspaceDelay.Stop();
         }
         WorkspaceColumns.ColumnDefinitions[0].Width = new GridLength(Math.Clamp(_workspace.LeftWidth, 160, 300));
         WorkspaceColumns.ColumnDefinitions[4].Width = new GridLength(Math.Clamp(_workspace.RightWidth, 348, 480));
@@ -232,25 +233,87 @@ public sealed partial class MainWindow
 
     private void ScheduleWorkspaceSave()
     {
-        if (_workspaceFile is null || _closed) return;
+        if (_workspaceFile is null || _closed || _workspaceClosing || _workspaceFlushReady) return;
         _workspaceDelay.Stop();
         _workspaceDelay.Start();
     }
 
-    private void SaveWorkspace()
+    private void OnWorkspaceClosing(object? sender, WindowClosingEventArgs e)
     {
+        if (e.Cancel || _workspaceFile is not { } file || _workspaceFlushReady) return;
+        e.Cancel = true;
+        if (_workspaceClosing) return;
+        _workspaceClosing = true;
         _workspaceDelay.Stop();
-        if (_workspaceFile is not { } file) return;
+        var write = EnqueueWorkspaceWrite(file, CaptureWorkspaceBytes());
+        _ = CompleteWorkspaceCloseAsync(write);
+    }
+
+    private async Task CompleteWorkspaceCloseAsync(Task write)
+    {
+        try
+        {
+            await write;
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.WriteLine(ex.Message);
+        }
+        finally
+        {
+            _workspaceClosing = false;
+            _workspaceFlushReady = true;
+            if (!_closed) Close();
+            _workspaceFlushReady = false;
+        }
+    }
+
+    private byte[] CaptureWorkspaceBytes()
+    {
         RememberReading();
         if (PagesDockToggle.IsChecked == true && PagesPanel.Bounds.Width >= 160)
             _workspace.LeftWidth = PagesPanel.Bounds.Width;
         if (InspectorPanel.IsVisible && InspectorPanel.Bounds.Width >= 348)
             _workspace.RightWidth = InspectorPanel.Bounds.Width;
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(_workspace);
-        var previous = _workspaceWrite;
-        _workspaceWrite = Task.Run(async () =>
+        return JsonSerializer.SerializeToUtf8Bytes(_workspace);
+    }
+
+    private Task SaveWorkspace()
+    {
+        _workspaceDelay.Stop();
+        if (_workspaceFile is not { } file) return Task.CompletedTask;
+        return EnqueueWorkspaceWrite(file, CaptureWorkspaceBytes());
+    }
+
+    private Task EnqueueWorkspaceWrite(string file, byte[] bytes)
+    {
+        lock (_workspaceLock)
         {
-            await previous;
+            _pendingWorkspaceBytes = bytes;
+            if (!_workspaceWriterActive)
+            {
+                _workspaceWriterActive = true;
+                _workspaceWrite = Task.Run(() => DrainWorkspaceWritesAsync(file));
+            }
+            return _workspaceWrite;
+        }
+    }
+
+    private async Task DrainWorkspaceWritesAsync(string file)
+    {
+        while (true)
+        {
+            byte[]? bytes;
+            lock (_workspaceLock)
+            {
+                bytes = _pendingWorkspaceBytes;
+                _pendingWorkspaceBytes = null;
+                if (bytes is null)
+                {
+                    _workspaceWriterActive = false;
+                    return;
+                }
+            }
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(file)!);
@@ -260,6 +323,6 @@ public sealed partial class MainWindow
             {
                 System.Diagnostics.Trace.WriteLine(ex.Message);
             }
-        });
+        }
     }
 }

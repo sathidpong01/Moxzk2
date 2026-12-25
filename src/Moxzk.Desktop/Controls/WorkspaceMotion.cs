@@ -12,6 +12,7 @@ internal static class WorkspaceMotion
     private static readonly TimeSpan Hover = TimeSpan.FromMilliseconds(90);
     private static readonly TimeSpan Content = TimeSpan.FromMilliseconds(120);
     private static readonly TimeSpan Panel = TimeSpan.FromMilliseconds(150);
+    private static readonly CubicEaseOut EaseOut = new();
 
     public static void PrepareButtons(Control root)
     {
@@ -39,24 +40,23 @@ internal static class WorkspaceMotion
 
         var slide = offsetX != 0 || offsetY != 0;
         var duration = slide ? Panel : Content;
-        var easing = new CubicEaseOut();
         if (slide)
         {
             var translation = new TranslateTransform(offsetX, offsetY);
             surface.RenderTransform = translation;
             translation.Transitions =
             [
-                new DoubleTransition { Property = TranslateTransform.XProperty, Duration = duration, Easing = easing },
-                new DoubleTransition { Property = TranslateTransform.YProperty, Duration = duration, Easing = easing }
+                new DoubleTransition { Property = TranslateTransform.XProperty, Duration = duration, Easing = EaseOut },
+                new DoubleTransition { Property = TranslateTransform.YProperty, Duration = duration, Easing = EaseOut }
             ];
             translation.X = translation.Y = 0;
         }
         surface.Opacity = slide ? 0.76 : 0.84;
-        surface.Transitions = [new DoubleTransition { Property = Visual.OpacityProperty, Duration = duration, Easing = easing }];
+        surface.Transitions = [new DoubleTransition { Property = Visual.OpacityProperty, Duration = duration, Easing = EaseOut }];
         surface.Opacity = 1;
     }
 
-    public static void WatchContent(params Control[] surfaces)
+    public static void WatchContent(params ReadOnlySpan<Control> surfaces)
     {
         foreach (var surface in surfaces)
             surface.PropertyChanged += (_, change) =>
@@ -74,7 +74,7 @@ internal static class WorkspaceMotion
             return;
         }
         rotation.Transitions = ClientAreaAnimation.Enabled
-            ? [new DoubleTransition { Property = RotateTransform.AngleProperty, Duration = Content, Easing = new CubicEaseOut() }]
+            ? [new DoubleTransition { Property = RotateTransform.AngleProperty, Duration = Content, Easing = EaseOut }]
             : null;
         rotation.Angle = angle;
     }
