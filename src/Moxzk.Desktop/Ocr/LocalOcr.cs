@@ -161,12 +161,13 @@ public static class LocalOcr
         var text = result.Text;
         var refinedByChinese = false;
 
-        if (AutoOcrModels.ChineseInstalled && !text.Any(JapaneseOcr.IsKana))
+        var kana = text.Count(JapaneseOcr.IsKana);
+        var han = text.Count(IsHan);
+        if (AutoOcrModels.ChineseInstalled && (kana == 0 || (kana == 1 && han >= 6)))
         {
             var letters = text.Count(char.IsLetterOrDigit);
-            var han = text.Count(IsHan);
             var isHanDominant = han > 0 && han * 2 >= letters;
-            var lowConfidence = result.MinConfidence is < .85f || result.AverageConfidence is < .92f;
+            var lowConfidence = result.MinConfidence is < .85f || result.AverageConfidence is < .92f || kana > 0;
             var outside = region.Kind.IsOutsideBalloon();
 
             if (crop.Width >= 20 && crop.Height >= 32 && crop.Height >= crop.Width * .85 && (long)crop.Width * crop.Height <= 500_000 &&

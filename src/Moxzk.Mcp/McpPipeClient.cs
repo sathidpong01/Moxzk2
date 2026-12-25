@@ -53,9 +53,19 @@ internal sealed class McpPipeClient
     public async Task<McpWireResponse> CallToolAsync(string action, JsonElement arguments, string? documentId, string? windowId, CancellationToken cancellationToken)
     {
         var hasExplicitTarget = !string.IsNullOrWhiteSpace(windowId) || !string.IsNullOrWhiteSpace(documentId);
-        var targets = ScanRegistry().Where(entry =>
+        McpWindowRecord[] FindTargets() => ScanRegistry().Where(entry =>
             (string.IsNullOrWhiteSpace(windowId) || string.Equals(entry.WindowId, windowId, StringComparison.Ordinal)) &&
             (string.IsNullOrWhiteSpace(documentId) || string.Equals(entry.DocumentId, documentId, StringComparison.Ordinal))).ToArray();
+
+        var targets = FindTargets();
+        if (targets.Length == 0 && !string.IsNullOrWhiteSpace(documentId))
+        {
+            for (var attempt = 0; attempt < 5 && targets.Length == 0; attempt++)
+            {
+                await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+                targets = FindTargets();
+            }
+        }
         if (targets.Length == 0) return McpWireResponse.Failure(UnavailableMessage);
 
         var rawRunId = Environment.GetEnvironmentVariable("MOXZK_ASSISTANT_RUN");

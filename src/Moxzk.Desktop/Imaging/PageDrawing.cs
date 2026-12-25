@@ -42,17 +42,18 @@ internal static class PageDrawing
     }
 
     internal static void DrawText(DrawingContext context, TextObject text, TextLayout layout, Point origin,
-        Rect pageBounds, Rect? fillClip = null, Func<TextObject, TextLayout, Rect, PreparedOutline>? prepareOutline = null)
+        Rect pageBounds, Rect? fillClip = null, Func<TextObject, TextLayout, Rect, PreparedOutline>? prepareOutline = null,
+        Func<TextObject, IBrush>? outlineBrush = null)
     {
         if (text.OutlineWidth > 0 && !string.IsNullOrWhiteSpace(text.Text))
         {
             var page = pageBounds.Translate(new Vector(-origin.X, -origin.Y));
             var outline = prepareOutline is null ? PrepareOutline(text, layout, page) : prepareOutline(text, layout, page);
-            if (outline.CoversPage) context.FillRectangle(new SolidColorBrush(Color.FromUInt32(text.OutlineColor)), pageBounds);
+            if (outline.CoversPage) context.FillRectangle(outlineBrush?.Invoke(text) ?? new SolidColorBrush(Color.FromUInt32(text.OutlineColor)), pageBounds);
             else if (outline.Geometry is { } geometry)
             {
                 using var transform = context.PushTransform(Matrix.CreateTranslation(origin));
-                context.DrawGeometry(new SolidColorBrush(Color.FromUInt32(text.OutlineColor)), null, geometry);
+                context.DrawGeometry(outlineBrush?.Invoke(text) ?? new SolidColorBrush(Color.FromUInt32(text.OutlineColor)), null, geometry);
             }
         }
         if (fillClip is { } clip)
@@ -62,7 +63,8 @@ internal static class PageDrawing
 
     public static void Draw(DrawingContext context, PageDocument page, Bitmap artwork,
         Func<TextObject, TextLayout> layout, PatchDrawing patches, Rect? visibleArea = null, bool showPaint = true, PaintStroke? stroke = null,
-        Func<TextObject, TextObject>? previewColor = null, Func<TextObject, TextLayout, Rect, PreparedOutline>? prepareOutline = null, bool showPatches = true)
+        Func<TextObject, TextObject>? previewColor = null, Func<TextObject, TextLayout, Rect, PreparedOutline>? prepareOutline = null, bool showPatches = true,
+        Func<TextObject, IBrush>? outlineBrush = null)
     {
         var pageBounds = new Rect(0, 0, page.PixelWidth, page.PixelHeight);
         context.FillRectangle(Brushes.White, pageBounds);
@@ -75,7 +77,7 @@ internal static class PageDrawing
                 if (visibleArea is { } visible && !visible.Intersects(bounds.Inflate(original.OutlineWidth + 1))) continue;
                 var text = previewColor?.Invoke(original) ?? original;
                 var shaped = layout(text);
-                DrawText(context, text, shaped, bounds.TopLeft + TextFitting.DrawingOffset(text, shaped), pageBounds, bounds, prepareOutline);
+                DrawText(context, text, shaped, bounds.TopLeft + TextFitting.DrawingOffset(text, shaped), pageBounds, bounds, prepareOutline, outlineBrush);
             }
     }
 }

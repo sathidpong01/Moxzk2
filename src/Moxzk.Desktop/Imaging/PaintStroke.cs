@@ -77,7 +77,7 @@ internal sealed class PaintStroke(Guid documentId, PageDocument page, uint color
                 original.Erase(SKColors.Transparent);
                 if (_original.TryGetValue(origin, out var stored))
                 {
-                    using var source = SKBitmap.Decode(stored.Image.ToArray());
+                    using var source = SKBitmap.Decode(stored.Image.Span);
                     using var target = new SKCanvas(original);
                     target.DrawBitmap(source, 0, 0);
                 }

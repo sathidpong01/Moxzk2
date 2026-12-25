@@ -11,6 +11,12 @@ namespace Moxzk.Desktop.Controls;
 
 public sealed class DetectionPreview : Control, IDisposable
 {
+    private static readonly Pen ExistingPen = new(Brushes.Goldenrod, 1);
+    private static readonly Pen IncludedPen = new(Brushes.DodgerBlue, 1.5);
+    private static readonly Pen ActiveIncludedPen = new(Brushes.DodgerBlue, 3);
+    private static readonly Pen ExcludedPen = new(Brushes.Gray, 1.5);
+    private static readonly Pen ActiveExcludedPen = new(Brushes.Gray, 3);
+    private readonly List<FormattedText> _labels = [];
     private Bitmap? _image;
     private IReadOnlyList<SourceRegion> _existing = [];
     private IReadOnlyList<(DetectedRegion Box, bool Included)> _candidates = [];
@@ -24,7 +30,7 @@ public sealed class DetectionPreview : Control, IDisposable
     public void SetPage(PageDocument page)
     {
         Dispose();
-        using var input = new MemoryStream(page.Artwork.ToArray(), false);
+        using var input = Imaging.SkiaBuffers.OpenReadStream(page.Artwork);
         _image = new Bitmap(input); _existing = page.Regions;
         InvalidateVisual();
     }
@@ -44,15 +50,20 @@ public sealed class DetectionPreview : Control, IDisposable
         context.FillRectangle(Brushes.Black, new Rect(Bounds.Size));
         if (_image is null) return;
         context.DrawImage(_image, ImageBounds);
-        foreach (var r in _existing) context.DrawRectangle(null, new Pen(Brushes.Goldenrod, 1), Project(r.X, r.Y, r.Width, r.Height));
+        foreach (var r in _existing) context.DrawRectangle(null, ExistingPen, Project(r.X, r.Y, r.Width, r.Height));
         for (var i = 0; i < _candidates.Count; i++)
         {
             var (box, included) = _candidates[i];
             var bounds = Project(box.X, box.Y, box.Width, box.Height);
             if (!new Rect(Bounds.Size).Intersects(bounds)) continue;
             var brush = included ? Brushes.DodgerBlue : Brushes.Gray;
-            context.DrawRectangle(null, new Pen(brush, i == _active ? 3 : 1.5), bounds);
-            var label = new FormattedText((i + 1).ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Typeface.Default, 12, Brushes.White);
+            var pen = included
+                ? (i == _active ? ActiveIncludedPen : IncludedPen)
+                : (i == _active ? ActiveExcludedPen : ExcludedPen);
+            context.DrawRectangle(null, pen, bounds);
+            while (_labels.Count <= i)
+                _labels.Add(new FormattedText((_labels.Count + 1).ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Typeface.Default, 12, Brushes.White));
+            var label = _labels[i];
             var origin = new Point(Math.Clamp(bounds.X, 0, Math.Max(0, Bounds.Width - label.Width - 6)), Math.Max(0, bounds.Y - 18));
             context.FillRectangle(brush, new Rect(origin, new Size(label.Width + 6, 18)));
             context.DrawText(label, origin + new Vector(3, 1));

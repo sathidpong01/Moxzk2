@@ -264,7 +264,7 @@ internal static class ChineseVerticalOcr
             var beatsOriginal = newLetters > originalLength ||
                 (newLetters >= originalLength &&
                     (originalLength == 0 ||
-                        (columns.Count >= 2 && (LooksHorizontallyScrambled(paddle) || overallLetterAvg > baselineScore + .02f)) ||
+                        (columns.Count >= 2 && (LooksHorizontallyScrambled(paddle) || original.Any(JapaneseOcr.IsKana) || overallLetterAvg > baselineScore + .02f)) ||
                         (originalScore is not null && overallLetterAvg > baselineScore + .04f)));
             return beatsOriginal ? string.Concat(readings) : null;
         }, token);

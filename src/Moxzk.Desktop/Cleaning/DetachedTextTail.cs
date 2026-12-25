@@ -1,4 +1,5 @@
 using Moxzk.Desktop.Editing;
+using Moxzk.Desktop.Imaging;
 using SkiaSharp;
 
 namespace Moxzk.Desktop.Cleaning;
@@ -76,12 +77,14 @@ internal static class DetachedTextTail
     internal static List<InkComponent> ReadComponents(SKBitmap image, byte[]? mask, SKRectI search, CancellationToken token)
     {
         var ink = new bool[search.Width * search.Height];
+        var bgra = SkiaBuffers.BgraSpan(image);
+        var rowBytes = image.RowBytes;
         for (var y = 0; y < search.Height; y++)
         {
             token.ThrowIfCancellationRequested();
             for (var x = 0; x < search.Width; x++)
             {
-                var color = image.GetPixel(search.Left + x, search.Top + y);
+                var color = SkiaBuffers.ReadPixel(image, bgra, rowBytes, search.Left + x, search.Top + y);
                 ink[y * search.Width + x] = 77 * color.Red + 150 * color.Green + 29 * color.Blue <= InkLuminance * 256;
             }
         }

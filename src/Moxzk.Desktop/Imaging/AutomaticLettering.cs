@@ -16,7 +16,7 @@ internal static class AutomaticLettering
         var targets = translations.Join(page.Regions.Where(r => r.TextId is null), t => t.Id, r => r.Id, (t, r) => (t, r)).ToArray();
         if (targets.Length == 0) return styles;
 
-        using var artwork = SKBitmap.Decode(page.Artwork.ToArray());
+        using var artwork = SKBitmap.Decode(page.Artwork.Span);
         if (artwork is null) return styles;
         // Sample contrast on the cleaned page but derive boundaries from original pixels.
         using var original = !page.Patches.IsEmpty && targets.Any(t => t.r.Balloon is not null)
@@ -27,7 +27,7 @@ internal static class AutomaticLettering
             foreach (var patch in page.Patches)
             {
                 token.ThrowIfCancellationRequested();
-                using var bitmap = SKBitmap.Decode(patch.Image.ToArray());
+                using var bitmap = SKBitmap.Decode(patch.Image.Span);
                 if (bitmap is not null) canvas.DrawBitmap(bitmap, patch.X, patch.Y);
             }
         }
@@ -224,7 +224,7 @@ internal static class AutomaticLettering
         var pairs = page.Regions.Join(targets, r => r.TextId, t => (Guid?)t.Id, (r, t) => (r, t))
             .Where(p => CanArrange(p.r, p.t)).ToArray();
         if (pairs.Length == 0) return results;
-        using var image = SKBitmap.Decode(page.Artwork.ToArray());
+        using var image = SKBitmap.Decode(page.Artwork.Span);
         if (image is null) return results;
         var dialogue = new List<Dialogue>();
         foreach (var (region, text) in pairs)
@@ -255,7 +255,10 @@ internal static class AutomaticLettering
         // interpreting nearby artwork or the lettering itself as the substrate.
         var useBalloonMargin = !kind.IsOutsideBalloon() && region.Balloon is { } balloon &&
             balloon.Contains(left, top, right, bottom);
-        var samples = new List<int>(1024);
+        var bgra = SkiaBuffers.BgraSpan(image);
+        var rowBytes = image.RowBytes;
+        Span<int> samples = stackalloc int[1024];
+        var count = 0;
         for (var row = 0; row < 32; row++)
         for (var column = 0; column < 32; column++)
         {
@@ -264,13 +267,14 @@ internal static class AutomaticLettering
             if (x < 0 || x >= image.Width || y < 0 || y >= image.Height) continue;
             var inside = x >= region.X && x < region.X + region.Width && y >= region.Y && y < region.Y + region.Height;
             if (useBalloonMargin == inside) continue;
-            var color = image.GetPixel(x, y);
-            samples.Add(((2126 * color.Red + 7152 * color.Green + 722 * color.Blue) / 10000 * color.Alpha + 255 * (255 - color.Alpha)) / 255);
+            var color = SkiaBuffers.ReadPixel(image, bgra, rowBytes, x, y);
+            samples[count++] = ((2126 * color.Red + 7152 * color.Green + 722 * color.Blue) / 10000 * color.Alpha + 255 * (255 - color.Alpha)) / 255;
         }
-        samples.Sort();
-        var brightness = samples.Count == 0 ? 255 : samples[samples.Count / 2];
-        var mixed = samples.Count > 0 && samples[samples.Count / 5] < contrastThreshold &&
-            samples[samples.Count * 4 / 5] > contrastThreshold;
+        var used = samples[..count];
+        used.Sort();
+        var brightness = count == 0 ? 255 : used[count / 2];
+        var mixed = count > 0 && used[count / 5] < contrastThreshold &&
+            used[count * 4 / 5] > contrastThreshold;
         var outside = kind.IsOutsideBalloon();
         // Black ink with a white keyline stays legible across detailed artwork.
         var lightInk = brightness < contrastThreshold && (!outside || !mixed);

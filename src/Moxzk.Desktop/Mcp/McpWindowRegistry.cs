@@ -1,12 +1,13 @@
 using System.Text.Json;
-using Moxzk.Desktop.Persistence;
 
 namespace Moxzk.Desktop.Mcp;
 
 internal sealed class McpWindowRegistry : IDisposable
 {
-    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly object _sync = new();
     private readonly string _filePath;
+    private McpWindowRecord? _pending;
+    private bool _writing;
     private bool _disposed;
 
     public int Pid { get; }
@@ -21,9 +22,9 @@ internal sealed class McpWindowRegistry : IDisposable
         _filePath = Path.Combine(McpProtocol.RegistryDirectory, $"{Pid}-{WindowId}.json");
     }
 
-    public async Task PublishAsync(Guid documentId, string projectName, string? projectPath, int pageCount, CancellationToken token = default)
+    public Task PublishAsync(Guid documentId, string projectName, string? projectPath, int pageCount, CancellationToken token = default)
     {
-        if (_disposed) return;
+        if (_disposed || token.IsCancellationRequested) return Task.CompletedTask;
 
         var record = new McpWindowRecord(
             PipeName,
@@ -35,21 +36,51 @@ internal sealed class McpWindowRegistry : IDisposable
             pageCount,
             DateTime.UtcNow.ToString("O"));
 
-        await _gate.WaitAsync(token).ConfigureAwait(false);
-        try
+        lock (_sync)
         {
-            if (_disposed) return;
-            var dir = Path.GetDirectoryName(_filePath)!;
-            Directory.CreateDirectory(dir);
-            var payload = JsonSerializer.SerializeToUtf8Bytes(record, McpProtocol.WireJson);
-            await AtomicFile.WriteAsync(_filePath, (stream, ct) => stream.WriteAsync(payload, ct).AsTask(), token).ConfigureAwait(false);
+            if (_disposed) return Task.CompletedTask;
+            _pending = record;
+            if (_writing) return Task.CompletedTask;
+            _writing = true;
         }
-        catch (OperationCanceledException) { }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
-        finally
+
+        return Task.Run(() => DrainAsync(token), token);
+    }
+
+    private async Task DrainAsync(CancellationToken token)
+    {
+        while (true)
         {
-            _gate.Release();
+            McpWindowRecord record;
+            lock (_sync)
+            {
+                if (_disposed || _pending is null)
+                {
+                    _writing = false;
+                    return;
+                }
+                record = _pending;
+                _pending = null;
+            }
+
+            var temporary = Path.Combine(Path.GetDirectoryName(_filePath)!, $".{Path.GetFileName(_filePath)}.{Guid.NewGuid():N}.tmp");
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(_filePath)!);
+                var payload = JsonSerializer.SerializeToUtf8Bytes(record, McpProtocol.WireJson);
+                await File.WriteAllBytesAsync(temporary, payload, token).ConfigureAwait(false);
+                if (_disposed || token.IsCancellationRequested) return;
+                File.Move(temporary, _filePath, overwrite: true);
+            }
+            catch (OperationCanceledException) { }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            finally
+            {
+                try { File.Delete(temporary); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
         }
     }
 
@@ -65,9 +96,12 @@ internal sealed class McpWindowRegistry : IDisposable
 
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
+        lock (_sync)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            _pending = null;
+        }
         Unregister();
-        _gate.Dispose();
     }
 }

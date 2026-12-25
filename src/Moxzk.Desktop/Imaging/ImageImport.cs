@@ -72,9 +72,7 @@ public static class ImageImport
 
     private static Bitmap DecodeArtwork(ReadOnlyMemory<byte> data, string name, PageDocument? stored)
     {
-        using var stream = System.Runtime.InteropServices.MemoryMarshal.TryGetArray(data, out var bytes)
-            ? new MemoryStream(bytes.Array!, bytes.Offset, bytes.Count, writable: false)
-            : new MemoryStream(data.ToArray(), writable: false);
+        using var stream = SkiaBuffers.OpenReadStream(data);
         using (var header = new SkiaSharp.SKManagedStream(stream, false))
         using (var codec = SkiaSharp.SKCodec.Create(header))
         {

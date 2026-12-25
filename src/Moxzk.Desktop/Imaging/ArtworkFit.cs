@@ -29,7 +29,7 @@ internal static class ArtworkFit
 
     internal static SKBitmap Composite(PageDocument page, CancellationToken token)
     {
-        using var original = SKBitmap.Decode(page.Artwork.ToArray()) ?? throw new InvalidDataException("เปิดภาพไม่ได้");
+        using var original = SKBitmap.Decode(page.Artwork.Span) ?? throw new InvalidDataException("เปิดภาพไม่ได้");
         var bitmap = new SKBitmap(page.PixelWidth, page.PixelHeight);
         try
         {
@@ -41,7 +41,7 @@ internal static class ArtworkFit
             void Draw(ReadOnlyMemory<byte> bytes, int x, int y)
             {
                 token.ThrowIfCancellationRequested();
-                using var image = SKBitmap.Decode(bytes.ToArray()) ?? throw new InvalidDataException("เปิดชั้นแก้ภาพไม่ได้");
+                using var image = SKBitmap.Decode(bytes.Span) ?? throw new InvalidDataException("เปิดชั้นแก้ภาพไม่ได้");
                 canvas.DrawBitmap(image, x, y);
             }
             return bitmap;
@@ -63,6 +63,8 @@ internal static class ArtworkFit
 
     private static bool AdjacentInk(SKBitmap image, SourceRegion r)
     {
+        var bgra = SkiaBuffers.BgraSpan(image);
+        var rowBytes = image.RowBytes;
         int top = (int)r.Y, bottom = Math.Min(image.Height, (int)(r.Y + r.Height));
         int limit = (int)Math.Min(96, r.Width);
         foreach (int side in new[] { -1, 1 })
@@ -75,7 +77,7 @@ internal static class ArtworkFit
                 if (x < 0 || x >= image.Width) break;
                 int count = 0, bands = 0;
                 for (int y = top; y < bottom; y++)
-                    if (ResidualInk.Dark(image.GetPixel(x, y)))
+                    if (ResidualInk.Dark(SkiaBuffers.ReadPixel(image, bgra, rowBytes, x, y)))
                     {
                         count++;
                         bands |= 1 << ((y - top) * 3 / (bottom - top));
@@ -89,7 +91,9 @@ internal static class ArtworkFit
     internal static Result Inspect(PageDocument page, SKBitmap clean, bool adjust, CancellationToken token)
     {
         var result = new Result([], []);
-        using var original = !adjust && !page.Patches.IsEmpty ? SKBitmap.Decode(page.Artwork.ToArray()) : null;
+        using var original = !adjust && !page.Patches.IsEmpty ? SKBitmap.Decode(page.Artwork.Span) : null;
+        var cleanBgra = SkiaBuffers.BgraSpan(clean);
+        var cleanRow = clean.RowBytes;
         var boxes = new Dictionary<Guid, Rect>();
         foreach (var t in page.Texts)
             boxes[t.Id] = new Rect(t.X, t.Y, t.Width, t.Height).Inflate(t.OutlineWidth + 1);
@@ -127,7 +131,7 @@ internal static class ArtworkFit
                 token.ThrowIfCancellationRequested();
                 for (int x = (int)inspect.X; x < Math.Min(clean.Width, inspect.Right); x++)
                 {
-                    var pixel = clean.GetPixel(x, y);
+                    var pixel = SkiaBuffers.ReadPixel(clean, cleanBgra, cleanRow, x, y);
                     total++;
                     if (ResidualInk.White(pixel)) white++;
                     if (ink.Count < 4001 && ResidualInk.Dark(pixel)) ink.Add(new Point(x, y));

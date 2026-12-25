@@ -63,7 +63,7 @@ public static class GoogleImageInput
         var budget = maximumMiB * 1024L * 1024 - 256 * 1024 - Encoding.UTF8.GetByteCount(layout);
         var stamp = Stamp(page, regions, overview: true);
 
-        using var source = SKBitmap.Decode(page.Artwork.ToArray()) ?? throw new TranslationException("อ่านภาพต้นฉบับไม่ได้");
+        using var source = SKBitmap.Decode(page.Artwork.Span) ?? throw new TranslationException("อ่านภาพต้นฉบับไม่ได้");
         var maxSide = Math.Max(source.Width, source.Height);
         var initialScale = maxSide > TranslationPageMaxDimension ? (double)TranslationPageMaxDimension / maxSide : 1.0;
 
@@ -123,7 +123,7 @@ public static class GoogleImageInput
             page.Artwork.Length > 64 * 1024 * 1024 || (long)page.PixelWidth * page.PixelHeight > 32_000_000)
             throw new TranslationException("ภาพหรือจำนวนกรอบเกินขนาด · เลือกชุดเล็กลง");
         token.ThrowIfCancellationRequested();
-        using var source = SKBitmap.Decode(page.Artwork.ToArray()) ?? throw new TranslationException("อ่านภาพต้นฉบับไม่ได้");
+        using var source = SKBitmap.Decode(page.Artwork.Span) ?? throw new TranslationException("อ่านภาพต้นฉบับไม่ได้");
         if (source.Width != page.PixelWidth || source.Height != page.PixelHeight) throw new TranslationException("ขนาดภาพต้นฉบับไม่ตรงกับหน้า");
         var parts = ImmutableArray.CreateBuilder<GoogleImagePart>();
         foreach (var region in regions)

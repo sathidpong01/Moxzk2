@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Moxzk.Desktop.Persistence;
 
 namespace Moxzk.Desktop.Processing.Gpu;
 
@@ -109,9 +110,7 @@ internal static class GpuAddon
                 foreach (var name in files)
                 {
                     token.ThrowIfCancellationRequested(); var path = Path.Combine(directory, name);
-                    if (!File.Exists(path)) return false;
-                    using var stream = File.OpenRead(path);
-                    if (Convert.ToHexString(SHA256.HashData(stream)) != receipt.Files[name]) return false;
+                    if (!string.Equals(VerifiedFile.TryGetHash(path), receipt.Files[name], StringComparison.OrdinalIgnoreCase)) return false;
                 }
                 return true;
             }, token).ConfigureAwait(false);

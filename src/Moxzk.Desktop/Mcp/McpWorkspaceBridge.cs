@@ -552,7 +552,7 @@ public sealed partial class McpWorkspaceBridge
         return await Task.Run(() =>
         {
             token.ThrowIfCancellationRequested();
-            using var source = SKBitmap.Decode(renderedOverlayPng ?? page.Artwork.ToArray());
+            using var source = renderedOverlayPng is not null ? SKBitmap.Decode(renderedOverlayPng) : SKBitmap.Decode(page.Artwork.Span);
             if (source is null)
                 return McpWireResponse.Failure(includeOverlay ? "เรนเดอร์ภาพพร้อมข้อความไม่สำเร็จ" : "อ่านภาพต้นฉบับไม่ได้");
 
@@ -560,6 +560,15 @@ public sealed partial class McpWorkspaceBridge
 
             if (sheetRegions.Count != 0)
                 return ReviewSheet(page, source, sheetRegions, includeOverlay, maxWidth, budgetBytes, token);
+
+            McpWireResponse EncodeVisualBlock(SKBitmap target, SKEncodedImageFormat format, int quality, string mimeType, string tooLargeError, Func<int, int, object> buildMeta)
+            {
+                var (bytes, renderedWidth, renderedHeight) = EncodeImageWithinBudget(target, maxWidth, budgetBytes, format, quality, token);
+                if (bytes is null) return McpWireResponse.Failure(tooLargeError);
+                return McpWireResponse.SuccessBlocks(
+                    new McpContentBlock("image", Data: Convert.ToBase64String(bytes), MimeType: mimeType),
+                    new McpContentBlock("text", Text: JsonSerializer.Serialize(buildMeta(renderedWidth, renderedHeight), McpProtocol.PayloadJson)));
+            }
 
             if (region is not null)
             {
@@ -576,74 +585,40 @@ public sealed partial class McpWorkspaceBridge
                 if (!source.ExtractSubset(crop, box))
                     return McpWireResponse.Failure("ตัดภาพกรอบไม่สำเร็จ");
 
-                var (pngBytes, renderedWidth, renderedHeight) = EncodeImageWithinBudget(crop, maxWidth, budgetBytes, SKEncodedImageFormat.Png, 100, token);
-                if (pngBytes is null)
-                    return McpWireResponse.Failure("ภาพกรอบมีขนาดเกินขีดจำกัด · ลด maxWidth แล้วลองใหม่");
-
-                var meta = JsonSerializer.Serialize(new
-                {
-                    pageId = page.Id,
-                    pageName = page.Name,
-                    regionId = region.Id,
-                    includeOverlay,
-                    cropX = box.Left,
-                    cropY = box.Top,
-                    cropWidth = box.Width,
-                    cropHeight = box.Height,
-                    renderedWidth,
-                    renderedHeight,
-                    pageWidth = page.PixelWidth,
-                    pageHeight = page.PixelHeight
-                }, McpProtocol.PayloadJson);
-
-                return McpWireResponse.SuccessBlocks(
-                    new McpContentBlock("image", Data: Convert.ToBase64String(pngBytes), MimeType: "image/png"),
-                    new McpContentBlock("text", Text: meta));
+                return EncodeVisualBlock(crop, SKEncodedImageFormat.Png, 100, "image/png",
+                    "ภาพกรอบมีขนาดเกินขีดจำกัด · ลด maxWidth แล้วลองใหม่",
+                    (renderedWidth, renderedHeight) => new
+                    {
+                        pageId = page.Id, pageName = page.Name, regionId = region.Id, includeOverlay,
+                        cropX = box.Left, cropY = box.Top, cropWidth = box.Width, cropHeight = box.Height,
+                        renderedWidth, renderedHeight, pageWidth = page.PixelWidth, pageHeight = page.PixelHeight
+                    });
             }
-            else
-            {
-                var useJpeg = !includeOverlay;
-                var format = useJpeg ? SKEncodedImageFormat.Jpeg : SKEncodedImageFormat.Png;
-                var quality = useJpeg ? FullPageVisualJpegQuality : 100;
-                var mimeType = useJpeg ? "image/jpeg" : "image/png";
-                var (imageBytes, renderedWidth, renderedHeight) = EncodeImageWithinBudget(source, maxWidth, budgetBytes, format, quality, token);
-                if (imageBytes is null)
-                    return McpWireResponse.Failure("ภาพเต็มหน้ามีขนาดเกินขีดจำกัด · ลด maxWidth แล้วลองใหม่");
 
-                var meta = JsonSerializer.Serialize(new
+            var useJpeg = !includeOverlay;
+            return EncodeVisualBlock(source,
+                useJpeg ? SKEncodedImageFormat.Jpeg : SKEncodedImageFormat.Png,
+                useJpeg ? FullPageVisualJpegQuality : 100,
+                useJpeg ? "image/jpeg" : "image/png",
+                "ภาพเต็มหน้ามีขนาดเกินขีดจำกัด · ลด maxWidth แล้วลองใหม่",
+                (renderedWidth, renderedHeight) => new
                 {
-                    pageId = page.Id,
-                    pageName = page.Name,
-                    includeOverlay,
-                    renderedWidth,
-                    renderedHeight,
-                    pageWidth = page.PixelWidth,
-                    pageHeight = page.PixelHeight,
+                    pageId = page.Id, pageName = page.Name, includeOverlay,
+                    renderedWidth, renderedHeight, pageWidth = page.PixelWidth, pageHeight = page.PixelHeight,
                     regions = page.Regions.Select(r => new
                     {
-                        id = r.Id,
-                        x = Math.Round(r.X, 1),
-                        y = Math.Round(r.Y, 1),
-                        width = Math.Round(r.Width, 1),
-                        height = Math.Round(r.Height, 1),
-                        kind = r.Kind.ToString()
+                        id = r.Id, x = Math.Round(r.X, 1), y = Math.Round(r.Y, 1),
+                        width = Math.Round(r.Width, 1), height = Math.Round(r.Height, 1), kind = r.Kind.ToString()
                     }).ToArray()
-                }, McpProtocol.PayloadJson);
-
-                return McpWireResponse.SuccessBlocks(
-                    new McpContentBlock("image", Data: Convert.ToBase64String(imageBytes), MimeType: mimeType),
-                    new McpContentBlock("text", Text: meta));
-            }
+                });
         }, token).ConfigureAwait(false);
     }
 
     private async Task<McpWireResponse> UpdateSourceTextAsync(JsonElement? args, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        if (!TryGetGuid(args, "documentId", out var documentId))
-            return McpWireResponse.Failure("กรุณาระบุ documentId ให้ถูกต้อง");
-        if (!TryGetGuid(args, "pageId", out var pageId))
-            return McpWireResponse.Failure("กรุณาระบุ pageId ให้ถูกต้อง");
+        if (RequireDocAndPage(args, out var documentId, out var pageId) is { } idError)
+            return McpWireResponse.Failure(idError);
         if (!TryGetString(args, "regionId", out var rawRegionId) || string.IsNullOrWhiteSpace(rawRegionId))
             return McpWireResponse.Failure("กรุณาระบุ regionId ให้ถูกต้อง");
         if (!TryGetString(args, "expectedSource", out var expectedSource) || expectedSource is null)
@@ -679,10 +654,8 @@ public sealed partial class McpWorkspaceBridge
     private async Task<McpWireResponse> DeleteRegionAsync(JsonElement? args, CancellationToken token, bool preserve = false)
     {
         token.ThrowIfCancellationRequested();
-        if (!TryGetGuid(args, "documentId", out var documentId))
-            return McpWireResponse.Failure("กรุณาระบุ documentId ให้ถูกต้อง");
-        if (!TryGetGuid(args, "pageId", out var pageId))
-            return McpWireResponse.Failure("กรุณาระบุ pageId ให้ถูกต้อง");
+        if (RequireDocAndPage(args, out var documentId, out var pageId) is { } idError)
+            return McpWireResponse.Failure(idError);
         if (!TryGetString(args, "regionId", out var rawRegionId) || string.IsNullOrWhiteSpace(rawRegionId))
             return McpWireResponse.Failure("กรุณาระบุ regionId ให้ถูกต้อง");
         if (!TryGetString(args, "expectedSource", out var expectedSource) || expectedSource is null)
@@ -714,10 +687,8 @@ public sealed partial class McpWorkspaceBridge
 
     private async Task<McpWireResponse> ApplyPageTranslationAsync(JsonElement? args, CancellationToken token)
     {
-        if (!TryGetGuid(args, "documentId", out var documentId))
-            return McpWireResponse.Failure("กรุณาระบุ documentId ให้ถูกต้อง");
-        if (!TryGetGuid(args, "pageId", out var pageId))
-            return McpWireResponse.Failure("กรุณาระบุ pageId ให้ถูกต้อง");
+        if (RequireDocAndPage(args, out var documentId, out var pageId) is { } idError)
+            return McpWireResponse.Failure(idError);
         if (!TryGetString(args, "sourceStamp", out var sourceStamp) || string.IsNullOrWhiteSpace(sourceStamp))
             return McpWireResponse.Failure("กรุณาระบุ sourceStamp ให้ถูกต้อง");
 
@@ -1281,10 +1252,8 @@ public sealed partial class McpWorkspaceBridge
     private async Task<McpWireResponse> FocusCanvasTargetAsync(JsonElement? args, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        if (!TryGetGuid(args, "documentId", out var documentId))
-            return McpWireResponse.Failure("กรุณาระบุ documentId ให้ถูกต้อง");
-        if (!TryGetGuid(args, "pageId", out var pageId))
-            return McpWireResponse.Failure("กรุณาระบุ pageId ให้ถูกต้อง");
+        if (RequireDocAndPage(args, out var documentId, out var pageId) is { } idError)
+            return McpWireResponse.Failure(idError);
 
         var hasRegionArg = TryGetString(args, "regionId", out var rawRegionId) && !string.IsNullOrWhiteSpace(rawRegionId);
         Guid? textId = TryGetGuid(args, "textId", out var tid) ? tid : null;
@@ -1354,18 +1323,10 @@ public sealed partial class McpWorkspaceBridge
         IReadOnlyList<SummaryEntry> entries,
         int maxCharacters = PacketSummaryMaxCharacters)
     {
-        var sharedEntries = entries
-            .Select(e => new Editing.SummaryEntry(e.PageNumber, e.PageName, e.Summary))
-            .ToList();
-        var shared = PageTranslation.BuildBoundedSummary(sharedEntries, maxCharacters);
-        return new BoundedSummaryResult(
-            shared.Summary,
-            shared.TotalPages,
-            shared.IncludedPages,
-            shared.CompactedPages,
-            shared.OmittedPages,
-            shared.Truncated,
-            shared.MaxCharacters);
+        var shared = PageTranslation.BuildBoundedSummary(
+            entries.Select(e => new Editing.SummaryEntry(e.PageNumber, e.PageName, e.Summary)).ToList(), maxCharacters);
+        return new(shared.Summary, shared.TotalPages, shared.IncludedPages, shared.CompactedPages,
+            shared.OmittedPages, shared.Truncated, shared.MaxCharacters);
     }
 
     internal static double ReadableMinimumFontSize(int pageWidth) =>
@@ -1425,6 +1386,19 @@ public sealed partial class McpWorkspaceBridge
         return output;
     }
 
+    private static List<int> FindGutterSplits<T>(List<BoxItem<T>> sorted, Func<BoxItem<T>, double> start, Func<BoxItem<T>, double> end)
+    {
+        var splits = new List<int>();
+        var maxEnd = end(sorted[0]);
+        for (var i = 1; i < sorted.Count; i++)
+        {
+            if (start(sorted[i]) >= maxEnd) splits.Add(i);
+            var candidateEnd = end(sorted[i]);
+            if (candidateEnd > maxEnd) maxEnd = candidateEnd;
+        }
+        return splits;
+    }
+
     private static void SortMangaSegment<T>(List<BoxItem<T>> segment, List<T> output)
     {
         if (segment.Count == 0) return;
@@ -1436,16 +1410,7 @@ public sealed partial class McpWorkspaceBridge
 
         // 1. Horizontal cut (top-to-bottom bands across clear horizontal gutters).
         var byTop = segment.OrderBy(b => b.Top).ThenBy(b => b.Bottom).ThenBy(b => b.Id).ToList();
-        var hSplits = new List<int>();
-        var maxBottom = byTop[0].Bottom;
-        for (var i = 1; i < byTop.Count; i++)
-        {
-            if (byTop[i].Top >= maxBottom)
-                hSplits.Add(i);
-            if (byTop[i].Bottom > maxBottom)
-                maxBottom = byTop[i].Bottom;
-        }
-
+        var hSplits = FindGutterSplits(byTop, b => b.Top, b => b.Bottom);
         if (hSplits.Count > 0)
         {
             var start = 0;
@@ -1460,16 +1425,7 @@ public sealed partial class McpWorkspaceBridge
 
         // 2. Vertical cut (right-to-left columns across clear vertical gutters).
         var byLeft = segment.OrderBy(b => b.Left).ThenBy(b => b.Right).ThenBy(b => b.Id).ToList();
-        var vSplits = new List<int>();
-        var maxRight = byLeft[0].Right;
-        for (var i = 1; i < byLeft.Count; i++)
-        {
-            if (byLeft[i].Left >= maxRight)
-                vSplits.Add(i);
-            if (byLeft[i].Right > maxRight)
-                maxRight = byLeft[i].Right;
-        }
-
+        var vSplits = FindGutterSplits(byLeft, b => b.Left, b => b.Right);
         if (vSplits.Count > 0)
         {
             var columns = new List<List<BoxItem<T>>>(vSplits.Count + 1);
@@ -1609,6 +1565,14 @@ public sealed partial class McpWorkspaceBridge
         if (prop.ValueKind != JsonValueKind.String) return false;
         value = prop.GetString();
         return true;
+    }
+
+    private static string? RequireDocAndPage(JsonElement? args, out Guid documentId, out Guid pageId)
+    {
+        pageId = Guid.Empty;
+        if (!TryGetGuid(args, "documentId", out documentId)) return "กรุณาระบุ documentId ให้ถูกต้อง";
+        if (!TryGetGuid(args, "pageId", out pageId)) return "กรุณาระบุ pageId ให้ถูกต้อง";
+        return null;
     }
 
     private static bool TryGetGuid(JsonElement? container, string name, out Guid value)

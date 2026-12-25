@@ -11,22 +11,51 @@ internal sealed class PatchDrawing : IDisposable
     private readonly Dictionary<(int X, int Y), (PaintTile Tile, Bitmap Image)> _paint = new();
     public void Update(PageDocument? page)
     {
-        foreach (var id in _images.Keys.Where(id => page?.Patches.Any(p => p.Id == id && p == _images[id].Patch) != true).ToArray())
-        { _images[id].Image.Dispose(); _images.Remove(id); }
-        var tiles = page?.Paint.ToDictionary(tile => (tile.X, tile.Y)) ?? [];
-        foreach (var key in _paint.Keys.Where(key => tiles.GetValueOrDefault(key) != _paint[key].Tile).ToArray())
-        { _paint[key].Image.Dispose(); _paint.Remove(key); }
-        if (page is null) return;
+        if (page is null)
+        {
+            Dispose();
+            return;
+        }
+        if (_images.Count > 0)
+        {
+            List<Guid>? stale = null;
+            foreach (var (id, entry) in _images)
+            {
+                var keep = false;
+                foreach (var p in page.Patches)
+                    if (p.Id == id && p == entry.Patch) { keep = true; break; }
+                if (!keep) (stale ??= []).Add(id);
+            }
+            if (stale is not null)
+                foreach (var id in stale)
+                { _images[id].Image.Dispose(); _images.Remove(id); }
+        }
         foreach (var patch in page.Patches)
             if (!_images.ContainsKey(patch.Id))
             {
-                using var stream = new MemoryStream(patch.Image.ToArray(), false);
+                using var stream = SkiaBuffers.OpenReadStream(patch.Image);
                 _images.Add(patch.Id, (patch, new Bitmap(stream)));
             }
+        if (page.Paint.IsEmpty)
+        {
+            foreach (var entry in _paint.Values) entry.Image.Dispose();
+            _paint.Clear();
+            return;
+        }
+        var tiles = page.Paint.ToDictionary(tile => (tile.X, tile.Y));
+        if (_paint.Count > 0)
+        {
+            List<(int X, int Y)>? stale = null;
+            foreach (var (key, entry) in _paint)
+                if (tiles.GetValueOrDefault(key) != entry.Tile) (stale ??= []).Add(key);
+            if (stale is not null)
+                foreach (var key in stale)
+                { _paint[key].Image.Dispose(); _paint.Remove(key); }
+        }
         foreach (var (key, tile) in tiles)
             if (!_paint.ContainsKey(key))
             {
-                using var stream = new MemoryStream(tile.Image.ToArray(), false);
+                using var stream = SkiaBuffers.OpenReadStream(tile.Image);
                 _paint.Add(key, (tile, new Bitmap(stream)));
             }
     }

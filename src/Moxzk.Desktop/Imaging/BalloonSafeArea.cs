@@ -94,12 +94,14 @@ internal sealed class BalloonSafeArea
     private bool Fill(SKBitmap image, SourceRegion source)
     {
         var counts = new int[256];
+        var bgra = SkiaBuffers.BgraSpan(image);
+        var rowBytes = image.RowBytes;
         for (int y = 0, i = 0; y < _height; y++)
         {
             _token.ThrowIfCancellationRequested();
             for (var x = 0; x < _width; x++, i++)
             {
-                var c = image.GetPixel((int)(_box.X + (x + .5) * _dx), (int)(_box.Y + (y + .5) * _dy));
+                var c = SkiaBuffers.ReadPixel(image, bgra, rowBytes, (int)(_box.X + (x + .5) * _dx), (int)(_box.Y + (y + .5) * _dy));
                 _pixels[i] = (byte)((77 * c.Red + 150 * c.Green + 29 * c.Blue) >> 8);
                 counts[_pixels[i]]++;
             }

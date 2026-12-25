@@ -14,8 +14,7 @@ internal static class Program
         try
         {
             AppBuilder.Configure<App>()
-                .UseWin32()
-                .UseSkia()
+                .UsePlatformDetect()
                 .LogToTrace()
                 .StartWithClassicDesktopLifetime(args);
         }

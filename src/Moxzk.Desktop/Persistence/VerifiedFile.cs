@@ -20,7 +20,7 @@ internal static class VerifiedFile
         var ticks = info.LastWriteTimeUtc.Ticks;
         if (Cache.TryGetValue(full, out var cached) && cached.Length == info.Length && cached.LastWriteTicks == ticks)
             return cached.Hash;
-        using var stream = File.OpenRead(full);
+        using var stream = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         var hash = Convert.ToHexString(SHA256.HashData(stream));
         Cache[full] = new Stamp(info.Length, ticks, hash);
         return hash;

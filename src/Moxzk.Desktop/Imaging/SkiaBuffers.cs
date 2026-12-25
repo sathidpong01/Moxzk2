@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Moxzk.Desktop.Cleaning;
 using Moxzk.Desktop.Editing;
@@ -16,13 +17,13 @@ internal static class SkiaBuffers
     {
         public PageKey Key { get; } = key;
         public SKImage Image { get; } = image;
-        public List<(CleanPatch Patch, SKImage Image)> Patches { get; } = [];
+        public Dictionary<CleanPatch, SKImage> Patches { get; } = [];
         public long Stamp { get; set; }
 
         public void DisposeImages()
         {
             Image.Dispose();
-            foreach (var (_, patch) in Patches) patch.Dispose();
+            foreach (var patch in Patches.Values) patch.Dispose();
             Patches.Clear();
         }
     }
@@ -31,11 +32,14 @@ internal static class SkiaBuffers
     private static readonly List<CachedPage> PageCache = new(2);
     private static long _clock;
 
-    internal static SKCodec? CreateCodec(ReadOnlyMemory<byte> data, out MemoryStream? stream)
-    {
-        stream = MemoryMarshal.TryGetArray(data, out var segment)
+    internal static MemoryStream OpenReadStream(ReadOnlyMemory<byte> data) =>
+        MemoryMarshal.TryGetArray(data, out var segment)
             ? new MemoryStream(segment.Array!, segment.Offset, segment.Count, writable: false)
             : new MemoryStream(data.ToArray(), writable: false);
+
+    internal static SKCodec? CreateCodec(ReadOnlyMemory<byte> data, out MemoryStream? stream)
+    {
+        stream = OpenReadStream(data);
         var skStream = new SKManagedStream(stream, disposeManagedStream: false);
         var codec = SKCodec.Create(skStream);
         if (codec is null)
@@ -47,21 +51,39 @@ internal static class SkiaBuffers
         return codec;
     }
 
-    internal static bool VerifyHeader(
-        ReadOnlyMemory<byte> data,
-        int expectedWidth,
-        int expectedHeight,
-        SKEncodedImageFormat? requiredFormat = null,
-        long maxPixels = 32_000_000)
+    internal static ReadOnlySpan<byte> BgraSpan(SKBitmap bitmap) =>
+        bitmap.ColorType == SKColorType.Bgra8888 ? bitmap.GetPixelSpan() : default;
+
+    internal static Span<byte> WritableBgraSpan(SKBitmap bitmap) =>
+        bitmap.ColorType == SKColorType.Bgra8888
+            ? MemoryMarshal.CreateSpan(ref MemoryMarshal.GetReference(bitmap.GetPixelSpan()), bitmap.ByteCount)
+            : default;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static SKColor ReadPixel(SKBitmap bitmap, ReadOnlySpan<byte> bgra, int rowBytes, int x, int y)
     {
-        using var codec = CreateCodec(data, out var stream);
-        using (stream)
+        if (!bgra.IsEmpty)
         {
-            if (codec is null) return false;
-            if (requiredFormat is { } format && codec.EncodedFormat != format) return false;
-            if (codec.Info.Width != expectedWidth || codec.Info.Height != expectedHeight) return false;
-            return (long)codec.Info.Width * codec.Info.Height <= maxPixels;
+            var i = y * rowBytes + (x << 2);
+            var a = bgra[i + 3];
+            if (a == 255) return new SKColor(bgra[i + 2], bgra[i + 1], bgra[i], 255);
+            if (a == 0) return SKColors.Transparent;
+            if (bitmap.AlphaType != SKAlphaType.Premul) return new SKColor(bgra[i + 2], bgra[i + 1], bgra[i], a);
         }
+        return bitmap.GetPixel(x, y);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void WritePixel(SKBitmap bitmap, Span<byte> bgra, int rowBytes, int x, int y, SKColor color)
+    {
+        if (!bgra.IsEmpty && color.Alpha is 255 or 0)
+        {
+            var i = y * rowBytes + (x << 2);
+            if (color.Alpha == 0) bgra.Slice(i, 4).Clear();
+            else { bgra[i] = color.Blue; bgra[i + 1] = color.Green; bgra[i + 2] = color.Red; bgra[i + 3] = 255; }
+            return;
+        }
+        bitmap.SetPixel(x, y, color);
     }
 
     internal static SKBitmap? DecodeBitmap(ReadOnlyMemory<byte> data)
@@ -169,8 +191,7 @@ internal static class SkiaBuffers
                         token.ThrowIfCancellationRequested();
                         var patchRect = new SKRect(patch.X, patch.Y, patch.X + patch.Width, patch.Y + patch.Height);
                         if (!targetRect.IntersectsWith(patchRect)) continue;
-                        var img = entry.Patches.First(p => p.Patch.Equals(patch)).Image;
-                        canvas.DrawImage(img, patch.X, patch.Y);
+                        canvas.DrawImage(entry.Patches[patch], patch.X, patch.Y);
                     }
                 }
                 return crop;
@@ -224,21 +245,22 @@ internal static class SkiaBuffers
     private static void SyncPatchesLocked(CachedPage entry, ImmutableArray<CleanPatch> patches, CancellationToken token)
     {
         var active = patches.ToHashSet();
-        for (var i = entry.Patches.Count - 1; i >= 0; i--)
-        {
-            if (!active.Contains(entry.Patches[i].Patch))
+        List<CleanPatch>? removed = null;
+        foreach (var existing in entry.Patches.Keys)
+            if (!active.Contains(existing)) (removed ??= []).Add(existing);
+        if (removed is not null)
+            foreach (var key in removed)
             {
-                entry.Patches[i].Image.Dispose();
-                entry.Patches.RemoveAt(i);
+                entry.Patches[key].Dispose();
+                entry.Patches.Remove(key);
             }
-        }
         foreach (var patch in patches)
         {
             token.ThrowIfCancellationRequested();
-            if (entry.Patches.Any(p => p.Patch.Equals(patch))) continue;
+            if (entry.Patches.ContainsKey(patch)) continue;
             using var decoded = DecodeBitmap(patch.Image) ?? throw new CleanException("อ่านชั้นแก้ภาพไม่ได้");
             var img = SKImage.FromBitmap(decoded) ?? throw new CleanException("อ่านชั้นแก้ภาพไม่ได้");
-            entry.Patches.Add((patch, img));
+            entry.Patches[patch] = img;
         }
     }
 

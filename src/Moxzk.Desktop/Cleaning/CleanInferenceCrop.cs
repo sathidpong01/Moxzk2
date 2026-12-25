@@ -1,4 +1,5 @@
 using Moxzk.Desktop.Editing;
+using Moxzk.Desktop.Imaging;
 using SkiaSharp;
 
 namespace Moxzk.Desktop.Cleaning;
@@ -41,7 +42,8 @@ internal sealed record CleanInferenceCrop(CleanArea Area, byte[] Mask)
 
     private static bool HasQuietMaskEdges(SKBitmap source, SKRectI bounds, byte[] mask, CancellationToken token)
     {
-        var pixels = source.Pixels;
+        var bgra = SkiaBuffers.BgraSpan(source);
+        var rowBytes = source.RowBytes;
         var stride = source.Width;
         for (var y = bounds.Top; y < bounds.Bottom; y++)
         {
@@ -51,13 +53,19 @@ internal sealed record CleanInferenceCrop(CleanArea Area, byte[] Mask)
                 var i = y * stride + x;
                 if (mask[i] == 0) continue;
                 // A dark stroke immediately outside the mask may be artwork or partly detected text.
-                if (TouchesInk(i, -1) || TouchesInk(i, 1) || TouchesInk(i, -stride) || TouchesInk(i, stride)) return false;
+                if (TouchesInk(bgra, x, y, -1, 0) || TouchesInk(bgra, x, y, 1, 0) || TouchesInk(bgra, x, y, 0, -1) || TouchesInk(bgra, x, y, 0, 1)) return false;
             }
         }
         return true;
 
-        bool TouchesInk(int i, int step) => mask[i + step] == 0 && mask[i + 2 * step] == 0 &&
-            IsDark(pixels[i + step]) && IsDark(pixels[i + 2 * step]);
+        bool TouchesInk(ReadOnlySpan<byte> span, int x, int y, int dx, int dy)
+        {
+            var i1 = (y + dy) * stride + (x + dx);
+            var i2 = (y + 2 * dy) * stride + (x + 2 * dx);
+            return mask[i1] == 0 && mask[i2] == 0 &&
+                IsDark(SkiaBuffers.ReadPixel(source, span, rowBytes, x + dx, y + dy)) &&
+                IsDark(SkiaBuffers.ReadPixel(source, span, rowBytes, x + 2 * dx, y + 2 * dy));
+        }
         static bool IsDark(SKColor pixel) => pixel.Red + pixel.Green + pixel.Blue < 3 * 192;
     }
 
@@ -81,7 +89,7 @@ internal sealed record CleanInferenceCrop(CleanArea Area, byte[] Mask)
     internal static CleanResult Expand(CleanArea area, CleanResult result)
     {
         using var source = SKBitmap.Decode(area.Image) ?? throw new CleanException("อ่านพื้นที่ลบข้อความไม่ได้");
-        using var croppedPatch = SKBitmap.Decode(result.Patch.Image.ToArray()) ?? throw new CleanException("อ่านผลลบข้อความไม่ได้");
+        using var croppedPatch = SKBitmap.Decode(result.Patch.Image.Span) ?? throw new CleanException("อ่านผลลบข้อความไม่ได้");
         using var patch = new SKBitmap(area.Width, area.Height);
         using (var canvas = new SKCanvas(patch))
         {

@@ -168,10 +168,9 @@ internal static class McpAntigravitySetup
     {
         try
         {
-            if (new FileInfo(pathA).Length != new FileInfo(pathB).Length) return false;
-            using var a = new FileStream(pathA, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using var b = new FileStream(pathB, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            return SHA256.HashData(a).SequenceEqual(SHA256.HashData(b));
+            return new FileInfo(pathA).Length == new FileInfo(pathB).Length &&
+                Persistence.VerifiedFile.TryGetHash(pathA) is { } hash &&
+                hash == Persistence.VerifiedFile.TryGetHash(pathB);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }

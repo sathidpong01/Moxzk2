@@ -210,7 +210,7 @@ public sealed partial class McpWorkspaceBridge
         if (rows.Length == 0) return McpWireResponse.SuccessJson(meta);
         var rendered = await RenderOverlayAsync(page, token).ConfigureAwait(false);
         using var final = SKBitmap.Decode(rendered);
-        using var original = SKBitmap.Decode(page.Artwork.ToArray());
+        using var original = SKBitmap.Decode(page.Artwork.Span);
         const int cell = 300;
         using var sheet = new SKBitmap(cell * 3, cell * rows.Length);
         using var canvas = new SKCanvas(sheet);

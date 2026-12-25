@@ -12,6 +12,7 @@ namespace Moxzk.Desktop.Controls;
 
 public sealed class CleanMaskCanvas : Control, IDisposable
 {
+    private static readonly Pen CursorPen = new(Brushes.DodgerBlue, 1.5);
     private Bitmap? _image;
     private WriteableBitmap? _overlay;
     private byte[] _mask = [], _pixels = [];
@@ -77,7 +78,7 @@ public sealed class CleanMaskCanvas : Control, IDisposable
         context.DrawImage(_image, new Rect(_image.Size), bounds);
         context.DrawImage(_overlay, new Rect(_overlay.Size), bounds);
         var center = ImageToScreen(_cursor);
-        context.DrawEllipse(null, new Pen(Brushes.DodgerBlue, 1.5), center, BrushSize * scale / 2, BrushSize * scale / 2);
+        context.DrawEllipse(null, CursorPen, center, BrushSize * scale / 2, BrushSize * scale / 2);
     }
     private void Stamp(Point point, bool erase)
     {

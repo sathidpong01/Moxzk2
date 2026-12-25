@@ -7,6 +7,7 @@ namespace Moxzk.Desktop.Controls;
 
 public sealed partial class PageCanvas
 {
+    private readonly SolidColorBrush _paintSwatchBrush = new();
     private PaintStroke? _paintStroke;
     private Point? _paintHover;
     private bool _paintSampling;
@@ -141,10 +142,14 @@ public sealed partial class PageCanvas
         var sampling = IsSamplingColor;
         if ((_comparePaint || _compareOriginal) && !sampling) return;
         var radius = sampling ? 4 / Scale : PaintSize / 2;
-        context.DrawEllipse(null, new Pen(Brushes.Black, 2.5 / Scale), position, radius, radius);
-        context.DrawEllipse(null, new Pen(Brushes.White, 1 / Scale), position, radius, radius);
+        context.DrawEllipse(null, _paintOuterPen, position, radius, radius);
+        context.DrawEllipse(null, _paintInnerPen, position, radius, radius);
         if ((sampling ? _hoverSample : PaintColorPreview) is { } color)
-            context.DrawRectangle(new SolidColorBrush(Color.FromUInt32(color)), new Pen(Brushes.White, 1 / Scale),
+        {
+            var swatch = Color.FromUInt32(color);
+            if (_paintSwatchBrush.Color != swatch) _paintSwatchBrush.Color = swatch;
+            context.DrawRectangle(_paintSwatchBrush, _paintInnerPen,
                 new Rect(position + new Vector(10 / Scale, 10 / Scale), new Size(14 / Scale, 14 / Scale)), 2 / Scale, 2 / Scale);
+        }
     }
 }

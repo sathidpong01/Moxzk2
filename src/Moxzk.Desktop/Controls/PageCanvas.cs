@@ -15,13 +15,22 @@ public sealed partial class PageCanvas : Control
     private const double PageMargin = 32;
     private const double ZoomBarClearance = 56;
     private readonly Dictionary<Guid, (double Scale, Vector Offset, Size Size, bool Fit)> _viewports = new();
-    private readonly Dictionary<Guid, (TextObject Key, TextLayout Layout, int[] InsertedBreaks, SolidColorBrush Fill)> _layouts = new();
+    private readonly Dictionary<Guid, (TextObject Key, TextLayout Layout, int[] InsertedBreaks, SolidColorBrush Fill, SolidColorBrush Outline)> _layouts = new();
     private readonly PatchDrawing _patches = new();
     private static readonly IBrush SelectionBrush = new SolidColorBrush(Color.Parse("#6D9FFF"));
     private static readonly IBrush SelectionFill = new SolidColorBrush(Color.Parse("#206D9FFF"));
     private static readonly IBrush RegionBrush = new SolidColorBrush(Color.Parse("#E8B75D"));
     private static readonly IBrush SearchHighlight = new SolidColorBrush(Color.Parse("#88FFD53D"));
     private static readonly IBrush ActiveSearchHighlight = new SolidColorBrush(Color.Parse("#CCFF9D35"));
+    private double _penScale;
+    private Pen _searchPen = new(SearchHighlight, 3);
+    private Pen _regionPen = new(RegionBrush, 1);
+    private Pen _selectedRegionPen = new(RegionBrush, 2);
+    private Pen _selectionPen = new(SelectionBrush, 1.5);
+    private Pen _overflowPen = new(Brushes.OrangeRed, 1.5);
+    private Pen _marqueePen = new(SelectionBrush, 1);
+    private Pen _paintOuterPen = new(Brushes.Black, 2.5);
+    private Pen _paintInnerPen = new(Brushes.White, 1);
     private (string Query, SearchField Field, bool MatchCase, Guid? ObjectId, int Offset) _search = ("", SearchField.Lettering, false, null, 0);
     private EditorDocument? _document;
     private Guid _documentId;
@@ -304,11 +313,26 @@ public sealed partial class PageCanvas : Control
         ViewportChanged?.Invoke();
     }
 
+    private void EnsureScaledPens()
+    {
+        if (_penScale == Scale) return;
+        _penScale = Scale;
+        _searchPen = new(SearchHighlight, 3 / Scale);
+        _regionPen = new(RegionBrush, 1 / Scale);
+        _selectedRegionPen = new(RegionBrush, 2 / Scale);
+        _selectionPen = new(SelectionBrush, 1.5 / Scale);
+        _overflowPen = new(Brushes.OrangeRed, 1.5 / Scale);
+        _marqueePen = new(SelectionBrush, 1 / Scale);
+        _paintOuterPen = new(Brushes.Black, 2.5 / Scale);
+        _paintInnerPen = new(Brushes.White, 1 / Scale);
+    }
+
     public override void Render(DrawingContext context)
     {
         base.Render(context);
         context.FillRectangle(Brushes.Transparent, new Rect(Bounds.Size));
         if (_page is null || _image is null) return;
+        EnsureScaledPens();
         using (context.PushTransform(new Matrix(Scale, 0, 0, Scale, _offset.X, _offset.Y)))
         {
             var page = _movePreview ?? _page;
@@ -316,46 +340,62 @@ public sealed partial class PageCanvas : Control
                 page = page with { Texts = page.Texts.Replace(_dragStart!, resized) };
             var visible = new Rect(ScreenToPage(new Point()), ScreenToPage(new Point(Bounds.Width, Bounds.Height)));
             PageDrawing.Draw(context, page, _image, GetColoredLayout, _patches, visible, !_comparePaint && !_compareOriginal, _paintStroke,
-                _letteringColorPreview is null ? null : PreviewLetteringColor, GetOutline, !_compareOriginal);
+                _letteringColorPreview is null ? null : PreviewLetteringColor, GetOutline, !_compareOriginal, GetOutlineBrush);
             if (_popupColorSample is not null && PaintMode == PaintTool.None) DrawPaintPointer(context, visible);
             if (PaintMode != PaintTool.None)
             {
                 DrawPaintPointer(context, visible);
                 return;
             }
+            var searchSource = _search.Field == SearchField.Source && _search.Query.Length > 0;
             foreach (var region in _page.Regions)
             {
-                var found = _search.Field == SearchField.Source && HasSearchMatch(region.Source);
+                var found = searchSource && HasSearchMatch(region.Source);
                 if (!RegionMode && !found && region.Id != _document?.SourceOfSelection?.Id) continue;
                 var bounds = RegionBounds(region);
                 if (found) context.DrawRectangle(region.Id == _search.ObjectId ? ActiveSearchHighlight : null,
-                    new Pen(SearchHighlight, 3 / Scale), bounds.Inflate(2 / Scale));
-                context.DrawRectangle(null, new Pen(RegionBrush, (region.Id == _document?.SelectedRegionId ? 2 : 1) / Scale), bounds);
+                    _searchPen, bounds.Inflate(2 / Scale));
+                context.DrawRectangle(null, region.Id == _document?.SelectedRegionId ? _selectedRegionPen : _regionPen, bounds);
                 if (region.Id == _document?.SelectedRegionId)
                     context.DrawRectangle(RegionBrush, null, HandleBounds(bounds));
             }
-            if (_regionPreview is { } preview) context.DrawRectangle(null, new Pen(RegionBrush, 2 / Scale), preview);
-            var selectedIds = _selectionPreview is { } selection
-                ? SelectionIn(selection).ToHashSet()
-                : _document?.SelectedRegionId is null ? _document?.SelectedTexts.Select(t => t.Id).ToHashSet() : null;
+            if (_regionPreview is { } preview) context.DrawRectangle(null, _selectedRegionPen, preview);
+            HashSet<Guid>? selectedIds = null;
+            Guid? singleSelectedId = null;
+            if (_selectionPreview is { } selection)
+                selectedIds = SelectionIn(selection).ToHashSet();
+            else if (_document?.SelectedRegionId is null)
+            {
+                if (_document?.HasMultipleTexts == true)
+                    selectedIds = _document.SelectedTexts.Select(t => t.Id).ToHashSet();
+                else
+                    singleSelectedId = _document?.SelectedTextId;
+            }
+            HashSet<Guid>? linkedTextIds = null;
+            if (searchSource && !page.Regions.IsEmpty)
+            {
+                linkedTextIds = [];
+                foreach (var r in page.Regions)
+                    if (r.TextId is { } tid) linkedTextIds.Add(tid);
+            }
             foreach (var text in page.Texts)
             {
                 var bounds = TextBounds(text);
                 if (!visible.Intersects(bounds)) continue;
-                var selected = selectedIds?.Contains(text.Id) == true;
+                var selected = singleSelectedId == text.Id || selectedIds?.Contains(text.Id) == true;
                 var layout = GetLayout(text);
                 if (_search.Field == SearchField.Lettering && HasSearchMatch(text.Text))
                     DrawSearchMatches(context, text, layout, bounds);
-                else if (_search.Field == SearchField.Source && HasSearchMatch(text.Source) && !page.Regions.Any(r => r.TextId == text.Id))
-                    context.DrawRectangle(null, new Pen(SearchHighlight, 3 / Scale), bounds);
+                else if (searchSource && HasSearchMatch(text.Source) && linkedTextIds?.Contains(text.Id) != true)
+                    context.DrawRectangle(null, _searchPen, bounds);
                 var overflow = TextFitting.Overflows(text, layout);
                 if (selected || overflow)
-                    context.DrawRectangle(null, new Pen(overflow ? Brushes.OrangeRed : SelectionBrush, 1.5 / Scale), bounds);
+                    context.DrawRectangle(null, overflow ? _overflowPen : _selectionPen, bounds);
                 if (selected && _document?.HasMultipleTexts == false && _selectionAnchor is null)
                     context.DrawRectangle(SelectionBrush, null, HandleBounds(bounds));
             }
             if (_selectionPreview is { } marquee)
-                context.DrawRectangle(SelectionFill, new Pen(SelectionBrush, 1 / Scale), marquee);
+                context.DrawRectangle(SelectionFill, _marqueePen, marquee);
         }
     }
 
@@ -369,8 +409,9 @@ public sealed partial class PageCanvas : Control
             CancelOutline(text.Id);
         }
         var fill = new SolidColorBrush(Color.FromUInt32(text.Color));
+        var outline = new SolidColorBrush(Color.FromUInt32(text.OutlineColor));
         var layout = PageDrawing.CreateTextLayout(text, out var insertedBreaks, fill);
-        _layouts[text.Id] = (key, layout, insertedBreaks, fill);
+        _layouts[text.Id] = (key, layout, insertedBreaks, fill, outline);
         return layout;
     }
 
@@ -381,6 +422,14 @@ public sealed partial class PageCanvas : Control
         var color = Color.FromUInt32(text.Color);
         if (fill.Color != color) fill.Color = color;
         return layout;
+    }
+
+    private IBrush GetOutlineBrush(TextObject text)
+    {
+        var outline = _layouts[text.Id].Outline;
+        var color = Color.FromUInt32(text.OutlineColor);
+        if (outline.Color != color) outline.Color = color;
+        return outline;
     }
 
     private bool HasSearchMatch(string value) => _search.Query.Length > 0 && value.Contains(_search.Query, TextSearch.Comparison(_search.MatchCase));

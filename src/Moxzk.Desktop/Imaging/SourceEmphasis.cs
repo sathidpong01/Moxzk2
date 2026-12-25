@@ -101,7 +101,7 @@ internal static class SourceEmphasis
     private static Dictionary<Guid, SourceInk> Read(PageDocument page, SKBitmap? supplied, CancellationToken token)
     {
         if (Cache.TryGetValue(page, out var cached)) return cached;
-        using var decoded = supplied == null ? SKBitmap.Decode(page.Artwork.ToArray()) : null;
+        using var decoded = supplied == null ? SKBitmap.Decode(page.Artwork.Span) : null;
         var image = supplied ?? decoded;
         if (image == null) return [];
         var values = new Dictionary<Guid, SourceInk>();
@@ -133,13 +133,15 @@ internal static class SourceEmphasis
         var cols = new int[w];
         var previous = new bool[w];
         int total = 0, runs = 0;
+        var bgra = SkiaBuffers.BgraSpan(image);
+        var rowBytes = image.RowBytes;
         for (var y = 0; y < h; y++)
         {
             token.ThrowIfCancellationRequested();
             var left = false;
             for (var x = 0; x < w; x++)
             {
-                var dark = Dark(image.GetPixel(x0 + x, y0 + y));
+                var dark = Dark(SkiaBuffers.ReadPixel(image, bgra, rowBytes, x0 + x, y0 + y));
                 if (dark)
                 {
                     rows[y]++; cols[x]++; total++;
@@ -193,6 +195,8 @@ internal static class SourceEmphasis
         const int rays = 96;
         // Check for repeated ink gaps separately. A leaking fill alone does not establish a whisper.
         var border = new bool[rays];
+        var bgra = SkiaBuffers.BgraSpan(image);
+        var rowBytes = image.RowBytes;
         for (var i = 0; i < rays; i++)
         {
             var angle = i * Math.Tau / rays;
@@ -202,7 +206,7 @@ internal static class SourceEmphasis
             {
                 var x = (int)(box.X + box.Width / 2 + dx * j / 100);
                 var y = (int)(box.Y + box.Height / 2 + dy * j / 100);
-                if (x < 0 || x >= image.Width || y < 0 || y >= image.Height || !Dark(image.GetPixel(x, y))) continue;
+                if (x < 0 || x >= image.Width || y < 0 || y >= image.Height || !Dark(SkiaBuffers.ReadPixel(image, bgra, rowBytes, x, y))) continue;
                 border[i] = true;
                 break;
             }

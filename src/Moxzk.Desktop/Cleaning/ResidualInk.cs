@@ -1,4 +1,5 @@
 using Moxzk.Desktop.Editing;
+using Moxzk.Desktop.Imaging;
 using SkiaSharp;
 
 namespace Moxzk.Desktop.Cleaning;
@@ -9,6 +10,8 @@ internal static class ResidualInk
     internal static void Refine(CleanArea area, SourceRegion region, PageDocument page, byte[] mask, CancellationToken token)
     {
         using var source = SKBitmap.Decode(area.Image) ?? throw new CleanException("เปิดภาพตรวจมาสก์ไม่ได้");
+        var srcBgra = SkiaBuffers.BgraSpan(source);
+        var srcRow = source.RowBytes;
         var w = area.Width;
         var h = area.Height;
         int Left(SourceRegion r) => Math.Clamp((int)r.X - area.X, 0, w);
@@ -28,7 +31,7 @@ internal static class ResidualInk
                 token.ThrowIfCancellationRequested();
                 for (var x = left; x < right; x++)
                 {
-                    var c = source.GetPixel(x, y);
+                    var c = SkiaBuffers.ReadPixel(source, srcBgra, srcRow, x, y);
                     if (White(c)) white++;
                 }
             }
@@ -54,7 +57,7 @@ internal static class ResidualInk
                     // A thin terminal dash may almost touch the preceding kana at its top.
                     if (dash && width <= 4 && height >= Math.Max(10, width * 5) && height < search.Height * .6 &&
                         covered >= points.Count * .20 && points.Count >= height * width * .65 &&
-                        WhiteBorder(source, x0, y + 2, x1, y1, openTop: true))
+                        WhiteBorder(source, srcBgra, srcRow, x0, y + 2, x1, y1, openTop: true))
                     {
                         foreach (var p in points) Grow(left + p % search.Width, top + p / search.Width, 1);
                         continue;
@@ -70,7 +73,7 @@ internal static class ResidualInk
                         bool beside = components.Any(c => c.MaskedPixels >= c.Pixels.Count * .6 &&
                             c.Bounds.Height >= height * 1.5 && c.Bounds.Right <= x0 && c.Bounds.Right >= x0 - width &&
                             c.Bounds.Top <= box.MidY && c.Bounds.Bottom >= box.MidY);
-                        if (paired && beside && WhiteBorder(source, x0, y, x1, y1))
+                        if (paired && beside && WhiteBorder(source, srcBgra, srcRow, x0, y, x1, y1))
                             foreach (var p in points) Grow(left + p % search.Width, top + p / search.Width, 1);
                         continue;
                     }
@@ -78,7 +81,7 @@ internal static class ResidualInk
                     bool extension = height >= width * 4 && width is >= 4 and <= 24 &&
                         covered >= points.Count * .20 && region.Source.IndexOfAny(['!', '！', '～', '~', '…']) >= 0 &&
                         width * height > points.Count * 1.4;
-                    if (!(partialGlyph || extension) || !WhiteBorder(source, x0, y, x1, y1)) continue;
+                    if (!(partialGlyph || extension) || !WhiteBorder(source, srcBgra, srcRow, x0, y, x1, y1)) continue;
                     foreach (var p in points) Grow(left + p % search.Width, top + p / search.Width, 1);
                 }
                 // Require a regular triplet with evidence that the mask already recognized two dots.
@@ -95,7 +98,7 @@ internal static class ResidualInk
                         Math.Abs((horizontal ? c.X - b.X : c.Y - b.Y) - gap) > Math.Max(2, gap / 5) ||
                         Math.Abs(a.Radius - c.Radius) > 1 || Math.Abs(b.Radius - c.Radius) > 1) continue;
                     var radius = c.Radius;
-                    if (WhiteBorder(source, c.X - radius, c.Y - radius, c.X + radius, c.Y + radius))
+                    if (WhiteBorder(source, srcBgra, srcRow, c.X - radius, c.Y - radius, c.X + radius, c.Y + radius))
                         Grow(c.X, c.Y, radius + 1);
                 }
             }
@@ -125,16 +128,22 @@ internal static class ResidualInk
         int left = Math.Max(1, (int)r.X - dx), right = Math.Min(before.Width - 1, (int)(r.X + r.Width) - dx);
         int top = Math.Max(0, (int)r.Y - dy), bottom = Math.Min(before.Height, (int)(r.Y + r.Height) - dy);
         int specks = 0, rows = 0;
+        var beforeBgra = SkiaBuffers.BgraSpan(before);
+        var beforeRow = before.RowBytes;
+        var afterBgra = SkiaBuffers.BgraSpan(after);
+        var afterRow = after.RowBytes;
         for (int y = top; y < bottom; y++)
         {
             token.ThrowIfCancellationRequested();
             int added = 0;
             for (int x = left; x < right; x++)
             {
-                var pixel = before.GetPixel(x, y);
-                if (pixel.Red < 190 && before.GetPixel(x - 1, y).Red > 210 && before.GetPixel(x + 1, y).Red > 210)
+                var pixel = SkiaBuffers.ReadPixel(before, beforeBgra, beforeRow, x, y);
+                if (pixel.Red < 190 &&
+                    SkiaBuffers.ReadPixel(before, beforeBgra, beforeRow, x - 1, y).Red > 210 &&
+                    SkiaBuffers.ReadPixel(before, beforeBgra, beforeRow, x + 1, y).Red > 210)
                     specks++;
-                if (White(pixel) && Dark(after.GetPixel(x, y))) added++;
+                if (White(pixel) && Dark(SkiaBuffers.ReadPixel(after, afterBgra, afterRow, x, y))) added++;
             }
             if (added >= Math.Max(6, (right - left) * .12)) rows++;
         }
@@ -145,8 +154,12 @@ internal static class ResidualInk
     // covered by both masks where the first patch already produced flat white.
     internal static CleanResult MergeOverlap(CleanArea area, CleanResult result, CleanPatch previous, CancellationToken token)
     {
-        using var prior = SKBitmap.Decode(previous.Image.ToArray());
-        using var patch = SKBitmap.Decode(result.Patch.Image.ToArray());
+        using var prior = SKBitmap.Decode(previous.Image.Span);
+        using var patch = SKBitmap.Decode(result.Patch.Image.Span);
+        var priorBgra = SkiaBuffers.BgraSpan(prior);
+        var priorRow = prior.RowBytes;
+        var patchBgra = SkiaBuffers.WritableBgraSpan(patch);
+        var patchRow = patch.RowBytes;
         var changed = false;
         int dx = area.X - previous.X, dy = area.Y - previous.Y;
         for (int y = Math.Max(0, -dy); y < Math.Min(area.Height, prior.Height - dy); y++)
@@ -154,11 +167,11 @@ internal static class ResidualInk
             token.ThrowIfCancellationRequested();
             for (int x = Math.Max(0, -dx); x < Math.Min(area.Width, prior.Width - dx); x++)
             {
-                var pixel = patch.GetPixel(x, y);
+                var pixel = SkiaBuffers.ReadPixel(patch, patchBgra, patchRow, x, y);
                 if (pixel.Alpha != 255 || pixel == SKColors.White) continue;
                 int px = x + dx, py = y + dy;
-                if (!White(prior.GetPixel(px, py)) || !WhiteBorder(prior, px, py, px, py)) continue;
-                patch.SetPixel(x, y, SKColors.Transparent);
+                if (!White(SkiaBuffers.ReadPixel(prior, priorBgra, priorRow, px, py)) || !WhiteBorder(prior, priorBgra, priorRow, px, py, px, py)) continue;
+                SkiaBuffers.WritePixel(patch, patchBgra, patchRow, x, y, SKColors.Transparent);
                 changed = true;
             }
         }
@@ -180,20 +193,26 @@ internal static class ResidualInk
             Math.Min(area.Height, (int)Math.Ceiling(r.Y + r.Height) - area.Y));
         if (box.Width < 12 || box.Height < 12) return result;
         using var preview = SKBitmap.Decode(result.Preview);
+        var previewBgra = SkiaBuffers.BgraSpan(preview);
+        var previewRow = preview.RowBytes;
         int white = 0, dark = 0;
         for (int y = box.Top; y < box.Bottom; y++)
         {
             token.ThrowIfCancellationRequested();
             for (int x = box.Left; x < box.Right; x++)
             {
-                var c = preview.GetPixel(x, y);
+                var c = SkiaBuffers.ReadPixel(preview, previewBgra, previewRow, x, y);
                 if (White(c)) white++;
                 if (Dark(c)) dark++;
             }
         }
         if (dark < 4 || white < box.Width * box.Height * .84) return result;
         using var original = SKBitmap.Decode(area.Image);
-        using var patch = SKBitmap.Decode(result.Patch.Image.ToArray());
+        using var patch = SKBitmap.Decode(result.Patch.Image.Span);
+        var origBgra = SkiaBuffers.BgraSpan(original);
+        var origRow = original.RowBytes;
+        var patchBgra = SkiaBuffers.WritableBgraSpan(patch);
+        var patchRow = patch.RowBytes;
         var changed = false;
         var search = new SKRectI(Math.Max(0, box.Left - 8), Math.Max(0, box.Top - 8),
             Math.Min(area.Width, box.Right + 8), Math.Min(area.Height, box.Bottom + 8));
@@ -217,9 +236,9 @@ internal static class ResidualInk
             for (int y = b.Top; y < b.Bottom; y++)
             for (int x = box.Left; x < box.Right; x++)
             {
-                var c = original.GetPixel(x, y);
+                var c = SkiaBuffers.ReadPixel(original, origBgra, origRow, x, y);
                 if (White(c)) paper++;
-                if (Dark(c) && White(preview.GetPixel(x, y))) erased++;
+                if (Dark(c) && White(SkiaBuffers.ReadPixel(preview, previewBgra, previewRow, x, y))) erased++;
             }
             // A thin remnant can coincide with a densely printed baseline.
             if (erased < 8 || paper < box.Width * b.Height * .45 ||
@@ -229,19 +248,21 @@ internal static class ResidualInk
                 int px = search.Left + pixel % search.Width, py = search.Top + pixel / search.Width;
                 for (int y = py - 1; y <= py + 1; y++)
                 for (int x = px - 1; x <= px + 1; x++)
-                    patch.SetPixel(x, y, SKColors.White);
+                    SkiaBuffers.WritePixel(patch, patchBgra, patchRow, x, y, SKColors.White);
             }
             changed = true;
         }
         if (!changed) return result;
         var repaired = LocalClean.CreateResult(area, original, patch);
         using var check = SKBitmap.Decode(repaired.Preview);
+        var checkBgra = SkiaBuffers.BgraSpan(check);
+        var checkRow = check.RowBytes;
         int remaining = 0;
         for (int y = box.Top; y < box.Bottom; y++)
         {
             token.ThrowIfCancellationRequested();
             for (int x = box.Left; x < box.Right; x++)
-                if (Dark(check.GetPixel(x, y))) remaining++;
+                if (Dark(SkiaBuffers.ReadPixel(check, checkBgra, checkRow, x, y))) remaining++;
         }
         return remaining < dark ? repaired with { Backend = result.Backend, FellBackToCpu = result.FellBackToCpu } : result;
     }
@@ -249,14 +270,14 @@ internal static class ResidualInk
     internal static bool Dark(SKColor c) => c.Alpha > 200 && Math.Max(c.Red, Math.Max(c.Green, c.Blue)) < 155;
     internal static bool White(SKColor c) => c.Alpha > 240 && Math.Min(c.Red, Math.Min(c.Green, c.Blue)) > 235;
 
-    private static bool WhiteBorder(SKBitmap image, int l, int t, int r, int b, bool openTop = false)
+    private static bool WhiteBorder(SKBitmap image, ReadOnlySpan<byte> bgra, int rowBytes, int l, int t, int r, int b, bool openTop = false)
     {
         l -= 2; r += 2; t -= 2; b += 2;
         if (l < 0 || t < 0 || r >= image.Width || b >= image.Height) return false;
         for (int x = l; x <= r; x++)
-            if ((!openTop && !White(image.GetPixel(x, t))) || !White(image.GetPixel(x, b))) return false;
+            if ((!openTop && !White(SkiaBuffers.ReadPixel(image, bgra, rowBytes, x, t))) || !White(SkiaBuffers.ReadPixel(image, bgra, rowBytes, x, b))) return false;
         for (int y = t; y <= b; y++)
-            if (!White(image.GetPixel(l, y)) || !White(image.GetPixel(r, y))) return false;
+            if (!White(SkiaBuffers.ReadPixel(image, bgra, rowBytes, l, y)) || !White(SkiaBuffers.ReadPixel(image, bgra, rowBytes, r, y))) return false;
         return true;
     }
 }

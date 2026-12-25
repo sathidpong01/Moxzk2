@@ -1,4 +1,5 @@
 using Moxzk.Desktop.Editing;
+using Moxzk.Desktop.Imaging;
 using SkiaSharp;
 
 namespace Moxzk.Desktop.Cleaning;
@@ -24,12 +25,13 @@ internal static class FlatBalloonFill
 
         using var source = SKBitmap.Decode(area.Image);
         if (source is null || source.Width != area.Width || source.Height != area.Height) return null;
-        var pixels = source.Pixels;
-        var color = MedianBackground(pixels, area.Width, support, text);
-        if (!Uniform(pixels, area.Width, new(support.Left, support.Top, support.Right, top), color) ||
-            !Uniform(pixels, area.Width, new(support.Left, bottom, support.Right, support.Bottom), color) ||
-            !Uniform(pixels, area.Width, new(support.Left, top, left, bottom), color) ||
-            !Uniform(pixels, area.Width, new(right, top, support.Right, bottom), color)) return null;
+        var srcBgra = SkiaBuffers.BgraSpan(source);
+        var srcRow = source.RowBytes;
+        var color = MedianBackground(source, srcBgra, srcRow, support, text);
+        if (!Uniform(source, srcBgra, srcRow, new(support.Left, support.Top, support.Right, top), color) ||
+            !Uniform(source, srcBgra, srcRow, new(support.Left, bottom, support.Right, support.Bottom), color) ||
+            !Uniform(source, srcBgra, srcRow, new(support.Left, top, left, bottom), color) ||
+            !Uniform(source, srcBgra, srcRow, new(right, top, support.Right, bottom), color)) return null;
 
         // Check the exposed gaps between text lines too. Leave a one-pixel
         // halo to avoid classifying antialiased glyph edges as background.
@@ -44,7 +46,7 @@ internal static class FlatBalloonFill
                     mask[index - area.Width] == 0 && mask[index + area.Width] == 0)
                 {
                     backgroundPixels++;
-                    if (!Matches(pixels[index], color)) differentPixels++;
+                    if (!Matches(SkiaBuffers.ReadPixel(source, srcBgra, srcRow, x, y), color)) differentPixels++;
                 }
             }
         }
@@ -52,16 +54,18 @@ internal static class FlatBalloonFill
 
         using var patch = new SKBitmap(area.Width, area.Height);
         patch.Erase(SKColors.Transparent);
+        var dstBgra = SkiaBuffers.WritableBgraSpan(patch);
+        var dstRow = patch.RowBytes;
         for (var y = top; y < bottom; y++)
         {
             token.ThrowIfCancellationRequested();
             for (var x = left; x < right; x++)
-                if (mask[y * area.Width + x] != 0) patch.SetPixel(x, y, color);
+                if (mask[y * area.Width + x] != 0) SkiaBuffers.WritePixel(patch, dstBgra, dstRow, x, y, color);
         }
         return LocalClean.CreateResult(area, source, patch);
     }
 
-    private static SKColor MedianBackground(SKColor[] pixels, int stride, SKRectI support, SKRectI text)
+    private static SKColor MedianBackground(SKBitmap source, ReadOnlySpan<byte> bgra, int rowBytes, SKRectI support, SKRectI text)
     {
         Span<int> red = stackalloc int[256]; red.Clear();
         Span<int> green = stackalloc int[256]; green.Clear();
@@ -71,7 +75,7 @@ internal static class FlatBalloonFill
         for (var x = support.Left; x < support.Right; x++)
         {
             if (x >= text.Left && x < text.Right && y >= text.Top && y < text.Bottom) continue;
-            var pixel = pixels[y * stride + x];
+            var pixel = SkiaBuffers.ReadPixel(source, bgra, rowBytes, x, y);
             red[pixel.Red]++; green[pixel.Green]++; blue[pixel.Blue]++; count++;
         }
         return new(Median(red, count), Median(green, count), Median(blue, count));
@@ -88,7 +92,7 @@ internal static class FlatBalloonFill
         return 255;
     }
 
-    private static bool Uniform(SKColor[] pixels, int stride, SKRectI bounds, SKColor color)
+    private static bool Uniform(SKBitmap source, ReadOnlySpan<byte> bgra, int rowBytes, SKRectI bounds, SKColor color)
     {
         // Require all four sides independently to agree. A frame too close
         // to the balloon border or over artwork goes to LaMa.
@@ -97,7 +101,7 @@ internal static class FlatBalloonFill
         for (var y = bounds.Top; y < bounds.Bottom; y++)
         for (var x = bounds.Left; x < bounds.Right; x++)
         {
-            var pixel = pixels[y * stride + x];
+            var pixel = SkiaBuffers.ReadPixel(source, bgra, rowBytes, x, y);
             if (!Matches(pixel, color))
             {
                 if (--allowed < 0) return false;
