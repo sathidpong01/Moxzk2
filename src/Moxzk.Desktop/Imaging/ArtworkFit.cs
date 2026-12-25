@@ -61,26 +61,74 @@ internal static class ArtworkFit
         r.Kind.IsOutsideBalloon() && r.Height > r.Width * 2 && r.Width >= 8 &&
         r.Source.Count(c => c is >= 'ぁ' and <= 'ヿ' or >= '一' and <= '鿿') * r.Width > r.Height * 3;
 
-    private static bool AdjacentInk(SKBitmap image, SourceRegion r)
+    private static bool AdjacentInk(SKBitmap image, SourceRegion r, CancellationToken token)
     {
         var bgra = SkiaBuffers.BgraSpan(image);
         var rowBytes = image.RowBytes;
-        int top = (int)r.Y, bottom = Math.Min(image.Height, (int)(r.Y + r.Height));
+        int top = Math.Max(0, (int)r.Y), bottom = Math.Min(image.Height, (int)(r.Y + r.Height));
+        if (bottom <= top) return false;
+        int searchTop = Math.Max(0, top - 5);
+        int searchBottom = Math.Min(image.Height, bottom + 6);
+        int spanTop = top - 4;
+        int spanBottom = bottom + 4;
         int limit = (int)Math.Min(96, r.Width);
         foreach (int side in new[] { -1, 1 })
         {
-            int start = side < 0 ? (int)r.X : (int)(r.X + r.Width);
-            int columns = 0;
-            for (int i = 1; i <= limit; i++)
+            int bandLeft = side < 0 ? Math.Max(0, (int)r.X - limit) : (int)(r.X + r.Width) + 1;
+            int bandRight = side < 0 ? (int)r.X : Math.Min(image.Width, (int)(r.X + r.Width) + limit + 1);
+            int width = bandRight - bandLeft;
+            int height = searchBottom - searchTop;
+            if (width <= 0 || height <= 0) continue;
+
+            var state = new byte[width * height]; // 0 = light, 1 = dark unvisited, 2 = kept, 3 = excluded
+            for (int y = 0; y < height; y++)
             {
-                int x = start + side * i;
-                if (x < 0 || x >= image.Width) break;
+                token.ThrowIfCancellationRequested();
+                for (int x = 0; x < width; x++)
+                    if (ResidualInk.Dark(SkiaBuffers.ReadPixel(image, bgra, rowBytes, bandLeft + x, searchTop + y)))
+                        state[y * width + x] = 1;
+            }
+
+            var queue = new List<int>();
+            for (int seed = 0; seed < state.Length; seed++)
+            {
+                if (state[seed] != 1) continue;
+                queue.Clear();
+                state[seed] = 2;
+                queue.Add(seed);
+                int minY = int.MaxValue, maxY = int.MinValue;
+                for (int idx = 0; idx < queue.Count; idx++)
+                {
+                    if ((idx & 255) == 0) token.ThrowIfCancellationRequested();
+                    int pos = queue[idx];
+                    int x = pos % width;
+                    int y = pos / width;
+                    int imgY = searchTop + y;
+                    if (imgY < minY) minY = imgY;
+                    if (imgY > maxY) maxY = imgY;
+                    for (int ny = Math.Max(0, y - 1); ny <= Math.Min(height - 1, y + 1); ny++)
+                    for (int nx = Math.Max(0, x - 1); nx <= Math.Min(width - 1, x + 1); nx++)
+                    {
+                        int n = ny * width + nx;
+                        if (state[n] != 1) continue;
+                        state[n] = 2;
+                        queue.Add(n);
+                    }
+                }
+                // Ignore continuous contours (hair, panel borders) extending outside [top-4..bottom+4].
+                if (minY < spanTop || maxY > spanBottom || (minY == 0 && maxY == image.Height - 1))
+                    foreach (var pos in queue) state[pos] = 3;
+            }
+
+            int columns = 0;
+            for (int x = 0; x < width; x++)
+            {
                 int count = 0, bands = 0;
-                for (int y = top; y < bottom; y++)
-                    if (ResidualInk.Dark(SkiaBuffers.ReadPixel(image, bgra, rowBytes, x, y)))
+                for (int imgY = top; imgY < bottom; imgY++)
+                    if (state[(imgY - searchTop) * width + x] == 2)
                     {
                         count++;
-                        bands |= 1 << ((y - top) * 3 / (bottom - top));
+                        bands |= 1 << ((imgY - top) * 3 / (bottom - top));
                     }
                 if (bands == 7 && count > r.Height * .18 && count < r.Height * .85 && ++columns >= 3) return true;
             }
@@ -111,7 +159,7 @@ internal static class ArtworkFit
                 Warn("smallRelativeFont", "checkEmphasis");
             if (TextFitting.Overflows(text)) Warn("overflow", "shorten");
             if (!adjust && McpLettering.Awkward(text)) Warn("awkwardLineBreak", "reflow");
-            if (NarrowColumn(r) && AdjacentInk(clean, r)) Warn("incompleteTextBounds", "checkColumns");
+            if (NarrowColumn(r) && AdjacentInk(clean, r, token)) Warn("incompleteTextBounds", "checkColumns");
             if (!LocalClean.HasMatchingPatch(page, r))
             {
                 Warn("translationWithoutClean", "inspectOriginal");
@@ -124,7 +172,7 @@ internal static class ArtworkFit
             var ink = new List<Point>();
             int white = 0, total = 0;
             var inspect = new Rect(r.X, r.Y, r.Width, r.Height);
-            if (CanMove(text) && r.Kind == TextRegionKind.Balloon)
+            if (CanMove(text) && r.Kind is TextRegionKind.Balloon or TextRegionKind.Aside)
                 inspect = inspect.Union(new Rect(text.X, text.Y, text.Width, text.Height));
             for (int y = (int)inspect.Y; y < Math.Min(clean.Height, inspect.Bottom); y++)
             {
@@ -165,9 +213,9 @@ internal static class ArtworkFit
                 return ink.Any(p => bounds.Contains(p));
             });
             if (!Hits(0)) continue;
-            if (adjust && CanMove(text) && r.Kind == TextRegionKind.Balloon && !TextFitting.Overflows(text))
+            if (adjust && CanMove(text) && r.Kind is TextRegionKind.Balloon or TextRegionKind.Aside && !TextFitting.Overflows(text))
             {
-                var english = r.Source.Count(char.IsAsciiLetter) >= 3 && text.Text.Length <= 512 &&
+                var english = r.Kind == TextRegionKind.Balloon && r.Source.Count(char.IsAsciiLetter) >= 3 && text.Text.Length <= 512 &&
                     !result.Issues.Any(i => i.RegionId == r.Id && i.Type == "possibleResidualInk");
                 var floor = Math.Max(Mcp.McpWorkspaceBridge.ReadableMinimumFontSize(page.PixelWidth), Math.Ceiling(text.FontSize * (r.Height < 4 * text.FontSize ? .70 : .80)));
                 for (int attempt = 0; attempt <= (english ? 3 : 0); attempt++)

@@ -77,13 +77,15 @@ internal static class ThaiBalloonLayout
         }
         var bestScore = double.NegativeInfinity;
         TextObject? best = null;
+        var awkwardBestScore = double.NegativeInfinity;
+        TextObject? awkwardBest = null;
         SearchSizes(ceiling, floor);
         if (preferredSize is null && best is null && area.Frame is null)
         {
             var fallbackFloor = Math.Max(TextFitting.MinimumAutomaticFontSize, (int)Math.Floor(baseline.FontSize * 0.72));
             if (fallbackFloor < floor) SearchSizes(floor - 1, fallbackFloor);
         }
-        return best;
+        return best ?? awkwardBest;
 
         void SearchSizes(int maxSize, int minSize)
         {
@@ -130,7 +132,15 @@ internal static class ThaiBalloonLayout
                             y += actual.Height;
                         }
                         if (!safe) continue;
-                        if ((size < baseline.FontSize || !wasAwkward) && McpLettering.Awkward(candidate)) continue;
+                        if (McpLettering.Awkward(candidate))
+                        {
+                            if (best is null && size >= baseline.FontSize && wasAwkward && score > awkwardBestScore)
+                            {
+                                awkwardBest = candidate;
+                                awkwardBestScore = score;
+                            }
+                            continue;
+                        }
                         best = candidate;
                         bestScore = score;
                     }

@@ -130,8 +130,8 @@ internal static class McpLettering
             }
         }
 
-        if (kind == TextRegionKind.Balloon && text.Text.Length <= 512 && !text.Text.Contains('\n') &&
-            text.Text.Any(c => c is >= 'ก' and <= '๛'))
+        if (kind is TextRegionKind.Balloon or TextRegionKind.Aside && text.Text.Length <= 512 &&
+            !text.Text.Contains('\n') && text.Text.Any(c => c is >= 'ก' and <= '๛'))
             text = Balance(text, names, token);
         using var layout = PageDrawing.CreateTextLayout(text);
         if (TextFitting.Overflows(text, layout)) return text;
@@ -175,6 +175,25 @@ internal static class McpLettering
             best = candidate;
             score = cost;
             if (score < .05 || width == .82 && score < .16) return best;
+        }
+        if (Awkward(best))
+        {
+            var raw = original.Text.Replace("\u200b", "");
+            var start = Math.Floor(original.FontSize * .88) - 1;
+            var floor = Math.Max(TextFitting.MinimumAutomaticFontSize, Math.Ceiling(original.FontSize * .5));
+            for (var size = start; size >= floor; size--)
+            {
+                token.ThrowIfCancellationRequested();
+                var candidate = original with { FontSize = size };
+                var value = ThaiLineBreaking.ForLayout(candidate, out _, out var dictionary);
+                if (!dictionary) break;
+                using var layout = PageDrawing.CreateNativeLayout(candidate, value, Avalonia.Media.TextWrapping.WrapWithOverflow);
+                if (TextFitting.Overflows(candidate, layout)) continue;
+                var parts = layout.TextLines.Select(l => value.Substring(l.FirstTextSourceIndex,
+                    Math.Min(l.Length, value.Length - l.FirstTextSourceIndex)).Replace("\u200b", "").Trim()).ToArray();
+                if (names.Any(w => parts.Sum(p => Count(p, w)) < Count(raw, w))) continue;
+                if (parts.Length <= 1 || !Orphan(parts[^1])) return candidate;
+            }
         }
         return best;
     }

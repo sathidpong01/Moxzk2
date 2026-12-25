@@ -180,6 +180,7 @@ internal static class LetteringChecks
             WarningVisibility(page, artifacts);
             ResizeLettering(store, handler, http, directory, artifacts);
             DefaultFontPreference(page, Path.Combine(directory, "default-font"), artifacts);
+            CheckFullAutoLayoutRegressions();
             Console.WriteLine("PASS: Thai/Latin actual glyph parity after fit, minimum size, selected/batch initial fitting, explicit Fit and Undo, retained source/manual style, project roundtrip, overflow-safe PNG/ZIP and export scope navigation.");
         }
         finally
@@ -910,6 +911,145 @@ internal static class LetteringChecks
         }
         doc.MarkSaved(doc.CaptureSnapshot()); window.Close();
         Console.WriteLine("PASS: persistent unselected/source-linked overflow warnings, fit/Undo/Redo updates, unchanged document state, export ordinal wording and overlay exclusion.");
+    }
+
+    private static void CheckFullAutoLayoutRegressions()
+    {
+        using var white = new SKBitmap(1000, 1200);
+        white.Erase(SKColors.White);
+        using var whitePng = white.Encode(SKEncodedImageFormat.Png, 100);
+        var page = new PageDocument(Guid.NewGuid(), "full-auto-layout.png", whitePng.ToArray(), 1000, 1200, []);
+
+        // (a) "เอ๊ะ? ไม่สู้กันแล้วเหรอ?" in a 107x201 balloon must not orphan "เหรอ?".
+        var orphanRegion = new SourceRegion(Guid.NewGuid(), 100, 100, 107, 201, "诶？不打了吗？")
+            { Kind = TextRegionKind.Balloon, Balloon = new(80, 80, 147, 241) };
+        var fonts = new List<string> { "Tahoma" };
+        if (FontManager.Current.SystemFonts.Any(f => f.Name == TextObject.DefaultFontFamily) && TextObject.DefaultFontFamily != "Tahoma")
+            fonts.Add(TextObject.DefaultFontFamily);
+        if (FontManager.Current.SystemFonts.Any(f => f.Name == "MN Kha Ki") && !fonts.Contains("MN Kha Ki"))
+            fonts.Add("MN Kha Ki");
+        foreach (var font in fonts)
+        {
+            var initial = new TextObject(Guid.NewGuid(), orphanRegion.X, orphanRegion.Y, orphanRegion.Width, orphanRegion.Height,
+                Text: "เอ๊ะ? ไม่สู้กันแล้วเหรอ?", FontFamily: font, FontSize: 33);
+            var safe = BalloonSafeArea.Analyze(white, page with { Regions = [orphanRegion] }, orphanRegion, 0, default)
+                ?? throw new InvalidOperationException($"Missing balloon safe area for font {font}.");
+            var arranged = ThaiBalloonLayout.Arrange(safe, initial, ["เหรอ"], default)
+                ?? throw new InvalidOperationException($"ThaiBalloonLayout returned null for font {font}.");
+            var arrangedLines = ThaiLineBreaking.ForLayout(arranged);
+            Check(!McpLettering.Awkward(arranged) && !TextFitting.Overflows(arranged) &&
+                !arrangedLines.EndsWith("\nเหรอ?", StringComparison.Ordinal),
+                $"Balloon orphan regression for {font}: size={arranged.FontSize}, lines={arrangedLines.Replace("\n", " | ")}");
+        }
+
+        // (b) Aside orphan-break regressions: "หยุดนะ!!" (92x193) and "แค่เป่ายิ้งฉุบเนี่ยนะ" (228x813).
+        var asideCases = new[]
+        {
+            (Text: "หยุดนะ!!", Width: 92.0, Height: 193.0, Outline: 2.0),
+            (Text: "แค่เป่ายิ้งฉุบเนี่ยนะ", Width: 228.0, Height: 813.0, Outline: 2.5)
+        };
+        foreach (var font in fonts)
+        foreach (var item in asideCases)
+        {
+            var aside = new SourceRegion(Guid.NewGuid(), 120, 120, item.Width, item.Height, "旁白")
+                { Kind = TextRegionKind.Aside };
+            var input = new TextObject(Guid.NewGuid(), aside.X, aside.Y, aside.Width, aside.Height,
+                Text: item.Text, FontFamily: font, FontSize: TextObject.InitialFontSize(page.PixelWidth),
+                OutlineWidth: item.Outline, OutlineColor: 0xFFFFFFFF);
+            var placed = McpLettering.Place(page with { Regions = [aside] }, aside, input, aside.Kind, [], default);
+            var placedLines = ThaiLineBreaking.ForLayout(placed);
+            Check(!McpLettering.Awkward(placed) && !TextFitting.Overflows(placed) && placed.OutlineWidth == item.Outline,
+                $"Aside orphan regression for {font} '{item.Text}' ({item.Width}x{item.Height}): bold={placed.Bold}, size={placed.FontSize}, lines={placedLines.Replace("\n", " | ")}, overflow={TextFitting.Overflows(placed)}");
+            if (item.Width >= 228)
+                Check(placed.Bold, $"Large Aside lost Bold emphasis for {font} '{item.Text}'.");
+        }
+
+        // (c) Aside collision shift (tracked shifts safely; manual or blocked stays put).
+        var shiftRegion = new SourceRegion(Guid.NewGuid(), 100, 100, 180, 320, "旁白") { Kind = TextRegionKind.Aside };
+        var asideText = McpLettering.Place(page with { Regions = [shiftRegion] }, shiftRegion,
+            new TextObject(Guid.NewGuid(), shiftRegion.X, shiftRegion.Y, shiftRegion.Width, shiftRegion.Height,
+                Text: "ไม่นะ", FontSize: 40),
+            shiftRegion.Kind, [], default);
+        using var lineArt = new SKBitmap(1000, 1200);
+        lineArt.Erase(SKColors.White);
+        int lineMidY;
+        using (var layout = PageDrawing.CreateTextLayout(asideText))
+        {
+            lineMidY = (int)Math.Round(asideText.Y + TextFitting.DrawingOffset(asideText, layout).Y + layout.Height / 2);
+            for (int x = 130; x < 240; x++)
+                for (int dy = -1; dy <= 1; dy++)
+                    lineArt.SetPixel(x, lineMidY + dy, SKColors.Black);
+        }
+        var shiftPage = page with
+        {
+            Regions = [shiftRegion with { TextId = asideText.Id }],
+            Texts = [asideText],
+            Patches = [new(Guid.NewGuid(), 4, 4, 372, 512, new byte[] { 1 })]
+        };
+        var untracked = ArtworkFit.Inspect(shiftPage, lineArt, true, default);
+        Check(untracked.Shifts.Count == 0 && untracked.Issues.Any(i => i.Type == "artworkCollision"),
+            "Untracked Aside shifted unexpectedly or missed artworkCollision.");
+        ArtworkFit.Track(asideText);
+        var shifted = ArtworkFit.Inspect(shiftPage, lineArt, true, default);
+        Check(shifted.Shifts.TryGetValue(asideText.Id, out var dyShift) && dyShift != 0 &&
+            !shifted.Issues.Any(i => i.Type == "artworkCollision"),
+            $"Tracked Aside failed to shift clear of line: shifts={shifted.Shifts.Count}, issues={string.Join(",", shifted.Issues.Select(i => i.Type))}");
+        var movedAside = asideText with { Y = asideText.Y + dyShift, Height = asideText.Height - dyShift };
+        Check(movedAside.Y >= shiftRegion.Y && movedAside.Y + movedAside.Height <= shiftRegion.Y + shiftRegion.Height &&
+            !TextFitting.Overflows(movedAside) && !McpLettering.Awkward(movedAside),
+            $"Shifted Aside violated region bounds, overflowed, or became awkward: {movedAside}");
+        // Verify blocking boxes prevent shift into collision.
+        var blockerUp = new TextObject(Guid.NewGuid(), shiftRegion.X, shiftRegion.Y, shiftRegion.Width, Math.Max(10, lineMidY - shiftRegion.Y - 10), Text: "บน");
+        var blockerDown = new TextObject(Guid.NewGuid(), shiftRegion.X, lineMidY + 10, shiftRegion.Width, Math.Max(10, shiftRegion.Y + shiftRegion.Height - lineMidY - 10), Text: "ล่าง");
+        var blocked = ArtworkFit.Inspect(shiftPage with { Texts = [asideText, blockerUp, blockerDown] }, lineArt, true, default);
+        Check(!blocked.Shifts.ContainsKey(asideText.Id), "Tracked Aside shifted into an adjacent text box.");
+
+        // (d) AdjacentInk border/hair vs detached vertical CJK column discrimination.
+        var narrow = new SourceRegion(Guid.NewGuid(), 200, 150, 60, 180, "也是第一次自己做发型")
+            { Kind = TextRegionKind.Aside };
+        Check(ArtworkFit.NarrowColumn(narrow), "Fixture region must qualify as NarrowColumn.");
+        var narrowText = new TextObject(Guid.NewGuid(), narrow.X, narrow.Y, narrow.Width, narrow.Height, Text: "ทรงผมนี้", FontSize: 20);
+        var narrowPage = page with
+        {
+            Regions = [narrow with { TextId = narrowText.Id }],
+            Texts = [narrowText],
+            Patches = [new(Guid.NewGuid(), 104, 54, 252, 372, new byte[] { 1 })]
+        };
+        using var borderBitmap = new SKBitmap(1000, 1200);
+        borderBitmap.Erase(SKColors.White);
+        // Continuous vertical panel border running outside [top-4..bottom+4] on the right side.
+        for (int y = 100; y < 400; y++)
+            for (int x = 270; x < 274; x++)
+                borderBitmap.SetPixel(x, y, SKColors.Black);
+        var borderIssues = ArtworkFit.Inspect(narrowPage, borderBitmap, false, default).Issues;
+        Check(!borderIssues.Any(i => i.Type == "incompleteTextBounds"),
+            "Continuous vertical panel border triggered false-positive incompleteTextBounds.");
+
+        // Diagonal hair stroke entering from above top-4 and ending inside region height.
+        using var hairBitmap = new SKBitmap(1000, 1200);
+        hairBitmap.Erase(SKColors.White);
+        for (int step = 0; step < 190; step++)
+        {
+            int y = 120 + step;
+            int x = 270 + step / 15;
+            for (int dx = 0; dx < 4; dx++)
+                hairBitmap.SetPixel(x + dx, y, SKColors.Black);
+        }
+        var hairIssues = ArtworkFit.Inspect(narrowPage, hairBitmap, false, default).Issues;
+        Check(!hairIssues.Any(i => i.Type == "incompleteTextBounds"),
+            "Character hair contour extending outside vertical span triggered false-positive incompleteTextBounds.");
+
+        // Detached vertical CJK column strictly inside [top..bottom] alongside the panel border.
+        using var columnBitmap = borderBitmap.Copy();
+        foreach (var gy in new[] { 165, 225, 285 })
+            for (int y = gy; y < gy + 24; y++)
+                for (int x = 170; x < 176; x++)
+                    columnBitmap.SetPixel(x, y, SKColors.Black);
+        var columnIssues = ArtworkFit.Inspect(narrowPage, columnBitmap, false, default).Issues;
+        Check(columnIssues.Any(i => i.Type == "incompleteTextBounds"),
+            "Detached adjacent vertical CJK column was missed when a border was also present.");
+
+        Console.WriteLine("PASS: full-auto balloon orphan fix, Aside orphan balancing, Aside collision shifts, and AdjacentInk border-vs-text discrimination.");
     }
 
     private sealed class FullText(PageDocument page, Bitmap artwork) : Control
