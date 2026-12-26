@@ -13,16 +13,47 @@ internal static class McpLettering
     }
 
     private static readonly string[] Endings = ["นี่นา", "คนนึง", "คนหนึ่ง", "ใช่ไหม", "หรือไง", "นั่นแหละ"];
+    // Standard Thai-transliterated attached honorific suffixes (longest first).
+    private static readonly string[] AttachedHonorifics = ["เซนเซย์", "เซนเซ", "เซ็นไป", "เซ็มไป", "ซามะ", "โดโนะ", "คุง", "จัง", "ซัง"];
+
+    internal static string[] ExpandProtectedTerms(string text, string[] words)
+    {
+        if (words.Length == 0 || text.Length == 0) return words;
+        List<string>? extra = null;
+        foreach (var word in words)
+        {
+            if (word.Length < 2) continue;
+            for (var start = text.IndexOf(word, StringComparison.Ordinal); start >= 0;
+                start = text.IndexOf(word, start + 1, StringComparison.Ordinal))
+            {
+                var after = start + word.Length;
+                foreach (var suffix in AttachedHonorifics)
+                {
+                    if (after + suffix.Length <= text.Length &&
+                        text.AsSpan(after, suffix.Length).SequenceEqual(suffix))
+                    {
+                        var combined = word + suffix;
+                        if (!(extra ??= []).Contains(combined, StringComparer.Ordinal))
+                            extra.Add(combined);
+                        break;
+                    }
+                }
+            }
+        }
+        return extra is null ? words : [.. words, .. extra];
+    }
 
     private static bool Orphan(string line) =>
         line.TrimEnd('!', '?', '…', '.', '~', 'ๆ') is "นา" or "นึง" or "นะ" or "สิ" or "ล่ะ" or "ครับ" or "ค่ะ" or "คะ" or "เหรอ";
 
     internal static bool SplitsTerm(TextObject text, string[] words)
     {
-        var terms = words.Where(w => w.Length > 1 && text.Text.Contains(w, StringComparison.Ordinal)).ToArray();
+        var flat = text.Text.Replace("\r", "").Replace("\n", "");
+        var expanded = ExpandProtectedTerms(flat, words);
+        var terms = expanded.Where(w => w.Length > 1 && flat.Contains(w, StringComparison.Ordinal)).ToArray();
         if (terms.Length == 0) return false;
         var parts = RenderedLines(text);
-        return terms.Any(w => Count(text.Text, w) > parts.Sum(line => Count(line, w)));
+        return terms.Any(w => Count(flat, w) > parts.Sum(line => Count(line, w)));
     }
 
     internal static bool Awkward(TextObject text)
@@ -131,7 +162,7 @@ internal static class McpLettering
         text = text with { X = area.X, Y = area.Y, Width = area.Width, Height = area.Height };
         var size = TextFitting.FontSizeToFit(text) ?? TextFitting.MinimumAutomaticFontSize;
         text = text with { FontSize = size };
-        var names = words.Concat(Endings).Distinct().Where(w => text.Text.Contains(w, StringComparison.Ordinal)).ToArray();
+        var names = ExpandProtectedTerms(text.Text, words).Concat(Endings).Distinct().Where(w => text.Text.Contains(w, StringComparison.Ordinal)).ToArray();
         if (names.Length > 0 && text.Text.Length <= 1024)
         {
             // Only new MCP lettering passes here. Preserve any deliberate line breaks.

@@ -1103,6 +1103,26 @@ internal static class LetteringChecks
                 $"Adjacent Aside collision regression for {font}: left=({leftText.X:F1},{leftText.Width:F1}) right=({rightText.X:F1},{rightText.Width:F1})");
         }
 
+        // Fixture-independent honorific protection: ProtectedTerm + attached Thai honorific stays unsplit.
+        var expanded = McpLettering.ExpandProtectedTerms("ก่อนฮานากิคุงและซากุระจังจะมาถึง", ["ฮานากิ", "ซากุระ"]);
+        Check(expanded.Contains("ฮานากิคุง", StringComparer.Ordinal) && expanded.Contains("ซากุระจัง", StringComparer.Ordinal),
+            "ExpandProtectedTerms failed to attach Thai honorific suffixes.");
+        var splitSample = new TextObject(Guid.NewGuid(), 0, 0, 140, 200, Text: "ก่อนฮานากิ\nคุงจะมา", FontSize: 28);
+        Check(McpLettering.SplitsTerm(splitSample, ["ฮานากิ"]), "SplitsTerm missed a broken name+honorific.");
+        var intactSample = splitSample with { Text = "ก่อน\nฮานากิคุง\nจะมา" };
+        Check(!McpLettering.SplitsTerm(intactSample, ["ฮานากิ"]), "SplitsTerm falsely flagged an intact name+honorific.");
+        // Manual line break must remain verbatim when calling ReflowAsync.
+        var manualText = new TextObject(Guid.NewGuid(), 20, 20, 200, 120, Text: "บรรทัดแรก\nบรรทัดสอง", FontSize: 24);
+        var manualRegion = new SourceRegion(Guid.NewGuid(), 20, 20, 200, 120, "原文", manualText.Id)
+            { Kind = TextRegionKind.Balloon, Balloon = new BalloonBounds(10, 10, 220, 140) };
+        using var manualBmp = new SKBitmap(240, 160); manualBmp.Erase(SKColors.White);
+        using var manualPng = manualBmp.Encode(SKEncodedImageFormat.Png, 100);
+        var manualPage = new PageDocument(Guid.NewGuid(), "manual.png", manualPng.ToArray(), 240, 160, [])
+            { Regions = [manualRegion], Texts = [manualText] };
+        Check(!AutomaticLettering.CanArrange(manualRegion, manualText) &&
+            UiPump.Wait(AutomaticLettering.ReflowAsync(manualPage, [manualText], ["ฮานากิ"], default)).Count == 0,
+            "Reflow modified a text object containing a manual line break.");
+
         Console.WriteLine("PASS: full-auto balloon orphan fix, Aside orphan balancing, Aside collision shifts, Aside-to-Aside clearance, and AdjacentInk border-vs-text discrimination.");
     }
 

@@ -29,7 +29,8 @@ internal static class ThaiBalloonLayout
         if (ends.Length is 0 or > 80 || ends[^1] != value.Length) return null;
         var cuts = new[] { 0 }.Concat(ends).ToArray();
         var penalties = new double[cuts.Length];
-        foreach (var term in names.Concat(Phrases))
+        var protectedNames = McpLettering.ExpandProtectedTerms(value, names);
+        foreach (var term in protectedNames.Concat(Phrases))
         {
             if (term.Length < 2) continue;
             for (var start = value.IndexOf(term, StringComparison.Ordinal); start >= 0;
@@ -73,7 +74,7 @@ internal static class ThaiBalloonLayout
         var baselineSize = TextFitting.FontSizeToFit(original);
         var baseline = original with { FontSize = baselineSize ?? TextFitting.MinimumAutomaticFontSize };
         var wasAwkward = McpLettering.Awkward(baseline);
-        var protectsTerm = names.Any(w => w.Length >= 2 && value.Contains(w, StringComparison.Ordinal));
+        var protectsTerm = protectedNames.Any(w => w.Length >= 2 && value.Contains(w, StringComparison.Ordinal));
         var floor = Math.Max(TextFitting.MinimumAutomaticFontSize,
             (int)Math.Ceiling(baseline.FontSize * (wasAwkward ? FirstRepairRatio : 1)));
         // A larger balloon may exceed the first pass's page-wide cap. Keep all ink and line checks.
