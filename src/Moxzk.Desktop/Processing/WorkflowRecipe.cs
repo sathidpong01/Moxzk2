@@ -22,6 +22,15 @@ public sealed record WorkflowRecipe
     public StepPolicy Policy(WorkflowStep step) => step switch
     { WorkflowStep.Detect => Detect, WorkflowStep.Read => Read, WorkflowStep.Translate => Translate,
         WorkflowStep.Clean => Clean, _ => Fit };
+    internal WorkflowRecipe ForSingleStep(WorkflowStep step, bool forceLocalReader = false) => this with
+    {
+        Detect = step == WorkflowStep.Detect ? StepPolicy.Automatic : StepPolicy.Skip,
+        Read = step == WorkflowStep.Read ? StepPolicy.Automatic : StepPolicy.Skip,
+        Translate = step == WorkflowStep.Translate ? StepPolicy.Automatic : StepPolicy.Skip,
+        Clean = step == WorkflowStep.Clean ? StepPolicy.Automatic : StepPolicy.Skip,
+        Fit = step == WorkflowStep.Fit ? StepPolicy.Automatic : StepPolicy.Skip,
+        Reader = forceLocalReader && Reader == ReadingEngine.Google ? ReadingEngine.Local : Reader
+    };
     public void Validate(bool requireWork = false)
     {
         if (Enum.GetValues<WorkflowStep>().Any(s => !Enum.IsDefined(Policy(s))) ||

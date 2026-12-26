@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -390,7 +392,14 @@ public sealed partial class MainWindow
         TranslationStatus.Text = $"งานอัตโนมัติ · ใช้ผล {run.Jobs.Count(j => j.State == WorkflowJobState.Applied)} · รอตรวจ {run.Jobs.Count(j => j.State == WorkflowJobState.Review)} · ไม่สำเร็จ {run.Jobs.Count(j => j.State == WorkflowJobState.Failed)}";
         RefreshGuidedWorkflow();
     }
-    private static string ArtworkHash(PageDocument page) => Convert.ToHexString(SHA256.HashData(page.Artwork.Span));
+    private static readonly ConditionalWeakTable<byte[], string> ArtworkHashes = new();
+    private static string ArtworkHash(PageDocument page)
+    {
+        if (MemoryMarshal.TryGetArray(page.Artwork, out var segment) && segment.Array is { } array &&
+            segment.Offset == 0 && segment.Count == array.Length)
+            return ArtworkHashes.GetValue(array, static bytes => Convert.ToHexString(SHA256.HashData(bytes)));
+        return Convert.ToHexString(SHA256.HashData(page.Artwork.Span));
+    }
     private string AutomationStamp(WorkflowStep step, PageDocument page) => step switch
     {
         WorkflowStep.Detect => PageTranslation.Hash(new { image = ArtworkHash(page), regions = page.Regions.Select(r => new { r.Id, r.X, r.Y, r.Width, r.Height }) }),

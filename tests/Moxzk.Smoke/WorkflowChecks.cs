@@ -9,6 +9,7 @@ using Moxzk.Desktop;
 using Moxzk.Desktop.Detection;
 using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Imaging;
+using Moxzk.Desktop.Processing;
 using Moxzk.Desktop.Persistence;
 using Moxzk.Desktop.Translation;
 using SkiaSharp;
@@ -194,5 +195,102 @@ internal static class WorkflowChecks
             if (parent != Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar) || !Path.GetFileName(directory).StartsWith("moxzk-workflow-", StringComparison.Ordinal)) throw new InvalidOperationException("Unsafe workflow fixture cleanup.");
             Directory.Delete(directory, true);
         }
+    }
+
+    public static void Phase1ImpactMatrix()
+    {
+        static PageDocument BlankPage(string name, int w = 400, int h = 400)
+        {
+            using var bmp = new SKBitmap(w, h); bmp.Erase(SKColors.White);
+            using var png = bmp.Encode(SKEncodedImageFormat.Png, 100);
+            using var stream = png.AsStream();
+            using var imported = UiPump.Wait(ImageImport.ReadAsync(name, stream));
+            return imported.Document;
+        }
+        // Single-step recipe consolidation parity.
+        var full = WorkflowRecipe.FullAutomatic with { Reader = ReadingEngine.Google };
+        foreach (var step in Enum.GetValues<WorkflowStep>())
+        {
+            var ui = full.ForSingleStep(step);
+            var mcp = full.ForSingleStep(step, forceLocalReader: true) with { Translate = StepPolicy.Skip };
+            Check(ui.Policy(step) == StepPolicy.Automatic && Enum.GetValues<WorkflowStep>().Where(s => s != step).All(s => ui.Policy(s) == StepPolicy.Skip),
+                $"ForSingleStep failed for {step}");
+            Check(mcp.Reader == ReadingEngine.Local && mcp.Translate == StepPolicy.Skip,
+                $"MCP ForSingleStep did not keep local reader/no-translate for {step}");
+        }
+
+        // 1. Font/size edit preserves OCR, translation, artwork.
+        var p1 = BlankPage("p1.png");
+        var p2 = BlankPage("p2.png");
+        var text1 = new TextObject(Guid.NewGuid(), 20, 20, 180, 100, Text: "บรรทัดแรก\nบรรทัดสอง", FontSize: 24);
+        var r1 = new SourceRegion(Guid.NewGuid(), 20, 20, 180, 100, "Hello", text1.Id) { Kind = TextRegionKind.Balloon };
+        var r2 = new SourceRegion(Guid.NewGuid(), 220, 20, 120, 100, "World", null) { Kind = TextRegionKind.Balloon };
+        p1 = p1 with { Regions = [r1, r2], Texts = [text1] };
+        var doc = new EditorDocument();
+        doc.LoadProject([p1, p2], initialPage: p1.Id);
+        doc.SelectText(text1.Id);
+        var stampBefore = PageTranslation.SourceStamp(doc.Pages[0]);
+        doc.UpdateText(doc.SelectedText! with { FontSize = 20 });
+        var afterFont = doc.Pages[0];
+        Check(afterFont.Regions == p1.Regions && afterFont.Artwork.Span.SequenceEqual(p1.Artwork.Span) &&
+            afterFont.Texts[0].Text == text1.Text && afterFont.Texts[0].FontSize == 20,
+            "Font edit did not preserve OCR, translation, and artwork.");
+        Check(PageTranslation.SourceStamp(afterFont) == stampBefore, "Font edit unexpectedly invalidated translation source stamp.");
+
+        // 2. Manual reposition preserves coordinates and is not marked generated-movable.
+        doc.UpdateText(doc.SelectedText! with { X = 60, Y = 80 });
+        var moved = doc.Pages[0].Texts[0];
+        Check(moved.X == 60 && moved.Y == 80 && !ArtworkFit.CanMove(moved), "Manual move lost coordinates or allowed auto-reposition.");
+
+        // 3. Translation edit preserves manual line breaks and updates source stamp.
+        doc.UpdateText(doc.SelectedText! with { Text = "ใหม่หนึ่ง\nใหม่สอง" });
+        Check(doc.Pages[0].Texts[0].Text == "ใหม่หนึ่ง\nใหม่สอง" && PageTranslation.SourceStamp(doc.Pages[0]) != stampBefore,
+            "Translation edit lost manual break or failed to update stamp.");
+
+        // 4. Glossary edit invalidates owner stamp without overwriting accepted translation.
+        var refBefore = PageTranslation.Reference(doc.Pages, doc.Story, p2.Id, "th");
+        doc.UpdateStory(doc.Story with { Glossary = "Hero → ผู้กล้า" });
+        var refAfter = PageTranslation.Reference(doc.Pages, doc.Story, p2.Id, "th");
+        Check(refAfter.OwnerStamp != refBefore.OwnerStamp && doc.Pages[0].Texts[0].Text == "ใหม่หนึ่ง\nใหม่สอง",
+            "Glossary edit failed to invalidate stamp or altered accepted translation.");
+
+        // 5. Clean patch on region 1 preserves region 2 and original artwork.
+        var artBefore = doc.Pages[0].Artwork.ToArray();
+        using var patchBmp = new SKBitmap(40, 40); patchBmp.Erase(SKColors.White);
+        using var patchPng = patchBmp.Encode(SKEncodedImageFormat.Png, 100);
+        var cleanTarget = new CleanTarget(doc.DocumentId, doc.Pages[0], doc.Pages[0].Regions[0]);
+        Check(doc.TryApplyClean(cleanTarget, new CleanPatch(Guid.NewGuid(), 20, 20, 40, 40, patchPng.ToArray())),
+            "Clean patch failed to apply.");
+        Check(doc.Pages[0].Regions[1] == r2 && doc.Pages[0].Artwork.Span.SequenceEqual(artBefore),
+            "Clean patch altered another region or original artwork.");
+
+        // 6. Page reorder preserves PageId-bound work and invalidates predecessor-dependent target.
+        var targetP2 = PageTranslation.Capture(doc.DocumentId, doc.Pages, p2.Id);
+        doc.MovePage(p2.Id, 0);
+        Check(doc.Pages[0].Id == p2.Id && doc.Pages[1].Id == p1.Id && doc.Pages[1].Texts[0].Text == "ใหม่หนึ่ง\nใหม่สอง",
+            "Reorder lost PageId-bound work.");
+        Check(!doc.IsCurrentPageTranslation(targetP2, accumulate: true),
+            "Reorder did not invalidate predecessor-dependent translation target.");
+
+        // 7 & 8. Stale result rejected after page removal or new document lifetime; reopen restores locally.
+        var dir = Path.Combine(Path.GetTempPath(), "moxzk-p1-matrix-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var path = Path.Combine(dir, "matrix.mzk");
+            UiPump.Wait(ProjectFile.SaveAsync(path, doc.CaptureSnapshot()));
+            var loaded = UiPump.Wait(ProjectFile.LoadAsync(path));
+            Check(loaded.Pages.Length == 2 && loaded.Pages.SelectMany(p => p.Texts).Any(t => t.Text == "ใหม่หนึ่ง\nใหม่สอง"),
+                "Reopening saved project did not restore locally.");
+        }
+        finally { Directory.Delete(dir, true); }
+        var staleOcr = new OcrTarget(doc.DocumentId, p1.Id, r2.Id, r2.X, r2.Y, r2.Width, r2.Height, r2.Source);
+        doc.RemovePage(p1.Id);
+        Check(!doc.IsCurrentOcrTarget(staleOcr), "Removed page still accepted a stale OCR target.");
+        doc.Undo();
+        var reimported = BlankPage("p1-new.png") with { Regions = [r2] };
+        doc.LoadProject([p2, reimported], doc.Story, initialPage: p2.Id);
+        Check(!doc.IsCurrentOcrTarget(staleOcr), "New document lifetime accepted a stale OCR target from prior document.");
+        Console.WriteLine("PASS: Phase 1 impact matrix (recipe consolidation, font/move/text/glossary/clean/reorder/save-reopen/stale target).");
     }
 }

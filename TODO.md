@@ -42,8 +42,8 @@
 
 ## Phase 1 · รวมกฎระหว่างแอปกับ MCP
 
-- [ ] เทียบ Automation, GuidedWorkflow, SingleStep และ McpWorkspaceBridge รวมเฉพาะกฎซ้ำ เช่น การเลือกเป้าหมาย การตรวจ revision และการรับผล เก็บกฎสิทธิ์และขอบเขตของแต่ละช่องทาง
-- [ ] กำหนดผลกระทบเมื่อแก้ข้อมูลตามตารางด้านล่าง ใช้ ID และ revision ของหน้า/กรอบเดิม ปฏิเสธผลที่กลับมาหลังยกเลิก ลบ หรือแทนที่หน้า
+- [x] เทียบ Automation, GuidedWorkflow, SingleStep และ McpWorkspaceBridge รวมเฉพาะกฎซ้ำ เช่น การเลือกเป้าหมาย การตรวจ revision และการรับผล เก็บกฎสิทธิ์และขอบเขตของแต่ละช่องทาง
+- [x] กำหนดผลกระทบเมื่อแก้ข้อมูลตามตารางด้านล่าง ใช้ ID และ revision ของหน้า/กรอบเดิม ปฏิเสธผลที่กลับมาหลังยกเลิก ลบ หรือแทนที่หน้า
 - [x] ทดสอบการหยุด ทำต่อ สลับหน้า แทรกหน้า นำเข้าใหม่ Undo/Redo และการรับผลช้าขณะผู้ใช้แก้มือ ลบเส้นทางเก่าหลังเทียบผลผ่าน
 
 | เมื่อเปลี่ยน | คำนวณหรือตรวจใหม่ | งานที่ต้องรักษา |
@@ -159,6 +159,7 @@ dotnet run --project tests/Moxzk.Smoke -c Release
 | 26 ธ.ค. 2569 | 3 · ตรวจ timeout | เครื่อง i5-13400F 16 logical processors ใช้สำเนาเริ่มต้นใน artifacts/core0/original ทดลอง LocalOcr และ OcrScriptClassifier พร้อมกัน 8, 1, 2 เธรดต่อ session อ่าน 14 กรอบเดิมทุกครั้งด้วย Local ไม่ลดความละเอียด แยก Detect ออกจากตัวจับเวลา | default-cost.log / single-cost.log / dual-cost.log รอบแรก 18652 / 11649 / 10625 ms อุ่น 5 รอบ 15131 (14299–16389) / 9884 (9573–10986) / 8019 (7842–8767) ms hash F24BD585… เหมือนกัน 18 รอบ |
 | 26 ธ.ค. 2569 | 3 · ใช้ 2 เธรด | CPU time ของ process หลักอุ่น 5 รอบ 214813 / 9344 / 36938 ms ตามลำดับ RAM สูงสุด 1193 / 1144 / 1272 MiB เลือก 2 เพราะเวลาสั้นสุดโดยยังลด CPU และตรวจ retest.txt ไฟล์ JSON จาก auto-ocr, japanese-ocr, chinese-ocr ตรงเดิมทุกไบต์ | ไม่เปลี่ยน thread ของโมเดลเต็มหน้า ไม่ได้วัดเครื่องอื่น ประเมิน 1 เธรดใหม่หากติด RAM |
 | 26 ธ.ค. 2569 | 0 · Stage 0 baseline | จัดแนว `main` ให้ตรง `origin/main` (`3069c3fb`) ด้วย `git reset --mixed` เก็บงานเดิมทั้งหมด เพิ่มตัวนับ `SkiaBuffers.DecodeCount` และ `--benchmark-chapter-real` (`s0-chapter.log`: ZIP 31 หน้า 4745 ms / 31 decodes / peak 533 MiB · `s0-review.log`: Fit 959 ms / 13 decodes, QA 2054 ms / 117 decodes, peak 189 MiB · `s0-real3.log`: 3 หน้า Image English Import 141 / Detect 3170 / OCR 22874 (32/37) / Clean 29289 (flat 18, lama 14) / Fit 536 / QA 249 (35 decodes) / Save 100 / Load 42 ms, peak 2218 MiB) | เริ่ม Phase 1 รวมกฎ single-step และ cache `ArtworkHash` |
+| 26 ธ.ค. 2569 | 1 · ผ่าน | รวมตัวสร้างสูตรขั้นเดียวไว้ที่ `WorkflowRecipe.ForSingleStep` ใช้ร่วม `SingleStep` และ `Mcp` แคช `ArtworkHash` ด้วย `ConditionalWeakTable` ลดแฮชภาพซ้ำบน UI thread เพิ่ม `WorkflowChecks.Phase1ImpactMatrix` ตรวจผ่านครบ (`s1-matrix.log`, `s1-mcp.log` 144 boundary checks, `s1-history.log`) | เริ่ม Phase 2 ลด PNG encode/decode ซ้ำใน Clean และปรับ pipeline `PageExport.ZipAsync` |
 
 **การทำซ้ำ** วัด OCR ด้วย `dotnet run --project tests/Moxzk.Smoke -c Release -- --benchmark-reader "tests/fixtures/Image English/1.png"` ไม่เปิดงานหนักอื่นระหว่างวัด CPU time ไม่รวม worker แยก ใช้ SHA-256 ของข้อความ สคริปต์ สถานะ ภาษา และข้อเสนอแก้ ไม่เขียนบทสนทนาลง log
 

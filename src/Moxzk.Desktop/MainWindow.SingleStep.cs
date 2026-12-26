@@ -47,14 +47,7 @@ public sealed partial class MainWindow
         if (step == WorkflowStep.Translate && !IsGoogleApiEnabled) return;
         if (step == WorkflowStep.Read && GuidedRecipe.Reader == ReadingEngine.Google && !IsGoogleApiEnabled) return;
         var pages = GuidedPages.ToHashSet();
-        var recipe = GuidedRecipe with
-        {
-            Detect = step == WorkflowStep.Detect ? StepPolicy.Automatic : StepPolicy.Skip,
-            Read = step == WorkflowStep.Read ? StepPolicy.Automatic : StepPolicy.Skip,
-            Translate = step == WorkflowStep.Translate ? StepPolicy.Automatic : StepPolicy.Skip,
-            Clean = step == WorkflowStep.Clean ? StepPolicy.Automatic : StepPolicy.Skip,
-            Fit = step == WorkflowStep.Fit ? StepPolicy.Automatic : StepPolicy.Skip
-        };
+        var recipe = GuidedRecipe.ForSingleStep(step);
         GuidedSingleStep.Flyout?.Hide();
         if (GuidedPrerequisite(recipe, explicitGoogleTranslate: step == WorkflowStep.Translate).Length != 0)
         { TranslationSettingsClicked(null, e); return; }

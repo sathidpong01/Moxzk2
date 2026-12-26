@@ -163,6 +163,11 @@ if (args is ["--workflow", var workflowArtifacts])
     WorkflowChecks.Run(Path.GetFullPath(workflowArtifacts));
     return;
 }
+if (args is ["--phase1-matrix"])
+{
+    WorkflowChecks.Phase1ImpactMatrix();
+    return;
+}
 
 if (args is ["--detection", var detectionArtifacts])
 {

@@ -35,19 +35,8 @@ public sealed partial class MainWindow
     internal bool McpIsUserEditingSelectedPage(Guid pageId) =>
         Document.SelectedPageId == pageId && (Canvas.IsEditingSelection || Canvas.GestureActive);
 
-    internal WorkflowRecipe McpBuildLocalStepRecipe(WorkflowStep step)
-    {
-        var localReader = GuidedRecipe.Reader == ReadingEngine.Google ? ReadingEngine.Local : GuidedRecipe.Reader;
-        return GuidedRecipe with
-        {
-            Detect = step == WorkflowStep.Detect ? StepPolicy.Automatic : StepPolicy.Skip,
-            Read = step == WorkflowStep.Read ? StepPolicy.Automatic : StepPolicy.Skip,
-            Translate = StepPolicy.Skip,
-            Clean = step == WorkflowStep.Clean ? StepPolicy.Automatic : StepPolicy.Skip,
-            Fit = step == WorkflowStep.Fit ? StepPolicy.Automatic : StepPolicy.Skip,
-            Reader = localReader
-        };
-    }
+    internal WorkflowRecipe McpBuildLocalStepRecipe(WorkflowStep step) =>
+        GuidedRecipe.ForSingleStep(step, forceLocalReader: true) with { Translate = StepPolicy.Skip };
 
     internal async Task<WorkflowRun?> McpRunLocalStepAsync(
         IReadOnlySet<Guid> pageIds,
