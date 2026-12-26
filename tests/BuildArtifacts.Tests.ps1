@@ -36,9 +36,12 @@ try {
     Set-Content -LiteralPath (Join-Path $repo 'artifacts/ux-flow/index.html') -Value 'keep prototype'
     Set-Content -LiteralPath (Join-Path $repo '.env') -Value 'not a real key'
     $latest = Join-Path $repo 'artifacts/build/latest'; Payload $latest 'first'
-    $plan = @(Get-LegacyBuildPlan $repo)
+    $emptyBin = Join-Path $repo 'src/Moxzk.Mcp/bin'
+    New-Item -ItemType Directory -Path $emptyBin -Force | Out-Null
+    $plan = @(Get-LegacyBuildPlan $repo 3>&1)
     Check ($plan.Count -eq 1 -and $plan[0].Path -eq $legacy) 'Cleanup included evidence/prototype/latest.'
     $removed = Remove-LegacyBuilds $repo
+    Check (Test-Path -LiteralPath $emptyBin) 'Cleanup removed an empty build directory.'
     Check ($removed.Directories -eq 1 -and -not (Test-Path -LiteralPath $legacy)) 'Old publish was not removed.'
     Check ((Test-Path -LiteralPath (Join-Path $repo 'artifacts/old/evidence/owner.moxzk')) -and (Test-Path -LiteralPath (Join-Path $repo '.env'))) 'Cleanup removed owner data.'
 
@@ -49,7 +52,10 @@ try {
         Set-Content -LiteralPath (Join-Path $currentPackage 'package.json')
     @{product='Moxzk';appId='{74FE278D-74B3-4E79-A439-94BC0141324F}'} | ConvertTo-Json |
         Set-Content -LiteralPath (Join-Path $pythonPackage 'package.json')
-    $plan = @(Get-LegacyBuildPlan $repo -WarningAction SilentlyContinue)
+    $results = @(Get-LegacyBuildPlan $repo 3>&1)
+    $warnings = @($results | Where-Object { $_ -is [System.Management.Automation.WarningRecord] })
+    Check ($warnings.Count -eq 1 -and $warnings[0].Message -eq "Not a recognized old build: $pythonPackage") 'Unexpected package retention warning.'
+    $plan = @($results | Where-Object { $_ -isnot [System.Management.Automation.WarningRecord] })
     Check ($plan.Count -eq 1 -and $plan[0].Path -eq $currentPackage) 'Cleanup confused the current Moxzk package with the Python package.'
 
     $id = [guid]::NewGuid().ToString('N'); $stage = Join-Path $repo "artifacts/build/.work-$id/payload"; $backup = Join-Path $repo "artifacts/build/.previous-$id"

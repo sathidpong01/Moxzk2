@@ -37,7 +37,8 @@
 - [x] ทำแผนที่เส้นทางปุ่มเริ่ม ทำทีละขั้น และ MCP จนถึงการรับผลลงเอกสาร ระบุจุดที่กฎต่างกันโดยตั้งใจ จุดซ้ำ และจุดที่ทำงานบน UI thread
 - [x] ตรวจ hash แล้วใช้สำเนา tests/fixtures/26-12-69.mzk เท่านั้น แยกการเปิดดูผลที่บันทึกไว้จากการรัน Clean/Fit ใหม่บนสำเนา เก็บภาพต้นฉบับ หลังลบ และหลังจัดหน้าสำหรับเปรียบเทียบ
 - [x] ขยาย ChapterBenchmark เท่าที่จำเป็น แยกเวลา Import, Decode, Detect, OCR, Clean, Fit, QA, Save, Load, Export นับ Decode และหน่วยความจำสูงสุด เก็บผลดิบใน artifacts ไม่เก็บภาพส่วนตัวลง Git
-- [ ] ใช้ชุดอังกฤษ 31 หน้าเรียงเลขเดิม วัดงานจำลองกับงานประมวลผลจริงแยกกัน เพิ่มกรณีจีนแนวตั้ง ญี่ปุ่น SFX และชุดตรวจอิสระที่ไม่ใช้ปรับกฎ ใช้คำแปลที่บันทึกไว้หรือคำตอบจำลองในรอบออฟไลน์
+- [x] วัดชุดอังกฤษ 31 หน้าเรียงเลขเดิม แยกงานจำลอง (`s2-chapter1..3.log`) กับงานประมวลผลจริงในเครื่องที่ใช้คำแปลจำลอง (`bench-real-31/run.log` ดูบันทึกท้ายตาราง)
+- [ ] เพิ่มกรณีจีนแนวตั้ง ญี่ปุ่น SFX และชุดตรวจอิสระที่ไม่ใช้ปรับกฎ ใช้คำแปลที่บันทึกไว้หรือคำตอบจำลองในรอบออฟไลน์
 - [x] ระบุคอขวดตามเวลาที่วัดได้และเลือกงานแรกที่จะรื้อ พร้อมวิธีเทียบและเงื่อนไขย้อนกลับ
 
 **ผ่านเมื่อ** รันซ้ำได้ ระบุรุ่นและข้อมูลต้นทางได้ และแยกค่าที่วัดจริงจากค่าประมาณได้
@@ -129,6 +130,7 @@
 ```powershell
 git status --short --branch
 dotnet run --project tests/Moxzk.Smoke -c Release -- --benchmark-chapter artifacts/benchmark
+dotnet run --project tests/Moxzk.Smoke -c Release -- --benchmark-chapter-real artifacts/core0/bench-real-31 31
 dotnet run --project tests/Moxzk.Smoke -c Release
 ./scripts/build.ps1
 ```
@@ -169,6 +171,27 @@ dotnet run --project tests/Moxzk.Smoke -c Release
 | 26 ธ.ค. 2569 | 6 · ผ่าน (ออฟไลน์) | ตัด `automatic`, `ownerReference`, และคำสั่ง `outsideBalloon` ที่ว่าง/ไม่ใช้ออกจากคำขอ `GoogleApiClient.TranslateAsync` เพิ่ม `TranslationUsage` อ่านจาก `usage` ของคำตอบจริงเมื่อมี (ไม่สร้างตัวเลขสมมติ ไม่บันทึกคีย์/บทสนทนา) ทดสอบ `s6-offline.log` (mock HTTP ไม่เรียก Live Google): 5 หน้า (1/4/8/11/12) รวม **57905 bytes**, `usage` parse/null, 503 retry, duplicate-ID rejection, คง `ฉัน / ผม` หน้า 12 | Token Google จริงยังไม่ได้วัดตามข้อห้าม Live API · เริ่ม Phase 7 แยกหมวดหมู่และสถานะ 4 ระดับใน QA/MCP |
 | 26 ธ.ค. 2569 | 7 · ผ่าน | เพิ่ม `ArtworkFit.Finding.Category` (`image`/`layout`/`completeness`) และ `status` 4 ระดับ (`pass`/`reviewRequired`/`confirmedDefect`/`unverified`) + `categoryCounts` ใน `ReviewRenderedAsync` โดยคงฟิลด์เดิมครบ ผล `s7-review.log`: หน้า 7 `status=confirmedDefect collisions=0 image=2`, หน้า 15 `status=confirmedDefect collisions=0 image=6`, SHA `7D2AEF07…` ซ้ำ 6 รอบ (`Fit` อุ่น 977 ms, `QA` 2102 ms, peak 198 MiB) · `--mcp` (144 checks) และ `--assistant-in-process` (143 checks) ผ่านครบ | เริ่ม Phase 8 ตรวจความสะอาดโค้ด, รัน `scripts/build.ps1`, ตรวจภาพ `workspace.png`, เก็บผล Benchmark ท้ายรอบ และรายงานสรุป |
 | 26 ธ.ค. 2569 | 8 · ผ่าน (Offline/CPU) | แก้ `CloudFixture.Owner` รองรับ payload แบบตัดฟิลด์ว่างและเพิ่มตรวจค่าเฉลี่ยสีรายด้าน (ซ้าย/ขวา/บน/ล่าง) ใน `FlatBalloonFill` เพื่อกัน gradient ทุกทิศ รัน `pwsh -NoProfile -File scripts/build.ps1` ผ่านเต็ม (0 warnings, 0 errors, Full Headless smoke PASS, publish `artifacts/build/latest/Moxzk.Desktop.exe` + `Moxzk.Mcp.exe` รวม **286,507,829 bytes** / 273.2 MiB) ตรวจ `workspace.png` เรียบร้อย · `s8-clean-pages.log`: `flat=19 lama=14` **36,125 ms** (−21.0% จาก 45,750 ms) · `s8-real3.log`: Clean `flat 24/lama 8` **26,914 ms** (จาก `flat 18/lama 14` 29,289 ms), Export 3 หน้า 663 ms · SHA-256 `26-12-69.mzk` คงเดิม `E1F0FB3F…` | ยังไม่ตรวจ: Token Google จริง (ห้าม Live API), จอหลาย DPI จริง (ตรวจ Headless แล้ว), NVIDIA GPU (เครื่องทดสอบ CPU-only), ตัวเลือกสรรพนาม `ฉัน / ผม` หน้า 12, กรอบ `Aside` ล่างขวาหน้า 15 ที่บันทึกเดิม, และการซ่อมภาพหน้า 7/15 อัตโนมัติ (ปัจจุบันกันภาพเสียและแจ้งเตือน) |
+
+**26 ธ.ค. 2569 · Phase 0/8 · อังกฤษ 31 หน้า ออฟไลน์** `db0dd78a` · Ryzen 5 3500 · SDK 10.0.403 Release · รันจริง 1 รอบ ใช้คำแปลจำลอง รวมเวลารายขั้น 374,055 ms · ตรวจ SHA-256 ก่อน/หลังและภาพฝังในโปรเจกต์ตรงตามลำดับ 1–31 ตรวจ CRC ทั้งสองไฟล์และถอด PNG ใน ZIP ครบ ขนาดตรงต้นฉบับ เก็บผลใน `artifacts/core0/bench-real-31/` เฉพาะเครื่อง (`run.log`, `before.csv`, `after.csv`, `verification.log`) · ยังไม่มีรอบก่อนแก้ที่เทียบได้ทั้ง 31 หน้า ไม่สรุปคุณภาพจากการส่งออกสำเร็จ
+
+**ผล 31 หน้า** เวลารวมการ Decode ในขั้นนั้น ตัวนับจาก `SkiaBuffers` ไม่ครอบคลุมการถอดภาพโดยตรง เช่น `SKBitmap.Decode` ใน `CleanMaskSuggestion` ส่วน peak เป็นค่าสูงสุดสะสมของโปรเซสหลัก ไม่รวม OneOCR worker
+
+| ขั้น | ms | Decode | Peak MiB | ผล |
+|---|---:|---:|---:|---|
+| Import | 1,218 | 31 | 195 | 31 หน้า |
+| Detect | 26,126 | 31 | 1,247 | 341 กรอบ |
+| OCR | 178,232 | 31 | 1,814 | มีข้อความ 271 กรอบ ว่าง 70 กรอบ |
+| Clean | 161,575 | 317 | 2,744 | flat 204 (75.3%) / LaMa 67 (24.7%) ข้าม 0 รวมเตรียมข้อความจำลองและมาสก์ |
+| Fit | 2,086 | 29 | 2,744 | Reflow คืน 229 รายการ |
+| QA | 1,231 | 302 | 2,744 | แจ้ง 94 จุด ยังไม่ได้ตรวจด้วยคน |
+| Save | 334 | 0 | 2,744 | 271 ข้อความ / 271 patches |
+| Load | 74 | 0 | 2,744 | เปิดกลับ |
+| Export | 3,179 | 31 | 2,859 | รวมตรวจล้นและ ZIP 31 หน้า |
+| รวม | 374,055 | 772 | 2,859 | OCR 47.6% + Clean 43.2% |
+
+**Build 26 ธ.ค. 2569** รอบแรกข้าม 4 รายการและพบคำเตือน PowerShell เมื่อรวมขนาดโฟลเดอร์ว่าง แก้ให้คงโฟลเดอร์ว่างไว้และเพิ่มการตรวจคำเตือนกรณีแพ็กเกจ Python ในเทสต์ รัน `pwsh -NoProfile -File scripts/build.ps1` อีกครั้งโดยตั้ง `MOXZK_PROCESSING_TEST_IMAGE` เป็นพาธเต็มของ `tests/fixtures/Image English/1.png` และ `MOXZK_CLEAN_TEST_MODEL=1` เฉพาะโปรเซส ผ่าน 47 ข้อของสคริปต์, Release 0 warnings / 0 errors, Headless 63 PASS / 0 SKIP และ publish สำเร็จ (`build-final-console.log`, `build-final.log`) ตรวจภาพ workspace แบบ Headless แล้ว ยังรอตรวจ DPI บนจอจริง
+
+**ทดลองถัดไป** จับเวลา OCR แยกรอบแรกกับการอ่านซ้ำใน `LocalOcr` แล้วลองใช้ผลเดิมเฉพาะเมื่อภาพตัด ทิศทาง โมเดลและค่าตั้งตรงกันภายในกรอบเดียว แยกเวลาเตรียมมาสก์, flat และ LaMa ก่อนตัดสินว่าขั้นใดช้า ทดลองใช้ bitmap เดียวในมาสก์และ `ResidualInk` เพื่อลดการถอด PNG ซ้ำ เทียบทีละข้อด้วยมัธยฐานอย่างน้อย 3 รอบต่อรุ่นบนเครื่องและชุดเดิม รับเมื่อเวลาเร็วขึ้นเกินความผันผวนโดย peak ไม่เพิ่ม ข้อความและสคริปต์ OCR รายกรอบ มาสก์ พิกเซล patch/PNG และรายการ QA ตรงเดิม
 
 **การทำซ้ำ** วัด OCR ด้วย `dotnet run --project tests/Moxzk.Smoke -c Release -- --benchmark-reader "tests/fixtures/Image English/1.png"` ไม่เปิดงานหนักอื่นระหว่างวัด CPU time ไม่รวม worker แยก ใช้ SHA-256 ของข้อความ สคริปต์ สถานะ ภาษา และข้อเสนอแก้ ไม่เขียนบทสนทนาลง log
 

@@ -96,6 +96,7 @@ function Get-LegacyBuildPlan([string]$Repository) {
     foreach ($path in $candidates | Sort-Object) {
         try {
             $files = @(Test-LegacyBuild $Repository $path)
+            if ($files.Count -eq 0) { continue }
             [pscustomobject]@{ Path = (Resolve-BuildPath $Repository $path); Bytes = [long](($files | Measure-Object -Property Length -Sum).Sum); Files = $files.Count }
         } catch { Write-Warning $_.Exception.Message }
     }
