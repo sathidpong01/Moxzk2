@@ -13,7 +13,7 @@ internal static class FlatBalloonFill
         bool includePreview = true, SKBitmap? predecodedSource = null)
     {
         token.ThrowIfCancellationRequested();
-        if (region.Balloon is null || region.Kind != TextRegionKind.Balloon ||
+        if (region.Balloon is not { } balloon || region.Kind.IsOutsideBalloon() ||
             area.Width is < 1 or > 1024 || area.Height is < 1 or > 1024 ||
             mask.Length != area.Width * area.Height) return null;
 
@@ -24,7 +24,8 @@ internal static class FlatBalloonFill
         var sTop = top - BackgroundMargin;
         var sRight = right + BackgroundMargin;
         var sBottom = bottom + BackgroundMargin;
-        if (sLeft < 0 || sTop < 0 || sRight > area.Width || sBottom > area.Height)
+        if (sLeft < 0 || sTop < 0 || sRight > area.Width || sBottom > area.Height ||
+            !balloon.Contains(area.X + left - 1, area.Y + top - 1, area.X + right + 1, area.Y + bottom + 1))
             return null;
 
         using var decoded = predecodedSource is null ? SkiaBuffers.DecodeBitmap(area.Image) : null;
@@ -116,32 +117,46 @@ internal static class FlatBalloonFill
         if (ringCount < 24 || borderTouch > Math.Max(3, ringCount / 50)) return null;
         var color = new SKColor(Median(red, ringCount), Median(green, ringCount), Median(blue, ringCount));
 
-        // Require >=95% ring uniformity and tight mean channel deviation.
+        // Require >=95% ring uniformity and tight mean channel deviation on each side independently
+        // so smooth horizontal, vertical, or diagonal gradients cannot cancel out across opposite sides.
         var allowed = ringCount * 5 / 100;
-        var matched = 0; long sumR = 0, sumG = 0, sumB = 0;
+        var midX = (left + right) / 2;
+        var midY = (top + bottom) / 2;
+        Span<long> sR = stackalloc long[4]; sR.Clear();
+        Span<long> sG = stackalloc long[4]; sG.Clear();
+        Span<long> sB = stackalloc long[4]; sB.Clear();
+        Span<int> cnt = stackalloc int[4]; cnt.Clear();
         for (var y = 0; y < rh; y++)
         {
             token.ThrowIfCancellationRequested();
             var ry = y * rw;
             var ay = sTop + y;
+            var vSide = ay < midY ? 2 : 3;
             for (var x = 0; x < rw; x++)
             {
                 var d = dist[ry + x];
                 if (d is < 2 or > BackgroundMargin) continue;
-                var pixel = SkiaBuffers.ReadPixel(source, srcBgra, srcRow, sLeft + x, ay);
+                var ax = sLeft + x;
+                var pixel = SkiaBuffers.ReadPixel(source, srcBgra, srcRow, ax, ay);
                 if (!Matches(pixel, color))
                 {
                     if (--allowed < 0) return null;
                     continue;
                 }
-                matched++; sumR += pixel.Red; sumG += pixel.Green; sumB += pixel.Blue;
+                var hSide = ax < midX ? 0 : 1;
+                sR[hSide] += pixel.Red; sG[hSide] += pixel.Green; sB[hSide] += pixel.Blue; cnt[hSide]++;
+                sR[vSide] += pixel.Red; sG[vSide] += pixel.Green; sB[vSide] += pixel.Blue; cnt[vSide]++;
             }
         }
-        if (matched == 0 ||
-            Math.Abs(sumR - color.Red * (long)matched) > 3L * matched ||
-            Math.Abs(sumG - color.Green * (long)matched) > 3L * matched ||
-            Math.Abs(sumB - color.Blue * (long)matched) > 3L * matched)
-            return null;
+        if (cnt[0] + cnt[1] == 0) return null;
+        for (var side = 0; side < 4; side++)
+        {
+            if (cnt[side] == 0) continue;
+            if (Math.Abs(sR[side] - color.Red * (long)cnt[side]) > 3L * cnt[side] ||
+                Math.Abs(sG[side] - color.Green * (long)cnt[side]) > 3L * cnt[side] ||
+                Math.Abs(sB[side] - color.Blue * (long)cnt[side]) > 3L * cnt[side])
+                return null;
+        }
 
         // Check the exposed gaps between text lines too. Leave a one-pixel
         // halo to avoid classifying antialiased glyph edges as background.

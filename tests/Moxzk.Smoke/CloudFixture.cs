@@ -36,12 +36,20 @@ internal static class CloudFixture
     {
         using var request = JsonDocument.Parse(body);
         var system = request.RootElement.GetProperty("system_instruction").GetString()!;
-        var start = system.IndexOf("Owner reference JSON:\n", StringComparison.Ordinal) + "Owner reference JSON:\n".Length;
-        var end = system.IndexOf('\n', start);
-        if (end < 0) end = system.Length;
-        using var owner = JsonDocument.Parse(system[start..end]);
-        return new(owner.RootElement.GetProperty("notes").GetString()!, owner.RootElement.GetProperty("glossary").GetString()!)
-            { Accumulate = Automatic(body) is not null };
+        var notes = "";
+        var glossary = "";
+        const string marker = "Owner reference JSON:\n";
+        var markerIndex = system.IndexOf(marker, StringComparison.Ordinal);
+        if (markerIndex >= 0)
+        {
+            var start = markerIndex + marker.Length;
+            var end = system.IndexOf('\n', start);
+            if (end < 0) end = system.Length;
+            using var owner = JsonDocument.Parse(system[start..end]);
+            if (owner.RootElement.TryGetProperty("notes", out var n) && n.ValueKind == JsonValueKind.String) notes = n.GetString()!;
+            if (owner.RootElement.TryGetProperty("glossary", out var g) && g.ValueKind == JsonValueKind.String) glossary = g.GetString()!;
+        }
+        return new(notes, glossary) { Accumulate = !system.Contains("Do not create or update memory.", StringComparison.Ordinal) };
     }
 
     public static async Task<HttpResponseMessage> AdaptAsync(HttpRequestMessage request, HttpResponseMessage response)
