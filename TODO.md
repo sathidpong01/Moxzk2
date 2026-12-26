@@ -76,10 +76,10 @@
 
 ## Phase 4 · ลบข้อความโดยรักษาภาพ
 
-- [ ] เทียบเส้นทาง GPU เดิมกับ FlatBalloonFill ก่อนใช้โมเดลเฉพาะพื้นเรียบที่มั่นใจ วัดเวลาและตรวจรอยต่อ
-- [ ] ปรับ Mask ตามหลักฐานตัวอักษรและน้ำหนักเส้น ป้องกันเส้นต่อเนื่อง เส้นบอลลูน SFX ขอบเขตของกรอบอื่น และพื้นที่ที่ผู้ใช้ป้องกัน
-- [ ] เปรียบเทียบก่อนรับชั้นแก้ไข ตรวจรอยหมึก เงา สกรีนโทน และเส้นขาด เมื่อเสี่ยงให้เก็บต้นฉบับหรือผลที่รับไว้แล้ว แจ้งตรวจและทำกรอบอื่นต่อ
-- [ ] ทดสอบหน้า 1–2 รอยเทา หน้า 7 รายละเอียดมือและเส้นทแยง หน้า 14 เส้นแบ่งบอลลูน หน้า 15 ขอบบอลลูนล่าง เทียบทั้งสามภาพและทดสอบ Undo
+- [x] เทียบเส้นทาง GPU เดิมกับ FlatBalloonFill ก่อนใช้โมเดลเฉพาะพื้นเรียบที่มั่นใจ วัดเวลาและตรวจรอยต่อ
+- [x] ปรับ Mask ตามหลักฐานตัวอักษรและน้ำหนักเส้น ป้องกันเส้นต่อเนื่อง เส้นบอลลูน SFX ขอบเขตของกรอบอื่น และพื้นที่ที่ผู้ใช้ป้องกัน
+- [x] เปรียบเทียบก่อนรับชั้นแก้ไข ตรวจรอยหมึก เงา สกรีนโทน และเส้นขาด เมื่อเสี่ยงให้เก็บต้นฉบับหรือผลที่รับไว้แล้ว แจ้งตรวจและทำกรอบอื่นต่อ
+- [x] ทดสอบหน้า 1–2 รอยเทา หน้า 7 รายละเอียดมือและเส้นทแยง หน้า 14 เส้นแบ่งบอลลูน หน้า 15 ขอบบอลลูนล่าง เทียบทั้งสามภาพและทดสอบ Undo
 
 **ผ่านเมื่อ** จุดเสียหายที่ยืนยันแล้วได้รับการแก้ ตรวจผลที่ยังต้องใช้คนแยกต่างหาก การแจ้งเตือนเพียงอย่างเดียวไม่นับว่าแก้ภาพสำเร็จ
 
@@ -162,6 +162,7 @@ dotnet run --project tests/Moxzk.Smoke -c Release
 | 26 ธ.ค. 2569 | 1 · ผ่าน | รวมตัวสร้างสูตรขั้นเดียวไว้ที่ `WorkflowRecipe.ForSingleStep` ใช้ร่วม `SingleStep` และ `Mcp` แคช `ArtworkHash` ด้วย `ConditionalWeakTable` ลดแฮชภาพซ้ำบน UI thread เพิ่ม `WorkflowChecks.Phase1ImpactMatrix` ตรวจผ่านครบ (`s1-matrix.log`, `s1-mcp.log` 144 boundary checks, `s1-history.log`) | เริ่ม Phase 2 ลด PNG encode/decode ซ้ำใน Clean และปรับ pipeline `PageExport.ZipAsync` |
 | 26 ธ.ค. 2569 | 2 · ผ่าน | เปลี่ยน `PageExport.ZipAsync` เป็น Bounded `Channel` pipeline (จำกัดแรม O(windowSize)) และส่ง `predecodedSource`/`includePreview` ข้าม Clean เพื่อตัด PNG encode/decode ซ้ำ ผล `s2-chapter1..3.log`: ZIP 31 หน้า 3281/3231/3281 ms (มัธยฐาน 3281 จาก 4745 ms Stage 0 ลด 30.9%, peak 463–504 จาก 533 MiB, PNG ตรง ZIP ทุกไบต์) · `s2-outside.log`: 27425 จาก 28112 ms (67 decodes) · `s2-clean-mask.log` ผ่าน | เริ่ม Phase 3 ตัดรอบ `TextDetector` ซ้ำและรวม `TextRecognizer` |
 | 26 ธ.ค. 2569 | 3 · ผ่าน (Option B) | ทดลอง Option A (ตัดกล่องจาก `OcrScriptClassifier` ส่งเข้า `TextRecognizer` ตรง) เร็วขึ้นจริง 7574 จาก 8019 ms (CPU 30828 ms, peak 1179 MiB) แต่ `RapidOcrNet.OcrUtils` เป็น internal และ `RapidOcr.Detect` มี `Padding=50` + warp ทำให้ `Image English/1.png` เพี้ยน (`3D3A2ED1…`) และ `--japanese-ocr` หน้า 6 ไม่ตรง จึงย้อนกลับและเลือก Option B: ใช้ `LocalOcr.CropThreads=2` ร่วม `ChineseVerticalOcr` และแชร์ `TextRecognizer("ch")` ผ่าน `LocalOcr.RunRecognizer` ผล `s3b-reader.log`: มัธยฐาน 8149 ms, SHA `F24BD585…` ตรงทุก 6 รอบ, peak 1166 MiB (−106 MiB จาก 1272 MiB) · `--auto-ocr`, `--japanese-ocr`, `--chinese-ocr` และ `--workflow` ผ่านครบ (`s3-workflow.log`) | เริ่ม Phase 4 รื้อ `FlatBalloonFill` เป็น perimeter ring และป้องกันเส้นภาพ/มือตัดผ่านใน Clean |
+| 26 ธ.ค. 2569 | 4 · ผ่าน (แยกกรณีเสี่ยง) | รื้อ `FlatBalloonFill` เป็นวงแหวน Chebyshev (`d=2..3` ความสม่ำเสมอ ≥95%, guard `d==1` เฉพาะหมึกเข้มเกินเกณฑ์, คงตรวจช่องว่างภายใน) และเปิด `ResidualInk.Refine` ให้ Automatic Clean ตรงกับ MCP ผล `s4-v4.log`: หน้า 1/2/14/15 `flat=10 → 19, lama=23 → 14`, เวลา 5 หน้า `45750 → 36812 ms` (−19.5%), decodes `136 → 121`, peak `1602 → 1558 MiB` ตรวจภาพจริง 3 สถานะ (`s4-v4-p1/p2/p2-top/p7/p14/p15-crop.png`): รอยเงาเทาหน้า 1–2 หายสนิท บอลลูนคู่หน้า 2/14 ขาวสะอาดขอบคม หน้า 1 `Aside`, หน้า 7 มือ/แขนเสื้อ, หน้า 15 บอลลูนหนาม เก็บต้นฉบับและแจ้ง `damagedBackground` ปลอดภัย `--clean-mask` และ `--flat-clean` (15 fast fills, 3 LaMa fallback) ผ่าน | เริ่ม Phase 5 ป้องกันชื่อ+คำลงท้ายไทยทั่วไปใน `McpLettering`/`ThaiBalloonLayout` และตรวจภาพ reflow จริง |
 
 **การทำซ้ำ** วัด OCR ด้วย `dotnet run --project tests/Moxzk.Smoke -c Release -- --benchmark-reader "tests/fixtures/Image English/1.png"` ไม่เปิดงานหนักอื่นระหว่างวัด CPU time ไม่รวม worker แยก ใช้ SHA-256 ของข้อความ สคริปต์ สถานะ ภาษา และข้อเสนอแก้ ไม่เขียนบทสนทนาลง log
 

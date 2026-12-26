@@ -143,6 +143,50 @@ internal static class ChapterBenchmark
                 }
                 Mark("Rebuild outside lettering backgrounds");
                 break;
+            case "clean-pages":
+                int totalFlat = 0, totalLama = 0;
+                foreach (var index in new[] { 1, 2, 7, 14, 15 })
+                {
+                    if (index > pages.Length) continue;
+                    var page = pages[index - 1];
+                    var original = page with { Patches = [] };
+                    using var source = ArtworkFit.DecodeOriginal(page, default);
+                    using var saved = ArtworkFit.Composite(page, source, default);
+                    var patches = new List<CleanPatch>();
+                    var pFlat = 0; var pLama = 0; var pDamaged = 0;
+                    foreach (var region in original.Regions.Where(r => r.TextId != null && r.Kind != TextRegionKind.BackgroundText))
+                    {
+                        var area = UiPump.Wait(LocalClean.PrepareAsync(original, region));
+                        var mask = UiPump.Wait(CleanMaskSuggestion.CreateAsync(area, region, default, useGpu: false));
+                        using var areaBitmap = SkiaBuffers.DecodeBitmap(area.Image);
+                        if (areaBitmap is not null) ResidualInk.Refine(areaBitmap, area, region, original, mask, default);
+                        if (!mask.Any(v => v != 0)) continue;
+                        var result = UiPump.Wait(LocalClean.GenerateForDetectedTextAsync(area, region, mask, default, includePreview: false, predecodedSource: areaBitmap));
+                        if (result.Backend == CleanBackend.FlatFill) pFlat++; else pLama++;
+                        if (result.Backend != CleanBackend.FlatFill && areaBitmap is not null &&
+                            ResidualInk.Damaged(area, region, result, default, areaBitmap))
+                        {
+                            pDamaged++;
+                            Console.WriteLine($"  Page {index} region {region.Kind} ({(int)region.X},{(int)region.Y}) flagged damagedBackground (kept original)");
+                            continue;
+                        }
+                        patches.Add(result.Patch);
+                    }
+                    totalFlat += pFlat; totalLama += pLama;
+                    using var rebuilt = ArtworkFit.Composite(original with { Patches = [.. patches] }, source, default);
+                    using var sheet = new SKBitmap(source.Width * 3, source.Height);
+                    using (var canvas = new SKCanvas(sheet))
+                    {
+                        canvas.DrawBitmap(source, 0, 0);
+                        canvas.DrawBitmap(saved, source.Width, 0);
+                        canvas.DrawBitmap(rebuilt, source.Width * 2, 0);
+                    }
+                    using var data = sheet.Encode(SKEncodedImageFormat.Png, 100);
+                    File.WriteAllBytes(Path.Combine(folder, $"page{index}-3way.png"), data.ToArray());
+                    Console.WriteLine($"Page {index}: flat={pFlat} lama={pLama} flagged={pDamaged}");
+                }
+                Mark($"Clean pages total flat={totalFlat} lama={totalLama}");
+                break;
             case "detect":
             case "local":
                 int boxes = 0, read = 0, cleaned = 0;

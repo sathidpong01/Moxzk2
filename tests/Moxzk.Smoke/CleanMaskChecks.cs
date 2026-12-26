@@ -46,6 +46,7 @@ internal static class CleanMaskChecks
         Check(!ResidualInk.IsPaperSpeck(SKColors.Black, SKColors.Gray, SKColors.Gray), "Dark background counted as paper.");
         CleanResourceChecks.Run();
         RestoreDetachedTextTail();
+        VerifyContourFlatFill();
         var directory = Path.Combine(Path.GetTempPath(), "moxzk-clean-mask-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(directory);
         try
         {
@@ -291,5 +292,58 @@ internal static class CleanMaskChecks
         { File.WriteAllBytes(Path.Combine(artifacts, "mask-assist-owner-crop.png"), previewBytes.ToArray()); UiPump.Wait(PageExport.PngAsync(Path.Combine(artifacts, "mask-assist-owner-export.png"), loaded, imported.Image)); }
         doc.MarkSaved(doc.CaptureSnapshot()); window.Close();
         Console.WriteLine("PASS: supplied owner page suggested mask → real LaMa cleanup without manual painting, retained source/lettering, patch Undo/Redo, save/open and PNG export.");
+    }
+
+    private static void VerifyContourFlatFill()
+    {
+        // Curved/double balloon: pure white contour ring around mask fills even if balloon box corner clips black.
+        using var bmp = new SKBitmap(200, 200);
+        using (var canvas = new SKCanvas(bmp))
+        {
+            canvas.Clear(SKColors.White);
+            using var black = new SKPaint { Color = SKColors.Black };
+            // Put black corner outside the rounded text mask inside the rectangular support area.
+            canvas.DrawRect(40, 40, 14, 14, black);
+            // Draw text inside mask bounds.
+            canvas.DrawRect(70, 70, 40, 40, black);
+        }
+        using var png = bmp.Encode(SKEncodedImageFormat.Png, 100);
+        var area = new CleanArea(0, 0, 200, 200, png.ToArray());
+        var region = new SourceRegion(Guid.NewGuid(), 42, 42, 100, 100)
+        {
+            Kind = TextRegionKind.Balloon,
+            Balloon = new BalloonBounds(38, 38, 120, 120)
+        };
+        var mask = new byte[200 * 200];
+        for (var y = 66; y < 114; y++)
+            for (var x = 66; x < 114; x++)
+                mask[y * 200 + x] = 255;
+        Check(FlatBalloonFill.TryCreate(area, region, mask, default, includePreview: false) is not null,
+            "Contour-ring FlatBalloonFill rejected a pure-white curved/double balloon.");
+
+        // Border-crossing mask (dark ink directly at d=1) must be rejected.
+        using var borderBmp = bmp.Copy();
+        using (var canvas = new SKCanvas(borderBmp))
+        {
+            using var black = new SKPaint { Color = SKColors.Black };
+            canvas.DrawRect(64, 65, 52, 2, black);
+        }
+        using var borderPng = borderBmp.Encode(SKEncodedImageFormat.Png, 100);
+        Check(FlatBalloonFill.TryCreate(area with { Image = borderPng.ToArray() }, region, mask, default, includePreview: false) is null,
+            "FlatBalloonFill accepted a mask directly touching dark ink at d=1.");
+
+        // Screentone/halftone interior must be rejected.
+        using var toneBmp = new SKBitmap(200, 200);
+        using (var canvas = new SKCanvas(toneBmp))
+        {
+            canvas.Clear(SKColors.White);
+            using var dot = new SKPaint { Color = SKColors.Gray };
+            for (var y = 0; y < 200; y += 4)
+                for (var x = 0; x < 200; x += 4)
+                    canvas.DrawRect(x, y, 2, 2, dot);
+        }
+        using var tonePng = toneBmp.Encode(SKEncodedImageFormat.Png, 100);
+        Check(FlatBalloonFill.TryCreate(area with { Image = tonePng.ToArray() }, region, mask, default, includePreview: false) is null,
+            "FlatBalloonFill accepted a screentone/textured background.");
     }
 }

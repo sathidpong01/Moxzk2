@@ -203,7 +203,7 @@ public sealed partial class MainWindow
                     elapsed => job.Timing.Mask += elapsed);
                 var includePreview = !(run.McpStep && run.Recipe.Clean == StepPolicy.Automatic);
                 using var areaBitmap = await Task.Run(() => SkiaBuffers.DecodeBitmap(area.Image), token);
-                if (run.McpStep && areaBitmap is not null)
+                if ((run.McpStep || run.Recipe.Clean == StepPolicy.Automatic) && areaBitmap is not null)
                     await Task.Run(() => ResidualInk.Refine(areaBitmap, area, region, page, mask, token), token);
                 if (!mask.Any(b => b != 0))
                 {

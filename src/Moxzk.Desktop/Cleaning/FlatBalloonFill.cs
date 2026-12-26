@@ -6,22 +6,25 @@ namespace Moxzk.Desktop.Cleaning;
 
 internal static class FlatBalloonFill
 {
-    private const int BackgroundMargin = 6;
+    private const int BackgroundMargin = 3;
     private const int ColorTolerance = 10;
 
     public static CleanResult? TryCreate(CleanArea area, SourceRegion region, byte[] mask, CancellationToken token,
         bool includePreview = true, SKBitmap? predecodedSource = null)
     {
         token.ThrowIfCancellationRequested();
-        if (region.Balloon is not { } balloon || area.Width is < 1 or > 1024 || area.Height is < 1 or > 1024 ||
+        if (region.Balloon is null || region.Kind != TextRegionKind.Balloon ||
+            area.Width is < 1 or > 1024 || area.Height is < 1 or > 1024 ||
             mask.Length != area.Width * area.Height) return null;
 
         var text = CleanInferenceCrop.MaskBounds(area, mask, token);
         if (text.Width < 4 || text.Height < 4) return null;
         var left = text.Left; var top = text.Top; var right = text.Right; var bottom = text.Bottom;
-        var support = new SKRectI(left - BackgroundMargin, top - BackgroundMargin, right + BackgroundMargin, bottom + BackgroundMargin);
-        if (support.Left < 0 || support.Top < 0 || support.Right > area.Width || support.Bottom > area.Height ||
-            !balloon.Contains(area.X + support.Left, area.Y + support.Top, area.X + support.Right, area.Y + support.Bottom))
+        var sLeft = left - BackgroundMargin;
+        var sTop = top - BackgroundMargin;
+        var sRight = right + BackgroundMargin;
+        var sBottom = bottom + BackgroundMargin;
+        if (sLeft < 0 || sTop < 0 || sRight > area.Width || sBottom > area.Height)
             return null;
 
         using var decoded = predecodedSource is null ? SkiaBuffers.DecodeBitmap(area.Image) : null;
@@ -29,11 +32,116 @@ internal static class FlatBalloonFill
         if (source is null || source.Width != area.Width || source.Height != area.Height) return null;
         var srcBgra = SkiaBuffers.BgraSpan(source);
         var srcRow = source.RowBytes;
-        var color = MedianBackground(source, srcBgra, srcRow, support, text);
-        if (!Uniform(source, srcBgra, srcRow, new(support.Left, support.Top, support.Right, top), color) ||
-            !Uniform(source, srcBgra, srcRow, new(support.Left, bottom, support.Right, support.Bottom), color) ||
-            !Uniform(source, srcBgra, srcRow, new(support.Left, top, left, bottom), color) ||
-            !Uniform(source, srcBgra, srcRow, new(right, top, support.Right, bottom), color)) return null;
+
+        // Compute Chebyshev distance (capped at BackgroundMargin + 1) from mask pixels
+        // so curved and double balloons are verified against the true contour ring rather than
+        // a rigid rectangular box that clips corners against curved borders.
+        var rw = sRight - sLeft;
+        var rh = sBottom - sTop;
+        var dist = new byte[rw * rh];
+        const byte inf = BackgroundMargin + 1;
+        for (var y = 0; y < rh; y++)
+        {
+            token.ThrowIfCancellationRequested();
+            var my = (sTop + y) * area.Width;
+            var ry = y * rw;
+            for (var x = 0; x < rw; x++)
+                dist[ry + x] = mask[my + sLeft + x] != 0 ? (byte)0 : inf;
+        }
+        for (var y = 0; y < rh; y++)
+        {
+            var ry = y * rw;
+            for (var x = 0; x < rw; x++)
+            {
+                var d = dist[ry + x];
+                if (d == 0) continue;
+                if (x > 0 && dist[ry + x - 1] + 1 < d) d = (byte)(dist[ry + x - 1] + 1);
+                if (y > 0)
+                {
+                    var up = ry - rw;
+                    if (dist[up + x] + 1 < d) d = (byte)(dist[up + x] + 1);
+                    if (x > 0 && dist[up + x - 1] + 1 < d) d = (byte)(dist[up + x - 1] + 1);
+                    if (x + 1 < rw && dist[up + x + 1] + 1 < d) d = (byte)(dist[up + x + 1] + 1);
+                }
+                dist[ry + x] = d;
+            }
+        }
+        for (var y = rh - 1; y >= 0; y--)
+        {
+            var ry = y * rw;
+            for (var x = rw - 1; x >= 0; x--)
+            {
+                var d = dist[ry + x];
+                if (d == 0) continue;
+                if (x + 1 < rw && dist[ry + x + 1] + 1 < d) d = (byte)(dist[ry + x + 1] + 1);
+                if (y + 1 < rh)
+                {
+                    var dn = ry + rw;
+                    if (dist[dn + x] + 1 < d) d = (byte)(dist[dn + x] + 1);
+                    if (x > 0 && dist[dn + x - 1] + 1 < d) d = (byte)(dist[dn + x - 1] + 1);
+                    if (x + 1 < rw && dist[dn + x + 1] + 1 < d) d = (byte)(dist[dn + x + 1] + 1);
+                }
+                dist[ry + x] = d;
+            }
+        }
+
+        // Guard: collect median background color from the 2..3px perimeter ring (skipping 1px glyph fringe
+        // while staying inside curved/double balloons). Reject only when substantial dark ink touches d=1
+        // (cut stroke or border contact) rather than letting a single speck or nearby lobe trigger LaMa.
+        Span<int> red = stackalloc int[256]; red.Clear();
+        Span<int> green = stackalloc int[256]; green.Clear();
+        Span<int> blue = stackalloc int[256]; blue.Clear();
+        var ringCount = 0;
+        var borderTouch = 0;
+        for (var y = 0; y < rh; y++)
+        {
+            token.ThrowIfCancellationRequested();
+            var ry = y * rw;
+            var ay = sTop + y;
+            for (var x = 0; x < rw; x++)
+            {
+                var d = dist[ry + x];
+                if (d is 0 or > BackgroundMargin) continue;
+                var ax = sLeft + x;
+                var pixel = SkiaBuffers.ReadPixel(source, srcBgra, srcRow, ax, ay);
+                if (d == 1)
+                {
+                    if (ResidualInk.Dark(pixel)) borderTouch++;
+                    continue;
+                }
+                red[pixel.Red]++; green[pixel.Green]++; blue[pixel.Blue]++;
+                ringCount++;
+            }
+        }
+        if (ringCount < 24 || borderTouch > Math.Max(3, ringCount / 50)) return null;
+        var color = new SKColor(Median(red, ringCount), Median(green, ringCount), Median(blue, ringCount));
+
+        // Require >=95% ring uniformity and tight mean channel deviation.
+        var allowed = ringCount * 5 / 100;
+        var matched = 0; long sumR = 0, sumG = 0, sumB = 0;
+        for (var y = 0; y < rh; y++)
+        {
+            token.ThrowIfCancellationRequested();
+            var ry = y * rw;
+            var ay = sTop + y;
+            for (var x = 0; x < rw; x++)
+            {
+                var d = dist[ry + x];
+                if (d is < 2 or > BackgroundMargin) continue;
+                var pixel = SkiaBuffers.ReadPixel(source, srcBgra, srcRow, sLeft + x, ay);
+                if (!Matches(pixel, color))
+                {
+                    if (--allowed < 0) return null;
+                    continue;
+                }
+                matched++; sumR += pixel.Red; sumG += pixel.Green; sumB += pixel.Blue;
+            }
+        }
+        if (matched == 0 ||
+            Math.Abs(sumR - color.Red * (long)matched) > 3L * matched ||
+            Math.Abs(sumG - color.Green * (long)matched) > 3L * matched ||
+            Math.Abs(sumB - color.Blue * (long)matched) > 3L * matched)
+            return null;
 
         // Check the exposed gaps between text lines too. Leave a one-pixel
         // halo to avoid classifying antialiased glyph edges as background.
@@ -67,22 +175,6 @@ internal static class FlatBalloonFill
         return LocalClean.CreateResult(area, source, patch, includePreview);
     }
 
-    private static SKColor MedianBackground(SKBitmap source, ReadOnlySpan<byte> bgra, int rowBytes, SKRectI support, SKRectI text)
-    {
-        Span<int> red = stackalloc int[256]; red.Clear();
-        Span<int> green = stackalloc int[256]; green.Clear();
-        Span<int> blue = stackalloc int[256]; blue.Clear();
-        var count = 0;
-        for (var y = support.Top; y < support.Bottom; y++)
-        for (var x = support.Left; x < support.Right; x++)
-        {
-            if (x >= text.Left && x < text.Right && y >= text.Top && y < text.Bottom) continue;
-            var pixel = SkiaBuffers.ReadPixel(source, bgra, rowBytes, x, y);
-            red[pixel.Red]++; green[pixel.Green]++; blue[pixel.Blue]++; count++;
-        }
-        return new(Median(red, count), Median(green, count), Median(blue, count));
-    }
-
     private static byte Median(ReadOnlySpan<int> counts, int count)
     {
         var remaining = count / 2;
@@ -92,28 +184,6 @@ internal static class FlatBalloonFill
             if (remaining < 0) return (byte)i;
         }
         return 255;
-    }
-
-    private static bool Uniform(SKBitmap source, ReadOnlySpan<byte> bgra, int rowBytes, SKRectI bounds, SKColor color)
-    {
-        // Require all four sides independently to agree. A frame too close
-        // to the balloon border or over artwork goes to LaMa.
-        var allowed = bounds.Width * bounds.Height / 25;
-        var count = 0; var red = 0; var green = 0; var blue = 0;
-        for (var y = bounds.Top; y < bounds.Bottom; y++)
-        for (var x = bounds.Left; x < bounds.Right; x++)
-        {
-            var pixel = SkiaBuffers.ReadPixel(source, bgra, rowBytes, x, y);
-            if (!Matches(pixel, color))
-            {
-                if (--allowed < 0) return false;
-                continue;
-            }
-            count++; red += pixel.Red; green += pixel.Green; blue += pixel.Blue;
-        }
-        return Math.Abs(red - color.Red * count) <= 3 * count &&
-            Math.Abs(green - color.Green * count) <= 3 * count &&
-            Math.Abs(blue - color.Blue * count) <= 3 * count;
     }
 
     private static bool Matches(SKColor sample, SKColor reference) =>
