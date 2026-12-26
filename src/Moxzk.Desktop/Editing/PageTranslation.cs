@@ -26,7 +26,8 @@ public sealed record TranslationReference(StoryContext Owner, string Summary, Im
 }
 public sealed record MemoryUpdate(string Summary, ImmutableArray<MemoryTerm> Terms);
 public sealed record TranslatedFrame(Guid Id, string Text, TextRegionKind? Kind = null, SpeechCue? Speech = null);
-public sealed record PageTranslationReply(ImmutableArray<TranslatedFrame> Translations, MemoryUpdate? Memory, string Warning = "");
+public sealed record TranslationUsage(int? InputTokens, int? OutputTokens, int? TotalTokens);
+public sealed record PageTranslationReply(ImmutableArray<TranslatedFrame> Translations, MemoryUpdate? Memory, string Warning = "", TranslationUsage? Usage = null);
 public sealed record LetteringAppearance(uint Color, bool Bold, double OutlineWidth, uint OutlineColor)
 {
     // Carried by pending workflow drafts only. Accepted geometry lives on TextObject.

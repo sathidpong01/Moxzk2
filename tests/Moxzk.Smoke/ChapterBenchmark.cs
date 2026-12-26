@@ -1,10 +1,15 @@
+using System.Collections.Immutable;
 using System.Diagnostics;
+using System.Net;
 using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using Moxzk.Desktop.Cleaning;
 using Moxzk.Desktop.Detection;
 using Moxzk.Desktop.Mcp;
 using Moxzk.Desktop.Ocr;
 using Moxzk.Desktop.Processing;
+using Moxzk.Desktop.Translation;
 using SkiaSharp;
 using System.IO.Compression;
 using Moxzk.Desktop.Editing;
@@ -383,5 +388,99 @@ internal static class ChapterBenchmark
             Mark($"Export skipped ({overflow} pages have overflowing synthetic captions)");
         }
         Console.WriteLine($"Peak working set {process.PeakWorkingSet64 / 1048576} MiB");
+    }
+
+    private sealed class MockGoogleHandler(Func<HttpRequestMessage, int, HttpResponseMessage> reply) : HttpMessageHandler
+    {
+        public readonly List<string> Bodies = [];
+        private int _calls;
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            if (request.Content is not null) Bodies.Add(await request.Content.ReadAsStringAsync(token));
+            return reply(request, ++_calls);
+        }
+    }
+
+    public static void Phase6Offline(string copy)
+    {
+        static void Assert(bool ok, string msg) { if (!ok) throw new InvalidOperationException(msg); }
+        var project = UiPump.Wait(ProjectFile.LoadAsync(copy));
+        var totalPayload = 0;
+        var checkedPages = 0;
+        foreach (var index in new[] { 1, 4, 8, 11, 12 })
+        {
+            if (index > project.Pages.Length) continue;
+            var page = project.Pages[index - 1];
+            var target = PageTranslation.Capture(Guid.NewGuid(), project.Pages, page.Id, replaceExisting: true);
+            var reference = PageTranslation.Reference(project.Pages, project.Story, page.Id, "th");
+            var handler = new MockGoogleHandler((_, _) =>
+            {
+                var ids = target.Frames.Where(f => f.Translate).Select((f, i) => new
+                {
+                    id = (i + 1).ToString(),
+                    text = string.IsNullOrEmpty(f.Text) ? "ทดสอบ" : f.Text
+                }).ToArray();
+                var inner = JsonSerializer.Serialize(new { translations = ids });
+                var body = JsonSerializer.Serialize(new
+                {
+                    status = "completed",
+                    steps = new[] { new { type = "model_output", content = new[] { new { type = "text", text = inner } } } },
+                    usage = new { total_input_tokens = 123, total_output_tokens = 45, total_tokens = 168 }
+                });
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+            });
+            using var http = new HttpClient(handler);
+            var client = new GoogleApiClient(http);
+            var reply = UiPump.Wait(client.TranslateAsync("offline-test-key", "gemini-3.5-flash", target.Frames, "th",
+                reference, collectMemory: false, "default", default));
+            Assert(reply.Usage == new TranslationUsage(123, 45, 168), "Usage metadata was not parsed.");
+            Assert(reply.Translations.Length == target.Frames.Count(f => f.Translate), $"Page {index} translation count mismatch.");
+            if (index == 12)
+                Assert(reply.Translations.Any(t => t.Text.Contains("ฉัน / ผม", StringComparison.Ordinal)), "Page 12 pronoun option was lost.");
+            var sent = handler.Bodies.Single();
+            var bytes = Encoding.UTF8.GetByteCount(sent);
+            totalPayload += bytes;
+            checkedPages++;
+            using var doc = JsonDocument.Parse(sent);
+            var sys = doc.RootElement.GetProperty("system_instruction").GetString()!;
+            var input = doc.RootElement.GetProperty("input").GetString()!;
+            var hasFreeText = target.Frames.Any(f => f.Translate && f.Kind == TextRegionKind.FreeText);
+            Assert(hasFreeText == sys.Contains("If outsideBalloon is present", StringComparison.Ordinal),
+                $"Page {index} outsideBalloon instruction mismatch.");
+            if (string.IsNullOrWhiteSpace(reference.Owner.Notes) && string.IsNullOrWhiteSpace(reference.Owner.Glossary))
+                Assert(!sys.Contains("Owner reference JSON:", StringComparison.Ordinal), $"Page {index} leaked empty owner reference.");
+            if (string.IsNullOrWhiteSpace(reference.Summary) && reference.Terms.IsDefaultOrEmpty && string.IsNullOrWhiteSpace(reference.NeighboringDialogue))
+                Assert(!input.Contains("\"automatic\"", StringComparison.Ordinal), $"Page {index} leaked empty automatic object.");
+            Console.WriteLine($"Page {index}: payload {bytes} bytes, frames {target.Frames.Length}, freeText {hasFreeText}, usage parsed");
+        }
+        // Verify omitted usage stays null, duplicate ID rejected, and 503 retries once.
+        var single = ImmutableArray.Create(new DialogueFrame(Guid.NewGuid(), "Hello", "", true, new(Guid.Empty, Guid.Empty, null, "Hello", "")));
+        var emptyRef = new TranslationReference(new StoryContext(), "", [], "", "");
+        var retryHandler = new MockGoogleHandler((_, call) =>
+        {
+            if (call == 1) return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+            var inner = JsonSerializer.Serialize(new { translations = new[] { new { id = "1", text = "สวัสดี" } } });
+            var body = JsonSerializer.Serialize(new { status = "completed", steps = new[] { new { type = "model_output", content = new[] { new { type = "text", text = inner } } } } });
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        });
+        using (var http = new HttpClient(retryHandler))
+        {
+            var r = UiPump.Wait(new GoogleApiClient(http).TranslateAsync("offline-test-key", "gemini-3.5-flash", single, "th", emptyRef, false, "default", default));
+            Assert(r.Usage is null && retryHandler.Bodies.Count == 2 && r.Translations[0].Text == "สวัสดี", "503 retry or omitted usage handling failed.");
+        }
+        var dupHandler = new MockGoogleHandler((_, _) =>
+        {
+            var inner = JsonSerializer.Serialize(new { translations = new[] { new { id = "1", text = "ก" }, new { id = "1", text = "ข" } } });
+            var body = JsonSerializer.Serialize(new { status = "completed", steps = new[] { new { type = "model_output", content = new[] { new { type = "text", text = inner } } } } });
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        });
+        using (var http = new HttpClient(dupHandler))
+        {
+            var threw = false;
+            try { UiPump.Wait(new GoogleApiClient(http).TranslateAsync("offline-test-key", "gemini-3.5-flash", single, "th", emptyRef, false, "default", default)); }
+            catch (TranslationException) { threw = true; }
+            Assert(threw, "Duplicate ID response was not rejected.");
+        }
+        Console.WriteLine($"PASS: Phase 6 offline ({checkedPages} pages, total payload {totalPayload} bytes, usage parsing, 503 retry, duplicate-ID rejection). Live Google tokens NOT measured.");
     }
 }

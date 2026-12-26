@@ -168,6 +168,11 @@ if (args is ["--phase1-matrix"])
     WorkflowChecks.Phase1ImpactMatrix();
     return;
 }
+if (args is ["--phase6-offline", var p6Copy])
+{
+    ChapterBenchmark.Phase6Offline(Path.GetFullPath(p6Copy));
+    return;
+}
 
 if (args is ["--detection", var detectionArtifacts])
 {
