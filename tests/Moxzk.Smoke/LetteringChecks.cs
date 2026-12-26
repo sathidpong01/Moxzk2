@@ -70,6 +70,15 @@ internal static class LetteringChecks
             var region = new SourceRegion(Guid.NewGuid(), 40, 50, 160, 110, "accepted source");
             var page = new PageDocument(Guid.NewGuid(), "Thai.png", image.ToArray(), 720, 900, []) { Regions = [region] };
             var original = new TextObject(Guid.NewGuid(), 40, 50, 160, 110, Text: Thai, FontSize: 64);
+            var linked = page with { Texts = [original], Regions = [region with { TextId = original.Id }] };
+            var reference = PageTranslation.Reference([linked], new(), page.Id, "th");
+            var memory = new PageMemory(page.Id, PageTranslation.SourceStamp(linked), reference.PrefixStamp,
+                reference.OwnerStamp, "", [new("journey", "ลำบากเอาเรื่อง")]);
+            var story = new StoryContext { Memories = [memory] };
+            Check(PageTranslation.Reference([linked], story, page.Id, "th", forLayout: true).Terms.Length == 1 &&
+                PageTranslation.Reference([linked], story, page.Id, "th").Terms.IsEmpty &&
+                PageTranslation.Reference([linked], story with { Notes = "changed" }, page.Id, "th", forLayout: true).Terms.IsEmpty,
+                "Reflow dropped a current term, used stale memory or leaked local terms into the translation prompt.");
             Check(TextFitting.Overflows(original), "Thai clipping regression fixture does not overflow.");
             var font = TextFitting.FontSizeToFit(original);
             Check(font is >= 12 and < 64 && !TextFitting.Overflows(original with { FontSize = font.Value }), "Long Thai output was not fitted to its frame.");

@@ -206,10 +206,12 @@ public sealed partial class McpWorkspaceBridge
         return McpWireResponse.SuccessBlocks([.. blocks]);
     }
 
-    private static async Task<(McpWireResponse Reply, bool NeedsReview)> ReviewRenderedAsync(PageDocument page, long budget, CancellationToken token)
+    internal static async Task<(McpWireResponse Reply, bool NeedsReview)> ReviewRenderedAsync(PageDocument page, long budget, CancellationToken token)
     {
-        using var clean = ArtworkFit.Composite(page, token);
-        var issues = ArtworkFit.Inspect(page, clean, false, token).Issues;
+        using var original = ArtworkFit.DecodeOriginal(page, token);
+        using var clean = ArtworkFit.Composite(page, original, token);
+        var inspection = ArtworkFit.Inspect(page, clean, false, token, original);
+        var issues = inspection.Issues;
         var collisions = McpLettering.Collisions(page, token);
         var conflicts = collisions.SelectMany(c => new[] { c.TextId, c.OtherTextId }).ToHashSet();
         foreach (var region in page.Regions)
@@ -224,14 +226,14 @@ public sealed partial class McpWorkspaceBridge
         var meta = new
         {
             pageId = page.Id, issues, collidingFrames = collisions,
+            totalRegions = page.Regions.Length, checkedRegions = inspection.CheckedRegions,
+            uncheckedRegions = page.Regions.Length - inspection.CheckedRegions, cropCount = rows.Length,
             dialogueReviewRequired = issues.Any(i => i.Severity != "info" &&
                 page.Regions.Any(r => r.Id == i.RegionId && r.Kind is TextRegionKind.Balloon or TextRegionKind.Aside)),
             columns = new[] { "original", "clean", "rendered" }, rowRegionIds = rows, omittedCrops = ids.Length - rows.Length
         };
         if (rows.Length == 0) return (McpWireResponse.SuccessJson(meta), false);
-        var rendered = await RenderOverlayAsync(page, token).ConfigureAwait(false);
-        using var final = SKBitmap.Decode(rendered);
-        using var original = SKBitmap.Decode(page.Artwork.Span);
+        using var final = await RenderOverlayAsync(page, token).ConfigureAwait(false);
         const int cell = 300;
         using var sheet = new SKBitmap(cell * 3, cell * rows.Length);
         using var canvas = new SKCanvas(sheet);

@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
-using Avalonia.Media.Imaging;
+using Avalonia;
 using Avalonia.Threading;
 using Moxzk.Desktop.Cleaning;
 using Moxzk.Desktop.Editing;
@@ -26,10 +26,7 @@ public sealed partial class McpWorkspaceBridge
 
     private const string EditingGuardMessage = "ผู้ใช้กำลังแก้ไขหน้านี้อยู่ กรุณารอสักครู่แล้วลองใหม่";
 
-    private const string ThaiLetteringInstruction = """
-        For Thai lettering, write dialogue that sounds like people speaking in this scene. Use natural Thai word order and rhythm. Keep questions, reactions, teasing, and unfinished thoughts in their original form. Distinguish speech, inner thoughts, and narration.
-        Choose pronouns, forms of address, and particles from the speaker, listener, and their established relationship. Omit pronouns when the meaning remains clear. Use ครับ or ค่ะ only when the scene supports that degree of politeness. Keep casual speech casual and preserve deliberate formality. Follow the owner's notes and glossary. Do not invent relationships, add unsupported slang or profanity, or change who did what. Translate idioms by meaning and keep the source's uncertainty and details.
-        """ + "\n" + SpeechCue.Instruction;
+    private const string ThaiLetteringInstruction = PageTranslation.ThaiLetteringInstruction + "\n" + SpeechCue.Instruction;
 
     private readonly MainWindow _window;
 
@@ -482,17 +479,25 @@ public sealed partial class McpWorkspaceBridge
         return true;
     }
 
-    private static async Task<byte[]> RenderOverlayAsync(PageDocument page, CancellationToken token)
+    private static async Task<SKBitmap> RenderOverlayAsync(PageDocument page, CancellationToken token)
     {
-        using var artwork = await Task.Run(() => ImageImport.DecodeArtwork(page), token).ConfigureAwait(false);
-        using var rendered = await Dispatcher.UIThread.InvokeAsync(() => PageExport.Render(page, artwork));
-        return await Task.Run(() =>
+        token.ThrowIfCancellationRequested();
+        using var artwork = ImageImport.DecodeArtwork(page);
+        using var rendered = await Dispatcher.UIThread.InvokeAsync(() =>
         {
             token.ThrowIfCancellationRequested();
-            using var ms = new MemoryStream();
-            rendered.Save(ms, PngBitmapEncoderOptions.Default);
-            return ms.ToArray();
-        }, token).ConfigureAwait(false);
+            return PageExport.Render(page, artwork);
+        });
+        token.ThrowIfCancellationRequested();
+        var size = rendered.PixelSize;
+        var pixels = new SKBitmap(size.Width, size.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
+        try
+        {
+            rendered.CopyPixels(new PixelRect(size), pixels.GetPixels(), pixels.ByteCount, pixels.RowBytes);
+            token.ThrowIfCancellationRequested();
+            return pixels;
+        }
+        catch { pixels.Dispose(); throw; }
     }
 
     private async Task<McpWireResponse> GetVisualContextAsync(JsonElement? args, CancellationToken token, long? batchBudget = null)
@@ -545,16 +550,11 @@ public sealed partial class McpWorkspaceBridge
         if (page.Artwork.IsEmpty)
             return McpWireResponse.Failure("หน้านี้ไม่มีภาพต้นฉบับ");
 
-        byte[]? renderedOverlayPng = null;
-        if (includeOverlay)
-        {
-            renderedOverlayPng = await RenderOverlayAsync(page, token);
-        }
-
-        return await Task.Run(() =>
+        return await Task.Run(async () =>
         {
             token.ThrowIfCancellationRequested();
-            using var source = renderedOverlayPng is not null ? SKBitmap.Decode(renderedOverlayPng) : SKBitmap.Decode(page.Artwork.Span);
+            using var source = includeOverlay ? await RenderOverlayAsync(page, token).ConfigureAwait(false)
+                : SKBitmap.Decode(page.Artwork.Span);
             if (source is null)
                 return McpWireResponse.Failure(includeOverlay ? "เรนเดอร์ภาพพร้อมข้อความไม่สำเร็จ" : "อ่านภาพต้นฉบับไม่ได้");
 

@@ -17,16 +17,29 @@ internal static class McpLettering
     private static bool Orphan(string line) =>
         line.TrimEnd('!', '?', '…', '.', '~', 'ๆ') is "นา" or "นึง" or "นะ" or "สิ" or "ล่ะ" or "ครับ" or "ค่ะ" or "คะ" or "เหรอ";
 
+    internal static bool SplitsTerm(TextObject text, string[] words)
+    {
+        var terms = words.Where(w => w.Length > 1 && text.Text.Contains(w, StringComparison.Ordinal)).ToArray();
+        if (terms.Length == 0) return false;
+        var parts = RenderedLines(text);
+        return terms.Any(w => Count(text.Text, w) > parts.Sum(line => Count(line, w)));
+    }
+
     internal static bool Awkward(TextObject text)
     {
         if (!text.Text.Any(c => c is >= 'ก' and <= '๛')) return false;
+        var parts = RenderedLines(text);
+        return parts.Length > 1 && (Orphan(parts[^1]) ||
+            Endings.Any(w => Count(text.Text, w) > parts.Sum(line => Count(line, w))));
+    }
+
+    private static string[] RenderedLines(TextObject text)
+    {
         var value = ThaiLineBreaking.ForLayout(text, out _, out var dictionary);
         using var actual = PageDrawing.CreateNativeLayout(text, value, dictionary
             ? Avalonia.Media.TextWrapping.WrapWithOverflow : Avalonia.Media.TextWrapping.Wrap);
-        var parts = actual.TextLines.Select(line => value.Substring(line.FirstTextSourceIndex,
+        return actual.TextLines.Select(line => value.Substring(line.FirstTextSourceIndex,
             Math.Min(line.Length, value.Length - line.FirstTextSourceIndex)).Replace("\u200b", "").Trim()).ToArray();
-        return parts.Length > 1 && (Orphan(parts[^1]) ||
-            Endings.Any(w => Count(text.Text, w) > parts.Sum(line => Count(line, w))));
     }
 
     internal static string[] ProtectedWords(TranslationReference reference, MemoryUpdate? memory) =>

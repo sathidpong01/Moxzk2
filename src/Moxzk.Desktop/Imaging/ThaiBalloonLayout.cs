@@ -73,6 +73,7 @@ internal static class ThaiBalloonLayout
         var baselineSize = TextFitting.FontSizeToFit(original);
         var baseline = original with { FontSize = baselineSize ?? TextFitting.MinimumAutomaticFontSize };
         var wasAwkward = McpLettering.Awkward(baseline);
+        var protectsTerm = names.Any(w => w.Length >= 2 && value.Contains(w, StringComparison.Ordinal));
         var floor = Math.Max(TextFitting.MinimumAutomaticFontSize,
             (int)Math.Ceiling(baseline.FontSize * (wasAwkward ? FirstRepairRatio : 1)));
         // A larger balloon may exceed the first pass's page-wide cap. Keep all ink and line checks.
@@ -88,9 +89,9 @@ internal static class ThaiBalloonLayout
         var trailingWidth = trailing.Sum();
         SearchSizes(ceiling, floor);
         var searchedFloor = floor;
-        if (preferredSize is null && best is null && wasAwkward)
+        if (preferredSize is null && best is null && (wasAwkward || protectsTerm))
         {
-            var repairFloor = Math.Max(TextFitting.MinimumAutomaticFontSize, (int)Math.Floor(baseline.FontSize * OrphanRepairRatio));
+            var repairFloor = Math.Max(TextFitting.MinimumAutomaticFontSize, (int)Math.Floor(baseline.FontSize * (protectsTerm ? UnframedFallbackRatio : OrphanRepairRatio)));
             if (repairFloor < searchedFloor)
             {
                 SearchSizes(searchedFloor - 1, repairFloor);

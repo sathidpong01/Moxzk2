@@ -61,7 +61,16 @@ SynchronizationContext.SetSynchronizationContext(new AvaloniaSynchronizationCont
 
 if (args is ["--measure-open", var projectCopy]) { ProjectMemoryChecks.Run(Path.GetFullPath(projectCopy)); return; }
 if (args is ["--clone-layout", var layout]) { CloneLayoutChecks.Run(Path.GetFullPath(layout), "headless"); return; }
+if (args is ["--benchmark-reader", var readerFile]) { ChapterBenchmark.Reader(Path.GetFullPath(readerFile)); return; }
+if (args is ["--benchmark-project", var copy, var projectOutput, var mode])
+{
+    ChapterBenchmark.Project(Path.GetFullPath(copy), Path.GetFullPath(projectOutput), mode);
+    return;
+}
 if (args is ["--benchmark-chapter", var benchFolder]) { ChapterBenchmark.Run(Path.GetFullPath(benchFolder)); return; }
+if (args is ["--benchmark-chapter-real", var realBenchFolder]) { ChapterBenchmark.RunReal(Path.GetFullPath(realBenchFolder)); return; }
+if (args is ["--benchmark-chapter-real", var realBenchFolderPaged, var realPages] && int.TryParse(realPages, out var maxRealPages))
+{ ChapterBenchmark.RunReal(Path.GetFullPath(realBenchFolderPaged), maxRealPages); return; }
 if (args is ["--editor-properties"]) { EditorPropertyChecks.Run(); return; }
 if (args is ["--gpu-install"]) { GpuChecks.Install(); return; }
 if (args is ["--hard-test-live", var hardTestArtifacts]) { RealChapterChecks.Run(Path.GetFullPath(hardTestArtifacts)); return; }

@@ -24,12 +24,26 @@ internal static class ArtworkFit
     }
     internal sealed record Result(List<Finding> Issues, Dictionary<Guid, int> Shifts)
     {
+        internal int CheckedRegions { get; set; }
         internal Dictionary<Guid, double> ReducedSizes { get; } = [];
     }
 
     internal static SKBitmap Composite(PageDocument page, CancellationToken token)
     {
-        using var original = SKBitmap.Decode(page.Artwork.Span) ?? throw new InvalidDataException("เปิดภาพไม่ได้");
+        using var original = DecodeOriginal(page, token);
+        return Composite(page, original, token);
+    }
+
+    internal static SKBitmap DecodeOriginal(PageDocument page, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        SkiaBuffers.RecordDecode();
+        return SKBitmap.Decode(page.Artwork.Span) ?? throw new InvalidDataException("เปิดภาพไม่ได้");
+    }
+
+    internal static SKBitmap Composite(PageDocument page, SKBitmap original, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
         var bitmap = new SKBitmap(page.PixelWidth, page.PixelHeight);
         try
         {
@@ -41,6 +55,7 @@ internal static class ArtworkFit
             void Draw(ReadOnlyMemory<byte> bytes, int x, int y)
             {
                 token.ThrowIfCancellationRequested();
+                SkiaBuffers.RecordDecode();
                 using var image = SKBitmap.Decode(bytes.Span) ?? throw new InvalidDataException("เปิดชั้นแก้ภาพไม่ได้");
                 canvas.DrawBitmap(image, x, y);
             }
@@ -138,10 +153,11 @@ internal static class ArtworkFit
         return false;
     }
 
-    internal static Result Inspect(PageDocument page, SKBitmap clean, bool adjust, CancellationToken token)
+    internal static Result Inspect(PageDocument page, SKBitmap clean, bool adjust, CancellationToken token, SKBitmap? original = null)
     {
         var result = new Result([], []);
-        using var original = !adjust && !page.Patches.IsEmpty ? SKBitmap.Decode(page.Artwork.Span) : null;
+        using var decoded = original is null && !adjust && !page.Patches.IsEmpty ? SKBitmap.Decode(page.Artwork.Span) : null;
+        original ??= decoded;
         var cleanBgra = SkiaBuffers.BgraSpan(clean);
         var cleanRow = clean.RowBytes;
         var boxes = new Dictionary<Guid, Rect>();
@@ -154,6 +170,7 @@ internal static class ArtworkFit
             token.ThrowIfCancellationRequested();
             if (r.Kind == TextRegionKind.BackgroundText || r.TextId is not { } id ||
                 page.Texts.FirstOrDefault(t => t.Id == id) is not { } text) continue;
+            result.CheckedRegions++;
             void Warn(string type, string suggestion) => result.Issues.Add(new(r.Id, id, type, suggestion));
             if (text.FontSize < Mcp.McpWorkspaceBridge.ReadableMinimumFontSize(page.PixelWidth) - .001)
                 Warn("smallFont", "shorten");
@@ -187,10 +204,13 @@ internal static class ArtworkFit
                     if (ink.Count < 4001 && ResidualInk.Dark(pixel)) ink.Add(new Point(x, y));
                 }
             }
-            if (white < total * .75 || ink.Count > 4000)
+            var complex = white < total * .75 || ink.Count > 4000;
+            // A lost outline can make a damaged crop look deceptively blank.
+            if (!adjust && original != null && (complex || r.Kind is TextRegionKind.Aside or TextRegionKind.FreeText) &&
+                ResidualInk.Damaged(original, clean, r, 0, 0, token))
+                Warn("damagedBackground", "repair");
+            if (complex)
             {
-                if (original != null && ResidualInk.Damaged(original, clean, r, 0, 0, token))
-                    Warn("damagedBackground", "repair");
                 Warn("complexBackground", "inspect");
                 continue;
             }

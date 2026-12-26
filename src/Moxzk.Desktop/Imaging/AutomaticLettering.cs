@@ -16,6 +16,7 @@ internal static class AutomaticLettering
         var targets = translations.Join(page.Regions.Where(r => r.TextId is null), t => t.Id, r => r.Id, (t, r) => (t, r)).ToArray();
         if (targets.Length == 0) return styles;
 
+        SkiaBuffers.RecordDecode();
         using var artwork = SKBitmap.Decode(page.Artwork.Span);
         if (artwork is null) return styles;
         // Sample contrast on the cleaned page but derive boundaries from original pixels.
@@ -27,6 +28,7 @@ internal static class AutomaticLettering
             foreach (var patch in page.Patches)
             {
                 token.ThrowIfCancellationRequested();
+                SkiaBuffers.RecordDecode();
                 using var bitmap = SKBitmap.Decode(patch.Image.Span);
                 if (bitmap is not null) canvas.DrawBitmap(bitmap, patch.X, patch.Y);
             }
@@ -213,6 +215,15 @@ internal static class AutomaticLettering
     }
 
     internal static Task<Dictionary<Guid, BalloonPlacement>> ReflowAsync(PageDocument page,
+        IReadOnlyList<TextObject> targets, StoryContext story, string language, DialogueContext context,
+        CancellationToken token) => Task.Run(() =>
+    {
+        var reference = PageTranslation.Reference(context.Pages, story, page.Id, language, forLayout: true);
+        var words = McpLettering.ProtectedWords(reference, null);
+        return ArrangePage(page, targets, words, token, MeasureProject(context, words, token), context);
+    }, token);
+
+    internal static Task<Dictionary<Guid, BalloonPlacement>> ReflowAsync(PageDocument page,
         IReadOnlyList<TextObject> targets, string[] protectedWords, CancellationToken token,
         DialogueContext context = default) => Task.Run(() => ArrangePage(page, targets, protectedWords, token,
             MeasureProject(context, protectedWords, token), context), token);
@@ -224,6 +235,12 @@ internal static class AutomaticLettering
         var pairs = page.Regions.Join(targets, r => r.TextId, t => (Guid?)t.Id, (r, t) => (r, t))
             .Where(p => CanArrange(p.r, p.t)).ToArray();
         if (pairs.Length == 0) return results;
+        // A deliberate line repeated in another balloon is useful local segmentation evidence.
+        protectedWords = protectedWords.Concat(page.Texts.Where(t => t.Text.Contains('\n'))
+            .SelectMany(t => t.Text.Split('\n', StringSplitOptions.TrimEntries))
+            .Where(line => line.Length is >= 2 and <= 48 && pairs.Any(p => p.t.Text.Contains(line, StringComparison.Ordinal))))
+            .Distinct(StringComparer.Ordinal).ToArray();
+        SkiaBuffers.RecordDecode();
         using var image = SKBitmap.Decode(page.Artwork.Span);
         if (image is null) return results;
         var dialogue = new List<Dialogue>();
@@ -231,7 +248,23 @@ internal static class AutomaticLettering
         {
             token.ThrowIfCancellationRequested();
             var area = BalloonSafeArea.Analyze(image, page, region, text.OutlineWidth, token);
-            if (area is null || Arrange(page, region, text, area, protectedWords, token) is not { } placed) continue;
+            if (area is null) continue;
+            if (Arrange(page, region, text, area, protectedWords, token) is not { } placed)
+            {
+                // If the contour is inconclusive, keep the existing frame and only repair broken terms.
+                if (!McpLettering.SplitsTerm(text, protectedWords)) continue;
+                var floor = Math.Max(Mcp.McpWorkspaceBridge.ReadableMinimumFontSize(page.PixelWidth), text.FontSize * .78);
+                for (var size = Math.Floor(text.FontSize); size >= floor && size > text.FontSize - 16; size--)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var candidate = text with { FontSize = size, Wrap = null };
+                    if (McpLettering.SplitsTerm(candidate, protectedWords) || TextFitting.Overflows(candidate)) continue;
+                    var placement = new BalloonPlacement(new(text.X, text.Y, text.Width, text.Height), size, null);
+                    if (placement.Valid(page, text)) results.Add(text.Id, placement);
+                    break;
+                }
+                continue;
+            }
             results.Add(text.Id, new(new(placed.X, placed.Y, placed.Width, placed.Height), placed.FontSize, placed.Wrap));
             dialogue.Add(new(region, placed, area.UsableArea, region.Speech?.Current(region, text)));
         }

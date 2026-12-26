@@ -446,8 +446,7 @@ public sealed partial class MainWindow
         var finishPages = hasFinishStage
             ? scopedPages.Where(id => pagesById.GetValueOrDefault(id) is { } page &&
                 page.Texts.Any(t => !string.IsNullOrWhiteSpace(t.Text)) &&
-                (finishRecipe.Clean != StepPolicy.Skip && page.Regions.Any(r => r.Kind != TextRegionKind.BackgroundText &&
-                    HasReplacement(page, r) && !Cleaning.LocalClean.HasMatchingPatch(page, r)) ||
+                (finishRecipe.Clean != StepPolicy.Skip && page.Regions.Any(r => Cleaning.LocalClean.NeedsClean(page, r)) ||
                  finishRecipe.Fit != StepPolicy.Skip && page.Texts.Any(t => TextFitting.FontSizeToFit(t) is { } size && size < t.FontSize))).ToArray()
             : [];
 

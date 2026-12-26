@@ -122,6 +122,34 @@ internal static class DetachedTextTail
         }
     }
 
+    // Ink that continues beyond a free-standing caption can belong to the drawing.
+    internal static IEnumerable<SKPointI> CrossingInk(SKBitmap image, SourceRegion region, int dx, int dy, CancellationToken token)
+    {
+        if (region.Kind is not (TextRegionKind.Aside or TextRegionKind.FreeText) ||
+            region.Width * region.Height > 1024 * 1024) yield break;
+        const int margin = 6;
+        var left = (int)region.X - dx;
+        var top = (int)region.Y - dy;
+        var right = (int)Math.Ceiling(region.X + region.Width) - dx;
+        var bottom = (int)Math.Ceiling(region.Y + region.Height) - dy;
+        var search = new SKRectI(Math.Max(0, left - margin), Math.Max(0, top - margin),
+            Math.Min(image.Width, right + margin), Math.Min(image.Height, bottom + margin));
+        if (search.Width <= 0 || search.Height <= 0) yield break;
+        foreach (var component in ReadComponents(image, null, search, token))
+        {
+            token.ThrowIfCancellationRequested();
+            var box = component.Bounds;
+            if (box.Left > left - margin && box.Top > top - margin &&
+                box.Right < right + margin && box.Bottom < bottom + margin) continue;
+            foreach (var index in component.Pixels)
+            {
+                var x = search.Left + index % search.Width;
+                var y = search.Top + index / search.Width;
+                if (x >= left && x < right && y >= top && y < bottom) yield return new(x, y);
+            }
+        }
+    }
+
     internal static List<InkComponent> ReadComponents(SKBitmap image, byte[]? mask, SKRectI search, CancellationToken token)
     {
         var ink = new bool[search.Width * search.Height];

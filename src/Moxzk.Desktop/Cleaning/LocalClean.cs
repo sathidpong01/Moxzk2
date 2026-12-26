@@ -58,6 +58,13 @@ public static class LocalClean
         return (x, y, right, bottom);
     }
 
+    internal static bool HasReplacement(PageDocument page, SourceRegion region) =>
+        !string.IsNullOrWhiteSpace(region.Source) && region.TextId is { } id &&
+        page.Texts.Any(t => t.Id == id && !string.IsNullOrWhiteSpace(t.Text));
+
+    internal static bool NeedsClean(PageDocument page, SourceRegion region) =>
+        region.Kind != TextRegionKind.BackgroundText && HasReplacement(page, region) && !HasMatchingPatch(page, region);
+
     // Existing projects store patch bounds, not the source ID. Prefer keeping a possible manual repair.
     internal static bool HasMatchingPatch(PageDocument page, SourceRegion region)
     {

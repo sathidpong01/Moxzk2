@@ -19,7 +19,7 @@ internal static class OcrScriptClassifier
         public readonly string[] Labels;
         public Models()
         {
-            using var options = RapidOcr.GetDefaultSessionOptions(SkiaBuffers.CpuThreads);
+            using var options = RapidOcr.GetDefaultSessionOptions(LocalOcr.CropThreads);
             InferenceSession? session = null;
             try
             {

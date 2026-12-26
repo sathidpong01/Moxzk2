@@ -21,6 +21,8 @@ public sealed record OcrSuggestion(string Text, byte[] Preview)
 
 public static class LocalOcr
 {
+    // Several ONNX sessions stay resident for each crop. Large per-session pools compete on small inputs.
+    internal const int CropThreads = 2;
     private static readonly SerializedModel<RapidOcr> Cache = new();
     private static bool _japaneseAssetsVerified;
     private static long _oneOcrRetryAt;
@@ -647,7 +649,7 @@ public static class LocalOcr
         var rec = bucket == "latin" ? Path.Combine(bundled, RapidOcr.DefaultRecModelPath) : Path.Combine(AutoOcrModels.DirectoryPath, AutoOcrModels.ForBucket(bucket)[0].File);
         var dict = bucket == "latin" ? Path.Combine(bundled, RapidOcr.DefaultKeysFilePath) : Path.Combine(AutoOcrModels.DirectoryPath, AutoOcrModels.ForBucket(bucket)[1].File);
         var engine = new RapidOcr();
-        try { engine.InitModels(Path.Combine(bundled, RapidOcr.DefaultDetModelPath), Path.Combine(bundled, RapidOcr.DefaultClsModelPath), rec, dict, numThread: SkiaBuffers.CpuThreads); return engine; }
+        try { engine.InitModels(Path.Combine(bundled, RapidOcr.DefaultDetModelPath), Path.Combine(bundled, RapidOcr.DefaultClsModelPath), rec, dict, numThread: CropThreads); return engine; }
         catch { engine.Dispose(); throw; }
     }
     private static SKBitmap RotateUpsideDown(SKBitmap crop)

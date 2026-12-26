@@ -106,6 +106,7 @@ public static class ImageImport
         using var stream = SkiaBuffers.OpenReadStream(data);
         ValidateHeader(stream, name, stored, nameof(data));
         stream.Position = 0;
+        SkiaBuffers.RecordDecode();
         var image = new Bitmap(stream);
         try
         {

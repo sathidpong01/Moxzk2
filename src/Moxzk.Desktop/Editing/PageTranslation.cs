@@ -52,6 +52,11 @@ public sealed record PreparedTranslation(TranslationTarget Target, string Text, 
 
 public static class PageTranslation
 {
+    internal const string ThaiLetteringInstruction = """
+        For Thai lettering, write dialogue that sounds like people speaking in this scene. Use natural Thai word order and rhythm. Keep questions, reactions, teasing, and unfinished thoughts in their original form. Distinguish speech, inner thoughts, and narration.
+        Choose pronouns, forms of address, and particles from the speaker, listener, and their established relationship. Omit pronouns when the meaning remains clear. Use ครับ or ค่ะ only when the scene supports that degree of politeness. Keep casual speech casual and preserve deliberate formality. Follow the owner's notes and glossary. Do not invent relationships, add unsupported slang or profanity, or change who did what. Translate idioms by meaning and keep the source's uncertainty and details.
+        """;
+
     public const int ChunkFrames = 64, ChunkCharacters = 20_000, PageOutputCharacters = 200_000;
     public const int MemoryCharacters = 2000;
     public const int SummaryRecentPageLimit = 4;
@@ -360,7 +365,10 @@ public static class PageTranslation
         standalone = page.Texts.Where(t => !page.Regions.Any(r => r.TextId == t.Id) && !string.IsNullOrWhiteSpace(t.Source)).OrderBy(t => t.Id).Select(t => new { t.Id, t.Source, t.Text }).ToArray()
     });
 
-    public static TranslationReference Reference(ImmutableArray<PageDocument> pages, StoryContext owner, Guid pageId, string language)
+    public static TranslationReference Reference(ImmutableArray<PageDocument> pages, StoryContext owner, Guid pageId, string language) =>
+        Reference(pages, owner, pageId, language, forLayout: false);
+
+    internal static TranslationReference Reference(ImmutableArray<PageDocument> pages, StoryContext owner, Guid pageId, string language, bool forLayout)
     {
         var ownerStamp = Hash(new { owner.Notes, owner.Glossary, language });
         var stamp = ownerStamp;
@@ -370,17 +378,32 @@ public static class PageTranslation
         if (owner.Accumulate)
             foreach (var page in pages.TakeWhile(p => p.Id != pageId))
             {
-                referencePages.Add(page);
+                if (!forLayout) referencePages.Add(page);
                 var sourceStamp = SourceStamp(page);
                 var memory = owner.Memories.FirstOrDefault(m => m.PageId == page.Id && m.SourceStamp == sourceStamp && m.PrefixStamp == stamp && m.OwnerStamp == ownerStamp);
                 if (memory is not null)
                 {
-                    if (memory.Summary.Length > 0) summaries.Add(new SummaryEntry(pages.IndexOf(page) + 1, page.Name, memory.Summary));
+                    if (!forLayout && memory.Summary.Length > 0) summaries.Add(new SummaryEntry(pages.IndexOf(page) + 1, page.Name, memory.Summary));
                     foreach (var term in memory.Terms) terms.TryAdd(term.Source, term);
                 }
                 stamp = Hash(new { previous = stamp, page.Id, sourceStamp, memory });
             }
         var sources = pages.First(p => p.Id == pageId);
+        // Reflow sees already translated text, including terms learned on this very page.
+        // Never attach these extra terms to a translation request.
+        if (forLayout)
+        {
+            if (owner.Accumulate)
+            {
+                var current = owner.Memories.FirstOrDefault(m => m.PageId == pageId && m.PrefixStamp == stamp &&
+                    m.OwnerStamp == ownerStamp && m.SourceStamp == SourceStamp(sources));
+                if (current != null)
+                    foreach (var term in current.Terms) terms[term.Source] = term;
+            }
+            return new(owner with { Memories = [] }, "",
+                [.. terms.Values.Where(t => sources.Texts.Any(text => text.Text.Contains(t.Translation, StringComparison.Ordinal)))],
+                stamp, ownerStamp);
+        }
         var dialogue = Frames(Guid.Empty, sources);
         var nearbyPages = new List<string>();
         var neighborStart = Math.Max(0, referencePages.Count - NeighboringPageLimit);

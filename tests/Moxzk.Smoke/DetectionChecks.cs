@@ -260,8 +260,13 @@ internal static class DetectionChecks
         UiPump.Wait(window.ReadPagesAsync(new HashSet<Guid> { page.Id }));
         Check(window.FindControl<Border>("OcrPrompt")!.IsVisible, "Detected regions did not enter the existing reviewed OCR flow.");
         Click(window, "ApplyAllOcrButton"); Click(window, "CancelOcrReviewButton");
-        Check(doc.Pages.Single(p => p.Id == page.Id).Regions.Any(r => r.Source.Contains("AWAKE", StringComparison.OrdinalIgnoreCase)) &&
-            doc.Pages.Single(p => p.Id == page.Id).Regions[0].Source == "accepted source", "Real OCR on detected crops failed or replaced accepted source.");
+        var read = doc.Pages.Single(p => p.Id == page.Id).Regions;
+        var first = HardTestFixtures.Page(1);
+        // The older owner-provided fixture and the numbered chapter use different dialogue.
+        string[] expected = File.Exists(first) && page.Artwork.Span.SequenceEqual(File.ReadAllBytes(first))
+            ? ["CHAIRMAN", "WORKED UP", "NO JOKE"] : ["AWAKE"];
+        Check(read.Skip(1).Any(r => expected.Any(phrase => r.Source.Replace('\n', ' ').Contains(phrase, StringComparison.OrdinalIgnoreCase))) &&
+            read[0].Source == "accepted source", "Real OCR on detected crops failed or replaced accepted source.");
         UiPump.Wait(window.SaveProjectToAsync(path));
         doc.SelectPage(other.Id); Click(window, "DetectButton");
         using (var cancellation = new CancellationTokenSource())

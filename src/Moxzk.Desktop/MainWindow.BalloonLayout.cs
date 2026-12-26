@@ -42,12 +42,11 @@ public sealed partial class MainWindow
                 if (targets.Length == 0) continue;
                 StatusText.Text = $"กำลังจัดไทยตามบอลลูน · หน้า {i + 1}/{pages.Length} · กดหยุดเพื่อยกเลิก";
                 var revision = Document.Revision;
-                var reference = PageTranslation.Reference(Document.Pages, Document.Story, page.Id, _applicationPreferences.Google.Language);
                 Dictionary<Guid, BalloonPlacement> layouts;
                 try
                 {
-                    layouts = await AutomaticLettering.ReflowAsync(page, targets,
-                        McpLettering.ProtectedWords(reference, null), cancellation.Token, Document.DialogueContext);
+                    layouts = await AutomaticLettering.ReflowAsync(page, targets, Document.Story,
+                        _applicationPreferences.Google.Language, Document.DialogueContext, cancellation.Token);
                 }
                 catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or InvalidDataException)
                 {

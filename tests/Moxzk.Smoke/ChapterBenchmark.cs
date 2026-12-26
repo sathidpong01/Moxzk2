@@ -1,4 +1,11 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
+using Moxzk.Desktop.Cleaning;
+using Moxzk.Desktop.Detection;
+using Moxzk.Desktop.Mcp;
+using Moxzk.Desktop.Ocr;
+using Moxzk.Desktop.Processing;
+using SkiaSharp;
 using System.IO.Compression;
 using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Imaging;
@@ -8,13 +15,170 @@ namespace Moxzk.Smoke;
 
 internal static class ChapterBenchmark
 {
+    public static void Reader(string file)
+    {
+        using var stream = File.OpenRead(file);
+        using var image = UiPump.Wait(ImageImport.ReadAsync(Path.GetFileName(file), stream));
+        var page = image.Document;
+        var regions = UiPump.Wait(LocalDetection.DetectAsync(page)).Select(r =>
+            new SourceRegion(Guid.NewGuid(), r.X, r.Y, r.Width, r.Height) { Kind = r.Kind }).ToArray();
+        if (regions.Length == 0) throw new InvalidDataException("No OCR targets.");
+        using var process = Process.GetCurrentProcess();
+        Console.WriteLine($"OCR {regions.Length} targets: round, elapsed ms, CPU ms, peak MiB, result SHA256");
+        for (int round = 0; round < 6; round++)
+        {
+            var cpu = process.TotalProcessorTime;
+            var timer = Stopwatch.StartNew();
+            var result = regions.Select(r => UiPump.Wait(LocalOcr.ReadLocalAsync(page, r, ReadingEngine.Local, true, default)))
+                .Select(r => new { r.Text, r.Script, r.Status, r.Language, r.ReviewCandidate }).ToArray();
+            process.Refresh();
+            Console.WriteLine($"{round} {timer.ElapsedMilliseconds} {(process.TotalProcessorTime - cpu).TotalMilliseconds:0} " +
+                $"{process.PeakWorkingSet64 / 1048576} {PageTranslation.Hash(result)}");
+        }
+    }
+
+    public static void Project(string copy, string root, string mode)
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(root, Guid.NewGuid().ToString("N"))).FullName;
+        Console.WriteLine($"{mode} {folder}");
+        SkiaBuffers.ResetDecodeCount();
+        using var process = Process.GetCurrentProcess();
+        var watch = Stopwatch.StartNew();
+        void Mark(string name)
+        {
+            process.Refresh();
+            Console.WriteLine($"{name} {watch.ElapsedMilliseconds} ms decodes {SkiaBuffers.DecodeCount} peak {process.PeakWorkingSet64 / 1048576} MiB");
+            SkiaBuffers.ResetDecodeCount();
+            watch.Restart();
+        }
+        var project = UiPump.Wait(ProjectFile.LoadAsync(copy));
+        var pages = project.Pages;
+        Mark($"Load {pages.Length} pages {pages.Sum(p => p.Texts.Length)} texts");
+        switch (mode)
+        {
+            case "review":
+                for (int round = 0; round < 6; round++)
+                {
+                    int fitted = 0;
+                    foreach (var page in pages)
+                    {
+                        // Keep the per-page benchmark independent of the saved project-wide scale.
+                        var reference = PageTranslation.Reference(pages, project.Story, page.Id, "th", forLayout: true);
+                        fitted += UiPump.Wait(AutomaticLettering.ReflowAsync(page, page.Texts,
+                            McpLettering.ProtectedWords(reference, null), default)).Count;
+                    }
+                    Mark($"Fit {round} targets {fitted}");
+                    using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                    foreach (var page in pages)
+                    {
+                        var (reply, _) = UiPump.Wait(Task.Run(() => McpWorkspaceBridge.ReviewRenderedAsync(page, 8000000, default)));
+                        if (!reply.Ok) throw new InvalidDataException(reply.Error);
+                        foreach (var block in reply.Content!)
+                            digest.AppendData(block.Data is { } data ? Convert.FromBase64String(data) :
+                                System.Text.Encoding.UTF8.GetBytes(block.Text!));
+                    }
+                    Mark($"QA {round} {Convert.ToHexString(digest.GetHashAndReset())}");
+                }
+                break;
+            case "layout":
+                var fittedPages = pages.ToBuilder();
+                for (int i = 0; i < pages.Length; i++)
+                {
+                    var page = pages[i];
+                    var placements = UiPump.Wait(AutomaticLettering.ReflowAsync(page, page.Texts, project.Story,
+                        "th", new(pages, project.Dialogue), default));
+                    var next = page with { Texts = [.. page.Texts.Select(t => placements.TryGetValue(t.Id, out var layout)
+                        ? layout.Apply(t) : t)] };
+                    fittedPages[i] = next;
+                    Console.WriteLine($"Page {i+1} fitted {placements.Count} " +
+                        $"overflow {next.Texts.Count(t => TextFitting.Overflows(t))} collisions {McpLettering.Collisions(next, default).Length}");
+                    var terms = project.Story.Memories.SelectMany(m => m.Terms).Select(t => t.Translation).Distinct().ToArray();
+                    Console.WriteLine($"Split terms on page {i+1}: {next.Texts.Count(t => McpLettering.SplitsTerm(t, terms))}");
+                }
+                Mark("Reflow and inspect");
+                UiPump.Wait(PageExport.ZipAsync(Path.Combine(folder, "reflow.zip"), fittedPages.ToImmutable()));
+                Mark("Export");
+                break;
+            case "saved":
+                for (int i = 0; i < pages.Length; i++)
+                {
+                    var page = pages[i];
+                    File.WriteAllBytes(Path.Combine(folder, $"{i+1}-original"), page.Artwork.ToArray());
+                    using var clean = ArtworkFit.Composite(page, default);
+                    using var png = clean.Encode(SKEncodedImageFormat.Png, 100);
+                    File.WriteAllBytes(Path.Combine(folder, $"{i+1}-clean.png"), png.ToArray());
+                }
+                Mark("Saved layers");
+                UiPump.Wait(PageExport.ZipAsync(Path.Combine(folder, "final.zip"), pages));
+                Mark("Export");
+                break;
+            case "outside":
+                foreach (var page in pages)
+                {
+                    var original = page with { Patches = [] };
+                    var regions = page.Regions.Where(r => r.TextId != null && r.Kind is TextRegionKind.Aside or TextRegionKind.FreeText).ToArray();
+                    if (regions.Length == 0) continue;
+                    var index = pages.IndexOf(page) + 1;
+                    using var source = ArtworkFit.DecodeOriginal(page, default);
+                    using var saved = ArtworkFit.Composite(page, source, default);
+                    var findings = ArtworkFit.Inspect(page, saved, false, default, source).Issues;
+                    Console.WriteLine($"Page {index} damagedBackground warnings {findings.Count(f => f.Type == "damagedBackground")}");
+                    var results = new List<CleanPatch>();
+                    foreach (var region in regions)
+                    {
+                        var area = UiPump.Wait(LocalClean.PrepareAsync(original, region));
+                        var mask = UiPump.Wait(CleanMaskSuggestion.CreateAsync(area, region, default, useGpu: false));
+                        ResidualInk.Refine(area, region, original, mask, default);
+                        if (!mask.Any(v => v != 0)) continue;
+                        var result = UiPump.Wait(LocalClean.GenerateForDetectedTextAsync(area, region, mask, default));
+                        results.Add(result.Patch);
+                    }
+                    using var rebuilt = ArtworkFit.Composite(original with { Patches = [.. results] }, source, default);
+                    using var data = rebuilt.Encode(SKEncodedImageFormat.Png, 100);
+                    File.WriteAllBytes(Path.Combine(folder, $"{index}-outside.png"), data.ToArray());
+                    Console.WriteLine($"Page {index} patches {results.Count}/{regions.Length} damage saved " +
+                        $"{regions.Count(r => ResidualInk.Damaged(source, saved, r, 0, 0, default))} new " +
+                        $"{regions.Count(r => ResidualInk.Damaged(source, rebuilt, r, 0, 0, default))}");
+                }
+                Mark("Rebuild outside lettering backgrounds");
+                break;
+            case "detect":
+            case "local":
+                int boxes = 0, read = 0, cleaned = 0;
+                foreach (var page in pages) boxes += UiPump.Wait(LocalDetection.DetectAsync(page with { Regions = [], Texts = [], Patches = [], Paint = [] })).Length;
+                Mark($"Detect {boxes}");
+                if (mode == "detect") break;
+                foreach (var page in pages)
+                    foreach (var region in page.Regions)
+                        if (UiPump.Wait(LocalOcr.ReadLocalAsync(page, region, ReadingEngine.Local, true, default, false)).Text.Length > 0) read++;
+                Mark($"OCR nonempty {read}");
+                foreach (var page in pages)
+                {
+                    var original = page with { Patches = [] };
+                    foreach (var region in original.Regions.Where(r => r.TextId != null))
+                    {
+                        var area = UiPump.Wait(LocalClean.PrepareAsync(original, region));
+                        var mask = UiPump.Wait(CleanMaskSuggestion.CreateAsync(area, region, default, useGpu: false));
+                        if (!mask.Any(b => b != 0)) continue;
+                        var result = UiPump.Wait(LocalClean.GenerateForDetectedTextAsync(area, region, mask, default));
+                        File.WriteAllBytes(Path.Combine(folder, $"{++cleaned}.png"), result.Patch.Image.ToArray());
+                    }
+                }
+                Mark($"Clean independent patches {cleaned}");
+                break;
+            default: throw new ArgumentException("Expected saved, layout, review, outside, detect or local.");
+        }
+    }
+
     public static void Run(string root)
     {
         var folder = Directory.CreateDirectory(Path.Combine(root, Guid.NewGuid().ToString("N"))).FullName;
+        SkiaBuffers.ResetDecodeCount();
         var timer = Stopwatch.StartNew();
         void Mark(string stage)
         {
-            Console.WriteLine($"{stage}: {timer.ElapsedMilliseconds} ms");
+            Console.WriteLine($"{stage}: {timer.ElapsedMilliseconds} ms (decodes {SkiaBuffers.DecodeCount})");
+            SkiaBuffers.ResetDecodeCount();
             timer.Restart();
         }
         var pages = new List<PageDocument>();
@@ -57,5 +221,121 @@ internal static class ChapterBenchmark
         entry.CopyTo(encoded);
         if (!encoded.ToArray().SequenceEqual(File.ReadAllBytes(png))) throw new InvalidDataException("PNG and ZIP disagree.");
         Console.WriteLine($"Peak working set {Process.GetCurrentProcess().PeakWorkingSet64 / 1048576} MiB");
+    }
+
+    public static void RunReal(string root, int maxPages = 31)
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(root, Guid.NewGuid().ToString("N"))).FullName;
+        SkiaBuffers.ResetDecodeCount();
+        using var process = Process.GetCurrentProcess();
+        var timer = Stopwatch.StartNew();
+        void Mark(string stage)
+        {
+            process.Refresh();
+            Console.WriteLine($"{stage}: {timer.ElapsedMilliseconds} ms (decodes {SkiaBuffers.DecodeCount}, peak {process.PeakWorkingSet64 / 1048576} MiB)");
+            SkiaBuffers.ResetDecodeCount();
+            timer.Restart();
+        }
+        var files = HardTestFixtures.Chapter().Take(maxPages).ToArray();
+        var pages = new List<PageDocument>(files.Length);
+        foreach (var file in files)
+        {
+            using var stream = File.OpenRead(file);
+            using var image = UiPump.Wait(ImageImport.ReadAsync(Path.GetFileName(file), stream));
+            pages.Add(image.Document);
+        }
+        Mark($"Import {pages.Count}");
+        var detectedTotal = 0;
+        for (var i = 0; i < pages.Count; i++)
+        {
+            var boxes = UiPump.Wait(LocalDetection.DetectAsync(pages[i]));
+            var regions = boxes.Select(b => b.ToSourceRegion()).ToArray();
+            detectedTotal += regions.Length;
+            pages[i] = pages[i] with { Regions = [.. regions] };
+        }
+        Mark($"Detect {pages.Count} ({detectedTotal} regions)");
+        var ocrNonEmpty = 0;
+        var ocrTotal = 0;
+        for (var i = 0; i < pages.Count; i++)
+        {
+            var regions = pages[i].Regions.ToBuilder();
+            for (var r = 0; r < regions.Count; r++)
+            {
+                ocrTotal++;
+                var result = UiPump.Wait(LocalOcr.ReadLocalAsync(pages[i], regions[r], ReadingEngine.Local, true, default, includePreview: false));
+                if (!string.IsNullOrWhiteSpace(result.Text)) ocrNonEmpty++;
+                regions[r] = regions[r] with { Source = result.Text };
+            }
+            pages[i] = pages[i] with { Regions = regions.ToImmutable() };
+        }
+        Mark($"OCR {ocrNonEmpty}/{ocrTotal}");
+        // Offline mock translations for Fit/Clean/QA pipeline measurement (no Live Google API).
+        for (var i = 0; i < pages.Count; i++)
+        {
+            var page = pages[i];
+            var regions = page.Regions.ToBuilder();
+            var texts = new List<TextObject>();
+            for (var r = 0; r < regions.Count; r++)
+            {
+                if (regions[r].Kind == TextRegionKind.BackgroundText || string.IsNullOrWhiteSpace(regions[r].Source)) continue;
+                var text = new TextObject(Guid.NewGuid(), regions[r].X, regions[r].Y, regions[r].Width, regions[r].Height,
+                    Text: "คำแปลจำลอง", OutlineWidth: regions[r].Kind.IsOutsideBalloon() ? 2 : 0);
+                text = text with { FontSize = TextFitting.FontSizeToFit(text) ?? TextFitting.MinimumAutomaticFontSize };
+                texts.Add(text);
+                regions[r] = regions[r] with { TextId = text.Id };
+            }
+            pages[i] = page with { Regions = regions.ToImmutable(), Texts = [.. texts] };
+        }
+        int flat = 0, lama = 0, skipped = 0;
+        for (var i = 0; i < pages.Count; i++)
+        {
+            var page = pages[i];
+            var patches = new List<CleanPatch>();
+            foreach (var region in page.Regions.Where(r => LocalClean.NeedsClean(page, r)))
+            {
+                var area = UiPump.Wait(LocalClean.PrepareAsync(page, region));
+                var mask = UiPump.Wait(CleanMaskSuggestion.CreateAsync(area, region, default, useGpu: false));
+                ResidualInk.Refine(area, region, page, mask, default);
+                if (!mask.Any(v => v != 0)) { skipped++; continue; }
+                var result = UiPump.Wait(LocalClean.GenerateForDetectedTextAsync(area, region, mask, default));
+                if (result.Backend == CleanBackend.FlatFill) flat++; else lama++;
+                patches.Add(result.Patch);
+            }
+            pages[i] = page with { Patches = [.. patches] };
+        }
+        Mark($"Clean {flat + lama} (flat {flat}, lama {lama}, skipped {skipped})");
+        int fitted = 0;
+        for (var i = 0; i < pages.Count; i++)
+        {
+            var page = pages[i];
+            var layouts = UiPump.Wait(AutomaticLettering.ReflowAsync(page, page.Texts, [], default));
+            fitted += layouts.Count;
+            pages[i] = page with { Texts = [.. page.Texts.Select(t => layouts.TryGetValue(t.Id, out var l) ? l.Apply(t) : t)] };
+        }
+        Mark($"Fit {fitted}");
+        int warnings = 0;
+        for (var i = 0; i < pages.Count; i++)
+        {
+            using var original = ArtworkFit.DecodeOriginal(pages[i], default);
+            using var clean = ArtworkFit.Composite(pages[i], original, default);
+            warnings += ArtworkFit.Inspect(pages[i], clean, false, default, original).Issues.Count;
+        }
+        Mark($"QA {warnings} issues");
+        var project = Path.Combine(folder, "chapter-real.moxzk");
+        UiPump.Wait(ProjectFile.SaveAsync(project, new(Guid.NewGuid(), 0, [.. pages])));
+        Mark("Save");
+        var loaded = UiPump.Wait(ProjectFile.LoadAsync(project)).Pages;
+        Mark("Load");
+        var overflow = loaded.Count(p => TextFitting.FirstOverflow([p]) is not null);
+        if (overflow == 0)
+        {
+            UiPump.Wait(PageExport.ZipAsync(Path.Combine(folder, "chapter-real.zip"), loaded));
+            Mark($"Export {loaded.Length}");
+        }
+        else
+        {
+            Mark($"Export skipped ({overflow} pages have overflowing synthetic captions)");
+        }
+        Console.WriteLine($"Peak working set {process.PeakWorkingSet64 / 1048576} MiB");
     }
 }

@@ -19,11 +19,11 @@ public sealed partial class McpWorkspaceBridge
             r.TextId == null && (SuspiciousSource(r.Source) || r.Kind.IsOutsideBalloon()));
 
     private static Guid[] TranslationWithoutClean(PageDocument page) =>
-        page.Regions.Where(r => MainWindow.HasReplacement(page, r) && !LocalClean.HasMatchingPatch(page, r))
+        page.Regions.Where(r => LocalClean.NeedsClean(page, r))
             .Select(r => r.Id).ToArray();
 
     private static Guid[] CleanWithoutTranslation(PageDocument page) =>
-        page.Regions.Where(r => !MainWindow.HasReplacement(page, r) && LocalClean.HasMatchingPatch(page, r))
+        page.Regions.Where(r => !LocalClean.HasReplacement(page, r) && LocalClean.HasMatchingPatch(page, r))
             .Select(r => r.Id).ToArray();
 
     internal static bool SameDialogueArea(SourceRegion a, SourceRegion b)

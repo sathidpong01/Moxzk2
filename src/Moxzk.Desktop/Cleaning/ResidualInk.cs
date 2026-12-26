@@ -110,7 +110,7 @@ internal static class ResidualInk
                 mask[j * w + k] = 255;
         }
         foreach (var r in page.Regions.Where(r => r.Id != region.Id &&
-            (r.Kind == TextRegionKind.BackgroundText || !MainWindow.HasReplacement(page, r))))
+            (r.Kind == TextRegionKind.BackgroundText || !LocalClean.HasReplacement(page, r))))
             for (int y = Top(r); y < Bottom(r); y++)
                 Array.Clear(mask, y * w + Left(r), Right(r) - Left(r));
     }
@@ -149,6 +149,11 @@ internal static class ResidualInk
         var beforeRow = before.RowBytes;
         var afterBgra = SkiaBuffers.BgraSpan(after);
         var afterRow = after.RowBytes;
+        int lost = 0;
+        foreach (var point in DetachedTextTail.CrossingInk(before, r, dx, dy, token))
+            if (Dark(SkiaBuffers.ReadPixel(before, beforeBgra, beforeRow, point.X, point.Y)) &&
+                White(SkiaBuffers.ReadPixel(after, afterBgra, afterRow, point.X, point.Y)) && ++lost >= 12)
+                return true;
         for (int y = top; y < bottom; y++)
         {
             token.ThrowIfCancellationRequested();

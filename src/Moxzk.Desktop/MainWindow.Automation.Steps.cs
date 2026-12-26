@@ -35,8 +35,8 @@ public sealed partial class MainWindow
                 {
                     var fresh = targets.Where(t => run.NewLetteringStamps.TryGetValue(t.Id, out var stamp) &&
                         PageTranslation.Hash(t) == stamp).ToArray();
-                    var reference = PageTranslation.Reference(Document.Pages, Document.Story, page.Id, run.Settings.Google.Language);
-                    layouts = await AutomaticLettering.ReflowAsync(page, fresh, McpLettering.ProtectedWords(reference, null), token, Document.DialogueContext);
+                    layouts = await AutomaticLettering.ReflowAsync(page, fresh, Document.Story,
+                        run.Settings.Google.Language, Document.DialogueContext, token);
                     foreach (var t in fresh)
                         if (layouts.TryGetValue(t.Id, out var layout) && layout.Apply(t) == t) layouts.Remove(t.Id);
                 }
@@ -221,7 +221,8 @@ public sealed partial class MainWindow
                             new CleanPatch(prior.PatchId, prior.X, prior.Y, prior.Width, prior.Height,
                                 _automationCache!.Read(prior.PatchHash)), token), token);
                 }
-                if (run.McpStep && result.Backend != CleanBackend.FlatFill &&
+                if ((run.McpStep || run.Recipe.Clean == StepPolicy.Automatic && region.Kind is TextRegionKind.Aside or TextRegionKind.FreeText) &&
+                    result.Backend != CleanBackend.FlatFill &&
                     await Task.Run(() => ResidualInk.Damaged(area, region, result, token), token))
                 {
                     job.Error = "พื้นภาพอาจเสียหายหลัง Clean";
@@ -246,10 +247,6 @@ public sealed partial class MainWindow
         return entries.Count == 0 ? null : new() { Clean = entries.ToArray() };
     }
 
-    internal static bool HasReplacement(PageDocument page, SourceRegion region) =>
-        !string.IsNullOrWhiteSpace(region.Source) && region.TextId is { } id &&
-        page.Texts.Any(t => t.Id == id && !string.IsNullOrWhiteSpace(t.Text));
-
     internal static bool CanClean(WorkflowRun run, PageDocument page, SourceRegion region)
     {
         if (region.Kind == TextRegionKind.BackgroundText) return false;
@@ -259,7 +256,7 @@ public sealed partial class MainWindow
                 (run.Recipe.Read != StepPolicy.Skip || run.Recipe.Detect != StepPolicy.Skip ||
                  run.InWorkspace && !run.SingleStep && run.Settings.McpEnabled);
         if (!automatic) return true;
-        if (!HasReplacement(page, region))
+        if (!LocalClean.HasReplacement(page, region))
         {
             run.Note(page.Id, region.Id, WorkflowStep.Clean, "ยังไม่มีต้นฉบับหรือคำแปล · เก็บภาพเดิมไว้");
             return false;

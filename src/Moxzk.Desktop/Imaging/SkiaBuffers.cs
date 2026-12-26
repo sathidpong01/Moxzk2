@@ -86,8 +86,14 @@ internal static class SkiaBuffers
         bitmap.SetPixel(x, y, color);
     }
 
+    private static long _decodeCount;
+    internal static long DecodeCount => Interlocked.Read(ref _decodeCount);
+    internal static void RecordDecode() => Interlocked.Increment(ref _decodeCount);
+    internal static void ResetDecodeCount() => Interlocked.Exchange(ref _decodeCount, 0);
+
     internal static SKBitmap? DecodeBitmap(ReadOnlyMemory<byte> data)
     {
+        RecordDecode();
         using var codec = CreateCodec(data, out var stream);
         using (stream)
             return codec is null ? null : SKBitmap.Decode(codec);
@@ -96,6 +102,7 @@ internal static class SkiaBuffers
     internal static SKImage DecodeImage(ReadOnlyMemory<byte> data, int expectedWidth, int expectedHeight,
         string sizeMismatchMessage, string decodeFailureMessage, Func<string, Exception> errorFactory)
     {
+        RecordDecode();
         using var codec = CreateCodec(data, out var stream);
         using (stream)
         {

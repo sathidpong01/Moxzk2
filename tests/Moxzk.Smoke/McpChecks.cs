@@ -1076,6 +1076,9 @@ internal static partial class McpChecks
             $"Small Aside was unexpectedly promoted to bold display emphasis: {placedSmallAside}.");
         var linked = effect with { TextId = initial.Id, Source = "好可爱" };
         var ready = page with { Texts = [placed], Regions = [linked] };
+        var background = linked with { Kind = TextRegionKind.BackgroundText };
+        Check(LocalClean.NeedsClean(ready, linked) && !LocalClean.NeedsClean(ready, background) &&
+            !MainWindow.CanClean(run, ready, background), "Background text was queued for cleanup.");
         Check(MainWindow.CanClean(run, ready, linked) &&
             !MainWindow.CanClean(run, ready with { Patches = [new(Guid.NewGuid(), 4, 4, 492, 842, new byte[] { 1 })] }, linked),
             "MCP repeated or suppressed a Clean pass.");
@@ -1164,11 +1167,32 @@ internal static partial class McpChecks
         for (int x = 120; x < 200; x++) damaged.SetPixel(x, y, SKColors.Black);
         Check(!ResidualInk.Damaged(strokes, strokes, tall, 0, 0, default) &&
             ResidualInk.Damaged(strokes, damaged, tall, 0, 0, default), "Damaged tone detection failed.");
+        strokes.Erase(SKColors.White);
+        damaged.Erase(SKColors.White);
+        var caption = new SourceRegion(Guid.NewGuid(), 40, 40, 200, 200) { Kind = TextRegionKind.Aside };
+        for (int i = 80; i < 120; i++) strokes.SetPixel(i, i, SKColors.Black);
+        Check(!ResidualInk.Damaged(strokes, damaged, caption, 0, 0, default), "Isolated glyph mistaken for a broken contour.");
+        for (int i = 15; i < 80; i++) strokes.SetPixel(i, i, SKColors.Black);
+        Check(ResidualInk.Damaged(strokes, damaged, caption, 0, 0, default) &&
+            !ResidualInk.Damaged(strokes, strokes, caption, 0, 0, default), "Lost diagonal contour was not distinguished from intact art.");
         var small = tallPlaced with { FontSize = 12 };
         var warnings = ArtworkFit.Inspect(page with { Texts = [small], Regions = [tall with { TextId = small.Id }] },
             mock, false, default).Issues;
         Check(warnings.Any(q => q.Type == "smallFont") &&
             warnings.Any(q => q.Type == "translationWithoutClean" && q.Severity == "high"), "Missing unclean or tiny text warning.");
+        var captions = Enumerable.Range(0, 7).Select(i => small with { Id = Guid.NewGuid(), Y = 80 + i * 180 }).ToArray();
+        var reviewPage = page with
+        {
+            Texts = [.. captions],
+            Regions = [.. captions.Select(t => tall with { Id = Guid.NewGuid(), Y = t.Y, Height = 150, TextId = t.Id }),
+                background, effect with { Id = Guid.NewGuid() }]
+        };
+        var review = UiPump.Wait(Task.Run(() => McpWorkspaceBridge.ReviewRenderedAsync(reviewPage, 8000000, default)));
+        var meta = JsonNode.Parse(review.Reply.Content!.Single(b => b.Type == "text").Text!)!;
+        Check(review.NeedsReview && (int)meta["totalRegions"]! == 9 && (int)meta["checkedRegions"]! == 7 &&
+            (int)meta["uncheckedRegions"]! == 2 && (int)meta["cropCount"]! == 6 && (int)meta["omittedCrops"]! == 1 &&
+            meta["issues"]!.AsArray().Any(issue => issue!["regionId"]!.GetValue<Guid>() == reviewPage.Regions[6].Id),
+            "Review coverage was confused with the cropped subset.");
         var protectedArea = effect with { X = 200, Y = 110, Width = 40, Height = 40, Kind = TextRegionKind.BackgroundText };
         mask[120 * 400 + 220] = 255;
         ResidualInk.Refine(crop, tall, page with { Regions = [tall, protectedArea] }, mask, default);
