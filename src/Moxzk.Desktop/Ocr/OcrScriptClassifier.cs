@@ -14,7 +14,6 @@ internal static class OcrScriptClassifier
 {
     private sealed class Models : IDisposable
     {
-        public readonly TextDetector Detector = new();
         public readonly InferenceSession Session;
         public readonly string[] Labels;
         public Models()
@@ -23,21 +22,20 @@ internal static class OcrScriptClassifier
             InferenceSession? session = null;
             try
             {
-                Detector.InitModel(Path.Combine(AppContext.BaseDirectory, "models", "v5", RapidOcr.DefaultDetModelPath), options);
                 session = new(Path.Combine(AutoOcrModels.DirectoryPath, "osd_lstm.onnx"), options);
                 Labels = JsonSerializer.Deserialize<string[]>(File.ReadAllText(Path.Combine(AutoOcrModels.DirectoryPath, "osd_labels.json"))) ?? throw new InvalidDataException("Invalid script labels.");
                 Session = session;
             }
-            catch { session?.Dispose(); Detector.Dispose(); throw; }
+            catch { session?.Dispose(); throw; }
         }
-        public void Dispose() { Detector.Dispose(); Session.Dispose(); }
+        public void Dispose() => Session.Dispose();
     }
     private static readonly SerializedModel<Models> Cache = new();
     internal static void ReleaseResources() => Cache.Dispose();
     internal static ScriptGuess Detect(SKBitmap crop, CancellationToken token) => Cache.Run<ScriptGuess>("osd-v1", () => new(), models =>
     {
         var options = RapidOcrOptions.Default;
-        var boxes = models.Detector.GetTextBoxes(crop, ScaleParam.GetScaleParam(crop, 1024), options.BoxScoreThresh, options.BoxThresh, options.UnClipRatio, token);
+        var boxes = CleanMaskSuggestion.DetectBoxes(crop, 1024, options.BoxScoreThresh, token);
         if (boxes is null || boxes.Count == 0) return new("", null);
         var votes = new Dictionary<string, double>(); var scriptVotes = new Dictionary<string, double>();
         foreach (var box in boxes.OrderByDescending(b => (b.BoxPoints.Max(p => p.X) - b.BoxPoints.Min(p => p.X)) * (b.BoxPoints.Max(p => p.Y) - b.BoxPoints.Min(p => p.Y))).Take(3))

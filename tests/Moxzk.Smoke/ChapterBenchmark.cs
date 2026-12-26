@@ -293,6 +293,15 @@ internal static class ChapterBenchmark
             SkiaBuffers.ResetDecodeCount();
             timer.Restart();
         }
+        var samples = new System.Collections.Concurrent.ConcurrentQueue<(string Name, double Ms)>();
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name is "Moxzk.Ocr" or "Moxzk.Clean",
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+            ActivityStopped = a => samples.Enqueue(($"{a.Source.Name}/{a.OperationName} {a.GetTagItem("bucket")}".TrimEnd(), a.Duration.TotalMilliseconds))
+        };
+        ActivitySource.AddActivityListener(listener);
+        var hashes = new List<string>();
         var files = HardTestFixtures.Chapter().Take(maxPages).ToArray();
         var pages = new List<PageDocument>(files.Length);
         foreach (var file in files)
@@ -320,6 +329,7 @@ internal static class ChapterBenchmark
             {
                 ocrTotal++;
                 var result = UiPump.Wait(LocalOcr.ReadLocalAsync(pages[i], regions[r], ReadingEngine.Local, true, default, includePreview: false));
+                hashes.Add($"ocr {i} {r} {PageTranslation.Hash(new { result.Text, result.Script, result.Language, result.Status, result.ReviewCandidate })}");
                 if (!string.IsNullOrWhiteSpace(result.Text)) ocrNonEmpty++;
                 regions[r] = regions[r] with { Source = result.Text };
             }
@@ -343,6 +353,7 @@ internal static class ChapterBenchmark
             }
             pages[i] = page with { Regions = regions.ToImmutable(), Texts = [.. texts] };
         }
+        Mark("Mock captions");
         int flat = 0, lama = 0, skipped = 0;
         for (var i = 0; i < pages.Count; i++)
         {
@@ -351,9 +362,12 @@ internal static class ChapterBenchmark
             foreach (var region in page.Regions.Where(r => LocalClean.NeedsClean(page, r)))
             {
                 var area = UiPump.Wait(LocalClean.PrepareAsync(page, region));
-                var mask = UiPump.Wait(CleanMaskSuggestion.CreateAsync(area, region, default, useGpu: false));
                 using var areaBitmap = SkiaBuffers.DecodeBitmap(area.Image);
+                byte[] mask;
+                using (LocalClean.Trace.StartActivity("mask"))
+                    mask = UiPump.Wait(CleanMaskSuggestion.CreateLocalAsync(area, region, default, areaBitmap));
                 if (areaBitmap is not null) ResidualInk.Refine(areaBitmap, area, region, page, mask, default);
+                hashes.Add($"mask {i} {area.X} {area.Y} {area.Width} {area.Height} {Convert.ToHexString(SHA256.HashData(mask))}");
                 if (!mask.Any(v => v != 0)) { skipped++; continue; }
                 var result = UiPump.Wait(LocalClean.GenerateForDetectedTextAsync(area, region, mask, default, includePreview: false, predecodedSource: areaBitmap));
                 if (result.Backend == CleanBackend.FlatFill) flat++; else lama++;
@@ -376,7 +390,12 @@ internal static class ChapterBenchmark
         {
             using var original = ArtworkFit.DecodeOriginal(pages[i], default);
             using var clean = ArtworkFit.Composite(pages[i], original, default);
-            warnings += ArtworkFit.Inspect(pages[i], clean, false, default, original).Issues.Count;
+            var issues = ArtworkFit.Inspect(pages[i], clean, false, default, original).Issues;
+            warnings += issues.Count;
+            var regionIds = pages[i].Regions.Select(r => r.Id).ToList();
+            var textIds = pages[i].Texts.Select(t => t.Id).ToList();
+            foreach (var issue in issues)
+                hashes.Add($"qa {i} {regionIds.IndexOf(issue.RegionId)} {textIds.IndexOf(issue.TextId)} {issue.Type}");
         }
         Mark($"QA {warnings} issues");
         var project = Path.Combine(folder, "chapter-real.moxzk");
@@ -395,6 +414,9 @@ internal static class ChapterBenchmark
             Mark($"Export skipped ({overflow} pages have overflowing synthetic captions)");
         }
         Console.WriteLine($"Peak working set {process.PeakWorkingSet64 / 1048576} MiB");
+        File.WriteAllLines(Path.Combine(folder, "quality.txt"), hashes);
+        foreach (var group in samples.GroupBy(s => s.Name).OrderBy(g => g.Key))
+            Console.WriteLine(FormattableString.Invariant($"{group.Key} calls={group.Count()} ms={group.Sum(s => s.Ms):F1}"));
     }
 
     private sealed class MockGoogleHandler(Func<HttpRequestMessage, int, HttpResponseMessage> reply) : HttpMessageHandler

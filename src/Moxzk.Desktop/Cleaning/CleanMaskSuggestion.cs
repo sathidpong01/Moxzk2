@@ -14,7 +14,8 @@ public static class CleanMaskSuggestion
     internal static void ReleaseResources() => Model.Dispose();
     internal static bool ReleaseCachedModel() => Model.TryReleaseCache();
 
-    internal static SKPoint[][] DetectPolygons(SKBitmap image, int maximumSide, float minimumScore, CancellationToken token)
+    // Script classification and masks use the same detector, scale and thresholds on CPU.
+    internal static IReadOnlyList<TextBox>? DetectBoxes(SKBitmap image, int maximumSide, float minimumScore, CancellationToken token)
     {
         var modelPath = Path.Combine(AppContext.BaseDirectory, "models", "v5", RapidOcr.DefaultDetModelPath);
         var identity = VerifiedFile.TryGetHash(modelPath) ?? throw new FileNotFoundException("Missing detector model.", modelPath);
@@ -22,10 +23,22 @@ public static class CleanMaskSuggestion
         return Model.Run(identity, () =>
         {
             var detector = new TextDetector();
-            try { using var settings = RapidOcr.GetDefaultSessionOptions(SkiaBuffers.CpuThreads); GpuWorker.Configure(settings, "mask"); detector.InitModel(modelPath, settings); return detector; }
+            try
+            {
+                // Larger CPU pools compete with the recognizers on small crops.
+                using var settings = RapidOcr.GetDefaultSessionOptions(GpuWorker.IsWorker ? SkiaBuffers.CpuThreads : Math.Min(4, Environment.ProcessorCount));
+                GpuWorker.Configure(settings, "mask");
+                detector.InitModel(modelPath, settings);
+                return detector;
+            }
             catch { detector.Dispose(); throw; }
-        }, detector => detector.GetTextBoxes(image, ScaleParam.GetScaleParam(image, maximumSide), minimumScore, options.BoxThresh, options.UnClipRatio, token)
-            ?.Where(box => box.BoxPoints is { Length: 4 }).Select(box => box.BoxPoints.Select(p => new SKPoint(p.X, p.Y)).ToArray()).ToArray(), token)
+        }, detector => detector.GetTextBoxes(image, ScaleParam.GetScaleParam(image, maximumSide), minimumScore, options.BoxThresh, options.UnClipRatio, token), token);
+    }
+
+    internal static SKPoint[][] DetectPolygons(SKBitmap image, int maximumSide, float minimumScore, CancellationToken token)
+    {
+        return DetectBoxes(image, maximumSide, minimumScore, token)
+            ?.Where(box => box.BoxPoints is { Length: 4 }).Select(box => box.BoxPoints.Select(p => new SKPoint(p.X, p.Y)).ToArray()).ToArray()
             ?? throw new CleanException("เตรียมมาสก์ไม่สำเร็จ · ลองอีกครั้งหรือระบายเองได้ งานเดิมยังอยู่");
     }
 
@@ -36,7 +49,7 @@ public static class CleanMaskSuggestion
             await GpuAcceleration.TryAsync(new("mask", area, region), token).ConfigureAwait(false) is { Mask: { } result }) return result;
         return await CreateLocalAsync(area, region, token).ConfigureAwait(false);
     }
-    private static Task<byte[]> CreateLocalAsync(CleanArea area, SourceRegion region, CancellationToken token) => Task.Run(() =>
+    internal static Task<byte[]> CreateLocalAsync(CleanArea area, SourceRegion region, CancellationToken token, SKBitmap? predecodedSource = null) => Task.Run(() =>
     {
         token.ThrowIfCancellationRequested();
         if (area.Width is < 1 or > 1024 || area.Height is < 1 or > 1024 || area.X < 0 || area.Y < 0 || area.Image.Length is < 1 or > 8 * 1024 * 1024 ||
@@ -46,11 +59,10 @@ public static class CleanMaskSuggestion
             throw new CleanException("พื้นที่เตรียมมาสก์ไม่ถูกต้อง · เปิดเครื่องมือลบข้อความใหม่ได้ งานเดิมยังอยู่");
         try
         {
-            using var input = new SKMemoryStream(area.Image);
-            using var codec = SKCodec.Create(input);
-            if (codec is null || codec.Info.Width != area.Width || codec.Info.Height != area.Height)
+            using var decoded = predecodedSource is null ? DecodeArea(area) : null;
+            var image = predecodedSource ?? decoded;
+            if (image is null || image.Width != area.Width || image.Height != area.Height)
                 throw new CleanException("อ่านภาพหรือขนาดพื้นที่เตรียมมาสก์ไม่ได้");
-            using var image = SKBitmap.Decode(codec) ?? throw new CleanException("อ่านพื้นที่เตรียมมาสก์ไม่ได้");
             var detectedShape = region.TextShape;
             var useEffectShape = region.Kind == TextRegionKind.SoundEffect && detectedShape is not null && detectedShape.IsInside(region);
             var boxes = useEffectShape ? [] : DetectPolygons(image, 1024, RapidOcrOptions.Default.BoxScoreThresh, token);
@@ -127,4 +139,12 @@ public static class CleanMaskSuggestion
             throw new CleanException("เตรียมมาสก์ไม่สำเร็จ · ตรวจไฟล์ models/v5 ในชุดแอป หรือระบายเองได้ งานเดิมยังอยู่", ex);
         }
     }, token);
+
+    private static SKBitmap? DecodeArea(CleanArea area)
+    {
+        using var input = new SKMemoryStream(area.Image);
+        using var codec = SKCodec.Create(input);
+        return codec is not null && codec.Info.Width == area.Width && codec.Info.Height == area.Height
+            ? SKBitmap.Decode(codec) : null;
+    }
 }

@@ -19,6 +19,7 @@ public sealed record CleanResult(CleanPatch Patch, byte[] Preview)
 
 public static class LocalClean
 {
+    internal static readonly System.Diagnostics.ActivitySource Trace = new("Moxzk.Clean");
     private static readonly SerializedModel<InferenceSession> Model = new();
     internal static void ReleaseResources() { Model.Dispose(); SkiaBuffers.ReleaseResources(); }
     internal static bool ReleaseCachedModel() => Model.TryReleaseCache();
@@ -108,9 +109,13 @@ public static class LocalClean
     {
         using var decoded = predecodedSource is null ? SkiaBuffers.DecodeBitmap(area.Image) : null;
         var source = predecodedSource ?? decoded;
-        if (region.Balloon is not null &&
-            await Task.Run(() => FlatBalloonFill.TryCreate(area, region, mask, token, includePreview, source), token).ConfigureAwait(false) is { } filled)
-            return filled with { Backend = CleanBackend.FlatFill };
+        if (region.Balloon is not null)
+        {
+            using var flat = Trace.StartActivity("flat");
+            if (await Task.Run(() => FlatBalloonFill.TryCreate(area, region, mask, token, includePreview, source), token).ConfigureAwait(false) is { } filled)
+                return filled with { Backend = CleanBackend.FlatFill };
+        }
+        using var lama = Trace.StartActivity("lama");
         await EnsureModelAsync(null, token).ConfigureAwait(false);
         if (adaptContext && await Task.Run(() => CleanInferenceCrop.TryCreate(area, region, mask, token, source), token).ConfigureAwait(false) is { } crop)
         {
@@ -216,6 +221,7 @@ public static class LocalClean
                 token.ThrowIfCancellationRequested();
                 using var run = new RunOptions();
                 using var cancellation = token.Register(() => run.Terminate = true);
+                using var inference = Trace.StartActivity("inferenceAndCompose");
                 using var output = session.Run(new[] { NamedOnnxValue.CreateFromTensor("image", image), NamedOnnxValue.CreateFromTensor("mask", inputMask) }, session.OutputNames, run);
                 token.ThrowIfCancellationRequested();
                 var tensor = output.First().AsTensor<float>();

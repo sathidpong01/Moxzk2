@@ -199,10 +199,10 @@ public sealed partial class MainWindow
                 var area = await MeasureWorkflowAsync(() => LocalClean.PrepareAsync(page, region, token),
                     elapsed => job.Timing.Crop += elapsed);
                 // The worker holds one model. Prepare masks in the parent to keep LaMa warm across the run.
-                var mask = await MeasureWorkflowAsync(() => CleanMaskSuggestion.CreateAsync(area, region, token, useGpu: false),
+                using var areaBitmap = await Task.Run(() => SkiaBuffers.DecodeBitmap(area.Image), token);
+                var mask = await MeasureWorkflowAsync(() => CleanMaskSuggestion.CreateLocalAsync(area, region, token, areaBitmap),
                     elapsed => job.Timing.Mask += elapsed);
                 var includePreview = !(run.McpStep && run.Recipe.Clean == StepPolicy.Automatic);
-                using var areaBitmap = await Task.Run(() => SkiaBuffers.DecodeBitmap(area.Image), token);
                 if ((run.McpStep || run.Recipe.Clean == StepPolicy.Automatic) && areaBitmap is not null)
                     await Task.Run(() => ResidualInk.Refine(areaBitmap, area, region, page, mask, token), token);
                 if (!mask.Any(b => b != 0))

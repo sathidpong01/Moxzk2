@@ -64,6 +64,14 @@ internal static class CleanMaskChecks
             { Regions = [new(Guid.NewGuid(), 120, 100, 480, 100, "accepted source")] };
             var region = page.Regions[0]; var area = UiPump.Wait(LocalClean.PrepareAsync(page, region));
             var suggestion = UiPump.Wait(CleanMaskSuggestion.CreateAsync(area, region));
+            using (var decoded = SkiaBuffers.DecodeBitmap(area.Image) ?? throw new InvalidOperationException("Invalid mask fixture."))
+            {
+                var reused = UiPump.Wait(CleanMaskSuggestion.CreateLocalAsync(area, region, default, decoded));
+                Check(suggestion.AsSpan().SequenceEqual(reused), "Reusing the crop changed mask pixels.");
+                Check(decoded.Width == area.Width && decoded.Height == area.Height, "Mask disposed its caller's crop.");
+                Reject<CleanException>(() => UiPump.Wait(CleanMaskSuggestion.CreateLocalAsync(area, region, default, image)));
+                Reject<OperationCanceledException>(() => UiPump.Wait(CleanMaskSuggestion.CreateLocalAsync(area, region, new CancellationToken(true), decoded)));
+            }
             Check(suggestion.Any(v => v != 0), "Real text detector did not propose a mask on synthetic dialogue.");
             for (var y = 0; y < area.Height; y++)
             for (var x = 0; x < area.Width; x++)

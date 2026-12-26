@@ -21,15 +21,19 @@ public sealed record OcrSuggestion(string Text, byte[] Preview)
 
 public static class LocalOcr
 {
+    internal static readonly System.Diagnostics.ActivitySource Trace = new("Moxzk.Ocr");
     // Several ONNX sessions stay resident for each crop. Large per-session pools compete on small inputs.
     internal const int CropThreads = 2;
-    private static readonly SerializedModel<RapidOcr> Cache = new();
+    // Keep the bundled reader warm when script detection switches to an optional language.
+    private static readonly SerializedModel<RapidOcr> Latin = new();
+    private static readonly SerializedModel<RapidOcr> OtherScripts = new();
     private static readonly SerializedModel<TextRecognizer> RecognizerCache = new();
     private static bool _japaneseAssetsVerified;
     private static long _oneOcrRetryAt;
     internal static void ReleaseResources()
     {
-        Cache.Dispose();
+        Latin.Dispose();
+        OtherScripts.Dispose();
         RecognizerCache.Dispose();
         OcrScriptClassifier.ReleaseResources();
         JapaneseOcr.ReleaseResources();
@@ -89,7 +93,8 @@ public static class LocalOcr
             if (forced is null)
             {
                 await AutoOcrModels.EnsureClassifierAsync(cancellationToken).ConfigureAwait(false);
-                detected = OcrScriptClassifier.Detect(crop, cancellationToken);
+                using (Trace.StartActivity("classify"))
+                    detected = OcrScriptClassifier.Detect(crop, cancellationToken);
                 if (IsOtherScript(detected) && await TryReadOneOcrAsync(crop, detected, region.Kind, cancellationToken).ConfigureAwait(false) is { } other)
                     return Complete(other, detected, previewBytes, allowEmpty, oneOcr: true);
             }
@@ -100,7 +105,7 @@ public static class LocalOcr
                 crop.Width is >= 28 and <= 160 && crop.Height is >= 16 and <= 72 && crop.Width >= crop.Height * 1.25)
             {
                 // The script classifier can miss a short utterance even when the recognizer reads it clearly.
-                var candidate = await RecognizeAsync(crop, region.Kind, cancellationToken, new("Latin", "latin")).ConfigureAwait(false);
+                var candidate = await RecognizeAsync(crop, region.Kind, cancellationToken, new("Latin", "latin"), pass: "shortLatin").ConfigureAwait(false);
                 if (candidate.Result?.TextBlocks is [var line] && CountAsciiLetters(candidate.Text) >= 2 &&
                     line.CharScores is { Length: > 0 } scores && scores.All(score => score >= .92f))
                     (text, script, _) = candidate;
@@ -111,7 +116,7 @@ public static class LocalOcr
                 // Only invert genuinely dark-background crops so black-on-white strokes
                 // do not invert into white-on-black hallucinations.
                 using var inverted = InvertBitmap(crop);
-                var alternate = await RecognizeAsync(inverted, region.Kind, cancellationToken, forced).ConfigureAwait(false);
+                var alternate = await RecognizeAsync(inverted, region.Kind, cancellationToken, forced, pass: "inverted").ConfigureAwait(false);
                 if (alternate.Text.Length > 0) (text, script, _) = alternate;
             }
             if (text.Length == 0 && crop.Width <= 2048 && crop.Height <= 2048 &&
@@ -120,7 +125,7 @@ public static class LocalOcr
                 // Use the existing text outline to separate angled lettering
                 // from nearby strokes when the ordinary read returns nothing.
                 using var isolated = IsolateText(crop, shape, left, top);
-                var alternate = await RecognizeAsync(isolated, region.Kind, cancellationToken, forced).ConfigureAwait(false);
+                var alternate = await RecognizeAsync(isolated, region.Kind, cancellationToken, forced, pass: "isolated").ConfigureAwait(false);
                 if (alternate.Text.Length > 0) (text, script, _) = alternate;
             }
             if (text.Length == 0 && ChineseVerticalOcr.CanRetryOutside(crop, region.Kind, script))
@@ -265,6 +270,7 @@ public static class LocalOcr
 
     private static async Task<string?> TryReadOneOcrAsync(SKBitmap crop, ScriptGuess script, TextRegionKind kind, CancellationToken token)
     {
+        using var timing = Trace.StartActivity("oneOCR");
         if (!OperatingSystem.IsWindows() || Environment.TickCount64 < Volatile.Read(ref _oneOcrRetryAt)) return null;
         try
         {
@@ -518,7 +524,8 @@ public static class LocalOcr
         // A few high-confidence fragments can still be the wrong reading. Prefer a candidate
         // that recovers several longer lines rather than isolated characters.
         using var transformed = EnlargeAndRotate(crop, correction);
-        var retry = Cache.Run("latin", () => CreateEngine("latin"), engine =>
+        using var timing = Trace.StartActivity("fragments");
+        var retry = Latin.Run("latin", () => CreateEngine("latin"), engine =>
             engine.Detect(transformed, RapidOcrOptions.Default with { DoAngle = false }, token), token);
         var usableLines = retry.TextBlocks.Count(line => line.Text.Count(char.IsLetterOrDigit) >= 4 &&
             line.CharScores is { Length: > 0 } scores && scores.Average() >= .75);
@@ -543,8 +550,9 @@ public static class LocalOcr
     }
 
     private static async Task<(string Text, ScriptGuess Script, OcrResult? Result)> RecognizeAsync(SKBitmap crop, TextRegionKind kind, CancellationToken token,
-        ScriptGuess? assumedScript = null, ScriptGuess? detectedScript = null)
+        ScriptGuess? assumedScript = null, ScriptGuess? detectedScript = null, string pass = "first")
     {
+        using var attempt = Trace.StartActivity(pass);
         var script = assumedScript ?? detectedScript ?? OcrScriptClassifier.Detect(crop, token);
         var dialogue = kind is TextRegionKind.Balloon or TextRegionKind.Unknown;
         var japanese = script.Script is "Japanese" or "Japanese_vert" or "Japanese-dn" or "Japanese_vert-dn";
@@ -589,6 +597,7 @@ public static class LocalOcr
 
     private static async Task<string?> TryReadCachedChineseAsync(Func<string?> read, CancellationToken token)
     {
+        using var timing = Trace.StartActivity("chineseRetry");
         if (!AutoOcrModels.ChineseInstalled) return null;
         try
         {
@@ -616,6 +625,7 @@ public static class LocalOcr
 
     private static async Task<string> TryReadJapaneseAsync(SKBitmap crop, bool dialogue, bool inferred, CancellationToken token, bool shortCommon = false)
     {
+        using var timing = Trace.StartActivity("japanese");
         try
         {
             if (!Volatile.Read(ref _japaneseAssetsVerified))
@@ -648,18 +658,22 @@ public static class LocalOcr
 
     private static async Task<OcrResult> ReadPaddleAsync(SKBitmap crop, string bucket, CancellationToken token)
     {
+        using var timing = Trace.StartActivity("paddle");
         await AutoOcrModels.EnsureBucketAsync(bucket, token).ConfigureAwait(false);
         var bundled = Path.Combine(AppContext.BaseDirectory, "models", "v5");
         var required = new[] { RapidOcr.DefaultDetModelPath, RapidOcr.DefaultClsModelPath }.Concat(bucket == "latin" ? [RapidOcr.DefaultRecModelPath, RapidOcr.DefaultKeysFilePath] : []);
         if (required.Any(file => !File.Exists(Path.Combine(bundled, file)))) throw new OcrException("ไฟล์ตัวอ่านมากับแอปไม่ครบ · เปิดชุดแอปล่าสุดใหม่");
         // Use the script model's orientation instead of the bundled Chinese classifier.
-        var result = Cache.Run(bucket, () => CreateEngine(bucket), engine => engine.Detect(crop, RapidOcrOptions.Default with { DoAngle = false }, token), token);
+        var cache = bucket == "latin" ? Latin : OtherScripts;
+        var result = cache.Run(bucket, () => CreateEngine(bucket), engine => engine.Detect(crop, RapidOcrOptions.Default with { DoAngle = false }, token), token);
         token.ThrowIfCancellationRequested();
         return result;
     }
 
     private static RapidOcr CreateEngine(string bucket)
     {
+        using var timing = Trace.StartActivity("loadEngine");
+        timing?.SetTag("bucket", bucket);
         var bundled = Path.Combine(AppContext.BaseDirectory, "models", "v5");
         var rec = bucket == "latin" ? Path.Combine(bundled, RapidOcr.DefaultRecModelPath) : Path.Combine(AutoOcrModels.DirectoryPath, AutoOcrModels.ForBucket(bucket)[0].File);
         var dict = bucket == "latin" ? Path.Combine(bundled, RapidOcr.DefaultKeysFilePath) : Path.Combine(AutoOcrModels.DirectoryPath, AutoOcrModels.ForBucket(bucket)[1].File);
