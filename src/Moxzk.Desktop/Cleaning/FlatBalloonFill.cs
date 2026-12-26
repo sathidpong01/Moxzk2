@@ -9,7 +9,8 @@ internal static class FlatBalloonFill
     private const int BackgroundMargin = 6;
     private const int ColorTolerance = 10;
 
-    public static CleanResult? TryCreate(CleanArea area, SourceRegion region, byte[] mask, CancellationToken token)
+    public static CleanResult? TryCreate(CleanArea area, SourceRegion region, byte[] mask, CancellationToken token,
+        bool includePreview = true, SKBitmap? predecodedSource = null)
     {
         token.ThrowIfCancellationRequested();
         if (region.Balloon is not { } balloon || area.Width is < 1 or > 1024 || area.Height is < 1 or > 1024 ||
@@ -23,7 +24,8 @@ internal static class FlatBalloonFill
             !balloon.Contains(area.X + support.Left, area.Y + support.Top, area.X + support.Right, area.Y + support.Bottom))
             return null;
 
-        using var source = SKBitmap.Decode(area.Image);
+        using var decoded = predecodedSource is null ? SkiaBuffers.DecodeBitmap(area.Image) : null;
+        var source = predecodedSource ?? decoded;
         if (source is null || source.Width != area.Width || source.Height != area.Height) return null;
         var srcBgra = SkiaBuffers.BgraSpan(source);
         var srcRow = source.RowBytes;
@@ -62,7 +64,7 @@ internal static class FlatBalloonFill
             for (var x = left; x < right; x++)
                 if (mask[y * area.Width + x] != 0) SkiaBuffers.WritePixel(patch, dstBgra, dstRow, x, y, color);
         }
-        return LocalClean.CreateResult(area, source, patch);
+        return LocalClean.CreateResult(area, source, patch, includePreview);
     }
 
     private static SKColor MedianBackground(SKBitmap source, ReadOnlySpan<byte> bgra, int rowBytes, SKRectI support, SKRectI text)

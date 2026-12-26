@@ -9,7 +9,12 @@ internal static class ResidualInk
     // Work on original connected strokes. A mask can cut a single stroke in half.
     internal static void Refine(CleanArea area, SourceRegion region, PageDocument page, byte[] mask, CancellationToken token)
     {
-        using var source = SKBitmap.Decode(area.Image) ?? throw new CleanException("เปิดภาพตรวจมาสก์ไม่ได้");
+        using var source = SkiaBuffers.DecodeBitmap(area.Image) ?? throw new CleanException("เปิดภาพตรวจมาสก์ไม่ได้");
+        Refine(source, area, region, page, mask, token);
+    }
+
+    internal static void Refine(SKBitmap source, CleanArea area, SourceRegion region, PageDocument page, byte[] mask, CancellationToken token)
+    {
         var srcBgra = SkiaBuffers.BgraSpan(source);
         var srcRow = source.RowBytes;
         var w = area.Width;
@@ -132,11 +137,23 @@ internal static class ResidualInk
         return erased >= requiredInk && paper >= pixels * minimumPaper && paper + erased >= pixels * minimumExplained;
     }
 
-    internal static bool Damaged(CleanArea area, SourceRegion region, CleanResult result, CancellationToken token)
+    internal static bool Damaged(CleanArea area, SourceRegion region, CleanResult result, CancellationToken token, SKBitmap? predecodedSource = null)
     {
-        using var before = SKBitmap.Decode(area.Image);
-        using var after = SKBitmap.Decode(result.Preview);
-        return Damaged(before, after, region, area.X, area.Y, token);
+        using var decoded = predecodedSource is null ? SkiaBuffers.DecodeBitmap(area.Image) : null;
+        var before = predecodedSource ?? decoded!;
+        if (result.Preview.Length > 0)
+        {
+            using var after = SkiaBuffers.DecodeBitmap(result.Preview)!;
+            return Damaged(before, after, region, area.X, area.Y, token);
+        }
+        using var composed = new SKBitmap(before.Width, before.Height);
+        using (var canvas = new SKCanvas(composed))
+        {
+            canvas.DrawBitmap(before, 0, 0);
+            using var patch = SkiaBuffers.DecodeBitmap(result.Patch.Image)!;
+            canvas.DrawBitmap(patch, result.Patch.X - area.X, result.Patch.Y - area.Y);
+        }
+        return Damaged(before, composed, region, area.X, area.Y, token);
     }
 
     // Repeated new dark streaks on a dotted field indicate a failed reconstruction.
@@ -225,7 +242,17 @@ internal static class ResidualInk
             Math.Min(area.Width, (int)Math.Ceiling(r.X + r.Width) - area.X),
             Math.Min(area.Height, (int)Math.Ceiling(r.Y + r.Height) - area.Y));
         if (box.Width < 12 || box.Height < 12) return result;
-        using var preview = SKBitmap.Decode(result.Preview);
+        using var preview = result.Preview.Length > 0 ? SkiaBuffers.DecodeBitmap(result.Preview)! : new SKBitmap(area.Width, area.Height);
+        SKBitmap? patchForPreview = null;
+        if (result.Preview.Length == 0)
+        {
+            using var origForPreview = SkiaBuffers.DecodeBitmap(area.Image)!;
+            patchForPreview = SkiaBuffers.DecodeBitmap(result.Patch.Image)!;
+            using var canvas = new SKCanvas(preview);
+            canvas.DrawBitmap(origForPreview, 0, 0);
+            canvas.DrawBitmap(patchForPreview, result.Patch.X - area.X, result.Patch.Y - area.Y);
+        }
+        using var patchGuard = patchForPreview;
         var previewBgra = SkiaBuffers.BgraSpan(preview);
         var previewRow = preview.RowBytes;
         int white = 0, dark = 0;

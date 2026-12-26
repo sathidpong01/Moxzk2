@@ -6,7 +6,8 @@ namespace Moxzk.Desktop.Cleaning;
 
 internal sealed record CleanInferenceCrop(CleanArea Area, byte[] Mask)
 {
-    internal static CleanInferenceCrop? TryCreate(CleanArea area, SourceRegion region, byte[] mask, CancellationToken token)
+    internal static CleanInferenceCrop? TryCreate(CleanArea area, SourceRegion region, byte[] mask, CancellationToken token,
+        SKBitmap? predecodedSource = null)
     {
         if (region.Kind != TextRegionKind.Balloon || region.Balloon is not { } balloon ||
             area.Width is < 1 or > 1024 || area.Height is < 1 or > 1024 ||
@@ -24,7 +25,8 @@ internal sealed record CleanInferenceCrop(CleanArea Area, byte[] Mask)
             Math.Min(area.Width, (text.Right + margin + 7) / 8 * 8), Math.Min(area.Height, (text.Bottom + margin + 7) / 8 * 8));
         if (PaddedSize(bounds.Width) * PaddedSize(bounds.Height) * 5 > PaddedSize(area.Width) * PaddedSize(area.Height) * 4) return null;
 
-        using var source = SKBitmap.Decode(area.Image);
+        using var decoded = predecodedSource is null ? SkiaBuffers.DecodeBitmap(area.Image) : null;
+        var source = predecodedSource ?? decoded;
         if (source is null || source.Width != area.Width || source.Height != area.Height ||
             !HasQuietMaskEdges(source, text, mask, token)) return null;
         using var cropped = new SKBitmap();
@@ -86,16 +88,17 @@ internal sealed record CleanInferenceCrop(CleanArea Area, byte[] Mask)
 
     internal static int PaddedSize(int size) => Math.Max(64, (size + 7) / 8 * 8);
 
-    internal static CleanResult Expand(CleanArea area, CleanResult result)
+    internal static CleanResult Expand(CleanArea area, CleanResult result, bool includePreview = true, SKBitmap? predecodedSource = null)
     {
-        using var source = SKBitmap.Decode(area.Image) ?? throw new CleanException("อ่านพื้นที่ลบข้อความไม่ได้");
-        using var croppedPatch = SKBitmap.Decode(result.Patch.Image.Span) ?? throw new CleanException("อ่านผลลบข้อความไม่ได้");
+        using var decoded = predecodedSource is null ? SkiaBuffers.DecodeBitmap(area.Image) : null;
+        var source = predecodedSource ?? decoded ?? throw new CleanException("อ่านพื้นที่ลบข้อความไม่ได้");
+        using var croppedPatch = SkiaBuffers.DecodeBitmap(result.Patch.Image) ?? throw new CleanException("อ่านผลลบข้อความไม่ได้");
         using var patch = new SKBitmap(area.Width, area.Height);
         using (var canvas = new SKCanvas(patch))
         {
             canvas.Clear(SKColors.Transparent);
             canvas.DrawBitmap(croppedPatch, result.Patch.X - area.X, result.Patch.Y - area.Y);
         }
-        return LocalClean.CreateResult(area, source, patch) with { Backend = result.Backend, FellBackToCpu = result.FellBackToCpu };
+        return LocalClean.CreateResult(area, source, patch, includePreview) with { Backend = result.Backend, FellBackToCpu = result.FellBackToCpu };
     }
 }

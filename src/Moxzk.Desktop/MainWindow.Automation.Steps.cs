@@ -201,15 +201,17 @@ public sealed partial class MainWindow
                 // The worker holds one model. Prepare masks in the parent to keep LaMa warm across the run.
                 var mask = await MeasureWorkflowAsync(() => CleanMaskSuggestion.CreateAsync(area, region, token, useGpu: false),
                     elapsed => job.Timing.Mask += elapsed);
-                if (run.McpStep)
-                    await Task.Run(() => ResidualInk.Refine(area, region, page, mask, token), token);
+                var includePreview = !(run.McpStep && run.Recipe.Clean == StepPolicy.Automatic);
+                using var areaBitmap = await Task.Run(() => SkiaBuffers.DecodeBitmap(area.Image), token);
+                if (run.McpStep && areaBitmap is not null)
+                    await Task.Run(() => ResidualInk.Refine(areaBitmap, area, region, page, mask, token), token);
                 if (!mask.Any(b => b != 0))
                 {
                     job.Error = "บางกรอบไม่มีมาสก์ข้อความ";
                     if (run.Recipe.Clean == StepPolicy.Automatic) run.Note(page.Id, region.Id, job.Step, "ยังลบข้อความไม่ได้ · เก็บภาพเดิม");
                     continue;
                 }
-                var result = await MeasureWorkflowAsync(() => LocalClean.GenerateForDetectedTextAsync(area, region, mask, token),
+                var result = await MeasureWorkflowAsync(() => LocalClean.GenerateForDetectedTextAsync(area, region, mask, token, includePreview: includePreview, predecodedSource: areaBitmap),
                     elapsed => job.Timing.Clean += elapsed);
                 if (run.McpStep && region.Kind == TextRegionKind.Balloon)
                 {
@@ -223,7 +225,7 @@ public sealed partial class MainWindow
                 }
                 if ((run.McpStep || run.Recipe.Clean == StepPolicy.Automatic && region.Kind is TextRegionKind.Aside or TextRegionKind.FreeText) &&
                     result.Backend != CleanBackend.FlatFill &&
-                    await Task.Run(() => ResidualInk.Damaged(area, region, result, token), token))
+                    await Task.Run(() => ResidualInk.Damaged(area, region, result, token, areaBitmap), token))
                 {
                     job.Error = "พื้นภาพอาจเสียหายหลัง Clean";
                     run.Note(page.Id, region.Id, job.Step, "damagedBackground · เก็บภาพเดิมไว้ ตรวจคำแปลที่ซ้อนต้นฉบับ");
@@ -238,7 +240,7 @@ public sealed partial class MainWindow
                 if (result.FellBackToCpu) job.Timing.GpuFallbacks++;
                 entries.Add(new(region, area.X, area.Y, area.Width, area.Height, await _automationCache!.PutAsync(area.Image, token),
                     await _automationCache.PutAsync(mask, token), await _automationCache.PutAsync(result.Patch.Image.ToArray(), token),
-                    run.McpStep && run.Recipe.Clean == StepPolicy.Automatic ? "" : await _automationCache.PutAsync(result.Preview, token), result.Patch.Id));
+                    !includePreview ? "" : await _automationCache.PutAsync(result.Preview, token), result.Patch.Id));
                 await SaveAutomationDraftAsync(job, new() { Complete = false, Clean = entries.ToArray() }, token);
             }
             catch (CleanException ex) when (run.Recipe.Clean == StepPolicy.Automatic)

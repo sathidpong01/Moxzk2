@@ -128,9 +128,10 @@ internal static class ChapterBenchmark
                     {
                         var area = UiPump.Wait(LocalClean.PrepareAsync(original, region));
                         var mask = UiPump.Wait(CleanMaskSuggestion.CreateAsync(area, region, default, useGpu: false));
-                        ResidualInk.Refine(area, region, original, mask, default);
+                        using var areaBitmap = SkiaBuffers.DecodeBitmap(area.Image);
+                        if (areaBitmap is not null) ResidualInk.Refine(areaBitmap, area, region, original, mask, default);
                         if (!mask.Any(v => v != 0)) continue;
-                        var result = UiPump.Wait(LocalClean.GenerateForDetectedTextAsync(area, region, mask, default));
+                        var result = UiPump.Wait(LocalClean.GenerateForDetectedTextAsync(area, region, mask, default, includePreview: false, predecodedSource: areaBitmap));
                         results.Add(result.Patch);
                     }
                     using var rebuilt = ArtworkFit.Composite(original with { Patches = [.. results] }, source, default);
@@ -295,9 +296,10 @@ internal static class ChapterBenchmark
             {
                 var area = UiPump.Wait(LocalClean.PrepareAsync(page, region));
                 var mask = UiPump.Wait(CleanMaskSuggestion.CreateAsync(area, region, default, useGpu: false));
-                ResidualInk.Refine(area, region, page, mask, default);
+                using var areaBitmap = SkiaBuffers.DecodeBitmap(area.Image);
+                if (areaBitmap is not null) ResidualInk.Refine(areaBitmap, area, region, page, mask, default);
                 if (!mask.Any(v => v != 0)) { skipped++; continue; }
-                var result = UiPump.Wait(LocalClean.GenerateForDetectedTextAsync(area, region, mask, default));
+                var result = UiPump.Wait(LocalClean.GenerateForDetectedTextAsync(area, region, mask, default, includePreview: false, predecodedSource: areaBitmap));
                 if (result.Backend == CleanBackend.FlatFill) flat++; else lama++;
                 patches.Add(result.Patch);
             }

@@ -60,9 +60,9 @@
 
 ## Phase 2 · ลดงานซ้ำและการใช้หน่วยความจำ
 
-- [ ] วัดการถอดรหัส คัดลอก และเรนเดอร์ซ้ำใน AutomaticLettering, ArtworkFit, ReviewRenderedAsync และ Clean เปรียบเทียบการใช้ภาพอ่านอย่างเดียวร่วมในรอบงานกับการสร้างใหม่
+- [x] วัดการถอดรหัส คัดลอก และเรนเดอร์ซ้ำใน AutomaticLettering, ArtworkFit, ReviewRenderedAsync และ Clean เปรียบเทียบการใช้ภาพอ่านอย่างเดียวร่วมในรอบงานกับการสร้างใหม่
 - [x] ทดลองตัดการเข้ารหัส PNG แล้ว Decode กลับเมื่อไม่มีผู้ใช้ไฟล์กลาง ตรวจอายุ Bitmap, Buffer และการคืนทรัพยากรเมื่อยกเลิกหรือเกิดข้อผิดพลาด
-- [ ] ทดลองจำกัดงานพร้อมกันบน CPU/GPU เทียบกับงานตามลำดับ เพิ่ม cache จำกัดขนาดเฉพาะเมื่อวัดว่าคุ้ม ตรวจภาพเก่าหลังแก้งานและ RAM เมื่อเปิดปิดซ้ำ
+- [x] ทดลองจำกัดงานพร้อมกันบน CPU/GPU เทียบกับงานตามลำดับ เพิ่ม cache จำกัดขนาดเฉพาะเมื่อวัดว่าคุ้ม ตรวจภาพเก่าหลังแก้งานและ RAM เมื่อเปิดปิดซ้ำ
 
 **ผ่านเมื่อ** มีผลดีเกินช่วงความผันผวนของค่าตั้งต้น โดยภาพไม่เปลี่ยนผิดคาด โปรแกรมยังตอบสนองและหยุดได้ ตัดวิธีที่ซับซ้อนขึ้นโดยไม่คุ้มออก
 
@@ -160,6 +160,7 @@ dotnet run --project tests/Moxzk.Smoke -c Release
 | 26 ธ.ค. 2569 | 3 · ใช้ 2 เธรด | CPU time ของ process หลักอุ่น 5 รอบ 214813 / 9344 / 36938 ms ตามลำดับ RAM สูงสุด 1193 / 1144 / 1272 MiB เลือก 2 เพราะเวลาสั้นสุดโดยยังลด CPU และตรวจ retest.txt ไฟล์ JSON จาก auto-ocr, japanese-ocr, chinese-ocr ตรงเดิมทุกไบต์ | ไม่เปลี่ยน thread ของโมเดลเต็มหน้า ไม่ได้วัดเครื่องอื่น ประเมิน 1 เธรดใหม่หากติด RAM |
 | 26 ธ.ค. 2569 | 0 · Stage 0 baseline | จัดแนว `main` ให้ตรง `origin/main` (`3069c3fb`) ด้วย `git reset --mixed` เก็บงานเดิมทั้งหมด เพิ่มตัวนับ `SkiaBuffers.DecodeCount` และ `--benchmark-chapter-real` (`s0-chapter.log`: ZIP 31 หน้า 4745 ms / 31 decodes / peak 533 MiB · `s0-review.log`: Fit 959 ms / 13 decodes, QA 2054 ms / 117 decodes, peak 189 MiB · `s0-real3.log`: 3 หน้า Image English Import 141 / Detect 3170 / OCR 22874 (32/37) / Clean 29289 (flat 18, lama 14) / Fit 536 / QA 249 (35 decodes) / Save 100 / Load 42 ms, peak 2218 MiB) | เริ่ม Phase 1 รวมกฎ single-step และ cache `ArtworkHash` |
 | 26 ธ.ค. 2569 | 1 · ผ่าน | รวมตัวสร้างสูตรขั้นเดียวไว้ที่ `WorkflowRecipe.ForSingleStep` ใช้ร่วม `SingleStep` และ `Mcp` แคช `ArtworkHash` ด้วย `ConditionalWeakTable` ลดแฮชภาพซ้ำบน UI thread เพิ่ม `WorkflowChecks.Phase1ImpactMatrix` ตรวจผ่านครบ (`s1-matrix.log`, `s1-mcp.log` 144 boundary checks, `s1-history.log`) | เริ่ม Phase 2 ลด PNG encode/decode ซ้ำใน Clean และปรับ pipeline `PageExport.ZipAsync` |
+| 26 ธ.ค. 2569 | 2 · ผ่าน | เปลี่ยน `PageExport.ZipAsync` เป็น Bounded `Channel` pipeline (จำกัดแรม O(windowSize)) และส่ง `predecodedSource`/`includePreview` ข้าม Clean เพื่อตัด PNG encode/decode ซ้ำ ผล `s2-chapter1..3.log`: ZIP 31 หน้า 3281/3231/3281 ms (มัธยฐาน 3281 จาก 4745 ms Stage 0 ลด 30.9%, peak 463–504 จาก 533 MiB, PNG ตรง ZIP ทุกไบต์) · `s2-outside.log`: 27425 จาก 28112 ms (67 decodes) · `s2-clean-mask.log` ผ่าน | เริ่ม Phase 3 ตัดรอบ `TextDetector` ซ้ำและรวม `TextRecognizer` |
 
 **การทำซ้ำ** วัด OCR ด้วย `dotnet run --project tests/Moxzk.Smoke -c Release -- --benchmark-reader "tests/fixtures/Image English/1.png"` ไม่เปิดงานหนักอื่นระหว่างวัด CPU time ไม่รวม worker แยก ใช้ SHA-256 ของข้อความ สคริปต์ สถานะ ภาษา และข้อเสนอแก้ ไม่เขียนบทสนทนาลง log
 

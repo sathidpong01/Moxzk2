@@ -87,7 +87,11 @@ public static class LocalClean
         return new CleanArea(x, y, crop.Width, crop.Height, png.ToArray());
     }, token);
 
-    public static async Task<CleanResult> GenerateAsync(CleanArea area, byte[] mask, CancellationToken token = default)
+    public static Task<CleanResult> GenerateAsync(CleanArea area, byte[] mask, CancellationToken token = default) =>
+        GenerateAsync(area, mask, token, includePreview: true, predecodedSource: null);
+
+    internal static async Task<CleanResult> GenerateAsync(CleanArea area, byte[] mask, CancellationToken token,
+        bool includePreview, SKBitmap? predecodedSource)
     {
         token.ThrowIfCancellationRequested();
         var attemptGpu = !GpuWorker.IsWorker && GpuAcceleration.Enabled &&
@@ -95,32 +99,37 @@ public static class LocalClean
             mask.Length == area.Width * area.Height && mask.Any(v => v != 0);
         if (attemptGpu && await GpuAcceleration.TryAsync(new("clean", area, Mask: mask), token).ConfigureAwait(false) is { Clean: { } result })
             return result with { Backend = CleanBackend.Gpu };
-        var local = await GenerateLocalAsync(area, mask, token).ConfigureAwait(false);
+        var local = await GenerateLocalAsync(area, mask, token, includePreview, predecodedSource).ConfigureAwait(false);
         return local with { Backend = CleanBackend.Cpu, FellBackToCpu = attemptGpu };
     }
 
     internal static async Task<CleanResult> GenerateForDetectedTextAsync(CleanArea area, SourceRegion region, byte[] mask, CancellationToken token,
-        bool adaptContext = true)
+        bool adaptContext = true, bool includePreview = true, SKBitmap? predecodedSource = null)
     {
+        using var decoded = predecodedSource is null ? SkiaBuffers.DecodeBitmap(area.Image) : null;
+        var source = predecodedSource ?? decoded;
         if (region.Balloon is not null &&
-            await Task.Run(() => FlatBalloonFill.TryCreate(area, region, mask, token), token).ConfigureAwait(false) is { } filled)
+            await Task.Run(() => FlatBalloonFill.TryCreate(area, region, mask, token, includePreview, source), token).ConfigureAwait(false) is { } filled)
             return filled with { Backend = CleanBackend.FlatFill };
         await EnsureModelAsync(null, token).ConfigureAwait(false);
-        if (adaptContext && await Task.Run(() => CleanInferenceCrop.TryCreate(area, region, mask, token), token).ConfigureAwait(false) is { } crop)
+        if (adaptContext && await Task.Run(() => CleanInferenceCrop.TryCreate(area, region, mask, token, source), token).ConfigureAwait(false) is { } crop)
         {
             try
             {
-                var result = await GenerateAsync(crop.Area, crop.Mask, token).ConfigureAwait(false);
-                return await Task.Run(() => CleanInferenceCrop.Expand(area, result), token).ConfigureAwait(false);
+                using var cropBitmap = SkiaBuffers.DecodeBitmap(crop.Area.Image);
+                var result = await GenerateAsync(crop.Area, crop.Mask, token, includePreview: false, predecodedSource: cropBitmap).ConfigureAwait(false);
+                return await Task.Run(() => CleanInferenceCrop.Expand(area, result, includePreview, source), token).ConfigureAwait(false);
             }
             catch (CleanException) { token.ThrowIfCancellationRequested(); }
         }
-        return await GenerateAsync(area, mask, token).ConfigureAwait(false);
+        return await GenerateAsync(area, mask, token, includePreview, source).ConfigureAwait(false);
     }
 
-    internal static CleanResult CreateResult(CleanArea area, SKBitmap source, SKBitmap patch)
+    internal static CleanResult CreateResult(CleanArea area, SKBitmap source, SKBitmap patch, bool includePreview = true)
     {
         using var png = patch.Encode(SKEncodedImageFormat.Png, 100);
+        if (!includePreview)
+            return new(new CleanPatch(Guid.NewGuid(), area.X, area.Y, area.Width, area.Height, png.ToArray()), []);
         using var composite = new SKBitmap(area.Width, area.Height);
         using (var canvas = new SKCanvas(composite))
         { canvas.DrawBitmap(source, 0, 0); canvas.DrawBitmap(patch, 0, 0); }
@@ -128,7 +137,8 @@ public static class LocalClean
         return new(new CleanPatch(Guid.NewGuid(), area.X, area.Y, area.Width, area.Height, png.ToArray()), preview.ToArray());
     }
 
-    private static Task<CleanResult> GenerateLocalAsync(CleanArea area, byte[] mask, CancellationToken token) => Task.Run(() =>
+    private static Task<CleanResult> GenerateLocalAsync(CleanArea area, byte[] mask, CancellationToken token,
+        bool includePreview = true, SKBitmap? predecodedSource = null) => Task.Run(() =>
     {
         token.ThrowIfCancellationRequested();
         if (area.Width is < 1 or > 1024 || area.Height is < 1 or > 1024 || mask.Length != area.Width * area.Height || !mask.Any(v => v != 0))
@@ -142,7 +152,8 @@ public static class LocalClean
                 throw new CleanException("ตรวจสอบโมเดลไม่ผ่าน · กดดาวน์โหลดและสร้างตัวอย่างใหม่ งานเดิมยังอยู่");
             }
             token.ThrowIfCancellationRequested();
-            using var source = SKBitmap.Decode(area.Image) ?? throw new CleanException("อ่านพื้นที่ลบข้อความ ไม่ได้");
+            using var decoded = predecodedSource is null ? SkiaBuffers.DecodeBitmap(area.Image) : null;
+            var source = predecodedSource ?? decoded ?? throw new CleanException("อ่านพื้นที่ลบข้อความ ไม่ได้");
             if (source.Width != area.Width || source.Height != area.Height) throw new CleanException("ขนาดพื้นที่ลบข้อความ ไม่ถูกต้อง");
             var width = CleanInferenceCrop.PaddedSize(area.Width);
             var height = CleanInferenceCrop.PaddedSize(area.Height);
@@ -245,7 +256,7 @@ public static class LocalClean
                             patch.SetPixel(x, y, new SKColor(Channel(tensor[0, 0, y, x]), Channel(tensor[0, 1, y, x]), Channel(tensor[0, 2, y, x])));
                 }
                 token.ThrowIfCancellationRequested();
-                return CreateResult(area, source, patch);
+                return CreateResult(area, source, patch, includePreview);
             }, token);
         }
         catch (OperationCanceledException) { throw; }
