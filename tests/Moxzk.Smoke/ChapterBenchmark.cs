@@ -74,10 +74,17 @@ internal static class ChapterBenchmark
                     }
                     Mark($"Fit {round} targets {fitted}");
                     using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-                    foreach (var page in pages)
+                    for (var pi = 0; pi < pages.Length; pi++)
                     {
+                        var page = pages[pi];
                         var (reply, _) = UiPump.Wait(Task.Run(() => McpWorkspaceBridge.ReviewRenderedAsync(page, 8000000, default)));
                         if (!reply.Ok) throw new InvalidDataException(reply.Error);
+                        if (round == 0 && (pi == 6 || pi == 14))
+                        {
+                            using var metaDoc = JsonDocument.Parse(reply.Content!.Single(b => b.Type == "text").Text!);
+                            var r = metaDoc.RootElement;
+                            Console.WriteLine($"  QA Page {pi + 1}: status={r.GetProperty("status").GetString()} collisions={r.GetProperty("collidingFrames").GetArrayLength()} counts={r.GetProperty("categoryCounts").GetRawText()}");
+                        }
                         foreach (var block in reply.Content!)
                             digest.AppendData(block.Data is { } data ? Convert.FromBase64String(data) :
                                 System.Text.Encoding.UTF8.GetBytes(block.Text!));

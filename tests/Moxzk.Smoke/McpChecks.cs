@@ -1189,10 +1189,17 @@ internal static partial class McpChecks
         };
         var review = UiPump.Wait(Task.Run(() => McpWorkspaceBridge.ReviewRenderedAsync(reviewPage, 8000000, default)));
         var meta = JsonNode.Parse(review.Reply.Content!.Single(b => b.Type == "text").Text!)!;
-        Check(review.NeedsReview && (int)meta["totalRegions"]! == 9 && (int)meta["checkedRegions"]! == 7 &&
+        Check(review.NeedsReview && (string)meta["status"]! == "confirmedDefect" &&
+            (int)meta["categoryCounts"]!["completeness"]! == 7 && (int)meta["categoryCounts"]!["layout"]! >= 7 &&
+            (int)meta["totalRegions"]! == 9 && (int)meta["checkedRegions"]! == 7 &&
             (int)meta["uncheckedRegions"]! == 2 && (int)meta["cropCount"]! == 6 && (int)meta["omittedCrops"]! == 1 &&
             meta["issues"]!.AsArray().Any(issue => issue!["regionId"]!.GetValue<Guid>() == reviewPage.Regions[6].Id),
-            "Review coverage was confused with the cropped subset.");
+            "Review coverage or QA category status was incorrect.");
+        var unverifiedPage = page with { Texts = [], Regions = [background] };
+        var unverifiedReview = UiPump.Wait(Task.Run(() => McpWorkspaceBridge.ReviewRenderedAsync(unverifiedPage, 8000000, default)));
+        var unverifiedMeta = JsonNode.Parse(unverifiedReview.Reply.Content!.Single(b => b.Type == "text").Text!)!;
+        Check(!unverifiedReview.NeedsReview && (string)unverifiedMeta["status"]! == "unverified",
+            "Page with regions but zero checked regions was not marked unverified.");
         var protectedArea = effect with { X = 200, Y = 110, Width = 40, Height = 40, Kind = TextRegionKind.BackgroundText };
         mask[120 * 400 + 220] = 255;
         ResidualInk.Refine(crop, tall, page with { Regions = [tall, protectedArea] }, mask, default);

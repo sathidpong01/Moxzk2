@@ -21,6 +21,12 @@ internal static class ArtworkFit
             "complexBackground" or "smallRelativeFont" => "info",
             _ => "warning"
         };
+        public string Category => Type switch
+        {
+            "damagedBackground" or "possibleResidualInk" or "complexBackground" => "image",
+            "translationWithoutClean" or "incompleteTextBounds" => "completeness",
+            _ => "layout"
+        };
     }
     internal sealed record Result(List<Finding> Issues, Dictionary<Guid, int> Shifts)
     {

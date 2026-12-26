@@ -223,14 +223,25 @@ public sealed partial class McpWorkspaceBridge
         var ids = issues.OrderBy(i => i.Severity == "high" ? 0 : i.Severity == "warning" ? 1 : 2)
             .Select(i => i.RegionId).Distinct().ToArray();
         var rows = ids.Take(6).ToArray();
+        var omittedCrops = ids.Length - rows.Length;
+        var status = issues.Any(i => i.Severity == "high") || collisions.Length > 0 ? "confirmedDefect"
+            : issues.Count > 0 || omittedCrops > 0 ? "reviewRequired"
+            : inspection.CheckedRegions == 0 && page.Regions.Length > 0 ? "unverified"
+            : "pass";
+        var categoryCounts = new
+        {
+            image = issues.Count(i => i.Category == "image"),
+            layout = issues.Count(i => i.Category == "layout"),
+            completeness = issues.Count(i => i.Category == "completeness")
+        };
         var meta = new
         {
-            pageId = page.Id, issues, collidingFrames = collisions,
+            pageId = page.Id, status, categoryCounts, issues, collidingFrames = collisions,
             totalRegions = page.Regions.Length, checkedRegions = inspection.CheckedRegions,
             uncheckedRegions = page.Regions.Length - inspection.CheckedRegions, cropCount = rows.Length,
             dialogueReviewRequired = issues.Any(i => i.Severity != "info" &&
                 page.Regions.Any(r => r.Id == i.RegionId && r.Kind is TextRegionKind.Balloon or TextRegionKind.Aside)),
-            columns = new[] { "original", "clean", "rendered" }, rowRegionIds = rows, omittedCrops = ids.Length - rows.Length
+            columns = new[] { "original", "clean", "rendered" }, rowRegionIds = rows, omittedCrops
         };
         if (rows.Length == 0) return (McpWireResponse.SuccessJson(meta), false);
         using var final = await RenderOverlayAsync(page, token).ConfigureAwait(false);
