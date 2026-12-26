@@ -68,9 +68,9 @@
 
 ## Phase 3 · Detect และ OCR ในเครื่อง
 
-- [ ] ประเมินตัวเลือกที่มีอยู่ใน LocalOcr, OneOcr, OcrScriptClassifier, ChineseVerticalOcr และ JapaneseOcr ก่อนเพิ่มโมเดล วัดจำนวนโหลดโมเดล หมุนภาพ และลองอ่านซ้ำ
-- [ ] เทียบการเลือกโมเดลตามหลักฐานกับวิธีเดิม ลองตัวสำรองเฉพาะกรอบที่มีเหตุผล ตรวจกรอบว่าง ซ้ำ ผิดภาษา และ SFX
-- [ ] ทดสอบ CPU, GPU เมื่อมี และกรณีโมเดลขาดหรือทรัพยากรไม่พอ รักษา OCR ที่แก้เองและไม่ส่งภาพออกเอง
+- [x] ประเมินตัวเลือกที่มีอยู่ใน LocalOcr, OneOcr, OcrScriptClassifier, ChineseVerticalOcr และ JapaneseOcr ก่อนเพิ่มโมเดล วัดจำนวนโหลดโมเดล หมุนภาพ และลองอ่านซ้ำ
+- [x] เทียบการเลือกโมเดลตามหลักฐานกับวิธีเดิม ลองตัวสำรองเฉพาะกรอบที่มีเหตุผล ตรวจกรอบว่าง ซ้ำ ผิดภาษา และ SFX
+- [x] ทดสอบ CPU, GPU เมื่อมี และกรณีโมเดลขาดหรือทรัพยากรไม่พอ รักษา OCR ที่แก้เองและไม่ส่งภาพออกเอง
 
 **ผ่านเมื่อ** เทียบกับข้อความที่ตรวจยืนยันแล้ว บทพูดตกหล่นและความผิดพลาดไม่เพิ่ม ระบุผลเวลาแยกตามภาษาและอุปกรณ์
 
@@ -161,6 +161,7 @@ dotnet run --project tests/Moxzk.Smoke -c Release
 | 26 ธ.ค. 2569 | 0 · Stage 0 baseline | จัดแนว `main` ให้ตรง `origin/main` (`3069c3fb`) ด้วย `git reset --mixed` เก็บงานเดิมทั้งหมด เพิ่มตัวนับ `SkiaBuffers.DecodeCount` และ `--benchmark-chapter-real` (`s0-chapter.log`: ZIP 31 หน้า 4745 ms / 31 decodes / peak 533 MiB · `s0-review.log`: Fit 959 ms / 13 decodes, QA 2054 ms / 117 decodes, peak 189 MiB · `s0-real3.log`: 3 หน้า Image English Import 141 / Detect 3170 / OCR 22874 (32/37) / Clean 29289 (flat 18, lama 14) / Fit 536 / QA 249 (35 decodes) / Save 100 / Load 42 ms, peak 2218 MiB) | เริ่ม Phase 1 รวมกฎ single-step และ cache `ArtworkHash` |
 | 26 ธ.ค. 2569 | 1 · ผ่าน | รวมตัวสร้างสูตรขั้นเดียวไว้ที่ `WorkflowRecipe.ForSingleStep` ใช้ร่วม `SingleStep` และ `Mcp` แคช `ArtworkHash` ด้วย `ConditionalWeakTable` ลดแฮชภาพซ้ำบน UI thread เพิ่ม `WorkflowChecks.Phase1ImpactMatrix` ตรวจผ่านครบ (`s1-matrix.log`, `s1-mcp.log` 144 boundary checks, `s1-history.log`) | เริ่ม Phase 2 ลด PNG encode/decode ซ้ำใน Clean และปรับ pipeline `PageExport.ZipAsync` |
 | 26 ธ.ค. 2569 | 2 · ผ่าน | เปลี่ยน `PageExport.ZipAsync` เป็น Bounded `Channel` pipeline (จำกัดแรม O(windowSize)) และส่ง `predecodedSource`/`includePreview` ข้าม Clean เพื่อตัด PNG encode/decode ซ้ำ ผล `s2-chapter1..3.log`: ZIP 31 หน้า 3281/3231/3281 ms (มัธยฐาน 3281 จาก 4745 ms Stage 0 ลด 30.9%, peak 463–504 จาก 533 MiB, PNG ตรง ZIP ทุกไบต์) · `s2-outside.log`: 27425 จาก 28112 ms (67 decodes) · `s2-clean-mask.log` ผ่าน | เริ่ม Phase 3 ตัดรอบ `TextDetector` ซ้ำและรวม `TextRecognizer` |
+| 26 ธ.ค. 2569 | 3 · ผ่าน (Option B) | ทดลอง Option A (ตัดกล่องจาก `OcrScriptClassifier` ส่งเข้า `TextRecognizer` ตรง) เร็วขึ้นจริง 7574 จาก 8019 ms (CPU 30828 ms, peak 1179 MiB) แต่ `RapidOcrNet.OcrUtils` เป็น internal และ `RapidOcr.Detect` มี `Padding=50` + warp ทำให้ `Image English/1.png` เพี้ยน (`3D3A2ED1…`) และ `--japanese-ocr` หน้า 6 ไม่ตรง จึงย้อนกลับและเลือก Option B: ใช้ `LocalOcr.CropThreads=2` ร่วม `ChineseVerticalOcr` และแชร์ `TextRecognizer("ch")` ผ่าน `LocalOcr.RunRecognizer` ผล `s3b-reader.log`: มัธยฐาน 8149 ms, SHA `F24BD585…` ตรงทุก 6 รอบ, peak 1166 MiB (−106 MiB จาก 1272 MiB) · `--auto-ocr`, `--japanese-ocr`, `--chinese-ocr` และ `--workflow` ผ่านครบ (`s3-workflow.log`) | เริ่ม Phase 4 รื้อ `FlatBalloonFill` เป็น perimeter ring และป้องกันเส้นภาพ/มือตัดผ่านใน Clean |
 
 **การทำซ้ำ** วัด OCR ด้วย `dotnet run --project tests/Moxzk.Smoke -c Release -- --benchmark-reader "tests/fixtures/Image English/1.png"` ไม่เปิดงานหนักอื่นระหว่างวัด CPU time ไม่รวม worker แยก ใช้ SHA-256 ของข้อความ สคริปต์ สถานะ ภาษา และข้อเสนอแก้ ไม่เขียนบทสนทนาลง log
 

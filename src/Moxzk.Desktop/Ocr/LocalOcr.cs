@@ -24,11 +24,13 @@ public static class LocalOcr
     // Several ONNX sessions stay resident for each crop. Large per-session pools compete on small inputs.
     internal const int CropThreads = 2;
     private static readonly SerializedModel<RapidOcr> Cache = new();
+    private static readonly SerializedModel<TextRecognizer> RecognizerCache = new();
     private static bool _japaneseAssetsVerified;
     private static long _oneOcrRetryAt;
     internal static void ReleaseResources()
     {
         Cache.Dispose();
+        RecognizerCache.Dispose();
         OcrScriptClassifier.ReleaseResources();
         JapaneseOcr.ReleaseResources();
         ChineseVerticalOcr.ReleaseResources();
@@ -629,6 +631,19 @@ public static class LocalOcr
             // The shared CJK recognizer remains available if the optional model cannot load.
             return "";
         }
+    }
+
+    internal static T RunRecognizer<T>(string bucket, Func<TextRecognizer, T> work, CancellationToken token) =>
+        RecognizerCache.Run(bucket, () => CreateRecognizer(bucket), work, token);
+
+    private static TextRecognizer CreateRecognizer(string bucket)
+    {
+        var bundled = Path.Combine(AppContext.BaseDirectory, "models", "v5");
+        var rec = bucket == "latin" ? Path.Combine(bundled, RapidOcr.DefaultRecModelPath) : Path.Combine(AutoOcrModels.DirectoryPath, AutoOcrModels.ForBucket(bucket)[0].File);
+        var dict = bucket == "latin" ? Path.Combine(bundled, RapidOcr.DefaultKeysFilePath) : Path.Combine(AutoOcrModels.DirectoryPath, AutoOcrModels.ForBucket(bucket)[1].File);
+        var recognizer = new TextRecognizer();
+        try { recognizer.InitModel(rec, dict, numThread: CropThreads); return recognizer; }
+        catch { recognizer.Dispose(); throw; }
     }
 
     private static async Task<OcrResult> ReadPaddleAsync(SKBitmap crop, string bucket, CancellationToken token)

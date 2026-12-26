@@ -7,9 +7,7 @@ namespace Moxzk.Desktop.Ocr;
 
 internal static class ChineseVerticalOcr
 {
-    private static readonly SerializedModel<TextRecognizer> Cache = new();
-
-    internal static void ReleaseResources() => Cache.Dispose();
+    internal static void ReleaseResources() { }
 
     internal static bool CanRetry(SKBitmap crop, TextRegionKind kind, ScriptGuess script, string text, OcrResult? paddle)
     {
@@ -223,7 +221,7 @@ internal static class ChineseVerticalOcr
         var effectiveThreshold = outside ? (columns.Count >= 2 ? .88f : .92f) : threshold;
         var minimumHan = outside ? (columns.Count >= 2 ? 4 : 3) : 2;
         var columnFloor = !outside && columns.Count >= 2 ? effectiveThreshold - .16f : effectiveThreshold;
-        return Cache.Run("ch", CreateRecognizer, recognizer =>
+        return LocalOcr.RunRecognizer("ch", recognizer =>
         {
             var readings = new List<string>(columns.Count);
             var hanCount = 0;
@@ -340,7 +338,7 @@ internal static class ChineseVerticalOcr
             }
         }
 
-        var line = Cache.Run("ch", CreateRecognizer, recognizer => recognizer.GetTextLine(image, token), token);
+        var line = LocalOcr.RunRecognizer("ch", recognizer => recognizer.GetTextLine(image, token), token);
         if (line.Chars is not { Length: > 0 } chars || line.CharScores is not { Length: > 0 } scores) return null;
         var reading = string.Concat(chars).Trim();
         var han = reading.Count(IsHan);
@@ -354,7 +352,7 @@ internal static class ChineseVerticalOcr
         var pixels = crop.Pixels;
         var light = pixels.Count(color => color.Red + color.Green + color.Blue >= 600);
         if (light < pixels.Length * .75) return null;
-        var line = Cache.Run("ch", CreateRecognizer, recognizer => recognizer.GetTextLine(crop, token), token);
+        var line = LocalOcr.RunRecognizer("ch", recognizer => recognizer.GetTextLine(crop, token), token);
         return line.Chars is [{ Length: 1 } first, { Length: 1 } second] &&
             IsHan(first[0]) && IsHan(second[0]) &&
             line.CharScores is [>= .97f, >= .97f] ? first + second : null;
@@ -521,23 +519,6 @@ internal static class ChineseVerticalOcr
         canvas.RotateDegrees(-90);
         canvas.DrawBitmap(crop, source, new SKRect(0, 0, source.Width, source.Height));
         return rotated;
-    }
-
-    private static TextRecognizer CreateRecognizer()
-    {
-        var assets = AutoOcrModels.ForBucket("ch");
-        var recognizer = new TextRecognizer();
-        try
-        {
-            recognizer.InitModel(Path.Combine(AutoOcrModels.DirectoryPath, assets[0].File),
-                Path.Combine(AutoOcrModels.DirectoryPath, assets[1].File), numThread: 4);
-            return recognizer;
-        }
-        catch
-        {
-            recognizer.Dispose();
-            throw;
-        }
     }
 
     private static bool IsHan(char value) => value is >= '\u3400' and <= '\u4dbf' or >= '\u4e00' and <= '\u9fff' or >= '\uf900' and <= '\ufaff';
