@@ -445,7 +445,9 @@ internal static class LetteringOutline
     {
         advanced = 0;
         // Try the nominal step, then bisect, then apply a tiny perturbation to escape degenerate tangencies.
-        for (var tryStep = step; tryStep >= 0.25; tryStep *= 0.5)
+        const double minimumRetry = 0.25;
+        // Always attempt the exact last fraction, even below the subdivision limit.
+        for (var tryStep = step; tryStep > 0 && (tryStep == step || tryStep >= minimumRetry); tryStep *= 0.5)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (TryUnionStroke(ref current, paint, tryStep))
@@ -456,7 +458,7 @@ internal static class LetteringOutline
         }
         foreach (var delta in new[] { 0.02, -0.02 })
         {
-            var perturbed = Math.Clamp(step + delta, 0.25, remaining);
+            var perturbed = Math.Clamp(step + delta, Math.Min(minimumRetry, remaining), remaining);
             if (Math.Abs(perturbed - step) < 0.001) continue;
             cancellationToken.ThrowIfCancellationRequested();
             if (TryUnionStroke(ref current, paint, perturbed))

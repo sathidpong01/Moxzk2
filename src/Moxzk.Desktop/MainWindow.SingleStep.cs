@@ -7,9 +7,8 @@ namespace Moxzk.Desktop;
 
 public sealed partial class MainWindow
 {
-    private void RefreshSingleStepCommands(bool active, bool busy, bool blocked)
+    private void RefreshSingleStepCommands(bool active, bool busy, bool blocked, int count, int polishCount)
     {
-        var count = GuidedPages.Length;
         GuidedSingleStep.IsVisible = !Document.Pages.IsEmpty;
         GuidedSingleStep.IsEnabled = !active && !busy && !blocked && BatchAvailable && count > 0;
         var scope = GuidedScope.SelectedIndex switch { 1 => "หน้านี้", 2 => "หน้าที่เลือก", _ => "ทั้งเรื่อง" };
@@ -30,8 +29,6 @@ public sealed partial class MainWindow
         GuidedSingleTranslate.IsEnabled = IsGoogleApiEnabled;
         ToolTip.SetTip(GuidedSingleTranslate, IsGoogleApiEnabled ? null : "ปิด Google Gemini API อยู่ · เปิดใช้ที่แถบด้านบนหรือในการตั้งค่าก่อน");
 
-        var polishCount = GuidedPages.Count(id => Document.Pages.FirstOrDefault(p => p.Id == id) is { } p &&
-            p.Texts.Any(t => !string.IsNullOrWhiteSpace(t.Text)));
         GuidedSingleAssistantPolish.Header = polishCount > 0
             ? $"ตรวจและจัดหน้าด้วยผู้ช่วย AI · {scope} {polishCount} หน้า"
             : "ตรวจและจัดหน้าด้วยผู้ช่วย AI";

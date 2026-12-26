@@ -177,14 +177,14 @@ public sealed partial class McpWorkspaceBridge
             return false;
         }
 
-        if (fontSize is { } fs && fs is < 12 or > 999)
+        if (fontSize is { } fs && fs is < McpProtocol.MinimumRepairFont or > McpProtocol.MaximumRepairFont)
         {
-            error = $"fontSize ต้องอยู่ระหว่าง 12 ถึง 999 (ได้รับ {fs})";
+            error = $"fontSize ต้องอยู่ระหว่าง {McpProtocol.MinimumRepairFont} ถึง {McpProtocol.MaximumRepairFont} (ได้รับ {fs})";
             return false;
         }
-        if (outlineWidth is { } ow && ow is < 0 or > 64)
+        if (outlineWidth is { } ow && ow is < 0 or > McpProtocol.MaximumRepairOutline)
         {
-            error = $"outlineWidth ต้องอยู่ระหว่าง 0 ถึง 64 (ได้รับ {ow})";
+            error = $"outlineWidth ต้องอยู่ระหว่าง 0 ถึง {McpProtocol.MaximumRepairOutline} (ได้รับ {ow})";
             return false;
         }
 
@@ -356,6 +356,7 @@ public sealed partial class McpWorkspaceBridge
                     return ("ข้อมูลหน้าเปลี่ยนระหว่างปรับแต่งข้อความ · กรุณาดึงข้อมูลหน้าใหม่", null);
                 var afterPage = doc.Pages.First(p => p.Id == pageId);
                 _plan?.CompleteLetteringRepair(afterPage);
+                if (_plan?.Mode == AssistantRunMode.Polish) _window.RefreshAssistantProgress();
                 return (null, afterPage);
             });
 

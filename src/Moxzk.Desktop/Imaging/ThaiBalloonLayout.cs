@@ -5,6 +5,12 @@ namespace Moxzk.Desktop.Imaging;
 
 internal static class ThaiBalloonLayout
 {
+    // Relative to the measured fit, so a small balloon doesn't inherit a large page's point size.
+    private const double FirstRepairRatio = .92, OrphanRepairRatio = .78, UnframedFallbackRatio = .72;
+    private static ReadOnlySpan<int> SearchDirections => [0, -1, 1];
+    private const int MaxSearchLines = 16; // Bound the cost of the line balancing search.
+    private const double BalanceWeight = .14, LineWeight = .009, DisplacementWeight = .18;
+
     private static readonly string[] Phrases =
         ["ใช่ไหม", "หรือเปล่า", "จริง ๆ", "ยังไง", "นั่นแหละ", "งั้นเหรอ", "เป็นอะไร", "ไม่เป็นไร", "ทำไม",
             "ที่นี่", "ที่นั่น", "ที่ไหน", "เดี๋ยวนี้", "เมื่อไหร่", "เพราะฉะนั้น", "ตู้กดน้ำ"];
@@ -68,7 +74,7 @@ internal static class ThaiBalloonLayout
         var baseline = original with { FontSize = baselineSize ?? TextFitting.MinimumAutomaticFontSize };
         var wasAwkward = McpLettering.Awkward(baseline);
         var floor = Math.Max(TextFitting.MinimumAutomaticFontSize,
-            (int)Math.Ceiling(baseline.FontSize * (wasAwkward ? .92 : 1)));
+            (int)Math.Ceiling(baseline.FontSize * (wasAwkward ? FirstRepairRatio : 1)));
         // A larger balloon may exceed the first pass's page-wide cap. Keep all ink and line checks.
         if (preferredSize is { } target)
         {
@@ -79,11 +85,12 @@ internal static class ThaiBalloonLayout
         TextObject? best = null;
         var awkwardBestScore = double.NegativeInfinity;
         TextObject? awkwardBest = null;
+        var trailingWidth = trailing.Sum();
         SearchSizes(ceiling, floor);
         var searchedFloor = floor;
         if (preferredSize is null && best is null && wasAwkward)
         {
-            var repairFloor = Math.Max(TextFitting.MinimumAutomaticFontSize, (int)Math.Floor(baseline.FontSize * 0.78));
+            var repairFloor = Math.Max(TextFitting.MinimumAutomaticFontSize, (int)Math.Floor(baseline.FontSize * OrphanRepairRatio));
             if (repairFloor < searchedFloor)
             {
                 SearchSizes(searchedFloor - 1, repairFloor);
@@ -92,7 +99,7 @@ internal static class ThaiBalloonLayout
         }
         if (preferredSize is null && best is null && area.Frame is null)
         {
-            var fallbackFloor = Math.Max(TextFitting.MinimumAutomaticFontSize, (int)Math.Floor(baseline.FontSize * 0.72));
+            var fallbackFloor = Math.Max(TextFitting.MinimumAutomaticFontSize, (int)Math.Floor(baseline.FontSize * UnframedFallbackRatio));
             if (fallbackFloor < searchedFloor) SearchSizes(searchedFloor - 1, fallbackFloor);
         }
         return best ?? awkwardBest;
@@ -104,23 +111,27 @@ internal static class ThaiBalloonLayout
                 token.ThrowIfCancellationRequested();
                 if (best is not null && Math.Log(size) < bestScore) break;
                 var step = size * original.LineSpacing / 100;
-                var maximum = Math.Min(Math.Min(ends.Length, 16), (int)((area.Height - 2) / step));
+                var maximum = Math.Min(Math.Min(ends.Length, MaxSearchLines), (int)((area.Height - 2) / step));
                 for (var count = 1; count <= maximum; count++)
                 {
                     var height = count * step + 1;
                     var center = area.CenterY - height / 2;
                     var slack = (area.Height - height) / 2;
-                    foreach (var shift in new[] { 0.0, -.22, .22 })
+                    // Search symmetrically, at most half a line away from the balloon centre.
+                    var displacement = slack > 0 ? Math.Min(.22, step / (2 * slack)) : 0;
+                    foreach (var direction in SearchDirections)
                     {
+                        if (direction != 0 && displacement == 0) continue;
+                        var shift = direction * displacement;
                         var top = center + slack * shift;
                         var widths = new double[count];
                         for (var row = 0; row < count; row++)
                             widths[row] = Math.Floor(area.WidthAt(top + row * step, top + (row + 1) * step + 1));
-                        if (widths.Min() < 1 || widths.Sum() + trailing.Sum() * size < prefix[^1] * size) continue;
+                        if (widths.Min() < 1 || widths.Sum() + trailingWidth * size < prefix[^1] * size) continue;
                         var plan = Balance(size, widths);
                         if (plan is null) continue;
                         var (breaks, cost) = plan.Value;
-                        var score = Math.Log(size) - cost * .14 - count * .009 - Math.Abs(shift) * .18;
+                        var score = Math.Log(size) - cost * BalanceWeight - count * LineWeight - Math.Abs(shift) * DisplacementWeight;
                         if (score <= bestScore) continue;
                         var width = widths.Max();
                         var candidate = original with { X = area.CenterX - width / 2, Y = top, Width = width,

@@ -6,8 +6,10 @@ internal sealed class McpWindowRegistry : IDisposable
 {
     private readonly object _sync = new();
     private readonly string _filePath;
-    private McpWindowRecord? _pending;
-    private bool _writing;
+    private (McpWindowRecord Record, CancellationToken Token)? _pending;
+    private Task? _writer;
+    private bool _reportedFailure;
+    public event Action? PublishFailed;
     private bool _disposed;
 
     public int Pid { get; }
@@ -39,27 +41,26 @@ internal sealed class McpWindowRegistry : IDisposable
         lock (_sync)
         {
             if (_disposed) return Task.CompletedTask;
-            _pending = record;
-            if (_writing) return Task.CompletedTask;
-            _writing = true;
+            _pending = (record, token);
+            // Never cancel the writer itself: it also owns later, independent updates.
+            return _writer ??= Task.Run(DrainAsync);
         }
-
-        return Task.Run(() => DrainAsync(token), token);
     }
 
-    private async Task DrainAsync(CancellationToken token)
+    private async Task DrainAsync()
     {
         while (true)
         {
             McpWindowRecord record;
+            CancellationToken token;
             lock (_sync)
             {
                 if (_disposed || _pending is null)
                 {
-                    _writing = false;
+                    _writer = null;
                     return;
                 }
-                record = _pending;
+                (record, token) = _pending.Value;
                 _pending = null;
             }
 
@@ -69,12 +70,20 @@ internal sealed class McpWindowRegistry : IDisposable
                 Directory.CreateDirectory(Path.GetDirectoryName(_filePath)!);
                 var payload = JsonSerializer.SerializeToUtf8Bytes(record, McpProtocol.WireJson);
                 await File.WriteAllBytesAsync(temporary, payload, token).ConfigureAwait(false);
-                if (_disposed || token.IsCancellationRequested) return;
-                File.Move(temporary, _filePath, overwrite: true);
+                lock (_sync)
+                {
+                    if (_disposed || token.IsCancellationRequested) continue;
+                    File.Move(temporary, _filePath, overwrite: true);
+                    _reportedFailure = false;
+                }
             }
             catch (OperationCanceledException) { }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                System.Diagnostics.Trace.WriteLine($"MCP registry: {ex.Message}");
+                if (!_reportedFailure) PublishFailed?.Invoke();
+                _reportedFailure = true;
+            }
             finally
             {
                 try { File.Delete(temporary); }

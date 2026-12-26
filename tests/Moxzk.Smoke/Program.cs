@@ -61,6 +61,7 @@ SynchronizationContext.SetSynchronizationContext(new AvaloniaSynchronizationCont
 
 if (args is ["--measure-open", var projectCopy]) { ProjectMemoryChecks.Run(Path.GetFullPath(projectCopy)); return; }
 if (args is ["--clone-layout", var layout]) { CloneLayoutChecks.Run(Path.GetFullPath(layout), "headless"); return; }
+if (args is ["--benchmark-chapter", var benchFolder]) { ChapterBenchmark.Run(Path.GetFullPath(benchFolder)); return; }
 if (args is ["--editor-properties"]) { EditorPropertyChecks.Run(); return; }
 if (args is ["--gpu-install"]) { GpuChecks.Install(); return; }
 if (args is ["--hard-test-live", var hardTestArtifacts]) { RealChapterChecks.Run(Path.GetFullPath(hardTestArtifacts)); return; }
@@ -244,6 +245,7 @@ if (args is ["--story-live", var liveArtifacts, var liveImages])
     StoryCarryoverChecks.Live(Path.GetFullPath(liveArtifacts), Path.GetFullPath(liveImages));
     return;
 }
+if (args is ["--assistant-in-process", var assistantFolder]) { McpChecks.RunAssistantInProcess(Path.GetFullPath(assistantFolder)); return; }
 if (args is ["--mcp-chapter"]) { McpChecks.Run(null, chapter: true); return; }
 if (args is ["--mcp", var mcpArtifacts])
 {

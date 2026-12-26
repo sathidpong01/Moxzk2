@@ -122,7 +122,9 @@ public sealed partial class MainWindow
             if (active) RunAllButton.IsEnabled = false;
             GuidedScope.IsEnabled = !active && !busy && !blocked && !Document.Pages.IsEmpty;
             GuidedSelectedPages.IsVisible = _guidedPages.Count > 0;
-            RefreshSingleStepCommands(active, busy, blocked);
+            var scopedPages = GuidedPages;
+            var polishCount = PolishPages(scopedPages).Length;
+            RefreshSingleStepCommands(active, busy, blocked, scopedPages.Length, polishCount);
             RefreshGuidedReport();
             GuidedOptions.IsVisible = !Document.Pages.IsEmpty;
             GuidedOptions.IsEnabled = !busy && !blocked;
@@ -136,11 +138,10 @@ public sealed partial class MainWindow
             ToolTip.SetTip(GuidedGoogleRead, IsGoogleApiEnabled ? null : "ปิด Google Gemini API อยู่ · เปิดใช้ที่แถบด้านบนหรือในการตั้งค่าก่อน");
             GuidedEnd.IsVisible = active && !busy;
             GuidedRetry.IsVisible = run is { Ended: false } && review is not null && !busy && failed > 0;
-            var scopedPages = GuidedPages;
             var pendingPages = GuidedPendingPages;
             var mcpPendingCount = !Document.Pages.IsEmpty && IsMcpEnabled ? CountMcpTranslationPendingPages(scopedPages) : 0;
             var dualLocalPath = UsesMcpTranslationPath || IsLocalOnlyMode;
-            var plan = ResolveGuidedStartPlan(GuidedRecipe, scopedPages, pendingPages, mcpPendingCount, dualLocalPath);
+            var plan = ResolveGuidedStartPlan(GuidedRecipe, scopedPages, pendingPages, mcpPendingCount, dualLocalPath, polishCount > 0);
             var startPages = plan.Pages;
             var startRecipe = plan.Recipe;
             var startButtonLabel = plan.Label;
@@ -184,8 +185,6 @@ public sealed partial class MainWindow
             ApplyGuidedPrimarySlotWidth();
             AssistantDisconnectItem.IsVisible = HasActiveAssistantSession;
             AssistantDisconnectItem.IsEnabled = !_mcpBusy && !busy;
-            var polishCount = scopedPages.Count(id => Document.Pages.FirstOrDefault(p => p.Id == id) is { } p &&
-                p.Texts.Any(t => !string.IsNullOrWhiteSpace(t.Text)));
             AssistantPrepLocalItem.IsEnabled = !HasActiveAssistantSession && plan.PrepPages.Length > 0 && !blocked && BatchAvailable;
             AssistantPolishItem.IsVisible = polishCount > 0;
             AssistantPolishItem.IsEnabled = !HasActiveAssistantSession && IsMcpEnabled && polishCount > 0 && !blocked && !_mcpBusy && !_launchingAssistant;
@@ -271,7 +270,7 @@ public sealed partial class MainWindow
             else if (_launchingAssistant) status = "กำลังเตรียมผู้ช่วย…";
             else if (_assistantSession is { } assistant && !active && !busy)
                 status = assistant.Plan.Mode == AssistantRunMode.Polish
-                    ? assistant.Connected ? "ผู้ช่วยกำลังตรวจและจัดหน้า…" : assistant.Status
+                    ? assistant.Connected ? $"ตรวจอัตโนมัติ {assistant.Plan.Reviewed(Document.Pages)}/{assistant.Plan.PageIds.Length} หน้า · ปรับแล้ว {assistant.Plan.Adjusted(Document.Pages)} หน้า" : assistant.Status
                     : assistant.Connected && !HasPendingAssistantWork(assistant.Plan) ? "ผู้ช่วยแปลครบแล้ว" : assistant.Status;
             else if (_mcpBusy && !runningAutomation) status = "ผู้ช่วยกำลังส่งผล…";
             else if (run is not { SingleStep: true, Complete: true } && prerequisite.Length != 0) status = prerequisite;
@@ -421,7 +420,7 @@ public sealed partial class MainWindow
     }
 
     private GuidedStartPlan ResolveGuidedStartPlan(
-        WorkflowRecipe recipe, Guid[] scopedPages, Guid[] pendingPages, int mcpPendingCount, bool dualLocalPath)
+        WorkflowRecipe recipe, Guid[] scopedPages, Guid[] pendingPages, int mcpPendingCount, bool dualLocalPath, bool? translated = null)
     {
         if (!dualLocalPath || recipe.Translate == StepPolicy.Skip)
         {
@@ -430,10 +429,12 @@ public sealed partial class MainWindow
             return new(pendingPages, recipe, $"{startLabel} {pendingPages.Length} หน้า", false, false, [], recipe, 0);
         }
 
+        var pagesById = Document.Pages.ToDictionary(p => p.Id);
+        var hasLettering = translated ?? (PolishPages(scopedPages).Length > 0);
         var prepRecipe = recipe with { Translate = StepPolicy.Skip, Clean = StepPolicy.Skip, Fit = StepPolicy.Skip };
         var hasPrepStage = prepRecipe.Detect != StepPolicy.Skip || prepRecipe.Read != StepPolicy.Skip;
         var prepPages = hasPrepStage
-            ? scopedPages.Where(id => Document.Pages.FirstOrDefault(p => p.Id == id) is { } page &&
+            ? scopedPages.Where(id => pagesById.GetValueOrDefault(id) is { } page &&
                 (prepRecipe.Detect != StepPolicy.Skip && NeedsDetection(page) ||
                  prepRecipe.Read != StepPolicy.Skip && page.Regions.Any(r => r.Kind != TextRegionKind.BackgroundText &&
                     string.IsNullOrWhiteSpace(r.Source) && !(IsMcpEnabled && _automationRun?.Notes.Any(note =>
@@ -443,7 +444,7 @@ public sealed partial class MainWindow
         var finishRecipe = recipe with { Detect = StepPolicy.Skip, Read = StepPolicy.Skip, Translate = StepPolicy.Skip };
         var hasFinishStage = finishRecipe.Clean != StepPolicy.Skip || finishRecipe.Fit != StepPolicy.Skip;
         var finishPages = hasFinishStage
-            ? scopedPages.Where(id => Document.Pages.FirstOrDefault(p => p.Id == id) is { } page &&
+            ? scopedPages.Where(id => pagesById.GetValueOrDefault(id) is { } page &&
                 page.Texts.Any(t => !string.IsNullOrWhiteSpace(t.Text)) &&
                 (finishRecipe.Clean != StepPolicy.Skip && page.Regions.Any(r => r.Kind != TextRegionKind.BackgroundText &&
                     HasReplacement(page, r) && !Cleaning.LocalClean.HasMatchingPatch(page, r)) ||
@@ -456,7 +457,7 @@ public sealed partial class MainWindow
             var prepSet = prepPages.ToHashSet();
             var reviewPrepPages = (recipe.Detect == StepPolicy.Review || recipe.Read == StepPolicy.Review)
                 ? scopedPages.Where(id => prepSet.Contains(id) &&
-                    Document.Pages.FirstOrDefault(p => p.Id == id) is { } page &&
+                    pagesById.GetValueOrDefault(id) is { } page &&
                     (recipe.Read == StepPolicy.Review || recipe.Detect == StepPolicy.Review && NeedsDetection(page))).ToArray()
                 : [];
             if (reviewPrepPages.Length > 0)
@@ -464,17 +465,16 @@ public sealed partial class MainWindow
 
             var assistantPages = scopedPages.Where(id =>
             {
-                var page = Document.Pages.FirstOrDefault(p => p.Id == id);
+                var page = pagesById.GetValueOrDefault(id);
                 if (page is null) return false;
                 if (recipe.Detect != StepPolicy.Skip && NeedsDetection(page)) return true;
                 if (recipe.Read != StepPolicy.Skip && page.Regions.Any(r => r.Kind != TextRegionKind.BackgroundText && string.IsNullOrWhiteSpace(r.Source))) return true;
-                return PageTranslation.Capture(Document.DocumentId, Document.Pages, id, replaceExisting: false).Frames.Any(f => f.Translate);
+                return PageTranslation.Frames(Document.DocumentId, page).Any(f => f.Translate);
             }).ToArray();
 
             if (assistantPages.Length > 0)
             {
-                var someTranslated = scopedPages.Any(id => Document.Pages.FirstOrDefault(p => p.Id == id)?.Texts.Any(t => !string.IsNullOrWhiteSpace(t.Text)) == true);
-                var label = someTranslated
+                var label = hasLettering
                     ? $"ผู้ช่วยแปลต่อ {assistantPages.Length} หน้า"
                     : $"แปลด้วยผู้ช่วย {assistantPages.Length} หน้า";
                 var localPrep = AssistantRunPlan.LocalPrep(recipe);
@@ -489,10 +489,9 @@ public sealed partial class MainWindow
                 return new(finishPages, finishRecipe, label, false, false, [], prepRecipe, 0);
             }
 
-            var hasMcpTranslated = scopedPages.Any(id => Document.Pages.FirstOrDefault(p => p.Id == id)?.Texts.Any(t => !string.IsNullOrWhiteSpace(t.Text)) == true);
             var allResolvedWithoutTexts = scopedPages.Length > 0 && scopedPages.All(id =>
-                Document.Pages.FirstOrDefault(p => p.Id == id) is { } page && IsResolvedWithoutTexts(page));
-            if (allResolvedWithoutTexts || hasMcpTranslated && (mcpPendingCount == 0 || recipe.Read == StepPolicy.Skip))
+                pagesById.GetValueOrDefault(id) is { } page && IsResolvedWithoutTexts(page));
+            if (allResolvedWithoutTexts || hasLettering && (mcpPendingCount == 0 || recipe.Read == StepPolicy.Skip))
                 return new([], finishRecipe, "ส่งออกภาพ", false, true, [], prepRecipe, 0);
 
             var fallbackRecipe = recipe with { Translate = StepPolicy.Skip };
@@ -515,10 +514,9 @@ public sealed partial class MainWindow
             return new(finishPages, finishRecipe, label, false, false, [], prepRecipe, 0);
         }
 
-        var hasTranslated = scopedPages.Any(id => Document.Pages.FirstOrDefault(p => p.Id == id)?.Texts.Any(t => !string.IsNullOrWhiteSpace(t.Text)) == true);
         var allLocalResolved = scopedPages.Length > 0 && scopedPages.All(id =>
-            Document.Pages.FirstOrDefault(p => p.Id == id) is { } page && IsResolvedWithoutTexts(page));
-        if (allLocalResolved || hasTranslated && mcpPendingCount == 0)
+            pagesById.GetValueOrDefault(id) is { } page && IsResolvedWithoutTexts(page));
+        if (allLocalResolved || hasLettering && mcpPendingCount == 0)
             return new([], finishRecipe, "ส่งออกภาพ", false, true, [], prepRecipe, 0);
 
         var localOnlyRecipe = recipe with { Translate = StepPolicy.Skip };

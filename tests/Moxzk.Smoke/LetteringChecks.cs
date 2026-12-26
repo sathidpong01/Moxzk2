@@ -52,11 +52,17 @@ internal static class LetteringChecks
         }
     }
 
+    private static TranslationSettingsStore MockSettings(string directory, Dictionary<string, string?>? credentials = null)
+    {
+        var keys = credentials ?? new Dictionary<string, string?>();
+        return new(directory, target => keys.GetValueOrDefault(target), (target, key) => keys[target] = key);
+    }
+
     public static void Run(string? artifacts)
     {
         var directory = Path.Combine(Path.GetTempPath(), "moxzk-lettering-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
-        var store = new TranslationSettingsStore(directory);
+        var store = MockSettings(directory);
         try
         {
             using var source = new SKBitmap(720, 900); source.Erase(SKColors.White);
@@ -763,7 +769,8 @@ internal static class LetteringChecks
     private static void DefaultFontPreference(PageDocument page, string directory, string? artifacts)
     {
         Directory.CreateDirectory(directory);
-        var store = new TranslationSettingsStore(directory);
+        var credentials = new Dictionary<string, string?>();
+        var store = MockSettings(directory, credentials);
         File.WriteAllText(store.SettingsPath, "{\"Version\":1}");
         Check(store.LoadApplication().DefaultFontFamily == TextObject.DefaultFontFamily, "Old settings lost the built-in default font.");
         using var handler = new Handler(); using var http = new HttpClient(handler);
@@ -831,7 +838,7 @@ internal static class LetteringChecks
             CloseWindow();
 
             UiPump.Wait(store.SaveAsync(new("gemini-4-hydrogen", "th"), "isolated-default-font-secret"));
-            window = new MainWindow(new TranslationSettingsStore(directory), new GoogleApiClient(http)) { Width = 1100, Height = 650 };
+            window = new MainWindow(MockSettings(directory, credentials), new GoogleApiClient(http)) { Width = 1100, Height = 650 };
             var batchPage = page with { Id = Guid.NewGuid(), Regions = [page.Regions[0] with { Id = Guid.NewGuid() }] };
             var workflowPage = page with { Id = Guid.NewGuid(), Regions = [page.Regions[0] with { Id = Guid.NewGuid() }] };
             window.Show(); window.AddImages([UiPump.Wait(ImageImport.DecodeAsync(savedPage)), UiPump.Wait(ImageImport.DecodeAsync(batchPage)),

@@ -67,10 +67,12 @@ internal static class ArtworkFit
         var rowBytes = image.RowBytes;
         int top = Math.Max(0, (int)r.Y), bottom = Math.Min(image.Height, (int)(r.Y + r.Height));
         if (bottom <= top) return false;
-        int searchTop = Math.Max(0, top - 5);
-        int searchBottom = Math.Min(image.Height, bottom + 6);
-        int spanTop = top - 4;
-        int spanBottom = bottom + 4;
+        // Use the narrow column's width as a local scale, leaving one extra scan row at either end.
+        int margin = Math.Clamp((int)Math.Round(r.Width / 15), 2, 12);
+        int spanTop = top - margin;
+        int spanBottom = bottom + margin;
+        int searchTop = Math.Max(0, spanTop - 1);
+        int searchBottom = Math.Min(image.Height, spanBottom + 2);
         int limit = (int)Math.Min(96, r.Width);
         foreach (int side in new[] { -1, 1 })
         {
@@ -115,7 +117,7 @@ internal static class ArtworkFit
                         queue.Add(n);
                     }
                 }
-                // Ignore continuous contours (hair, panel borders) extending outside [top-4..bottom+4].
+                // Ignore continuous contours (hair, panel borders) extending outside the padded column.
                 if (minY < spanTop || maxY > spanBottom || (minY == 0 && maxY == image.Height - 1))
                     foreach (var pos in queue) state[pos] = 3;
             }
@@ -130,7 +132,7 @@ internal static class ArtworkFit
                         count++;
                         bands |= 1 << ((imgY - top) * 3 / (bottom - top));
                     }
-                if (bands == 7 && count > r.Height * .18 && count < r.Height * .85 && ++columns >= 3) return true;
+                if (bands == 7 && count > r.Height * .18 && count < r.Height * .85 && ++columns >= Math.Max(2, Math.Round(margin * .75))) return true;
             }
         }
         return false;

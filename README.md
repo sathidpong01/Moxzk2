@@ -68,6 +68,8 @@ codex mcp get serena
 dotnet run --project tests/Moxzk.Smoke -c Release
 ```
 
+สำหรับวัดเวลาจากภาพทดสอบ 31 หน้าบนเครื่องเดียวกัน ใช้ `dotnet run --project tests/Moxzk.Smoke -c Release -- --benchmark-chapter artifacts/benchmark` จากโฟลเดอร์โปรเจกต์ แต่ละรอบสร้างโฟลเดอร์ใหม่เพื่อเก็บโปรเจกต์ ZIP และ PNG หน้าแรก วัดการนำเข้า Fit ข้อความไทยจำลองหนึ่งกรอบต่อหน้า บันทึก เปิด ถอดรหัสภาพตามลำดับ และส่งออก พร้อมตรวจว่า PNG หน้าแรกตรงกับใน ZIP ชุดนี้ไม่วัดเวลา OCR แปลจริง หรือความลื่นของ Canvas
+
 ใช้ข้อมูลจำลองสำหรับการทดสอบคลาวด์ทั่วไป ใช้ Google จริงเมื่อเจ้าของขอให้ทดสอบเท่านั้น สำหรับการพัฒนา คัดลอก [.env.example](.env.example) เป็น `.env` ในเครื่อง กำหนด `GOOGLE_API_KEY` แล้วใช้ `./scripts/dev.ps1 -Check` เพื่อตรวจไฟล์โดยไม่ติดต่อ Google หรือ `./scripts/dev.ps1` เพื่อเปิดแอปด้วยโปรไฟล์ทดสอบ [รายละเอียดการใช้คีย์](docs/verification/development-key.md)
 
 ## Windows preview package

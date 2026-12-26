@@ -172,6 +172,7 @@ public sealed partial class McpWorkspaceBridge
         if (snapshot.DocumentId != document || pages.Keys.Any(id => !snapshot.Pages.Any(p => p.Id == id)))
             return McpWireResponse.Failure("ไม่พบหน้าที่ขอในโปรเจกต์นี้");
         var blocks = new List<McpContentBlock>();
+        var flagged = new HashSet<Guid>();
         var budget = (Math.Clamp(snapshot.McpImageRequestMiB, 1, 16) * 1024L * 1024 - 128 * 1024) / pages.Count;
         foreach (var (pageId, item) in pages)
         {
@@ -179,7 +180,11 @@ public sealed partial class McpWorkspaceBridge
             var page = snapshot.Pages.First(p => p.Id == pageId);
             McpWireResponse reply;
             if (review)
-                reply = await Task.Run(() => ReviewRenderedAsync(page, budget, token), token).ConfigureAwait(false);
+            {
+                var result = await Task.Run(() => ReviewRenderedAsync(page, budget, token), token).ConfigureAwait(false);
+                reply = result.Reply;
+                if (result.NeedsReview) flagged.Add(pageId);
+            }
             else
             {
                 var options = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(item)!;
@@ -189,10 +194,19 @@ public sealed partial class McpWorkspaceBridge
             if (!reply.Ok) return McpWireResponse.Failure($"{pageId} · {reply.Error}");
             blocks.AddRange(reply.Content!);
         }
+        token.ThrowIfCancellationRequested();
+        if (review && _plan is { Mode: AssistantRunMode.Polish } plan)
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (_window.AssistantPlan != plan || token.IsCancellationRequested) return;
+                foreach (var page in snapshot.Pages)
+                    if (pages.ContainsKey(page.Id)) plan.RecordRendered(page, flagged.Contains(page.Id));
+                _window.RefreshAssistantProgress();
+            });
         return McpWireResponse.SuccessBlocks([.. blocks]);
     }
 
-    private static async Task<McpWireResponse> ReviewRenderedAsync(PageDocument page, long budget, CancellationToken token)
+    private static async Task<(McpWireResponse Reply, bool NeedsReview)> ReviewRenderedAsync(PageDocument page, long budget, CancellationToken token)
     {
         using var clean = ArtworkFit.Composite(page, token);
         var issues = ArtworkFit.Inspect(page, clean, false, token).Issues;
@@ -214,7 +228,7 @@ public sealed partial class McpWorkspaceBridge
                 page.Regions.Any(r => r.Id == i.RegionId && r.Kind is TextRegionKind.Balloon or TextRegionKind.Aside)),
             columns = new[] { "original", "clean", "rendered" }, rowRegionIds = rows, omittedCrops = ids.Length - rows.Length
         };
-        if (rows.Length == 0) return McpWireResponse.SuccessJson(meta);
+        if (rows.Length == 0) return (McpWireResponse.SuccessJson(meta), false);
         var rendered = await RenderOverlayAsync(page, token).ConfigureAwait(false);
         using var final = SKBitmap.Decode(rendered);
         using var original = SKBitmap.Decode(page.Artwork.Span);
@@ -242,8 +256,8 @@ public sealed partial class McpWorkspaceBridge
         }
         canvas.Flush();
         var (bytes, _, _) = EncodeImageWithinBudget(sheet, sheet.Width, budget, SKEncodedImageFormat.Png, 100, token);
-        if (bytes == null) return McpWireResponse.Failure("ภาพตรวจใหญ่เกินไป · ลดจำนวนหน้า");
-        return McpWireResponse.SuccessBlocks(new("image", Data: Convert.ToBase64String(bytes), MimeType: "image/png"),
-            new("text", Text: JsonSerializer.Serialize(meta, McpProtocol.PayloadJson)));
+        if (bytes == null) return (McpWireResponse.Failure("ภาพตรวจใหญ่เกินไป · ลดจำนวนหน้า"), true);
+        return (McpWireResponse.SuccessBlocks(new("image", Data: Convert.ToBase64String(bytes), MimeType: "image/png"),
+            new("text", Text: JsonSerializer.Serialize(meta, McpProtocol.PayloadJson))), issues.Any(i => i.Severity != "info"));
     }
 }

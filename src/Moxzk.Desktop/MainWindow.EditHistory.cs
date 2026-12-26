@@ -111,6 +111,7 @@ public sealed partial class MainWindow
         EditKind.RemoveRegion => ("ลบกรอบต้นฉบับ", "IconRemoveRegion"),
         EditKind.Detect => ("ใช้ผลตรวจกรอบ", "IconDetect"),
         EditKind.AddText => ("เพิ่มกรอบข้อความ", "IconAddText"),
+        EditKind.AssistantLettering => ($"ผู้ช่วยปรับข้อความ {action.Count} จุด", "IconAssistantLettering"),
         EditKind.EditText => ("แก้ข้อความ", "IconEditText"),
         EditKind.EditSource => ("แก้ต้นฉบับ", "IconEditSource"),
         EditKind.MoveText => ("ย้ายกรอบข้อความ", "IconMove"),

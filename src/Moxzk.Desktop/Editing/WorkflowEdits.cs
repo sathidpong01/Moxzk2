@@ -49,7 +49,8 @@ public sealed partial class EditorDocument
         if (updatedTexts.SequenceEqual(expectedPage.Texts)) return true;
         EndEdit();
         var next = Pages.Replace(expectedPage, expectedPage with { Texts = updatedTexts });
-        _undo.Push(new(new(EditKind.EditText, expectedPage.Id), Pages, next, SelectedPageId, SelectedTextId, SelectedRegionId,
+        var changed = updatedTexts.Zip(expectedPage.Texts).Count(pair => pair.First != pair.Second);
+        _undo.Push(new(new(EditKind.AssistantLettering, expectedPage.Id, changed), Pages, next, SelectedPageId, SelectedTextId, SelectedRegionId,
             Story, Story, _additionalTextIds));
         _redo.Clear();
         Pages = next;

@@ -17,6 +17,26 @@ internal sealed class AssistantRunPlan(Guid documentId, WorkflowRecipe recipe, P
     private readonly HashSet<(Guid, WorkflowStep)> _finished = [];
     private readonly HashSet<Guid> _createdTextIds = [];
     private readonly HashSet<Guid> _repairedPages = [];
+    private readonly HashSet<Guid> _rendered = [];
+    private readonly HashSet<Guid> _flagged = [];
+
+    public void RecordRendered(PageDocument page, bool needsReview)
+    {
+        if (Mode != AssistantRunMode.Polish || !Current(page)) return;
+        _rendered.Add(page.Id);
+        if (needsReview) _flagged.Add(page.Id);
+        else _flagged.Remove(page.Id);
+    }
+
+    public int Flagged(IEnumerable<PageDocument> pages) =>
+        pages.Count(page => _flagged.Contains(page.Id) && Current(page));
+
+    public int Reviewed(IEnumerable<PageDocument> pages) =>
+        pages.Count(page => _rendered.Contains(page.Id) && Current(page));
+
+    public int Adjusted(IEnumerable<PageDocument> pages) =>
+        pages.Count(page => _repairedPages.Contains(page.Id) && Current(page));
+
     public WorkflowRun? ReviewRun { get; set; }
 
     public bool Current(PageDocument page) => _expected.TryGetValue(page.Id, out var expected) && ReferenceEquals(expected, page);
@@ -43,6 +63,8 @@ internal sealed class AssistantRunPlan(Guid documentId, WorkflowRecipe recipe, P
     public void CompleteLetteringRepair(PageDocument updatedPage)
     {
         Advance(updatedPage);
+        _flagged.Remove(updatedPage.Id);
+        _rendered.Remove(updatedPage.Id); // The updated version needs another render.
         _repairedPages.Add(updatedPage.Id);
     }
 

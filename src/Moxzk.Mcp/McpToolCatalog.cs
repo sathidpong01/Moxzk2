@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Moxzk.Desktop.Mcp;
 using System.Text.Json.Nodes;
 
 namespace Moxzk.Mcp;
@@ -190,7 +191,7 @@ internal static class McpToolCatalog
                 ["pages"] = Arr(PageTranslationSchema(), "1 to 5 pages to apply sequentially in ascending pageIndex order.")
             }), "documentId", "pages")),
         Tool("adjust_lettering",
-            "Adjust newly placed lettering after review_rendered_pages (1 repair pass per page in scoped assistant runs; run-created frames only). Supports nudging/resizing, tightening text (auto-shrinks if overflowing without explicit fontSize), fontSize, outlineWidth/outlineColor, and bold. One Undo entry per page.",
+            "Adjust lettering after review_rendered_pages (1 repair pass per page in scoped assistant runs; Translate: run-created frames only, Polish: existing frames on selected pages). Supports nudging/resizing, tightening text (auto-shrinks if overflowing without explicit fontSize), fontSize, outlineWidth/outlineColor, and bold. One Undo entry per page.",
             Schema(WithTarget(new JsonObject
             {
                 ["pages"] = Batch(Schema(new JsonObject
@@ -207,8 +208,8 @@ internal static class McpToolCatalog
                         ["y"] = Prop("number", "Optional absolute top Y in page pixels (cannot combine with dy)."),
                         ["width"] = Prop("number", "Optional box width in page pixels (>= 8)."),
                         ["height"] = Prop("number", "Optional box height in page pixels (>= 8)."),
-                        ["fontSize"] = Prop("number", "Optional font size (12 to 999)."),
-                        ["outlineWidth"] = Prop("number", "Optional outline width (0 to 64)."),
+                        ["fontSize"] = Prop("number", $"Optional font size ({McpProtocol.MinimumRepairFont} to {McpProtocol.MaximumRepairFont})."),
+                        ["outlineWidth"] = Prop("number", $"Optional outline width (0 to {McpProtocol.MaximumRepairOutline})."),
                         ["outlineColor"] = Prop("string", "Optional outline color as #RRGGBB or #AARRGGBB."),
                         ["bold"] = Prop("boolean", "Optional bold emphasis toggle.")
                     }), 32, "1 to 32 lettering adjustments on this page.")

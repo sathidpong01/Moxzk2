@@ -82,9 +82,14 @@ internal sealed class McpPipeClient
                 await pipe.ConnectAsync(connectCts.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-            catch
+            catch (UnauthorizedAccessException)
             {
-                if (hasExplicitTarget) return McpWireResponse.Failure(UnavailableMessage);
+                if (hasExplicitTarget) return McpWireResponse.Failure("Windows ไม่อนุญาตให้เชื่อมต่อ MCP · ตรวจสอบว่าเปิดผู้ช่วยและ Moxzk ด้วยบัญชีและระดับสิทธิ์เดียวกัน");
+                continue;
+            }
+            catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException)
+            {
+                if (hasExplicitTarget) return McpWireResponse.Failure("เชื่อมต่อหน้าต่าง Moxzk ไม่สำเร็จ · เปิดผู้ช่วยอีกครั้ง");
                 continue;
             }
 

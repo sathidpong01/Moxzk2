@@ -21,6 +21,7 @@ internal sealed class PageImages : IDisposable
     private Task _pumpTask = Task.CompletedTask;
     private PageDocument[] _nearby = [];
     private readonly HashSet<Guid> _failed = [];
+    private readonly HashSet<Guid> _failedThumbnails = [];
     private Func<Guid, PageDocument?>? _lookup;
     private Action<Guid, Bitmap?>? _ready;
 
@@ -102,6 +103,7 @@ internal sealed class PageImages : IDisposable
         if (_current != selected?.Id || reordered)
         {
             _failed.Clear();
+            _failedThumbnails.Clear();
             _current = selected?.Id;
             var index = selected is null ? -1 : Enumerable.Range(0, pages.Count).First(i => pages[i].Id == selected.Id);
             _nearby = NearbyIndices(pages, index).Select(i => pages[i]).ToArray();
@@ -128,7 +130,7 @@ internal sealed class PageImages : IDisposable
             {
                 var page = _nearby.FirstOrDefault(p => !_full.ContainsKey(p.Id) && !_failed.Contains(p.Id));
                 var thumbnailOnly = page is null;
-                page ??= _visible.Values.Where(id => !_small.ContainsKey(id) && !_failed.Contains(id))
+                page ??= _visible.Values.Where(id => !_small.ContainsKey(id) && !_failedThumbnails.Contains(id) && !_failed.Contains(id))
                     .Select(_lookup).FirstOrDefault(p => p is not null);
                 if (page is null) break;
                 if (thumbnailOnly)
@@ -138,7 +140,11 @@ internal sealed class PageImages : IDisposable
                     catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException or InvalidOperationException or NotSupportedException)
                     {
                         if (_disposed) return;
-                        _failed.Add(page.Id);
+                        // Selection can change while the thumbnail decoder is running.
+                        // A thumbnail failure must not suppress the full-size decode.
+                        if (_lookup(page.Id)?.Artwork.Equals(page.Artwork) == true)
+                            _failedThumbnails.Add(page.Id);
+                        Trace.WriteLine($"Thumbnail {page.Id}: {ex.Message}");
                         continue;
                     }
                     if (_disposed || _lookup(page.Id)?.Artwork.Equals(page.Artwork) != true) { thumbnail.Dispose(); continue; }
@@ -150,6 +156,7 @@ internal sealed class PageImages : IDisposable
                 catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException or InvalidOperationException or NotSupportedException)
                 {
                     if (_disposed) return;
+                    Trace.WriteLine($"Page {page.Id}: {ex.Message}");
                     _failed.Add(page.Id);
                     if (_current == page.Id) _ready?.Invoke(page.Id, null);
                     continue;

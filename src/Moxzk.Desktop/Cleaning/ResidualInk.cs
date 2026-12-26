@@ -115,6 +115,23 @@ internal static class ResidualInk
                 Array.Clear(mask, y * w + Left(r), Right(r) - Left(r));
     }
 
+    internal static bool IsPaperSpeck(SKColor ink, SKColor left, SKColor right)
+    {
+        // Compare all channels against nearby paper. A saturated colour isn't black halftone ink.
+        const int minimumContrast = 22;
+        static int Paper(SKColor c) => Math.Min(c.Red, Math.Min(c.Green, c.Blue));
+        var background = Math.Min(Paper(left), Paper(right));
+        return ink.Alpha > 200 && left.Alpha > 240 && right.Alpha > 240 && background >= 200 &&
+            Math.Max(ink.Red, Math.Max(ink.Green, ink.Blue)) <= Math.Min(189, background - minimumContrast);
+    }
+
+    private static bool HasGlyphEvidence(int erased, int paper, int pixels)
+    {
+        const double minimumPaper = .45, minimumExplained = .60;
+        var requiredInk = Math.Clamp((int)Math.Ceiling(pixels * .01), 8, 32);
+        return erased >= requiredInk && paper >= pixels * minimumPaper && paper + erased >= pixels * minimumExplained;
+    }
+
     internal static bool Damaged(CleanArea area, SourceRegion region, CleanResult result, CancellationToken token)
     {
         using var before = SKBitmap.Decode(area.Image);
@@ -139,9 +156,9 @@ internal static class ResidualInk
             for (int x = left; x < right; x++)
             {
                 var pixel = SkiaBuffers.ReadPixel(before, beforeBgra, beforeRow, x, y);
-                if (pixel.Red < 190 &&
-                    SkiaBuffers.ReadPixel(before, beforeBgra, beforeRow, x - 1, y).Red > 210 &&
-                    SkiaBuffers.ReadPixel(before, beforeBgra, beforeRow, x + 1, y).Red > 210)
+                if (IsPaperSpeck(pixel,
+                    SkiaBuffers.ReadPixel(before, beforeBgra, beforeRow, x - 1, y),
+                    SkiaBuffers.ReadPixel(before, beforeBgra, beforeRow, x + 1, y)))
                     specks++;
                 if (White(pixel) && Dark(SkiaBuffers.ReadPixel(after, afterBgra, afterRow, x, y))) added++;
             }
@@ -252,8 +269,7 @@ internal static class ResidualInk
                 if (Dark(c) && White(SkiaBuffers.ReadPixel(preview, previewBgra, previewRow, x, y))) erased++;
             }
             // A thin remnant can coincide with a densely printed baseline.
-            var hasRowEvidence = erased >= 8 && paper >= box.Width * b.Height * .45 &&
-                paper + erased >= box.Width * b.Height * .60;
+            var hasRowEvidence = HasGlyphEvidence(erased, paper, box.Width * b.Height);
             var hasColumnEvidence = false;
             if (!hasRowEvidence && isCjk)
             {
@@ -265,16 +281,28 @@ internal static class ResidualInk
                     if (White(c)) vPaper++;
                     if (Dark(c) && White(SkiaBuffers.ReadPixel(preview, previewBgra, previewRow, x, y))) vErased++;
                 }
-                hasColumnEvidence = vErased >= 8 && vPaper >= b.Width * box.Height * .45 &&
-                    vPaper + vErased >= b.Width * box.Height * .60;
+                hasColumnEvidence = HasGlyphEvidence(vErased, vPaper, b.Width * box.Height);
             }
             if (!hasRowEvidence && !hasColumnEvidence) continue;
+            // Match the local paper instead of painting a white rectangle over shaded artwork.
+            int samples = 0, red = 0, green = 0, blue = 0;
+            for (int y = b.Top - 1; y <= b.Bottom; y++)
+            for (int x = b.Left - 1; x <= b.Right; x++)
+            {
+                if (x >= b.Left && x < b.Right && y >= b.Top && y < b.Bottom) continue;
+                var c = SkiaBuffers.ReadPixel(preview, previewBgra, previewRow, x, y);
+                if (!White(c)) continue;
+                red += c.Red; green += c.Green; blue += c.Blue;
+                samples++;
+            }
+            if (samples < (b.Width + b.Height + 2) * 1.6) continue; // At least 80% paper on the perimeter.
+            var fill = new SKColor((byte)(red / samples), (byte)(green / samples), (byte)(blue / samples));
             foreach (int pixel in component.Pixels)
             {
                 int px = search.Left + pixel % search.Width, py = search.Top + pixel / search.Width;
                 for (int y = py - 1; y <= py + 1; y++)
                 for (int x = px - 1; x <= px + 1; x++)
-                    SkiaBuffers.WritePixel(patch, patchBgra, patchRow, x, y, SKColors.White);
+                    SkiaBuffers.WritePixel(patch, patchBgra, patchRow, x, y, fill);
             }
             changed = true;
         }

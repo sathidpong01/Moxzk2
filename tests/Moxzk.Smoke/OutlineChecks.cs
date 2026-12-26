@@ -230,6 +230,12 @@ internal static class OutlineChecks
         var failures = new List<string>();
         foreach (var family in families)
         {
+            foreach (var fraction in new[] { .1, .24, .25, 1.1, 2.2, 4.1 })
+            {
+                var sample = new TextObject(Guid.NewGuid(), 0, 0, 400, 120, Text: "ป้าย ABC", FontFamily: family, OutlineWidth: fraction);
+                using var layout = PageDrawing.CreateTextLayout(sample);
+                Check(LetteringOutline.TryExpanded(fraction, layout) is { Length: > 0 }, $"Missing outline at {fraction} px");
+            }
             for (var w = 1.0; w <= 12.001; w += 0.5)
             {
                 var width = Math.Round(w, 1);

@@ -41,6 +41,9 @@ internal static class CleanMaskChecks
 
     public static void Run(string? artifacts)
     {
+        Check(ResidualInk.IsPaperSpeck(SKColors.Black, SKColors.White, SKColors.White), "Black halftone missed.");
+        Check(!ResidualInk.IsPaperSpeck(SKColors.Cyan, SKColors.White, SKColors.White), "Coloured art counted as black ink.");
+        Check(!ResidualInk.IsPaperSpeck(SKColors.Black, SKColors.Gray, SKColors.Gray), "Dark background counted as paper.");
         CleanResourceChecks.Run();
         RestoreDetachedTextTail();
         var directory = Path.Combine(Path.GetTempPath(), "moxzk-clean-mask-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(directory);

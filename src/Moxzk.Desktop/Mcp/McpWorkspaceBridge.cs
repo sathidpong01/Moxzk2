@@ -19,7 +19,7 @@ public sealed partial class McpWorkspaceBridge
     internal const int PacketSummaryRecentPageLimit = PageTranslation.SummaryRecentPageLimit;
     internal const int PacketSummaryRecentEntryMaxCharacters = PageTranslation.SummaryRecentEntryMaxCharacters;
     internal const int PacketSummaryOlderEntryMaxCharacters = PageTranslation.SummaryOlderEntryMaxCharacters;
-    internal const int MaxBatchPages = 5;
+    internal const int MaxBatchPages = McpProtocol.BatchPages;
     internal const int DefaultFullPageVisualMaxWidth = 960;
     internal const int DefaultRegionVisualMaxWidth = 1280;
     internal const int FullPageVisualJpegQuality = 82;

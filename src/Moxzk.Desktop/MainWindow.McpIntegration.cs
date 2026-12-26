@@ -179,12 +179,11 @@ public sealed partial class MainWindow
     internal int CountMcpTranslationPendingPages(IReadOnlyList<Guid> pageIds)
     {
         var count = 0;
-        foreach (var id in pageIds)
+        var ids = pageIds.ToHashSet();
+        foreach (var page in Document.Pages)
         {
-            var page = Document.Pages.FirstOrDefault(p => p.Id == id);
-            if (page is null) continue;
-            var target = PageTranslation.Capture(Document.DocumentId, Document.Pages, id, replaceExisting: false);
-            if (target.Frames.Any(f => f.Translate) || page.Regions.Any(r =>
+            if (!ids.Contains(page.Id)) continue;
+            if (PageTranslation.Frames(Document.DocumentId, page).Any(f => f.Translate) || page.Regions.Any(r =>
                 r.Kind != TextRegionKind.BackgroundText && string.IsNullOrWhiteSpace(r.Source))) count++;
         }
         return count;
@@ -210,13 +209,16 @@ public sealed partial class MainWindow
             ? BuildPolishPrompt($"เฉพาะ {plan.PageIds.Length} หน้าที่ระบุ", plan.PageIds)
             : BuildAntigravityPrompt($"เฉพาะ {plan.PageIds.Length} หน้าที่ระบุ", plan.PageIds, plan.Recipe);
 
+    private PageDocument[] PolishPages(Guid[] scope)
+    {
+        var ids = scope.ToHashSet();
+        return Document.Pages.Where(p => ids.Contains(p.Id) &&
+            p.Texts.Any(t => !string.IsNullOrWhiteSpace(t.Text))).ToArray();
+    }
+
     internal AssistantRunPlan? CapturePolishAssistantPlan()
     {
-        var pages = GuidedPages
-            .Select(id => Document.Pages.FirstOrDefault(p => p.Id == id))
-            .Where(p => p is not null && p.Texts.Any(t => !string.IsNullOrWhiteSpace(t.Text)))
-            .Cast<PageDocument>()
-            .ToArray();
+        var pages = PolishPages(GuidedPages);
         if (pages.Length == 0) return null;
         var skipAll = new WorkflowRecipe
         {
@@ -322,17 +324,20 @@ public sealed partial class MainWindow
         _installPlan = null;
     }
 
+    internal void RefreshAssistantProgress() => RefreshGuidedWorkflow();
+
     internal bool HasPendingAssistantWork(AssistantRunPlan plan)
     {
+        if (plan.Mode == AssistantRunMode.Polish) return plan.Reviewed(Document.Pages) < plan.PageIds.Length;
         var recipe = plan.Recipe;
-        foreach (var id in plan.PageIds)
+        var ids = plan.PageIds.ToHashSet();
+        foreach (var page in Document.Pages)
         {
-            var page = Document.Pages.FirstOrDefault(p => p.Id == id);
-            if (page is null) continue;
+            if (!ids.Contains(page.Id)) continue;
             if (recipe.Detect != StepPolicy.Skip && NeedsDetection(page)) return true;
             if (recipe.Read != StepPolicy.Skip && page.Regions.Any(r =>
                 r.Kind != TextRegionKind.BackgroundText && string.IsNullOrWhiteSpace(r.Source))) return true;
-            if (PageTranslation.Capture(Document.DocumentId, Document.Pages, id, replaceExisting: false).Frames.Any(f => f.Translate))
+            if (PageTranslation.Frames(Document.DocumentId, page).Any(f => f.Translate))
                 return true;
         }
         return false;
@@ -351,14 +356,18 @@ public sealed partial class MainWindow
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             var hasReview = session.Plan.ReviewRun?.Jobs.Any(j => j.State == WorkflowJobState.Review) == true;
             var polish = session.Plan.Mode == AssistantRunMode.Polish;
-            var pending = !polish && HasPendingAssistantWork(session.Plan);
+            var pending = HasPendingAssistantWork(session.Plan);
             var failed = !session.Connected || (polish ? session.Failed : session.Failed && pending && !hasReview);
-            var outcome = failed ? "ผู้ช่วยหยุดทำงาน · เปิดผู้ช่วยอีกครั้งได้" :
-                polish ? "ผู้ช่วยตรวจและจัดหน้าเสร็จแล้ว" :
+            var outcome = polish && session.ClosedByUser ? "ปิดผู้ช่วยก่อนจบรอบ" :
+                failed ? "ผู้ช่วยหยุดทำงาน · เปิดผู้ช่วยอีกครั้งได้" :
+                polish ? pending ? "ผู้ช่วยยังตรวจไม่ครบ" : "ผู้ช่วยตรวจและจัดหน้าเสร็จแล้ว" :
                 hasReview ? "มีร่างคำแปลรอตรวจบน Canvas" :
                 pending ? "ปิดผู้ช่วยแล้ว · ยังมีงานค้าง" : "ผู้ช่วยแปลเสร็จแล้ว";
             RefreshGuidedWorkflow();
-            Notify(ToastActivity.Translate, failed ? ToastKind.Warning : ToastKind.Information, outcome);
+            var flagged = polish ? session.Plan.Flagged(Document.Pages) : 0;
+            var details = polish ? $"ตรวจอัตโนมัติ {session.Plan.Reviewed(Document.Pages)}/{session.Plan.PageIds.Length} หน้า · ปรับแล้ว {session.Plan.Adjusted(Document.Pages)} หน้า · ควรตรวจซ้ำ {flagged} หน้า" : "";
+            Notify(ToastActivity.Translate, failed || flagged > 0 || polish && (session.ClosedByUser || pending)
+                ? ToastKind.Warning : ToastKind.Information, outcome, details);
         }
     }
 
@@ -435,6 +444,10 @@ public sealed partial class MainWindow
 
     private void LaunchAssistantCore(AssistantLaunchOptions options, string? prepWarning, AssistantRunPlan plan)
     {
+        var polish = plan.Mode == AssistantRunMode.Polish;
+        var launchTitle = options.InstallFirst ? "เปิดหน้าต่างติดตั้งผู้ช่วยแปลแล้ว"
+            : polish ? "เปิดผู้ช่วยตรวจและจัดหน้าแล้ว" : "เปิดผู้ช่วยแปลแล้ว";
+        var failureTitle = polish ? "เปิดผู้ช่วยตรวจและจัดหน้าไม่สำเร็จ" : "เปิดหน้าต่างผู้ช่วยแปลไม่สำเร็จ";
         Process? process;
         try
         {
@@ -444,14 +457,14 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or Win32Exception)
         {
-            Notify(ToastActivity.Translate, ToastKind.Error, "เปิดหน้าต่างผู้ช่วยแปลไม่สำเร็จ", details: ex.Message);
+            Notify(ToastActivity.Translate, ToastKind.Error, failureTitle, details: ex.Message);
             return;
         }
 
         if (process is null)
         {
-            Notify(ToastActivity.Translate, ToastKind.Error, "เปิดหน้าต่างผู้ช่วยแปลไม่สำเร็จ",
-                "ลองคัดลอกคำสั่งแปลจากเมนูย่อยแล้วเปิดในโปรแกรมผู้ช่วยเอง");
+            Notify(ToastActivity.Translate, ToastKind.Error, failureTitle,
+                polish ? "ลองเปิดผู้ช่วยตรวจและจัดหน้าอีกครั้ง" : "ลองคัดลอกคำสั่งแปลจากเมนูย่อยแล้วเปิดในโปรแกรมผู้ช่วยเอง");
             return;
         }
 
@@ -462,15 +475,13 @@ public sealed partial class MainWindow
         if (!string.IsNullOrWhiteSpace(prepWarning))
         {
             Notify(ToastActivity.Translate, ToastKind.Warning,
-                options.InstallFirst ? "เปิดหน้าต่างติดตั้งผู้ช่วยแปลแล้ว" : "เปิดผู้ช่วยแปลแล้ว",
+                launchTitle,
                 prepWarning);
         }
         else
         {
             Notify(ToastActivity.Translate, ToastKind.Information,
-                options.InstallFirst ? "เปิดหน้าต่างติดตั้งผู้ช่วยแปลแล้ว"
-                    : plan.Mode == AssistantRunMode.Polish ? "เปิดผู้ช่วยตรวจและจัดหน้าแล้ว"
-                    : "เปิดผู้ช่วยแปลแล้ว",
+                launchTitle,
                 options.InstallFirst
                     ? "ทำตามขั้นตอนในหน้าต่างที่เปิดขึ้นเพื่อเริ่มแปลอัตโนมัติ"
                     : plan.Mode == AssistantRunMode.Polish

@@ -66,6 +66,11 @@ public static class McpActions
 
 public static class McpProtocol
 {
+    // Limits for automatic repairs only. Manual edits and saved projects retain their own ranges.
+    public const int MinimumRepairFont = 12;
+    public const int MaximumRepairFont = 999;
+    public const int MaximumRepairOutline = 64;
+    public const int BatchPages = 5;
     public const int MaxMessageBytes = 32 * 1024 * 1024; // 33,554,432 bytes
 
     public static readonly JsonSerializerOptions WireJson = new()

@@ -28,7 +28,26 @@ namespace Moxzk.Smoke;
 
 internal static partial class McpChecks
 {
-    private static void VerifyAssistantBoundaries(string directory, string? artifacts)
+    public static void RunAssistantInProcess(string artifacts)
+    {
+        Directory.CreateDirectory(artifacts);
+        using (var registry = new McpWindowRegistry())
+        {
+            using var cancel = new CancellationTokenSource();
+            var previous = registry.PublishAsync(Guid.NewGuid(), "first", null, 1, cancel.Token);
+            cancel.Cancel();
+            var latest = Guid.NewGuid();
+            UiPump.Wait(Task.WhenAll(previous, registry.PublishAsync(latest, "latest", null, 2)));
+            var record = Directory.GetFiles(McpProtocol.RegistryDirectory, $"*-{registry.WindowId}.json").Single();
+            Check(File.ReadAllText(record).Contains(latest.ToString()), "Cancelled publish suppressed later snapshot");
+        }
+        CheckMcpLayoutAndClean(artifacts);
+        VerifyAssistantBoundaries(Directory.CreateDirectory(Path.Combine(artifacts, Guid.NewGuid().ToString("N"))).FullName,
+            artifacts, testProxy: false);
+        Console.WriteLine("PASS: in-process assistant scope, recovery, edit protection, Polish and review progress.");
+    }
+
+    private static void VerifyAssistantBoundaries(string directory, string? artifacts, bool testProxy = true)
     {
         int checks = 0;
         void Expect(bool value, string name)
@@ -225,12 +244,15 @@ internal static partial class McpChecks
             UiPump.Until(() => window.HasActiveAssistantSession);
             var id = window.AssistantPlan!.Id;
             var documentId = window.Document.DocumentId;
-            using var proxy = new McpStdioClient(Environment.GetEnvironmentVariable("MOXZK_MCP_REGISTRY_DIR")!, assistantRun: id);
-            proxy.Request("initialize", new JsonObject { ["protocolVersion"] = "2024-11-05", ["capabilities"] = new JsonObject(),
-                ["clientInfo"] = new JsonObject { ["name"] = "assistant-test", ["version"] = "1.0" } });
-            proxy.Notify("notifications/initialized");
-            var overview = proxy.CallTool("get_project_overview", new JsonObject { ["documentId"] = documentId.ToString() });
-            Expect(!overview.IsError && overview.Json!["pages"]!.AsArray().Count == 1, "scoped proxy handshake " + overview.Text);
+            if (testProxy)
+            {
+                using var proxy = new McpStdioClient(Environment.GetEnvironmentVariable("MOXZK_MCP_REGISTRY_DIR")!, assistantRun: id);
+                proxy.Request("initialize", new JsonObject { ["protocolVersion"] = "2024-11-05", ["capabilities"] = new JsonObject(),
+                    ["clientInfo"] = new JsonObject { ["name"] = "assistant-test", ["version"] = "1.0" } });
+                proxy.Notify("notifications/initialized");
+                var overview = proxy.CallTool("get_project_overview", new JsonObject { ["documentId"] = documentId.ToString() });
+                Expect(!overview.IsError && overview.Json!["pages"]!.AsArray().Count == 1, "scoped proxy handshake " + overview.Text + $" host={window.IsMcpHostRunning} registry={Directory.GetFiles(McpProtocol.RegistryDirectory, "*.json").Length}");
+            }
             McpWireResponse Send(string action, object args, Guid? run) =>
                 UiPump.Wait(window.ActiveMcpBridge!.HandleAsync(new(action, JsonSerializer.SerializeToElement(args), run)));
             Expect(!Send(McpActions.GetProjectOverview, new { documentId }, Guid.NewGuid()).Ok, "obsolete session");
@@ -634,7 +656,7 @@ internal static partial class McpChecks
             var polishRunId = polishPlan.Id;
             var blockedStep = Send(McpActions.RunLocalStep, new { documentId = pDocId, pageIds = new[] { polishPage.Id }, step = "fit" }, polishRunId);
             Dispatcher.UIThread.RunJobs();
-            Expect(guidedStatus.Text == "ผู้ช่วยกำลังตรวจและจัดหน้า…",
+            Expect(guidedStatus.Text == "ตรวจอัตโนมัติ 0/1 หน้า · ปรับแล้ว 0 หน้า",
                 $"Polish connected status mismatch: '{guidedStatus.Text}'");
             var blockedTrans = Send(McpActions.ApplyPageTranslation, new
             {
@@ -646,6 +668,10 @@ internal static partial class McpChecks
                 "Polish run must block run_local_step, apply_page_translation, and update_story_context");
 
             // adjust_lettering succeeds ONCE on pre-existing TextObject, supports Undo, and blocks 2nd pass.
+            bool ReviewPolish() => Send(McpActions.ReviewRenderedPages,
+                new { documentId = pDocId, pageIds = new[] { polishPage.Id } }, polishRunId).Ok;
+            Expect(window.HasPendingAssistantWork(polishPlan), "Connecting is not a review");
+            Expect(ReviewPolish() && !window.HasPendingAssistantWork(polishPlan), "Rendered page progress");
             var polishApply = Send(McpActions.AdjustLettering, new
             {
                 documentId = pDocId,
@@ -660,15 +686,37 @@ internal static partial class McpChecks
             Expect(!RepairApplied(polishSecond), "Polish second adjust_lettering on same page must be blocked");
             Expect(window.Document.Pages.First(p => p.Id == polishPage.Id).Texts.Single().OutlineWidth == 3,
                 "Polish adjustment updated outlineWidth");
+            Expect(window.Document.CaptureEditHistory().NewestFirst[0].Action is { Kind: EditKind.AssistantLettering, Count: 1 },
+                "History must identify assistant changes");
+            SaveWindowFrame(window, artifacts, "polish-progress");
+            Expect(window.HasPendingAssistantWork(polishPlan), "Adjusted page must be rendered again");
+            Expect(ReviewPolish() && !window.HasPendingAssistantWork(polishPlan), "Review updated lettering");
             window.Document.Undo();
+            Expect(window.HasPendingAssistantWork(polishPlan), "Undo invalidates rendered result");
             Expect(window.Document.Pages.First(p => p.Id == polishPage.Id).Texts.Single().OutlineWidth == 0,
                 "Polish adjustment Undo restored original TextObject");
 
             File.WriteAllText(polishStatePath, "done");
             UiPump.Until(() => !window.HasActiveAssistantSession);
             Dispatcher.UIThread.RunJobs();
+            Expect(ToastChecks.Host(window).History[0].Title == "ผู้ช่วยยังตรวจไม่ครบ", "Partial Polish completion");
+            polishItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            UiPump.Until(() => window.HasActiveAssistantSession);
+            polishRunId = window.AssistantPlan!.Id;
+            Expect(ReviewPolish(), "Review on retry");
+            File.WriteAllText(polishStatePath, "done");
+            UiPump.Until(() => !window.HasActiveAssistantSession);
+            Dispatcher.UIThread.RunJobs();
             Expect(ToastChecks.Host(window).History[0].Title == "ผู้ช่วยตรวจและจัดหน้าเสร็จแล้ว",
                 $"Polish completion toast mismatch: '{ToastChecks.Host(window).History[0].Title}'");
+            polishItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            UiPump.Until(() => window.HasActiveAssistantSession);
+            polishRunId = window.AssistantPlan!.Id;
+            Expect(ReviewPolish(), "Render before user closes assistant");
+            File.WriteAllText(polishStatePath, int.MaxValue.ToString());
+            UiPump.Until(() => !window.HasActiveAssistantSession);
+            Dispatcher.UIThread.RunJobs();
+            Expect(ToastChecks.Host(window).History[0].Title == "ปิดผู้ช่วยก่อนจบรอบ", "Closed assistant must not claim completion");
             if (File.Exists(polishStatePath)) File.Delete(polishStatePath);
 
             Console.WriteLine($"PASS: {checks} assistant boundary checks.");

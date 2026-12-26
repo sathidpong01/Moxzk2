@@ -32,6 +32,16 @@ public sealed class TranslationSettingsStore
         IgnoreReadOnlyProperties = true
     };
 
+    private readonly Func<string, string?> _readCredential = WindowsCredentials.Get;
+    private readonly Action<string, string?> _writeCredential = WindowsCredentials.Set;
+
+    internal TranslationSettingsStore(string directory, Func<string, string?> read, Action<string, string?> write)
+        : this(directory)
+    {
+        _readCredential = read;
+        _writeCredential = write;
+    }
+
     public TranslationSettingsStore(string? directory = null)
     {
         _allowDevelopmentKey = directory is null;
@@ -89,7 +99,7 @@ public sealed class TranslationSettingsStore
     {
         profileId ??= UsesDevelopmentKey && !_useStoredProfileInDevelopment
             ? GoogleApiProfile.Development.Id : SavedProfileId();
-        if (profileId != GoogleApiProfile.Development.Id) return WindowsCredentials.Get(CredentialTarget(profileId.Value));
+        if (profileId != GoogleApiProfile.Development.Id) return _readCredential(CredentialTarget(profileId.Value));
         if (!UsesDevelopmentKey) return null;
         var key = Environment.GetEnvironmentVariable(DevelopmentKeyVariable)!.Trim();
         if (key.Length > 1024 || key.Any(c => c < '!' || c > '~'))
@@ -99,7 +109,7 @@ public sealed class TranslationSettingsStore
     public void DeleteKey(Guid? profileId = null)
     {
         var id = profileId ?? SavedProfileId();
-        if (id != GoogleApiProfile.Development.Id) WindowsCredentials.Set(CredentialTarget(id), null);
+        if (id != GoogleApiProfile.Development.Id) _writeCredential(CredentialTarget(id), null);
     }
 
     public Task SaveAsync(TranslationPreferences preferences, string? newKey, CancellationToken cancellationToken = default)
@@ -132,8 +142,8 @@ public sealed class TranslationSettingsStore
                     foreach (var update in updates)
                     {
                         var target = CredentialTarget(update.Id);
-                        var oldKey = WindowsCredentials.Get(target);
-                        WindowsCredentials.Set(target, update.Key);
+                        var oldKey = _readCredential(target);
+                        _writeCredential(target, update.Key);
                         previous.Add((target, oldKey));
                     }
                     Directory.CreateDirectory(_directory);
@@ -143,7 +153,7 @@ public sealed class TranslationSettingsStore
                 catch
                 {
                     for (var i = previous.Count - 1; i >= 0; i--)
-                        WindowsCredentials.Set(previous[i].Target, previous[i].Key);
+                        _writeCredential(previous[i].Target, previous[i].Key);
                     throw;
                 }
             }, cancellationToken).ConfigureAwait(false);
