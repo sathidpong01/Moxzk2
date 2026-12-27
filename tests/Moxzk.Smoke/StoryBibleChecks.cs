@@ -1,5 +1,7 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.IO.Compression;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Avalonia;
@@ -302,16 +304,47 @@ internal static class StoryBibleChecks
             Check(winPrompts.Count == 3 &&
                   winPrompts[0].Contains("ชุดที่ 1/3", StringComparison.Ordinal) &&
                   !winPrompts[0].Contains("step `detect`", StringComparison.Ordinal) &&
+                  winPrompts[0].Contains("get_pages_visual_context", StringComparison.Ordinal) &&
+                  winPrompts[0].Contains("regionId=new", StringComparison.Ordinal) &&
                   winPrompts[1].Contains("storyBible", StringComparison.Ordinal),
-                "Stateless window prompts must skip prepped detect/ocr and reference storyBible.");
+                "Stateless window prompts must skip prepped detect/ocr, include full visual review instructions (get_pages_visual_context, regionId=new), and reference storyBible.");
             var launchDir = Path.Combine(tempRoot, "launch");
             var (_, scriptPath) = AssistantCliLauncher.WriteLaunchFiles(
                 new AssistantLaunchOptions(winPrompts[0], "agy.exe", tempRoot, null, "medium", false, "Demo", Guid.NewGuid(), winPrompts),
                 launchDir);
             var scriptText = File.ReadAllText(scriptPath);
             Check(Directory.GetFiles(launchDir, "prompt-*-w*.txt").Length == 3 &&
-                  scriptText.Contains("for ($i = 0; $i -lt $promptPaths.Count; $i++)", StringComparison.Ordinal),
-                "Windowed launch script must emit 3 prompt files and loop fresh agy per window.");
+                  scriptText.Contains("for ($i = 0; $i -lt $promptPaths.Count; $i++)", StringComparison.Ordinal) &&
+                  scriptText.Contains("'-p'", StringComparison.Ordinal) &&
+                  !scriptText.Contains("'-i'", StringComparison.Ordinal),
+                "Windowed launch script must emit 3 prompt files, loop fresh agy per window, emit '-p', and not emit '-i'.");
+
+            // 3b. Verify live Moxzk.Mcp tools/list schema (storyBible + BatchPages=15 maxItems).
+            var toolsArray = QueryMcpToolsList();
+            JsonObject FindTool(string name) =>
+                toolsArray.OfType<JsonObject>().FirstOrDefault(t => t["name"]?.GetValue<string>() == name)
+                ?? throw new InvalidOperationException($"Missing MCP tool '{name}' in tools/list.");
+            foreach (var toolName in new[] { "update_story_context", "apply_page_translation", "apply_pages_translation" })
+            {
+                var props = FindTool(toolName)["inputSchema"]!["properties"]!.AsObject();
+                Check(props["storyBible"] is JsonObject bibleSchema &&
+                      bibleSchema["properties"]?["characters"] is JsonObject &&
+                      bibleSchema["properties"]?["settingAndArcs"] is JsonObject &&
+                      bibleSchema["properties"]?["glossary"] is JsonObject,
+                    $"Tool '{toolName}' must expose storyBible schema with characters, settingAndArcs, and glossary.");
+            }
+            foreach (var (toolName, arrayKey) in new[]
+            {
+                ("get_pages_visual_context", "pages"),
+                ("apply_visual_review", "pages"),
+                ("review_rendered_pages", "pageIds"),
+                ("adjust_lettering", "pages")
+            })
+            {
+                var maxItems = FindTool(toolName)["inputSchema"]!["properties"]![arrayKey]!["maxItems"]!.GetValue<int>();
+                Check(maxItems == McpProtocol.BatchPages,
+                    $"Tool '{toolName}.{arrayKey}.maxItems' must equal McpProtocol.BatchPages ({McpProtocol.BatchPages}), got {maxItems}.");
+            }
 
             // 4. Visual payload constants + review_rendered_pages JPEG q=82 & pass omission.
             Check(McpWorkspaceBridge.DefaultFullPageVisualMaxWidth == 720 &&
@@ -532,6 +565,88 @@ internal static class StoryBibleChecks
         finally
         {
             try { Directory.Delete(tempRoot, recursive: true); } catch { }
+        }
+    }
+
+    private static JsonArray QueryMcpToolsList()
+    {
+        var baseDir = AppContext.BaseDirectory;
+        var candidates = new List<string>
+        {
+            Path.Combine(baseDir, "Moxzk.Mcp.exe"),
+            Path.Combine(baseDir, "Moxzk.Mcp.dll")
+        };
+        var baseInfo = new DirectoryInfo(baseDir);
+        var configName = baseInfo.Name;
+        if (baseInfo.Parent is { Name: "Moxzk.Smoke" } smokeParent && smokeParent.Parent is { } binDir)
+        {
+            candidates.Add(Path.Combine(binDir.FullName, "Moxzk.Mcp", configName, "Moxzk.Mcp.exe"));
+            candidates.Add(Path.Combine(binDir.FullName, "Moxzk.Mcp", configName, "Moxzk.Mcp.dll"));
+        }
+        for (var dir = baseInfo; dir is not null; dir = dir.Parent)
+        {
+            var mcpBin = Path.Combine(dir.FullName, "src", "Moxzk.Mcp", "bin");
+            if (!Directory.Exists(mcpBin)) continue;
+            foreach (var cfg in new[] { "Release", "Debug" })
+            {
+                candidates.Add(Path.Combine(mcpBin, cfg, "net10.0", "Moxzk.Mcp.exe"));
+                candidates.Add(Path.Combine(mcpBin, cfg, "net10.0", "Moxzk.Mcp.dll"));
+            }
+            break;
+        }
+        string? fileName = null;
+        var arguments = "";
+        foreach (var path in candidates)
+        {
+            var full = Path.GetFullPath(path);
+            if (!File.Exists(full)) continue;
+            if (full.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) { fileName = full; break; }
+            if (fileName is null && full.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+            {
+                var dotnetRoot = Environment.GetEnvironmentVariable("DOTNET_ROOT");
+                fileName = !string.IsNullOrWhiteSpace(dotnetRoot) ? Path.Combine(dotnetRoot, "dotnet.exe") : "dotnet";
+                arguments = $"\"{full}\"";
+            }
+        }
+        if (fileName is null) throw new FileNotFoundException("Could not locate Moxzk.Mcp executable/dll for tools/list schema check.");
+
+        var utf8NoBom = new UTF8Encoding(false);
+        var psi = new ProcessStartInfo(fileName, arguments)
+        {
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardInputEncoding = utf8NoBom,
+            StandardOutputEncoding = utf8NoBom,
+            StandardErrorEncoding = utf8NoBom,
+            CreateNoWindow = true
+        };
+        using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start Moxzk.Mcp.");
+        try
+        {
+            proc.StandardInput.WriteLine("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"smoke","version":"1.0"}}}""");
+            proc.StandardInput.WriteLine("""{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}""");
+            proc.StandardInput.Flush();
+            proc.StandardInput.Close();
+            JsonArray? tools = null;
+            string? line;
+            while ((line = proc.StandardOutput.ReadLine()) is not null)
+            {
+                if (string.IsNullOrWhiteSpace(line)) continue;
+                var node = JsonNode.Parse(line);
+                if (node?["id"]?.GetValue<int>() == 2)
+                {
+                    tools = node["result"]?["tools"]?.AsArray();
+                    break;
+                }
+            }
+            return tools ?? throw new InvalidOperationException("Moxzk.Mcp did not return tools/list array.");
+        }
+        finally
+        {
+            try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
+            proc.WaitForExit(2000);
         }
     }
 }

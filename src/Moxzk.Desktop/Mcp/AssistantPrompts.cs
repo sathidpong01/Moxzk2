@@ -115,7 +115,7 @@ internal sealed class AssistantPrompts(EditorDocument document, string projectNa
         }
         sb.AppendLine($"{stepNum++}. เรียก `get_pages_translation_packet` ด้วย `pageIds` ของชุดนี้ (เพดาน ~{McpProtocol.BatchMaxFrames} กรอบ · หาก `batchTruncated=true` ให้ดึง `deferredPageIds` ต่อ) ระบบจะแนบ `thaiGuidance`, `storyBible` และ `neighboringDialogue` (2 หน้าก่อนหน้า) เสมอแม้ส่ง `compact: true`");
         if (recipe.Detect == StepPolicy.Automatic && recipe.Read == StepPolicy.Automatic)
-            sb.AppendLine($"{stepNum++}. ตรวจ `visualReview` และแก้กรอบ/OCR ด้วย `apply_visual_review` หรือ `update_source_text` ก่อนแปล");
+            sb.AppendLine($"{stepNum++}. ตรวจ `visualReview` ด้วย `get_pages_visual_context` / `get_visual_context` และดูภาพเต็มทุกหน้าเพื่อหาบทพูดตกหล่นหรือคอลัมน์แนวตั้งที่อาจหายไป แก้กรอบ/OCR ด้วย `apply_visual_review` (รวม `regionId=new` พร้อม bounds พิกเซลต้นฉบับสำหรับบทพูดที่เห็นชัดว่าตกหล่น, `mergeRegions`, `preserveArtwork`, `deleteRegion`) หรือ `update_source_text` ก่อนแปล");
         sb.AppendLine($"{stepNum++}. แปลไทยเป็นธรรมชาติทั้งชุด แล้วส่ง `apply_pages_translation` พร้อม `sourceStamp`, `packetStamp`, `memory` และ **`storyBible`** ที่อัปเดตตัวละคร (`characters`), ฉากและโครงเรื่องย่อ (`settingAndArcs`), และศัพท์ใหม่ (`glossary`) รวม ≤4,000 ตัวอักษร เพื่อให้หน้าต่างชุดถัดไปรับบริบทต่อได้ครบถ้วน");
         if (recipe.Translate == StepPolicy.Review)
             sb.AppendLine($"{stepNum++}. เมื่อ `pendingReview=true` ให้หยุดรอผู้ใช้ตรวจบน Canvas");

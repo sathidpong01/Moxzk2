@@ -229,14 +229,15 @@ internal static class AssistantCliLauncher
                     $winNum = $i + 1
                     $total = $promptPaths.Count
                     $prompt = [System.IO.File]::ReadAllText($wp, [System.Text.UTF8Encoding]::new($false))
-                    Write-Host "กำลังเปิดหน้าต่างผู้ช่วยแปล (ชุดที่ $winNum/$total): {{title}}" -ForegroundColor Cyan
-                    $baseArgs = @('--effort', '{{effort}}', '-i', $prompt)
+                    Write-Host ("กำลังรันชุดที่ $winNum/$total (เริ่มงาน): " + '{{title}}') -ForegroundColor Cyan
+                    $baseArgs = @('--effort', '{{effort}}', '-p', $prompt)
             {{invoke}}
                     if (-not ($? -and ($LASTEXITCODE -eq 0))) {
                         Write-Host "ชุดที่ $winNum/$total หยุดทำงาน (exit=$LASTEXITCODE)" -ForegroundColor Yellow
                         $allOk = $false
                         break
                     }
+                    Write-Host "เสร็จสิ้นชุดที่ $winNum/$total" -ForegroundColor Green
                 }
                 $completed = $allOk
             } finally {

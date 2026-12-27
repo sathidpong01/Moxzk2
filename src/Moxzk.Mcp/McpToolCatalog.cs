@@ -49,6 +49,26 @@ internal static class McpToolCatalog
         ["replaceExisting"] = includeReplace ? Prop("boolean", "If true, allow replacing existing accepted translations on this page.") : null
     }, "pageId", "sourceStamp", "translations");
 
+    private static JsonObject StoryBibleSchema() => Schema(new JsonObject
+    {
+        ["characters"] = Arr(Schema(new JsonObject
+        {
+            ["name"] = Prop("string", "Canonical character name."),
+            ["aliases"] = Arr(new JsonObject { ["type"] = "string" }, "Known alternate names or nicknames."),
+            ["gender"] = Prop("string", "Character gender."),
+            ["personality"] = Prop("string", "Key personality traits."),
+            ["speechStyle"] = Prop("string", "Typical tone and speaking style."),
+            ["selfPronoun"] = Prop("string", "Preferred Thai first-person pronoun."),
+            ["addressRules"] = Prop("string", "How this character addresses others.")
+        }, "name"), "Recurring character profiles (up to 24)."),
+        ["settingAndArcs"] = Prop("string", "Concise setting and active story arcs (<= 1,600 chars)."),
+        ["glossary"] = Arr(Schema(new JsonObject
+        {
+            ["source"] = Prop("string", "Verbatim source term."),
+            ["translation"] = Prop("string", "Preferred translated spelling.")
+        }, "source", "translation"), "Consistent story glossary terms (up to 64).")
+    });
+
     public static JsonArray BuildToolsList() => new(
         Tool("list_open_windows",
             "List all currently open Moxzk Desktop windows with MCP enabled, sorted by most recently active.",
@@ -60,12 +80,13 @@ internal static class McpToolCatalog
             "Read the project's owner notes, glossary, accumulation setting, and accumulated story memory (summary and terms).",
             Schema(TargetProperties())),
         Tool("update_story_context",
-            "Update the project's owner notes, glossary, or automatic memory accumulation setting.",
+            "Update the project's owner notes, glossary, automatic memory accumulation setting, or storyBible (characters, settingAndArcs, glossary, <= 4,000 chars).",
             Schema(WithTarget(new JsonObject
             {
                 ["notes"] = Prop("string", "Owner translation notes (tone, character relationships, style rules)."),
                 ["glossary"] = Prop("string", "Owner glossary lines mapping source terms to preferred translations."),
-                ["accumulate"] = Prop("boolean", "Whether to accumulate automatic per-page story memory.")
+                ["accumulate"] = Prop("boolean", "Whether to accumulate automatic per-page story memory."),
+                ["storyBible"] = StoryBibleSchema()
             }))),
         Tool("get_page_translation_packet",
             "Fetch a single page's OCR dialogue frames (in manga RTL reading order with x/y/width/height, calibrated estimatedThaiChars, and blank Balloon regions flagged with needsVisualOcr), sourceStamp, bounded automatic.summary (with summaryMeta), and bounded neighboringDialogue. Prefer get_pages_translation_packet when translating multiple pages.",
@@ -77,15 +98,15 @@ internal static class McpToolCatalog
                 ["compact"] = Prop("boolean", "If true, omit repeated static guidance, owner context, and neighboringDialogue to save tokens in continuing chats.")
             }))),
         Tool("get_pages_translation_packet",
-            "Fetch 1-5 pages with shared story context and short RTL frame IDs (f1..fN), packetStamp, sourceStamp, estimatedThaiChars, and visualReview. Pass compact=true on batch 2+ to omit static guidance and owner context.",
+            $"Fetch 1–{McpProtocol.BatchPages} pages with shared story context and short RTL frame IDs (f1..fN), packetStamp, sourceStamp, estimatedThaiChars, and visualReview. Pass compact=true on batch 2+ to omit repeated owner notes/glossary while keeping thaiGuidance, storyBible, and neighboringDialogue.",
             Schema(WithTarget(new JsonObject
             {
-                ["pageIds"] = Arr(new JsonObject { ["type"] = "string" }, "1 to 5 target page IDs (GUIDs) from get_project_overview, processed in ascending pageIndex order."),
+                ["pageIds"] = Arr(new JsonObject { ["type"] = "string" }, $"1 to {McpProtocol.BatchPages} target page IDs (GUIDs) from get_project_overview, processed in ascending pageIndex order."),
                 ["replaceExisting"] = Prop("boolean", "If true, mark frames with existing translations for re-translation as well."),
-                ["compact"] = Prop("boolean", "If true, omit repeated thaiGuidance, owner notes/glossary, and neighboringDialogue to save tokens in continuing chats.")
+                ["compact"] = Prop("boolean", "If true, omit repeated owner notes/glossary while keeping thaiGuidance, storyBible, and neighboringDialogue to save tokens in continuing chats.")
             }), "documentId", "pageIds")),
         Tool("get_pages_visual_context",
-            "Fetch 1-5 pages in order. Each page can request a full scene or numbered region crops. Each image precedes its metadata.",
+            $"Fetch 1–{McpProtocol.BatchPages} pages in order. Each page can request a full scene or numbered region crops. Each image precedes its metadata.",
             Schema(WithTarget(new JsonObject
             {
                 ["pages"] = Batch(Schema(new JsonObject
@@ -166,7 +187,7 @@ internal static class McpToolCatalog
                 ["reason"] = Prop("string", "Optional brief reason for dismissing this region (e.g. duplicate, noise).")
             }), "documentId", "pageId", "regionId", "expectedSource")),
         Tool("apply_page_translation",
-            "Apply translated text items to a single page in Moxzk (undoable) with sourceStamp verification and optional story memory update. Accepts full GUIDs or short frame IDs (f1, f2, ...).",
+            "Apply translated text items to a single page in Moxzk (undoable) with sourceStamp verification, optional per-page memory, and optional storyBible (characters, settingAndArcs, glossary, <= 4,000 chars). Accepts full GUIDs or short frame IDs (f1, f2, ...).",
             Schema(WithTarget(new JsonObject
             {
                 ["pageId"] = Prop("string", "Target page ID (GUID)."),
@@ -182,13 +203,15 @@ internal static class McpToolCatalog
                         ["translation"] = Prop("string", "Preferred translated spelling.")
                     }, "source", "translation"), "Key terms/names appearing verbatim on this page with preferred translations.")
                 }, "summary", "terms"),
+                ["storyBible"] = StoryBibleSchema(),
                 ["replaceExisting"] = Prop("boolean", "If true, allow replacing existing accepted translations on this page.")
             }), "documentId", "pageId", "sourceStamp", "translations")),
         Tool("apply_pages_translation",
-            "Apply translated text items to 1 to 5 pages sequentially in one MCP call, chaining per-page PageMemory and creating separate per-page Undo entries. Accepts full GUIDs or short frame IDs (f1, f2, ...).",
+            $"Apply translated text items to 1–{McpProtocol.BatchPages} pages sequentially in one MCP call, chaining per-page PageMemory, optionally updating storyBible (characters, settingAndArcs, glossary, <= 4,000 chars), and creating separate per-page Undo entries. Accepts full GUIDs or short frame IDs (f1, f2, ...).",
             Schema(WithTarget(new JsonObject
             {
-                ["pages"] = Arr(PageTranslationSchema(), "1 to 5 pages to apply sequentially in ascending pageIndex order.")
+                ["pages"] = Arr(PageTranslationSchema(), $"1 to {McpProtocol.BatchPages} pages to apply sequentially in ascending pageIndex order."),
+                ["storyBible"] = StoryBibleSchema()
             }), "documentId", "pages")),
         Tool("adjust_lettering",
             "Adjust lettering after review_rendered_pages (1 repair pass per page in scoped assistant runs; Translate: run-created frames only, Polish: existing frames on selected pages). Supports nudging/resizing, tightening text (auto-shrinks if overflowing without explicit fontSize), fontSize, outlineWidth/outlineColor, and bold. One Undo entry per page.",
@@ -257,10 +280,10 @@ internal static class McpToolCatalog
             ## Workflow
             1. Call `list_open_windows` (if multiple windows may be open) and `get_project_overview` to get `documentId` and page status.
             2. Call `get_story_context` once to read the owner's notes, glossary, and accumulated story memory before translating.
-            3. Fetch pending pages in batches of 3 to 5 pages using `get_pages_translation_packet` (use `compact: false` on batch 1, and `compact: true` on batches 2+ in the same chat to avoid repeating static guidance, owner notes/glossary, and neighboringDialogue). Frames are ordered in manga RTL reading order with short IDs (`f1`, `f2`, ...), coordinates, calibrated `estimatedThaiChars`, and blank balloons flagged `needsVisualOcr: true`.
+            3. Fetch pending pages in batches of 1–{McpProtocol.BatchPages} pages using `get_pages_translation_packet` (use `compact: false` on batch 1, and `compact: true` on batches 2+ in the same chat to omit repeated owner notes/glossary while keeping `thaiGuidance`, `storyBible`, and `neighboringDialogue`). Frames are ordered in manga RTL reading order with short IDs (`f1`, `f2`, ...), coordinates, calibrated `estimatedThaiChars`, and blank balloons flagged `needsVisualOcr: true`.
             4. Inspect visualReview even when no translations are pending. In automatic detection and OCR, compare each page image with the packet for missing asides. Verify checkDuplicate pairs before merging. Use apply_visual_review with regionId=new only for visible missing dialogue. Read interrupted speech across frames as one thought. Use get_visual_context(pageId, regionIds) for numbered sheets of 1–9 crops. Confirm uncertain OneOCR readings, CJK punctuation mistaken for n, interjections and handwritten effects visually. Use update_source_text for verified text, preserve_artwork for intentional original effects, delete_region only for false detections/duplicates. Leave uncertain artwork intact for review. Pass the matching packetStamp for every short ID and refetch after edits.
             5. Use get_visual_context(pageId, maxWidth=640) for a scene change, new character or ambiguous speaker, action, anatomy (hair vs fur), gender or tone. Record only verified visual facts in memory.summary and names in memory.terms when accumulation is enabled.
-            6. Send apply_pages_translation with sourceStamp and packetStamp per page. Mark actual sounds sound_effect and asides aside. Preserve names and words. Run clean then fit via run_local_step with explicit pageIds. Check notes, translationWithoutClean, cleanWithoutTranslation, overflowingFrames, smallFontFrames and collidingFrames. Call review_rendered_pages for 1–5 pages after Fit. Inspect comparison rows and request omitted crops via get_pages_visual_context with includeOverlay. If dialogueReviewRequired, inspect every flagged dialogue crop. When confirmed lettering issues remain (collisions, overflow, smallFont, awkwardLineBreak, low contrast on complexBackground), call adjust_lettering once on only affected pages (run-created frames only), re-run review_rendered_pages on those adjusted pages, then report unresolved issues by page and focus the first one. Zero overflow does not guarantee clean art. Keep names together and tighten verbose Thai to fit naturally. Never replace accepted text without permission.
+            6. Send apply_pages_translation with sourceStamp and packetStamp per page and optional top-level storyBible (characters, settingAndArcs, glossary, <= 4,000 chars) so subsequent windows keep character/story context. Mark actual sounds sound_effect and asides aside. Preserve names and words. Run clean then fit via run_local_step with explicit pageIds. Check notes, translationWithoutClean, cleanWithoutTranslation, overflowingFrames, smallFontFrames and collidingFrames. Call review_rendered_pages for 1–{McpProtocol.BatchPages} pages after Fit. Inspect comparison rows and request omitted crops via get_pages_visual_context with includeOverlay. If dialogueReviewRequired, inspect every flagged dialogue crop. When confirmed lettering issues remain (collisions, overflow, smallFont, awkwardLineBreak, low contrast on complexBackground), call adjust_lettering once on only affected pages (run-created frames only), re-run review_rendered_pages on those adjusted pages, then report unresolved issues by page and focus the first one. Zero overflow does not guarantee clean art. Keep names together and tighten verbose Thai to fit naturally. Never replace accepted text without permission.
 
             ## Thai Lettering Guidelines
             - Infer vocal delivery from dialogue and scene context while translating. Anger can be quiet. For distinctive speech or thoughts send delivery, intensity (1–5), confidence (low, medium, high) and optional emotion on each translation. Omit if unclear. Do not use punctuation alone, add labels to text or specify font sizes.
@@ -315,7 +338,7 @@ internal static class McpToolCatalog
         return obj;
     }
 
-    private static JsonObject Batch(JsonObject items, int max = 5, string? description = null)
+    private static JsonObject Batch(JsonObject items, int max = McpProtocol.BatchPages, string? description = null)
     {
         var obj = new JsonObject { ["type"] = "array", ["items"] = items, ["minItems"] = 1, ["maxItems"] = max };
         if (description is not null) obj["description"] = description;
