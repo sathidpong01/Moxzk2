@@ -114,6 +114,9 @@ public sealed partial class McpWorkspaceBridge
                 list.Add(new
                 {
                     pageId = page.Id, index = i + 1, name = page.Name, pixelWidth = page.PixelWidth, pixelHeight = page.PixelHeight,
+                    resumeAt = _plan?.StartSteps.TryGetValue(page.Id, out var start) == true
+                        ? start == WorkflowStep.Read ? "ocr" : start.ToString().ToLowerInvariant()
+                        : null,
                     regionCount = page.Regions.Length,
                     blankSourceCount = page.Regions.Count(r => r.Kind != TextRegionKind.BackgroundText && string.IsNullOrWhiteSpace(r.Source)),
                     pendingTranslationCount = PageTranslation.Frames(snapshot.DocumentId, page).Count(f => f.Translate),
@@ -1103,6 +1106,7 @@ public sealed partial class McpWorkspaceBridge
             applied = true,
             pageId = updatedPage.Id,
             translatedCount = prepared.Count,
+            pendingFrameIds = AssistantRunPlan.PendingFrameIds(documentId, updatedPage),
             preservedArtwork = prepared.Where(o => o.PreserveArtwork).Select(o => o.Target.RegionId).ToArray(),
             sourceStamp = PageTranslation.SourceStamp(updatedPage),
             readableMinFontSize = Math.Round(readableMinFontSize, 1),
@@ -1152,6 +1156,7 @@ public sealed partial class McpWorkspaceBridge
                     return McpWireResponse.Failure("pageIds มีรหัสหน้าไม่ถูกต้องหรือซ้ำกัน");
         }
 
+        var deferredPages = new List<object>();
         // Validate and run on UI thread (StartAutomationAsync coordinates UI & background execution).
         var runOutcome = await Dispatcher.UIThread.InvokeAsync<(string? Error, WorkflowRun? Run, ImmutableArray<PageDocument> Pages, long ElapsedMs)>(async () =>
         {
@@ -1181,12 +1186,28 @@ public sealed partial class McpWorkspaceBridge
                     return ("ไม่พบหน้าบางรายการใน pageIds · ยังไม่ได้เริ่มงาน", null, ImmutableArray<PageDocument>.Empty, 0);
             }
 
-            if (_window.AssistantPlan != _plan || _plan is not null &&
-                (scope != "pages" || _plan.ReviewRun is not null ||
-                 _window.Document.Pages.Where(p => targetPages.Contains(p.Id)).Any(p =>
-                     !Allowed(p, step) || step == WorkflowStep.Detect && !_window.NeedsDetection(p) ||
-                     step == WorkflowStep.Read && !p.Regions.Any(r => r.Kind != TextRegionKind.BackgroundText && string.IsNullOrWhiteSpace(r.Source)))))
+            if (_window.AssistantPlan != _plan || _plan is not null && (scope != "pages" || _plan.ReviewRun is not null))
                 return (OutsidePlan, null, ImmutableArray<PageDocument>.Empty, 0);
+            if (_plan is not null)
+            {
+                // Only an unfinished translation is recoverable. Validate all permissions before starting any job.
+                foreach (var page in _window.Document.Pages.Where(p => targetPages.Contains(p.Id)))
+                {
+                    if (!_plan.Allows(page, step, out var pendingFrameIds))
+                    {
+                        if (pendingFrameIds.Length == 0)
+                            return (OutsidePlan, null, ImmutableArray<PageDocument>.Empty, 0);
+                        targetPages.Remove(page.Id);
+                        deferredPages.Add(new { pageId = page.Id, reason = "pendingTranslation", pendingFrameIds });
+                        continue;
+                    }
+                    if (step == WorkflowStep.Detect && !_window.NeedsDetection(page) ||
+                        step == WorkflowStep.Read && !page.Regions.Any(r => r.Kind != TextRegionKind.BackgroundText && string.IsNullOrWhiteSpace(r.Source)))
+                        return (OutsidePlan, null, ImmutableArray<PageDocument>.Empty, 0);
+                }
+                if (targetPages.Count == 0)
+                    return (null, null, _window.Document.Pages, 0);
+            }
             var recipe = _window.McpBuildLocalStepRecipe(step);
             if (_plan is not null) recipe = recipe with { Reader = ReadingEngine.Local };
             var startedAt = Stopwatch.GetTimestamp();
@@ -1270,6 +1291,9 @@ public sealed partial class McpWorkspaceBridge
                 scope,
                 elapsedMs = runOutcome.ElapsedMs,
                 backends,
+                deferredPages,
+                nextAction = deferredPages.Count == 0 ? null :
+                    "ตรวจภาพและดึง packet ใหม่เฉพาะหน้าที่ค้าง แก้ pendingFrameIds แล้วลองขั้นตอนนี้ซ้ำเฉพาะหน้าเหล่านั้น หากยังติดให้ทำชุดถัดไปต่อ",
                 processedPageIds = jobs.Select(j => j.PageId).Distinct().ToArray(),
                 appliedCount = jobs.Count(j => j.State == WorkflowJobState.Applied),
                 skippedCount = jobs.Count(j => j.State == WorkflowJobState.Skipped),

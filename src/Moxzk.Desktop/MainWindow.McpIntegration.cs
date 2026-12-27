@@ -176,6 +176,13 @@ public sealed partial class MainWindow
         }
     }
 
+    private WorkflowStep? AssistantNextStep(PageDocument page, WorkflowRecipe recipe)
+    {
+        if (recipe.Detect != StepPolicy.Skip && NeedsDetection(page)) return WorkflowStep.Detect;
+        if (AssistantRunPlan.NeedsRead(page, Document.Story, recipe)) return WorkflowStep.Read;
+        return PageTranslation.Frames(Document.DocumentId, page).Any(f => f.Translate) ? WorkflowStep.Translate : null;
+    }
+
     internal int CountMcpTranslationPendingPages(IReadOnlyList<Guid> pageIds)
     {
         var count = 0;
@@ -183,8 +190,7 @@ public sealed partial class MainWindow
         foreach (var page in Document.Pages)
         {
             if (!ids.Contains(page.Id)) continue;
-            if (PageTranslation.Frames(Document.DocumentId, page).Any(f => f.Translate) || page.Regions.Any(r =>
-                r.Kind != TextRegionKind.BackgroundText && string.IsNullOrWhiteSpace(r.Source))) count++;
+            if (AssistantNextStep(page, GuidedRecipe) is WorkflowStep.Read or WorkflowStep.Translate) count++;
         }
         return count;
     }
@@ -195,7 +201,13 @@ public sealed partial class MainWindow
         var plan = ResolveGuidedStartPlan(GuidedRecipe, scope, GuidedPendingPages, CountMcpTranslationPendingPages(scope), true);
         if (!plan.LaunchAssistant) return null;
         var pages = Document.Pages.ToDictionary(p => p.Id);
-        return new(Document.DocumentId, GuidedRecipe, plan.Pages.Select(id => pages[id]).ToArray());
+        var targets = plan.Pages.Select(id => pages[id]).ToArray();
+        return new(Document.DocumentId, GuidedRecipe, targets)
+        {
+            StartSteps = targets.ToDictionary(p => p.Id, p => AssistantNextStep(p, GuidedRecipe) ??
+                (GuidedRecipe.Clean == StepPolicy.Automatic && p.Regions.Any(r => Cleaning.LocalClean.NeedsClean(p, r))
+                    ? WorkflowStep.Clean : WorkflowStep.Fit))
+        };
     }
 
     internal string BuildFallbackAntigravityPrompt()
@@ -334,11 +346,9 @@ public sealed partial class MainWindow
         foreach (var page in Document.Pages)
         {
             if (!ids.Contains(page.Id)) continue;
-            if (recipe.Detect != StepPolicy.Skip && NeedsDetection(page)) return true;
-            if (recipe.Read != StepPolicy.Skip && page.Regions.Any(r =>
-                r.Kind != TextRegionKind.BackgroundText && string.IsNullOrWhiteSpace(r.Source))) return true;
-            if (PageTranslation.Frames(Document.DocumentId, page).Any(f => f.Translate))
-                return true;
+            if (AssistantNextStep(page, recipe) is not null) return true;
+            if (plan.StartSteps.TryGetValue(page.Id, out var start) && start >= WorkflowStep.Clean &&
+                plan.Allows(page, start)) return true;
         }
         return false;
     }

@@ -13,6 +13,35 @@ internal sealed class AssistantRunPlan(Guid documentId, WorkflowRecipe recipe, P
     public WorkflowRecipe Recipe => recipe;
     public AssistantRunMode Mode => mode;
     public Guid[] PageIds { get; } = pages.Select(p => p.Id).ToArray();
+    public IReadOnlyDictionary<Guid, WorkflowStep> StartSteps { get; init; } = new Dictionary<Guid, WorkflowStep>();
+
+    // Pages are immutable. Reuse the source stamp across workspace refreshes, never across edits.
+    private sealed record SavedTextStamps(string Current, string? Unwrapped);
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PageDocument, SavedTextStamps> SourceStamps = new();
+
+    public static bool NeedsRead(PageDocument page, StoryContext story, WorkflowRecipe recipe)
+    {
+        if (recipe.Read == StepPolicy.Skip || !page.Regions.Any(r =>
+            r.Kind != TextRegionKind.BackgroundText && string.IsNullOrWhiteSpace(r.Source))) return false;
+        if (recipe.Read != StepPolicy.Automatic || recipe.Translate != StepPolicy.Automatic) return true;
+
+        // OCR can leave blank decorations even after the page was translated and its memory saved.
+        var memory = story.Memories.FirstOrDefault(m => m.PageId == page.Id);
+        if (memory is null) return true;
+        var stamps = SourceStamps.GetValue(page, static p =>
+        {
+            // Lettering adjustments may replace spaces with line breaks after PageMemory was saved.
+            // Compare locally for OCR only. Keep the exact stamp for translation and context validation.
+            var unwrapped = p.Texts.Any(t => t.Text.Contains('\n') || t.Text.Contains('\r'))
+                ? PageTranslation.SourceStamp(p with
+                {
+                    Texts = [.. p.Texts.Select(t => t with { Text = t.Text.ReplaceLineEndings(" ") })]
+                }) : null;
+            return new(PageTranslation.SourceStamp(p), unwrapped);
+        });
+        return memory.SourceStamp != stamps.Current && memory.SourceStamp != stamps.Unwrapped;
+    }
+
     private readonly Dictionary<Guid, PageDocument> _expected = pages.ToDictionary(p => p.Id);
     private readonly HashSet<(Guid, WorkflowStep)> _finished = [];
     private readonly HashSet<Guid> _createdTextIds = [];
@@ -41,11 +70,26 @@ internal sealed class AssistantRunPlan(Guid documentId, WorkflowRecipe recipe, P
 
     public bool Current(PageDocument page) => _expected.TryGetValue(page.Id, out var expected) && ReferenceEquals(expected, page);
     public bool Allows(PageDocument page, WorkflowStep step) =>
+        Allows(page, step, out _);
+
+    public bool Allows(PageDocument page, WorkflowStep step, out Guid[] pendingFrameIds)
+    {
+        pendingFrameIds = [];
+        if (!Permitted(page, step)) return false;
+        if (step is WorkflowStep.Clean or WorkflowStep.Fit)
+            pendingFrameIds = PendingFrameIds(documentId, page);
+        return pendingFrameIds.Length == 0;
+    }
+
+    public static Guid[] PendingFrameIds(Guid documentId, PageDocument page) =>
+        [.. PageTranslation.Frames(documentId, page).Where(f => f.Translate).Select(f => f.Id)];
+
+    private bool Permitted(PageDocument page, WorkflowStep step) =>
         mode == AssistantRunMode.Translate &&
+        (!StartSteps.TryGetValue(page.Id, out var start) || start < WorkflowStep.Clean || step >= start) &&
         Current(page) && !_finished.Contains((page.Id, step)) &&
         (recipe.Policy(step) == StepPolicy.Automatic || step == WorkflowStep.Translate && recipe.Translate == StepPolicy.Review) &&
-        (step < WorkflowStep.Clean || recipe.Translate == StepPolicy.Automatic &&
-            !PageTranslation.Frames(documentId, page).Any(f => f.Translate)) &&
+        (step < WorkflowStep.Clean || recipe.Translate == StepPolicy.Automatic) &&
         (step != WorkflowStep.Fit || recipe.Clean != StepPolicy.Review);
 
     public void TrackCreatedTexts(IEnumerable<Guid> textIds)

@@ -371,6 +371,15 @@ internal static partial class McpChecks
             // 1. Large 250-page chapter prompt remains bounded (< 4000 chars) with sequential numbering and overflow pointer.
             var manyPageIds = Enumerable.Range(0, 250).Select(_ => Guid.NewGuid()).ToArray();
             var largePrompt = window.BuildAntigravityPrompt("ทั้งเรื่อง (250 หน้า)", manyPageIds, autoRecipe);
+            var fullAuto = autoRecipe with { Clean = StepPolicy.Automatic, Fit = StepPolicy.Automatic };
+            var chapterPrompt = window.BuildAntigravityPrompt("ทั้งเรื่อง", manyPageIds[..76], fullAuto);
+            Expect(chapterPrompt.Contains("อนุมัติครบ 76 หน้าแล้ว") &&
+                   chapterPrompt.Contains("ให้เริ่มชุดถัดไปทันที") &&
+                   chapterPrompt.Contains("ให้ครบ 76 หน้า") &&
+                   chapterPrompt.IndexOf("ให้เริ่มชุดถัดไปทันที", StringComparison.Ordinal) < chapterPrompt.IndexOf("focus_canvas_target", StringComparison.Ordinal),
+                "Full Auto continues past batch QA before final focus");
+            var reviewPrompt = window.BuildAntigravityPrompt("ทั้งเรื่อง", manyPageIds[..76], fullAuto with { Translate = StepPolicy.Review });
+            Expect(reviewPrompt.Contains("pendingReview") && !reviewPrompt.Contains("อนุมัติครบ"), "Review keeps the Canvas gate");
             Expect(largePrompt.Length < 4000 &&
                    largePrompt.Contains("และอีก 230 หน้า", StringComparison.Ordinal) &&
                    largePrompt.Contains("1. ", StringComparison.Ordinal) &&
@@ -499,6 +508,90 @@ internal static partial class McpChecks
                    latestToast.Kind == ToastKind.Information &&
                    latestToast.Title == "ผู้ช่วยแปลเสร็จแล้ว",
                 $"Ctrl+C after completed interactive session must notify completion, got {latestToast.Kind}: '{latestToast.Title}'");
+
+            // A partial translation must not block independent pages or consume the deferred step.
+            var punctuation = spaciousRegion with { Id = Guid.NewGuid(), Source = "\"", Y = 260 };
+            var partialPage = CreateFixturePage("partial.png", spaciousRegion, punctuation);
+            var readyRegion = spaciousRegion with { Id = Guid.NewGuid() };
+            var readyPage = CreateFixturePage("ready.png", readyRegion);
+            window.Document.LoadProject([partialPage, readyPage], workflow: fitRecipe with { Clean = StepPolicy.Automatic });
+            UiPump.Until(() => primary.IsEnabled);
+            Click(primary);
+            UiPump.Until(() => window.HasActiveAssistantSession);
+            var batchRun = window.AssistantPlan!.Id;
+            var batchDoc = window.Document.DocumentId;
+            JsonNode ApplyFrame(PageDocument target, Guid frameId, string value)
+            {
+                var result = Send(McpActions.ApplyPageTranslation, new
+                {
+                    documentId = batchDoc, pageId = target.Id, sourceStamp = PageTranslation.SourceStamp(target),
+                    translations = new[] { new { id = frameId, text = value } }
+                }, batchRun);
+                Expect(result.Ok, "partial translation " + result.Error);
+                return JsonNode.Parse(result.Content![0].Text!)!;
+            }
+            JsonNode LocalBatch(string step, params Guid[] pageIds)
+            {
+                var result = Send(McpActions.RunLocalStep, new { documentId = batchDoc, pageIds, step }, batchRun);
+                Expect(result.Ok, "local batch " + step + " " + result.Error);
+                return JsonNode.Parse(result.Content![0].Text!)!;
+            }
+            var partialResult = ApplyFrame(partialPage, spaciousRegion.Id, "ดี");
+            Expect(partialResult["pendingFrameIds"]![0]!.GetValue<Guid>() == punctuation.Id, "report omitted punctuation");
+            ApplyFrame(readyPage, readyRegion.Id, "ดี");
+            var beforeDeferred = window.AutomationRun;
+            var deferred = LocalBatch("clean", partialPage.Id);
+            Expect(deferred["processedPageIds"]!.AsArray().Count == 0 && window.AutomationRun == beforeDeferred,
+                "all deferred leaves automation untouched");
+            foreach (var step in new[] { "clean", "fit" })
+            {
+                var mixed = LocalBatch(step, partialPage.Id, readyPage.Id);
+                Expect(mixed["processedPageIds"]!.AsArray().Single()!.GetValue<Guid>() == readyPage.Id &&
+                    mixed["deferredPages"]![0]!["pendingFrameIds"]![0]!.GetValue<Guid>() == punctuation.Id,
+                    "only ready page runs " + step);
+            }
+            ApplyFrame(window.Document.Pages[0], punctuation.Id, "……");
+            Expect(LocalBatch("clean", partialPage.Id)["processedPageIds"]![0]!.GetValue<Guid>() == partialPage.Id,
+                "deferred clean remains available after translation");
+            File.WriteAllText(fitStatePath, "done");
+            UiPump.Until(() => !window.HasActiveAssistantSession);
+
+            // Reopening a partially finished chapter must preserve completed pages and recover missed Clean.
+            var savedText = new TextObject(Guid.NewGuid(), 60, 60, 320, 180, Text: "ดี มาก");
+            var linked = spaciousRegion with { TextId = savedText.Id };
+            var decoration = punctuation with { Source = "" };
+            var finished = CreateFixturePage("finished.png", linked, decoration) with
+            {
+                Texts = [savedText],
+                Patches = [new CleanPatch(Guid.NewGuid(), 0, 0, 476, 336, ReadOnlyMemory<byte>.Empty)]
+            };
+            var cleanOnly = readyPage with { Regions = [readyRegion with { TextId = savedText.Id }], Texts = [savedText] };
+            var remaining = CreateFixturePage("remaining.png", punctuation);
+            var memory = new PageMemory(finished.Id, PageTranslation.SourceStamp(finished), new string('A', 64),
+                new string('B', 64), "done", []);
+            var savedStory = new StoryContext { Memories = [memory] };
+            var rewrapped = finished with { Texts = [savedText with { Text = "ดี\nมาก" }] };
+            Expect(!AssistantRunPlan.NeedsRead(rewrapped, savedStory, fullAuto) &&
+                !AssistantRunPlan.NeedsRead(finished, savedStory, fullAuto) &&
+                AssistantRunPlan.NeedsRead(finished with { Regions = [linked with { Source = "changed" }, decoration] }, savedStory, fullAuto) &&
+                AssistantRunPlan.NeedsRead(finished, savedStory, fullAuto with { Read = StepPolicy.Review }),
+                "only matching saved context skips blank OCR in automatic runs");
+            window.Document.LoadProject([remaining, finished, cleanOnly], savedStory, workflow: fullAuto);
+            UiPump.Until(() => primary.IsEnabled);
+            var resumePrompt = window.BuildFallbackAntigravityPrompt();
+            Expect(resumePrompt.Contains("resumeAt") && !resumePrompt.Contains(finished.Id.ToString()) &&
+                resumePrompt.Contains(cleanOnly.Id.ToString()), "resume scope excludes completed page with blank decoration");
+            Click(primary);
+            UiPump.Until(() => window.HasActiveAssistantSession);
+            var resumed = window.AssistantPlan!;
+            var resumeOverview = Send(McpActions.GetProjectOverview, new { documentId = window.Document.DocumentId }, resumed.Id);
+            var resumePages = JsonNode.Parse(resumeOverview.Content![0].Text!)!["pages"]!.AsArray();
+            Expect(resumePages.Count == 2 && resumePages[0]!["resumeAt"]!.GetValue<string>() == "translate" &&
+                resumePages[1]!["resumeAt"]!.GetValue<string>() == "clean" &&
+                !resumed.Allows(cleanOnly, WorkflowStep.Translate) && resumed.Allows(cleanOnly, WorkflowStep.Clean),
+                "scoped overview routes moved pages directly to missing stages without translation permission");
+            File.WriteAllText(fitStatePath, "done");
+            UiPump.Until(() => !window.HasActiveAssistantSession);
 
             // Scoped adjust_lettering boundaries:
             // 1) Allowed ONCE on a frame created by apply_pages_translation in the current Automatic run.

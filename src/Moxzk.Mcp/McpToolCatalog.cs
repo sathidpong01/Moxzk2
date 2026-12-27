@@ -216,7 +216,7 @@ internal static class McpToolCatalog
                 }, "pageId", "items"))
             }), "documentId", "pages")),
         Tool("run_local_step",
-            "Run a local Moxzk processing step (detect, ocr, clean, or fit) for the project or selected pages.",
+            "Run a local Moxzk processing step (detect, ocr, clean, or fit) for the project or selected pages. Inspect deferredPages for pending translations. Retry only deferred pages after resolving pendingFrameIds.",
             Schema(WithTarget(new JsonObject
             {
                 ["step"] = EnumProp("Local processing stage to execute.", "detect", "ocr", "clean", "fit"),

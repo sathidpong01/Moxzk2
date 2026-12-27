@@ -12,7 +12,11 @@ Translate manga pages inside a live **Moxzk Desktop** window through the `moxzk`
 ### 1. Load Project & Scope
 1. If `documentId` is not given, call `list_open_windows`.
 2. Call `get_project_overview(documentId)` and `get_story_context(documentId)`.
-3. Process only authorized `pageIds` in ascending `pageIndex` order. In a scoped assistant run, never pass `scope: "all"` / `"current"` or `replaceExisting: true`.
+3. Process only authorized `pageIds` in ascending `index` order. In a scoped assistant run, never pass `scope: "all"` / `"current"` or `replaceExisting: true`.
+
+For automatic translation, keep a checklist of every authorized pageId from the scoped overview, including pages omitted from the inline prompt. Repeat steps 2–4 for consecutive batches of 3–5 pages (a final batch may have 1–2). Start the next batch immediately without asking for confirmation. Record QA findings and isolated failures and continue independent pages. Respect cancellation, lost authorization and explicit review gates. Only after exhausting the scope, reconcile the checklist with a fresh overview and report completed, no-dialogue, blocked and untouched pages separately. Never infer completion from an empty packet or zero pending translations on an undetected page.
+
+On resume, follow each page's initial `resumeAt` in the scoped overview. Skip prior stages even when blank OCR regions remain. For `clean` or `fit`, go directly to step 4 starting at that local step. Do not fetch translation packets, edit sources or translate those pages. For `translate`, submit only pending frames. Track subsequent progress locally and never restart completed stages when refreshing the overview.
 
 ### 2. Local Prep (When Permitted by Run Scope)
 - **Prepped pages** (`regionCount > 0` and `blankSourceCount == 0`): skip `detect` and `ocr`.
@@ -32,6 +36,7 @@ Translate manga pages inside a live **Moxzk Desktop** window through the `moxzk`
    - Translate **only** frames with `translate == true`. Size Thai phrasing upfront to fit `estimatedThaiChars` and narrow vertical balloons (`width < height`) because accepted frames cannot be overwritten without owner retranslation permission.
    - Call `apply_pages_translation(documentId, pages=[...])` with each page's `sourceStamp`, `packetStamp`, and `memory` (when `accumulate == true`). Shape: `{"pageId":"...","sourceStamp":"...","packetStamp":"...","translations":[{"id":"f1","text":"..."}],"memory":{"summary":"...","terms":[{"source":"...","translation":"..."}]}}`.
    - If a page returns `"ผู้ใช้กำลังแก้ไขหน้านี้อยู่..."`, continue other pages and retry later. If `pendingReview == true`, stop after staging all target pages and wait for owner review on Canvas.
+   - After apply, inspect pendingFrameIds. For deferredPages from clean or fit, refetch only those packets and verify pending frames against the artwork, including punctuation. Preserve verified artwork when permitted. Retry only deferred pages after resolving the missing translations. Never repeat successful steps. If unresolved, report the page and continue other batches.
    - If a page hits a content-policy refusal, skip it, continue remaining pages, and list its page number for the owner.
 
 ### 4. Clean, Fit & Visual Review
@@ -39,7 +44,7 @@ Translate manga pages inside a live **Moxzk Desktop** window through the `moxzk`
 2. Call `review_rendered_pages(documentId, pageIds=[...])` (1–5 pages) to inspect `original / clean / rendered` columns, residual ink, collisions, `overflowingFrames`, and `smallFontFrames`.
 3. When `dialogueReviewRequired` is true, inspect every flagged dialogue crop, including omitted rows, using `get_pages_visual_context` (with `includeOverlay: true` when needed). Verify actual residual letters, contours, duplicates, and awkward breaks.
 4. When confirmed lettering issues remain (`textCollision`, `artworkCollision`, `overflow`, `smallFont`, `awkwardLineBreak`, or low contrast on `complexBackground`), call `adjust_lettering` once per affected page on run-created frames only, then re-run `review_rendered_pages` on only those adjusted pages. Shape: `pages: [{"pageId":"...","items":[{"textId":"...","dx":-6,"fontSize":38,"outlineWidth":4}]}]`.
-5. In your final report, explicitly separate confirmed remaining visual defects from false positives and any unverified rows by page. Never treat zero overflow alone as completion.
+5. After all batches, in your final report, explicitly separate confirmed remaining visual defects from false positives and any unverified rows by page. Never treat zero overflow alone as completion.
 6. Only when the owner explicitly requests retranslation/tightening in an unlocked chat may you use `replaceExisting: true` and re-run `fit`. Otherwise, focus the first remaining issue via `focus_canvas_target` and summarize unresolved items concisely in Thai.
 
 ---

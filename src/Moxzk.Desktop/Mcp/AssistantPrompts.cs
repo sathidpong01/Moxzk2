@@ -35,6 +35,10 @@ internal sealed class AssistantPrompts(EditorDocument document, string projectNa
         sb.AppendLine($"- documentId: {document.DocumentId}");
         sb.AppendLine($"- ขอบเขต: {scopeLabel}");
 
+        if (recipe.Translate == StepPolicy.Automatic && pageIds.Count > 0)
+            sb.AppendLine($"- ผู้ใช้อนุมัติครบ {pageIds.Count} หน้าแล้ว ทำทุกชุดต่อเนื่องโดยไม่ถามว่าจะทำต่อไหม ใช้ pages จาก `get_project_overview` ตาม index จด pageId ที่ทำแล้วและที่ติดขัด ตรวจ pendingFrameIds และ deferredPages แก้เฉพาะกรอบค้างตามภาพ แล้วลองซ้ำเฉพาะหน้าที่ค้าง อย่าหยุดชุดถัดไป");
+        if (recipe.Translate == StepPolicy.Automatic && document.Pages.Any(p => !p.Texts.IsEmpty))
+            sb.AppendLine("- ทำต่อจากงานที่บันทึกไว้ เริ่มแต่ละหน้าที่ resumeAt ใน `get_project_overview` ข้ามขั้นก่อนหน้า clean/fit ทำเฉพาะงานในเครื่องและตรวจผล ไม่ดึง packet หรือแปลใหม่ translate แปลเฉพาะกรอบค้าง");
         AppendPages(sb, pageIds, "ทำ");
         sb.AppendLine();
         sb.AppendLine("ขั้นตอน:");
@@ -44,7 +48,7 @@ internal sealed class AssistantPrompts(EditorDocument document, string projectNa
             sb.AppendLine($"   - เรียก `run_local_step` step `detect` เฉพาะหน้าที่ยังไม่มีกรอบ");
         if (recipe.Read == StepPolicy.Automatic)
             sb.AppendLine($"   - เรียก `run_local_step` step `ocr` เฉพาะหน้าที่มีกรอบว่าง");
-        sb.AppendLine($"{stepNum++}. ดึงชุดละ 3–{McpProtocol.BatchPages} หน้าด้วย `get_pages_translation_packet` (ชุดถัดไปส่ง `compact: true`) ส่ง `packetStamp` ทุกครั้งที่ใช้รหัสสั้น `f1..fN` และดึงใหม่หลังแก้");
+        sb.AppendLine($"{stepNum++}. ดึงชุดละ 1–{McpProtocol.BatchPages} หน้าด้วย `get_pages_translation_packet` (ชุดถัดไปส่ง `compact: true`) ส่ง `packetStamp` ทุกครั้งที่ใช้รหัสสั้น `f1..fN` และดึงใหม่หลังแก้");
         if (recipe.Detect == StepPolicy.Automatic && recipe.Read == StepPolicy.Automatic)
             sb.AppendLine($"{stepNum++}. ตรวจ `visualReview` ด้วย `get_pages_visual_context` / `get_visual_context` แล้วแก้ด้วย `apply_visual_review`, `update_source_text`, `preserve_artwork` หรือ `delete_region` ตามจริง ดูภาพเต็มทุกหน้าเพื่อหาบทพูดตกหล่น ตรวจ checkDuplicate ก่อนแปล รวมเฉพาะคำพูดเดียวกัน เพิ่มบทพูดที่เห็นชัดด้วย regionId=new และ bounds พิกเซลต้นฉบับ");
         else if (recipe.Read == StepPolicy.Automatic)
@@ -59,7 +63,10 @@ internal sealed class AssistantPrompts(EditorDocument document, string projectNa
             if (recipe.Clean == StepPolicy.Automatic) sb.AppendLine($"   - เรียก `run_local_step` step `clean` ตาม pageIds ที่แปลแล้ว");
             if (recipe.Fit == StepPolicy.Automatic && recipe.Clean != StepPolicy.Review)
                 sb.AppendLine($"   - เรียก `run_local_step` step `fit` ตาม pageIds ที่แปลแล้ว");
-            sb.AppendLine($"{stepNum++}. ตรวจ `review_rendered_pages` ทีละ 1–{McpProtocol.BatchPages} หน้า ใช้ `get_pages_visual_context` (`includeOverlay: true` เมื่อจำเป็น) ตรวจทุกจุดที่ `dialogueReviewRequired` รวมกรอบที่ไม่อยู่ในภาพชุดแรก หากพบปัญหาที่ยืนยันแล้ว (`textCollision`, `artworkCollision`, `overflow`, `smallFont`, `awkwardLineBreak` หรือความคมชัดต่ำบน `complexBackground`) ให้เรียก `adjust_lettering` แก้ได้ 1 รอบต่อหน้าเฉพาะหน้าที่พบปัญหา (เฉพาะกรอบที่สร้างในรอบนี้) แล้วเรียก `review_rendered_pages` ซ้ำเฉพาะหน้าที่แก้ จากนั้นรายงานเฉพาะปัญหาที่ยังเหลือโดยแยกจุดที่ยืนยันแล้วออกจาก false positive / จุดที่ยังไม่ตรวจ และชี้จุดแรกด้วย `focus_canvas_target`");
+            sb.AppendLine($"{stepNum++}. ตรวจ `review_rendered_pages` ทีละ 1–{McpProtocol.BatchPages} หน้า ใช้ `get_pages_visual_context` (`includeOverlay: true` เมื่อจำเป็น) ตรวจทุกจุดที่ `dialogueReviewRequired` รวมกรอบที่ไม่อยู่ในภาพชุดแรก หากพบปัญหาที่ยืนยันแล้ว (`textCollision`, `artworkCollision`, `overflow`, `smallFont`, `awkwardLineBreak` หรือความคมชัดต่ำบน `complexBackground`) ให้เรียก `adjust_lettering` แก้ได้ 1 รอบต่อหน้าเฉพาะหน้าที่พบปัญหา (เฉพาะกรอบที่สร้างในรอบนี้) แล้วเรียก `review_rendered_pages` ซ้ำเฉพาะหน้าที่แก้");
+            if (recipe.Translate == StepPolicy.Automatic && pageIds.Count > 0)
+                sb.AppendLine($"   - หลังตรวจแต่ละชุด ถ้ายังมีหน้าที่ยังไม่ได้ทำ ให้เริ่มชุดถัดไปทันทีตั้งแต่ข้อ 1 แม้มีจุด QA ให้เก็บไว้ ห้ามหยุดเพื่อสรุปรายชุด เคารพคำสั่งหยุดและ `pendingReview` ก่อนจบตรวจยอดกับ `get_project_overview` ให้ครบ {pageIds.Count} หน้า แยกสำเร็จ ไม่มีบทพูด ติดขัด และยังไม่ได้ทำ");
+            sb.AppendLine("   - เมื่อจบขอบเขตแล้วจึงรายงานปัญหาที่เหลือ แยกจุดยืนยันแล้วออกจาก false positive และจุดที่ยังไม่ตรวจ ชี้จุดแรกด้วย `focus_canvas_target`");
         }
         sb.Append($"{stepNum}. ห้ามลบหน้าหรือเขียนทับไฟล์ `.mzk` / `.moxzk` โดยตรง");
         return sb.ToString();

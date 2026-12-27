@@ -465,19 +465,24 @@ public sealed partial class MainWindow
             var assistantPages = scopedPages.Where(id =>
             {
                 var page = pagesById.GetValueOrDefault(id);
-                if (page is null) return false;
-                if (recipe.Detect != StepPolicy.Skip && NeedsDetection(page)) return true;
-                if (recipe.Read != StepPolicy.Skip && page.Regions.Any(r => r.Kind != TextRegionKind.BackgroundText && string.IsNullOrWhiteSpace(r.Source))) return true;
-                return PageTranslation.Frames(Document.DocumentId, page).Any(f => f.Translate);
+                return page is not null && AssistantNextStep(page, recipe) is not null;
             }).ToArray();
 
             if (assistantPages.Length > 0)
             {
-                var label = hasLettering
-                    ? $"ผู้ช่วยแปลต่อ {assistantPages.Length} หน้า"
+                var translationCount = assistantPages.Length;
+                if (recipe.Translate == StepPolicy.Automatic && recipe.Clean != StepPolicy.Review &&
+                    recipe.Fit != StepPolicy.Review && finishPages.Length > 0)
+                {
+                    var remaining = assistantPages.Concat(finishPages).ToHashSet();
+                    assistantPages = scopedPages.Where(remaining.Contains).ToArray();
+                }
+                var label = translationCount != assistantPages.Length
+                    ? $"ผู้ช่วยทำต่อ {assistantPages.Length} หน้า"
+                    : hasLettering ? $"ผู้ช่วยแปลต่อ {assistantPages.Length} หน้า"
                     : $"แปลด้วยผู้ช่วย {assistantPages.Length} หน้า";
                 var localPrep = AssistantRunPlan.LocalPrep(recipe);
-                return new(assistantPages, localPrep, label, true, false, prepPages, localPrep, assistantPages.Length);
+                return new(assistantPages, localPrep, label, true, false, prepPages, localPrep, translationCount);
             }
 
             if (finishPages.Length > 0)
