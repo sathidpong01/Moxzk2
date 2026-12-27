@@ -1,16 +1,55 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Moxzk.Desktop.Editing;
 using Moxzk.Desktop.Processing;
 using Moxzk.Desktop.Views;
 
 namespace Moxzk.Desktop;
 
 internal sealed record GuidedNoteEntry(Guid Id, string Label);
+internal sealed record PreservedRegionSummary(int Translated, int Untranslated, int Preserved);
 
 public sealed partial class MainWindow
 {
     private Guid? _focusedGuidedNote;
     private ListBox GuidedNotesList => (ListBox)((Flyout)GuidedOpenNotes.Flyout!).Content!;
+
+    internal static PreservedRegionSummary CountRegionStatuses(IEnumerable<PageDocument> pages)
+    {
+        var translated = 0;
+        var untranslated = 0;
+        var preserved = 0;
+        foreach (var page in pages)
+        {
+            Dictionary<Guid, TextObject>? textsById = null;
+            if (!page.Texts.IsEmpty)
+                textsById = page.Texts.ToDictionary(t => t.Id);
+            foreach (var region in page.Regions)
+            {
+                if (region.Kind == TextRegionKind.BackgroundText)
+                {
+                    preserved++;
+                    continue;
+                }
+                var hasTranslation = region.TextId is { } textId &&
+                    textsById is not null &&
+                    textsById.TryGetValue(textId, out var text) &&
+                    !string.IsNullOrWhiteSpace(text.Text);
+                if (hasTranslation) translated++;
+                else untranslated++;
+            }
+        }
+        return new PreservedRegionSummary(translated, untranslated, preserved);
+    }
+
+    internal static string FormatRegionStatusSummary(PreservedRegionSummary summary)
+    {
+        var parts = new List<string>(3);
+        if (summary.Translated > 0) parts.Add($"แปลสำเร็จ {summary.Translated} กรอบ");
+        if (summary.Untranslated > 0) parts.Add($"ยังไม่ได้แปล {summary.Untranslated} กรอบ");
+        if (summary.Preserved > 0) parts.Add($"เก็บภาพต้นฉบับ {summary.Preserved} กรอบ");
+        return string.Join(" · ", parts);
+    }
 
     private IEnumerable<WorkflowNote> AvailableGuidedNotes(WorkflowRun run)
     {
@@ -42,6 +81,14 @@ public sealed partial class MainWindow
         GuidedOpenNotes.IsVisible = notes.Length > 0;
         GuidedOpenNotes.IsEnabled = !blocked;
         GuidedOpenNotes.Content = $"จุดที่ต้องตรวจ ({notes.Length})";
+        var regionSummary = CountRegionStatuses(Document.Pages);
+        var regionSummaryText = FormatRegionStatusSummary(regionSummary);
+        ToolTip.SetTip(GuidedOpenNotes, regionSummaryText.Length > 0 ? regionSummaryText : null);
+        GuidedPreservedCount.IsVisible = !Document.Pages.IsEmpty && regionSummary.Preserved > 0 && !IsProcessing;
+        GuidedPreservedCount.Text = regionSummary.Preserved > 0 ? $"เก็บภาพต้นฉบับ {regionSummary.Preserved} กรอบ" : "";
+        ToolTip.SetTip(GuidedPreservedCount, regionSummaryText.Length > 0 ? regionSummaryText : null);
+        GuidedPreservedSummary.IsVisible = regionSummary.Preserved > 0;
+        GuidedPreservedSummary.Text = regionSummary.Preserved > 0 ? regionSummaryText : "";
         var pageNumbers = Document.Pages.Select((page, i) => (page.Id, Number: i + 1)).ToDictionary(p => p.Id, p => p.Number);
         var entries = notes.Select(n => new GuidedNoteEntry(n.Id,
             $"หน้า {pageNumbers[n.PageId]} · {WorkflowWindow.Step(n.Step)} · {WorkflowWindow.DisplayMessage(n.Message)}")).ToArray();

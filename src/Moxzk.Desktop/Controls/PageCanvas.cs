@@ -20,6 +20,9 @@ public sealed partial class PageCanvas : Control
     private static readonly IBrush SelectionBrush = new SolidColorBrush(Color.Parse("#6D9FFF")).ToImmutable();
     private static readonly IBrush SelectionFill = new SolidColorBrush(Color.Parse("#206D9FFF")).ToImmutable();
     private static readonly IBrush RegionBrush = new SolidColorBrush(Color.Parse("#E8B75D")).ToImmutable();
+    internal static readonly Color PreservedRegionColor = Color.Parse("#8E95A0");
+    private static readonly IBrush PreservedRegionBrush = new SolidColorBrush(PreservedRegionColor).ToImmutable();
+    private static readonly DashStyle PreservedRegionDashStyle = new([5, 4], 0);
     private static readonly IBrush SearchHighlight = new SolidColorBrush(Color.Parse("#88FFD53D")).ToImmutable();
     private static readonly IBrush ActiveSearchHighlight = new SolidColorBrush(Color.Parse("#CCFF9D35")).ToImmutable();
     private static Cursor? s_arrowCursor;
@@ -30,6 +33,8 @@ public sealed partial class PageCanvas : Control
     private Pen _searchPen = new(SearchHighlight, 3);
     private Pen _regionPen = new(RegionBrush, 1);
     private Pen _selectedRegionPen = new(RegionBrush, 2);
+    private Pen _preservedRegionPen = new(PreservedRegionBrush, 1.25, PreservedRegionDashStyle);
+    private Pen _selectedPreservedRegionPen = new(SelectionBrush, 2, PreservedRegionDashStyle);
     private Pen _selectionPen = new(SelectionBrush, 1.5);
     private Pen _overflowPen = new(Brushes.OrangeRed, 1.5);
     private Pen _marqueePen = new(SelectionBrush, 1);
@@ -324,6 +329,8 @@ public sealed partial class PageCanvas : Control
         _searchPen = new(SearchHighlight, 3 / Scale);
         _regionPen = new(RegionBrush, 1 / Scale);
         _selectedRegionPen = new(RegionBrush, 2 / Scale);
+        _preservedRegionPen = new(PreservedRegionBrush, 1.25 / Scale, PreservedRegionDashStyle);
+        _selectedPreservedRegionPen = new(SelectionBrush, 2 / Scale, PreservedRegionDashStyle);
         _selectionPen = new(SelectionBrush, 1.5 / Scale);
         _overflowPen = new(Brushes.OrangeRed, 1.5 / Scale);
         _marqueePen = new(SelectionBrush, 1 / Scale);
@@ -359,9 +366,16 @@ public sealed partial class PageCanvas : Control
                 var bounds = RegionBounds(region);
                 if (found) context.DrawRectangle(region.Id == _search.ObjectId ? ActiveSearchHighlight : null,
                     _searchPen, bounds.Inflate(2 / Scale));
-                context.DrawRectangle(null, region.Id == _document?.SelectedRegionId ? _selectedRegionPen : _regionPen, bounds);
-                if (region.Id == _document?.SelectedRegionId)
-                    context.DrawRectangle(RegionBrush, null, HandleBounds(bounds));
+                var isSelected = region.Id == _document?.SelectedRegionId;
+                var isPreserved = region.Kind == TextRegionKind.BackgroundText;
+                if (isPreserved && isSelected)
+                    context.FillRectangle(SelectionFill, bounds);
+                var pen = isPreserved
+                    ? (isSelected ? _selectedPreservedRegionPen : _preservedRegionPen)
+                    : (isSelected ? _selectedRegionPen : _regionPen);
+                context.DrawRectangle(null, pen, bounds);
+                if (isSelected)
+                    context.DrawRectangle(isPreserved ? SelectionBrush : RegionBrush, null, HandleBounds(bounds));
             }
             if (_regionPreview is { } preview) context.DrawRectangle(null, _selectedRegionPen, preview);
             HashSet<Guid>? selectedIds = null;

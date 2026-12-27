@@ -69,6 +69,12 @@
     <Style Selector="ToggleButton.system-toggle:focus-visible">
       <Setter Property="BorderBrush" Value="{DynamicResource SemiColorPrimary}" />
     </Style>
+    <Style Selector="TextBox.editor-field.preserved">
+      <Setter Property="Opacity" Value="0.62" />
+    </Style>
+    <Style Selector="TextBox.editor-field.preserved:focus-within">
+      <Setter Property="Opacity" Value="1" />
+    </Style>
   </Window.Styles>
   <Grid RowDefinitions="42,*">
     <Border Name="WindowTitleBar" ZIndex="1" Background="{DynamicResource SemiColorBackground1}"
@@ -500,7 +506,7 @@
                     </Button>
                   </StackPanel>
                 </Grid>
-                <Grid Grid.Row="1" RowDefinitions="Auto,4" ColumnDefinitions="*,Auto,Auto,Auto"
+                <Grid Grid.Row="1" RowDefinitions="Auto,4" ColumnDefinitions="*,Auto,Auto,Auto,Auto"
                       ColumnSpacing="{DynamicResource SemiSpacingTight}" Margin="0,2,0,0">
                   <Grid ColumnDefinitions="*,Auto" MinHeight="{DynamicResource SemiHeightControlSmall}"
                         ColumnSpacing="{DynamicResource SemiSpacingExtraTight}">
@@ -511,11 +517,13 @@
                                  AutomationProperties.AccessibilityView="Raw" />
                   </Grid>
                   <TextBlock Grid.Column="1" Name="GuidedProgressCount" Classes="Tertiary" VerticalAlignment="Center" IsVisible="False" />
-                  <Button Grid.Column="2" Name="CopyAntigravityPromptButton" Classes="Small" Theme="{DynamicResource OutlineButton}"
+                  <TextBlock Grid.Column="2" Name="GuidedPreservedCount" Classes="Tertiary" VerticalAlignment="Center" IsVisible="False"
+                             AutomationProperties.Name="จำนวนกรอบที่เก็บภาพต้นฉบับ" />
+                  <Button Grid.Column="3" Name="CopyAntigravityPromptButton" Classes="Small" Theme="{DynamicResource OutlineButton}"
                           IsVisible="False" Content="คัดลอกคำสั่งให้ Antigravity" Click="CopyAntigravityPromptClicked"
                           ToolTip.Tip="คัดลอกคำสั่งพร้อมรหัสโปรเจกต์เพื่อนำไปวางใน Antigravity"
                           AutomationProperties.Name="คัดลอกคำสั่งให้ Antigravity" />
-                  <Button Grid.Column="3" Name="GuidedOpenNotes" Classes="Small" Theme="{DynamicResource OutlineButton}" IsVisible="False" Content="จุดที่ต้องตรวจ">
+                  <Button Grid.Column="4" Name="GuidedOpenNotes" Classes="Small" Theme="{DynamicResource OutlineButton}" IsVisible="False" Content="จุดที่ต้องตรวจ">
                     <Button.Flyout>
                       <Flyout Placement="BottomEdgeAlignedRight">
                         <ListBox Name="GuidedNotePicker" Width="340" MaxHeight="300" SelectionChanged="GuidedNoteChanged"
@@ -529,7 +537,7 @@
                       </Flyout>
                     </Button.Flyout>
                   </Button>
-                  <ProgressBar Grid.Row="1" Grid.ColumnSpan="4" Name="GuidedProgress" IsVisible="False"
+                  <ProgressBar Grid.Row="1" Grid.ColumnSpan="5" Name="GuidedProgress" IsVisible="False"
                                Classes="Primary" MinHeight="4" Height="4"
                                AutomationProperties.Name="ความคืบหน้างานอัตโนมัติ" />
                 </Grid>
@@ -721,6 +729,8 @@
             <StackPanel Grid.Row="1" Name="GuidedReviewPanel" IsVisible="False" Spacing="8" Margin="2,0,8,12">
               <TextBlock Name="GuidedReviewTitle" Text="ตรวจกรอบข้อความ" Theme="{DynamicResource TitleTextBlock}" Classes="H6" TextWrapping="Wrap" />
               <TextBlock Name="GuidedReviewHint" TextWrapping="Wrap" Classes="Secondary" />
+              <TextBlock Name="GuidedPreservedSummary" IsVisible="False" Classes="meta" TextWrapping="Wrap"
+                         AutomationProperties.Name="สรุปจำนวนกรอบ" />
               <TextBox Name="GuidedNoteCandidate" IsVisible="False" IsReadOnly="True" AcceptsReturn="True" MaxHeight="110" TextWrapping="Wrap" AutomationProperties.Name="ต้นฉบับที่อ่านใหม่" />
               <Button Name="GuidedUseSource" IsVisible="False" Content="ใช้ข้อความนี้" Click="GuidedUseSourceClicked" />
               <WrapPanel ItemSpacing="6" LineSpacing="4">
@@ -794,6 +804,32 @@
                                 Height="24" MinHeight="24" Padding="7,1" Click="OcrClicked"
                                 ToolTip.Tip="อ่านกรอบที่เลือกจากภาพก่อนลบข้อความ" />
                       </Grid>
+                      <Border Name="PreservedRegionBanner" IsVisible="False"
+                              Background="{DynamicResource WorkspaceInset}"
+                              BorderBrush="{DynamicResource SemiColorBorder}"
+                              BorderThickness="1"
+                              CornerRadius="{DynamicResource WorkspaceControlRadius}"
+                              Padding="8,7">
+                        <StackPanel Spacing="6">
+                          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                            <Ellipse Width="7" Height="7" Fill="{DynamicResource SemiColorText2}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Name="PreservedRegionBadge"
+                                       Text="เก็บภาพต้นฉบับ (ข้ามการแปลและลบข้อความ)"
+                                       Classes="meta" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource SemiColorText1}"
+                                       TextWrapping="Wrap" VerticalAlignment="Center"
+                                       AutomationProperties.Name="เก็บภาพต้นฉบับ (ข้ามการแปลและลบข้อความ)" />
+                          </Grid>
+                          <Button Name="RestorePreservedRegionButton"
+                                  Content="เปิดแปลกรอบนี้"
+                                  Theme="{DynamicResource OutlineButton}"
+                                  Classes="Small"
+                                  HorizontalAlignment="Left"
+                                  Click="RestorePreservedRegionClicked"
+                                  ToolTip.Tip="เปลี่ยนกรอบนี้เป็นคำพูดเสริมนอกบอลลูนเพื่อแปลและลบข้อความ · Ctrl+Z ย้อนกลับได้"
+                                  AutomationProperties.Name="เปิดแปลกรอบนี้" />
+                        </StackPanel>
+                      </Border>
                       <TextBox Name="SourceText" Classes="editor-field" MinHeight="76" MaxHeight="180" AcceptsReturn="True" TextWrapping="Wrap" IsUndoEnabled="False" PlaceholderText="พิมพ์ข้อความต้นฉบับ" TextChanging="DocumentTextChanged" AutomationProperties.Name="ข้อความต้นฉบับ" />
                       <TextBlock Name="TranslationTextLabel" Text="คำแปล" Classes="field-label" Margin="0,4,0,0" />
                       <TextBox Name="TranslationText" Classes="editor-field" MinHeight="98" MaxHeight="210" AcceptsReturn="True" TextWrapping="Wrap" IsUndoEnabled="False" PlaceholderText="พิมพ์ข้อความที่จะแสดงบนหน้า" TextChanging="DocumentTextChanged" AutomationProperties.Name="ข้อความบนหน้า" />
@@ -912,7 +948,10 @@
                 </StackPanel>
               </ScrollViewer>
               <Grid Name="LayersPane" IsVisible="False" RowDefinitions="Auto,*,Auto" Margin="0,0,4,0">
-                <TextBlock Text="ต้นฉบับและชั้นข้อความ" Classes="section" TextTrimming="CharacterEllipsis" Margin="6,4,0,12" />
+                <StackPanel Spacing="4" Margin="6,4,0,10">
+                  <TextBlock Text="ต้นฉบับและชั้นข้อความ" Classes="section" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Name="LayersPreservedSummary" IsVisible="False" Classes="meta" TextWrapping="Wrap" />
+                </StackPanel>
                 <ListBox Grid.Row="1" Name="ObjectPicker" Focusable="True" SelectionMode="Multiple" ScrollViewer.HorizontalScrollBarVisibility="Disabled" Background="Transparent" SelectionChanged="ObjectSelectionChanged" ToolTip.Tip="Ctrl+คลิกเพิ่ม/เอาข้อความออก · Shift+คลิกเลือกช่วง · Delete ลบสิ่งที่เลือก · ต้นฉบับเลือกทีละกรอบ" AutomationProperties.Name="กรอบต้นฉบับและข้อความในหน้านี้ · Ctrl หรือ Shift เพื่อเลือกหลายข้อความ · Delete เพื่อลบสิ่งที่เลือก">
                   <ListBox.Styles>
                     <Style Selector="ListBoxItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /></Style>

@@ -330,8 +330,15 @@ public sealed partial class MainWindow : Window
             SelectedObjectHeader.IsVisible = SourceTextControls.IsVisible = TextStyleDivider.IsVisible = hasSelection;
             InspectorEmptyHint.IsVisible = Document.SelectedPage is not null && !hasSelection;
             SelectionHint.IsVisible = hasSelection;
-            var entries = (Document.SelectedPage?.Regions.Select(r => new TextListEntry(r.Id, $"ต้นฉบับ · {LayerCaption(r.Source, "ว่าง")}", true, r.Source)) ?? [])
+            var entries = (Document.SelectedPage?.Regions.Select(r => new TextListEntry(r.Id,
+                r.Kind == TextRegionKind.BackgroundText
+                    ? $"เก็บภาพต้นฉบับ · {LayerCaption(r.Source, "ว่าง")}"
+                    : $"ต้นฉบับ · {LayerCaption(r.Source, "ว่าง")}",
+                true, r.Source)) ?? [])
                 .Concat(Document.SelectedPage?.Texts.Select(t => new TextListEntry(t.Id, LayerCaption(t.Text, "ข้อความว่าง"), FullText: t.Text)).Reverse() ?? []).ToArray();
+            var pagePreservedCount = Document.SelectedPage?.Regions.Count(r => r.Kind == TextRegionKind.BackgroundText) ?? 0;
+            LayersPreservedSummary.IsVisible = pagePreservedCount > 0;
+            LayersPreservedSummary.Text = pagePreservedCount > 0 ? $"หน้านี้: เก็บภาพต้นฉบับ {pagePreservedCount} กรอบ" : "";
             if (!_listedTexts.SequenceEqual(entries))
             {
                 _listedTexts = entries;
@@ -353,6 +360,10 @@ public sealed partial class MainWindow : Window
             ApplyAllButton.IsEnabled = text is not null && !multiple && CanManagePages && !Canvas.IsEditingSelection;
             DeleteButton.IsEnabled = text is not null || region is not null;
             GeometryButton.IsEnabled = SourceText.IsEnabled = !multiple && (text is not null || region is not null);
+            var isPreserved = !multiple && (region ?? Document.SourceOfSelection)?.Kind == TextRegionKind.BackgroundText;
+            PreservedRegionBanner.IsVisible = isPreserved;
+            RestorePreservedRegionButton.IsEnabled = isPreserved;
+            SourceText.Classes.Set("preserved", isPreserved);
             if (multiple) { GeometryButton.Flyout?.Hide(); ApplyAllButton.Flyout?.Hide(); }
             var deleteLabel = multiple ? $"ลบข้อความที่เลือก {selectedIds.Count} กรอบ · เก็บกรอบต้นฉบับและชั้นแก้ภาพ · เลิกทำได้ทั้งชุด · Delete"
                 : region is not null ? "ลบกรอบต้นฉบับ เก็บคำแปลไว้ · Delete"
@@ -412,8 +423,11 @@ public sealed partial class MainWindow : Window
         var (x, y, width, height) = region is not null ? (region.X, region.Y, region.Width, region.Height)
             : (text!.X, text.Y, text.Width, text.Height);
         var overflows = text is not null && Canvas.SelectedTextOverflows;
-        SelectedObjectName.Text = region is not null ? $"ต้นฉบับ · {LayerCaption(region.Source, "ว่าง")}" :
-            (overflows ? "ล้นกรอบ · " : "") + LayerCaption(text!.Text, "ข้อความว่าง");
+        var kind = (region ?? Document.SourceOfSelection)?.Kind;
+        var isPreserved = kind == TextRegionKind.BackgroundText;
+        SelectedObjectName.Text = region is not null
+            ? $"{(isPreserved ? "เก็บภาพต้นฉบับ" : "ต้นฉบับ")} · {LayerCaption(region.Source, "ว่าง")}"
+            : (overflows ? "ล้นกรอบ · " : "") + LayerCaption(text!.Text, "ข้อความว่าง");
         PositionX.Maximum = (decimal)(Document.SelectedPage!.PixelWidth - width);
         PositionY.Maximum = (decimal)(Document.SelectedPage.PixelHeight - height);
         BoxWidth.Maximum = (decimal)(Document.SelectedPage.PixelWidth - x);
@@ -423,17 +437,19 @@ public sealed partial class MainWindow : Window
         BoxWidth.Value = (decimal)width;
         BoxHeight.Value = (decimal)height;
         SelectionHint.Text = $"{(region is not null ? "กรอบต้นฉบับ" : "กรอบข้อความ")} {width:0} × {height:0} px · X {x:0} / Y {y:0}" +
-            ((region ?? Document.SourceOfSelection)?.Kind switch
+            (kind switch
             {
                 TextRegionKind.Balloon => "\nข้อความในบอลลูน",
                 TextRegionKind.FreeText => "\nข้อความนอกบอลลูน",
                 TextRegionKind.SoundEffect => "\nเสียงเอฟเฟกต์",
                 TextRegionKind.Aside => "\nคำพูดเสริมนอกบอลลูน",
-                TextRegionKind.BackgroundText => "\nข้อความประกอบฉาก · เก็บไว้บนภาพ",
+                TextRegionKind.BackgroundText => "\nเก็บภาพต้นฉบับ (ข้ามการแปลและลบข้อความ)",
                 _ => ""
             }) +
             (region is not null ? "\nกรอบต้นฉบับจะไม่ติดภาพส่งออก" : "") +
-            (region is not null && text is null ? "\nอ่านหรือพิมพ์ต้นฉบับ แล้วกดแปล" : "") +
+            (region is not null && text is null
+                ? (isPreserved ? "\nกด \"เปิดแปลกรอบนี้\" หากต้องการแปลและลบข้อความ" : "\nอ่านหรือพิมพ์ต้นฉบับ แล้วกดแปล")
+                : "") +
             (overflows ? "\nข้อความล้นกรอบ · กดย่ออักษรให้พอดี หรือเพิ่มความกว้าง/สูงในตำแหน่งและขนาด" : "");
     }
 
@@ -644,6 +660,16 @@ public sealed partial class MainWindow : Window
         SourceText.Focus();
         SourceText.SelectAll();
         StatusText.Text = "กรอกหรือแก้ต้นฉบับ แล้วแปลได้ · กรอบต้นฉบับแยกจากตำแหน่งคำแปล";
+    }
+    private void RestorePreservedRegionClicked(object? sender, RoutedEventArgs e)
+    {
+        if (Document.SelectedPageId is not { } pageId || Document.HasMultipleTexts) return;
+        var region = Document.SelectedRegion ?? Document.SourceOfSelection;
+        if (region is not { Kind: TextRegionKind.BackgroundText }) return;
+        CommitPendingEdits();
+        if (!Document.TryRestorePreservedRegion(pageId, region.Id)) return;
+        StatusText.Text = "เปิดแปลกรอบนี้แล้ว · Ctrl+Z เพื่อกลับเป็นเก็บภาพต้นฉบับ";
+        Canvas.InvalidateVisual();
     }
     private void FormattingFlyoutClosed(object? sender, EventArgs e) => EndInspectorEdit();
     private void EndInspectorEdit()

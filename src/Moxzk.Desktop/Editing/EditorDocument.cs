@@ -286,6 +286,35 @@ public sealed partial class EditorDocument
         ReplacePage(page with { Regions = page.Regions.Replace(previous, region) }, EditKind.EditRegion);
     }
 
+    public bool TrySetRegionKind(Guid pageId, Guid regionId, TextRegionKind kind)
+    {
+        if (!Enum.IsDefined(kind)) return false;
+        if (Pages.FirstOrDefault(p => p.Id == pageId) is not { } page) return false;
+        if (page.Regions.FirstOrDefault(r => r.Id == regionId) is not { } region) return false;
+        if (region.Kind == kind) return false;
+        var updated = region with
+        {
+            Kind = kind,
+            TextShape = kind.IsOutsideBalloon() ? region.TextShape : null
+        };
+        EndEdit();
+        var next = Pages.Replace(page, page with { Regions = page.Regions.Replace(region, updated) });
+        _undo.Push(new(new(EditKind.EditRegion, page.Id), Pages, next, page.Id, SelectedTextId, SelectedRegionId, Story, Story));
+        _redo.Clear();
+        Pages = next;
+        Revision++;
+        Changed?.Invoke();
+        return true;
+    }
+
+    public bool TryRestorePreservedRegion(Guid pageId, Guid regionId)
+    {
+        if (Pages.FirstOrDefault(p => p.Id == pageId) is not { } page) return false;
+        if (page.Regions.FirstOrDefault(r => r.Id == regionId) is not { } region) return false;
+        if (region.Kind != TextRegionKind.BackgroundText) return false;
+        return TrySetRegionKind(pageId, regionId, TextRegionKind.Aside);
+    }
+
     public bool IsCurrentDetectionTarget(DetectionTarget target) => target.DocumentId == DocumentId &&
         Pages.FirstOrDefault(p => p.Id == target.Page.Id) is { } page && page.Artwork.Equals(target.Page.Artwork) &&
         page.PixelWidth == target.Page.PixelWidth && page.PixelHeight == target.Page.PixelHeight &&
