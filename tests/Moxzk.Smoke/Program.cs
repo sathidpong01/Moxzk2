@@ -189,6 +189,21 @@ if (args is ["--clean-batch", var cleanArtifacts])
     CleanBatchChecks.Run(Path.GetFullPath(cleanArtifacts));
     return;
 }
+if (args is ["--clean-phase1", var cleanPhase1Artifacts])
+{
+    CleanPhase1Checks.Run(Path.GetFullPath(cleanPhase1Artifacts));
+    return;
+}
+if (args is ["--story-bible", var storyBibleArtifacts])
+{
+    StoryBibleChecks.Run(Path.GetFullPath(storyBibleArtifacts));
+    return;
+}
+if (args is ["--background-text-ui", var bgTextArtifacts])
+{
+    BackgroundTextUiChecks.Run(Path.GetFullPath(bgTextArtifacts));
+    return;
+}
 if (args is ["--search", var searchArtifacts])
 {
     SearchChecks.Run(Path.GetFullPath(searchArtifacts));

@@ -268,16 +268,17 @@ public sealed partial class MainWindow
             Translation = new([.. outputs], memoryComplete ? memory : null, warnings), LetteringAppearances = appearances };
     }
 
-    private sealed record PreparedCleanMask(SourceRegion Region, CleanArea? Area, SKBitmap? AreaBitmap, byte[]? Mask, string? Error = null);
+    private sealed record PreparedCleanMask(SourceRegion Region, CleanArea? Area, SKBitmap? AreaBitmap, byte[]? Mask, bool IsTiled = false, string? Error = null);
 
     private async Task<WorkflowPayload?> PrepareAutomationCleanAsync(WorkflowJob job, PageDocument page, CancellationToken token)
     {
         var run = _automationRun!;
         var regions = page.Regions.Where(r => CanClean(run, page, r)).ToArray();
         if (regions.Length == 0) return null;
-        if (page.Patches.Length + regions.Length > 128) throw new CleanException("หน้านี้จะเกิน 128 ชั้นแก้ภาพ · แบ่งงานหรือเอาชั้นแก้ภาพที่ไม่ได้ใช้ออกก่อน");
         var entries = job.Draft?.Clean.Where(entry => regions.Any(region => region.Id == entry.Region.Id)).ToList() ?? [];
         var pending = regions.Where(r => !entries.Any(e => e.Region.Id == r.Id)).ToArray();
+        var projectedPatches = entries.Count + pending.Sum(r => Math.Max(1, LocalClean.GetTileBounds(page, r).Length));
+        if (page.Patches.Length + projectedPatches > 128) throw new CleanException("หน้านี้จะเกิน 128 ชั้นแก้ภาพ · แบ่งงานหรือเอาชั้นแก้ภาพที่ไม่ได้ใช้ออกก่อน");
         if (pending.Length == 0) return entries.Count == 0 ? null : new() { Clean = entries.ToArray() };
 
         var includePreview = !(run.McpStep && run.Recipe.Clean == StepPolicy.Automatic);
@@ -299,6 +300,11 @@ public sealed partial class MainWindow
                 foreach (var region in pending)
                 {
                     producerCts.Token.ThrowIfCancellationRequested();
+                    if (LocalClean.GetTileBounds(page, region).Length > 1)
+                    {
+                        await channel.Writer.WriteAsync(new PreparedCleanMask(region, null, null, null, IsTiled: true), producerCts.Token).ConfigureAwait(false);
+                        continue;
+                    }
                     SKBitmap? areaBitmap = null;
                     try
                     {
@@ -315,7 +321,7 @@ public sealed partial class MainWindow
                     catch (CleanException ex) when (run.Recipe.Clean == StepPolicy.Automatic)
                     {
                         areaBitmap?.Dispose();
-                        await channel.Writer.WriteAsync(new PreparedCleanMask(region, null, null, null, ex.Message), producerCts.Token).ConfigureAwait(false);
+                        await channel.Writer.WriteAsync(new PreparedCleanMask(region, null, null, null, Error: ex.Message), producerCts.Token).ConfigureAwait(false);
                     }
                     catch
                     {
@@ -338,6 +344,12 @@ public sealed partial class MainWindow
                     run.Note(page.Id, item.Region.Id, job.Step, item.Error);
                     continue;
                 }
+                if (item.IsTiled)
+                {
+                    var tiled = await PrepareTiledCleanRegionAsync(run, job, page, item.Region, includePreview, timingLock, token);
+                    if (tiled.Length > 0) entries.AddRange(tiled);
+                    continue;
+                }
                 var entry = await PrepareCleanRegionAsync(run, job, page, item, includePreview, entries, timingLock, token);
                 if (entry is not null) entries.Add(entry);
             }
@@ -351,6 +363,79 @@ public sealed partial class MainWindow
             try { await producer; } catch (OperationCanceledException) { }
         }
         return entries.Count == 0 ? null : new() { Clean = entries.ToArray() };
+    }
+
+    private async Task<WorkflowCleanDraft[]> PrepareTiledCleanRegionAsync(
+        WorkflowRun run,
+        WorkflowJob job,
+        PageDocument page,
+        SourceRegion region,
+        bool includePreview,
+        object timingLock,
+        CancellationToken token)
+    {
+        try
+        {
+            var refine = run.McpStep || run.Recipe.Clean == StepPolicy.Automatic;
+            var results = await MeasureWorkflowAsync(
+                () => LocalClean.CleanRegionAutoAsync(page, region, token, includePreview: includePreview, refineMask: refine),
+                elapsed => { lock (timingLock) job.Timing.Clean += elapsed; });
+            if (results.Length == 0)
+            {
+                job.Error = "บางกรอบไม่มีมาสก์ข้อความ";
+                if (run.Recipe.Clean == StepPolicy.Automatic) run.Note(page.Id, region.Id, job.Step, "ยังลบข้อความไม่ได้ · เก็บภาพเดิม");
+                return [];
+            }
+            var drafts = new List<WorkflowCleanDraft>(results.Length);
+            foreach (var result in results)
+            {
+                lock (timingLock)
+                {
+                    switch (result.Backend)
+                    {
+                        case CleanBackend.FlatFill: job.Timing.FlatFills++; break;
+                        case CleanBackend.Gpu: job.Timing.GpuCleans++; break;
+                        case CleanBackend.Cpu: job.Timing.CpuCleans++; break;
+                    }
+                    if (result.FellBackToCpu) job.Timing.GpuFallbacks++;
+                }
+                var patch = result.Patch;
+                var (tileAreaBytes, tileMaskBytes) = await Task.Run(() =>
+                {
+                    token.ThrowIfCancellationRequested();
+                    using var crop = SkiaBuffers.CropPageWithPatches(page, patch.X, patch.Y, patch.X + patch.Width, patch.Y + patch.Height, token);
+                    using var areaPng = crop.Encode(SKEncodedImageFormat.Png, 100);
+                    var mask = new byte[patch.Width * patch.Height];
+                    using var patchBmp = SkiaBuffers.DecodeBitmap(patch.Image);
+                    if (patchBmp is not null && patchBmp.Width == patch.Width && patchBmp.Height == patch.Height)
+                    {
+                        var span = SkiaBuffers.BgraSpan(patchBmp);
+                        var rowBytes = patchBmp.RowBytes;
+                        for (var y = 0; y < patch.Height; y++)
+                        {
+                            token.ThrowIfCancellationRequested();
+                            var srcRow = span.Slice(y * rowBytes, patch.Width * 4);
+                            var dstRow = mask.AsSpan(y * patch.Width, patch.Width);
+                            for (var x = 0; x < patch.Width; x++)
+                                if (srcRow[x * 4 + 3] != 0) dstRow[x] = 255;
+                        }
+                    }
+                    return (areaPng.ToArray(), mask);
+                }, token);
+                drafts.Add(new WorkflowCleanDraft(region, patch.X, patch.Y, patch.Width, patch.Height,
+                    await _automationCache!.PutAsync(tileAreaBytes, token),
+                    await _automationCache.PutAsync(tileMaskBytes, token),
+                    await _automationCache.PutAsync(patch.Image.ToArray(), token),
+                    !includePreview ? "" : await _automationCache.PutAsync(result.Preview, token),
+                    patch.Id));
+            }
+            return drafts.ToArray();
+        }
+        catch (CleanException ex) when (run.Recipe.Clean == StepPolicy.Automatic)
+        {
+            run.Note(page.Id, region.Id, job.Step, ex.Message);
+            return [];
+        }
     }
 
     // Isolated per-region clean execution helper so tiled CleanResult[] integration stays localized at merge.

@@ -216,13 +216,22 @@ public sealed partial class MainWindow
                 var regions = page.Regions
                     .Where(r => r.Kind != TextRegionKind.BackgroundText && LocalClean.NeedsClean(page, r))
                     .ToArray();
-                if (page.Patches.Length + regions.Length <= 128)
+                var projectedPatches = regions.Sum(r => Math.Max(1, LocalClean.GetTileBounds(page, r).Length));
+                if (page.Patches.Length + projectedPatches <= 128)
                 {
                     foreach (var region in regions)
                     {
                         token.ThrowIfCancellationRequested();
                         try
                         {
+                            if (LocalClean.GetTileBounds(page, region).Length > 1)
+                            {
+                                var tiled = await LocalClean.CleanRegionAutoAsync(page, region, token, includePreview: false).ConfigureAwait(false);
+                                var target = new CleanTarget(item.DocumentId, page, region);
+                                foreach (var tileResult in tiled)
+                                    patches.Add((target, tileResult.Patch));
+                                continue;
+                            }
                             var area = await LocalClean.PrepareAsync(page, region, token).ConfigureAwait(false);
                             using var areaBitmap = await Task.Run(() => SkiaBuffers.DecodeBitmap(area.Image), token).ConfigureAwait(false);
                             var mask = await CleanMaskSuggestion.CreateLocalAsync(area, region, token, areaBitmap).ConfigureAwait(false);
@@ -235,8 +244,8 @@ public sealed partial class MainWindow
                             if (result.Backend != CleanBackend.FlatFill &&
                                 await Task.Run(() => ResidualInk.Damaged(area, region, result, token, areaBitmap), token).ConfigureAwait(false))
                                 continue;
-                            var target = new CleanTarget(item.DocumentId, page, region);
-                            patches.Add((target, result.Patch));
+                            var patchTarget = new CleanTarget(item.DocumentId, page, region);
+                            patches.Add((patchTarget, result.Patch));
                         }
                         catch (CleanException) { }
                     }

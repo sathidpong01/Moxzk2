@@ -2387,11 +2387,11 @@ internal static partial class McpChecks
             });
             Check(!batchCompactErr && batchCompactJson is not null &&
                   batchCompactJson["compact"]!.GetValue<bool>() &&
-                  batchCompactJson["thaiGuidance"] is null &&
+                  batchCompactJson["thaiGuidance"] is not null &&
                   batchCompactJson["owner"] is null &&
-                  batchCompactJson["automatic"]!["neighboringDialogue"] is null &&
+                  batchCompactJson["automatic"]!["neighboringDialogue"] is not null &&
                   batchCompactText.Length < batchFullText.Length,
-                $"get_pages_translation_packet (compact) did not omit repeated static context: full={batchFullText.Length}, compact={batchCompactText.Length}");
+                $"get_pages_translation_packet (compact) should retain thaiGuidance/neighboringDialogue while omitting owner: full={batchFullText.Length}, compact={batchCompactText.Length}");
 
             var batchApplyItems = new JsonArray();
             for (var i = 0; i < 3; i++)
