@@ -144,7 +144,8 @@ public sealed partial class MainWindow
     {
         var window = _automationWindow!;
         var list = new ComboBox { Name = "WorkflowReadingRegionPicker", HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
-            ItemsSource = payload.Readings.Select((r, i) => $"{i + 1} · {Views.WorkflowWindow.ReadingStatus(r.Status)} · {Views.WorkflowWindow.ReadingLanguage(r.Language)}").ToArray() };
+            ItemsSource = payload.Readings.Select((r, i) => $"{i + 1} · {Views.WorkflowWindow.ReadingStatus(r.Status)} · {Views.WorkflowWindow.ReadingLanguage(r.Language)}" +
+                (r.Columns is null ? "" : r.Columns.Retry ? " · มีผลอ่านซ้ำ" : " · ตรวจคอลัมน์")).ToArray() };
         var source = new TextBlock { TextWrapping = TextWrapping.Wrap };
         var preview = new Image { Height = 170, Stretch = Stretch.Uniform };
         Bitmap? readingBitmap = null;
@@ -152,8 +153,20 @@ public sealed partial class MainWindow
         var actions = new WrapPanel();
         var accept = new Button { Content = "ใช้ข้อความนี้" }; var skip = new Button { Content = "ข้ามกรอบนี้" };
         accept.Margin = skip.Margin = new Avalonia.Thickness(0, 0, 6, 6);
-        actions.Children.Add(accept); actions.Children.Add(skip);
+        var columns = new Button { Name = "WorkflowColumnsButton", IsVisible = false, Margin = accept.Margin };
+        actions.Children.Add(columns); actions.Children.Add(accept); actions.Children.Add(skip);
+        bool Current(WorkflowReadDraft row) => Document.IsCurrentOcrTarget(row.Target with { DocumentId = Document.DocumentId });
         var changing = false;
+        columns.Click += (_, _) =>
+        {
+            if (list.SelectedIndex < 0 || _automationReviewPayload is not { } current) return;
+            var row = current.Readings[list.SelectedIndex];
+            if (row.Columns is { } choice && Current(row))
+            {
+                SwitchColumnDraft(editor, choice.Original, choice.Alternative);
+                SaveText();
+            }
+        };
         void Select()
         {
             var i = list.SelectedIndex; if (i < 0 || _automationReviewPayload is not { } current) return;
@@ -162,6 +175,7 @@ public sealed partial class MainWindow
                 Document.SelectedPage!.Regions.Any(r => r.Id == item.Target.RegionId)) Document.SelectRegion(item.Target.RegionId);
             source.Text = "ต้นฉบับที่จับไว้ · " + item.Target.Source;
             editor.IsReadOnly = item.Applied || item.Skipped;
+            RefreshColumnChoice(columns, editor, item.Columns?.Original, item.Columns?.Alternative, Current(item), item.Columns?.Retry == true);
             accept.IsEnabled = skip.IsEnabled = !item.Applied && !item.Skipped;
             if (item.PreviewHash.Length > 0)
             {
@@ -173,13 +187,17 @@ public sealed partial class MainWindow
             }
             changing = false;
         }
-        editor.TextChanged += (_, _) =>
+        void SaveText()
         {
             if (changing || list.SelectedIndex < 0 || _automationReviewPayload is not { } current) return;
             var rows = current.Readings.ToArray(); var i = list.SelectedIndex;
+            var choice = rows[i].Columns;
+            RefreshColumnChoice(columns, editor, choice?.Original, choice?.Alternative, Current(rows[i]), choice?.Retry == true);
+            if (rows[i].Text == (editor.Text ?? "")) return;
             rows[i] = rows[i] with { Text = editor.Text ?? "", Status = string.IsNullOrWhiteSpace(editor.Text) ? "empty" : "readable", Edited = true };
             ChangeAutomationDraft(current with { Readings = rows });
-        };
+        }
+        editor.TextChanged += (_, _) => SaveText();
         list.SelectionChanged += (_, _) => Select();
         accept.Click += async (_, _) =>
         {

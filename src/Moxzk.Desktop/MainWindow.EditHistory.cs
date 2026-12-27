@@ -131,6 +131,7 @@ public sealed partial class MainWindow
         EditKind.Translate => ("ใช้คำแปล", "IconTranslate"),
         EditKind.Clean => ("ใช้ผลลบข้อความ", "IconClean"),
         EditKind.Paint => ("ระบายแก้ภาพ", "IconPaintBrush"),
+        EditKind.RestoreClean => ("คืนภาพจาก Clean", "IconRestoreClean"),
         EditKind.ErasePaint => ("ลบรอยแปรง", "IconErasePaint"),
         EditKind.Story => ("แก้บริบทเรื่อง", "IconStory"),
         EditKind.Workflow => ("ปรับขั้นตอนงาน", "IconProperties"),

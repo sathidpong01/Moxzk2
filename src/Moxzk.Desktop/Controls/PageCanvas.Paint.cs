@@ -9,6 +9,10 @@ public sealed partial class PageCanvas
 {
     private readonly SolidColorBrush _paintSwatchBrush = new();
     private PaintStroke? _paintStroke;
+    private long _restoreRevision;
+    private bool _encodingRestore;
+    private int _restoreGeneration;
+    internal event Action<string>? RestoreMessage;
     private Point? _paintHover;
     private bool _paintSampling;
     private bool _comparePaint;
@@ -50,7 +54,7 @@ public sealed partial class PageCanvas
     {
         EndInteraction();
         _comparePaint = compare && _page is { Paint.IsEmpty: false };
-        if (_comparePaint && PaintMode is PaintTool.Brush or PaintTool.Eraser) ResetPaintTool();
+        if (_comparePaint && PaintMode is PaintTool.Brush or PaintTool.Eraser or PaintTool.Restore or PaintTool.RestoreAll) ResetPaintTool();
         QueueColorHover();
         UpdateCursor();
         InvalidateVisual();
@@ -70,14 +74,21 @@ public sealed partial class PageCanvas
             return false;
         }
         if (_comparePaint || _compareOriginal) return false;
+        if (_encodingRestore)
+        {
+            RestoreMessage?.Invoke("กำลังบันทึกเส้นคืนภาพ กรุณารอสักครู่");
+            return false;
+        }
         _document?.EndEdit();
-        _paintStroke = new(_documentId, page, PaintColor, PaintSize, PaintHardness, PaintOpacity, PaintMode == PaintTool.Eraser);
+        _restoreRevision = _document?.Revision ?? -1;
+        _paintStroke = new(_documentId, page, PaintColor, PaintSize, PaintHardness, PaintOpacity, PaintMode == PaintTool.Eraser,
+            PaintMode is PaintTool.Restore or PaintTool.RestoreAll ? PaintMode : PaintTool.None);
         _paintStroke.Add(position);
         InvalidateVisual();
         return true;
     }
 
-    private void CompletePaint(Point screenPoint)
+    private async void CompletePaint(Point screenPoint)
     {
         if (_paintStroke is not { } stroke) return;
         _paintStroke = null;
@@ -85,13 +96,31 @@ public sealed partial class PageCanvas
         {
             EndInteraction();
             stroke.Add(ScreenToPage(screenPoint));
-            _document?.TryApplyPaint(stroke.DocumentId, stroke.Page, stroke.Complete(), stroke.IsEraser);
+            if (!stroke.Restoring)
+                _document?.TryApplyPaint(stroke.DocumentId, stroke.Page, stroke.Complete(), stroke.IsEraser);
+            else
+            {
+                var revision = _restoreRevision;
+                var generation = _restoreGeneration;
+                _encodingRestore = true;
+                try
+                {
+                    var patches = await Task.Run(stroke.CompleteRestore);
+                    if (generation == _restoreGeneration && patches != stroke.Page.Patches &&
+                        _document?.TryRestoreClean(stroke.DocumentId, revision, stroke.Page, patches) == true &&
+                        !stroke.Page.Paint.IsEmpty)
+                        RestoreMessage?.Invoke("คืนเฉพาะ Clean แล้ว หากสียังบังอยู่ ลองกดดูภาพก่อนทาสี");
+                }
+                catch (InvalidDataException) { RestoreMessage?.Invoke("บันทึกเส้นคืนภาพไม่ได้ ภาพเดิมยังอยู่"); }
+                finally { _encodingRestore = false; }
+            }
         }
         EditGestureEnded?.Invoke();
     }
 
     private bool HandlePaintKey(KeyEventArgs e)
     {
+        if (_encodingRestore && e.Key == Key.Escape) _restoreGeneration++;
         if (_popupColorSample is { } completion)
         {
             if (e.Key == Key.Escape)

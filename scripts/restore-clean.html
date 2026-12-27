@@ -1,0 +1,50 @@
+<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Moxzk · คืนภาพ 1A</title>
+<style>
+*{box-sizing:border-box}body{font:16px/1.55 "Leelawadee UI",sans-serif;color:#ecf3ff;background:#10151d;max-width:1260px;margin:auto;padding:28px}h1,h2,p{margin:4px 0 12px}strong,summary{color:#66e1c3}p,label,small{color:#b1c2d8}
+nav{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:18px 0}
+button,article,details{background:#192231;color:inherit;border:1px solid #344158;border-radius:12px;padding:12px}
+button{font:inherit;cursor:pointer;padding:7px 16px}button[aria-pressed=true],button:hover{background:#164d49;border-color:#66e1c3}
+main{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}canvas{display:block;width:100%;margin:10px 0;border-radius:6px}details{margin:16px 0}summary{cursor:pointer}img{width:100%}input{accent-color:#66e1c3}article:nth-child(n+3){border-color:#388d83}
+@media(max-width:900px){main{grid-template-columns:repeat(2,1fr)}body{padding:12px}}
+</style>
+<strong>MOXZK　/　PHASE 1A</strong><h1>คืนภาพเฉพาะจุดที่แปรงแตะ</h1>
+<p>ทดลองบนสำเนาหน้าที่ผ่าน Clean แล้ว วงกลมแสดงขอบแปรง 60 px ซ่อนตัวอักษรไทยเพื่อดูพื้นภาพ</p>
+<nav><button id="en05">หน้า 5 · บอลลูนเชื่อม</button><button id="en01">หน้า 1 · ลายจุด</button><label><input type="checkbox" id="ring" checked> แสดงขอบแปรง</label><label>ซูม <input type="range" min="1" max="5" step=".25" value="2" id="zoom"></label></nav>
+<main></main><strong id="info"></strong><p id="desc"></p>
+<details><summary>ดูเครื่องมือคืนภาพใน Moxzk</summary><p>เปิดแผงเก็บรอยภาพ กดไอคอนลูกศรวนข้างยางลบ ปิด “คืนทุกชั้น Clean” เพื่อคืนเฉพาะชั้นแรกที่แตะ ถ้าสียังบังภาพให้ใช้ปุ่มรูปตาเพื่อดูภาพก่อนทาสี</p><img src="ui/restore-preview.png" alt="หน้าจอแปรงคืนภาพ"></details>
+<details><summary>วิธีตรวจผล</summary><p>ใช้ Clean ที่บันทึกจาก Phase 0 ทดสอบหัวแปรงแข็ง ความทึบ 100% นับพิกเซลที่สีเปลี่ยนเทียบกับหลัง Clean รวมขอบแปรงที่ไล่ความโปร่งใส ตรวจภาพนอกวงแปรงและขอบแล้วคงเดิม การคืนภาพอาจทำให้ตัวหนังสือต้นฉบับกลับมาด้วย ใช้ Ctrl+Z เพื่อย้อนหนึ่งเส้น</p></details>
+<script>
+const $=k=>document.getElementById(k)
+const data={en01:[990,1490,'กรอบ 10 และ 11 · ซ้อนกัน 5,606 พิกเซล','บริเวณลายจุดมี Clean สองชั้น ลองซูมดูความต่างใกล้ขอบเส้นหมึก',2692,2703],en05:[615,1023,'กรอบ 8 และ 10 · ซ้อนกัน 647 พิกเซล','ตรงกลางวงยังเป็นสีขาวเมื่อคืนชั้นเดียว เพราะมี Clean อีกชั้นบังอยู่ การคืนทุกชั้นทำให้เห็นตัวอักษรเดิม',329,555]}
+let page
+const names=['original','before','top','all'], labels=['ต้นฉบับ','หลัง Clean','คืนชั้นเดียว','คืนทุกชั้น']
+const views=labels.map((name,i)=>{
+ const card=document.createElement('article'),image=new Image(),canvas=document.createElement('canvas'),note=document.createElement('small')
+ canvas.width=canvas.height=640
+ card.append(name,canvas,note);document.querySelector('main').append(card)
+ image.onload=draw
+ return {image,canvas,note}
+})
+function draw(){
+ const [x,y,info,desc,...counts]=data[page],s=360/Number($('zoom').value)
+ $('info').textContent=info;$('desc').textContent=desc
+ views.forEach(({image,canvas,note},i)=>{
+  if(!image.naturalWidth)return
+  const ctx=canvas.getContext('2d')
+  ctx.drawImage(image,x-s/2,y-s/2,s,s,0,0,640,640)
+  if($('ring').checked){
+   ctx.beginPath();ctx.arc(320,320,30*640/s,0,Math.PI*2)
+   ctx.strokeStyle='#008e7f';ctx.lineWidth=4;ctx.stroke()
+  }
+  note.textContent=i<2?['ก่อนลบข้อความ','ก่อนใช้แปรง'][i]:'เปลี่ยน '+counts[i-2].toLocaleString('en')+' พิกเซล'
+ })
+}
+function select(k){
+ page=k
+ for(const id of Object.keys(data))$(id).setAttribute('aria-pressed',id===k)
+ views.forEach(({image},i)=>image.src=k+'-'+names[i]+'.png')
+}
+for(const id of Object.keys(data))$(id).onclick=()=>select(id)
+$('zoom').oninput=$('ring').onchange=draw
+select('en05')
+</script></html>

@@ -593,6 +593,17 @@ public sealed partial class EditorDocument
 
     private void ReplacePage(PageDocument page, EditKind kind) => Apply(Pages.Replace(SelectedPage!, page), new(kind, page.Id));
 
+    internal bool TryRestoreClean(Guid documentId, long revision, PageDocument original, ImmutableArray<CleanPatch> patches)
+    {
+        if (documentId != DocumentId || revision != Revision || !ReferenceEquals(SelectedPage, original) ||
+            patches.Length != original.Patches.Length || patches == original.Patches) return false;
+        for (int i = 0; i < patches.Length; i++)
+            if ((patches[i] with { Image = original.Patches[i].Image }) != original.Patches[i]) return false;
+        EndEdit();
+        ReplacePage(original with { Patches = patches }, EditKind.RestoreClean);
+        return true;
+    }
+
     internal bool TryApplyPaint(Guid documentId, PageDocument original, ImmutableArray<PaintTile> paint, bool erase)
     {
         if (documentId != DocumentId || SelectedPage is not { } page || page.Id != original.Id ||

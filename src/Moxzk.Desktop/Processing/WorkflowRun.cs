@@ -43,8 +43,13 @@ public sealed class WorkflowJobTiming
     private static bool Valid(TimeSpan value) => value >= TimeSpan.Zero && value <= TimeSpan.FromDays(365);
 }
 
+public sealed record OcrColumnChoice(string Original, string Alternative, bool Retry = false);
 public sealed record WorkflowReadDraft(OcrTarget Target, string Text, string Status, string Language, string PreviewHash,
-    bool Applied = false, bool Skipped = false, bool Edited = false);
+    bool Applied = false, bool Skipped = false, bool Edited = false)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public OcrColumnChoice? Columns { get; init; }
+}
 public sealed record WorkflowCleanDraft(SourceRegion Region, int X, int Y, int Width, int Height,
     string ImageHash, string MaskHash, string PatchHash, string PreviewHash, Guid PatchId, bool Included = true);
 public sealed record WorkflowPayload

@@ -1,0 +1,92 @@
+<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Moxzk · OneOCR 0.3</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1140px;padding:28px 20px;background:#10151d;color:#e9eff8;font:16px/1.6 "Leelawadee UI",sans-serif}
+header,nav,.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}header{justify-content:space-between}small,p,label{color:#afbed1}b,strong,summary{color:#66e1c3}
+h1,h2,p{margin:5px 0 10px}button,select,input{background:#232e40;color:inherit;padding:8px 13px;border:1px solid #41536a;border-radius:8px;font:inherit;max-width:100%}button,select,summary{cursor:pointer}button:hover,button.active{background:#20514f;border-color:#66e1c3}
+article,details{border:1px solid #344158;background:#192231;border-radius:15px;padding:18px;margin-top:16px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:12px}.image{background:#0d131c;height:245px;display:grid;place-items:center;margin:6px 0;border-radius:10px;overflow:auto}.image img{width:100%;height:245px;object-fit:contain}
+pre{font:20px/1.4 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0;color:#fff}
+#after{color:#82efd2}details img{max-width:100%}nav{margin:15px 0}#quick{margin:10px 0}#count{margin-left:auto}
+@media(max-width:650px){.grid{grid-template-columns:1fr}.image,.image img{height:175px}h1{font-size:25px}}
+canvas{width:100%;height:245px}#quick button{padding:4px 10px}#pick{max-width:65%}.image{height:245px}
+</style>
+<header><div><strong>MOXZK　/　PHASE 0-OCR.3</strong><h1>ลำดับคอลัมน์ภาษาญี่ปุ่น</h1></div><b id="total"></b></header>
+<p id="summary"></p><div class="row" id="quick"></div>
+<nav><select id="filter" aria-label="กลุ่มผล"><option value="changed">มีข้อเสนอใหม่</option><option value="order">เรียงขวาไปซ้าย</option><option value="restore">คืนคอลัมน์ที่ตก</option><option value="join">รวมบรรทัด</option><option value="old">ข้อเสนอเดิม</option><option value="all">ทุกกรอบ</option></select>
+<select id="page" aria-label="หน้า"></select><input id="q" placeholder="ค้นหาในกลุ่มที่เลือก"><button id="reset">ล้างตัวกรอง</button></nav>
+<div class="row"><button id="prev">←</button><select id="pick" aria-label="กรอบ"></select><button id="next">→</button><small id="count"></small></div>
+<article id="card"><div class="row"><strong id="name"></strong><small id="file"></small><label><input id="boxes" type="checkbox" checked> แสดงกรอบ OneOCR</label></div>
+<div class="grid"><section>ก่อนแก้ · 0-OCR.2<div class="image"><canvas id="src"></canvas></div><pre id="before"></pre></section>
+<section><span id="method"></span><div class="image"><canvas id="dst"></canvas></div><pre id="after"></pre></section></div>
+<div class="row"><button id="toggle"></button><strong id="reason"></strong></div><p id="note"></p>
+<details><summary>บรรทัดดิบและคะแนนต่ำสุดของแต่ละบรรทัด</summary><pre id="raw"></pre></details></article>
+<details id="shots"><summary>ดูผลจัดคอลัมน์ในแอปและหน้าผู้ช่วย</summary></details>
+<details><summary>วิธีอ่านรายงาน</summary><p>ตัวเลขบนภาพคือบรรทัดในข้อความด้านล่าง ชิ้นส่วนที่รวมกันใช้เลขเดียวกัน กรอบสีเทาคือส่วนที่จับคู่กับข้อความไม่ได้ อาจเกิดจากการแก้ตัวอักษร การตัดออก หรือการแบ่งบรรทัดต่างกัน ภาพทั้งสองมาจากกรอบเดียวกัน</p>
+<p>ก่อนและหลังใช้สำเนาที่รับข้อเสนอในแต่ละรุ่นแล้ว หากไม่รับข้อเสนอใหม่ ข้อความเหมือนรอบก่อนทุกกรอบ ทดสอบการยืนยันและ Undo ตามกรอบจริง ตรวจความเปลี่ยนแปลงด้วยภาพชุดพัฒนา ไม่มีคำถอดอิสระครบทุกหน้า</p></details>
+<script>
+const [pages,stats,ui]=/*ROWS*/, $=id=>document.getElementById(id),put=(id,v)=>$(id).textContent=v
+const rows=pages.flatMap(p=>p.rows.map(r=>({...r,file:p.file}))),offers=rows.filter(r=>r.kind!=='same'),c=stats.counts
+const names={order:'เรียงคอลัมน์จากขวาไปซ้าย',restore:'คืนคอลัมน์ที่เคยตกหล่น',join:'รวมชิ้นส่วนในคอลัมน์เดียวกัน',same:'ไม่มีข้อเสนอใหม่'}
+put('total',pages.length+' หน้า　·　'+rows.length+' กรอบ')
+put('summary','เสนอจัดคอลัมน์ '+offers.length+' กรอบ　/　เปลี่ยนลำดับ '+c.order+'　·　คืนคอลัมน์ '+c.restore+'　·　รวมบรรทัด '+c.join+'　/　ไม่มีการเรียก OCR เพิ่ม')
+$('page').add(new Option('ทุกหน้า',''))
+for(const p of pages)$('page').add(new Option('หน้า '+p.id.slice(2),p.id))
+let list,row,accept=true
+function draw(id,img,text,color){
+ const el=$(id),w=el.width=el.clientWidth*2,h=el.height=el.clientHeight*2,ctx=el.getContext('2d')
+ const scale=Math.min((w-48)/img.width,(h-44)/img.height)
+ ctx.translate((w-img.width*scale)/2,(h-img.height*scale)/2)
+ ctx.drawImage(img,0,0,img.width*scale,img.height*scale)
+ if(!$('boxes').checked)return
+ const remaining=text.split('\n')
+ for(const l of row.boxes.filter(l=>l.box).sort((a,b)=>a.box.Top-b.box.Top)){
+  const b=l.box,x=(b.Left-Math.max(0,Math.floor((50-img.width)/2)))*scale,y=(b.Top-Math.max(0,Math.floor((50-img.height)/2)))*scale
+  const n=remaining.findIndex(s=>s.startsWith(l.text))
+  if(n>=0)remaining[n]=remaining[n].slice(l.text.length)
+  ctx.lineWidth=3;ctx.strokeStyle=ctx.fillStyle=n<0?'#687587':color
+  ctx.strokeRect(x,y,b.Width*scale,b.Height*scale)
+  ctx.fillRect(x-10,y-18,32,27);ctx.fillStyle='white';ctx.font='bold 21px Arial';ctx.fillText(n<0?'–':n+1,x-6,y+3)
+ }
+}
+function show(i){
+ $('card').hidden=!list.length
+ for(let k of ['prev','next','pick'])$(k).disabled=!list.length
+ if(!list.length){put('count','ไม่พบกรอบ');return}
+ i=(i+list.length)%list.length
+ $('pick').selectedIndex=i
+ row=list[i]
+ const r=row,t=accept?r.after:r.before
+ for(let b of $('quick').children)b.classList.toggle('active',b.textContent===r.id)
+ put('count',(i+1)+' / '+list.length)
+ put('name',r.id);put('file',r.file)
+ put('method',(r.kind==='same'?'ผลเดิม':accept?'หลังยอมรับ':'ไม่รับข้อเสนอใหม่')+' · 0-OCR.3')
+ put('before',r.before||'∅ ว่าง');put('after',t||'∅ ว่าง')
+ const img=new Image()
+ img.onload=()=>{if(row===r&&t===(accept?r.after:r.before)){draw('src',img,r.before,'#375fba');draw('dst',img,t,'#087968')}}
+ img.src=r.img
+ $('toggle').hidden=r.kind==='same'
+ put('toggle',accept?'ดูกรณีไม่รับ':'ดูหลังยอมรับ')
+ put('reason',names[r.kind])
+ put('note',r.kind==='join'&&r.after.endsWith(':')?'OneOCR อ่านจุดเรียงแนวตั้งเป็น : รอบนี้รวมบรรทัดและคงเครื่องหมายเดิมไว้ให้ตรวจ':r.old?'มีข้อเสนอจากรุ่นก่อน · ข้อความตั้งต้น '+(r.auto||'∅ ว่าง'):'เลขบนกรอบตรงกับลำดับบรรทัดด้านล่าง · สีเทาแสดงส่วนที่จับคู่ไม่ได้')
+ put('raw',r.boxes.map(l=>l.text+'　'+Math.round(l.score*100)+'%').join('\n')||'ไม่มีบรรทัด')
+}
+function filter(id){
+ const f=$('filter').value,q=$('q').value.toLowerCase().trim()
+ list=rows.filter(r=>r.id.startsWith($('page').value)&&(f==='all'||(f==='changed'?r.kind!=='same':f==='old'?r.old:r.kind===f))&&[r.id,r.before,r.after].join(' ').toLowerCase().includes(q))
+ $('pick').replaceChildren(...list.map(r=>new Option(r.id+'　'+(r.after||'∅').slice(0,18),r.id)))
+ accept=true;show(Math.max(0,list.findIndex(r=>r.id===id)))
+}
+function reset(id){$('filter').value=id?'changed':'all';$('page').value=$('q').value='';filter(id)}
+for(const r of offers){const b=document.createElement('button');b.textContent=r.id;b.onclick=()=>reset(r.id);$('quick').append(b)}
+for(const id of ['filter','q'])$(id).oninput=()=>filter()
+$('reset').onclick=()=>reset()
+$('prev').onclick=()=>show($('pick').selectedIndex-1)
+$('next').onclick=()=>show($('pick').selectedIndex+1)
+$('pick').onchange=()=>show($('pick').selectedIndex)
+$('toggle').onclick=()=>{accept=!accept;show($('pick').selectedIndex)}
+ui.forEach((url,i)=>{const img=new Image();img.src=url;img.alt=['ก่อนสลับ','หลังสลับ','ผู้ช่วย'][i];$('shots').append(img)})
+$('boxes').onchange=()=>show($('pick').selectedIndex)
+$('page').oninput=()=>{$('filter').value='all';filter()}
+window.onresize=()=>show($('pick').selectedIndex)
+reset('ja17-8')
+</script></html>

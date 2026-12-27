@@ -7,7 +7,7 @@ internal enum EditKind
     Import, Insert, MovePage, RemovePage, AddRegion, EditRegion, RemoveRegion, Detect,
     AddText, EditText, EditSource, MoveText, ResizeText, RemoveText, ArrangeText,
     Typography, FontSize, LineSpacing, OutlineWidth, TextColor, OutlineColor,
-    ApplyTypography, Fit, ReplaceText, Read, Translate, Clean, Paint, ErasePaint,
+    ApplyTypography, Fit, ReplaceText, Read, Translate, Clean, Paint, ErasePaint, RestoreClean,
     Story, Workflow, GroupedEdit, AssistantLettering
 }
 

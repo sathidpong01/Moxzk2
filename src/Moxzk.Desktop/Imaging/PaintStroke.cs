@@ -7,9 +7,9 @@ using SkiaSharp;
 
 namespace Moxzk.Desktop.Imaging;
 
-internal enum PaintTool { None, Brush, Eyedropper, Eraser }
+internal enum PaintTool { None, Brush, Eyedropper, Eraser, Restore, RestoreAll }
 
-internal sealed class PaintStroke(Guid documentId, PageDocument page, uint color, double size, double hardness, double opacity, bool erase) : IDisposable
+internal sealed partial class PaintStroke(Guid documentId, PageDocument page, uint color, double size, double hardness, double opacity, bool erase, PaintTool restore = PaintTool.None) : IDisposable
 {
     private sealed class Tile(SKBitmap original) : IDisposable
     {
@@ -63,8 +63,13 @@ internal sealed class PaintStroke(Guid documentId, PageDocument page, uint color
             IsAntialias = true, MaskFilter = blur,
             Style = _hasLine ? SKPaintStyle.Stroke : SKPaintStyle.Fill,
             StrokeWidth = (float)size, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round,
-            BlendMode = erase ? SKBlendMode.DstOut : SKBlendMode.SrcOver,
+            BlendMode = erase || Restoring ? SKBlendMode.DstOut : SKBlendMode.SrcOver,
         };
+        if (Restoring)
+        {
+            Restore(last, point, new Rect(left, top, right - left, bottom - top), brush, radius);
+            return;
+        }
         for (var y = top / PaintTile.Edge * PaintTile.Edge; y < bottom; y += PaintTile.Edge)
         for (var x = left / PaintTile.Edge * PaintTile.Edge; x < right; x += PaintTile.Edge)
         {
@@ -83,23 +88,28 @@ internal sealed class PaintStroke(Guid documentId, PageDocument page, uint color
                 }
                 _tiles.Add(origin, tile = new Tile(original));
             }
-            using (var canvas = new SKCanvas(tile.Pixels))
-            {
-                canvas.Clear(SKColors.Transparent);
-                canvas.DrawBitmap(tile.Original, 0, 0);
-                canvas.Translate(-x, -y);
-                if (_hasLine) canvas.DrawPath(_path, brush);
-                else canvas.DrawCircle((float)point.X, (float)point.Y, (float)radius, brush);
-            }
-            tile.Preview ??= new WriteableBitmap(
-                new PixelSize(tile.Pixels.Width, tile.Pixels.Height),
-                new Vector(96, 96),
-                PixelFormat.Bgra8888,
-                AlphaFormat.Premul);
-            using var fb = tile.Preview.Lock();
-            using var pixmap = tile.Pixels.PeekPixels();
-            pixmap?.ReadPixels(pixmap.Info, fb.Address, fb.RowBytes);
+            RenderTile(tile, x, y, brush, point, radius);
         }
+    }
+
+    private void RenderTile(Tile tile, int x, int y, SKPaint brush, Point point, double radius)
+    {
+        using (var canvas = new SKCanvas(tile.Pixels))
+        {
+            canvas.Clear(SKColors.Transparent);
+            canvas.DrawBitmap(tile.Original, 0, 0);
+            canvas.Translate(-x, -y);
+            if (_hasLine) canvas.DrawPath(_path, brush);
+            else canvas.DrawCircle((float)point.X, (float)point.Y, (float)radius, brush);
+        }
+        tile.Preview ??= new WriteableBitmap(
+            new PixelSize(tile.Pixels.Width, tile.Pixels.Height),
+            new Vector(96, 96),
+            PixelFormat.Bgra8888,
+            AlphaFormat.Premul);
+        using var fb = tile.Preview.Lock();
+        using var pixmap = tile.Pixels.PeekPixels();
+        pixmap?.ReadPixels(pixmap.Info, fb.Address, fb.RowBytes);
     }
 
     public ImmutableArray<PaintTile> Complete()
@@ -124,6 +134,7 @@ internal sealed class PaintStroke(Guid documentId, PageDocument page, uint color
     public void Dispose()
     {
         foreach (var tile in _tiles.Values) tile.Dispose();
+        foreach (var tile in _clean.Values) tile.Dispose();
         _path.Dispose();
         _colorSpace.Dispose();
     }

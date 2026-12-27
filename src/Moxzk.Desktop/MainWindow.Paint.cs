@@ -17,6 +17,7 @@ public sealed partial class MainWindow
         _paintReady = true;
         Canvas.ViewChanged += RefreshPaintControls;
         Canvas.PaintColorPicked += SetBrushColor;
+        Canvas.RestoreMessage += message => Notify(Controls.ToastActivity.Clean, Controls.ToastKind.Information, message);
         UpdatePaintSettings();
     }
 
@@ -25,6 +26,9 @@ public sealed partial class MainWindow
         PaintControls.IsEnabled = Document.SelectedPage is not null;
         PaintBrushButton.IsChecked = Canvas.PaintMode == PaintTool.Brush;
         PaintEraserButton.IsChecked = Canvas.PaintMode == PaintTool.Eraser;
+        RestoreCleanButton.IsEnabled = Document.SelectedPage is { Patches.IsEmpty: false };
+        RestoreCleanButton.IsChecked = RestoreAllLayers.IsVisible = Canvas.PaintMode is PaintTool.Restore or PaintTool.RestoreAll;
+        RestoreAllLayers.IsChecked = Canvas.PaintMode == PaintTool.RestoreAll;
         var canCompare = Document.SelectedPage is { Paint.IsEmpty: false };
         var comparing = Canvas.ComparingPaint;
         PaintCompareButton.IsEnabled = canCompare;
@@ -41,6 +45,13 @@ public sealed partial class MainWindow
         var originalName = comparingOriginal ? "ดูภาพหลังลบข้อความและทาสี" : "ดูภาพต้นฉบับก่อนลบข้อความและทาสี";
         AutomationProperties.SetName(CompareOriginalButton, originalName);
         ToolTip.SetTip(CompareOriginalButton, originalName);
+    }
+
+    private void RestoreCleanClicked(object? sender, RoutedEventArgs e)
+    {
+        Canvas.SetPaintTool(RestoreCleanButton.IsChecked != true ? PaintTool.None :
+            RestoreAllLayers.IsChecked == true ? PaintTool.RestoreAll : PaintTool.Restore);
+        Canvas.Focus();
     }
 
     private void PaintToolClicked(object? sender, RoutedEventArgs e)

@@ -79,7 +79,7 @@ public sealed partial class PageCanvas : Control
             if (_compareOriginal == next) return;
             EndInteraction();
             _compareOriginal = next;
-            if (_compareOriginal && PaintMode is PaintTool.Brush or PaintTool.Eraser) ResetPaintTool();
+            if (_compareOriginal && PaintMode is PaintTool.Brush or PaintTool.Eraser or PaintTool.Restore or PaintTool.RestoreAll) ResetPaintTool();
             QueueColorHover();
             UpdateCursor();
             InvalidateVisual();
@@ -162,6 +162,11 @@ public sealed partial class PageCanvas : Control
             ResetPaintTool();
         }
         var page = document.SelectedPage;
+        if (_page?.Id != page?.Id || _paintStroke is { Restoring: true } && document.Revision != _restoreRevision)
+        {
+            _restoreGeneration++;
+            if (_paintStroke is { Restoring: true }) EndInteraction();
+        }
         CheckColorSampleSource(page);
         if (_paintStroke is { Page: var original } && (page is null || original.Id != page.Id ||
             !original.Artwork.Equals(page.Artwork) || original.Paint != page.Paint || original.Patches != page.Patches))
@@ -190,6 +195,8 @@ public sealed partial class PageCanvas : Control
         }
         else { _page = page; _image = image; }
         if (page is null || page.Paint.IsEmpty) _comparePaint = false;
+        if ((page is null || page.Patches.IsEmpty) && PaintMode is PaintTool.Restore or PaintTool.RestoreAll)
+            ResetPaintTool();
         if (page is null || (page.Patches.IsEmpty && page.Paint.IsEmpty)) _compareOriginal = false;
         if (letteringChanged && _page is not null)
         {

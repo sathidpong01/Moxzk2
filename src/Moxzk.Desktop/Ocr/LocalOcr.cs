@@ -15,6 +15,10 @@ public class OcrException(string message) : Exception(message);
 public sealed record OcrSuggestion(string Text, byte[] Preview)
 {
     public string ReviewCandidate { get; init; } = "";
+    public string? ColumnAlternative { get; init; }
+    public string? RetryAlternative { get; init; }
+    internal OneOcrRetry.Mode? RetryMode { get; init; }
+    internal string? Alternative => ColumnAlternative ?? RetryAlternative;
     public string Status { get; init; } = "readable";
     public string Script { get; init; } = "";
     public string Language { get; init; } = "und";
@@ -302,7 +306,29 @@ public static class LocalOcr
             }
         }
 
-        var suggestion = Complete(text, new("", null), previewBytes, allowEmpty, oneOcr: true);
+        OneOcrRetry.Mode? retry = null;
+        string? offered = null;
+        if (!refinedByChinese && text == result.Text && (text.Length > 0 || region.Kind == TextRegionKind.Balloon) &&
+            OneOcrRetry.Select(region.Kind, crop.Width, crop.Height, result) is { } mode)
+        {
+            using var adjusted = OneOcrRetry.Prepare(crop, mode, token);
+            if (adjusted != null)
+            {
+                retry = mode;
+                try
+                {
+                    var second = await OneOcr.ReadDetailedAsync(adjusted, token).ConfigureAwait(false);
+                    if (OneOcrRetry.Offer(mode, result, second)) offered = second.Text;
+                }
+                catch (OcrException) { token.ThrowIfCancellationRequested(); }
+            }
+        }
+        token.ThrowIfCancellationRequested();
+        var suggestion = Complete(text, new("", null), previewBytes, allowEmpty, oneOcr: true) with
+            { RetryMode = retry, RetryAlternative = offered };
+        if (region.Kind == TextRegionKind.Balloon && !refinedByChinese && suggestion.Text == result.Text &&
+            result.ColumnAlternative is { Length: > 0 and <= 20000 } alternative)
+            return suggestion with { ColumnAlternative = alternative };
         // Keep uncertain short lettering available for review without auto-translating noise.
         var candidate = result.Text.Trim();
         if (text.Length == 0 && region.Kind.IsOutsideBalloon() &&

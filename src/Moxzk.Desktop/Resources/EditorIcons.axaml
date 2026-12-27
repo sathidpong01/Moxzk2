@@ -73,6 +73,7 @@
   <StreamGeometry x:Key="IconTextColor">M5 16l7-12 7 12 M8 12h8 M4 21h16</StreamGeometry>
   <StreamGeometry x:Key="IconOutlineColor">M3 16l6-12h6l6 12h-4l-2-4H9l-2 4z M4 21h16</StreamGeometry>
   <StreamGeometry x:Key="IconCopyStyle">M7 2H4a2 2 0 0 0-2 2v13 M9 6h11a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2 M11 12v-2h7v2 M14.5 10v8</StreamGeometry>
+  <StreamGeometry x:Key="IconRestoreClean">M4 4v6h6 M4 10a9 9 0 1 1 1 7 M10 14l3-3 4 5H9z</StreamGeometry>
   <StreamGeometry x:Key="IconErasePaint">M5 3h14v7H5z M5 10v3a2 2 0 0 0 2 2h3v5a1 1 0 0 0 1 1 M15 19h7</StreamGeometry>
   <StreamGeometry x:Key="IconPagePanel">M5 4H19Q21 4 21 6V18Q21 20 19 20H5Q3 20 3 18V6Q3 4 5 4Z M9 4V20</StreamGeometry>
   <StreamGeometry x:Key="IconInspectorPanel">M5 4H19Q21 4 21 6V18Q21 20 19 20H5Q3 20 3 18V6Q3 4 5 4Z M15 4V20</StreamGeometry>

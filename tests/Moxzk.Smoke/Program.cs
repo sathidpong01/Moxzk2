@@ -25,6 +25,8 @@ if (args is ["--gpu-worker", var gpuRuntime])
 }
 if (args is ["--oneocr-worker", var oneOcrDirectory])
 {
+    if (Environment.GetEnvironmentVariable("MOXZK_SMOKE_ONEOCR_TRACE") is { } trace)
+        OneOcrStudy.TraceWorker(trace);
     Environment.ExitCode = Moxzk.Desktop.Ocr.OneOcr.RunWorkerAsync(oneOcrDirectory).GetAwaiter().GetResult();
     return;
 }
@@ -61,6 +63,7 @@ SynchronizationContext.SetSynchronizationContext(new AvaloniaSynchronizationCont
 
 if (args is ["--measure-open", var projectCopy]) { ProjectMemoryChecks.Run(Path.GetFullPath(projectCopy)); return; }
 if (args is ["--clone-layout", var layout]) { CloneLayoutChecks.Run(Path.GetFullPath(layout), "headless"); return; }
+if (args is ["--oneocr-study", var studyMode]) { OneOcrStudy.Run(studyMode); return; }
 if (args is ["--benchmark-reader", var readerFile]) { ChapterBenchmark.Reader(Path.GetFullPath(readerFile)); return; }
 if (args is ["--benchmark-project", var copy, var projectOutput, var mode])
 {
@@ -84,11 +87,15 @@ if (args is ["--auto-ocr-install"]) { AutoOcrChecks.Install(); return; }
 if (args is ["--auto-ocr", var autoOcrArtifacts]) { AutoOcrChecks.Run(Path.GetFullPath(autoOcrArtifacts)); return; }
 if (args is ["--japanese-ocr", var japaneseOcrArtifacts]) { AutoOcrChecks.JapaneseFixture(Path.GetFullPath(japaneseOcrArtifacts)); return; }
 if (args is ["--chinese-ocr", var chineseOcrArtifacts]) { AutoOcrChecks.ChineseFixture(Path.GetFullPath(chineseOcrArtifacts)); return; }
+if (args is ["--group-checks", var groups]) { ColumnChecks.Live(Path.GetFullPath(groups), grouping: true); return; }
+if (args is ["--retry-checks", var retries]) { ColumnChecks.Live(Path.GetFullPath(retries), retry: true); return; }
+if (args is ["--column-checks", var columnArtifacts]) { ColumnChecks.Live(Path.GetFullPath(columnArtifacts)); return; }
 if (args is ["--oneocr", var oneOcrArtifacts]) { OneOcrChecks.Run(Path.GetFullPath(oneOcrArtifacts)); return; }
 if (args is ["--automatic-finish", var autoFinishArtifacts]) { AutomaticFinishChecks.Run(Path.GetFullPath(autoFinishArtifacts)); return; }
 if (args is ["--flat-clean", var flatCleanArtifacts]) { CleanChecks.FlatFillHardTest(Path.GetFullPath(flatCleanArtifacts)); return; }
 if (args is ["--toast", var toastArtifacts]) { ToastChecks.Run(Path.GetFullPath(toastArtifacts)); return; }
 if (args is ["--edit-history", var editHistoryArtifacts]) { EditHistoryChecks.Run(Path.GetFullPath(editHistoryArtifacts)); return; }
+if (args is ["--restore", var restoreDir]) { PaintChecks.RestoreChecks(restoreDir, true); return; }
 if (args is ["--paint", var paintArtifacts]) { PaintChecks.Run(Path.GetFullPath(paintArtifacts), captureManga: true); return; }
 if (args is ["--colors", var colorArtifacts]) { ColorPickerChecks.Run(Path.GetFullPath(colorArtifacts), measureManga: true); return; }
 if (args is ["--canvas-pan", var canvasPanArtifacts]) { CanvasPanChecks.HardTestSample(Path.GetFullPath(canvasPanArtifacts)); return; }
@@ -362,6 +369,8 @@ OcrBatchChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(arg
 DetectionBatchChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 WorkflowChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
 AutomationChecks.Run(args.Length == 1 ? Path.GetDirectoryName(Path.GetFullPath(args[0])) : null);
+OneOcrStudy.CheckReplay();
+ColumnChecks.Replay();
 ReadingRegressionChecks.Recovery(args.Length == 1 ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[0]))!, "reading-recovery") : Path.Combine(Path.GetTempPath(), "moxzk-reading-recovery-" + Guid.NewGuid().ToString("N")));
 AutomaticFinishChecks.Run(args.Length == 1 ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[0]))!, "automatic-finish") : Path.Combine(Path.GetTempPath(), "moxzk-automatic-finish-" + Guid.NewGuid().ToString("N")));
 AutoOcrChecks.Contracts(args.Length == 1 ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[0]))!, "auto-ocr-contracts") : Path.Combine(Path.GetTempPath(), "moxzk-auto-ocr-contracts-" + Guid.NewGuid().ToString("N")));

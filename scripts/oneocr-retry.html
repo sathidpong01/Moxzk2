@@ -1,0 +1,71 @@
+<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Moxzk · OneOCR 0.2</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1140px;padding:28px 20px;background:#10151d;color:#e9eff8;font:16px/1.6 "Leelawadee UI",sans-serif}
+header,nav,.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}header{justify-content:space-between}small,p,label{color:#afbed1}b,strong,summary{color:#66e1c3}
+h1,h2,p{margin:5px 0 10px}button,select,input{background:#232e40;color:inherit;padding:8px 13px;border:1px solid #41536a;border-radius:8px;font:inherit;max-width:100%}button,select,summary{cursor:pointer}button:hover,button.active{background:#20514f;border-color:#66e1c3}
+article,details{border:1px solid #344158;background:#192231;border-radius:15px;padding:18px;margin-top:16px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:12px}.image{background:#0d131c;height:245px;display:grid;place-items:center;margin:6px 0;border-radius:10px;overflow:auto}.image img{width:100%;height:245px;object-fit:contain}
+pre{font:20px/1.4 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0;color:#fff}
+#after{color:#82efd2}details img{max-width:100%}nav{margin:15px 0}#quick{margin:10px 0}#count{margin-left:auto}
+@media(max-width:650px){.grid{grid-template-columns:1fr}.image,.image img{height:175px}h1{font-size:25px}}
+</style>
+<header><div><strong>MOXZK　/　PHASE 0-OCR.2</strong><h1>OneOCR อ่านซ้ำแล้วได้อะไรเพิ่ม</h1></div><b id="total"></b></header>
+<p id="summary"></p>
+<div class="row" id="quick"></div>
+<nav><select id="filter" aria-label="กลุ่มผล"><option value="offer">มีข้อเสนอใหม่</option><option value="reject">อ่านซ้ำแต่ไม่เสนอ</option><option value="mode">อ่านซ้ำทั้งหมด</option><option value="col">คืนคอลัมน์จาก 0.1</option><option value="all">ทุกกรอบ</option></select>
+<select id="lang" aria-label="ภาษา"><option value="">ทุกภาษา</option><option value="en">อังกฤษ</option><option value="ja">ญี่ปุ่น</option></select>
+<input id="q" placeholder="ค้นหาข้อความหรือ en05-9"><button id="reset">ล้างตัวกรอง</button></nav>
+<div class="row"><button id="prev">←</button><select id="pick" aria-label="กรอบ"></select><button id="next">→</button><small id="count"></small></div>
+<article id="card"><div class="row"><strong id="name"></strong><small id="file"></small></div>
+<div class="grid"><section>ภาพที่อ่านครั้งแรก<div class="image"><img id="src" alt="ภาพเดิม"></div><small id="first"></small><pre id="before"></pre></section>
+<section><span id="method"></span><div class="image"><img id="dst" alt="ภาพเปรียบเทียบ"></div><small id="second"></small><pre id="after"></pre></section></div>
+<div class="row"><button id="toggle"></button><span id="reason"></span></div><p id="note"></p></article>
+<details id="shots"><summary>ดูปุ่มใน Moxzk และหน้าตรวจของผู้ช่วย</summary></details>
+<details><summary>วิธีเทียบและข้อจำกัด</summary><p>ก่อนแก้ใช้ผล 0-OCR.1 หลังรับข้อเสนอคืนคอลัมน์เดิม 9 กรอบ หลังแก้ทดลองรับข้อเสนอใหม่บนสำเนาแล้วตรวจ Undo หากไม่รับข้อเสนอใดเลย ข้อความตั้งต้นตรงกันครบทุกกรอบ คะแนนเป็นความมั่นใจเฉลี่ยที่ OneOCR รายงาน การถอดข้อความตรวจเฉพาะ 6 กรอบที่ใช้พัฒนากฎ โดยไม่นับช่องว่างและการขึ้นบรรทัดใหม่ จึงใช้สรุปความแม่นยำทั้งชุดไม่ได้ ภาพที่ปรับใช้เฉพาะตอนอ่านซ้ำ</p></details>
+<script>
+const [pages,stats,ui]=/*ROWS*/, $=id=>document.getElementById(id),put=(id,v)=>$(id).textContent=v
+const rows=pages.flatMap(p=>p.rows.map(r=>({...r,file:p.file}))),offers=rows.filter(r=>r.offer),c=stats.counts
+put('total',pages.length+' หน้า　·　'+rows.length+' กรอบ')
+put('summary','อ่านซ้ำ '+(c.enRetry+c.jaRetry)+' กรอบ　เสนอให้ตรวจ '+offers.length+' กรอบ (อังกฤษ '+c.enOffer+' ญี่ปุ่น '+c.jaOffer+')　ข้อความเดิมยังอยู่จนกว่าจะยอมรับ')
+let list,row,accept=true
+const methods={Thin:'ลดความหนาเส้น',Thicken:'เพิ่มความหนาเส้น',Enlarge:'ขยายอย่างเดียว',RemoveRules:'ลดเส้นแนวนอน'}
+const score=x=>x==null?'ไม่มีคะแนน':Math.round(x*100)+'%'
+function show(i){
+ $('card').hidden=!list.length
+ for(let k of ['prev','next','pick'])$(k).disabled=!list.length
+ if(!list.length){put('count','ไม่พบกรอบ');return}
+ i=(i+list.length)%list.length
+ $('pick').selectedIndex=i
+ row=list[i]
+ const r=row
+ for(let b of $('quick').children)b.classList.toggle('active',b.textContent===r.id)
+ put('count',(i+1)+' / '+list.length)
+ put('name',r.id);put('file',r.file)
+ $('src').src=r.img;$('dst').src=r.retry||r.img
+ put('method',r.mode?'ภาพอ่านซ้ำ ×2 · '+methods[r.mode]:'ใช้ภาพเดิม')
+ put('first','ก่อนแก้ · 0-OCR.1'+(r.col?' หลังรับคอลัมน์':' · '+score(r.first)))
+ put('before',r.before||'∅ ว่าง')
+ put('second',(r.offer&&accept?'หลังยอมรับ':'ผลที่คงไว้')+' · 0-OCR.2'+(r.offer&&accept?' · '+score(r.score):''))
+ put('after',(accept?r.after:r.before)||'∅ ว่าง')
+ $('toggle').hidden=!r.offer
+ put('toggle',accept?'ดูกรณีไม่รับ':'ดูหลังยอมรับ')
+ put('reason',r.offer?'เทียบกับภาพแล้ว · '+r.truth.replaceAll('\n',' / '):r.mode?'ไม่เสนอ · '+(r.candidate?'อ่านได้ '+r.candidate+' ('+score(r.score)+') แต่ไม่ผ่านเกณฑ์':'ยังอ่านไม่ได้'):r.col?'คงข้อเสนอคืนคอลัมน์เดิม':'ไม่เข้าเงื่อนไขอ่านซ้ำ')
+ put('note',r.mode&&!r.offer?'ระบบกรองผลว่าง คะแนนต่ำ หรือรูปแบบตัวอักษรที่เสี่ยงอ่านผิดออกจากข้อเสนอ':r.col?'ก่อนรับคอลัมน์ '+r.auto:'')
+}
+function filter(id){
+ const f=$('filter').value,q=$('q').value.toLowerCase().trim()
+ list=rows.filter(r=>r.id.startsWith($('lang').value)&&(f==='all'||(f==='reject'?r.mode&&!r.offer:r[f]))&&[r.id,r.before,r.after,r.candidate].join(' ').toLowerCase().includes(q))
+ $('pick').replaceChildren(...list.map(r=>new Option(r.id+'　'+(r.after||'∅').slice(0,18),r.id)))
+ accept=true;show(Math.max(0,list.findIndex(r=>r.id===id)))
+}
+function reset(id){$('filter').value=id?'offer':'all';$('lang').value=$('q').value='';filter(id)}
+for(const r of offers){const b=document.createElement('button');b.textContent=r.id;b.onclick=()=>reset(r.id);$('quick').append(b)}
+for(const id of ['filter','lang','q'])$(id).oninput=()=>filter()
+$('reset').onclick=()=>reset()
+$('prev').onclick=()=>show($('pick').selectedIndex-1)
+$('next').onclick=()=>show($('pick').selectedIndex+1)
+$('pick').onchange=()=>show($('pick').selectedIndex)
+$('toggle').onclick=()=>{accept=!accept;show($('pick').selectedIndex)}
+ui.forEach((url,i)=>{const img=new Image();img.src=url;img.alt=['ก่อนสลับ','หลังสลับ','ผู้ช่วย'][i];$('shots').append(img)})
+reset('en05-9')
+</script></html>

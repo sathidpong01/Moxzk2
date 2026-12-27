@@ -58,6 +58,8 @@ public sealed class WorkflowCache
         CheckData(value.Boxes.Length <= 256 && value.Regions.Length == value.Boxes.Length && value.Included.Length == value.Boxes.Length &&
             value.Boxes.All(b => b is not null) && value.Regions.All(r => r is not null) && value.Readings.Length <= 4096 &&
             value.Readings.All(r => r is not null && r.Target is not null && r.Text.Length <= 20000 && r.Status is "readable" or "unclear" or "empty" && r.Language.Length <= 64 && ValidHash(r.PreviewHash)) &&
+            value.Readings.All(r => r.Columns is null || (r.Columns is { Original.Length: <= 20000, Alternative.Length: > 0 and <= 20000 } &&
+                (r.Columns.Retry || r.Columns.Original.Length > 0))) &&
             value.Readings.Select(r => r.Target.RegionId).Distinct().Count() == value.Readings.Length &&
             value.Clean.Length <= 128 && value.Clean.All(c => c is not null && c.Region is not null && c.Width is >= 1 and <= 1024 && c.Height is >= 1 and <= 1024 &&
                 ValidHash(c.ImageHash) && ValidHash(c.MaskHash) && ValidHash(c.PatchHash) && ValidHash(c.PreviewHash)) &&

@@ -185,7 +185,10 @@ public sealed partial class MainWindow
                                     region.Width, region.Height, region.Source));
                         var preview = result.Preview.Length == 0 ? "" : await _automationCache!.PutAsync(result.Preview, token);
                         readings.Add(new(new(Document.DocumentId, page.Id, region.Id, region.X, region.Y, region.Width, region.Height, region.Source), result.Text,
-                            result.Status, result.Language, preview));
+                            result.Status, result.Language, preview)
+                        {
+                            Columns = result.Alternative is { } alternative ? new(result.Text, alternative, result.RetryAlternative != null) : null
+                        });
                     }
                 }
                 finally
@@ -613,6 +616,13 @@ public sealed partial class MainWindow
                         !(run.Recipe.Read == StepPolicy.Automatic && run.CompareSource && !string.IsNullOrWhiteSpace(r.Target.Source)) &&
                         Document.IsCurrentOcrTarget(r.Target with { DocumentId = Document.DocumentId })).ToArray();
                     applied = readable.Length == 0 || Document.TryApplyOcrBatch(readable.Select(r => (r.Target with { DocumentId = Document.DocumentId }, r.Text)).ToArray());
+                    if (applied && run.Recipe.Read == StepPolicy.Automatic)
+                        foreach (var row in readable)
+                            if (row.Columns is { } choice && row.Text == choice.Original && !row.Edited)
+                                run.Note(page.Id, row.Target.RegionId, WorkflowStep.Read,
+                                    choice.Retry ? "OneOCR มีผลอ่านซ้ำ · ตรวจภาพก่อนใช้ คำแปลเดิมยังอยู่" :
+                                    "OneOCR มีผลจัดคอลัมน์ให้ตรวจ · เทียบกับภาพก่อนใช้ คำแปลเดิมจะยังอยู่",
+                                    choice.Alternative, row.Target with { Source = row.Text });
                     break;
                 case WorkflowStep.Translate:
                     if (payload.TranslationTarget is not { } captured || payload.Translation is not { } reply || payload.Reference is not { } reference) return false;

@@ -915,11 +915,16 @@
                           <ToggleButton Name="PaintEraserButton" Classes="icon" Click="PaintToolClicked" Tag="Eraser" ToolTip.Tip="ยางลบสีที่ทา · E" AutomationProperties.Name="ยางลบสีที่ทา · E">
                             <ui:EditorIcon Data="{StaticResource IconClean}" />
                           </ToggleButton>
+                          <ToggleButton Name="RestoreCleanButton" Classes="icon" Click="RestoreCleanClicked" ToolTip.Tip="คืนภาพจาก Clean · ลากบนส่วนที่ต้องการกู้" AutomationProperties.Name="คืนภาพจาก Clean">
+                            <ui:EditorIcon Data="{StaticResource IconRestoreClean}" />
+                          </ToggleButton>
                           <Border Classes="separator" />
                           <ToggleButton Name="PaintCompareButton" Classes="icon" Click="PaintCompareClicked" ToolTip.Tip="ดูภาพก่อนทาสี" AutomationProperties.Name="ดูภาพก่อนทาสี">
                             <ui:EditorIcon Name="PaintCompareIcon" Data="{StaticResource IconEye}" />
                           </ToggleButton>
                         </StackPanel>
+                        <CheckBox Name="RestoreAllLayers" IsVisible="False" Content="คืนทุกชั้น Clean" Click="RestoreCleanClicked"
+                                  ToolTip.Tip="ปิดไว้เพื่อคืนเฉพาะชั้นแรกที่แปรงแตะ สีที่ทาและตัวอักษรยังอยู่" />
                         <Grid Classes="parameter" ColumnDefinitions="Auto,*,Auto">
                           <TextBlock Text="ขนาด" Classes="meta" VerticalAlignment="Center" />
                           <Slider Grid.Column="1" Name="PaintSizeSlider" Tag="{Binding #PaintSizeInput}" Minimum="1" Maximum="512" Value="24"
@@ -1390,6 +1395,7 @@
             </StackPanel>
             <StackPanel Grid.Column="2" Spacing="8">
               <TextBlock Text="ข้อความที่อ่านได้ · แก้ได้ก่อนยืนยัน" Classes="meta" TextWrapping="Wrap" />
+              <Button Name="OcrColumnsButton" IsVisible="False" Click="ToggleOcrColumns" />
               <TextBox Name="OcrReviewText" Classes="editor-field" MinHeight="120" MaxHeight="220" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="20000" TextChanged="OcrReviewTextChanged" AutomationProperties.Name="ตรวจและแก้ข้อความที่อ่านได้" />
             </StackPanel>
           </Grid>

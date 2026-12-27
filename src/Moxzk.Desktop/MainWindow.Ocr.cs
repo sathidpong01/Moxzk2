@@ -12,6 +12,7 @@ public sealed partial class MainWindow
     private CancellationTokenSource? _ocrCancellation;
     private OcrTarget? _reviewOcrTarget;
     private OcrSuggestion? _pendingOcrSuggestion;
+    private OcrSuggestion? _shownOcrSuggestion;
     private Bitmap? _ocrPreview;
     private Control? _ocrPreviousFocus;
     private bool IsProcessing => _automationCancellation is not null || _translationCancellation is not null || _ocrCancellation is not null || _cleanCancellation is not null || _batchCancellation is not null || _ocrBatchCancellation is not null || _detectionCancellation is not null || _cleanBatchCancellation is not null || _fitCancellation is not null || _detectionBatchCancellation is not null;
@@ -20,8 +21,11 @@ public sealed partial class MainWindow
     {
         ReadSourceButton.IsVisible = Document.CaptureOcrTarget() is not null;
         OcrButton.IsEnabled = ReadSourceButton.IsEnabled = CanReadSource && ReadSourceButton.IsVisible;
-        ApplyOcrButton.IsEnabled = _reviewOcrTarget is { } target && Document.IsCurrentOcrTarget(target) &&
+        var current = _reviewOcrTarget is { } target && Document.IsCurrentOcrTarget(target);
+        ApplyOcrButton.IsEnabled = current &&
             !string.IsNullOrWhiteSpace(OcrReviewText.Text) && OcrReviewText.Text.Length <= 20_000;
+        RefreshColumnChoice(OcrColumnsButton, OcrReviewText, _shownOcrSuggestion?.Text,
+            _shownOcrSuggestion?.Alternative, current, _shownOcrSuggestion?.RetryAlternative != null);
         if (OcrPrompt.IsVisible && _reviewOcrTarget is { } review && !Document.IsCurrentOcrTarget(review))
             OcrReviewStatus.Text = "กรอบหรือต้นฉบับเปลี่ยนไปแล้ว · ยกเลิกแล้วอ่านใหม่ งานที่แก้ไว้ยังอยู่";
         TryShowOcrReview();
@@ -130,17 +134,49 @@ public sealed partial class MainWindow
         OcrPreviewImage.Source = _ocrPreview;
         OcrPageLabel.Text = $"{Document.Pages.First(p => p.Id == target.PageId).Name} · X {target.X:0} / Y {target.Y:0} · {target.Width:0} × {target.Height:0} px";
         OcrPreviousSource.Text = target.Source;
-        OcrReviewStatus.Text = string.IsNullOrWhiteSpace(suggestion.Text)
+        OcrReviewStatus.Text = suggestion.RetryAlternative != null
+            ? "OneOCR มีผลอ่านซ้ำ · เทียบกับภาพต้นฉบับก่อนยืนยัน"
+            : string.IsNullOrWhiteSpace(suggestion.Text)
             ? "ยังอ่านกรอบนี้ไม่ได้ · พิมพ์ตามภาพก่อนลบข้อความแล้วกดใช้เป็นต้นฉบับ"
             : "แก้ข้อความที่อ่านผิดได้ · ยืนยันเพื่อใช้เป็นต้นฉบับ · คำแปลเดิมยังอยู่จนกว่าจะสั่งแปลใหม่";
         OcrPrompt.IsVisible = true;
         WorkspaceSurface.IsEnabled = false;
         OcrReviewText.Text = suggestion.Text;
+        _shownOcrSuggestion = suggestion;
+        RefreshColumnChoice(OcrColumnsButton, OcrReviewText, suggestion.Text, suggestion.Alternative, true, suggestion.RetryAlternative != null);
         OcrReviewText.Focus();
         OcrReviewText.SelectAll();
     }
 
     private void OcrReviewTextChanged(object? sender, TextChangedEventArgs e) { UpdateOcrBatchDraft(); RefreshOcrState(); }
+
+    private static void RefreshColumnChoice(Button button, TextBox editor, string? original, string? alternative, bool current, bool retry)
+    {
+        button.IsVisible = original is not null && alternative is not null && !editor.IsReadOnly;
+        if (!button.IsVisible) { ToolTip.SetTip(button, null); return; }
+        var expanded = editor.Text == alternative;
+        button.Content = expanded ? "กลับไปใช้ผลอ่านเดิม" : retry ? "ดูผลอ่านซ้ำจากภาพปรับแล้ว" : "ดูผลจัดคอลัมน์";
+        button.IsEnabled = current && (expanded || (editor.Text ?? "") == original);
+        ToolTip.SetTip(button, button.IsEnabled ? expanded ? original : alternative : "เก็บข้อความที่แก้ไว้");
+    }
+
+    private static void SwitchColumnDraft(TextBox editor, string original, string alternative)
+    {
+        if (editor.IsReadOnly) return;
+        if ((editor.Text ?? "") == original) editor.Text = alternative;
+        else if (editor.Text == alternative) editor.Text = original;
+        else return;
+        editor.SelectionStart = editor.SelectionEnd = editor.CaretIndex = 0;
+    }
+
+    private void ToggleOcrColumns(object? sender, RoutedEventArgs e)
+    {
+        if (_reviewOcrTarget is not { } target || !Document.IsCurrentOcrTarget(target) ||
+            _shownOcrSuggestion is not { Alternative: { } alternative } suggestion) return;
+        SwitchColumnDraft(OcrReviewText, suggestion.Text, alternative);
+        UpdateOcrBatchDraft();
+        RefreshOcrState();
+    }
 
     private void ApplyOcrClicked(object? sender, RoutedEventArgs e)
     {
@@ -175,6 +211,7 @@ public sealed partial class MainWindow
         OcrReviewPanel.Width = 650; OcrReviewColumns.ColumnDefinitions[0].Width = new GridLength(0); OcrReviewColumns.ColumnDefinitions[1].Width = new GridLength(0);
         CancelOcrReviewButton.Content = "ยกเลิก"; OcrReviewText.IsReadOnly = false;
         _reviewOcrTarget = null;
+        _shownOcrSuggestion = null;
         _pendingOcrSuggestion = null;
         OcrPrompt.IsVisible = false;
         OcrPreviewImage.Source = null;

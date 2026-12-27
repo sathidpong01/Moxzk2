@@ -59,20 +59,113 @@ internal sealed class OneOcrNative : IDisposable
         }
     }
 
-    internal sealed record ReadResult(string Text, float? AverageConfidence, float? MaxConfidence, float? MinConfidence);
+    internal sealed record ReadResult(string Text, float? AverageConfidence, float? MaxConfidence, float? MinConfidence,
+        string? ColumnAlternative = null);
 
     internal string Read(SKBitmap bitmap) => ReadDetailed(bitmap).Text;
+
+    internal static Action<SKBitmap, IReadOnlyList<DetectedLine>, ReadResult>? TestObserver { get; set; }
 
     internal ReadResult ReadDetailed(SKBitmap bitmap)
     {
         var lines = ReadLines(bitmap);
         var original = JoinLines(lines);
         var (avg, max, min) = ConfidenceStats(lines);
-        try
+        ReadResult? result;
+        try { result = ReadVertical(bitmap, lines, original); }
+        catch (InvalidDataException) { result = null; }
+        if (result is not null && ColumnAlternative(lines, result.Text) is { } alternative)
+            result = result with { ColumnAlternative = alternative };
+        result ??= new(original, avg, max, min);
+        if (result.ColumnAlternative is null && GroupVertical(lines, result.Text) is { } grouped)
+            result = result with { ColumnAlternative = grouped };
+        TestObserver?.Invoke(bitmap, lines, result);
+        return result;
+    }
+
+    // Group within one crop only. Compare to a fixed column centre to avoid chaining
+    // neighbouring columns through a fragment that lies between them.
+    internal static string? GroupVertical(IReadOnlyList<DetectedLine> lines, string current)
+    {
+        if (lines.Count is < 2 or > 16 || !current.Any(JapaneseOcr.IsKana) ||
+            lines.Any(l => l.Bounds is not { } b || !float.IsFinite(b.CenterX + b.Top + b.Height) ||
+                b.Width <= 0 || b.Height <= 0 || l.Text.Length == 0 || l.Text.Contains('\n') ||
+                (!l.Text.Any(IsCjk) && l.Text is not ("!" or "?" or ":" or "…")) ||
+                l.Confidences is not { Length: > 0 } scores ||
+                scores.Any(s => !float.IsFinite(s) || s < .85f))) return null;
+
+        var ordered = lines.OrderByDescending(l => l.Bounds!.Value.CenterX).ToArray();
+        var width = ordered.Max(l => l.Bounds!.Value.Width);
+        var groups = new List<string>();
+        float? previousLeft = null;
+        for (int i = 0; i < ordered.Length;)
         {
-            return ReadVertical(bitmap, lines, original) ?? new(original, avg, max, min);
+            var start = i++;
+            var anchor = ordered[start].Bounds!.Value.CenterX;
+            while (i < ordered.Length && anchor - ordered[i].Bounds!.Value.CenterX <= width * .28f) i++;
+            var parts = ordered[start..i].OrderBy(l => l.Bounds!.Value.Top).ToArray();
+            var box = parts[0].Bounds!.Value;
+            if (box.Width < width * .65f || !parts[0].Text.Any(IsCjk) ||
+                (parts.Length == 1 && box.Height < box.Width * 1.25f)) return null;
+            var bottom = box.Top + box.Height;
+            var left = box.Left;
+            foreach (var part in parts.Skip(1))
+            {
+                var next = part.Bounds!.Value;
+                if (next.Top < bottom - width * .1f || next.Top > bottom + width * .8f ||
+                    (part.Text.Any(IsCjk) && next.Width < width * .65f)) return null;
+                bottom = next.Top + next.Height;
+                left = Math.Min(left, next.Left);
+            }
+            if (previousLeft is float edge && parts.Any(p => p.Bounds!.Value.Left + p.Bounds.Value.Width > edge + width * .15f))
+                return null;
+            previousLeft = left;
+            groups.Add(string.Concat(parts.Select(p => p.Text)));
         }
-        catch (InvalidDataException) { return new(original, avg, max, min); }
+
+        var joined = string.Join('\n', groups);
+        if (joined == current) return null;
+        // Reflow only unchanged text, or recover a fragmented outer column
+        // when all surviving columns still match verbatim.
+        if (joined.Replace("\n", "") == current.Replace("\n", "") ||
+            lines.Select(l => l.Text).Order(StringComparer.Ordinal).SequenceEqual(current.Split('\n').Order(StringComparer.Ordinal)))
+            return joined;
+        if (groups.Count >= 3 && groups.Count < lines.Count &&
+            (string.Join('\n', groups.Skip(1)) == current || string.Join('\n', groups.SkipLast(1)) == current))
+            return joined;
+        return null;
+    }
+
+    // Only offer intact outer columns. Never replace a corrected character or reorder the middle.
+    internal static string? ColumnAlternative(IReadOnlyList<DetectedLine> lines, string corrected)
+    {
+        var kept = corrected.Split('\n');
+        if (kept.Length < 2 || kept.Length >= lines.Count || !corrected.Any(JapaneseOcr.IsKana) ||
+            lines.Any(l => l.Bounds is not { } b || b.Width <= 0 || b.Height <= b.Width * 1.25f ||
+                !l.Text.Any(IsCjk) || l.Text.Contains('\n'))) return null;
+
+        var columns = lines.OrderByDescending(l => l.Bounds!.Value.CenterX).ToArray();
+        var widths = columns.Select(l => l.Bounds!.Value.Width).Order().ToArray();
+        var median = (widths[(widths.Length - 1) / 2] + widths[widths.Length / 2]) / 2;
+        for (int i = 0; i < columns.Length; i++)
+        {
+            var box = columns[i].Bounds!.Value;
+            if (box.Width < median * .70f) return null;
+            if (i > 0 && columns[i - 1].Bounds!.Value.Left < box.Left + box.Width * .85f) return null;
+        }
+
+        var start = Array.FindIndex(columns, l => l.Text == kept[0]);
+        if (start < 0 || start + kept.Length > columns.Length) return null;
+        for (int i = 0; i < columns.Length; i++)
+        {
+            if (i >= start && i < start + kept.Length)
+            {
+                if (columns[i].Text != kept[i - start]) return null;
+            }
+            else if (kept.Contains(columns[i].Text) || columns[i].Confidences is not { Length: > 0 } scores ||
+                scores.Any(score => !float.IsFinite(score) || score < .85f)) return null;
+        }
+        return string.Join('\n', columns.Select(l => l.Text));
     }
 
     private static (float? Average, float? Max, float? Min) ConfidenceStats(IEnumerable<DetectedLine> lines)
@@ -340,7 +433,7 @@ internal sealed class OneOcrNative : IDisposable
     }
 
     private static bool IsCjk(char value) => JapaneseOcr.IsKana(value) || value is >= '\u3400' and <= '\u9fff' or >= '\uf900' and <= '\ufaff';
-    private sealed record DetectedLine(int Index, Bounds? Bounds, string Text, float[]? Confidences);
+    internal sealed record DetectedLine(int Index, Bounds? Bounds, string Text, float[]? Confidences);
 
     public void Dispose()
     {
@@ -377,7 +470,7 @@ internal sealed class OneOcrNative : IDisposable
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct Bounds
+    internal struct Bounds
     {
         public float X1, Y1, X2, Y2, X3, Y3, X4, Y4;
         public readonly float Left => Math.Min(Math.Min(X1, X2), Math.Min(X3, X4));

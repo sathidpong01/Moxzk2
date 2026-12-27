@@ -74,7 +74,10 @@ public sealed partial class MainWindow
                 TranslationStatus.Text = $"กำลังอ่านต้นฉบับ {run.IndexOf(item) + 1}/{run.Count} · {item.Label} · หยุดได้";
                 try
                 {
-                    var suggestion = await ReadRegionAsync(item.Page, item.Region, _ocrBatchSettings, request.Token);
+                    var oneOcr = _ocrBatchSettings.Workflow.Reader == Processing.ReadingEngine.OneOcr;
+                    var suggestion = await ReadRegionAsync(item.Page, item.Region, _ocrBatchSettings, request.Token, showEmpty: oneOcr);
+                    if (oneOcr && suggestion.Text.Length == 0 && suggestion.RetryAlternative is null)
+                        throw new OcrException("ยังอ่านข้อความในกรอบนี้ไม่ได้ · ปรับกรอบหรือเปลี่ยนตัวอ่าน");
                     request.Token.ThrowIfCancellationRequested();
                     if (_closed || _ocrBatch != run || item.Target.DocumentId != Document.DocumentId) return;
                     if (!Document.IsCurrentOcrTarget(item.Target) || item.State == OcrBatchState.Skipped) { item.State = OcrBatchState.Skipped; continue; }
@@ -145,7 +148,10 @@ public sealed partial class MainWindow
     {
         if (_ocrBatch is not { } run) return;
         var rows = run.Select((item, index) => new OcrBatchRow(index, $"{item.Label}\n{item.State switch
-        { OcrBatchState.Waiting => "ยังไม่ทำ", OcrBatchState.Reading => "กำลังอ่าน", OcrBatchState.Review => "รอตรวจ", OcrBatchState.Applied => "ใช้ต้นฉบับแล้ว", OcrBatchState.Failed => "ไม่สำเร็จ", _ => "ข้าม · ข้อมูลเปลี่ยน" }}")).ToArray();
+        { OcrBatchState.Waiting => "ยังไม่ทำ", OcrBatchState.Reading => "กำลังอ่าน",
+          OcrBatchState.Review when item.Suggestion?.RetryAlternative is not null => "รอตรวจ · มีผลอ่านซ้ำ",
+          OcrBatchState.Review when item.Suggestion?.ColumnAlternative is not null => "รอตรวจ · ตรวจคอลัมน์",
+          OcrBatchState.Review => "รอตรวจ", OcrBatchState.Applied => "ใช้ต้นฉบับแล้ว", OcrBatchState.Failed => "ไม่สำเร็จ", _ => "ข้าม · ข้อมูลเปลี่ยน" }}")).ToArray();
         if (OcrBatchResults.Items.OfType<OcrBatchRow>().SequenceEqual(rows)) return;
         var selected = OcrBatchResults.SelectedIndex;
         _refreshingOcrBatch = true;
@@ -161,6 +167,7 @@ public sealed partial class MainWindow
         UpdateOcrBatchDraft();
         _refreshingOcrBatch = true;
         _displayedOcrBatchItem = item;
+        _shownOcrSuggestion = item.Suggestion;
         _ocrPreview?.Dispose(); _ocrPreview = null;
         if (item.Suggestion is { } result) { using var bytes = new MemoryStream(result.Preview); _ocrPreview = new Bitmap(bytes); }
         OcrPreviewImage.Source = _ocrPreview;

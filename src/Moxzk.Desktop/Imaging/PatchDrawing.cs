@@ -64,7 +64,7 @@ internal sealed class PatchDrawing : IDisposable
         if (!showPatches) return;
         foreach (var patch in page.Patches)
         {
-            var image = _images[patch.Id].Image;
+            var image = stroke?.CleanPreview(patch.Id) ?? _images[patch.Id].Image;
             context.DrawImage(image, new Rect(image.Size), new Rect(patch.X, patch.Y, patch.Width, patch.Height));
         }
         if (!showPaint) return;

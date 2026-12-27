@@ -17,10 +17,11 @@ using SkiaSharp;
 
 namespace Moxzk.Smoke;
 
-internal static class PaintChecks
+internal static partial class PaintChecks
 {
     internal static void Run(string artifacts, bool captureManga = false)
     {
+        RestoreChecks(artifacts, false);
         Directory.CreateDirectory(artifacts);
         const uint ink = 0xFF2EA15E, paper = 0xFFF3F3F3, clean = 0xFFDED5C8;
         var page = new PageDocument(Guid.NewGuid(), "paint-source.png", FlatPng(480, 420, paper), 480, 420,
@@ -110,6 +111,31 @@ internal static class PaintChecks
                 window.MouseMove(p); window.MouseDown(p, MouseButton.Left); window.MouseUp(p, MouseButton.Left); Settle();
             }
 
+            var restore = window.FindControl<ToggleButton>("RestoreCleanButton")!;
+            var all = window.FindControl<CheckBox>("RestoreAllLayers")!;
+            Click(restore);
+            Check(canvas.PaintMode == PaintTool.Restore && all.IsVisible, "Missing restore mode");
+            Click(all);
+            Check(canvas.PaintMode == PaintTool.RestoreAll, "Missing all layers");
+            var restorePoint = At(255, 143);
+            window.MouseDown(restorePoint, MouseButton.Left);
+            Settle();
+            Check(CapturePixel(restorePoint, "restore-preview.png") == paper && doc.SelectedPage == original, "Restore preview");
+            Press(Key.Escape);
+            window.MouseUp(restorePoint, MouseButton.Left);
+            Check(doc.SelectedPage == original, "Escape committed restore");
+            Click(restore);
+            foreach (double zoom in new[] { .8, 1.6 })
+            {
+                canvas.ZoomAt(canvas.PageToScreen(new(255, 143)), zoom);
+                Tap(255, 143);
+                UiPump.Until(() => doc.SelectedPage != original);
+                Check(Sample(255, 143) == paper && Sample(280, 143) == clean, "Zoom restore");
+                doc.Undo();
+                Check(doc.SelectedPage == original, "Restore undo");
+            }
+            canvas.FitPage();
+            Press(Key.Escape);
             foreach (var (name, suffix, value, readCanvas) in new (string, string, int, Func<double>)[]
             {
                 ("PaintSize", "px", 31, () => canvas.PaintSize),
@@ -233,6 +259,15 @@ internal static class PaintChecks
             Check((uint)exported.GetPixel(256, 142) == ink && zipped.GetPixel(256, 142) == exported.GetPixel(256, 142),
                 "Paint did not match in the PNG and ZIP exports.");
 
+            Click(restore);
+            canvas.PaintSize = 36;
+            canvas.PaintOpacity = canvas.PaintHardness = 1;
+            Tap(255, 143);
+            UiPump.Until(() => doc.SelectedPage!.Patches != painted.Patches);
+            Check(doc.SelectedPage!.Paint == painted.Paint && Sample(255, 143) == ink && Sample(255, 143, false) == paper &&
+                doc.SelectedPage.Texts == painted.Texts, "Restore touched Paint or lettering");
+            doc.Undo();
+            Press(Key.Escape);
             CheckSoftStroke(original);
             if (captureManga)
             {

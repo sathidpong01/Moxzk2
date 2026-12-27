@@ -19,9 +19,9 @@ internal static class OneOcr
     private static Session? _session;
     private static bool _stopped;
 
-    internal sealed record Result(string Text, float? AverageConfidence, float? MaxConfidence, float? MinConfidence);
+    internal sealed record Result(string Text, float? AverageConfidence, float? MaxConfidence, float? MinConfidence, string? ColumnAlternative = null);
 
-    private sealed record Reply(string? Text = null, string? Error = null, float? AverageConfidence = null, float? MaxConfidence = null, float? MinConfidence = null);
+    private sealed record Reply(string? Text = null, string? Error = null, float? AverageConfidence = null, float? MaxConfidence = null, float? MinConfidence = null, string? ColumnAlternative = null);
 
     private sealed class Session : IDisposable
     {
@@ -99,7 +99,7 @@ internal static class OneOcr
                 var reply = await ReadReplyAsync(session.Process.StandardOutput, deadline.Token).ConfigureAwait(false);
                 deadline.Token.ThrowIfCancellationRequested();
                 return reply.Error is null && reply.Text is { } text
-                    ? new(text, reply.AverageConfidence, reply.MaxConfidence, reply.MinConfidence)
+                    ? new(text, reply.AverageConfidence, reply.MaxConfidence, reply.MinConfidence, reply.ColumnAlternative)
                     : throw new OcrException(ReadMessage);
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or OperationCanceledException or ObjectDisposedException)
@@ -212,7 +212,7 @@ internal static class OneOcr
                         using var bitmap = new SKBitmap(new SKImageInfo(w, h, SKColorType.Bgra8888, SKAlphaType.Premul));
                         raw.AsSpan().CopyTo(bitmap.GetPixelSpan());
                         var result = engine.ReadDetailed(bitmap);
-                        await ReplyAsync(new(Text: result.Text, AverageConfidence: result.AverageConfidence, MaxConfidence: result.MaxConfidence, MinConfidence: result.MinConfidence)).ConfigureAwait(false);
+                        await ReplyAsync(new(Text: result.Text, AverageConfidence: result.AverageConfidence, MaxConfidence: result.MaxConfidence, MinConfidence: result.MinConfidence, ColumnAlternative: result.ColumnAlternative)).ConfigureAwait(false);
                     }
                     catch (InvalidDataException)
                     {
@@ -229,7 +229,7 @@ internal static class OneOcr
                     if (bitmap.Width > 10_000 || bitmap.Height > 10_000 || (long)bitmap.Width * bitmap.Height > 32_000_000)
                         throw new InvalidDataException("Unsupported OneOCR image dimensions.");
                     var result = engine.ReadDetailed(bitmap);
-                    await ReplyAsync(new(Text: result.Text, AverageConfidence: result.AverageConfidence, MaxConfidence: result.MaxConfidence, MinConfidence: result.MinConfidence)).ConfigureAwait(false);
+                    await ReplyAsync(new(Text: result.Text, AverageConfidence: result.AverageConfidence, MaxConfidence: result.MaxConfidence, MinConfidence: result.MinConfidence, ColumnAlternative: result.ColumnAlternative)).ConfigureAwait(false);
                 }
                 catch (InvalidDataException)
                 {

@@ -470,6 +470,10 @@ public sealed partial class MainWindow
                 if (job.Step == WorkflowStep.Read)
                     foreach (var row in payload.Readings)
                     {
+                        if (row.Columns is { Retry: true, Original.Length: 0 } retry && row.Text.Length == 0 &&
+                            !row.Skipped && !row.Applied && !row.Edited && string.IsNullOrWhiteSpace(row.Target.Source))
+                            run.Note(page.Id, row.Target.RegionId, job.Step, "OneOCR อ่านได้หลังปรับภาพ · ตรวจข้อความก่อนใช้",
+                                retry.Alternative, row.Target);
                         if (string.IsNullOrWhiteSpace(row.Text) && !run.Notes.Any(n => n.Step == job.Step &&
                             n.PageId == page.Id && n.RegionId == row.Target.RegionId))
                             run.Note(page.Id, row.Target.RegionId, job.Step, "อ่านไม่ได้ · ต้นฉบับยังว่าง");
